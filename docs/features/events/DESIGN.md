@@ -20,6 +20,10 @@ two, with the second as the base, and holds the owner's answers to the questions
 - A source is code: a script sous runs to poll. sous ships one for GitHub pull requests and one for
   Linear tickets. The GitHub one reads its token from `SOUS_GITHUB_TOKEN` in `secrets.env`.
 - Triggers have no limits by default. A workflow sets the ones it wants on its trigger.
+- Only the person turns a trigger on, in their own terminal or on the page. An agent may ask, and
+  its request waits in the inbox.
+- A claim that had to wait is checked again before it starts. When its item no longer matches,
+  such as a closed ticket, sous skips it and says why.
 - A failing CI run is not an event. The run that pushed the code watches its own checks.
 - New pushes and comments on an item reach that item's run once sous can message a running run.
   Until then sous logs them.
@@ -102,7 +106,10 @@ The answer to `poll`:
 | --- | --- | --- |
 | `describe` | yes | Returns the event kinds it reports, the kinds that start a run by default, and the `watch` settings it takes. `sous check` and `sous trigger on` use it to refuse a typo. |
 | `poll` | yes | Returns the events after `cursor`, and the next cursor. With `cursor: null` it returns where the outside system stands now. |
-| `get` | no | Returns one event for the item at a URL or key, for a start by hand. The built-in sources have it. |
+| `get` | yes | Returns the event for one item, named by its key or its URL, and whether the item meets every condition of `watch` now. sous calls it for a start by hand, for a dry run, and before it starts a claim that waited. |
+
+The answer to `get` is `{ "event": {...}, "matches": false, "why": "closed" }`. `why` says in a few
+words which condition fails, and only when `matches` is false.
 
 `more: true` means another page waits. sous saves this page's work and its cursor, then calls again
 at once. `next` is the wait the source asks for in seconds, such as GitHub's `X-Poll-Interval`.
@@ -219,17 +226,31 @@ The command does these steps in order, under the trigger lock.
 
 1. It reads the workflow's `on` entries, and refuses a workflow with none. On Windows it refuses
    with a note that triggers need macOS or Linux for now.
-2. It applies the start rules as the caller. `mayStart` refuses an agent for a workflow with
-   `startedBy: "people"`, as `sous schedule add` does. `needApproval` records the person's yes to
-   the text, or refuses an agent when the text has none.
-3. It calls the source with `describe`, then with `poll` and `cursor: null` until the answer has no
+2. It looks at who calls, as `packages/cli/src/through.ts` tells. A step of a run gets `no_person_here`, and sous
+   writes nothing. An agent, with or without `--by person`, gets a request. sous checks the entry
+   as `sous check` does, writes `triggers/requests/<trigger>.json`, sends the person one notice,
+   and exits 66 with `trigger_for_people`. The error's `forPerson` holds the command to type. The
+   person goes on to step 3.
+3. `needApproval` records the person's yes to the workflow's text.
+4. It calls the source with `describe`, then with `poll` and `cursor: null` until the answer has no
    `more`. It keeps the cursor and drops the events.
-4. It writes the cursor file, then the trigger's entry in `triggers.json`, each with fsync, and
-   records a `trigger-on` line in `events.jsonl`.
+5. It writes the cursor file, then the trigger's entry in `triggers.json`, each with fsync, records
+   a `trigger-on` line in `events.jsonl`, and removes the request if there is one.
 
-The moment the trigger starts from is the outside system's state at step 3. No laptop clock takes
-part, so a wrong clock cannot pull old items in. Offline, step 3 fails, the trigger stays off, and
-the person tries again.
+The moment the trigger starts from is the outside system's state at step 4, after the person's
+yes. No laptop clock takes part, so a wrong clock cannot pull old items in. Offline, step 4 fails,
+the trigger stays off, and the person tries again.
+
+A request polls nothing and starts nothing. `sous inbox`, `sous trigger list` and the page show it
+with the workflow, the source, the conditions, `from` and the limits. The person answers by typing
+the command in their own terminal, or with the page's button, which runs the same command as the
+person through the page. The person's command shows the `on` entry as it is at that moment. If the
+entry changed after the request, the person sees and turns on the new one. `sous trigger off` drops a
+request. A second request for the same trigger replaces the first and sends no second notice.
+
+An agent's yes would let anything that talks an agent into it, such as a ticket's text, open the
+machine to more outside text until someone notices. A run is one piece of work. A trigger goes on
+starting runs. So `--by person`, which passes the person's word on for a run, does not count here.
 
 The entry pins the workflow file's path, the project, a hash of the `on` entry and, for a source
 sous does not ship, the source file's path and a hash of its text. When either changes, the
@@ -304,25 +325,34 @@ The settle step reads each claim in state `claimed` and tries to start its run. 
 poll and on each service tick.
 
 1. Stop when something holds the claim: a limit the trigger sets, a burst, a missing yes. Write the
-   reason in the claim as `held` and try at the next tick.
-2. If the run's record is missing, call `createRun` with the claim's run id. The request has
+   reason in the claim as `held`, and `heldAt` the first time, and try at the next tick.
+2. If the run's record is missing and the claim has `heldAt`, call the source with `get` for the
+   key. When the item no longer meets every condition, write `state: "skipped"` and the source's
+   `why` in the claim, with fsync, and tell the person once. When the call fails, the claim stays
+   held until the next tick. When it matches, go on. The run gets the event the claim holds.
+3. If the run's record is missing, call `createRun` with the claim's run id. The request has
    `origin: "event"`, the inputs with `event` in them, the trigger's budget if it sets one, and
    `who: { by: "sous", through: { kind: "trigger", trigger: "<id>" } }`. Preparing the place again
    for the same run returns the same place.
-3. If no worker ever ran the run, write `launchingAt` in the claim with fsync, then launch it.
-4. Write `state: "started"` and `startedAt` in the claim, with fsync.
+4. If no worker ever ran the run, write `launchingAt` in the claim with fsync, then launch it.
+5. Write `state: "started"` and `startedAt` in the claim, with fsync.
 
-After a crash, step 3 decides from what is on disk.
+After a crash, step 4 decides from what is on disk.
 
-- The run has a saved engine state, so a worker ran it. Go to step 4.
+- The run has a saved engine state, so a worker ran it. Go to step 5.
 - No state, and `launchingAt` is under 30 seconds old. A worker may be loading. Wait.
-- No state, and the run's lease is held. A worker is alive. Go to step 4.
+- No state, and the run's lease is held. A worker is alive. Go to step 5.
 - No state and a free lease. No worker ran a step. Launch.
 
 `createRun` can refuse. A text with no yes gives `not_approved`, the claim waits as
 `held: "not approved"`, and the person hears once per edit with the approve command, as for a
-schedule. After `sous workflows approve`, the next tick starts the held claims. A workflow file
+schedule. After `sous workflows approve`, the next tick checks the held claims again and starts
+those whose items still match. A workflow file
 that is gone or broken holds the claim the same way.
+
+A claim held by a limit or a burst gets the same check when it can start. The check only ever
+skips. A claim that `get` skips keeps its file and its run id, so the item still never starts a
+second run, and the person can still start it by hand with `sous run --event`.
 
 A claim that reaches `started` stays there. The run's record holds what happens next. A run that
 fails or stops does not free the item.
@@ -336,6 +366,7 @@ fails or stops does not free the item.
 | `triggers/cursors/<trigger>.json` | the source's cursor, the last good poll, failures in a row, the next poll time | same |
 | `triggers/open/<hash>` | an empty marker per claim that still needs a start | created before the claim, removed at `started` or `skipped` |
 | `triggers/log.jsonl` | one line per decision: polled, ignored, claimed, held, started, skipped, follow-up, failed, gap | appended, text redacted and cut to 1,000 bytes |
+| `triggers/requests/<trigger>.json` | an agent's request to turn a trigger on, until the person answers | temporary file, rename |
 | `triggers/lock` | who polls and settles now: pid, boot id, token | exclusive create |
 | `events.jsonl` | the person's own acts: on, off, release, a start by hand | `recordAction`, as today |
 
@@ -480,9 +511,8 @@ One piece of work under two names:
 
 Three checks, in this order.
 
-1. The person turned the trigger on, at their terminal or through an agent with `--by person`. A
-   step of a run never can. For a workflow with `startedBy: "people"`, only the person's own
-   terminal can, as for `sous schedule add`.
+1. The person turned the trigger on, in their own terminal or on the page. An agent can only ask,
+   and a step of a run cannot do that either. See "Turning a trigger on".
 2. The person approved the workflow's text. `Through` in `packages/engine/src/runs/actions.ts` gets
    a new kind, `trigger`. Every rule that reads "not the person" then covers it unchanged:
    `needApproval` at the start, and `approvedLookup` for nested workflows and `choose()`. An edited
@@ -521,7 +551,7 @@ A trigger has no limit unless its `on` entry sets one.
 Without limits, every matching item gets its run at once. `maxAgents` (4 today) still bounds how
 many agents work at the same time, and event runs queue behind the person's own
 (`packages/engine/src/runs/slots.ts`). A claim that waits is not lost. It starts when the limit
-frees. `sous daemon stop` stops every poll and start at once. An event run cannot have
+frees, if its item still matches. `sous daemon stop` stops every poll and start at once. An event run cannot have
 `--let-agent-answer`, so its questions and breakpoints wait in the inbox.
 
 ### Other people's text in prompts
@@ -662,7 +692,7 @@ sous trigger test bugfix           # one poll that writes nothing. Prints each e
 sous trigger on bugfix             # from this moment
 sous daemon install                # the service starts at login and after a crash
 
-sous trigger list                  # each trigger: state, last poll, next poll, claims that wait
+sous trigger list                  # each trigger: state, last poll, next poll, claims that wait, an agent's request
 sous trigger items                 # the claimed items, each with its run and state
 sous trigger items --held          # the ones that wait, and why. --ignored lists the ignored ones
 sous trigger release bugfix        # let the claims a burst held start
@@ -680,10 +710,20 @@ A source of the person's own:
 // .sous/sources/sentry-issue.mjs
 import { readFileSync, writeFileSync } from "node:fs"
 
-const { verb, watch, cursor } = JSON.parse(readFileSync(0, "utf8"))
+const { verb, watch, cursor, key, url } = JSON.parse(readFileSync(0, "utf8"))
 const answer = (value) => writeFileSync(process.env.SOUS_RESULT, JSON.stringify(value))
 const headers = { authorization: `Bearer ${process.env.SENTRY_TOKEN}` }
 const base = `https://sentry.io/api/0/projects/${watch.project}/issues/`
+const toEvent = (issue) => ({
+  id: `sentry-${issue.id}-created`,
+  key: `sentry/issue/${issue.id}`,
+  kind: "created",
+  at: issue.firstSeen,
+  url: issue.permalink,
+  actor: { name: "sentry", trust: "bot" },
+  item: { project: watch.project, level: issue.level },
+  text: { title: issue.title, culprit: issue.culprit },
+})
 
 if (verb === "describe") {
   answer({ kinds: ["created"], starts: ["created"], watch: { project: "the org and project, as org/project" } })
@@ -694,18 +734,17 @@ if (verb === "describe") {
 } else if (verb === "poll") {
   const res = await fetch(`${base}?query=${encodeURIComponent(`firstSeen:>${cursor.since}`)}`, { headers })
   const issues = await res.json()
-  const events = issues.map((issue) => ({
-    id: `sentry-${issue.id}-created`,
-    key: `sentry/issue/${issue.id}`,
-    kind: "created",
-    at: issue.firstSeen,
-    url: issue.permalink,
-    actor: { name: "sentry", trust: "bot" },
-    item: { project: watch.project, level: issue.level },
-    text: { title: issue.title, culprit: issue.culprit },
-  }))
+  const events = issues.map(toEvent)
   const since = issues.reduce((latest, issue) => (issue.firstSeen > latest ? issue.firstSeen : latest), cursor.since)
   answer({ events, cursor: { since } })
+} else if (verb === "get") {
+  // The issue id ends both the key and the issue's URL.
+  const id = (key ?? url).split("/").filter(Boolean).pop()
+  const org = watch.project.split("/")[0]
+  const res = await fetch(`https://sentry.io/api/0/organizations/${org}/issues/${id}/`, { headers })
+  const issue = await res.json()
+  const matches = issue.status === "unresolved"
+  answer({ event: toEvent(issue), matches, ...(matches ? {} : { why: issue.status }) })
 } else {
   process.exit(64)
 }
@@ -770,6 +809,7 @@ Changed files:
 | `engine/src/json-file.ts` | A write that fsyncs the file and its folder around the rename, and one that publishes a file with a link and fails when the name exists. |
 | `engine/src/runs/home.ts` | `OrcConfig` gets `triggers?: { pollSeconds, resumeInterrupted }`. `homePaths` gets `items` and `triggers`. A function returns the boot id. |
 | `engine/src/runs/actions.ts` | `Through` gets `{ kind: "trigger"; trigger: string }`. `ActionKind` gets `trigger-on`, `trigger-off`, `trigger-release`, `item-claim` and `item-start`. |
+| `engine/src/runs/refusal.ts`, `cli/src/reply.ts`, `cli/src/serve/errors.ts` | The code `trigger_for_people`, with `forPerson` as for `started_by_people`. The page answers it with 403. |
 | `engine/src/runs/records.ts` | `origin` gets `"event"`, and the record gets `event?: { key: string; trigger?: string }`. |
 | `engine/src/runs/launch.ts` | `CreateRunRequest` gets `runId?` and `event?`. `createRun` uses the given run id, and sends a request whose inputs hold an event through the claim: a trigger's must match the claim's run id, the person's joins `again` or creates the claim, and any other caller gets `needs_person`. |
 | `engine/src/workflows/meta.ts` | `workflowExtras` reads `meta.on` the way `scheduleOf` reads `meta.schedule`, and adds the required `event` input. |
@@ -779,6 +819,7 @@ Changed files:
 | `engine/src/index.ts`, `testing.ts` | The names the cli calls, and the round for tests. |
 | `cli/src/commands/index.ts`, `args.ts` | `trigger` and `item` in `COMMANDS`, and their flags. `--event` on `sous run`. |
 | `cli/src/commands/service.ts` | `sous daemon install` and `uninstall`. |
+| `cli/src/commands/` for `inbox`, and the page | `sous inbox` and the page list an agent's requests to turn a trigger on, next to the questions. |
 | `cli/src/commands/reads.ts` | `sous show` names the item's URL for an event run. |
 | `view/src/api/contract.ts`, `kit/labels-kit.tsx` | `"event"` joins the origins. |
 | `docs/guide.md`, `README.md`, `CHANGELOG.md` | A section on triggers, the new home paths, the new commands. |
@@ -810,6 +851,13 @@ All of it runs in `pnpm test`, with no network and no credential.
   a new item matches, an old item starts to match, and the one that matched changes. Two runs
   start, and one with `new: true`. A source that returns events on its first call starts nothing.
 - Conditions. Each condition of each built-in source, alone and together, against fixtures.
+- Who turns it on. An agent's `sous trigger on`, with and without `--by person`, writes one
+  request, sends one notice, exits 66 with `trigger_for_people` and polls nothing. A step of a run
+  gets `no_person_here` and writes nothing. The person's command, typed or from the page, turns the
+  trigger on and removes the request.
+- A claim that waited. A limit holds a claim, then the item closes. The claim becomes `skipped`
+  with the reason, and no run starts. A claim whose item still matches starts. A claim whose `get`
+  fails stays held. A claim with a run record gets no check.
 - One test per row 15 to 23 of the dedupe table.
 - Safety. An outside author is ignored. An item value with shell characters arrives cleaned. Text
   with tag characters arrives without them. An edited workflow holds the claims with one notice,
@@ -830,18 +878,6 @@ All of it runs in `pnpm test`, with no network and no credential.
 - A shared sous on one cloud machine, so several people or machines share one set of claims.
 - A webhook as a hint to poll now, with the poll as the truth.
 - A switch that holds every trigger's starts while polls go on.
-
-## Still open
-
-1. Who may turn a trigger on. Today an agent passes the person's decision on with `--by person`, and
-   sous records both and sends the person a notice. This design allows that for `sous trigger on`,
-   except for a `startedBy: "people"` workflow, which needs the person's own terminal. The other
-   choice is the person's own terminal for every trigger, since a trigger lets outside text start
-   runs until someone turns it off.
-2. What a claim that waited does when it can start. A claim waits while its workflow's text has no
-   yes, or while a limit holds it. This design starts it, however old. The other choices are to
-   skip it after a set time, or to ask the source with `get` whether the item still matches and
-   skip it when it does not.
 
 ## Alternatives rejected
 
