@@ -10,7 +10,7 @@ import { STATUS_LABEL, type Status } from "../ui/status-icon.tsx";
 import { WORKFLOW_PATH } from "./kit-data.ts";
 import { KitGroup } from "./kit-section.tsx";
 
-const ORIGINS: RunOrigin[] = ["cli", "view", "schedule", "rerun", "agent", "check"];
+const ORIGINS: RunOrigin[] = ["cli", "view", "schedule", "rerun", "agent", "check", "event"];
 
 export function LabelsKit() {
   const [now] = useState(() => Date.now());

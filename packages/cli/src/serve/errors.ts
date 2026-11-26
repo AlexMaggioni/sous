@@ -15,7 +15,7 @@ export class ApiFailure extends Error {
 }
 
 /** The refusals that ask for the person, or that a caller may not make. */
-const FORBIDDEN = new Set(["started_by_people", "not_approved", "question_for_people", "needs_person", "no_person_here"]);
+const FORBIDDEN = new Set(["started_by_people", "trigger_for_people", "not_approved", "question_for_people", "needs_person", "no_person_here"]);
 
 /** The refusals of a thing that is not there. */
 const MISSING = new Set(["no_such_run", "no_such_workflow", "no_such_question", "no_such_step", "no_such_schedule", "no_such_topic", "step_not_running"]);

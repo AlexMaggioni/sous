@@ -1,0 +1,387 @@
+import assert from "node:assert/strict";
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { describe, it } from "node:test";
+import { listClaims, loadRecord, type HomePaths, type Launcher } from "@sous-run/engine";
+import { round, testHome } from "@sous-run/engine/testing";
+import type { Machine } from "../src/commands/index.js";
+import { sous } from "./sous.js";
+
+// sous trigger, sous item and run --event, on a project whose workflow fix watches a board file
+// through the fake source in test/fixtures/sources/board.mjs. A round runs in this process, and
+// the launcher only notes the runs it would start.
+
+const SOURCE = join(import.meta.dirname, "fixtures", "sources", "board.mjs");
+const PERSON: NodeJS.ProcessEnv = {};
+const CLAUDE: NodeJS.ProcessEnv = { CLAUDECODE: "1", CLAUDE_CODE_SESSION_ID: "s1" };
+
+interface BoardItem {
+  id: number;
+  open?: boolean;
+  label?: string;
+  title?: string;
+  author?: string;
+  trust?: string;
+}
+
+function boardHome(items: BoardItem[] = [], on: Record<string, unknown> = {}) {
+  const { paths, projectDir } = testHome();
+  mkdirSync(join(projectDir, ".sous", "sources"), { recursive: true });
+  copyFileSync(SOURCE, join(projectDir, ".sous", "sources", "board.mjs"));
+  const board = join(mkdtempSync(join(tmpdir(), "sous-board-")), "board.json");
+  const save = (list: BoardItem[]) => writeFileSync(board, JSON.stringify({ items: list }));
+  save(items);
+  const meta = { name: "fix", description: "fix a bug", place: "none", on: { source: "board", watch: { file: board, label: "bug" }, ...on } };
+  writeFileSync(join(projectDir, ".sous", "workflows", "fix.js"), `export const meta = ${JSON.stringify(meta)}\nreturn args.event.key\n`);
+  const launched: string[] = [];
+  const launch: Launcher = (_paths, runId, mode) => void launched.push(`${mode} ${runId}`);
+  let clock = Date.now();
+  return {
+    paths,
+    projectDir,
+    board,
+    save,
+    launched,
+    launch,
+    run: (argv: string[], env = PERSON) => sous(paths, [...argv, "--project", projectDir], { env, launch }),
+    round: () => {
+      clock += 10 * 60_000;
+      return round(paths, { launch, tell: () => {}, now: new Date(clock) });
+    },
+  };
+}
+
+const json = <T>(run: { code: number; out: string }): T => {
+  try {
+    return JSON.parse(run.out) as T;
+  } catch {
+    throw new Error(`not JSON (exit ${run.code}): ${run.out}`);
+  }
+};
+
+describe("sous trigger", () => {
+  it("tests a trigger that is off: one poll, no write, and nothing would start", async () => {
+    const h = boardHome([{ id: 1, label: "bug" }]);
+    const test = await h.run(["trigger", "test", "fix"]);
+    assert.equal(test.code, 0, test.out);
+    assert.match(test.out, /^fix-[0-9a-f]+  off\n  0 events\. This test wrote nothing\.\n$/);
+    const data = json<{ tests: Array<{ on: boolean; problems: string[]; events: unknown[] }> }>(await h.run(["trigger", "test", "fix", "--json"]));
+    assert.deepEqual(data.tests.map((test) => [test.on, test.problems, test.events]), [[false, [], []]]);
+    assert.equal(json<{ triggers: unknown[] }>(await h.run(["trigger", "list", "--json"])).triggers.length, 0, "the test turned nothing on");
+  });
+
+  it("exits 1 when the entry names a watch setting the source does not take", async () => {
+    const h = boardHome([], { watch: { file: "x", colour: "red" } });
+    const test = await h.run(["trigger", "test", "fix"]);
+    assert.equal(test.code, 1, test.out);
+    assert.match(test.out, /problem: the source takes no watch setting colour\. It takes file, label/);
+  });
+
+  it("turns on for the person, polls, claims a new match once, and lists it", async () => {
+    const h = boardHome([{ id: 1, label: "bug" }]);
+    const on = await h.run(["trigger", "on", "fix", "--json"]);
+    assert.equal(on.code, 0, on.out);
+    const turned = json<{ triggers: Array<{ id: string; workflow: string; source: string; starts: string[] }>; notes: string[]; next: Array<{ call: string }> }>(on);
+    assert.deepEqual(turned.triggers.map((t) => [t.workflow, t.source, t.starts]), [["fix", "board", ["matched"]]]);
+    assert.ok(turned.notes.some((note) => note.startsWith("the service is not running")), "it says no trigger polls without the service");
+    assert.deepEqual(turned.next.map((entry) => entry.call), ["sous trigger list --json"]);
+
+    await h.round();
+    assert.equal(h.launched.length, 0, "item 1 matched before the turn-on");
+    h.save([{ id: 1, label: "bug" }, { id: 2, label: "bug", title: "the save button" }, { id: 3 }]);
+    await h.round();
+    assert.equal(h.launched.length, 1, `one run for item 2: ${h.launched.join(", ")}`);
+    const runId = h.launched[0]!.split(" ")[1]!;
+    assert.equal(loadRecord(h.paths, runId)?.event?.key, "board/item/2");
+    await h.round();
+    assert.equal(h.launched.length, 1, "a second round starts nothing for the same item");
+
+    const items = json<{ items: Array<{ key: string; state: string; runId: string; by: string; url: string }> }>(await h.run(["trigger", "items", "--json"]));
+    assert.deepEqual(
+      items.items.map((item) => [item.key, item.state, item.runId, item.by, item.url]),
+      [["board/item/2", "started", runId, turned.triggers[0]!.id, "https://board.test/items/2"]],
+    );
+    const text = await h.run(["trigger", "items"]);
+    assert.match(text.out, new RegExp(`^board/item/2  started  ${runId}  by ${turned.triggers[0]!.id.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}  \\S+ ago\n  https://board.test/items/2\n$`));
+
+    const list = json<{ triggers: Array<{ id: string; state: string; lastGood?: string }>; service: { running: boolean } }>(await h.run(["trigger", "list", "--json"]));
+    assert.deepEqual(list.triggers.map((t) => [t.id, t.state, !!t.lastGood]), [[turned.triggers[0]!.id, "polling", true]]);
+    assert.equal(list.service.running, false);
+
+    const test = json<{ tests: Array<{ on: boolean; events: unknown[] }> }>(await h.run(["trigger", "test", "fix", "--json"]));
+    assert.deepEqual(test.tests.map((t) => [t.on, t.events.length]), [[true, 0]], "the on trigger polls from its cursor");
+  });
+
+  it("writes an agent's request, exits 66 with the person's command, and shows it in the list and the inbox", async () => {
+    const h = boardHome();
+    const asked = await h.run(["trigger", "on", "fix", "--json"], CLAUDE);
+    assert.equal(asked.code, 66, asked.out);
+    const error = json<{ error: { code: string; forPerson?: string } }>(asked).error;
+    assert.equal(error.code, "trigger_for_people");
+    assert.equal(error.forPerson, `sous trigger on fix --project ${h.projectDir}`);
+
+    const list = json<{ triggers: unknown[]; requests: Array<{ workflow: string; source: string; command: string }> }>(await h.run(["trigger", "list", "--json"]));
+    assert.deepEqual(list.triggers, []);
+    assert.deepEqual(list.requests.map((r) => [r.workflow, r.source, r.command]), [["fix", "board", `sous trigger on fix --project ${h.projectDir}`]]);
+    const inbox = await sous(h.paths, ["inbox"], { env: PERSON });
+    assert.match(inbox.out, /an agent asks to turn on fix, on board  \S+ ago\n  sous trigger on fix --project \S+ {4}\(sous trigger off \S+ drops it\)/);
+
+    const off = json<{ off: string[]; requests: string[] }>(await h.run(["trigger", "off", "fix", "--json"]));
+    assert.deepEqual([off.off.length, off.requests.length], [0, 1], "off drops the request");
+    assert.deepEqual(json<{ requests: unknown[] }>(await h.run(["trigger", "list", "--json"])).requests, []);
+  });
+
+  it("turns off, after which a new match starts nothing", async () => {
+    const h = boardHome();
+    assert.equal((await h.run(["trigger", "on", "fix"])).code, 0);
+    await h.round();
+    const off = await h.run(["trigger", "off", "fix"]);
+    assert.equal(off.code, 0, off.out);
+    assert.match(off.out, /^off: fix-[0-9a-f]+\n$/);
+    h.save([{ id: 5, label: "bug" }]);
+    await h.round();
+    assert.deepEqual(h.launched, []);
+    const again = await h.run(["trigger", "off", "fix", "--json"]);
+    assert.equal(again.code, 65, again.out);
+  });
+
+  it("release says nothing changed when no trigger is held, and refuses an agent", async () => {
+    const h = boardHome();
+    assert.equal((await h.run(["trigger", "on", "fix"])).code, 0);
+    const release = json<{ released: string[]; notes: string[] }>(await h.run(["trigger", "release", "fix", "--json"]));
+    assert.deepEqual(release, { released: [], notes: ["no trigger of fix is held, so nothing changed"], next: [] } as unknown as typeof release);
+    const agent = await h.run(["trigger", "release", "fix", "--json"], CLAUDE);
+    assert.equal(agent.code, 66, agent.out);
+    assert.equal(json<{ error: { code: string } }>(agent).error.code, "trigger_for_people");
+  });
+
+  it("refuses an unknown action, and an action that needs a workflow without one", async () => {
+    const h = boardHome();
+    assert.match((await h.run(["trigger", "restart"])).out, /^usage: sous trigger test\|on\|off\|list\|items\|release\n/);
+    assert.match((await h.run(["trigger", "on"])).out, /^usage: sous trigger on <workflow> \[--yes\]\n/);
+    assert.match((await h.run(["trigger", "items", "--held", "--ignored"])).out, /^usage: give --held or --ignored, not both\n/);
+  });
+
+  it("shows the items a trigger ignored, with why", async () => {
+    const h = boardHome([], { from: "me" });
+    assert.equal((await h.run(["trigger", "on", "fix"])).code, 0);
+    await h.round();
+    assert.equal((await h.run(["trigger", "items", "--ignored"])).out, "no trigger ignored an item\n");
+    assert.equal((await h.run(["trigger", "items"])).out, "no item is claimed\n");
+    assert.equal((await h.run(["trigger", "items", "--held"])).out, "no claim waits\n");
+
+    h.save([{ id: 6, label: "bug", author: "stranger", trust: "outside" }]);
+    await h.round();
+    assert.deepEqual(h.launched, [], "from: me ignores an outside author");
+    const ignored = json<{ ignored: Array<{ key: string; why: string; url: string }> }>(await h.run(["trigger", "items", "--ignored", "--json"])).ignored;
+    assert.deepEqual(ignored.map((item) => [item.key, item.url]), [["board/item/6", "https://board.test/items/6"]]);
+    assert.match(ignored[0]!.why, /stranger/);
+    assert.deepEqual(listClaims(h.paths), [], "an ignored item has no claim");
+  });
+});
+
+describe("sous item claim", () => {
+  it("claims an item for the person once, and refuses a second claim with item_taken", async () => {
+    const h = boardHome();
+    const first = await sous(h.paths, ["item", "claim", "board/item/9", "https://board.test/items/9"], { env: PERSON });
+    assert.deepEqual(first, { code: 0, out: "claimed board/item/9 by the person, with no run, so no trigger starts it\n" });
+    const second = await sous(h.paths, ["item", "claim", "board/item/9", "--json"], { env: PERSON });
+    assert.equal(second.code, 66, second.out);
+    assert.equal(json<{ error: { code: string } }>(second).error.code, "item_taken");
+    assert.deepEqual(listClaims(h.paths).map((claim) => [claim.key, claim.state, claim.url]), [["board/item/9", "skipped", "https://board.test/items/9"]]);
+  });
+
+  it("refuses a URL that is not https and a call with no key", async () => {
+    const h = boardHome();
+    assert.match((await sous(h.paths, ["item", "claim", "k", "http://x"], { env: PERSON })).out, /^usage: the item's url starts with https:\/\/, got "http:\/\/x"\n/);
+    assert.match((await sous(h.paths, ["item", "claim"], { env: PERSON })).out, /^usage: sous item claim <key> \[url\]\n/);
+  });
+
+  it("a claimed item starts no run from the trigger", async () => {
+    const h = boardHome();
+    assert.equal((await h.run(["trigger", "on", "fix"])).code, 0);
+    await h.round();
+    await sous(h.paths, ["item", "claim", "board/item/4"], { env: PERSON });
+    h.save([{ id: 4, label: "bug" }]);
+    await h.round();
+    assert.deepEqual(h.launched, []);
+  });
+});
+
+describe("sous run --event", () => {
+  it("builds the event from the source for the person, claims the item, and the trigger then leaves it", async () => {
+    const h = boardHome([{ id: 7, label: "bug", title: "the login page" }]);
+    const run = await h.run(["run", "fix", "--event", "board/item/7", "--json"]);
+    assert.equal(run.code, 0, run.out);
+    const { runId } = json<{ runId: string }>(run);
+    const record = loadRecord(h.paths, runId)!;
+    assert.deepEqual(record.event, { key: "board/item/7", url: "https://board.test/items/7" });
+    assert.equal((record.args.event as { text: { title: string } }).text.title, "the login page");
+    assert.deepEqual(listClaims(h.paths).map((claim) => [claim.key, claim.runId, claim.by.kind]), [["board/item/7", runId, "person"]]);
+    const show = await sous(h.paths, ["show", runId], { env: PERSON });
+    assert.match(show.out, /\nitem {6}board\/item\/7  https:\/\/board\.test\/items\/7\n/);
+
+    assert.equal((await h.run(["trigger", "on", "fix"])).code, 0);
+    await h.round();
+    h.save([{ id: 7, label: "bug", title: "the login page", open: true }, { id: 8, label: "bug" }]);
+    await h.round();
+    assert.equal(h.launched.filter((line) => line.startsWith("start ")).length, 2, `the person's run and item 8's: ${h.launched.join(", ")}`);
+  });
+
+  it("finds the item by its URL, and notes when it does not meet the conditions now", async () => {
+    const h = boardHome([{ id: 3, label: "chore" }]);
+    const run = await h.run(["run", "fix", "--event", "https://board.test/items/3", "--json"]);
+    assert.equal(run.code, 0, run.out);
+    const notes = json<{ notes: string[] }>(run).notes;
+    assert.ok(notes.some((note) => note === "board/item/3 does not meet the conditions of fix now (closed or without the label). The run starts, since the person started it by hand."), notes.join("\n"));
+  });
+
+  it("refuses an agent's --event before any source runs", async () => {
+    const h = boardHome([{ id: 3, label: "bug" }]);
+    const run = await h.run(["run", "fix", "--event", "board/item/3", "--json"], CLAUDE);
+    assert.equal(run.code, 66, run.out);
+    assert.equal(json<{ error: { code: string } }>(run).error.code, "needs_person");
+    assert.ok(!existsSync(`${h.board}.calls`));
+    assert.deepEqual(listClaims(h.paths), []);
+  });
+
+  it("dry-runs with the event in sous check, and reports the on problems", async () => {
+    const h = boardHome([{ id: 3, label: "bug" }]);
+    const check = await h.run(["check", "fix", "--json"]);
+    assert.equal(json<{ problems: string[] }>(check).problems.length, 0, check.out);
+    const dry = await h.run(["check", "fix", "--dry-run", "--event", "board/item/3", "--json"]);
+    assert.equal(dry.code, 0, dry.out);
+    assert.deepEqual(listClaims(h.paths), [], "a dry run claims nothing");
+
+    writeFileSync(join(h.projectDir, ".sous", "workflows", "fix.js"), `export const meta = ${JSON.stringify({ name: "fix", description: "d", place: "none", on: { source: "board", watch: { file: h.board, colour: "red" } } })}\nreturn 1\n`);
+    const bad = json<{ problems: string[] }>(await h.run(["check", "fix", "--json"]));
+    assert.ok(bad.problems.some((problem) => problem.includes("meta.on: the source takes no watch setting colour")), bad.problems.join("\n"));
+  });
+});
+
+describe("status shows the triggers", () => {
+  it("lists the triggers that are on and the requests, with the service note", async () => {
+    const h = boardHome();
+    assert.equal((await h.run(["trigger", "on", "fix"])).code, 0);
+    const status = json<{ triggers: Array<{ workflow: string }>; notes: string[] }>(await sous(h.paths, ["status", "--json"], { env: PERSON }));
+    assert.deepEqual(status.triggers.map((t) => t.workflow), ["fix"]);
+    assert.ok(status.notes.some((note) => note.startsWith("the service is not running")), status.notes.join("\n"));
+    const text = await sous(h.paths, ["status"], { env: PERSON });
+    assert.match(text.out, /triggers that are on\n {2}fix-[0-9a-f]+ {2}fix {2}polling\n/);
+  });
+});
+
+/** A machine that keeps the files sous daemon install writes and the commands it runs. */
+function serviceMachine(platform: NodeJS.Platform) {
+  const files = new Map<string, string>();
+  const ran: string[] = [];
+  const out: string[] = [];
+  const no = () => {
+    throw new Error("sous daemon install does not do this");
+  };
+  const machine: Machine = {
+    readText: (file) => files.get(file) ?? readFileSync(file, "utf8"),
+    exists: (file) => files.has(file),
+    writeText: (file, text) => void files.set(file, text),
+    remove: (file) => void files.delete(file),
+    guideDir: "",
+    skillDir: "",
+    sourcesDir: "",
+    platform,
+    spawnDaemon: no,
+    kill: no,
+    sleep: async () => {},
+    version: "0.0.0",
+    cliPath: "/opt/sous/dist/cli.js",
+    latestVersion: no,
+    run: async (command) => (ran.push(command.join(" ")), 0),
+    isTerminal: false,
+    ask: no,
+    open: no,
+    untilStopped: no,
+    out: (line) => out.push(line),
+    write: (text) => out.push(text),
+    err: (line) => out.push(line),
+  };
+  return { machine, files, ran, out };
+}
+
+async function daemon(paths: HomePaths, argv: string[], machine: Machine, env: NodeJS.ProcessEnv) {
+  const before = process.env.SOUS_HOME;
+  process.env.SOUS_HOME = paths.home;
+  try {
+    const { main } = await import("../src/cli.js");
+    return await main(["daemon", ...argv], { env, machine });
+  } finally {
+    if (before === undefined) delete process.env.SOUS_HOME;
+    else process.env.SOUS_HOME = before;
+  }
+}
+
+describe("sous daemon install", () => {
+  it("writes a launchd agent on macOS that restarts after a crash, loads it, and uninstall unloads it", async () => {
+    const { paths } = testHome();
+    const home = mkdtempSync(join(tmpdir(), "sous-login-"));
+    const m = serviceMachine("darwin");
+    const env = { HOME: home, PATH: "/usr/bin:/bin", SOUS_HOME: paths.home };
+    assert.equal(await daemon(paths, ["install", "--json"], m.machine, env), 0, m.out.join(""));
+    const file = join(home, "Library", "LaunchAgents", "run.sous.daemon.plist");
+    const plist = m.files.get(file)!;
+    assert.ok(plist, `wrote ${[...m.files.keys()].join(", ")}`);
+    assert.match(plist, new RegExp(`<array><string>${process.execPath.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}</string><string>/opt/sous/dist/cli\\.js</string><string>daemon</string><string>run</string></array>`));
+    assert.match(plist, /<key>KeepAlive<\/key><dict><key>SuccessfulExit<\/key><false\/><\/dict>/);
+    assert.match(plist, /<key>RunAtLoad<\/key><true\/>/);
+    assert.match(plist, new RegExp(`<key>SOUS_HOME</key><string>${paths.home.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}</string>`));
+    const uid = process.getuid?.() ?? 0;
+    assert.deepEqual(m.ran, [`launchctl bootstrap gui/${uid} ${file}`]);
+    const reply = JSON.parse(m.out.join("")) as { installed: string };
+    assert.equal(reply.installed, file);
+
+    m.ran.length = 0;
+    assert.equal(await daemon(paths, ["install"], m.machine, env), 0);
+    assert.deepEqual(m.ran, [`launchctl bootout gui/${uid}/run.sous.daemon`, `launchctl bootstrap gui/${uid} ${file}`], "a second install unloads the old one first");
+
+    m.ran.length = 0;
+    assert.equal(await daemon(paths, ["uninstall"], m.machine, env), 0);
+    assert.deepEqual(m.ran, [`launchctl bootout gui/${uid}/run.sous.daemon`]);
+    assert.equal(m.files.has(file), false);
+  });
+
+  it("writes a systemd user unit on Linux, quoted for systemd, and enables it", async () => {
+    const { paths } = testHome();
+    const config = mkdtempSync(join(tmpdir(), "sous-config-"));
+    const m = serviceMachine("linux");
+    const env = { HOME: "/home/someone", XDG_CONFIG_HOME: config, PATH: "/usr/bin:/bin", SOUS_HOME: `${paths.home}%x` };
+    assert.equal(await daemon(paths, ["install"], m.machine, env), 0, m.out.join(""));
+    const file = join(config, "systemd", "user", "sous.service");
+    const unit = m.files.get(file)!;
+    assert.match(unit, new RegExp(`^ExecStart="${process.execPath.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}" "/opt/sous/dist/cli\\.js" "daemon" "run"$`, "m"));
+    assert.match(unit, /^Restart=on-failure$/m);
+    assert.match(unit, /^WantedBy=default\.target$/m);
+    assert.match(unit, /^Environment="SOUS_HOME=.*%%x"$/m, "a % is doubled for systemd");
+    assert.deepEqual(m.ran, ["systemctl --user daemon-reload", "systemctl --user enable --now sous.service"]);
+    m.ran.length = 0;
+    assert.equal(await daemon(paths, ["uninstall"], m.machine, env), 0);
+    assert.deepEqual(m.ran, ["systemctl --user disable --now sous.service"]);
+  });
+
+  it("says when the service is not installed, and refuses another system", async () => {
+    const { paths } = testHome();
+    const m = serviceMachine("darwin");
+    assert.equal(await daemon(paths, ["uninstall"], m.machine, { HOME: "/nowhere" }), 0);
+    assert.deepEqual(m.ran, []);
+    const w = serviceMachine("win32");
+    assert.equal(await daemon(paths, ["install"], w.machine, { HOME: "/nowhere" }), 1);
+    assert.match(w.out.join(""), /sous daemon install works on macOS and Linux/);
+  });
+
+  it("stops a load that fails, and says what failed", async () => {
+    const { paths } = testHome();
+    const m = serviceMachine("linux");
+    m.machine.run = async (command) => (m.ran.push(command.join(" ")), command.includes("enable") ? 1 : 0);
+    const code = await daemon(paths, ["install"], m.machine, { HOME: "/home/someone", XDG_CONFIG_HOME: mkdtempSync(join(tmpdir(), "sous-config-")) });
+    assert.equal(code, 1);
+    assert.match(m.out.join(""), /systemctl --user enable --now sous\.service exited with 1/);
+  });
+});

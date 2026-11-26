@@ -57,7 +57,7 @@ export interface Overview {
 // ── GET /api/runs: every run, newest first ──
 
 /** Who started a run. "view" is the person on this page, "cli" the person in a terminal. */
-export type RunOrigin = "cli" | "view" | "schedule" | "rerun" | "agent" | "check";
+export type RunOrigin = "cli" | "view" | "schedule" | "rerun" | "agent" | "check" | "event";
 
 export interface RunRow {
   id: string;

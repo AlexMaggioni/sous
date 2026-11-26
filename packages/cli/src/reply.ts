@@ -103,7 +103,7 @@ const below = (body: ErrorBody): string[] => [
 function shapeOf(error: unknown): { body: ErrorBody; exit: number; first: string } {
   if (error instanceof Refusal) {
     const body: ErrorBody = { code: error.code, message: error.message, change: error.change, call: error.call };
-    if (error.code === "started_by_people" && error.forPerson !== undefined) body.forPerson = error.forPerson;
+    if ((error.code === "started_by_people" || error.code === "trigger_for_people") && error.forPerson !== undefined) body.forPerson = error.forPerson;
     return { body, exit: error.missing ? 65 : 66, first: error.message };
   }
   if (error instanceof Usage) {

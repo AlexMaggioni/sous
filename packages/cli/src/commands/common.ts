@@ -1,7 +1,7 @@
 // What several commands share: the run a command names, the wait, and the start line.
 
 import { resolve } from "node:path";
-import { answerQuestion, findProjectDir, hint, logFile, readRun, runPreview, stopRun, waitForRun, word, type HomePaths, type RunQuestion, type RunRecord, type RunView } from "@sous-run/engine";
+import { answerQuestion, findProjectDir, hint, itemEvent, logFile, readRun, resolveWorkflow, runPreview, stopRun, waitForRun, word, type HomePaths, type RunQuestion, type RunRecord, type RunView } from "@sous-run/engine";
 import { str, Usage, type Parsed } from "../args.js";
 import { reply, type Next, type Reply } from "../reply.js";
 import type { Ctx } from "./index.js";
@@ -36,6 +36,32 @@ export function wholeFlag(args: Parsed, name: string, min: number): number | und
   const value = Number(text);
   if (!Number.isSafeInteger(value) || value < min) throw new Usage(`--${name} takes a whole number of ${min} or more, got "${text}"`);
   return value;
+}
+
+/**
+ * A workflow with meta.on takes --event as an item's URL or key, and sous builds the event with the
+ * source's get, or takes the claim's. A start by anyone but the person goes on as given, so the
+ * engine refuses it before a source runs. A dry run builds the event for any caller.
+ */
+export async function withEvent(ctx: Ctx, dir: string, workflow: string, inputs: Record<string, string | true>, dry: boolean): Promise<{ inputs: Record<string, unknown>; notes: string[] }> {
+  const given = inputs.event;
+  const unchanged = { inputs, notes: [] };
+  if (typeof given !== "string" || /^\s*\{/.test(given)) return unchanged;
+  if (!dry && ctx.who.through.kind !== "person") return unchanged;
+  let on = false;
+  try {
+    on = Boolean(resolveWorkflow(ctx.paths, dir, workflow).extras.on?.length);
+  } catch {
+    // The start or the check names the problem with the workflow.
+  }
+  if (!on) return unchanged;
+  const found = await itemEvent(ctx.paths, { workflow, projectDir: dir, item: given, shipped: ctx.machine.sourcesDir });
+  const notes: string[] = [];
+  if (found.fromClaim) notes.push(`the event of ${found.event.key} comes from its claim, as the trigger saw it`);
+  if (found.matches === false) {
+    notes.push(`${found.event.key} does not meet the conditions of ${workflow} now${found.why ? ` (${found.why})` : ""}. ${dry ? "The dry run goes on with it." : "The run starts, since the person started it by hand."}`);
+  }
+  return { inputs: { ...inputs, event: found.event }, notes };
 }
 
 /** The run id the command names. */

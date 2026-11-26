@@ -2,10 +2,10 @@
 // agents their steps name.
 
 import { resolve } from "node:path";
-import { approveCall, approveWorkflows, checkWorkflow, dryRun, isRequired, listAgents, projectWorkflows, rememberProject, word, workflowDiff, workflowOutline, type Answers, type InputSpec, type OutlineApproval, type Who, type WorkflowOutline } from "@sous-run/engine";
+import { approveCall, approveWorkflows, checkOnEntries, checkWorkflow, dryRun, isRequired, listAgents, projectWorkflows, rememberProject, word, workflowDiff, workflowOutline, type Answers, type InputSpec, type OutlineApproval, type Who, type WorkflowOutline } from "@sous-run/engine";
 import { RESERVED, str, Usage, type Parsed } from "../args.js";
 import { reply, type Next, type Reply } from "../reply.js";
-import { atProject, projectDir } from "./common.js";
+import { atProject, projectDir, withEvent } from "./common.js";
 import type { Ctx } from "./index.js";
 
 export function cmdWorkflows(args: Parsed, ctx: Ctx): Reply<object> {
@@ -255,8 +255,11 @@ export async function cmdCheck(args: Parsed, ctx: Ctx): Promise<Reply<object>> {
   const out = ctx.machine.out;
   const name = args.positional[0];
   if (!name) throw new Usage("sous check <workflow> [--name value ...] [--dry-run [--answers file.json]]");
-  const inputs = Object.keys(args.inputs).length ? args.inputs : undefined;
+  const given = await withEvent(ctx, dir, name, args.inputs, true);
+  const inputs = Object.keys(given.inputs).length ? given.inputs : undefined;
   const result = checkWorkflow(paths, dir, name, inputs);
+  result.problems.push(...(await checkOnEntries(paths, { workflow: name, projectDir: dir, shipped: ctx.machine.sourcesDir })));
+  result.notes.push(...given.notes);
   for (const input of Object.keys(result.inputs).filter((key) => RESERVED.includes(key))) {
     result.notes.push(`the input ${input} has the name of a sous flag, so give it after --: sous run ${name} -- --${input} value`);
   }
@@ -278,7 +281,7 @@ export async function cmdCheck(args: Parsed, ctx: Ctx): Promise<Reply<object>> {
   const answersFile = str(args.flags.answers);
   const answers = answersFile ? readAnswers(ctx, resolve(answersFile)) : undefined;
   if (!json) out("dry run with stand-in agents. Code steps run for real, never in the project folder, and what they make is deleted after.");
-  const dry = await dryRun(paths, { workflow: name, projectDir: dir, inputs: args.inputs, who: ctx.who, command: ctx.command, ...(answers ? { answers } : {}), ...(json ? {} : { log: (line: string) => out(`  ${line}`) }) });
+  const dry = await dryRun(paths, { workflow: name, projectDir: dir, inputs: given.inputs, who: ctx.who, command: ctx.command, ...(answers ? { answers } : {}), ...(json ? {} : { log: (line: string) => out(`  ${line}`) }) });
   if (json) return reply({ ...checked, dryRun: dry }, { notes, exit: dry.status === "completed" ? 0 : 1 });
   if (dry.status === "completed") {
     out(`dry run completed, with ${dry.agents.length} agent step${dry.agents.length === 1 ? "" : "s"} answered by stand-ins`);

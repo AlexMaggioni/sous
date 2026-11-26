@@ -69,8 +69,12 @@ function quietMachine(): Machine {
   return {
     readText: no("read a file"),
     exists: () => false,
+    writeText: no("write a file"),
+    remove: no("remove a file"),
     guideDir: "",
     skillDir: "",
+    sourcesDir: "",
+    platform: process.platform,
     spawnDaemon: no("start the service"),
     kill: no("end a process"),
     sleep: (ms) => new Promise((done) => setTimeout(done, ms)),

@@ -3,7 +3,7 @@
 import { isPlace, rerunRun, resumeRun, resumeWithNote, startRun, word, type Place, type Refusal } from "@sous-run/engine";
 import { parseSets, str, Usage, type Parsed } from "../args.js";
 import { reply, type Next, type Reply } from "../reply.js";
-import { atProject, needRun, projectDir, startedOrWait, wholeFlag } from "./common.js";
+import { atProject, needRun, projectDir, startedOrWait, wholeFlag, withEvent } from "./common.js";
 import { stateNext } from "./control.js";
 import type { Ctx } from "./index.js";
 
@@ -44,10 +44,11 @@ export async function cmdRun(args: Parsed, ctx: Ctx): Promise<Reply<object>> {
   if (place !== undefined && !isPlace(place)) throw new Usage(`--place is worktree, folder or none, got "${place}"`);
   const concurrency = str(args.flags.concurrency);
   const budget = budgetOf(args, ctx);
+  const { inputs, notes } = await withEvent(ctx, dir, workflow, args.inputs, false);
   const record = startRun(paths, ctx.launch, {
     workflow,
     projectDir: dir,
-    inputs: args.inputs,
+    inputs,
     ...(place ? { place: place as Place } : {}),
     ...(sets(args).length ? { overrides: parseSets(sets(args)) } : {}),
     ...(str(args.flags.model) ? { defaultModel: str(args.flags.model)! } : {}),
@@ -61,7 +62,8 @@ export async function cmdRun(args: Parsed, ctx: Ctx): Promise<Reply<object>> {
     command: ctx.command,
     ...(args.flags["let-agent-answer"] ? { letAgentAnswer: true } : {}),
   });
-  return startedOrWait(ctx, record, "start", args);
+  const started = await startedOrWait(ctx, record, "start", args);
+  return { ...started, notes: [...notes, ...started.notes] };
 }
 
 export async function cmdResume(args: Parsed, ctx: Ctx): Promise<Reply<object>> {

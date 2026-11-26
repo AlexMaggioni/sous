@@ -1,6 +1,6 @@
 // sous schedule and daemon: the service that starts runs on its own.
 
-import { resolve } from "node:path";
+import { join, resolve } from "node:path";
 import {
   cronMatches,
   daemonLog,
@@ -144,8 +144,12 @@ export async function cmdDaemon(args: Parsed, ctx: Ctx): Promise<Reply<object>> 
   const start: Next = { call: "sous daemon start --json", does: "starts the service" };
   switch (action) {
     case "run":
-      await daemonMain(paths, ctx.launch);
+      await daemonMain(paths, ctx.launch, { shipped: machine.sourcesDir });
       return reply({});
+    case "install":
+      return installService(ctx, pid);
+    case "uninstall":
+      return uninstallService(ctx);
     case "start": {
       if (pid) return said(`the service runs already (pid ${pid})`, pid, ["the service runs already, so nothing started."]);
       const started = machine.spawnDaemon(paths);
@@ -159,6 +163,115 @@ export async function cmdDaemon(args: Parsed, ctx: Ctx): Promise<Reply<object>> 
       // A service that does not run is a state, not a failure.
       return pid ? said(`the service runs (pid ${pid}). Log: ${log}`, pid) : said("the service is not running: sous daemon start", null, ["the service is not running"], [start]);
     default:
-      throw new Usage("sous daemon start|stop|status|run");
+      throw new Usage("sous daemon start|stop|status|install|uninstall|run");
   }
+}
+
+/** The name launchd and systemd know the service by. */
+const LABEL = "run.sous.daemon";
+
+/** Where the service's login file goes, and the commands that load and unload it. */
+function serviceFiles(ctx: Ctx): { file: string; text: (command: string[]) => string; load: string[][]; unload: string[][] } {
+  const home = ctx.env.HOME;
+  if (!home) throw new Error("HOME is not set, so sous cannot find where the service's login file goes");
+  const uid = process.getuid?.() ?? 0;
+  if (ctx.machine.platform === "darwin") {
+    const file = join(home, "Library", "LaunchAgents", `${LABEL}.plist`);
+    return { file, text: (command) => plist(command, ctx.env), load: [["launchctl", "bootstrap", `gui/${uid}`, file]], unload: [["launchctl", "bootout", `gui/${uid}/${LABEL}`]] };
+  }
+  if (ctx.machine.platform === "linux") {
+    const file = join(ctx.env.XDG_CONFIG_HOME || join(home, ".config"), "systemd", "user", "sous.service");
+    return {
+      file,
+      text: (command) => unit(command, ctx.env),
+      load: [["systemctl", "--user", "daemon-reload"], ["systemctl", "--user", "enable", "--now", "sous.service"]],
+      unload: [["systemctl", "--user", "disable", "--now", "sous.service"]],
+    };
+  }
+  throw new Error("sous daemon install works on macOS and Linux. Start the service with sous daemon start.");
+}
+
+/** The environment the service keeps: the PATH that finds the programs its steps run, and the home. */
+const kept = (env: NodeJS.ProcessEnv): Array<[string, string]> => (["PATH", "SOUS_HOME"] as const).flatMap((name) => (env[name] ? [[name, env[name]!] as [string, string]] : []));
+
+const xml = (text: string) => text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+
+/** A launchd agent: it starts at login, and again when the service exits with a failure or a signal. */
+function plist(command: string[], env: NodeJS.ProcessEnv): string {
+  const lines = [
+    `<?xml version="1.0" encoding="UTF-8"?>`,
+    `<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">`,
+    `<plist version="1.0">`,
+    `<dict>`,
+    `  <key>Label</key><string>${LABEL}</string>`,
+    `  <key>ProgramArguments</key>`,
+    `  <array>${command.map((part) => `<string>${xml(part)}</string>`).join("")}</array>`,
+    `  <key>EnvironmentVariables</key>`,
+    `  <dict>${kept(env).map(([name, value]) => `<key>${name}</key><string>${xml(value)}</string>`).join("")}</dict>`,
+    `  <key>RunAtLoad</key><true/>`,
+    `  <key>KeepAlive</key><dict><key>SuccessfulExit</key><false/></dict>`,
+    `  <key>ThrottleInterval</key><integer>10</integer>`,
+    `</dict>`,
+    `</plist>`,
+  ];
+  return `${lines.join("\n")}\n`;
+}
+
+/** A systemd user unit, with the same rules as the launchd agent. */
+function unit(command: string[], env: NodeJS.ProcessEnv): string {
+  // systemd reads C escapes inside double quotes, and % starts one of its own specifiers.
+  const quote = (part: string) => `"${part.replace(/\\/g, "\\\\").replace(/"/g, '\\"').replace(/%/g, "%%")}"`;
+  const lines = [
+    "[Unit]",
+    "Description=sous, the service that starts runs",
+    "",
+    "[Service]",
+    `ExecStart=${command.map(quote).join(" ")}`,
+    ...kept(env).map(([name, value]) => `Environment=${quote(`${name}=${value}`)}`),
+    "Restart=on-failure",
+    "RestartSec=10",
+    "",
+    "[Install]",
+    "WantedBy=default.target",
+  ];
+  return `${lines.join("\n")}\n`;
+}
+
+/** Run each command, and give the first that failed with its exit code. */
+async function runAll(ctx: Ctx, commands: string[][]): Promise<string | undefined> {
+  for (const command of commands) {
+    const code = await ctx.machine.run(command);
+    if (code !== 0) return `${command.join(" ")} exited with ${code}`;
+  }
+  return undefined;
+}
+
+/**
+ * `sous daemon install`: a launchd agent on macOS or a systemd user unit on Linux, so the service
+ * starts at login and again after a crash. A service that runs already is stopped first, so the
+ * one the system starts takes its place.
+ */
+async function installService(ctx: Ctx, pid: number | undefined): Promise<Reply<object>> {
+  const service = serviceFiles(ctx);
+  const command = [process.execPath, ctx.machine.cliPath, "daemon", "run"];
+  if (pid) {
+    ctx.machine.kill(pid);
+    for (let waited = 0; daemonPid(ctx.paths) && waited < 10_000; waited += 100) await ctx.machine.sleep(100);
+    if (daemonPid(ctx.paths)) throw new Error(`the service (pid ${pid}) did not stop, so the installed one could not start. Run sous daemon stop, then install again.`);
+  }
+  if (ctx.machine.exists(service.file)) await runAll(ctx, service.unload);
+  ctx.machine.writeText(service.file, service.text(command));
+  const failed = await runAll(ctx, service.load);
+  if (failed) throw new Error(`sous wrote ${service.file}, and ${failed}. Read the error above, then run sous daemon install again.`);
+  const notes = [`the service starts at login and again after a crash. sous daemon uninstall removes ${service.file}.`];
+  return reply({ installed: service.file, command }, { text: [`installed ${service.file}`], notes });
+}
+
+async function uninstallService(ctx: Ctx): Promise<Reply<object>> {
+  const service = serviceFiles(ctx);
+  if (!ctx.machine.exists(service.file)) return reply({ removed: null }, { text: ["the service is not installed"], notes: ctx.json ? ["the service is not installed, so nothing changed."] : [] });
+  const failed = await runAll(ctx, service.unload);
+  ctx.machine.remove(service.file);
+  const notes = failed ? [`${failed}. The file is gone, so the service no longer starts at login.`] : [];
+  return reply({ removed: service.file }, { text: [`removed ${service.file}. The service no longer starts at login.`], notes });
 }
