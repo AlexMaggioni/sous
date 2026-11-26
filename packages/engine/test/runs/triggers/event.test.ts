@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { checkEvent, cleanText, isEventName, type CheckedEvent } from "../../../src/runs/triggers/event.js";
+import { checkEvent, isEventName, type CheckedEvent } from "../../../src/runs/triggers/event.js";
 
 // Other people write the items a source reads, so sous checks every field of an event before a
 // run sees it. Only args.event.text carries their words, and nothing else can carry a command.
@@ -85,17 +85,19 @@ describe("checkEvent", () => {
   });
 });
 
-describe("cleanText", () => {
-  it("removes control characters, the characters that turn text around, and tag characters", () => {
-    assert.equal(cleanText("a\u0000b\u0007c\nd\te\u001b[31m"), "abc\nd\te[31m");
-    assert.equal(cleanText("safe‮evil⁦x⁩"), "safeevilx");
+describe("the text of an event", () => {
+  const body = (text: string) => checked({ ...good, text: { body: text } }).text.body;
+
+  it("loses control characters, the characters that turn text around, and tag characters", () => {
+    assert.equal(body("a\u0000b\u0007c\nd\te\u001b[31m"), "abc\nd\te[31m");
+    assert.equal(body("safe\u202eevil\u2066x\u2069"), "safeevilx");
     const hidden = [..."ignore"].map((letter) => String.fromCodePoint(0xe0000 + letter.charCodeAt(0))).join("");
-    assert.equal(cleanText(`hello${hidden}world`), "helloworld");
+    assert.equal(body(`hello${hidden}world`), "helloworld");
   });
 
-  it("hides credentials and cuts to 20,000 characters", () => {
-    assert.equal(cleanText("token ghp_abcdefghijklmnopqrstuvwxyz0123 here"), "token [REDACTED] here");
-    assert.equal(cleanText("x".repeat(30_000)).length, 20_000);
+  it("hides credentials and is cut to 20,000 characters", () => {
+    assert.equal(body("token ghp_abcdefghijklmnopqrstuvwxyz0123 here"), "token [REDACTED] here");
+    assert.equal(body("x".repeat(30_000)).length, 20_000);
   });
 });
 

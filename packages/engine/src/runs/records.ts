@@ -7,7 +7,7 @@
 
 import { appendFileSync, existsSync, readFileSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
 import type { HarnessId, SteerOutcome } from "@sous-run/harnesses";
-import { appendJsonLine, readJsonFile, readJsonLines, writeJsonFile } from "../json-file.js";
+import { appendJsonLine, readJsonFile, readJsonLines, writeJsonFile, writeJsonFileDurably } from "../json-file.js";
 import { processAlive } from "../process-alive.js";
 import { redactText } from "../redact.js";
 import type { ActivityEntry, ActivityStep, OnActivity } from "../steps/activity.js";
@@ -33,9 +33,12 @@ export interface RunRecord {
   worktree?: string;
   branch?: string;
   priority: Priority;
-  /** Who started it: a person at the command line, a schedule, a rerun, or an agent in another run. */
-  origin: "cli" | "schedule" | "rerun" | "agent" | "check";
+  /** Who started it: a person at the command line, a schedule, a rerun, an agent in another run,
+   *  or an outside event through a trigger. */
+  origin: "cli" | "schedule" | "rerun" | "agent" | "check" | "event";
   schedule?: string;
+  /** The item of a run whose inputs hold an event, and the trigger that started it, if one did. */
+  event?: { key: string; url?: string; trigger?: string };
   /** The worker process, while one runs the run. */
   pid?: number;
   /** The boot the pid belongs to. A pid from another boot names some other process. */
@@ -158,7 +161,9 @@ export function loadSnapshot(paths: HomePaths, runId: string): Record<string, st
 }
 
 export function saveRecord(paths: HomePaths, record: RunRecord): void {
-  writeJsonFile(recordFile(paths, record.runId), record);
+  // The record of an item's run reaches the disk before its claim says it started, so a power cut
+  // never leaves a started claim with no run.
+  (record.event ? writeJsonFileDurably : writeJsonFile)(recordFile(paths, record.runId), record);
 }
 
 /**

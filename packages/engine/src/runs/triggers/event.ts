@@ -40,7 +40,7 @@ function cleanWord(value: string, extra = ""): string {
 
 /** Control characters other than a newline and a tab, Unicode tag characters, and the
  *  characters that turn the direction of text, removed. Credentials hidden. */
-export function cleanText(value: string): string {
+function cleanText(value: string): string {
   const stripped = value.slice(0, TEXT_MAX).replace(/[\u0000-\u0008\u000B-\u001F\u007F-\u009F‪-‮⁦-⁩]|[\u{E0000}-\u{E007F}]/gu, "");
   return redactText(stripped).value;
 }

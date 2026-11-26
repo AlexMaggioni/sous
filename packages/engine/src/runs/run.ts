@@ -11,6 +11,7 @@ import { recordAndTell, type Tell } from "./notify.js";
 import type { HomePaths, Place } from "./home.js";
 import { decisionOf, listQuestions, questionView, readQuestion, removeRunQuestions, reply, triedOf, type Misfit, type Question, type QuestionView, type Reply } from "./inbox.js";
 import { answerCalls, letAgentAnswerBy, mayAnswer } from "./consent.js";
+import { refuseAgentAnswers } from "./triggers/start.js";
 import { createRun, type CreateRunRequest, type Launcher } from "./launch.js";
 import { findRecord, isRunId, listRecords, loadRecord, loadSnapshot, requestNote, requestPause, requestStepStop, scopePrefix, updateRecord, workerAlive, type NoteRequest, type RunRecord } from "./records.js";
 import { liveSteps, withTries, type RunningStep, type Step } from "./live-steps.js";
@@ -103,6 +104,8 @@ export interface ShortRun {
   resumesAt?: string;
   /** A dry run, from sous check --dry-run. It never resumes: the check runs it again. */
   dryRun?: true;
+  /** The outside item the run works on, when an event started it. */
+  item?: { key: string; url?: string; trigger?: string };
 }
 
 /** What a run that starts may cost, from the workflow's text and its last runs. */
@@ -248,6 +251,7 @@ export function shortRun(run: RunDetail, now: Date): ShortRun {
     ...withFailure(run.failure),
     ...(run.pause?.resumeAt ? { resumesAt: run.pause.resumeAt.toISOString() } : {}),
     ...(record.origin === "check" ? { dryRun: true as const } : {}),
+    ...(record.event ? { item: record.event } : {}),
   };
 }
 
@@ -553,6 +557,7 @@ export function resumeRun(paths: HomePaths, launch: Launcher, runId: string, who
   const { choice, letAgentAnswer } = options;
   const view = options.view ?? readRun(paths, runId);
   const { record, resume } = view;
+  refuseAgentAnswers(record.workflow, !!record.event, !!letAgentAnswer);
   const consent = letAgentAnswer ? letAgentAnswerBy(who, letAgentAnswer.command, new Date()) : undefined;
   const why = resume.ok ? undefined : resume.why;
   if (why === "older") {

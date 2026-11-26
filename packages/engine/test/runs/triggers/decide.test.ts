@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { backoffMs, burstHit, decideEvent, holdFor, launchStep, nextPollMs, passesFrom, startKinds } from "../../../src/runs/triggers/decide.js";
+import { backoffMs, burstHit, decideEvent, holdFor, launchStep, nextPollMs, startKinds } from "../../../src/runs/triggers/decide.js";
 import type { CheckedEvent } from "../../../src/runs/triggers/event.js";
 
 const event = (over: Partial<CheckedEvent> = {}): CheckedEvent => ({
@@ -14,21 +14,23 @@ const event = (over: Partial<CheckedEvent> = {}): CheckedEvent => ({
   ...over,
 });
 
-describe("passesFrom", () => {
+describe("the from rule of decideEvent", () => {
+  const passes = (from: Parameters<typeof decideEvent>[2]["from"], actor: CheckedEvent["actor"]) => decideEvent(event({ actor }), undefined, { from }, ["matched"]).what === "claim";
+
   it("lets the person and members in by default", () => {
-    assert.equal(passesFrom(undefined, { trust: "self" }), true);
-    assert.equal(passesFrom(undefined, { trust: "member" }), true);
-    for (const trust of ["outside", "bot", "unknown"] as const) assert.equal(passesFrom(undefined, { trust }), false, trust);
+    assert.equal(passes(undefined, { trust: "self" }), true);
+    assert.equal(passes(undefined, { trust: "member" }), true);
+    for (const trust of ["outside", "bot", "unknown"] as const) assert.equal(passes(undefined, { trust }), false, trust);
   });
 
   it("reads me, anyone, trust words and names", () => {
-    assert.equal(passesFrom("me", { trust: "member" }), false);
-    assert.equal(passesFrom("me", { trust: "self" }), true);
-    assert.equal(passesFrom("anyone", { trust: "unknown" }), true);
-    assert.equal(passesFrom(["bot"], { name: "renovate[bot]", trust: "bot" }), true);
-    assert.equal(passesFrom(["dependabot[bot]"], { name: "dependabot[bot]", trust: "bot" }), true);
-    assert.equal(passesFrom(["dependabot[bot]"], { name: "renovate[bot]", trust: "bot" }), false);
-    assert.equal(passesFrom(["sam"], { trust: "member" }), false, "a name needs the author's name");
+    assert.equal(passes("me", { trust: "member" }), false);
+    assert.equal(passes("me", { trust: "self" }), true);
+    assert.equal(passes("anyone", { trust: "unknown" }), true);
+    assert.equal(passes(["bot"], { name: "renovate[bot]", trust: "bot" }), true);
+    assert.equal(passes(["dependabot[bot]"], { name: "dependabot[bot]", trust: "bot" }), true);
+    assert.equal(passes(["dependabot[bot]"], { name: "renovate[bot]", trust: "bot" }), false);
+    assert.equal(passes(["sam"], { trust: "member" }), false, "a name needs the author's name");
   });
 });
 

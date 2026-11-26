@@ -1,0 +1,362 @@
+import assert from "node:assert/strict";
+import { readFileSync, writeFileSync } from "node:fs";
+import { describe, it } from "node:test";
+import { approveWorkflow } from "../../../src/runs/approvals.js";
+import { createRun } from "../../../src/runs/launch.js";
+import { listRuns } from "../../../src/runs/run.js";
+import { loadRecord } from "../../../src/runs/records.js";
+import { listClaims, readClaim } from "../../../src/runs/triggers/items.js";
+import { readTriggers, releaseTrigger, turnOff } from "../../../src/runs/triggers/registry.js";
+import { round, type CutPoint } from "../../../src/runs/triggers/round.js";
+import { markers, readCursor, readTriggerLog, takeTriggerLock, releaseTriggerLock } from "../../../src/runs/triggers/store.js";
+import { PERSON, plantState } from "../../../src/testing.js";
+import { triggerHome, type TriggerHome } from "../../helpers/triggers.js";
+
+// A round polls each trigger that is due, claims what its events start, and settles each claim
+// that waits. These tests drive rounds by hand against the fake source in
+// test/fixtures/sources/world.mjs. The launcher only notes the runs it would start.
+
+const key = (id: number) => `world/item/${id}`;
+const started = (h: TriggerHome) => h.launched.filter((line) => line.startsWith("start ")).map((line) => line.slice(6));
+const runOf = (h: TriggerHome, id: number) => readClaim(h.paths, key(id))?.runId;
+const done = (h: TriggerHome, runId: string) => {
+  const at = new Date().toISOString();
+  plantState(h.paths, { runId, status: "completed", startedAt: at, updatedAt: at, completedAt: at, agents: [], logs: [], phases: [] });
+};
+
+describe("a trigger from that moment", () => {
+  it("starts nothing for what matched before turn-on, and one run for an item that starts to match after", async () => {
+    const h = triggerHome({ world: { loudFirst: true } });
+    h.w.touch(1, { open: true });
+    h.w.touch(2, { open: false });
+    const { triggers } = await h.on();
+    const trigger = triggers[0]!;
+    assert.equal((await h.round()).claimed.length, 0, "the first poll's events start nothing");
+    assert.deepEqual(h.launched, []);
+
+    h.w.touch(2, { open: true });
+    const report = await h.round();
+    assert.deepEqual(report.claimed, [key(2)], "an old item that starts to match after turn-on starts a run");
+    const runId = runOf(h, 2)!;
+    assert.deepEqual(started(h), [runId]);
+    const record = loadRecord(h.paths, runId)!;
+    assert.equal(record.origin, "event");
+    assert.deepEqual(record.through, { kind: "trigger", trigger: trigger.id });
+    assert.deepEqual(record.event, { key: key(2), url: "https://world.test/items/2", trigger: trigger.id });
+    assert.equal((record.args.event as { key: string }).key, key(2), "the run gets the event as its input");
+    assert.equal(readClaim(h.paths, key(2))?.state, "started");
+    assert.deepEqual(markers(h.paths), [], "a started claim keeps no marker");
+
+    h.w.touch(2, { title: "edited" });
+    h.w.touch(1, { title: "edited too" });
+    await h.round();
+    assert.deepEqual(started(h), [runId], "a later change of a claimed item starts nothing, nor does an item that matched at turn-on");
+    assert.ok(readTriggerLog(h.paths).some((line) => line.decision === "follow-up" && line.key === key(2) && line.runId === runId));
+  });
+
+  it("starts twenty items in one round when the trigger has no limits", async () => {
+    const h = triggerHome({ world: { pageSize: 7 } });
+    await h.on();
+    for (let id = 1; id <= 20; id++) h.w.touch(id, { open: true });
+    const report = await h.round();
+    assert.equal(report.claimed.length, 20);
+    assert.equal(new Set(started(h)).size, 20);
+    assert.equal(listRuns(h.paths).length, 20);
+  });
+
+  it("ignores a kind the trigger does not start on, and an author that does not pass from", async () => {
+    const h = triggerHome({ on: { from: "me" } });
+    await h.on();
+    h.w.touch(1, { open: true, author: "stranger", trust: "unknown" });
+    h.w.touch(2, { open: true, author: "me", trust: "self" });
+    await h.round();
+    assert.deepEqual(started(h), [runOf(h, 2)]);
+    assert.equal(readClaim(h.paths, key(1)), undefined, "an item the trigger ignores gets no claim");
+    assert.match(readTriggerLog(h.paths).find((line) => line.decision === "ignored" && line.key === key(1))?.why ?? "", /stranger \(unknown\) does not pass from/);
+  });
+});
+
+describe("one run per item", () => {
+  it("gives an item two triggers match one run, by the trigger whose poll sees it first", async () => {
+    const h = triggerHome();
+    h.workflow("review", { source: "world", watch: h.w.watch({ labels: [] }) });
+    await h.on();
+    const { notes } = await h.on({ workflow: "review" });
+    assert.match(notes.join("\n"), /uses the source world too/);
+    h.w.touch(1, { open: true });
+    await h.round();
+    await h.round();
+    assert.equal(started(h).length, 1);
+    assert.equal(listRuns(h.paths).length, 1);
+    const claim = readClaim(h.paths, key(1))!;
+    const other = readTriggers(h.paths).find((trigger) => claim.by.kind === "trigger" && trigger.id !== claim.by.trigger)!;
+    const seen = readTriggerLog(h.paths).find((line) => line.trigger === other.id && line.key === key(1));
+    assert.match(seen?.why ?? "", new RegExp(`claimed the item first, for run ${claim.runId}`), "the second trigger logs why it starts nothing");
+  });
+
+  it("keeps the claim when the run fails, so the item does not start again", async () => {
+    const h = triggerHome();
+    await h.on();
+    h.w.touch(1, { open: true });
+    await h.round();
+    const runId = runOf(h, 1)!;
+    const at = new Date().toISOString();
+    plantState(h.paths, { runId, status: "failed", startedAt: at, updatedAt: at, agents: [], logs: [], phases: [] });
+    h.w.touch(1, { open: false });
+    h.w.touch(1, { open: true });
+    await h.round();
+    assert.deepEqual(started(h), [runId]);
+  });
+
+  it("does not start an item again after the trigger is turned off and on", async () => {
+    const h = triggerHome();
+    await h.on();
+    h.w.touch(1, { open: true });
+    await h.round();
+    await turnOff(h.paths, { workflow: "fix", projectDir: h.projectDir, who: PERSON });
+    await h.on();
+    h.w.touch(1, { open: false });
+    h.w.touch(1, { open: true });
+    h.w.touch(2, { open: true });
+    await h.round();
+    assert.deepEqual(started(h), [runOf(h, 1), runOf(h, 2)]);
+  });
+
+  it("lets a person's start by hand take an item whose claim waits, and then starts nothing more", async () => {
+    const h = triggerHome({ on: { maxActive: 1 } });
+    await h.on();
+    h.w.touch(1, { open: true });
+    h.w.touch(2, { open: true });
+    await h.round();
+    const waiting = readClaim(h.paths, key(2))!;
+    assert.match(waiting.held ?? "", /maxActive: 1 of 1/);
+    const mine = createRun(h.paths, { who: PERSON, workflow: "fix", projectDir: h.projectDir, inputs: { event: waiting.event } });
+    const claim = readClaim(h.paths, key(2))!;
+    assert.equal(claim.state, "skipped");
+    assert.equal(claim.why, `the person started run ${mine.runId} by hand`);
+    assert.deepEqual(claim.again.map((entry) => entry.runId), [mine.runId]);
+    done(h, runOf(h, 1)!);
+    await h.round();
+    assert.deepEqual(started(h), [runOf(h, 1)], "the trigger never starts the claim the person took");
+    assert.deepEqual(markers(h.paths), []);
+  });
+
+  it("does nothing while another process holds the lock", async () => {
+    const h = triggerHome();
+    await h.on();
+    h.w.touch(1, { open: true });
+    const token = takeTriggerLock(h.paths)!;
+    assert.equal((await h.round()).ran, false);
+    assert.deepEqual(h.w.calls().filter((call) => call === "poll").length, 1, "only the turn-on polled");
+    releaseTriggerLock(h.paths, token);
+    assert.equal((await h.round()).ran, true);
+    assert.equal(started(h).length, 1);
+  });
+});
+
+describe("a power cut at any point", () => {
+  const points: CutPoint[] = ["poll", "answer", "marker", "claim", "cursor", "createRun", "record", "launch"];
+  for (const point of points) {
+    it(`at ${point}: the next round starts the item once`, async () => {
+      const h = triggerHome();
+      await h.on();
+      h.w.touch(1, { open: true });
+      let cut = false;
+      await assert.rejects(
+        h.round({
+          cut: (at) => {
+            if (at === point && !cut) {
+              cut = true;
+              throw new Error(`power cut at ${point}`);
+            }
+          },
+        }),
+        new RegExp(`power cut at ${point}`),
+      );
+      assert.equal(cut, true);
+      await h.round();
+      await h.round();
+      const claim = readClaim(h.paths, key(1))!;
+      assert.equal(claim.state, "started");
+      assert.deepEqual(started(h), [claim.runId], "one launch, of the claim's run");
+      assert.deepEqual(listRuns(h.paths).map((run) => run.runId), [claim.runId], "one record");
+      assert.deepEqual(markers(h.paths), []);
+    });
+  }
+
+  it("leaves no claim a later round misses when the cut comes between the claim and the cursor", async () => {
+    const h = triggerHome({ on: { burst: 1 } });
+    await h.on();
+    h.w.touch(1, { open: true });
+    await assert.rejects(h.round({ cut: (at) => { if (at === "cursor") throw new Error("cut"); } }));
+    // The poll again sees the claim the cut left, and it still counts toward the burst.
+    h.w.touch(2, { open: true });
+    await h.round();
+    assert.match(readTriggers(h.paths)[0]!.held ?? "", /^burst: 2 new items/);
+  });
+});
+
+describe("holds", () => {
+  it("holds every new item of a burst, tells once, and after the release checks each with get", async () => {
+    const h = triggerHome({ on: { burst: 2 } });
+    await h.on();
+    for (const id of [1, 2, 3]) h.w.touch(id, { open: true });
+    await h.round();
+    await h.round();
+    assert.deepEqual(h.launched, []);
+    assert.equal(h.told.filter((line) => line.startsWith("fix holds its new items")).length, 1);
+    assert.match(readTriggers(h.paths)[0]!.held ?? "", /^burst: 3 new items in one poll, more than burst 2/);
+    for (const id of [1, 2, 3]) assert.match(readClaim(h.paths, key(id))!.held ?? "", /^burst/);
+
+    h.w.touch(3, { open: false });
+    await assert.rejects(releaseTrigger(h.paths, { workflow: "fix", projectDir: h.projectDir, who: { by: "agent", through: { kind: "agent", program: "claude" } } }), { code: "trigger_for_people" });
+    assert.equal(readTriggers(h.paths)[0]!.held !== undefined, true);
+    assert.equal((await releaseTrigger(h.paths, { workflow: "fix", projectDir: h.projectDir, who: PERSON })).length, 1);
+    await h.round();
+    assert.deepEqual(new Set(started(h)), new Set([runOf(h, 1), runOf(h, 2)]));
+    const skipped = readClaim(h.paths, key(3))!;
+    assert.equal(skipped.state, "skipped");
+    assert.equal(skipped.why, "closed");
+    assert.ok(h.told.some((line) => line.startsWith("An item that waited was skipped") && line.includes("items/3: closed")));
+    assert.ok(h.w.calls().filter((call) => call === "get").length >= 3, "each held claim was checked with get");
+  });
+
+  it("holds on a gap the source reports", async () => {
+    const h = triggerHome();
+    await h.on();
+    h.w.touch(1, { open: true });
+    h.w.set((state) => {
+      state.gap = "events before 10:00 are lost";
+    });
+    await h.round();
+    assert.deepEqual(h.launched, []);
+    assert.equal(readTriggers(h.paths)[0]!.held, "gap: events before 10:00 are lost");
+  });
+
+  it("starts one run at a time under maxActive, and the next once the first finishes", async () => {
+    const h = triggerHome({ on: { maxActive: 1 } });
+    await h.on();
+    h.w.touch(1, { open: true });
+    h.w.touch(2, { open: true });
+    await h.round();
+    await h.round();
+    assert.deepEqual(started(h), [runOf(h, 1)]);
+    done(h, runOf(h, 1)!);
+    await h.round();
+    assert.deepEqual(started(h), [runOf(h, 1), runOf(h, 2)]);
+    assert.ok(h.w.calls().includes("get"), "the claim that waited was checked again");
+  });
+
+  it("starts no more than perDay runs in 24 hours", async () => {
+    const h = triggerHome({ on: { perDay: 1 } });
+    await h.on();
+    h.w.touch(1, { open: true });
+    h.w.touch(2, { open: true });
+    await h.round();
+    done(h, runOf(h, 1)!);
+    await h.round();
+    assert.deepEqual(started(h), [runOf(h, 1)]);
+    assert.match(readClaim(h.paths, key(2))!.held ?? "", /^perDay: 1 of 1/);
+  });
+
+  it("holds the claims of an edited workflow until the person approves it, and tells once", async () => {
+    const h = triggerHome();
+    await h.on();
+    const file = readTriggers(h.paths)[0]!.file;
+    writeFileSync(file, readFileSync(file, "utf8").replace("return 'ok'", "return 'edited'"));
+    h.w.touch(1, { open: true });
+    h.w.touch(2, { open: true });
+    await h.round();
+    await h.round();
+    assert.deepEqual(h.launched, []);
+    assert.equal(readClaim(h.paths, key(1))!.held, "not approved");
+    assert.equal(h.told.filter((line) => line.startsWith("fix needs your approval")).length, 1);
+    approveWorkflow(h.paths, file, readFileSync(file, "utf8"), PERSON);
+    await h.round();
+    assert.equal(started(h).length, 2);
+  });
+});
+
+describe("a trigger stops", () => {
+  it("when its on entry changes, and tells once", async () => {
+    const h = triggerHome();
+    await h.on();
+    h.workflow("fix", { source: "world", watch: h.w.watch({ labels: ["bug"] }) });
+    h.w.touch(1, { open: true, labels: ["bug"] });
+    await h.round();
+    await h.round();
+    assert.deepEqual(h.launched, []);
+    assert.match(readTriggers(h.paths)[0]!.stopped ?? "", /the on entry of .* changed/);
+    assert.equal(h.told.filter((line) => line.startsWith("fix stopped watching")).length, 1);
+  });
+
+  it("when its source file changes", async () => {
+    const h = triggerHome();
+    await h.on();
+    const source = readTriggers(h.paths)[0]!.source.file;
+    writeFileSync(source, `${readFileSync(source, "utf8")}\n// changed\n`);
+    h.w.touch(1, { open: true });
+    await h.round();
+    assert.deepEqual(h.launched, []);
+    assert.match(readTriggers(h.paths)[0]!.stopped ?? "", /source file .* changed/);
+  });
+
+  it("and its waiting claims hold, then the turn-off skips them", async () => {
+    const h = triggerHome({ on: { maxActive: 1 } });
+    await h.on();
+    h.w.touch(1, { open: true });
+    h.w.touch(2, { open: true });
+    await h.round();
+    const result = await turnOff(h.paths, { workflow: "fix", projectDir: h.projectDir, who: PERSON });
+    assert.deepEqual(result.skipped, [key(2)]);
+    assert.equal(readClaim(h.paths, key(2))!.why, `the trigger ${result.off[0]} was turned off`);
+    assert.equal(readCursor(h.paths, result.off[0]!), undefined);
+    await h.round();
+    assert.deepEqual(started(h), [runOf(h, 1)]);
+  });
+});
+
+describe("a poll that fails", () => {
+  it("keeps the cursor, waits longer each time, and goes on when the source answers", async () => {
+    const h = triggerHome();
+    const id = (await h.on()).triggers[0]!.id;
+    const before = readCursor(h.paths, id)!.cursor;
+    h.w.touch(1, { open: true });
+    h.w.set((state) => {
+      state.fail = "the server said 502";
+    });
+    const report = await h.round();
+    assert.deepEqual(report.failed, [id]);
+    const cursor = readCursor(h.paths, id)!;
+    assert.deepEqual(cursor.cursor, before);
+    assert.equal(cursor.failures, 1);
+    assert.match(cursor.error ?? "", /502/);
+    h.w.set((state) => {
+      delete state.fail;
+    });
+    await h.round();
+    assert.equal(readCursor(h.paths, id)!.failures, 0);
+    assert.equal(started(h).length, 1);
+  });
+
+  it("claims nothing of a poll with one bad event", async () => {
+    const h = triggerHome({ world: { badEvent: true } });
+    await h.on();
+    h.w.touch(1, { open: true });
+    await h.round();
+    assert.deepEqual(listClaims(h.paths), []);
+    h.w.set((state) => {
+      delete state.badEvent;
+    });
+    await h.round();
+    assert.equal(started(h).length, 1);
+  });
+
+  it("is not due before its next poll", async () => {
+    const h = triggerHome();
+    await h.on();
+    h.w.touch(1, { open: true });
+    const report = await round(h.paths, { launch: h.launch, tell: h.tell, log: () => {}, now: h.now() });
+    assert.deepEqual(report.polled, []);
+  });
+});

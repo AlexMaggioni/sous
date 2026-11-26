@@ -28,7 +28,11 @@ export type RefusalCode =
   /** sous update could not read the latest version from the npm registry. */
   | "no_registry"
   /** The package manager that sous update ran failed. */
-  | "update_failed";
+  | "update_failed"
+  /** An agent asked to turn a trigger on. Only the person does, with the command in forPerson. */
+  | "trigger_for_people"
+  /** Another run holds the item's claim. */
+  | "item_taken";
 
 /** The codes of a thing that is not there. */
 const MISSING: ReadonlySet<RefusalCode> = new Set(["no_such_run", "no_such_workflow", "no_such_question", "no_such_step", "no_such_schedule", "no_such_topic", "step_not_running"]);
@@ -41,7 +45,7 @@ export class Refusal extends Error {
     readonly change: string,
     /** The command to run instead, or null when there is none. */
     readonly call: string | null,
-    /** The command a person types, set only on started_by_people. */
+    /** The command a person types, set only on started_by_people and trigger_for_people. */
     readonly forPerson?: string,
   ) {
     // The name stays "Error", so a refusal prints as the errors before it did.

@@ -6,7 +6,7 @@ import type { From, OnEntry } from "../../workflows/meta.js";
 import type { CheckedEvent, Trust } from "./event.js";
 
 /** Whether the item's author passes the trigger's `from`. Default "members": the person and members. */
-export function passesFrom(from: From | undefined, actor: CheckedEvent["actor"]): boolean {
+function passesFrom(from: From | undefined, actor: CheckedEvent["actor"]): boolean {
   const words = Array.isArray(from) ? from : [from ?? "members"];
   return words.some((word) => {
     if (word === "anyone") return true;

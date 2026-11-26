@@ -1,0 +1,514 @@
+// The triggers that are on, in triggers/triggers.json. Only the person turns one on, by a command
+// in their own terminal or the page's button. An agent's call writes a request for the person,
+// and a step of a run gets nothing. The entry pins what the person said yes to: the workflow file,
+// the project, a hash of the on entry and the source file with a hash of its text.
+
+import { createHash } from "node:crypto";
+import { readJsonFile, writeJsonFileDurably, type DurableIo } from "../../json-file.js";
+import { resolveWorkflow, type ResolvedWorkflow } from "../../workflows/dir.js";
+import type { OnEntry } from "../../workflows/meta.js";
+import { recordAction, type Who } from "../actions.js";
+import { needApproval } from "../approval-check.js";
+import { loadConfig, type HomePaths } from "../home.js";
+import { notify, type Tell } from "../notify.js";
+import { loadRecord } from "../records.js";
+import { Refusal, word } from "../refusal.js";
+import { decideEvent, nextPollMs, startKinds } from "./decide.js";
+import { checkEvent, isEventName, type CheckedEvent } from "./event.js";
+import { listClaims, readClaim, updateClaim } from "./items.js";
+import { describeSource, findSource, getFromSource, pollSource, SourceError, sourceHash, type Describe, type SourceFile } from "./source.js";
+import { folderFor, keyHash, readCursor, readRequests, releaseTriggerLock, removeCursor, removeMarker, removeRequest, takeTriggerLock, triggerLockHolder, triggersFile, writeCursor, writeRequest } from "./store.js";
+
+/** One trigger that is on: one entry of a workflow's meta.on. */
+export interface TriggerEntry {
+  /** The workflow's name and 4 hex of its file and the entry's place, such as bugfix-1a2b. */
+  id: string;
+  name: string;
+  /** The workflow file the person turned on. */
+  file: string;
+  projectDir: string;
+  /** The entry's place in meta.on. */
+  index: number;
+  on: OnEntry;
+  /** The sha256 of the entry. When the file's entry no longer has it, the trigger stops. */
+  onHash: string;
+  /** The source file, with the sha256 of its text when sous does not ship it. */
+  source: SourceFile & { hash?: string };
+  /** The kinds that start a run, by the entry or the source's describe. */
+  starts: string[];
+  turnedOnAt: string;
+  by: Who;
+  /** Why every claim of the trigger waits until the person releases it: a burst or a gap. */
+  held?: string;
+  heldAt?: string;
+  /** Why the trigger polls no more: its entry or its source changed since the person's yes. */
+  stopped?: string;
+  /** The notices the person got about this trigger, so each goes once. */
+  told?: string[];
+}
+
+/** An agent's request to turn a trigger on, until the person answers it. */
+export interface TriggerRequest {
+  trigger: string;
+  workflow: string;
+  file: string;
+  projectDir: string;
+  source: string;
+  watch: Record<string, unknown>;
+  events?: string[];
+  from?: OnEntry["from"];
+  limits: Pick<OnEntry, "every" | "budget" | "maxActive" | "perDay" | "burst">;
+  by: Who;
+  at: string;
+  /** The command the person types. */
+  command: string;
+}
+
+export function readTriggers(paths: HomePaths): TriggerEntry[] {
+  const value = readJsonFile<TriggerEntry[]>(triggersFile(paths));
+  return Array.isArray(value) ? value : [];
+}
+
+/** The list reaches the disk before the return. Only a holder of the trigger lock writes it. */
+export function writeTriggers(paths: HomePaths, triggers: TriggerEntry[], io?: DurableIo): void {
+  writeJsonFileDurably(folderFor(triggersFile(paths)), triggers, undefined, io);
+}
+
+export function readTriggerRequests(paths: HomePaths): TriggerRequest[] {
+  return readRequests<TriggerRequest>(paths);
+}
+
+/** The id of a workflow file's entry. Turning the same entry on again gives the same id. */
+function triggerId(name: string, file: string, index: number): string {
+  const tail = createHash("sha256").update(`${file}#${index}`).digest("hex").slice(0, 4);
+  return `${name.replace(/[^A-Za-z0-9._-]/g, "_").slice(0, 80)}-${tail}`;
+}
+
+/** The sha256 of an on entry, with its keys in order, so the same entry gives the same hash. */
+export function onHash(entry: OnEntry): string {
+  const sorted = (value: unknown): unknown =>
+    Array.isArray(value)
+      ? value.map(sorted)
+      : value && typeof value === "object"
+        ? Object.fromEntries(Object.keys(value).sort().map((key) => [key, sorted((value as Record<string, unknown>)[key])]))
+        : value;
+  return createHash("sha256").update(JSON.stringify(sorted(entry))).digest("hex");
+}
+
+/** Run `work` while this process holds the trigger lock. Waits up to `waitMs` for a round to end. */
+async function withTriggerLock<T>(paths: HomePaths, work: () => Promise<T>, waitMs = 60_000): Promise<T> {
+  const until = Date.now() + waitMs;
+  let token = takeTriggerLock(paths);
+  while (!token) {
+    if (Date.now() >= until) {
+      const holder = triggerLockHolder(paths);
+      throw new Error(`another sous process${holder ? ` (pid ${holder})` : ""} polls the triggers now. Try again in a minute.`);
+    }
+    await new Promise((done) => setTimeout(done, 200));
+    token = takeTriggerLock(paths);
+  }
+  try {
+    return await work();
+  } finally {
+    releaseTriggerLock(paths, token);
+  }
+}
+
+/** What the person's turn-on did. */
+export interface TurnOnResult {
+  triggers: TriggerEntry[];
+  /** Things the person should know: a source another trigger uses too, a wide `from`. */
+  notes: string[];
+}
+
+export interface TurnOnRequest {
+  workflow: string;
+  projectDir: string;
+  who: Who;
+  /** --yes: the person accepts from "anyone". */
+  yes?: boolean;
+  /** The folder of the sources sous ships. */
+  shipped?: string;
+  timeoutMs?: number;
+  /** The command the person types, for an agent's refusal. Default: sous trigger on and the workflow. */
+  command?: string;
+  tell?: Tell;
+  now?: Date;
+  /** How long to wait for a round that holds the lock. Default a minute. */
+  lockWaitMs?: number;
+}
+
+/** The most pages a first poll may take to say where the outside system stands. */
+const FIRST_POLL_PAGES = 50;
+
+/**
+ * Turn on each entry of a workflow's meta.on, from this moment. The person's call approves the
+ * workflow's text, asks each source where the outside system stands, and keeps that as the
+ * trigger's cursor. An agent's call writes a request and is refused with trigger_for_people.
+ */
+export async function turnOn(paths: HomePaths, request: TurnOnRequest): Promise<TurnOnResult> {
+  const now = request.now ?? new Date();
+  const { resolved, entries } = onEntries(paths, request.projectDir, request.workflow);
+  const command = request.command ?? `sous trigger on ${word(request.workflow)}`;
+  const through = request.who.through;
+  if (process.platform === "win32") throw new Error("triggers need macOS or Linux for now");
+  if (through.kind === "run") {
+    throw new Refusal("no_person_here", `a step of run ${through.runId} cannot turn a trigger on, and has no person to ask`, "Only the person turns a trigger on. Leave it to them.", null);
+  }
+  const sources = entries.map((entry) => sourceOf(paths, request.projectDir, entry, request.shipped));
+  const config = loadConfig(paths);
+  if ((resolved.extras.place ?? config.defaultPlace) === "folder") {
+    throw new Refusal("workflow_invalid", `${resolved.name} works in the project folder, and a run an outside event starts never does`, `Set place: "worktree" or place: "none" in the meta of ${resolved.file}.`, null);
+  }
+  if (through.kind !== "person") return askThePerson(paths, resolved, entries, request, command, now);
+  const anyone = entries.filter((entry) => fromAnyone(entry));
+  if (anyone.length && !request.yes) {
+    throw new Refusal("needs_person", `${resolved.name} takes from: "anyone", so anyone who can write an item it watches starts a run on this machine.`, "Type the command again with --yes when you mean it.", `${command} --yes`);
+  }
+  needApproval(paths, request.projectDir, resolved, request.who);
+  return withTriggerLock(
+    paths,
+    async () => {
+      const made: TriggerEntry[] = [];
+      for (const [index, entry] of entries.entries()) {
+        const source = sources[index]!;
+        const options = { projectDir: request.projectDir, ...(request.timeoutMs ? { timeoutMs: request.timeoutMs } : {}) };
+        const described = await describeSource(paths, source, options);
+        const problems = entryProblems(entry, described);
+        if (problems.length) throw new Refusal("workflow_invalid", `meta.on${entries.length > 1 ? `[${index}]` : ""} of ${resolved.name}: ${problems.join("; ")}`, `Fix the entry in ${resolved.file}.`, `sous check ${word(resolved.name)} --json`);
+        // The first call says where the outside system stands. Its events are what matched before
+        // this moment, and start nothing.
+        let answer = await pollSource(paths, source, entry.watch, null, options);
+        for (let page = 1; answer.more && page < FIRST_POLL_PAGES; page++) answer = await pollSource(paths, source, entry.watch, answer.cursor, options);
+        const id = triggerId(resolved.name, resolved.file, index);
+        const at = now.toISOString();
+        writeCursor(paths, id, { cursor: answer.cursor, lastGood: at, lastPoll: at, failures: 0, nextAt: new Date(now.getTime() + nextPollMs(entry, answer.next)).toISOString() });
+        made.push({
+          id,
+          name: resolved.name,
+          file: resolved.file,
+          projectDir: request.projectDir,
+          index,
+          on: entry,
+          onHash: onHash(entry),
+          source: { ...source, ...(source.builtin ? {} : { hash: sourceHash(source.file) }) },
+          starts: startKinds(entry, described.starts),
+          turnedOnAt: at,
+          by: request.who,
+        });
+      }
+      const others = readTriggers(paths).filter((trigger) => !made.some((entry) => entry.id === trigger.id));
+      writeTriggers(paths, [...others, ...made]);
+      const notes: string[] = [];
+      for (const trigger of made) {
+        recordAction(paths, { act: "trigger-on", ...request.who, workflow: trigger.name, trigger: trigger.id }, now);
+        removeRequest(paths, trigger.id);
+        const twins = others.filter((other) => other.source.name === trigger.source.name).map((other) => other.id);
+        if (twins.length) notes.push(`${twins.join(", ")} uses the source ${trigger.source.name} too. An item both match gets one run, by the trigger whose poll sees it first.`);
+        if (fromAnyone(trigger.on)) notes.push(`${trigger.id} takes items from anyone. Their text reaches the run's agents.`);
+      }
+      return { triggers: made, notes };
+    },
+    request.lockWaitMs,
+  );
+}
+
+/** The workflow and its on entries. A workflow with none, or with a problem in its meta, is refused. */
+function onEntries(paths: HomePaths, projectDir: string, workflow: string): { resolved: ResolvedWorkflow; entries: OnEntry[] } {
+  const resolved = resolveWorkflow(paths, projectDir, workflow);
+  if (resolved.extras.metaProblems?.length) {
+    throw new Refusal("workflow_invalid", `${resolved.name} has problems in its meta:\n${resolved.extras.metaProblems.map((p) => `  - ${p}`).join("\n")}`, `Fix the workflow file ${resolved.file}.`, `sous check ${word(resolved.name)} --json`);
+  }
+  const entries = resolved.extras.on ?? [];
+  if (!entries.length) throw new Refusal("workflow_invalid", `${resolved.name} has no meta.on, so no outside event starts it`, `Add an on entry to the meta of ${resolved.file}, or start it with sous run.`, null);
+  return { resolved, entries };
+}
+
+function sourceOf(paths: HomePaths, projectDir: string, entry: OnEntry, shipped?: string): SourceFile {
+  const source = findSource(paths, projectDir, entry.source, shipped);
+  if (!source) {
+    throw new Refusal("workflow_invalid", `no source ${entry.source}: sous looked for ${entry.source}.mjs, .js, .py or .sh in .sous/sources, ${paths.home}/sources and the sources sous ships`, "Name a source that exists, or write one.", "sous guide triggers");
+  }
+  return source;
+}
+
+const fromAnyone = (entry: OnEntry) => (Array.isArray(entry.from) ? entry.from.includes("anyone") : entry.from === "anyone");
+
+/** The entry's events and watch settings that the source does not know. */
+function entryProblems(entry: Pick<OnEntry, "events" | "watch">, described: Describe): string[] {
+  const problems: string[] = [];
+  for (const kind of entry.events ?? []) if (!described.kinds.includes(kind)) problems.push(`the source reports no event of kind ${kind}. It reports ${described.kinds.join(", ")}`);
+  for (const name of Object.keys(entry.watch)) {
+    if (!(name in described.watch)) problems.push(`the source takes no watch setting ${name}. It takes ${Object.keys(described.watch).join(", ") || "none"}`);
+  }
+  return problems;
+}
+
+/** An agent's call: one request per entry, one notice when a request is new, then the refusal. */
+function askThePerson(paths: HomePaths, resolved: ResolvedWorkflow, entries: OnEntry[], request: TurnOnRequest, command: string, now: Date): never {
+  if (request.who.through.kind !== "agent") {
+    throw new Refusal("needs_person", `only the person turns a trigger on, and ${request.who.through.kind} is not the person`, "Ask the person to turn it on.", null, command);
+  }
+  const before = new Set(readTriggerRequests(paths).map((existing) => existing.trigger));
+  let fresh = false;
+  for (const [index, entry] of entries.entries()) {
+    const id = triggerId(resolved.name, resolved.file, index);
+    fresh ||= !before.has(id);
+    const value: TriggerRequest = {
+      trigger: id,
+      workflow: resolved.name,
+      file: resolved.file,
+      projectDir: request.projectDir,
+      source: entry.source,
+      watch: entry.watch,
+      ...(entry.events ? { events: entry.events } : {}),
+      ...(entry.from !== undefined ? { from: entry.from } : {}),
+      limits: Object.fromEntries((["every", "budget", "maxActive", "perDay", "burst"] as const).filter((name) => entry[name] !== undefined).map((name) => [name, entry[name]])),
+      by: request.who,
+      at: now.toISOString(),
+      command,
+    };
+    writeRequest(paths, id, value);
+  }
+  if (fresh) {
+    const tell = request.tell ?? ((title: string, body: string) => notify(title, body, loadConfig(paths).notify));
+    tell(`${resolved.name} asks to be turned on`, `An agent asks to start ${resolved.name} on outside events. ${command} in your own terminal turns it on.`);
+  }
+  throw new Refusal(
+    "trigger_for_people",
+    `only the person turns a trigger on. sous wrote a request for ${resolved.name}, and the person sees it in sous inbox and sous trigger list.`,
+    "Tell the person what the trigger watches and ask them to type the command in their own terminal. Do not run it again.",
+    null,
+    command,
+  );
+}
+
+/** The triggers a name means: a trigger's id, or a workflow by name or file in this project. */
+function matching(paths: HomePaths, triggers: TriggerEntry[], workflow: string, projectDir: string): TriggerEntry[] {
+  let file: string | undefined;
+  try {
+    file = resolveWorkflow(paths, projectDir, workflow).file;
+  } catch {
+    // The file may be gone. Its triggers can still be named.
+  }
+  return triggers.filter((trigger) => trigger.id === workflow || trigger.file === file || (trigger.name === workflow && trigger.projectDir === projectDir));
+}
+
+/** What a turn-off did. */
+export interface TurnOffResult {
+  off: string[];
+  /** Claims that waited for a start and were skipped. */
+  skipped: string[];
+  /** Requests dropped. */
+  requests: string[];
+}
+
+/**
+ * Turn a workflow's triggers off and drop the requests for them. The claims of those triggers
+ * that wait with no run become skipped. Claims stay, so turning on again starts no claimed item.
+ */
+export async function turnOff(paths: HomePaths, request: { workflow: string; projectDir: string; who: Who; now?: Date; lockWaitMs?: number }): Promise<TurnOffResult> {
+  const now = request.now ?? new Date();
+  return withTriggerLock(
+    paths,
+    async () => {
+      const triggers = readTriggers(paths);
+      const off = matching(paths, triggers, request.workflow, request.projectDir);
+      const ids = new Set(off.map((trigger) => trigger.id));
+      const requests = readTriggerRequests(paths)
+        .filter((entry) => ids.has(entry.trigger) || entry.trigger === request.workflow || (entry.workflow === request.workflow && entry.projectDir === request.projectDir) || off.some((trigger) => trigger.file === entry.file))
+        .map((entry) => entry.trigger);
+      if (!off.length && !requests.length) throw new Refusal("no_such_workflow", `no trigger of ${request.workflow} is on, and no request for one waits`, "Name a trigger that sous trigger list shows.", "sous trigger list --json");
+      if (off.length) writeTriggers(paths, triggers.filter((trigger) => !ids.has(trigger.id)));
+      const skipped: string[] = [];
+      for (const trigger of off) {
+        removeCursor(paths, trigger.id);
+        recordAction(paths, { act: "trigger-off", ...request.who, workflow: trigger.name, trigger: trigger.id }, now);
+      }
+      for (const claim of listClaims(paths)) {
+        if (claim.state !== "claimed" || claim.by.kind !== "trigger" || !ids.has(claim.by.trigger) || loadRecord(paths, claim.runId)) continue;
+        updateClaim(paths, claim.key, (current) => ({ ...current, state: "skipped", why: `the trigger ${claim.by.kind === "trigger" ? claim.by.trigger : ""} was turned off`, held: undefined }));
+        removeMarker(paths, keyHash(claim.key));
+        skipped.push(claim.key);
+      }
+      for (const id of requests) removeRequest(paths, id);
+      return { off: [...ids], skipped, requests };
+    },
+    request.lockWaitMs,
+  );
+}
+
+/**
+ * Let the claims a burst or a gap held start, under the trigger's other limits. Each is checked
+ * with the source's get first. Only the person releases.
+ */
+export async function releaseTrigger(paths: HomePaths, request: { workflow: string; projectDir: string; who: Who; command?: string; now?: Date; lockWaitMs?: number }): Promise<string[]> {
+  const through = request.who.through;
+  const command = request.command ?? `sous trigger release ${word(request.workflow)}`;
+  if (through.kind === "run") throw new Refusal("no_person_here", `a step of run ${through.runId} cannot release a trigger, and has no person to ask`, "Only the person releases a held trigger. Leave it to them.", null);
+  if (through.kind !== "person") {
+    throw new Refusal("trigger_for_people", "only the person releases a held trigger, since its claims then start runs", "Tell the person why the trigger holds, from sous trigger list, and ask them to type the command.", null, command);
+  }
+  const now = request.now ?? new Date();
+  return withTriggerLock(
+    paths,
+    async () => {
+      const triggers = readTriggers(paths);
+      const named = matching(paths, triggers, request.workflow, request.projectDir);
+      if (!named.length) throw new Refusal("no_such_workflow", `no trigger of ${request.workflow} is on`, "Name a trigger that sous trigger list shows.", "sous trigger list --json");
+      const released = named.filter((trigger) => trigger.held).map((trigger) => trigger.id);
+      writeTriggers(
+        paths,
+        triggers.map((trigger) => (released.includes(trigger.id) ? { ...trigger, held: undefined, heldAt: undefined, told: (trigger.told ?? []).filter((told) => !told.startsWith("held:")) } : trigger)),
+      );
+      for (const trigger of named.filter((entry) => released.includes(entry.id))) recordAction(paths, { act: "trigger-release", ...request.who, workflow: trigger.name, trigger: trigger.id }, now);
+      return released;
+    },
+    request.lockWaitMs,
+  );
+}
+
+/** What one event of a test poll would lead to. */
+export interface TestEvent {
+  key: string;
+  kind: string;
+  url?: string;
+  title?: string;
+  /** What sous would do with it. */
+  would: string;
+}
+
+/** One entry's test poll. */
+export interface TriggerTest {
+  trigger: string;
+  on: boolean;
+  /** The entry's problems against the source's describe. The poll does not run when there are some. */
+  problems: string[];
+  events: TestEvent[];
+  /** The source has more pages after this one. */
+  more: boolean;
+  /** The poll failed, or gave a bad event. */
+  error?: string;
+}
+
+/**
+ * One poll per on entry of a workflow, which writes nothing. A trigger that is on polls from its
+ * cursor, and each event says what the round would do. One that is off polls from the start, and
+ * its events are where a turn-on would start from, so none of them would start a run.
+ */
+export async function testTrigger(paths: HomePaths, request: { workflow: string; projectDir: string; shipped?: string; timeoutMs?: number; lockWaitMs?: number }): Promise<TriggerTest[]> {
+  const { resolved, entries } = onEntries(paths, request.projectDir, request.workflow);
+  const sources = entries.map((entry) => sourceOf(paths, request.projectDir, entry, request.shipped));
+  const options = { projectDir: request.projectDir, ...(request.timeoutMs ? { timeoutMs: request.timeoutMs } : {}) };
+  return withTriggerLock(
+    paths,
+    async () => {
+      const tests: TriggerTest[] = [];
+      for (const [index, entry] of entries.entries()) {
+        const id = triggerId(resolved.name, resolved.file, index);
+        const on = readTriggers(paths).find((trigger) => trigger.id === id);
+        const test: TriggerTest = { trigger: id, on: !!on, problems: [], events: [], more: false };
+        tests.push(test);
+        try {
+          const described = await describeSource(paths, sources[index]!, options);
+          test.problems = entryProblems(entry, described);
+          if (test.problems.length) continue;
+          const starts = on && on.onHash === onHash(entry) ? on.starts : startKinds(entry, described.starts);
+          const answer = await pollSource(paths, sources[index]!, entry.watch, on ? (readCursor(paths, id)?.cursor ?? null) : null, options);
+          test.more = answer.more;
+          for (const raw of answer.events) {
+            const checked = checkEvent(raw);
+            if ("error" in checked) throw new SourceError(`the source ${sources[index]!.name} gave a bad event: ${checked.error}`);
+            const event = checked.event;
+            const title = event.text.title?.slice(0, 120);
+            test.events.push({ key: event.key, kind: event.kind, ...(event.url ? { url: event.url } : {}), ...(title ? { title } : {}), would: on ? wouldDo(paths, event, entry, starts) : "nothing: it matched before the turn-on, and the trigger starts from that moment" });
+          }
+          if (answer.gap) test.error = `the source says it may have missed events: ${answer.gap}`;
+        } catch (error) {
+          if (!(error instanceof SourceError)) throw error;
+          test.error = error.message;
+        }
+      }
+      return tests;
+    },
+    request.lockWaitMs,
+  );
+}
+
+function wouldDo(paths: HomePaths, event: CheckedEvent, entry: OnEntry, starts: string[]): string {
+  const claim = readClaim(paths, event.key);
+  const decision = decideEvent(event, claim, entry, starts);
+  if (decision.what === "claim") return "claim the item and start a run";
+  if (decision.what === "ignored") return `ignore it: ${decision.why}`;
+  const run = claim!.runId ? `run ${claim!.runId}` : "the person, with no run";
+  return decision.what === "own" ? `nothing: its claim, for ${run}, has this event` : `log a follow-up: the item is claimed for ${run}`;
+}
+
+/** The event of one item, for a start by hand or a dry run, and whether it meets the conditions now. */
+export interface ItemEvent {
+  event: CheckedEvent;
+  /** From the claim, with no call to the source. */
+  fromClaim: boolean;
+  matches?: boolean;
+  why?: string;
+}
+
+/**
+ * The event of one item, by its key or its URL. A key with a claim gives the claim's event. Else
+ * each on entry's source is asked with get, in order, and the first answer wins.
+ */
+export async function itemEvent(paths: HomePaths, request: { workflow: string; projectDir: string; item: string; shipped?: string; timeoutMs?: number }): Promise<ItemEvent> {
+  const { resolved, entries } = onEntries(paths, request.projectDir, request.workflow);
+  const byUrl = request.item.startsWith("https://");
+  if (!byUrl && !isEventName(request.item)) {
+    throw new Refusal("workflow_invalid", `--event ${request.item} is neither an https:// address nor an item key`, "Give the item's URL, or its key as sous trigger items shows it.", "sous trigger items --json");
+  }
+  const claimed = byUrl ? undefined : readClaim(paths, request.item)?.event;
+  if (claimed) {
+    const checked = checkEvent(claimed);
+    if ("event" in checked) return { event: checked.event, fromClaim: true };
+  }
+  const failures: string[] = [];
+  for (const entry of entries) {
+    const source = sourceOf(paths, request.projectDir, entry, request.shipped);
+    try {
+      const answer = await getFromSource(paths, source, entry.watch, byUrl ? { url: request.item } : { key: request.item }, { projectDir: request.projectDir, ...(request.timeoutMs ? { timeoutMs: request.timeoutMs } : {}) });
+      const checked = checkEvent(answer.event);
+      if ("error" in checked) throw new SourceError(`the source ${source.name} gave a bad event: ${checked.error}`);
+      return { event: checked.event, fromClaim: false, matches: answer.matches, ...(answer.why ? { why: answer.why } : {}) };
+    } catch (error) {
+      if (!(error instanceof SourceError)) throw error;
+      failures.push(error.message);
+    }
+  }
+  throw new Refusal("workflow_invalid", `no source of ${resolved.name} found ${request.item}: ${failures.join("; ")}`, "Check the URL or the key, and that the source can reach the outside system.", `sous trigger test ${word(resolved.name)}`);
+}
+
+/**
+ * The problems of each on entry against its source, for sous check: a source that is missing or
+ * fails to describe itself, and events or watch settings it does not know. Empty with no meta.on.
+ */
+export async function checkOnEntries(paths: HomePaths, request: { workflow: string; projectDir: string; shipped?: string; timeoutMs?: number }): Promise<string[]> {
+  const resolved = resolveWorkflow(paths, request.projectDir, request.workflow);
+  const entries = resolved.extras.on ?? [];
+  const problems: string[] = [];
+  if (entries.length && (resolved.extras.place ?? loadConfig(paths).defaultPlace) === "folder") {
+    problems.push(`meta.place: a run an outside event starts never works in the project folder. Set place: "worktree" or place: "none"`);
+  }
+  for (const [index, entry] of entries.entries()) {
+    const where = entries.length > 1 ? `meta.on[${index}]` : "meta.on";
+    const source = findSource(paths, request.projectDir, entry.source, request.shipped);
+    if (!source) {
+      problems.push(`${where}: no source ${entry.source}. sous looks in .sous/sources, ${paths.home}/sources and the sources sous ships`);
+      continue;
+    }
+    try {
+      const described = await describeSource(paths, source, { projectDir: request.projectDir, ...(request.timeoutMs ? { timeoutMs: request.timeoutMs } : {}) });
+      problems.push(...entryProblems(entry, described).map((problem) => `${where}: ${problem}`));
+    } catch (error) {
+      if (!(error instanceof SourceError)) throw error;
+      problems.push(`${where}: ${error.message}`);
+    }
+  }
+  return problems;
+}

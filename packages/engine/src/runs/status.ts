@@ -5,9 +5,13 @@ import type { HomePaths } from "./home.js";
 import type { Who } from "./actions.js";
 import { answeredByFor } from "./consent.js";
 import { answerCallsFor, listRuns, runDetail } from "./run.js";
+import { word } from "./refusal.js";
 import { daemonPid } from "./service.js";
+import { listClaims } from "./triggers/items.js";
+import { readTriggerRequests, readTriggers } from "./triggers/registry.js";
+import { readCursor } from "./triggers/store.js";
 
-export interface HomeStatus {
+export interface HomeStatus extends TriggerParts {
   needsYou: Array<{ runId: string; workflow: string; what: string; question?: { id: string; prompt: string; answeredBy: "people" | "anyone" }; since: string; call: string; sendBack?: string }>;
   running: Array<{ runId: string; workflow: string; minutes: number; tokens: number; steps: string[] }>;
   waiting: Array<{ runId: string; workflow: string; what: string; resumesAt?: string }>;
@@ -15,6 +19,30 @@ export interface HomeStatus {
   service: { running: boolean };
   /** The runs that ended before the window, so the lists leave them out. Unset when none did. */
   earlier?: number;
+}
+
+/** What sous status says of the triggers. */
+export interface TriggerParts {
+  /** The triggers that are on, and what holds or stopped each. Unset when none is on. */
+  triggers?: TriggerStatus[];
+  /** Claims a limit or a held trigger keeps from starting. Unset when none waits. */
+  claims?: Array<{ key: string; runId: string; trigger: string; held: string; url?: string }>;
+  /** Agents' requests to turn a trigger on, until the person answers. Unset when none waits. */
+  requests?: Array<{ trigger: string; workflow: string; source: string; command: string; at: string }>;
+}
+
+export interface TriggerStatus {
+  id: string;
+  workflow: string;
+  source: string;
+  /** polling; held until the person releases it; stopped until the person turns it on again; failing polls. */
+  state: "polling" | "held" | "stopped" | "failing";
+  why?: string;
+  lastGood?: string;
+  /** When the next poll is due. */
+  nextAt?: string;
+  /** The command that moves it on, when the person has to act. */
+  call?: string;
 }
 
 /** How far back finished runs show when no --since is given. */
@@ -60,7 +88,26 @@ export function homeStatus(paths: HomePaths, now: Date, options: { since?: strin
       status.needsYou.push({ ...base, what: word, since: at, call: `sous show ${record.runId} --json` });
     }
   }
-  return earlier ? { ...status, earlier } : status;
+  const triggers = triggerStatus(paths);
+  return { ...status, ...(earlier ? { earlier } : {}), ...triggers };
+}
+
+/** The triggers, the claims that wait and the requests, each left out when empty. */
+/** The triggers that are on, the claims a limit holds, and the agents' requests. */
+export function triggerStatus(paths: HomePaths): TriggerParts {
+  const triggers: TriggerStatus[] = readTriggers(paths).map((trigger) => {
+    const cursor = readCursor(paths, trigger.id);
+    const base = { id: trigger.id, workflow: trigger.name, source: trigger.source.name, ...(cursor?.lastGood ? { lastGood: cursor.lastGood } : {}), ...(cursor?.nextAt ? { nextAt: cursor.nextAt } : {}) };
+    if (trigger.stopped) return { ...base, state: "stopped", why: trigger.stopped, call: `sous trigger on ${word(trigger.file)} --project ${word(trigger.projectDir)}` };
+    if (trigger.held) return { ...base, state: "held", why: trigger.held, call: `sous trigger release ${trigger.id}` };
+    if (cursor?.failures) return { ...base, state: "failing", why: `${cursor.failures} polls failed: ${cursor.error ?? "no reason given"}` };
+    return { ...base, state: "polling" };
+  });
+  const claims = listClaims(paths)
+    .filter((claim) => claim.state === "claimed" && claim.held && claim.by.kind === "trigger")
+    .map((claim) => ({ key: claim.key, runId: claim.runId, trigger: claim.by.kind === "trigger" ? claim.by.trigger : "", held: claim.held!, ...(claim.url ? { url: claim.url } : {}) }));
+  const requests = readTriggerRequests(paths).map((request) => ({ trigger: request.trigger, workflow: request.workflow, source: request.source, command: request.command, at: request.at }));
+  return { ...(triggers.length ? { triggers } : {}), ...(claims.length ? { claims } : {}), ...(requests.length ? { requests } : {}) };
 }
 
 /** One line for an agent's session start, or "" when nothing needs the person. */

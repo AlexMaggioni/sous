@@ -1,0 +1,151 @@
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+import type { Who } from "../../../src/runs/actions.js";
+import { readActions } from "../../../src/runs/actions.js";
+import { isApproved } from "../../../src/runs/approvals.js";
+import { readTriggerRequests, readTriggers, releaseTrigger, turnOff } from "../../../src/runs/triggers/registry.js";
+import { readCursor, takeTriggerLock, releaseTriggerLock } from "../../../src/runs/triggers/store.js";
+import { PERSON } from "../../../src/testing.js";
+import { triggerHome } from "../../helpers/triggers.js";
+import { readFileSync } from "node:fs";
+
+// Only the person turns a trigger on. The turn-on pins what they said yes to, and asks the source
+// where the outside system stands, so the trigger starts from that moment.
+
+const AGENT: Who = { by: "agent", through: { kind: "agent", program: "claude" } };
+const RUN: Who = { by: "agent", through: { kind: "run", runId: "r1" } };
+
+describe("turning a trigger on", () => {
+  it("pins the workflow, its on entry and its source, approves the text, and keeps the source's cursor", async () => {
+    const h = triggerHome({ on: { events: ["matched"], burst: 5 } });
+    h.w.touch(1, { open: true });
+    const { triggers } = await h.on();
+    const trigger = triggers[0]!;
+    assert.match(trigger.id, /^fix-[0-9a-f]{4}$/);
+    assert.equal(trigger.projectDir, h.projectDir);
+    assert.deepEqual(trigger.starts, ["matched"]);
+    assert.equal(trigger.source.builtin, false);
+    assert.match(trigger.source.hash ?? "", /^[0-9a-f]{64}$/);
+    assert.deepEqual(readTriggers(h.paths), [trigger]);
+    assert.deepEqual((readCursor(h.paths, trigger.id)!.cursor as { atStart: number[] }).atStart, [1]);
+    assert.ok(isApproved(h.paths, trigger.file, readFileSync(trigger.file, "utf8")));
+    assert.ok(readActions(h.paths).some((action) => action.act === "trigger-on" && action.trigger === trigger.id));
+    assert.deepEqual(h.w.calls(), ["poll"], "describe reaches no world, and the first poll is the only call");
+  });
+
+  it("gives the same id when the person turns it on again, and keeps one entry", async () => {
+    const h = triggerHome();
+    const first = (await h.on()).triggers[0]!;
+    const second = (await h.on()).triggers[0]!;
+    assert.equal(first.id, second.id);
+    assert.equal(readTriggers(h.paths).length, 1);
+  });
+
+  it("turns on each entry of a list", async () => {
+    const h = triggerHome();
+    h.workflow("both", [
+      { source: "world", watch: h.w.watch() },
+      { source: "world", watch: h.w.watch({ labels: ["bug"] }) },
+    ]);
+    const { triggers } = await h.on({ workflow: "both" });
+    assert.deepEqual(triggers.map((trigger) => trigger.index), [0, 1]);
+    assert.notEqual(triggers[0]!.id, triggers[1]!.id);
+  });
+
+  it("writes an agent's request, tells the person once, and refuses with trigger_for_people", async () => {
+    const h = triggerHome();
+    for (let call = 0; call < 2; call++) {
+      await assert.rejects(h.on({ who: AGENT }), (error: Error & { code?: string; forPerson?: string }) => {
+        assert.equal(error.code, "trigger_for_people");
+        assert.equal(error.forPerson, "sous trigger on fix");
+        return true;
+      });
+    }
+    assert.equal(h.told.filter((line) => line.startsWith("fix asks to be turned on")).length, 1);
+    const [request] = readTriggerRequests(h.paths);
+    assert.equal(request?.workflow, "fix");
+    assert.equal(request?.command, "sous trigger on fix");
+    assert.deepEqual(readTriggers(h.paths), [], "an agent's call turns nothing on");
+    assert.deepEqual(h.w.calls(), [], "nor does it reach the source");
+    await h.on();
+    assert.deepEqual(readTriggerRequests(h.paths), [], "the person's turn-on answers the request");
+  });
+
+  it("refuses a step of a run, which has no person to ask, and writes no request", async () => {
+    const h = triggerHome();
+    await assert.rejects(h.on({ who: RUN }), { code: "no_person_here" });
+    await assert.rejects(h.on({ who: { by: "sous", through: { kind: "schedule", schedule: "s" } } }), { code: "needs_person" });
+    assert.deepEqual(readTriggerRequests(h.paths), []);
+  });
+
+  it("asks for --yes before it takes items from anyone", async () => {
+    const h = triggerHome({ on: { from: "anyone" } });
+    await assert.rejects(h.on(), (error: Error & { code?: string; call?: string }) => {
+      assert.equal(error.code, "needs_person");
+      assert.equal(error.call, "sous trigger on fix --yes");
+      return true;
+    });
+    const { notes } = await h.on({ yes: true });
+    assert.match(notes.join("\n"), /takes items from anyone/);
+  });
+
+  it("refuses a workflow that works in the project folder, has no meta.on, or names a missing source", async () => {
+    const h = triggerHome({ meta: { place: "folder" } });
+    await assert.rejects(h.on(), { code: "workflow_invalid", message: /works in the project folder/ });
+    h.workflow("plain", undefined);
+    await assert.rejects(h.on({ workflow: "plain" }), { code: "workflow_invalid", message: /has no meta.on/ });
+    h.workflow("lost", { source: "nowhere", watch: {} });
+    await assert.rejects(h.on({ workflow: "lost" }), { code: "workflow_invalid", message: /no source nowhere/ });
+  });
+
+  it("refuses an entry whose watch or events the source does not know", async () => {
+    const h = triggerHome({ on: { events: ["deleted"], watch: { colour: "red" } } });
+    await assert.rejects(h.on(), (error: Error & { code?: string }) => {
+      assert.equal(error.code, "workflow_invalid");
+      assert.match(error.message, /no event of kind deleted/);
+      assert.match(error.message, /no watch setting colour/);
+      return true;
+    });
+    assert.deepEqual(readTriggers(h.paths), []);
+  });
+
+  it("waits for a round that holds the lock, then gives up with a plain message", async () => {
+    const h = triggerHome();
+    const token = takeTriggerLock(h.paths)!;
+    await assert.rejects(h.on({ lockWaitMs: 300 }), /polls the triggers now/);
+    releaseTriggerLock(h.paths, token);
+    await h.on();
+  });
+});
+
+describe("turning a trigger off", () => {
+  it("removes the entry, its cursor and the requests, and refuses a name with nothing on", async () => {
+    const h = triggerHome();
+    const id = (await h.on()).triggers[0]!.id;
+    const result = await turnOff(h.paths, { workflow: "fix", projectDir: h.projectDir, who: PERSON });
+    assert.deepEqual(result.off, [id]);
+    assert.deepEqual(readTriggers(h.paths), []);
+    assert.equal(readCursor(h.paths, id), undefined);
+    assert.ok(readActions(h.paths).some((action) => action.act === "trigger-off" && action.trigger === id));
+    await assert.rejects(turnOff(h.paths, { workflow: "fix", projectDir: h.projectDir, who: PERSON }), { code: "no_such_workflow" });
+  });
+
+  it("drops an agent's request when nothing is on", async () => {
+    const h = triggerHome();
+    await assert.rejects(h.on({ who: AGENT }), { code: "trigger_for_people" });
+    const result = await turnOff(h.paths, { workflow: "fix", projectDir: h.projectDir, who: PERSON });
+    assert.equal(result.requests.length, 1);
+    assert.deepEqual(readTriggerRequests(h.paths), []);
+  });
+});
+
+describe("releasing a held trigger", () => {
+  it("is only the person's, and gives the ids it released", async () => {
+    const h = triggerHome();
+    await h.on();
+    await assert.rejects(releaseTrigger(h.paths, { workflow: "fix", projectDir: h.projectDir, who: RUN }), { code: "no_person_here" });
+    await assert.rejects(releaseTrigger(h.paths, { workflow: "fix", projectDir: h.projectDir, who: AGENT }), { code: "trigger_for_people" });
+    assert.deepEqual(await releaseTrigger(h.paths, { workflow: "fix", projectDir: h.projectDir, who: PERSON }), [], "nothing held, nothing released");
+    await assert.rejects(releaseTrigger(h.paths, { workflow: "other", projectDir: h.projectDir, who: PERSON }), { code: "no_such_workflow" });
+  });
+});

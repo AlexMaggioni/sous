@@ -79,7 +79,7 @@ export interface OnEntry {
 }
 
 /** The input sous adds to a workflow with meta.on. A run gets the event in args.event. */
-export const EVENT_INPUT: InputSpec = { type: "json", required: true, description: "the outside event that started the run" };
+const EVENT_INPUT: InputSpec = { type: "json", required: true, description: "the outside event that started the run" };
 
 export function workflowExtras(meta: WorkflowMeta): WorkflowExtras {
   const inputs: Record<string, InputSpec> = {};

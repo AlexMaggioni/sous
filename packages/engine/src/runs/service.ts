@@ -7,13 +7,17 @@
 //    as approved, once per home;
 //  - resumes runs paused at the subscription limit once the limit resets, unless a workflow they
 //    use was edited since they started. Then it tells the user once and waits for `sous resume`;
-//  - tells the user, once, about a run cut off by a crash or a restart. It waits for `sous resume`;
+//  - tells the user, once, about a run cut off by a crash or a restart. It waits for `sous resume`.
+//    A run a trigger started goes on by itself, at most twice, unless its workflow changed or the
+//    config sets triggers.resumeInterrupted to false. Nobody watches such a run;
 //  - removes finished runs older than keepDays, when config.json sets it;
 //  - once an hour, removes the worktrees whose branch was merged and that have nothing uncommitted.
 
-import { existsSync, unlinkSync } from "node:fs";
+import { existsSync, statSync, unlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { readJsonFile, writeJsonFile, writeJsonFileDurably } from "../json-file.js";
+import type { RunRecord } from "./records.js";
+import { round, type RoundDeps } from "./triggers/round.js";
 import { bootId, processAlive } from "../process-alive.js";
 import { openWorkflowDir } from "../workflows/dir.js";
 import { recordAction, SERVICE } from "./actions.js";
@@ -187,7 +191,8 @@ export function tick(paths: HomePaths, launch: Launcher, deps: TickDeps = {}): v
     // Nor does a dry run, which `sous check --dry-run` runs again.
     if (!run.resume.ok && (run.resume.why === "older" || run.resume.why === "dry-run")) continue;
     if (pause.reason === "interrupted") {
-      // A run cut off by a crash or a restart never starts again on its own.
+      if (resumeTriggerRun(paths, run, state, config.triggers?.resumeInterrupted !== false, launch, log, now)) continue;
+      // Any other run cut off by a crash or a restart never starts again on its own.
       if (!state.told[record.runId]) {
         state.told[record.runId] = now.toISOString();
         log(`run ${record.runId} was cut off. sous resume ${record.runId} goes on from there.`);
@@ -240,6 +245,28 @@ export function tick(paths: HomePaths, launch: Launcher, deps: TickDeps = {}): v
   writeJsonFileDurably(paths.daemonState, state);
 }
 
+/** The most times the service resumes a trigger's run that a crash cut off. */
+const TRIGGER_RESUMES = 2;
+
+/**
+ * Resume a run a trigger started that a crash cut off, when the config lets it, it was tried
+ * fewer than twice and no workflow it uses changed. True when it resumed.
+ */
+function resumeTriggerRun(paths: HomePaths, run: { record: RunRecord; resume: { ok: boolean } }, state: DaemonState, allowed: boolean, launch: Launcher, log: (line: string) => void, now: Date): boolean {
+  const { record } = run;
+  if (!allowed || record.through?.kind !== "trigger" || !run.resume.ok) return false;
+  const tried = state.resumes[record.runId]?.count ?? 0;
+  if (tried >= TRIGGER_RESUMES) return false;
+  const persisted = readState(paths, record.runId);
+  if (!persisted || changedWorkflows(paths, record, persisted).length) return false;
+  state.resumes[record.runId] = { count: tried + 1, lastAt: now.toISOString() };
+  writeJsonFileDurably(paths.daemonState, state);
+  launch(paths, record.runId, "resume");
+  recordAction(paths, { act: "resume", ...SERVICE, runId: record.runId, workflow: record.workflow });
+  log(`resumed run ${record.runId} of trigger ${record.through.trigger}, cut off by a crash (try ${tried + 1} of ${TRIGGER_RESUMES})`);
+  return true;
+}
+
 /** The service's pid while it runs. A pid file from before a reboot names no service. */
 export function daemonPid(paths: HomePaths): number | undefined {
   const file = readJsonFile<{ pid?: number; boot?: string }>(paths.daemonPid);
@@ -247,8 +274,53 @@ export function daemonPid(paths: HomePaths): number | undefined {
   return processAlive(pid, file?.boot) ? pid : undefined;
 }
 
+/**
+ * Take the pid file with an exclusive create, so two services that start at the same instant
+ * cannot both run. A file whose process is gone, or from an earlier boot, is taken over.
+ */
+function takeDaemonPid(paths: HomePaths): void {
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      writeFileSync(paths.daemonPid, JSON.stringify({ pid: process.pid, boot: bootId(), since: new Date().toISOString() }), { flag: "wx" });
+      return;
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
+    }
+    const existing = daemonPid(paths);
+    if (existing === process.pid) return;
+    if (existing) throw new Error(`the service already runs (pid ${existing})`);
+    // A file being written reads empty for an instant, and its writer is alive. One that stays
+    // empty is what a power cut left.
+    if (readJsonFile(paths.daemonPid) === undefined && Date.now() - changedAt(paths.daemonPid) < 10_000) throw new Error("the service already runs");
+    try {
+      unlinkSync(paths.daemonPid);
+    } catch {
+      // Another service took it over first. The next create tells.
+    }
+  }
+  throw new Error("the service already runs");
+}
+
+/** When the file last changed, in ms since the epoch, or 0 when it is gone. */
+function changedAt(file: string): number {
+  try {
+    return statSync(file).mtimeMs;
+  } catch {
+    return 0;
+  }
+}
+
+export interface DaemonOptions {
+  everyMs?: number;
+  /** The folder of the sources sous ships. */
+  shipped?: string;
+  /** The rounds' settings, for tests. */
+  round?: Partial<RoundDeps>;
+}
+
 /** The service loop, run by `sous daemon run`. */
-export async function daemonMain(paths: HomePaths, launch: Launcher, everyMs = 20_000): Promise<void> {
+export async function daemonMain(paths: HomePaths, launch: Launcher, options: DaemonOptions = {}): Promise<void> {
+  const everyMs = options.everyMs ?? 20_000;
   ensureHome(paths);
   // The service may run before any command, so it takes the workflows it finds as approved first.
   try {
@@ -256,10 +328,23 @@ export async function daemonMain(paths: HomePaths, launch: Launcher, everyMs = 2
   } catch (error) {
     process.stdout.write(`${new Date().toISOString()} ${(error as Error).message}\n`);
   }
-  const existing = daemonPid(paths);
-  if (existing && existing !== process.pid) throw new Error(`the service already runs (pid ${existing})`);
-  writeJsonFile(paths.daemonPid, { pid: process.pid, boot: bootId(), since: new Date().toISOString() });
+  takeDaemonPid(paths);
   let running = true;
+  // A round runs beside the ticks, one at a time, so a slow source never delays a schedule.
+  let rounding: Promise<void> | undefined;
+  const startRound = () => {
+    if (rounding) return;
+    rounding = round(paths, { launch, ...(options.shipped ? { shipped: options.shipped } : {}), ...options.round })
+      .then((report) => {
+        if (report.claimed.length || report.started.length) process.stdout.write(`${new Date().toISOString()} triggers: ${report.claimed.length} claimed, ${report.started.length} started\n`);
+      })
+      .catch((error: Error) => {
+        process.stdout.write(`${new Date().toISOString()} trigger round failed: ${error.stack ?? String(error)}\n`);
+      })
+      .finally(() => {
+        rounding = undefined;
+      });
+  };
   const stop = () => {
     running = false;
   };
@@ -272,10 +357,13 @@ export async function daemonMain(paths: HomePaths, launch: Launcher, everyMs = 2
     } catch (error) {
       process.stdout.write(`${new Date().toISOString()} tick failed: ${(error as Error).stack ?? String(error)}\n`);
     }
+    startRound();
     for (let waited = 0; running && waited < everyMs; waited += 500) await new Promise((r) => setTimeout(r, 500));
   }
+  // The round gives the trigger lock back before the service goes.
+  await rounding;
   try {
-    unlinkSync(paths.daemonPid);
+    if (readJsonFile<{ pid?: number }>(paths.daemonPid)?.pid === process.pid) unlinkSync(paths.daemonPid);
   } catch {
     // already gone
   }

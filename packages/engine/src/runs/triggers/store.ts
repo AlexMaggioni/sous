@@ -121,7 +121,7 @@ export function markers(paths: HomePaths): Array<{ hash: string; key?: string; a
 
 const requestsDir = (paths: HomePaths) => join(triggersDir(paths), "requests");
 
-export function requestFile(paths: HomePaths, trigger: string): string {
+function requestFile(paths: HomePaths, trigger: string): string {
   return join(requestsDir(paths), `${trigger}.json`);
 }
 

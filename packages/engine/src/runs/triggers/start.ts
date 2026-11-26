@@ -1,0 +1,105 @@
+// The claim rule of createRun. Every start of a workflow with meta.on carries an event, and goes
+// through the claim of the event's item: a trigger's start must be the run its claim names, the
+// person's start joins the claim or makes it, and any other caller is refused.
+
+import { recordAction, type Who } from "../actions.js";
+import type { HomePaths } from "../home.js";
+import { loadRecord, type RunRecord } from "../records.js";
+import { Refusal } from "../refusal.js";
+import { checkEvent, isEventName, type CheckedEvent } from "./event.js";
+import { claimHasRun, createClaim, readClaim, updateClaim, type Claim } from "./items.js";
+
+/** Only a trigger or the person starts a workflow with meta.on. createRun asks this before it
+ *  checks the inputs, so an agent learns that first, and not how to write the event. */
+export function refuseOtherStarters(who: Who, workflow: string): void {
+  const through = who.through;
+  if (through.kind === "trigger" || through.kind === "person") return;
+  const caller = through.kind === "agent" ? (through.program === "claude" ? "Claude Code" : "Codex") : through.kind === "run" ? `a step of run ${through.runId}` : `the ${through.kind}`;
+  throw new Refusal(
+    "needs_person",
+    `${caller} cannot start ${workflow} with an event. Only a trigger the person turned on, or the person, starts a run of an outside item.`,
+    `Ask the person to run it with sous run ${workflow} --event <url or key>, or to turn its trigger on.`,
+    null,
+  );
+}
+
+/**
+ * Check an event start before anything is written. Gives the checked event, or the problem with
+ * it. Throws for a trigger whose claim does not name this run, and refuses any caller other than
+ * a trigger or the person.
+ */
+export function checkEventStart(paths: HomePaths, args: Record<string, unknown>, who: Who, runId: string | undefined, workflow: string): { event: CheckedEvent } | { problem: string } {
+  refuseOtherStarters(who, workflow);
+  const through = who.through;
+  const checked = checkEvent(args.event);
+  if ("error" in checked) return { problem: `--event: ${checked.error}` };
+  if (through.kind === "trigger") {
+    const claim = readClaim(paths, checked.event.key);
+    if (!claim || claim.runId !== runId || claim.by.kind !== "trigger" || claim.by.trigger !== through.trigger || claim.state !== "claimed") {
+      throw new Error(`the trigger ${through.trigger} has no waiting claim on ${checked.event.key} for run ${runId}`);
+    }
+  }
+  return checked;
+}
+
+/**
+ * Join the run to its item's claim, just before its record is written. The person's run makes the
+ * claim, or joins the claim's `again` list. A claim that waits with no run yet then gives way, so
+ * the item still gets one run. Gives what the record keeps of the event.
+ */
+export function joinClaim(paths: HomePaths, event: CheckedEvent, who: Who, runId: string, workflow: string, now = new Date()): NonNullable<RunRecord["event"]> {
+  const kept = { key: event.key, ...(event.url ? { url: event.url } : {}) };
+  if (who.through.kind === "trigger") return { ...kept, trigger: who.through.trigger };
+  const at = now.toISOString();
+  recordAction(paths, { act: "item-start", ...who, runId, workflow, key: event.key }, now);
+  const made = createClaim(paths, { ...kept, claimedAt: at, by: { kind: "person" }, runId, event: { ...event }, state: "started", startedAt: at, again: [] });
+  if (!made) {
+    updateClaim(paths, event.key, (claim) => {
+      const waiting = claim.state === "claimed" && !loadRecord(paths, claim.runId);
+      return {
+        ...claim,
+        again: [...claim.again, { runId, at }],
+        ...(waiting ? { state: "skipped" as const, why: `the person started run ${runId} by hand`, held: undefined } : {}),
+      };
+    });
+  }
+  return kept;
+}
+
+/** An event run keeps its questions for people: another person's text reaches its agents, so no
+ *  agent may answer for them. Refuses --let-agent-answer on a start or a resume of one. */
+export function refuseAgentAnswers(workflow: string, eventRun: boolean, letAgentAnswer: boolean): void {
+  if (!eventRun || !letAgentAnswer) return;
+  throw new Refusal("needs_person", `${workflow} runs on an outside item, whose text reaches its agents, so its questions wait for the person`, "Start or resume it without --let-agent-answer, and answer its questions in sous inbox.", null);
+}
+
+/**
+ * `sous item claim <key>`: give a step of a run, or the person, the claim of an item that its
+ * workflow found by itself. The claim is the caller's when this call made it or the caller's run
+ * holds it already. Any other holder refuses with item_taken, so the caller leaves the item.
+ */
+export function claimItem(paths: HomePaths, key: string, who: Who, url?: string, now = new Date()): Claim {
+  if (!isEventName(key)) throw new Refusal("workflow_invalid", `an item key must be 1 to 200 letters, digits or . _ - / : @ # +, got ${JSON.stringify(key).slice(0, 80)}`, "Give the key the source builds, such as github/pull/<id>.", null);
+  const through = who.through;
+  if (through.kind !== "run" && through.kind !== "person") {
+    throw new Refusal("needs_person", `only a step of a run or the person claims an item, not ${through.kind === "agent" ? "an agent outside a run" : `the ${through.kind}`}`, "Claim the item from a step of the run that works on it.", null);
+  }
+  const at = now.toISOString();
+  const claim: Claim =
+    through.kind === "run"
+      ? { key, ...(url ? { url } : {}), claimedAt: at, by: { kind: "run", runId: through.runId }, runId: through.runId, state: "started", startedAt: at, again: [] }
+      : { key, ...(url ? { url } : {}), claimedAt: at, by: { kind: "person" }, runId: "", state: "skipped", why: "the person claimed it by hand, with no run", again: [] };
+  if (createClaim(paths, claim)) {
+    recordAction(paths, { act: "item-claim", ...who, key, ...(through.kind === "run" ? { runId: through.runId } : {}) }, now);
+    return claim;
+  }
+  const held = readClaim(paths, key)!;
+  if (through.kind === "run" && claimHasRun(held, through.runId)) return held;
+  // The person's rerun of a run that holds the item joins the claim, as a start by hand does.
+  const caller = through.kind === "run" ? loadRecord(paths, through.runId) : undefined;
+  if (caller?.rerunOf && caller.through?.kind === "person" && claimHasRun(held, caller.rerunOf) && !held.broken) {
+    return updateClaim(paths, key, (value) => ({ ...value, again: [...value.again, { runId: caller.runId, at }] }));
+  }
+  const holder = held.runId ? `run ${held.runId}` : held.by.kind === "person" ? "the person" : "a claim with no run";
+  throw new Refusal("item_taken", `${key} is claimed by ${holder} since ${held.claimedAt}, so this run leaves it`, "Leave the item. Another run does its work, or did.", null);
+}

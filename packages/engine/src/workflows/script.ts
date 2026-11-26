@@ -58,6 +58,8 @@ export interface ScriptCall {
   mcp?: string[];
   /** The literal name a workflow call starts. */
   workflow?: string;
+  /** An sh call whose command is built from args.event.text, which other people write. */
+  eventText?: true;
 }
 
 /** Where each step call takes its options, by the index of its argument. ask, breakpoint and checkpoint take no label. */
@@ -296,7 +298,27 @@ function scriptCall(node: AnyNode): ScriptCall | undefined {
     const name = staticString(node.arguments[0]);
     if (name !== undefined && SAVED_WORKFLOW_NAME.test(name)) call.workflow = name;
   }
+  if (kind === "sh" && node.arguments[0] && namesEventText(node.arguments[0])) call.eventText = true;
   return call;
+}
+
+/** True when a node reads args.event.text, as args.event.text.title or a part of it. */
+function namesEventText(node: AnyNode): boolean {
+  const pending = [node];
+  while (pending.length > 0) {
+    const next = pending.pop()!;
+    if (next.type === "MemberExpression" && memberPath(next).startsWith("args.event.text")) return true;
+    pushAstChildren(next, pending);
+  }
+  return false;
+}
+
+/** A dotted path such as args.event.text, for names and literal keys only. */
+function memberPath(node: AnyNode): string {
+  if (node.type === "Identifier") return node.name;
+  if (node.type !== "MemberExpression") return "";
+  const key = node.computed ? staticString(node.property) : node.property?.name;
+  return `${memberPath(node.object)}.${key ?? "?"}`;
 }
 
 function scriptRefs(ast: AnyNode): ScriptRefs {
