@@ -1,0 +1,131 @@
+// A source: a script that reads one kind of outside thing. sous finds it by name, runs it as a
+// code step of kind "file" with the request on stdin and secrets.env in its environment, and reads
+// its answer from $SOUS_RESULT. A non-zero exit, no answer within the time limit, or an answer of
+// the wrong shape is a failed call, and a failed call changes nothing.
+
+import { createHash } from "node:crypto";
+import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { runCodeStep } from "../../code-steps.js";
+import { loadSecrets, type HomePaths } from "../home.js";
+
+/** A source's file, and whether sous ships it. */
+export interface SourceFile {
+  name: string;
+  file: string;
+  builtin: boolean;
+}
+
+const EXTENSIONS = [".mjs", ".js", ".py", ".sh"];
+
+/** The folders sous looks in for a source, in order: the project's, the home's, then its own. */
+function sourceFolders(paths: HomePaths, projectDir: string, shipped?: string): Array<{ dir: string; builtin: boolean }> {
+  return [
+    { dir: join(projectDir, ".sous", "sources"), builtin: false },
+    { dir: join(paths.home, "sources"), builtin: false },
+    ...(shipped ? [{ dir: shipped, builtin: true }] : []),
+  ];
+}
+
+/** The file of the source `name`: <name>.mjs, .js, .py or .sh in the first folder that has one. */
+export function findSource(paths: HomePaths, projectDir: string, name: string, shipped?: string): SourceFile | undefined {
+  if (!/^[A-Za-z0-9._-]{1,100}$/.test(name)) return undefined;
+  for (const { dir, builtin } of sourceFolders(paths, projectDir, shipped)) {
+    for (const extension of EXTENSIONS) {
+      const file = join(dir, `${name}${extension}`);
+      if (existsSync(file)) return { name, file, builtin };
+    }
+  }
+  return undefined;
+}
+
+/** The sha256 of a source's text, which `sous trigger on` pins for a source sous does not ship. */
+export function sourceHash(file: string): string | undefined {
+  try {
+    return createHash("sha256").update(readFileSync(file)).digest("hex");
+  } catch {
+    return undefined;
+  }
+}
+
+/** A failed call to a source. */
+export class SourceError extends Error {}
+
+/** What a source says of itself. */
+export interface Describe {
+  kinds: string[];
+  starts: string[];
+  /** Each watch setting it takes, with what it means. */
+  watch: Record<string, string>;
+}
+
+export interface PollAnswer {
+  cursor: unknown;
+  events: unknown[];
+  more: boolean;
+  next?: number;
+  gap?: string;
+}
+
+export interface GetAnswer {
+  event: unknown;
+  matches: boolean;
+  why?: string;
+}
+
+export interface CallOptions {
+  projectDir: string;
+  /** Default 30 seconds. */
+  timeoutMs?: number;
+}
+
+const strings = (value: unknown): value is string[] => Array.isArray(value) && value.every((entry) => typeof entry === "string");
+const object = (value: unknown): value is Record<string, unknown> => !!value && typeof value === "object" && !Array.isArray(value);
+
+/** Run the source with one request and give its answer. Throws SourceError on a failed call. */
+async function callSource(paths: HomePaths, source: SourceFile, request: Record<string, unknown>, options: CallOptions): Promise<unknown> {
+  let result;
+  try {
+    result = await runCodeStep(
+      { kind: "file", file: source.file, input: { protocol: 1, ...request } },
+      { cwd: options.projectDir, env: loadSecrets(paths), timeoutMs: options.timeoutMs ?? 30_000 },
+    );
+  } catch (error) {
+    throw new SourceError(`the source ${source.name} failed: ${(error as Error).message}`);
+  }
+  if (result.result === undefined) throw new SourceError(`the source ${source.name} wrote no answer to $SOUS_RESULT`);
+  return result.result;
+}
+
+export async function describeSource(paths: HomePaths, source: SourceFile, options: CallOptions): Promise<Describe> {
+  const answer = await callSource(paths, source, { verb: "describe" }, options);
+  if (!object(answer) || !strings(answer.kinds) || !strings(answer.starts) || (answer.watch !== undefined && !object(answer.watch))) {
+    throw new SourceError(`the source ${source.name} answered describe without kinds, starts and watch`);
+  }
+  const watch = Object.fromEntries(Object.entries(answer.watch ?? {}).map(([name, what]) => [name, String(what)]));
+  return { kinds: answer.kinds, starts: answer.starts, watch };
+}
+
+export async function pollSource(paths: HomePaths, source: SourceFile, watch: Record<string, unknown>, cursor: unknown, options: CallOptions): Promise<PollAnswer> {
+  const answer = await callSource(paths, source, { verb: "poll", watch, cursor: cursor ?? null }, options);
+  if (!object(answer) || !("cursor" in answer) || !Array.isArray(answer.events)) {
+    throw new SourceError(`the source ${source.name} answered poll without a cursor and a list of events`);
+  }
+  if (answer.gap !== undefined && typeof answer.gap !== "string") throw new SourceError(`the source ${source.name} answered a gap that is not text`);
+  return {
+    cursor: answer.cursor,
+    events: answer.events,
+    more: answer.more === true,
+    ...(typeof answer.next === "number" ? { next: answer.next } : {}),
+    ...(typeof answer.gap === "string" && answer.gap ? { gap: answer.gap } : {}),
+  };
+}
+
+/** The event of one item, by its key or its URL, and whether it meets every condition now. */
+export async function getFromSource(paths: HomePaths, source: SourceFile, watch: Record<string, unknown>, item: { key?: string; url?: string }, options: CallOptions): Promise<GetAnswer> {
+  const answer = await callSource(paths, source, { verb: "get", watch, ...item }, options);
+  if (!object(answer) || typeof answer.matches !== "boolean" || !object(answer.event)) {
+    throw new SourceError(`the source ${source.name} answered get without an event and matches`);
+  }
+  return { event: answer.event, matches: answer.matches, ...(typeof answer.why === "string" ? { why: answer.why } : {}) };
+}

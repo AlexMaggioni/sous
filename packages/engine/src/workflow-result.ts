@@ -35,6 +35,7 @@ export interface WorkflowMeta {
   startedBy?: unknown;
   timeout?: unknown;
   schedule?: unknown;
+  on?: unknown;
 }
 
 /**

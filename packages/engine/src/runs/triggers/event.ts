@@ -1,0 +1,106 @@
+// The checks on an event before sous uses it. A source is a script, and other people write the
+// items it reads, so every field is checked or cleaned here. Other people's words reach a run only
+// under args.event.text, and nothing else in the event can carry a shell command or a sentence.
+
+import { redactText } from "../../redact.js";
+
+export type Trust = "self" | "member" | "outside" | "bot" | "unknown";
+
+type ItemValue = string | number | boolean | Array<string | number | boolean>;
+
+/** An event as a run gets it in args.event. */
+export interface CheckedEvent {
+  id: string;
+  key: string;
+  kind: string;
+  at: string;
+  url?: string;
+  actor: { name?: string; trust: Trust };
+  item: Record<string, ItemValue>;
+  text: Record<string, string>;
+}
+
+const NAME = /^[A-Za-z0-9._\-/:@#+]{1,200}$/;
+const URL = /^https:\/\/[A-Za-z0-9._\-/:@#+%=?]{1,1990}$/;
+const ISO = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:?\d{2})$/;
+const TRUST = new Set<Trust>(["self", "member", "outside", "bot", "unknown"]);
+const TEXT_MAX = 20_000;
+const EVENT_MAX = 100_000;
+
+/** A key, an id or a kind as sous takes it: letters, digits and . _ - / : @ # +, 200 at most. */
+export function isEventName(value: unknown): value is string {
+  return typeof value === "string" && NAME.test(value);
+}
+
+/** Every character outside the safe set, and a leading "-", becomes "_". Cut to 200. */
+function cleanWord(value: string, extra = ""): string {
+  const allowed = new RegExp(`[^A-Za-z0-9._\\-/:@#+${extra}]`, "g");
+  return value.slice(0, 200).replace(allowed, "_").replace(/^-/, "_");
+}
+
+/** Control characters other than a newline and a tab, Unicode tag characters, and the
+ *  characters that turn the direction of text, removed. Credentials hidden. */
+export function cleanText(value: string): string {
+  const stripped = value.slice(0, TEXT_MAX).replace(/[\u0000-\u0008\u000B-\u001F\u007F-\u009F‪-‮⁦-⁩]|[\u{E0000}-\u{E007F}]/gu, "");
+  return redactText(stripped).value;
+}
+
+function itemValue(value: unknown): ItemValue | undefined {
+  if (typeof value === "number") return Number.isFinite(value) ? value : undefined;
+  if (typeof value === "boolean") return value;
+  if (typeof value === "string") return cleanWord(value);
+  if (Array.isArray(value)) {
+    const list = value.slice(0, 100).map((entry) => (Array.isArray(entry) ? undefined : itemValue(entry))).filter((entry) => entry !== undefined);
+    return list as Array<string | number | boolean>;
+  }
+  return undefined;
+}
+
+const record = (value: unknown): Record<string, unknown> => (value && typeof value === "object" && !Array.isArray(value) ? (value as Record<string, unknown>) : {});
+
+/**
+ * Check one event of a source. An event whose key, id, kind or time is wrong is a source error,
+ * and the poll that brought it changes nothing. The rest is cleaned: a bad URL is left out, an
+ * unknown trust is "unknown", and item and text values lose what is not allowed.
+ */
+export function checkEvent(raw: unknown): { event: CheckedEvent } | { error: string } {
+  const value = record(raw);
+  for (const field of ["key", "id", "kind"] as const) {
+    if (!isEventName(value[field])) return { error: `the event's ${field} must be 1 to 200 letters, digits or . _ - / : @ # +, got ${JSON.stringify(value[field])?.slice(0, 80)}` };
+  }
+  if (typeof value.at !== "string" || !ISO.test(value.at) || Number.isNaN(Date.parse(value.at))) {
+    return { error: `the event's at must be an ISO time, got ${JSON.stringify(value.at)?.slice(0, 80)}` };
+  }
+  const actor = record(value.actor);
+  const trust = TRUST.has(actor.trust as Trust) ? (actor.trust as Trust) : "unknown";
+  const item: Record<string, ItemValue> = {};
+  for (const [name, entry] of Object.entries(record(value.item)).slice(0, 100)) {
+    const cleaned = itemValue(entry);
+    if (cleaned !== undefined) item[cleanWord(name)] = cleaned;
+  }
+  const text: Record<string, string> = {};
+  for (const [name, entry] of Object.entries(record(value.text)).slice(0, 100)) if (typeof entry === "string") text[cleanWord(name)] = cleanText(entry);
+  const event: CheckedEvent = {
+    id: value.id as string,
+    key: value.key as string,
+    kind: value.kind as string,
+    at: value.at,
+    ...(typeof value.url === "string" && URL.test(value.url) ? { url: value.url } : {}),
+    // A name such as dependabot[bot] keeps its brackets, so `from` can name it.
+    actor: { ...(typeof actor.name === "string" && actor.name ? { name: cleanWord(actor.name, "\\[\\]") } : {}), trust },
+    item,
+    text,
+  };
+  return { event: fitEvent(event) };
+}
+
+/** Cut the longest text in half until the whole event is under 100 KB. */
+function fitEvent(event: CheckedEvent): CheckedEvent {
+  const size = () => Buffer.byteLength(JSON.stringify(event));
+  while (size() > EVENT_MAX) {
+    const longest = Object.entries(event.text).sort((a, b) => b[1].length - a[1].length)[0];
+    if (!longest || longest[1].length === 0) break;
+    event.text[longest[0]] = longest[1].slice(0, Math.floor(longest[1].length / 2));
+  }
+  return event;
+}

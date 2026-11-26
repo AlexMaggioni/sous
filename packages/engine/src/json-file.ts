@@ -6,10 +6,11 @@
  *
  * A rename alone can still be lost to a power cut: the system may not have put the file, or the
  * rename, on the disk yet. writeJsonFileDurably waits for both, for a file whose loss would make
- * sous do a thing twice.
+ * sous do a thing twice. publishJsonFile makes a file that must not exist yet, such as a claim: the
+ * whole file appears at once through a link, and only one of several writers gets the name.
  */
 
-import { appendFileSync, chmodSync, closeSync, existsSync, fchmodSync, fsyncSync, mkdirSync, openSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { appendFileSync, chmodSync, closeSync, existsSync, fchmodSync, fsyncSync, linkSync, mkdirSync, openSync, readFileSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 
 /** A JSON file's value, or undefined when the file is missing or does not parse. */
@@ -45,32 +46,78 @@ export function writeJsonFile(file: string, value: unknown, mode?: number): void
 }
 
 /**
+ * The file calls of the durable writes. A test passes its own to count the fsyncs, or to stop the
+ * write at one of them as a power cut would.
+ */
+export interface DurableIo {
+  fsync(fd: number): void;
+  rename(from: string, to: string): void;
+  link(from: string, to: string): void;
+}
+
+const DISK: DurableIo = { fsync: fsyncSync, rename: renameSync, link: linkSync };
+
+/**
  * writeJsonFile that a power cut cannot undo once it returns. The temporary file reaches the disk
  * before the rename, and the rename reaches the disk before the return. On macOS, Node's fsync is
  * a full flush (F_FULLFSYNC), which also empties the drive's own cache.
  */
-export function writeJsonFileDurably(file: string, value: unknown, mode?: number): void {
+export function writeJsonFileDurably(file: string, value: unknown, mode?: number, io: DurableIo = DISK): void {
   const temp = `${file}.${process.pid}.tmp`;
+  writeTemp(temp, value, mode, io);
+  io.rename(temp, file);
+  syncFolder(dirname(file), io);
+}
+
+/**
+ * Make `file` with `value`, only when no file has the name. It returns false, and changes nothing,
+ * when the name exists. The value goes to a temporary file that reaches the disk first, then a link
+ * gives it the name. The kernel lets one link win, so of several writers at once one gets true,
+ * and no reader ever sees half of the file. The new name is on the disk before the return.
+ */
+export function publishJsonFile(file: string, value: unknown, io: DurableIo = DISK): boolean {
+  const temp = `${file}.${process.pid}.${Math.random().toString(36).slice(2, 10)}.tmp`;
+  writeTemp(temp, value, undefined, io);
+  try {
+    io.link(temp, file);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "EEXIST") return false;
+    throw error;
+  } finally {
+    // The final name keeps the file, and a false leaves nothing behind.
+    removeQuietly(temp);
+  }
+  syncFolder(dirname(file), io);
+  return true;
+}
+
+function writeTemp(temp: string, value: unknown, mode: number | undefined, io: DurableIo): void {
   const fd = openSync(temp, "w", mode);
   try {
     writeFileSync(fd, `${JSON.stringify(value, null, 2)}\n`);
     if (mode !== undefined) fchmodSync(fd, mode);
-    fsyncSync(fd);
+    io.fsync(fd);
   } finally {
     closeSync(fd);
   }
-  renameSync(temp, file);
-  syncFolder(dirname(file));
+}
+
+function removeQuietly(file: string): void {
+  try {
+    unlinkSync(file);
+  } catch {
+    // already gone
+  }
 }
 
 /** Put a folder's entries on the disk, so a rename in it outlasts a power cut. Windows cannot open
  *  a folder this way. A file system that cannot sync a folder leaves the rename to the system. */
-function syncFolder(folder: string): void {
+function syncFolder(folder: string, io: DurableIo): void {
   if (process.platform === "win32") return;
   let fd: number | undefined;
   try {
     fd = openSync(folder, "r");
-    fsyncSync(fd);
+    io.fsync(fd);
   } catch {
     // Some file systems refuse to sync a folder. The file itself is on the disk.
   } finally {

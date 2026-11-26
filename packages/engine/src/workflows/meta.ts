@@ -11,6 +11,7 @@
 //     startedBy: "people",   // or "anyone", the default: agents may start it too
 //     timeout: "2h",          // the running steps stop and the run pauses after this long
 //     schedule: "0 9 * * 1-5", // the service starts it on this cron; or { cron, inputs }
+//     on: { source: "github-pr", watch: { repo: "acme/api" } }, // an outside event starts it
 //   }
 //
 // `sous run ticket --ticket "Add a --json flag"` turns the flags into the run's args.
@@ -48,9 +49,37 @@ export interface WorkflowExtras {
   /** The cron the service starts it on, with the inputs of those runs. Without it, people and
    *  agents start it. */
   schedule?: { cron: string; inputs: Record<string, unknown> };
+  /** What starts it from outside events, once the person turns each entry on with sous trigger on. */
+  on?: OnEntry[];
   /** What is wrong in the meta itself. */
   metaProblems?: string[];
 }
+
+/** Who may cause a run: a trust word, or a list of trust words and names. */
+export type From = "me" | "members" | "anyone" | string[];
+
+/** One entry of meta.on. */
+export interface OnEntry {
+  /** The source by name: a file in .sous/sources, ~/.sous/sources or the ones sous ships. */
+  source: string;
+  /** The conditions. An item matches when all of them hold. */
+  watch: Record<string, unknown>;
+  /** The kinds that start a run. Default: the ones the source names. */
+  events?: string[];
+  /** Default "members". */
+  from?: From;
+  /** Values for the workflow's other inputs. */
+  inputs: Record<string, unknown>;
+  /** How often to poll, such as "1m". */
+  every?: string;
+  budget?: number;
+  maxActive?: number;
+  perDay?: number;
+  burst?: number;
+}
+
+/** The input sous adds to a workflow with meta.on. A run gets the event in args.event. */
+export const EVENT_INPUT: InputSpec = { type: "json", required: true, description: "the outside event that started the run" };
 
 export function workflowExtras(meta: WorkflowMeta): WorkflowExtras {
   const inputs: Record<string, InputSpec> = {};
@@ -74,6 +103,18 @@ export function workflowExtras(meta: WorkflowMeta): WorkflowExtras {
   const timeout = timeoutOf(meta.timeout);
   if (timeout.timeout) extras.timeout = timeout.timeout;
   if (timeout.problem) problems.push(timeout.problem);
+  const on = onOf(meta.on);
+  problems.push(...on.problems);
+  if (on.entries.length) {
+    if (inputs.event) problems.push("meta.inputs.event: a workflow with meta.on gets the input event from sous. Give your input another name");
+    extras.inputs = { ...inputs, event: EVENT_INPUT };
+    extras.on = on.entries;
+    on.entries.forEach((entry, index) => {
+      const where = on.entries.length > 1 ? `meta.on[${index}].inputs` : "meta.on.inputs";
+      if ("event" in entry.inputs) problems.push(`${where}: sous gives the input event, so leave it out`);
+      for (const problem of checkInputs(extras, { ...entry.inputs, event: {} }).problems) problems.push(`${where}: ${problem.replace(/--/g, "")}`);
+    });
+  }
   const schedule = scheduleOf(meta.schedule);
   if (schedule.problem) problems.push(schedule.problem);
   if (schedule.schedule) {
@@ -97,6 +138,48 @@ function scheduleOf(value: unknown): { schedule?: WorkflowExtras["schedule"]; pr
     return { problem: `meta.schedule: ${(error as Error).message}` };
   }
   return { schedule: { cron: raw.cron.trim(), inputs: inputs as Record<string, unknown> } };
+}
+
+const ON_KEYS = new Set(["source", "watch", "events", "from", "inputs", "every", "budget", "maxActive", "perDay", "burst"]);
+
+/** meta.on: one entry or a list. Each problem names the entry and the field. */
+function onOf(value: unknown): { entries: OnEntry[]; problems: string[] } {
+  if (value === undefined) return { entries: [], problems: [] };
+  const list = Array.isArray(value) ? value : [value];
+  if (list.length === 0) return { entries: [], problems: ["meta.on must be an entry such as { source: \"github-pr\", watch: { repo: \"acme/api\" } }, or a list of them"] };
+  const entries: OnEntry[] = [];
+  const problems: string[] = [];
+  list.forEach((raw, index) => {
+    const where = Array.isArray(value) ? `meta.on[${index}]` : "meta.on";
+    const before = problems.length;
+    const entry = raw && typeof raw === "object" && !Array.isArray(raw) ? (raw as Record<string, unknown>) : undefined;
+    if (!entry) return void problems.push(`${where} must be an object such as { source: "github-pr", watch: { repo: "acme/api" } }`);
+    for (const key of Object.keys(entry)) if (!ON_KEYS.has(key)) problems.push(`${where}.${key} is not a setting of an on entry. It takes ${[...ON_KEYS].join(", ")}`);
+    const object = (field: string) => entry[field] === undefined || (entry[field] !== null && typeof entry[field] === "object" && !Array.isArray(entry[field]));
+    if (typeof entry.source !== "string" || !/^[A-Za-z0-9._-]{1,100}$/.test(entry.source)) problems.push(`${where}.source must name a source, such as "github-pr"`);
+    if (!object("watch")) problems.push(`${where}.watch must be an object of conditions`);
+    if (!object("inputs")) problems.push(`${where}.inputs must be an object of input values`);
+    if (entry.events !== undefined && (!Array.isArray(entry.events) || entry.events.length === 0 || !entry.events.every((kind) => typeof kind === "string"))) problems.push(`${where}.events must be a list of event kinds, such as ["matched"]`);
+    const from = entry.from;
+    if (from !== undefined && !["me", "members", "anyone"].includes(from as string) && !(Array.isArray(from) && from.length > 0 && from.every((who) => typeof who === "string" && who))) {
+      problems.push(`${where}.from must be "me", "members", "anyone" or a list of trust words and names`);
+    }
+    if (entry.every !== undefined && parseDurationSeconds(entry.every) === undefined) problems.push(`${where}.every must be a time such as "1m" or "5m"`);
+    for (const limit of ["budget", "maxActive", "perDay", "burst"] as const) {
+      if (entry[limit] !== undefined && !(Number.isSafeInteger(entry[limit]) && (entry[limit] as number) > 0)) problems.push(`${where}.${limit} must be a whole number above 0`);
+    }
+    if (problems.length > before) return;
+    entries.push({
+      source: entry.source as string,
+      watch: (entry.watch ?? {}) as Record<string, unknown>,
+      inputs: (entry.inputs ?? {}) as Record<string, unknown>,
+      ...(entry.events ? { events: entry.events as string[] } : {}),
+      ...(from !== undefined ? { from: from as From } : {}),
+      ...(entry.every !== undefined ? { every: String(entry.every) } : {}),
+      ...Object.fromEntries((["budget", "maxActive", "perDay", "burst"] as const).filter((limit) => entry[limit] !== undefined).map((limit) => [limit, entry[limit]])),
+    });
+  });
+  return { entries: problems.length ? [] : entries, problems };
 }
 
 function timeoutOf(value: unknown): { timeout?: string; problem?: string } {

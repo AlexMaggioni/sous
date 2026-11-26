@@ -1,0 +1,170 @@
+import assert from "node:assert/strict";
+import { chmodSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { describe, it } from "node:test";
+import { describeSource, findSource, getFromSource, pollSource, SourceError, sourceHash, type SourceFile } from "../../../src/runs/triggers/source.js";
+import { testHome } from "../../../src/testing.js";
+import { WORLD_SOURCE, world } from "../../helpers/world.js";
+
+// A source is a script that sous runs with one request on stdin. These tests call the fake source
+// of test/fixtures/sources/world.mjs, and small scripts that answer wrong.
+
+const WORLD: SourceFile = { name: "world", file: WORLD_SOURCE, builtin: false };
+
+function setup() {
+  const { paths, projectDir } = testHome();
+  const dir = mkdtempSync(join(tmpdir(), "sous-world-"));
+  return { paths, projectDir, w: world(dir), dir };
+}
+
+function script(dir: string, name: string, text: string): SourceFile {
+  const file = join(dir, name);
+  writeFileSync(file, text);
+  chmodSync(file, 0o755);
+  return { name: name.replace(/\.\w+$/, ""), file, builtin: false };
+}
+
+describe("findSource", () => {
+  it("looks in the project, then the home, then the sources sous ships", () => {
+    const { paths, projectDir, dir } = setup();
+    const shipped = join(dir, "shipped");
+    mkdirSync(shipped);
+    writeFileSync(join(shipped, "a.mjs"), "");
+    assert.deepEqual(findSource(paths, projectDir, "a", shipped), { name: "a", file: join(shipped, "a.mjs"), builtin: true });
+    mkdirSync(join(paths.home, "sources"));
+    writeFileSync(join(paths.home, "sources", "a.sh"), "");
+    assert.equal(findSource(paths, projectDir, "a", shipped)?.file, join(paths.home, "sources", "a.sh"));
+    mkdirSync(join(projectDir, ".sous", "sources"));
+    writeFileSync(join(projectDir, ".sous", "sources", "a.py"), "");
+    assert.deepEqual(findSource(paths, projectDir, "a", shipped), { name: "a", file: join(projectDir, ".sous", "sources", "a.py"), builtin: false });
+  });
+
+  it("tries .mjs, .js, .py and .sh in that order, and takes no other file", () => {
+    const { paths, projectDir } = setup();
+    const folder = join(projectDir, ".sous", "sources");
+    mkdirSync(folder);
+    writeFileSync(join(folder, "b.txt"), "");
+    assert.equal(findSource(paths, projectDir, "b"), undefined);
+    writeFileSync(join(folder, "b.sh"), "");
+    writeFileSync(join(folder, "b.js"), "");
+    assert.equal(findSource(paths, projectDir, "b")?.file, join(folder, "b.js"));
+  });
+
+  it("refuses a name that could reach another folder", () => {
+    const { paths, projectDir } = setup();
+    for (const name of ["../x", "a/b", "", ".."]) assert.equal(findSource(paths, projectDir, name), undefined, name);
+  });
+
+  it("hashes the text of a source, so a change is seen", () => {
+    const { dir } = setup();
+    const one = script(dir, "h.sh", "echo 1");
+    const first = sourceHash(one.file);
+    writeFileSync(one.file, "echo 2");
+    assert.notEqual(sourceHash(one.file), first);
+    assert.equal(sourceHash(join(dir, "missing.sh")), undefined);
+  });
+});
+
+describe("calling a source", () => {
+  it("reads what the source says of itself", async () => {
+    const { paths, projectDir } = setup();
+    const said = await describeSource(paths, WORLD, { projectDir });
+    assert.deepEqual(said.kinds, ["matched", "updated"]);
+    assert.deepEqual(said.starts, ["matched"]);
+    assert.equal(typeof said.watch.labels, "string");
+  });
+
+  it("polls quietly at first, then reports what starts to match and what changes after", async () => {
+    const { paths, projectDir, w } = setup();
+    w.touch(1, { labels: ["bug"] });
+    const first = await pollSource(paths, WORLD, w.watch({ labels: ["bug"] }), undefined, { projectDir });
+    assert.deepEqual(first.events, [], "the items that match at turn-on start nothing");
+    assert.equal(first.more, false);
+
+    w.touch(2, { labels: ["bug"], title: "Crash on save" });
+    w.touch(3, { labels: ["docs"] });
+    w.touch(1, { title: "changed" });
+    const second = await pollSource(paths, WORLD, w.watch({ labels: ["bug"] }), first.cursor, { projectDir });
+    assert.deepEqual(second.events.map((event) => [(event as { key: string }).key, (event as { kind: string }).kind]), [["world/item/2", "matched"]]);
+
+    w.touch(2, { body: "more" });
+    const third = await pollSource(paths, WORLD, w.watch({ labels: ["bug"] }), second.cursor, { projectDir });
+    assert.deepEqual(third.events.map((event) => (event as { kind: string }).kind), ["updated"]);
+    assert.deepEqual(w.calls(), ["poll", "poll", "poll"]);
+  });
+
+  it("passes more, next and gap through", async () => {
+    const { paths, projectDir, w } = setup();
+    const first = await pollSource(paths, WORLD, w.watch(), undefined, { projectDir });
+    w.touch(1);
+    w.touch(2);
+    w.set((state) => Object.assign(state, { pageSize: 1, next: 300, gap: "the feed lost 2 hours" }));
+    const answer = await pollSource(paths, WORLD, w.watch(), first.cursor, { projectDir });
+    assert.equal(answer.events.length, 1);
+    assert.equal(answer.more, true);
+    assert.equal(answer.next, 300);
+    assert.equal(answer.gap, "the feed lost 2 hours");
+  });
+
+  it("gets one item by its key or URL, and says whether it still matches", async () => {
+    const { paths, projectDir, w } = setup();
+    w.touch(4, { labels: ["bug"] });
+    const byKey = await getFromSource(paths, WORLD, w.watch({ labels: ["bug"] }), { key: "world/item/4" }, { projectDir });
+    assert.equal(byKey.matches, true);
+    assert.equal((byKey.event as { key: string }).key, "world/item/4");
+    w.touch(4, { open: false });
+    const byUrl = await getFromSource(paths, WORLD, w.watch({ labels: ["bug"] }), { url: "https://world.test/items/4" }, { projectDir });
+    assert.equal(byUrl.matches, false);
+    assert.equal(byUrl.why, "closed");
+  });
+
+  it("fails a call that exits with an error, and keeps the reason", async () => {
+    const { paths, projectDir, w } = setup();
+    w.set((state) => (state.fail = "403 rate limited"));
+    await assert.rejects(pollSource(paths, WORLD, w.watch(), undefined, { projectDir }), (error: Error) => error instanceof SourceError && /403 rate limited/.test(error.message));
+    await assert.rejects(getFromSource(paths, WORLD, w.watch(), { key: "world/item/99" }, { projectDir }), SourceError);
+  });
+
+  it("fails a call that takes longer than its time", async () => {
+    const { paths, projectDir, w } = setup();
+    w.set((state) => (state.sleepMs = 5_000));
+    const started = Date.now();
+    await assert.rejects(pollSource(paths, WORLD, w.watch(), undefined, { projectDir, timeoutMs: 300 }), /timed out/);
+    assert.ok(Date.now() - started < 4_000);
+  });
+
+  it("fails an answer of the wrong shape, or no answer", async () => {
+    const { paths, projectDir, dir } = setup();
+    const answers: Array<[string, RegExp]> = [
+      [`echo '{"events":[]}' > "$SOUS_RESULT"`, /without a cursor/],
+      [`echo '{"cursor":1,"events":{}}' > "$SOUS_RESULT"`, /without a cursor/],
+      [`echo '{"cursor":1,"events":[],"gap":5}' > "$SOUS_RESULT"`, /gap that is not text/],
+      [`echo hello`, /wrote no answer/],
+      [`echo 'not json' > "$SOUS_RESULT"`, /./],
+    ];
+    for (const [index, [body, expected]] of answers.entries()) {
+      const bad = script(dir, `bad${index}.sh`, `cat > /dev/null\n${body}\n`);
+      await assert.rejects(pollSource(paths, bad, {}, undefined, { projectDir }), (error: Error) => error instanceof SourceError && expected.test(error.message), body);
+    }
+    const noKinds = script(dir, "nokinds.sh", `cat > /dev/null\necho '{"kinds":"matched"}' > "$SOUS_RESULT"\n`);
+    await assert.rejects(describeSource(paths, noKinds, { projectDir }), /without kinds/);
+    const noMatches = script(dir, "nomatches.sh", `cat > /dev/null\necho '{"event":{}}' > "$SOUS_RESULT"\n`);
+    await assert.rejects(getFromSource(paths, noMatches, {}, { key: "k" }, { projectDir }), /without an event and matches/);
+  });
+
+  it("gives the source the request on stdin, protocol 1, the secrets, and the project as its folder", async () => {
+    const { paths, projectDir, dir } = setup();
+    writeFileSync(paths.secrets, "SOUS_GITHUB_TOKEN=abc123\n");
+    const echo = script(dir, "echo.mjs", `
+import { readFileSync, writeFileSync } from "node:fs";
+const request = JSON.parse(readFileSync(0, "utf8"));
+writeFileSync(process.env.SOUS_RESULT, JSON.stringify({ cursor: { request, token: process.env.SOUS_GITHUB_TOKEN, cwd: process.cwd() }, events: [] }));
+`);
+    const answer = await pollSource(paths, echo, { repo: "acme/api" }, { page: 2 }, { projectDir });
+    const seen = answer.cursor as { request: unknown; token: string; cwd: string };
+    assert.deepEqual(seen.request, { protocol: 1, verb: "poll", watch: { repo: "acme/api" }, cursor: { page: 2 } });
+    assert.equal(seen.token, "abc123");
+    assert.equal(seen.cwd.replace(/^\/private/, ""), projectDir.replace(/^\/private/, ""));
+  });
+});

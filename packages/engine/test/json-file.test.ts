@@ -1,11 +1,11 @@
 // The two ways the engine reads a JSON file under the sous home.
 
 import assert from "node:assert/strict";
-import { mkdtempSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { fsyncSync, linkSync, mkdtempSync, readdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, it } from "node:test";
-import { readJsonFile, readStrictJsonFile, writeJsonFile, writeJsonFileDurably } from "../src/json-file.js";
+import { publishJsonFile, readJsonFile, readStrictJsonFile, writeJsonFile, writeJsonFileDurably, type DurableIo } from "../src/json-file.js";
 import { ensureHome, homePaths, loadConfig } from "../src/runs/home.js";
 
 const folder = () => mkdtempSync(join(tmpdir(), "engine-json-file-"));
@@ -27,6 +27,57 @@ describe("JSON files", () => {
     writeJsonFileDurably(file, { fired: {} });
     assert.equal(readFileSync(file, "utf8"), '{\n  "fired": {}\n}\n', "the same text writeJsonFile writes");
     assert.deepEqual(readdirSync(dir), ["state.json"]);
+  });
+
+  it("write durably: the file reaches the disk before its new name, and the folder after", () => {
+    const dir = folder();
+    const steps: string[] = [];
+    const io: DurableIo = {
+      fsync: (fd) => (steps.push("fsync"), fsyncSync(fd)),
+      rename: (from, to) => (steps.push("rename"), renameSync(from, to)),
+      link: (from, to) => (steps.push("link"), linkSync(from, to)),
+    };
+    writeJsonFileDurably(join(dir, "cursor.json"), { since: "x" }, undefined, io);
+    assert.deepEqual(steps, ["fsync", "rename", "fsync"]);
+  });
+
+  it("publish: the first writer gets the name, a second changes nothing, and no temporary file stays", () => {
+    const dir = folder();
+    const file = join(dir, "claim.json");
+    assert.equal(publishJsonFile(file, { runId: "a" }), true);
+    assert.equal(publishJsonFile(file, { runId: "b" }), false);
+    assert.deepEqual(readJsonFile(file), { runId: "a" });
+    assert.deepEqual(readdirSync(dir), ["claim.json"]);
+  });
+
+  it("publish: the file is on the disk before its name appears, and the folder after", () => {
+    const dir = folder();
+    const steps: string[] = [];
+    const io: DurableIo = {
+      fsync: (fd) => (steps.push("fsync"), fsyncSync(fd)),
+      rename: (from, to) => (steps.push("rename"), renameSync(from, to)),
+      link: (from, to) => (steps.push("link"), linkSync(from, to)),
+    };
+    publishJsonFile(join(dir, "claim.json"), { runId: "a" }, io);
+    assert.deepEqual(steps, ["fsync", "link", "fsync"]);
+    steps.length = 0;
+    publishJsonFile(join(dir, "claim.json"), { runId: "b" }, io);
+    assert.deepEqual(steps, ["fsync", "link"], "a lost race syncs no folder");
+  });
+
+  it("publish: a cut before the link leaves no file under the name", () => {
+    const dir = folder();
+    const file = join(dir, "claim.json");
+    const cut: DurableIo = {
+      fsync: fsyncSync,
+      rename: renameSync,
+      link: () => {
+        throw new Error("the power cuts");
+      },
+    };
+    assert.throws(() => publishJsonFile(file, { runId: "a" }, cut), /the power cuts/);
+    assert.equal(readJsonFile(file), undefined);
+    assert.deepEqual(readdirSync(dir), []);
   });
 
   it("count a missing file as missing in both readers", () => {
