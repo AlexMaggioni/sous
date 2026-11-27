@@ -16,12 +16,13 @@ const pairs = (values: Record<string, unknown>) =>
     .map(([name, value]) => `${name} ${shown(value)}`)
     .join(", ");
 
-/** The terms of the trigger, one line each: what it watches, on which events, from whom, and its limits. */
+/** The terms of the trigger, one line each: what it watches, on which events, from whom, how often, and its limits. */
 function askTerms(ask: TriggerAsk): string[] {
   const from = ask.from === undefined ? "members" : Array.isArray(ask.from) ? ask.from.join(", ") : ask.from;
   return [
     `Watches ${ask.source}: ${pairs(ask.watch) || "everything it sees"}.`,
     `Starts a run on ${(ask.events ?? ["matched"]).join(", ")}, for the items of ${from === "anyone" ? "anyone who can write one" : from}.`,
+    `Polls every ${ask.every ?? "1m"}.`,
     Object.keys(ask.limits).length ? `Limits: ${pairs(ask.limits)}.` : "No limits.",
   ];
 }

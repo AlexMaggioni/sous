@@ -14,6 +14,7 @@ const ASK: TriggerAsk = {
   project: "/p",
   source: "github-pr",
   watch: { repo: "acme/api", labels: ["bug"] },
+  every: "30s",
   limits: { maxActive: 2 },
   program: "claude",
   at: "2026-11-27T10:00:00.000Z",
@@ -69,14 +70,16 @@ const terms = () =>
 describe("the terms of a request", () => {
   test("name the watch, the events, whose items start a run, and the limits", () => {
     show();
-    expect(terms()).toEqual(["Watches github-pr: repo acme/api, labels [\"bug\"].", "Starts a run on matched, for the items of members.", "Limits: maxActive 2."]);
+    expect(terms()).toEqual(["Watches github-pr: repo acme/api, labels [\"bug\"].", "Starts a run on matched, for the items of members.", "Polls every 30s.", "Limits: maxActive 2."]);
   });
 
   test("say anyone and no limits when the trigger takes items from anyone with no limits", () => {
-    show({ ...ASK, events: ["matched", "updated"], from: "anyone", limits: {} });
+    const { every: _every, ...unpaced } = ASK;
+    show({ ...unpaced, events: ["matched", "updated"], from: "anyone", limits: {} });
     expect(terms()).toEqual([
       "Watches github-pr: repo acme/api, labels [\"bug\"].",
       "Starts a run on matched, updated, for the items of anyone who can write one.",
+      "Polls every 1m.",
       "No limits.",
     ]);
   });

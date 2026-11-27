@@ -300,6 +300,8 @@ export interface TriggerAsk {
   events?: string[];
   /** Whose items start a run: "me", "members", "anyone" or a list of names. */
   from?: string | string[];
+  /** How often sous polls the source, when the entry sets it. One minute otherwise. */
+  every?: string;
   /** The limits the entry sets, such as maxActive or perDay. Empty when it sets none. */
   limits: Record<string, unknown>;
   /** The agent's program, when it named one. */

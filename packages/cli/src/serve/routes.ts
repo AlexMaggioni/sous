@@ -76,6 +76,8 @@ const at = (request: Request, i: number) => request.words[i]!;
  *  name the workflow's file and project, so the call turns on what the agent asked for. */
 function triggerAsk(request: TriggerRequest): TriggerAsk {
   const through = request.by.through;
+  // The engine keeps the poll's pace with the limits. The page names it apart, since it limits nothing.
+  const { every, ...limits } = request.limits;
   return {
     trigger: request.trigger,
     workflow: request.workflow,
@@ -85,7 +87,8 @@ function triggerAsk(request: TriggerRequest): TriggerAsk {
     watch: request.watch,
     ...(request.events ? { events: request.events } : {}),
     ...(request.from !== undefined ? { from: request.from } : {}),
-    limits: request.limits,
+    ...(every !== undefined ? { every } : {}),
+    limits,
     ...(through.kind === "agent" ? { program: through.program } : {}),
     at: request.at,
     command: request.command,

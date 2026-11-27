@@ -414,7 +414,7 @@ describe("an agent's request to turn a trigger on, on the page", () => {
     copyFileSync(join(import.meta.dirname, "fixtures", "sources", "board.mjs"), join(projectDir, ".sous", "sources", "board.mjs"));
     const board = join(mkdtempSync(join(tmpdir(), "sous-board-")), "board.json");
     writeFileSync(board, JSON.stringify({ items: [] }));
-    const meta = { name: "fix", description: "fix a bug", place: "none", on: { source: "board", watch: { file: board, label: "bug" }, maxActive: 2 } };
+    const meta = { name: "fix", description: "fix a bug", place: "none", on: { source: "board", watch: { file: board, label: "bug" }, every: "45s", maxActive: 2 } };
     writeFileSync(join(projectDir, ".sous", "workflows", "fix.js"), `export const meta = ${JSON.stringify(meta)}\nreturn args.event.key\n`);
     const live = listen(server);
     t.after(() => live.close());
@@ -429,6 +429,7 @@ describe("an agent's request to turn a trigger on, on the page", () => {
     assert.equal(ask?.source, "board");
     assert.equal(ask?.program, "claude");
     assert.deepEqual(ask?.watch, { file: board, label: "bug" });
+    assert.equal(ask?.every, "45s");
     assert.deepEqual(ask?.limits, { maxActive: 2 });
     assert.deepEqual(ask?.argv, ["trigger", "on", join(projectDir, ".sous", "workflows", "fix.js"), "--project", projectDir]);
 
