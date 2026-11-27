@@ -11,6 +11,7 @@ import { recordAndTell, type Tell } from "./notify.js";
 import type { HomePaths, Place } from "./home.js";
 import { decisionOf, listQuestions, questionView, readQuestion, removeRunQuestions, reply, triedOf, type Misfit, type Question, type QuestionView, type Reply } from "./inbox.js";
 import { answerCalls, letAgentAnswerBy, mayAnswer } from "./consent.js";
+import { readClaim } from "./triggers/items.js";
 import { refuseAgentAnswers } from "./triggers/start.js";
 import { createRun, type CreateRunRequest, type Launcher } from "./launch.js";
 import { findRecord, isRunId, listRecords, loadRecord, loadSnapshot, requestNote, requestPause, requestStepStop, scopePrefix, updateRecord, workerAlive, type NoteRequest, type RunRecord } from "./records.js";
@@ -805,6 +806,9 @@ export function pruneRuns(paths: HomePaths, days: number, who: Who, now = new Da
   for (const run of listRuns(paths)) {
     const { record } = run;
     if (Date.parse(record.createdAt) > cutoff || workerRuns(run) || startedAndUnfinished(run)) continue;
+    // A trigger's claim that waits for this run still launches it, so its record stays.
+    const claim = record.event ? readClaim(paths, record.event.key) : undefined;
+    if (claim?.state === "claimed" && claim.runId === record.runId) continue;
     if (forgetRun(paths, record)) removed.push(record.runId);
   }
   if (removed.length) recordAction(paths, { act: "prune", ...who, value: removed });

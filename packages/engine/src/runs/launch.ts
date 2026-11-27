@@ -62,7 +62,10 @@ export class InputProblems extends Error {
 /** Check the request and write the run's record. Nothing runs yet. */
 export function createRun(paths: HomePaths, request: CreateRunRequest): RunRecord {
   const resolved = resolveWorkflow(paths, request.projectDir, request.workflow);
-  if (resolved.extras.on && request.origin !== "check") refuseOtherStarters(request.who, resolved.name);
+  // A rerun of a run an outside event started goes through the claim of its item too, even when
+  // the workflow has no meta.on now.
+  const eventRules = request.origin !== "check" && (!!resolved.extras.on || (request.rerunOf !== undefined && !!loadRecord(paths, request.rerunOf)?.event));
+  if (eventRules) refuseOtherStarters(request.who, resolved.name);
   const checked = checkInputs(resolved.extras, request.inputs);
   const args = checked.args;
   const problems = [...(resolved.extras.metaProblems ?? []), ...checked.problems];
@@ -78,7 +81,7 @@ export function createRun(paths: HomePaths, request: CreateRunRequest): RunRecor
   }
   // A workflow with meta.on starts only with an event, through the claim of its item. A dry run
   // claims nothing.
-  const eventStart = resolved.extras.on && request.origin !== "check" ? checkEventStart(paths, args, request.who, request.runId, resolved.name) : undefined;
+  const eventStart = eventRules ? checkEventStart(paths, args, request.who, request.runId, resolved.name) : undefined;
   if (eventStart && "problem" in eventStart) throw new InputProblems(resolved.name, [eventStart.problem]);
   refuseAgentAnswers(resolved.name, !!eventStart, !!request.letAgentAnswer);
   const letAgentAnswer = request.letAgentAnswer ? letAgentAnswerBy(request.who, request.command ?? `sous run ${resolved.name} --let-agent-answer`, new Date()) : undefined;

@@ -10,7 +10,7 @@ import { discardRun, listRuns, pruneRuns, rerunRun, resumeRun, startRun } from "
 import { removeRun } from "../../../src/runs/remove.js";
 import { loadRecord } from "../../../src/runs/records.js";
 import { listClaims, readClaim } from "../../../src/runs/triggers/items.js";
-import { readTriggers, releaseTrigger, turnOff, turnOn } from "../../../src/runs/triggers/registry.js";
+import { readTriggers, releaseTrigger, turnOff, turnOn, writeTriggers } from "../../../src/runs/triggers/registry.js";
 import { round, type CutPoint } from "../../../src/runs/triggers/round.js";
 import { claimFileOf, keyHash, markers, readCursor, readTriggerLog, takeTriggerLock, releaseTriggerLock } from "../../../src/runs/triggers/store.js";
 import { PERSON, fakeRunner, inProcess, plantState } from "../../../src/testing.js";
@@ -298,6 +298,151 @@ describe("a round cut off after its claims", () => {
   });
 });
 
+describe("a claim waits on its trigger until its run launches", () => {
+  const cutAt = (point: CutPoint) => (at: CutPoint) => {
+    if (at === point) throw new Error("cut");
+  };
+
+  it("is skipped when the person turns the trigger on with another on entry, so the old terms start nothing", async () => {
+    const h = triggerHome({ on: { from: "anyone" } });
+    await h.on({ yes: true });
+    h.w.touch(1, { open: true, author: "stranger", trust: "outside" });
+    await assert.rejects(h.round({ cut: cutAt("createRun") }));
+    h.workflow("fix", { source: "world", watch: h.w.watch(), from: "me" });
+    await h.round();
+    assert.match(readTriggers(h.paths)[0]!.stopped ?? "", /on entry .* changed/);
+    await h.on();
+    await h.round();
+    assert.deepEqual(h.launched, []);
+    const claim = readClaim(h.paths, key(1))!;
+    assert.equal(claim.state, "skipped");
+    assert.equal(claim.why, "the trigger was turned on with another on entry since the item matched");
+  });
+
+  it("starts after the person turns the same entry on again, once get says the item still matches", async () => {
+    const h = triggerHome();
+    await h.on();
+    h.w.touch(1, { open: true });
+    await assert.rejects(h.round({ cut: cutAt("createRun") }));
+    const source = readTriggers(h.paths)[0]!.source.file;
+    writeFileSync(source, `${readFileSync(source, "utf8")}\n// changed\n`);
+    await h.round();
+    assert.match(readClaim(h.paths, key(1))!.held ?? "", /^the trigger stopped/);
+    await h.on();
+    await h.round();
+    assert.deepEqual(started(h), [runOf(h, 1)]);
+    assert.ok(h.w.calls().includes("get"));
+  });
+
+  it("is skipped, and its run never launches, when the person turns the trigger off after its record was written", async () => {
+    const h = triggerHome();
+    await h.on();
+    h.w.touch(1, { open: true });
+    await assert.rejects(h.round({ cut: cutAt("record") }));
+    assert.ok(loadRecord(h.paths, runOf(h, 1)!), "the record is on the disk");
+    const result = await turnOff(h.paths, { workflow: "fix", projectDir: h.projectDir, who: PERSON });
+    assert.deepEqual(result.skipped, [key(1)]);
+    await h.round();
+    assert.deepEqual(h.launched, []);
+    assert.equal(readClaim(h.paths, key(1))!.state, "skipped");
+  });
+
+  it("holds, and its run never launches, while the trigger is stopped or held", async () => {
+    const h = triggerHome();
+    await h.on();
+    h.w.touch(1, { open: true });
+    await assert.rejects(h.round({ cut: cutAt("record") }));
+    h.workflow("fix", { source: "world", watch: h.w.watch({ labels: ["bug"] }) });
+    await h.round();
+    await h.round();
+    assert.deepEqual(h.launched, []);
+    assert.match(readClaim(h.paths, key(1))!.held ?? "", /^the trigger stopped/);
+
+    const g = triggerHome({ on: { burst: 5 } });
+    await g.on();
+    g.w.touch(1, { open: true });
+    await assert.rejects(g.round({ cut: cutAt("record") }));
+    const triggers = readTriggers(g.paths);
+    writeTriggers(g.paths, [{ ...triggers[0]!, held: "gap: lost events", heldAt: new Date().toISOString() }]);
+    await g.round();
+    assert.deepEqual(g.launched, []);
+    assert.equal(readClaim(g.paths, key(1))!.held, "gap: lost events");
+  });
+
+  it("asks the source nothing while its workflow waits for the person's approval", async () => {
+    const h = triggerHome();
+    await h.on();
+    const file = readTriggers(h.paths)[0]!.file;
+    writeFileSync(file, readFileSync(file, "utf8").replace("return 'ok'", "return 'edited'"));
+    for (const id of [1, 2, 3]) h.w.touch(id, { open: true });
+    for (let n = 0; n < 6; n++) await h.round();
+    assert.equal(h.w.calls().filter((call) => call === "get").length, 0);
+    approveWorkflow(h.paths, file, readFileSync(file, "utf8"), PERSON);
+    await h.round();
+    assert.equal(started(h).length, 3);
+    assert.equal(h.w.calls().filter((call) => call === "get").length, 3, "one get for each claim that waited");
+  });
+
+  it("asks the source once a poll interval about a claim that could not start", async () => {
+    const h = triggerHome({ on: { every: "1h" } });
+    await h.on();
+    const file = readTriggers(h.paths)[0]!.file;
+    writeFileSync(file, readFileSync(file, "utf8").replace('"place":"none"', '"place":"folder"'));
+    approveWorkflow(h.paths, file, readFileSync(file, "utf8"), PERSON);
+    h.w.touch(1, { open: true });
+    h.wait(3600_000);
+    await h.round();
+    assert.match(readClaim(h.paths, key(1))!.held ?? "", /^the run could not start/);
+    for (let n = 0; n < 4; n++) await h.round();
+    assert.equal(h.w.calls().filter((call) => call === "get").length, 1, "rounds 10 minutes apart under an hour's poll interval");
+  });
+
+  it("asks the source nothing while its polls fail, and goes on once one answers", async () => {
+    const h = triggerHome({ on: { maxActive: 1 } });
+    await h.on();
+    h.w.touch(1, { open: true });
+    h.w.touch(2, { open: true });
+    await h.round();
+    done(h, runOf(h, 1)!);
+    h.w.set((state) => {
+      state.fail = "the network is down";
+    });
+    await h.round();
+    assert.equal(h.w.calls().filter((call) => call === "get").length, 0);
+    assert.deepEqual(started(h), [runOf(h, 1)]);
+    h.w.set((state) => {
+      delete state.fail;
+    });
+    h.wait(3600_000);
+    await h.round();
+    assert.deepEqual(started(h), [runOf(h, 1), runOf(h, 2)]);
+  });
+
+  it("keeps its run's record through sous prune, so the claim still launches that run", async () => {
+    const h = triggerHome();
+    await h.on();
+    h.w.touch(1, { open: true });
+    await assert.rejects(h.round({ cut: cutAt("record") }));
+    const runId = runOf(h, 1)!;
+    assert.deepEqual(pruneRuns(h.paths, 0, PERSON, new Date(Date.now() + 86_400_000)), []);
+    assert.ok(loadRecord(h.paths, runId));
+    await h.round();
+    assert.deepEqual(started(h), [runId]);
+  });
+
+  it("counts a flood longer than one round's pages toward one burst", async () => {
+    const h = triggerHome({ on: { burst: 10 }, world: { pageSize: 1 } });
+    await h.on();
+    for (let id = 1; id <= 12; id++) h.w.touch(id, { open: true });
+    await h.round();
+    assert.equal(listClaims(h.paths).length, 10, "a round reads 10 pages");
+    assert.deepEqual(h.launched, [], "the claims wait until the source has no more");
+    await h.round();
+    assert.match(readTriggers(h.paths)[0]!.held ?? "", /^burst: 11 new items/);
+    assert.deepEqual(h.launched, []);
+  });
+});
+
 describe("a real kill", () => {
   it("leaves the first claim whole on the disk, and the next round starts each item once", async () => {
     const h = triggerHome();
@@ -564,6 +709,19 @@ describe("the rest of the ways around the claim", () => {
     const claim = readClaim(h.paths, key(1))!;
     assert.equal(claim.runId, runId, "the first run keeps the claim");
     assert.deepEqual(claim.again.map((entry) => entry.runId), [again.runId]);
+  });
+
+  it("keeps the claim rules on a rerun of an event run after the workflow lost its meta.on", async () => {
+    const h = triggerHome();
+    const runId = await startOne(h);
+    failed(h, runId);
+    const file = loadRecord(h.paths, runId)!.file;
+    writeFileSync(file, `export const meta = ${JSON.stringify({ name: "fix", description: "no on now", place: "none", inputs: { event: { type: "json" } } })}\nreturn 'ok'\n`);
+    approveWorkflow(h.paths, file, readFileSync(file, "utf8"), PERSON);
+    assert.throws(() => rerunRun(h.paths, h.launch, runId, { place: "none", who: AGENT }), { code: "needs_person" });
+    assert.equal(listRuns(h.paths).length, 1, "the agent's rerun made no run");
+    const again = rerunRun(h.paths, h.launch, runId, { place: "none", who: PERSON });
+    assert.deepEqual(readClaim(h.paths, key(1))!.again.map((entry) => entry.runId), [again.runId], "the person's rerun joins the claim");
   });
 
   it("runs a workflow with on that a run calls through workflow() inside that run, with no claim and no run of its own", async () => {

@@ -7,7 +7,7 @@
 import type { DurableIo } from "../../json-file.js";
 import { resolveWorkflow } from "../../workflows/dir.js";
 import type { OnEntry } from "../../workflows/meta.js";
-import { approveCall, NotApproved } from "../approval-check.js";
+import { approveCall, needApproval, NotApproved } from "../approval-check.js";
 import { loadConfig, type HomePaths } from "../home.js";
 import { createRun, type Launcher } from "../launch.js";
 import { notify, type Tell } from "../notify.js";
@@ -60,6 +60,8 @@ interface Context {
   tell: Tell;
   cut: (point: CutPoint) => void;
   report: RoundReport;
+  /** Whether each trigger's workflow has the person's yes, as approvedNow found this round. */
+  approved: Map<string, boolean>;
 }
 
 /** The most pages one trigger's poll takes in a round. A source with more goes on at the next round. */
@@ -81,6 +83,7 @@ export async function round(paths: HomePaths, deps: RoundDeps): Promise<RoundRep
     tell: deps.tell ?? ((title, body) => notify(title, body, loadConfig(paths).notify)),
     cut: deps.cut ?? (() => {}),
     report,
+    approved: new Map(),
   };
   try {
     for (const trigger of readTriggers(paths)) {
@@ -132,14 +135,15 @@ async function pollTrigger(ctx: Context, trigger: TriggerEntry, saved: CursorFil
       if (!trigger.held && burstHit(trigger.on, newClaims)) holdTrigger(ctx, trigger, `burst: ${newClaims} new items in one poll, more than burst ${trigger.on.burst}`);
       if (!trigger.held && answer.gap) holdTrigger(ctx, trigger, `gap: ${answer.gap}`);
       const more = answer.more && page < PAGES_PER_ROUND;
-      // The last page of the round checked every claim against burst, so it clears claiming.
+      // The source's last page checked every claim since the mark against burst, so it clears
+      // claiming. A source with more to give keeps it, and the next round counts these claims too.
       last = {
         cursor: answer.cursor,
         lastGood: at,
         lastPoll: at,
         failures: 0,
         nextAt: new Date(now.getTime() + (answer.more ? 0 : nextPollMs(trigger.on, answer.next))).toISOString(),
-        ...(more && last.claiming ? { claiming: last.claiming } : {}),
+        ...(answer.more && last.claiming ? { claiming: last.claiming } : {}),
       };
       ctx.cut("cursor");
       writeCursor(paths, trigger.id, last, ctx.deps.io);
@@ -223,7 +227,7 @@ function onEvent(ctx: Context, trigger: TriggerEntry, event: CheckedEvent, mark:
       key: event.key,
       ...(event.url ? { url: event.url } : {}),
       claimedAt: at,
-      by: { kind: "trigger", trigger: trigger.id, workflow: trigger.file, projectDir: trigger.projectDir },
+      by: { kind: "trigger", trigger: trigger.id, workflow: trigger.file, projectDir: trigger.projectDir, onHash: trigger.onHash },
       runId,
       event: { ...event },
       state: "claimed",
@@ -334,33 +338,46 @@ function loads(ctx: Context): { of(trigger: TriggerEntry): TriggerLoad; started(
 
 async function settleClaim(ctx: Context, claim: Claim, trigger: TriggerEntry | undefined, load: ReturnType<typeof loads>): Promise<void> {
   const { paths } = ctx;
-  if (!loadRecord(paths, claim.runId)) {
-    // launchingAt is written only after the run's record is on disk. A claim that has it and no
-    // record had its run launched, then removed by the person or by sous prune. It started once.
-    if (claim.launchingAt) return startedOnce(ctx, claim, trigger);
+  const record = loadRecord(paths, claim.runId);
+  // launchingAt is written only after the run's record is on disk. A claim that has it and no
+  // record had its run launched, then removed by the person or by sous prune. It started once.
+  if (!record && claim.launchingAt) return startedOnce(ctx, claim, trigger);
+  // A run never launched waits on its trigger as a claim with no run does. Only its limits are
+  // counted already, since its record counts toward them.
+  if (!claim.launchingAt) {
     if (!trigger) return skip(ctx, claim, "its trigger is off", false);
-    const why = trigger.stopped ? `the trigger stopped: ${trigger.stopped}` : holdFor(trigger, trigger.on, load.of(trigger));
+    if (claim.by.kind === "trigger" && claim.by.onHash && claim.by.onHash !== trigger.onHash) {
+      return skip(ctx, claim, "the trigger was turned on with another on entry since the item matched", true);
+    }
+    const why = trigger.stopped ? `the trigger stopped: ${trigger.stopped}` : record ? trigger.held : holdFor(trigger, trigger.on, load.of(trigger));
     if (why) return holdClaim(ctx, claim, why);
-    // A round that wrote claims was cut off before it checked them against burst. The next poll that answers does.
-    if (readCursor(paths, trigger.id)?.claiming) return;
-    // A claim that waited is checked again: the item may have closed meanwhile.
-    if (claim.heldAt && !(await stillMatches(ctx, claim, trigger))) return;
-    // The person's start by hand reads the claim under the same lock. It sees the claim before
-    // this run's record exists and skips it, or after and joins it, never in between.
-    const made = withClaim(paths, claim.key, () => {
-      const now = readClaim(paths, claim.key);
-      if (!now || now.state !== "claimed") return "gone";
-      if (loadRecord(paths, claim.runId)) return "made";
-      return startRun(ctx, now, trigger) ? "made" : "held";
-    });
-    if (made === "held") return;
-    if (made === "made") load.started(trigger);
+    if (!record) {
+      const cursor = readCursor(paths, trigger.id);
+      // A round that wrote claims was cut off before it checked them against burst. The next poll that answers does.
+      if (cursor?.claiming) return;
+      // A claim that waited is checked again: the item may have closed meanwhile. One get a poll
+      // interval is enough, none goes to a source that failed its last poll or asked for a wait,
+      // and none to an item whose workflow waits for the person's approval.
+      if (claim.heldAt && !checkedLately(ctx, claim, trigger) && approvedNow(ctx, trigger)) {
+        if (cursor?.failures) return;
+        if (!(await stillMatches(ctx, claim, trigger))) return;
+      }
+      // The person's start by hand reads the claim under the same lock. It sees the claim before
+      // this run's record exists and skips it, or after and joins it, never in between.
+      const made = withClaim(paths, claim.key, () => {
+        const now = readClaim(paths, claim.key);
+        if (!now || now.state !== "claimed") return "gone";
+        if (loadRecord(paths, claim.runId)) return "made";
+        return startRun(ctx, now, trigger) ? "made" : "held";
+      });
+      if (made === "held") return;
+      if (made === "made") load.started(trigger);
+    }
   }
   // A person who started the item by hand meanwhile may have skipped the claim.
   const current = readClaim(paths, claim.key);
   if (!current || current.state !== "claimed") return removeMarker(paths, keyHash(claim.key));
-  const record = loadRecord(paths, claim.runId)!;
-  const step = launchStep(current, { state: !!readState(paths, claim.runId), workerAlive: workerAlive(record) }, ctx.now);
+  const step = launchStep(current, { state: !!readState(paths, claim.runId), workerAlive: workerAlive(loadRecord(paths, claim.runId)!) }, ctx.now);
   if (step === "wait") return;
   if (step === "launch") {
     updateClaim(paths, claim.key, (value) => ({ ...value, launchingAt: ctx.at }), ctx.deps.io);
@@ -386,13 +403,37 @@ async function stillMatches(ctx: Context, claim: Claim, trigger: TriggerEntry): 
   try {
     const options = { projectDir: trigger.projectDir, ...(ctx.deps.timeoutMs ? { timeoutMs: ctx.deps.timeoutMs } : {}) };
     const got = await getFromSource(ctx.paths, found.source, trigger.on.watch, { key: claim.key, ...(claim.url ? { url: claim.url } : {}) }, options);
-    if (got.matches) return true;
+    if (got.matches) {
+      updateClaim(ctx.paths, claim.key, (value) => ({ ...value, checkedAt: ctx.at }), ctx.deps.io);
+      return true;
+    }
     skip(ctx, claim, got.why ?? "the item no longer matches", true);
   } catch (error) {
     if (!(error instanceof SourceError)) throw error;
     holdClaim(ctx, claim, `the source's get failed: ${error.message}`);
   }
   return false;
+}
+
+/** Whether the source's get said the claim's item matches within the trigger's poll interval. */
+function checkedLately(ctx: Context, claim: Claim, trigger: TriggerEntry): boolean {
+  return !!claim.checkedAt && ctx.now.getTime() - Date.parse(claim.checkedAt) < nextPollMs(trigger.on, undefined);
+}
+
+/** Whether the trigger's workflow has the person's yes now, asked once a round for each trigger. */
+function approvedNow(ctx: Context, trigger: TriggerEntry): boolean {
+  let approved = ctx.approved.get(trigger.id);
+  if (approved === undefined) {
+    try {
+      needApproval(ctx.paths, trigger.projectDir, resolveWorkflow(ctx.paths, trigger.projectDir, trigger.file), { by: "sous", through: { kind: "trigger", trigger: trigger.id } });
+      approved = true;
+    } catch (error) {
+      // Any other problem shows when the run is made, which tells the person.
+      approved = !(error instanceof NotApproved);
+    }
+    ctx.approved.set(trigger.id, approved);
+  }
+  return approved;
 }
 
 /** Write the claim's run with the claim's run id. False when createRun refused, and the claim waits. */

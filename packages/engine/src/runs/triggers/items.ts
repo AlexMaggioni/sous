@@ -8,7 +8,9 @@ import { claimFileOf, claimFiles, folderFor, keyHash, withClaimLock } from "./st
 
 /** Who made a claim. */
 export type ClaimBy =
-  | { kind: "trigger"; trigger: string; workflow: string; projectDir: string }
+  /** onHash is the trigger's on entry when the event matched. A claim whose trigger has another
+   *  entry by its start is skipped, so a turn-on with new terms starts nothing the old ones let in. */
+  | { kind: "trigger"; trigger: string; workflow: string; projectDir: string; onHash?: string }
   | { kind: "person" }
   | { kind: "run"; runId: string };
 
@@ -30,6 +32,8 @@ export interface Claim {
   held?: string;
   /** When it first waited. A claim that waited is checked with the source's get before it starts. */
   heldAt?: string;
+  /** When the source's get last said the item still matches. One get a poll interval is enough. */
+  checkedAt?: string;
   /** When the settle step launched its run, written before the launch. */
   launchingAt?: string;
   startedAt?: string;

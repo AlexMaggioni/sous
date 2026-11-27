@@ -11,7 +11,6 @@ import { recordAction, type Who } from "../actions.js";
 import { needApproval } from "../approval-check.js";
 import { loadConfig, type HomePaths } from "../home.js";
 import { notify, type Tell } from "../notify.js";
-import { loadRecord } from "../records.js";
 import { Refusal, word } from "../refusal.js";
 import { decideEvent, nextPollMs, startKinds } from "./decide.js";
 import { checkEvent, isEventName, type CheckedEvent } from "./event.js";
@@ -419,7 +418,7 @@ export interface TurnOffResult {
 
 /**
  * Turn a workflow's triggers off and drop the requests for them. The claims of those triggers
- * that wait with no run become skipped. Claims stay, so turning on again starts no claimed item.
+ * whose run never launched become skipped. Claims stay, so turning on again starts no claimed item.
  */
 export async function turnOff(paths: HomePaths, request: { workflow: string; projectDir: string; who: Who; now?: Date; lockWaitMs?: number }): Promise<TurnOffResult> {
   const now = request.now ?? new Date();
@@ -442,10 +441,12 @@ export async function turnOff(paths: HomePaths, request: { workflow: string; pro
       }
       for (const claim of listClaims(paths)) {
         if (claim.state !== "claimed" || claim.by.kind !== "trigger" || !ids.has(claim.by.trigger)) continue;
-        // Under the claim's lock, a claim whose run exists by now, or that the person started, stays.
+        // Under the claim's lock, a claim whose run launched, or that the person started, stays. A
+        // round writes launchingAt before it launches, and this call holds the trigger lock, so a
+        // claim without it never launched, whether or not its record was written.
         let turnedOff = false;
         updateClaim(paths, claim.key, (current) => {
-          if (current.state !== "claimed" || loadRecord(paths, current.runId)) return current;
+          if (current.state !== "claimed" || current.launchingAt) return current;
           turnedOff = true;
           return { ...current, state: "skipped", why: `the trigger ${claim.by.kind === "trigger" ? claim.by.trigger : ""} was turned off`, held: undefined };
         });
