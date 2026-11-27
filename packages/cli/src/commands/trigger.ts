@@ -2,7 +2,7 @@
 // items. Only the person turns a trigger on or releases one. An agent's turn-on writes a request.
 
 import { claimItem, daemonPid, listClaims, readTriggerLog, rememberProject, releaseTrigger, testTrigger, triggerStatus, triggerTerms, turnOff, turnOn, word, type Claim, type TriggerLogLine, type TriggerTerms, type TriggerTest } from "@sous-run/engine";
-import { Usage, type Parsed } from "../args.js";
+import { str, Usage, type Parsed } from "../args.js";
 import { cut, reply, type Next, type Reply } from "../reply.js";
 import { age, projectDir } from "./common.js";
 import type { Ctx } from "./index.js";
@@ -16,7 +16,7 @@ export const SERVICE_DOWN = "the service is not running, so no trigger polls. so
 /** Each action of sous trigger, and its usage when it needs a workflow. */
 const ACTIONS: Record<string, { run: (ctx: Ctx, args: Parsed, workflow: string) => Reply<object> | Promise<Reply<object>>; usage?: string }> = {
   test: { run: triggerTest, usage: "sous trigger test <workflow>" },
-  on: { run: triggerOn, usage: "sous trigger on <workflow> [--yes]" },
+  on: { run: triggerOn, usage: "sous trigger on <workflow> [--terms <hash>] [--yes]" },
   off: { run: triggerOff, usage: "sous trigger off <workflow>" },
   release: { run: triggerRelease, usage: "sous trigger release <workflow or trigger>" },
   list: { run: (ctx) => triggerList(ctx) },
@@ -50,10 +50,11 @@ function termLines(terms: TriggerTerms): string[] {
   ];
 }
 
-/** A request's lines under its title, indented, with the warning when its entry changed. */
-export const requestLines = (request: TriggerTerms & { command: string; changed?: string }, indent: string): string[] => [
+/** A request's lines under its title, indented, with the warning when its entry changed. The
+ *  events line names the kinds that start a run, which the source's describe gave. */
+export const requestLines = (request: TriggerTerms & { command: string; changed?: string; starts?: string[] }, indent: string): string[] => [
   ...(request.changed ? [`${indent}changed: ${request.changed}`] : []),
-  ...termLines(request).map((line) => `${indent}${line}`),
+  ...termLines({ ...request, events: request.starts?.length ? request.starts : request.events }).map((line) => `${indent}${line}`),
   `${indent}${request.command}`,
 ];
 
@@ -80,8 +81,11 @@ function testLines(test: TriggerTest): string[] {
 async function triggerOn(ctx: Ctx, args: Parsed, workflow: string): Promise<Reply<object>> {
   const dir = projectDir(args);
   rememberProject(ctx.paths, dir);
-  const command = personCall("on", workflow, dir);
-  const result = await turnOn(ctx.paths, { workflow, projectDir: dir, who: ctx.who, yes: args.flags.yes === true, shipped: ctx.machine.sourcesDir, command });
+  const terms = str(args.flags.terms);
+  if (terms !== undefined && !/^[0-9a-f]{12}$/.test(terms)) throw new Usage(`--terms takes the 12 letters and digits the request shows, got "${terms}"`);
+  // The command names the workflow's file, so it turns on the file the person read, not one that shadows it later.
+  const command = (file: string) => personCall("on", file, dir);
+  const result = await turnOn(ctx.paths, { workflow, projectDir: dir, who: ctx.who, yes: args.flags.yes === true, shipped: ctx.machine.sourcesDir, command, ...(terms !== undefined ? { terms } : {}) });
   const notes = [...result.notes, ...(daemonPid(ctx.paths) ? [] : [SERVICE_DOWN])];
   const triggers = result.triggers.map((trigger) => ({ id: trigger.id, workflow: trigger.name, ...triggerTerms(trigger.on), starts: trigger.starts, turnedOnAt: trigger.turnedOnAt }));
   const next: Next[] = [{ call: "sous trigger list --json", does: "shows each trigger and its last poll" }];
@@ -114,12 +118,13 @@ function triggerList(ctx: Ctx): Reply<object> {
   const status = triggerStatus(ctx.paths);
   const running = daemonPid(ctx.paths) !== undefined;
   const notes = status.triggers?.length && !running ? [SERVICE_DOWN] : [];
-  const data = { triggers: status.triggers ?? [], claims: status.claims ?? [], requests: status.requests ?? [], service: { running } };
+  if (status.broken) notes.push(`no trigger polls, since the list of triggers does not read: ${status.broken}`);
+  const data = { triggers: status.triggers ?? [], claims: status.claims ?? [], requests: status.requests ?? [], service: { running }, ...(status.broken ? { broken: status.broken } : {}) };
   const next: Next[] = data.triggers.flatMap((trigger) => (trigger.call ? [{ call: trigger.call, does: trigger.state === "held" ? "lets the held claims start" : "turns the trigger on again" }] : []));
   if (ctx.json) return reply(data, { notes, next });
   const now = ctx.now();
   const text: string[] = [];
-  if (!data.triggers.length && !data.requests.length) text.push("no trigger is on");
+  if (!data.triggers.length && !data.requests.length && !status.broken) text.push("no trigger is on");
   for (const trigger of data.triggers) {
     const polls = `${trigger.lastGood ? `last good poll ${age(trigger.lastGood, now)} ago` : "no good poll yet"}${trigger.nextAt ? `, next ${new Date(trigger.nextAt).toLocaleTimeString()}` : ""}`;
     text.push(`${trigger.id}  ${trigger.workflow}  ${trigger.source}  ${trigger.state}  ${polls}`);

@@ -431,17 +431,27 @@ describe("an agent's request to turn a trigger on, on the page", () => {
     assert.deepEqual(ask?.watch, { file: board, label: "bug" });
     assert.equal(ask?.every, "45s");
     assert.deepEqual(ask?.limits, { maxActive: 2 });
-    assert.deepEqual(ask?.argv, ["trigger", "on", join(projectDir, ".sous", "workflows", "fix.js"), "--project", projectDir]);
+    assert.deepEqual(ask?.argv?.slice(0, 5), ["trigger", "on", join(projectDir, ".sous", "workflows", "fix.js"), "--project", projectDir]);
+    assert.equal(ask?.argv?.[5], "--terms");
+    assert.match(ask?.argv?.[6] ?? "", /^[0-9a-f]{12}$/);
+    assert.equal(ask?.argv?.length, 7);
     assert.equal(ask?.changed, undefined);
 
     // An edit after the request: the page shows what the button turns on now, and says it changed.
     const edited = { ...meta, on: { ...meta.on, watch: { file: board, label: "any" } } };
     writeFileSync(join(projectDir, ".sous", "workflows", "fix.js"), `export const meta = ${JSON.stringify(edited)}\nreturn args.event.key\n`);
+    await waitFor(() => live.events.some((event) => event.type === "changed" && event.workflows), "a changed event for the workflow file, which the page reads the requests again on");
     const [now] = (await call(server, "/api/requests")).json as TriggerAsk[];
     assert.deepEqual(now?.watch, { file: board, label: "any" });
     assert.match(now?.changed ?? "", /changed in .* since the agent asked/);
+    assert.notDeepEqual(now?.argv, ask?.argv, "the button's words carry the terms the page shows now");
 
-    const answer = await call(server, "/api/call", { method: "POST", body: { argv: ask!.argv } });
+    // A page that still shows the old terms turns nothing on.
+    const stale = await call(server, "/api/call", { method: "POST", body: { argv: ask!.argv } });
+    assert.equal((stale.json as { ok: boolean; error?: { code: string } }).error?.code, "terms_changed", stale.text);
+    assert.equal(readActions(paths, { act: "trigger-on" }).length, 0);
+
+    const answer = await call(server, "/api/call", { method: "POST", body: { argv: now!.argv } });
     const reply = answer.json as CallReply;
     assert.ok(reply.ok, answer.text);
     assert.deepEqual((await call(server, "/api/requests")).json, [], "the person's turn-on answers the request");

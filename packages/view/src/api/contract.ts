@@ -298,6 +298,7 @@ export interface TriggerAsk {
    *  what Turn on turns on. */
   source: string;
   watch: Record<string, unknown>;
+  /** The kinds of event that start a run: the entry's events, else the source's own. */
   events?: string[];
   /** Whose items start a run: "me", "members", "anyone" or a list of names. */
   from?: string | string[];
@@ -313,8 +314,9 @@ export interface TriggerAsk {
   at: string;
   /** The command the person types in a terminal. */
   command: string;
-  /** The same command, as the words of a call to POST /api/call. */
-  argv: string[];
+  /** The same command, as the words of a call to POST /api/call, with the hash of the terms shown
+   *  here. Unset when the entry the agent asked for is gone from the file, so Turn on is not offered. */
+  argv?: string[];
 }
 
 // ── The graph of a workflow's text, for a saved workflow and for a run ──

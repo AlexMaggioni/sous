@@ -73,8 +73,10 @@ function stepName(request: Request): string {
 const at = (request: Request, i: number) => request.words[i]!;
 
 /** An agent's request as the page shows it, with the words of the person's turn-on. The words
- *  name the workflow's file and project. The terms are what the file says now, which is what the
- *  call turns on, and changed says when that differs from what the agent asked for. */
+ *  name the workflow's file, its project and the hash of the terms the page shows, so a turn-on
+ *  after a later edit of the file is refused. The terms are what the file says now, and changed
+ *  says when that differs from what the agent asked for. A request whose entry is gone has no
+ *  words, so the page offers no Turn on. */
 function triggerAsk(request: TriggerRequest): TriggerAsk {
   const through = request.by.through;
   // The engine keeps the poll's pace with the limits. The page names it apart, since it limits nothing.
@@ -86,7 +88,8 @@ function triggerAsk(request: TriggerRequest): TriggerAsk {
     project: request.projectDir,
     source: request.source,
     watch: request.watch,
-    ...(request.events ? { events: request.events } : {}),
+    // The kinds that start a run: the entry's events, else the ones the source's describe gave.
+    ...(request.starts?.length ? { events: request.starts } : request.events ? { events: request.events } : {}),
     ...(request.from !== undefined ? { from: request.from } : {}),
     ...(every !== undefined ? { every } : {}),
     limits,
@@ -94,7 +97,7 @@ function triggerAsk(request: TriggerRequest): TriggerAsk {
     ...(request.changed ? { changed: request.changed } : {}),
     at: request.at,
     command: request.command,
-    argv: ["trigger", "on", request.file, "--project", request.projectDir],
+    ...(request.terms ? { argv: ["trigger", "on", request.file, "--project", request.projectDir, "--terms", request.terms] } : {}),
   };
 }
 

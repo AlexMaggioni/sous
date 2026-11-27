@@ -38,7 +38,9 @@ export type RefusalCode =
   /** An agent asked to turn a trigger on. Only the person does, with the command in forPerson. */
   | "trigger_for_people"
   /** Another run holds the item's claim. */
-  | "item_taken";
+  | "item_taken"
+  /** sous trigger on --terms named terms the workflow file no longer has. */
+  | "terms_changed";
 
 /** The codes of a thing that is not there. */
 const MISSING: ReadonlySet<RefusalCode> = new Set(["no_such_run", "no_such_workflow", "no_such_question", "no_such_step", "no_such_schedule", "no_such_topic", "step_not_running"]);

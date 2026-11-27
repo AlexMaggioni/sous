@@ -17,7 +17,7 @@ import { decideEvent, nextPollMs, startKinds } from "./decide.js";
 import { checkEvent, isEventName, type CheckedEvent } from "./event.js";
 import { listClaims, readClaim, updateClaim } from "./items.js";
 import { describeSource, findSource, getFromSource, pollSource, SourceError, sourceHash, type Describe, type SourceFile } from "./source.js";
-import { folderFor, keyHash, readCursor, readRequests, releaseTriggerLock, removeCursor, removeMarker, removeRequest, takeTriggerLock, triggerLockHolder, triggersFile, writeCursor, writeRequest } from "./store.js";
+import { folderFor, keyHash, readCursor, readRequests, releaseTriggerLock, removeCursor, removeMarker, removeRequest, takeTriggerLock, triggerLockHolder, triggersFile, writeCursor, writeRequest, type CursorFile } from "./store.js";
 
 /** One trigger that is on: one entry of a workflow's meta.on. */
 export interface TriggerEntry {
@@ -64,13 +64,20 @@ export interface TriggerRequest extends TriggerTerms {
   workflow: string;
   file: string;
   projectDir: string;
-  /** The entry's place in meta.on, and the sha256 of the entry the agent asked for. */
+  /** The entry's place in meta.on, the sha256 of the entry the agent asked for, and how many
+   *  entries the file had then. */
   index: number;
   onHash: string;
+  count: number;
+  /** The kinds that start a run: the entry's events, else the source's describe starts. */
+  starts: string[];
   by: Who;
   at: string;
-  /** The command the person types. */
+  /** The command the person types. readTriggerRequests adds --terms with the terms the file has now. */
   command: string;
+  /** The hash of the terms the file has now, from termsHash. Unset when the entry is gone, since
+   *  no terms in the file are the ones the agent asked for. */
+  terms?: string;
   /** Why the terms are not what the agent asked for. Unset when they are. */
   changed?: string;
 }
@@ -105,7 +112,8 @@ export function readTriggerRequests(paths: HomePaths): TriggerRequest[] {
 }
 
 /** A request with its entry as the file says now. The person's turn-on reads the file, so the
- *  person must read what the file says, not what the agent asked for. */
+ *  person must read what the file says, not what the agent asked for. The command carries the
+ *  hash of those terms, so a turn-on after a later edit is refused. */
 function requestNow(paths: HomePaths, request: TriggerRequest): TriggerRequest {
   let entries: OnEntry[] | undefined;
   try {
@@ -117,8 +125,23 @@ function requestNow(paths: HomePaths, request: TriggerRequest): TriggerRequest {
   if (!entries || !entry) {
     return { ...request, changed: `${request.file} has no on entry ${request.index + 1} now, so sous trigger on refuses it or turns on something else. These terms are what the agent asked for.` };
   }
-  if (onHash(entry) === request.onHash) return request;
-  return { ...request, ...triggerTerms(entry), changed: `the on entry changed in ${request.file} since the agent asked. These terms are what the file says now, and what sous trigger on turns on.` };
+  const terms = termsHash(request.file, entries);
+  const now: TriggerRequest = { ...request, terms, command: `${request.command} --terms ${terms}` };
+  const changed: string[] = [];
+  if (onHash(entry) !== request.onHash) {
+    // A source's describe starts are not known here, so an entry with no events keeps the kinds the agent's request found.
+    Object.assign(now, triggerTerms(entry), { starts: startKinds(entry, request.starts) });
+    changed.push(`the on entry changed in ${request.file} since the agent asked. These terms are what the file says now, and what sous trigger on turns on.`);
+  }
+  if (entries.length !== request.count) {
+    changed.push(`${request.file} has ${entries.length} on entries now, not ${request.count} as when the agent asked, and sous trigger on turns on each of them. sous check ${word(request.file)} shows them all.`);
+  }
+  return changed.length ? { ...now, changed: changed.join(" ") } : now;
+}
+
+/** A short hash of a workflow file's path and all its on entries: the terms a person read. */
+function termsHash(file: string, entries: OnEntry[]): string {
+  return sortedHash({ file, on: entries }).slice(0, 12);
 }
 
 /** The id of a workflow file's entry. Turning the same entry on again gives the same id. */
@@ -129,13 +152,17 @@ function triggerId(name: string, file: string, index: number): string {
 
 /** The sha256 of an on entry, with its keys in order, so the same entry gives the same hash. */
 export function onHash(entry: OnEntry): string {
+  return sortedHash(entry);
+}
+
+function sortedHash(value: unknown): string {
   const sorted = (value: unknown): unknown =>
     Array.isArray(value)
       ? value.map(sorted)
       : value && typeof value === "object"
         ? Object.fromEntries(Object.keys(value).sort().map((key) => [key, sorted((value as Record<string, unknown>)[key])]))
         : value;
-  return createHash("sha256").update(JSON.stringify(sorted(entry))).digest("hex");
+  return createHash("sha256").update(JSON.stringify(sorted(value))).digest("hex");
 }
 
 /** Run `work` while this process holds the trigger lock. Waits up to `waitMs` for a round to end. */
@@ -173,8 +200,11 @@ export interface TurnOnRequest {
   /** The folder of the sources sous ships. */
   shipped?: string;
   timeoutMs?: number;
-  /** The command the person types, for an agent's refusal. Default: sous trigger on and the workflow. */
-  command?: string;
+  /** The command the person types for this workflow file, for an agent's refusal. Default: sous
+   *  trigger on and the file. */
+  command?: (file: string) => string;
+  /** --terms: the terms the person read, from termsHash. A file whose terms differ now is refused. */
+  terms?: string;
   tell?: Tell;
   now?: Date;
   /** How long to wait for a round that holds the lock. Default a minute. */
@@ -192,7 +222,7 @@ const FIRST_POLL_PAGES = 50;
 export async function turnOn(paths: HomePaths, request: TurnOnRequest): Promise<TurnOnResult> {
   const now = request.now ?? new Date();
   const { resolved, entries } = onEntries(paths, request.projectDir, request.workflow);
-  const command = request.command ?? `sous trigger on ${word(request.workflow)}`;
+  const command = `${request.command?.(resolved.file) ?? `sous trigger on ${word(resolved.file)}`} --terms ${termsHash(resolved.file, entries)}`;
   const through = request.who.through;
   if (process.platform === "win32") throw new Error("triggers need macOS or Linux for now");
   if (through.kind === "run") {
@@ -205,8 +235,17 @@ export async function turnOn(paths: HomePaths, request: TurnOnRequest): Promise<
   }
   if (through.kind !== "person") {
     // A request checks the entry as sous check does, so the person never sees one that cannot turn on.
-    for (const [index, entry] of entries.entries()) await describedEntry(paths, resolved, entries.length, index, entry, sources[index]!, request);
-    return askThePerson(paths, resolved, entries, request, command, now);
+    const starts: string[][] = [];
+    for (const [index, entry] of entries.entries()) starts.push(startKinds(entry, (await describedEntry(paths, resolved, entries.length, index, entry, sources[index]!, request)).starts));
+    return askThePerson(paths, resolved, entries, starts, request, command, now);
+  }
+  if (request.terms !== undefined && request.terms !== termsHash(resolved.file, entries)) {
+    throw new Refusal(
+      "terms_changed",
+      `the on entries of ${resolved.file} changed since you read them, so sous turns nothing on`,
+      "Read what the trigger watches now, then type the command shown there.",
+      "sous trigger list",
+    );
   }
   const anyone = entries.filter((entry) => fromAnyone(entry));
   if (anyone.length && !request.yes) {
@@ -217,6 +256,9 @@ export async function turnOn(paths: HomePaths, request: TurnOnRequest): Promise<
     paths,
     async () => {
       const made: TriggerEntry[] = [];
+      // Each cursor is written once every first poll answered, so a failed poll leaves a trigger
+      // that is on now with its own cursor.
+      const cursors: Array<{ id: string; value: CursorFile }> = [];
       for (const [index, entry] of entries.entries()) {
         const source = sources[index]!;
         const options = { projectDir: request.projectDir, ...(request.timeoutMs ? { timeoutMs: request.timeoutMs } : {}) };
@@ -229,7 +271,9 @@ export async function turnOn(paths: HomePaths, request: TurnOnRequest): Promise<
         if (answer.more) throw new SourceError(`the source ${source.name} still had more after ${FIRST_POLL_PAGES} pages of its first poll, so sous cannot tell where the outside system stands. Nothing was turned on`);
         const id = triggerId(resolved.name, resolved.file, index);
         const at = now.toISOString();
-        writeCursor(paths, id, { cursor: answer.cursor, lastGood: at, lastPoll: at, failures: 0, nextAt: new Date(now.getTime() + nextPollMs(entry, answer.next)).toISOString() });
+        // A round cut off before its burst check left claiming. Its claims still wait for that check.
+        const claiming = readCursor(paths, id)?.claiming;
+        cursors.push({ id, value: { cursor: answer.cursor, lastGood: at, lastPoll: at, failures: 0, nextAt: new Date(now.getTime() + nextPollMs(entry, answer.next)).toISOString(), ...(claiming ? { claiming } : {}) } });
         made.push({
           id,
           name: resolved.name,
@@ -244,6 +288,7 @@ export async function turnOn(paths: HomePaths, request: TurnOnRequest): Promise<
           by: request.who,
         });
       }
+      for (const { id, value } of cursors) writeCursor(paths, id, value);
       const before = readTriggers(paths);
       const notes: string[] = [];
       // Turning a trigger on again keeps its hold. Only sous trigger release lets the held claims start.
@@ -308,7 +353,7 @@ function entryProblems(entry: Pick<OnEntry, "events" | "watch">, described: Desc
 }
 
 /** An agent's call: one request per entry, one notice when a request is new, then the refusal. */
-function askThePerson(paths: HomePaths, resolved: ResolvedWorkflow, entries: OnEntry[], request: TurnOnRequest, command: string, now: Date): never {
+function askThePerson(paths: HomePaths, resolved: ResolvedWorkflow, entries: OnEntry[], starts: string[][], request: TurnOnRequest, command: string, now: Date): never {
   if (request.who.through.kind !== "agent") {
     throw new Refusal("needs_person", `only the person turns a trigger on, and ${request.who.through.kind} is not the person`, "Ask the person to turn it on.", null, command);
   }
@@ -324,10 +369,13 @@ function askThePerson(paths: HomePaths, resolved: ResolvedWorkflow, entries: OnE
       projectDir: request.projectDir,
       index,
       onHash: onHash(entry),
+      count: entries.length,
+      starts: starts[index]!,
       ...triggerTerms(entry),
       by: request.who,
       at: now.toISOString(),
-      command,
+      // readTriggerRequests adds the terms the file has when the person reads the request.
+      command: request.command?.(resolved.file) ?? `sous trigger on ${word(resolved.file)}`,
     };
     writeRequest(paths, id, value);
   }

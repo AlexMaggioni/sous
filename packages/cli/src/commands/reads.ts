@@ -45,7 +45,9 @@ export function cmdStatus(args: Parsed, ctx: Ctx): Reply<object> {
     ...(status.triggers ? { triggers: status.triggers } : {}),
     ...(status.claims ? { claims: status.claims } : {}),
     ...(status.requests ? { requests: status.requests } : {}),
+    ...(status.broken ? { broken: status.broken } : {}),
   };
+  if (data.broken) notes.push(`no trigger polls, since the list of triggers does not read: ${data.broken}`);
   if (data.triggers?.length && !data.service.running) notes.push(SERVICE_DOWN);
   if (earlier) notes.push(`${earlier} run${earlier === 1 ? "" : "s"} ended before the last ${since ?? "24h"}. Add --since ${longerWindow(since)} to see them.`);
   if (ctx.json) return reply(data, { notes, next: data.needsYou.flatMap(entryNext) });

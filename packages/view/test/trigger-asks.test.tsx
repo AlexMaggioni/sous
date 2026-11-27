@@ -1,4 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { applyLive } from "../src/api/queries.ts";
 import { act, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import type { ApiError, TriggerAsk } from "../src/api/contract.ts";
@@ -18,15 +19,15 @@ const ASK: TriggerAsk = {
   limits: { maxActive: 2 },
   program: "claude",
   at: "2026-11-27T10:00:00.000Z",
-  command: "sous trigger on fix --project /p",
-  argv: ["trigger", "on", "/p/.sous/workflows/fix.js", "--project", "/p"],
+  command: "sous trigger on /p/.sous/workflows/fix.js --project /p --terms 0123456789ab",
+  argv: ["trigger", "on", "/p/.sous/workflows/fix.js", "--project", "/p", "--terms", "0123456789ab"],
 };
 
 const ANYONE: ApiError = {
   code: "needs_person",
   message: 'fix takes from: "anyone", so anyone who can write an item it watches starts a run on this machine.',
   change: "Type the command again with --yes when you mean it.",
-  call: "sous trigger on fix --project /p --yes",
+  call: "sous trigger on /p/.sous/workflows/fix.js --project /p --terms 0123456789ab --yes",
 };
 
 const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { "content-type": "application/json" } });
@@ -95,6 +96,21 @@ describe("a request whose entry changed", () => {
     show();
     expect(screen.queryByRole("status")).toBeNull();
   });
+
+  test("offers no Turn on when the entry the agent asked for is gone, only Drop", () => {
+    const { argv: _argv, ...gone } = ASK;
+    show({ ...gone, changed: "/p/.sous/workflows/fix.js has no on entry 1 now." });
+    expect(screen.queryByRole("button", { name: "Turn on" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Drop" })).toBeInTheDocument();
+  });
+
+  test("is read again when a workflow file changes, since it shows what the file says now", () => {
+    const client = new QueryClient();
+    const requests = ["questions", "requests"];
+    client.setQueryData(requests, [ASK]);
+    applyLive(client, { type: "changed", runs: [], questions: false, workflows: true, catalog: false });
+    expect(client.getQueryState(requests)?.isInvalidated).toBe(true);
+  });
 });
 
 describe("the row's buttons", () => {
@@ -105,7 +121,7 @@ describe("the row's buttons", () => {
     expect(screen.getByText(/An agent on Claude Code asks/)).toBeInTheDocument();
     await press("Turn on");
     await press("Drop");
-    expect(calls).toEqual([ASK.argv, ["trigger", "off", ASK.file, "--project", ASK.project]]);
+    expect(calls).toEqual([ASK.argv!, ["trigger", "off", ASK.file, "--project", ASK.project]]);
   });
 
   test("shows the refusal of a trigger from anyone, and gives the yes only on a second press", async () => {
@@ -115,6 +131,6 @@ describe("the row's buttons", () => {
     expect(screen.getByRole("alert")).toHaveTextContent(/anyone who can write an item it watches/);
     expect(calls).toEqual([ASK.argv]);
     await press("Turn on for anyone");
-    expect(calls).toEqual([ASK.argv, [...ASK.argv, "--yes"]]);
+    expect(calls).toEqual([ASK.argv!, [...ASK.argv!, "--yes"]]);
   });
 });

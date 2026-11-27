@@ -85,7 +85,11 @@ export function applyLive(client: QueryClient, event: LiveEvent): void {
     void client.invalidateQueries({ queryKey: ["step", id] });
   }
   if (event.questions) again("questions");
-  if (event.workflows) for (const word of ["workflows", "workflow", "diff"]) again(word);
+  if (event.workflows) {
+    for (const word of ["workflows", "workflow", "diff"]) again(word);
+    // A request shows the terms its workflow file has now, so an edit of the file changes it.
+    void client.invalidateQueries({ queryKey: keys.requests });
+  }
   if (event.catalog) for (const word of ["agents", "agent", "skills", "skill", "mcps", "mcp"]) again(word);
 }
 

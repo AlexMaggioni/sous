@@ -9,7 +9,7 @@ import { answerCallsFor, listRuns, runDetail } from "./run.js";
 import { word } from "./refusal.js";
 import { daemonPid } from "./service.js";
 import { listClaims } from "./triggers/items.js";
-import { readTriggerRequests, readTriggers, type TriggerTerms } from "./triggers/registry.js";
+import { readTriggerRequests, readTriggers, type TriggerEntry, type TriggerTerms } from "./triggers/registry.js";
 import { readCursor } from "./triggers/store.js";
 
 export interface HomeStatus extends TriggerParts {
@@ -29,7 +29,10 @@ export interface TriggerParts {
   /** Claims a limit or a held trigger keeps from starting. Unset when none waits. */
   claims?: Array<{ key: string; runId: string; trigger: string; held: string; url?: string }>;
   /** Agents' requests to turn a trigger on, until the person answers. Unset when none waits. */
-  requests?: Array<TriggerTerms & { trigger: string; workflow: string; command: string; at: string; changed?: string }>;
+  requests?: Array<TriggerTerms & { trigger: string; workflow: string; command: string; starts?: string[]; at: string; changed?: string }>;
+  /** Why the list of triggers that are on could not be read, such as a hand edit that broke it.
+   *  No trigger polls until it is fixed. Unset when it reads. */
+  broken?: string;
 }
 
 export interface TriggerStatus {
@@ -96,7 +99,15 @@ export function homeStatus(paths: HomePaths, now: Date, options: { since?: strin
 
 /** The triggers that are on, the claims a limit holds, and the agents' requests. */
 export function triggerStatus(paths: HomePaths): TriggerParts {
-  const triggers: TriggerStatus[] = readTriggers(paths).map((trigger) => {
+  let entries: TriggerEntry[] = [];
+  let broken: string | undefined;
+  try {
+    entries = readTriggers(paths);
+  } catch (error) {
+    // The status still shows the runs and the requests. The round refuses to poll until the file is fixed.
+    broken = (error as Error).message;
+  }
+  const triggers: TriggerStatus[] = entries.map((trigger) => {
     const cursor = readCursor(paths, trigger.id);
     const base = { id: trigger.id, workflow: trigger.name, source: trigger.source.name, ...(cursor?.lastGood ? { lastGood: cursor.lastGood } : {}), ...(cursor?.nextAt ? { nextAt: cursor.nextAt } : {}) };
     if (trigger.stopped) return { ...base, state: "stopped", why: trigger.stopped, call: `sous trigger on ${word(trigger.file)} --project ${word(trigger.projectDir)}` };
@@ -112,17 +123,21 @@ export function triggerStatus(paths: HomePaths): TriggerParts {
     workflow: request.workflow,
     ...pickTerms(request),
     command: request.command,
+    ...(request.starts?.length ? { starts: request.starts } : {}),
     at: request.at,
     ...(request.changed ? { changed: request.changed } : {}),
   }));
-  return { ...(triggers.length ? { triggers } : {}), ...(claims.length ? { claims } : {}), ...(requests.length ? { requests } : {}) };
+  return { ...(triggers.length ? { triggers } : {}), ...(claims.length ? { claims } : {}), ...(requests.length ? { requests } : {}), ...(broken ? { broken } : {}) };
 }
 
 /** One line for an agent's session start, or "" when nothing needs the person. */
 export function statusLine(paths: HomePaths, now: Date): string {
   const runs = new Map<string, string>();
-  for (const entry of homeStatus(paths, now).needsYou) runs.set(entry.runId, entry.what);
-  if (!runs.size) return "";
+  const status = homeStatus(paths, now);
+  for (const entry of status.needsYou) runs.set(entry.runId, entry.what);
+  // No trigger polls while its list does not read, so the person needs to hear of it.
+  const broken = status.broken ? " The list of triggers does not read, so no trigger polls." : "";
+  if (!runs.size) return broken ? `sous:${broken} Tell the person, and run sous status for details.` : "";
   const counts = new Map<string, number>();
   for (const what of runs.values()) {
     const kind = what === "asks" || what === "failed" || what === "stopped" ? what : "paused";
@@ -130,7 +145,7 @@ export function statusLine(paths: HomePaths, now: Date): string {
   }
   const parts = [...counts].map(([kind, n]) => `${n} ${n === 1 ? "run" : "runs"} ${VERBS[kind as keyof typeof VERBS][n === 1 ? 0 : 1]}`);
   const listed = parts.length === 1 ? parts[0] : `${parts.slice(0, -1).join(", ")} and ${parts.at(-1)}`;
-  return `sous: ${listed}. Tell the person, and run sous status for details.`;
+  return `sous: ${listed}.${broken} Tell the person, and run sous status for details.`;
 }
 
 /** What a run that needs the person did, for one run and for several. */

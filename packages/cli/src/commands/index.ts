@@ -124,7 +124,7 @@ export const COMMANDS: Record<string, CommandSpec> = {
   check: { run: cmdCheck, flags: takes("project", "dry-run", "answers", "json"), inputs: true },
   schedule: { run: cmdSchedule, flags: takes("cron", "place", "project", "by", "json"), inputs: true },
   daemon: { run: cmdDaemon, flags: takes("json") },
-  trigger: { run: cmdTrigger, flags: takes("project", "yes", "held", "ignored", "all", "by", "json") },
+  trigger: { run: cmdTrigger, flags: takes("project", "terms", "yes", "held", "ignored", "all", "by", "json") },
   item: { run: cmdItem, flags: takes("by", "json") },
   gc: { run: cmdGc, flags: takes("dry-run", "by", "json") },
   discard: { run: cmdDiscard, flags: takes("yes", "by", "json") },

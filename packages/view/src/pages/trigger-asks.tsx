@@ -30,6 +30,7 @@ function askTerms(ask: TriggerAsk): string[] {
 export function TriggerAskRow({ ask }: { ask: TriggerAsk }) {
   const { send, error, pending } = useSend();
   const off = ["trigger", "off", ask.file, "--project", ask.project];
+  const argv = ask.argv;
   // A trigger from anyone asks for --yes. The refusal says why, and its button gives the yes.
   const wantsYes = error instanceof SousError && error.code === "needs_person" && !!error.call?.endsWith(" --yes");
   return (
@@ -61,9 +62,11 @@ export function TriggerAskRow({ ask }: { ask: TriggerAsk }) {
           ))}
         </ul>
         <div className="mt-2 flex flex-wrap items-center gap-2">
-          <Button variant="secondary" size="sm" disabled={pending ? "Sending." : false} onClick={() => void send(ask.argv, () => `Turned on ${ask.workflow}`)}>
-            Turn on
-          </Button>
+          {argv && (
+            <Button variant="secondary" size="sm" disabled={pending ? "Sending." : false} onClick={() => void send(argv, () => `Turned on ${ask.workflow}`)}>
+              Turn on
+            </Button>
+          )}
           <Button variant="quiet" size="sm" disabled={pending ? "Sending." : false} onClick={() => void send(off, () => `Dropped the request for ${ask.workflow}`)}>
             Drop
           </Button>
@@ -74,8 +77,8 @@ export function TriggerAskRow({ ask }: { ask: TriggerAsk }) {
             <Refusal
               error={error}
               action={
-                wantsYes ? (
-                  <Button variant="secondary" size="sm" onClick={() => void send([...ask.argv, "--yes"], () => `Turned on ${ask.workflow}`)}>
+                wantsYes && argv ? (
+                  <Button variant="secondary" size="sm" onClick={() => void send([...argv, "--yes"], () => `Turned on ${ask.workflow}`)}>
                     Turn on for anyone
                   </Button>
                 ) : undefined
