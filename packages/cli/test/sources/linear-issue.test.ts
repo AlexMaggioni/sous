@@ -9,7 +9,7 @@ import { ALICE, fakeLinear, ME, STATES, type FakeIssue, type FakeLinear } from "
 // first poll, the events of later polls, its get, and the errors it reports.
 
 interface Answer {
-  cursor: { since?: string; startedAt?: string; known?: Record<string, string>; pass?: unknown };
+  cursor: { since?: string; startedAt?: string; known?: Record<string, string>; old?: string[]; pass?: unknown };
   events: Array<{ id: string; key: string; kind: string; actor: { name: string; trust: string }; item: Record<string, unknown>; text: Record<string, string>; url: string; at: string }>;
   more: boolean;
   next?: number;
@@ -151,18 +151,84 @@ describe("linear-issue poll", () => {
     assert.deepEqual(kinds(await poll()), [["matched", key(fresh)]]);
   });
 
-  it("forgets a ticket that closes, and one opened again counts as a new match", async () => {
+  it("gives no matched to a ticket that matched at turn-on, when it closes and opens again", async () => {
     const { linear, poll } = setup();
     const issue = linear.add();
-    await turnedOn(linear, poll);
+    const first = await turnedOn(linear, poll);
+    assert.deepEqual(first.cursor.old, [issue.id], "the cursor keeps the tickets that matched at turn-on");
     linear.change(issue.id, { state: STATES.done });
     const closed = await poll();
     assert.deepEqual(closed.events, []);
-    assert.deepEqual(closed.cursor.known, {});
-    assert.ok(linear.calls.some((call) => call.operation === "Poll" && call.variables.closed), "the poll asked which tickets closed");
+    assert.deepEqual(closed.cursor.known, {}, "the closed ticket leaves the known ids");
+    const asked = linear.calls.filter((call) => call.operation === "Poll").at(-1)!.variables.filter;
+    assert.match(JSON.stringify(asked), /"state":\{"type":\{"in":\["completed","canceled","duplicate"\]\}\}/, "the poll asked which tickets closed");
     linear.tick(60_000);
     linear.change(issue.id, { state: STATES.todo });
+    const reopened = await poll();
+    assert.deepEqual(reopened.events, [], "it matched at turn-on, so it never starts a run");
+    assert.deepEqual(Object.keys(reopened.cursor.known!), [issue.id], "it is known again");
+    linear.tick(60_000);
+    linear.change(issue.id, { description: "More detail." });
+    assert.deepEqual(kinds(await poll()), [["updated", key(issue)]]);
+  });
+
+  it("asks only for the closed tickets of the watched teams, or of every team when it names none", async () => {
+    for (const [watch, team] of [[{ team: "ENG" }, true], [{}, false]] as const) {
+      const { linear, poll } = setup(watch);
+      await turnedOn(linear, poll);
+      await poll();
+      const asked = linear.calls.filter((call) => call.operation === "Poll").at(-1)!.variables.filter as { and: Array<{ or?: Array<{ and: unknown[] }> }> };
+      const closed = asked.and[1]!.or![1]!.and;
+      assert.deepEqual(closed.at(-1), { state: { type: { in: ["completed", "canceled", "duplicate"] } } });
+      assert.equal(closed.length, team ? 2 : 1);
+      if (team) assert.match(JSON.stringify(closed[0]), /"key":\{"eqIgnoreCase":"ENG"\}/);
+    }
+  });
+
+  it("reports matched again for a ticket that matched after turn-on, then closed and opened again, and the claim dedupes it", async () => {
+    const { linear, poll } = setup();
+    await turnedOn(linear, poll);
+    const issue = linear.add();
     assert.deepEqual(kinds(await poll()), [["matched", key(issue)]]);
+    linear.tick(60_000);
+    linear.change(issue.id, { state: STATES.canceled });
+    const closed = await poll();
+    assert.deepEqual([closed.events, closed.cursor.known], [[], {}]);
+    linear.tick(60_000);
+    linear.change(issue.id, { state: STATES.todo });
+    // The same key comes again. sous's claim on linear/issue/<uuid> already exists, so no second run starts.
+    assert.deepEqual(kinds(await poll()), [["matched", key(issue)]]);
+  });
+
+  it("forgets every known ticket that closes, past the first page of the poll", async () => {
+    const { linear, poll } = setup({ assignee: "me" });
+    await turnedOn(linear, poll);
+    const issues = Array.from({ length: 300 }, () => linear.add());
+    assert.equal((await poll()).events.length, 300);
+    linear.tick(60_000);
+    linear.add({ assignee: ALICE, state: STATES.done });
+    for (const issue of issues) linear.change(issue.id, { state: STATES.done });
+    const closed = await poll();
+    assert.deepEqual(closed.events, []);
+    assert.deepEqual(closed.cursor.known, {}, "all 300 closed tickets leave the known ids, with no cap");
+  });
+
+  it("forgets a ticket that closes into a status the watch names when it no longer meets the rest", async () => {
+    const { linear, poll } = setup({ states: ["todo", "done"], assignee: "me", filter: { priority: { in: [0, 1] } } });
+    await turnedOn(linear, poll);
+    const kept = linear.add();
+    const reassigned = linear.add();
+    const reprioritized = linear.add();
+    await poll();
+    linear.tick(60_000);
+    linear.change(kept.id, { state: STATES.done });
+    linear.change(reassigned.id, { state: STATES.done, assignee: ALICE });
+    linear.change(reprioritized.id, { state: STATES.done, priority: 3 });
+    const stranger = linear.add({ state: STATES.done, assignee: ALICE });
+    const answer = await poll();
+    assert.deepEqual(kinds(answer), [["updated", key(kept)]], "only the ticket that still matches is reported");
+    assert.deepEqual(Object.keys(answer.cursor.known!), [kept.id]);
+    assert.ok(!Object.hasOwn(answer.cursor.known!, stranger.id));
   });
 
   it("keeps a ticket that closes into a status the watch names, and reports it updated", async () => {
@@ -277,6 +343,20 @@ describe("linear-issue get", () => {
     const { linear, ask } = setup({ filter: { priority: { in: [1] } } });
     const issue = linear.add({ priority: 3 });
     assert.deepEqual(await ask<GetAnswer>({ verb: "get", key: key(issue) }).then((answer) => [answer.matches, answer.why]), [false, "it does not meet watch.filter"]);
+  });
+
+  it("finds a ticket by its key before the URL's identifier, so a ticket that moved team is still found", async () => {
+    const { linear, ask } = setup();
+    const issue = linear.add();
+    const oldUrl = issue.url;
+    linear.change(issue.id, { identifier: "WEB-7", team: { key: "WEB", name: "Web" }, url: "https://linear.app/acme/issue/WEB-7/ticket-1" });
+    Object.assign(issue, { previousIdentifiers: ["ENG-1"] });
+    linear.calls.length = 0;
+    const answer = await ask<GetAnswer>({ verb: "get", key: key(issue), url: oldUrl });
+    assert.equal(answer.event.key, key(issue));
+    assert.equal(answer.event.item.identifier, "WEB-7");
+    assert.deepEqual(linear.calls.find((call) => call.operation === "One")!.variables, { id: issue.id }, "it asked Linear by the UUID");
+    await assert.rejects(ask({ verb: "get", url: oldUrl }), /Linear has no ticket ENG-1/, "a URL alone still goes by its identifier");
   });
 
   it("refuses a URL that names another ticket than the key, a link elsewhere, and a ticket Linear lacks", async () => {

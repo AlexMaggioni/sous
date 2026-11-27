@@ -72,9 +72,15 @@ export function parseWatch(watch) {
 }
 
 /** The watch as one Linear IssueFilter. Every condition must hold. */
+const teamFilter = (watch) => anyOf(watch.team.flatMap((team) => [{ team: { key: { eqIgnoreCase: team } } }, { team: { name: { eqIgnoreCase: team } } }]));
+
+/** The closed tickets a later poll reads to drop them from the known ids: those of the watched
+ *  teams, or of every team when the watch names none. */
+const closedFilter = (watch) => ({ and: [...(watch.team.length ? [teamFilter(watch)] : []), { state: { type: { in: CLOSED } } }] });
+
 export function issueFilter(watch) {
   const parts = [];
-  if (watch.team.length) parts.push(anyOf(watch.team.flatMap((team) => [{ team: { key: { eqIgnoreCase: team } } }, { team: { name: { eqIgnoreCase: team } } }])));
+  if (watch.team.length) parts.push(teamFilter(watch));
   if (watch.assignee.length) {
     parts.push(
       anyOf(
@@ -166,19 +172,14 @@ const ISSUE = `id identifier number title description url createdAt updatedAt ar
   creator { name displayName isMe guest app } botActor { name type }`;
 
 const POLL = `query Poll($filter: IssueFilter!, $after: String) {
-  issues(filter: $filter, first: 50, after: $after, orderBy: updatedAt) { nodes { ${ISSUE} } pageInfo { hasNextPage endCursor } }
-}`;
-
-const POLL_AND_CLOSED = `query Poll($filter: IssueFilter!, $after: String, $closed: IssueFilter!) {
-  issues(filter: $filter, first: 50, after: $after, orderBy: updatedAt) { nodes { ${ISSUE} } pageInfo { hasNextPage endCursor } }
-  closed: issues(filter: $closed, first: 250, includeArchived: true) { nodes { id state { name } } }
+  issues(filter: $filter, first: 50, after: $after, orderBy: updatedAt, includeArchived: true) { nodes { ${ISSUE} } pageInfo { hasNextPage endCursor } }
 }`;
 
 const START = `query Start($filter: IssueFilter!, $after: String) {
   issues(filter: $filter, first: 100, after: $after) { nodes { id description state { id } } pageInfo { hasNextPage endCursor } }
 }`;
 
-const ONE = `query One($id: String!) { issue(id: $id) { ${ISSUE} } }`;
+const ONE = `query One($id: String!) { issue(id: $id) { ${ISSUE} previousIdentifiers } }`;
 const MATCHES = `query Matches($filter: IssueFilter!) { issues(filter: $filter, first: 1, includeArchived: true) { nodes { id } } }`;
 
 /** A small Linear client over a fetch, for one key. */
@@ -224,13 +225,16 @@ export function linear(env, fetcher) {
 }
 
 function checkCursor(cursor) {
-  if (!cursor || typeof cursor !== "object" || cursor.v !== 1 || !cursor.known || typeof cursor.known !== "object") {
+  if (!cursor || typeof cursor !== "object" || cursor.v !== 1 || !cursor.known || typeof cursor.known !== "object" || (cursor.old !== undefined && !Array.isArray(cursor.old))) {
     throw new Error("the cursor is not one this source wrote. Turn the trigger off and on again");
   }
   return cursor;
 }
 
-/** The first poll: the tickets that match now, with their signature, so none gets `matched`. */
+/**
+ * The first poll: the tickets that match now, with their signature, so none gets `matched`. Their
+ * ids also go in `old`, so one that closes and opens again later still gets no `matched`.
+ */
 async function firstPoll(watch, cursor, client, now) {
   const filter = issueFilter(watch);
   const state = cursor ?? { v: 1, start: true, after: null, known: {} };
@@ -242,32 +246,42 @@ async function firstPoll(watch, cursor, client, now) {
     for (const issue of data.issues.nodes) known[issue.id] = signature(issue);
     if (!data.issues.pageInfo.hasNextPage) {
       const since = new Date(Date.parse(startedAt) - OVERLAP_MS).toISOString();
-      return { cursor: { v: 1, startedAt, since, known }, events: [], more: false };
+      return { cursor: { v: 1, startedAt, since, known, old: Object.keys(known) }, events: [], more: false };
     }
     after = data.issues.pageInfo.endCursor;
   }
   return { cursor: { v: 1, start: true, startedAt, after, known }, events: [], more: true };
 }
 
+/** Whether a ticket is closed in a status the watch does not name, or archived, so it no longer matches. */
+function left(issue, watch) {
+  return Boolean(issue.archivedAt) || (CLOSED.includes(issue.state?.type) && !watch.states.some((state) => same(state, issue.state?.name)));
+}
+
 /**
- * A later poll: the matching tickets updated since the cursor's time, newest first. Its first
- * page also asks which tickets closed since then, so the known ids drop them.
+ * A later poll: the tickets updated since the cursor's time, newest first, that match the watch
+ * or are closed. The closed ones leave the known ids, on every page, so the cursor stays small.
+ * A closed ticket in a status the watch names may come from either half of the filter, so one
+ * more query asks Linear which of those still match.
  */
 async function laterPoll(watch, cursor, client, now) {
   const known = { ...cursor.known };
-  const filter = { and: [issueFilter(watch), { updatedAt: { gte: cursor.since } }] };
+  const old = new Set(cursor.old ?? []);
+  const filter = { and: [{ updatedAt: { gte: cursor.since } }, { or: [issueFilter(watch), closedFilter(watch)] }] };
   const pass = cursor.pass ?? { after: null };
   let { after, since: newSince } = pass;
   const seen = [];
+  const gone = new Set();
   let done = false;
   for (let read = 0; read < PAGES_PER_CALL && !done; read++) {
     const first = after === null && newSince === undefined;
-    const closing = first && Object.keys(known).length > 0;
-    const variables = closing ? { filter, after, closed: { updatedAt: { gte: cursor.since }, state: { type: { in: CLOSED } } } } : { filter, after };
-    const { data, at } = await client.query(closing ? POLL_AND_CLOSED : POLL, variables, now);
+    const { data, at } = await client.query(POLL, { filter, after }, now);
     if (first) newSince = new Date(at.getTime() - OVERLAP_MS).toISOString();
-    for (const issue of data.closed?.nodes ?? []) {
-      if (!watch.states.some((state) => same(state, issue.state?.name))) delete known[issue.id];
+    const unsure = data.issues.nodes.filter((issue) => !left(issue, watch) && CLOSED.includes(issue.state?.type)).map((issue) => issue.id);
+    if (unsure.length) {
+      const check = await client.query(POLL, { filter: { and: [issueFilter(watch), { id: { in: unsure } }] }, after: null }, now);
+      const still = new Set(check.data.issues.nodes.map((issue) => issue.id));
+      for (const id of unsure) if (!still.has(id)) gone.add(id);
     }
     seen.push(...data.issues.nodes);
     if (data.issues.pageInfo.hasNextPage) after = data.issues.pageInfo.endCursor;
@@ -275,39 +289,41 @@ async function laterPoll(watch, cursor, client, now) {
   }
   const events = [];
   for (const issue of seen.reverse()) {
-    const event = consider(issue, watch, cursor, known);
+    if (left(issue, watch) || gone.has(issue.id)) {
+      delete known[issue.id];
+      continue;
+    }
+    const event = consider(issue, watch, cursor, known, old);
     if (event) events.push(event);
   }
-  const kept = { v: 1, startedAt: cursor.startedAt, known };
+  const kept = { v: 1, startedAt: cursor.startedAt, known, old: [...old] };
   if (!done) return { cursor: { ...kept, since: cursor.since, pass: { after, since: newSince } }, events, more: true };
   return { cursor: { ...kept, since: newSince }, events, more: false };
 }
 
-/** What one updated ticket reports, and the change it makes to the known ids. Linear already
- *  applied the watch, so every ticket here matches. */
-function consider(issue, watch, cursor, known) {
+/**
+ * What one updated ticket that matches the watch reports, and the change it makes to the known
+ * ids. A ticket that matched at turn-on, closed and opened again is known again with no event.
+ * One that first matched after turn-on reports `matched` again, and the claim in sous drops it.
+ */
+function consider(issue, watch, cursor, known, old) {
   const sig = signature(issue);
   if (Object.hasOwn(known, issue.id)) {
     if (known[issue.id] === sig) return undefined;
     known[issue.id] = sig;
     return toEvent(issue, "updated");
   }
+  if (old.has(issue.id)) {
+    known[issue.id] = sig;
+    return undefined;
+  }
   if (watch.new && Date.parse(issue.createdAt) < Date.parse(cursor.startedAt)) return undefined;
   known[issue.id] = sig;
   return toEvent(issue, "matched");
 }
 
-/** `get`: one ticket by its key or its URL, and whether it meets every condition now. */
-async function getOne(watch, request, client, now) {
-  let id;
-  if (request.url) {
-    const parts = /^https:\/\/linear\.app\/[A-Za-z0-9_-]+\/issue\/([A-Za-z0-9]+-\d+)(?:[/?#].*)?$/.exec(request.url);
-    if (!parts) throw new Error(`${request.url} is not a link to a Linear ticket, such as https://linear.app/acme/issue/ENG-12`);
-    id = parts[1];
-  } else {
-    id = /^linear\/issue\/([0-9a-f-]{36})$/i.exec(request.key ?? "")?.[1];
-    if (!id) throw new Error(`${request.key} is not a key of this source. Its keys are linear/issue/<uuid>`);
-  }
+/** One ticket by its id or its identifier, such as ENG-12. Throws when Linear has none. */
+async function fetchOne(id, client, now) {
   const missing = new Error(`Linear has no ticket ${id}, or the key cannot read it`);
   let issue;
   try {
@@ -317,7 +333,31 @@ async function getOne(watch, request, client, now) {
     throw /Entity not found/i.test(error.message) ? missing : error;
   }
   if (!issue) throw missing;
-  if (request.url && request.key && request.key !== `linear/issue/${issue.id}`) throw new Error(`${request.url} is the ticket ${issue.id}, not the item ${request.key}`);
+  return issue;
+}
+
+/**
+ * `get`: one ticket by its key or its URL, and whether it meets every condition now. The key's
+ * UUID never changes, so it wins over the URL's identifier, which changes when the ticket moves
+ * team. A URL given with the key must name the same ticket, now or before a move.
+ */
+async function getOne(watch, request, client, now) {
+  let named;
+  if (request.url) {
+    const parts = /^https:\/\/linear\.app\/[A-Za-z0-9_-]+\/issue\/([A-Za-z0-9]+-\d+)(?:[/?#].*)?$/.exec(request.url);
+    if (!parts) throw new Error(`${request.url} is not a link to a Linear ticket, such as https://linear.app/acme/issue/ENG-12`);
+    named = parts[1];
+  }
+  let uuid;
+  if (request.key !== undefined || !named) {
+    uuid = /^linear\/issue\/([0-9a-f-]{36})$/i.exec(request.key ?? "")?.[1];
+    if (!uuid) throw new Error(`${request.key} is not a key of this source. Its keys are linear/issue/<uuid>`);
+  }
+  const issue = await fetchOne(uuid ?? named, client, now);
+  if (uuid && named && ![issue.identifier, ...(issue.previousIdentifiers ?? [])].some((identifier) => same(identifier, named))) {
+    const other = await fetchOne(named, client, now);
+    throw new Error(`${request.url} is the ticket ${other.id}, not the item ${request.key}`);
+  }
   const found = await client.query(MATCHES, { filter: { and: [issueFilter(watch), { id: { eq: issue.id } }] } }, now);
   const matches = found.data.issues.nodes.length > 0 && !issue.archivedAt;
   const why = matches ? undefined : (matchFailure(issue, watch) ?? "it does not meet watch.filter");

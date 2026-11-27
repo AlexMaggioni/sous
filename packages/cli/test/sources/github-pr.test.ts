@@ -147,17 +147,52 @@ describe("github-pr poll", () => {
     assert.deepEqual((await poll()).events.map((event) => event.key), ["github/pull/1002"]);
   });
 
-  it("forgets a closed pull request, and one opened again counts as a new match", async () => {
+  it("gives no matched to a pull request that matched at turn-on, when it closes and opens again", async () => {
     const { gh, poll } = setup();
     gh.add(1001);
     await turnedOn(gh, poll);
     gh.change(1001, { state: "closed" });
     const closed = await poll();
     assert.deepEqual(closed.events, []);
-    assert.deepEqual(closed.cursor.known, {});
+    assert.deepEqual(closed.cursor.known, {}, "a closed pull request leaves known");
     gh.tick(60_000);
     gh.change(1001, { state: "open" });
+    const reopened = await poll();
+    assert.deepEqual(reopened.events, [], "it matched at turn-on, so it never gets matched");
+    assert.deepEqual(Object.keys(reopened.cursor.known!), ["1001"]);
+    gh.tick(60_000);
+    gh.change(1001, { head: { ...gh.pulls[0]!.head, sha: "f".repeat(40) } });
+    assert.deepEqual((await poll()).events.map((event) => event.kind), ["updated"], "a new head commit after that is an update");
+  });
+
+  it("reports matched again for a pull request that matched after turn-on, then closed and opened again, and the claim dedupes it", async () => {
+    const { gh, poll } = setup();
+    await turnedOn(gh, poll);
+    gh.add(1001);
     assert.deepEqual((await poll()).events.map((event) => event.kind), ["matched"]);
+    gh.tick(60_000);
+    gh.change(1001, { state: "closed" });
+    assert.deepEqual((await poll()).events, []);
+    gh.tick(60_000);
+    gh.change(1001, { state: "open" });
+    const again = await poll();
+    // The key is the same, and sous already holds its claim, so this event starts nothing.
+    assert.deepEqual(
+      again.events.map((event) => [event.kind, event.key]),
+      [["matched", "github/pull/1001"]],
+    );
+  });
+
+  it("forgets a pull request that matched at turn-on once it is merged, so the cursor stays small", async () => {
+    const { gh, poll } = setup();
+    gh.add(1001);
+    gh.add(1002);
+    const first = await turnedOn(gh, poll);
+    assert.deepEqual((first.cursor as { old?: string[] }).old!.sort(), ["1001", "1002"]);
+    gh.change(1001, { state: "closed", merged_at: gh.clock.toISOString() });
+    gh.change(1002, { state: "closed" });
+    const after = await poll();
+    assert.deepEqual((after.cursor as { old?: string[] }).old, ["1002"], "a merged pull request cannot open again, a closed one can");
   });
 
   it("applies each condition: draft, base, author, assignee and a review asked of a person or a team", async () => {
@@ -248,6 +283,18 @@ describe("github-pr poll", () => {
     assert.equal(Object.keys(cursor.known!).length, total * 2);
   });
 
+  it("fails the poll on GitHub's secondary rate limit, with the wait it asks for", async () => {
+    const { gh, env } = setup();
+    const limited = (async (input: string | URL | Request, init?: RequestInit) => {
+      const path = new URL(typeof input === "string" ? input : input instanceof URL ? input.href : input.url).pathname;
+      if (path === "/user") return gh.fetch(input, init);
+      return new Response(JSON.stringify({ message: "You have exceeded a secondary rate limit." }), { status: 403, headers: { "content-type": "application/json", "retry-after": "120", "x-ratelimit-remaining": "3000" } });
+    }) as typeof fetch;
+    await assert.rejects(source.answer({ protocol: 1, verb: "poll", watch: { repo: "acme/api" }, cursor: null }, { env, fetch: limited, now: gh.clock }), /secondary rate limit asks this token to wait 120 seconds/);
+    const noHeader = (async () => new Response(JSON.stringify({ message: "You have exceeded a secondary rate limit." }), { status: 429, headers: { "content-type": "application/json" } })) as typeof fetch;
+    await assert.rejects(source.answer({ protocol: 1, verb: "poll", watch: { repo: "acme/api" }, cursor: null }, { env, fetch: noHeader, now: gh.clock }), /secondary rate limit asks this token to wait 60 seconds/);
+  });
+
   it("asks sous to wait when few calls are left in the rate limit", async () => {
     const { gh, poll } = setup();
     gh.remaining = 20;
@@ -278,6 +325,18 @@ describe("github-pr get", () => {
     await assert.rejects(ask({ verb: "get", key: "github/pull/1002", url: "https://github.com/acme/api/pull/1" }), /is pull request 1001, not the item github\/pull\/1002/);
     await assert.rejects(ask({ verb: "get", key: "github/pull/9" }), /Give its URL instead/);
     await assert.rejects(ask({ verb: "get", url: "https://gitlab.com/acme/api/-/merge_requests/1" }), /not a link to a GitHub pull request/);
+  });
+
+  it("takes a link on the host of GitHub Enterprise when SOUS_GITHUB_API_URL names one", async () => {
+    const gh = fakeGithub();
+    gh.add(1001);
+    // GitHub Enterprise Server puts its API under /api/v3, which the fake does not.
+    const server = ((input: string, init?: RequestInit) => gh.fetch(String(input).replace("/api/v3/", "/"), init)) as typeof fetch;
+    const get = (url: string, api: string) =>
+      source.answer({ protocol: 1, verb: "get", watch: { repo: "acme/api" }, url }, { env: { SOUS_GITHUB_TOKEN: gh.token, SOUS_GITHUB_API_URL: api }, fetch: server, now: gh.clock }) as Promise<GetAnswer>;
+    assert.equal((await get("https://ghe.example.com/acme/api/pull/1", "https://ghe.example.com/api/v3")).event.key, "github/pull/1001");
+    assert.equal((await get("https://acme.ghe.com/acme/api/pull/1", "https://api.acme.ghe.com")).event.key, "github/pull/1001");
+    await assert.rejects(get("https://other.example.com/acme/api/pull/1", "https://ghe.example.com/api/v3"), /not a link to a GitHub pull request, such as https:\/\/ghe\.example\.com\//);
   });
 
   it("says when a pull request is in another repository than the watch", async () => {

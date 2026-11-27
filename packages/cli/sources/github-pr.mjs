@@ -131,6 +131,8 @@ export function github(env, fetcher) {
   const base = (env.SOUS_GITHUB_API_URL || "https://api.github.com").replace(/\/+$/, "");
   let rate;
   return {
+    /** The host of the pull requests' web pages: github.com, or the host of GitHub Enterprise. */
+    webHost: webHostOf(base),
     /** GET a path. Gives the status, the JSON body and the headers. A 304 has no body. */
     async get(path, etag) {
       const headers = { accept: "application/vnd.github+json", authorization: `Bearer ${token}`, "user-agent": "sous", "x-github-api-version": "2022-11-28" };
@@ -153,6 +155,12 @@ export function github(env, fetcher) {
       if ((response.status === 403 || response.status === 429) && rate?.remaining === 0) {
         throw new Error(`GitHub's rate limit for this token is used up until ${new Date(rate.reset * 1000).toISOString()}`);
       }
+      // GitHub's secondary limit says how long to wait in Retry-After, or only in its message.
+      const retryAfter = response.headers.get("retry-after");
+      const retry = retryAfter !== null && Number.isFinite(Number(retryAfter)) ? Number(retryAfter) : undefined;
+      if ((response.status === 403 || response.status === 429) && (retry !== undefined || /secondary rate limit/i.test(said))) {
+        throw new Error(`GitHub's secondary rate limit asks this token to wait ${retry ?? 60} seconds${said}`);
+      }
       if (response.status === 404) throw new Error(`GitHub found nothing at ${path} (404). The repository may not exist, or the token cannot read it`);
       throw new Error(`GitHub answered ${response.status} for ${path}${said}`);
     },
@@ -162,6 +170,17 @@ export function github(env, fetcher) {
       return Math.max(60, Math.ceil(rate.reset - now.getTime() / 1000) + 5);
     },
   };
+}
+
+/** The web host of an API URL: api.github.com gives github.com, api.acme.ghe.com gives acme.ghe.com,
+ *  and a GitHub Enterprise Server at https://ghe.example.com/api/v3 gives ghe.example.com. */
+function webHostOf(apiUrl) {
+  try {
+    const host = new URL(apiUrl).hostname.toLowerCase();
+    return host.startsWith("api.") ? host.slice(4) : host;
+  } catch {
+    return "github.com";
+  }
 }
 
 /** The time a response gives in its Date header, or the clock's. */
@@ -186,7 +205,7 @@ async function whoAmI(gh) {
 }
 
 function checkCursor(cursor) {
-  if (!cursor || typeof cursor !== "object" || cursor.v !== 1 || !cursor.known || typeof cursor.known !== "object") {
+  if (!cursor || typeof cursor !== "object" || cursor.v !== 1 || !cursor.known || typeof cursor.known !== "object" || (cursor.old !== undefined && !Array.isArray(cursor.old))) {
     throw new Error("the cursor is not one this source wrote. Turn the trigger off and on again");
   }
   return cursor;
@@ -194,7 +213,9 @@ function checkCursor(cursor) {
 
 /**
  * The first poll: where the repository stands now. It reads every open pull request and keeps
- * the ids of those that match, with their head commit, so that none of them gets `matched`.
+ * the ids of those that match, with their head commit, so that none of them gets `matched`. The
+ * cursor also keeps those ids in `old`, so one that closes and opens again gets no `matched`
+ * either.
  */
 async function firstPoll(watch, cursor, gh, now) {
   let state = cursor;
@@ -209,7 +230,7 @@ async function firstPoll(watch, cursor, gh, now) {
     for (const pr of body ?? []) if (!matchFailure(pr, watch, state.me)) known[pr.id] = short(pr.head?.sha);
     if (!hasNext(headers) || !(body ?? []).length) {
       const since = new Date(Date.parse(state.startedAt) - OVERLAP_MS).toISOString();
-      return { cursor: { v: 1, me: state.me, startedAt: state.startedAt, since, known }, events: [], more: false };
+      return { cursor: { v: 1, me: state.me, startedAt: state.startedAt, since, known, old: Object.keys(known) }, events: [], more: false };
     }
   }
   return { cursor: { ...state, page, known }, events: [], more: true };
@@ -221,6 +242,7 @@ async function firstPoll(watch, cursor, gh, now) {
  */
 async function laterPoll(watch, cursor, gh, now) {
   const known = { ...cursor.known };
+  const old = new Set(cursor.old ?? []);
   const pass = cursor.pass ?? { page: 1 };
   const seen = [];
   let { since: newSince, etag } = pass;
@@ -245,19 +267,24 @@ async function laterPoll(watch, cursor, gh, now) {
   }
   const events = [];
   for (const pr of seen.reverse()) {
-    const event = consider(pr, watch, cursor, known);
+    const event = consider(pr, watch, cursor, known, old);
     if (event) events.push(event);
   }
-  const kept = { v: 1, me: cursor.me, startedAt: cursor.startedAt, known };
+  const kept = { v: 1, me: cursor.me, startedAt: cursor.startedAt, known, old: [...old] };
   if (!done) return { cursor: { ...kept, since: cursor.since, ...(cursor.etag ? { etag: cursor.etag } : {}), pass: { page, since: newSince, ...(etag ? { etag } : {}) } }, events, more: true };
   return { cursor: { ...kept, since: newSince, ...(etag ? { etag } : {}) }, events, more: false };
 }
 
-/** What one updated pull request reports, and the change it makes to the known ids. */
-function consider(pr, watch, cursor, known) {
+/**
+ * What one updated pull request reports, and the change it makes to the known ids. A closed pull
+ * request leaves `known`, so the cursor does not grow without end. One that matched at turn-on
+ * stays in `old` until it is merged, since only a merged pull request cannot open again.
+ */
+function consider(pr, watch, cursor, known, old) {
   const id = String(pr.id);
   if (pr.state !== "open") {
     delete known[id];
+    if (pr.merged_at) old.delete(id);
     return undefined;
   }
   const why = matchFailure(pr, watch, cursor.me);
@@ -266,6 +293,11 @@ function consider(pr, watch, cursor, known) {
     if (known[id] === sha) return undefined;
     known[id] = sha;
     return why ? undefined : toEvent(pr, "updated", cursor.me);
+  }
+  // A pull request that matched at turn-on and opened again is known once more, with no event.
+  if (old.has(id)) {
+    known[id] = sha;
+    return undefined;
   }
   if (why) return undefined;
   if (watch.new && Date.parse(pr.created_at) < Date.parse(cursor.startedAt)) return undefined;
@@ -277,9 +309,11 @@ function consider(pr, watch, cursor, known) {
 async function getOne(watch, request, gh) {
   let pr;
   if (request.url) {
-    const parts = /^https:\/\/github\.com\/([A-Za-z0-9_.-]+)\/([A-Za-z0-9_.-]+)\/pull\/(\d+)(?:[/?#].*)?$/.exec(request.url);
-    if (!parts) throw new Error(`${request.url} is not a link to a GitHub pull request, such as https://github.com/acme/api/pull/12`);
-    pr = (await gh.get(`/repos/${parts[1]}/${parts[2]}/pulls/${parts[3]}`)).body;
+    const parts = /^https:\/\/([A-Za-z0-9.-]+)\/([A-Za-z0-9_.-]+)\/([A-Za-z0-9_.-]+)\/pull\/(\d+)(?:[/?#].*)?$/.exec(request.url);
+    const host = parts?.[1].toLowerCase();
+    if (!parts || (host !== "github.com" && host !== gh.webHost)) throw new Error(`${request.url} is not a link to a GitHub pull request, such as https://${gh.webHost}/acme/api/pull/12`);
+    const [, , owner, name, number] = parts;
+    pr = (await gh.get(`/repos/${owner}/${name}/pulls/${number}`)).body;
     if (request.key && request.key !== `github/pull/${pr.id}`) throw new Error(`${request.url} is pull request ${pr.id}, not the item ${request.key}`);
   } else {
     const id = /^github\/pull\/(\d+)$/.exec(request.key ?? "")?.[1];
