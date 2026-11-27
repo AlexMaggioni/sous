@@ -20,6 +20,7 @@ import { checkEvent, testHome } from "@sous-run/engine/testing";
 import { sous } from "../sous.js";
 
 interface Event {
+  id: string;
   key: string;
   kind: string;
   url: string;

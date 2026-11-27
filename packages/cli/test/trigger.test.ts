@@ -258,6 +258,29 @@ describe("sous run --event", () => {
     const bad = json<{ problems: string[] }>(await h.run(["check", "fix", "--json"]));
     assert.ok(bad.problems.some((problem) => problem.includes("meta.on: the source takes no watch setting colour")), bad.problems.join("\n"));
   });
+
+  it("notes a shell command built from the event text, a prompt that starts with it, and an agent with every tool", async () => {
+    const h = boardHome();
+    const meta = { name: "fix", description: "d", place: "none", on: { source: "board", watch: { file: h.board } } };
+    const script = [
+      "await sh(`echo ${args.event.text.title}`, { label: 'echo' })",
+      "await agent(args.event.text.title, { label: 'bare' })",
+      "await agent(`  ${args.event.text.body.trim()} please`, { label: 'template' })",
+      "await agent(args.event.text.title + ' now', { label: 'sum' })",
+      "await agent(`Fix this: ${args.event.text.title}`, { label: 'safe' })",
+      "const s = session({ label: 'chat' })",
+      "return await s.send(args.event.text.body, { label: 'reply' })",
+    ].join("\n");
+    writeFileSync(join(h.projectDir, ".sous", "workflows", "fix.js"), `export const meta = ${JSON.stringify(meta)}\n${script}\n`);
+    const check = await h.run(["check", "fix", "--json"]);
+    const { problems, notes } = json<{ problems: string[]; notes: string[] }>(check);
+    assert.deepEqual(problems, [], check.out);
+    assert.ok(notes.includes("the step echo builds a shell command from args.event.text, which other people write. Pass it in a file or an environment variable, never in the command."), notes.join("\n"));
+    const prompts = notes.filter((note) => note.includes("starts its prompt with args.event.text")).map((note) => note.split(" ")[2]);
+    assert.deepEqual(prompts, ["bare", "template", "sum", "reply"], notes.join("\n"));
+    assert.ok(notes.some((note) => note.startsWith("the step safe has no tools list")), notes.join("\n"));
+    assert.ok(notes.every((note) => !note.startsWith("the step safe starts its prompt")), "a prompt with the author's words first gets no note");
+  });
 });
 
 describe("status shows the triggers", () => {

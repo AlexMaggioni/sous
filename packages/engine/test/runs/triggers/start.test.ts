@@ -79,7 +79,7 @@ describe("the claim rule of createRun", () => {
   it("keeps an event run's questions for people, and its work out of the project folder", () => {
     const h = triggerHome();
     const start = (extra: Record<string, unknown>) => createRun(h.paths, { who: PERSON, workflow: "fix", projectDir: h.projectDir, inputs: { event: event(1) }, ...extra });
-    assert.throws(() => start({ letAgentAnswer: true }), { code: "needs_person", message: /its questions wait for the person/ });
+    assert.throws(() => start({ letAgentAnswer: true }), { code: "needs_person", message: /so only the person answers its questions/ });
     assert.throws(() => start({ place: "folder" }), { code: "workflow_invalid", message: /works in the project folder/ });
     const run = start({});
     assert.throws(() => resumeRun(h.paths, h.launch, run.runId, PERSON, { letAgentAnswer: { command: "sous resume" } }), { code: "needs_person" });

@@ -552,7 +552,8 @@ Without limits, every matching item gets its run at once. `maxAgents` (4 today) 
 many agents work at the same time, and event runs queue behind the person's own
 (`packages/engine/src/runs/slots.ts`). A claim that waits is not lost. It starts when the limit
 frees, if its item still matches. `sous daemon stop` stops every poll and start at once. An event run cannot have
-`--let-agent-answer`, so its questions and breakpoints wait in the inbox.
+`--let-agent-answer`, so only the person answers its questions and breakpoints, in the inbox or
+through `sous join`.
 
 ### Other people's text in prompts
 

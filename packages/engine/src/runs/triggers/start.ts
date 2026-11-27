@@ -70,7 +70,7 @@ export function joinClaim(paths: HomePaths, event: CheckedEvent, who: Who, runId
  *  agent may answer for them. Refuses --let-agent-answer on a start or a resume of one. */
 export function refuseAgentAnswers(workflow: string, eventRun: boolean, letAgentAnswer: boolean): void {
   if (!eventRun || !letAgentAnswer) return;
-  throw new Refusal("needs_person", `${workflow} runs on an outside item, whose text reaches its agents, so its questions wait for the person`, "Start or resume it without --let-agent-answer, and answer its questions in sous inbox.", null);
+  throw new Refusal("needs_person", `${workflow} runs on an outside item, whose text reaches its agents, so only the person answers its questions`, "Start or resume it without --let-agent-answer. The person answers its questions in sous inbox, and a step's agent in sous join.", null);
 }
 
 /**
