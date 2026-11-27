@@ -24,6 +24,7 @@ export { createRun } from "./runs/launch.js";
 export { bootId, processAlive } from "./process-alive.js";
 export { requestStepStop, requestTell, saveRecord, updateRecord } from "./runs/records.js";
 export { tick } from "./runs/service.js";
+export { checkEvent } from "./runs/triggers/event.js";
 export { round } from "./runs/triggers/round.js";
 export { enginePersistence, readState, stopRequestFile } from "./runs/store.js";
 export { readStatus } from "./turns/status.js";

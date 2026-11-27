@@ -1,0 +1,334 @@
+// The github-pr source of sous: the open pull requests of one GitHub repository that meet a
+// trigger's conditions. sous runs this file with a request as JSON on stdin and reads the answer
+// from the file $SOUS_RESULT names. docs/features/events/DESIGN.md has the contract.
+//
+// It reads SOUS_GITHUB_TOKEN, a token that can read the repository's pull requests, and
+// SOUS_GITHUB_API_URL, which defaults to https://api.github.com. It uses Node's own modules only.
+
+import { readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+
+/** What the source says of itself, for `sous check` and `sous trigger on`. */
+export const DESCRIBE = {
+  kinds: ["matched", "updated"],
+  starts: ["matched"],
+  watch: {
+    repo: "the repository, as owner/name. Required",
+    base: "the branch the pull request merges into, or a list of branches",
+    labels: "a label, or a list of labels the pull request has all of",
+    author: 'who opened it: "me", a login, or a list of them',
+    assignee: 'who it is assigned to: "me", a login, or a list of them',
+    reviewRequested: 'whose review it asks for: "me", a login, an org/team, or a list of them',
+    draft: 'false (the default) for ready pull requests, true for drafts, "any" for both',
+    new: "true to start only on pull requests opened after the trigger was turned on",
+  },
+};
+
+/** The most pages of 100 pull requests one call reads. A source with more answers more: true. */
+export const PAGES_PER_CALL = 10;
+/** How far back a poll reads before the last one's time, so a clock that differs loses nothing. */
+const OVERLAP_MS = 60_000;
+/** Below this many calls left, the source asks sous to wait until GitHub's limit resets. */
+const LOW_RATE = 100;
+
+/** A request this source cannot answer, such as an unknown verb. The process exits 64. */
+export class RequestError extends Error {}
+
+const list = (value) => (value === undefined ? [] : Array.isArray(value) ? value : [value]);
+
+/** The trigger's watch, checked, with every list in one shape. Throws on a wrong value. */
+export function parseWatch(watch) {
+  if (!watch || typeof watch !== "object" || Array.isArray(watch)) throw new Error("watch is not an object");
+  if (typeof watch.repo !== "string" || !/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(watch.repo)) {
+    throw new Error('watch.repo takes one repository as owner/name, such as "acme/api". A trigger that watches two repositories has one on entry for each');
+  }
+  const words = (name) => {
+    const values = list(watch[name]);
+    if (!values.every((value) => typeof value === "string" && value.length > 0)) throw new Error(`watch.${name} takes a word or a list of words`);
+    return values;
+  };
+  const draft = watch.draft ?? false;
+  if (draft !== true && draft !== false && draft !== "any") throw new Error('watch.draft takes true, false or "any"');
+  if (watch.new !== undefined && typeof watch.new !== "boolean") throw new Error("watch.new takes true or false");
+  return {
+    repo: watch.repo,
+    owner: watch.repo.split("/")[0],
+    base: words("base"),
+    labels: words("labels"),
+    author: words("author"),
+    assignee: words("assignee"),
+    reviewRequested: words("reviewRequested"),
+    draft,
+    new: watch.new === true,
+  };
+}
+
+const same = (a, b) => String(a).toLowerCase() === String(b).toLowerCase();
+const person = (word, me) => (word === "me" ? me : word);
+const either = (words) => words.map((word) => `"${word}"`).join(" or ");
+
+/** Why an open pull request fails the watch, or undefined when it meets every condition. */
+export function matchFailure(pr, watch, me) {
+  const repo = pr.base?.repo?.full_name ?? "";
+  if (!same(repo, watch.repo)) return `it is in ${repo}, not ${watch.repo}`;
+  if (watch.draft === false && pr.draft) return "it is a draft";
+  if (watch.draft === true && !pr.draft) return "it is not a draft";
+  if (watch.base.length && !watch.base.some((base) => base === pr.base?.ref)) return `it merges into ${pr.base?.ref}, not ${either(watch.base)}`;
+  const labels = (pr.labels ?? []).map((label) => label.name);
+  for (const label of watch.labels) if (!labels.some((name) => same(name, label))) return `it lacks the label "${label}"`;
+  const author = pr.user?.login ?? "";
+  if (watch.author.length && !watch.author.some((word) => same(person(word, me), author))) return `${author} opened it, not ${either(watch.author)}`;
+  const assignees = (pr.assignees ?? []).map((user) => user.login);
+  if (watch.assignee.length && !watch.assignee.some((word) => assignees.some((login) => same(login, person(word, me))))) return `it is not assigned to ${either(watch.assignee)}`;
+  if (watch.reviewRequested.length) {
+    const asked = [...(pr.requested_reviewers ?? []).map((user) => user.login), ...(pr.requested_teams ?? []).map((team) => `${watch.owner}/${team.slug}`)];
+    if (!watch.reviewRequested.some((word) => asked.some((name) => same(name, person(word, me))))) return `it asks no review of ${either(watch.reviewRequested)}`;
+  }
+  return undefined;
+}
+
+/** Who the author is to the person: self, bot, member, outside or unknown. */
+export function trustOf(pr, me) {
+  const user = pr.user ?? {};
+  if (me && same(user.login ?? "", me)) return "self";
+  if (user.type === "Bot") return "bot";
+  const association = pr.author_association;
+  if (["OWNER", "MEMBER", "COLLABORATOR"].includes(association)) return "member";
+  if (["CONTRIBUTOR", "FIRST_TIME_CONTRIBUTOR", "FIRST_TIMER", "NONE"].includes(association)) return "outside";
+  return "unknown";
+}
+
+const short = (sha) => String(sha ?? "").slice(0, 7);
+
+/** The event sous reads for one pull request. */
+export function toEvent(pr, kind, me) {
+  return {
+    id: `github-pull-${pr.id}-${kind}-${short(pr.head?.sha)}`,
+    key: `github/pull/${pr.id}`,
+    kind,
+    at: pr.updated_at,
+    url: pr.html_url,
+    actor: { name: pr.user?.login ?? "ghost", trust: trustOf(pr, me) },
+    item: {
+      repo: pr.base?.repo?.full_name ?? "",
+      number: pr.number,
+      head: pr.head?.sha ?? "",
+      branch: pr.head?.ref ?? "",
+      base: pr.base?.ref ?? "",
+      draft: pr.draft === true,
+      labels: (pr.labels ?? []).map((label) => label.name),
+      author: pr.user?.login ?? "ghost",
+      fork: pr.head?.repo?.full_name !== pr.base?.repo?.full_name,
+    },
+    text: { title: pr.title ?? "", body: pr.body ?? "" },
+  };
+}
+
+/** A small GitHub client over a fetch, for one token. */
+export function github(env, fetcher) {
+  const token = env.SOUS_GITHUB_TOKEN;
+  if (!token) throw new Error("SOUS_GITHUB_TOKEN is not set. Put a token that can read the repository's pull requests in ~/.sous/secrets.env");
+  const base = (env.SOUS_GITHUB_API_URL || "https://api.github.com").replace(/\/+$/, "");
+  let rate;
+  return {
+    /** GET a path. Gives the status, the JSON body and the headers. A 304 has no body. */
+    async get(path, etag) {
+      const headers = { accept: "application/vnd.github+json", authorization: `Bearer ${token}`, "user-agent": "sous", "x-github-api-version": "2022-11-28" };
+      if (etag) headers["if-none-match"] = etag;
+      const response = await fetcher(`${base}${path}`, { headers });
+      const remaining = Number(response.headers.get("x-ratelimit-remaining"));
+      const reset = Number(response.headers.get("x-ratelimit-reset"));
+      if (Number.isFinite(remaining) && Number.isFinite(reset) && response.headers.get("x-ratelimit-remaining") !== null) rate = { remaining, reset };
+      if (response.status === 304) return { status: 304, body: undefined, headers: response.headers };
+      const text = await response.text();
+      let body;
+      try {
+        body = text ? JSON.parse(text) : undefined;
+      } catch {
+        body = undefined;
+      }
+      if (response.ok) return { status: response.status, body, headers: response.headers };
+      const said = body && typeof body.message === "string" ? `: ${body.message}` : "";
+      if (response.status === 401) throw new Error(`GitHub refused SOUS_GITHUB_TOKEN (401${said}). Check the token in ~/.sous/secrets.env`);
+      if ((response.status === 403 || response.status === 429) && rate?.remaining === 0) {
+        throw new Error(`GitHub's rate limit for this token is used up until ${new Date(rate.reset * 1000).toISOString()}`);
+      }
+      if (response.status === 404) throw new Error(`GitHub found nothing at ${path} (404). The repository may not exist, or the token cannot read it`);
+      throw new Error(`GitHub answered ${response.status} for ${path}${said}`);
+    },
+    /** The seconds to wait before the next poll when few calls are left. */
+    next(now) {
+      if (!rate || rate.remaining >= LOW_RATE) return undefined;
+      return Math.max(60, Math.ceil(rate.reset - now.getTime() / 1000) + 5);
+    },
+  };
+}
+
+/** The time a response gives in its Date header, or the clock's. */
+const timeOf = (headers, now) => {
+  const at = Date.parse(headers.get("date") ?? "");
+  return Number.isFinite(at) ? new Date(at) : now;
+};
+
+const hasNext = (headers) => /rel="next"/.test(headers.get("link") ?? "");
+
+const pullsPath = (watch, state, page) => {
+  const base = watch.base.length === 1 ? `&base=${encodeURIComponent(watch.base[0])}` : "";
+  const sort = state === "all" ? "&sort=updated&direction=desc" : "";
+  return `/repos/${watch.repo}/pulls?state=${state}${sort}${base}&per_page=100&page=${page}`;
+};
+
+/** The login of the token's owner. */
+async function whoAmI(gh) {
+  const { body, headers } = await gh.get("/user");
+  if (!body || typeof body.login !== "string") throw new Error("GitHub gave no login for the token's owner");
+  return { me: body.login, headers };
+}
+
+function checkCursor(cursor) {
+  if (!cursor || typeof cursor !== "object" || cursor.v !== 1 || !cursor.known || typeof cursor.known !== "object") {
+    throw new Error("the cursor is not one this source wrote. Turn the trigger off and on again");
+  }
+  return cursor;
+}
+
+/**
+ * The first poll: where the repository stands now. It reads every open pull request and keeps
+ * the ids of those that match, with their head commit, so that none of them gets `matched`.
+ */
+async function firstPoll(watch, cursor, gh, now) {
+  let state = cursor;
+  if (!state) {
+    const { me, headers } = await whoAmI(gh);
+    state = { v: 1, start: true, me, startedAt: timeOf(headers, now).toISOString(), page: 1, known: {} };
+  }
+  const known = { ...state.known };
+  let page = state.page;
+  for (let read = 0; read < PAGES_PER_CALL; read++, page++) {
+    const { body, headers } = await gh.get(pullsPath(watch, "open", page));
+    for (const pr of body ?? []) if (!matchFailure(pr, watch, state.me)) known[pr.id] = short(pr.head?.sha);
+    if (!hasNext(headers) || !(body ?? []).length) {
+      const since = new Date(Date.parse(state.startedAt) - OVERLAP_MS).toISOString();
+      return { cursor: { v: 1, me: state.me, startedAt: state.startedAt, since, known }, events: [], more: false };
+    }
+  }
+  return { cursor: { ...state, page, known }, events: [], more: true };
+}
+
+/**
+ * A later poll: the pull requests updated since the cursor's time, newest first, page by page.
+ * The first page sends the ETag of the last read, and GitHub's 304 costs no rate limit.
+ */
+async function laterPoll(watch, cursor, gh, now) {
+  const known = { ...cursor.known };
+  const pass = cursor.pass ?? { page: 1 };
+  const seen = [];
+  let { since: newSince, etag } = pass;
+  let done = false;
+  let page = pass.page;
+  for (let read = 0; read < PAGES_PER_CALL && !done; read++, page++) {
+    const first = page === 1;
+    const { status, body, headers } = await gh.get(pullsPath(watch, "all", page), first ? cursor.etag : undefined);
+    if (status === 304) return { cursor, events: [], more: false };
+    if (first) {
+      newSince = new Date(timeOf(headers, now).getTime() - OVERLAP_MS).toISOString();
+      etag = headers.get("etag") ?? undefined;
+    }
+    for (const pr of body ?? []) {
+      if (Date.parse(pr.updated_at) < Date.parse(cursor.since)) {
+        done = true;
+        break;
+      }
+      seen.push(pr);
+    }
+    if (!hasNext(headers) || !(body ?? []).length) done = true;
+  }
+  const events = [];
+  for (const pr of seen.reverse()) {
+    const event = consider(pr, watch, cursor, known);
+    if (event) events.push(event);
+  }
+  const kept = { v: 1, me: cursor.me, startedAt: cursor.startedAt, known };
+  if (!done) return { cursor: { ...kept, since: cursor.since, ...(cursor.etag ? { etag: cursor.etag } : {}), pass: { page, since: newSince, ...(etag ? { etag } : {}) } }, events, more: true };
+  return { cursor: { ...kept, since: newSince, ...(etag ? { etag } : {}) }, events, more: false };
+}
+
+/** What one updated pull request reports, and the change it makes to the known ids. */
+function consider(pr, watch, cursor, known) {
+  const id = String(pr.id);
+  if (pr.state !== "open") {
+    delete known[id];
+    return undefined;
+  }
+  const why = matchFailure(pr, watch, cursor.me);
+  const sha = short(pr.head?.sha);
+  if (Object.hasOwn(known, id)) {
+    if (known[id] === sha) return undefined;
+    known[id] = sha;
+    return why ? undefined : toEvent(pr, "updated", cursor.me);
+  }
+  if (why) return undefined;
+  if (watch.new && Date.parse(pr.created_at) < Date.parse(cursor.startedAt)) return undefined;
+  known[id] = sha;
+  return toEvent(pr, "matched", cursor.me);
+}
+
+/** `get`: one pull request by its URL or key, and whether it meets every condition now. */
+async function getOne(watch, request, gh) {
+  let pr;
+  if (request.url) {
+    const parts = /^https:\/\/github\.com\/([A-Za-z0-9_.-]+)\/([A-Za-z0-9_.-]+)\/pull\/(\d+)(?:[/?#].*)?$/.exec(request.url);
+    if (!parts) throw new Error(`${request.url} is not a link to a GitHub pull request, such as https://github.com/acme/api/pull/12`);
+    pr = (await gh.get(`/repos/${parts[1]}/${parts[2]}/pulls/${parts[3]}`)).body;
+    if (request.key && request.key !== `github/pull/${pr.id}`) throw new Error(`${request.url} is pull request ${pr.id}, not the item ${request.key}`);
+  } else {
+    const id = /^github\/pull\/(\d+)$/.exec(request.key ?? "")?.[1];
+    if (!id) throw new Error(`${request.key} is not a key of this source. Its keys are github/pull/<id>`);
+    for (let page = 1; page <= PAGES_PER_CALL && !pr; page++) {
+      const { body, headers } = await gh.get(pullsPath({ ...watch, base: [] }, "all", page));
+      pr = (body ?? []).find((each) => String(each.id) === id);
+      if (!hasNext(headers)) break;
+    }
+    if (!pr) throw new Error(`no pull request with id ${id} is among the ${PAGES_PER_CALL * 100} last updated in ${watch.repo}. Give its URL instead`);
+  }
+  const { me } = await whoAmI(gh);
+  const why = pr.state !== "open" ? (pr.merged_at ? "it is merged" : "it is closed") : matchFailure(pr, watch, me);
+  return { event: toEvent(pr, "matched", me), matches: !why, ...(why ? { why } : {}) };
+}
+
+/** The answer to one request. `fetch` and the clock come in, so a test passes its own. */
+export async function answer(request, { env = process.env, fetch: fetcher = globalThis.fetch, now = new Date() } = {}) {
+  if (!request || typeof request !== "object") throw new RequestError("the request is not a JSON object");
+  if (request.verb === "describe") return DESCRIBE;
+  if (request.verb !== "poll" && request.verb !== "get") throw new RequestError(`this source answers describe, poll and get, not ${JSON.stringify(request.verb)}`);
+  const watch = parseWatch(request.watch);
+  const gh = github(env, fetcher);
+  let result;
+  if (request.verb === "get") result = await getOne(watch, request, gh);
+  else if (request.cursor === null || request.cursor === undefined || request.cursor.start) result = await firstPoll(watch, request.cursor ?? undefined, gh, now);
+  else result = await laterPoll(watch, checkCursor(request.cursor), gh, now);
+  const next = gh.next(now);
+  return next === undefined || request.verb === "get" ? result : { ...result, next };
+}
+
+/** Run as a script: read the request on stdin, write the answer to $SOUS_RESULT. */
+async function main() {
+  let request;
+  try {
+    request = JSON.parse(readFileSync(0, "utf8"));
+  } catch {
+    process.stderr.write("github-pr: the request on stdin is not JSON\n");
+    process.exit(64);
+  }
+  try {
+    const result = await answer(request);
+    if (!process.env.SOUS_RESULT) throw new Error("SOUS_RESULT is not set, so the answer has nowhere to go");
+    writeFileSync(process.env.SOUS_RESULT, JSON.stringify(result));
+  } catch (error) {
+    process.stderr.write(`github-pr: ${error.message}\n`);
+    process.exit(error instanceof RequestError ? 64 : 1);
+  }
+}
+
+const self = fileURLToPath(import.meta.url);
+if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(self)) await main();
