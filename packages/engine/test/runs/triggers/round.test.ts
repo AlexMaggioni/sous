@@ -1,19 +1,20 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, it } from "node:test";
 import { approveWorkflow } from "../../../src/runs/approvals.js";
 import { createRun } from "../../../src/runs/launch.js";
-import { listRuns } from "../../../src/runs/run.js";
+import { discardRun, listRuns, pruneRuns, rerunRun, resumeRun, startRun } from "../../../src/runs/run.js";
+import { removeRun } from "../../../src/runs/remove.js";
 import { loadRecord } from "../../../src/runs/records.js";
 import { listClaims, readClaim } from "../../../src/runs/triggers/items.js";
-import { readTriggers, releaseTrigger, turnOff } from "../../../src/runs/triggers/registry.js";
+import { readTriggers, releaseTrigger, turnOff, turnOn } from "../../../src/runs/triggers/registry.js";
 import { round, type CutPoint } from "../../../src/runs/triggers/round.js";
 import { markers, readCursor, readTriggerLog, takeTriggerLock, releaseTriggerLock } from "../../../src/runs/triggers/store.js";
-import { PERSON, plantState } from "../../../src/testing.js";
-import { triggerHome, type TriggerHome } from "../../helpers/triggers.js";
+import { PERSON, fakeRunner, inProcess, plantState } from "../../../src/testing.js";
+import { triggerHome, workflowText, type TriggerHome } from "../../helpers/triggers.js";
 
 // A round polls each trigger that is due, claims what its events start, and settles each claim
 // that waits. These tests drive rounds by hand against the fake source in
@@ -405,5 +406,96 @@ describe("a poll that fails", () => {
     h.w.touch(1, { open: true });
     const report = await round(h.paths, { launch: h.launch, tell: h.tell, log: () => {}, now: h.now() });
     assert.deepEqual(report.polled, []);
+  });
+});
+
+describe("the rest of the ways around the claim", () => {
+  const AGENT = { by: "agent", through: { kind: "agent", program: "claude" } } as const;
+  const failed = (h: TriggerHome, runId: string) => {
+    const at = new Date().toISOString();
+    plantState(h.paths, { runId, status: "failed", startedAt: at, updatedAt: at, agents: [], logs: [], phases: [] });
+  };
+  const startOne = async (h: TriggerHome) => {
+    await h.on();
+    h.w.touch(1, { open: true });
+    await h.round();
+    return runOf(h, 1)!;
+  };
+
+  it("goes on with the same run on a resume, and a rerun --reuse joins the claim as a rerun does", async () => {
+    const h = triggerHome();
+    const runId = await startOne(h);
+    failed(h, runId);
+    const before = readClaim(h.paths, key(1));
+    const resumed = resumeRun(h.paths, h.launch, runId, PERSON, { choice: "same" });
+    assert.ok("resumed" in resumed, JSON.stringify(resumed).slice(0, 400));
+    assert.deepEqual(h.launched, [`start ${runId}`, `resume ${runId}`]);
+    assert.deepEqual(listRuns(h.paths).map((run) => run.record.runId), [runId], "a resume makes no second run");
+    assert.deepEqual(readClaim(h.paths, key(1)), before, "a resume leaves the claim as it was");
+    failed(h, runId);
+    assert.throws(() => rerunRun(h.paths, h.launch, runId, { place: "none", reuse: true, who: AGENT }), { code: "needs_person" });
+    const again = rerunRun(h.paths, h.launch, runId, { place: "none", reuse: true, who: PERSON });
+    const claim = readClaim(h.paths, key(1))!;
+    assert.equal(claim.runId, runId, "the first run keeps the claim");
+    assert.deepEqual(claim.again.map((entry) => entry.runId), [again.runId]);
+  });
+
+  it("runs a workflow with on that a run calls through workflow() inside that run, with no claim and no run of its own", async () => {
+    const h = triggerHome();
+    h.workflow("fix", { source: "world", watch: h.w.watch() }, {}, "return 'fixed ' + args.event.key");
+    writeFileSync(
+      join(h.projectDir, ".sous", "workflows", "outer.js"),
+      `export const meta = { name: 'outer', description: 'calls fix', place: 'none', inputs: { item: { type: 'json' } } }\nreturn await workflow('fix', { event: args.item })\n`,
+    );
+    const { runner } = fakeRunner(() => "unused");
+    const workers = inProcess({ inner: runner });
+    const item = { id: "world-1-matched-1", key: key(1), kind: "matched", at: "2026-11-26T10:00:01.000Z", url: "https://world.test/items/1", actor: { name: "me", trust: "self" }, item: { id: 1 }, text: { title: "item 1" } };
+    const record = startRun(h.paths, workers.launch, { who: PERSON, workflow: "outer", projectDir: h.projectDir, inputs: { item } });
+    const result = await workers.ended(record.runId);
+    assert.equal(result?.status, "completed");
+    assert.equal(result?.result, `fixed ${key(1)}`);
+    assert.deepEqual(listRuns(h.paths).map((run) => run.record.runId), [record.runId]);
+    assert.equal(readClaim(h.paths, key(1)), undefined, "the call is the calling run's work, which claims nothing");
+  });
+
+  it("keeps every claim when sous removes, prunes or discards the runs, so the item does not start again", async () => {
+    const h = triggerHome();
+    const first = await startOne(h);
+    h.w.touch(2, { open: true });
+    await h.round();
+    const second = runOf(h, 2)!;
+    done(h, first);
+    done(h, second);
+    const claims = listClaims(h.paths);
+    assert.deepEqual(discardRun(h.paths, first, PERSON, { remove: true }), []);
+    removeRun(h.paths, first, PERSON);
+    assert.deepEqual(pruneRuns(h.paths, 0, PERSON, new Date(Date.now() + 86_400_000)), [second]);
+    assert.deepEqual(listRuns(h.paths), []);
+    assert.deepEqual(listClaims(h.paths), claims);
+    for (const id of [1, 2]) {
+      h.w.touch(id, { open: false });
+      h.w.touch(id, { open: true });
+    }
+    await h.round();
+    assert.deepEqual(started(h), [first, second]);
+  });
+
+  it("keeps the claim when the workflow is renamed, the project folder moves, and the trigger is turned on again there", async () => {
+    const h = triggerHome();
+    const runId = await startOne(h);
+    await turnOff(h.paths, { workflow: "fix", projectDir: h.projectDir, who: PERSON });
+    const moved = `${h.projectDir}-moved`;
+    renameSync(h.projectDir, moved);
+    rmSync(join(moved, ".sous", "workflows", "fix.js"));
+    writeFileSync(join(moved, ".sous", "workflows", "mend.js"), workflowText("mend", { source: "world", watch: h.w.watch() }));
+    await turnOn(h.paths, { workflow: "mend", projectDir: moved, who: PERSON, tell: h.tell, now: h.now() });
+    h.w.touch(1, { open: false });
+    h.w.touch(1, { open: true });
+    h.w.touch(2, { open: true });
+    await h.round();
+    assert.equal(runOf(h, 1), runId);
+    const mended = runOf(h, 2)!;
+    assert.equal(loadRecord(h.paths, mended)?.workflow, "mend");
+    assert.deepEqual(started(h), [runId, mended]);
   });
 });
