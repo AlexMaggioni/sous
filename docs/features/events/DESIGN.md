@@ -273,8 +273,10 @@ person through the page. The person's command shows the `on` entry as it is at t
 entry changed after the request, the person sees and turns on the new one. A source sous does not
 ship shows as its file. When the source's file or its text changed since the request, the request
 says so, and the kinds that start a run show only when the entry names them, since a read never
-runs the source. A request whose entry or source is gone shows no command. `sous trigger drop`
-drops a request and leaves a trigger that is on as it is. `sous trigger off` drops the request
+runs the source. A request whose entry or source is gone shows no command. The person's command
+turns on every entry of the file, so a file with a request shows each of its entries, and one whose
+request file is gone says so. `sous trigger drop` drops the requests of the whole file and leaves a
+trigger that is on as it is. `sous trigger off` drops the request
 too. A second request for the same trigger replaces the first and sends no second notice.
 
 A trigger's id is the workflow's name and 16 hex of the sha256 of its file's path and the entry's

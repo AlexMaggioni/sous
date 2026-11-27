@@ -846,8 +846,9 @@ A source sous does not ship shows as its file, and the hash covers that file's t
 workflow file or a source says something else by the time you type the command, or another file
 now stands in for a source, `sous trigger on` refuses with `terms_changed` and turns nothing on.
 Read the request again, then type the command it shows now. A request whose entry or source is
-gone shows no command. `sous trigger drop <workflow>` drops a request and leaves a trigger that is
-on as it is. When the trigger is on already with the same terms, the agent's call writes no
+gone shows no command. The command turns on every entry of the file, so the list shows each entry
+of a file with a request, even one whose request an agent removed. `sous trigger drop <workflow>`
+drops the requests of the whole file and leaves a trigger that is on as it is. When the trigger is on already with the same terms, the agent's call writes no
 request. A `from` with `"anyone"`, `"outside"`, `"bot"` or `"unknown"` lets people outside your
 team start runs, so it needs `--yes` on `sous trigger on`. When the `on` entry or a source of your own changes, or sous cannot read the
 workflow file, the service stops polling that trigger and tells you once. `sous trigger on` again

@@ -126,16 +126,41 @@ export function writeTriggers(paths: HomePaths, triggers: TriggerEntry[], io?: D
   writeJsonFileDurably(folderFor(triggersFile(paths)), triggers, undefined, io);
 }
 
-/** The agents' requests, each with the terms its workflow file says now. */
+/**
+ * The agents' requests, each with the terms its workflow file says now. The person's turn-on turns
+ * on every entry of the file, so each entry of a file with a request shows, even one whose request
+ * file is gone. An agent that drops or removes one entry's request hides nothing the command turns on.
+ */
 export function readTriggerRequests(paths: HomePaths): TriggerRequest[] {
-  return readRequests<TriggerRequest>(paths).map((request) => requestNow(paths, request));
+  const files = new Map<string, TriggerRequest[]>();
+  for (const request of readRequests<TriggerRequest>(paths)) {
+    const key = `${request.projectDir}\0${request.file}`;
+    files.set(key, [...(files.get(key) ?? []), request]);
+  }
+  const rows: TriggerRequest[] = [];
+  for (const asked of files.values()) {
+    asked.sort((a, b) => a.index - b.index);
+    rows.push(...asked.map((request) => requestNow(paths, request)));
+    let resolved: ResolvedWorkflow | undefined;
+    try {
+      resolved = resolveWorkflow(paths, asked[0]!.projectDir, asked[0]!.file);
+    } catch {
+      continue;
+    }
+    for (const index of (resolved.extras.on ?? []).keys()) {
+      if (asked.some((request) => request.index === index)) continue;
+      const { described: _described, sourceAt: _sourceAt, ...first } = asked[0]!;
+      rows.push(requestNow(paths, { ...first, index, trigger: triggerId(resolved.name, resolved.file, index), onHash: "", starts: [] }, true));
+    }
+  }
+  return rows;
 }
 
 /** A request with its entry and source as the file says now. The person's turn-on reads the
  *  file, so the person must read what the file says, not what the agent asked for. The command
  *  carries the hash of those terms, so a turn-on after a later edit, or with another source
  *  file, is refused. */
-function requestNow(paths: HomePaths, request: TriggerRequest): TriggerRequest {
+function requestNow(paths: HomePaths, request: TriggerRequest, unasked = false): TriggerRequest {
   const { source: _source, watch: _watch, events: _events, from: _from, limits: _limits, sourceFile: _sourceFile, command, ...kept } = request;
   let entries: OnEntry[] | undefined;
   try {
@@ -154,11 +179,12 @@ function requestNow(paths: HomePaths, request: TriggerRequest): TriggerRequest {
   const lost = entries.filter((_, index) => !sources[index]).map((one) => one.source);
   const now: TriggerRequest = { ...kept, ...triggerTerms(entry, source) };
   const changed: string[] = [];
-  if (onHash(entry) !== request.onHash) changed.push(`the on entry changed in ${request.file} since the agent asked. These terms are what the file says now, and what sous trigger on turns on.`);
+  if (unasked) changed.push(`the agent's request for on entry ${request.index + 1} of ${request.file} is gone, but sous trigger on turns on each entry of the file, this one too.`);
+  else if (onHash(entry) !== request.onHash) changed.push(`the on entry changed in ${request.file} since the agent asked. These terms are what the file says now, and what sous trigger on turns on.`);
   // A source's describe runs its code, so a read never runs it. The kinds it gave hold only for the same source.
   const sourceSame = !!source && sameSource(request.sourceAt, sourceTerms(source));
   now.starts = sourceSame ? startKinds(entry, request.described ?? request.starts) : (entry.events ?? []);
-  if (source && !sourceSame) {
+  if (source && !sourceSame && !unasked) {
     const is = sourceTerms(source);
     const was = request.sourceAt;
     const said = (terms: SourceTerms) => ("builtin" in terms ? "the one sous ships" : `the file ${terms.file}`);
@@ -575,7 +601,11 @@ export async function dropRequests(paths: HomePaths, request: { workflow: string
   return withTriggerLock(
     paths,
     async () => {
-      const dropped = requestsFor(paths, request.workflow, request.projectDir, new Set());
+      // The person's turn-on turns on every entry of a file, so a drop takes the requests of every entry.
+      const named = new Set(requestsFor(paths, request.workflow, request.projectDir, new Set()));
+      const stored = readRequests<TriggerRequest>(paths);
+      const files = new Set(stored.filter((entry) => named.has(entry.trigger)).map((entry) => `${entry.projectDir}\0${entry.file}`));
+      const dropped = stored.filter((entry) => files.has(`${entry.projectDir}\0${entry.file}`)).map((entry) => entry.trigger);
       if (!dropped.length) throw new Refusal("no_such_workflow", `no request to turn on ${request.workflow} waits`, "Name a request that sous trigger list shows.", "sous trigger list --json");
       for (const id of dropped) {
         removeRequest(paths, id);

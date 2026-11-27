@@ -6,11 +6,11 @@ import { readActions } from "../../../src/runs/actions.js";
 import { isApproved } from "../../../src/runs/approvals.js";
 import { checkOnEntries, dropRequests, itemEvent, readTriggerRequests, testTrigger, readTriggers, releaseTrigger, turnOff, writeTriggers } from "../../../src/runs/triggers/registry.js";
 import { listClaims } from "../../../src/runs/triggers/items.js";
-import { readCursor, takeTriggerLock, releaseTriggerLock, triggersFile } from "../../../src/runs/triggers/store.js";
+import { readCursor, requestsDir, takeTriggerLock, releaseTriggerLock, triggersFile } from "../../../src/runs/triggers/store.js";
 import { PERSON } from "../../../src/testing.js";
 import { triggerHome, workflowText } from "../../helpers/triggers.js";
 import { WORLD_SOURCE } from "../../helpers/world.js";
-import { appendFileSync, copyFileSync, existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { appendFileSync, copyFileSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -314,6 +314,33 @@ describe("turning a trigger off", () => {
     assert.deepEqual(readTriggers(h.paths).map((trigger) => trigger.id), [id], "the trigger stays on");
     assert.deepEqual(listClaims(h.paths), before, "and its claims stay");
     await assert.rejects(dropRequests(h.paths, { workflow: id, projectDir: h.projectDir, who: PERSON }), { code: "no_such_workflow" });
+  });
+
+  it("shows every entry of a requested file, even one whose request is gone, and drops the requests of the whole file", async () => {
+    const h = triggerHome();
+    h.workflow("both", [
+      { source: "world", watch: h.w.watch({ labels: ["bug"] }) },
+      { source: "world", watch: h.w.watch(), from: "anyone" },
+    ]);
+    await assert.rejects(h.on({ workflow: "both", who: AGENT }), { code: "trigger_for_people" });
+    const [first, second] = readTriggerRequests(h.paths);
+    assert.deepEqual([first?.index, second?.index], [0, 1]);
+
+    // An agent removes the request of the entry that takes items from anyone.
+    rmSync(join(requestsDir(h.paths), `${second!.trigger}.json`));
+    const rows = readTriggerRequests(h.paths);
+    assert.deepEqual(rows.map((row) => row.index), [0, 1], "the person still sees the entry the command turns on");
+    assert.equal(rows[1]?.trigger, second!.trigger);
+    assert.equal(rows[1]?.from, "anyone");
+    assert.match(rows[1]?.changed ?? "", /the agent's request for on entry 2 of .* is gone, but sous trigger on turns on each entry of the file, this one too/);
+    assert.equal(rows[1]?.terms, rows[0]?.terms, "one command turns on both");
+    assert.equal(rows[0]?.changed, undefined);
+
+    // A drop of one entry's request drops the file's, since one turn-on takes them all.
+    await assert.rejects(h.on({ workflow: "both", who: AGENT }), { code: "trigger_for_people" });
+    assert.equal(readTriggerRequests(h.paths).length, 2);
+    assert.deepEqual((await dropRequests(h.paths, { workflow: first!.trigger, projectDir: h.projectDir, who: AGENT })).sort(), [first!.trigger, second!.trigger].sort());
+    assert.deepEqual(readTriggerRequests(h.paths), []);
   });
 
   it("removes the entry, its cursor and the requests, and refuses a name with nothing on", async () => {
