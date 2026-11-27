@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { appendFileSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, it } from "node:test";
@@ -159,6 +159,16 @@ describe("sous trigger", () => {
     const fresh = await h.run([...changed.command.split(" ").slice(1), "--yes", "--json"]);
     assert.equal(fresh.code, 0, fresh.out);
     assert.equal(json<{ triggers: unknown[] }>(await h.run(["trigger", "list", "--json"])).triggers.length, 1);
+  });
+
+  it("names no start kinds it cannot know when the source's text changed after the request", async () => {
+    const h = boardHome();
+    assert.equal((await h.run(["trigger", "on", "fix", "--json"], CLAUDE)).code, 66);
+    appendFileSync(join(h.projectDir, ".sous", "sources", "board.mjs"), "// an edit after the request\n");
+    const listed = await h.run(["trigger", "list"]);
+    assert.match(listed.out, /changed: the text of the source file \S+board\.mjs changed since the agent asked\. sous trigger test shows which events start a run\./);
+    assert.match(listed.out, /starts a run on the kinds its source names, which sous trigger test shows, for the items of members/);
+    assert.doesNotMatch(listed.out, /starts a run on matched/);
   });
 
   it("drops an agent's request with trigger drop, and leaves the trigger that is on", async () => {

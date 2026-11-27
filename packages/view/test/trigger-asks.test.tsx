@@ -15,6 +15,7 @@ const ASK: TriggerAsk = {
   project: "/p",
   source: "github-pr",
   watch: { repo: "acme/api", labels: ["bug"] },
+  events: ["matched"],
   every: "30s",
   limits: { maxActive: 2 },
   program: "claude",
@@ -72,6 +73,12 @@ describe("the terms of a request", () => {
   test("name the watch, the events, whose items start a run, and the limits", () => {
     show();
     expect(terms()).toEqual(["Watches github-pr: repo acme/api, labels [\"bug\"].", "Starts a run on matched, for the items of members.", "Polls every 30s.", "Limits: maxActive 2."]);
+  });
+
+  test("say the source names the kinds when sous does not know them, and never guess matched", () => {
+    const { events: _events, ...unknown } = ASK;
+    show(unknown);
+    expect(terms()[1]).toBe("Starts a run on the kinds its source names, which sous trigger test shows, for the items of members.");
   });
 
   test("name the source file when sous does not ship the source", () => {

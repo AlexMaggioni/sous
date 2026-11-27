@@ -23,7 +23,7 @@ function askTerms(ask: TriggerAsk): string[] {
   return [
     `Watches ${ask.source}: ${pairs(ask.watch) || "everything it sees"}.`,
     ...(ask.sourceFile ? [`Source file ${ask.sourceFile}, which sous does not ship.`] : []),
-    `Starts a run on ${(ask.events ?? ["matched"]).join(", ")}, for the items of ${from === "anyone" ? "anyone who can write one" : from}.`,
+    `Starts a run on ${ask.events?.length ? ask.events.join(", ") : "the kinds its source names, which sous trigger test shows"}, for the items of ${from === "anyone" ? "anyone who can write one" : from}.`,
     `Polls every ${ask.every ?? "1m"}.`,
     Object.keys(ask.limits).length ? `Limits: ${pairs(ask.limits)}.` : "No limits.",
   ];

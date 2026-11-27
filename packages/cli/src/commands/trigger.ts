@@ -46,7 +46,7 @@ function termLines(terms: TriggerTerms): string[] {
   return [
     `watches ${terms.source}: ${pairs(terms.watch) || "everything it sees"}`,
     ...(terms.sourceFile ? [`source file ${terms.sourceFile}, which sous does not ship`] : []),
-    `starts a run on ${(terms.events ?? ["matched"]).join(", ")}, for the items of ${from === "anyone" ? "anyone who can write one" : from}`,
+    `starts a run on ${terms.events?.length ? terms.events.join(", ") : "the kinds its source names, which sous trigger test shows"}, for the items of ${from === "anyone" ? "anyone who can write one" : from}`,
     `polls every ${every ?? "1m"}`,
     Object.keys(limits).length ? `limits: ${pairs(limits)}` : "no limits",
   ];
