@@ -41,9 +41,18 @@ function cleanWord(value: string, extra = ""): string {
 /** Control characters other than a newline and a tab, Unicode tag characters, and the
  *  characters that turn the direction of text, removed. Credentials hidden. */
 function cleanText(value: string): string {
-  const stripped = value.slice(0, TEXT_MAX).replace(/[\u0000-\u0008\u000B-\u001F\u007F-\u009F‪-‮⁦-⁩]|[\u{E0000}-\u{E007F}]/gu, "");
+  const stripped = cut(value, TEXT_MAX).replace(/[\u0000-\u0008\u000B-\u001F\u007F-\u009F‪-‮⁦-⁩]|[\u{E0000}-\u{E007F}]/gu, "");
   return redactText(stripped).value;
 }
+
+/** The first `length` UTF-16 units of a string, one fewer when the cut would split a pair. */
+function cut(value: string, length: number): string {
+  const end = length > 0 && length < value.length && /[\uD800-\uDBFF]/.test(value[length - 1]!) ? length - 1 : length;
+  return value.slice(0, end);
+}
+
+/** A name a plain object can hold as its own field. "__proto__" would set the object's prototype. */
+const fieldName = (name: string) => name !== "__proto__";
 
 function itemValue(value: unknown): ItemValue | undefined {
   if (typeof value === "number") return Number.isFinite(value) ? value : undefined;
@@ -76,10 +85,10 @@ export function checkEvent(raw: unknown): { event: CheckedEvent } | { error: str
   const item: Record<string, ItemValue> = {};
   for (const [name, entry] of Object.entries(record(value.item)).slice(0, 100)) {
     const cleaned = itemValue(entry);
-    if (cleaned !== undefined) item[cleanWord(name)] = cleaned;
+    if (cleaned !== undefined && fieldName(cleanWord(name))) item[cleanWord(name)] = cleaned;
   }
   const text: Record<string, string> = {};
-  for (const [name, entry] of Object.entries(record(value.text)).slice(0, 100)) if (typeof entry === "string") text[cleanWord(name)] = cleanText(entry);
+  for (const [name, entry] of Object.entries(record(value.text)).slice(0, 100)) if (typeof entry === "string" && fieldName(cleanWord(name))) text[cleanWord(name)] = cleanText(entry);
   const event: CheckedEvent = {
     id: value.id as string,
     key: value.key as string,
@@ -94,13 +103,21 @@ export function checkEvent(raw: unknown): { event: CheckedEvent } | { error: str
   return { event: fitEvent(event) };
 }
 
-/** Cut the longest text in half until the whole event is under 100 KB. */
+/**
+ * Cut the longest text in half until the whole event is under 100 KB. When the texts are empty and
+ * the event is still too big, the largest item fields go, one at a time.
+ */
 function fitEvent(event: CheckedEvent): CheckedEvent {
   const size = () => Buffer.byteLength(JSON.stringify(event));
   while (size() > EVENT_MAX) {
     const longest = Object.entries(event.text).sort((a, b) => b[1].length - a[1].length)[0];
-    if (!longest || longest[1].length === 0) break;
-    event.text[longest[0]] = longest[1].slice(0, Math.floor(longest[1].length / 2));
+    if (longest && longest[1].length > 0) {
+      event.text[longest[0]] = cut(longest[1], Math.floor(longest[1].length / 2));
+      continue;
+    }
+    const largest = Object.entries(event.item).sort((a, b) => JSON.stringify(b[1]).length - JSON.stringify(a[1]).length)[0];
+    if (!largest) break;
+    delete event.item[largest[0]];
   }
   return event;
 }

@@ -83,6 +83,24 @@ describe("checkEvent", () => {
     assert.ok(Buffer.byteLength(JSON.stringify(event)) <= 100_000);
     assert.equal(event.text.title, "short");
   });
+
+  it("drops the largest item fields when the item alone is over 100 KB", () => {
+    const item = Object.fromEntries(Array.from({ length: 100 }, (_, index) => [`f${index}`, Array.from({ length: 100 }, () => "x".repeat(200))]));
+    const event = checked({ ...good, item: { number: 7, ...item }, text: { body: "y".repeat(20_000) } });
+    assert.ok(Buffer.byteLength(JSON.stringify(event)) <= 100_000, `${Buffer.byteLength(JSON.stringify(event))} bytes`);
+    assert.equal(event.text.body, "", "the text goes first");
+    assert.equal(event.item.number, 7, "the small fields stay");
+    assert.ok(Object.keys(event.item).length < 100);
+  });
+
+  it("keeps a field named __proto__ out, so no event sets the prototype of its item or text", () => {
+    const raw = JSON.parse('{"id":"a","key":"k/1","kind":"matched","at":"2026-11-26T10:00:00Z","item":{"__proto__":["x"],"ok":1},"text":{"__proto__":"y","body":"z"}}');
+    const event = checked(raw);
+    assert.equal(Object.getPrototypeOf(event.item), Object.prototype);
+    assert.equal(Object.getPrototypeOf(event.text), Object.prototype);
+    assert.deepEqual(event.item, { ok: 1 });
+    assert.deepEqual(event.text, { body: "z" });
+  });
 });
 
 describe("the text of an event", () => {
@@ -98,6 +116,12 @@ describe("the text of an event", () => {
   it("hides credentials and is cut to 20,000 characters", () => {
     assert.equal(body("token ghp_abcdefghijklmnopqrstuvwxyz0123 here"), "token [REDACTED] here");
     assert.equal(body("x".repeat(30_000)).length, 20_000);
+  });
+
+  it("never cuts a character made of two UTF-16 units in half", () => {
+    const cutText = body(`${"x".repeat(19_999)}😀and more`);
+    assert.equal(cutText, "x".repeat(19_999));
+    assert.ok(!/[\uD800-\uDBFF]$/.test(cutText));
   });
 });
 
