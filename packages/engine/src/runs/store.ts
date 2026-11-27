@@ -11,6 +11,7 @@ import type { RunEventPersistence } from "./persistence/run-event-persistence.js
 import type { PersistedRunEvent } from "../run-events.js";
 import { rootRunId } from "../resume-identity.js";
 import type { HomePaths } from "./home.js";
+import { requestsDir } from "./triggers/store.js";
 import type { RunRecord } from "./records.js";
 import { SlotPool, type Priority } from "./slots.js";
 
@@ -190,8 +191,13 @@ export function readStates(paths: HomePaths, runIds: Iterable<string>, fs: Store
  *  changes when a file of it changes, comes or goes. It reads only folder lists and file stats. */
 export interface RunStamps {
   runs: Map<string, string>;
+  /** By root run id, and the agents' requests to turn a trigger on under REQUESTS_STAMP, since
+   *  they wait for the person as a question does. */
   questions: Map<string, string>;
 }
+
+/** The key of the requests' stamp among the questions' stamps. No run id has this form. */
+const REQUESTS_STAMP = "requests";
 
 /**
  * The stamps of the runs' records and engine files, and of the open questions. A watcher that
@@ -219,6 +225,7 @@ export function runStamps(paths: HomePaths): RunStamps {
   stamps(paths.records, (name) => rootRunId(name.split(".")[0]!), runs);
   stamps(engineFolders(paths).runsDir, (name) => rootRunId(name.split(".")[0]!), runs);
   stamps(paths.inbox, askedBy, questions);
+  stamps(requestsDir(paths), () => REQUESTS_STAMP, questions);
   return { runs, questions };
 }
 

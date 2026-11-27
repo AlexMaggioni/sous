@@ -283,6 +283,34 @@ export interface Question {
   askedAt: string;
 }
 
+// ── GET /api/requests: an agent's requests to turn a trigger on, oldest first ──
+
+/** An agent asked to turn a trigger on. Only the person does it: in a terminal, or with the
+ *  page's button, which calls `argv` as the person. */
+export interface TriggerAsk {
+  /** The trigger's id, such as fix-1a2b3c4d. */
+  trigger: string;
+  workflow: string;
+  /** The workflow's file and its project's folder. */
+  file: string;
+  project: string;
+  /** The source and what it watches, from the workflow's meta.on as it was at the request. */
+  source: string;
+  watch: Record<string, unknown>;
+  events?: string[];
+  /** Whose items start a run: "me", "members", "anyone" or a list of names. */
+  from?: string | string[];
+  /** The limits the entry sets, such as maxActive or perDay. Empty when it sets none. */
+  limits: Record<string, unknown>;
+  /** The agent's program, when it named one. */
+  program?: string;
+  at: string;
+  /** The command the person types in a terminal. */
+  command: string;
+  /** The same command, as the words of a call to POST /api/call. */
+  argv: string[];
+}
+
 // ── The graph of a workflow's text, for a saved workflow and for a run ──
 
 export interface Flow {
@@ -618,7 +646,7 @@ export interface Settings {
 /** The commands the page may call. Each takes the words the command line takes after `sous`,
  *  such as ["answer", "q-1a2b", "yes"]. The server adds --json and records the person, through
  *  the view. */
-export type CallCommand = "run" | "rerun" | "resume" | "pause" | "stop" | "answer" | "approve" | "send-back" | "tell" | "workflows";
+export type CallCommand = "run" | "rerun" | "resume" | "pause" | "stop" | "answer" | "approve" | "send-back" | "tell" | "workflows" | "trigger";
 
 export interface CallRequest {
   argv: string[];

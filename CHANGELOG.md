@@ -69,6 +69,8 @@ says.
 - Only the person turns a trigger on, releases one, or starts one item by hand with
   `sous run <workflow> --event <url>`. An agent's `sous trigger on` writes a request and exits 66
   with `trigger_for_people`.
+- The page that `sous serve` opens lists an agent's requests with the questions. Its Turn on
+  button runs `sous trigger on` as the person, and Drop runs `sous trigger off`.
 - `from` says whose items start a run, members by default. `budget`, `maxActive`, `perDay` and
   `burst` limit a trigger, and none is set unless the entry sets it.
 - `sous trigger test` polls once and writes nothing. `sous trigger list`, `items`, `release` and

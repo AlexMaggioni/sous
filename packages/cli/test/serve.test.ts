@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { copyFileSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { request, type IncomingHttpHeaders } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, it, type TestContext } from "node:test";
 import { listRuns, runQuestions, startRun, type HomePaths } from "@sous-run/engine";
 import { PERSON, WorkflowError, WorkflowErrorCode, fakeRunner, inProcess, readActions, testHome, type InProcessWorkers } from "@sous-run/engine/testing";
-import type { ApiError, CallReply, LiveEvent, RunPage, RunRow, StepDetail, WorkflowDiff, WorkflowPage, WorkflowRow } from "@sous-run/view";
+import type { ApiError, CallReply, LiveEvent, RunPage, RunRow, StepDetail, TriggerAsk, WorkflowDiff, WorkflowPage, WorkflowRow } from "@sous-run/view";
 import { COMMANDS } from "../src/commands/index.js";
 import { LiveFeed } from "../src/serve/live.js";
 import { startServer, type Served, type ServeOptions } from "../src/serve/server.js";
@@ -404,6 +404,40 @@ return (await room({ name: 'plan', goal: 'Agree on a plan.', members: [a, b] }))
         ended: "agreed",
       },
     ]);
+  });
+});
+
+describe("an agent's request to turn a trigger on, on the page", () => {
+  it("shows on the page as soon as the agent asks, and the page's button turns it on as the person", async (t) => {
+    const { paths, projectDir, server } = await served(t);
+    mkdirSync(join(projectDir, ".sous", "sources"), { recursive: true });
+    copyFileSync(join(import.meta.dirname, "fixtures", "sources", "board.mjs"), join(projectDir, ".sous", "sources", "board.mjs"));
+    const board = join(mkdtempSync(join(tmpdir(), "sous-board-")), "board.json");
+    writeFileSync(board, JSON.stringify({ items: [] }));
+    const meta = { name: "fix", description: "fix a bug", place: "none", on: { source: "board", watch: { file: board, label: "bug" }, maxActive: 2 } };
+    writeFileSync(join(projectDir, ".sous", "workflows", "fix.js"), `export const meta = ${JSON.stringify(meta)}\nreturn args.event.key\n`);
+    const live = listen(server);
+    t.after(() => live.close());
+    await waitFor(() => live.events.length > 0, "the hello");
+
+    const asked = await sous(paths, ["trigger", "on", "fix", "--project", projectDir], { env: { CLAUDECODE: "1", CLAUDE_CODE_SESSION_ID: "s1" } });
+    assert.equal(asked.code, 66, asked.out);
+    await waitFor(() => live.events.some((event) => event.type === "changed" && event.questions), "a changed event for the request");
+    const [ask, ...more] = (await call(server, "/api/requests")).json as TriggerAsk[];
+    assert.deepEqual(more, []);
+    assert.equal(ask?.workflow, "fix");
+    assert.equal(ask?.source, "board");
+    assert.equal(ask?.program, "claude");
+    assert.deepEqual(ask?.watch, { file: board, label: "bug" });
+    assert.deepEqual(ask?.limits, { maxActive: 2 });
+    assert.deepEqual(ask?.argv, ["trigger", "on", join(projectDir, ".sous", "workflows", "fix.js"), "--project", projectDir]);
+
+    const answer = await call(server, "/api/call", { method: "POST", body: { argv: ask!.argv } });
+    const reply = answer.json as CallReply;
+    assert.ok(reply.ok, answer.text);
+    assert.deepEqual((await call(server, "/api/requests")).json, [], "the person's turn-on answers the request");
+    const [action] = readActions(paths, { act: "trigger-on" });
+    assert.deepEqual([action?.by, action?.through], ["person", { kind: "person", via: "view" }]);
   });
 });
 

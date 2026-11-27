@@ -4,8 +4,8 @@
 // and every other write goes through POST /api/call. /api/live is the server's, since it streams.
 
 import { isAbsolute, resolve } from "node:path";
-import { agentPage, listMcpServers, listSkills, mcpPage, removeRun, skillPage, trashWorkflow, type HomePaths, type Launcher } from "@sous-run/engine";
-import type { AgentPage, AgentRow, McpPage, McpRow, Overview, Question, Removed, RunPage, RunRow, Settings, SkillPage, SkillRow, StepDetail, WorkflowDiff, WorkflowPage, WorkflowRow } from "@sous-run/view";
+import { agentPage, listMcpServers, listSkills, mcpPage, readTriggerRequests, removeRun, skillPage, trashWorkflow, type HomePaths, type Launcher, type TriggerRequest } from "@sous-run/engine";
+import type { AgentPage, AgentRow, McpPage, McpRow, Overview, Question, Removed, RunPage, RunRow, Settings, SkillPage, SkillRow, StepDetail, TriggerAsk, WorkflowDiff, WorkflowPage, WorkflowRow } from "@sous-run/view";
 import type { CommandSpec } from "../commands/index.js";
 import { runCall, VIEW } from "./call.js";
 import { agentRows, overview, settings } from "./catalog.js";
@@ -72,6 +72,29 @@ function stepName(request: Request): string {
 
 const at = (request: Request, i: number) => request.words[i]!;
 
+/** An agent's request as the page shows it, with the words of the person's turn-on. The words
+ *  name the workflow's file and project, so the call turns on what the agent asked for. */
+function triggerAsk(request: TriggerRequest): TriggerAsk {
+  const through = request.by.through;
+  return {
+    trigger: request.trigger,
+    workflow: request.workflow,
+    file: request.file,
+    project: request.projectDir,
+    source: request.source,
+    watch: request.watch,
+    ...(request.events ? { events: request.events } : {}),
+    ...(request.from !== undefined ? { from: request.from } : {}),
+    limits: request.limits,
+    ...(through.kind === "agent" ? { program: through.program } : {}),
+    at: request.at,
+    command: request.command,
+    argv: ["trigger", "on", request.file, "--project", request.projectDir],
+  };
+}
+
+const triggerAsks = (paths: HomePaths): TriggerAsk[] => readTriggerRequests(paths).map(triggerAsk).sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
+
 /** A route whose answer has the contract's type T. */
 const route = <T>(method: Route["method"], path: string[], handle: (request: Request, context: ApiContext) => T): Route => ({ method, path, handle });
 
@@ -82,6 +105,7 @@ const ROUTES: Route[] = [
   route<Removed>("DELETE", ["runs", ":id"], (r, c) => removeRun(c.paths, at(r, 1), VIEW)),
   route<StepDetail>("GET", ["runs", ":id", "step"], (r, c) => stepDetail(c.paths, at(r, 1), stepName(r), callOf(r))),
   route<Question[]>("GET", ["questions"], (_, c) => openQuestions(c.paths)),
+  route<TriggerAsk[]>("GET", ["requests"], (_, c) => triggerAsks(c.paths)),
   route<WorkflowRow[]>("GET", ["workflows"], (r, c) => workflowRows(c.paths, projectOf(r, c))),
   route<WorkflowPage>("GET", ["workflows", ":name"], (r, c) => workflowPage(c.paths, projectOf(r, c), at(r, 1))),
   route<WorkflowDiff>("GET", ["workflows", ":name", "diff"], (r, c) => workflowDiffOf(c.paths, projectOf(r, c), at(r, 1))),

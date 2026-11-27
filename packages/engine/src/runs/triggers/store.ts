@@ -119,7 +119,8 @@ export function markers(paths: HomePaths): Array<{ hash: string; key?: string; a
 
 // ── Requests ─────────────────────────────────────────────────────────────────────────────────────
 
-const requestsDir = (paths: HomePaths) => join(triggersDir(paths), "requests");
+/** The folder of an agent's requests to turn a trigger on, one file per trigger. */
+export const requestsDir = (paths: HomePaths) => join(triggersDir(paths), "requests");
 
 function requestFile(paths: HomePaths, trigger: string): string {
   return join(requestsDir(paths), `${trigger}.json`);

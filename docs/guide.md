@@ -937,6 +937,12 @@ server, as the person through the page. It follows the same rules as at the term
 action's line records `through: { kind: "person", via: "view" }`. The workflows, agents, skills
 and MCP servers are those of the project `sous serve` started in, and `--project` names another.
 
+An agent's request to turn a trigger on waits on the runs page with the questions. It names the
+source, what it watches, whose items start a run, and the limits. Turn on runs
+`sous trigger on <file> --project <dir>` as you, and Drop runs `sous trigger off`, which drops the
+request. A trigger from `"anyone"` refuses the first press and asks for a second one, which adds
+`--yes`.
+
 A step of a run cannot start `sous serve`, since no person is there to read the page. An agent
 starts it only once the person asked for the page, with `--by person`.
 

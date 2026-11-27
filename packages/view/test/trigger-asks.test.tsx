@@ -1,0 +1,105 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { act, render, screen } from "@testing-library/react";
+import { afterEach, describe, expect, test, vi } from "vitest";
+import type { ApiError, TriggerAsk } from "../src/api/contract.ts";
+import { TriggerAskRow } from "../src/pages/trigger-asks.tsx";
+
+// An agent's request to turn a trigger on, on the runs home. The row says what the trigger would
+// do, and its buttons send the person's own commands.
+
+const ASK: TriggerAsk = {
+  trigger: "fix-1a2b3c4d",
+  workflow: "fix",
+  file: "/p/.sous/workflows/fix.js",
+  project: "/p",
+  source: "github-pr",
+  watch: { repo: "acme/api", labels: ["bug"] },
+  limits: { maxActive: 2 },
+  program: "claude",
+  at: "2026-11-27T10:00:00.000Z",
+  command: "sous trigger on fix --project /p",
+  argv: ["trigger", "on", "/p/.sous/workflows/fix.js", "--project", "/p"],
+};
+
+const ANYONE: ApiError = {
+  code: "needs_person",
+  message: 'fix takes from: "anyone", so anyone who can write an item it watches starts a run on this machine.',
+  change: "Type the command again with --yes when you mean it.",
+  call: "sous trigger on fix --project /p --yes",
+};
+
+const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { "content-type": "application/json" } });
+
+/** A stand-in for sous serve that notes each call's words. The first answer may be a refusal. */
+function serve(first?: ApiError) {
+  const calls: string[][] = [];
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (_input: string, init?: RequestInit) => {
+      calls.push((JSON.parse(String(init?.body)) as { argv: string[] }).argv);
+      if (first && calls.length === 1) return json({ ok: false, error: first });
+      return json({ ok: true, data: {}, notes: [], next: [] });
+    }),
+  );
+  return calls;
+}
+
+function show(ask: TriggerAsk = ASK) {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  render(
+    <QueryClientProvider client={client}>
+      <ul>
+        <TriggerAskRow ask={ask} />
+      </ul>
+    </QueryClientProvider>,
+  );
+}
+
+const press = async (name: string) => act(async () => screen.getByRole("button", { name }).click());
+
+afterEach(() => vi.unstubAllGlobals());
+
+/** The row's lines of terms, in order. */
+const terms = () =>
+  screen
+    .getAllByRole("listitem")
+    .filter((item) => item.closest("ul ul"))
+    .map((item) => item.textContent);
+
+describe("the terms of a request", () => {
+  test("name the watch, the events, whose items start a run, and the limits", () => {
+    show();
+    expect(terms()).toEqual(["Watches github-pr: repo acme/api, labels [\"bug\"].", "Starts a run on matched, for the items of members.", "Limits: maxActive 2."]);
+  });
+
+  test("say anyone and no limits when the trigger takes items from anyone with no limits", () => {
+    show({ ...ASK, events: ["matched", "updated"], from: "anyone", limits: {} });
+    expect(terms()).toEqual([
+      "Watches github-pr: repo acme/api, labels [\"bug\"].",
+      "Starts a run on matched, updated, for the items of anyone who can write one.",
+      "No limits.",
+    ]);
+  });
+});
+
+describe("the row's buttons", () => {
+  test("Turn on sends the person's turn-on, and Drop sends the turn-off", async () => {
+    const calls = serve();
+    show();
+    expect(screen.getByText("Turn on fix?")).toBeInTheDocument();
+    expect(screen.getByText(/An agent on Claude Code asks/)).toBeInTheDocument();
+    await press("Turn on");
+    await press("Drop");
+    expect(calls).toEqual([ASK.argv, ["trigger", "off", ASK.file, "--project", ASK.project]]);
+  });
+
+  test("shows the refusal of a trigger from anyone, and gives the yes only on a second press", async () => {
+    const calls = serve(ANYONE);
+    show({ ...ASK, from: "anyone" });
+    await press("Turn on");
+    expect(screen.getByRole("alert")).toHaveTextContent(/anyone who can write an item it watches/);
+    expect(calls).toEqual([ASK.argv]);
+    await press("Turn on for anyone");
+    expect(calls).toEqual([ASK.argv, [...ASK.argv, "--yes"]]);
+  });
+});

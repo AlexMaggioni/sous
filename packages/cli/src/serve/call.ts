@@ -2,6 +2,7 @@
 // command gets the same consent rules, refusals and events.jsonl lines as at the terminal. Its
 // reply is JSON, and nothing reaches the server's terminal.
 
+import { fileURLToPath } from "node:url";
 import { traceCall, type HomePaths, type Launcher, type Who } from "@sous-run/engine";
 import type { CallCommand, CallReply } from "@sous-run/view";
 import { parseArgs, str, Usage, type Parsed } from "../args.js";
@@ -14,7 +15,11 @@ import { ApiFailure, failureOf } from "./errors.js";
 export const VIEW: Who = { by: "person", through: { kind: "person", via: "view" } };
 
 /** The commands the page may call. */
-const CALLS: readonly CallCommand[] = ["run", "rerun", "resume", "pause", "stop", "answer", "approve", "send-back", "tell", "workflows"];
+const CALLS: readonly CallCommand[] = ["run", "rerun", "resume", "pause", "stop", "answer", "approve", "send-back", "tell", "workflows", "trigger"];
+
+/** The sources sous ships, next to dist/ as for the command line. sous trigger and sous run
+ *  --event read them. */
+const SHIPPED_SOURCES = fileURLToPath(new URL("../../sources", import.meta.url));
 
 /** The flags the page may not give: who calls is the person, and a call never waits or prints help. */
 const NOT_FROM_THE_PAGE = ["by", "wait", "help", "h"];
@@ -73,7 +78,7 @@ function quietMachine(): Machine {
     remove: no("remove a file"),
     guideDir: "",
     skillDir: "",
-    sourcesDir: "",
+    sourcesDir: SHIPPED_SOURCES,
     platform: process.platform,
     spawnDaemon: no("start the service"),
     kill: no("end a process"),

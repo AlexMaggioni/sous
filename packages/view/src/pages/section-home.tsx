@@ -1,7 +1,7 @@
 import { Link, useRouterState } from "@tanstack/react-router";
 import { Plus } from "lucide-react";
 import type { Question, RunRow } from "../api/contract.ts";
-import { useQuestions, useRuns } from "../api/queries.ts";
+import { useQuestions, useRuns, useTriggerAsks } from "../api/queries.ts";
 import { formatAgo, formatCost, formatTokens, plural } from "../format.ts";
 import { useHiddenRuns } from "../lists/removals.ts";
 import { groupRuns, needsPerson } from "../lists/run-groups.ts";
@@ -15,6 +15,7 @@ import { STATUS_LABEL, StatusIcon } from "../ui/status-icon.tsx";
 import { AgentsHome, McpHome, SkillsHome, WorkflowsHome } from "./catalog-home.tsx";
 import { HomeTable, notReady, Part, type Column } from "./home-parts.tsx";
 import { Page } from "./page.tsx";
+import { TriggerAskRow } from "./trigger-asks.tsx";
 import { workflowWeek, type WorkflowWeek } from "./runs-week.ts";
 
 // A section with nothing picked in its list. Runs shows what waits on the person and what each
@@ -112,15 +113,23 @@ const WEEK_COLUMNS: Column<WorkflowWeek>[] = [
 function RunsHome() {
   const runs = useRuns();
   const questions = useQuestions();
+  const asks = useTriggerAsks().data ?? [];
   const hidden = useHiddenRuns();
   const sidebar = useSidebarContext();
   const waiting = notReady(runs, "Loading runs");
   if (waiting || !runs.data) return <Page title="Runs">{waiting}</Page>;
 
   const all = runs.data.filter((run) => !hidden.has(run.id));
+  // An agent's request to turn a trigger on waits on the person too, even before any run.
+  const askRows = asks.map((ask) => <TriggerAskRow key={ask.trigger} ask={ask} />);
   if (!all.length) {
     return (
       <Page title="Runs">
+        {askRows.length > 0 && (
+          <Part title="Waiting on you" count={askRows.length}>
+            <ul className="border-t border-line">{askRows}</ul>
+          </Part>
+        )}
         <EmptyState
           title="No runs yet"
           command="sous run <workflow>"
@@ -150,12 +159,13 @@ function RunsHome() {
       <p className="mt-1 text-md text-muted">
         {plural(all.length, "run")}: {counts.join(", ")}.
       </p>
-      {asked.length > 0 ? (
-        <Part title="Waiting on you" count={asked.length}>
+      {asked.length + askRows.length > 0 ? (
+        <Part title="Waiting on you" count={asked.length + askRows.length}>
           <ul className="border-t border-line">
             {asked.map((q) => (
               <QuestionRow key={q.id} question={q} run={byId.get(q.runId)} />
             ))}
+            {askRows}
           </ul>
         </Part>
       ) : (
