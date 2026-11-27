@@ -36,6 +36,17 @@ describe("a trigger's run that a crash cut off", () => {
     assert.ok(h.lines.some((line) => line.includes("try 2 of 2")));
   });
 
+  it("counts its crash tries apart from the resumes after a usage limit", async () => {
+    const h = triggerHome();
+    const runId = await cutOffRun(h);
+    const lastAt = new Date(Date.now() - 3600_000).toISOString();
+    writeFileSync(h.paths.daemonState, JSON.stringify({ fired: {}, resumes: { [runId]: { count: 3, lastAt } } }));
+    ticks(h, 4);
+    assert.deepEqual(h.launched.filter((line) => line.startsWith("resume")), [`resume ${runId}`, `resume ${runId}`]);
+    const saved = JSON.parse(readFileSync(h.paths.daemonState, "utf8")) as { resumes: Record<string, { count: number; crashes?: number }> };
+    assert.deepEqual([saved.resumes[runId]?.count, saved.resumes[runId]?.crashes], [3, 2]);
+  });
+
   it("waits for the person when the config says so", async () => {
     const h = triggerHome({ config: { triggers: { resumeInterrupted: false } } });
     const runId = await cutOffRun(h);

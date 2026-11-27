@@ -47,8 +47,9 @@ export interface Schedule {
 interface DaemonState {
   /** The minute each schedule last fired, as YYYY-MM-DDTHH:MM. */
   fired: Record<string, string>;
-  /** Automatic resumes tried per run. */
-  resumes: Record<string, { count: number; lastAt: string }>;
+  /** Automatic resumes tried per run: count after a usage limit, crashes after a crash cut a
+   *  trigger's run off. Each has its own most, so one kind never uses up the other's tries. */
+  resumes: Record<string, { count: number; lastAt: string; crashes?: number }>;
   /** Runs cut off by a crash or a restart that the user was told about. */
   told?: Record<string, string>;
   /** The schedules the person was told need their yes, with the hashes of the texts it was for. */
@@ -218,7 +219,7 @@ export function tick(paths: HomePaths, launch: Launcher, deps: TickDeps = {}): v
       }
       continue;
     }
-    state.resumes[record.runId] = { count: (tried?.count ?? 0) + 1, lastAt: now.toISOString() };
+    state.resumes[record.runId] = { ...tried, count: (tried?.count ?? 0) + 1, lastAt: now.toISOString() };
     launch(paths, record.runId, "resume");
     recordAction(paths, { act: "resume", ...SERVICE, runId: record.runId, workflow: record.workflow });
     log(`resumed run ${record.runId} (${persisted.pauseReason})`);
@@ -255,11 +256,12 @@ const TRIGGER_RESUMES = 2;
 function resumeTriggerRun(paths: HomePaths, run: { record: RunRecord; resume: { ok: boolean } }, state: DaemonState, allowed: boolean, launch: Launcher, log: (line: string) => void, now: Date): boolean {
   const { record } = run;
   if (!allowed || record.through?.kind !== "trigger" || !run.resume.ok) return false;
-  const tried = state.resumes[record.runId]?.count ?? 0;
+  const before = state.resumes[record.runId];
+  const tried = before?.crashes ?? 0;
   if (tried >= TRIGGER_RESUMES) return false;
   const persisted = readState(paths, record.runId);
   if (!persisted || changedWorkflows(paths, record, persisted).length) return false;
-  state.resumes[record.runId] = { count: tried + 1, lastAt: now.toISOString() };
+  state.resumes[record.runId] = { count: before?.count ?? 0, lastAt: now.toISOString(), crashes: tried + 1 };
   writeJsonFileDurably(paths.daemonState, state);
   launch(paths, record.runId, "resume");
   recordAction(paths, { act: "resume", ...SERVICE, runId: record.runId, workflow: record.workflow });
