@@ -32,6 +32,7 @@ const TOPICS: ReadonlyArray<{ name: string; about: string }> = [
   { name: "writing", about: "write a workflow and check it before it runs" },
   { name: "errors", about: "the error shape, the exit codes and what to do with each" },
   { name: "inside", about: "you are a step of a run: what you call and what you leave" },
+  { name: "events", about: "a workflow that outside items start: who turns it on, and the text other people write" },
   { name: "replies", about: "the JSON replies: notes, next and each command's keys" },
 ];
 

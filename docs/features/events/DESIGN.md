@@ -192,7 +192,7 @@ setting it does not take, or `inputs` that leave a required input out, as it doe
 
 A run that an event started gets it as `args.event`. A workflow with `on` gets a required input
 named `event`, of type `json`, without declaring it. This adds no line to the workflow core.
-`workflow.ts` and `workflow-manager.ts` both sit within five lines of their caps in
+`workflow.ts` and `workflow-manager.ts` sit at 2,306 of 2,312 and 1,952 of 1,968 lines, the caps in
 `test/architecture.test.mjs`.
 
 A dry run needs an event too. `sous check bugfix --dry-run --event <url or key>` builds it with the
@@ -801,7 +801,7 @@ New files, all under `packages/engine/src/runs/triggers/`:
 `packages/cli/sources/` holds `github-pr.mjs` and `linear-issue.mjs`. They use Node's `fetch` and
 import nothing, and `packages/cli/package.json` adds `sources` to `files`.
 `packages/cli/src/commands/trigger.ts` holds `sous trigger` and `sous item`.
-`packages/cli/guide/triggers.md` is a new guide topic.
+`packages/cli/guide/events.md` is a new guide topic, `sous guide events`.
 
 Changed files:
 
@@ -826,7 +826,7 @@ Changed files:
 | `docs/guide.md`, `README.md`, `CHANGELOG.md` | A section on triggers, the new home paths, the new commands. |
 | `test/architecture.test.mjs` | A row in `HOMES` for the item and trigger files, with `runs/triggers/store.ts` as their home, and `decide.ts` in `RULE_MODULES`. In a commit of their own, before the code. |
 
-What stays as it is: `workflow.ts` and `workflow-manager.ts`, `run.ts` (821 of 850 lines),
+What stays as it is: `workflow.ts` and `workflow-manager.ts`, `run.ts` (841 of 850 lines),
 `packages/harnesses`, the list of libraries a package may import, and schedules apart from the
 fixes above.
 

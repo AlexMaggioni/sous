@@ -52,7 +52,7 @@ function eventNotes(calls: ScriptCall[], agents: ReturnType<typeof lookupAgents>
     if (call.kind !== "agent") continue;
     const planned = call.agent ? planStep(agents, call.agent, call.model ? { model: call.model } : {}) : undefined;
     const tools = planned && "plan" in planned ? planned.plan.tools : undefined;
-    if (!tools?.length) notes.push(`${name} has no tools list, so its agent can run any tool. Give the step that reads args.event.text an agent with tools: [Read] and a schema, as sous guide triggers shows.`);
+    if (!tools?.length) notes.push(`${name} has no tools list, so its agent can run any tool. Give the step that reads args.event.text an agent with tools: [Read] and a schema, as sous guide events shows.`);
   }
   return notes;
 }

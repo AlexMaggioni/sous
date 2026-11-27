@@ -227,7 +227,7 @@ function onEntries(paths: HomePaths, projectDir: string, workflow: string): { re
 function sourceOf(paths: HomePaths, projectDir: string, entry: OnEntry, shipped?: string): SourceFile {
   const source = findSource(paths, projectDir, entry.source, shipped);
   if (!source) {
-    throw new Refusal("workflow_invalid", `no source ${entry.source}: sous looked for ${entry.source}.mjs, .js, .py or .sh in .sous/sources, ${paths.home}/sources and the sources sous ships`, "Name a source that exists, or write one.", "sous guide triggers");
+    throw new Refusal("workflow_invalid", `no source ${entry.source}: sous looked for ${entry.source}.mjs, .js, .py or .sh in .sous/sources, ${paths.home}/sources and the sources sous ships`, "Name a source that exists, or write one.", "sous guide events");
   }
   return source;
 }
