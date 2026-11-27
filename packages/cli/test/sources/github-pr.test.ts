@@ -25,6 +25,7 @@ interface Source {
   DESCRIBE: { kinds: string[]; starts: string[]; watch: Record<string, string> };
   WaitError: new (message: string, wait: number) => Error & { wait: number };
   PAGES_PER_CALL: number;
+  FIRST_POLL_PASSES: number;
   RequestError: new (message: string) => Error;
 }
 
@@ -60,6 +61,17 @@ function setup(watch: Record<string, unknown> = {}) {
     return { ...answer, events };
   };
   return { gh, env, ask, poll, cursor: () => cursor };
+}
+
+/** Wrap the fake's fetch so that `then` runs right after each answer to a URL that `match` finds.
+ *  The answer is already written by then, so `then` changes what the next call sees. */
+function afterEach(gh: FakeGithub, match: RegExp, then: () => void) {
+  const real = gh.fetch;
+  gh.fetch = (async (input: string | URL | Request, init?: RequestInit) => {
+    const answer = await real(input, init);
+    if (match.test(String(input))) then();
+    return answer;
+  }) as typeof fetch;
 }
 
 /** Turn on: a first poll whose events sous drops, then a minute on the clock. */
@@ -263,8 +275,11 @@ describe("github-pr poll", () => {
     const total = source.PAGES_PER_CALL * 100 + 50;
     for (let i = 0; i < total; i++) gh.add(10_000 + i);
     gh.tick(5 * 60_000);
+    // The first poll reads the 11 pages of open pull requests twice, so it needs three calls.
     let answer = await ask({ verb: "poll", cursor: null });
     assert.equal(answer.more, true, "the first poll needs a second call");
+    answer = await ask({ verb: "poll", cursor: answer.cursor });
+    assert.equal(answer.more, true, "the first poll needs a third call");
     answer = await ask({ verb: "poll", cursor: answer.cursor });
     assert.equal(answer.more, false);
     assert.equal(Object.keys(answer.cursor.known!).length, total);
@@ -282,6 +297,90 @@ describe("github-pr poll", () => {
     assert.equal(calls, 2);
     assert.equal(keys.size, total, "each new pull request is reported once");
     assert.equal(Object.keys(cursor.known!).length, total * 2);
+  });
+
+  it("misses no open pull request at turn-on when another one closes between two pages", async () => {
+    const { gh, poll } = setup();
+    for (let id = 1850; id <= 2000; id++) gh.add(id);
+    // Page 1 holds 2000 down to 1901. Once it is read, 1950 closes, so 1900 moves up to page 1.
+    let closed = false;
+    afterEach(gh, /state=open.*&page=1$/, () => {
+      if (closed) return;
+      closed = true;
+      gh.change(1950, { state: "closed" });
+    });
+    await turnedOn(gh, poll);
+    const pull = gh.pulls.find((each) => each.id === 1900)!;
+    gh.change(1900, { head: { ...pull.head, sha: "a".repeat(40) } });
+    assert.deepEqual(
+      (await poll()).events.map((event) => [event.kind, event.key]),
+      [["updated", "github/pull/1900"]],
+      "1900 was open at turn-on, so a new head commit is an update and never a match",
+    );
+  });
+
+  it("fails the first poll when a pull request closes during every read of the open list, and says the limit", async () => {
+    const { gh, poll } = setup();
+    for (let id = 1001; id <= 1020; id++) gh.add(id);
+    let next = 1001;
+    afterEach(gh, /state=open.*&page=1$/, () => gh.change(next++, { state: "closed" }));
+    await assert.rejects(poll(), new RegExp(`left the list during each of ${source.FIRST_POLL_PASSES} reads of its open pull requests`));
+  });
+
+  it("misses no pull request in a later poll when another one moves to another base between two pages", async () => {
+    const { gh, poll } = setup({ base: "main" });
+    await turnedOn(gh, poll);
+    for (let id = 2000; id < 2150; id++) gh.add(id);
+    // Page 1 holds 2149 down to 2050. Once it is read, 2149 moves to the base dev.
+    let moved = false;
+    afterEach(gh, /state=all.*&page=1$/, () => {
+      if (moved) return;
+      moved = true;
+      gh.tick(1000);
+      gh.change(2149, { base: { ref: "dev", repo: { full_name: "acme/api" } } });
+    });
+    const keys = (await poll()).events.map((event) => event.key).sort();
+    const all = gh.pulls.map((pull) => `github/pull/${pull.id}`).sort();
+    assert.deepEqual(keys, all, "each pull request read on main is matched once, 2049 too");
+    assert.ok(!gh.calls.some((call) => call.path.includes("state=all") && call.path.includes("base=")), "a later poll reads every base");
+  });
+
+  it("fails the poll and the get when GitHub names the repository otherwise, after a rename or a transfer", async () => {
+    const renamed = /GitHub now names the repository acme\/api-v2, not acme\/api\..*Change watch\.repo to "acme\/api-v2"/;
+    const moved = { base: { ref: "main", repo: { full_name: "acme/api-v2" } }, head: { sha: "c".repeat(40), ref: "patch", repo: { full_name: "acme/api-v2" } } };
+    const { gh, ask, poll } = setup();
+    gh.add(1001);
+    await turnedOn(gh, poll);
+    // GitHub still answers at the old path, and every pull request carries the new name.
+    gh.change(1001, moved);
+    gh.add(1002, moved);
+    await assert.rejects(poll(), renamed);
+    await assert.rejects(ask({ verb: "get", key: "github/pull/1002" }), renamed);
+    await assert.rejects(ask({ verb: "get", url: "https://github.com/acme/api/pull/2" }), renamed);
+    const fresh = setup();
+    fresh.gh.add(1001, moved);
+    await assert.rejects(fresh.poll(), renamed, "the first poll fails too");
+  });
+
+  it("fails when GitHub answers 200 with a body that is not JSON, such as a proxy's page, and moves no cursor", async () => {
+    const { gh, ask, poll } = setup();
+    gh.add(1001);
+    await turnedOn(gh, poll);
+    gh.add(1002);
+    const real = gh.fetch;
+    for (const text of ["<html><body>Sign in to the proxy</body></html>", ""]) {
+      const proxied = (match: RegExp) => (async (input: string | URL | Request, init?: RequestInit) => (match.test(String(input)) ? new Response(text, { status: 200, headers: { "content-type": "text/html" } }) : real(input, init))) as typeof fetch;
+      gh.fetch = proxied(/\/pulls\?/);
+      await assert.rejects(poll(), /GitHub answered 200 for \/repos\/acme\/api\/pulls\?state=all.*, but not with a JSON list/, `a later poll, with ${JSON.stringify(text)}`);
+      await assert.rejects(ask({ verb: "poll", cursor: null }), /but not with a JSON list/, "a first poll");
+      await assert.rejects(ask({ verb: "get", key: "github/pull/1002" }), /but not with a JSON list/, "a get by key");
+      gh.fetch = proxied(/\/pulls\/\d+$/);
+      await assert.rejects(ask({ verb: "get", url: "https://github.com/acme/api/pull/2" }), /GitHub answered 200 for \/repos\/acme\/api\/pulls\/2, but not with a JSON object/, "a get by URL");
+      gh.fetch = proxied(/\/user$/);
+      await assert.rejects(ask({ verb: "poll", cursor: null }), /GitHub answered 200 for \/user, but not with a JSON object/, "the token's owner");
+    }
+    gh.fetch = real;
+    assert.deepEqual((await poll()).events.map((event) => event.key), ["github/pull/1002"], "the failed polls moved no cursor");
   });
 
   it("fails the poll on GitHub's secondary rate limit, with the wait it asks for", async () => {

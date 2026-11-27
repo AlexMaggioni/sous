@@ -26,6 +26,12 @@ export const DESCRIBE = {
 
 /** The most pages of 100 pull requests one call reads. A source with more answers more: true. */
 export const PAGES_PER_CALL = 10;
+/**
+ * The most reads of the open list a first poll makes before it gives up. sous calls a first poll
+ * at most 50 times, and each call reads at most PAGES_PER_CALL pages, so five reads fit a
+ * repository of about 10,000 open pull requests.
+ */
+export const FIRST_POLL_PASSES = 5;
 /** How far back a poll reads before the last one's time, so a clock that differs loses nothing. */
 const OVERLAP_MS = 60_000;
 /** Below this many calls left, the source asks sous to wait until GitHub's limit resets. */
@@ -73,6 +79,18 @@ export function parseWatch(watch) {
 }
 
 const same = (a, b) => String(a).toLowerCase() === String(b).toLowerCase();
+
+/**
+ * Throws when GitHub gives the watched repository another name. After a rename or a transfer,
+ * GitHub still answers at the old path, and every pull request carries the new name. Each one
+ * would then fail the repo condition while the polls look healthy, so the source stops there.
+ */
+function checkName(pr, watch) {
+  const name = pr.base?.repo?.full_name;
+  if (typeof name === "string" && name && !same(name, watch.repo)) {
+    throw new Error(`GitHub now names the repository ${name}, not ${watch.repo}. It was renamed or moved to another owner. Change watch.repo to "${name}"`);
+  }
+}
 const person = (word, me) => (word === "me" ? me : word);
 const either = (words) => words.map((word) => `"${word}"`).join(" or ");
 
@@ -200,16 +218,37 @@ const timeOf = (headers, now) => {
 
 const hasNext = (headers) => /rel="next"/.test(headers.get("link") ?? "");
 
+/** The body of a 2xx answer to a list call. A body that is not a JSON array, such as a proxy's
+ *  HTML page, throws, so the cursor never moves past pull requests the source did not read. */
+function listIn({ status, body }, path) {
+  if (!Array.isArray(body)) throw new Error(`GitHub answered ${status} for ${path}, but not with a JSON list. A proxy or a sign-in page may have answered in its place`);
+  return body;
+}
+
+/** The body of a 2xx answer for one thing, which must be a JSON object. */
+function objectIn({ status, body }, path) {
+  if (!body || typeof body !== "object" || Array.isArray(body)) throw new Error(`GitHub answered ${status} for ${path}, but not with a JSON object. A proxy or a sign-in page may have answered in its place`);
+  return body;
+}
+
+/**
+ * The path of one page of the list. Only the open list of a first poll filters by base. A pull
+ * request whose base changes leaves a list filtered by base, and every one after it moves up a
+ * place, so a page read after that would miss one. A list of every state with no filter loses no
+ * pull request, and matchFailure checks the base.
+ */
 const pullsPath = (watch, state, page) => {
-  const base = watch.base.length === 1 ? `&base=${encodeURIComponent(watch.base[0])}` : "";
+  const base = state === "open" && watch.base.length === 1 ? `&base=${encodeURIComponent(watch.base[0])}` : "";
   const sort = state === "all" ? "&sort=updated&direction=desc" : "";
   return `/repos/${watch.repo}/pulls?state=${state}${sort}${base}&per_page=100&page=${page}`;
 };
 
 /** The login of the token's owner. */
 async function whoAmI(gh) {
-  const { body, headers } = await gh.get("/user");
-  if (!body || typeof body.login !== "string") throw new Error("GitHub gave no login for the token's owner");
+  const answer = await gh.get("/user");
+  const { headers } = answer;
+  const body = objectIn(answer, "/user");
+  if (typeof body.login !== "string") throw new Error("GitHub gave no login for the token's owner");
   return { me: body.login, headers };
 }
 
@@ -225,24 +264,53 @@ function checkCursor(cursor) {
  * the ids of those that match, with their head commit, so that none of them gets `matched`. The
  * cursor also keeps those ids in `old`, so one that closes and opens again gets no `matched`
  * either.
+ *
+ * A read of the open list goes page by page. When a pull request on a page already read closes,
+ * every one after it moves up a place, and the one at the next page's edge is on no page read. A
+ * read misses nothing that stayed open through it when no pull request it read left the list
+ * during it. So the first poll reads the whole list again and again, and stops once every id of
+ * one read is in the next. `known` then takes the matching pull requests of that last read. The
+ * state of the reads stays in the cursor across calls: the read's number, its next page, the ids
+ * it found so far in `ids`, and the ids of the read before in `last`.
  */
 async function firstPoll(watch, cursor, gh, now) {
   let state = cursor;
   if (!state) {
     const { me, headers } = await whoAmI(gh);
-    state = { v: 1, start: true, me, startedAt: timeOf(headers, now).toISOString(), page: 1, known: {} };
+    state = { v: 1, start: true, me, startedAt: timeOf(headers, now).toISOString(), pass: 1, page: 1, ids: [], known: {} };
   }
-  const known = { ...state.known };
-  let page = state.page;
-  for (let read = 0; read < PAGES_PER_CALL; read++, page++) {
-    const { body, headers } = await gh.get(pullsPath(watch, "open", page));
-    for (const pr of body ?? []) if (!matchFailure(pr, watch, state.me)) known[pr.id] = short(pr.head?.sha);
-    if (!hasNext(headers) || !(body ?? []).length) {
+  let pass = state.pass ?? 1;
+  let page = state.page ?? 1;
+  let last = state.last;
+  const ids = new Set(state.ids ?? []);
+  let known = { ...state.known };
+  for (let read = 0; read < PAGES_PER_CALL; read++) {
+    const path = pullsPath(watch, "open", page);
+    const answer = await gh.get(path);
+    const pulls = listIn(answer, path);
+    for (const pr of pulls) {
+      checkName(pr, watch);
+      ids.add(String(pr.id));
+      if (!matchFailure(pr, watch, state.me)) known[pr.id] = short(pr.head?.sha);
+    }
+    if (hasNext(answer.headers) && pulls.length) {
+      page++;
+      continue;
+    }
+    if (last && last.every((id) => ids.has(id))) {
       const since = new Date(Date.parse(state.startedAt) - OVERLAP_MS).toISOString();
       return { cursor: { v: 1, me: state.me, startedAt: state.startedAt, since, known, old: Object.keys(known) }, events: [], more: false };
     }
+    if (pass >= FIRST_POLL_PASSES) {
+      throw new Error(`a pull request of ${watch.repo} closed or left the list during each of ${FIRST_POLL_PASSES} reads of its open pull requests, so the source cannot tell which were open at turn-on. Turn the trigger on again when fewer pull requests close`);
+    }
+    last = [...ids];
+    ids.clear();
+    known = {};
+    pass++;
+    page = 1;
   }
-  return { cursor: { ...state, page, known }, events: [], more: true };
+  return { cursor: { v: 1, start: true, me: state.me, startedAt: state.startedAt, pass, page, ids: [...ids], ...(last ? { last } : {}), known }, events: [], more: true };
 }
 
 /**
@@ -259,20 +327,24 @@ async function laterPoll(watch, cursor, gh, now) {
   let page = pass.page;
   for (let read = 0; read < PAGES_PER_CALL && !done; read++, page++) {
     const first = page === 1;
-    const { status, body, headers } = await gh.get(pullsPath(watch, "all", page), first ? cursor.etag : undefined);
-    if (status === 304) return { cursor, events: [], more: false };
+    const path = pullsPath(watch, "all", page);
+    const answer = await gh.get(path, first ? cursor.etag : undefined);
+    if (answer.status === 304) return { cursor, events: [], more: false };
+    const { headers } = answer;
+    const body = listIn(answer, path);
+    for (const pr of body) checkName(pr, watch);
     if (first) {
       newSince = new Date(timeOf(headers, now).getTime() - OVERLAP_MS).toISOString();
       etag = headers.get("etag") ?? undefined;
     }
-    for (const pr of body ?? []) {
+    for (const pr of body) {
       if (Date.parse(pr.updated_at) < Date.parse(cursor.since)) {
         done = true;
         break;
       }
       seen.push(pr);
     }
-    if (!hasNext(headers) || !(body ?? []).length) done = true;
+    if (!hasNext(headers) || !body.length) done = true;
   }
   const events = [];
   for (const pr of seen.reverse()) {
@@ -322,15 +394,22 @@ async function getOne(watch, request, gh) {
     const host = parts?.[1].toLowerCase();
     if (!parts || (host !== "github.com" && host !== gh.webHost)) throw new Error(`${request.url} is not a link to a GitHub pull request, such as https://${gh.webHost}/acme/api/pull/12`);
     const [, , owner, name, number] = parts;
-    pr = (await gh.get(`/repos/${owner}/${name}/pulls/${number}`)).body;
+    const path = `/repos/${owner}/${name}/pulls/${number}`;
+    pr = objectIn(await gh.get(path), path);
+    // A link to another repository is a pull request that fails the watch. A link to the watched
+    // one that comes back with another name means the repository was renamed.
+    if (same(`${owner}/${name}`, watch.repo)) checkName(pr, watch);
     if (request.key && request.key !== `github/pull/${pr.id}`) throw new Error(`${request.url} is pull request ${pr.id}, not the item ${request.key}`);
   } else {
     const id = /^github\/pull\/(\d+)$/.exec(request.key ?? "")?.[1];
     if (!id) throw new Error(`${request.key} is not a key of this source. Its keys are github/pull/<id>`);
     for (let page = 1; page <= PAGES_PER_CALL && !pr; page++) {
-      const { body, headers } = await gh.get(pullsPath({ ...watch, base: [] }, "all", page));
-      pr = (body ?? []).find((each) => String(each.id) === id);
-      if (!hasNext(headers)) break;
+      const path = pullsPath(watch, "all", page);
+      const answer = await gh.get(path);
+      const pulls = listIn(answer, path);
+      for (const each of pulls) checkName(each, watch);
+      pr = pulls.find((each) => String(each.id) === id);
+      if (!hasNext(answer.headers)) break;
     }
     if (!pr) throw new Error(`no pull request with id ${id} is among the ${PAGES_PER_CALL * 100} last updated in ${watch.repo}. Give its URL instead`);
   }

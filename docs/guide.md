@@ -884,6 +884,14 @@ Some things the outside systems do:
   their pull requests fail `from: "members"`. Make the membership public, or name them in `from`.
 - A reviewer leaves a pull request's requested reviewers once they review, so `reviewRequested`
   stops matching then.
+- At turn-on, `github-pr` reads the open pull requests page by page, at least twice. A pull request
+  that closes during a read moves the later ones up a page, so it reads again until no id of one
+  read is missing from the next. When pull requests close during each of five reads, nothing turns
+  on, and the error says so.
+- After a repository is renamed or moved to another owner, GitHub still answers at the old name.
+  Each poll and `get` of `github-pr` then fails and gives the new name. Change `watch.repo` to it.
+- A poll of `github-pr` fails when GitHub's answer is not JSON, such as a proxy's sign-in page,
+  and the next poll reads from the same point.
 - Linear counts an integration as a bot. Its tickets need `from` to include `"bot"`.
 
 A source of your own is a file in `.sous/sources/` or `~/.sous/sources/`: `<name>.mjs`, `.js`,

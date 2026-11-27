@@ -62,6 +62,18 @@ The built-in sources read list endpoints sorted by update time. GitHub's events 
 events of the last 30 days and can lag by hours. The GitHub source sends the ETag it got last time,
 and an unchanged list answers 304, which costs no rate limit.
 
+GitHub pages its lists by position, so a pull request that leaves a list moves every later one up
+a place, and the page after a close can miss one. A later poll of the GitHub source reads every
+state with no filter, so no pull request leaves its list, and the source checks `base` itself. The
+first poll reads the open list, since only open pull requests count at turn-on. It reads the whole
+list again until every id of one read is in the next, which shows that no pull request it read
+left during that read. After five reads that never settle, it fails and turns nothing on.
+
+When GitHub names the watched repository otherwise, after a rename or a transfer, the GitHub source
+fails each poll and `get` with the new name. GitHub still answers at the old path, so without the
+check every pull request would fail the repo condition and the polls would look healthy. A 2xx
+answer that is not JSON, such as a proxy's page, fails the poll too, so the cursor does not move.
+
 ## Sources
 
 A source is a file named `<name>.mjs`, `.js`, `.py` or `.sh`. sous looks for it in the project's
