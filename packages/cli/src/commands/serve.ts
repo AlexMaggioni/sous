@@ -39,6 +39,7 @@ export async function cmdServe(args: Parsed, ctx: Ctx, commands: Record<string, 
     launch: (...launched) => ctx.launch(...launched),
     commands,
     env: ctx.env,
+    who,
     log: (line) => machine.err(line),
   });
   machine.out(`sous serve: ${served.url}`);

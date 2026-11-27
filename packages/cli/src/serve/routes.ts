@@ -4,10 +4,10 @@
 // and every other write goes through POST /api/call. /api/live is the server's, since it streams.
 
 import { isAbsolute, resolve } from "node:path";
-import { agentPage, listMcpServers, listSkills, mcpPage, readTriggerRequests, removeRun, skillPage, trashWorkflow, type HomePaths, type Launcher, type TriggerRequest } from "@sous-run/engine";
+import { agentPage, listMcpServers, listSkills, mcpPage, readTriggerRequests, removeRun, skillPage, trashWorkflow, type HomePaths, type Launcher, type TriggerRequest, type Who } from "@sous-run/engine";
 import type { AgentPage, AgentRow, McpPage, McpRow, Overview, Question, Removed, RunPage, RunRow, Settings, SkillPage, SkillRow, StepDetail, TriggerAsk, WorkflowDiff, WorkflowPage, WorkflowRow } from "@sous-run/view";
 import type { CommandSpec } from "../commands/index.js";
-import { runCall, VIEW } from "./call.js";
+import { runCall } from "./call.js";
 import { agentRows, overview, settings } from "./catalog.js";
 import { ApiFailure, failureOf } from "./errors.js";
 import { openQuestions, runPage, runRows, stepDetail } from "./runs.js";
@@ -22,6 +22,8 @@ export interface ApiContext {
   env: NodeJS.ProcessEnv;
   launch: Launcher;
   commands: Record<string, CommandSpec>;
+  /** Who the page's calls are. */
+  who: Who;
 }
 
 /** A request, its path cut into words after /api/. */
@@ -111,14 +113,14 @@ const ROUTES: Route[] = [
   route<Overview>("GET", ["overview"], (_, c) => overview(c.paths, c.project, c.version)),
   route<RunRow[]>("GET", ["runs"], (_, c) => runRows(c.paths)),
   route<RunPage>("GET", ["runs", ":id"], (r, c) => runPage(c.paths, at(r, 1))),
-  route<Removed>("DELETE", ["runs", ":id"], (r, c) => removeRun(c.paths, at(r, 1), VIEW)),
+  route<Removed>("DELETE", ["runs", ":id"], (r, c) => removeRun(c.paths, at(r, 1), c.who)),
   route<StepDetail>("GET", ["runs", ":id", "step"], (r, c) => stepDetail(c.paths, at(r, 1), stepName(r), callOf(r))),
   route<Question[]>("GET", ["questions"], (_, c) => openQuestions(c.paths)),
   route<TriggerAsk[]>("GET", ["requests"], (_, c) => triggerAsks(c.paths)),
   route<WorkflowRow[]>("GET", ["workflows"], (r, c) => workflowRows(c.paths, projectOf(r, c))),
   route<WorkflowPage>("GET", ["workflows", ":name"], (r, c) => workflowPage(c.paths, projectOf(r, c), at(r, 1))),
   route<WorkflowDiff>("GET", ["workflows", ":name", "diff"], (r, c) => workflowDiffOf(c.paths, projectOf(r, c), at(r, 1))),
-  route<Removed>("POST", ["workflows", ":name", "trash"], (r, c) => trashWorkflow(c.paths, projectOf(r, c), at(r, 1), VIEW)),
+  route<Removed>("POST", ["workflows", ":name", "trash"], (r, c) => trashWorkflow(c.paths, projectOf(r, c), at(r, 1), c.who)),
   route<AgentRow[]>("GET", ["agents"], (r, c) => agentRows(c.paths, projectOf(r, c), c.env)),
   route<AgentPage>("GET", ["agents", ":name"], (r, c) => agentPage(c.paths, projectOf(r, c), at(r, 1), c.env) ?? missing("agent", at(r, 1), "agents")),
   route<SkillRow[]>("GET", ["skills"], (r, c) => listSkills(c.paths, projectOf(r, c), c.env)),

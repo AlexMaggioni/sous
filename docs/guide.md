@@ -961,7 +961,7 @@ there is no terminal. The link sets a cookie, and every request needs that cooki
 
 The page reads the home through the API under `/api`, and `/api/live` tells it within a second
 what changed. An answer, a stop or any other action on the page runs the `sous` command in the
-server, as the person through the page. It follows the same rules as at the terminal, and the
+server, as the person through the page, unless an agent started `sous serve`. It follows the same rules as at the terminal, and the
 action's line records `through: { kind: "person", via: "view" }`. The workflows, agents, skills
 and MCP servers are those of the project `sous serve` started in, and `--project` names another.
 
@@ -974,7 +974,10 @@ page shows. A request whose entry or source is gone has no Turn on. Drop runs
 `--yes`.
 
 A step of a run cannot start `sous serve`, since no person is there to read the page. An agent
-starts it only once the person asked for the page, with `--by person`.
+starts it only once the person asked for the page, with `--by person`. The agent holds the link,
+so the page's actions then run as that agent with `--by person`, not as you through the page. A
+Turn on from such a page writes a request, as at the agent's own terminal. Start `sous serve` in
+your own terminal to turn triggers on from the page.
 
 ## From a session
 
