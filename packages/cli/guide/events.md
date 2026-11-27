@@ -6,9 +6,10 @@ for it. An item gets one run, ever, across every workflow and project.
 
 ## Only the person turns one on
 
-From you, `sous trigger on <workflow>` and `sous trigger release <workflow>` write a request and
-exit 66 with `trigger_for_people`, and `--by person` changes nothing. Give the person the command
-in the error's `forPerson`. They type it in their own terminal. `sous run <workflow> --event <url>`
+From you, `sous trigger on <workflow>` writes a request for the person and exits 66 with
+`trigger_for_people`. `sous trigger release <workflow>` exits 66 with `trigger_for_people` too,
+and writes nothing. `--by person` changes neither. Give the person the command in the error's
+`forPerson`. They type it in their own terminal. `sous run <workflow> --event <url>`
 exits 66 with `needs_person` too. You may run `sous trigger off <workflow>`.
 
 ## Write one
@@ -66,7 +67,8 @@ const brief = await agent(
 if (!brief.clear) return { skipped: "the ticket is too vague" }
 ```
 
-`sous check <workflow> --json` notes each step that breaks one of these rules.
+`sous check <workflow> --json` notes each step that breaks one of the first three rules. Check
+the `breakpoint` yourself.
 
 ## Check it
 

@@ -164,8 +164,10 @@ export function loadSnapshot(paths: HomePaths, runId: string): Record<string, st
 }
 
 export function saveRecord(paths: HomePaths, record: RunRecord): void {
-  // The record of an item's run reaches the disk before its claim says it started, so a power cut
-  // never leaves a started claim with no run.
+  // The record of an item's run reaches the disk before the call returns. A trigger's round marks
+  // the claim started only after this, so a power cut never leaves its started claim with no run.
+  // The person's start writes its claim first. A cut there leaves a started claim with no run, and
+  // the person's next sous run --event on the item starts a run again.
   (record.event ? writeJsonFileDurably : writeJsonFile)(recordFile(paths, record.runId), record);
 }
 

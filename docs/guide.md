@@ -841,8 +841,12 @@ Only the person turns a trigger on or releases one. An agent's `sous trigger on`
 that `sous inbox`, `sous trigger list` and the page show, and exits 66 with
 `trigger_for_people` and the command to type. `--by person` does not count here. An agent's
 `sous run --event` exits 66 with `needs_person`. `from: "anyone"` needs `--yes` on
-`sous trigger on`. When the workflow file, its `on` entry or a source of your own changes, the
-service stops polling that trigger and tells you once. `sous trigger on` again starts it from then.
+`sous trigger on`. When the `on` entry or a source of your own changes, or sous cannot read the
+workflow file, the service stops polling that trigger and tells you once. `sous trigger on` again
+starts it from then. A change to the rest of the file keeps the trigger polling, and holds its
+items until you approve the new text with `sous workflows approve`. sous keeps the hash of a source
+of your own as one file. A file that the source imports or runs is not in that hash, so a change
+to it does not stop the trigger.
 
 ### One item, one run
 
