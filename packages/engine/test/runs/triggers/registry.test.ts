@@ -213,7 +213,24 @@ describe("turning a trigger on", () => {
       return true;
     });
     const { notes } = await h.on({ yes: true });
-    assert.match(notes.join("\n"), /takes items from anyone/);
+    assert.match(notes.join("\n"), /takes items from "anyone"/);
+  });
+
+  it("asks for --yes before it takes items from outside the team, from bots, or from authors the source cannot place", async () => {
+    for (const from of [["members", "outside"], ["bot"], ["unknown"]]) {
+      const h = triggerHome({ on: { from } });
+      await assert.rejects(h.on(), (error: Error & { code?: string; call?: string }) => {
+        assert.equal(error.code, "needs_person", JSON.stringify(from));
+        assert.match(error.message, /people outside your team/);
+        assert.match(error.call ?? "", / --yes$/);
+        return true;
+      });
+      assert.deepEqual(readTriggers(h.paths), []);
+      await h.on({ yes: true });
+    }
+    const members = triggerHome({ on: { from: ["members", "alice"] } });
+    await members.on();
+    assert.equal(readTriggers(members.paths).length, 1, "members and a name need no --yes");
   });
 
   it("refuses a workflow that works in the project folder, has no meta.on, or names a missing source", async () => {

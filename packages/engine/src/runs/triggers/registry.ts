@@ -291,7 +291,8 @@ export async function turnOn(paths: HomePaths, request: TurnOnRequest): Promise<
   }
   const anyone = entries.filter((entry) => fromAnyone(entry));
   if (anyone.length && !request.yes) {
-    throw new Refusal("needs_person", `${resolved.name} takes from: "anyone", so anyone who can write an item it watches starts a run on this machine.`, "Type the command again with --yes when you mean it.", `${command} --yes`);
+    const words = [...new Set(anyone.flatMap(strangersIn))].map((word) => `"${word}"`).join(", ");
+    throw new Refusal("needs_person", `${resolved.name} takes items from ${words}, so people outside your team who can write an item it watches start runs on this machine.`, "Type the command again with --yes when you mean it.", `${command} --yes`);
   }
   needApproval(paths, request.projectDir, resolved, request.who);
   return withTriggerLock(
@@ -350,7 +351,7 @@ export async function turnOn(paths: HomePaths, request: TurnOnRequest): Promise<
         removeRequest(paths, trigger.id);
         const twins = others.filter((other) => other.source.name === trigger.source.name).map((other) => other.id);
         if (twins.length) notes.push(`${twins.join(", ")} uses the source ${trigger.source.name} too. An item both match gets one run, by the trigger whose poll sees it first.`);
-        if (fromAnyone(trigger.on)) notes.push(`${trigger.id} takes items from anyone. Their text reaches the run's agents.`);
+        if (fromAnyone(trigger.on)) notes.push(`${trigger.id} takes items from ${strangersIn(trigger.on).map((word) => `"${word}"`).join(", ")}. Their text reaches the run's agents.`);
       }
       return { triggers: made, notes };
     },
@@ -396,7 +397,14 @@ function sourceOf(paths: HomePaths, projectDir: string, entry: OnEntry, shipped?
   return source;
 }
 
-const fromAnyone = (entry: OnEntry) => (Array.isArray(entry.from) ? entry.from.includes("anyone") : entry.from === "anyone");
+/** The from words that let people the person does not know start a run: anyone, an author from
+ *  outside the team, a bot any of them may run, or one the source cannot place. */
+const STRANGERS = ["anyone", "outside", "bot", "unknown"];
+
+/** The from words of the entry that let strangers in. */
+const strangersIn = (entry: OnEntry) => (Array.isArray(entry.from) ? entry.from : [entry.from ?? "members"]).filter((word) => STRANGERS.includes(word));
+
+const fromAnyone = (entry: OnEntry) => strangersIn(entry).length > 0;
 
 /** The entry's events and watch settings that the source does not know. */
 function entryProblems(entry: Pick<OnEntry, "events" | "watch">, described: Describe): string[] {

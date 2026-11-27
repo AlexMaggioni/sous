@@ -33,7 +33,7 @@ export function TriggerAskRow({ ask }: { ask: TriggerAsk }) {
   const { send, error, pending } = useSend();
   const drop = ["trigger", "drop", ask.trigger];
   const argv = ask.argv;
-  // A trigger from anyone asks for --yes. The refusal says why, and its button gives the yes.
+  // A trigger that takes items from outside the team asks for --yes. The refusal says why, and its button gives the yes.
   const wantsYes = error instanceof SousError && error.code === "needs_person" && !!error.call?.endsWith(" --yes");
   return (
     <li className="flex gap-2.5 border-b border-line py-2.5">

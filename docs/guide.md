@@ -848,8 +848,8 @@ now stands in for a source, `sous trigger on` refuses with `terms_changed` and t
 Read the request again, then type the command it shows now. A request whose entry or source is
 gone shows no command. `sous trigger drop <workflow>` drops a request and leaves a trigger that is
 on as it is. When the trigger is on already with the same terms, the agent's call writes no
-request. `from: "anyone"` needs
-`--yes` on `sous trigger on`. When the `on` entry or a source of your own changes, or sous cannot read the
+request. A `from` with `"anyone"`, `"outside"`, `"bot"` or `"unknown"` lets people outside your
+team start runs, so it needs `--yes` on `sous trigger on`. When the `on` entry or a source of your own changes, or sous cannot read the
 workflow file, the service stops polling that trigger and tells you once. `sous trigger on` again
 starts it from then. A change to the rest of the file keeps the trigger polling, and holds its
 items until you approve the new text with `sous workflows approve`. sous keeps the hash of a source
@@ -974,7 +974,7 @@ source, what it watches, whose items start a run, and the limits, as the file sa
 reads the request again when a workflow file changes. Turn on runs
 `sous trigger on <file> --project <dir> --terms <hash>` as you, so it turns on only the terms the
 page shows. A request whose entry or source is gone has no Turn on. Drop runs
-`sous trigger drop`, which drops the request and leaves a trigger that is on as it is. A trigger from `"anyone"` refuses the first press and asks for a second one, which adds
+`sous trigger drop`, which drops the request and leaves a trigger that is on as it is. A trigger that takes items from outside your team refuses the first press and asks for a second one, which adds
 `--yes`.
 
 A step of a run cannot start `sous serve`, since no person is there to read the page. An agent

@@ -563,6 +563,9 @@ Three checks, in this order.
 | a list, such as `["members", "dependabot[bot]"]` | those, by trust word or by name |
 | `"anyone"` | everyone. `sous trigger on` prints a warning and asks for `--yes` |
 
+A `from` with `"anyone"`, `"outside"`, `"bot"` or `"unknown"` lets people outside the team start
+runs, so `sous trigger on` asks for `--yes` for each of them.
+
 An item from someone else is logged as `ignored`, with no notice, since anyone can open a pull
 request on a public repository. `sous trigger items --ignored` lists them, and
 `sous run <workflow> --event <url>` starts one by hand.

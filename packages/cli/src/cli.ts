@@ -268,7 +268,7 @@ sous runs saved workflows in the background.
   sous daemon install|uninstall         start the service at login and after a crash (launchd or systemd)
   sous trigger test <workflow>          one poll of its meta.on that writes nothing: each event and what sous would do
   sous trigger on|off <workflow>        start or stop it on outside events, from this moment; only the person turns one on
-        --yes                           accept a trigger that takes items from anyone
+        --yes                           accept a trigger that takes items from outside your team
   sous trigger drop <workflow>          drop an agent's request to turn it on; a trigger that is on stays on
   sous trigger list                     each trigger, its polls, the claims that wait, an agent's requests
   sous trigger items [--held|--ignored] the claimed items and their runs; the ones that wait; the ones ignored
