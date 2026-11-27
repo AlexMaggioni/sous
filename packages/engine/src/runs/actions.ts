@@ -34,7 +34,7 @@ export type ActionKind =
   | "answer" | "approve" | "send-back" | "let-agent-answer" | "approve-workflow" | "tell"
   | "schedule-add" | "schedule-remove" | "schedule-enable" | "schedule-disable" | "account-use" | "skill-install" | "hook-install" | "hook-remove"
   | "remove-run" | "trash-workflow" | "join" | "leave"
-  | "trigger-on" | "trigger-off" | "trigger-release" | "item-claim" | "item-start";
+  | "trigger-on" | "trigger-off" | "trigger-drop" | "trigger-release" | "item-claim" | "item-start";
 
 /** One line of events.jsonl. */
 export interface Action {

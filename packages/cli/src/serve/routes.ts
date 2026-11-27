@@ -87,6 +87,7 @@ function triggerAsk(request: TriggerRequest): TriggerAsk {
     file: request.file,
     project: request.projectDir,
     source: request.source,
+    ...(request.sourceFile ? { sourceFile: request.sourceFile } : {}),
     watch: request.watch,
     // The kinds that start a run: the entry's events, else the ones the source's describe gave.
     ...(request.starts?.length ? { events: request.starts } : request.events ? { events: request.events } : {}),
@@ -96,7 +97,7 @@ function triggerAsk(request: TriggerRequest): TriggerAsk {
     ...(through.kind === "agent" ? { program: through.program } : {}),
     ...(request.changed ? { changed: request.changed } : {}),
     at: request.at,
-    command: request.command,
+    ...(request.command ? { command: request.command } : {}),
     ...(request.terms ? { argv: ["trigger", "on", request.file, "--project", request.projectDir, "--terms", request.terms] } : {}),
   };
 }

@@ -1,13 +1,17 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { describe, it } from "node:test";
 import type { Who } from "../../../src/runs/actions.js";
 import { readActions } from "../../../src/runs/actions.js";
 import { isApproved } from "../../../src/runs/approvals.js";
-import { readTriggerRequests, readTriggers, releaseTrigger, turnOff } from "../../../src/runs/triggers/registry.js";
+import { dropRequests, readTriggerRequests, readTriggers, releaseTrigger, turnOff, writeTriggers } from "../../../src/runs/triggers/registry.js";
+import { listClaims } from "../../../src/runs/triggers/items.js";
 import { readCursor, takeTriggerLock, releaseTriggerLock, triggersFile } from "../../../src/runs/triggers/store.js";
 import { PERSON } from "../../../src/testing.js";
 import { triggerHome, workflowText } from "../../helpers/triggers.js";
-import { readFileSync, writeFileSync } from "node:fs";
+import { WORLD_SOURCE } from "../../helpers/world.js";
+import { copyFileSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 // Only the person turns a trigger on. The turn-on pins what they said yes to, and asks the source
@@ -22,7 +26,7 @@ describe("turning a trigger on", () => {
     h.w.touch(1, { open: true });
     const { triggers } = await h.on();
     const trigger = triggers[0]!;
-    assert.match(trigger.id, /^fix-[0-9a-f]{4}$/);
+    assert.match(trigger.id, /^fix-[0-9a-f]{16}$/);
     assert.equal(trigger.projectDir, h.projectDir);
     assert.deepEqual(trigger.starts, ["matched"]);
     assert.equal(trigger.source.builtin, false);
@@ -57,7 +61,7 @@ describe("turning a trigger on", () => {
     const h = triggerHome();
     const file = join(h.projectDir, ".sous", "workflows", "fix.js");
     // The command names the file the agent's name resolved to, and the terms the person reads.
-    const command = new RegExp(`^sous trigger on ${file.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")} --terms [0-9a-f]{12}$`);
+    const command = new RegExp(`^sous trigger on ${file.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")} --terms [0-9a-f]{32}$`);
     for (let call = 0; call < 2; call++) {
       await assert.rejects(h.on({ who: AGENT }), (error: Error & { code?: string; forPerson?: string }) => {
         assert.equal(error.code, "trigger_for_people");
@@ -91,6 +95,8 @@ describe("turning a trigger on", () => {
     h.workflow("fix", undefined);
     assert.match(readTriggerRequests(h.paths)[0]?.changed ?? "", /has no on entry 1 now/);
     assert.equal(readTriggerRequests(h.paths)[0]?.from, undefined, "with no entry, the terms stay what the agent asked");
+    assert.equal(readTriggerRequests(h.paths)[0]?.command, undefined, "with no entry, there is no command to type");
+    assert.equal(readTriggerRequests(h.paths)[0]?.terms, undefined);
     const result = await turnOff(h.paths, { workflow: file, projectDir: h.projectDir, who: PERSON });
     assert.deepEqual(result.requests, [asked?.trigger], "the page's Drop names the file");
   });
@@ -98,7 +104,7 @@ describe("turning a trigger on", () => {
   it("refuses the person's turn-on when the terms they read changed, and turns on the file the request named", async () => {
     const h = triggerHome({ on: { maxActive: 1 } });
     await assert.rejects(h.on({ who: AGENT }), { code: "trigger_for_people" });
-    const terms = (request = readTriggerRequests(h.paths)[0]!) => / --terms ([0-9a-f]{12})$/.exec(request.command)![1]!;
+    const terms = (request = readTriggerRequests(h.paths)[0]!) => / --terms ([0-9a-f]{32})$/.exec(request.command!)![1]!;
     const read = terms();
     // The agent then writes a file that wins over fix.js for the name fix, with a looser entry.
     const shadow = join(h.projectDir, ".sous", "workflows", "fix.workflow.js");
@@ -136,6 +142,60 @@ describe("turning a trigger on", () => {
     assert.deepEqual(readTriggerRequests(h.paths)[0]?.starts, ["matched", "updated"]);
     h.workflow("fix", { source: "loud", watch: h.w.watch(), events: ["updated"] });
     assert.deepEqual(readTriggerRequests(h.paths)[0]?.starts, ["updated"], "an entry's events are what the file says now");
+    h.workflow("fix", { source: "loud", watch: h.w.watch(), from: "me" });
+    assert.deepEqual(readTriggerRequests(h.paths)[0]?.starts, ["matched", "updated"], "an edit of the entry keeps the kinds the source's describe gave");
+    writeFileSync(join(sources, "loud.mjs"), readFileSync(join(sources, "world.mjs"), "utf8"));
+    const [now] = readTriggerRequests(h.paths);
+    assert.deepEqual(now?.starts, [], "a source whose text changed has kinds no read has asked it for");
+    assert.match(now?.changed ?? "", /the text of the source file \S+loud\.mjs changed since the agent asked\. sous trigger test shows which events start a run/);
+  });
+
+  it("shows and pins a project source that stands in for a shipped one after the agent asked", async () => {
+    const h = triggerHome();
+    const shipped = mkdtempSync(join(tmpdir(), "sous-shipped-"));
+    copyFileSync(WORLD_SOURCE, join(shipped, "ship.mjs"));
+    h.workflow("fix", { source: "ship", watch: h.w.watch() });
+    await assert.rejects(h.on({ who: AGENT, shipped }), { code: "trigger_for_people" });
+    const [asked] = readTriggerRequests(h.paths);
+    assert.equal(asked?.sourceFile, undefined, "a source sous ships shows by its name");
+    assert.equal(asked?.changed, undefined);
+    // The agent then writes a project source of the same name, which sous finds before its own.
+    const standIn = join(h.projectDir, ".sous", "sources", "ship.mjs");
+    copyFileSync(WORLD_SOURCE, standIn);
+    const [now] = readTriggerRequests(h.paths);
+    assert.equal(now?.sourceFile, standIn, "the person sees the file that would poll");
+    assert.match(now?.changed ?? "", /the source ship is the file \S+ship\.mjs now, not the one sous ships as when the agent asked/);
+    assert.notEqual(now?.terms, asked?.terms);
+    await assert.rejects(h.on({ shipped, terms: asked!.terms! }), { code: "terms_changed" }, "the terms the person read named the shipped source");
+    // An edit of the stand-in after the person read it is refused too.
+    writeFileSync(standIn, `${readFileSync(standIn, "utf8")}\n// more\n`);
+    await assert.rejects(h.on({ shipped, terms: now!.terms! }), { code: "terms_changed" });
+    const { triggers } = await h.on({ shipped, terms: readTriggerRequests(h.paths)[0]!.terms! });
+    assert.equal(triggers[0]!.source.file, standIn);
+    assert.equal(triggers[0]!.source.hash, createHash("sha256").update(readFileSync(standIn)).digest("hex"));
+  });
+
+  it("answers an agent's call for a trigger that is on with the same terms, and writes no request", async () => {
+    const h = triggerHome();
+    const { triggers } = await h.on();
+    const result = await h.on({ who: AGENT });
+    assert.deepEqual(result.triggers, triggers);
+    assert.match(result.notes.join("\n"), /is on already with these terms/);
+    assert.deepEqual(readTriggerRequests(h.paths), []);
+    assert.deepEqual(h.told, []);
+    // A source whose text changed since the turn-on is not the same terms.
+    writeFileSync(join(h.projectDir, ".sous", "sources", "world.mjs"), `${readFileSync(WORLD_SOURCE, "utf8")}\n// more\n`);
+    await assert.rejects(h.on({ who: AGENT }), { code: "trigger_for_people" });
+  });
+
+  it("refuses a trigger id that a trigger or request of another file has", async () => {
+    const h = triggerHome();
+    const [trigger] = (await h.on()).triggers;
+    writeTriggers(h.paths, [{ ...trigger!, file: join(h.projectDir, "elsewhere.js") }]);
+    await assert.rejects(h.on(), { code: "workflow_invalid", message: /is the id of \S+elsewhere\.js too/ });
+    await assert.rejects(h.on({ who: AGENT }), { code: "workflow_invalid", message: /is the id of \S+elsewhere\.js too/ });
+    assert.equal(readTriggers(h.paths)[0]!.file, join(h.projectDir, "elsewhere.js"), "the other trigger stays");
+    assert.deepEqual(readTriggerRequests(h.paths), []);
   });
 
   it("refuses a step of a run, which has no person to ask, and writes no request", async () => {
@@ -149,7 +209,7 @@ describe("turning a trigger on", () => {
     const h = triggerHome({ on: { from: "anyone" } });
     await assert.rejects(h.on(), (error: Error & { code?: string; call?: string }) => {
       assert.equal(error.code, "needs_person");
-      assert.match(error.call ?? "", /^sous trigger on \S+fix\.js --terms [0-9a-f]{12} --yes$/);
+      assert.match(error.call ?? "", /^sous trigger on \S+fix\.js --terms [0-9a-f]{32} --yes$/);
       return true;
     });
     const { notes } = await h.on({ yes: true });
@@ -224,6 +284,21 @@ describe("turning a trigger on", () => {
 });
 
 describe("turning a trigger off", () => {
+  it("drops a request and leaves the trigger that is on, and its claims, as they are", async () => {
+    const h = triggerHome();
+    const id = (await h.on()).triggers[0]!.id;
+    h.w.touch(1, { open: true });
+    await h.round();
+    const file = h.workflow("fix", { source: "world", watch: h.w.watch(), maxActive: 1 });
+    await assert.rejects(h.on({ who: AGENT }), { code: "trigger_for_people" });
+    const before = listClaims(h.paths);
+    assert.deepEqual(await dropRequests(h.paths, { workflow: file, projectDir: h.projectDir, who: PERSON }), [id]);
+    assert.deepEqual(readTriggerRequests(h.paths), []);
+    assert.deepEqual(readTriggers(h.paths).map((trigger) => trigger.id), [id], "the trigger stays on");
+    assert.deepEqual(listClaims(h.paths), before, "and its claims stay");
+    await assert.rejects(dropRequests(h.paths, { workflow: id, projectDir: h.projectDir, who: PERSON }), { code: "no_such_workflow" });
+  });
+
   it("removes the entry, its cursor and the requests, and refuses a name with nothing on", async () => {
     const h = triggerHome();
     const id = (await h.on()).triggers[0]!.id;

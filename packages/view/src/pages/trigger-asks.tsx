@@ -1,6 +1,7 @@
 // An agent's request to turn a trigger on, on the runs home under "Waiting on you". The row says
 // what the trigger watches and whose items start a run. Its buttons run the person's own commands
-// through the page: sous trigger on, or sous trigger off, which drops the request.
+// through the page: sous trigger on, or sous trigger drop, which drops the request and leaves a
+// trigger that is on as it is.
 import type { TriggerAsk } from "../api/contract.ts";
 import { SousError } from "../api/client.ts";
 import { useSend } from "../api/send.ts";
@@ -21,6 +22,7 @@ function askTerms(ask: TriggerAsk): string[] {
   const from = ask.from === undefined ? "members" : Array.isArray(ask.from) ? ask.from.join(", ") : ask.from;
   return [
     `Watches ${ask.source}: ${pairs(ask.watch) || "everything it sees"}.`,
+    ...(ask.sourceFile ? [`Source file ${ask.sourceFile}, which sous does not ship.`] : []),
     `Starts a run on ${(ask.events ?? ["matched"]).join(", ")}, for the items of ${from === "anyone" ? "anyone who can write one" : from}.`,
     `Polls every ${ask.every ?? "1m"}.`,
     Object.keys(ask.limits).length ? `Limits: ${pairs(ask.limits)}.` : "No limits.",
@@ -29,7 +31,7 @@ function askTerms(ask: TriggerAsk): string[] {
 
 export function TriggerAskRow({ ask }: { ask: TriggerAsk }) {
   const { send, error, pending } = useSend();
-  const off = ["trigger", "off", ask.file, "--project", ask.project];
+  const drop = ["trigger", "drop", ask.trigger];
   const argv = ask.argv;
   // A trigger from anyone asks for --yes. The refusal says why, and its button gives the yes.
   const wantsYes = error instanceof SousError && error.code === "needs_person" && !!error.call?.endsWith(" --yes");
@@ -67,10 +69,10 @@ export function TriggerAskRow({ ask }: { ask: TriggerAsk }) {
               Turn on
             </Button>
           )}
-          <Button variant="quiet" size="sm" disabled={pending ? "Sending." : false} onClick={() => void send(off, () => `Dropped the request for ${ask.workflow}`)}>
+          <Button variant="quiet" size="sm" disabled={pending ? "Sending." : false} onClick={() => void send(drop, () => `Dropped the request for ${ask.workflow}`)}>
             Drop
           </Button>
-          <CommandBox command={ask.command} label="Copy the command" />
+          {ask.command && <CommandBox command={ask.command} label="Copy the command" />}
         </div>
         {error !== null && (
           <div className="mt-2">

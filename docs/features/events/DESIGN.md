@@ -246,9 +246,12 @@ The command does these steps in order, under the trigger lock.
    writes nothing. An agent, with or without `--by person`, gets a request. sous checks the entry
    as `sous check` does, writes `triggers/requests/<trigger>.json`, sends the person one notice,
    and exits 66 with `trigger_for_people`. The error's `forPerson` holds the command to type. It
-   names the workflow's file and ends with `--terms <hash>`, the hash of the file's path and all
-   its `on` entries. The request keeps the kinds that start a run from `describe`, and how many
-   entries the file had. The person goes on to step 3. When their `--terms` differs from the hash
+   names the workflow's file and ends with `--terms <hash>`, 32 hex of the sha256 of the file's
+   path, all its `on` entries and their sources. A source sous ships counts by its name. Any other
+   counts by its file and the sha256 of its text, so a project source that stands in for a shipped
+   one later gives other terms. The request keeps the source it found, the kinds that start a run
+   from `describe`, and how many entries the file had. When the trigger is on already with the
+   same entries and sources, the agent's call returns it and writes no request. The person goes on to step 3. When their `--terms` differs from the hash
    of what the file says then, sous refuses with `terms_changed` and turns nothing on.
 3. `needApproval` records the person's yes to the workflow's text.
 4. It calls the source with `describe`, then with `poll` and `cursor: null` until the answer has no
@@ -264,8 +267,15 @@ A request polls nothing and starts nothing. `sous inbox`, `sous trigger list` an
 with the workflow, the source, the conditions, `from` and the limits. The person answers by typing
 the command in their own terminal, or with the page's button, which runs the same command as the
 person through the page. The person's command shows the `on` entry as it is at that moment. If the
-entry changed after the request, the person sees and turns on the new one. `sous trigger off` drops a
-request. A second request for the same trigger replaces the first and sends no second notice.
+entry changed after the request, the person sees and turns on the new one. A source sous does not
+ship shows as its file. When the source's file or its text changed since the request, the request
+says so, and the kinds that start a run show only when the entry names them, since a read never
+runs the source. A request whose entry or source is gone shows no command. `sous trigger drop`
+drops a request and leaves a trigger that is on as it is. `sous trigger off` drops the request
+too. A second request for the same trigger replaces the first and sends no second notice.
+
+A trigger's id is the workflow's name and 16 hex of the sha256 of its file's path and the entry's
+place. A turn-on or a request whose id a trigger or request of another file has is refused.
 
 An agent's yes would let anything that talks an agent into it, such as a ticket's text, open the
 machine to more outside text until someone notices. A run is one piece of work. A trigger goes on
@@ -298,7 +308,7 @@ One file per key, at `~/.sous/items/<first two hex>/<sha256 of the key>.json`.
   "key": "github/pull/1790012345",
   "url": "https://github.com/acme/api/pull/12",
   "claimedAt": "2026-11-26T10:03:02.114Z",
-  "by": { "kind": "trigger", "trigger": "review-1a2b", "workflow": "/Users/me/api/.sous/workflows/review.js", "projectDir": "/Users/me/api" },
+  "by": { "kind": "trigger", "trigger": "review-1a2b3c4d5e6f7a8b", "workflow": "/Users/me/api/.sous/workflows/review.js", "projectDir": "/Users/me/api" },
   "runId": "mi3x9k2f-q8w1zr",
   "event": { "...": "the checked event, as args.event will hold it" },
   "state": "claimed",

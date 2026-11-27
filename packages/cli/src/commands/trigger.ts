@@ -1,7 +1,7 @@
 // sous trigger and sous item: the outside events that start a workflow, and the claims of their
 // items. Only the person turns a trigger on or releases one. An agent's turn-on writes a request.
 
-import { claimItem, daemonPid, listClaims, readTriggerLog, rememberProject, releaseTrigger, testTrigger, triggerStatus, triggerTerms, turnOff, turnOn, word, type Claim, type TriggerLogLine, type TriggerTerms, type TriggerTest } from "@sous-run/engine";
+import { claimItem, daemonPid, dropRequests, listClaims, readTriggerLog, rememberProject, releaseTrigger, testTrigger, triggerStatus, triggerTerms, turnOff, turnOn, word, type Claim, type TriggerLogLine, type TriggerTerms, type TriggerTest } from "@sous-run/engine";
 import { str, Usage, type Parsed } from "../args.js";
 import { cut, reply, type Next, type Reply } from "../reply.js";
 import { age, projectDir } from "./common.js";
@@ -18,6 +18,7 @@ const ACTIONS: Record<string, { run: (ctx: Ctx, args: Parsed, workflow: string) 
   test: { run: triggerTest, usage: "sous trigger test <workflow>" },
   on: { run: triggerOn, usage: "sous trigger on <workflow> [--terms <hash>] [--yes]" },
   off: { run: triggerOff, usage: "sous trigger off <workflow>" },
+  drop: { run: triggerDrop, usage: "sous trigger drop <workflow or trigger>" },
   release: { run: triggerRelease, usage: "sous trigger release <workflow or trigger>" },
   list: { run: (ctx) => triggerList(ctx) },
   items: { run: (ctx, args) => triggerItems(ctx, args) },
@@ -26,7 +27,7 @@ const ACTIONS: Record<string, { run: (ctx: Ctx, args: Parsed, workflow: string) 
 export async function cmdTrigger(args: Parsed, ctx: Ctx): Promise<Reply<object>> {
   const [action = "list", workflow] = args.positional;
   const spec = Object.hasOwn(ACTIONS, action) ? ACTIONS[action] : undefined;
-  if (!spec) throw new Usage("sous trigger test|on|off|list|items|release");
+  if (!spec) throw new Usage("sous trigger test|on|off|drop|list|items|release");
   if (spec.usage && !workflow) throw new Usage(spec.usage);
   return spec.run(ctx, args, workflow ?? "");
 }
@@ -44,6 +45,7 @@ function termLines(terms: TriggerTerms): string[] {
   const from = terms.from === undefined ? "members" : Array.isArray(terms.from) ? terms.from.join(", ") : terms.from;
   return [
     `watches ${terms.source}: ${pairs(terms.watch) || "everything it sees"}`,
+    ...(terms.sourceFile ? [`source file ${terms.sourceFile}, which sous does not ship`] : []),
     `starts a run on ${(terms.events ?? ["matched"]).join(", ")}, for the items of ${from === "anyone" ? "anyone who can write one" : from}`,
     `polls every ${every ?? "1m"}`,
     Object.keys(limits).length ? `limits: ${pairs(limits)}` : "no limits",
@@ -51,11 +53,12 @@ function termLines(terms: TriggerTerms): string[] {
 }
 
 /** A request's lines under its title, indented, with the warning when its entry changed. The
- *  events line names the kinds that start a run, which the source's describe gave. */
-export const requestLines = (request: TriggerTerms & { command: string; changed?: string; starts?: string[] }, indent: string): string[] => [
+ *  events line names the kinds that start a run, which the source's describe gave. A request
+ *  whose entry or source is gone has no command. */
+export const requestLines = (request: TriggerTerms & { command?: string; changed?: string; starts?: string[] }, indent: string): string[] => [
   ...(request.changed ? [`${indent}changed: ${request.changed}`] : []),
   ...termLines({ ...request, events: request.starts?.length ? request.starts : request.events }).map((line) => `${indent}${line}`),
-  `${indent}${request.command}`,
+  ...(request.command ? [`${indent}${request.command}`] : []),
 ];
 
 /** The command the person types in their own terminal, with the project, since they may be elsewhere. */
@@ -82,12 +85,12 @@ async function triggerOn(ctx: Ctx, args: Parsed, workflow: string): Promise<Repl
   const dir = projectDir(args);
   rememberProject(ctx.paths, dir);
   const terms = str(args.flags.terms);
-  if (terms !== undefined && !/^[0-9a-f]{12}$/.test(terms)) throw new Usage(`--terms takes the 12 letters and digits the request shows, got "${terms}"`);
+  if (terms !== undefined && !/^[0-9a-f]{32}$/.test(terms)) throw new Usage(`--terms takes the 32 letters and digits the request shows, got "${terms}"`);
   // The command names the workflow's file, so it turns on the file the person read, not one that shadows it later.
   const command = (file: string) => personCall("on", file, dir);
   const result = await turnOn(ctx.paths, { workflow, projectDir: dir, who: ctx.who, yes: args.flags.yes === true, shipped: ctx.machine.sourcesDir, command, ...(terms !== undefined ? { terms } : {}) });
   const notes = [...result.notes, ...(daemonPid(ctx.paths) ? [] : [SERVICE_DOWN])];
-  const triggers = result.triggers.map((trigger) => ({ id: trigger.id, workflow: trigger.name, ...triggerTerms(trigger.on), starts: trigger.starts, turnedOnAt: trigger.turnedOnAt }));
+  const triggers = result.triggers.map((trigger) => ({ id: trigger.id, workflow: trigger.name, ...triggerTerms(trigger.on, trigger.source), starts: trigger.starts, turnedOnAt: trigger.turnedOnAt }));
   const next: Next[] = [{ call: "sous trigger list --json", does: "shows each trigger and its last poll" }];
   if (ctx.json) return reply({ triggers }, { notes, next });
   // The events line names the kinds that start a run, which the source's describe gives when the entry names none.
@@ -104,6 +107,12 @@ async function triggerOff(ctx: Ctx, args: Parsed, workflow: string): Promise<Rep
     ...(result.requests.length ? [`dropped the request${result.requests.length === 1 ? "" : "s"} for ${result.requests.join(", ")}`] : []),
   ];
   return reply({}, { text });
+}
+
+async function triggerDrop(ctx: Ctx, args: Parsed, workflow: string): Promise<Reply<object>> {
+  const dropped = await dropRequests(ctx.paths, { workflow, projectDir: projectDir(args), who: ctx.who });
+  if (ctx.json) return reply({ dropped });
+  return reply({}, { text: [`dropped the request${dropped.length === 1 ? "" : "s"} for ${dropped.join(", ")}. A trigger that is on stays on.`] });
 }
 
 async function triggerRelease(ctx: Ctx, args: Parsed, workflow: string): Promise<Reply<object>> {

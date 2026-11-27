@@ -64,7 +64,7 @@ export { homeStatus, sinceWindow, statusLine, triggerStatus, type HomeStatus } f
 export { isPlace } from "./places/places.js";
 
 // ── Triggers: the outside events that start runs, and the claims of their items ──
-export { checkOnEntries, itemEvent, readTriggerRequests, releaseTrigger, testTrigger, triggerTerms, turnOff, turnOn, type TriggerRequest, type TriggerTerms, type TriggerTest } from "./runs/triggers/registry.js";
+export { checkOnEntries, dropRequests, itemEvent, readTriggerRequests, releaseTrigger, testTrigger, triggerTerms, turnOff, turnOn, type TriggerRequest, type TriggerTerms, type TriggerTest } from "./runs/triggers/registry.js";
 export { claimItem } from "./runs/triggers/start.js";
 export { listClaims, type Claim } from "./runs/triggers/items.js";
 export { readTriggerLog, type TriggerLogLine } from "./runs/triggers/store.js";

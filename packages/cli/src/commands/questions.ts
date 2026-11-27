@@ -30,7 +30,7 @@ export function cmdInbox(args: Parsed, ctx: Ctx): Reply<object> {
     `  ${hint(question)}`,
   ]);
   for (const request of requests) {
-    text.push(`an agent asks to turn on ${request.workflow}, on ${request.source}  ${age(request.at, ctx.now())} ago`, ...requestLines(request, "  "), `  sous trigger off ${request.trigger} drops it`);
+    text.push(`an agent asks to turn on ${request.workflow}, on ${request.source}  ${age(request.at, ctx.now())} ago`, ...requestLines(request, "  "), `  sous trigger drop ${request.trigger} drops it`);
   }
   return reply({}, { text });
 }

@@ -121,7 +121,7 @@ describe("sous trigger", () => {
     const error = json<{ error: { code: string; forPerson?: string } }>(asked).error;
     assert.equal(error.code, "trigger_for_people");
     const file = join(h.projectDir, ".sous", "workflows", "fix.js");
-    const asks = new RegExp(`^sous trigger on ${file.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")} --project \\S+ --terms [0-9a-f]{12}$`);
+    const asks = new RegExp(`^sous trigger on ${file.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")} --project \\S+ --terms [0-9a-f]{32}$`);
     assert.match(error.forPerson ?? "", asks, "the command names the file the agent asked for, and the terms the person reads");
 
     const list = json<{ triggers: unknown[]; requests: Array<{ workflow: string; source: string; command: string }> }>(await h.run(["trigger", "list", "--json"]));
@@ -130,10 +130,10 @@ describe("sous trigger", () => {
     const inbox = await sous(h.paths, ["inbox"], { env: PERSON });
     assert.match(
       inbox.out,
-      /an agent asks to turn on fix, on board  \S+ ago\n  watches board: file \S+, label bug\n  starts a run on matched, for the items of members\n  polls every 1m\n  no limits\n  sous trigger on \S+fix\.js --project \S+ --terms [0-9a-f]{12}\n  sous trigger off \S+ drops it\n/,
+      /an agent asks to turn on fix, on board  \S+ ago\n  watches board: file \S+, label bug\n  source file \S+board\.mjs, which sous does not ship\n  starts a run on matched, for the items of members\n  polls every 1m\n  no limits\n  sous trigger on \S+fix\.js --project \S+ --terms [0-9a-f]{32}\n  sous trigger drop \S+ drops it\n/,
     );
     const listed = await h.run(["trigger", "list"]);
-    assert.match(listed.out, /an agent asks to turn on\n {2}fix {2}board {2}\S+ ago\n {4}watches board: file \S+, label bug\n {4}starts a run on matched/);
+    assert.match(listed.out, /an agent asks to turn on\n {2}fix {2}board {2}\S+ ago\n {4}watches board: file \S+, label bug\n {4}source file \S+board\.mjs, which sous does not ship\n {4}starts a run on matched/);
 
     // The person turns on what the file says when they type the command. The list shows that, and says it changed.
     const meta = { name: "fix", description: "fix a bug", place: "none", on: { source: "board", watch: { file: h.board, label: "any" }, from: "anyone", maxActive: 3 } };
@@ -144,7 +144,7 @@ describe("sous trigger", () => {
     assert.deepEqual([changed.watch, changed.from, changed.limits], [{ file: h.board, label: "any" }, "anyone", { maxActive: 3 }]);
     assert.match(changed.changed ?? "", /changed in .* since the agent asked/);
     const status = await sous(h.paths, ["status"], { env: PERSON });
-    assert.match(status.out, /an agent asks to turn on\n {2}fix {2}board\n {4}changed: the on entry changed in \S+ since the agent asked\. These terms are what the file says now, and what sous trigger on turns on\.\n {4}watches board: file \S+, label any\n {4}starts a run on matched, for the items of anyone who can write one\n {4}polls every 1m\n {4}limits: maxActive 3\n/);
+    assert.match(status.out, /an agent asks to turn on\n {2}fix {2}board\n {4}changed: the on entry changed in \S+ since the agent asked\. These terms are what the file says now, and what sous trigger on turns on\.\n {4}watches board: file \S+, label any\n {4}source file \S+board\.mjs, which sous does not ship\n {4}starts a run on matched, for the items of anyone who can write one\n {4}polls every 1m\n {4}limits: maxActive 3\n/);
 
     // The command the agent's request first showed carries terms the file no longer has, so it turns nothing on.
     const stale = await h.run([...error.forPerson!.split(" ").slice(1), "--json"]);
@@ -159,6 +159,23 @@ describe("sous trigger", () => {
     const fresh = await h.run([...changed.command.split(" ").slice(1), "--yes", "--json"]);
     assert.equal(fresh.code, 0, fresh.out);
     assert.equal(json<{ triggers: unknown[] }>(await h.run(["trigger", "list", "--json"])).triggers.length, 1);
+  });
+
+  it("drops an agent's request with trigger drop, and leaves the trigger that is on", async () => {
+    const h = boardHome();
+    const on = await h.run(["trigger", "on", "fix", "--json"]);
+    assert.equal(on.code, 0, on.out);
+    const id = json<{ triggers: Array<{ id: string }> }>(on).triggers[0]!.id;
+    const meta = { name: "fix", description: "fix a bug", place: "none", on: { source: "board", watch: { file: h.board, label: "bug" }, maxActive: 1 } };
+    writeFileSync(join(h.projectDir, ".sous", "workflows", "fix.js"), `export const meta = ${JSON.stringify(meta)}\nreturn 1\n`);
+    assert.equal((await h.run(["trigger", "on", "fix", "--json"], CLAUDE)).code, 66);
+    const dropped = await h.run(["trigger", "drop", id]);
+    assert.equal(dropped.code, 0, dropped.out);
+    assert.match(dropped.out, /dropped the request for \S+\. A trigger that is on stays on\./);
+    const list = json<{ triggers: Array<{ id: string }>; requests: unknown[] }>(await h.run(["trigger", "list", "--json"]));
+    assert.deepEqual([list.triggers.map((t) => t.id), list.requests], [[id], []]);
+    const again = await h.run(["trigger", "drop", id, "--json"]);
+    assert.equal(json<{ error: { code: string } }>(again).error.code, "no_such_workflow");
   });
 
   it("still shows the status, the list and the inbox when a hand edit broke the list of triggers, and says no trigger polls", async () => {
@@ -187,7 +204,7 @@ describe("sous trigger", () => {
   it("refuses --terms that is not a hash", async () => {
     const h = boardHome();
     const bad = await h.run(["trigger", "on", "fix", "--terms", "nope"]);
-    assert.match(bad.out, /^usage: --terms takes the 12 letters and digits the request shows, got "nope"\n/);
+    assert.match(bad.out, /^usage: --terms takes the 32 letters and digits the request shows, got "nope"\n/);
     assert.deepEqual(json<{ triggers: unknown[] }>(await h.run(["trigger", "list", "--json"])).triggers, []);
   });
 
@@ -195,7 +212,7 @@ describe("sous trigger", () => {
     const h = boardHome([], { maxActive: 2 });
     const on = await h.run(["trigger", "on", "fix"]);
     assert.equal(on.code, 0, on.out);
-    assert.match(on.out, /^on: fix-[0-9a-f]+  from now\n  watches board: file \S+, label bug\n  starts a run on matched, for the items of members\n  polls every 1m\n  limits: maxActive 2\n/);
+    assert.match(on.out, /^on: fix-[0-9a-f]{16}  from now\n  watches board: file \S+, label bug\n  source file \S+board\.mjs, which sous does not ship\n  starts a run on matched, for the items of members\n  polls every 1m\n  limits: maxActive 2\n/);
     await h.round();
     const off = await h.run(["trigger", "off", "fix"]);
     assert.equal(off.code, 0, off.out);
@@ -211,7 +228,7 @@ describe("sous trigger", () => {
     const h = boardHome([], { maxActive: 2 });
     const on = await h.run(["trigger", "on", "fix"]);
     assert.equal(on.code, 0, on.out);
-    assert.match(on.out, /^on: fix-[0-9a-f]+  from now\n  watches board: file \S+, label bug\n  starts a run on matched, for the items of members\n  polls every 1m\n  limits: maxActive 2\n/);
+    assert.match(on.out, /^on: fix-[0-9a-f]{16}  from now\n  watches board: file \S+, label bug\n  source file \S+board\.mjs, which sous does not ship\n  starts a run on matched, for the items of members\n  polls every 1m\n  limits: maxActive 2\n/);
     const release = json<{ released: string[]; notes: string[] }>(await h.run(["trigger", "release", "fix", "--json"]));
     assert.deepEqual(release, { released: [], notes: ["no trigger of fix is held, so nothing changed"], next: [] } as unknown as typeof release);
     const agent = await h.run(["trigger", "release", "fix", "--json"], CLAUDE);
@@ -221,7 +238,7 @@ describe("sous trigger", () => {
 
   it("refuses an unknown action, and an action that needs a workflow without one", async () => {
     const h = boardHome();
-    assert.match((await h.run(["trigger", "restart"])).out, /^usage: sous trigger test\|on\|off\|list\|items\|release\n/);
+    assert.match((await h.run(["trigger", "restart"])).out, /^usage: sous trigger test\|on\|off\|drop\|list\|items\|release\n/);
     assert.match((await h.run(["trigger", "on"])).out, /^usage: sous trigger on <workflow> \[--terms <hash>\] \[--yes\]\n/);
     assert.match((await h.run(["trigger", "items", "--held", "--ignored"])).out, /^usage: give --held or --ignored, not both\n/);
   });
@@ -265,7 +282,7 @@ describe("sous item claim", () => {
     const h = boardHome([], { maxActive: 2 });
     const on = await h.run(["trigger", "on", "fix"]);
     assert.equal(on.code, 0, on.out);
-    assert.match(on.out, /^on: fix-[0-9a-f]+  from now\n  watches board: file \S+, label bug\n  starts a run on matched, for the items of members\n  polls every 1m\n  limits: maxActive 2\n/);
+    assert.match(on.out, /^on: fix-[0-9a-f]{16}  from now\n  watches board: file \S+, label bug\n  source file \S+board\.mjs, which sous does not ship\n  starts a run on matched, for the items of members\n  polls every 1m\n  limits: maxActive 2\n/);
     await h.round();
     await sous(h.paths, ["item", "claim", "board/item/4"], { env: PERSON });
     h.save([{ id: 4, label: "bug" }]);
@@ -353,7 +370,7 @@ describe("status shows the triggers", () => {
     const h = boardHome([], { maxActive: 2 });
     const on = await h.run(["trigger", "on", "fix"]);
     assert.equal(on.code, 0, on.out);
-    assert.match(on.out, /^on: fix-[0-9a-f]+  from now\n  watches board: file \S+, label bug\n  starts a run on matched, for the items of members\n  polls every 1m\n  limits: maxActive 2\n/);
+    assert.match(on.out, /^on: fix-[0-9a-f]{16}  from now\n  watches board: file \S+, label bug\n  source file \S+board\.mjs, which sous does not ship\n  starts a run on matched, for the items of members\n  polls every 1m\n  limits: maxActive 2\n/);
     const status = json<{ triggers: Array<{ workflow: string }>; notes: string[] }>(await sous(h.paths, ["status", "--json"], { env: PERSON }));
     assert.deepEqual(status.triggers.map((t) => t.workflow), ["fix"]);
     assert.ok(status.notes.some((note) => note.startsWith("the service is not running")), status.notes.join("\n"));

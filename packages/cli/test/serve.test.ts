@@ -433,7 +433,8 @@ describe("an agent's request to turn a trigger on, on the page", () => {
     assert.deepEqual(ask?.limits, { maxActive: 2 });
     assert.deepEqual(ask?.argv?.slice(0, 5), ["trigger", "on", join(projectDir, ".sous", "workflows", "fix.js"), "--project", projectDir]);
     assert.equal(ask?.argv?.[5], "--terms");
-    assert.match(ask?.argv?.[6] ?? "", /^[0-9a-f]{12}$/);
+    assert.match(ask?.argv?.[6] ?? "", /^[0-9a-f]{32}$/);
+    assert.equal(ask?.sourceFile, join(projectDir, ".sous", "sources", "board.mjs"), "the page names the source file sous does not ship");
     assert.equal(ask?.argv?.length, 7);
     assert.equal(ask?.changed, undefined);
 

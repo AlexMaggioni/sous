@@ -19,15 +19,15 @@ const ASK: TriggerAsk = {
   limits: { maxActive: 2 },
   program: "claude",
   at: "2026-11-27T10:00:00.000Z",
-  command: "sous trigger on /p/.sous/workflows/fix.js --project /p --terms 0123456789ab",
-  argv: ["trigger", "on", "/p/.sous/workflows/fix.js", "--project", "/p", "--terms", "0123456789ab"],
+  command: "sous trigger on /p/.sous/workflows/fix.js --project /p --terms 0123456789abcdef0123456789abcdef",
+  argv: ["trigger", "on", "/p/.sous/workflows/fix.js", "--project", "/p", "--terms", "0123456789abcdef0123456789abcdef"],
 };
 
 const ANYONE: ApiError = {
   code: "needs_person",
   message: 'fix takes from: "anyone", so anyone who can write an item it watches starts a run on this machine.',
   change: "Type the command again with --yes when you mean it.",
-  call: "sous trigger on /p/.sous/workflows/fix.js --project /p --terms 0123456789ab --yes",
+  call: "sous trigger on /p/.sous/workflows/fix.js --project /p --terms 0123456789abcdef0123456789abcdef --yes",
 };
 
 const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { "content-type": "application/json" } });
@@ -74,6 +74,11 @@ describe("the terms of a request", () => {
     expect(terms()).toEqual(["Watches github-pr: repo acme/api, labels [\"bug\"].", "Starts a run on matched, for the items of members.", "Polls every 30s.", "Limits: maxActive 2."]);
   });
 
+  test("name the source file when sous does not ship the source", () => {
+    show({ ...ASK, sourceFile: "/p/.sous/sources/github-pr.mjs" });
+    expect(terms()[1]).toBe("Source file /p/.sous/sources/github-pr.mjs, which sous does not ship.");
+  });
+
   test("say anyone and no limits when the trigger takes items from anyone with no limits", () => {
     const { every: _every, ...unpaced } = ASK;
     show({ ...unpaced, events: ["matched", "updated"], from: "anyone", limits: {} });
@@ -104,6 +109,12 @@ describe("a request whose entry changed", () => {
     expect(screen.getByRole("button", { name: "Drop" })).toBeInTheDocument();
   });
 
+  test("offers no command to copy when the entry is gone", () => {
+    const { argv: _argv, command: _command, ...gone } = ASK;
+    show({ ...gone, changed: "/p/.sous/workflows/fix.js has no on entry 1 now." });
+    expect(screen.queryByRole("button", { name: "Copy the command" })).toBeNull();
+  });
+
   test("is read again when a workflow file changes, since it shows what the file says now", () => {
     const client = new QueryClient();
     const requests = ["questions", "requests"];
@@ -114,14 +125,14 @@ describe("a request whose entry changed", () => {
 });
 
 describe("the row's buttons", () => {
-  test("Turn on sends the person's turn-on, and Drop sends the turn-off", async () => {
+  test("Turn on sends the person's turn-on, and Drop drops the request alone, so a trigger that is on stays on", async () => {
     const calls = serve();
     show();
     expect(screen.getByText("Turn on fix?")).toBeInTheDocument();
     expect(screen.getByText(/An agent on Claude Code asks/)).toBeInTheDocument();
     await press("Turn on");
     await press("Drop");
-    expect(calls).toEqual([ASK.argv!, ["trigger", "off", ASK.file, "--project", ASK.project]]);
+    expect(calls).toEqual([ASK.argv!, ["trigger", "drop", ASK.trigger]]);
   });
 
   test("shows the refusal of a trigger from anyone, and gives the yes only on a second press", async () => {

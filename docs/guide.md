@@ -841,9 +841,14 @@ Only the person turns a trigger on or releases one. An agent's `sous trigger on`
 that `sous inbox`, `sous trigger list` and the page show, and exits 66 with
 `trigger_for_people` and the command to type. `--by person` does not count here. An agent's
 `sous run --event` exits 66 with `needs_person`. The command names the workflow's file and ends
-with `--terms <hash>`, the hash of the `on` entries you read in the request. When the file says
-something else by the time you type it, `sous trigger on` refuses with `terms_changed` and turns
-nothing on. Read the request again, then type the command it shows now. `from: "anyone"` needs
+with `--terms <hash>`, the hash of the `on` entries you read in the request and of their sources.
+A source sous does not ship shows as its file, and the hash covers that file's text. When the
+workflow file or a source says something else by the time you type the command, or another file
+now stands in for a source, `sous trigger on` refuses with `terms_changed` and turns nothing on.
+Read the request again, then type the command it shows now. A request whose entry or source is
+gone shows no command. `sous trigger drop <workflow>` drops a request and leaves a trigger that is
+on as it is. When the trigger is on already with the same terms, the agent's call writes no
+request. `from: "anyone"` needs
 `--yes` on `sous trigger on`. When the `on` entry or a source of your own changes, or sous cannot read the
 workflow file, the service stops polling that trigger and tells you once. `sous trigger on` again
 starts it from then. A change to the rest of the file keeps the trigger polling, and holds its
@@ -961,8 +966,8 @@ An agent's request to turn a trigger on waits on the runs page with the question
 source, what it watches, whose items start a run, and the limits, as the file says now. The page
 reads the request again when a workflow file changes. Turn on runs
 `sous trigger on <file> --project <dir> --terms <hash>` as you, so it turns on only the terms the
-page shows. A request whose entry is gone from the file has no Turn on. Drop runs
-`sous trigger off`, which drops the request. A trigger from `"anyone"` refuses the first press and asks for a second one, which adds
+page shows. A request whose entry or source is gone has no Turn on. Drop runs
+`sous trigger drop`, which drops the request and leaves a trigger that is on as it is. A trigger from `"anyone"` refuses the first press and asks for a second one, which adds
 `--yes`.
 
 A step of a run cannot start `sous serve`, since no person is there to read the page. An agent

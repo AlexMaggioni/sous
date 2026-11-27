@@ -288,7 +288,7 @@ export interface Question {
 /** An agent asked to turn a trigger on. Only the person does it: in a terminal, or with the
  *  page's button, which calls `argv` as the person. */
 export interface TriggerAsk {
-  /** The trigger's id, such as fix-1a2b3c4d. */
+  /** The trigger's id, such as fix-1a2b3c4d5e6f7a8b. */
   trigger: string;
   workflow: string;
   /** The workflow's file and its project's folder. */
@@ -297,6 +297,8 @@ export interface TriggerAsk {
   /** The source and what it watches, from the workflow's meta.on as the file says now, which is
    *  what Turn on turns on. */
   source: string;
+  /** The source's file when sous does not ship it, so the person sees whose code polls. */
+  sourceFile?: string;
   watch: Record<string, unknown>;
   /** The kinds of event that start a run: the entry's events, else the source's own. */
   events?: string[];
@@ -312,8 +314,8 @@ export interface TriggerAsk {
    *  Unset when they are what the agent asked for. */
   changed?: string;
   at: string;
-  /** The command the person types in a terminal. */
-  command: string;
+  /** The command the person types in a terminal. Unset when the entry or its source is gone. */
+  command?: string;
   /** The same command, as the words of a call to POST /api/call, with the hash of the terms shown
    *  here. Unset when the entry the agent asked for is gone from the file, so Turn on is not offered. */
   argv?: string[];
