@@ -2,9 +2,10 @@
 // test changes that file to make things happen. Each call adds its verb to <file>.calls.
 //
 // The world: { clock, items: [{ id, at, created, open, labels, author, trust, title, body, branch }],
-//              fail, gap, next, pageSize, loudFirst, badEvent, sleepMs }
+//              fail, gap, next, pageSize, loudFirst, badEvent, sleepMs, endless }
 // `at` is the clock of the item's last change. An item matches when it is open (unless watch.open
 // is false), has every label of watch.labels, and its author is watch.author when that is set.
+// An endless world says it has more on every poll.
 
 import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
 
@@ -63,7 +64,7 @@ if (verb === "get") {
 if (cursor === null) {
   const atStart = world.items.filter((item) => !mismatch(item)).map((item) => item.id);
   const events = world.loudFirst ? world.items.map((item) => toEvent(item, "matched")) : [];
-  answer({ cursor: { since: world.clock, startedAt: world.clock, atStart, matched: [] }, events, more: false });
+  answer({ cursor: { since: world.clock, startedAt: world.clock, atStart, matched: [] }, events, more: Boolean(world.endless) });
   process.exit(0);
 }
 
@@ -90,7 +91,7 @@ const since = page.length ? page[page.length - 1].at : cursor.since;
 answer({
   cursor: { ...cursor, since, atStart, matched },
   events,
-  more: page.length < changed.length,
+  more: Boolean(world.endless) || page.length < changed.length,
   ...(world.next ? { next: world.next } : {}),
   ...(world.gap ? { gap: world.gap } : {}),
 });

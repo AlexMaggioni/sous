@@ -32,6 +32,8 @@ export interface WorldState {
   loudFirst?: boolean;
   badEvent?: boolean;
   sleepMs?: number;
+  /** The source says it has more on every poll. */
+  endless?: boolean;
 }
 
 export interface World {

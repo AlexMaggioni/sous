@@ -4,10 +4,10 @@ import type { Who } from "../../../src/runs/actions.js";
 import { readActions } from "../../../src/runs/actions.js";
 import { isApproved } from "../../../src/runs/approvals.js";
 import { readTriggerRequests, readTriggers, releaseTrigger, turnOff } from "../../../src/runs/triggers/registry.js";
-import { readCursor, takeTriggerLock, releaseTriggerLock } from "../../../src/runs/triggers/store.js";
+import { readCursor, takeTriggerLock, releaseTriggerLock, triggersFile } from "../../../src/runs/triggers/store.js";
 import { PERSON } from "../../../src/testing.js";
 import { triggerHome } from "../../helpers/triggers.js";
-import { readFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 
 // Only the person turns a trigger on. The turn-on pins what they said yes to, and asks the source
 // where the outside system stands, so the trigger starts from that moment.
@@ -71,6 +71,26 @@ describe("turning a trigger on", () => {
     assert.deepEqual(readTriggerRequests(h.paths), [], "the person's turn-on answers the request");
   });
 
+  it("shows a request's terms as the file says now, and says when they changed since the agent asked", async () => {
+    const h = triggerHome({ on: { maxActive: 1 } });
+    await assert.rejects(h.on({ who: AGENT }), { code: "trigger_for_people" });
+    const [asked] = readTriggerRequests(h.paths);
+    assert.deepEqual(asked?.watch, h.w.watch());
+    assert.deepEqual(asked?.limits, { maxActive: 1 });
+    assert.equal(asked?.changed, undefined);
+    const file = h.workflow("fix", { source: "world", watch: h.w.watch({ labels: ["any"] }), from: "anyone" });
+    const [now] = readTriggerRequests(h.paths);
+    assert.deepEqual(now?.watch, h.w.watch({ labels: ["any"] }));
+    assert.equal(now?.from, "anyone");
+    assert.deepEqual(now?.limits, {}, "the limits the file dropped are gone too");
+    assert.match(now?.changed ?? "", /changed in .* since the agent asked/);
+    h.workflow("fix", undefined);
+    assert.match(readTriggerRequests(h.paths)[0]?.changed ?? "", /has no on entry 1 now/);
+    assert.equal(readTriggerRequests(h.paths)[0]?.from, undefined, "with no entry, the terms stay what the agent asked");
+    const result = await turnOff(h.paths, { workflow: file, projectDir: h.projectDir, who: PERSON });
+    assert.deepEqual(result.requests, [asked?.trigger], "the page's Drop names the file");
+  });
+
   it("refuses a step of a run, which has no person to ask, and writes no request", async () => {
     const h = triggerHome();
     await assert.rejects(h.on({ who: RUN }), { code: "no_person_here" });
@@ -107,6 +127,44 @@ describe("turning a trigger on", () => {
       return true;
     });
     assert.deepEqual(readTriggers(h.paths), []);
+  });
+
+  it("refuses an agent's request whose entry the source does not know, and writes no request", async () => {
+    const h = triggerHome({ on: { watch: { colour: "red" } } });
+    await assert.rejects(h.on({ who: AGENT }), { code: "workflow_invalid", message: /no watch setting colour/ });
+    assert.deepEqual(readTriggerRequests(h.paths), []);
+    assert.deepEqual(h.told, [], "the person hears of no request");
+  });
+
+  it("refuses a first poll that still has more after 50 pages, and turns nothing on", async () => {
+    const h = triggerHome({ world: { endless: true } });
+    await assert.rejects(h.on(), /still had more after 50 pages of its first poll/);
+    assert.deepEqual(readTriggers(h.paths), []);
+    assert.equal(h.w.calls().length, 50);
+  });
+
+  it("keeps the hold when the person turns a held trigger on again, and says so", async () => {
+    const h = triggerHome({ on: { burst: 1 } });
+    await h.on();
+    h.w.touch(1, { open: true });
+    h.w.touch(2, { open: true });
+    await h.round();
+    const held = readTriggers(h.paths)[0]!.held ?? "";
+    assert.match(held, /^burst/);
+    const { triggers, notes } = await h.on();
+    assert.equal(triggers[0]!.held, held);
+    assert.equal(readTriggers(h.paths)[0]!.held, held);
+    assert.ok(notes.some((note) => note.includes(`still holds: ${held}`) && note.includes("sous trigger release fix")));
+  });
+
+  it("refuses to read a triggers file that does not parse, so a round skips no claim", async () => {
+    const h = triggerHome();
+    await h.on();
+    writeFileSync(triggersFile(h.paths), "[{");
+    assert.throws(() => readTriggers(h.paths));
+    await assert.rejects(h.round());
+    writeFileSync(triggersFile(h.paths), "{}");
+    assert.throws(() => readTriggers(h.paths), /is not a list of triggers/);
   });
 
   it("waits for a round that holds the lock, then gives up with a plain message", async () => {

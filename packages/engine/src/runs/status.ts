@@ -9,7 +9,7 @@ import { answerCallsFor, listRuns, runDetail } from "./run.js";
 import { word } from "./refusal.js";
 import { daemonPid } from "./service.js";
 import { listClaims } from "./triggers/items.js";
-import { readTriggerRequests, readTriggers } from "./triggers/registry.js";
+import { readTriggerRequests, readTriggers, type TriggerTerms } from "./triggers/registry.js";
 import { readCursor } from "./triggers/store.js";
 
 export interface HomeStatus extends TriggerParts {
@@ -29,7 +29,7 @@ export interface TriggerParts {
   /** Claims a limit or a held trigger keeps from starting. Unset when none waits. */
   claims?: Array<{ key: string; runId: string; trigger: string; held: string; url?: string }>;
   /** Agents' requests to turn a trigger on, until the person answers. Unset when none waits. */
-  requests?: Array<{ trigger: string; workflow: string; source: string; command: string; at: string }>;
+  requests?: Array<TriggerTerms & { trigger: string; workflow: string; command: string; at: string; changed?: string }>;
 }
 
 export interface TriggerStatus {
@@ -94,7 +94,6 @@ export function homeStatus(paths: HomePaths, now: Date, options: { since?: strin
   return { ...status, ...(earlier ? { earlier } : {}), ...triggers };
 }
 
-/** The triggers, the claims that wait and the requests, each left out when empty. */
 /** The triggers that are on, the claims a limit holds, and the agents' requests. */
 export function triggerStatus(paths: HomePaths): TriggerParts {
   const triggers: TriggerStatus[] = readTriggers(paths).map((trigger) => {
@@ -108,7 +107,14 @@ export function triggerStatus(paths: HomePaths): TriggerParts {
   const claims = listClaims(paths)
     .filter((claim) => claim.state === "claimed" && claim.held && claim.by.kind === "trigger")
     .map((claim) => ({ key: claim.key, runId: claim.runId, trigger: claim.by.kind === "trigger" ? claim.by.trigger : "", held: claim.held!, ...(claim.url ? { url: claim.url } : {}) }));
-  const requests = readTriggerRequests(paths).map((request) => ({ trigger: request.trigger, workflow: request.workflow, source: request.source, command: request.command, at: request.at }));
+  const requests = readTriggerRequests(paths).map((request) => ({
+    trigger: request.trigger,
+    workflow: request.workflow,
+    ...pickTerms(request),
+    command: request.command,
+    at: request.at,
+    ...(request.changed ? { changed: request.changed } : {}),
+  }));
   return { ...(triggers.length ? { triggers } : {}), ...(claims.length ? { claims } : {}), ...(requests.length ? { requests } : {}) };
 }
 
@@ -134,3 +140,6 @@ const VERBS = {
   stopped: ["stopped", "stopped"],
   paused: ["waits for a person", "wait for a person"],
 } as const;
+
+/** A request's terms alone. */
+const pickTerms = ({ source, watch, events, from, limits }: TriggerTerms): TriggerTerms => ({ source, watch, ...(events ? { events } : {}), ...(from !== undefined ? { from } : {}), limits });

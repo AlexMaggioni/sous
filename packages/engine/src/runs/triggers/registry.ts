@@ -4,7 +4,7 @@
 // the project, a hash of the on entry and the source file with a hash of its text.
 
 import { createHash } from "node:crypto";
-import { readJsonFile, writeJsonFileDurably, type DurableIo } from "../../json-file.js";
+import { readStrictJsonFile, writeJsonFileDurably, type DurableIo } from "../../json-file.js";
 import { resolveWorkflow, type ResolvedWorkflow } from "../../workflows/dir.js";
 import type { OnEntry } from "../../workflows/meta.js";
 import { recordAction, type Who } from "../actions.js";
@@ -47,26 +47,51 @@ export interface TriggerEntry {
   told?: string[];
 }
 
-/** An agent's request to turn a trigger on, until the person answers it. */
-export interface TriggerRequest {
-  trigger: string;
-  workflow: string;
-  file: string;
-  projectDir: string;
+/** The terms of an on entry that the person reads before they turn it on. */
+export interface TriggerTerms {
   source: string;
   watch: Record<string, unknown>;
   events?: string[];
   from?: OnEntry["from"];
   limits: Pick<OnEntry, "every" | "budget" | "maxActive" | "perDay" | "burst">;
+}
+
+/** An agent's request to turn a trigger on, until the person answers it. readTriggerRequests
+ *  gives the terms as the workflow file says now, since those are what the person's turn-on
+ *  turns on, and sets changed when they differ from what the agent asked. */
+export interface TriggerRequest extends TriggerTerms {
+  trigger: string;
+  workflow: string;
+  file: string;
+  projectDir: string;
+  /** The entry's place in meta.on, and the sha256 of the entry the agent asked for. */
+  index: number;
+  onHash: string;
   by: Who;
   at: string;
   /** The command the person types. */
   command: string;
+  /** Why the terms are not what the agent asked for. Unset when they are. */
+  changed?: string;
 }
 
+/** The terms of an entry, with only the limits it sets. */
+export function triggerTerms(entry: OnEntry): TriggerTerms {
+  return {
+    source: entry.source,
+    watch: entry.watch,
+    ...(entry.events ? { events: entry.events } : {}),
+    ...(entry.from !== undefined ? { from: entry.from } : {}),
+    limits: Object.fromEntries((["every", "budget", "maxActive", "perDay", "burst"] as const).filter((name) => entry[name] !== undefined).map((name) => [name, entry[name]])),
+  };
+}
+
+/** The triggers that are on. A file that does not parse throws, so no round reads it as "none on"
+ *  and skips the claims that wait. Only a person's edit breaks it, since sous writes it whole. */
 export function readTriggers(paths: HomePaths): TriggerEntry[] {
-  const value = readJsonFile<TriggerEntry[]>(triggersFile(paths));
-  return Array.isArray(value) ? value : [];
+  const value = readStrictJsonFile<unknown>(triggersFile(paths), []);
+  if (!Array.isArray(value)) throw new Error(`${triggersFile(paths)} is not a list of triggers. Fix or remove it, then turn the triggers on again.`);
+  return value as TriggerEntry[];
 }
 
 /** The list reaches the disk before the return. Only a holder of the trigger lock writes it. */
@@ -74,8 +99,26 @@ export function writeTriggers(paths: HomePaths, triggers: TriggerEntry[], io?: D
   writeJsonFileDurably(folderFor(triggersFile(paths)), triggers, undefined, io);
 }
 
+/** The agents' requests, each with the terms its workflow file says now. */
 export function readTriggerRequests(paths: HomePaths): TriggerRequest[] {
-  return readRequests<TriggerRequest>(paths);
+  return readRequests<TriggerRequest>(paths).map((request) => requestNow(paths, request));
+}
+
+/** A request with its entry as the file says now. The person's turn-on reads the file, so the
+ *  person must read what the file says, not what the agent asked for. */
+function requestNow(paths: HomePaths, request: TriggerRequest): TriggerRequest {
+  let entries: OnEntry[] | undefined;
+  try {
+    entries = resolveWorkflow(paths, request.projectDir, request.file).extras.on;
+  } catch {
+    // The file is gone or does not parse. The person's turn-on refuses it too.
+  }
+  const entry = entries?.[request.index];
+  if (!entries || !entry) {
+    return { ...request, changed: `${request.file} has no on entry ${request.index + 1} now, so sous trigger on refuses it or turns on something else. These terms are what the agent asked for.` };
+  }
+  if (onHash(entry) === request.onHash) return request;
+  return { ...request, ...triggerTerms(entry), changed: `the on entry changed in ${request.file} since the agent asked. These terms are what the file says now, and what sous trigger on turns on.` };
 }
 
 /** The id of a workflow file's entry. Turning the same entry on again gives the same id. */
@@ -160,7 +203,11 @@ export async function turnOn(paths: HomePaths, request: TurnOnRequest): Promise<
   if ((resolved.extras.place ?? config.defaultPlace) === "folder") {
     throw new Refusal("workflow_invalid", `${resolved.name} works in the project folder, and a run an outside event starts never does`, `Set place: "worktree" or place: "none" in the meta of ${resolved.file}.`, null);
   }
-  if (through.kind !== "person") return askThePerson(paths, resolved, entries, request, command, now);
+  if (through.kind !== "person") {
+    // A request checks the entry as sous check does, so the person never sees one that cannot turn on.
+    for (const [index, entry] of entries.entries()) await describedEntry(paths, resolved, entries.length, index, entry, sources[index]!, request);
+    return askThePerson(paths, resolved, entries, request, command, now);
+  }
   const anyone = entries.filter((entry) => fromAnyone(entry));
   if (anyone.length && !request.yes) {
     throw new Refusal("needs_person", `${resolved.name} takes from: "anyone", so anyone who can write an item it watches starts a run on this machine.`, "Type the command again with --yes when you mean it.", `${command} --yes`);
@@ -173,13 +220,13 @@ export async function turnOn(paths: HomePaths, request: TurnOnRequest): Promise<
       for (const [index, entry] of entries.entries()) {
         const source = sources[index]!;
         const options = { projectDir: request.projectDir, ...(request.timeoutMs ? { timeoutMs: request.timeoutMs } : {}) };
-        const described = await describeSource(paths, source, options);
-        const problems = entryProblems(entry, described);
-        if (problems.length) throw new Refusal("workflow_invalid", `meta.on${entries.length > 1 ? `[${index}]` : ""} of ${resolved.name}: ${problems.join("; ")}`, `Fix the entry in ${resolved.file}.`, `sous check ${word(resolved.name)} --json`);
+        const described = await describedEntry(paths, resolved, entries.length, index, entry, source, request);
         // The first call says where the outside system stands. Its events are what matched before
         // this moment, and start nothing.
         let answer = await pollSource(paths, source, entry.watch, null, options);
         for (let page = 1; answer.more && page < FIRST_POLL_PAGES; page++) answer = await pollSource(paths, source, entry.watch, answer.cursor, options);
+        // A cursor saved mid-way would let the rest of the first call's events start runs.
+        if (answer.more) throw new SourceError(`the source ${source.name} still had more after ${FIRST_POLL_PAGES} pages of its first poll, so sous cannot tell where the outside system stands. Nothing was turned on`);
         const id = triggerId(resolved.name, resolved.file, index);
         const at = now.toISOString();
         writeCursor(paths, id, { cursor: answer.cursor, lastGood: at, lastPoll: at, failures: 0, nextAt: new Date(now.getTime() + nextPollMs(entry, answer.next)).toISOString() });
@@ -197,9 +244,17 @@ export async function turnOn(paths: HomePaths, request: TurnOnRequest): Promise<
           by: request.who,
         });
       }
-      const others = readTriggers(paths).filter((trigger) => !made.some((entry) => entry.id === trigger.id));
-      writeTriggers(paths, [...others, ...made]);
+      const before = readTriggers(paths);
       const notes: string[] = [];
+      // Turning a trigger on again keeps its hold. Only sous trigger release lets the held claims start.
+      for (const trigger of made) {
+        const old = before.find((entry) => entry.id === trigger.id);
+        if (!old?.held) continue;
+        Object.assign(trigger, { held: old.held, heldAt: old.heldAt, told: (old.told ?? []).filter((told) => told.startsWith("held:")) });
+        notes.push(`${trigger.id} still holds: ${old.held}. sous trigger release ${word(trigger.name)} lets its held items start.`);
+      }
+      const others = before.filter((trigger) => !made.some((entry) => entry.id === trigger.id));
+      writeTriggers(paths, [...others, ...made]);
       for (const trigger of made) {
         recordAction(paths, { act: "trigger-on", ...request.who, workflow: trigger.name, trigger: trigger.id }, now);
         removeRequest(paths, trigger.id);
@@ -211,6 +266,14 @@ export async function turnOn(paths: HomePaths, request: TurnOnRequest): Promise<
     },
     request.lockWaitMs,
   );
+}
+
+/** The source's describe answer, after a check that the entry asks only for what the source knows. */
+async function describedEntry(paths: HomePaths, resolved: ResolvedWorkflow, count: number, index: number, entry: OnEntry, source: SourceFile, request: TurnOnRequest): Promise<Describe> {
+  const described = await describeSource(paths, source, { projectDir: request.projectDir, ...(request.timeoutMs ? { timeoutMs: request.timeoutMs } : {}) });
+  const problems = entryProblems(entry, described);
+  if (problems.length) throw new Refusal("workflow_invalid", `meta.on${count > 1 ? `[${index}]` : ""} of ${resolved.name}: ${problems.join("; ")}`, `Fix the entry in ${resolved.file}.`, `sous check ${word(resolved.name)} --json`);
+  return described;
 }
 
 /** The workflow and its on entries. A workflow with none, or with a problem in its meta, is refused. */
@@ -249,7 +312,7 @@ function askThePerson(paths: HomePaths, resolved: ResolvedWorkflow, entries: OnE
   if (request.who.through.kind !== "agent") {
     throw new Refusal("needs_person", `only the person turns a trigger on, and ${request.who.through.kind} is not the person`, "Ask the person to turn it on.", null, command);
   }
-  const before = new Set(readTriggerRequests(paths).map((existing) => existing.trigger));
+  const before = new Set(readRequests<TriggerRequest>(paths).map((existing) => existing.trigger));
   let fresh = false;
   for (const [index, entry] of entries.entries()) {
     const id = triggerId(resolved.name, resolved.file, index);
@@ -259,11 +322,9 @@ function askThePerson(paths: HomePaths, resolved: ResolvedWorkflow, entries: OnE
       workflow: resolved.name,
       file: resolved.file,
       projectDir: request.projectDir,
-      source: entry.source,
-      watch: entry.watch,
-      ...(entry.events ? { events: entry.events } : {}),
-      ...(entry.from !== undefined ? { from: entry.from } : {}),
-      limits: Object.fromEntries((["every", "budget", "maxActive", "perDay", "burst"] as const).filter((name) => entry[name] !== undefined).map((name) => [name, entry[name]])),
+      index,
+      onHash: onHash(entry),
+      ...triggerTerms(entry),
       by: request.who,
       at: now.toISOString(),
       command,
@@ -285,13 +346,18 @@ function askThePerson(paths: HomePaths, resolved: ResolvedWorkflow, entries: OnE
 
 /** The triggers a name means: a trigger's id, or a workflow by name or file in this project. */
 function matching(paths: HomePaths, triggers: TriggerEntry[], workflow: string, projectDir: string): TriggerEntry[] {
-  let file: string | undefined;
-  try {
-    file = resolveWorkflow(paths, projectDir, workflow).file;
-  } catch {
-    // The file may be gone. Its triggers can still be named.
-  }
+  const file = workflowFile(paths, projectDir, workflow);
   return triggers.filter((trigger) => trigger.id === workflow || trigger.file === file || (trigger.name === workflow && trigger.projectDir === projectDir));
+}
+
+/** The file a workflow name means, or undefined when no file is there. */
+function workflowFile(paths: HomePaths, projectDir: string, workflow: string): string | undefined {
+  try {
+    return resolveWorkflow(paths, projectDir, workflow).file;
+  } catch {
+    // The file may be gone. Its triggers and requests can still be named.
+    return undefined;
+  }
 }
 
 /** What a turn-off did. */
@@ -315,8 +381,9 @@ export async function turnOff(paths: HomePaths, request: { workflow: string; pro
       const triggers = readTriggers(paths);
       const off = matching(paths, triggers, request.workflow, request.projectDir);
       const ids = new Set(off.map((trigger) => trigger.id));
-      const requests = readTriggerRequests(paths)
-        .filter((entry) => ids.has(entry.trigger) || entry.trigger === request.workflow || (entry.workflow === request.workflow && entry.projectDir === request.projectDir) || off.some((trigger) => trigger.file === entry.file))
+      const file = workflowFile(paths, request.projectDir, request.workflow);
+      const requests = readRequests<TriggerRequest>(paths)
+        .filter((entry) => ids.has(entry.trigger) || entry.trigger === request.workflow || entry.file === file || entry.file === request.workflow || (entry.workflow === request.workflow && entry.projectDir === request.projectDir))
         .map((entry) => entry.trigger);
       if (!off.length && !requests.length) throw new Refusal("no_such_workflow", `no trigger of ${request.workflow} is on, and no request for one waits`, "Name a trigger that sous trigger list shows.", "sous trigger list --json");
       if (off.length) writeTriggers(paths, triggers.filter((trigger) => !ids.has(trigger.id)));
@@ -326,8 +393,15 @@ export async function turnOff(paths: HomePaths, request: { workflow: string; pro
         recordAction(paths, { act: "trigger-off", ...request.who, workflow: trigger.name, trigger: trigger.id }, now);
       }
       for (const claim of listClaims(paths)) {
-        if (claim.state !== "claimed" || claim.by.kind !== "trigger" || !ids.has(claim.by.trigger) || loadRecord(paths, claim.runId)) continue;
-        updateClaim(paths, claim.key, (current) => ({ ...current, state: "skipped", why: `the trigger ${claim.by.kind === "trigger" ? claim.by.trigger : ""} was turned off`, held: undefined }));
+        if (claim.state !== "claimed" || claim.by.kind !== "trigger" || !ids.has(claim.by.trigger)) continue;
+        // Under the claim's lock, a claim whose run exists by now, or that the person started, stays.
+        let turnedOff = false;
+        updateClaim(paths, claim.key, (current) => {
+          if (current.state !== "claimed" || loadRecord(paths, current.runId)) return current;
+          turnedOff = true;
+          return { ...current, state: "skipped", why: `the trigger ${claim.by.kind === "trigger" ? claim.by.trigger : ""} was turned off`, held: undefined };
+        });
+        if (!turnedOff) continue;
         removeMarker(paths, keyHash(claim.key));
         skipped.push(claim.key);
       }
