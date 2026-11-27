@@ -18,13 +18,13 @@ import { listRuns, type RunView } from "../run.js";
 import { readState } from "../store.js";
 import { backoffMs, burstHit, decideEvent, holdFor, launchStep, nextPollMs, type TriggerLoad } from "./decide.js";
 import { checkEvent, type CheckedEvent } from "./event.js";
-import { createClaim, readClaim, readClaimByHash, updateClaim, type Claim } from "./items.js";
+import { createClaim, readClaim, readClaimByHash, updateClaim, withClaim, type Claim } from "./items.js";
 import { onHash, readTriggers, writeTriggers, type TriggerEntry } from "./registry.js";
 import { findSource, getFromSource, pollSource, SourceError, sourceHash, type SourceFile } from "./source.js";
 import { addMarker, appendTriggerLog, keyHash, markers, readCursor, releaseTriggerLock, removeMarker, takeTriggerLock, writeCursor, type CursorFile, type TriggerLogLine } from "./store.js";
 
 /** The points of the power cut table, where a test makes the round stop as a cut would. */
-export type CutPoint = "poll" | "answer" | "marker" | "claim" | "cursor" | "createRun" | "record" | "launch";
+export type CutPoint = "poll" | "answer" | "marker" | "claim" | "cursor" | "createRun" | "record" | "launch" | "launched";
 
 export interface RoundDeps {
   /** Starts a run's worker, as the service's ticks do. */
@@ -153,7 +153,7 @@ function currentSource(ctx: Context, trigger: TriggerEntry): { source: SourceFil
   } catch (error) {
     return { stopped: `the workflow file ${trigger.file} cannot be read: ${(error as Error).message}` };
   }
-  if (!entry) return { stopped: `the workflow file ${trigger.file} has no on entry ${trigger.index} now` };
+  if (!entry) return { stopped: `the workflow file ${trigger.file} has no on entry ${trigger.index + 1} now` };
   if (onHash(entry) !== trigger.onHash) return { stopped: `the on entry of ${trigger.file} changed since it was turned on` };
   const found = findSource(ctx.paths, trigger.projectDir, trigger.source.name, ctx.deps.shipped);
   if (!found) return { stopped: `the source ${trigger.source.name} is gone` };
@@ -305,8 +305,16 @@ async function settleClaim(ctx: Context, claim: Claim, trigger: TriggerEntry | u
     if (why) return holdClaim(ctx, claim, why);
     // A claim that waited is checked again: the item may have closed meanwhile.
     if (claim.heldAt && !(await stillMatches(ctx, claim, trigger))) return;
-    if (!startRun(ctx, claim, trigger)) return;
-    load.started(trigger);
+    // The person's start by hand reads the claim under the same lock. It sees the claim before
+    // this run's record exists and skips it, or after and joins it, never in between.
+    const made = withClaim(paths, claim.key, () => {
+      const now = readClaim(paths, claim.key);
+      if (!now || now.state !== "claimed") return "gone";
+      if (loadRecord(paths, claim.runId)) return "made";
+      return startRun(ctx, now, trigger) ? "made" : "held";
+    });
+    if (made === "held") return;
+    if (made === "made") load.started(trigger);
   }
   // A person who started the item by hand meanwhile may have skipped the claim.
   const current = readClaim(paths, claim.key);
@@ -318,6 +326,7 @@ async function settleClaim(ctx: Context, claim: Claim, trigger: TriggerEntry | u
     updateClaim(paths, claim.key, (value) => ({ ...value, launchingAt: ctx.at }), ctx.deps.io);
     ctx.cut("launch");
     ctx.deps.launch(paths, claim.runId, "start");
+    ctx.cut("launched");
   }
   updateClaim(paths, claim.key, (value) => ({ ...value, state: "started", startedAt: ctx.at, held: undefined }), ctx.deps.io);
   removeMarker(paths, keyHash(claim.key));

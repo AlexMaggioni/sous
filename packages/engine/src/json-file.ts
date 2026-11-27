@@ -125,6 +125,19 @@ function syncFolder(folder: string, io: DurableIo): void {
   }
 }
 
+/**
+ * Make a folder and the folders above it that are missing, and put each new name on the disk, so
+ * a file written into it durably outlasts a power cut with its folder.
+ */
+export function makeFolderDurably(folder: string, io: DurableIo = DISK): void {
+  const first = mkdirSync(folder, { recursive: true });
+  if (first === undefined) return;
+  for (let made = folder; ; made = dirname(made)) {
+    syncFolder(dirname(made), io);
+    if (made === first || dirname(made) === made) break;
+  }
+}
+
 /** writeJsonFile, making the file's folder first when it is missing. */
 export function writeJsonFileInDir(file: string, value: unknown): void {
   mkdirSync(dirname(file), { recursive: true });

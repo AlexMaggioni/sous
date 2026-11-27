@@ -4,7 +4,7 @@
 import { readFileSync } from "node:fs";
 import { publishJsonFile, writeJsonFileDurably, type DurableIo } from "../../json-file.js";
 import type { HomePaths } from "../home.js";
-import { claimFileOf, claimFiles, folderFor, keyHash } from "./store.js";
+import { claimFileOf, claimFiles, folderFor, keyHash, withClaimLock } from "./store.js";
 
 /** Who made a claim. */
 export type ClaimBy =
@@ -60,18 +60,28 @@ export function readClaimByHash(paths: HomePaths, hash: string): Claim | undefin
 }
 
 /**
- * Change a claim in place. The key and the run id never change, and a claim that exists stays.
- * The new text reaches the disk before the return.
+ * Change a claim in place, under the claim's lock, so a change in another process at the same
+ * moment is not lost. The key and the run id never change, and a claim that exists stays. A change
+ * that gives back the claim it got writes nothing. The new text reaches the disk before the return.
  */
 export function updateClaim(paths: HomePaths, key: string, change: (claim: Claim) => Claim, io?: DurableIo): Claim {
   const file = claimFileOf(paths, keyHash(key));
-  const current = readClaimFile(file, key);
-  if (!current) throw new Error(`no claim for ${key}`);
-  if (current.broken) throw new Error(`the claim file of ${key} does not parse, and sous leaves it as it is`);
-  const next = change(current);
-  if (next.key !== current.key || next.runId !== current.runId) throw new Error(`a claim keeps its key and run id: ${key}`);
-  writeJsonFileDurably(file, next, undefined, io);
-  return next;
+  return withClaimLock(paths, keyHash(key), () => {
+    const current = readClaimFile(file, key);
+    if (!current) throw new Error(`no claim for ${key}`);
+    if (current.broken) throw new Error(`the claim file of ${key} does not parse, and sous leaves it as it is`);
+    const next = change(current);
+    if (next === current) return current;
+    if (next.key !== current.key || next.runId !== current.runId) throw new Error(`a claim keeps its key and run id: ${key}`);
+    writeJsonFileDurably(file, next, undefined, io);
+    return next;
+  });
+}
+
+/** Run `work` under the lock of a key's claim. A round holds it while it writes the claim's run,
+ *  so the person's start by hand sees the claim before or after, never in between. */
+export function withClaim<T>(paths: HomePaths, key: string, work: () => T): T {
+  return withClaimLock(paths, keyHash(key), work);
 }
 
 /** Every claim, oldest first. */

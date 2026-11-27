@@ -5,7 +5,7 @@ import { fsyncSync, linkSync, mkdtempSync, readdirSync, readFileSync, renameSync
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, it } from "node:test";
-import { publishJsonFile, readJsonFile, readStrictJsonFile, writeJsonFile, writeJsonFileDurably, type DurableIo } from "../src/json-file.js";
+import { makeFolderDurably, publishJsonFile, readJsonFile, readStrictJsonFile, writeJsonFile, writeJsonFileDurably, type DurableIo } from "../src/json-file.js";
 import { ensureHome, homePaths, loadConfig } from "../src/runs/home.js";
 
 const folder = () => mkdtempSync(join(tmpdir(), "engine-json-file-"));
@@ -63,6 +63,19 @@ describe("JSON files", () => {
     steps.length = 0;
     publishJsonFile(join(dir, "claim.json"), { runId: "b" }, io);
     assert.deepEqual(steps, ["fsync", "link"], "a lost race syncs no folder");
+  });
+
+  it("make a folder durably: each new folder's name reaches the disk, and a folder that exists syncs nothing", () => {
+    const dir = folder();
+    let fsyncs = 0;
+    const io: DurableIo = { fsync: (fd) => (fsyncs++, fsyncSync(fd)), rename: renameSync, link: linkSync };
+    makeFolderDurably(join(dir, "items", "ab"), io);
+    assert.equal(fsyncs, 2, "the folders that hold items and items/ab");
+    assert.deepEqual(readdirSync(join(dir, "items")), ["ab"]);
+    fsyncs = 0;
+    makeFolderDurably(join(dir, "items", "ab"), io);
+    makeFolderDurably(join(dir, "items", "cd"), io);
+    assert.equal(fsyncs, 1, "only items, which holds the new cd");
   });
 
   it("publish: a cut before the link leaves no file under the name", () => {

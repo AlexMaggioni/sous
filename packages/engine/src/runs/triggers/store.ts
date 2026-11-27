@@ -7,13 +7,14 @@
 //   triggers/requests/<trigger>.json      an agent's request to turn a trigger on
 //   triggers/log.jsonl                    one line per decision, for people
 //   triggers/lock                         who polls and settles now
+//   items/<xx>/<hash>.json.lock           who changes one claim now, while it does
 //
 // sous decides from the claims alone. The log is for people, and a lost line loses nothing.
 
 import { createHash, randomBytes } from "node:crypto";
-import { existsSync, mkdirSync, readdirSync, unlinkSync, writeFileSync } from "node:fs";
+import { existsSync, readdirSync, statSync, unlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { appendJsonLine, readJsonFile, readJsonLines, writeJsonFile, writeJsonFileDurably, type DurableIo } from "../../json-file.js";
+import { appendJsonLine, makeFolderDurably, readJsonFile, readJsonLines, writeJsonFile, writeJsonFileDurably, type DurableIo } from "../../json-file.js";
 import { bootId, processAlive } from "../../process-alive.js";
 import { redactText, truncateUtf8 } from "../../redact.js";
 import type { HomePaths } from "../home.js";
@@ -43,10 +44,9 @@ export function claimFiles(paths: HomePaths): string[] {
   return out;
 }
 
-/** Make the folder a file goes in. */
+/** Make the folder a file goes in. A new folder's name reaches the disk, as the file's will. */
 export function folderFor(file: string): string {
-  const dir = dirname(file);
-  mkdirSync(dir, { recursive: true });
+  makeFolderDurably(dirname(file));
   return file;
 }
 
@@ -170,7 +170,7 @@ export function readTriggerLog(paths: HomePaths): TriggerLogLine[] {
   return readJsonLines<TriggerLogLine>(triggerLog(paths));
 }
 
-// ── The lock ─────────────────────────────────────────────────────────────────────────────────────
+// ── The locks ────────────────────────────────────────────────────────────────────────────────────
 
 const lockFile = (paths: HomePaths) => join(triggersDir(paths), "lock");
 
@@ -181,13 +181,16 @@ interface LockHolder {
   since: string;
 }
 
+/** How long a lock file may stay empty or torn before sous takes it as a power cut's leftover. */
+const EMPTY_LOCK_MS = 10_000;
+
 /**
- * Take triggers/lock with an exclusive create. Returns its token, or undefined when a live process
- * holds it. A lock whose process is gone, or from an earlier boot, is taken over. The claims do
- * not depend on the lock: it keeps two rounds from wasting calls.
+ * Take a lock file with an exclusive create. Returns its token, or undefined when a live process
+ * holds it. A lock whose process is gone, one from an earlier boot, or one that stayed empty, is
+ * taken over. One process at a time takes over, under `<lock>.takeover`, so two processes that
+ * both find a dead holder never remove each other's new lock.
  */
-export function takeTriggerLock(paths: HomePaths): string | undefined {
-  const file = folderFor(lockFile(paths));
+function takeLock(file: string): string | undefined {
   for (let attempt = 0; attempt < 2; attempt++) {
     const token = `${process.pid}-${randomBytes(6).toString("hex")}`;
     const boot = bootId();
@@ -198,25 +201,95 @@ export function takeTriggerLock(paths: HomePaths): string | undefined {
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
     }
-    const existing = readJsonFile<LockHolder>(file);
-    // A file being written reads empty for an instant. Its writer is alive.
-    if (!existing) return undefined;
-    if (processAlive(existing.pid, existing.boot)) return undefined;
-    removeFile(file);
+    if (!lockStale(file)) return undefined;
+    const guard = `${file}.takeover`;
+    try {
+      writeFileSync(guard, JSON.stringify({ ...holder, token: `takeover-${token}` }), { flag: "wx" });
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
+      // A process that died while it took over leaves the guard. The next caller clears it.
+      if (lockStale(guard)) removeFile(guard);
+      return undefined;
+    }
+    try {
+      // Under the guard, only a takeover removes a lock, so a lock that is still stale is the one
+      // this call judged, and no live holder's.
+      if (lockStale(file)) removeFile(file);
+    } finally {
+      removeFile(guard);
+    }
   }
   return undefined;
 }
 
+/** A lock file whose holder is gone, or that stayed empty or torn, as a power cut leaves one. */
+function lockStale(file: string): boolean {
+  let changed: number;
+  try {
+    changed = statSync(file).mtimeMs;
+  } catch {
+    return false;
+  }
+  const holder = readJsonFile<LockHolder>(file);
+  // A file being written reads empty for an instant. Its writer is alive.
+  if (!holder || typeof holder.pid !== "number") return Date.now() - changed > EMPTY_LOCK_MS;
+  return !processAlive(holder.pid, holder.boot);
+}
+
+/** Give a lock back, when the token still holds it. */
+function releaseLock(file: string, token: string): void {
+  if (readJsonFile<LockHolder>(file)?.token === token) removeFile(file);
+}
+
+/**
+ * Take triggers/lock. Returns its token, or undefined when a live process holds it. The claims do
+ * not depend on the lock: it keeps two rounds from wasting calls, and keeps triggers.json to one
+ * writer.
+ */
+export function takeTriggerLock(paths: HomePaths): string | undefined {
+  return takeLock(folderFor(lockFile(paths)));
+}
+
 /** Give the lock back, when the token still holds it. */
 export function releaseTriggerLock(paths: HomePaths, token: string): void {
-  const file = lockFile(paths);
-  if (readJsonFile<LockHolder>(file)?.token === token) removeFile(file);
+  releaseLock(lockFile(paths), token);
 }
 
 /** The process that holds the lock now, if one does. */
 export function triggerLockHolder(paths: HomePaths): number | undefined {
   const existing = readJsonFile<LockHolder>(lockFile(paths));
   return existing && processAlive(existing.pid, existing.boot) ? existing.pid : undefined;
+}
+
+/** The claim locks this process holds now, so a change inside a locked call does not wait on itself. */
+const heldClaimLocks = new Set<string>();
+
+/** How long a claim's change waits for another process's. A round holds one while it writes a run. */
+const CLAIM_LOCK_WAIT_MS = 120_000;
+
+/**
+ * Run `work` while this process holds the lock of one claim, `<claim file>.lock`. Every change to
+ * a claim runs under it, so two processes never write over each other's change. Waits for another
+ * process's change, and throws after two minutes.
+ */
+export function withClaimLock<T>(paths: HomePaths, hash: string, work: () => T): T {
+  const file = `${claimFileOf(paths, hash)}.lock`;
+  if (heldClaimLocks.has(file)) return work();
+  folderFor(file);
+  const until = Date.now() + CLAIM_LOCK_WAIT_MS;
+  let token = takeLock(file);
+  while (!token) {
+    if (Date.now() >= until) throw new Error(`another sous process changes the claim ${hash} and has not finished in two minutes`);
+    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 20);
+    token = takeLock(file);
+  }
+  heldClaimLocks.add(file);
+  try {
+    return work();
+  } finally {
+    heldClaimLocks.delete(file);
+    releaseLock(file, token);
+  }
 }
 
 function removeFile(file: string): boolean {

@@ -109,3 +109,29 @@ describe("two processes that claim the same 200 keys at once", () => {
     }
   });
 });
+
+describe("two processes that change one claim at once", () => {
+  it("lose no change: each one's 200 runs are in the again list", async () => {
+    const { paths } = testHome();
+    createClaim(paths, claim("world/item/1", "first"));
+    const fixture = join(import.meta.dirname, "..", "..", "fixtures", "triggers", "claim-changer.ts");
+    const start = (name: string) => {
+      const child = spawn(process.execPath, ["--import", "tsx", fixture, paths.home, name, "world/item/1", "200"], { stdio: ["pipe", "pipe", "inherit"] });
+      let out = "";
+      child.stdout.on("data", (chunk) => (out += chunk));
+      const ready = new Promise<void>((resolve) => child.stdout.on("data", () => out.includes("READY") && resolve()));
+      return { child, ready, done: once(child, "exit") };
+    };
+    const a = start("a");
+    const b = start("b");
+    await Promise.all([a.ready, b.ready]);
+    a.child.stdin.write("GO\n");
+    b.child.stdin.write("GO\n");
+    const [[codeA], [codeB]] = await Promise.all([a.done, b.done]);
+    assert.deepEqual([codeA, codeB], [0, 0]);
+    const again = readClaim(paths, "world/item/1")!.again.map((entry) => entry.runId);
+    assert.equal(again.length, 400, "no change wrote over another");
+    for (const name of ["a", "b"]) assert.deepEqual(again.filter((runId) => runId.startsWith(`${name}-`)), Array.from({ length: 200 }, (_, i) => `${name}-${i}`));
+    assert.deepEqual(readdirSync(dirname(claimFileOf(paths, keyHash("world/item/1")))), [`${keyHash("world/item/1")}.json`], "no lock file stays");
+  });
+});

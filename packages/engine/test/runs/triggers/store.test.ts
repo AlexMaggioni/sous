@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, utimesSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { describe, it } from "node:test";
 import { bootId } from "../../../src/process-alive.js";
@@ -50,6 +50,34 @@ describe("the trigger lock", () => {
     assert.ok(takeTriggerLock(paths));
     writeFileSync(file, JSON.stringify({ pid: 2 ** 22 + 17, boot: bootId(), token: "dead", since: "" }));
     assert.ok(takeTriggerLock(paths), "a pid no process has");
+  });
+
+  it("is taken over when it stayed empty, as a power cut right after its create leaves it", () => {
+    const { paths } = testHome();
+    const file = join(paths.home, "triggers", "lock");
+    mkdirSync(dirname(file), { recursive: true });
+    writeFileSync(file, "");
+    assert.equal(takeTriggerLock(paths), undefined, "a lock that just appeared is being written");
+    const old = new Date(Date.now() - 60_000);
+    utimesSync(file, old, old);
+    assert.ok(takeTriggerLock(paths), "one that stayed empty is a leftover");
+    writeFileSync(file, '{"pid":');
+    utimesSync(file, old, old);
+    assert.ok(takeTriggerLock(paths), "a torn one too");
+  });
+
+  it("is taken over by one process at a time: a takeover under way keeps a second out", () => {
+    const { paths } = testHome();
+    const file = join(paths.home, "triggers", "lock");
+    mkdirSync(dirname(file), { recursive: true });
+    writeFileSync(file, JSON.stringify({ pid: 2 ** 22 + 17, boot: bootId(), token: "dead", since: "" }));
+    writeFileSync(`${file}.takeover`, JSON.stringify({ pid: process.pid, boot: bootId(), token: "takeover", since: "" }));
+    assert.equal(takeTriggerLock(paths), undefined, "a live process takes it over now");
+    writeFileSync(`${file}.takeover`, JSON.stringify({ pid: 2 ** 22 + 17, boot: bootId(), token: "takeover", since: "" }));
+    assert.equal(takeTriggerLock(paths), undefined, "the call that finds a dead takeover clears it");
+    assert.equal(existsSync(`${file}.takeover`), false);
+    assert.ok(takeTriggerLock(paths), "and the next takes the lock");
+    assert.equal(existsSync(`${file}.takeover`), false, "no guard stays");
   });
 });
 

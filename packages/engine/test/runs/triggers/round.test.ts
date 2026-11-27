@@ -12,7 +12,7 @@ import { loadRecord } from "../../../src/runs/records.js";
 import { listClaims, readClaim } from "../../../src/runs/triggers/items.js";
 import { readTriggers, releaseTrigger, turnOff, turnOn } from "../../../src/runs/triggers/registry.js";
 import { round, type CutPoint } from "../../../src/runs/triggers/round.js";
-import { markers, readCursor, readTriggerLog, takeTriggerLock, releaseTriggerLock } from "../../../src/runs/triggers/store.js";
+import { claimFileOf, keyHash, markers, readCursor, readTriggerLog, takeTriggerLock, releaseTriggerLock } from "../../../src/runs/triggers/store.js";
 import { PERSON, fakeRunner, inProcess, plantState } from "../../../src/testing.js";
 import { triggerHome, workflowText, type TriggerHome } from "../../helpers/triggers.js";
 
@@ -187,6 +187,32 @@ describe("a power cut at any point", () => {
       assert.deepEqual(markers(h.paths), []);
     });
   }
+
+  it("at launched, after the worker started and before the claim says so: the next round marks it started and launches nothing", async () => {
+    const h = triggerHome();
+    await h.on();
+    h.w.touch(1, { open: true });
+    await assert.rejects(h.round({ cut: (at) => { if (at === "launched") throw new Error("cut"); } }));
+    const runId = runOf(h, 1)!;
+    assert.equal(readClaim(h.paths, key(1))!.state, "claimed");
+    // The worker the launch started saved its first state.
+    const at = new Date().toISOString();
+    plantState(h.paths, { runId, status: "running", startedAt: at, updatedAt: at, agents: [], logs: [], phases: [] });
+    await h.round();
+    assert.equal(readClaim(h.paths, key(1))!.state, "started");
+    assert.deepEqual(started(h), [runId], "one launch");
+    assert.deepEqual(markers(h.paths), []);
+  });
+
+  it("writes the claim's run while it holds the claim's lock, so a start by hand never lands in between", async () => {
+    const h = triggerHome();
+    await h.on();
+    h.w.touch(1, { open: true });
+    const held: Record<string, boolean> = {};
+    await h.round({ cut: (at) => { if (at === "createRun" || at === "record") held[at] = existsSync(`${claimFileOf(h.paths, keyHash(key(1)))}.lock`); } });
+    assert.deepEqual(held, { createRun: true, record: true });
+    assert.equal(existsSync(`${claimFileOf(h.paths, keyHash(key(1)))}.lock`), false, "and gives it back");
+  });
 
   it("leaves no claim a later round misses when the cut comes between the claim and the cursor", async () => {
     const h = triggerHome({ on: { burst: 1 } });
