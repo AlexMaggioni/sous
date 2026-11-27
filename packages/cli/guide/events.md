@@ -9,7 +9,9 @@ for it. An item gets one run, ever, across every workflow and project.
 From you, `sous trigger on <workflow>` writes a request for the person and exits 66 with
 `trigger_for_people`. `sous trigger release <workflow>` exits 66 with `trigger_for_people` too,
 and writes nothing. `--by person` changes neither. Give the person the command in the error's
-`forPerson`. They type it in their own terminal. `sous run <workflow> --event <url>`
+`forPerson`. They type it in their own terminal. It names the workflow's file and ends with
+`--terms <hash>`. When the file changes before they type it, sous refuses it with `terms_changed`,
+and `sous trigger list` shows the new command. `sous run <workflow> --event <url>`
 exits 66 with `needs_person` too. You may run `sous trigger off <workflow>`.
 
 ## Write one

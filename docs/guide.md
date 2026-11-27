@@ -840,8 +840,11 @@ sous trigger off bugfix
 Only the person turns a trigger on or releases one. An agent's `sous trigger on` writes a request
 that `sous inbox`, `sous trigger list` and the page show, and exits 66 with
 `trigger_for_people` and the command to type. `--by person` does not count here. An agent's
-`sous run --event` exits 66 with `needs_person`. `from: "anyone"` needs `--yes` on
-`sous trigger on`. When the `on` entry or a source of your own changes, or sous cannot read the
+`sous run --event` exits 66 with `needs_person`. The command names the workflow's file and ends
+with `--terms <hash>`, the hash of the `on` entries you read in the request. When the file says
+something else by the time you type it, `sous trigger on` refuses with `terms_changed` and turns
+nothing on. Read the request again, then type the command it shows now. `from: "anyone"` needs
+`--yes` on `sous trigger on`. When the `on` entry or a source of your own changes, or sous cannot read the
 workflow file, the service stops polling that trigger and tells you once. `sous trigger on` again
 starts it from then. A change to the rest of the file keeps the trigger polling, and holds its
 items until you approve the new text with `sous workflows approve`. sous keeps the hash of a source
@@ -895,6 +898,11 @@ A source of your own is a file in `.sous/sources/` or `~/.sous/sources/`: `<name
 - `get` with a `key` or a `url`: `{ event, matches, why }`, the item's event and whether it meets
   every condition now.
 
+A source that cannot answer exits with a code other than 0, or answers `{ error, wait }` and exits
+0. `wait` is how many seconds the outside system asks it to wait, such as after a rate limit, up to
+an hour. sous does not poll that trigger again before then. A poll's `cursor` is never null after
+turn-on, and sous counts such an answer as a failed poll. An answer larger than 64 MB fails too.
+
 An event has `id`, `key`, `kind`, `at`, `url`, `actor: { name, trust }`, `item` and `text`. The key
 comes from an id that never changes. `trust` is `self`, `member`, `outside` or `bot`.
 [docs/features/events/DESIGN.md](features/events/DESIGN.md) has the whole contract and an example.
@@ -942,9 +950,11 @@ action's line records `through: { kind: "person", via: "view" }`. The workflows,
 and MCP servers are those of the project `sous serve` started in, and `--project` names another.
 
 An agent's request to turn a trigger on waits on the runs page with the questions. It names the
-source, what it watches, whose items start a run, and the limits. Turn on runs
-`sous trigger on <file> --project <dir>` as you, and Drop runs `sous trigger off`, which drops the
-request. A trigger from `"anyone"` refuses the first press and asks for a second one, which adds
+source, what it watches, whose items start a run, and the limits, as the file says now. The page
+reads the request again when a workflow file changes. Turn on runs
+`sous trigger on <file> --project <dir> --terms <hash>` as you, so it turns on only the terms the
+page shows. A request whose entry is gone from the file has no Turn on. Drop runs
+`sous trigger off`, which drops the request. A trigger from `"anyone"` refuses the first press and asks for a second one, which adds
 `--yes`.
 
 A step of a run cannot start `sous serve`, since no person is there to read the page. An agent

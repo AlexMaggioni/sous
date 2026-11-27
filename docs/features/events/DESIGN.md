@@ -73,6 +73,10 @@ A source is a file named `<name>.mjs`, `.js`, `.py` or `.sh`. sous looks for it 
 - The values of `secrets.env` are in the environment.
 - The script writes its answer as JSON to the file named by `$SOUS_RESULT`.
 - A non-zero exit, or no answer within 30 seconds, is a failed call. A failed call changes nothing.
+- A source may answer `{ "error": "...", "wait": 120 }` and exit 0. That is a failed call too.
+  `wait`, in seconds and up to an hour, is how long the outside system asks it to wait, such as
+  after a rate limit. sous does not poll that trigger again before then.
+- An answer larger than 64 MB is a failed call. So is a poll answer whose `cursor` is null.
 
 A request:
 
@@ -229,8 +233,11 @@ The command does these steps in order, under the trigger lock.
 2. It looks at who calls, as `packages/cli/src/through.ts` tells. A step of a run gets `no_person_here`, and sous
    writes nothing. An agent, with or without `--by person`, gets a request. sous checks the entry
    as `sous check` does, writes `triggers/requests/<trigger>.json`, sends the person one notice,
-   and exits 66 with `trigger_for_people`. The error's `forPerson` holds the command to type. The
-   person goes on to step 3.
+   and exits 66 with `trigger_for_people`. The error's `forPerson` holds the command to type. It
+   names the workflow's file and ends with `--terms <hash>`, the hash of the file's path and all
+   its `on` entries. The request keeps the kinds that start a run from `describe`, and how many
+   entries the file had. The person goes on to step 3. When their `--terms` differs from the hash
+   of what the file says then, sous refuses with `terms_changed` and turns nothing on.
 3. `needApproval` records the person's yes to the workflow's text.
 4. It calls the source with `describe`, then with `poll` and `cursor: null` until the answer has no
    `more`. It keeps the cursor and drops the events.
@@ -397,7 +404,8 @@ round(now):
 `sous trigger on` and `sous trigger test` take the same lock. The lock keeps two rounds from
 wasting calls. The claim does not depend on it.
 
-A failed poll waits 5 seconds, then doubles up to 15 minutes. A good poll resets the wait. The
+A failed poll waits 5 seconds, then doubles up to 15 minutes, or as long as the source's `wait`
+asks when that is longer. A good poll resets the wait. The
 round is async, since a source is a child process. `tick` stays sync, so a slow source never delays
 a schedule.
 
