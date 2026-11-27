@@ -881,7 +881,10 @@ sous ships two. Each needs a token in `secrets.env`:
 
 A list of labels means every label in it. A list of anything else means any one of it. `"me"` is
 the person the token belongs to. `new: true` starts only on items created after turn-on. Linear's
-`filter` takes an `IssueFilter` object as is, added to the other conditions.
+`filter` takes an `IssueFilter` object as is, added to the other conditions. Each later poll asks
+Linear only for the tickets whose own `updatedAt` moved since the poll before. So a `filter` on
+something outside the ticket, such as its project's state or its cycle, counts for a ticket only
+once the ticket itself changes.
 
 Some things the outside systems do:
 
