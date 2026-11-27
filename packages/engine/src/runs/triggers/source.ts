@@ -89,6 +89,10 @@ export interface GetAnswer {
 
 export interface CallOptions {
   projectDir: string;
+  /** Give the source the secrets of secrets.env. Only a source the person trusts gets them: one
+   *  sous ships, one the person calls, or one whose text the person pinned at a turn-on. Default
+   *  false. */
+  secrets?: boolean;
   /** Default 30 seconds. */
   timeoutMs?: number;
 }
@@ -102,7 +106,7 @@ async function callSource(paths: HomePaths, source: SourceFile, request: Record<
   try {
     result = await runCodeStep(
       { kind: "file", file: source.file, input: { protocol: 1, ...request } },
-      { cwd: options.projectDir, env: loadSecrets(paths), timeoutMs: options.timeoutMs ?? 30_000, maxResultBytes: MAX_ANSWER_BYTES },
+      { cwd: options.projectDir, env: options.secrets ? loadSecrets(paths) : {}, timeoutMs: options.timeoutMs ?? 30_000, maxResultBytes: MAX_ANSWER_BYTES },
     );
   } catch (error) {
     throw new SourceError(`the source ${source.name} failed: ${(error as Error).message}`);

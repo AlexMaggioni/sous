@@ -56,7 +56,7 @@ export async function withEvent(ctx: Ctx, dir: string, workflow: string, inputs:
     // The start or the check names the problem with the workflow.
   }
   if (!on) return unchanged;
-  const found = await itemEvent(ctx.paths, { workflow, projectDir: dir, item: given, shipped: ctx.machine.sourcesDir });
+  const found = await itemEvent(ctx.paths, { workflow, projectDir: dir, item: given, who: ctx.who, shipped: ctx.machine.sourcesDir });
   const notes: string[] = [];
   if (found.fromClaim) notes.push(`the event of ${found.event.key} comes from its claim, as the trigger saw it`);
   if (found.matches === false) {

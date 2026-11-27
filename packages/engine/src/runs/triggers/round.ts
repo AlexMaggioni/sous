@@ -109,7 +109,7 @@ async function pollTrigger(ctx: Context, trigger: TriggerEntry, saved: CursorFil
   const { paths, now, at } = ctx;
   const found = currentSource(ctx, trigger);
   if ("stopped" in found) return stop(ctx, trigger, found.stopped);
-  const options = { projectDir: trigger.projectDir, ...(ctx.deps.timeoutMs ? { timeoutMs: ctx.deps.timeoutMs } : {}) };
+  const options = { projectDir: trigger.projectDir, secrets: true, ...(ctx.deps.timeoutMs ? { timeoutMs: ctx.deps.timeoutMs } : {}) };
   let last = saved;
   // A round cut off after it wrote claims left claiming set. Its claims count toward this burst.
   let newClaims = saved.claiming ? claimsSince(ctx, trigger, saved.claiming) : 0;
@@ -401,7 +401,7 @@ async function stillMatches(ctx: Context, claim: Claim, trigger: TriggerEntry): 
     return false;
   }
   try {
-    const options = { projectDir: trigger.projectDir, ...(ctx.deps.timeoutMs ? { timeoutMs: ctx.deps.timeoutMs } : {}) };
+    const options = { projectDir: trigger.projectDir, secrets: true, ...(ctx.deps.timeoutMs ? { timeoutMs: ctx.deps.timeoutMs } : {}) };
     const got = await getFromSource(ctx.paths, found.source, trigger.on.watch, { key: claim.key, ...(claim.url ? { url: claim.url } : {}) }, options);
     if (got.matches) {
       updateClaim(ctx.paths, claim.key, (value) => ({ ...value, checkedAt: ctx.at }), ctx.deps.io);

@@ -305,7 +305,7 @@ export async function turnOn(paths: HomePaths, request: TurnOnRequest): Promise<
       for (const index of entries.keys()) notTaken(resolved, triggerId(resolved.name, resolved.file, index), current);
       for (const [index, entry] of entries.entries()) {
         const source = sources[index]!;
-        const options = { projectDir: request.projectDir, ...(request.timeoutMs ? { timeoutMs: request.timeoutMs } : {}) };
+        const options = { projectDir: request.projectDir, secrets: secretsFor(paths, source, request.who), ...(request.timeoutMs ? { timeoutMs: request.timeoutMs } : {}) };
         const described = await describedEntry(paths, resolved, entries.length, index, entry, source, request);
         // The first call says where the outside system stands. Its events are what matched before
         // this moment, and start nothing.
@@ -358,9 +358,20 @@ export async function turnOn(paths: HomePaths, request: TurnOnRequest): Promise<
   );
 }
 
+/**
+ * Whether a call to this source gets the secrets of secrets.env: a source sous ships, a call the
+ * person makes, or a source file whose text a trigger that is on pinned. An agent's or a run's
+ * call to any other source file gets none, so a file it wrote cannot read the person's tokens.
+ */
+function secretsFor(paths: HomePaths, source: SourceFile, who: Who): boolean {
+  if (source.builtin || who.through.kind === "person") return true;
+  const hash = sourceHash(source.file);
+  return !!hash && readTriggers(paths).some((trigger) => !trigger.stopped && !trigger.source.builtin && trigger.source.file === source.file && trigger.source.hash === hash);
+}
+
 /** The source's describe answer, after a check that the entry asks only for what the source knows. */
 async function describedEntry(paths: HomePaths, resolved: ResolvedWorkflow, count: number, index: number, entry: OnEntry, source: SourceFile, request: TurnOnRequest): Promise<Describe> {
-  const described = await describeSource(paths, source, { projectDir: request.projectDir, ...(request.timeoutMs ? { timeoutMs: request.timeoutMs } : {}) });
+  const described = await describeSource(paths, source, { projectDir: request.projectDir, secrets: secretsFor(paths, source, request.who), ...(request.timeoutMs ? { timeoutMs: request.timeoutMs } : {}) });
   const problems = entryProblems(entry, described);
   if (problems.length) throw new Refusal("workflow_invalid", `meta.on${count > 1 ? `[${index}]` : ""} of ${resolved.name}: ${problems.join("; ")}`, `Fix the entry in ${resolved.file}.`, `sous check ${word(resolved.name)} --json`);
   return described;
@@ -626,10 +637,10 @@ export interface TriggerTest {
  * cursor, and each event says what the round would do. One that is off polls from the start, and
  * its events are where a turn-on would start from, so none of them would start a run.
  */
-export async function testTrigger(paths: HomePaths, request: { workflow: string; projectDir: string; shipped?: string; timeoutMs?: number; lockWaitMs?: number }): Promise<TriggerTest[]> {
+export async function testTrigger(paths: HomePaths, request: { workflow: string; projectDir: string; who: Who; shipped?: string; timeoutMs?: number; lockWaitMs?: number }): Promise<TriggerTest[]> {
   const { resolved, entries } = onEntries(paths, request.projectDir, request.workflow);
   const sources = entries.map((entry) => sourceOf(paths, request.projectDir, entry, request.shipped));
-  const options = { projectDir: request.projectDir, ...(request.timeoutMs ? { timeoutMs: request.timeoutMs } : {}) };
+  const optionsFor = (source: SourceFile) => ({ projectDir: request.projectDir, secrets: secretsFor(paths, source, request.who), ...(request.timeoutMs ? { timeoutMs: request.timeoutMs } : {}) });
   return withTriggerLock(
     paths,
     async () => {
@@ -640,6 +651,7 @@ export async function testTrigger(paths: HomePaths, request: { workflow: string;
         const test: TriggerTest = { trigger: id, on: !!on, problems: [], events: [], more: false };
         tests.push(test);
         try {
+          const options = optionsFor(sources[index]!);
           const described = await describeSource(paths, sources[index]!, options);
           test.problems = entryProblems(entry, described);
           if (test.problems.length) continue;
@@ -687,7 +699,7 @@ export interface ItemEvent {
  * The event of one item, by its key or its URL. A key with a claim gives the claim's event. Else
  * each on entry's source is asked with get, in order, and the first answer wins.
  */
-export async function itemEvent(paths: HomePaths, request: { workflow: string; projectDir: string; item: string; shipped?: string; timeoutMs?: number }): Promise<ItemEvent> {
+export async function itemEvent(paths: HomePaths, request: { workflow: string; projectDir: string; item: string; who: Who; shipped?: string; timeoutMs?: number }): Promise<ItemEvent> {
   const { resolved, entries } = onEntries(paths, request.projectDir, request.workflow);
   const byUrl = request.item.startsWith("https://");
   if (!byUrl && !isEventName(request.item)) {
@@ -702,7 +714,7 @@ export async function itemEvent(paths: HomePaths, request: { workflow: string; p
   for (const entry of entries) {
     const source = sourceOf(paths, request.projectDir, entry, request.shipped);
     try {
-      const answer = await getFromSource(paths, source, entry.watch, byUrl ? { url: request.item } : { key: request.item }, { projectDir: request.projectDir, ...(request.timeoutMs ? { timeoutMs: request.timeoutMs } : {}) });
+      const answer = await getFromSource(paths, source, entry.watch, byUrl ? { url: request.item } : { key: request.item }, { projectDir: request.projectDir, secrets: secretsFor(paths, source, request.who), ...(request.timeoutMs ? { timeoutMs: request.timeoutMs } : {}) });
       const checked = checkEvent(answer.event);
       if ("error" in checked) throw new SourceError(`the source ${source.name} gave a bad event: ${checked.error}`);
       return { event: checked.event, fromClaim: false, matches: answer.matches, ...(answer.why ? { why: answer.why } : {}) };
@@ -718,7 +730,7 @@ export async function itemEvent(paths: HomePaths, request: { workflow: string; p
  * The problems of each on entry against its source, for sous check: a source that is missing or
  * fails to describe itself, and events or watch settings it does not know. Empty with no meta.on.
  */
-export async function checkOnEntries(paths: HomePaths, request: { workflow: string; projectDir: string; shipped?: string; timeoutMs?: number }): Promise<string[]> {
+export async function checkOnEntries(paths: HomePaths, request: { workflow: string; projectDir: string; who: Who; shipped?: string; timeoutMs?: number }): Promise<string[]> {
   const resolved = resolveWorkflow(paths, request.projectDir, request.workflow);
   const entries = resolved.extras.on ?? [];
   const problems: string[] = [];
@@ -733,7 +745,7 @@ export async function checkOnEntries(paths: HomePaths, request: { workflow: stri
       continue;
     }
     try {
-      const described = await describeSource(paths, source, { projectDir: request.projectDir, ...(request.timeoutMs ? { timeoutMs: request.timeoutMs } : {}) });
+      const described = await describeSource(paths, source, { projectDir: request.projectDir, secrets: secretsFor(paths, source, request.who), ...(request.timeoutMs ? { timeoutMs: request.timeoutMs } : {}) });
       problems.push(...entryProblems(entry, described).map((problem) => `${where}: ${problem}`));
     } catch (error) {
       if (!(error instanceof SourceError)) throw error;

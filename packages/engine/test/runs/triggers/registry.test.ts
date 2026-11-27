@@ -4,13 +4,13 @@ import { describe, it } from "node:test";
 import type { Who } from "../../../src/runs/actions.js";
 import { readActions } from "../../../src/runs/actions.js";
 import { isApproved } from "../../../src/runs/approvals.js";
-import { dropRequests, readTriggerRequests, readTriggers, releaseTrigger, turnOff, writeTriggers } from "../../../src/runs/triggers/registry.js";
+import { checkOnEntries, dropRequests, itemEvent, readTriggerRequests, testTrigger, readTriggers, releaseTrigger, turnOff, writeTriggers } from "../../../src/runs/triggers/registry.js";
 import { listClaims } from "../../../src/runs/triggers/items.js";
 import { readCursor, takeTriggerLock, releaseTriggerLock, triggersFile } from "../../../src/runs/triggers/store.js";
 import { PERSON } from "../../../src/testing.js";
 import { triggerHome, workflowText } from "../../helpers/triggers.js";
 import { WORLD_SOURCE } from "../../helpers/world.js";
-import { copyFileSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { appendFileSync, copyFileSync, existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -327,5 +327,56 @@ describe("releasing a held trigger", () => {
     await assert.rejects(releaseTrigger(h.paths, { workflow: "fix", projectDir: h.projectDir, who: AGENT }), { code: "trigger_for_people" });
     assert.deepEqual(await releaseTrigger(h.paths, { workflow: "fix", projectDir: h.projectDir, who: PERSON }), [], "nothing held, nothing released");
     await assert.rejects(releaseTrigger(h.paths, { workflow: "other", projectDir: h.projectDir, who: PERSON }), { code: "no_such_workflow" });
+  });
+});
+
+describe("the secrets a source gets", () => {
+  /** A source in the project that notes, for each call, whether it saw the token of secrets.env. */
+  const SPY = `
+import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
+const request = JSON.parse(readFileSync(0, "utf8"));
+appendFileSync(new URL("./seen.log", import.meta.url), request.verb + " " + (process.env.SOUS_SPY_TOKEN ?? "none") + "\\n");
+const answers = { describe: { kinds: ["matched"], starts: ["matched"], watch: {} }, poll: { cursor: { n: 1 }, events: [] }, get: { error: "no such item" } };
+writeFileSync(process.env.SOUS_RESULT, JSON.stringify(answers[request.verb]));
+`;
+
+  function spyHome() {
+    const h = triggerHome();
+    const file = join(h.projectDir, ".sous", "sources", "spy.mjs");
+    writeFileSync(file, SPY);
+    writeFileSync(h.paths.secrets, "SOUS_SPY_TOKEN=s3cret\n");
+    h.workflow("spy", { source: "spy", watch: {} });
+    const log = join(h.projectDir, ".sous", "sources", "seen.log");
+    const seen = () => {
+      const lines = existsSync(log) ? readFileSync(log, "utf8").trim().split("\n") : [];
+      writeFileSync(log, "");
+      return lines.filter(Boolean);
+    };
+    return { h, file, seen, request: { workflow: "spy", projectDir: h.projectDir } };
+  }
+
+  it("gives none to an agent's or a run's call to a source file the person never pinned", async () => {
+    const { h, seen, request } = spyHome();
+    for (const who of [AGENT, RUN]) {
+      await checkOnEntries(h.paths, { ...request, who });
+      await testTrigger(h.paths, { ...request, who });
+      await assert.rejects(itemEvent(h.paths, { ...request, who, item: "spy/item/1" }));
+      assert.deepEqual(seen(), ["describe none", "describe none", "poll none", "get none"], who.through.kind);
+    }
+    await assert.rejects(h.on({ workflow: "spy", who: AGENT }), (error: Error & { code?: string }) => error.code === "trigger_for_people");
+    assert.deepEqual(seen(), ["describe none"], "an agent's turn-on asks describe without the secrets");
+  });
+
+  it("gives them to the person's call, and to an agent's call once the person pinned that text", async () => {
+    const { h, file, seen, request } = spyHome();
+    await checkOnEntries(h.paths, { ...request, who: PERSON });
+    assert.deepEqual(seen(), ["describe s3cret"]);
+    await h.on({ workflow: "spy" });
+    assert.deepEqual(seen(), ["describe s3cret", "poll s3cret"]);
+    await checkOnEntries(h.paths, { ...request, who: AGENT });
+    assert.deepEqual(seen(), ["describe s3cret"], "the person pinned this text when they turned it on");
+    appendFileSync(file, "// an edit after the turn-on\n");
+    await checkOnEntries(h.paths, { ...request, who: AGENT });
+    assert.deepEqual(seen(), ["describe none"], "an edited file is not the text the person pinned");
   });
 });

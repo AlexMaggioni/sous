@@ -258,7 +258,7 @@ export async function cmdCheck(args: Parsed, ctx: Ctx): Promise<Reply<object>> {
   const given = await withEvent(ctx, dir, name, args.inputs, true);
   const inputs = Object.keys(given.inputs).length ? given.inputs : undefined;
   const result = checkWorkflow(paths, dir, name, inputs);
-  result.problems.push(...(await checkOnEntries(paths, { workflow: name, projectDir: dir, shipped: ctx.machine.sourcesDir })));
+  result.problems.push(...(await checkOnEntries(paths, { workflow: name, projectDir: dir, who: ctx.who, shipped: ctx.machine.sourcesDir })));
   result.notes.push(...given.notes);
   for (const input of Object.keys(result.inputs).filter((key) => RESERVED.includes(key))) {
     result.notes.push(`the input ${input} has the name of a sous flag, so give it after --: sous run ${name} -- --${input} value`);

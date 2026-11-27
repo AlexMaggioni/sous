@@ -82,7 +82,10 @@ A source is a file named `<name>.mjs`, `.js`, `.py` or `.sh`. sous looks for it 
 `run()` step has today.
 
 - The request arrives as JSON on stdin.
-- The values of `secrets.env` are in the environment.
+- The values of `secrets.env` are in the environment when the person calls the source, when a
+  trigger that is on calls it, or when the source is one sous ships or a file whose text a trigger
+  that is on pinned. An agent's or a run's call to any other source file gets none of them, so a
+  source an agent wrote cannot read the person's tokens through `sous check`.
 - The script writes its answer as JSON to the file named by `$SOUS_RESULT`.
 - A non-zero exit, or no answer within 30 seconds, is a failed call. A failed call changes nothing.
 - A source may answer `{ "error": "...", "wait": 120 }` and exit 0. That is a failed call too.

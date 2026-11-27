@@ -66,7 +66,7 @@ const personCall = (action: string, workflow: string, dir: string, extra = ""): 
 
 async function triggerTest(ctx: Ctx, args: Parsed, workflow: string): Promise<Reply<object>> {
   const dir = projectDir(args);
-  const tests = await testTrigger(ctx.paths, { workflow, projectDir: dir, shipped: ctx.machine.sourcesDir });
+  const tests = await testTrigger(ctx.paths, { workflow, projectDir: dir, who: ctx.who, shipped: ctx.machine.sourcesDir });
   const exit = tests.some((test) => test.problems.length || test.error) ? 1 : 0;
   if (ctx.json) return reply({ tests }, { exit });
   return reply({}, { text: tests.flatMap(testLines), exit });
