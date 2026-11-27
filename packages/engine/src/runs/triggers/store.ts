@@ -73,6 +73,9 @@ export interface CursorFile {
   nextAt?: string;
   /** Why the last poll failed. */
   error?: string;
+  /** Set when a round wrote claims and has not yet checked them against burst: that round's time.
+   *  Its claims, and later ones, wait until a poll that answers counts them. */
+  claiming?: string;
 }
 
 export function readCursor(paths: HomePaths, trigger: string): CursorFile | undefined {
@@ -267,6 +270,9 @@ const heldClaimLocks = new Set<string>();
 /** How long a claim's change waits for another process's. A round holds one while it writes a run. */
 const CLAIM_LOCK_WAIT_MS = 120_000;
 
+/** Another process held a claim's lock past the wait. */
+export class ClaimLockTimeout extends Error {}
+
 /**
  * Run `work` while this process holds the lock of one claim, `<claim file>.lock`. Every change to
  * a claim runs under it, so two processes never write over each other's change. Waits for another
@@ -279,7 +285,7 @@ export function withClaimLock<T>(paths: HomePaths, hash: string, work: () => T):
   const until = Date.now() + CLAIM_LOCK_WAIT_MS;
   let token = takeLock(file);
   while (!token) {
-    if (Date.now() >= until) throw new Error(`another sous process changes the claim ${hash} and has not finished in two minutes`);
+    if (Date.now() >= until) throw new ClaimLockTimeout(`another sous process changes the claim ${hash} and has not finished in two minutes`);
     Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 20);
     token = takeLock(file);
   }

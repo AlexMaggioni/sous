@@ -21,7 +21,7 @@ import { checkEvent, type CheckedEvent } from "./event.js";
 import { createClaim, readClaim, readClaimByHash, updateClaim, withClaim, type Claim } from "./items.js";
 import { onHash, readTriggers, writeTriggers, type TriggerEntry } from "./registry.js";
 import { findSource, getFromSource, pollSource, SourceError, sourceHash, type SourceFile } from "./source.js";
-import { addMarker, appendTriggerLog, keyHash, markers, readCursor, releaseTriggerLock, removeMarker, takeTriggerLock, writeCursor, type CursorFile, type TriggerLogLine } from "./store.js";
+import { addMarker, appendTriggerLog, ClaimLockTimeout, keyHash, markers, readCursor, releaseTriggerLock, removeMarker, takeTriggerLock, writeCursor, type CursorFile, type TriggerLogLine } from "./store.js";
 
 /** The points of the power cut table, where a test makes the round stop as a cut would. */
 export type CutPoint = "poll" | "answer" | "marker" | "claim" | "cursor" | "createRun" | "record" | "launch" | "launched";
@@ -108,8 +108,15 @@ async function pollTrigger(ctx: Context, trigger: TriggerEntry, saved: CursorFil
   if ("stopped" in found) return stop(ctx, trigger, found.stopped);
   const options = { projectDir: trigger.projectDir, ...(ctx.deps.timeoutMs ? { timeoutMs: ctx.deps.timeoutMs } : {}) };
   let last = saved;
-  let newClaims = 0;
+  // A round cut off after it wrote claims left claiming set. Its claims count toward this burst.
+  let newClaims = saved.claiming ? claimsSince(ctx, trigger, saved.claiming) : 0;
   let events = 0;
+  // The first claim of the round marks the cursor, so a cut before the burst check leaves the claims waiting.
+  const mark = () => {
+    if (last.claiming) return;
+    last = { ...last, claiming: at };
+    writeCursor(paths, trigger.id, last, ctx.deps.io);
+  };
   try {
     for (let page = 1; ; page++) {
       ctx.cut("poll");
@@ -119,13 +126,21 @@ async function pollTrigger(ctx: Context, trigger: TriggerEntry, saved: CursorFil
       const checked = answer.events.map((raw) => checkEvent(raw));
       const bad = checked.find((entry): entry is { error: string } => "error" in entry);
       if (bad) throw new SourceError(`the source ${found.source.name} gave a bad event: ${bad.error}`);
-      for (const entry of checked as Array<{ event: CheckedEvent }>) newClaims += onEvent(ctx, trigger, entry.event);
+      for (const entry of checked as Array<{ event: CheckedEvent }>) newClaims += onEvent(ctx, trigger, entry.event, mark);
       events += checked.length;
       // A hold reaches the disk before the cursor moves, so a cut between the two still holds.
       if (!trigger.held && burstHit(trigger.on, newClaims)) holdTrigger(ctx, trigger, `burst: ${newClaims} new items in one poll, more than burst ${trigger.on.burst}`);
       if (!trigger.held && answer.gap) holdTrigger(ctx, trigger, `gap: ${answer.gap}`);
       const more = answer.more && page < PAGES_PER_ROUND;
-      last = { cursor: answer.cursor, lastGood: at, lastPoll: at, failures: 0, nextAt: new Date(now.getTime() + (answer.more ? 0 : nextPollMs(trigger.on, answer.next))).toISOString() };
+      // The last page of the round checked every claim against burst, so it clears claiming.
+      last = {
+        cursor: answer.cursor,
+        lastGood: at,
+        lastPoll: at,
+        failures: 0,
+        nextAt: new Date(now.getTime() + (answer.more ? 0 : nextPollMs(trigger.on, answer.next))).toISOString(),
+        ...(more && last.claiming ? { claiming: last.claiming } : {}),
+      };
       ctx.cut("cursor");
       writeCursor(paths, trigger.id, last, ctx.deps.io);
       if (!more) break;
@@ -135,7 +150,9 @@ async function pollTrigger(ctx: Context, trigger: TriggerEntry, saved: CursorFil
   } catch (error) {
     if (!(error instanceof SourceError)) throw error;
     const failures = last.failures + 1;
-    writeCursor(paths, trigger.id, { ...last, lastPoll: at, failures, error: error.message, nextAt: new Date(now.getTime() + backoffMs(failures)).toISOString() }, ctx.deps.io);
+    // A source that asks for a wait, such as at a rate limit, gets at least that wait.
+    const waitMs = Math.max(backoffMs(failures), error.waitMs ?? 0);
+    writeCursor(paths, trigger.id, { ...last, lastPoll: at, failures, error: error.message, nextAt: new Date(now.getTime() + waitMs).toISOString() }, ctx.deps.io);
     ctx.report.failed.push(trigger.id);
     appendTriggerLog(paths, { at, decision: "failed", trigger: trigger.id, why: error.message });
     ctx.log(`trigger ${trigger.id}: the poll failed, try ${failures}: ${error.message}`);
@@ -162,8 +179,19 @@ function currentSource(ctx: Context, trigger: TriggerEntry): { source: SourceFil
   return { source: found };
 }
 
-/** Claim, log or pass on one checked event. Gives 1 when it counts toward the trigger's burst. */
-function onEvent(ctx: Context, trigger: TriggerEntry, event: CheckedEvent): number {
+/** This trigger's claims that wait for a start and were made at `since` or later. */
+function claimsSince(ctx: Context, trigger: TriggerEntry, since: string): number {
+  let count = 0;
+  for (const marker of markers(ctx.paths)) {
+    const claim = readClaimByHash(ctx.paths, marker.hash);
+    if (claim && !claim.broken && claim.state === "claimed" && claim.by.kind === "trigger" && claim.by.trigger === trigger.id && claim.claimedAt >= since) count++;
+  }
+  return count;
+}
+
+/** Claim, log or pass on one checked event. Gives 1 when it counts toward the trigger's burst.
+ *  mark runs before the first claim is written. */
+function onEvent(ctx: Context, trigger: TriggerEntry, event: CheckedEvent, mark: () => void): number {
   const { paths, at } = ctx;
   const claim = readClaim(paths, event.key);
   const decision = decideEvent(event, claim, trigger.on, trigger.starts);
@@ -172,8 +200,8 @@ function onEvent(ctx: Context, trigger: TriggerEntry, event: CheckedEvent): numb
     const mine = claim!.by.kind === "trigger" && claim!.by.trigger === trigger.id;
     // Another trigger that watches the same items claimed this event first.
     if (!mine) appendTriggerLog(paths, { ...line, runId: claim!.runId, why: `another trigger or the person claimed the item first, for run ${claim!.runId || "none"}` });
-    // A poll again after a crash: a claim this trigger made that has no run yet still counts.
-    return mine && claim!.state === "claimed" && !loadRecord(paths, claim!.runId) ? 1 : 0;
+    // A claim a cut-off round made counts through claimsSince, so it is not counted again here.
+    return 0;
   }
   if (decision.what === "follow-up") {
     followUp(ctx, trigger, claim!, event);
@@ -184,6 +212,7 @@ function onEvent(ctx: Context, trigger: TriggerEntry, event: CheckedEvent): numb
     return 0;
   }
   const runId = generateRunId();
+  mark();
   // The marker comes first, so no claim exists without one.
   ctx.cut("marker");
   addMarker(paths, event.key, at, ctx.deps.io);
@@ -270,7 +299,13 @@ async function settle(ctx: Context): Promise<void> {
       removeMarker(ctx.paths, marker.hash);
       continue;
     }
-    await settleClaim(ctx, claim, triggers.get(claim.by.trigger), loadOf);
+    try {
+      await settleClaim(ctx, claim, triggers.get(claim.by.trigger), loadOf);
+    } catch (error) {
+      // A claim another process keeps locked waits for the next round. The claims after it go on.
+      if (!(error instanceof ClaimLockTimeout)) throw error;
+      ctx.log(`claim ${claim.key}: ${error.message}. It waits for the next round`);
+    }
   }
 }
 
@@ -300,9 +335,14 @@ function loads(ctx: Context): { of(trigger: TriggerEntry): TriggerLoad; started(
 async function settleClaim(ctx: Context, claim: Claim, trigger: TriggerEntry | undefined, load: ReturnType<typeof loads>): Promise<void> {
   const { paths } = ctx;
   if (!loadRecord(paths, claim.runId)) {
+    // launchingAt is written only after the run's record is on disk. A claim that has it and no
+    // record had its run launched, then removed by the person or by sous prune. It started once.
+    if (claim.launchingAt) return startedOnce(ctx, claim, trigger);
     if (!trigger) return skip(ctx, claim, "its trigger is off", false);
     const why = trigger.stopped ? `the trigger stopped: ${trigger.stopped}` : holdFor(trigger, trigger.on, load.of(trigger));
     if (why) return holdClaim(ctx, claim, why);
+    // A round that wrote claims was cut off before it checked them against burst. The next poll that answers does.
+    if (readCursor(paths, trigger.id)?.claiming) return;
     // A claim that waited is checked again: the item may have closed meanwhile.
     if (claim.heldAt && !(await stillMatches(ctx, claim, trigger))) return;
     // The person's start by hand reads the claim under the same lock. It sees the claim before
@@ -400,9 +440,19 @@ function holdClaim(ctx: Context, claim: Claim, why: string): void {
   appendTriggerLog(ctx.paths, { at: ctx.at, decision: "held", ...(claim.by.kind === "trigger" ? { trigger: claim.by.trigger } : {}), key: claim.key, runId: claim.runId, why });
 }
 
-function skip(ctx: Context, claim: Claim, why: string, tell: boolean): void {
-  updateClaim(ctx.paths, claim.key, (value) => ({ ...value, state: "skipped", why, held: undefined }), ctx.deps.io);
+/** A claim whose run was launched and then removed. It never starts again. */
+function startedOnce(ctx: Context, claim: Claim, trigger: TriggerEntry | undefined): void {
+  const done = updateClaim(ctx.paths, claim.key, (value) => (value.state === "claimed" ? { ...value, state: "started", startedAt: value.launchingAt, held: undefined } : value), ctx.deps.io);
   removeMarker(ctx.paths, keyHash(claim.key));
+  if (done.state !== "started" || claim.state !== "claimed") return;
+  appendTriggerLog(ctx.paths, { at: ctx.at, decision: "started", ...(trigger ? { trigger: trigger.id } : {}), key: claim.key, runId: claim.runId, why: "its run launched, and was removed before sous noted the start" });
+}
+
+function skip(ctx: Context, claim: Claim, why: string, tell: boolean): void {
+  // The person's start by hand may have changed the claim during the source's get. Theirs stands.
+  const now = updateClaim(ctx.paths, claim.key, (value) => (value.state === "claimed" ? { ...value, state: "skipped", why, held: undefined } : value), ctx.deps.io);
+  removeMarker(ctx.paths, keyHash(claim.key));
+  if (now.state !== "skipped" || now.why !== why) return;
   appendTriggerLog(ctx.paths, { at: ctx.at, decision: "skipped", ...(claim.by.kind === "trigger" ? { trigger: claim.by.trigger } : {}), key: claim.key, runId: claim.runId, why });
   if (tell) ctx.tell("An item that waited was skipped", `${claim.url ?? claim.key}: ${why}. sous run with --event starts it by hand.`);
 }

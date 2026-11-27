@@ -34,6 +34,10 @@ export interface WorldState {
   sleepMs?: number;
   /** The source says it has more on every poll. */
   endless?: boolean;
+  /** The source answers a failure that asks sous to wait this many seconds. */
+  waitFor?: number;
+  /** The source answers a later poll with a null cursor, as a wrong source might. */
+  nullCursor?: boolean;
 }
 
 export interface World {

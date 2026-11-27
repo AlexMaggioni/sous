@@ -2,7 +2,7 @@
 // test changes that file to make things happen. Each call adds its verb to <file>.calls.
 //
 // The world: { clock, items: [{ id, at, created, open, labels, author, trust, title, body, branch }],
-//              fail, gap, next, pageSize, loudFirst, badEvent, sleepMs, endless }
+//              fail, gap, next, pageSize, loudFirst, badEvent, sleepMs, endless, waitFor, nullCursor }
 // `at` is the clock of the item's last change. An item matches when it is open (unless watch.open
 // is false), has every label of watch.labels, and its author is watch.author when that is set.
 // An endless world says it has more on every poll.
@@ -29,6 +29,10 @@ if (world.sleepMs) await new Promise((resolve) => setTimeout(resolve, world.slee
 if (world.fail) {
   process.stderr.write(`${world.fail}\n`);
   process.exit(1);
+}
+if (world.waitFor) {
+  answer({ error: "the world asks for a wait", wait: world.waitFor });
+  process.exit(0);
 }
 
 // Why the item does not match the watch, or undefined when it does.
@@ -89,7 +93,7 @@ for (const item of page) {
 if (world.badEvent) events.push({ id: "bad id with spaces", key: "world/item/bad", kind: "matched", at: "now" });
 const since = page.length ? page[page.length - 1].at : cursor.since;
 answer({
-  cursor: { ...cursor, since, atStart, matched },
+  cursor: world.nullCursor ? null : { ...cursor, since, atStart, matched },
   events,
   more: Boolean(world.endless) || page.length < changed.length,
   ...(world.next ? { next: world.next } : {}),

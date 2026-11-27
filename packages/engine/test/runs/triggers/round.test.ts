@@ -226,6 +226,78 @@ describe("a power cut at any point", () => {
   });
 });
 
+describe("a round cut off after its claims", () => {
+  it("keeps the claims waiting while the next poll fails, and the poll that answers checks them against burst", async () => {
+    const h = triggerHome({ on: { burst: 2 } });
+    const id = (await h.on()).triggers[0]!.id;
+    for (const item of [1, 2, 3, 4]) h.w.touch(item, { open: true });
+    let claims = 0;
+    await assert.rejects(h.round({ cut: (at) => { if (at === "claim" && ++claims === 4) throw new Error("cut"); } }));
+    assert.equal(listClaims(h.paths).length, 3, "the cut came before the fourth claim");
+    assert.equal(readTriggers(h.paths)[0]!.held, undefined, "the cut came before the burst check");
+    h.w.set((state) => {
+      state.fail = "the network is not up yet";
+    });
+    assert.deepEqual((await h.round()).failed, [id]);
+    assert.deepEqual(h.launched, [], "no claim of the cut-off round starts before its burst check");
+    assert.ok(readCursor(h.paths, id)!.claiming, "the failed poll keeps the mark");
+    h.w.set((state) => {
+      delete state.fail;
+    });
+    await h.round();
+    assert.match(readTriggers(h.paths)[0]!.held ?? "", /^burst: 4 new items/);
+    assert.deepEqual(h.launched, []);
+    assert.equal(readCursor(h.paths, id)!.claiming, undefined);
+  });
+
+  it("keeps the mark when the person turns the trigger on again", async () => {
+    const h = triggerHome({ on: { burst: 2 } });
+    const id = (await h.on()).triggers[0]!.id;
+    for (const item of [1, 2, 3, 4]) h.w.touch(item, { open: true });
+    let claims = 0;
+    await assert.rejects(h.round({ cut: (at) => { if (at === "claim" && ++claims === 4) throw new Error("cut"); } }));
+    const claiming = readCursor(h.paths, id)!.claiming;
+    await h.on();
+    assert.equal(readCursor(h.paths, id)!.claiming, claiming);
+    await h.round();
+    assert.deepEqual(h.launched, []);
+    assert.match(readTriggers(h.paths)[0]!.held ?? "", /^burst: 3 new items/);
+  });
+
+  it("does not count again a claim that waits under maxActive, so no burst comes of it", async () => {
+    const h = triggerHome({ on: { burst: 1, maxActive: 1 } });
+    await h.on();
+    h.w.touch(1, { open: true });
+    await h.round();
+    h.w.touch(2, { open: true });
+    await h.round();
+    for (let n = 0; n < 3; n++) {
+      h.w.touch(2, { title: `edit ${n}` });
+      await h.round();
+    }
+    assert.equal(readTriggers(h.paths)[0]!.held, undefined);
+    assert.equal(started(h).length, 1);
+  });
+
+  it("marks a claim started, and launches nothing, when its run launched and was removed before the claim said so", async () => {
+    const h = triggerHome();
+    await h.on();
+    h.w.touch(1, { open: true });
+    await assert.rejects(h.round({ cut: (at) => { if (at === "launched") throw new Error("cut"); } }));
+    const runId = runOf(h, 1)!;
+    done(h, runId);
+    assert.deepEqual(discardRun(h.paths, runId, PERSON, { remove: true }), []);
+    removeRun(h.paths, runId, PERSON);
+    assert.equal(loadRecord(h.paths, runId), undefined);
+    await h.round();
+    await h.round();
+    const claim = readClaim(h.paths, key(1))!;
+    assert.equal(claim.state, "started");
+    assert.deepEqual(started(h), [runId], "one launch");
+    assert.deepEqual(markers(h.paths), []);
+  });
+});
+
 describe("a real kill", () => {
   it("leaves the first claim whole on the disk, and the next round starts each item once", async () => {
     const h = triggerHome();
@@ -249,13 +321,15 @@ describe("a real kill", () => {
     const [, signal] = await exited;
     assert.equal(signal, "SIGKILL");
 
-    // The marker went to the disk, then the claim: each file before its name, and each name before
-    // the next step.
-    assert.equal(out, "CLAIMED fsync,rename,fsync,fsync,link,fsync\n");
+    // The cursor's claiming mark went to the disk, then the marker, then the claim: each file
+    // before its name, and each name before the next step.
+    assert.equal(out, "CLAIMED fsync,rename,fsync,fsync,rename,fsync,fsync,link,fsync\n");
     const claims = listClaims(h.paths);
     assert.equal(claims.length, 1, "the kill came after one claim");
     assert.equal(claims[0]!.state, "claimed");
-    assert.deepEqual(readCursor(h.paths, trigger), before, "the cursor did not move");
+    const { claiming, ...cursor } = readCursor(h.paths, trigger)!;
+    assert.deepEqual(cursor, before, "the cursor did not move");
+    assert.equal(claiming, new Date(clock).toISOString(), "the claims of the killed round wait for a burst check");
     assert.equal(existsSync(launches), false, "the killed round launched nothing");
 
     await h.round();
@@ -424,6 +498,32 @@ describe("a poll that fails", () => {
     });
     await h.round();
     assert.equal(started(h).length, 1);
+  });
+
+  it("waits as long as the source asks when its failure answer names a wait", async () => {
+    const h = triggerHome();
+    const id = (await h.on()).triggers[0]!.id;
+    h.w.set((state) => {
+      state.waitFor = 1800;
+    });
+    const report = await h.round();
+    assert.deepEqual(report.failed, [id]);
+    const cursor = readCursor(h.paths, id)!;
+    assert.match(cursor.error ?? "", /the world asks for a wait/);
+    assert.equal(Date.parse(cursor.nextAt!) - h.now().getTime(), 1800_000);
+  });
+
+  it("fails a poll whose answer has a null cursor, and claims nothing of it", async () => {
+    const h = triggerHome();
+    const id = (await h.on()).triggers[0]!.id;
+    const before = readCursor(h.paths, id)!.cursor;
+    h.w.set((state) => {
+      state.nullCursor = true;
+    });
+    h.w.touch(1, { open: true });
+    assert.deepEqual((await h.round()).failed, [id]);
+    assert.deepEqual(readCursor(h.paths, id)!.cursor, before);
+    assert.deepEqual(listClaims(h.paths), []);
   });
 
   it("is not due before its next poll", async () => {

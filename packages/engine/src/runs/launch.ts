@@ -99,6 +99,8 @@ export function createRun(paths: HomePaths, request: CreateRunRequest): RunRecor
     throw new Refusal("workflow_invalid", `${resolved.name} works in the project folder, and a run an outside event starts never does`, `Set place: "worktree" or place: "none" in the meta of ${resolved.file}.`, null);
   }
   const prepared = reuse ? reusedPlace(reuse) : preparePlace(paths, place, runId, request.projectDir);
+  // Everything that can still fail comes before the claim is joined, so a refusal leaves the claim as it was.
+  const accounts = accountsForRun(paths, process.env, { caller: request.caller, parentRunId: request.startedByRun });
   const event = eventStart ? joinClaim(paths, eventStart.event, request.who, runId, resolved.name) : undefined;
   const record: RunRecord = {
     runId,
@@ -125,7 +127,7 @@ export function createRun(paths: HomePaths, request: CreateRunRequest): RunRecor
     through: request.who.through,
     ...(letAgentAnswer ? { letAgentAnswer } : {}),
     workflowHash: workflowHash(resolved.script),
-    accounts: accountsForRun(paths, process.env, { caller: request.caller, parentRunId: request.startedByRun }),
+    accounts,
   };
   saveRecord(paths, record);
   if (!person) rememberProject(paths, request.projectDir);
