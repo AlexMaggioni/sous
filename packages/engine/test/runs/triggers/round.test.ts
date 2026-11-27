@@ -1,5 +1,8 @@
 import assert from "node:assert/strict";
-import { readFileSync, writeFileSync } from "node:fs";
+import { spawn } from "node:child_process";
+import { once } from "node:events";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { describe, it } from "node:test";
 import { approveWorkflow } from "../../../src/runs/approvals.js";
 import { createRun } from "../../../src/runs/launch.js";
@@ -193,6 +196,50 @@ describe("a power cut at any point", () => {
     h.w.touch(2, { open: true });
     await h.round();
     assert.match(readTriggers(h.paths)[0]!.held ?? "", /^burst: 2 new items/);
+  });
+});
+
+describe("a real kill", () => {
+  it("leaves the first claim whole on the disk, and the next round starts each item once", async () => {
+    const h = triggerHome();
+    const trigger = (await h.on()).triggers[0]!.id;
+    for (const id of [1, 2, 3]) h.w.touch(id, { open: true });
+    const before = readCursor(h.paths, trigger);
+    const launches = join(h.paths.home, "child-launches.txt");
+    const fixture = join(import.meta.dirname, "..", "..", "fixtures", "triggers", "rounder.ts");
+    const clock = h.now().getTime() + 10 * 60_000;
+    const child = spawn(process.execPath, ["--import", "tsx", fixture, h.paths.home, launches, String(clock)], { stdio: ["ignore", "pipe", "inherit"] });
+    const exited = once(child, "exit");
+    let out = "";
+    await new Promise<void>((resolve, reject) => {
+      child.stdout.on("data", (chunk) => {
+        out += chunk;
+        if (out.includes("\n")) resolve();
+      });
+      void exited.then(() => reject(new Error(`the round ended before its second claim: ${out}`)));
+    });
+    child.kill("SIGKILL");
+    const [, signal] = await exited;
+    assert.equal(signal, "SIGKILL");
+
+    // The marker went to the disk, then the claim: each file before its name, and each name before
+    // the next step.
+    assert.equal(out, "CLAIMED fsync,rename,fsync,fsync,link,fsync\n");
+    const claims = listClaims(h.paths);
+    assert.equal(claims.length, 1, "the kill came after one claim");
+    assert.equal(claims[0]!.state, "claimed");
+    assert.deepEqual(readCursor(h.paths, trigger), before, "the cursor did not move");
+    assert.equal(existsSync(launches), false, "the killed round launched nothing");
+
+    await h.round();
+    await h.round();
+    const after = listClaims(h.paths);
+    assert.deepEqual(after.map((claim) => claim.key).sort(), [key(1), key(2), key(3)]);
+    assert.equal(after.find((claim) => claim.key === claims[0]!.key)!.runId, claims[0]!.runId, "the claim kept the run id it had before the kill");
+    assert.ok(after.every((claim) => claim.state === "started"));
+    assert.deepEqual(started(h).sort(), after.map((claim) => claim.runId).sort(), "one start per claim, of its run");
+    assert.deepEqual(listRuns(h.paths).map((run) => run.runId).sort(), after.map((claim) => claim.runId).sort(), "one record per claim");
+    assert.deepEqual(markers(h.paths), []);
   });
 });
 
