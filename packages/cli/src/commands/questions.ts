@@ -6,6 +6,7 @@ import { reply, type Reply } from "../reply.js";
 import { age, needRun, stopReply } from "./common.js";
 import { answerNext, resumeNext, waitNext } from "./next.js";
 import type { Ctx } from "./index.js";
+import { requestLines } from "./trigger.js";
 
 function needQuestion(paths: HomePaths, id: string | undefined): RunQuestion {
   if (!id) throw new Usage("give a question id (sous inbox shows them)");
@@ -29,7 +30,7 @@ export function cmdInbox(args: Parsed, ctx: Ctx): Reply<object> {
     `  ${hint(question)}`,
   ]);
   for (const request of requests) {
-    text.push(`an agent asks to turn on ${request.workflow}, on ${request.source}  ${age(request.at, ctx.now())} ago`, `  ${request.command}    (sous trigger off ${request.trigger} drops it)`);
+    text.push(`an agent asks to turn on ${request.workflow}, on ${request.source}  ${age(request.at, ctx.now())} ago`, ...requestLines(request, "  "), `  sous trigger off ${request.trigger} drops it`);
   }
   return reply({}, { text });
 }

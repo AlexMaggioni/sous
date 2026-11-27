@@ -432,6 +432,14 @@ describe("an agent's request to turn a trigger on, on the page", () => {
     assert.equal(ask?.every, "45s");
     assert.deepEqual(ask?.limits, { maxActive: 2 });
     assert.deepEqual(ask?.argv, ["trigger", "on", join(projectDir, ".sous", "workflows", "fix.js"), "--project", projectDir]);
+    assert.equal(ask?.changed, undefined);
+
+    // An edit after the request: the page shows what the button turns on now, and says it changed.
+    const edited = { ...meta, on: { ...meta.on, watch: { file: board, label: "any" } } };
+    writeFileSync(join(projectDir, ".sous", "workflows", "fix.js"), `export const meta = ${JSON.stringify(edited)}\nreturn args.event.key\n`);
+    const [now] = (await call(server, "/api/requests")).json as TriggerAsk[];
+    assert.deepEqual(now?.watch, { file: board, label: "any" });
+    assert.match(now?.changed ?? "", /changed in .* since the agent asked/);
 
     const answer = await call(server, "/api/call", { method: "POST", body: { argv: ask!.argv } });
     const reply = answer.json as CallReply;

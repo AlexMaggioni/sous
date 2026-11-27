@@ -73,7 +73,8 @@ function stepName(request: Request): string {
 const at = (request: Request, i: number) => request.words[i]!;
 
 /** An agent's request as the page shows it, with the words of the person's turn-on. The words
- *  name the workflow's file and project, so the call turns on what the agent asked for. */
+ *  name the workflow's file and project. The terms are what the file says now, which is what the
+ *  call turns on, and changed says when that differs from what the agent asked for. */
 function triggerAsk(request: TriggerRequest): TriggerAsk {
   const through = request.by.through;
   // The engine keeps the poll's pace with the limits. The page names it apart, since it limits nothing.
@@ -90,6 +91,7 @@ function triggerAsk(request: TriggerRequest): TriggerAsk {
     ...(every !== undefined ? { every } : {}),
     limits,
     ...(through.kind === "agent" ? { program: through.program } : {}),
+    ...(request.changed ? { changed: request.changed } : {}),
     at: request.at,
     command: request.command,
     argv: ["trigger", "on", request.file, "--project", request.projectDir],

@@ -85,6 +85,18 @@ describe("the terms of a request", () => {
   });
 });
 
+describe("a request whose entry changed", () => {
+  test("says so above the terms, which are what the file says now", () => {
+    show({ ...ASK, changed: "the on entry changed in /p/.sous/workflows/fix.js since the agent asked." });
+    expect(screen.getByRole("status")).toHaveTextContent("Changed since the agent asked: the on entry changed in /p/.sous/workflows/fix.js since the agent asked.");
+  });
+
+  test("shows no such line when the terms are what the agent asked for", () => {
+    show();
+    expect(screen.queryByRole("status")).toBeNull();
+  });
+});
+
 describe("the row's buttons", () => {
   test("Turn on sends the person's turn-on, and Drop sends the turn-off", async () => {
     const calls = serve();

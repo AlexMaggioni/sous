@@ -1,7 +1,7 @@
 // sous trigger and sous item: the outside events that start a workflow, and the claims of their
 // items. Only the person turns a trigger on or releases one. An agent's turn-on writes a request.
 
-import { claimItem, daemonPid, listClaims, readTriggerLog, rememberProject, releaseTrigger, testTrigger, triggerStatus, turnOff, turnOn, word, type Claim, type TriggerLogLine, type TriggerTest } from "@sous-run/engine";
+import { claimItem, daemonPid, listClaims, readTriggerLog, rememberProject, releaseTrigger, testTrigger, triggerStatus, triggerTerms, turnOff, turnOn, word, type Claim, type TriggerLogLine, type TriggerTerms, type TriggerTest } from "@sous-run/engine";
 import { Usage, type Parsed } from "../args.js";
 import { cut, reply, type Next, type Reply } from "../reply.js";
 import { age, projectDir } from "./common.js";
@@ -31,6 +31,32 @@ export async function cmdTrigger(args: Parsed, ctx: Ctx): Promise<Reply<object>>
   return spec.run(ctx, args, workflow ?? "");
 }
 
+const shown = (value: unknown) => (typeof value === "string" ? value : JSON.stringify(value));
+const pairs = (values: Record<string, unknown>) =>
+  Object.entries(values)
+    .map(([name, value]) => `${name} ${shown(value)}`)
+    .join(", ");
+
+/** The terms of a trigger, one line each, as the page shows them: what it watches, on which
+ *  events, from whom, how often, and its limits. */
+function termLines(terms: TriggerTerms): string[] {
+  const { every, ...limits } = terms.limits;
+  const from = terms.from === undefined ? "members" : Array.isArray(terms.from) ? terms.from.join(", ") : terms.from;
+  return [
+    `watches ${terms.source}: ${pairs(terms.watch) || "everything it sees"}`,
+    `starts a run on ${(terms.events ?? ["matched"]).join(", ")}, for the items of ${from === "anyone" ? "anyone who can write one" : from}`,
+    `polls every ${every ?? "1m"}`,
+    Object.keys(limits).length ? `limits: ${pairs(limits)}` : "no limits",
+  ];
+}
+
+/** A request's lines under its title, indented, with the warning when its entry changed. */
+export const requestLines = (request: TriggerTerms & { command: string; changed?: string }, indent: string): string[] => [
+  ...(request.changed ? [`${indent}changed: ${request.changed}`] : []),
+  ...termLines(request).map((line) => `${indent}${line}`),
+  `${indent}${request.command}`,
+];
+
 /** The command the person types in their own terminal, with the project, since they may be elsewhere. */
 const personCall = (action: string, workflow: string, dir: string, extra = ""): string => `sous trigger ${action} ${word(workflow)} --project ${word(dir)}${extra}`;
 
@@ -57,10 +83,11 @@ async function triggerOn(ctx: Ctx, args: Parsed, workflow: string): Promise<Repl
   const command = personCall("on", workflow, dir);
   const result = await turnOn(ctx.paths, { workflow, projectDir: dir, who: ctx.who, yes: args.flags.yes === true, shipped: ctx.machine.sourcesDir, command });
   const notes = [...result.notes, ...(daemonPid(ctx.paths) ? [] : [SERVICE_DOWN])];
-  const triggers = result.triggers.map((trigger) => ({ id: trigger.id, workflow: trigger.name, source: trigger.source.name, starts: trigger.starts, turnedOnAt: trigger.turnedOnAt }));
+  const triggers = result.triggers.map((trigger) => ({ id: trigger.id, workflow: trigger.name, ...triggerTerms(trigger.on), starts: trigger.starts, turnedOnAt: trigger.turnedOnAt }));
   const next: Next[] = [{ call: "sous trigger list --json", does: "shows each trigger and its last poll" }];
   if (ctx.json) return reply({ triggers }, { notes, next });
-  const text = triggers.map((trigger) => `on: ${trigger.id}  ${trigger.source}  starts a run on ${trigger.starts.join(", ")} from now`);
+  // The events line names the kinds that start a run, which the source's describe gives when the entry names none.
+  const text = triggers.flatMap((trigger) => [`on: ${trigger.id}  from now`, ...termLines({ ...trigger, events: trigger.starts }).map((line) => `  ${line}`)]);
   return reply({}, { text, notes });
 }
 
@@ -100,7 +127,7 @@ function triggerList(ctx: Ctx): Reply<object> {
     if (trigger.call) text.push(`  ${trigger.call}`);
   }
   if (data.claims.length) text.push("claims that wait", ...data.claims.map((claim) => `  ${claim.key}  ${claim.trigger}  ${claim.held}`));
-  if (data.requests.length) text.push("an agent asks to turn on", ...data.requests.map((request) => `  ${request.workflow}  ${request.source}  ${age(request.at, now)} ago\n    ${request.command}`));
+  if (data.requests.length) text.push("an agent asks to turn on", ...data.requests.flatMap((request) => [`  ${request.workflow}  ${request.source}  ${age(request.at, now)} ago`, ...requestLines(request, "    ")]));
   return reply({}, { text, notes });
 }
 

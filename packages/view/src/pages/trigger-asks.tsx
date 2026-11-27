@@ -48,6 +48,11 @@ export function TriggerAskRow({ ask }: { ask: TriggerAsk }) {
         <p className="mt-0.5 text-xs text-muted">
           {ask.program ? `An agent on ${ask.program === "codex" ? "Codex" : "Claude Code"}` : "An agent"} asks to start {ask.workflow} on outside events. Only you turn it on.
         </p>
+        {ask.changed && (
+          <p role="status" className="mt-1.5 text-sm text-fg [overflow-wrap:anywhere]">
+            Changed since the agent asked: {ask.changed}
+          </p>
+        )}
         <ul className="mt-1.5 text-sm text-muted">
           {askTerms(ask).map((line) => (
             <li key={line} className="[overflow-wrap:anywhere]">

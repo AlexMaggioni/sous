@@ -294,7 +294,8 @@ export interface TriggerAsk {
   /** The workflow's file and its project's folder. */
   file: string;
   project: string;
-  /** The source and what it watches, from the workflow's meta.on as it was at the request. */
+  /** The source and what it watches, from the workflow's meta.on as the file says now, which is
+   *  what Turn on turns on. */
   source: string;
   watch: Record<string, unknown>;
   events?: string[];
@@ -306,6 +307,9 @@ export interface TriggerAsk {
   limits: Record<string, unknown>;
   /** The agent's program, when it named one. */
   program?: string;
+  /** Why the terms are not what the agent asked for: the entry changed in the file, or is gone.
+   *  Unset when they are what the agent asked for. */
+  changed?: string;
   at: string;
   /** The command the person types in a terminal. */
   command: string;
