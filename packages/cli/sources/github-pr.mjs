@@ -34,6 +34,15 @@ const LOW_RATE = 100;
 /** A request this source cannot answer, such as an unknown verb. The process exits 64. */
 export class RequestError extends Error {}
 
+/** A limit that asks for a wait. The answer is a failure answer, { error, wait }, so sous waits
+ *  that many seconds before it calls again. */
+export class WaitError extends Error {
+  constructor(message, wait) {
+    super(message);
+    this.wait = wait;
+  }
+}
+
 const list = (value) => (value === undefined ? [] : Array.isArray(value) ? value : [value]);
 
 /** The trigger's watch, checked, with every list in one shape. Throws on a wrong value. */
@@ -153,13 +162,13 @@ export function github(env, fetcher) {
       const said = body && typeof body.message === "string" ? `: ${body.message}` : "";
       if (response.status === 401) throw new Error(`GitHub refused SOUS_GITHUB_TOKEN (401${said}). Check the token in ~/.sous/secrets.env`);
       if ((response.status === 403 || response.status === 429) && rate?.remaining === 0) {
-        throw new Error(`GitHub's rate limit for this token is used up until ${new Date(rate.reset * 1000).toISOString()}`);
+        throw new WaitError(`GitHub's rate limit for this token is used up until ${new Date(rate.reset * 1000).toISOString()}`, Math.max(60, Math.ceil(rate.reset - Date.now() / 1000) + 5));
       }
       // GitHub's secondary limit says how long to wait in Retry-After, or only in its message.
       const retryAfter = response.headers.get("retry-after");
       const retry = retryAfter !== null && Number.isFinite(Number(retryAfter)) ? Number(retryAfter) : undefined;
       if ((response.status === 403 || response.status === 429) && (retry !== undefined || /secondary rate limit/i.test(said))) {
-        throw new Error(`GitHub's secondary rate limit asks this token to wait ${retry ?? 60} seconds${said}`);
+        throw new WaitError(`GitHub's secondary rate limit asks this token to wait ${retry ?? 60} seconds${said}`, Math.max(60, retry ?? 60));
       }
       if (response.status === 404) throw new Error(`GitHub found nothing at ${path} (404). The repository may not exist, or the token cannot read it`);
       throw new Error(`GitHub answered ${response.status} for ${path}${said}`);
@@ -359,6 +368,10 @@ async function main() {
     if (!process.env.SOUS_RESULT) throw new Error("SOUS_RESULT is not set, so the answer has nowhere to go");
     writeFileSync(process.env.SOUS_RESULT, JSON.stringify(result));
   } catch (error) {
+    if (error instanceof WaitError && process.env.SOUS_RESULT) {
+      writeFileSync(process.env.SOUS_RESULT, JSON.stringify({ error: error.message, wait: error.wait }));
+      return;
+    }
     process.stderr.write(`github-pr: ${error.message}\n`);
     process.exit(error instanceof RequestError ? 64 : 1);
   }

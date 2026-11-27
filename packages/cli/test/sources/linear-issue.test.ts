@@ -22,6 +22,7 @@ interface GetAnswer {
 interface Source {
   answer(request: unknown, options: { env: Record<string, string>; fetch: typeof fetch; now?: Date }): Promise<unknown>;
   DESCRIBE: { kinds: string[]; starts: string[]; watch: Record<string, string> };
+  WaitError: new (message: string, wait: number) => Error & { wait: number };
   PAGES_PER_CALL: number;
   RequestError: new (message: string) => Error;
 }
@@ -312,6 +313,22 @@ describe("linear-issue poll", () => {
     assert.equal(calls, Math.ceil(total / 50 / source.PAGES_PER_CALL));
     assert.equal(keys.size, total, "each new ticket is reported once");
     assert.equal(Object.keys(cursor.known!).length, total * 2);
+  });
+
+  it("fails the poll when the rate limit is used up, with a wait until it resets", async () => {
+    const { env } = setup();
+    const reset = Date.now() + 900_000;
+    const spent = (async () =>
+      new Response(JSON.stringify({ errors: [{ message: "Rate limit exceeded", extensions: { code: "RATELIMITED" } }] }), {
+        status: 400,
+        headers: { "content-type": "application/json", "x-ratelimit-requests-remaining": "0", "x-ratelimit-requests-reset": String(reset) },
+      })) as typeof fetch;
+    await assert.rejects(source.answer({ protocol: 1, verb: "poll", watch: {}, cursor: null }, { env, fetch: spent }), (error: Error & { wait?: number }) => {
+      assert.ok(error instanceof source.WaitError, error.message);
+      assert.match(error.message, /rate limit for this key is used up/);
+      assert.ok(error.wait! >= 900 && error.wait! <= 910, String(error.wait));
+      return true;
+    });
   });
 
   it("asks sous to wait when few requests are left in the rate limit", async () => {

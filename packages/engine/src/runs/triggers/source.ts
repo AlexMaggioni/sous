@@ -48,8 +48,22 @@ export function sourceHash(file: string): string | undefined {
   }
 }
 
-/** A failed call to a source. */
-export class SourceError extends Error {}
+/** A failed call to a source. waitMs is how long the source asked sous to wait before the next call. */
+export class SourceError extends Error {
+  constructor(
+    message: string,
+    readonly waitMs?: number,
+  ) {
+    super(message);
+  }
+}
+
+/** The most bytes one answer of a source may hold, so a runaway answer fails the call instead of
+ *  the service's memory. */
+const MAX_ANSWER_BYTES = 64 * 1024 * 1024;
+
+/** The longest wait a source's failed call may ask for. */
+const MAX_WAIT_MS = 3600_000;
 
 /** What a source says of itself. */
 export interface Describe {
@@ -88,13 +102,19 @@ async function callSource(paths: HomePaths, source: SourceFile, request: Record<
   try {
     result = await runCodeStep(
       { kind: "file", file: source.file, input: { protocol: 1, ...request } },
-      { cwd: options.projectDir, env: loadSecrets(paths), timeoutMs: options.timeoutMs ?? 30_000 },
+      { cwd: options.projectDir, env: loadSecrets(paths), timeoutMs: options.timeoutMs ?? 30_000, maxResultBytes: MAX_ANSWER_BYTES },
     );
   } catch (error) {
     throw new SourceError(`the source ${source.name} failed: ${(error as Error).message}`);
   }
   if (result.result === undefined) throw new SourceError(`the source ${source.name} wrote no answer to $SOUS_RESULT`);
-  return result.result;
+  // A failure answer: the call failed, and the source may ask sous to wait some seconds before the next.
+  const answer = result.result;
+  if (object(answer) && typeof answer.error === "string") {
+    const wait = typeof answer.wait === "number" && Number.isFinite(answer.wait) && answer.wait > 0 ? Math.min(answer.wait * 1000, MAX_WAIT_MS) : undefined;
+    throw new SourceError(`the source ${source.name} failed: ${answer.error.slice(0, 2000)}`, wait);
+  }
+  return answer;
 }
 
 export async function describeSource(paths: HomePaths, source: SourceFile, options: CallOptions): Promise<Describe> {
@@ -108,7 +128,9 @@ export async function describeSource(paths: HomePaths, source: SourceFile, optio
 
 export async function pollSource(paths: HomePaths, source: SourceFile, watch: Record<string, unknown>, cursor: unknown, options: CallOptions): Promise<PollAnswer> {
   const answer = await callSource(paths, source, { verb: "poll", watch, cursor: cursor ?? null }, options);
-  if (!object(answer) || !("cursor" in answer) || !Array.isArray(answer.events)) {
+  // A null cursor would make the next poll a first poll, whose events are the items that matched
+  // before turn-on. sous refuses it here, so no wrong source starts those.
+  if (!object(answer) || answer.cursor === null || answer.cursor === undefined || !Array.isArray(answer.events)) {
     throw new SourceError(`the source ${source.name} answered poll without a cursor and a list of events`);
   }
   if (answer.gap !== undefined && typeof answer.gap !== "string") throw new SourceError(`the source ${source.name} answered a gap that is not text`);

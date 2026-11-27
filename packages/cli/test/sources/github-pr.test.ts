@@ -23,6 +23,7 @@ interface GetAnswer {
 interface Source {
   answer(request: unknown, options: { env: Record<string, string>; fetch: typeof fetch; now?: Date }): Promise<unknown>;
   DESCRIBE: { kinds: string[]; starts: string[]; watch: Record<string, string> };
+  WaitError: new (message: string, wait: number) => Error & { wait: number };
   PAGES_PER_CALL: number;
   RequestError: new (message: string) => Error;
 }
@@ -290,9 +291,22 @@ describe("github-pr poll", () => {
       if (path === "/user") return gh.fetch(input, init);
       return new Response(JSON.stringify({ message: "You have exceeded a secondary rate limit." }), { status: 403, headers: { "content-type": "application/json", "retry-after": "120", "x-ratelimit-remaining": "3000" } });
     }) as typeof fetch;
-    await assert.rejects(source.answer({ protocol: 1, verb: "poll", watch: { repo: "acme/api" }, cursor: null }, { env, fetch: limited, now: gh.clock }), /secondary rate limit asks this token to wait 120 seconds/);
+    const waits = (message: RegExp, seconds: number) => (error: Error & { wait?: number }) => error instanceof source.WaitError && message.test(error.message) && error.wait === seconds;
+    await assert.rejects(source.answer({ protocol: 1, verb: "poll", watch: { repo: "acme/api" }, cursor: null }, { env, fetch: limited, now: gh.clock }), waits(/secondary rate limit asks this token to wait 120 seconds/, 120));
     const noHeader = (async () => new Response(JSON.stringify({ message: "You have exceeded a secondary rate limit." }), { status: 429, headers: { "content-type": "application/json" } })) as typeof fetch;
-    await assert.rejects(source.answer({ protocol: 1, verb: "poll", watch: { repo: "acme/api" }, cursor: null }, { env, fetch: noHeader, now: gh.clock }), /secondary rate limit asks this token to wait 60 seconds/);
+    await assert.rejects(source.answer({ protocol: 1, verb: "poll", watch: { repo: "acme/api" }, cursor: null }, { env, fetch: noHeader, now: gh.clock }), waits(/secondary rate limit asks this token to wait 60 seconds/, 60));
+  });
+
+  it("fails the poll when the rate limit is used up, with a wait until it resets", async () => {
+    const { env } = setup();
+    const reset = Math.ceil(Date.now() / 1000) + 1200;
+    const spent = (async () => new Response(JSON.stringify({ message: "API rate limit exceeded" }), { status: 403, headers: { "content-type": "application/json", "x-ratelimit-remaining": "0", "x-ratelimit-reset": String(reset) } })) as typeof fetch;
+    await assert.rejects(source.answer({ protocol: 1, verb: "poll", watch: { repo: "acme/api" }, cursor: null }, { env, fetch: spent }), (error: Error & { wait?: number }) => {
+      assert.ok(error instanceof source.WaitError, error.message);
+      assert.match(error.message, /rate limit for this token is used up/);
+      assert.ok(error.wait! >= 1200 && error.wait! <= 1210, String(error.wait));
+      return true;
+    });
   });
 
   it("asks sous to wait when few calls are left in the rate limit", async () => {

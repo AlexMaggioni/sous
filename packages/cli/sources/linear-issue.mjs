@@ -40,6 +40,15 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /** A request this source cannot answer, such as an unknown verb. The process exits 64. */
 export class RequestError extends Error {}
 
+/** A limit that asks for a wait. The answer is a failure answer, { error, wait }, so sous waits
+ *  that many seconds before it calls again. */
+export class WaitError extends Error {
+  constructor(message, wait) {
+    super(message);
+    this.wait = wait;
+  }
+}
+
 const list = (value) => (value === undefined ? [] : Array.isArray(value) ? value : [value]);
 const anyOf = (parts) => (parts.length === 1 ? parts[0] : { or: parts });
 
@@ -210,7 +219,10 @@ export function linear(env, fetcher) {
       if (response.status === 401 || errors.some((error) => error.extensions?.code === "AUTHENTICATION_ERROR")) {
         throw new Error("Linear refused LINEAR_API_KEY. Check the key in ~/.sous/secrets.env");
       }
-      if (errors.some((error) => error.extensions?.code === "RATELIMITED")) throw new Error(`Linear's rate limit for this key is used up${rate ? ` until ${new Date(rate.reset).toISOString()}` : ""}`);
+      if (errors.some((error) => error.extensions?.code === "RATELIMITED")) {
+        const wait = rate && Number.isFinite(rate.reset) ? Math.max(60, Math.ceil((rate.reset - Date.now()) / 1000) + 5) : 60;
+        throw new WaitError(`Linear's rate limit for this key is used up${rate ? ` until ${new Date(rate.reset).toISOString()}` : ""}`, wait);
+      }
       if (errors.length) throw new Error(`Linear answered: ${errors.map((error) => error.message).join("; ")}`);
       if (!response.ok || !body?.data) throw new Error(`Linear answered ${response.status} with no data`);
       const at = Date.parse(response.headers.get("date") ?? "");
@@ -393,6 +405,10 @@ async function main() {
     if (!process.env.SOUS_RESULT) throw new Error("SOUS_RESULT is not set, so the answer has nowhere to go");
     writeFileSync(process.env.SOUS_RESULT, JSON.stringify(result));
   } catch (error) {
+    if (error instanceof WaitError && process.env.SOUS_RESULT) {
+      writeFileSync(process.env.SOUS_RESULT, JSON.stringify({ error: error.message, wait: error.wait }));
+      return;
+    }
     process.stderr.write(`linear-issue: ${error.message}\n`);
     process.exit(error instanceof RequestError ? 64 : 1);
   }
