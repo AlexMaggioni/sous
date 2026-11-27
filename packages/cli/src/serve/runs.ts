@@ -128,9 +128,9 @@ export function runRows(paths: HomePaths): RunRow[] {
 
 /** A question as the page shows it. Who may answer depends on the run's record. */
 function questionOf(question: RunQuestion, record: RunRecord | undefined): Question {
-  const { id, step, prompt, kind, choices, breakpoint, title, show, askedAt, answeredBy } = questionView(question, record);
+  const { id, step, join, prompt, kind, choices, breakpoint, title, show, askedAt, answeredBy } = questionView(question, record);
   const { runId, scope, workflow } = question;
-  return { id, runId, scope, workflow, ...(step ? { step } : {}), prompt, kind, ...(choices ? { choices } : {}), breakpoint, ...(title === undefined ? {} : { title }), ...(show === undefined ? {} : { show }), answeredBy, askedAt };
+  return { id, runId, scope, workflow, ...(step ? { step } : {}), ...(join ? { join } : {}), prompt, kind, ...(choices ? { choices } : {}), breakpoint, ...(title === undefined ? {} : { title }), ...(show === undefined ? {} : { show }), answeredBy, askedAt };
 }
 
 /** Every open question, oldest first. */
@@ -168,6 +168,9 @@ function stepStatus(status: string, scope: string, label: string, state: RunStat
       return "failed";
     case "skipped":
       return "skipped";
+    // The step's turn ended on its agent's question, and it goes on once the person answers.
+    case "asks":
+      return "needs";
     default:
       if (state.asking.has(`${scope}\0${label}`)) return "needs";
       if (state.alive) return "running";
@@ -221,6 +224,7 @@ function stepsOf(detail: RunDetail, state: RunState): Step[] {
       ...(step.error === undefined ? {} : { error: step.error }),
       ...(preview === undefined ? {} : { preview }),
       ...(step.tries ? { tries: step.tries } : {}),
+      ...(step.room ? { room: step.room } : {}),
     };
   });
 }
@@ -292,6 +296,7 @@ export function runPage(paths: HomePaths, id: string): RunPage {
     ...(detail.result === undefined ? {} : { result: detail.result }),
     questions: detail.questions.map((question) => questionOf(question, record)),
     steps: stepsOf(detail, runState(detail)),
+    ...(detail.engineState?.rooms?.length ? { rooms: detail.engineState.rooms } : {}),
     nested,
     ...flowsOf(texts.script, texts.workflows, record),
     can: { ...can, resumeChoice: can.resume && texts.changed.length > 0, rerun: true },
@@ -329,6 +334,7 @@ export function stepDetail(paths: HomePaths, runId: string, name: string, call?:
     ...(view.output === undefined ? {} : { output: view.output }),
     ...(view.result === undefined ? {} : { result: view.result }),
     ...(view.failure === undefined ? {} : { failure: view.failure }),
+    ...(view.session ? { session: view.session } : {}),
     activity: view.activity.map(activityOf),
   };
 }

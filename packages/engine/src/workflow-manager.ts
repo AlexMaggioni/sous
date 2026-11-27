@@ -13,7 +13,6 @@ import { EventEmitter } from "node:events";
 import { createRequire } from "node:module";
 import type { AgentRunner } from "./steps/agent-runner.js";
 import type {
-  AgentSessionRecord,
   JournalEntry,
   TokenUsage,
   WorkflowCallRecord,
@@ -33,7 +32,7 @@ import {
   type RunPausedPayload,
   type RunPauseReason,
 } from "./run-events.js";
-import { foldStep, preview, type WorkflowSnapshot } from "./display.js";
+import { foldStep, fullTokens, holdTurnSession, noteRoom, preview, type WorkflowSnapshot } from "./display.js";
 import { errorMessage, WorkflowError, WorkflowErrorCode } from "./errors.js";
 import { captureRunEnvironment, type RunEnvironmentIdentity } from "./run-environment.js";
 import { continueRows, newRows, reuseRows, reviseRows, type RunRows } from "./run-rows.js";
@@ -49,19 +48,16 @@ import {
   type WorkflowScriptRevision,
 } from "./runs/persistence/run-persistence.js";
 import { admitResumeSource } from "./resume-matcher.js";
-import { startResumeReport, type ResumeReporting } from "./resume-report.js";
-import type {
-  ContinuationCandidate,
-  OccurrenceResume,
-  PreparedContinuation,
-} from "./resume.js";
+import { continuationCandidates, settleDeadSteps } from "./continuation-candidates.js";
+import { journalPrefix, startResumeReport, type ResumeReporting } from "./resume-report.js";
+import type { OccurrenceResume } from "./resume.js";
 import { hasEventLog, type RunEventLog } from "./runs/persistence/run-event-persistence.js";
 import { projectRecordedError } from "./recorded-error.js";
 import { workflowHomeDir } from "./workflow-paths.js";
 import { cloneStrictJsonValue, deepFreeze } from "./strict-json.js";
 import { CALL_PATH_FORMAT } from "./call-path.js";
 import { hostPauseReason, type HostPause, type HostPauseReason } from "./host-pause.js";
-import { CHECKPOINT_INPUTS_FORMAT, type CheckpointCallContext, type CheckpointOptions } from "./checkpoint-call.js";
+import { CHECKPOINT_INPUTS_FORMAT, shownPrompt, type CheckpointCallContext, type CheckpointOptions } from "./checkpoint-call.js";
 import {
   CALL_INPUTS_FORMAT,
   type EngineRunResult,
@@ -199,8 +195,8 @@ export interface ExecOptions {
   /**
    * Working directory for THIS run, overriding the manager's constructor `cwd` —
    * the natural fit for hosts that run each workflow inside its own git worktree.
-   * Every agent step runs here (unless worktree isolation or a per-agent
-   * `agent({ cwd })` overrides it further). Persisted with the run so a resume
+   * Every agent step runs here, unless a session or step with `place: "worktree"` or a
+   * per-agent `agent({ cwd })` overrides it further. Persisted with the run so a resume
    * re-runs in the SAME directory. Run STATE stays keyed to the manager cwd, so
    * resuming a run is unaffected by the per-run directory's lifetime.
    */
@@ -239,7 +235,9 @@ export interface ExecOptions {
 }
 
 /** Options every run of a manager gets. */
-export interface SousOptions extends Pick<WorkflowRunOptions, "maxNestingDepth" | "listSavedWorkflows"> {
+export interface SousOptions extends Pick<WorkflowRunOptions, "maxNestingDepth"> {
+  /** Names of the saved workflows an agent may pick with choose({ any: true }). */
+  listSavedWorkflows?: () => Array<{ name: string; description?: string }>;
   /** The places of a run tree, from its root run's id. A run without them has none. */
   places?: (rootRunId: string) => RunPlaces;
 }
@@ -313,41 +311,6 @@ function pairingKey(saved: PersistedRunState["runtime"], current: ManagedRun["ru
       saved?.checkpointInputsFormat === current.checkpointInputsFormat
     ? "inputs"
     : "hash";
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return value !== null && typeof value === "object" && !Array.isArray(value);
-}
-
-function isNonNegativeSafeInteger(value: unknown): value is number {
-  return typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
-}
-
-function isOptionalString(value: Record<string, unknown>, key: string): boolean {
-  return value[key] === undefined || typeof value[key] === "string";
-}
-
-function isContinuationSession(
-  value: unknown,
-): value is AgentSessionRecord & { cwd?: string } {
-  if (!isRecord(value) || !isRecord(value.reopen)) return false;
-  return (
-    typeof value.sessionId === "string" &&
-    typeof value.backendId === "string" &&
-    (value.cwd === undefined || typeof value.cwd === "string") &&
-    isOptionalString(value, "poolKey") &&
-    isOptionalString(value, "model") &&
-    (value.costGauge === undefined ||
-      (typeof value.costGauge === "number" && Number.isFinite(value.costGauge) && value.costGauge >= 0)) &&
-    typeof value.reopen.load === "boolean" &&
-    typeof value.reopen.resume === "boolean" &&
-    typeof value.reopen.list === "boolean" &&
-    (value.reopen.fork === undefined || typeof value.reopen.fork === "boolean") &&
-    isNonNegativeSafeInteger(value.callIndex) &&
-    typeof value.label === "string" &&
-    isOptionalString(value, "phase") &&
-    typeof value.keptOpen === "boolean"
-  );
 }
 
 function hashScriptText(script: string): string {
@@ -547,6 +510,7 @@ export class WorkflowManager extends EventEmitter {
       if (!this.persistence.validateRunLease(lease)) return current;
       const reconciled: PersistedRunState = {
         ...current,
+        ...settleDeadSteps(current, new Date().toISOString()),
         status: "paused",
         pauseReason: "interrupted",
         reason: interruptedReason(lease.recoveredOwnerPid),
@@ -659,78 +623,6 @@ export class WorkflowManager extends EventEmitter {
     } catch (error) {
       throw this.persistenceError(`failed to clone resume source ${runId}: ${errorMessage(error)}`, error);
     }
-  }
-
-  /** Build a defensive, snapshot-only continuation projection. Bad persistence can
-   *  only remove candidates; it can never make resume throw. */
-  private buildPreparedContinuation(
-    persisted: PersistedRunState,
-  ): PreparedContinuation | undefined {
-    if (
-      !isRecord(persisted) ||
-      persisted.status !== "paused" ||
-      (persisted.pauseReason !== "usage_limit" && persisted.pauseReason !== "auth_required") ||
-      typeof persisted.runId !== "string"
-    ) {
-      return undefined;
-    }
-
-    const agents = Array.isArray(persisted.agents) ? persisted.agents : [];
-    const joinedAgents = new Map<number, AgentSessionRecord & { cwd?: string }>();
-    for (const value of agents) {
-      if (!isRecord(value)) continue;
-      if (value.scope !== undefined && value.scope !== persisted.runId) continue;
-      if (value.status !== "error") continue;
-      if (!Object.prototype.hasOwnProperty.call(value, "callIndex")) continue;
-      if (!isNonNegativeSafeInteger(value.callIndex)) continue;
-      if (!isContinuationSession(value.session)) continue;
-      if (value.session.callIndex !== value.callIndex) continue;
-      if (
-        value.errorCode !== WorkflowErrorCode.PROVIDER_USAGE_LIMIT &&
-        value.errorCode !== WorkflowErrorCode.AUTH_REQUIRED
-      ) {
-        continue;
-      }
-      joinedAgents.set(value.callIndex, value.session);
-    }
-
-    const calls = Array.isArray(persisted.calls) ? persisted.calls : [];
-    const rootCalls = new Map<number, Record<string, unknown>>();
-    for (const value of calls) {
-      if (!isRecord(value) || !isNonNegativeSafeInteger(value.index)) continue;
-      if (value.scope !== undefined && value.scope !== persisted.runId) continue;
-      rootCalls.set(value.index, value);
-    }
-
-    const candidatesByIndex = new Map<number, ContinuationCandidate>();
-    for (const index of [...rootCalls.keys()].sort((left, right) => left - right)) {
-      const record = rootCalls.get(index) as Record<string, unknown>;
-      const joined = joinedAgents.get(index);
-      if (!joined || record.kind !== "agent" || record.outcome !== "error") continue;
-      if (typeof record.hash !== "string") continue;
-      if (record.inputsHash !== undefined && typeof record.inputsHash !== "string") continue;
-      if (typeof record.backendId !== "string" || joined.backendId !== record.backendId) continue;
-      if (record.resolvedCwd !== undefined && typeof record.resolvedCwd !== "string") continue;
-      if (
-        joined.cwd !== undefined &&
-        record.resolvedCwd !== undefined &&
-        joined.cwd !== record.resolvedCwd
-      ) {
-        continue;
-      }
-      if (joined.reopen.resume !== true && joined.reopen.load !== true) continue;
-      const recordedCwd = record.resolvedCwd ?? joined.cwd;
-      if (typeof recordedCwd !== "string") continue;
-      candidatesByIndex.set(index, {
-        callIndex: index,
-        hash: record.hash,
-        ...(typeof record.inputsHash === "string" ? { inputsHash: record.inputsHash } : {}),
-        sessionRef: joined,
-        recordedCwd,
-      });
-    }
-
-    return candidatesByIndex.size === 0 ? undefined : { candidatesByIndex };
   }
 
   private prepareManagedResume(
@@ -1117,7 +1009,7 @@ export class WorkflowManager extends EventEmitter {
       const agent = this.resolveAgent(exec);
       const vmArgsSnapshot = managed.argsSnapshotOk ? snapshotArgs(managed.args) : { ok: false as const };
       const argsForVm = vmArgsSnapshot.ok ? vmArgsSnapshot.clone : managed.args;
-      const { places, ...sous } = this.sousOptions;
+      const { places, listSavedWorkflows, ...sous } = this.sousOptions;
       const engineResult = await runWorkflow(script, {
         cwd: managed.effectiveCwd,
         args: argsForVm,
@@ -1130,13 +1022,13 @@ export class WorkflowManager extends EventEmitter {
         maxAgents,
         // The host says when it has asked, and the run's log gets the question as an asked event.
         ...(confirm ? { confirm: (text, options, context) => confirm(text, options, { ...context!, asked: () => publish(this.createRunEvent("asked", {
-          runId: managed.runId, scope: context?.scope ?? managed.runId, callIndex: context?.callIndex ?? 0, prompt: text, ...(context?.purpose?.step ? { step: context.purpose.step } : {}),
+          runId: managed.runId, scope: context?.scope ?? managed.runId, callIndex: context?.callIndex ?? 0, prompt: shownPrompt(text, context?.purpose), ...(context?.purpose?.step ? { step: context.purpose.step } : {}),
         })) }) } : {}),
         onNestedWorkflow: (ordinal, childRunId) => {
           managed.nestedWorkflows = true;
           onNestedWorkflow?.(ordinal, childRunId);
         },
-        loadSavedWorkflow: this.loadSavedWorkflow,
+        savedWorkflows: { ...(this.loadSavedWorkflow ? { load: this.loadSavedWorkflow } : {}), ...(listSavedWorkflows ? { list: listSavedWorkflows } : {}) },
         ...sous,
         // This run is the root of its run tree, so its places are noted under its id.
         ...(places ? { places: places(managed.runId) } : {}),
@@ -1144,34 +1036,23 @@ export class WorkflowManager extends EventEmitter {
         ...(exec.codeEnv ? { codeEnv: exec.codeEnv } : {}),
         persistenceRoot: this.persistenceRoot,
         ...(resume ? { resume } : {}),
-        tokenUsageBaseline: managed.sameRunContinuation
-          ? {
-              input: managed.snapshot.tokenUsage?.input ?? 0,
-              output: managed.snapshot.tokenUsage?.output ?? 0,
-              total: managed.snapshot.tokenUsage?.total ?? 0,
-              cost: managed.snapshot.tokenUsage?.cost ?? 0,
-              cacheRead: managed.snapshot.tokenUsage?.cacheRead ?? 0,
-              cacheWrite: managed.snapshot.tokenUsage?.cacheWrite ?? 0,
-            }
-          : undefined,
+        tokenUsageBaseline: managed.sameRunContinuation ? fullTokens(managed.snapshot.tokenUsage) : undefined,
         runId: managed.runId,
-        onResumeActivity: (active) => {
-          if (
-            !Number.isSafeInteger(active) ||
-            active < 0 ||
-            Math.abs(active - (managed.resumeActivity ?? 0)) !== 1
-          ) {
-            managed.resumeActivityInvalid = true;
-            return;
-          }
-          managed.resumeActivity = active;
-        },
-        onResumeCallAllocated: (allocated) => {
-          if (!Number.isSafeInteger(allocated) || allocated !== (managed.callsAllocated ?? 0) + 1) {
-            managed.resumeActivityInvalid = true;
-            return;
-          }
-          managed.callsAllocated = allocated;
+        resumeCounts: {
+          active: (active) => {
+            if (!Number.isSafeInteger(active) || active < 0 || Math.abs(active - (managed.resumeActivity ?? 0)) !== 1) {
+              managed.resumeActivityInvalid = true;
+              return;
+            }
+            managed.resumeActivity = active;
+          },
+          allocated: (allocated) => {
+            if (!Number.isSafeInteger(allocated) || allocated !== (managed.callsAllocated ?? 0) + 1) {
+              managed.resumeActivityInvalid = true;
+              return;
+            }
+            managed.callsAllocated = allocated;
+          },
         },
         onResumeDecision: (decision) => {
           if (!managed.resumeReporting) return;
@@ -1213,11 +1094,21 @@ export class WorkflowManager extends EventEmitter {
           foldStep(managed.snapshot.agents, { type: "agentStart", ...event }, new Date().toISOString());
           publish(this.createRunEvent("agentStart", { runId: managed.runId, ...event }));
         },
+        // A room's messages go to disk as they come, so the page shows the conversation while it runs.
+        onRoom: (room, context) => {
+          if (this.dropPostTerminal(managed, "room")) return;
+          noteRoom(managed.snapshot, { scope: context.scope, ...room });
+          this.persistRun(managed);
+        },
         onAgentEnd: (event) => {
           if (this.dropPostTerminal(managed, "agentEnd")) return;
           foldStep(managed.snapshot.agents, { type: "agentEnd", ...event, resultPreview: event.result == null ? undefined : preview(event.result) }, new Date().toISOString());
           publish(this.createRunEvent("agentEnd", { runId: managed.runId, ...event }));
           this.completeAgentCancellation(managed, event);
+        },
+        // The running step's session goes to disk, so a resume after this process dies goes on in it.
+        onTurnSession: (event) => {
+          if (!this.dropPostTerminal(managed, "turnSession") && holdTurnSession(managed.snapshot.agents, event)) this.persistRun(managed);
         },
         onAgentHistory: (event) => {
           if (this.dropPostTerminal(managed, "agentHistory")) return;
@@ -1563,6 +1454,7 @@ export class WorkflowManager extends EventEmitter {
         startedAt: a.startedAt ?? managed.startedAt.toISOString(),
         ...(a.endedAt ? { endedAt: a.endedAt } : {}),
       })),
+      ...(managed.snapshot.rooms?.length ? { rooms: managed.snapshot.rooms } : {}),
       logs: managed.snapshot.logs,
       result: managed.result?.result,
       tokenUsage: managed.snapshot.tokenUsage
@@ -1682,6 +1574,8 @@ export class WorkflowManager extends EventEmitter {
     if (active?.status === "running") {
       return { accepted: false };
     }
+    // A run a dead process left running settles first, so its running steps pair with their sessions.
+    this.reconcileExternallyDeadRun(runId);
     const lease = this.persistence.acquireRunLease(runId);
     if (!lease) {
       return { accepted: false };
@@ -1758,19 +1652,9 @@ export class WorkflowManager extends EventEmitter {
         name: persisted.workflowName,
         phases: persisted.phases ?? [],
         logs: persisted.logs ?? [],
+        ...(persisted.rooms?.length ? { rooms: persisted.rooms.map((room) => ({ ...room })) } : {}),
         ...noAgents(),
-        ...(persisted.tokenUsage
-          ? {
-              tokenUsage: {
-                input: persisted.tokenUsage.input,
-                output: persisted.tokenUsage.output,
-                total: persisted.tokenUsage.total,
-                cost: persisted.tokenUsage.cost ?? 0,
-                cacheRead: persisted.tokenUsage.cacheRead ?? 0,
-                cacheWrite: persisted.tokenUsage.cacheWrite ?? 0,
-              },
-            }
-          : {}),
+        ...(persisted.tokenUsage ? { tokenUsage: fullTokens(persisted.tokenUsage) } : {}),
       },
       startedAt: new Date(persisted.startedAt),
       script: revision ?? persisted.script,
@@ -1798,7 +1682,7 @@ export class WorkflowManager extends EventEmitter {
       eventSeq: publication.eventSeq,
       eventLogIncomplete: publication.eventLogIncomplete,
     };
-    const preparedContinuation = this.buildPreparedContinuation(persisted);
+    const preparedContinuation = continuationCandidates(persisted);
     const generation = (persisted.continuation?.generation ?? 0) + 1;
 
     let occurrenceResume: OccurrenceResume | undefined;
@@ -1817,7 +1701,7 @@ export class WorkflowManager extends EventEmitter {
     }
     const continuation: WorkflowContinuationResult = deepFreeze({
       generation,
-      replayedPrefix: contiguousJournalPrefix(persisted.journal ?? [], runId),
+      replayedPrefix: journalPrefix(persisted.journal ?? [], runId),
       ...(revision === undefined ? {} : { scriptRevised: true as const }),
     });
     managed.continuation = continuation;
@@ -2058,17 +1942,6 @@ export class WorkflowManager extends EventEmitter {
   getPersistence(): RunPersistence {
     return this.persistence;
   }
-}
-
-function contiguousJournalPrefix(entries: readonly JournalEntry[], runId: string): number {
-  const indexes = new Set(
-    entries
-      .filter((entry) => entry.scope === undefined || entry.scope === runId)
-      .map((entry) => entry.index),
-  );
-  let index = 0;
-  while (indexes.has(index)) index++;
-  return index;
 }
 
 /** Why a pause request paused the run: a limit of the run, a failed or stopped step, or a request. */

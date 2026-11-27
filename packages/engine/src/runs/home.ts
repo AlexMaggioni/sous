@@ -96,6 +96,12 @@ export function homeWriteProblem(paths: HomePaths = homePaths()): string | undef
   }
 }
 
+/** The config file as a person reads it, with ~ for the home folder when it is under it. */
+export function configName(paths: Pick<HomePaths, "config">): string {
+  const home = homedir();
+  return paths.config.startsWith(`${home}${sep}`) ? `~${paths.config.slice(home.length)}` : paths.config;
+}
+
 export function loadConfig(paths: HomePaths = homePaths()): OrcConfig {
   return { ...DEFAULT_CONFIG, ...readStrictJsonFile<Partial<OrcConfig>>(paths.config, {}) };
 }

@@ -161,9 +161,10 @@ function agentAbout(node: FlowStep, agent: AgentPage | undefined, reads: Read[],
           ["Retries", node.retries ? `Up to ${node.retries}` : undefined],
           ["Timeout", timeout, timeoutFrom],
           ["Returns", o.schema?.length ? <span className="font-mono text-xs">{o.schema.join(", ")}</span> : undefined],
-          ["Session", o.continues ? `Goes on in the session of ${o.continues}` : o.keepSession ? "Keeps its session for a later step" : undefined],
-          ["Asks you", o.asks ? (o.answeredBy === "anyone" ? "It may ask, and anyone may answer" : "It may stop to ask you") : undefined],
-          ["Works in", o.isolation === "worktree" ? "A worktree of its own" : undefined],
+          ["Session", o.session ? `${o.session}, ${o.continues ? `going on from ${o.continues}` : "from the start"}` : undefined],
+          ["Ends", o.until === "turn" ? "When its one turn ends" : o.until === "done" ? "When the agent reports done" : undefined],
+          ["Asks you", o.asks ? "It may stop to ask you" : undefined],
+          ["Works in", o.place === "worktree" ? "A worktree of its own" : undefined],
         ]}
       />
     </PanelPart>
@@ -203,12 +204,6 @@ function codeAbout(node: FlowStep): About {
   return { main, side };
 }
 
-const ANSWER: Record<string, string> = {
-  confirm: "Yes or no",
-  input: "Free text",
-  select: "One of the choices",
-};
-
 function askAbout(node: FlowStep, inside: Ref[], onSelect: (key: string) => void): About {
   const o = node.options ?? {};
   if (node.kind === "breakpoint") {
@@ -230,7 +225,7 @@ function askAbout(node: FlowStep, inside: Ref[], onSelect: (key: string) => void
         pairs={[
           ["Question", node.prompt && node.prompt !== node.label ? node.prompt : undefined],
           ["Choices", list(o.choices)],
-          ["Answer", o.answer ? ANSWER[o.answer] : o.choices?.length ? ANSWER.select : undefined],
+          ["Answer", o.choices?.length ? "One of the choices" : undefined],
         ]}
       />
     ),
@@ -309,16 +304,46 @@ function chooseAbout(node: FlowStep, reads: Read[], onSelect: (key: string) => v
   };
 }
 
+/** Who speaks in each round of a room. */
+const TURN_WORDS = { together: "Every member at once", "in order": "One member after another", moderated: "Whom the decider names" } as const;
+
+function roomAbout(node: FlowStep, reads: Read[], onSelect: (key: string) => void): About {
+  const o = node.options ?? {};
+  return {
+    main: node.prompt && (
+      <PanelPart title="Goal">
+        <PromptText text={node.prompt} reads={reads} onSelect={onSelect} />
+      </PanelPart>
+    ),
+    side: (
+      <Pairs
+        pairs={[
+          ["Members", node.members?.length ? node.members.join(", ") : "Made at run time"],
+          ["Speaks", TURN_WORDS[o.turns ?? "together"]],
+          ["Hears", o.hears === "addressed" ? "What is sent to it" : "Every message"],
+          ["Decider", o.decider],
+          ["Rounds", o.maxRounds ? `Up to ${o.maxRounds}` : undefined],
+          ["Decides", o.schema?.length ? <span className="font-mono text-xs">{o.schema.join(", ")}</span> : undefined],
+          ["Returns", node.result ? <span className="font-mono text-xs">{node.result}</span> : undefined],
+        ]}
+      />
+    ),
+  };
+}
+
 /** The sentence that says what a group does. */
 function groupSentence(part: Part, node: FlowNode | undefined): string {
   if (part.t === "box" && node?.t === "loop") {
-    const limit = node.limit ? `up to ${node.limit} times` : "up to 3 times";
-    if (node.loop === "gate") return `Runs the steps inside, then checks the result${node.until ? ` with ${node.until}` : ""}. While the check fails, it runs them again, ${limit}.`;
-    if (node.loop === "retry") return `Runs the steps inside, and again when they fail${node.until ? ` or ${node.until} says no` : ""}, ${limit}.`;
+    if (node.loop === "for" && node.limit) return `Runs the steps inside up to ${node.limit} times, one round after the other.`;
     if (node.loop === "for") return `Runs the steps inside once for each ${node.label ?? "item"}, one after the other.`;
     return `Runs the steps inside again while ${node.label ?? "its condition holds"}.`;
   }
   if (part.t === "box" && part.kind === "pipeline") return `Takes each of ${part.title} through the steps inside. The items run at the same time, each through every stage in order.`;
+  if (part.t === "box" && part.kind === "room") {
+    const o = node?.t === "step" ? (node.options ?? {}) : {};
+    const ends = ["they agree", o.decider && `${o.decider} decides`, "nobody has more to say", o.maxRounds && `${plural(o.maxRounds, "round")} have run`].filter(Boolean);
+    return `Its members talk in rounds until ${ends.slice(0, -1).join(", ")} or ${ends[ends.length - 1]}.`;
+  }
   if (part.t === "par")
     return part.conds ? `Runs one branch: the first ${part.conds[0]}, else the second.` : `Runs ${plural(part.lanes.length, "branch", "branches")} at the same time, and goes on once every one ends.`;
   if (part.t === "iff") return `Runs the steps inside only ${part.label}.`;
@@ -357,15 +382,16 @@ export function useStepAbout({ part, node, flow, flows, graph, project, onSelect
   let kind: About = { main: null, side: null };
   if (step?.kind === "agent") kind = agentAbout(step, step.agent ? agent : undefined, reads, onSelect, search);
   else if (step && ["sh", "js", "py", "run", "wait"].includes(step.kind)) kind = codeAbout(step);
-  else if (step && ["ask", "checkpoint", "breakpoint"].includes(step.kind)) kind = askAbout(step, inside, onSelect);
+  else if (step && ["ask", "breakpoint"].includes(step.kind)) kind = askAbout(step, inside, onSelect);
   else if (step?.kind === "workflow") kind = workflowAbout(step, project);
   else if (step?.kind === "choose") kind = chooseAbout(step, reads, onSelect);
+  else if (step?.kind === "room") kind = roomAbout(step, reads, onSelect);
   const line = node?.line;
   const main = (
     <div className="flex flex-col">
       {sentence && <p className="mb-4 max-w-[70ch] text-pretty">{sentence}</p>}
       {kind.main}
-      {inside.length > 0 && step?.kind !== "breakpoint" && (
+      {inside.length > 0 && step?.kind !== "breakpoint" && step?.kind !== "room" && (
         <PanelPart title="Inside" meta={plural(inside.length, "step")}>
           <ul className="flex flex-col gap-1">
             {inside.slice(0, 12).map((r) => (

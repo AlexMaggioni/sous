@@ -15,7 +15,7 @@ import type { PlaceNotes } from "../places/places.js";
 import type { By, Through } from "./actions.js";
 import type { HomePaths, Place } from "./home.js";
 import type { Priority } from "./slots.js";
-import { activityFile, noteFile, pauseRequestFile, recordFile, recordFiles, snapshotFile, stopRequestFile, tellRequestFile } from "./store.js";
+import { activityFile, joinRequestFile, noteFile, pauseRequestFile, recordFile, recordFiles, snapshotFile, stopRequestFile, tellRequestFile } from "./store.js";
 import { Refusal } from "./refusal.js";
 
 export interface RunRecord {
@@ -80,8 +80,10 @@ export interface RunRecord {
   refused?: string;
   /** Workflows this run started inside itself, by child run id. */
   nested?: Record<string, NestedRun>;
-  /** Worktrees of steps with `isolation: "worktree"` that exist now. A step removes its own when it ends. */
-  stepWorktrees?: Array<{ dir: string; branch: string }>;
+  /** Worktrees of sessions and steps with `place: "worktree"`, with the label of each. A name
+   *  stays while its folder or its branch does, so gc keeps the folder of an unfinished run and
+   *  discard finds the branch. Older records have no label. */
+  stepWorktrees?: Array<{ dir: string; branch: string; label?: string }>;
   /** Set by `sous resume --latest`: the next resume takes the edited workflows. */
   resumeLatest?: boolean;
   /** The sha256 of the text sous checked at `sous resume --latest`. The worker resumes only that text. */
@@ -131,8 +133,9 @@ export function scopePrefix(runId: string, scope: string | undefined, nested: Re
 }
 
 /**
- * The root run's record as the notes of its run tree's places: its nested runs, and its steps'
- * worktrees while they exist. gc reads them there. A run with no record notes nothing.
+ * The root run's record as the notes of its run tree's places: its nested runs, and the
+ * worktrees of its sessions and steps while their folder or branch exists. gc and discard read
+ * them there. A run with no record notes nothing.
  */
 export function placeNotes(paths: HomePaths, rootRunId: string): PlaceNotes {
   return {
@@ -142,11 +145,11 @@ export function placeNotes(paths: HomePaths, rootRunId: string): PlaceNotes {
       const next = { ...record.nested?.[childRunId], ...change } as NestedRun;
       saveRecord(paths, { ...record, nested: { ...record.nested, [childRunId]: next } });
     },
-    stepWorktree(tree, exists) {
+    stepWorktree(tree, keep) {
       const record = loadRecord(paths, rootRunId);
       if (!record) return;
       const others = (record.stepWorktrees ?? []).filter((known) => known.dir !== tree.dir);
-      const stepWorktrees = exists ? [...others, tree] : others;
+      const stepWorktrees = keep ? [...others, tree] : others;
       saveRecord(paths, { ...record, stepWorktrees });
     },
   };
@@ -298,6 +301,23 @@ export const TELL_RECEIPTS: Record<TellOutcome, string> = {
 /** The tells sent since the last take, as takeStepStops takes the stops. */
 export function takeTells(paths: HomePaths, runId: string): TellRequest[] {
   return takeLines(tellRequestFile(paths, runId)).map((line) => JSON.parse(line) as TellRequest);
+}
+
+/** A `sous join` asks the worker for a session: the session's id, and the pid of the `sous join`
+ *  that will hold it. */
+export interface JoinRequest {
+  sessionId: string;
+  pid: number;
+}
+
+/** Ask the worker to hand a session to a `sous join`. Each request is one appended line, as a step stop is. */
+export function requestJoin(paths: HomePaths, runId: string, join: JoinRequest): void {
+  appendFileSync(joinRequestFile(paths, runId), `${JSON.stringify(join)}\n`);
+}
+
+/** The joins asked since the last take, as takeStepStops takes the stops. */
+export function takeJoins(paths: HomePaths, runId: string): JoinRequest[] {
+  return takeLines(joinRequestFile(paths, runId)).map((line) => JSON.parse(line) as JoinRequest);
 }
 
 /** A note `sous resume --note` gives the resumed run: its text, and the step it is for, by its

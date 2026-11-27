@@ -8,7 +8,7 @@ import { type AgentDefinition, agentDefinitionKey, lookupAgents } from "../src/a
 import type { JournalEntry } from "../src/workflow.js";
 import { runWorkflow } from "../src/workflow.js";
 import { homePaths } from "../src/runs/home.js";
-import { placesIn } from "./helpers/places.js";
+import { placesIn, stepTree } from "./helpers/places.js";
 import { createSteps, type InnerRunner } from "../src/steps/steps.js";
 import type { PlannedRequest } from "../src/steps/agent-run.js";
 import { journalResume } from "./helpers/journal-resume.js";
@@ -31,7 +31,8 @@ describe("agentDefinitionKey", () => {
       tools: ["read", "grep"],
       disallowedTools: ["bash"],
       model: "vendor/m",
-      isolation: "worktree",
+      // The place keeps its old key, "isolation", so the key of an old journal still matches.
+      place: "worktree",
       source: "user",
     };
     assert.equal(
@@ -144,7 +145,7 @@ return {}`;
     assert.equal(seen.length, 0, "a step with a tier never reaches the runner");
   });
 
-  it("agentType isolation: worktree runs the agent in an isolated cwd", async () => {
+  it("an agent whose file says isolation: worktree runs in a worktree of its own", async () => {
     const repo = mkdtempSync(join(tmpdir(), "sous-agent-isolation-"));
     const home = homePaths(mkdtempSync(join(tmpdir(), "sous-agent-isolation-home-")));
     const git = (...args: string[]) => execFileSync("git", ["-C", repo, ...args], { stdio: "pipe" });
@@ -167,9 +168,10 @@ return {}`;
       assert.equal(seen.length, 1);
       assert.ok(seen[0].cwd, "isolated agent should receive a cwd");
       assert.notEqual(seen[0].cwd, repo, "agent cwd should not be the base repo");
-      assert.equal(seen[0].cwd, join(home.worktrees, "iso-test-0-a"), "isolated cwd is under the home's worktrees folder");
+      assert.equal(seen[0].cwd, join(home.worktrees, stepTree("iso-test", "a", "audit")), "isolated cwd is under the home's worktrees folder");
       assert.equal(seen[0].cwdExists, true, "worktree cwd should exist while the agent runs");
-      assert.ok(seen[0].instructions?.includes("Requested isolation: worktree"));
+      // The system text is the agent's prompt and the label, with no isolation line: the cwd above shows the worktree.
+      assert.equal(seen[0].instructions, "Run isolated.\n\nTask label: a");
     } finally {
       rmSync(repo, { recursive: true, force: true });
       rmSync(home.home, { recursive: true, force: true });

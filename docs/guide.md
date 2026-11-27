@@ -1,8 +1,8 @@
 # The sous guide
 
 `sous` runs saved workflows on this machine, in the background. A run keeps going when the terminal
-closes. It asks its questions through an inbox, pauses on a failed step, and waits out the
-subscription limit. A service starts scheduled runs and resumes paused ones.
+closes. When an agent needs you, `sous join` opens its session in your terminal. A run pauses on a
+failed step and waits out the subscription limit. A service starts scheduled runs and resumes paused ones.
 
 Install it with `npm install --global @sous-run/cli`. The README has the details. `sous --version` prints the version, and `sous
 update` installs the latest one with the package manager that installed sous. `sous update
@@ -60,13 +60,20 @@ export const meta = {
   timeout: "2h",          // then the running steps stop and the run pauses
 }
 
-const built = await agent(`Implement this ticket:\n${args.ticket}`, { agentType: "implementer", label: "implementer", keepSession: true })
+const impl = session({ label: "implementer", agentType: "implementer" })
+const built = await impl.send(`Implement this ticket:\n${args.ticket}`)
 const review = await agent(`Review the change for: ${args.ticket}`, { agentType: "reviewer", label: "reviewer" })
-await agent(`Address this review:\n${review}`, { continue: "implementer" })
+await impl.send(`Address this review:\n${review}`, { label: "fix" })
 return { summary: built }
 ```
 
 A `schedule` in the meta starts the workflow on a timer, as in [Schedules](#schedules-and-the-service).
+
+An input of type `json` may take a `schema`, a JSON schema object. sous checks the value against
+it with the other inputs, before the first step, and a value that does not fit fails the run or
+the `workflow()` call with the field and the reason. `schema` in the meta is the shape of the
+workflow's result. A result that does not fit fails the `workflow()` call, or the run at the top
+level. `outputs` stays a description only. `sous check` refuses a schema that is not an object.
 
 `sous run ticket --ticket "Add a --json flag"` turns flags into `args`. A path to a script file,
 such as `./ticket.js`, runs that file instead of a saved workflow. `sous workflows` lists the saved
@@ -74,8 +81,10 @@ workflows and their inputs.
 
 `sous check ticket --ticket x` checks a workflow without running it: the script parses, the inputs
 fit, each workflow, agent and MCP server it names exists, and each agent can run on the harness its
-step picks. A script file that `run()` names and that is missing is only a note, since it must
-exist where the run works. With no inputs given, the check skips the required ones.
+step picks. An agent that an input names, as `agentType: args.planner`, is checked with the
+value given, else the input's default. A script file that `run()` names and that is missing is
+only a note, since it must exist where the run works. With no inputs given, the check skips the
+required ones.
 
 `sous check ticket --ticket x --dry-run` then runs the workflow once with stand-in agents, to catch
 mistakes in its steps and in how they connect. Each agent step answers at once: with a value that
@@ -98,36 +107,210 @@ series of answers given in turn, the last one repeating:
 }
 ```
 
+A step that runs until done takes its turns from the answers. A status name plays one turn, so
+`["working", "working", "done"]` is three turns. So does an object with `status` and no other key
+than `status`, `result` and `message`. Any other answer is "done", with that answer as the result.
+With no answer, the stand-in says "done" at once. A status other than "done" plays once, so when
+the answers run out on "working" or "question", the step says "done". A check command runs once: the dry run prints
+its exit code, and `--json` lists it under `checks`. Then the step goes on as if the check passed.
+An agent's question gets a stand-in answer, as a question from `ask()` does.
+
 A dry run of the example ticket workflow found a bug: when the implementer changed nothing, the
 commit step failed with "nothing to commit". The workflow now commits only when a file changed.
 
 ### Steps
 
-The engine's own steps all work: `agent`, `parallel`, `pipeline`, `gate`, `retry`, `checkpoint`,
-`phase`, `log` (see [the engine README](../packages/engine/README.md#the-script-dsl)). sous adds these:
+A script has these steps (see also [the engine README](../packages/engine/README.md#the-script-dsl)):
 
-- `agent()` takes `timeout` ("10m"), `effort`, `skills`, `mcp` (server names, see [Agents](#agents)),
-  `continue: "<label>"` (go on in that earlier step's session, which set `keepSession: true`) and
-  `ask: true` (the agent may stop with a line starting `QUESTION:`; the user answers and the same
-  session goes on). An asking agent returns text, so `ask` and `schema` don't go together, and a
-  sixth question fails the step. Its questions name the step in `step`. `answeredBy: "anyone"`
-  with `ask: true` lets an agent answer them too.
+- `session(options)` makes a handle for one agent session that several steps share. It starts
+  nothing. `<handle>.send(prompt, options)` runs one step on it. The first send starts the
+  session, and each later send goes on in it, so the agent keeps what it saw:
+
+  ```js
+  const impl = session({ label: "implementer", agentType: "implementer" })
+  await impl.send(`Implement this ticket:\n${args.ticket}`)
+  const review = await agent("Review the change", { agentType: "reviewer", label: "reviewer" })
+  await impl.send(`Address this review:\n${review}`, { label: "fix" })
+  ```
+
+  A handle's options hold for every step on it:
+
+  - `label`, required. No other handle and no `agent()` step of the workflow may use it, since
+    `sous join` finds a session by it.
+  - `agentType`, `model`, `effort`, `mode`, `skills` and `mcp` (server names, see
+    [Agents](#agents)).
+  - `mcpServers`, servers given in full, and `cwd`, the folder the session works in.
+
+  A send's options belong to that one step:
+
+  - `label`, the step's name in `sous log`, `sous tell` and `--answers`. It defaults to the
+    handle's label.
+  - `schema`, `timeout` ("10m"), `retries`, `images` and `phase`.
+  - `model`, which must name a model on the handle's program.
+  - `until`, `"done"` by default or `"turn"`. A step runs turns in its session until the agent
+    reports `done`. Each turn answers with a status: `done` with its result, `working` when there
+    is more to do (sous sends `Continue the task.`), or `question` when the agent needs the
+    person. A turn that calls its program's own question tool, such as Claude Code's
+    `AskUserQuestion`, ends as a question too. The step then waits for the person, who steps into
+    its session with `sous join` and answers there, as in
+    [Stepping into a session](#stepping-into-a-session). `sous answer` and the page refuse such a
+    question. With `until: "turn"` the step ends with its one turn and returns its text or its
+    schema's value.
+  - `ask`, `true` by default. `ask: false` takes `question` out of the status and the question
+    tool out of the program, so the step never waits for the person.
+  - `check`, run when the agent reports `done`: a command, a function, or a list of them, in
+    order. A command runs as a code step labelled `<label>: check`, in the step's folder, and
+    passes when it exits 0. A function gets the result and the round, and returns `true`,
+    `false` or `{ ok, feedback }`. A failed check sends its output or its feedback as the next
+    turn, in the same session. The step returns the result once every check passes.
+  - `maxTurns` and `maxRepairs`, off unless set. `maxTurns` counts every turn sous sends in the
+    step, report and repair turns too. `maxRepairs` counts the turns that ask again for an
+    answer that did not fit. Reaching either fails the step with the code `STEP_LIMIT`, which
+    the script can catch. Uncaught, it fails the run.
+
+  A prompt goes to the agent as written, the same text you would type in the session. A prompt
+  that starts with a slash command, such as `/goal every test passes` or `/code-review`, runs that
+  command. The command owns its turn's answer, so sous then sends `Report on the task you were
+  given.` in the same session, and the report turn answers with the status and the schema's
+  value. With `until: "turn"`, a slash step gets the report turn only when it has a `schema`. A
+  `--note` on a slash step goes before the command, as a text of its own. `sous check` notes a
+  prompt that starts with a value made at run time, since a value that starts with `/` would run
+  a command.
+
+  Codex reads no slash command from text, so on Codex sous sends each one to what the Codex app
+  server has:
+
+  - `/goal <objective>` sets the session's goal. Codex runs its own turns until the goal is met
+    or blocked, and a stop pauses the goal. A note goes after the objective.
+  - `/goal` alone answers with the goal and its status, and `/goal clear` clears it. Neither
+    command calls the model. The report turn still follows.
+  - `/review` reviews the changes not committed, and `/review <instructions>` follows its own
+    instructions, with a note after them. The answer is the review.
+  - `/compact` compacts the session. `/review` alone and `/compact` take no note, and the step's
+    notes say so.
+  - `/prompts:<name> <arguments>` sends the file `<name>.md` from the `prompts` folder of Codex's
+    home, with `$1` to `$9`, `$ARGUMENTS` and `KEY=value` arguments filled in.
+  - `/<name>` runs the skill of that name, from the skills Codex finds for the step's folder.
+  - Any other command fails the step, and the message names it. A path such as `/tmp/notes.txt`
+    at the start of a prompt goes as text.
+
+  A handle runs one step at a time, and a second send while one runs fails the script. The
+  handle's `label` and `cwd` are plain strings, for code steps: `sh("npm test", { cwd: impl.cwd })`.
+  `--set <label>.model=` may change a handle's model, to another on the same program. Any other
+  `--set` on a handle fails the script. A session option on `send()`, or a send option on
+  `session()`, fails the script and names where it goes. With `place: "worktree"` the handle gets
+  a worktree of its own when `session()` is called, and its `branch` names the branch. See
+  [Places](#places).
+
+  A step's turns run in one open program, so a background process the agent starts in one turn
+  still runs in the next. The program closes when the step ends, before a question waits, when
+  the run pauses or stops, and after a failed turn, whose retry resumes the session in a new
+  program. The next send starts the program again and resumes the session, so an idle session
+  holds no process. Claude Code takes a schema once per program, so after a slash turn, which runs
+  with none, the report turn and the later turns of the step ask for their value as JSON in their
+  text, in the same program.
+
+  `<handle>.fork(options)` makes a new handle whose session starts as a copy of this one, as its
+  last finished turn left it. It takes a handle's options and keeps its parent's for those it
+  does not set. It needs a new `label`, and a `model` on its parent's program. The fork's turns
+  never reach its parent's session, and the parent's later turns never reach the fork's. fork()
+  fails the script before the handle's first send finishes and while a send runs. A fork without
+  `place` works in its parent's folder, on the same branch. With `place: "worktree"` it gets a
+  worktree of its own, made from the last commit of its parent's folder, so the parent's
+  uncommitted work is not in it. A fork's cost counts its own turns only.
+
+  ```js
+  const plan = session({ label: "planner" })
+  await plan.send("Read the code and plan the change.")
+  const a = plan.fork({ label: "plan a", place: "worktree" })
+  const b = plan.fork({ label: "plan b", place: "worktree" })
+  await parallel([() => a.send("Build it with a new table."), () => b.send("Build it with a new column.")])
+  ```
+- `agent(prompt, options)` is one send on a fresh session that no later step uses. It takes a
+  handle's options and a send's options, and `place: "worktree"` (see [Places](#places)). Its
+  `label` may repeat.
+- `room(options)` lets the sessions of several handles talk in rounds until they agree or one of
+  them decides. Each turn of a member is one send on its handle, in its own session, so the
+  journal, a resume, retries, `sous tell` and `sous join` work for it as for any send. Only the
+  members hear what the room says. A session of the run outside the room hears none of it.
+
+  - `members`: two handles or more, or `{ session, role }` to give a member a role. Each member is
+    another session, and no member's label is `all`.
+  - `goal`: the text of what the room must reach. `name` names the room in the log and on the page.
+  - `turns`: `"together"`, the default, lets every member with something new speak at once in each
+    round. `"in order"` lets them speak one at a time, in the order of `members`. `"moderated"`
+    lets the decider speak first and after each other turn, and name who speaks next.
+  - `hears`: `"all"`, the default, gives every member every message. `"addressed"` gives a member
+    only the messages to it or to all.
+  - `decider`: the handle of the member who decides. `schema`, a JSON schema object, is the
+    decision's shape, and needs a decider.
+  - `maxRounds`: the room ends after this many rounds. A room has no limit unless it sets one.
+  - `opening`: messages said before round 1, as `{ from, to, text }`.
+
+  A member speaks in round 1, and again once another member sent a message to it or to all. Each
+  turn answers with messages, each to one member's label or to `all`, and whether the member is
+  done. The room ends `"decided"` when the decider decides, `"agreed"` when every member is done
+  in a room with no decider, `"quiet"` when no member has anything new, and `"limit"` at
+  `maxRounds`. A decider that has not decided by then gets one more turn to decide. When a
+  member's agent asked, or a person stepped into its session, the other members go on, and its
+  answer joins the room at the next round. A `"moderated"` room waits for it. room() returns
+  `{ ended, decision, rounds, transcript, members }`. `decision` is null unless the decider
+  decided, and `transcript` lists each message as `{ round, from, to, text }`. The run page shows
+  a room as one box with a lane per member, and its panel shows the messages by round and the
+  decision.
+
+  ```js
+  const claude = session({ label: "claude", model: "claude/opus" })
+  const gpt = session({ label: "gpt", model: "codex" })
+  const lead = session({ label: "lead" })
+  const talk = await room({ goal: "Agree on one plan for the parser.", members: [claude, gpt, lead], decider: lead })
+  talk.decision
+  ```
 - Code steps: `sh(command)`, `js(source, input)`, `py(source, input)`, `run(file)` and
   `waitUntil(command, { every })`. They run on this machine, count no tokens and take no agent
   slot. Each returns `{ code, stdout, stderr, result }`. A non-zero exit fails the step unless
   `allowFail: true`. They run in the run's place, and `SOUS_PROJECT` holds the project folder. A
   code step is tried once unless it sets `retries`.
-- `ask(question, { choices, answeredBy })` waits for the answer. `answeredBy` is `"people"`, the
-  default, or `"anyone"`, which lets an agent answer too. Any other value fails the script.
-- `breakpoint(title, step, { show, max })` runs the step, then waits for the user to approve,
-  stop the run, or send the step back with a note. The step reruns with the note, 5 times at most
-  unless `max` says otherwise, then the breakpoint fails. A stop ends the run as `sous stop` does,
-  and `sous wait` exits with 3. A breakpoint is always for people, so it fails on `answeredBy`.
+
+  Code steps take structured input and output. `sh`, `run` and `waitUntil` take an `input`
+  option, and `js` and `py` take it as their second argument. Each gets the input on stdin as
+  JSON, and `js` and `py` also as the variable `input`. With a `schema`, a JSON schema object, the
+  step's value is checked when it exits 0: the value `js` and `py` return or a script file writes
+  to `$SOUS_RESULT`, else stdout read as JSON. It goes in `result`. Stdout that is not JSON, or a
+  value that does not fit, fails the step with the reason. `waitUntil` checks the value of the
+  check that exits 0.
+
+  ```js
+  const counted = await sh("jq '{n: (.tickets | length)}'", {
+    input: { tickets: ["a", "b"] },
+    schema: { type: "object", properties: { n: { type: "number" } }, required: ["n"] },
+  })
+  counted.result.n // 2
+  ```
+- `ask(question, { choices, answeredBy, input, schema })` asks the person through the inbox and
+  waits for the answer. `answeredBy` is `"people"`, the default, or `"anyone"`, which lets an
+  agent answer too. Any other value fails the script. `input` shows below the question as JSON.
+  With a `schema`, the answer is read as JSON and `ask` returns the value. An answer that does
+  not fit is refused with the reason, and the question stays open, at `sous answer`, on the page
+  and through an answer file alike.
+- `breakpoint(title, step, { show, max, input, schema })` runs the step, then waits for the user
+  to approve, stop the run, or send the step back with a note. The step reruns with the note as
+  often as the user sends it back. With `max`, the breakpoint fails after that many send-backs. A stop ends the run as
+  `sous stop` does, and `sous wait` exits with 3. A breakpoint is always for people, so it fails
+  on `answeredBy`. `input` shows with the title. With a `schema`, the person may approve with a
+  JSON value instead, such as `sous answer <id> '{"n": 2}'`. The value must fit, and the
+  breakpoint returns it. A plain approve still returns the step's result, or the decision when
+  there is no step.
+
+  An `input` option must be strict JSON and `schema` a JSON schema object, or the step fails when
+  it is called. Both go into the step's call hash, so a resume replays a step only when they are
+  the same.
 - `choose(prompt, { steps, workflows, any, none, input })` lets an agent pick the next step or
   workflow and runs it. `any: true` allows every saved workflow except those for people only.
 - `workflow(name, args, { place, label })` runs a saved workflow inside this one, five levels
   deep at most. It gets the defaults of its inputs, and a missing or wrong input fails the call.
-  A nested worktree is a branch of its own. `sous show` lists the nested run's steps under its
+  A nested worktree is a branch of its own, and its folder goes when the nested workflow returns,
+  as a session's does (see [Places](#places)). `sous show` lists the nested run's steps under its
   label, and `sous log` starts each of its lines with that label.
 
 Agents pass text to each other through prompts, or structured objects with `schema`. Steps that
@@ -143,13 +326,30 @@ The engine's flow steps take these arguments:
   once. Each stage gets the last stage's result, the item and its index. A step that fails its
   last try pauses the run, as in `parallel`. A stage that throws an error of its own gives `null`
   for that item, and its later stages don't run.
-- `retry((attempt) => ..., { attempts, until })` calls the function until `until(result)` is true,
-  3 times at most by default, and returns the last result.
-- `gate((feedback, attempt) => ..., check, { attempts })` calls the function, then `check` on its
-  result. `check` returns `true`, `false` or `{ ok, feedback }`, and the feedback goes into the
-  next attempt, 3 attempts at most by default. It returns `{ ok, value, verdict, attempts }`.
-- `checkpoint(prompt, { kind, choices })` asks the user through the inbox. `kind` is `"confirm"`,
-  `"input"` or `"select"`, with `choices` for a select.
+
+To send a step back until the tests pass, give it a `check`, and cap it with `maxTurns`:
+
+```js
+const impl = session({ label: "implementer", agentType: "implementer" })
+await impl.send(`Implement this ticket:\n${args.ticket}`, { check: "npm test", maxTurns: 12 })
+```
+
+For a loop around something other than one step, write a plain loop, capped by an input:
+
+```js
+const impl = session({ label: "implementer", agentType: "implementer" })
+await impl.send(`Implement this ticket:\n${args.ticket}`)
+for (let round = 1; round <= args.rounds; round++) {
+  const tests = await sh("npm test", { label: `tests ${round}`, allowFail: true })
+  if (tests.code === 0) break
+  await impl.send(`The tests fail:\n${tests.stdout}${tests.stderr}`, { label: `fix ${round}` })
+}
+```
+
+`retry()`, `gate()` and `checkpoint()` are gone, and a script that calls one fails with what to
+write instead. A loop replaces `retry()` and `gate()`, and `ask()` replaces `checkpoint()`. The
+step options `keepSession`, `continue`, `isolation`, `configOptions` and `answeredBy` fail the
+script the same way.
 
 ## Agents
 
@@ -196,7 +396,8 @@ You review one change. Report what blocks it, then what could be better.
   default model.
 - Fields at the top of the frontmatter, such as `skills`, `mcpServers`, `tools` and `effort`, apply
   on every harness, and a block's own field replaces them. `timeout` is read at the top only, and
-  `isolation` at the top or in the `claudecode` block. `rulesync generate` leaves top-level fields
+  `place: worktree`, or Claude Code's `isolation: worktree`, at the top or in the `claudecode`
+  block. `rulesync generate` leaves top-level fields
   out of the files it writes, so your own sessions don't get them.
 - A step's own `skills`, `mcp`, `effort`, `timeout` or `model` replaces the agent's, never adds to
   it.
@@ -348,15 +549,16 @@ the service resumes it. `sous show` prints it, and `sous doctor` checks the acco
 | `sous inbox`, `sous answer <q> <text>` | questions waiting for you, and answering one. `--value-json` reads the text as JSON, such as `'{"a": 1}'`. Without it the text is the answer, and text that starts with `{` or `[` gets a note. The answer file keeps `by` and `through`. |
 | `sous approve <q>`, `sous send-back <q> <note>` | answer a breakpoint. `sous answer <q> stop` stops the run. |
 | `sous pause <run>`, `sous resume <run> [--latest \| --same]` | finish the running steps and start nothing new; go on from there |
-| `sous stop <run>` | end the run. Its worktree stays, unless the run changed no file. |
-| `sous stop <run> --step <name>` | stop one running step, by the name `sous log` gives it, such as `"ticket A: implementer"`. The run pauses on it, and `sous resume` runs it again. |
+| `sous stop <run>` | end the run. sous commits what is left in its worktrees and removes their folders. The branches stay, unless they never moved. |
+| `sous stop <run> --step <name>` | stop one running step, by the name `sous log` gives it, such as `"ticket A: implementer"`. The run pauses on it, and `sous resume` goes on with it in its session. |
+| `sous join <run> <step> [--call N]` | step into an agent step's session in this terminal, as in [Stepping into a session](#stepping-into-a-session) |
 | `sous tell <run> --step <name> "<message>" [--call N]` | give a running agent step a message, which it reads after its current tool call. The step goes on. The step is its label or its name in `sous log`, as `sous step` takes it. Each running call of the step gets it, and `--call N` tells only the Nth call, counted as `sous step --call` counts them. The reply's `calls` lists each call told with its `step` name, its `call` number and its `delivery`. The reply's `delivery` is `delivered`, or `pending` while the step has not read it within 5 seconds. A code step fails with `step_takes_no_message`, a step that does not run now with `step_not_running`, and a step in a turn that takes no message for a moment, such as a compact, or between two turns, with `turn_not_steerable`. |
 | `sous resume <run> --note "<message>" [--step <name>]` | resume, and add the message to the prompt of the first agent call that runs. `--step` gives it to that step's first call instead, by its label or its name in `sous log`, or by a label the workflow's text writes for a step the run has not reached yet, the new text with `--latest`. A name in neither exits 65 with `no_such_step`, a code step exits 66 with `step_takes_no_message`, and the run stays paused. When no agent call took the note, `sous log` says it reached no step. When the step already finished, a note says the message reaches it only if the workflow calls it again. The step's activity shows a `note` line, and the `resume` line in `events.jsonl` holds the message. A run that runs already does not resume, and the reply gives the `sous tell` call instead. |
 | `sous rerun <run> [--reuse]` | the same workflow with the same inputs. `--reuse` keeps the results of the steps you did not edit and works in the same place. |
 | `sous run`, `rerun` or `resume` with `--let-agent-answer` | lets agents answer the run's questions for people, and its nested runs' questions. Never its breakpoints. A rerun does not carry it over. |
-| `sous wait <run> [--timeout N]` | wait until the run ends, pauses or asks. Exit 0 done, 1 failed, 2 paused, 3 stopped, 4 waits for an answer, 5 still running after `--timeout N` seconds. The run goes on after a timeout. An agent's wait, or a step's, has a timeout of 110 seconds when it gives none. A person's waits as long as it takes. In a terminal it asks the run's questions itself, so 4 comes only off a terminal or with `--json`. |
+| `sous wait <run> [--timeout N]` | wait until the run ends, pauses or asks. Exit 0 done, 1 failed, 2 paused, 3 stopped, 4 waits for an answer, 5 still running after `--timeout N` seconds. The run goes on after a timeout. An agent's wait, or a step's, has a timeout of 110 seconds when it gives none. A person's waits as long as it takes. In a terminal it asks the run's questions itself, and offers to step into the session of an agent that needs you, so 4 comes only off a terminal or with `--json`. |
 | `sous status [--since 3d] [--line] [--all]` | what needs you, what runs, what waits to resume on its own, and what finished. Runs that ended show for the last 24 hours, or for the `--since` time. A failed or stopped run that ended before that counts only in a note, like a finished one. Each list shows 20 entries, or all with `--all`. `--line` prints one line for an agent's session start, or nothing when nothing needs you. |
-| `sous gc [--dry-run]` | remove worktrees whose branch is merged |
+| `sous gc [--dry-run]` | remove sous's merged branches, and their worktrees |
 | `sous discard <run> --yes` | delete the run's branches and worktrees, merged or not. Without `--yes` it lists them, deletes nothing and exits 0. A running run is refused: stop it first. |
 | `sous prune --days N` | remove finished runs older than N days |
 
@@ -442,8 +644,15 @@ the notices off.
 
 - An agent step that fails is tried again up to its `retries`, or the config's `retries` when the
   step sets none. A code step is tried once unless it sets `retries`. Either way, 5 tries at most.
-  After the last try the run pauses on that step. `sous resume` runs the step again and keeps the
-  finished ones.
+  After the last try the run pauses on that step. `sous resume` runs the step again in a new
+  session and keeps the finished ones.
+- A step cut off by `sous stop`, a time limit, the budget, the subscription limit, a lost login, a
+  crash or a kill goes on in its own session and its own folder when the run resumes, in a nested
+  workflow or a worktree too. Its next prompt is `Continue the task.`, followed by the `--note`
+  message when there is one. A step whose prompt starts with `/` sends that prompt again instead,
+  since a command such as `/goal` may not outlive the program, and the note goes before it. A step
+  whose session or folder is gone starts over in a new session. So does a step whose program died
+  before it read the prompt, since its session holds no task.
 - A run keeps the workflows as they were when it started, nested ones included. After an edit,
   `sous resume` refuses and names the two ways on: `--latest` takes the new version and keeps the
   finished steps that match, and `--same` goes on with the run's own version. The error's `next`
@@ -464,12 +673,18 @@ the notices off.
   and resumes it now.
 - A run whose program loses its login pauses, shown as `paused: login`. The service does not
   resume it. Log in again, then `sous resume` goes on.
-- `maxAgents` caps the agents running at once across all runs. Others wait in a queue, and a
-  person's run goes before a scheduled one.
-- A loop's rounds are the workflow's to cap, usually with an input such as `rounds`.
+- The config's `maxAgents` caps the agents running at once across all runs. Others wait in a
+  queue, and a person's run goes before a scheduled one.
+- Every limit on a run's work is off unless the workflow sets it. A loop's rounds are the
+  workflow's to cap, usually with an input such as `rounds`. `maxAgents` in the meta, unlike the
+  config's, caps the run's agent, code and checkpoint calls, nested workflows included, and the
+  run fails at the next one. `maxNestingDepth` in the meta caps how deep `workflow()` nests. Each
+  is a whole number of at least 1. A step's `maxTurns` and `maxRepairs` and a breakpoint's `max`
+  are off unless set too. A dry run alone keeps a cap of 1000 calls, since it starts no program
+  and a loop would never end. A meta `maxAgents` under 1000 still holds in a dry run.
 - A workflow's `timeout` limits each start and each resume of a run. When it is reached, the
   running steps stop, code steps such as `sh` as well as agent steps, and the run pauses on them,
-  shown as `paused: time limit`. `sous resume` runs them again with the whole limit, and `sous stop`
+  shown as `paused: time limit`. `sous resume` goes on with them with the whole limit, and `sous stop`
   ends the run. With no step running, as when the run waits for an answer, the run pauses the same
   way, and no new step starts.
 - A run's budget limits the tokens each start and each resume of it may spend. It is
@@ -482,19 +697,75 @@ the notices off.
 
 ### Places
 
-- `worktree` (the default): a new branch `sous/<run>` in `~/.sous/worktrees/<run>`. It stays
-  after the run for review, also when the run fails. A run that completes or is stopped and
-  changed no file removes it. `sous gc` and the
-  service, once an hour, remove a worktree whose branch is merged and has nothing uncommitted, and
-  keep one whose run has not finished.
+- `worktree` (the default): a new branch `sous/<run>` in `~/.sous/worktrees/<run>`. When the run
+  completes or is stopped, sous commits what is left uncommitted as `sous: uncommitted work of
+  <workflow>` and removes the folder. The branch stays for review, unless it never moved. A run
+  that pauses or fails keeps the folder for its resume. `sous gc` and the service, once an hour,
+  remove a merged branch whose folder is gone, and a worktree whose branch is merged and has
+  nothing uncommitted. They keep those of a run that has not finished.
 - `folder`: the project folder itself.
 - `none`: an empty scratch folder, for work that touches no repo, such as email.
 
-A step can work apart from the run, with `isolation: "worktree"` in its options or in its agent's
-frontmatter. It gets a new branch from the run's place, `sous/<run>-<n>-<label>`, in
-`~/.sous/worktrees/<run>-<n>-<label>`, where n counts the run's steps. sous removes that
-worktree and its branch when the step ends, so the step hands its work back in its answer. Outside
-a git repository the step works in the run's place, and the log says so.
+A session or one step can work apart from the run, with `place: "worktree"` in the options of
+`session()` or `agent()`, or `place: worktree` in its agent's frontmatter. It gets a new branch
+from the `HEAD` of the folder around it, in `~/.sous/worktrees/`:
+
+- A session's is `sous/<run>-<label>-<hash>`, where the hash is six characters of the run and the
+  label. sous makes it when `session()` is called. It lasts until the workflow that made the
+  handle returns.
+- A fork's is named as a session's. sous makes it when `fork()` is called, from the `HEAD` of its
+  parent's folder. It lasts until the workflow that made the fork returns.
+- One step's is `sous/<run>-<label>-<hash>-<n>`, where the hash is six characters of the run, the
+  label and the prompt, and n counts the `agent()` calls with that label and prompt from 1. A
+  resume gives each step the same worktree back, whatever order its calls come in. It lasts until
+  the step ends, its checks included.
+
+A step's `cwd` is read under the worktree's folder. When the worktree's scope ends, sous commits
+what is left uncommitted as `sous: uncommitted work of <label>`, skipping the project's hooks, and
+removes the folder. The branch stays, unless it never moved. A run that pauses or fails keeps the
+folder, and a resume goes on in it, or makes it again from the branch. Outside a git repository
+the session or step works in the run's place, and the log says so.
+
+### Stepping into a session
+
+`sous join <run> <step>` opens the step's program, Claude Code or Codex, in this terminal, on the
+step's session and in its folder. The step is its label or its name in `sous log`, and `--call N`
+picks one of its calls, as `sous step` counts them. A session() handle's label also finds its
+session, after its nested run's name as `sous log` writes it, such as `B: impl`. The program opens
+with the step's model, effort, permission mode, system text and MCP servers. A Codex step that
+named no mode opens in the agent mode it ran in. A server the config no longer has is left
+out, and a note says so.
+
+- When the step's turn runs, sous waits until its program has the prompt, then stops that turn,
+  which ends as `working`. Every other step of the run goes on.
+- While the person is in the session, the step's next turn waits. When they leave the program,
+  the step goes on in the same session with `Continue the task.`, and the agent reads what they
+  said there.
+- When the agent asked, leaving answers its question. sous shows such a question as
+  `"<step>" needs you in its session.` with the `sous join` line, in `sous status`, `sous inbox`,
+  `sous wait`, the run's log, the notice and the page. The agent's own words stay in its session.
+  Until the person leaves, `sous show` and `sous step` list the call that asked as `asks`, and
+  the page shows the step as needing you.
+- An agent that asked through its status ends its turn with the question as its last message.
+  An agent that asked with its program's own tool had its turn ended there by sous. Claude Code
+  shows that question as declined or interrupted. Codex shows only the prompt, so `sous join`
+  prints the question's words before it opens Codex. The person answers in their own words.
+- Claude Code and Codex ask whether to trust a folder they have not opened by hand before, such
+  as a run's worktree. `sous join` says to answer yes. Claude Code's No closes it.
+- `sous wait` in a terminal offers to step in when an agent needs you. `n` leaves the step
+  waiting.
+- Ctrl-C while sous waits for the session stops the wait and opens nothing. The step keeps its
+  session. When the turn has the request already, sous waits until the turn hands the session
+  over and gets it back. A second Ctrl-C leaves at once, and the session stays with this
+  `sous join` until it exits.
+- The page shows the `sous join` line to copy, on the question and in the step's panel, which
+  also names the session's program, id and folder.
+
+`sous join` needs a terminal. Without one, or from a step of a run, it exits 66 with
+`no_person_here`. It also exits 66 with `step_has_no_session` for a code step or a step that has
+not opened its session yet, `session_joined` when someone is in the session already, and
+`no_program` when sous cannot find or start the step's program. A step the run never had exits 65
+with `no_such_step`.
 
 ## Schedules and the service
 

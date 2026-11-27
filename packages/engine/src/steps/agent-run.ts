@@ -27,7 +27,7 @@ export type ContinuationSkipReason =
   // attempted:
   | "hash-mismatch" // recorded hash !== the live call's hash at this index (script changed)
   | "inputs-mismatch" // recorded inputsHash !== the live call's inputsHash, or either is absent
-  | "worktree-isolated" // the call is worktree-isolated
+  | "worktree-isolated" // old saves only: a worktree step's session now goes on in its own folder
   | "cwd-mismatch" // recorded cwd !== the call's resolved cwd
   | "cwd-missing" // the call's resolved cwd does not exist on disk
   // runner-side gates — reattach attempted and abandoned before the continuation turn:
@@ -67,9 +67,8 @@ export interface PromptImage {
  * test's or the dry run's runner gets them again once the steps module has planned the step.
  * Inputs go in (prompt, schema, images, cwd, signal, instructions). Reports come back through the
  * on* callbacks, never through the return value. `mcpServers`, `runId` and the session hand-off
- * fields wire the call, so none enters the resume identity hash (hashAgentCall). A script's
- * configOptions and keepSession stay in the call's identity and inputs, but no
- * step reads them, so they are not here. The call identity context (`callIndex`, `callHash`,
+ * fields wire the call, so none enters the resume identity hash (hashAgentCall). A kept turn's
+ * hash holds the hash of its session's turn before it instead. The call identity context (`callIndex`, `callHash`,
  * `callPath`, `callInputsHash`) is scoped to one engine call and does not enter the resume
  * identity hash.
  */
@@ -83,7 +82,19 @@ export interface EngineFields<S extends TSchema | undefined = TSchema | undefine
    *  downstream. Freeze the exact object handed to hashAgentCall; normalize for Codex on
    *  a COPY, never mutate the hashed value. */
   schema?: S;
-  /** Extra system guidance (engine builds it from phase/agentType/isolation). NOT hashed. */
+  /** Set when the step runs until the agent says done. Each turn then answers with the status
+   *  object, and the steps module returns that object. */
+  untilDone?: true;
+  /** False keeps the agent from asking the person: no "question" status, and the program's own
+   *  question tool stays off. Otherwise a turn whose agent calls that tool ends as a question.
+   *  The engine hashes it. */
+  ask?: false;
+  /** The step's limits on the turns the steps module sends. `maxRepairs` caps the repair turns,
+   *  with no cap when unset. `turnsLeft` is how many turns the step's maxTurns leaves for this
+   *  call. Reaching either fails the step with STEP_LIMIT. NOT hashed. */
+  limits?: StepLimits;
+  /** The step's system text: its agent's prompt and its label. The engine builds it, the same for
+   *  every turn of one session. NOT hashed. */
   instructions?: string;
   /** Engine-owned cancellation. The steps module joins it with the step's time limit and
    *  passes the result to the harness, which stops the step when it fires. */
@@ -93,13 +104,15 @@ export interface EngineFields<S extends TSchema | undefined = TSchema | undefine
    *  offers it, and Codex uses `agent`. A mode the harness lacks leaves its default and adds
    *  a note. */
   mode?: string;
-  /** Working directory (e.g. an isolated git worktree). ABSOLUTE. The harness runs the step there. NOT hashed. */
+  /** Working directory, such as the worktree of the step's session. ABSOLUTE. The harness runs the step there. NOT hashed. */
   cwd?: string;
   /** Real usage for one runner attempt. A runner MAY invoke this multiple times within
    *  an attempt; every report is a CUMULATIVE snapshot for that attempt, and the last
    *  report received before the attempt settles wins. Fires on success AND error. May
    *  never fire. */
   onUsage?: (usage: AgentUsage) => void;
+  /** Called once when the turn waits because a person holds its session. NOT hashed. */
+  onWait?: () => void;
   /** Out-of-band result provenance for the current attempt. The last report received
    *  before the attempt settles wins; late reports are dropped by the engine. */
   onResultProvenance?: (provenance: AgentResultProvenance) => void;
@@ -117,9 +130,10 @@ export interface EngineFields<S extends TSchema | undefined = TSchema | undefine
   /** Base64 image attachments sent with the prompt. The steps module checks each one's data
    *  and mimeType, and a bad one fails the step with SCRIPT_VALIDATION_ERROR. */
   images?: readonly PromptImage[];
-  /** The step's session handle, fired once, the first time the harness reports a session id
-   *  (a failure that carries one counts). It holds the sessionId, the harness, the cwd, the
-   *  reopen flags and, when the step picked one, the model. Like every on* callback it is
+  /** The step's session handle, fired the first time the harness reports a session id (a
+   *  failure that carries one counts). It holds the sessionId, the harness, the cwd, the reopen
+   *  flags and, when the step picked one, the model. When it opens with `delivered: false`, it
+   *  fires once more without that mark as the program gets the prompt. Like every on* callback it is
    *  OUT-OF-BAND: run()'s return value stays the bare AgentResult. NOT part of the resume
    *  identity hash. */
   onSessionOpen?: (session: AgentSessionRef) => void;
@@ -137,9 +151,22 @@ export interface EngineFields<S extends TSchema | undefined = TSchema | undefine
    *  (hashCallInputs): it changes how a live call reaches its result, never the logical call.
    *  Omitted => a fresh session with the original prompt. */
   continueFromSession?: AgentSessionRef;
-  /** With `continueFromSession`, send this call's own prompt into the reopened
-   *  session instead of the resume instruction. The engine sets it for agent({ continue }). */
+  /** With `continueFromSession`, this call is a kept turn of a session: send its own prompt into
+   *  the reopened session instead of the resume instruction. A kept turn never runs fresh. On
+   *  another program, or when the program lost the session, the step fails. */
   continueWithPrompt?: boolean;
+  /** This call is a later turn of a session, or a fork's turn. With `continueFromSession` it never
+   *  runs fresh, also when it goes on with an interrupted turn: on another program, or when the
+   *  program lost the session, the step fails, since a new session would not hold the turns
+   *  before. NOT hashed. */
+  inSession?: boolean;
+  /** With `continueFromSession` and `continueWithPrompt`, this turn is a fork's first: the
+   *  program forks the session into a new one, which the turn reports, and the original stays as
+   *  it was. NOT hashed here: the engine puts `fork` in the call hash itself. */
+  fork?: boolean;
+  /** This turn is one of a step's turns: its program stays open for the step's next turn, until
+   *  the engine calls AgentRunner.release with the session. NOT hashed. */
+  hold?: boolean;
   /** The engine's deterministic journal index for THIS agent() call — the same
    *  value as JournalEntry.index / WorkflowCallRecord.index. Assigned at lexical
    *  call time BEFORE the concurrency limiter; identical on every retry attempt.
@@ -164,10 +191,18 @@ export interface EngineFields<S extends TSchema | undefined = TSchema | undefine
   callPath?: string;
   /** The input fingerprint for THIS call: sha256 of the canonical strict-JSON of
    *  the call's resolved unhashed execution inputs (cwd/isolation/images/mcpServers/
-   *  keepSession/label/effective timeout+retries), with the meta, promptMeta and
-   *  backends keys always null. Identical across retry attempts. ABSENT when any component fails
+   *  label/effective timeout+retries), with keepSession always false and the meta, promptMeta
+   *  and backends keys always null. Identical across retry attempts. ABSENT when any component fails
    *  strict-JSON canonicalization — never fabricated. ADDITIVE, not a hash input. */
   callInputsHash?: string;
+}
+
+/** The limits of one call. EngineFields.limits says more. */
+export interface StepLimits {
+  maxRepairs?: number;
+  /** The step's maxTurns, which the error names. */
+  maxTurns?: number;
+  turnsLeft?: number;
 }
 
 /** What the engine sends the runner for one agent call. */
@@ -192,6 +227,9 @@ export interface PlannedRequest extends Omit<EngineFields, "callIndex" | "callHa
   disallowedToolNames?: string[];
   /** The account the step's harness runs as. */
   account?: Account;
+  /** A resume's note on a slash prompt, which goes apart from the prompt. On a plain prompt the
+   *  note is in the prompt, after a blank line. */
+  note?: string;
 }
 
 /** The result side of the seam: schema => the validated object, no schema => text.

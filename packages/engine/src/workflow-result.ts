@@ -30,12 +30,18 @@ export interface WorkflowMeta {
   // The fields below are as the script wrote them. workflowExtras checks them and gives them types.
   inputs?: unknown;
   outputs?: unknown;
+  /** The shape of the workflow's result, a JSON schema. */
+  schema?: unknown;
   place?: unknown;
   concurrency?: unknown;
   startedBy?: unknown;
   timeout?: unknown;
   schedule?: unknown;
   on?: unknown;
+  /** The cap on the run's calls. With none, the run has no cap. */
+  maxAgents?: unknown;
+  /** How deep workflow() may nest. With none, there is no cap. */
+  maxNestingDepth?: unknown;
 }
 
 /**
@@ -84,17 +90,46 @@ export interface AgentSessionRef {
    *  baselines it and reports only the spend that follows. Absent when the agent reported no
    *  cost. ADDITIVE and NOT a hash input. */
   costGauge?: number;
+  /** False from the session's open until its program has the step's prompt. A resume goes on
+   *  only in a session that holds the prompt. Absent reads as true, as on older refs. ADDITIVE
+   *  and NOT a hash input. */
+  delivered?: boolean;
+  /** What the step opened the program with, apart from the model: its effort, its mode, its
+   *  system text, and the names of its MCP servers from the config. `sous join` opens the
+   *  session's program the same way. ADDITIVE and NOT a hash input. */
+  effort?: string;
+  mode?: string;
+  instructions?: string;
+  mcp?: string[];
 }
 
 /** One run's session ref PLUS its workflow-call context — what lands in JournalEntry.session,
  *  the agent snapshot, and WorkflowRunResult.agentSessions. `keptOpen` records whether the
- *  release-time best-effort `session/close` was SKIPPED (agent({ keepSession: true })). */
+ *  release-time best-effort `session/close` was SKIPPED, as for every step of a session handle. */
 export interface AgentSessionRecord extends AgentSessionRef {
   /** The owning agent() call's deterministic index (same key as JournalEntry.index). */
   callIndex: number;
   label: string;
   phase?: string;
   keptOpen: boolean;
+  /** The label of the session() handle whose turn this is. `sous join` finds a handle's session
+   *  by it. ADDITIVE. */
+  handle?: string;
+}
+
+/** A running agent call's identity: the hash, inputs hash, path and working folder its call row gets. */
+export interface RunningCall {
+  hash: string;
+  inputsHash?: string;
+  path?: string;
+  resolvedCwd?: string;
+}
+
+/** A running agent call's session with its identity. A host that saves it can go on in the session after its process died. */
+export interface TurnSessionEvent extends RunningCall {
+  session: AgentSessionRecord;
+  callIndex: number;
+  scope: string;
 }
 
 /** One notice observed while serving an agent() call: a continuation attempt on resume. */
@@ -226,6 +261,7 @@ export type WorkflowResumeCallLiveReason =
   | "ambiguous-content"
   | "candidate-consumed"
   | "empty-output"
+  /** Old runs' reports only. A step now reuses its worktree's branch, so it no longer degrades. */
   | "worktree-degraded";
 
 export type WorkflowResumeCallFailedReason =
@@ -444,15 +480,15 @@ export interface WorkflowCallRecord {
   modelRequested?: string;
   /** The mode this call set, which is part of its identity. */
   modeRequested?: string;
-  /** The configOptions this call set, which are part of its identity. No harness reads them. */
+  /** The configOptions a call set when steps still took them. Older records may hold it. Nothing sets it now. */
   configOptionsRequested?: Record<string, string | boolean>;
   /** The runner-reported concrete model id from the terminal attempt. */
   modelResolved?: string;
   /** The terminal attempt's runner-reported backendId, when reported. */
   backendId?: string;
-  /** True when the engine created a git worktree for this call. */
+  /** True when the call ran in the worktree of its session or step. */
   worktree?: boolean;
-  /** The resolved isolation request at call time; absent when none. */
+  /** The place the call asked for, under its old name, whether or not sous could make it. Absent when none. */
   isolation?: "worktree";
   /** The post-resolution execution directory handed to the runner. */
   resolvedCwd?: string;
@@ -470,7 +506,8 @@ export interface WorkflowCallRecord {
 
 /** Host-resolved execution bounds in force for one run. */
 export interface WorkflowRunLimits {
-  maxAgents: number;
+  /** The cap on the run's agent, code and checkpoint calls. None when unset. */
+  maxAgents?: number;
   concurrency: number;
   agentRetries: number;
 }

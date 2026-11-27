@@ -13,7 +13,7 @@ import type {
 } from "../src/workflow-result.js";
 import type { ContinuationAttempt } from "../src/steps/agent-run.js";
 import { WorkflowError, WorkflowErrorCode } from "../src/errors.js";
-import type { ContinuationCandidate, PreparedContinuation } from "../src/resume.js";
+import { continuationKey, type ContinuationCandidate, type PreparedContinuation } from "../src/resume.js";
 import { normalizeResumeSeed } from "../src/resume-matcher.js";
 import { resumeRows } from "../src/resume-rows.js";
 import { runWorkflow } from "../src/workflow.js";
@@ -95,8 +95,11 @@ async function recordInterrupted(
   };
 }
 
-function prepared(candidate: ContinuationCandidate): PreparedContinuation {
-  return { candidatesByIndex: new Map([[candidate.callIndex, candidate]]) };
+/** The run every continued run here uses, so its candidates are found under its scope. */
+const TARGET = "continued-target";
+
+function prepared(candidate: ContinuationCandidate, scope = TARGET): PreparedContinuation {
+  return { candidates: new Map([[continuationKey(scope, candidate.callIndex), candidate]]) };
 }
 
 function continuedRunner(
@@ -127,7 +130,7 @@ describe("live-boundary continuation", () => {
       const fallbacks: WorkflowRunFallback[] = [];
       const journal: JournalEntry[] = [];
       const result = await runWorkflow(workflow(), {
-        runId: "continued-target",
+        runId: TARGET,
         cwd: fixture.cwd,
         persistLogs: false,
         agent: continuedRunner(source.candidate),
@@ -174,12 +177,12 @@ describe("live-boundary continuation", () => {
       rmSync(missing, { recursive: true, force: true });
       const worktreeSource = await recordInterrupted(
         git.cwd,
-        workflow("isolation: 'worktree'"),
+        workflow("place: 'worktree'"),
         WorkflowErrorCode.PROVIDER_USAGE_LIMIT,
         home.places("paused-source"),
       );
       const cases: Array<{
-        reason: "hash-mismatch" | "inputs-mismatch" | "cwd-mismatch" | "cwd-missing" | "worktree-isolated";
+        reason: "hash-mismatch" | "inputs-mismatch" | "cwd-mismatch" | "cwd-missing";
         script: string;
         cwd: string;
         candidate: ContinuationCandidate;
@@ -189,13 +192,16 @@ describe("live-boundary continuation", () => {
         { reason: "inputs-mismatch", script: workflow(), cwd: fixture.cwd, candidate: { ...source.candidate, inputsHash: undefined } },
         { reason: "cwd-mismatch", script: workflow(), cwd: fixture.cwd, candidate: { ...source.candidate, recordedCwd: join(fixture.cwd, "other") } },
         { reason: "cwd-missing", script: workflow("cwd: 'removed-cwd'"), cwd: fixture.cwd, candidate: missingSource.candidate },
-        { reason: "worktree-isolated", script: workflow("isolation: 'worktree'"), cwd: git.cwd, candidate: worktreeSource.candidate },
+        // A worktree step goes on in its session only in the folder it worked in. This one's run
+        // has other places, so its worktree is another folder.
+        { reason: "cwd-mismatch", script: workflow("place: 'worktree'"), cwd: git.cwd, candidate: worktreeSource.candidate },
       ];
 
       for (const item of cases) {
         const fallbacks: WorkflowRunFallback[] = [];
         let calls = 0;
         const result = await runWorkflow(item.script, {
+          runId: TARGET,
           cwd: item.cwd,
           places: home.places("live"),
           persistLogs: false,
@@ -229,7 +235,6 @@ describe("live-boundary continuation", () => {
       const changed: Array<{ name: string; script: string }> = [
         { name: "images", script: workflow(`images: [{ data: "YQ==", mimeType: "image/png" }]`) },
         { name: "mcpServers", script: workflow(`mcpServers: [{ name: "tools", command: "tool-server" }]`) },
-        { name: "keepSession", script: workflow("keepSession: true") },
         {
           name: "label",
           script: workflow("", `return await agent('task', { label: 'changed-label' })`),
@@ -241,6 +246,7 @@ describe("live-boundary continuation", () => {
       for (const item of changed) {
         const fallbacks: WorkflowRunFallback[] = [];
         await runWorkflow(item.script, {
+          runId: TARGET,
           cwd: fixture.cwd,
           persistLogs: false,
           resume: { continuation: prepared(source.candidate) },
@@ -258,6 +264,31 @@ describe("live-boundary continuation", () => {
           item.name,
         );
       }
+
+      // keepSession was an unhashed input. It is gone, so a script that sets it fails before
+      // the runner, and the candidate is never offered.
+      let runs = 0;
+      await assert.rejects(
+        runWorkflow(workflow("keepSession: true"), {
+          runId: TARGET,
+          cwd: fixture.cwd,
+          persistLogs: false,
+          resume: { continuation: prepared(source.candidate) },
+          agent: {
+            async run() {
+              runs += 1;
+              return "fresh";
+            },
+          },
+        }),
+        (error: unknown) => {
+          assert.ok(error instanceof WorkflowError);
+          assert.equal(error.code, WorkflowErrorCode.SCRIPT_VALIDATION_ERROR);
+          assert.equal(error.message, "keepSession is gone. Make a session with session() and send() each turn on it.");
+          return true;
+        },
+      );
+      assert.equal(runs, 0);
     } finally {
       fixture.cleanup();
     }
@@ -269,6 +300,7 @@ describe("live-boundary continuation", () => {
       const source = await recordInterrupted(fixture.cwd);
       for (const item of [{ name: "retries", script: workflow("retries: 1") }]) {
         const result = await runWorkflow(item.script, {
+          runId: TARGET,
           cwd: fixture.cwd,
           persistLogs: false,
           resume: { continuation: prepared(source.candidate) },
@@ -289,6 +321,7 @@ describe("live-boundary continuation", () => {
       for (const reason of reasons) {
         const fallbacks: WorkflowRunFallback[] = [];
         await runWorkflow(workflow(), {
+          runId: TARGET,
           cwd: fixture.cwd,
           persistLogs: false,
           resume: { continuation: prepared(source.candidate) },
@@ -300,6 +333,7 @@ describe("live-boundary continuation", () => {
 
       const declined: WorkflowRunFallback[] = [];
       await runWorkflow(workflow(), {
+        runId: TARGET,
         cwd: fixture.cwd,
         persistLogs: false,
         resume: { continuation: prepared(source.candidate) },
@@ -327,6 +361,7 @@ describe("live-boundary continuation", () => {
       const controller = new AbortController();
       const fallbacks: WorkflowRunFallback[] = [];
       await assert.rejects(runWorkflow(workflow(), {
+        runId: TARGET,
         cwd: fixture.cwd,
         persistLogs: false,
         signal: controller.signal,
@@ -345,6 +380,7 @@ describe("live-boundary continuation", () => {
       const gateController = new AbortController();
       const gateFallbacks: WorkflowRunFallback[] = [];
       await assert.rejects(runWorkflow(workflow(), {
+        runId: TARGET,
         cwd: fixture.cwd,
         persistLogs: false,
         signal: gateController.signal,
@@ -376,6 +412,7 @@ describe("live-boundary continuation", () => {
       const fallbacks: WorkflowRunFallback[] = [];
       let attempt = 0;
       const result = await runWorkflow(retryScript, {
+        runId: TARGET,
         cwd: fixture.cwd,
         persistLogs: false,
         resume: { continuation: prepared(source.candidate) },
@@ -407,28 +444,42 @@ describe("live-boundary continuation", () => {
     }
   });
 
-  it("never threads a root continuation candidate into nested workflow execution", async () => {
+  it("a nested call goes on only with a candidate of its own scope, never with the root's at the same index", async () => {
     const fixture = tempCwd();
     try {
       const source = await recordInterrupted(fixture.cwd);
       const nested = `export const meta = { name: "parent", description: "nested continuation" }
 return await workflow(\`export const meta = { name: "child", description: "child" }
-return await agent("task", { label: "worker" })\`)`;
-      const fallbacks: WorkflowRunFallback[] = [];
-      const result = await runWorkflow(nested, {
-        cwd: fixture.cwd,
-        persistLogs: false,
-        resume: { continuation: prepared(source.candidate) },
-        agent: {
-          async run(_prompt, options) {
-            assert.equal(options.continueFromSession, undefined);
-            return "fresh nested result";
+return await agent('task', { label: 'worker' })\`)`;
+      const child = `${TARGET}-nested1`;
+      // The nested call's own row failed, so it may go on in a session of its own scope.
+      const rows = resumeRows({ runId: TARGET, journal: [], calls: [{ ...source.call, scope: child }], key: "inputs" });
+      const resumeWith = async (scope: string) => {
+        const fallbacks: WorkflowRunFallback[] = [];
+        const sessions: Array<string | undefined> = [];
+        const result = await runWorkflow(nested, {
+          runId: TARGET,
+          cwd: fixture.cwd,
+          persistLogs: false,
+          resume: { rows, continuation: prepared(source.candidate, scope) },
+          agent: {
+            async run(_prompt, options) {
+              sessions.push(options.continueFromSession?.sessionId);
+              if (options.continueFromSession) options.onResultProvenance?.({ source: "live", continuation: { reattached: true, method: "resume" } });
+              return options.continueFromSession ? "continued" : "fresh";
+            },
           },
-        },
-        onFallback: (fallback) => fallbacks.push(fallback),
-      });
-      assert.equal(result.result, "fresh nested result");
-      assert.deepEqual(fallbacks, []);
+          onFallback: (fallback) => fallbacks.push(fallback),
+        });
+        return { result: result.result, sessions, continuations: fallbacks.map((fallback) => fallback.continuation) };
+      };
+
+      assert.deepEqual(await resumeWith(TARGET), { result: "fresh", sessions: [undefined], continuations: [] }, "the root's candidate");
+      assert.deepEqual(await resumeWith(child), {
+        result: "continued",
+        sessions: [source.session.sessionId],
+        continuations: [{ outcome: "reattached", method: "resume" }],
+      }, "the nested run's own candidate");
     } finally {
       fixture.cleanup();
     }
@@ -479,6 +530,7 @@ return [first, second]`);
       };
       const directives: Array<[number | undefined, boolean]> = [];
       const result = await runWorkflow(script, {
+        runId: TARGET,
         cwd: fixture.cwd,
         persistLogs: false,
         resume: { continuation: prepared(candidate) },
@@ -512,7 +564,7 @@ return [first, second]`);
         runId: "continued-source",
         cwd: fixture.cwd,
         persistLogs: false,
-        resume: { continuation: prepared(source.candidate) },
+        resume: { continuation: prepared(source.candidate, "continued-source") },
         agent: continuedRunner(source.candidate),
         onAgentJournal: (entry) => continuedJournal.push(entry),
         onCallRecord: (call) => continuedCalls.push(call),
@@ -548,6 +600,7 @@ return [first, second]`);
 
       let liveStrategyDirective = false;
       await runWorkflow(workflow(), {
+        runId: TARGET,
         cwd: fixture.cwd,
         persistLogs: false,
         resume: {

@@ -21,14 +21,16 @@ A sous workflow is a JavaScript file. Its steps call agents and run code. You st
 command, and it runs in the background, on the Claude Code and Codex already installed on your
 machine. Close the terminal and the run goes on.
 
-When an agent has a question, it lands in your inbox. When a step fails, the run pauses on it and
+When an agent needs you, `sous join` opens its session in your terminal. You answer it there, and
+the agent goes on when you leave. When a step fails, the run pauses on it and
 `sous resume` goes on from there. When the subscription limit hits, the run pauses, and the sous
 service resumes it after the reset. Each run works in a git worktree of its own, so its changes wait on a branch for your
 review.
 
 ```sh
 sous run ticket --ticket "Add a --json flag to the export command"
-sous inbox                  # questions from the agents
+sous status                 # the runs, and what needs you
+sous join <run> <step>      # step into an agent's session
 sous show <run>             # steps, time and tokens, the result
 ```
 
@@ -62,14 +64,23 @@ notifications, and CI runs the tests on Linux. To build it from source, see
   pipelines and nested workflows, in one script with typed inputs and outputs.
 - **Claude Code and Codex.** Each step runs on the program you have installed, with your models
   and your login. One workflow can mix both.
+- **Prompts as you would type them.** A step's prompt goes to the agent as written, so
+  `/goal every test passes`, a slash command or a skill runs in a step as in a session you opened.
+  A step runs until the agent reports it done, and a `check` such as `npm test` sends it back
+  until the check passes.
+- **Sessions to keep, fork or share.** Several steps can go on in one session. A fork copies a
+  session into a new one, and a room lets several sessions talk until they agree or one decides.
 - **Your agents, skills and MCP servers.** sous reads them from [rulesync](https://github.com/dyoshikawa/rulesync)
   or from each program's own folders, and never writes into them.
 - **Runs in the background.** A run survives the terminal. A service starts scheduled runs and
   resumes the ones that paused at the limit.
-- **An inbox.** Agents ask questions, and breakpoints wait for you to approve a step or send it
-  back with a note.
+- **Step in.** `sous join` opens an agent step's own session in your terminal, to answer its
+  question or steer it. The step goes on when you leave, and nothing else in the run stops.
+- **An inbox.** A workflow's own questions, and breakpoints that wait for you to approve a step or
+  send it back with a note.
 - **Resume.** A failed step pauses the run. `sous resume` runs it again and keeps every finished
-  step. After you edit the workflow, `sous resume --latest` keeps the steps that did not change.
+  step. A step cut off by a stop or a limit goes on in its own session. After you edit the
+  workflow, `sous resume --latest` keeps the steps that did not change.
 - **Worktrees.** Each run gets a branch and a worktree, or works in the project folder, or in a
   scratch folder. A single step can also work on a branch of its own.
 - **Schedules.** A cron line in the workflow, or `sous schedule add`.
@@ -111,7 +122,8 @@ pass. `sous show <run>` prints each step, and the
 branch `sous/<run>` holds the change.
 
 The [examples README](examples/README.md) also walks through the factory, which triages tickets and
-builds two at once, and an email workflow that waits for your approval.
+builds two at once, an email workflow that waits for your approval, and a build that cuts a design
+into tickets and lands each one.
 
 ## A workflow
 
@@ -128,33 +140,36 @@ export const meta = {
   place: "worktree",
 }
 
-const built = await agent(`Implement this ticket:\n${args.ticket}`, {
-  agentType: "implementer",
-  label: "implementer",
-  keepSession: true,
-})
+const impl = session({ label: "implementer", agentType: "implementer" })
+const built = await impl.send(`Implement this ticket:\n${args.ticket}`)
 const review = await agent(`Review the change for: ${args.ticket}`, { agentType: "reviewer", label: "reviewer" })
-await agent(`Address this review:\n${review}`, { continue: "implementer" })
+await impl.send(`Address this review:\n${review}`, { label: "fix" })
 await sh("npm test")
 return { summary: built }
 ```
 
 `sous run ticket --ticket "..."` turns the flags into `args`. `implementer` and `reviewer` are
-agents you define once, in rulesync or in `.claude/agents/`.
+agents you define once, in rulesync or in `.claude/agents/`. The implementer's two steps run in
+one session, so it fixes the review with what it saw while it built.
 
 The steps a workflow can use:
 
 | Step | What it does |
 | --- | --- |
-| `agent(prompt, options)` | runs an agent, with its model, effort, skills, MCP servers, timeout and output schema |
+| `agent(prompt, options)` | runs an agent in a fresh session, with its model, effort, skills, MCP servers, timeout and output schema |
+| `session(options)`, `.send(prompt, options)` | make one agent session that several steps share, then run a step on it |
+| `.fork(options)` | copy a session into a new one, which goes on apart from it |
+| `room(options)` | let several sessions talk in rounds until they agree or a decider decides |
 | `sh`, `js`, `py`, `run`, `waitUntil` | run code on this machine. They take no agent slot and count no tokens. |
 | `parallel`, `pipeline` | run steps at once, or run items through stages |
-| `retry`, `gate` | try again until a check passes, feeding back what failed |
-| `ask`, `checkpoint` | ask you a question through the inbox |
+| `ask(question, options)` | ask you a question through the inbox |
 | `breakpoint(title, step)` | run a step, then wait for you to approve it or send it back with a note |
 | `choose(prompt, options)` | let an agent pick the next step or workflow |
 | `workflow(name, args)` | run another saved workflow inside this one |
 | `phase`, `log` | name a part of the run, write a line to its log |
+
+To try again until a check passes, write a plain `for` or `while` loop around the step and check
+its result.
 
 ## Agents and models
 
@@ -187,17 +202,19 @@ one run.
 | --- | --- |
 | `sous run <workflow>` | start a run in the background. `--wait` follows it. |
 | `sous list`, `sous show <run>`, `sous log <run> -f` | the runs, one run's steps, its log |
-| `sous inbox`, `sous answer <q> <text>` | the questions waiting for you, and answering one |
+| `sous join <run> <step>` | step into an agent step's session. It goes on when you leave. |
+| `sous inbox`, `sous answer <q> <text>` | the workflow's questions waiting for you, and answering one |
 | `sous approve <q>`, `sous send-back <q> <note>` | answer a breakpoint |
 | `sous pause <run>`, `sous resume <run>` | let the running steps finish and start no new ones, then go on later |
-| `sous stop <run>` | end the run. Its worktree stays for review. |
+| `sous stop <run>` | end the run. Its branch stays for review. |
 | `sous rerun <run> --reuse` | run again with the same inputs, keeping the steps you did not edit |
 | `sous wait <run>` | wait until the run ends, pauses or asks, with an exit code for each |
-| `sous gc`, `sous discard <run>`, `sous prune --days N` | clean up merged worktrees, one run, old runs |
+| `sous gc`, `sous discard <run>`, `sous prune --days N` | clean up merged branches, one run, old runs |
 
 A run works in one of three places, set in the workflow's meta or with `--place`:
 
-- `worktree`, the default: a new branch `sous/<run>` in `~/.sous/worktrees/<run>`.
+- `worktree`, the default: a new branch `sous/<run>` in `~/.sous/worktrees/<run>`. When the run
+  ends, sous commits what is left on the branch and removes the folder.
 - `folder`: the project folder itself.
 - `none`: an empty scratch folder, for work that touches no repository.
 
@@ -213,7 +230,7 @@ sous daemon start
 
 A workflow can also carry its schedule in its meta, as `schedule: "0 2 * * *"`. The service checks
 the schedules every 20 seconds. It also resumes the runs paused at the usage limit once the limit
-resets, and removes merged worktrees once an hour.
+resets, and removes merged branches once an hour.
 
 ## From a Claude Code session
 
@@ -241,7 +258,7 @@ The home folder is `~/.sous`, or the folder `SOUS_HOME` names. A project keeps i
 ## Documentation
 
 - [The guide](docs/guide.md) covers every feature, command and file format.
-- [The examples](examples/README.md) are three workflows to run.
+- [The examples](examples/README.md) are four workflows to run.
 - [The proofs](docs/proof/README.md) record real agents running each feature end to end.
 - [The engine's README](packages/engine/README.md) describes the engine and its test kit.
 - [The changelog](CHANGELOG.md) says what changed, and how to move from `orc`.

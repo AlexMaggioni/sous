@@ -17,10 +17,11 @@ import type { AgentSessionRef } from "../src/workflow-result.js";
 import { lookupAgents, lookupMcpServers } from "../src/agents.js";
 import { WorkflowError, WorkflowErrorCode } from "../src/errors.js";
 import { createSteps, type StepsOptions } from "../src/steps/steps.js";
-import { CONTINUATION_INSTRUCTION } from "../src/steps/answer.js";
+import { CONTINUE_PROMPT } from "../src/turns/status.js";
 import { runWorkflow } from "../src/workflow.js";
 import { waitUntil } from "./helpers/async.js";
 import { write } from "./helpers/files.js";
+import { wentOn } from "./helpers/fake-steps.js";
 
 const FAKES = resolve(dirname(fileURLToPath(import.meta.url)), "../../../test/fakes");
 const temp = (name: string) => mkdtempSync(join(tmpdir(), `engine-${name}-`));
@@ -33,9 +34,12 @@ interface LogLine {
   program: string;
   model: string | null;
   effort: string | null;
+  /** The program's process id. Turns with the same pid ran in one program. */
+  pid: number;
   sessionId: string;
   resume: boolean;
   prompt: string;
+  schema?: unknown;
   login: string[];
   appendSystemPrompt?: string | null;
   developerInstructions?: string | null;
@@ -102,10 +106,14 @@ describe("steps on the fake programs", () => {
     }
     assert.deepEqual(found, [`claude ${join(FAKES, "claude")} 2.1.330`, `codex ${join(FAKES, "codex")} 0.169.0`]);
     assert.deepEqual(models, ["claude/haiku", "claude/haiku", "codex/gpt-6.1-sol"]);
-    assert.deepEqual(sessions.map((ref) => [ref.backendId, ref.cwd, ref.model]), [
-      ["claude", place.cwd, "claude/haiku"],
-      ["claude", place.cwd, "claude/haiku"],
-      ["codex", place.cwd, "codex/gpt-6.1-sol"],
+    // Each step reports its session at open, marked not delivered, and again once the program has the prompt.
+    assert.deepEqual(sessions.map((ref) => [ref.backendId, ref.cwd, ref.model, ref.delivered]), [
+      ["claude", place.cwd, "claude/haiku", false],
+      ["claude", place.cwd, "claude/haiku", undefined],
+      ["claude", place.cwd, "claude/haiku", false],
+      ["claude", place.cwd, "claude/haiku", undefined],
+      ["codex", place.cwd, "codex/gpt-6.1-sol", false],
+      ["codex", place.cwd, "codex/gpt-6.1-sol", undefined],
     ]);
     assert.equal(usage.length, 3);
     assert.ok(usage.every((u) => u.total > 0));
@@ -144,18 +152,24 @@ describe("steps on the fake programs", () => {
     const agents = lookupAgents({ projectDir: place.cwd, rulesyncGlobal: join(place.dir, "aiglobal"), defaultHarness: "claude", env });
     const steps = createSteps(onFakes(place, { agents }));
     try {
-      await steps.run("hello", routed(steps, { label: "a", model: "claude/haiku", agentType: "tester" }));
+      await steps.run("hello", routed(steps, { label: "a", model: "claude/haiku", agentType: "tester" }, { ask: false }));
+      // Every step may ask the person, so the program's own question tool joins its list.
+      await steps.run("hello", routed(steps, { label: "b", model: "claude/haiku", agentType: "tester" }));
     } finally {
       await steps.dispose();
     }
-    const [line] = place.lines();
+    const [line, asking] = place.lines();
     assert.deepEqual(line?.tools, ["Read", "Bash"]);
     assert.deepEqual(line?.allowedTools, ["Read", "Bash(npm test)", "mcp__linear__list_issues"]);
     assert.ok(["Edit", "Write"].every((tool) => line?.disallowedTools?.includes(tool)));
+    assert.deepEqual(asking?.tools, ["Read", "Bash", "AskUserQuestion"]);
+    assert.ok(["Edit", "Write"].every((tool) => asking?.disallowedTools?.includes(tool)));
+    assert.equal(asking?.disallowedTools?.includes("AskUserQuestion"), false);
   });
 
   it("counts only what a resumed Claude Code session adds to its cost", async () => {
-    // The fake reports a total of 0.0012 for each turn, as a resumed session that spent nothing new would.
+    // Each fake turn costs 0.0012, and a resumed session reports its whole total so far: 0.0024 on
+    // the first resume, 0.0036 on the second and 0.0048 on the third.
     const place = fakePlace([{ match: "city", times: 1, answer: { town: 1 } }]);
     const steps = createSteps(onFakes(place));
     const costs: number[] = [];
@@ -165,15 +179,17 @@ describe("steps on the fake programs", () => {
     try {
       await steps.run("first", routed(steps, { label: "a", model: "claude/haiku" }, { onSessionOpen: (ref: AgentSessionRef) => (first ??= ref), ...counted }));
       const recorded = (costGauge: number) => ({ ...first!, costGauge });
-      // The same total as recorded, a higher one, and a lower one, which means Claude Code started the total over.
-      for (const gauge of [0.0012, 0.0005, 0.005]) await steps.run("next", routed(steps, { label: "a", model: "claude/haiku" }, { continueFromSession: recorded(gauge), ...counted }));
-      // A schema repair resumes the step's own session, so its reading holds the first turn's cost.
+      // A recorded total equal to the reading, a lower one, and a higher one, which means Claude Code
+      // started the total over.
+      for (const gauge of [0.0024, 0.0029, 0.005]) await steps.run("next", routed(steps, { label: "a", model: "claude/haiku" }, { continueFromSession: recorded(gauge), ...counted }));
+      // A schema repair resumes the step's own session, so its reading holds the first turn's cost,
+      // and the step counts each of its two turns once.
       await steps.run("name a city", routed(steps, { label: "b", model: "claude/haiku" }, { schema: Type.Object({ city: Type.String() }, { additionalProperties: false }), ...counted }));
     } finally {
       await steps.dispose();
     }
-    assert.deepEqual(costs.map((cost) => Number(cost.toFixed(6))), [0.0012, 0, 0.0007, 0.0012, 0.0012]);
-    assert.deepEqual(gauges, [0.0012, 0.0012, 0.0012, 0.0012, 0.0012]);
+    assert.deepEqual(costs.map((cost) => Number(cost.toFixed(6))), [0.0012, 0, 0.0007, 0.0048, 0.0024]);
+    assert.deepEqual(gauges.map((gauge) => Number(gauge.toFixed(6))), [0.0012, 0.0024, 0.0036, 0.0048, 0.0024]);
   });
 
   it("gives the program the model of an agent file that names its harness, without the harness", async () => {
@@ -251,19 +267,24 @@ describe("steps on the fake programs", () => {
       assert.equal(typeof (value as { city?: unknown }).city, "string");
       const [first, repair] = place.lines();
       assert.equal(place.lines().length, 2);
-      assert.equal(repair?.resume, true);
+      // The repair turn goes on in the step's open program.
+      assert.equal(wentOn(first, repair), "held");
       assert.equal(repair?.sessionId, first?.sessionId);
-      assert.match(repair?.prompt ?? "", /did not return valid JSON matching the required output schema/);
+      // The repair turn asks with the report turn's words, and the schema again.
+      assert.equal(repair?.prompt, "Report on the task you were given.");
+      assert.ok(repair?.schema, "the repair turn carries the schema");
     });
 
-    it(`gives up on a ${harness} schema answer that never fits after its repair turns`, async () => {
+    // Repair turns have no cap unless the step sets maxRepairs. This step sets 2.
+    it(`gives up on a ${harness} schema answer that never fits after its maxRepairs repair turns`, async () => {
       const schema = Type.Object({ city: Type.String() }, { additionalProperties: false });
       const place = fakePlace([{ answer: { town: 1 } }]);
       const steps = createSteps(onFakes(place));
       try {
-        await assert.rejects(steps.run("name a city", routed(steps, { label: "lbl", model }, { schema })), (error: unknown) => {
+        await assert.rejects(steps.run("name a city", routed(steps, { label: "lbl", model }, { schema, limits: { maxRepairs: 2 } })), (error: unknown) => {
           assert.ok(error instanceof WorkflowError);
-          assert.equal(error.code, WorkflowErrorCode.SCHEMA_NONCOMPLIANCE);
+          assert.equal(error.code, WorkflowErrorCode.STEP_LIMIT);
+          assert.match(error.message, /maxRepairs/);
           assert.equal(error.recoverable, false);
           assert.equal(error.agentLabel, "lbl");
           return true;
@@ -292,7 +313,7 @@ describe("steps on the fake programs", () => {
         await steps.dispose();
       }
       assert.equal(place.lines().length, 1, "the bad image never reaches the program");
-      assert.match(place.lines()[0]?.prompt ?? "", /\n\nlook$/);
+      assert.equal(place.lines()[0]?.prompt, "look", "the prompt goes as written, with the images beside it");
       assert.deepEqual(place.lines()[0]?.images, [image]);
     });
 
@@ -333,16 +354,18 @@ describe("steps on the fake programs", () => {
       const place = fakePlace([{ hold: "never" }]);
       const steps = createSteps(onFakes(place));
       const controller = new AbortController();
-      const sessions: string[] = [];
+      const sessions: AgentSessionRef[] = [];
       try {
-        const running = steps.run("hello", routed(steps, { label: "a", model }, { signal: controller.signal, onSessionOpen: (ref: AgentSessionRef) => sessions.push(ref.sessionId) }));
+        const running = steps.run("hello", routed(steps, { label: "a", model }, { signal: controller.signal, onSessionOpen: (ref: AgentSessionRef) => sessions.push(ref) }));
         await waitUntil(() => place.lines().length === 1, "the program should receive the step", 10_000);
         controller.abort();
         await assert.rejects(running);
       } finally {
         await steps.dispose();
       }
-      assert.deepEqual(sessions, [place.lines()[0]?.sessionId]);
+      // The program had the prompt before the stop, so the second report drops the mark.
+      const id = place.lines()[0]?.sessionId;
+      assert.deepEqual(sessions.map((ref) => [ref.sessionId, ref.delivered]), [[id, false], [id, undefined]]);
     });
 
     it(`times out a ${harness} step as a failure a retry can fix`, async () => {
@@ -428,20 +451,24 @@ describe("steps on the fake programs", () => {
       const steps = createSteps(onFakes(place));
       const provenance: AgentResultProvenance[] = [];
       let first: AgentSessionRef | undefined;
+      const reports: Record<"second" | "third", AgentSessionRef[]> = { second: [], third: [] };
       try {
         await steps.run("first", routed(steps, { label: "a", model }, { onSessionOpen: (ref: AgentSessionRef) => (first ??= ref) }));
         assert.ok(first);
         // A journal from before the harnesses records only these three fields.
         const old = { sessionId: first.sessionId, backendId: first.backendId, cwd: first.cwd } as AgentSessionRef;
-        await steps.run("second", routed(steps, { label: "a", model }, { continueFromSession: old, onResultProvenance: (p: AgentResultProvenance) => provenance.push(p) }));
+        await steps.run("second", routed(steps, { label: "a", model }, { continueFromSession: old, onResultProvenance: (p: AgentResultProvenance) => provenance.push(p), onSessionOpen: (ref: AgentSessionRef) => reports.second.push(ref) }));
         const gone = { ...old, sessionId: "00000000-0000-4000-8000-000000000000" };
         assert.equal(
-          await steps.run("third", routed(steps, { label: "a", model }, { continueFromSession: gone, onResultProvenance: (p: AgentResultProvenance) => provenance.push(p) })),
+          await steps.run("third", routed(steps, { label: "a", model }, { continueFromSession: gone, onResultProvenance: (p: AgentResultProvenance) => provenance.push(p), onSessionOpen: (ref: AgentSessionRef) => reports.third.push(ref) })),
           `Fake ${harness} answer.`,
         );
       } finally {
         await steps.dispose();
       }
+      // The recorded session already holds the task. The fresh one holds it once the program has the prompt.
+      assert.deepEqual(reports.second.map((ref) => [ref.sessionId, ref.delivered]), [[first!.sessionId, undefined]]);
+      assert.deepEqual(reports.third.map((ref) => ref.delivered), [false, undefined]);
       assert.deepEqual(provenance, [
         { source: "live", continuation: { reattached: true, method: "resume" } },
         { source: "live", continuation: { reattached: false, reason: "reattach-failed" } },
@@ -451,7 +478,45 @@ describe("steps on the fake programs", () => {
       assert.equal(lines.at(-1)?.resume, false);
       assert.notEqual(lines.at(-1)?.sessionId, first!.sessionId);
     });
+
+    it(`stops a resumed later turn of a ${harness} session that is gone, and never runs it fresh`, async () => {
+      const place = fakePlace();
+      const steps = createSteps(onFakes(place));
+      let first: AgentSessionRef | undefined;
+      try {
+        await steps.run("first", routed(steps, { label: "a", model }, { onSessionOpen: (ref: AgentSessionRef) => (first ??= ref) }));
+        assert.ok(first);
+        const gone = { ...first, sessionId: "00000000-0000-4000-8000-000000000000" };
+        await assert.rejects(steps.run("later", routed(steps, { label: "a", model }, { continueFromSession: gone, inSession: true })), (error: unknown) => {
+          assert.ok(error instanceof WorkflowError);
+          assert.equal(error.recoverable, false);
+          assert.match(error.message, /could not find session 00000000-0000-4000-8000-000000000000 to go on in/);
+          return true;
+        });
+      } finally {
+        await steps.dispose();
+      }
+      assert.deepEqual(place.lines().map((line) => line.prompt), ["first"], "no fresh session got the later turn");
+    });
   }
+
+  it("keeps the not-delivered mark on a codex step stopped before its turn started", async () => {
+    const place = fakePlace();
+    const steps = createSteps(onFakes(place));
+    const controller = new AbortController();
+    const sessions: AgentSessionRef[] = [];
+    const onSessionOpen = (ref: AgentSessionRef) => {
+      sessions.push(ref);
+      controller.abort();
+    };
+    try {
+      await assert.rejects(steps.run("hello", routed(steps, { label: "a", model: "codex/gpt-6.1-sol" }, { signal: controller.signal, onSessionOpen })));
+    } finally {
+      await steps.dispose();
+    }
+    assert.equal(place.lines().length, 0, "the program got no turn");
+    assert.deepEqual(sessions.map((ref) => ref.delivered), [false]);
+  });
 });
 
 describe("steps with a runner of their own", () => {
@@ -675,7 +740,8 @@ describe("piece 14: budget", () => {
       await steps.run("first", routed(steps, { label: "a", model: "claude/haiku" }, { runId: "run-cost", callIndex: 0, onSessionOpen: (ref: AgentSessionRef) => (first ??= ref) }));
       const fresh = running.splice(0);
       // A resumed session restores its total, so a reading equal to the recorded one adds nothing.
-      await steps.run("next", routed(steps, { label: "a", model: "claude/haiku" }, { runId: "run-cost", callIndex: 1, continueFromSession: { ...first!, costGauge: 0.0012 } }));
+      // The fake's resume reads 0.0024: the first turn's 0.0012 and its own.
+      await steps.run("next", routed(steps, { label: "a", model: "claude/haiku" }, { runId: "run-cost", callIndex: 1, continueFromSession: { ...first!, costGauge: 0.0024 } }));
       assert.equal(fresh.at(-1), 0.0012, `the count at the result keeps its cost: ${fresh}`);
       assert.equal(running.at(-1), 0, `a resumed turn adds only what it spent: ${running}`);
     } finally {
@@ -757,7 +823,7 @@ describe("piece 13: resume with a note", () => {
     const lines = place.lines();
     assert.deepEqual([lines[1]?.resume, lines[1]?.sessionId], [true, first!.sessionId], "the second request continues the session");
     const prompt = lines[1]?.prompt ?? "";
-    const instruction = prompt.indexOf(CONTINUATION_INSTRUCTION);
+    const instruction = prompt.indexOf(CONTINUE_PROMPT);
     assert.ok(instruction >= 0, `the continued prompt holds the continuation instruction:\n${prompt}`);
     const note = prompt.indexOf(NOTE);
     assert.ok(note > instruction, `the note comes after the continuation instruction:\n${prompt}`);

@@ -16,7 +16,7 @@ import { sous, waitFor } from "./sous.js";
 // the live stream. Each test starts a server of its own on a free port of 127.0.0.1.
 
 const ship = `export const meta = { name: 'ship', description: 'asks, then runs a step', place: 'none' }
-const approved = await checkpoint('Ship it?')
+const approved = await ask('Ship it?', { choices: ['yes', 'no'] })
 await sh('echo shipping', { label: 'announce' })
 return await agent('ship, approved ' + approved, { label: 'ship' })`;
 
@@ -100,7 +100,7 @@ async function served(t: TestContext, options: Partial<ServeOptions> = {}): Prom
   return { paths, projectDir, workers, server };
 }
 
-/** A run that waits on its checkpoint, and a run that ended. */
+/** A run that waits on its question, and a run that ended. */
 async function twoRuns(paths: HomePaths, projectDir: string, workers: InProcessWorkers): Promise<{ asking: string; ended: string }> {
   const asking = startRun(paths, workers.launch, { who: PERSON, workflow: "ship", projectDir, inputs: {} }).runId;
   const ended = startRun(paths, workers.launch, { who: PERSON, workflow: "greet", projectDir, inputs: { who: "Ada" } }).runId;
@@ -215,7 +215,7 @@ describe("the routes of sous serve", () => {
     const page: RunPage = await get(`/api/runs/${asking}`);
     assert.equal(page.status, "needs");
     assert.equal(page.place, "none");
-    assert.deepEqual(page.questions.map((q) => [q.runId, q.kind, q.prompt, q.answeredBy, q.breakpoint]), [[asking, "confirm", "Ship it?", "people", false]]);
+    assert.deepEqual(page.questions.map((q) => [q.runId, q.kind, q.prompt, q.answeredBy, q.breakpoint]), [[asking, "select", "Ship it?", "people", false]]);
     assert.ok(page.flow && page.flow.nodes.length > 0, "the run page has the workflow's flow");
     assert.deepEqual(page.flows, {});
     assert.deepEqual(page.can, { stop: true, pause: true, resume: false, resumeChoice: false, rerun: true, remove: false });
@@ -227,6 +227,7 @@ describe("the routes of sous serve", () => {
     const step: StepDetail = await get(`/api/runs/${ended}/step?name=hi`);
     assert.deepEqual([step.name, step.kind, step.status, step.call, step.calls], ["hi", "agent", "done", 1, 1]);
     assert.match(step.prompt!, /say hi to Ada/);
+    assert.deepEqual([step.session?.join, typeof step.session?.id, typeof step.session?.folder], [`sous join ${ended} hi`, "string", "string"], "the step shows its session and the command that steps into it");
     assert.ok(Array.isArray(step.activity));
 
     const questions = await get("/api/questions");
@@ -359,6 +360,50 @@ describe("a step that took more than one try", () => {
 
     const page: RunPage = (await call(server, `/api/runs/${runId}`)).json;
     assert.deepEqual(page.steps.map((step) => [step.name, step.status, step.tries]), [["flaky", "done", 2]]);
+  });
+});
+
+describe("a room on the run page", () => {
+  it("tags each turn with its room, and gives the room's record with every message", async (t) => {
+    const talk = `export const meta = { name: 'talk', description: 'two members agree', place: 'none' }
+const a = session({ label: 'a' })
+const b = session({ label: 'b' })
+await a.send('Before the room.')
+return (await room({ name: 'plan', goal: 'Agree on a plan.', members: [a, b] })).ended`;
+    const { paths, projectDir } = testHome({ talk });
+    const { runner } = fakeRunner((step) => (step.prompt.startsWith("Round ") ? { messages: [{ to: "all", text: `${step.label} agrees.` }], done: true } : "Sent."));
+    const workers = inProcess({ inner: runner });
+    const server = await startServer({ paths, project: projectDir, port: 0, host: "127.0.0.1", launch: workers.launch, commands: COMMANDS });
+    t.after(() => server.close());
+    const runId = startRun(paths, workers.launch, { who: PERSON, workflow: "talk", projectDir, inputs: {} }).runId;
+    assert.equal((await workers.ended(runId))?.status, "completed");
+
+    const page: RunPage = (await call(server, `/api/runs/${runId}`)).json;
+    assert.deepEqual(
+      page.steps.map((step) => [step.label, step.room]),
+      [
+        ["a", undefined],
+        ["a", { name: "plan", call: 1 }],
+        ["b", { name: "plan", call: 1 }],
+      ],
+    );
+    assert.deepEqual(page.rooms, [
+      {
+        scope: runId,
+        name: "plan",
+        call: 1,
+        goal: "Agree on a plan.",
+        members: ["a", "b"],
+        turns: "together",
+        hears: "all",
+        rounds: 1,
+        transcript: [
+          { round: 1, from: "a", to: "all", text: "a agrees." },
+          { round: 1, from: "b", to: "all", text: "b agrees." },
+        ],
+        ended: "agreed",
+      },
+    ]);
   });
 });
 

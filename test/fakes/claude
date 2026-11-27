@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // A fake Claude Code CLI, as the Claude Agent SDK drives it: stream-json in and out, the
-// control protocol, --resume, a result with structured_output when --json-schema is given,
+// control protocol, --resume, a result with structured_output when --json-schema is given, or
+// the value as JSON in its text when a program with no schema gets a prompt that asks for it,
 // usage numbers, and the usage-limit messages. It answers as lib.mjs decides and logs each
 // user turn to FAKE_LOG. `claude --version` prints a version like the real one, or FAKE_VERSION.
 // MCP servers come from the settings in CLAUDE_CONFIG_DIR, then --mcp-config, then the
@@ -11,11 +12,16 @@
 // turn read in user_message_uuids. A message the turn never read starts a turn of its own after
 // the result. A message with priority now or later stops the fake with an error, since sous never
 // sends one. Each session keeps the user messages it read in claude-sessions/<id>, one per line.
+// --fork-session copies the parent's messages to the new session first. `claude --resume <id>`
+// with no stream is a person at a terminal: it adds the person's line and exits. A goal rule
+// plays several model turns, and an ask rule sends a can_use_tool request. lib.mjs says more.
+// Cost: each result costs COST. A result's total_cost_usd is the session's whole cost so far, as
+// Claude Code restores a session's total on a resume. The totals live in claude-costs/<id>.
 
 import { randomUUID } from "node:crypto";
-import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { appendFileSync, copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { appendLog, debug, decide, loginPresent, mcpSummary, readJsonLines, waitFor } from "./lib.mjs";
+import { appendLog, debug, decide, loginPresent, mcpSummary, personLine, personStays, readJsonLines, sessionMessages, statusObject, valueWith, waitFor, makeEdits } from "./lib.mjs";
 
 const VERSION = process.env.FAKE_VERSION ?? "2.1.330";
 const argv = process.argv.slice(2);
@@ -57,7 +63,9 @@ const parseJson = (value) => {
 };
 
 const resumeId = typeof flags.resume === "string" ? flags.resume : undefined;
-const sessionId = typeof flags["session-id"] === "string" ? flags["session-id"] : (resumeId ?? randomUUID());
+const forking = Boolean(resumeId && flags["fork-session"]);
+// A fork gets a session of its own: the one --session-id names, or a new one.
+const sessionId = typeof flags["session-id"] === "string" ? flags["session-id"] : forking ? randomUUID() : (resumeId ?? randomUUID());
 const schema = parseJson(flags["json-schema"]);
 const mcpConfig = parseJson(flags["mcp-config"]);
 
@@ -83,6 +91,18 @@ if (resumeId && !existsSync(join(sessionsDir, resumeId))) {
   process.stderr.write(`No conversation found with session ID: ${resumeId}\n`);
   process.exit(1);
 }
+
+// A person at a terminal: no stream to read. The fake types the person's line and leaves.
+if (resumeId && flags["input-format"] === undefined && flags.print === undefined && !argv.includes("-p")) {
+  await personStays();
+  const person = personLine();
+  if (person !== "") appendFileSync(join(sessionsDir, resumeId), `${JSON.stringify({ role: "user", text: person })}\n`);
+  appendLog({ program: "claude", byHand: true, sessionId: resumeId, cwd: process.cwd(), args: argv, person });
+  process.exit(0);
+}
+
+// The fork starts with the parent's messages. The parent's file stays as it was.
+if (forking && resumeId !== sessionId) copyFileSync(join(sessionsDir, resumeId), join(sessionsDir, sessionId));
 
 const MODELS = [
   { value: "default", displayName: "Default (recommended)", description: "Fake default model", supportsAutoMode: true, supportsEffort: true, supportedEffortLevels: ["low", "medium", "high"] },
@@ -111,6 +131,32 @@ const USAGE = { input_tokens: 120, cache_creation_input_tokens: 0, cache_read_in
 /** A rule's usage in the API's field names. */
 const apiUsage = (spent) => ({ input_tokens: spent.input ?? 0, cache_creation_input_tokens: spent.cacheWrite ?? 0, cache_read_input_tokens: spent.cacheRead ?? 0, output_tokens: spent.output ?? 0 });
 const COST = 0.0012;
+const costsDir = join(dirname(process.env.FAKE_LOG ?? join(process.cwd(), "fake.log")), "claude-costs");
+/** The session's cost so far: what its earlier processes reported last, then each result of this one. */
+let costSoFar = resumeId && !forking && existsSync(join(costsDir, resumeId)) ? Number(readFileSync(join(costsDir, resumeId), "utf8")) || 0 : 0;
+/** The session's total that a result reports, and keeps for the next resume. A result that sets its own total keeps none. */
+function sessionCost(fields) {
+  if (typeof fields.total_cost_usd === "number") return fields.total_cost_usd;
+  costSoFar += COST;
+  mkdirSync(costsDir, { recursive: true });
+  writeFileSync(join(costsDir, sessionId), String(costSoFar));
+  return costSoFar;
+}
+
+/** The tool result Claude Code 2.1.332 writes for a tool the client denied with interrupt. */
+const REJECTED =
+  "The user doesn't want to proceed with this tool use. The tool use was rejected (eg. if it was a file edit, the new_string was NOT written to the file). STOP what you are doing and wait for the user to tell you how to proceed.";
+
+/** Control requests the fake sent and waits on, by request id. */
+const pending = new Map();
+/** Sends a control request to the SDK. Resolves with its response: { subtype, response, error }. */
+function ask(request) {
+  const id = `fake_req_${randomUUID().slice(0, 8)}`;
+  return new Promise((resolve) => {
+    pending.set(id, resolve);
+    write({ type: "control_request", request_id: id, request });
+  });
+}
 
 function respond(requestId, response = {}) {
   write({ type: "control_response", response: { subtype: "success", request_id: requestId, response } });
@@ -157,15 +203,16 @@ function onControl(message) {
   }
 }
 
-function promptText(message) {
+/** The text blocks of a user message, in order. */
+function promptTexts(message) {
   const content = message.message?.content;
-  if (typeof content === "string") return content;
-  if (!Array.isArray(content)) return "";
-  return content
-    .filter((block) => block?.type === "text")
-    .map((block) => block.text)
-    .join("\n");
+  if (typeof content === "string") return [content];
+  if (!Array.isArray(content)) return [];
+  return content.filter((block) => block?.type === "text").map((block) => block.text);
 }
+
+/** A user message's text: its text blocks, joined with a newline, so a rule sees each one. */
+const promptText = (message) => promptTexts(message).join("\n");
 
 /** The images a user message carries, as { mimeType, data }. */
 function promptImages(message) {
@@ -234,16 +281,17 @@ function streamText(model, text) {
 function result(fields) {
   const turn = state.turn;
   for (const uuid of turn?.read ?? []) lifecycle(uuid, "completed");
+  const cost = sessionCost(fields);
   write({
     type: "result",
     duration_ms: 1000,
     duration_api_ms: 900,
     num_turns: 1,
     stop_reason: "end_turn",
-    total_cost_usd: COST,
+    total_cost_usd: cost,
     usage: { ...USAGE, server_tool_use: { web_search_requests: 0, web_fetch_requests: 0 }, service_tier: "standard" },
     modelUsage: {
-      [modelName(state.model)]: { inputTokens: 120, outputTokens: 30, cacheReadInputTokens: 0, cacheCreationInputTokens: 0, webSearchRequests: 0, costUSD: COST, contextWindow: 200000, maxOutputTokens: 64000 },
+      [modelName(state.model)]: { inputTokens: 120, outputTokens: 30, cacheReadInputTokens: 0, cacheCreationInputTokens: 0, webSearchRequests: 0, costUSD: cost, contextWindow: 200000, maxOutputTokens: 64000 },
     },
     permission_denials: [],
     user_message_uuids: [...(turn?.uuid ? [turn.uuid] : []), ...(turn?.read ?? [])],
@@ -253,12 +301,22 @@ function result(fields) {
   if (turn?.uuid) lifecycle(turn.uuid, "completed");
 }
 
-let initSent = false;
+/** The JSON schema a prompt asks its answer to fit, as the claude adapter writes the ask. */
+const IN_TEXT = "\n\nAnswer with one JSON object that fits this JSON schema, and nothing else:\n";
+function schemaInText(prompt) {
+  const at = prompt.lastIndexOf(IN_TEXT);
+  return at === -1 ? undefined : parseJson(prompt.slice(at + IN_TEXT.length));
+}
 
 async function runTurn(message, fromTell = false) {
   const prompt = promptText(message);
+  const texts = promptTexts(message);
   const images = promptImages(message);
-  const decision = decide("claude", prompt, schema);
+  const system = state.init.appendSystemPrompt ?? flags["append-system-prompt"];
+  // A turn in a program with no schema may ask for its value as JSON in its text, after its prompt.
+  // The rules match the prompt without that ask.
+  const textSchema = schema ? undefined : schemaInText(prompt);
+  const decision = decide("claude", textSchema ? prompt.slice(0, prompt.lastIndexOf(IN_TEXT)) : prompt, schema ?? textSchema, { session: sessionId, system: typeof system === "string" ? system : "", earlier: sessionMessages(join(sessionsDir, sessionId)), last: texts.at(-1) ?? "" });
   // queue holds the messages sent into the turn, read the uuids of those it has read.
   const turn = { interrupted: false, uuid: message.uuid, queue: [], read: [], fromTell };
   state.turn = turn;
@@ -273,7 +331,9 @@ async function runTurn(message, fromTell = false) {
     ...(state.permissionMode ? { permissionMode: state.permissionMode } : {}),
     sessionId,
     resume: Boolean(resumeId),
+    ...(forking ? { fork: true } : {}),
     schema: schema ?? null,
+    ...(textSchema ? { textSchema } : {}),
     mcpServers: mcpSummary(mcpServers()),
     allowedTools: list(flags.allowedTools) ?? [],
     disallowedTools: list(flags.disallowedTools) ?? [],
@@ -283,6 +343,8 @@ async function runTurn(message, fromTell = false) {
     skills: state.init.skills ?? null,
     login: loginPresent(),
     prompt,
+    // Only with more than one, so the baseline's golden lines stay as they were.
+    ...(texts.length > 1 ? { texts } : {}),
     ...(images.length ? { images } : {}),
     rule: decision.rule,
     outcome: decision.kind,
@@ -292,26 +354,24 @@ async function runTurn(message, fromTell = false) {
   // The replay of the user message tells the SDK client which turn is now running.
   write({ ...message, session_id: sessionId, isReplay: true });
   sessionState("running");
-  if (!initSent) {
-    initSent = true;
-    write({
-      type: "system",
-      subtype: "init",
-      cwd: process.cwd(),
-      tools: sessionTools(),
-      mcp_servers: mcpSummary(mcpServers()).map((server) => ({ name: server.name, status: "connected" })),
-      model: modelName(state.model),
-      permissionMode: typeof flags["permission-mode"] === "string" ? flags["permission-mode"] : "default",
-      slash_commands: [],
-      apiKeySource: "none",
-      claude_code_version: VERSION,
-      output_style: "default",
-      agents: [],
-      skills: [],
-      plugins: [],
-      ...base(),
-    });
-  }
+  // Claude Code sends init at the start of every turn, also on a later turn in the same process.
+  write({
+    type: "system",
+    subtype: "init",
+    cwd: process.cwd(),
+    tools: sessionTools(),
+    mcp_servers: mcpSummary(mcpServers()).map((server) => ({ name: server.name, status: "connected" })),
+    model: modelName(state.model),
+    permissionMode: typeof flags["permission-mode"] === "string" ? flags["permission-mode"] : "default",
+    slash_commands: [],
+    apiKeySource: "none",
+    claude_code_version: VERSION,
+    output_style: "default",
+    agents: [],
+    skills: [],
+    plugins: [],
+    ...base(),
+  });
 
   const model = modelName(state.model);
   const toolId = `toolu_fake_${randomUUID().slice(0, 8)}`;
@@ -325,6 +385,7 @@ async function runTurn(message, fromTell = false) {
     write({ type: "user", message: { role: "user", content: [{ type: "tool_result", tool_use_id: toolId, content: "ok", is_error: false }] }, parent_tool_use_id: null, ...base() });
     readQueued(turn);
   }
+  const asked = decision.ask && decision.kind === "answer" && !turn.interrupted ? await askQuestion(model, decision.ask) : undefined;
   // A rule's usage is what the turn spent before it failed or stopped, in one model message.
   const spent = decision.usage ? { usage: { ...apiUsage(decision.usage), server_tool_use: { web_search_requests: 0, web_fetch_requests: 0 }, service_tier: "standard" } } : {};
   if (decision.usage && decision.kind !== "answer") write(assistant(model, "Working on it.", {}, apiUsage(decision.usage)));
@@ -350,15 +411,31 @@ async function runTurn(message, fromTell = false) {
     const text = `API Error: 500 ${decision.message}`;
     write(assistant("<synthetic>", text, { error: "server_error" }));
     result({ subtype: "success", is_error: true, result: text, ...spent });
+  } else if (asked?.interrupted) {
+    // Claude Code 2.1.332 ends the turn this way after a deny with interrupt. Its usage counts
+    // nothing, though the model message before it spent tokens.
+    result({
+      subtype: "error_during_execution",
+      usage: { ...apiUsage({}), server_tool_use: { web_search_requests: 0, web_fetch_requests: 0 }, service_tier: "standard" },
+      is_error: true,
+      errors: ["[ede_diagnostic] result_type=user last_content_type=n/a stop_reason=tool_use"],
+      stop_reason: "tool_use",
+      permission_denials: [{ tool_name: "AskUserQuestion", tool_use_id: asked.toolId, tool_input: asked.input }],
+    });
+  } else if (decision.goal !== undefined) {
+    await playGoal(model, decision, turn);
   } else if (decision.listTools) {
     const text = sessionTools().join(",");
     streamText(model, text);
     write(assistant(model, text));
     result({ subtype: "success", is_error: false, result: text });
   } else {
-    streamText(model, decision.text);
-    write(assistant(model, decision.text));
-    result({ subtype: "success", is_error: false, result: decision.text, ...(decision.stop ? { stop_reason: decision.stop } : {}), ...(schema ? { structured_output: decision.value } : {}) });
+    makeEdits(decision, process.cwd());
+    // A rule's words go as written. A value the schema made goes as JSON.
+    const said = !textSchema ? decision.text : typeof decision.value === "string" ? decision.value : JSON.stringify(decision.value);
+    streamText(model, said);
+    write(assistant(model, said));
+    result({ subtype: "success", is_error: false, result: said, ...(decision.stop ? { stop_reason: decision.stop } : {}), ...(schema ? { structured_output: decision.value } : {}) });
   }
   sessionState("idle");
   if (decision.mark) writeFileSync(join(dirname(process.env.FAKE_LOG ?? "."), decision.mark), "");
@@ -367,6 +444,68 @@ async function runTurn(message, fromTell = false) {
   const unread = turn.queue.splice(0);
   for (const queued of unread) chain = chain.then(() => runTurn(queued, true));
   if (inputEnded && !unread.length) process.exit(0);
+}
+
+/**
+ * The model calls AskUserQuestion, as a turn of an ask rule does. Returns { interrupted, toolId,
+ * input } when the client denies it with interrupt, so the turn ends there.
+ */
+async function askQuestion(model, wanted) {
+  if ((list(flags.disallowedTools) ?? []).some((entry) => entry.replace(/\(.*\)$/, "") === "AskUserQuestion")) {
+    appendLog({ program: "claude", sessionId, ask: { skipped: "disallowed" } });
+    return undefined;
+  }
+  const question = typeof wanted === "string" ? wanted : "Which way should I go?";
+  const input = { questions: [{ question, header: "Question", options: [], multiSelect: false }] };
+  const toolId = `toolu_fake_${randomUUID().slice(0, 8)}`;
+  const call = assistant(model, "", {});
+  call.message.content = [{ type: "tool_use", id: toolId, name: "AskUserQuestion", input }];
+  call.message.stop_reason = "tool_use";
+  write(call);
+  const reply = await ask({ subtype: "can_use_tool", tool_name: "AskUserQuestion", input, tool_use_id: toolId });
+  const answer = reply?.response ?? {};
+  if (reply?.subtype !== "success") appendLog({ program: "claude", sessionId, ask: { error: reply?.error ?? "no reply" } });
+  else appendLog({ program: "claude", sessionId, ask: { behavior: answer.behavior ?? null, message: answer.message ?? null, interrupt: answer.interrupt === true } });
+  const allowed = reply?.subtype === "success" && answer.behavior === "allow";
+  const interrupted = reply?.subtype === "success" && answer.behavior === "deny" && answer.interrupt === true;
+  // A deny with interrupt shows the model Claude Code's own rejection, not the deny's message.
+  const said = allowed ? "The person answered." : interrupted ? REJECTED : (answer.message ?? reply?.error ?? "The tool was refused.");
+  write({ type: "user", message: { role: "user", content: [{ type: "tool_result", tool_use_id: toolId, content: said, is_error: !allowed }] }, parent_tool_use_id: null, ...base() });
+  if (interrupted) {
+    write({ type: "user", message: { role: "user", content: [{ type: "text", text: "[Request interrupted by user for tool use]" }] }, parent_tool_use_id: null, ...base() });
+    return { interrupted: true, toolId, input };
+  }
+  return undefined;
+}
+
+/**
+ * A /goal turn: N model turns, with the Stop hook's feedback between them, then one result. With
+ * a schema the structured output rule ends it after the first model turn, as working.
+ */
+async function playGoal(model, decision, turn) {
+  const turns = schema ? 1 : Math.max(1, Number(decision.goal) || 1);
+  for (let at = 1; at <= turns; at++) {
+    if (at > 1) {
+      const feedback = `Stop hook feedback: The goal is not met yet. Model turn ${at} of ${decision.goal} goes on.`;
+      transcript(feedback);
+      write({ type: "user", message: { role: "user", content: [{ type: "text", text: feedback }] }, parent_tool_use_id: null, ...base() });
+    }
+    appendLog({ program: "claude", sessionId, goal: { turn: at, of: decision.goal } });
+    const met = at === turns && !schema;
+    if (met) makeEdits(decision, process.cwd());
+    const said = met ? decision.text : `Working on the goal, model turn ${at}.`;
+    streamText(model, said);
+    write(assistant(model, said));
+    if (turn.interrupted) break;
+  }
+  if (turn.interrupted) {
+    result({ subtype: "error_during_execution", is_error: true, errors: ["Request interrupted by user"], stop_reason: null });
+  } else if (schema) {
+    const value = valueWith(schema, statusObject("working"));
+    result({ subtype: "success", is_error: false, result: JSON.stringify(value), num_turns: turns, structured_output: value });
+  } else {
+    result({ subtype: "success", is_error: false, result: decision.text, num_turns: turns });
+  }
 }
 
 function onUser(message) {
@@ -387,7 +526,13 @@ let chain = Promise.resolve();
 readJsonLines(process.stdin, (message) => {
   debug("claude", "in", message);
   if (message.type === "control_request") onControl(message);
-  else if (message.type === "control_response") return;
+  else if (message.type === "control_response") {
+    const answer = pending.get(message.response?.request_id);
+    if (answer) {
+      pending.delete(message.response.request_id);
+      answer(message.response);
+    }
+  }
   else if (message.type === "user") onUser(message);
 });
 // The SDK closes stdin when its caller is done, also when it stops a step in the middle of a

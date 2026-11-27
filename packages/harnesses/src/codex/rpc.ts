@@ -9,7 +9,21 @@ import type { ConfigReadResponse } from "./generated/v2/ConfigReadResponse.js";
 import type { GetAccountRateLimitsResponse } from "./generated/v2/GetAccountRateLimitsResponse.js";
 import type { ModelListParams } from "./generated/v2/ModelListParams.js";
 import type { ModelListResponse } from "./generated/v2/ModelListResponse.js";
+import type { ReviewStartParams } from "./generated/v2/ReviewStartParams.js";
+import type { ReviewStartResponse } from "./generated/v2/ReviewStartResponse.js";
+import type { SkillsListParams } from "./generated/v2/SkillsListParams.js";
+import type { SkillsListResponse } from "./generated/v2/SkillsListResponse.js";
+import type { ThreadCompactStartParams } from "./generated/v2/ThreadCompactStartParams.js";
+import type { ThreadCompactStartResponse } from "./generated/v2/ThreadCompactStartResponse.js";
+import type { ThreadForkParams } from "./generated/v2/ThreadForkParams.js";
+import type { ThreadGoalClearParams } from "./generated/v2/ThreadGoalClearParams.js";
+import type { ThreadGoalClearResponse } from "./generated/v2/ThreadGoalClearResponse.js";
+import type { ThreadGoalGetParams } from "./generated/v2/ThreadGoalGetParams.js";
+import type { ThreadGoalGetResponse } from "./generated/v2/ThreadGoalGetResponse.js";
+import type { ThreadGoalSetParams } from "./generated/v2/ThreadGoalSetParams.js";
+import type { ThreadGoalSetResponse } from "./generated/v2/ThreadGoalSetResponse.js";
 import type { ThreadResumeParams } from "./generated/v2/ThreadResumeParams.js";
+import type { ThreadSettingsUpdateParams } from "./generated/v2/ThreadSettingsUpdateParams.js";
 import type { ThreadStartParams } from "./generated/v2/ThreadStartParams.js";
 import type { ThreadUnsubscribeParams } from "./generated/v2/ThreadUnsubscribeParams.js";
 import type { TurnInterruptParams } from "./generated/v2/TurnInterruptParams.js";
@@ -18,7 +32,7 @@ import type { TurnStartResponse } from "./generated/v2/TurnStartResponse.js";
 import type { TurnSteerParams } from "./generated/v2/TurnSteerParams.js";
 import type { TurnSteerResponse } from "./generated/v2/TurnSteerResponse.js";
 
-/** The thread fields the adapter reads from thread/start and thread/resume. */
+/** The thread fields the adapter reads from thread/start, thread/resume and thread/fork. */
 export interface ThreadOpened {
   thread: { id: string };
   model: string;
@@ -31,6 +45,14 @@ export interface Methods {
   "model/list": [ModelListParams, ModelListResponse];
   "thread/start": [ThreadStartParams, ThreadOpened];
   "thread/resume": [ThreadResumeParams, ThreadOpened];
+  "thread/fork": [ThreadForkParams, ThreadOpened];
+  "thread/settings/update": [ThreadSettingsUpdateParams, unknown];
+  "thread/goal/set": [ThreadGoalSetParams, ThreadGoalSetResponse];
+  "thread/goal/get": [ThreadGoalGetParams, ThreadGoalGetResponse];
+  "thread/goal/clear": [ThreadGoalClearParams, ThreadGoalClearResponse];
+  "skills/list": [SkillsListParams, SkillsListResponse];
+  "review/start": [ReviewStartParams, ReviewStartResponse];
+  "thread/compact/start": [ThreadCompactStartParams, ThreadCompactStartResponse];
   "turn/start": [TurnStartParams, TurnStartResponse];
   "turn/steer": [TurnSteerParams, TurnSteerResponse];
   "turn/interrupt": [TurnInterruptParams, unknown];
@@ -97,13 +119,28 @@ export class AppServer {
     this.write({ method, ...(params === undefined ? {} : { params }) });
   }
 
-  /** Stops the server: stdin closes, then SIGTERM if it is still running a second later. */
-  close() {
-    if (this.ended) return;
-    this.child.stdin.end();
-    const timer = setTimeout(() => this.child.kill("SIGTERM"), 1000);
-    timer.unref();
-    this.child.once("exit", () => clearTimeout(timer));
+  /** Whether the server still runs. */
+  get running(): boolean {
+    return this.ended === undefined;
+  }
+
+  /**
+   * Stops the server: stdin closes, then SIGTERM if it is still running a second later, and
+   * SIGKILL a second after that. Settles once it has exited.
+   */
+  close(): Promise<void> {
+    if (!this.ended) {
+      this.child.stdin.end();
+      const term = setTimeout(() => this.child.kill("SIGTERM"), 1000);
+      const kill = setTimeout(() => this.child.kill("SIGKILL"), 2000);
+      term.unref();
+      kill.unref();
+      void this.exited.then(() => {
+        clearTimeout(term);
+        clearTimeout(kill);
+      });
+    }
+    return this.exited.then(() => undefined);
   }
 
   private write(message: object) {

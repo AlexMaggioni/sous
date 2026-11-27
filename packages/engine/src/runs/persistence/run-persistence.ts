@@ -23,6 +23,7 @@ import type {
   AgentSessionRecord,
   JournalEntry,
   RunStatus,
+  RunningCall,
   WorkflowCallRecord,
   WorkflowCheckpointTaken,
   WorkflowContinuationResult,
@@ -33,6 +34,8 @@ import type {
 } from "../../workflow-result.js";
 import type { AuthErrorContext, CheckpointContext } from "../../errors.js";
 import { WorkflowErrorCode } from "../../errors.js";
+import type { RoomRecord } from "../../display.js";
+import type { RoomTag } from "../../run-events.js";
 import type { RunEnvironmentIdentity } from "../../run-environment.js";
 import { createRunEventLog, type RunEventPersistence } from "./run-event-persistence.js";
 import { workflowProjectPaths } from "./project-paths.js";
@@ -55,6 +58,8 @@ export interface PersistedAgentState {
   /** The session record captured when this agent's call opened a session; absent
    *  on pre-session-record persisted runs and agents that opened no session. */
   session?: AgentSessionRecord;
+  /** A running step's call identity, saved with its session. The step's end removes it. */
+  call?: RunningCall;
   startedAt?: string;
   endedAt?: string;
   /** The model this agent ran on (provider/id), when known. */
@@ -65,6 +70,8 @@ export interface PersistedAgentState {
   scope?: string;
   usage?: AgentUsage;
   provenance?: AgentResultProvenance;
+  /** The room whose turn this step is. */
+  room?: RoomTag;
 }
 
 export interface PersistedResumeFormat {
@@ -180,6 +187,8 @@ export interface PersistedRunState {
   phases: string[];
   currentPhase?: string;
   agents: PersistedAgentState[];
+  /** Each room() call, in the order they started, with every message. */
+  rooms?: RoomRecord[];
   logs: string[];
   result?: unknown;
   startedAt: string;

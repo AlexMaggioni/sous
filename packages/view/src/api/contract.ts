@@ -103,6 +103,8 @@ export interface RunPage extends RunRow {
   questions: Question[];
   /** Every step call, in the order they started, nested runs' steps included. */
   steps: Step[];
+  /** Every room() call, nested runs' included. */
+  rooms?: Room[];
   /** The workflows this run started inside itself. */
   nested: NestedRun[];
   /** The graph of the workflow text the run started with. Unset when sous can't read the text. */
@@ -161,6 +163,42 @@ export interface Step {
   preview?: string;
   /** How many tries it took, when more than one. */
   tries?: number;
+  /** The room whose turn this step is. */
+  room?: RoomTag;
+}
+
+/** Which room a step is a turn of: its name, and which room() call of that name, from 1, in its run. */
+export interface RoomTag {
+  name: string;
+  call: number;
+}
+
+/** One room() call of a run, as it stands: who talks, every message so far, and how it ended. */
+export interface Room extends RoomTag {
+  /** The run it ran in: the root run's id or a nested run's. */
+  scope: string;
+  goal: string;
+  /** Each member's label, in order. */
+  members: string[];
+  turns: "together" | "in order" | "moderated";
+  hears: "all" | "addressed";
+  decider?: string;
+  /** The rounds run so far. */
+  rounds: number;
+  transcript: RoomMessage[];
+  /** Set once it ended. */
+  ended?: "decided" | "agreed" | "quiet" | "limit";
+  /** The decider's decision, when it decided. */
+  decision?: unknown;
+}
+
+/** One message of a room. The opening messages have round 0. */
+export interface RoomMessage {
+  round: number;
+  from: string;
+  /** A member's label, or "all". */
+  to: string;
+  text: string;
 }
 
 export interface Usage {
@@ -192,8 +230,21 @@ export interface StepDetail {
   output?: string;
   result?: unknown;
   failure?: string;
+  /** An agent step's session, once its program opened one: its id, its program, the folder it
+   *  works in, and the command that steps into it. A turn of a session() handle names the handle. */
+  session?: StepSession;
   /** Everything the step did, oldest first, with secrets hidden. */
   activity: Activity[];
+}
+
+export interface StepSession {
+  id: string;
+  /** The program's name, such as Claude Code. */
+  program: string;
+  folder: string;
+  /** The command that steps into the session, such as `sous join r-1 impl`. */
+  join: string;
+  handle?: string;
 }
 
 export interface Activity {
@@ -215,6 +266,8 @@ export interface Question {
   workflow: string;
   /** The step that asks, for an agent's question. */
   step?: string;
+  /** For an agent's question, the step `sous join` takes: the step, after its nested run's name. */
+  join?: string;
   prompt: string;
   kind: "confirm" | "input" | "select";
   choices?: string[];
@@ -224,7 +277,9 @@ export interface Question {
    *  with a hint for the terminal. */
   title?: string;
   show?: string;
-  answeredBy: "people" | "anyone";
+  /** "join" is an agent's question in its turn. The person answers it in the agent's session,
+   *  with sous join, so the page's answer box refuses it. */
+  answeredBy: "people" | "anyone" | "join";
   askedAt: string;
 }
 
@@ -238,7 +293,7 @@ export interface Flow {
 
 export type FlowNode = FlowStep | FlowLoop | FlowIf | FlowEnd | FlowParallel | FlowPipeline;
 
-export type StepKind = "agent" | "sh" | "js" | "py" | "run" | "wait" | "ask" | "checkpoint" | "breakpoint" | "workflow" | "choose";
+export type StepKind = "agent" | "sh" | "js" | "py" | "run" | "wait" | "ask" | "breakpoint" | "workflow" | "choose" | "room";
 
 interface FlowBase {
   /** Unique in the flow, stable while the text does not change. */
@@ -250,7 +305,7 @@ interface FlowBase {
 export interface FlowStep extends FlowBase {
   t: "step";
   kind: StepKind;
-  /** The literal label, else the title of an ask, a breakpoint or a checkpoint, else the kind. */
+  /** The literal label, else the title of an ask or a breakpoint, else the kind. */
   label: string;
   /** The literal agentType of an agent step. */
   agent?: string;
@@ -261,11 +316,13 @@ export interface FlowStep extends FlowBase {
   workflow?: string;
   /** The step a breakpoint runs before it waits for the person. */
   body?: FlowNode[];
+  /** A room's members, in order: each one's label, or {source} for one the text makes at run time. */
+  members?: string[];
   /** The label was made at run time, so a run's steps can't be matched to it by name. */
   dynamic?: true;
   /** The phase it runs in: its own `phase` option, else the last phase() call before it in the text. */
   phase?: string;
-  /** An agent's or a choose's prompt, as the text writes it, with each expression as {source}. */
+  /** An agent's or a choose's prompt, or a room's goal, as the text writes it, with each expression as {source}. */
   prompt?: string;
   /**
    * A code step's text as the text writes it, with each expression as {source}: the command of
@@ -289,46 +346,64 @@ export interface StepOptions {
   effort?: string;
   /** The harness's permission mode. */
   mode?: string;
-  isolation?: "worktree";
   skills?: string[];
   mcp?: string[];
-  keepSession?: true;
-  /** The label of the earlier step whose session it goes on in, from `continue`. */
+  /** The label of the session() or fork() handle a send() runs on. */
+  session?: string;
+  /** The label of the step whose session it goes on from: the handle's send before it, or for a
+   *  fork's first send, the parent's last send before the fork() call. */
   continues?: string;
+  /** When an agent step ends: when the agent reports done, or when its one turn ends. */
+  until?: "done" | "turn";
   /** `ask: true`: the agent may stop with a question for the person. */
   asks?: true;
+  /** The checks that run when the agent says done: each command as the text writes it, or
+   *  "function" for a function. */
+  check?: string[];
+  /** The most turns sous sends in the step. */
+  maxTurns?: number;
+  /** The most repair turns after an answer that does not fit. */
+  maxRepairs?: number;
+  /** Who may answer an ask(). */
   answeredBy?: "people" | "anyone";
-  /** The field names of its schema, when the text writes them. */
+  /** The field names of its schema, when the text writes them. A room's schema is its decision's. */
   schema?: string[];
   allowFail?: true;
-  /** The choices of an ask or a select checkpoint. */
+  /** The choices of an ask. */
   choices?: string[];
-  /** A checkpoint's kind. */
-  answer?: "confirm" | "input" | "select";
   /** How many times a breakpoint's step can be sent back. */
   max?: number;
   /** How often waitUntil checks. */
   every?: string;
   /** The inputs a workflow() step passes, each as the text writes it. */
   inputs?: Record<string, string>;
-  /** Where a workflow() step's run works. */
+  /** Where a workflow() step's run works, or "worktree" for an agent step that works in a worktree of its own. */
   place?: string;
   /** What a choose may pick from. */
   steps?: string[];
   workflows?: string[];
   any?: true;
+  /** A room's order of turns. */
+  turns?: "together" | "in order" | "moderated";
+  /** Which messages a room's members read. */
+  hears?: "all" | "addressed";
+  /** The label of a room's decider. */
+  decider?: string;
+  /** The most rounds a room runs. */
+  maxRounds?: number;
 }
 
-/** gate() and retry() repeat their work, a for or a while loop repeats its body. */
+/** A for or a while loop repeats its body. */
 export interface FlowLoop extends FlowBase {
   t: "loop";
-  loop: "gate" | "retry" | "for" | "while";
-  /** What the loop goes over or why it goes back, as the text writes it, such as "args.rounds". */
+  loop: "for" | "while";
+  /** What a for or a while loop goes over, or its condition, as the text writes it. */
   label?: string;
-  /** The attempts as the text gives them: a number, or the expression, such as "args.rounds". */
+  /**
+   * How many rounds a counted for loop runs, as the text gives them, such as "3" or "args.rounds":
+   * the bound of `for (let i = 0; i < N; i++)`, or of `for (let i = 1; i <= N; i++)`.
+   */
   limit?: string;
-  /** A gate's check or a retry's until, as the text writes it, such as "(r) => r.ok". */
-  until?: string;
   body: FlowNode[];
 }
 
@@ -461,7 +536,8 @@ export interface AgentPage {
   harness: Harness;
   /** One entry per harness it can run on, the default harness first. */
   settings: AgentSettings[];
-  isolation?: "worktree";
+  /** Where it works: "worktree" for a worktree of its own. */
+  place?: "worktree";
   timeout?: string;
   /** The workflow steps that name it. */
   usedBy: Array<{ workflow: string; step: string }>;

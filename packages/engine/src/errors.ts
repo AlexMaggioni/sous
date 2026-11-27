@@ -37,6 +37,10 @@ export enum WorkflowErrorCode {
   SCRIPT_ERROR = "SCRIPT_ERROR",
   /** A schema agent never produced valid structured output (after repair + extraction). Non-recoverable. */
   SCHEMA_NONCOMPLIANCE = "SCHEMA_NONCOMPLIANCE",
+  /** A step reached its maxTurns or maxRepairs. Non-recoverable: the engine fails the step at
+   *  once, with no retry and no pause. The script may catch it. Uncaught, it fails the run. The
+   *  message names the limit and the step's label. */
+  STEP_LIMIT = "STEP_LIMIT",
   /** A non-schema agent completed with no assistant text. Recoverable. */
   AGENT_EMPTY_OUTPUT = "AGENT_EMPTY_OUTPUT",
   AGENT_EXECUTION_ERROR = "AGENT_EXECUTION_ERROR",
@@ -161,6 +165,17 @@ export function isAuthRequired(error: unknown): error is WorkflowError {
   return isWorkflowError(error) && error.code === WorkflowErrorCode.AUTH_REQUIRED;
 }
 
+export function isStepLimit(error: unknown): error is WorkflowError {
+  return isWorkflowError(error) && error.code === WorkflowErrorCode.STEP_LIMIT;
+}
+
+/** The error of a step that reached its maxTurns or its maxRepairs. `value` is the limit, when known. */
+export function stepLimitError(label: string | undefined, limit: "maxTurns" | "maxRepairs", value?: number): WorkflowError {
+  const named = value === undefined ? limit : `${limit} (${value})`;
+  const why = limit === "maxTurns" ? "before it ended" : "and its answer still does not fit";
+  return new WorkflowError(`step "${label ?? "agent"}" reached its ${named} ${why}.`, WorkflowErrorCode.STEP_LIMIT, { recoverable: false, agentLabel: label });
+}
+
 export function isAbortError(error: unknown): boolean {
   if (!(error instanceof Error)) return false;
   return readName(error) === "AbortError";
@@ -192,6 +207,11 @@ export function wrapError(error: unknown, context?: { agentLabel?: string }): Wo
  * guarded because workflow code can throw exotic objects (throwing getters, circular
  * structures, hostile toString) and containment must not leak leases or rejections.
  */
+/** Why a run stopped at its cap on agent, code and checkpoint calls. */
+export function agentLimitMessage(max: number): string {
+  return `The run reached its limit of ${max} agent, code and checkpoint calls, set by maxAgents.`;
+}
+
 export function errorMessage(error: unknown): string {
   if (error instanceof Error) {
     const message = readMessage(error);

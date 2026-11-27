@@ -57,12 +57,13 @@ return "done"
 
 const parts = ["api", "page", "docs"]
 await parallel(parts.map((part) => () => sh("echo checked " + part, { label: "check " + part })))
-const summary = await gate(
-  (feedback, attempt) => js("return 'summary ' + input.attempt", { attempt }, { label: "summarize" }),
-  (step) => step.result === "summary 2" || { ok: false, feedback: "shorter" },
-  { attempts: 3 },
-)
-return { summary: summary.value }
+let summary
+for (let attempt = 0; attempt < 3; attempt++) {
+  const step = await js("return 'summary ' + input.attempt", { attempt }, { label: "summarize" })
+  summary = step.result
+  if (summary === "summary 2") break
+}
+return { summary }
 `,
   fails: `export const meta = {
   name: "fails",
@@ -88,7 +89,7 @@ const [review, tests] = await parallel([
   () => agent("Write the tests for the dark mode toggle.", { label: "write tests", agentType: "fixer" }),
 ])
 phase("Ship")
-const ship = await checkpoint("Ship the dark mode toggle?")
+const ship = await ask("Ship the dark mode toggle?", { choices: ["yes", "no"] })
 const note = await agent("Write the release note for the dark mode toggle.", { label: "release note", model: "claude/haiku" })
 return { review, tests, ship, note }
 `,
@@ -112,7 +113,7 @@ return await agent("Fix the flaky login test.", { label: "fix test", model: "cod
 };
 
 /** What the fake programs answer. The first rule whose match fits the prompt decides. The prompt
- *  starts with the step's "Task label: ..." line. */
+ *  is the step's prompt as written. The step's "Task label: ..." line is in the system text. */
 const RULES = [
   { match: "Plan the dark mode", delayMs: 1500, answer: "1. Add a theme setting.\n2. Read it at start.\n3. Add the toggle to the settings page." },
   { match: "Review the plan", delayMs: 2500, tool: "ls", answer: "The plan is sound. Store the choice per user, not per device." },

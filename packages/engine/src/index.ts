@@ -15,7 +15,7 @@ export {
 } from "./runs/home.js";
 export { listRecords, loadRecord, scopePath, scopePrefix, type RunRecord } from "./runs/records.js";
 export { hint, questionView, type Reply } from "./runs/inbox.js";
-export { answerCalls, mayStart } from "./runs/consent.js";
+export { answerCalls, joinName, mayStart } from "./runs/consent.js";
 export { Refusal, word } from "./runs/refusal.js";
 export { recordAction, traceCall, type Through, type Who } from "./runs/actions.js";
 export { approveCall, approveWorkflows } from "./runs/approval-check.js";
@@ -57,6 +57,8 @@ export { removeAccount, useAccount, waitingRuns } from "./runs/run-accounts.js";
 export { isAgentCall, logAfter, stepView, type StepView } from "./runs/step-view.js";
 export { runTexts } from "./runs/run-texts.js";
 export { tellResult, tellStep } from "./runs/tell.js";
+export { askedWords, joinQuestion, joinTarget, leaveSession, takeSession, type JoinTarget } from "./runs/join.js";
+export { joinProgram } from "./runs/join-program.js";
 export { resumeWithNote } from "./runs/resume-note.js";
 export { homeStatus, sinceWindow, statusLine, triggerStatus, type HomeStatus } from "./runs/status.js";
 export { isPlace } from "./places/places.js";

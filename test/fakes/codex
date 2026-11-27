@@ -8,19 +8,74 @@
 // turn/steer works as in 0.169.0: during a turn it answers with the turn id and adds a userMessage
 // item to the turn. After the turn it fails with -32600 "no active turn to steer". A rule's
 // notSteerable makes it fail with activeTurnNotSteerable instead, as a compact turn does. Each
-// thread keeps the user messages it read in codex-threads/<id>, one per line.
+// thread keeps the user messages it read in codex-threads/<id>, one per line, as { role, text }.
+// decide() gets the thread id, its developerInstructions as the system text, and the thread's
+// earlier messages, so the recall, status, system and session rules work.
+// thread/fork with { threadId, cwd } copies the parent's file to a new thread id and answers as
+// thread/start does, with the new thread in the given cwd. Later turns on the fork write to the
+// fork's file only. An unknown parent fails as thread/resume does.
+// thread/goal/set with { threadId, objective } plays the goal's turns by itself, with no
+// turn/start from the client. A goal rule gives the number of turns, else it plays one. Each turn
+// sends turn/started, its agent message and turn/completed. thread/goal/updated follows each turn
+// with status active, and the last one says complete just before the last turn/completed. Each
+// turn logs { goal: { turn, of } }. thread/goal/get answers the goal, and thread/goal/clear
+// clears it and sends thread/goal/cleared. An ask rule asks in the goal's first turn.
+// thread/goal/set with a status and no objective only
+// sets the status, as a client pauses a goal. A goal rule with lateInterrupt true answers its first
+// turn even after turn/interrupt, as when the interrupt reaches Codex once the turn has ended. A
+// goal that is no longer active after a turn plays no more turns.
+// thread/settings/update sets the model, effort and policies of the thread's later turns, which a
+// goal's turns use and log.
+// skills/list names the skills in .agents/skills/<name>/SKILL.md and .codex/skills under each
+// cwd. A turn logs the skill items of its input as skills: [{ name, path }].
+// review/start plays a review turn on the thread: the rule sees "/review" or "/review <custom
+// instructions>", and its answer comes as the exitedReviewMode item's review. The line logs
+// { review: target }. thread/compact/start plays a compact turn with a contextCompaction item,
+// which no one can steer, and logs { compact: true }.
+// `codex resume <id>` is a person in the full-screen view. It appends the person's line to the
+// thread's file, logs it, and exits 0 without reading stdin. An unknown id fails as the real one
+// does. Its flags are accepted and ignored, and the log keeps them. lib.mjs says more.
+// An ask rule sends item/tool/requestUserInput during the turn and logs the answer. A turn/interrupt
+// then ends the turn as interrupted, as 0.169.0 does after a refused question. lib.mjs says more.
 // `codex --version` prints a version like the real one, or FAKE_VERSION.
 
 import { randomUUID } from "node:crypto";
-import { appendFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";
+import { appendFileSync, copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { appendLog, debug, decide, limitRule, loginPresent, mcpSummary, readJsonLines, waitFor } from "./lib.mjs";
+import { appendLog, debug, decide, limitRule, loginPresent, mcpSummary, personLine, personStays, readJsonLines, sessionMessages, waitFor, makeEdits } from "./lib.mjs";
 
 const VERSION = process.env.FAKE_VERSION ?? "0.169.0";
 const argv = process.argv.slice(2);
 
 if (argv.includes("--version") || argv.includes("-V")) {
   process.stdout.write(`codex-cli ${VERSION}\n`);
+  process.exit(0);
+}
+/** The subcommand: the first word that is neither a flag nor a flag's value. */
+const VALUE_FLAGS = new Set(["-c", "--config", "-m", "--model", "-C", "--cd", "-p", "--profile", "-s", "--sandbox", "-a", "--ask-for-approval", "-i", "--image", "--add-dir", "--enable", "--disable"]);
+function words(args) {
+  const out = [];
+  for (let i = 0; i < args.length; i++) {
+    if (VALUE_FLAGS.has(args[i])) i++;
+    else if (!args[i].startsWith("-")) out.push(args[i]);
+  }
+  return out;
+}
+
+// A person at a terminal: `codex resume <id>`. The fake types the person's line and leaves.
+const [subcommand, threadArg] = words(argv);
+if (subcommand === "resume") {
+  const file = join(dirname(process.env.FAKE_LOG ?? join(process.cwd(), "fake.log")), "codex-threads", threadArg ?? "");
+  if (!threadArg || !existsSync(file)) {
+    process.stderr.write(`No saved session found with ID ${threadArg ?? ""}. Run \`codex resume\` without an ID to choose from existing sessions.\n`);
+    process.exit(1);
+  }
+  await personStays();
+  const person = personLine();
+  if (person !== "") appendFileSync(file, `${JSON.stringify({ role: "user", text: person })}\n`);
+  const at = argv.findIndex((arg) => arg === "-C" || arg === "--cd");
+  const cwd = at >= 0 && argv[at + 1] ? argv[at + 1] : process.cwd();
+  appendLog({ program: "codex", byHand: true, sessionId: threadArg, cwd, args: argv, person });
   process.exit(0);
 }
 if (!argv.includes("app-server")) {
@@ -120,6 +175,16 @@ const MODEL = {
 };
 
 const USAGE = { totalTokens: 150, inputTokens: 120, cachedInputTokens: 0, cacheWriteInputTokens: 0, outputTokens: 30, reasoningOutputTokens: 0 };
+/**
+ * A thread/tokenUsage/updated's counts: last is the response's own, and total runs on across the
+ * thread's turns in this server, as the real one's does.
+ */
+function tokenUsage(thread, last) {
+  const total = { ...(thread.tokens ?? {}) };
+  for (const [key, value] of Object.entries(last)) total[key] = (total[key] ?? 0) + value;
+  thread.tokens = total;
+  return { total, last, modelContextWindow: 272000 };
+}
 /** A rule's usage as Codex counts it, with cached tokens inside inputTokens. */
 function codexUsage(spent) {
   if (!spent) return USAGE;
@@ -156,7 +221,7 @@ function threadView(thread) {
   return {
     id: thread.id,
     sessionId: thread.id,
-    forkedFromId: null,
+    forkedFromId: thread.forkedFrom ?? null,
     parentThreadId: null,
     preview: thread.preview ?? "",
     ephemeral: false,
@@ -235,6 +300,41 @@ function transcript(thread, text) {
   appendFileSync(join(threadsDir, thread.id), `${JSON.stringify({ role: "user", text })}\n`);
 }
 
+/** What a rule may match beyond the prompt: the thread id, its system text and its earlier messages. */
+function context(thread) {
+  return { session: thread.id, system: thread.developerInstructions ?? "", earlier: sessionMessages(join(threadsDir, thread.id)) };
+}
+
+/**
+ * thread/fork: a new thread that starts with the parent's messages. It keeps the parent's settings
+ * when this server has the parent open, and the params override them. Returns undefined when no
+ * parent was saved and none is open.
+ */
+function forkThread(params) {
+  const parentFile = join(threadsDir, params.threadId ?? "");
+  const open = threads.get(params.threadId);
+  if (!params.threadId || (!open && !existsSync(parentFile))) return undefined;
+  const config = params.config ?? open?.config ?? {};
+  const thread = {
+    id: randomUUID(),
+    resumed: false,
+    forkedFrom: params.threadId,
+    cwd: params.cwd ?? open?.cwd ?? process.cwd(),
+    config,
+    model: params.model ?? open?.model ?? config.model ?? cliOverrides.model ?? MODEL.id,
+    effort: open?.effort ?? config.model_reasoning_effort ?? cliOverrides.model_reasoning_effort ?? null,
+    baseInstructions: params.baseInstructions ?? open?.baseInstructions ?? null,
+    developerInstructions: params.developerInstructions ?? open?.developerInstructions ?? null,
+    mcpServers: open?.mcpServers ?? threadServers(config).servers,
+    turn: undefined,
+  };
+  mkdirSync(threadsDir, { recursive: true });
+  if (existsSync(parentFile)) copyFileSync(parentFile, join(threadsDir, thread.id));
+  else writeFileSync(join(threadsDir, thread.id), "");
+  threads.set(thread.id, thread);
+  return thread;
+}
+
 /** turn/steer: the error it fails with. Without one, it answers and adds the message to the turn. */
 function steer(params, reply) {
   const thread = threads.get(params.threadId);
@@ -270,12 +370,13 @@ function steer(params, reply) {
   return undefined;
 }
 
-function promptText(input) {
-  return (input ?? [])
-    .filter((item) => item?.type === "text")
-    .map((item) => item.text)
-    .join("\n");
+/** The text items of a turn's input, in order. */
+function promptTexts(input) {
+  return (input ?? []).filter((item) => item?.type === "text").map((item) => item.text);
 }
+
+/** A turn's text: its text items, joined with a newline, so a rule sees each one. */
+const promptText = (input) => promptTexts(input).join("\n");
 
 /** The images a turn's input carries, as { mimeType, data }, from their data URLs. */
 function promptImages(input) {
@@ -338,9 +439,11 @@ function approvalRequest(approval, thread, base) {
 
 async function runTurn(thread, turnId, params) {
   const prompt = promptText(params.input);
+  const texts = promptTexts(params.input);
   const images = promptImages(params.input);
+  const skills = (params.input ?? []).filter((item) => item?.type === "skill").map((item) => ({ name: item.name, path: item.path }));
   const schema = params.outputSchema ?? null;
-  const decision = decide("codex", prompt, schema);
+  const decision = decide("codex", prompt, schema, { ...context(thread), last: texts.at(-1) ?? "" });
   const turn = { id: turnId, interrupted: false, notSteerable: decision.notSteerable, noSteer: decision.noSteer };
   thread.turn = turn;
   const model = params.model ?? thread.model;
@@ -366,6 +469,8 @@ async function runTurn(thread, turnId, params) {
     effort: params.effort ?? thread.effort ?? null,
     sessionId: thread.id,
     resume: thread.resumed,
+    // Only on a fork, so the baseline's golden lines stay as they were.
+    ...(thread.forkedFrom ? { fork: true } : {}),
     schema,
     mcpServers: mcpSummary(thread.mcpServers),
     approvalPolicy: params.approvalPolicy ?? null,
@@ -375,7 +480,10 @@ async function runTurn(thread, turnId, params) {
     developerInstructions: thread.developerInstructions,
     login: loginPresent(),
     prompt,
+    // Only with more than one, so the baseline's golden lines stay as they were.
+    ...(texts.length > 1 ? { texts } : {}),
     ...(images.length ? { images } : {}),
+    ...(skills.length ? { skills } : {}),
     rule: decision.rule,
     outcome: decision.kind,
     ...(answer ? { approval: answer.error ? { error: answer.error } : answer.result } : {}),
@@ -386,7 +494,23 @@ async function runTurn(thread, turnId, params) {
   const turnView = (status, items = [], error = null) => ({ id: turnId, items, itemsView: "full", status, error, startedAt: 1700000000, completedAt: status === "inProgress" ? null : 1700000001, durationMs: status === "inProgress" ? null : 1000 });
   notify("turn/started", { threadId: thread.id, turn: turnView("inProgress") });
 
-  const tool = decision.tool && { type: "commandExecution", id: `call_${randomUUID().slice(0, 8)}`, pluginId: null, scriptPath: null, command: decision.tool, cwd: thread.cwd, processId: null, source: "agent", commandActions: [], durationMs: null };
+  // The model asks through request_user_input. A refusal leaves the turn to the client's
+  // turn/interrupt, and an error reply lets the model go on.
+  if (decision.ask && decision.kind === "answer") {
+    const question = typeof decision.ask === "string" ? decision.ask : "Which way should I go?";
+    const questions = [{ id: "question", header: "Question", question, isOther: false, isSecret: false, options: null }];
+    const reply = await ask("item/tool/requestUserInput", { ...base, itemId: `call_${randomUUID().slice(0, 8)}`, questions, isBlocking: true, autoResolutionMs: null });
+    appendLog({ program: "codex", sessionId: thread.id, ask: reply.error ? { error: reply.error.message ?? reply.error } : { answers: reply.result?.answers ?? null } });
+    if (!reply.error) {
+      while (!turn.interrupted) await new Promise((resolve) => setTimeout(resolve, 20));
+      thread.turn = undefined;
+      notify("thread/tokenUsage/updated", { ...base, tokenUsage: tokenUsage(thread, codexUsage(decision.usage)) });
+      notify("turn/completed", { threadId: thread.id, turn: turnView("interrupted") });
+      return;
+    }
+  }
+
+  const tool = decision.tool &&{ type: "commandExecution", id: `call_${randomUUID().slice(0, 8)}`, pluginId: null, scriptPath: null, command: decision.tool, cwd: thread.cwd, processId: null, source: "agent", commandActions: [], durationMs: null };
   if (tool) notify("item/started", { ...base, item: { ...tool, status: "inProgress", aggregatedOutput: null, exitCode: null }, startedAtMs: 1700000000000 });
   await waitFor(decision, () => turn.interrupted);
   if (decision.kind === "exit") {
@@ -398,7 +522,7 @@ async function runTurn(thread, turnId, params) {
 
   if (request?.item) notify("item/completed", { ...base, item: request.item(request.accepts(answer.result ?? {})), completedAtMs: 1700000000500 });
   // A failed or stopped turn still reports what it spent, as the real one does.
-  const spent = () => notify("thread/tokenUsage/updated", { ...base, tokenUsage: { total: codexUsage(decision.usage), last: codexUsage(decision.usage), modelContextWindow: 272000 } });
+  const spent = () => notify("thread/tokenUsage/updated", { ...base, tokenUsage: tokenUsage(thread, codexUsage(decision.usage)) });
   if (turn.interrupted) {
     spent();
     notify("turn/completed", { threadId: thread.id, turn: turnView("interrupted") });
@@ -422,14 +546,172 @@ async function runTurn(thread, turnId, params) {
     notify("turn/completed", { threadId: thread.id, turn: turnView("failed", [], error) });
     return;
   }
+  makeEdits(decision, params.cwd ?? thread.cwd);
   const itemId = `msg_${randomUUID().slice(0, 8)}`;
   const item = { type: "agentMessage", id: itemId, text: "", phase: null, memoryCitation: null, delivery: null, questions: null };
   notify("item/started", { ...base, item, startedAtMs: 1700000000000 });
   notify("item/agentMessage/delta", { ...base, itemId, delta: decision.text });
   const done = { ...item, text: decision.text };
   notify("item/completed", { ...base, item: done, completedAtMs: 1700000001000 });
-  notify("thread/tokenUsage/updated", { ...base, tokenUsage: { total: USAGE, last: USAGE, modelContextWindow: 272000 } });
+  notify("thread/tokenUsage/updated", { ...base, tokenUsage: tokenUsage(thread, USAGE) });
   notify("turn/completed", { threadId: thread.id, turn: turnView("completed", [done]) });
+}
+
+/** The goal as thread/goal/get and thread/goal/updated show it. */
+function goalView(thread) {
+  const goal = thread.goal;
+  return goal ? { threadId: thread.id, objective: goal.objective, status: goal.status, tokenBudget: null, tokensUsed: goal.tokensUsed, timeUsedSeconds: 0, createdAt: 1700000000, updatedAt: 1700000000 } : null;
+}
+
+function setGoal(thread, status) {
+  thread.goal.status = status;
+  notify("thread/goal/updated", { threadId: thread.id, goal: goalView(thread) });
+}
+
+/**
+ * thread/goal/set: the goal's turns, played with no turn/start. A goal rule gives the number of
+ * turns, else one. The rule sees the prompt "/goal <objective>", which the log and transcript keep.
+ * A failed turn ends the goal blocked, or usageLimited on a limit, and an interrupt pauses it.
+ */
+async function playGoal(thread, objective) {
+  const prompt = `/goal ${objective}`;
+  const decision = decide("codex", prompt, null, context(thread));
+  const turns = Math.max(1, Number(decision.goal) || 1);
+  appendLog({
+    program: "codex",
+    argv,
+    cwd: thread.cwd,
+    model: thread.model,
+    effort: thread.effort ?? null,
+    sessionId: thread.id,
+    resume: thread.resumed,
+    ...(thread.forkedFrom ? { fork: true } : {}),
+    schema: null,
+    mcpServers: mcpSummary(thread.mcpServers),
+    approvalPolicy: thread.approvalPolicy ?? null,
+    sandboxPolicy: thread.sandboxPolicy?.type ?? null,
+    baseInstructions: thread.baseInstructions,
+    developerInstructions: thread.developerInstructions,
+    login: loginPresent(),
+    prompt,
+    objective,
+    rule: decision.rule,
+    outcome: decision.kind,
+  });
+  transcript(thread, prompt);
+  thread.preview ||= prompt.slice(0, 80);
+  for (let at = 1; at <= turns; at++) {
+    const turnId = randomUUID();
+    const turn = { id: turnId, interrupted: false, notSteerable: decision.notSteerable, noSteer: decision.noSteer };
+    thread.turn = turn;
+    const base = { threadId: thread.id, turnId };
+    const turnView = (status, items = [], error = null) => ({ id: turnId, items, itemsView: "full", status, error, startedAt: 1700000000, completedAt: status === "inProgress" ? null : 1700000001, durationMs: status === "inProgress" ? null : 1000 });
+    appendLog({ program: "codex", sessionId: thread.id, goal: { turn: at, of: turns } });
+    notify("turn/started", { threadId: thread.id, turn: turnView("inProgress") });
+    // An ask rule asks in the goal's first turn. A refusal leaves the turn to the client's
+    // turn/interrupt, which pauses the goal.
+    if (at === 1 && decision.ask) {
+      const question = typeof decision.ask === "string" ? decision.ask : "Which way should I go?";
+      const questions = [{ id: "question", header: "Question", question, isOther: false, isSecret: false, options: null }];
+      const reply = await ask("item/tool/requestUserInput", { ...base, itemId: `call_${randomUUID().slice(0, 8)}`, questions, isBlocking: true, autoResolutionMs: null });
+      appendLog({ program: "codex", sessionId: thread.id, ask: reply.error ? { error: reply.error.message ?? reply.error } : { answers: reply.result?.answers ?? null } });
+      if (!reply.error) while (!turn.interrupted) await new Promise((resolve) => setTimeout(resolve, 20));
+    }
+    if (at === 1) await waitFor(decision, () => turn.interrupted);
+    if (decision.kind === "exit") {
+      process.stderr.write("fake crash\n");
+      process.exit(decision.code);
+    }
+    thread.turn = undefined;
+    if (turn.interrupted && !decision.lateInterrupt) {
+      setGoal(thread, "paused");
+      notify("turn/completed", { threadId: thread.id, turn: turnView("interrupted") });
+      return;
+    }
+    if (decision.kind !== "answer") {
+      const message = decision.kind === "limit" ? "You've hit your usage limit. Upgrade to Pro or try again later." : (decision.message ?? "The goal turn failed.");
+      const error = { message, codexErrorInfo: decision.kind === "limit" ? "usageLimitExceeded" : decision.kind === "auth" ? "unauthorized" : (decision.errorInfo ?? "internalServerError"), additionalDetails: null, misalignment: null };
+      notify("error", { ...base, error, willRetry: false });
+      setGoal(thread, decision.kind === "limit" ? "usageLimited" : "blocked");
+      notify("turn/completed", { threadId: thread.id, turn: turnView("failed", [], error) });
+      return;
+    }
+    if (at === turns) makeEdits(decision, thread.cwd);
+    const said = at === turns ? decision.text : `Working on the goal, model turn ${at}.`;
+    const itemId = `msg_${randomUUID().slice(0, 8)}`;
+    const item = { type: "agentMessage", id: itemId, text: "", phase: null, memoryCitation: null, delivery: null, questions: null };
+    notify("item/started", { ...base, item, startedAtMs: 1700000000000 });
+    notify("item/agentMessage/delta", { ...base, itemId, delta: said });
+    const done = { ...item, text: said };
+    notify("item/completed", { ...base, item: done, completedAtMs: 1700000001000 });
+    notify("thread/tokenUsage/updated", { ...base, tokenUsage: tokenUsage(thread, USAGE) });
+    thread.goal.tokensUsed += USAGE.totalTokens;
+    // The status leaves active just before the last turn ends, as the real one does.
+    if (at === turns) setGoal(thread, "complete");
+    notify("turn/completed", { threadId: thread.id, turn: turnView("completed", [done]) });
+    if (thread.goal?.status !== "active") return;
+    if (at < turns) setGoal(thread, "active");
+  }
+}
+
+/** The skills of a folder, as skills/list names them: each SKILL.md under .agents/skills and .codex/skills. */
+function repoSkills(cwd) {
+  const out = [];
+  for (const base of [join(cwd, ".agents", "skills"), join(cwd, ".codex", "skills")]) {
+    if (!existsSync(base)) continue;
+    for (const name of readdirSync(base)) {
+      const path = join(base, name, "SKILL.md");
+      if (!existsSync(path)) continue;
+      const head = /^---\n([\s\S]*?)\n---/.exec(readFileSync(path, "utf8"))?.[1] ?? "";
+      const field = (key) => new RegExp(`^${key}:\\s*(.*)$`, "m").exec(head)?.[1]?.trim();
+      out.push({ name: field("name") ?? name, description: field("description") ?? "", path, scope: "repo", enabled: true, pluginId: null });
+    }
+  }
+  return out;
+}
+
+/** The common part of a turn's notifications: the turn as turn/started and turn/completed show it. */
+const viewOf = (turnId) => (status, items = [], error = null) => ({ id: turnId, items, itemsView: "full", status, error, startedAt: 1700000000, completedAt: status === "inProgress" ? null : 1700000001, durationMs: status === "inProgress" ? null : 1000 });
+
+/** review/start: a review turn whose answer is the exitedReviewMode item's review. */
+async function runReview(thread, turnId, target) {
+  const prompt = target.type === "custom" ? `/review ${target.instructions}` : "/review";
+  const decision = decide("codex", prompt, null, context(thread));
+  const turn = { id: turnId, interrupted: false };
+  thread.turn = turn;
+  const base = { threadId: thread.id, turnId };
+  const turnView = viewOf(turnId);
+  appendLog({ program: "codex", sessionId: thread.id, cwd: thread.cwd, model: thread.model, effort: thread.effort ?? null, prompt, review: target, rule: decision.rule, outcome: decision.kind });
+  transcript(thread, prompt);
+  notify("turn/started", { threadId: thread.id, turn: turnView("inProgress") });
+  const entered = { type: "enteredReviewMode", id: `review_${randomUUID().slice(0, 8)}`, review: prompt };
+  notify("item/started", { ...base, item: entered, startedAtMs: 1700000000000 });
+  notify("item/completed", { ...base, item: entered, completedAtMs: 1700000000000 });
+  await waitFor(decision, () => turn.interrupted);
+  thread.turn = undefined;
+  if (turn.interrupted) return notify("turn/completed", { threadId: thread.id, turn: turnView("interrupted") });
+  const exited = { type: "exitedReviewMode", id: `review_${randomUUID().slice(0, 8)}`, review: decision.text };
+  notify("item/started", { ...base, item: { ...exited, review: "" }, startedAtMs: 1700000000000 });
+  notify("item/completed", { ...base, item: exited, completedAtMs: 1700000001000 });
+  notify("thread/tokenUsage/updated", { ...base, tokenUsage: tokenUsage(thread, USAGE) });
+  notify("turn/completed", { threadId: thread.id, turn: turnView("completed", [exited]) });
+}
+
+/** thread/compact/start: a compact turn, which no one can steer. */
+async function runCompact(thread) {
+  const turnId = randomUUID();
+  const turn = { id: turnId, interrupted: false, notSteerable: "compact" };
+  thread.turn = turn;
+  const base = { threadId: thread.id, turnId };
+  const turnView = viewOf(turnId);
+  appendLog({ program: "codex", sessionId: thread.id, compact: true });
+  notify("turn/started", { threadId: thread.id, turn: turnView("inProgress") });
+  const item = { type: "contextCompaction", id: `compact_${randomUUID().slice(0, 8)}` };
+  notify("item/started", { ...base, item, startedAtMs: 1700000000000 });
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  notify("item/completed", { ...base, item, completedAtMs: 1700000001000 });
+  thread.turn = undefined;
+  notify("turn/completed", { threadId: thread.id, turn: turnView("completed", [item]) });
 }
 
 function onRequest(message) {
@@ -447,7 +729,28 @@ function onRequest(message) {
       return reply({ ordinaryUsageAllowed: true, rateLimits: snapshot, rateLimitsByLimitId: { codex: snapshot }, rateLimitResetCredits: null, accountId: null, rateLimitUpsell: null });
     }
     case "skills/list":
-      return reply({ data: [] });
+      return reply({ data: (params.cwds?.length ? params.cwds : [process.cwd()]).map((cwd) => ({ cwd, skills: repoSkills(cwd), errors: [] })) });
+    case "thread/settings/update": {
+      const thread = threads.get(params.threadId);
+      if (!thread) return fail(-32600, `thread not found: ${params.threadId}`);
+      for (const key of ["model", "effort", "approvalPolicy", "approvalsReviewer", "sandboxPolicy"]) if (params[key] !== undefined && params[key] !== null) thread[key] = params[key];
+      return reply({});
+    }
+    case "review/start": {
+      const thread = threads.get(params.threadId);
+      if (!thread) return fail(-32600, `thread not found: ${params.threadId}`);
+      const turnId = randomUUID();
+      reply({ turn: { id: turnId, items: [], itemsView: "full", status: "inProgress", error: null, startedAt: 1700000000, completedAt: null, durationMs: null }, reviewThreadId: thread.id });
+      thread.chain = (thread.chain ?? Promise.resolve()).then(() => runReview(thread, turnId, params.target ?? {}));
+      return;
+    }
+    case "thread/compact/start": {
+      const thread = threads.get(params.threadId);
+      if (!thread) return fail(-32600, `thread not found: ${params.threadId}`);
+      reply({});
+      thread.chain = (thread.chain ?? Promise.resolve()).then(() => runCompact(thread));
+      return;
+    }
     case "model/list":
       return reply({ data: [MODEL], nextCursor: null });
     case "config/read": {
@@ -461,6 +764,40 @@ function onRequest(message) {
       const { error } = threadServers(params.config ?? {});
       if (error) return fail(-32603, error);
       return reply(threadResponse(openThread(params, resumed)));
+    }
+    case "thread/fork": {
+      const thread = forkThread(params);
+      if (!thread) return fail(-32600, `no rollout found for thread id ${params.threadId}`);
+      return reply(threadResponse(thread));
+    }
+    case "thread/goal/set": {
+      const thread = threads.get(params.threadId);
+      if (!thread) return fail(-32600, `thread not found: ${params.threadId}`);
+      if (params.objective === undefined || params.objective === null) {
+        if (!thread.goal) return fail(-32600, "no goal to update");
+        appendLog({ program: "codex", sessionId: thread.id, goalStatus: params.status ?? null });
+        if (params.status) setGoal(thread, params.status);
+        return reply({ goal: goalView(thread) });
+      }
+      const objective = String(params.objective ?? "");
+      thread.goal = { objective, status: "active", tokensUsed: 0 };
+      reply({ goal: goalView(thread) });
+      thread.chain = (thread.chain ?? Promise.resolve()).then(() => playGoal(thread, objective));
+      return;
+    }
+    case "thread/goal/get": {
+      const thread = threads.get(params.threadId);
+      if (!thread) return fail(-32600, `thread not found: ${params.threadId}`);
+      return reply({ goal: goalView(thread) });
+    }
+    case "thread/goal/clear": {
+      const thread = threads.get(params.threadId);
+      if (!thread) return fail(-32600, `thread not found: ${params.threadId}`);
+      const had = Boolean(thread.goal);
+      thread.goal = undefined;
+      reply({ cleared: had });
+      notify("thread/goal/cleared", { threadId: thread.id });
+      return;
     }
     case "thread/read": {
       const thread = threads.get(params.threadId);

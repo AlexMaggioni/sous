@@ -8,7 +8,7 @@ import {
   type CheckpointRun,
 } from "./checkpoint-call.js";
 import { existsSync } from "node:fs";
-import { resolve as resolvePath } from "node:path";
+import { isAbsolute, resolve as resolvePath } from "node:path";
 import vm from "node:vm";
 import type { TSchema } from "typebox";
 import type { AgentHistoryEntry } from "./steps/agent-history.js";
@@ -18,11 +18,17 @@ import type {
   AgentUsage,
   PromptImage,
 } from "./steps/agent-run.js";
+import { checkUntil, untilFields, untilHash, type Until } from "./turns/until.js";
 import type { AgentRunner, StepAsk, StepRoute } from "./steps/agent-runner.js";
+import type { RoomNote } from "./room/room.js";
+import type { RoomTag } from "./run-events.js";
+import type { SessionPlaces } from "./turns/session.js";
+import { endSession, forkSession, sessionCost, sessionRefOf, type SessionEntry } from "./turns/session-map.js";
 import type {
   AgentSessionRecord,
   AgentSessionRef,
   JournalEntry,
+  TurnSessionEvent,
   WorkflowCallRecord,
   WorkflowCheckpointTaken,
   WorkflowResumeCallDecision,
@@ -31,16 +37,18 @@ import type {
   WorkflowRunResult,
 } from "./workflow-result.js";
 import type { McpServerConfig } from "./steps/mcp-config.js";
+import { phaseScope } from "./steps/phase-scope.js";
 import type { WorkflowRecordedError } from "./errors.js";
 import {
   MAX_AGENT_RETRIES,
-  MAX_AGENTS_PER_RUN,
   MAX_CONCURRENCY,
 } from "./config.js";
 import {
+  agentLimitMessage,
   errorMessage,
   isAuthRequired,
   isProviderUsageLimit,
+  isStepLimit,
   WorkflowError,
   WorkflowErrorCode,
   wrapError,
@@ -51,7 +59,7 @@ import { createWorkflowLogger } from "./runs/persistence/logger.js";
 import { parseModelRoutingFromMeta, resolveModelForPhase } from "./model-routing.js";
 import { projectRecordedError } from "./recorded-error.js";
 import { registerRunTripwire } from "./rejection-tripwire.js";
-import type { LiveResume, OccurrenceResume, PreparedContinuation } from "./resume.js";
+import { continuationKey, type LiveResume, type OccurrenceResume, type PreparedContinuation } from "./resume.js";
 import { buildResumeReport } from "./resume-report.js";
 import { nestedRunId } from "./resume-identity.js";
 import { createPairing, type RecordedScope } from "./resume-pairing.js";
@@ -72,12 +80,11 @@ import {
   strictSnapshot,
 } from "./strict-json.js";
 import { captureCallPath } from "./call-path.js";
-import { isPlace, NO_PLACES, type RunPlaces, type Worktree } from "./places/places.js";
-import { nestedArgs } from "./workflows/meta.js";
+import { closedLine, isPlace, NO_PLACES, type RunPlaces, type Worktree } from "./places/places.js";
+import { fittedResult, metaLimits, nestedArgs } from "./workflows/meta.js";
 import { parseWorkflowScript } from "./workflows/script.js";
 import {
   createSousGlobals,
-  DEFAULT_MAX_NESTING_DEPTH,
   type CodeStepOptions,
 } from "./sous-globals.js";
 import { parseDurationSeconds } from "./duration.js";
@@ -88,14 +95,6 @@ import { EXEC_MODEL, EXEC_RESULT_SCHEMA, runCodeStep, type CodeStepEnv, type Exe
 // returns the result MINUS the run-manager's terminal status trio; the manager stamps
 // status/reason/resetHint on top (the engine seam is never widened).
 export type { WorkflowMeta, WorkflowMetaPhase, JournalEntry } from "./workflow-result.js";
-
-/** A step's worktree, or why the step works without one. */
-interface StepWorktree {
-  isolated: boolean;
-  cwd: string;
-  tree?: Worktree;
-  reason?: string;
-}
 
 /** Bare engine return: the host-facing WorkflowRunResult MINUS the manager's terminal
  *  status trio (status/reason/resetHint). The WorkflowManager composes those on top. */
@@ -198,7 +197,7 @@ export interface WorkflowAgentAttemptControl {
  * goes with no rows.
  */
 export type WorkflowResume = {
-  /** The interrupted calls a live call can go on from, by call index. */
+  /** The interrupted calls a live call can go on from, by scope and call index. */
   continuation?: PreparedContinuation;
 } & (
   | {
@@ -234,7 +233,8 @@ export interface WorkflowRunOptions extends WorkflowAgentOptions {
    * settles with PAUSE_REQUESTED instead of a result. Ignored while `signal` is aborted.
    */
   pauseSignal?: AbortSignal;
-  /** Maximum number of agents allowed in this run. Default: 1000 */
+  /** The cap on the run's agent, code and checkpoint calls, nested runs included. None when
+   *  unset. The root workflow's meta.maxAgents sets it when this does not. */
   maxAgents?: number;
   /** Whether to persist logs to disk. Default: true */
   persistLogs?: boolean;
@@ -247,11 +247,14 @@ export interface WorkflowRunOptions extends WorkflowAgentOptions {
    * plan's source run, or of this run when there is no plan.
    */
   resume?: WorkflowResume;
-  /** Manager-owned absolute root-execution activity count. The engine reports
-   *  every transition; it includes logical primitives and raw runner promises. */
-  onResumeActivity?: (active: number) => void;
-  /** Manager-owned absolute root agent/checkpoint allocation count. */
-  onResumeCallAllocated?: (allocated: number) => void;
+  /** Manager-owned counts a resume checks. Each goes up or down by one at a time. */
+  resumeCounts?: {
+    /** The absolute root-execution activity count. The engine reports every transition; it
+     *  includes logical primitives and raw runner promises. */
+    active?: (active: number) => void;
+    /** The absolute root agent/checkpoint allocation count. */
+    allocated?: (allocated: number) => void;
+  };
   /** Manager-owned incremental report sink. Invoked once per terminal root call
    *  decision so paused/failed executions do not need an EngineRunResult. */
   onResumeDecision?: (decision: WorkflowResumeCallDecision) => void;
@@ -262,6 +265,8 @@ export interface WorkflowRunOptions extends WorkflowAgentOptions {
   onCheckpointTaken?: (entry: WorkflowCheckpointTaken) => void;
   /** Called at each call's terminal transition after the authoritative manifest append. */
   onCallRecord?: (record: WorkflowCallRecord) => void;
+  /** A running agent call's session, at its open and again once the program has the prompt. */
+  onTurnSession?: (event: TurnSessionEvent) => void;
   /**
    * Registers one live runner attempt for host-directed per-call cancellation. The optional
    * cleanup returned by the host is called exactly once when that attempt settles.
@@ -269,20 +274,25 @@ export interface WorkflowRunOptions extends WorkflowAgentOptions {
   onAgentAttempt?: (attempt: WorkflowAgentAttemptControl) => void | (() => void);
   /** Called synchronously when workflow() allocates a unique child-run ordinal. */
   onNestedWorkflow?: (ordinal: number, childRunId: string) => void;
-  /** Resolve a saved-workflow name to its script, enabling `workflow('name', args)`. */
-  loadSavedWorkflow?: (name: string) => string | undefined;
+  /**
+   * The saved workflows. `load` gives the script of a name, for `workflow('name', args)`. `list`
+   * names those an agent may pick with choose({ any: true }).
+   */
+  savedWorkflows?: {
+    load?: (name: string) => string | undefined;
+    list?: () => Array<{ name: string; description?: string }>;
+  };
   /** Per-run changes to steps, by label, such as { reviewer: { model: "haiku" } }. */
   stepOverrides?: Record<string, Record<string, unknown>>;
   /** The environment code steps run with. Nested runs get the same. */
   codeEnv?: CodeStepEnv;
-  /** How deep workflow() may nest. Default 5. */
+  /** How deep workflow() may nest. None when unset. The root workflow's meta.maxNestingDepth sets
+   *  it when this does not. */
   maxNestingDepth?: number;
-  /** Names of the saved workflows an agent may pick with choose({ any: true }). */
-  listSavedWorkflows?: () => Array<{ name: string; description?: string }>;
   /**
-   * The places of the run tree: where nested runs and steps with `isolation: "worktree"` get their
-   * worktrees, and where those are noted. Nested runs get the same object. Without it, a step works
-   * in the run's folder and a nested run can only ask for place "folder".
+   * The places of the run tree: where nested runs, sessions and steps with place "worktree" get
+   * their worktrees, and where those are noted. Nested runs get the same object. Without it, a
+   * step works in the run's folder and a nested run can only ask for place "folder".
    */
   places?: RunPlaces;
   /**
@@ -304,7 +314,11 @@ export interface WorkflowRunOptions extends WorkflowAgentOptions {
     /** The structural call-path key (same value as WorkflowCallRecord.path), when captured. */
     path?: string;
     scope: string;
+    /** The room whose turn this step is. */
+    room?: RoomTag;
   }) => void;
+  /** Gets each room() call as it stands: at its start, after each answer and at its end. */
+  onRoom?: (room: RoomNote, context: WorkflowCallbackContext) => void;
   onAgentEnd?: (event: {
     label: string;
     phase?: string;
@@ -351,20 +365,18 @@ const AGENT_OPTION_KEYS = [
   "schema",
   "model",
   "mode",
-  "configOptions",
-  "isolation",
   "agentType",
   "retries",
   "cwd",
   "mcpServers",
   "images",
-  "keepSession",
   // sous additions
   "timeout",
   "effort",
   "skills",
   "mcp",
-  "continue",
+  "session",
+  "until",
 ] as const;
 const AGENT_OPTION_KEY_SET = new Set<string>(AGENT_OPTION_KEYS);
 // Options a step once took. A step that sets one is refused with a message that names it.
@@ -375,6 +387,13 @@ const REMOVED_AGENT_OPTIONS: ReadonlyArray<readonly [string, string]> = [
   ["meta", "meta is gone. No harness read it. Remove it from the step."],
   ["promptMeta", "promptMeta is gone. No harness read it. Remove it from the step."],
   ["resume", "resume is gone. A resume replays the calls that match the recorded ones. Remove it from the step."],
+  // A session handle replaced the two below. keepSession changed nothing at run time.
+  ["keepSession", "keepSession is gone. Make a session with session() and send() each turn on it."],
+  ["continue", "continue is gone. Make a session with session() and send() each turn on it."],
+  ["isolation", 'isolation is gone. Write place: "worktree" instead.'],
+  ["configOptions", "configOptions is gone. No program read it. Remove it from the step."],
+  // The person answers an agent's question in its session now.
+  ["answeredBy", "answeredBy is gone. Remove it. The person steps in with `sous join`."],
 ];
 
 export interface AgentOptions<TSchemaDef extends TSchema | undefined = TSchema | undefined> {
@@ -394,13 +413,6 @@ export interface AgentOptions<TSchemaDef extends TSchema | undefined = TSchema |
    */
   mode?: string;
   /**
-   * Accepted for older scripts. No harness reads it. The reserved `model` id is still
-   * rejected (use `model`), and a non-empty map still enters the journal identity hash,
-   * in ascending option-id order, so old journals keep replaying.
-   */
-  configOptions?: Record<string, string | boolean>;
-  isolation?: "worktree";
-  /**
    * Name of an agent. The runner's route() finds it and binds its tools, model and prompt. An
    * explicit `model` overrides the agent's model, and the agent's model overrides the run's.
    * A runner with no route() gets the name as a prose hint in the instructions.
@@ -410,7 +422,7 @@ export interface AgentOptions<TSchemaDef extends TSchema | undefined = TSchema |
   retries?: number;
   /**
    * Working directory for this agent's step. A relative path resolves against the
-   * run's base cwd (WorkflowRunOptions.cwd). Worktree isolation overrides it (the worktree
+   * run's base cwd (WorkflowRunOptions.cwd). A worktree place overrides it (the worktree
    * IS the agent's cwd). ADDITIVE like mcpServers: it wires the agent's environment, not
    * the logical call, so it is intentionally NOT part of the resume identity hash
    * (hashAgentCall).
@@ -429,12 +441,6 @@ export interface AgentOptions<TSchemaDef extends TSchema | undefined = TSchema |
    */
   images?: readonly PromptImage[];
   /**
-   * Marks the agent's session record `keptOpen` and changes nothing else. It stays in
-   * the call's input fingerprint (hashCallInputs), not in the resume identity hash
-   * (hashAgentCall).
-   */
-  keepSession?: boolean;
-  /**
    * Time limit for one attempt, in seconds or as "90s", "10m", "1h". When it
    * runs out the attempt fails with a recoverable error, so the step's retries apply.
    */
@@ -446,14 +452,39 @@ export interface AgentOptions<TSchemaDef extends TSchema | undefined = TSchema |
   /** MCP server names (from the host's servers file). Replaces the agent definition's list. */
   mcp?: string[];
   /**
-   * Continue the session of an earlier step with this label instead of a fresh
-   * session. Falls back to fresh when the session cannot be reopened.
+   * The session this step is a turn of. turns/session.ts sets it: a handle's send() gives the
+   * handle's label as `key`, with start "fresh" on the first turn and "kept" after. A kept turn
+   * goes on in the session the run's map holds for its key, and fails rather than start fresh
+   * when the program lost it. A fork's first turn has start "fork": it forks the copy of its
+   * parent's session that fork() put in the map. A step with place "worktree" gives its
+   * worktree's folder as `worktree`, and its cwd is read under that folder. A step with no
+   * session is fresh.
    */
-  continue?: string;
+  session?: StepSession;
+  /** When the step ends: after one turn, or when the agent says it is done. turns/loop.ts sends
+   *  the object form, which also carries ask and the step's limits for the steps module. "done"
+   *  goes into the call hash, and so does ask when it is false. */
+  until?: Until;
+}
+
+/** A step's session. A step without a key runs one turn on a session no later step uses. */
+export interface StepSession {
+  key?: string;
+  start: "fresh" | "kept" | "fork";
+  /** True for a one-turn step's key. Its turns go on in its session only within the step, after
+   *  the person stepped in or the agent asked, so the session is not kept open for a later step. */
+  once?: boolean;
+  /** The place the step asked for. Its inputs record it, whether or not sous could make it. */
+  place?: "worktree";
+  /** The folder of the worktree the step works in, which turns/session.ts made. */
+  worktree?: string;
+  /** Called when the turn waits because the person holds its session. A room goes on without the member then. */
+  waits?: () => void;
+  /** The room this turn belongs to. The step records it, and it stays out of the call hash. */
+  room?: RoomTag;
 }
 
 interface RuntimeState {
-  currentPhase?: string;
   logs: string[];
   phases: string[];
   /** Monotonic, assigned at lexical agent() call time — the stable resume key. */
@@ -513,7 +544,7 @@ export interface WorkflowRunLimitOptions {
 /** Resolve the run limits once so admission, persistence, and execution report the same values. */
 export function resolveWorkflowRunLimits(options: WorkflowRunLimitOptions): WorkflowRunLimits {
   return {
-    maxAgents: options.maxAgents ?? MAX_AGENTS_PER_RUN,
+    ...(options.maxAgents !== undefined ? { maxAgents: options.maxAgents } : {}),
     concurrency: normalizeConcurrency(
       options.concurrency ?? Math.max(1, (globalThis.navigator?.hardwareConcurrency ?? 8) - 2),
     ),
@@ -527,11 +558,16 @@ export function sanitizeVmName(name: string): string {
   return sanitized || "workflow";
 }
 
-export function runWorkflow<T = unknown>(
+/** Runs a workflow. Its result must fit its meta.schema, or the run fails. A nested workflow's
+ *  result is checked by the workflow() call that starts it. The limits its meta sets apply to the
+ *  whole run tree, as do the options'. Where both set one, the smaller holds. */
+export async function runWorkflow<T = unknown>(
   script: string,
   options: WorkflowRunOptions,
 ): Promise<EngineRunResult<T>> {
-  return runLevel<T>(script, options, undefined);
+  const limits = metaLimits(parseWorkflowScript(script).meta, options);
+  const run = await runLevel<T>(script, { ...options, ...limits }, undefined);
+  return { ...run, result: fittedResult(run.meta, run.result) as T };
 }
 
 /** Runs one level of a run tree. `runWorkflow` starts the root, and workflow() starts each nested level. */
@@ -579,7 +615,6 @@ async function runLevel<T>(
     // under a declared phase instead of an orphan "(no phase)" bucket. An
     // explicit phase() (or agent({ phase })) overrides this.
     phases: meta.phases?.[0]?.title ? [meta.phases[0].title] : [],
-    currentPhase: meta.phases?.[0]?.title,
     callSeq: 0,
     agentSessions: [],
     fallbacks: [],
@@ -587,18 +622,14 @@ async function runLevel<T>(
     calls: [],
     settlementSeq: 0,
   };
+  // The current phase, one per parallel() or pipeline() branch (steps/phase-scope.ts).
+  const phaseNow = phaseScope(meta.phases?.[0]?.title);
 
-  // The latest session of the step with this label, for agent({ continue }).
-  const sessionForLabel = (label: string | undefined): AgentSessionRef | undefined => {
-    if (typeof label !== "string" || label === "") return undefined;
-    for (let i = state.agentSessions.length - 1; i >= 0; i--) {
-      const record = state.agentSessions[i]!;
-      if (record.label !== label) continue;
-      const { callIndex: _callIndex, label: _label, phase: _phase, keptOpen: _keptOpen, ...ref } = record;
-      return ref as AgentSessionRef;
-    }
-    return undefined;
-  };
+  // Each session key's session, the hash of its last turn and its cost so far. A replayed turn
+  // fills it from its row, a live one when it settles. A nested workflow has a map of its own.
+  const sessions = new Map<string, SessionEntry>();
+  // The label of each session key's last turn, which an unlabeled agent()'s question names.
+  const sessionLabels = new Map<string, string>();
 
   const agentRunner = options.agent;
   // Global caps are shared with any nested workflow() so they hold across nesting.
@@ -614,18 +645,10 @@ async function runLevel<T>(
   const resumeActivity = shared.resumeActivity ?? {
     active: 0,
     invalid: false,
-    onChange: options.onResumeActivity,
+    onChange: options.resumeCounts?.active,
   };
   shared.resumeActivity = resumeActivity;
   const limiter = shared.limiter;
-  // A step with isolation "worktree" works in a worktree of its own, which places makes and removes.
-  const openStepWorktree = (callIndex: number, label: string): StepWorktree => {
-    const made = places.makeStepWorktree(baseCwd, { runId, index: callIndex, label });
-    return "tree" in made ? { isolated: true, cwd: made.tree.dir, tree: made.tree } : { isolated: false, cwd: baseCwd, reason: made.reason };
-  };
-  const closeStepWorktree = (worktree: StepWorktree | undefined): void => {
-    if (worktree?.tree) places.removeStepWorktree(baseCwd, worktree.tree);
-  };
   let nestedWorkflows = false;
   // This run's own workflow() count, taken in call order.
   let nestedLocalSeq = 0;
@@ -669,7 +692,7 @@ async function runLevel<T>(
     }
     rootCallsAllocated = allocated;
     try {
-      options.onResumeCallAllocated?.(allocated);
+      options.resumeCounts?.allocated?.(allocated);
     } catch {
       resumeActivity.invalid = true;
     }
@@ -693,7 +716,7 @@ async function runLevel<T>(
         { recoverable: false },
       );
     }
-    state.currentPhase = title;
+    phaseNow.set(title);
     if (!state.phases.includes(title)) state.phases.push(title);
     options.onPhase?.(title, callbackContext);
   };
@@ -877,9 +900,9 @@ async function runLevel<T>(
   };
   // The cap counts agent, code and checkpoint calls, across nested runs.
   const checkAgentLimit = () => {
-    if (shared.agentCount >= maxAgents) {
+    if (maxAgents !== undefined && shared.agentCount >= maxAgents) {
       throw new WorkflowError(
-        `Agent limit exceeded (${maxAgents}). Use maxAgents option to increase the limit.`,
+        agentLimitMessage(maxAgents),
         WorkflowErrorCode.AGENT_LIMIT_EXCEEDED,
         { recoverable: false },
       );
@@ -903,18 +926,19 @@ async function runLevel<T>(
     codeSpec?: ExecSpec,
   ): Promise<unknown> => {
     validateAgentOptions(agentOptions, realmObjectPrototype);
+    checkSessionFields(agentOptions);
     throwIfAborted();
 
     checkAgentLimit();
 
-    const assignedPhase = agentOptions.phase ?? state.currentPhase;
+    const assignedPhase = agentOptions.phase ?? phaseNow.get();
     const agentOrdinal = shared.agentOccurrenceCount ?? 0;
 
     const requestedLabel = agentOptions.label?.trim();
     const pendingLabel = requestedLabel || defaultAgentLabel(assignedPhase, shared.agentCount + 1);
 
     // The step as the engine knows it. The runner routes it, and the route gives the model the
-    // step asked for, its agent's part of the call hash, its isolation and its agent's prompt.
+    // step asked for, its agent's part of the call hash and its agent's prompt.
     // Model order: the step's own model, its agent's, then the run's model for this step. The
     // run's model is the phase's route, else meta.model, else the run's default.
     const ask: StepAsk = {
@@ -925,7 +949,6 @@ async function runLevel<T>(
       skills: agentOptions.skills,
       mcp: agentOptions.mcp,
       timeout: agentOptions.timeout,
-      isolation: agentOptions.isolation,
       runModel: resolveModelForPhase(assignedPhase, routingConfig) ?? options.defaultModel,
     };
     // A code step, and a runner with no route of its own, get the engine's route, which has no agent.
@@ -939,31 +962,30 @@ async function runLevel<T>(
       );
     }
     const effectiveMode = agentOptions.mode;
-    const effectiveConfigOptions = agentOptions.configOptions === undefined ? undefined : { ...agentOptions.configOptions };
-    const effectiveAgentOptions = { ...agentOptions, configOptions: effectiveConfigOptions };
     // For display in /workflows: the model this agent runs on, its explicit/phase/default
     // spec. The real resolved id overrides this via onModelResolved once the subagent
     // session is created.
     let displayModel = modelSpec;
-    if (hasModelConfigOption(effectiveConfigOptions)) {
-      // Surface the rejected effective call to validation/observability without invoking the
-      // AgentRunner. The following assertion is the pre-session authority.
-      options.onAgentStart?.({
-        label: pendingLabel,
-        phase: assignedPhase,
-        prompt,
-        model: displayModel,
-        configOptions: effectiveConfigOptions,
-        callIndex: state.callSeq,
-        scope: runId,
-      });
+    // A kept turn goes on in its key's session. With no entry yet, it is the session's first turn.
+    // A fork's turn finds its parent's session there until its own first turn settles, and forks it.
+    const sessionKey = agentOptions.session?.key;
+    // Whether the step keeps its session open for a later turn, which a one-turn step does not.
+    const keepsOpen = sessionKey !== undefined && agentOptions.session?.once !== true;
+    const start = agentOptions.session?.start;
+    const kept = start !== undefined && start !== "fresh" && sessionKey !== undefined ? sessions.get(sessionKey) : undefined;
+    const forking = kept?.forked === true;
+    if (start === "fork" && !forking) {
+      throw new WorkflowError(`step "${requestedLabel ?? "agent"}": a fork's first turn has no session to fork`, WorkflowErrorCode.SCRIPT_VALIDATION_ERROR, { recoverable: false });
     }
-    assertNoModelConfigOption(effectiveConfigOptions, pendingLabel);
 
-    const resolvedIsolation = route.isolation;
+    // A step in a worktree works under the worktree's folder. Its inputs record the place it
+    // asked for, not the folder, which differs from run to run.
+    const placeDir = agentOptions.session?.worktree;
+    const resolvedIsolation = agentOptions.session?.place;
     const retryAttempts =
       agentOptions.retries !== undefined ? normalizeAgentRetries(agentOptions.retries) : runAgentRetries;
     const label = requestedLabel || defaultAgentLabel(assignedPhase, shared.agentCount + 1);
+    if (sessionKey !== undefined) sessionLabels.set(sessionKey, label);
 
     // Every identity component is computed before the index is allocated. A hash
     // serialization failure therefore consumes no index and leaves no journal gap.
@@ -972,14 +994,17 @@ async function runLevel<T>(
       modelSpec,
       effectiveMode,
       assignedPhase,
-      effectiveAgentOptions,
+      agentOptions,
       route.agentKey,
+      kept?.lastHash,
+      forking,
     );
     const callPath = captureCallPath(vmFilename, preludeLines);
     const callInputs = {
       cwd: agentOptions.cwd ?? null,
       isolation: resolvedIsolation ?? null,
-      keepSession: agentOptions.keepSession === true,
+      // keepSession is gone. Its key stays, always false, so the inputs hash of every step holds.
+      keepSession: false,
       images: agentOptions.images ?? null,
       mcpServers: agentOptions.mcpServers ?? null,
       // meta, promptMeta and backends are gone. Their keys stay, always null, so the inputs
@@ -990,20 +1015,18 @@ async function runLevel<T>(
       backends: null,
     };
     const callInputsHash = hashCallInputs(callInputs);
+    const callIds = { hash: callHash, ...(callPath !== undefined ? { path: callPath } : {}), ...(callInputsHash !== undefined ? { inputsHash: callInputsHash } : {}) };
 
     // Deterministic resume key: assigned at lexical call time, before the limiter,
     // so parallel()/pipeline() fan-out is reproducible for a fixed script.
     const stepSlot = open({
       kind: "agent",
-      hash: callHash,
-      ...(callPath !== undefined ? { path: callPath } : {}),
-      ...(callInputsHash !== undefined ? { inputsHash: callInputsHash } : {}),
+      ...callIds,
       hasSchema: agentOptions.schema !== undefined,
       fields: {
         label,
         ...(modelSpec !== undefined ? { modelRequested: modelSpec } : {}),
         ...(effectiveMode === undefined ? {} : { modeRequested: effectiveMode }),
-        ...(effectiveConfigOptions === undefined ? {} : { configOptionsRequested: { ...effectiveConfigOptions } }),
         ...(resolvedIsolation !== undefined ? { isolation: resolvedIsolation } : {}),
       },
     });
@@ -1022,9 +1045,6 @@ async function runLevel<T>(
     shared.agentCount++;
     shared.agentOccurrenceCount = agentOrdinal + 1;
 
-    let precreatedWorktree: StepWorktree | undefined;
-    let preparedRunCwd: string | undefined;
-    let worktreePrepared = false;
     let agentStartEmitted = false;
 
     const emitAgentStart = () => {
@@ -1035,10 +1055,11 @@ async function runLevel<T>(
         phase: assignedPhase,
         prompt,
         model: displayModel,
-        configOptions: effectiveConfigOptions,
+        configOptions: undefined, // Gone from steps. The key stays, so the event's shape holds.
         callIndex,
         path: callPath,
         scope: runId,
+        ...(agentOptions.session?.room === undefined ? {} : { room: agentOptions.session.room }),
       }));
     };
 
@@ -1088,28 +1109,30 @@ async function runLevel<T>(
         );
       }
     };
-    // Opens the step's worktree.
-    const openWorktree = (): StepWorktree => {
-      const opened = openStepWorktree(callIndex, label);
-      if (!opened.isolated) log(`isolation ignored for "${label}" (${opened.reason})`);
-      return opened;
+    // The cwd the runner gets: options.cwd under the step's worktree, else under the base.
+    const stepCwd = (): string => resolvePath(placeDir ?? baseCwd, agentOptions.cwd ?? ".");
+
+    // Puts this turn in its key's entry of the session map: its session, its hash, and the
+    // session's cost so far (sessionCost).
+    // A fork's entry stays a copy of its parent's until the fork's turn reports its own session.
+    const settleSession = (ref: AgentSessionRecord | undefined, spent: number | undefined, lastAttempt: number | undefined) => {
+      if (sessionKey === undefined) return;
+      const held = ref ? sessionRefOf(ref) : kept?.ref;
+      const cost = sessionCost(ref, forking ? undefined : kept, spent, lastAttempt);
+      sessions.set(sessionKey, { ...(held ? { ref: held } : {}), lastHash: callHash, cost, ...(forking && !ref ? { forked: true as const } : {}) });
     };
-    // The cwd the runner gets: the worktree when it is isolated, else options.cwd under the base.
-    const stepCwd = (worktree: StepWorktree | undefined): string =>
-      worktree?.isolated ? worktree.cwd : resolvePath(baseCwd, agentOptions.cwd ?? ".");
 
     // The recorded call whose session a live call can go on in: the one at its own index.
     let continuationIndex: number | undefined = callIndex;
     const runLive = () => limiter(async () => {
       const maxAttempts = retryAttempts + 1;
-      let worktree = precreatedWorktree;
-      let runCwd = preparedRunCwd;
+      let runCwd: string | undefined;
       let attemptsRan = 0;
       let observedTokens = 0;
       const sealedUsage: AgentUsage[] = [];
       const continuationCandidate = continuationIndex === undefined
         ? undefined
-        : preparedContinuation?.candidatesByIndex.get(continuationIndex);
+        : preparedContinuation?.candidates.get(continuationKey(runId, continuationIndex));
 
       interface AttemptSlots {
         sealed: boolean;
@@ -1155,6 +1178,8 @@ async function runLevel<T>(
               label,
               phase: assignedPhase,
               keptOpen,
+              // A handle's key is its label. agent()'s key starts with a space, so no script names it.
+              ...(sessionKey !== undefined && !sessionKey.startsWith(" ") ? { handle: sessionKey } : {}),
             })
           : undefined;
 
@@ -1189,7 +1214,7 @@ async function runLevel<T>(
         ...(usage ? { usage } : {}),
         ...(slot?.modelResolved ? { modelResolved: slot.modelResolved } : {}),
         ...(slot?.sessionRef?.backendId ? { backendId: slot.sessionRef.backendId } : {}),
-        ...(worktree?.isolated ? { worktree: true } : {}),
+        ...(placeDir !== undefined ? { worktree: true } : {}),
         ...(runCwd !== undefined && origin === "runner" ? { resolvedCwd: runCwd } : {}),
         ...(slot?.provenance ? { provenance: slot.provenance } : {}),
       });
@@ -1208,7 +1233,7 @@ async function runLevel<T>(
         const session = slot
           ? sessionRecord(
               slot,
-              agentOptions.keepSession === true ||
+              keepsOpen ||
                 isProviderUsageLimit(workflowError) ||
                 isAuthRequired(workflowError),
             )
@@ -1244,8 +1269,7 @@ async function runLevel<T>(
         emitAgentStart();
 
         checkCwdOption();
-        if (resolvedIsolation === "worktree" && !worktreePrepared) worktree = openWorktree();
-        runCwd = stepCwd(worktree);
+        runCwd = stepCwd();
 
         let continuationSkipReason: ContinuationSkipReason | undefined;
         if (continuationCandidate) {
@@ -1256,8 +1280,6 @@ async function runLevel<T>(
             continuationCandidate.inputsHash !== callInputsHash
           ) {
             continuationSkipReason = "inputs-mismatch";
-          } else if (resolvedIsolation === "worktree") {
-            continuationSkipReason = "worktree-isolated";
           } else if (continuationCandidate.recordedCwd !== runCwd) {
             continuationSkipReason = "cwd-mismatch";
           } else if (!existsSync(runCwd)) {
@@ -1271,8 +1293,12 @@ async function runLevel<T>(
         for (let attempt = 1; attempt <= maxAttempts; attempt++) {
           const slot: AttemptSlots = { sealed: false };
           const resumingTurn = attempt === 1 && continuationCandidate !== undefined && !continuationSkipReason;
-          const continueFromSession = (resumingTurn ? continuationCandidate.sessionRef : undefined)
-            ?? sessionForLabel(agentOptions.continue);
+          // A kept turn's gauge starts at its session's cost so far, with this step's earlier attempts.
+          // A fork's every attempt forks anew, and its program counts from nothing.
+          const keptRef = !resumingTurn && kept?.ref
+            ? forking ? { ...kept.ref } : { ...kept.ref, costGauge: kept.cost + (sumUsage(sealedUsage)?.cost ?? 0) }
+            : undefined;
+          const continueFromSession = (resumingTurn ? continuationCandidate.sessionRef : undefined) ?? keptRef;
           let attemptController: AbortController | undefined;
           let unregisterAttempt: (() => void) | undefined;
           let hostAttemptRegistered = false;
@@ -1308,33 +1334,31 @@ async function runLevel<T>(
                   timeoutMs: millis(agentOptions.timeout),
                 }) : agentRunner.run(prompt, {
                   label,
-                  schema: agentOptions.schema,
+                  schema: agentOptions.schema, ...untilFields(agentOptions.until),
                   signal: attemptSignal,
-                  instructions: buildAgentInstructions(
-                    assignedPhase,
-                    agentOptions,
-                    route.prompt,
-                    resolvedIsolation,
-                  ),
+                  instructions: buildAgentInstructions(agentOptions.agentType, route.prompt, label),
                   model: modelSpec,
                   mode: effectiveMode,
                   route,
                   cwd: runCwd,
                   mcpServers: agentOptions.mcpServers,
                   images: agentOptions.images,
-                  runId,
+                  runId, ...(agentOptions.session?.waits ? { onWait: agentOptions.session.waits } : {}),
                   ...(continueFromSession === undefined ? {} : { continueFromSession }),
-                  // Agent({ continue }) sends this step's prompt into the earlier
-                  // session. Only a resumed, interrupted turn gets the runner's resume instruction.
-                  ...(continueFromSession !== undefined && !resumingTurn ? { continueWithPrompt: true } : {}),
+                  // A kept turn sends this step's prompt into its session. Only a resumed, interrupted turn gets the
+                  // runner's resume instruction. A session's turn keeps its program open until its step ends (endSession).
+                  ...(keptRef ? { continueWithPrompt: true, ...(forking ? { fork: true } : {}) } : {}), ...(keepsOpen ? { hold: true } : {}),
+                  // A later turn that goes on with its interrupted turn still goes on in its session or fails.
+                  ...(kept?.ref ? { inSession: true } : {}),
                   callIndex,
                   callHash,
-                  callPath,
-                  callInputsHash,
+                  callPath, callInputsHash,
                   onSessionOpen: (ref: AgentSessionRef) => {
-                    if (slot.sealed) return;
-                    const copied = cloneTelemetry(ref);
-                    if (copied) slot.sessionRef = copied;
+                    const copied = slot.sealed ? undefined : cloneTelemetry(ref);
+                    if (!copied) return;
+                    slot.sessionRef = copied;
+                    const session = sessionRecord(slot, keepsOpen);
+                    if (session) guardTerminal("onTurnSession", () => options.onTurnSession?.(deepFreeze({ session, callIndex, scope: runId, ...callIds, ...(runCwd === undefined ? {} : { resolvedCwd: runCwd }) })));
                   },
                   onSessionCostGauge: (amount: number) => {
                     if (slot.sealed) return;
@@ -1383,7 +1407,8 @@ async function runLevel<T>(
                 : await rawRunnerPromise;
             } finally {
               sealAttempt(slot);
-              if (continueFromSession !== undefined && !signal.aborted) {
+              // A kept turn goes on in its session or fails, so only a resumed turn gets a notice.
+              if (continueFromSession !== undefined && !keptRef && !signal.aborted) {
                 const continuation = slot.provenance?.source === "live"
                   ? slot.provenance.continuation
                   : undefined;
@@ -1413,8 +1438,9 @@ async function runLevel<T>(
             const resultSnapshot = strictSnapshot(result, `agent "${label}" result`, label);
             recordTokens(result, slot.usage);
             const usage = terminalUsage();
-            const session = sessionRecord(slot, agentOptions.keepSession === true);
+            const session = sessionRecord(slot, keepsOpen);
             if (session) state.agentSessions.push(session);
+            settleSession(session, usage?.cost, slot.usage?.cost);
             const entry = deepFreeze({
               index: callIndex,
               hash: callHash,
@@ -1457,7 +1483,7 @@ async function runLevel<T>(
             return result;
           } catch (error) {
             if (!slot.sealed) sealAttempt(slot);
-            const failed = afterFailedAttempt({
+            const failed = isStepLimit(error) ? { next: "throw" as const, error } : afterFailedAttempt({
               hostStop: attemptController ? agentCancellationReason(attemptController.signal) : undefined,
               runStopped: signal.aborted,
               pausePending: pauseRequested(),
@@ -1542,8 +1568,6 @@ async function runLevel<T>(
           emitFailure(error, attemptsRan > 0 ? "runner" : "engine", "error", undefined, signal.aborted || pauseRequested());
         }
         throw error;
-      } finally {
-        closeStepWorktree(worktree);
       }
     });
 
@@ -1568,6 +1592,7 @@ async function runLevel<T>(
       }
       const cachedUsage = row.entry.usage ? copyValidUsage(row.entry.usage) : undefined;
       if (cachedSession) state.agentSessions.push(cachedSession);
+      settleSession(cachedSession, cachedUsage?.cost, undefined);
       const entry = deepFreeze({
         index: callIndex,
         hash: callHash,
@@ -1619,34 +1644,12 @@ async function runLevel<T>(
           ? pairing.failed.recordedIndex
           : undefined;
       }
-      let reason = pairing.reason;
-      // A run that reports decisions opens the step's worktree before it decides, so the
-      // decision can say when the worktree is not isolated.
-      if (resumePlan && resolvedIsolation === "worktree") {
-        emitAgentStart();
-        try {
-          checkCwdOption();
-        } catch (error) {
-          stepSlot.live(reason);
-          throw error;
-        }
-        worktreePrepared = true;
-        try {
-          precreatedWorktree = openWorktree();
-        } catch (error) {
-          stepSlot.live("worktree-degraded");
-          throw error;
-        }
-        if (!precreatedWorktree.isolated) reason = "worktree-degraded";
-        preparedRunCwd = stepCwd(precreatedWorktree);
-      }
-      stepSlot.live(reason);
+      stepSlot.live(pairing.reason);
       return runLive();
     };
 
     // A call that fails before it runs or replays settles as an engine error.
     const failUnpaired = (error: unknown): never => {
-      closeStepWorktree(precreatedWorktree);
       if (!stepSlot.settled) {
         const errorRecord = projectRecordedError(error);
         const workflowError = wrapError(error, { agentLabel: label });
@@ -1693,7 +1696,7 @@ async function runLevel<T>(
     return Promise.all(
       thunks.map(async (thunk, index) => {
         try {
-          return await thunk();
+          return await phaseNow.branch(thunk);
         } catch (error) {
           if (signal.aborted) throw error;
           const workflowError = wrapError(error);
@@ -1718,7 +1721,7 @@ async function runLevel<T>(
       throw new TypeError("pipeline() stages must be functions: pipeline(items, item => ..., result => ...)");
     }
     return Promise.all(
-      items.map(async (item, index) => {
+      items.map((item, index) => phaseNow.branch(async () => {
         let value: unknown = item;
         for (const stage of stages) {
           try {
@@ -1735,7 +1738,7 @@ async function runLevel<T>(
           }
         }
         return value;
-      }),
+      })),
     );
   };
 
@@ -1748,10 +1751,10 @@ async function runLevel<T>(
     localOrdinal: number,
   ) => {
     throwIfAborted();
-    const maxNestingDepth = options.maxNestingDepth ?? DEFAULT_MAX_NESTING_DEPTH;
-    // Depth is this run's own level, so parallel siblings don't add up.
+    const maxNestingDepth = options.maxNestingDepth;
+    // Depth is this run's own level, so parallel siblings don't add up. No cap unless set.
     const ownDepth = nested?.depth ?? 0;
-    if (ownDepth >= maxNestingDepth) {
+    if (maxNestingDepth !== undefined && ownDepth >= maxNestingDepth) {
       throw new WorkflowError(
         `workflow() can nest at most ${maxNestingDepth} levels deep`,
         WorkflowErrorCode.SCRIPT_VALIDATION_ERROR,
@@ -1763,7 +1766,7 @@ async function runLevel<T>(
     const childRunId = nestedRunId(runId, localOrdinal);
     nestedWorkflows = true;
     options.onNestedWorkflow?.(ordinal, childRunId);
-    const resolved = options.loadSavedWorkflow?.(String(nameOrScript));
+    const resolved = options.savedWorkflows?.load?.(String(nameOrScript));
     const childScript = resolved ?? String(nameOrScript);
     const childName = resolved ? String(nameOrScript) : "inline";
     const label = typeof nestedOptions?.label === "string" ? nestedOptions.label : undefined;
@@ -1781,17 +1784,24 @@ async function runLevel<T>(
       // The COMBINED signal, so a parent-side fault/abort cancels the child's agents too
       // (the child layers its own fault controller on top of this).
       signal,
-      // A nested run finds its rows in the same resume rows by its run id. It has no plan and no
-      // interrupted calls.
-      resume: options.resume?.rows ? { rows: options.resume.rows } : undefined,
-      onResumeCallAllocated: undefined,
+      // A nested run finds its rows and its interrupted calls in the run's, by its run id. It has
+      // no plan.
+      resume: options.resume?.rows
+        ? { rows: options.resume.rows, ...(options.resume.continuation ? { continuation: options.resume.continuation } : {}) }
+        : undefined,
+      resumeCounts: options.resumeCounts?.active ? { active: options.resumeCounts.active } : undefined,
       onResumeDecision: undefined,
       runId: childRunId,
       persistLogs: false,
     }, { runtime: shared, depth: ownDepth + 1 });
+    // The nested workflow returned, so its worktree's scope ends.
+    if (place === "worktree") {
+      const closed = places.closeNested(childRunId, baseCwd, label ?? childName);
+      log("reason" in closed ? `the worktree of "${label ?? childName}" stays at ${childCwd} (${closed.reason})` : closedLine(closed.tree, closed));
+    }
     state.fallbacks.push(...(child.fallbacks ?? []));
     state.checkpointsTaken.push(...(child.checkpointsTaken ?? []));
-    return child.result;
+    return fittedResult(child.meta, child.result, childName);
   };
 
   const workflowFn = (nameOrScript: string, childArgs?: unknown, nestedOptions?: { place?: string; label?: string }): Promise<unknown> => {
@@ -1805,48 +1815,6 @@ async function runLevel<T>(
     return observeResumeActivity(promise);
   };
 
-  // Thin bounded-retry / validation-gate combinators. Sugar over the for-loop +
-  // agent() pattern, but each attempt is a real agent() call so it auto-journals
-  // under a stable callSeq (resume-safe). No backoff: there is no timer in the vm
-  // and a delay has no resume value. NOTE: attempt N+1's call hash depends on N's
-  // live result, so a retry/gate chain cache-miss-cascades on resume (correct).
-  const retry = async (
-    thunk: (attempt: number) => Promise<unknown> | unknown,
-    opts: { attempts?: number; until?: (r: unknown) => boolean } = {},
-  ) => {
-    const attempts = Math.max(1, opts.attempts ?? 3);
-    let last: unknown;
-    for (let i = 0; i < attempts; i++) {
-      last = await thunk(i);
-      if (!opts.until || opts.until(last)) return last;
-    }
-    return last; // attempts exhausted — return the last result (caller inspects it)
-  };
-  const gate = async (
-    thunk: (feedback: string | undefined, attempt: number) => Promise<unknown> | unknown,
-    validator: (r: unknown) => Promise<unknown> | unknown,
-    opts: { attempts?: number } = {},
-  ) => {
-    const attempts = Math.max(1, opts.attempts ?? 3);
-    let feedback: string | undefined;
-    let last: unknown;
-    let lastVerdict: unknown = null;
-    for (let i = 0; i < attempts; i++) {
-      last = await thunk(feedback, i);
-      lastVerdict = await validator(last);
-      const accepted =
-        typeof lastVerdict === "boolean"
-          ? lastVerdict
-          : Boolean((lastVerdict as { ok?: unknown } | null)?.ok);
-      if (accepted) return { ok: true, value: last, verdict: lastVerdict ?? null, attempts: i + 1 };
-      feedback =
-        typeof lastVerdict === "boolean"
-          ? undefined
-          : (lastVerdict as { feedback?: string } | null)?.feedback; // fed into the next attempt
-    }
-    return { ok: false, value: last, verdict: lastVerdict ?? null, attempts };
-  };
-
   // What a checkpoint() call needs from this run.
   const checkpointRun: CheckpointRun = {
     runId,
@@ -1856,7 +1824,7 @@ async function runLevel<T>(
     gates: { throwIfAborted, throwIfHalted, pauseRequested, pauseError, checkAgentLimit, interruptIfHalting },
     host: options,
     resuming: resumePlan !== undefined,
-    phase: () => state.currentPhase,
+    phase: phaseNow.get,
     realmObjectPrototype: () => realmObjectPrototype,
     vmFilename,
     preludeLines,
@@ -1887,34 +1855,28 @@ async function runLevel<T>(
       return out instanceof Promise && realmPromiseCtor ? realmPromiseCtor.resolve(out) : out;
     }) as F;
 
+  // The worktrees of this workflow's sessions and steps with place "worktree".
+  const stepPlaces = sessionPlaces({ places, baseCwd, runId, log, halting: () => signal.aborted || pauseRequested(), agentRunner });
   // Code steps, questions, breakpoints and choose(), built on agent() and checkpoint().
   const sous = createSousGlobals({
-    agent: agent as (prompt: string, options?: Record<string, unknown>) => Promise<unknown>,
+    agent: agent as (prompt: string, options: Record<string, unknown>) => Promise<unknown>,
     code,
     checkpoint: checkpoint as (prompt: string, options?: Record<string, unknown>) => Promise<unknown>,
     markedCheckpoint: markedCheckpoint as (prompt: string, options: Record<string, unknown>, purpose: CheckpointCallContext["purpose"]) => Promise<unknown>,
     workflow: workflowFn,
     log,
-    listSavedWorkflows: options.listSavedWorkflows,
+    listSavedWorkflows: options.savedWorkflows?.list,
     stepOverrides: options.stepOverrides,
+    resolveCwd: (cwd) => resolvePath(baseCwd, cwd ?? "."),
+    labelOf: (key) => sessionLabels.get(key), track: tracked, onDryRunCheck: options.codeEnv?.onDryRunCheck, endSession: endSession(sessions, agentRunner), forkSession: forkSession(sessions),
+    places: stepPlaces, parallel, onRoom: (room) => options.onRoom?.(room, callbackContext),
   });
 
   const context = vm.createContext({
-    agent: tracked(sous.agent),
-    sh: tracked(sous.sh),
-    js: tracked(sous.js),
-    py: tracked(sous.py),
-    run: tracked(sous.run),
-    waitUntil: tracked(sous.waitUntil),
-    ask: tracked(sous.ask),
-    breakpoint: tracked(sous.breakpoint),
-    choose: tracked(sous.choose),
+    ...Object.fromEntries(Object.entries(sous).map(([name, fn]) => [name, tracked(fn as (...args: never[]) => unknown)])),
     parallel: tracked(parallel),
     pipeline: tracked(pipeline),
     workflow: tracked(workflowFn),
-    retry: tracked(retry),
-    gate: tracked(gate),
-    checkpoint: tracked(checkpoint),
     log,
     phase,
     args: options.args,
@@ -1954,6 +1916,8 @@ async function runLevel<T>(
     await tripwire.drain();
     if (shared.pendingCheckpoint) throw shared.pendingCheckpoint;
     if (shared.pendingPause) throw shared.pendingPause;
+    // The workflow returned, so its sessions' worktrees end.
+    stepPlaces.closeSessions();
   } catch (error) {
     scriptFailed = true;
     if (shared.pendingPause && !signal.aborted) {
@@ -2122,13 +2086,49 @@ function validateAgentOptions(
   }
 }
 
+/**
+ * The worktrees of one workflow's sessions and steps with place "worktree", in the run's places.
+ * Each starts from the workflow's folder. A step's worktree ends with its step. closeSessions()
+ * ends those of the sessions, when the workflow returns.
+ */
+function sessionPlaces(deps: {
+  places: RunPlaces;
+  baseCwd: string;
+  runId: string;
+  log: (message: string) => void;
+  halting: () => boolean;
+  agentRunner: AgentRunner;
+}): SessionPlaces & { closeSessions(): void } {
+  const opened: Array<{ tree: Worktree; label: string }> = [];
+  const close = (tree: Worktree, label: string): void => {
+    const closed = deps.places.closePlace(deps.baseCwd, tree, label);
+    deps.log("reason" in closed ? `the worktree of "${label}" stays at ${tree.dir} (${closed.reason})` : closedLine(tree, closed));
+  };
+  return {
+    open(label, step, from) {
+      const made = deps.places.sessionPlace(from ?? deps.baseCwd, { runId: deps.runId, label, ...(step ? { step } : {}) });
+      if ("reason" in made) {
+        deps.log(`place ignored for "${label}" (${made.reason})`);
+        return undefined;
+      }
+      if (step === undefined) opened.push({ tree: made.tree, label });
+      return made.tree;
+    },
+    close,
+    halting: deps.halting,
+    placeOf: (agentType) => (agentType ? deps.agentRunner.placeOf?.(agentType) : undefined),
+    closeSessions() {
+      for (const { tree, label } of opened.splice(0)) close(tree, label);
+    },
+  };
+}
+
 /** The route of a code step, or of a step whose runner has no route() of its own. It has no agent. */
 function unroutedStep(ask: StepAsk): StepRoute {
   const requested = ask.model ?? ask.runModel;
   return {
     ...(requested === undefined ? {} : { requested }),
     agentKey: null,
-    ...(ask.isolation === undefined ? {} : { isolation: ask.isolation }),
   };
 }
 
@@ -2145,8 +2145,9 @@ function hashAgentCall(
   phase: string | undefined,
   options: AgentOptions,
   agentDefKey: string | null,
+  after?: string,
+  fork?: boolean,
 ): string {
-  const configOptions = sortedConfigOptions(options.configOptions);
   const identity = JSON.stringify({
     prompt,
     model: model ?? null,
@@ -2154,7 +2155,6 @@ function hashAgentCall(
     // but journals written before modes existed must keep replaying for mode-less
     // calls — an unconditional `mode: null` key would cache-miss every old journal.
     ...(mode !== undefined ? { mode } : {}),
-    ...(configOptions ? { configOptions } : {}),
     // tier is gone, and a step that sets it is refused. The key stays, always null, so every
     // call keeps the hash it had.
     tier: null,
@@ -2167,54 +2167,51 @@ function hashAgentCall(
     // Included only when set, so older journals keep replaying.
     ...(options.effort !== undefined ? { effort: options.effort } : {}),
     ...(options.skills !== undefined ? { skills: options.skills } : {}),
+    // A kept turn holds the hash of its session's turn before it, so the same prompt on two
+    // sessions hashes apart. A step that runs until done hashes apart from one turn.
+    ...(after !== undefined ? { after } : {}),
+    // A fork's turn hashes apart from the same turn in its parent's session.
+    ...(fork ? { fork: true } : {}),
+    ...untilHash(options.until),
   });
   return createHash("sha256").update(identity).digest("hex");
 }
 
-function sortedConfigOptions(
-  configOptions: Record<string, string | boolean> | undefined,
-): Record<string, string | boolean> | undefined {
-  if (!configOptions || Object.keys(configOptions).length === 0) return undefined;
-  const ids = Object.keys(configOptions).sort();
-  const sorted = Object.fromEntries(ids.map((id) => [id, configOptions[id]]));
-  // JSON.stringify normally hoists integer-like object keys into numeric order. Option ids
-  // are unrestricted strings, so expose the already-sorted key list through [[OwnPropertyKeys]]
-  // and keep the contract lexicographic for ids such as "10" and "2" as well.
-  return new Proxy(sorted, { ownKeys: () => ids });
+/** Checks a step's session and until fields, which session handles and agent() send. */
+function checkSessionFields(options: AgentOptions): void {
+  const refuse = (message: string): never => {
+    throw new WorkflowError(message, WorkflowErrorCode.SCRIPT_VALIDATION_ERROR, { recoverable: false });
+  };
+  checkUntil(options.until);
+  const session = options.session as unknown;
+  if (session === undefined) return;
+  if (session === null || typeof session !== "object" || Array.isArray(session)) refuse("session takes an object");
+  const { key, start, once, place, worktree, waits, room, ...rest } = session as Record<string, unknown>;
+  if (Object.keys(rest).length > 0) refuse(`session takes key, start, once, place, worktree, waits and room, not ${Object.keys(rest).join(", ")}`);
+  if (room !== undefined && (typeof room !== "object" || room === null || typeof (room as RoomTag).name !== "string" || !Number.isSafeInteger((room as RoomTag).call))) refuse("session.room is a room's name and call");
+  if (waits !== undefined && typeof waits !== "function") refuse("session.waits is a function");
+  if (once !== undefined && typeof once !== "boolean") refuse("session.once is true or false");
+  if (start !== "fresh" && start !== "kept" && start !== "fork") refuse('session.start is "fresh", "kept" or "fork"');
+  if (key !== undefined && (typeof key !== "string" || key.trim() === "")) refuse("session.key is a label");
+  if (start !== "fresh" && key === undefined) refuse(`a ${start === "fork" ? "forked" : "kept"} session needs a key`);
+  if (place !== undefined && place !== "worktree") refuse('session.place is "worktree"');
+  if (worktree !== undefined && (typeof worktree !== "string" || !isAbsolute(worktree))) refuse("session.worktree is a folder's full path");
+  if (worktree !== undefined && place === undefined) refuse("session.worktree needs place");
 }
 
-function assertNoModelConfigOption(
-  configOptions: Record<string, string | boolean> | undefined,
-  label: string,
-): void {
-  if (!configOptions || !("model" in configOptions)) return;
-  throw new WorkflowError(
-    `agent "${label}": configOptions option "model" with authored value ${JSON.stringify(configOptions.model)} is reserved; use the model field instead`,
-    WorkflowErrorCode.SCRIPT_VALIDATION_ERROR,
-    { recoverable: false, agentLabel: label },
-  );
-}
-
-function hasModelConfigOption(configOptions: Record<string, string | boolean> | undefined): boolean {
-  return Boolean(configOptions && "model" in configOptions);
-}
-
-function buildAgentInstructions(
-  phase: string | undefined,
-  options: AgentOptions,
-  agentPrompt: string | undefined,
-  resolvedIsolation?: "worktree",
-): string | undefined {
+/**
+ * A step's system text: its agent's prompt and its label. It holds nothing that changes between
+ * the steps of one session, such as the phase, so it is the same on every turn of a kept session
+ * and the program's prompt cache stays valid. The label goes here, not in the prompt, so the
+ * prompt reaches the program as written.
+ */
+function buildAgentInstructions(agentType: string | undefined, agentPrompt: string | undefined, label: string | undefined): string | undefined {
   const lines: string[] = [];
   // A found agent gives its own prompt, the route's. Only fall back to the prose hint when the
   // agentType named no known agent.
   if (agentPrompt) lines.push(agentPrompt);
-  else if (options.agentType) lines.push(`Act as workflow subagent type: ${options.agentType}`);
-  if (phase) lines.push(`Workflow phase: ${phase}`);
-  // Use resolvedIsolation so the annotation fires whether isolation came from
-  // the call site or from the agentDef's isolation field.
-  if (resolvedIsolation) lines.push(`Requested isolation: ${resolvedIsolation}`);
-  // Note: options.model is applied for real via the session, not injected as prose.
+  else if (agentType) lines.push(`Act as workflow subagent type: ${agentType}`);
+  if (label) lines.push(`Task label: ${label}`);
   return lines.length ? lines.join("\n\n") : undefined;
 }
 

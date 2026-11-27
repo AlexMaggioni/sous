@@ -199,6 +199,7 @@ const TOUCHES_MACHINE = [
   "packages/engine/src/runs/records.ts",
   "packages/engine/src/runs/run.ts",
   "packages/engine/src/runs/service.ts",
+  "packages/engine/src/runs/session-hold.ts",
   "packages/engine/src/runs/slots.ts",
   "packages/engine/src/runs/store.ts",
   "packages/engine/src/runs/triggers/items.ts",
@@ -225,6 +226,7 @@ const TOUCHES_MACHINE = [
 /** The rule modules decide from what they are given. They read no file and start no process. */
 const RULE_MODULES = [
   "packages/engine/src/checkpoint-call.ts",
+  "packages/engine/src/continuation-candidates.ts",
   "packages/engine/src/failed-attempt.ts",
   "packages/engine/src/resume-matcher.ts",
   "packages/engine/src/resume-pairing.ts",
@@ -232,14 +234,24 @@ const RULE_MODULES = [
   "packages/engine/src/resume-rows.ts",
   "packages/engine/src/run-rows.ts",
   "packages/engine/src/runs/cron.ts",
+  "packages/engine/src/room/order.ts",
+  "packages/engine/src/room/prompt.ts",
   "packages/engine/src/runs/rule.ts",
   "packages/engine/src/runs/triggers/decide.ts",
   "packages/engine/src/step-ledger.ts",
   "packages/engine/src/steps/answer.ts",
+  "packages/engine/src/turns/status.ts",
 ];
 
 /** The workflow core. It runs one workflow, and the worker around it handles the run. */
-const CORE = ["packages/engine/src/workflow.ts", "packages/engine/src/workflow-manager.ts", "packages/engine/src/sous-globals.ts", "packages/engine/src/steps/"];
+const CORE = [
+  "packages/engine/src/workflow.ts",
+  "packages/engine/src/workflow-manager.ts",
+  "packages/engine/src/sous-globals.ts",
+  "packages/engine/src/steps/",
+  "packages/engine/src/turns/",
+  "packages/engine/src/room/",
+];
 
 /**
  * Files that never reach certain files of their package at run time, through their own imports
@@ -401,7 +413,7 @@ const PINS = [
     ["packages/engine/test/result-observability.test.ts", "a reuse run that fails before its engine returns lists its root call rows in the order they settled"],
   ] },
   { change: "A caller that passes no places object gets no home to make worktrees in", tests: [
-    ["packages/engine/test/places.test.ts", "a step with isolation worktree and no places works in the run's folder, and the log says why"],
+    ["packages/engine/test/places.test.ts", "a step with place worktree and no places works in the run's folder, and the log says why"],
     ["packages/engine/test/sous-globals.test.ts", "with no places, a nested place of its own fails and says why, and place folder works in the parent's folder"],
   ] },
   { change: "runSync on a run that paused or failed returns the result the run saved", tests: [
@@ -435,8 +447,8 @@ const FUNCTION_LINES = 250;
 const SLACK = 50;
 const LINE_CAPS = {
   "packages/engine/src/workflow.ts": 2312,
-  "packages/engine/src/workflow-manager.ts": 2084,
-  "packages/engine/src/workflow.ts: runLevel": 1476,
+  "packages/engine/src/workflow-manager.ts": 1968,
+  "packages/engine/src/workflow.ts: runLevel": 1413,
   "packages/engine/src/workflow.ts: agentImplementation": 780,
   "packages/engine/src/workflow.ts: runLive": 446,
 };
@@ -450,7 +462,7 @@ const LINE_CAPS = {
 const MEMBER_CAPS = [
   { file: "packages/engine/src/workflow-manager.ts", methodsOf: "WorkflowManager", cap: 11 },
   { file: "packages/engine/src/workflow.ts", fieldsOf: "WorkflowRunOptions", cap: 36 },
-  { file: "packages/engine/src/workflow.ts", fieldsOf: "AgentOptions", cap: 18 },
+  { file: "packages/engine/src/workflow.ts", fieldsOf: "AgentOptions", cap: 16 },
 ];
 
 /**

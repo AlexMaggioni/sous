@@ -79,10 +79,11 @@ exit 4
   "questions": [
     {
       "id": "<run-1>--2",
-      "step": "asker",
-      "prompt": "asker asks: Which file should I edit?",
+      "prompt": "Breakpoint: Check the draft\n\nDraft: fake-result\n\nReply approve, stop, or send back with a note.",
       "kind": "input",
-      "breakpoint": false,
+      "breakpoint": true,
+      "title": "Check the draft",
+      "show": "Draft: fake-result",
       "askedAt": "<time>",
       "answeredBy": "people"
     }
@@ -91,8 +92,12 @@ exit 4
   "notes": [],
   "next": [
     {
-      "call": "sous answer <run-1>--2 \"<answer>\" --json",
-      "does": "answers \"asker asks: Which file should I edit?\""
+      "call": "sous approve <run-1>--2 --json",
+      "does": "approves \"Breakpoint: Check the draft\""
+    },
+    {
+      "call": "sous send-back <run-1>--2 \"<note>\" --json",
+      "does": "sends the run back with a note"
     },
     {
       "call": "sous wait <run-1> --json",
@@ -101,13 +106,7 @@ exit 4
   ]
 }
 
-$ sous inbox <run-1>
-exit 0
-<run-1>--2  questions  <n>s ago
-  asker asks: Which file should I edit?
-  sous answer <run-1>--2 "..."
-
-$ sous answer <run-1> src/textkit.js
+$ sous send-back <run-1> "Make it shorter"
 exit 0
 answered <run-1>--2
 next: sous wait <run-1> --json  (waits for the run, which goes on with the answer)
@@ -120,12 +119,12 @@ exit 4
   "status": "asks",
   "questions": [
     {
-      "id": "<run-1>--5",
-      "prompt": "Breakpoint: Check the draft\n\nDraft: Fake claude answer.\n\nReply approve, stop, or send back with a note.",
+      "id": "<run-1>--4",
+      "prompt": "Breakpoint: Check the draft\n\nDraft: fake-result\n\nReply approve, stop, or send back with a note.",
       "kind": "input",
       "breakpoint": true,
       "title": "Check the draft",
-      "show": "Draft: Fake claude answer.",
+      "show": "Draft: fake-result",
       "askedAt": "<time>",
       "answeredBy": "people"
     }
@@ -134,52 +133,11 @@ exit 4
   "notes": [],
   "next": [
     {
-      "call": "sous approve <run-1>--5 --json",
+      "call": "sous approve <run-1>--4 --json",
       "does": "approves \"Breakpoint: Check the draft\""
     },
     {
-      "call": "sous send-back <run-1>--5 \"<note>\" --json",
-      "does": "sends the run back with a note"
-    },
-    {
-      "call": "sous wait <run-1> --json",
-      "does": "waits again once the answer is in"
-    }
-  ]
-}
-
-$ sous send-back <run-1> "Make it shorter"
-exit 0
-answered <run-1>--5
-next: sous wait <run-1> --json  (waits for the run, which goes on with the answer)
-
-$ sous wait <run-1> --json
-exit 4
-{
-  "runId": "<run-1>",
-  "workflow": "questions",
-  "status": "asks",
-  "questions": [
-    {
-      "id": "<run-1>--7",
-      "prompt": "Breakpoint: Check the draft\n\nDraft: Fake claude answer.\n\nReply approve, stop, or send back with a note.",
-      "kind": "input",
-      "breakpoint": true,
-      "title": "Check the draft",
-      "show": "Draft: Fake claude answer.",
-      "askedAt": "<time>",
-      "answeredBy": "people"
-    }
-  ],
-  "cwd": "<tmp>/scenario-questions/sous-home/scratch/<run-1>",
-  "notes": [],
-  "next": [
-    {
-      "call": "sous approve <run-1>--7 --json",
-      "does": "approves \"Breakpoint: Check the draft\""
-    },
-    {
-      "call": "sous send-back <run-1>--7 \"<note>\" --json",
+      "call": "sous send-back <run-1>--4 \"<note>\" --json",
       "does": "sends the run back with a note"
     },
     {
@@ -191,7 +149,7 @@ exit 4
 
 $ sous approve <run-1>
 exit 0
-answered <run-1>--7
+answered <run-1>--4
 next: sous wait <run-1> --json  (waits for the run, which goes on with the answer)
 
 $ sous wait <run-1> --json
@@ -203,14 +161,12 @@ exit 0
   "cwd": "<tmp>/scenario-questions/sous-home/scratch/<run-1>",
   "result": {
     "color": "blue",
-    "asked": "Fake claude answer.",
-    "draft": "Fake claude answer."
+    "draft": "fake-result"
   },
   "review": {
     "result": {
       "color": "blue",
-      "asked": "Fake claude answer.",
-      "draft": "Fake claude answer."
+      "draft": "fake-result"
     }
   },
   "notes": [],
@@ -231,17 +187,14 @@ started   <time>  by cli
 program   Claude Code 2.1.330  <repo>/test/fakes/claude
 account   Claude Code: default, Claude Code's own login in ~/.claude
 account   Codex: default, Codex's own login in ~/.codex
-tokens    600  in <n>s
+tokens    300  in <n>s
 steps
-  done  asker  (<n>s, 150 tokens)
-  done  asker (answer 1)  (<n>s, 150 tokens)
   done  drafter  (<n>s, 150 tokens)
   done  drafter  (<n>s, 150 tokens)
 result
 {
   "color": "blue",
-  "asked": "Fake claude answer.",
-  "draft": "Fake claude answer."
+  "draft": "fake-result"
 }
 
 $ sous show <run-1> --full --json
@@ -254,20 +207,8 @@ exit 0
   "cwd": "<tmp>/scenario-questions/sous-home/scratch/<run-1>",
   "startedAt": "<startedAt>",
   "seconds": "<seconds>",
-  "tokens": 600,
+  "tokens": 300,
   "steps": [
-    {
-      "label": "asker",
-      "status": "done",
-      "seconds": "<seconds>",
-      "tokens": 150
-    },
-    {
-      "label": "asker (answer 1)",
-      "status": "done",
-      "seconds": "<seconds>",
-      "tokens": 150
-    },
     {
       "label": "drafter",
       "status": "done",
@@ -296,7 +237,7 @@ exit 0
     "through": {
       "kind": "person"
     },
-    "workflowHash": "15219e1142420a512afcaa5bc2f84d04c6bdddd98983842bb6e4e071fca6588e",
+    "workflowHash": "e5d48ec1320125e40a1594d37407ad7347299ba241ffd6cfdfb2a9656243de50",
     "accounts": {
       "claude": {
         "name": "default",
@@ -332,20 +273,7 @@ exit 0
       "format": "identity-v1"
     },
     "eventStreamId": "<eventStreamId>",
-    "eventSeq": 35,
-    "fallbacks": [
-      {
-        "callIndex": 3,
-        "label": "asker (answer 1)",
-        "requestedSpec": "(default)",
-        "kind": "continuation",
-        "continuation": {
-          "outcome": "reattached",
-          "method": "resume"
-        },
-        "message": "continuation: reattached via session/resume"
-      }
-    ],
+    "eventSeq": 22,
     "checkpointsTaken": [
       {
         "callIndex": 0,
@@ -356,12 +284,6 @@ exit 0
       {
         "callIndex": 2,
         "kind": "input",
-        "decision": "src/textkit.js",
-        "source": "live"
-      },
-      {
-        "callIndex": 5,
-        "kind": "input",
         "decision": {
           "decision": "send back",
           "note": "Make it shorter"
@@ -369,15 +291,14 @@ exit 0
         "source": "live"
       },
       {
-        "callIndex": 7,
+        "callIndex": 4,
         "kind": "input",
         "decision": "approve",
         "source": "live"
       }
     ],
-    "callsAllocated": 8,
+    "callsAllocated": 5,
     "limits": {
-      "maxAgents": 1000,
       "concurrency": 8,
       "agentRetries": 2
     },
@@ -386,8 +307,8 @@ exit 0
     "agents": [
       {
         "id": 1,
-        "label": "asker",
-        "prompt": "ASKER Which file should change?\n\nIf you cannot go on without a decision from the user, stop and reply with one line that starts with \"QUESTION:\" followed by your question. You will get the answer in this same session and can continue.",
+        "label": "drafter",
+        "prompt": "DRAFT first in blue",
         "status": "done",
         "callIndex": 1,
         "scope": "<run-1>",
@@ -396,11 +317,11 @@ exit 0
           {
             "role": "assistant",
             "kind": "text",
-            "text": "QUESTION: Which file should I edit?",
+            "text": "{\"status\":\"done\",\"result\":\"fake-result\",\"message\":\"fake-message\"}",
             "timestamp": "<timestamp>"
           }
         ],
-        "resultPreview": "QUESTION: Which file should I edit?",
+        "resultPreview": "done: fake-result",
         "tokens": 150,
         "usage": {
           "input": 120,
@@ -421,17 +342,18 @@ exit 0
             "list": true,
             "fork": true
           },
+          "instructions": "Task label: drafter",
           "costGauge": 0.0012,
           "callIndex": 1,
-          "label": "asker",
+          "label": "drafter",
           "keptOpen": true
         },
         "endedAt": "<endedAt>"
       },
       {
         "id": 2,
-        "label": "asker (answer 1)",
-        "prompt": "The user answered: src/textkit.js\n\nContinue the task.\n\nIf you cannot go on without a decision from the user, stop and reply with one line that starts with \"QUESTION:\" followed by your question. You will get the answer in this same session and can continue.",
+        "label": "drafter",
+        "prompt": "DRAFT again in blue: Make it shorter",
         "status": "done",
         "callIndex": 3,
         "scope": "<run-1>",
@@ -440,62 +362,11 @@ exit 0
           {
             "role": "assistant",
             "kind": "text",
-            "text": "Fake claude answer.",
+            "text": "{\"status\":\"done\",\"result\":\"fake-result\",\"message\":\"fake-message\"}",
             "timestamp": "<timestamp>"
           }
         ],
-        "resultPreview": "Fake claude answer.",
-        "tokens": 150,
-        "usage": {
-          "input": 120,
-          "output": 30,
-          "cacheRead": 0,
-          "cacheWrite": 0,
-          "total": 150,
-          "cost": 0
-        },
-        "provenance": {
-          "source": "live",
-          "continuation": {
-            "reattached": true,
-            "method": "resume"
-          }
-        },
-        "session": {
-          "sessionId": "<id-1>",
-          "backendId": "claude",
-          "poolKey": "claude",
-          "cwd": "<tmp>/scenario-questions/sous-home/scratch/<run-1>",
-          "reopen": {
-            "load": true,
-            "resume": true,
-            "list": true,
-            "fork": true
-          },
-          "costGauge": 0.0012,
-          "callIndex": 3,
-          "label": "asker (answer 1)",
-          "keptOpen": true
-        },
-        "endedAt": "<endedAt>"
-      },
-      {
-        "id": 3,
-        "label": "drafter",
-        "prompt": "DRAFT first in blue",
-        "status": "done",
-        "callIndex": 4,
-        "scope": "<run-1>",
-        "startedAt": "<startedAt>",
-        "history": [
-          {
-            "role": "assistant",
-            "kind": "text",
-            "text": "Fake claude answer.",
-            "timestamp": "<timestamp>"
-          }
-        ],
-        "resultPreview": "Fake claude answer.",
+        "resultPreview": "done: fake-result",
         "tokens": 150,
         "usage": {
           "input": 120,
@@ -516,54 +387,11 @@ exit 0
             "list": true,
             "fork": true
           },
+          "instructions": "Task label: drafter",
           "costGauge": 0.0012,
-          "callIndex": 4,
+          "callIndex": 3,
           "label": "drafter",
-          "keptOpen": false
-        },
-        "endedAt": "<endedAt>"
-      },
-      {
-        "id": 4,
-        "label": "drafter",
-        "prompt": "DRAFT again in blue: Make it shorter",
-        "status": "done",
-        "callIndex": 6,
-        "scope": "<run-1>",
-        "startedAt": "<startedAt>",
-        "history": [
-          {
-            "role": "assistant",
-            "kind": "text",
-            "text": "Fake claude answer.",
-            "timestamp": "<timestamp>"
-          }
-        ],
-        "resultPreview": "Fake claude answer.",
-        "tokens": 150,
-        "usage": {
-          "input": 120,
-          "output": 30,
-          "cacheRead": 0,
-          "cacheWrite": 0,
-          "total": 150,
-          "cost": 0.0012
-        },
-        "session": {
-          "sessionId": "<id-3>",
-          "backendId": "claude",
-          "poolKey": "claude",
-          "cwd": "<tmp>/scenario-questions/sous-home/scratch/<run-1>",
-          "reopen": {
-            "load": true,
-            "resume": true,
-            "list": true,
-            "fork": true
-          },
-          "costGauge": 0.0012,
-          "callIndex": 6,
-          "label": "drafter",
-          "keptOpen": false
+          "keptOpen": true
         },
         "endedAt": "<endedAt>"
       }
@@ -573,14 +401,13 @@ exit 0
     ],
     "result": {
       "color": "blue",
-      "asked": "Fake claude answer.",
-      "draft": "Fake claude answer."
+      "draft": "fake-result"
     },
     "tokenUsage": {
-      "input": 480,
-      "output": 120,
-      "total": 600,
-      "cost": 0.0036,
+      "input": 240,
+      "output": 60,
+      "total": 300,
+      "cost": 0.0024,
       "cacheRead": 0,
       "cacheWrite": 0
     },
@@ -594,7 +421,5 @@ exit 0
 }
 
 fake requests (sorted):
-{"program":"claude","argv":["--output-format","stream-json","--verbose","--input-format","stream-json","--permission-prompt-tool=stdio","--disallowedTools=AskUserQuestion","--setting-sources=user,project,local","--session-id=<id-1>"],"cwd":"<tmp>/scenario-questions/sous-home/scratch/<run-1>","model":null,"effort":null,"permissionMode":"auto","sessionId":"<id-1>","resume":false,"schema":null,"mcpServers":[],"allowedTools":[],"disallowedTools":["AskUserQuestion"],"tools":null,"systemPrompt":null,"appendSystemPrompt":null,"skills":null,"login":[],"prompt":"Task label: asker\n\nASKER Which file should change?\n\nIf you cannot go on without a decision from the user, stop and reply with one line that starts with \"QUESTION:\" followed by your question. You will get the answer in this same session and can continue.","rule":0,"outcome":"answer"}
-{"program":"claude","argv":["--output-format","stream-json","--verbose","--input-format","stream-json","--permission-prompt-tool=stdio","--disallowedTools=AskUserQuestion","--setting-sources=user,project,local","--session-id=<id-3>"],"cwd":"<tmp>/scenario-questions/sous-home/scratch/<run-1>","model":null,"effort":null,"permissionMode":"auto","sessionId":"<id-3>","resume":false,"schema":null,"mcpServers":[],"allowedTools":[],"disallowedTools":["AskUserQuestion"],"tools":null,"systemPrompt":null,"appendSystemPrompt":null,"skills":null,"login":[],"prompt":"Task label: drafter\n\nDRAFT again in blue: Make it shorter","rule":null,"outcome":"answer"}
-{"program":"claude","argv":["--output-format","stream-json","--verbose","--input-format","stream-json","--permission-prompt-tool=stdio","--disallowedTools=AskUserQuestion","--setting-sources=user,project,local","--session-id=<id-2>"],"cwd":"<tmp>/scenario-questions/sous-home/scratch/<run-1>","model":null,"effort":null,"permissionMode":"auto","sessionId":"<id-2>","resume":false,"schema":null,"mcpServers":[],"allowedTools":[],"disallowedTools":["AskUserQuestion"],"tools":null,"systemPrompt":null,"appendSystemPrompt":null,"skills":null,"login":[],"prompt":"Task label: drafter\n\nDRAFT first in blue","rule":null,"outcome":"answer"}
-{"program":"claude","argv":["--output-format","stream-json","--verbose","--input-format","stream-json","--permission-prompt-tool=stdio","--resume=<id-1>","--disallowedTools=AskUserQuestion","--setting-sources=user,project,local"],"cwd":"<tmp>/scenario-questions/sous-home/scratch/<run-1>","model":null,"effort":null,"permissionMode":"auto","sessionId":"<id-1>","resume":true,"schema":null,"mcpServers":[],"allowedTools":[],"disallowedTools":["AskUserQuestion"],"tools":null,"systemPrompt":null,"appendSystemPrompt":null,"skills":null,"login":[],"prompt":"Task label: asker (answer 1)\n\nThe user answered: src/textkit.js\n\nContinue the task.\n\nIf you cannot go on without a decision from the user, stop and reply with one line that starts with \"QUESTION:\" followed by your question. You will get the answer in this same session and can continue.","rule":null,"outcome":"answer"}
+{"program":"claude","argv":["--output-format","stream-json","--verbose","--input-format","stream-json","--json-schema={\"type\":\"object\",\"properties\":{\"status\":{\"anyOf\":[{\"type\":\"string\",\"enum\":[\"done\",\"working\",\"question\"]},{\"type\":\"null\"}],\"description\":\"Where the task stands. \\\"done\\\": every part of the task is finished, parts it leaves for a later turn included, and result holds the answer. \\\"working\\\": there is more to do, and message says what is left. When you end this turn with any part left, even because the task said to stop here, the status is \\\"working\\\". Asking whether to go on, or asking for leave to continue, is \\\"working\\\". \\\"question\\\": only for what you cannot decide or do without the person. message holds the question, and the person steps into this session to answer.\"},\"result\":{\"anyOf\":[{\"type\":\"string\"},{\"type\":\"null\"}],\"description\":\"With \\\"done\\\", the answer, as text. null otherwise.\"},\"message\":{\"anyOf\":[{\"type\":\"string\"},{\"type\":\"null\"}],\"description\":\"With \\\"working\\\", what is left to do. With \\\"question\\\", the question for the person. null with \\\"done\\\".\"}},\"required\":[\"status\",\"result\",\"message\"],\"additionalProperties\":false}","--permission-prompt-tool=stdio","--setting-sources=user,project,local","--session-id=<id-2>"],"cwd":"<tmp>/scenario-questions/sous-home/scratch/<run-1>","model":null,"effort":null,"permissionMode":"auto","sessionId":"<id-2>","resume":false,"schema":{"type":"object","properties":{"status":{"anyOf":[{"type":"string","enum":["done","working","question"]},{"type":"null"}],"description":"Where the task stands. \"done\": every part of the task is finished, parts it leaves for a later turn included, and result holds the answer. \"working\": there is more to do, and message says what is left. When you end this turn with any part left, even because the task said to stop here, the status is \"working\". Asking whether to go on, or asking for leave to continue, is \"working\". \"question\": only for what you cannot decide or do without the person. message holds the question, and the person steps into this session to answer."},"result":{"anyOf":[{"type":"string"},{"type":"null"}],"description":"With \"done\", the answer, as text. null otherwise."},"message":{"anyOf":[{"type":"string"},{"type":"null"}],"description":"With \"working\", what is left to do. With \"question\", the question for the person. null with \"done\"."}},"required":["status","result","message"],"additionalProperties":false},"mcpServers":[],"allowedTools":[],"disallowedTools":[],"tools":null,"systemPrompt":null,"appendSystemPrompt":"Task label: drafter","skills":null,"login":[],"prompt":"DRAFT again in blue: Make it shorter","rule":null,"outcome":"answer","pid":"<pid>"}
+{"program":"claude","argv":["--output-format","stream-json","--verbose","--input-format","stream-json","--json-schema={\"type\":\"object\",\"properties\":{\"status\":{\"anyOf\":[{\"type\":\"string\",\"enum\":[\"done\",\"working\",\"question\"]},{\"type\":\"null\"}],\"description\":\"Where the task stands. \\\"done\\\": every part of the task is finished, parts it leaves for a later turn included, and result holds the answer. \\\"working\\\": there is more to do, and message says what is left. When you end this turn with any part left, even because the task said to stop here, the status is \\\"working\\\". Asking whether to go on, or asking for leave to continue, is \\\"working\\\". \\\"question\\\": only for what you cannot decide or do without the person. message holds the question, and the person steps into this session to answer.\"},\"result\":{\"anyOf\":[{\"type\":\"string\"},{\"type\":\"null\"}],\"description\":\"With \\\"done\\\", the answer, as text. null otherwise.\"},\"message\":{\"anyOf\":[{\"type\":\"string\"},{\"type\":\"null\"}],\"description\":\"With \\\"working\\\", what is left to do. With \\\"question\\\", the question for the person. null with \\\"done\\\".\"}},\"required\":[\"status\",\"result\",\"message\"],\"additionalProperties\":false}","--permission-prompt-tool=stdio","--setting-sources=user,project,local","--session-id=<id-1>"],"cwd":"<tmp>/scenario-questions/sous-home/scratch/<run-1>","model":null,"effort":null,"permissionMode":"auto","sessionId":"<id-1>","resume":false,"schema":{"type":"object","properties":{"status":{"anyOf":[{"type":"string","enum":["done","working","question"]},{"type":"null"}],"description":"Where the task stands. \"done\": every part of the task is finished, parts it leaves for a later turn included, and result holds the answer. \"working\": there is more to do, and message says what is left. When you end this turn with any part left, even because the task said to stop here, the status is \"working\". Asking whether to go on, or asking for leave to continue, is \"working\". \"question\": only for what you cannot decide or do without the person. message holds the question, and the person steps into this session to answer."},"result":{"anyOf":[{"type":"string"},{"type":"null"}],"description":"With \"done\", the answer, as text. null otherwise."},"message":{"anyOf":[{"type":"string"},{"type":"null"}],"description":"With \"working\", what is left to do. With \"question\", the question for the person. null with \"done\"."}},"required":["status","result","message"],"additionalProperties":false},"mcpServers":[],"allowedTools":[],"disallowedTools":[],"tools":null,"systemPrompt":null,"appendSystemPrompt":"Task label: drafter","skills":null,"login":[],"prompt":"DRAFT first in blue","rule":null,"outcome":"answer","pid":"<pid>"}

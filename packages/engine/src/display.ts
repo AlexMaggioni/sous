@@ -2,9 +2,11 @@
 // one rule that turns a step's start and end into the step list.
 import type { AgentHistoryEntry } from "./steps/agent-history.js";
 import type { AgentResultProvenance, AgentUsage } from "./steps/agent-run.js";
-import type { AgentSessionRecord } from "./workflow-result.js";
+import type { AgentSessionRecord, RunningCall, TurnSessionEvent } from "./workflow-result.js";
 import type { WorkflowErrorCode } from "./errors.js";
-import type { RunAgentEndPayload, RunAgentStartPayload } from "./run-events.js";
+import type { RoomNote } from "./room/room.js";
+import { answerWords } from "./turns/status.js";
+import type { RoomTag, RunAgentEndPayload, RunAgentStartPayload } from "./run-events.js";
 
 export type WorkflowAgentStatus = "queued" | "running" | "done" | "error" | "skipped";
 
@@ -25,6 +27,9 @@ export interface WorkflowAgentSnapshot {
   model?: string;
   /** The agent's session re-attach record (live or journal-replayed), when one exists. */
   session?: AgentSessionRecord;
+  /** A running step's call identity, saved with its session. A run whose process died writes its
+   *  call row from this, so a resume goes on in the session. The step's end removes it. */
+  call?: RunningCall;
   callIndex?: number;
   scope?: string;
   usage?: AgentUsage;
@@ -32,7 +37,15 @@ export interface WorkflowAgentSnapshot {
   /** When this step started and ended, as ISO times. */
   startedAt?: string;
   endedAt?: string;
+  /** The room whose turn this step is. */
+  room?: RoomTag;
 }
+
+/** A room() call of the run as it goes: its members, its messages and how it ended. */
+export type RoomRecord = RoomNote & {
+  /** The run it ran in: the root run's id or a nested run's. */
+  scope: string;
+};
 
 export interface WorkflowSnapshot {
   name: string;
@@ -41,6 +54,8 @@ export interface WorkflowSnapshot {
   currentPhase?: string;
   logs: string[];
   agents: WorkflowAgentSnapshot[];
+  /** Each room() call, in the order they started. */
+  rooms?: RoomRecord[];
   durationMs?: number;
   result?: unknown;
   tokenUsage?: {
@@ -54,8 +69,9 @@ export interface WorkflowSnapshot {
   runId?: string;
 }
 
+/** A step's result, cut to `max` characters. A turn's answer reads in words, as answerWords gives it. */
 export function preview(value: unknown, max = 80): string {
-  const text = typeof value === "string" ? value : JSON.stringify(value);
+  const text = answerWords(value) ?? (typeof value === "string" ? value : JSON.stringify(value));
   if (!text) return "";
   return text.length > max ? `${text.slice(0, max - 1)}…` : text;
 }
@@ -65,7 +81,7 @@ export function preview(value: unknown, max = 80): string {
  *  has the result preview and the session: the log keeps a longer, redacted preview and no
  *  session. */
 export type StepEvent =
-  | ({ type: "agentStart" } & Pick<RunAgentStartPayload, "scope" | "callIndex" | "label" | "phase" | "prompt" | "model">)
+  | ({ type: "agentStart" } & Pick<RunAgentStartPayload, "scope" | "callIndex" | "label" | "phase" | "prompt" | "model" | "room">)
   | ({ type: "agentEnd" } & Pick<RunAgentEndPayload, "scope" | "callIndex" | "error" | "errorCode" | "recoverable" | "tokens" | "model" | "usage" | "provenance" | "session"> & { errorRecord?: object; resultPreview?: string });
 
 /**
@@ -93,6 +109,7 @@ export function foldStep(steps: WorkflowAgentSnapshot[], event: StepEvent, at: s
       callIndex: event.callIndex,
       scope: event.scope,
       startedAt: at,
+      ...(event.room === undefined ? {} : { room: event.room }),
     };
     if (index === -1) steps.push(step);
     else steps[index] = step;
@@ -109,7 +126,37 @@ export function foldStep(steps: WorkflowAgentSnapshot[], event: StepEvent, at: s
   if (event.usage !== undefined) step.usage = event.usage;
   if (event.provenance !== undefined) step.provenance = event.provenance;
   if (event.model) step.model = event.model;
-  if (event.session) step.session = event.session;
+  if (event.session) {
+    // A running step noted its session early. The end puts it back in its saved place.
+    delete step.session;
+    step.session = event.session;
+  }
+  delete step.call;
   step.endedAt = at;
   return step;
+}
+
+/**
+ * Note a running step's session and call identity on its row, and return whether a running row
+ * took it. A step that ended keeps what its end gave it.
+ */
+export function holdTurnSession(steps: WorkflowAgentSnapshot[], { session, callIndex, scope, ...call }: TurnSessionEvent): boolean {
+  const step = steps.find((row) => row.scope === scope && row.callIndex === callIndex && row.status === "running");
+  if (!step) return false;
+  step.session = session;
+  step.call = call;
+  return true;
+}
+
+/** Keep a room() call as it stands now, in place of what the snapshot had for it. */
+export function noteRoom(snapshot: WorkflowSnapshot, room: RoomRecord): void {
+  const rooms = (snapshot.rooms ??= []);
+  const index = rooms.findIndex((other) => other.scope === room.scope && other.name === room.name && other.call === room.call);
+  if (index === -1) rooms.push(room);
+  else rooms[index] = room;
+}
+
+/** A run's token usage with every count, a missing one as 0. */
+export function fullTokens(usage: WorkflowSnapshot["tokenUsage"]): Required<NonNullable<WorkflowSnapshot["tokenUsage"]>> {
+  return { input: usage?.input ?? 0, output: usage?.output ?? 0, total: usage?.total ?? 0, cost: usage?.cost ?? 0, cacheRead: usage?.cacheRead ?? 0, cacheWrite: usage?.cacheWrite ?? 0 };
 }

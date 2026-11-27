@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { join } from "node:path";
 import { describe, it } from "node:test";
 import type { AgentRunner } from "../src/steps/agent-runner.js";
 import type { JournalEntry, WorkflowCallRecord, WorkflowResumeCallDecision } from "../src/workflow-result.js";
@@ -12,7 +13,7 @@ import { resumeRows } from "../src/resume-rows.js";
 import type { PersistedResumeSeed } from "../src/runs/persistence/run-persistence.js";
 import { runWorkflow, type WorkflowResume } from "../src/workflow.js";
 import type { RunPlaces } from "../src/places/places.js";
-import { tempPlaces } from "./helpers/places.js";
+import { stepTree, tempPlaces } from "./helpers/places.js";
 import { git, initGitRepo } from "./helpers/git.js";
 import { tempDirs } from "./helpers/temp.js";
 
@@ -80,7 +81,7 @@ function fanout(items: readonly string[], worktree: boolean): string {
 const items = ${JSON.stringify(items)}
 return await parallel(items.map((item, index) => () => agent(item, {
   label: "item-" + index,
-  ${worktree ? 'isolation: "worktree",' : ""}
+  ${worktree ? 'place: "worktree",' : ""}
 })))`, worktree ? "worktree-fanout" : "reader-fanout");
 }
 
@@ -184,7 +185,7 @@ return { values }`), {
 });
 
 describe("PreparedResume allocation-ordered barriers and fan-out", () => {
-  it("replays matching worktrees without making degradation a suffix barrier", async () => {
+  it("replays matching worktrees, and a live worktree step is no suffix barrier", async () => {
     const dirs = tempDirs("resume-engine-git");
     initGitRepo(dirs.cwd, "tracked.txt", "clean\n");
     const home = tempPlaces();
@@ -223,25 +224,30 @@ describe("PreparedResume allocation-ordered barriers and fan-out", () => {
       assert.equal(result.resumeReport?.live, 1);
       assert.deepEqual(orderedDecisions, [0, 1, 2]);
 
-      git(dirs.cwd, "branch", "sous/degrade-0-item-0");
+      // A branch already named like the step's worktree is checked out, so the step still works
+      // in a worktree, and the calls after it replay.
+      const taken = stepTree("degrade", "item-0", "worktree-0-changed");
+      git(dirs.cwd, "branch", `sous/${taken}`);
       const degraded = [...original];
       degraded[0] = "worktree-0-changed";
       const degradedPrompts: string[] = [];
+      const degradedCwds: string[] = [];
       const degradedResult = await runWorkflow(fanout(degraded, true), {
         runId: "degrade",
         cwd: dirs.cwd,
         concurrency: 2,
         places: home.places("degrade"),
-        agent: { async run(prompt) { degradedPrompts.push(prompt); return `live:${prompt}`; } },
+        agent: { async run(prompt, options) { degradedPrompts.push(prompt); degradedCwds.push(options.cwd!); return `live:${prompt}`; } },
         ...occurrence(seedFor(recording), "degrade"),
         persistLogs: false,
       });
       assert.deepEqual(degradedPrompts, ["worktree-0-changed"]);
+      assert.deepEqual(degradedCwds, [join(home.home.worktrees, taken)]);
       assert.equal(degradedResult.resumeReport?.replayed, 2);
       assert.equal(degradedResult.resumeReport?.live, 1);
       assert.deepEqual(degradedResult.resumeReport?.calls.slice(0, 2).map((decision) =>
         decision.action === "live" ? decision.reason : decision.action), [
-        "worktree-degraded",
+        "not-recorded",
         "replayed",
       ]);
 
@@ -317,23 +323,23 @@ return { first, second }`, "nested-between"), {
 describe("PreparedResume checkpoint integration", () => {
   it("replays a moved proven host decision and re-journals its current index", async () => {
     const recording = await record(source(`
-return await checkpoint("approve", { kind: "confirm", timeoutMs: 50 })`), {
-      confirm: async () => ({ approved: true }),
+return await ask("approve")`), {
+      confirm: async () => "approved",
     });
     const journal: JournalEntry[] = [];
     let confirms = 0;
     const result = await runWorkflow(source(`
 await agent("inserted", { label: "inserted" })
-return await checkpoint("approve", { kind: "confirm", timeoutMs: 50 })`), {
+return await ask("approve")`), {
       runId: "checkpoint-target",
       agent: { async run() { return "inserted"; } },
-      confirm: async () => { confirms += 1; return false; },
+      confirm: async () => { confirms += 1; return "refused"; },
       ...occurrence(seedFor(recording), "checkpoint-target"),
       persistLogs: false,
       onAgentJournal: (entry) => journal.push(entry),
     });
 
-    assert.deepEqual(JSON.parse(JSON.stringify(result.result)), { approved: true });
+    assert.equal(result.result, "approved");
     assert.equal(confirms, 0);
     assert.deepEqual(result.resumeReport?.calls, [
       { index: 0, kind: "agent", action: "live", reason: "not-recorded" },
@@ -355,18 +361,18 @@ return await checkpoint("approve", { kind: "confirm", timeoutMs: 50 })`), {
 
   it("keeps later rows after an explicit answer and while an unanswered checkpoint pauses", async () => {
     const recording = await record(source(`
-const decision = await checkpoint("source-decision", {})
+const decision = await ask("source-decision")
 const later = await agent("later", { label: "later" })
-return { decision, later }`), { confirm: async () => true });
+return { decision, later }`), { confirm: async () => "yes" });
 
     const confirmResult = await runWorkflow(source(`
-const decision = await checkpoint("changed-decision", {})
+const decision = await ask("changed-decision")
 const later = await agent("later", { label: "later" })
 return { decision, later }`), {
       runId: "confirm-barrier-target",
       agent: { async run(prompt) { return `live:${prompt}`; } },
       confirm: async () => {
-        return false;
+        return "no";
       },
       ...occurrence(seedFor(recording), "confirm-barrier-target"),
       persistLogs: false,
@@ -377,7 +383,7 @@ return { decision, later }`), {
     const waitingSeed = seedFor(recording);
     let waitingRunnerCalls = 0;
     await assert.rejects(runWorkflow(source(`
-const decision = await checkpoint("changed-decision")
+const decision = await ask("changed-decision")
 const later = await agent("later", { label: "later" })
 return { decision, later }`), {
       runId: "waiting-target",
