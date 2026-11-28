@@ -228,6 +228,10 @@ const RULE_MODULES = [
   "packages/engine/src/checkpoint-call.ts",
   "packages/engine/src/continuation-candidates.ts",
   "packages/engine/src/failed-attempt.ts",
+  "packages/engine/src/protocol/calls.ts",
+  "packages/engine/src/protocol/grants.ts",
+  "packages/engine/src/protocol/queue.ts",
+  "packages/engine/src/protocol/words.ts",
   "packages/engine/src/resume-matcher.ts",
   "packages/engine/src/resume-pairing.ts",
   "packages/engine/src/resume-report.ts",
@@ -271,6 +275,13 @@ const NEVER_REACH = [
     from: CORE,
     never: ["packages/engine/src/runs/"],
     except: ["packages/engine/src/runs/persistence/", "packages/engine/src/runs/cron.ts"],
+  },
+  {
+    // The core takes the protocol's calls, grants and queue, which do no I/O. The endpoint serves
+    // HTTP, and the run side starts it and hands the core each call. A child from start is a step
+    // of the same run, so the core may reach the children's module.
+    from: CORE,
+    never: ["packages/engine/src/protocol/endpoint.ts"],
   },
   { from: RULE_MODULES, never: TOUCHES_MACHINE },
   {
