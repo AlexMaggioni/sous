@@ -14,7 +14,7 @@ import { notify, type Tell } from "../notify.js";
 import { Refusal, word } from "../refusal.js";
 import { nextPollMs, startKinds } from "./decide.js";
 import { listClaims, updateClaim } from "./items.js";
-import { describeSource, findSource, pollSource, SourceError, sourceHash, type Describe, type SourceFile } from "./source.js";
+import { describeSource, findSource, pollSource, SourceError, sourceHash, type CallOptions, type Describe, type SourceFile } from "./source.js";
 import { waitsToLaunch } from "./start.js";
 import { folderFor, keyHash, readCursor, readRequests, releaseTriggerLock, removeCursor, removeMarker, removeRequest, takeTriggerLock, triggerLockHolder, triggersFile, writeCursor, writeRequest, type CursorFile } from "./store.js";
 
@@ -332,7 +332,7 @@ export async function turnOn(paths: HomePaths, request: TurnOnRequest): Promise<
   if (through.kind !== "person") {
     // A request checks the entry as sous check does, so the person never sees one that cannot turn on.
     const described: string[][] = [];
-    for (const [index, entry] of entries.entries()) described.push((await describedEntry(paths, resolved, entries.length, index, entry, sources[index]!, request)).starts);
+    for (const [index, entry] of entries.entries()) described.push((await describedEntry(paths, resolved, entries.length, index, entry, sources[index]!, callOptions(paths, sources[index]!, request))).starts);
     const on = alreadyOn(paths, resolved, entries, pinned);
     if (on) return { triggers: on, notes: [`${resolved.name} is on already with these terms, so nothing changed.`] };
     return askThePerson(paths, resolved, entries, pinned, described, textsHash(texts), request, command, now);
@@ -369,8 +369,11 @@ export async function turnOn(paths: HomePaths, request: TurnOnRequest): Promise<
       for (const index of entries.keys()) notTaken(resolved, triggerId(resolved.name, resolved.file, index), current);
       for (const [index, entry] of entries.entries()) {
         const source = sources[index]!;
-        const options = { projectDir: request.projectDir, secrets: secretsFor(paths, source, request.who), ...(request.timeoutMs ? { timeoutMs: request.timeoutMs } : {}) };
-        const described = await describedEntry(paths, resolved, entries.length, index, entry, source, request);
+        // The person read the terms, which pin the text of a source file. The calls run that text
+        // alone, so a file edited while the turn-on waited for the lock fails them unrun.
+        const pin = "hash" in pinned[index]! ? { pin: pinned[index]!.hash } : {};
+        const options = { ...callOptions(paths, source, request), secrets: true, ...pin };
+        const described = await describedEntry(paths, resolved, entries.length, index, entry, source, options);
         // The first call says where the outside system stands. Its events are what matched before
         // this moment, and start nothing.
         let answer = await pollSource(paths, source, entry.watch, null, options);
@@ -427,19 +430,31 @@ export async function turnOn(paths: HomePaths, request: TurnOnRequest): Promise<
 }
 
 /**
- * Whether a call to this source gets the secrets of secrets.env: a source sous ships, a call the
- * person makes, or a source file whose text a trigger that is on pinned. An agent's or a run's
- * call to any other source file gets none, so a file it wrote cannot read the person's tokens.
+ * Whether a call to this source gets the secrets of secrets.env, and on what terms. A source sous
+ * ships gets them. A source file gets them when a trigger that is on pinned its text, and the call
+ * runs only that text. The person's own call gets them for any other file, except one that has the
+ * name of a source sous ships, since the person takes that for sous's own. Any other call gets
+ * none, so a file an agent wrote cannot read the person's tokens. A call the person does not make
+ * runs on a fixed PATH, so the caller cannot choose the program that starts the source.
  */
-export function secretsFor(paths: HomePaths, source: SourceFile, who: Who): boolean {
-  if (source.builtin || who.through.kind === "person") return true;
+function trustFor(paths: HomePaths, source: SourceFile, who: Who): Pick<CallOptions, "secrets" | "pin" | "fixedPath" | "withheld"> {
+  const fixedPath = who.through.kind !== "person";
+  if (source.builtin) return { secrets: true, fixedPath };
   const hash = sourceHash(source.file);
-  return !!hash && readTriggers(paths).some((trigger) => !trigger.stopped && !trigger.source.builtin && trigger.source.file === source.file && trigger.source.hash === hash);
+  const pinned = !!hash && readTriggers(paths).some((trigger) => !trigger.stopped && !trigger.source.builtin && trigger.source.file === source.file && trigger.source.hash === hash);
+  if (pinned) return { secrets: true, pin: hash, fixedPath };
+  if (source.standsIn) return { secrets: false, withheld: `${source.file} has the name of a source sous ships, so it ran without your secrets` };
+  return who.through.kind === "person" ? { secrets: true } : { secrets: false };
+}
+
+/** The options of a call by whoever asks: what trustFor gives, and the time limit they set. */
+export function callOptions(paths: HomePaths, source: SourceFile, request: { who: Who; timeoutMs?: number }): CallOptions {
+  return { ...trustFor(paths, source, request.who), ...(request.timeoutMs ? { timeoutMs: request.timeoutMs } : {}) };
 }
 
 /** The source's describe answer, after a check that the entry asks only for what the source knows. */
-async function describedEntry(paths: HomePaths, resolved: ResolvedWorkflow, count: number, index: number, entry: OnEntry, source: SourceFile, request: TurnOnRequest): Promise<Describe> {
-  const described = await describeSource(paths, source, { projectDir: request.projectDir, secrets: secretsFor(paths, source, request.who), ...(request.timeoutMs ? { timeoutMs: request.timeoutMs } : {}) });
+async function describedEntry(paths: HomePaths, resolved: ResolvedWorkflow, count: number, index: number, entry: OnEntry, source: SourceFile, options: CallOptions): Promise<Describe> {
+  const described = await describeSource(paths, source, options);
   const problems = entryProblems(entry, described);
   if (problems.length) throw new Refusal("workflow_invalid", `meta.on${count > 1 ? `[${index}]` : ""} of ${resolved.name}: ${problems.join("; ")}`, `Fix the entry in ${resolved.file}.`, `sous check ${word(resolved.name)} --json`);
   return described;

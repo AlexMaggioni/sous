@@ -868,9 +868,9 @@ request. A `from` with `"anyone"`, `"outside"`, `"bot"` or `"unknown"` lets peop
 team start runs, so it needs `--yes` on `sous trigger on`. When the `on` entry or a source of your own changes, or sous cannot read the
 workflow file, the service stops polling that trigger and tells you once. `sous trigger on` again
 starts it from then. A change to the rest of the file keeps the trigger polling, and holds its
-items until you approve the new text with `sous workflows approve`. sous keeps the hash of a source
-of your own as one file. A file that the source imports or runs is not in that hash, so a change
-to it does not stop the trigger.
+items until you approve the new text with `sous workflows approve`. sous runs a source of your own
+only with the text whose hash you approved, as a copy in an empty folder, so a source is one file
+and cannot import a file beside it.
 
 ### One item, one run
 
@@ -931,10 +931,15 @@ A source of your own is a file in `.sous/sources/` or `~/.sous/sources/`: `<name
 `secrets.env` in its environment when you call it, when a trigger you turned on calls it, or when
 an agent calls a source file whose text you pinned at a turn-on. An agent's or a run's `sous
 check`, `sous trigger test` or `sous trigger on` runs any other source file with none of them, so
-a file an agent wrote cannot read your tokens. A source sous ships always gets them. From the
-environment of whoever calls it, a source gets only `PATH`, `HOME`, `USER`, `LOGNAME`, `SHELL`,
-`TMPDIR`, `LANG`, `LC_ALL`, `LC_CTYPE` and `TZ`. Put a proxy, a CA file or `NODE_OPTIONS` that a
-source needs in `secrets.env`. It answers three verbs:
+a file an agent wrote cannot read your tokens. A file named like a source sous ships, such as
+`.sous/sources/github-pr.mjs`, gets none from your own `sous check` either, until you turn it on
+with its file and hash in the terms. A source sous ships always gets them. From the environment of
+whoever calls it, a source gets only `PATH`, `HOME`, `USER`, `LOGNAME`, `SHELL`, `TMPDIR`, `LANG`,
+`LC_ALL`, `LC_CTYPE` and `TZ`. Put a proxy, a CA file or `NODE_OPTIONS` that a source needs in
+`secrets.env`. When a round or an agent calls it with the secrets, its `PATH` is
+`/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin` and its `HOME` is your own, so a
+source that runs another program finds it there or names its full path. sous runs a copy of the
+file from an empty folder, so a source is one file. It answers three verbs:
 
 - `describe`: `{ kinds, starts, watch }`, the event kinds, the ones that start a run, and each
   setting it takes.

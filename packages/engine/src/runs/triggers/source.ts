@@ -2,10 +2,15 @@
 // code step of kind "file" with the request on stdin and secrets.env in its environment, and reads
 // its answer from $SOUS_RESULT. A non-zero exit, no answer within the time limit, or an answer of
 // the wrong shape is a failed call, and a failed call changes nothing.
+//
+// A source is one file. sous reads its text once, checks it against the hash the person pinned,
+// and runs a copy of that text from a folder of its own, with an empty working folder. So an edit
+// made after the check never runs, and the source cannot load a file that sits beside it.
 
 import { createHash } from "node:crypto";
-import { existsSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { userInfo } from "node:os";
+import { extname, join } from "node:path";
 import { pickEnv, runCodeStep } from "../../code-steps.js";
 import { loadSecrets, type HomePaths } from "../home.js";
 
@@ -14,6 +19,8 @@ export interface SourceFile {
   name: string;
   file: string;
   builtin: boolean;
+  /** A file of the project or the home that has the name of a source sous ships. */
+  standsIn?: boolean;
 }
 
 const EXTENSIONS = [".mjs", ".js", ".py", ".sh"];
@@ -33,7 +40,9 @@ export function findSource(paths: HomePaths, projectDir: string, name: string, s
   for (const { dir, builtin } of sourceFolders(paths, projectDir, shipped)) {
     for (const extension of EXTENSIONS) {
       const file = join(dir, `${name}${extension}`);
-      if (existsSync(file)) return { name, file, builtin };
+      if (!existsSync(file)) continue;
+      const standsIn = !builtin && !!shipped && EXTENSIONS.some((other) => existsSync(join(shipped, `${name}${other}`)));
+      return { name, file, builtin, ...(standsIn ? { standsIn } : {}) };
     }
   }
   return undefined;
@@ -42,11 +51,13 @@ export function findSource(paths: HomePaths, projectDir: string, name: string, s
 /** The sha256 of a source's text, which `sous trigger on` pins for a source sous does not ship. */
 export function sourceHash(file: string): string | undefined {
   try {
-    return createHash("sha256").update(readFileSync(file)).digest("hex");
+    return hashOf(readFileSync(file));
   } catch {
     return undefined;
   }
 }
+
+const hashOf = (text: Buffer) => createHash("sha256").update(text).digest("hex");
 
 /** A failed call to a source. waitMs is how long the source asked sous to wait before the next call. */
 export class SourceError extends Error {
@@ -105,11 +116,17 @@ export interface GetAnswer {
 }
 
 export interface CallOptions {
-  projectDir: string;
   /** Give the source the secrets of secrets.env. Only a source the person trusts gets them: one
    *  sous ships, one the person calls, or one whose text the person pinned at a turn-on. Default
    *  false. */
   secrets?: boolean;
+  /** The sha256 the source's text must have. A file whose text differs fails the call unrun. */
+  pin?: string;
+  /** The person is not the caller. The source gets FIXED_PATH and the person's own home folder in
+   *  place of the caller's PATH and HOME, so a caller's python3 or bash never runs in its stead. */
+  fixedPath?: boolean;
+  /** Why the call gets no secrets, added to the message of a failed call. */
+  withheld?: string;
   /** Default 30 seconds. */
   timeoutMs?: number;
 }
@@ -122,24 +139,50 @@ const object = (value: unknown): value is Record<string, unknown> => !!value && 
  *  own code into a source or send the person's token to another server. */
 const PLAIN_ENV = ["PATH", "HOME", "USER", "LOGNAME", "SHELL", "TMPDIR", "LANG", "LC_ALL", "LC_CTYPE", "TZ"];
 
+/** The PATH of a source the person does not call, so python3 and bash are the system's own. */
+const FIXED_PATH = "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin";
+
+/** The environment a call starts from, before the secrets. */
+function baseEnv(options: CallOptions): Record<string, string> {
+  const base = pickEnv(PLAIN_ENV);
+  return options.fixedPath ? { ...base, PATH: FIXED_PATH, HOME: userInfo().homedir } : base;
+}
+
 /** Run the source with one request and give its answer. Throws SourceError on a failed call. */
 async function callSource(paths: HomePaths, source: SourceFile, request: Record<string, unknown>, options: CallOptions): Promise<unknown> {
+  const withheld = options.withheld ? ` (${options.withheld})` : "";
+  let text: Buffer;
+  try {
+    text = readFileSync(source.file);
+  } catch (error) {
+    throw new SourceError(`the source ${source.name} cannot be read: ${(error as Error).message}`);
+  }
+  if (options.pin !== undefined && hashOf(text) !== options.pin) throw new SourceError(`the source file ${source.file} changed since the person read it, so sous did not run it`);
+  // The copy sits in the sous home, which an agent kept to its project folder cannot write.
+  mkdirSync(paths.scratch, { recursive: true });
+  const folder = mkdtempSync(join(paths.scratch, "source-"));
   let result;
   try {
+    const file = join(folder, "code", `${source.name}${extname(source.file)}`);
+    mkdirSync(join(folder, "code"), { mode: 0o700 });
+    mkdirSync(join(folder, "work"), { mode: 0o700 });
+    writeFileSync(file, text, { mode: 0o500 });
     result = await runCodeStep(
-      { kind: "file", file: source.file, input: { protocol: 1, ...request } },
-      { cwd: options.projectDir, base: pickEnv(PLAIN_ENV), env: options.secrets ? loadSecrets(paths) : {}, timeoutMs: options.timeoutMs ?? 30_000, maxResultBytes: MAX_ANSWER_BYTES },
+      { kind: "file", file, input: { protocol: 1, ...request } },
+      { cwd: join(folder, "work"), base: baseEnv(options), env: options.secrets ? loadSecrets(paths) : {}, timeoutMs: options.timeoutMs ?? 30_000, maxResultBytes: MAX_ANSWER_BYTES },
     );
   } catch (error) {
-    throw new SourceError(`the source ${source.name} failed: ${(error as Error).message}`);
+    throw new SourceError(`the source ${source.name} failed: ${(error as Error).message}${withheld}`);
+  } finally {
+    rmSync(folder, { recursive: true, force: true });
   }
-  if (result.result === undefined) throw new SourceError(`the source ${source.name} wrote no answer to $SOUS_RESULT`);
+  if (result.result === undefined) throw new SourceError(`the source ${source.name} wrote no answer to $SOUS_RESULT${withheld}`);
   // A failure answer: the call failed, and the source may ask sous to wait some seconds before the next.
   const answer = result.result;
   if (nestsDeeper(answer, MAX_DEPTH)) throw new SourceError(`the source ${source.name} gave an answer that nests deeper than ${MAX_DEPTH} levels`);
   if (object(answer) && typeof answer.error === "string") {
     const wait = typeof answer.wait === "number" && Number.isFinite(answer.wait) && answer.wait > 0 ? Math.min(answer.wait * 1000, MAX_WAIT_MS) : undefined;
-    throw new SourceError(`the source ${source.name} failed: ${answer.error.slice(0, 2000)}`, wait);
+    throw new SourceError(`the source ${source.name} failed: ${answer.error.slice(0, 2000)}${withheld}`, wait);
   }
   return answer;
 }

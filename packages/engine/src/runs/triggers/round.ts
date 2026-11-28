@@ -21,7 +21,7 @@ import { checkEvent, type CheckedEvent } from "./event.js";
 import { createClaim, readClaim, readClaimByHash, updateClaim, withClaim, type Claim } from "./items.js";
 import { waitsToLaunch } from "./start.js";
 import { onHash, readTriggers, writeTriggers, type TriggerEntry } from "./registry.js";
-import { findSource, getFromSource, pollSource, SourceError, sourceHash, type SourceFile } from "./source.js";
+import { findSource, getFromSource, pollSource, SourceError, sourceHash, type CallOptions, type SourceFile } from "./source.js";
 import { addMarker, appendTriggerLog, ClaimLockTimeout, keyHash, markers, readCursor, releaseTriggerLock, removeMarker, takeTriggerLock, writeCursor, type CursorFile, type TriggerLogLine } from "./store.js";
 
 /** The points of the power cut table, where a test makes the round stop as a cut would. */
@@ -110,7 +110,7 @@ async function pollTrigger(ctx: Context, trigger: TriggerEntry, saved: CursorFil
   const { paths, now, at } = ctx;
   const found = currentSource(ctx, trigger);
   if ("stopped" in found) return stop(ctx, trigger, found.stopped);
-  const options = { projectDir: trigger.projectDir, secrets: true, ...(ctx.deps.timeoutMs ? { timeoutMs: ctx.deps.timeoutMs } : {}) };
+  const options = roundOptions(ctx, trigger);
   let last = saved;
   // A round cut off after it wrote claims left claiming set. Its claims count toward this burst.
   let newClaims = saved.claiming ? claimsSince(ctx, trigger, saved.claiming) : 0;
@@ -183,6 +183,15 @@ function currentSource(ctx: Context, trigger: TriggerEntry): { source: SourceFil
   if (found.file !== trigger.source.file || sourceHash(found.file) !== trigger.source.hash) return { stopped: `the source file ${trigger.source.file} changed since the trigger was turned on` };
   return { source: found };
 }
+
+/** A round's calls get the secrets with no person at the terminal, so they run on the fixed PATH,
+ *  and a source file runs only with the text the person pinned. */
+const roundOptions = (ctx: Context, trigger: TriggerEntry): CallOptions => ({
+  secrets: true,
+  fixedPath: true,
+  ...(trigger.source.builtin ? {} : { pin: trigger.source.hash }),
+  ...(ctx.deps.timeoutMs ? { timeoutMs: ctx.deps.timeoutMs } : {}),
+});
 
 /** This trigger's claims that wait for a start and were made at `since` or later. */
 function claimsSince(ctx: Context, trigger: TriggerEntry, since: string): number {
@@ -449,7 +458,7 @@ async function stillMatches(ctx: Context, claim: Claim, trigger: TriggerEntry): 
     return false;
   }
   try {
-    const options = { projectDir: trigger.projectDir, secrets: true, ...(ctx.deps.timeoutMs ? { timeoutMs: ctx.deps.timeoutMs } : {}) };
+    const options = roundOptions(ctx, trigger);
     const got = await getFromSource(ctx.paths, found.source, trigger.on.watch, { key: claim.key, ...(claim.url ? { url: claim.url } : {}) }, options);
     if (got.matches) {
       updateClaim(ctx.paths, claim.key, (value) => ({ ...value, checkedAt: ctx.at, getFailures: undefined, getRetryAt: undefined }), ctx.deps.io);

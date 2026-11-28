@@ -12,7 +12,7 @@ import { checkEvent, isEventName, type CheckedEvent } from "./event.js";
 import { readClaim } from "./items.js";
 import { describeSource, findSource, getFromSource, pollSource, SourceError, type SourceFile } from "./source.js";
 import { readCursor } from "./store.js";
-import { entryProblems, onEntries, onHash, readTriggers, secretsFor, sourceOf, triggerId, withTriggerLock } from "./registry.js";
+import { callOptions, entryProblems, onEntries, onHash, readTriggers, sourceOf, triggerId, withTriggerLock } from "./registry.js";
 
 /** What one event of a test poll would lead to. */
 export interface TestEvent {
@@ -45,7 +45,7 @@ export interface TriggerTest {
 export async function testTrigger(paths: HomePaths, request: { workflow: string; projectDir: string; who: Who; shipped?: string; timeoutMs?: number; lockWaitMs?: number }): Promise<TriggerTest[]> {
   const { resolved, entries } = onEntries(paths, request.projectDir, request.workflow);
   const sources = entries.map((entry) => sourceOf(paths, request.projectDir, entry, request.shipped));
-  const optionsFor = (source: SourceFile) => ({ projectDir: request.projectDir, secrets: secretsFor(paths, source, request.who), ...(request.timeoutMs ? { timeoutMs: request.timeoutMs } : {}) });
+  const optionsFor = (source: SourceFile) => callOptions(paths, source, request);
   return withTriggerLock(
     paths,
     async () => {
@@ -119,7 +119,7 @@ export async function itemEvent(paths: HomePaths, request: { workflow: string; p
   for (const entry of entries) {
     const source = sourceOf(paths, request.projectDir, entry, request.shipped);
     try {
-      const answer = await getFromSource(paths, source, entry.watch, byUrl ? { url: request.item } : { key: request.item }, { projectDir: request.projectDir, secrets: secretsFor(paths, source, request.who), ...(request.timeoutMs ? { timeoutMs: request.timeoutMs } : {}) });
+      const answer = await getFromSource(paths, source, entry.watch, byUrl ? { url: request.item } : { key: request.item }, callOptions(paths, source, request));
       if (answer.event === undefined) throw new SourceError(`the source ${source.name} has no such item: ${answer.why ?? "it is gone"}`);
       const checked = checkEvent(answer.event);
       if ("error" in checked) throw new SourceError(`the source ${source.name} gave a bad event: ${checked.error}`);
@@ -151,7 +151,7 @@ export async function checkOnEntries(paths: HomePaths, request: { workflow: stri
       continue;
     }
     try {
-      const described = await describeSource(paths, source, { projectDir: request.projectDir, secrets: secretsFor(paths, source, request.who), ...(request.timeoutMs ? { timeoutMs: request.timeoutMs } : {}) });
+      const described = await describeSource(paths, source, callOptions(paths, source, request));
       problems.push(...entryProblems(entry, described).map((problem) => `${where}: ${problem}`));
     } catch (error) {
       if (!(error instanceof SourceError)) throw error;

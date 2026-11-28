@@ -82,14 +82,25 @@ A source is a file named `<name>.mjs`, `.js`, `.py` or `.sh`. sous looks for it 
 `run()` step has today.
 
 - The request arrives as JSON on stdin.
-- The values of `secrets.env` are in the environment when the person calls the source, when a
-  trigger that is on calls it, or when the source is one sous ships or a file whose text a trigger
-  that is on pinned. An agent's or a run's call to any other source file gets none of them, so a
+- A source is one file. sous reads its text once and runs a copy of that text from a new folder in
+  `~/.sous/scratch/`, with an empty working folder, then removes the folder. A file beside the
+  source, such as a module it imports or a planted `json.py`, never loads.
+- When a trigger pinned the source's text, at the turn-on, in a round or for an agent's call, sous
+  checks the text it read against the pinned hash and runs it only when they match. A file edited
+  after the check, also while a turn-on waits for a round to end, never runs.
+- The values of `secrets.env` are in the environment when the source is one sous ships, when its
+  text is the one a trigger that is on pinned, and when the person calls it. The person's call of a
+  file that has the name of a source sous ships gets none until a turn-on pins it, since the person
+  takes it for sous's own. An agent's or a run's call to any other source file gets none, so a
   source an agent wrote cannot read the person's tokens through `sous check`.
 - From the caller's own environment a source gets only `PATH`, `HOME`, `USER`, `LOGNAME`, `SHELL`,
   `TMPDIR`, `LANG`, `LC_ALL`, `LC_CTYPE` and `TZ`. Settings such as `NODE_OPTIONS`, a proxy or
   `SOUS_GITHUB_API_URL` come from `secrets.env` alone, so an agent that calls a source cannot send
   the person's token to another server.
+- A call with the secrets that the person does not make, a round's or an agent's, gets
+  `PATH=/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin` and the person's own home
+  folder in place of the caller's. So the caller cannot choose the `python3` or `bash` that starts
+  the source. A source that runs another program finds it there or names its full path.
 - The script writes its answer as JSON to the file named by `$SOUS_RESULT`.
 - A non-zero exit, or no answer within 30 seconds, is a failed call. A failed call changes nothing.
 - A source may answer `{ "error": "...", "wait": 120 }` and exit 0. That is a failed call too.

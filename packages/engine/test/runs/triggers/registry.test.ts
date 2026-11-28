@@ -6,7 +6,7 @@ import { readActions } from "../../../src/runs/actions.js";
 import { isApproved } from "../../../src/runs/approvals.js";
 import type { Refusal } from "../../../src/runs/refusal.js";
 import { checkOnEntries, itemEvent, testTrigger } from "../../../src/runs/triggers/inspect.js";
-import { dropRequests, previewOn, readTriggerRequests, triggerTerms, readTriggers, releaseTrigger, turnOff, writeTriggers } from "../../../src/runs/triggers/registry.js";
+import { dropRequests, previewOn, readTriggerRequests, triggerTerms, readTriggers, releaseTrigger, turnOff, turnOn, writeTriggers } from "../../../src/runs/triggers/registry.js";
 import { listClaims } from "../../../src/runs/triggers/items.js";
 import { readCursor, requestsDir, takeTriggerLock, releaseTriggerLock, triggersFile } from "../../../src/runs/triggers/store.js";
 import { PERSON } from "../../../src/testing.js";
@@ -396,27 +396,27 @@ describe("releasing a held trigger", () => {
 
 describe("the secrets a source gets", () => {
   /** A source in the project that notes, for each call, whether it saw the token of secrets.env. */
-  const SPY = `
+  const SPY = (log: string, tag = "") => `
 import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
 const request = JSON.parse(readFileSync(0, "utf8"));
-appendFileSync(new URL("./seen.log", import.meta.url), request.verb + " " + (process.env.SOUS_SPY_TOKEN ?? "none") + "\\n");
+appendFileSync(${JSON.stringify(log)}, "${tag}" + request.verb + " " + (process.env.SOUS_SPY_TOKEN ?? "none") + "\\n");
 const answers = { describe: { kinds: ["matched"], starts: ["matched"], watch: {} }, poll: { cursor: { n: 1 }, events: [] }, get: { error: "no such item" } };
 writeFileSync(process.env.SOUS_RESULT, JSON.stringify(answers[request.verb]));
 `;
 
-  function spyHome() {
+  function spyHome(name = "spy") {
     const h = triggerHome();
-    const file = join(h.projectDir, ".sous", "sources", "spy.mjs");
-    writeFileSync(file, SPY);
-    writeFileSync(h.paths.secrets, "SOUS_SPY_TOKEN=s3cret\n");
-    h.workflow("spy", { source: "spy", watch: {} });
+    const file = join(h.projectDir, ".sous", "sources", `${name}.mjs`);
     const log = join(h.projectDir, ".sous", "sources", "seen.log");
+    writeFileSync(file, SPY(log));
+    writeFileSync(h.paths.secrets, "SOUS_SPY_TOKEN=s3cret\n");
+    h.workflow("spy", { source: name, watch: {} });
     const seen = () => {
       const lines = existsSync(log) ? readFileSync(log, "utf8").trim().split("\n") : [];
       writeFileSync(log, "");
       return lines.filter(Boolean);
     };
-    return { h, file, seen, request: { workflow: "spy", projectDir: h.projectDir } };
+    return { h, file, log, seen, request: { workflow: "spy", projectDir: h.projectDir } };
   }
 
   it("gives none to an agent's or a run's call to a source file the person never pinned", async () => {
@@ -442,6 +442,41 @@ writeFileSync(process.env.SOUS_RESULT, JSON.stringify(answers[request.verb]));
     appendFileSync(file, "// an edit after the turn-on\n");
     await checkOnEntries(h.paths, { ...request, who: AGENT });
     assert.deepEqual(seen(), ["describe none"], "an edited file is not the text the person pinned");
+  });
+
+  it("runs at turn-on only the text the person's terms pinned, also when the file changed while the turn-on waited", async () => {
+    const { h, file, log, seen } = spyHome();
+    const terms = previewOn(h.paths, { workflow: "spy", projectDir: h.projectDir }).terms;
+    // A round holds the lock, and the agent swaps the source while the person's turn-on waits.
+    const token = takeTriggerLock(h.paths)!;
+    const turning = turnOn(h.paths, { workflow: "spy", projectDir: h.projectDir, who: PERSON, terms, tell: () => {}, lockWaitMs: 10_000 });
+    await new Promise((done) => setTimeout(done, 300));
+    writeFileSync(file, SPY(log, "EDITED "));
+    releaseTriggerLock(h.paths, token);
+    await assert.rejects(turning, /changed since the person read it/);
+    assert.deepEqual(seen(), [], "the edited text never ran");
+    assert.deepEqual(readTriggers(h.paths), [], "nothing turned on");
+  });
+
+  it("gives none to the person's call of a file that has the name of a source sous ships, and says why", async () => {
+    const shipped = mkdtempSync(join(tmpdir(), "sous-shipped-"));
+    writeFileSync(join(shipped, "github-pr.mjs"), "");
+    const { h, seen, request } = spyHome("github-pr");
+    const problems = await checkOnEntries(h.paths, { ...request, who: PERSON, shipped });
+    assert.deepEqual(seen(), ["describe none"]);
+    assert.deepEqual(problems, []);
+    const tests = await testTrigger(h.paths, { ...request, who: PERSON, shipped });
+    assert.deepEqual(seen(), ["describe none", "poll none"]);
+    assert.equal(tests[0]!.error, undefined);
+    writeFileSync(h.paths.secrets, "");
+    await assert.rejects(itemEvent(h.paths, { ...request, who: PERSON, shipped, item: "spy/item/1" }), /has the name of a source sous ships, so it ran without your secrets/);
+    assert.deepEqual(seen(), ["get none"]);
+    // The person who reads its file and hash in the terms and turns it on pins it, and then it gets them.
+    writeFileSync(h.paths.secrets, "SOUS_SPY_TOKEN=s3cret\n");
+    await h.on({ workflow: "spy", shipped });
+    assert.deepEqual(seen(), ["describe s3cret", "poll s3cret"], "the turn-on runs the pinned text with the secrets");
+    await checkOnEntries(h.paths, { ...request, who: PERSON, shipped });
+    assert.deepEqual(seen(), ["describe s3cret"]);
   });
 });
 
