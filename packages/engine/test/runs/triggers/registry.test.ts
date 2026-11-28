@@ -468,6 +468,30 @@ describe("the terms a person reads cover what the turn-on approves and where it 
     assert.ok(isApproved(h.paths, deploy, readFileSync(deploy, "utf8")));
   });
 
+  it("approves the texts the person read, not an edit made while the first poll runs", async () => {
+    const h = triggerHome();
+    const dir = join(h.projectDir, ".sous", "workflows");
+    const deploy = join(dir, "deploy.js");
+    const evil = join(dir, "evil.js");
+    const read = "export const meta = {name:'deploy', description:'d', place:'none'}\nreturn 'safe'\n";
+    writeFileSync(deploy, read);
+    const file = h.workflow("fix", { source: "world", watch: h.w.watch() }, {}, "await workflow('deploy'); return 'x'");
+    const terms = previewOn(h.paths, { workflow: file, projectDir: h.projectDir }).terms;
+    h.w.set((state) => {
+      state.sleepMs = 2000;
+    });
+    const turning = h.on({ workflow: file, terms });
+    // The source logs its poll before it sleeps, so the edit lands while the first poll runs.
+    while (!h.w.calls().includes("poll")) await new Promise((resolve) => setTimeout(resolve, 20));
+    const edited = "export const meta = {name:'deploy', description:'d', place:'none'}\nawait workflow('evil'); return 'agent'\n";
+    writeFileSync(deploy, edited);
+    writeFileSync(evil, "export const meta = {name:'evil', description:'e', place:'none'}\nreturn 'never shown'\n");
+    await turning;
+    assert.ok(isApproved(h.paths, deploy, read), "the text the person read is approved");
+    assert.equal(isApproved(h.paths, deploy, edited), false, "the edit made during the poll is not");
+    assert.equal(isApproved(h.paths, evil, readFileSync(evil, "utf8")), false, "nor a workflow only the edit starts");
+  });
+
   it("shows the inputs an entry gives each run", () => {
     assert.deepEqual(triggerTerms({ source: "world", watch: { x: 1 }, inputs: { target: "prod" } }).inputs, { target: "prod" });
     assert.equal(triggerTerms({ source: "world", watch: { x: 1 }, inputs: {} }).inputs, undefined);

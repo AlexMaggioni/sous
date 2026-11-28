@@ -98,11 +98,21 @@ export function needApproval(paths: HomePaths, projectDir: string, resolved: Pic
 /** The texts a person's start or turn-on approves: the workflow's own and each saved workflow it
  *  starts by name, by their names, files and hashes. A trigger's terms name them, so an edit of any
  *  of them after the person read the terms is refused. */
-export function approvalTexts(paths: HomePaths, projectDir: string, resolved: Pick<ResolvedWorkflow, "name" | "file" | "script" | "refs">): Array<{ name: string; file: string; hash: string }> {
+export function approvalTexts(paths: HomePaths, projectDir: string, resolved: Pick<ResolvedWorkflow, "name" | "file" | "script" | "refs">): Array<{ name: string; file: string; hash: string; text: string }> {
+  // The first use seeds the workflows as they are now, so a file written after the person read the
+  // terms is never seeded by the turn-on's yes.
+  seedApprovals(paths);
   const view = projectWorkflows(paths, projectDir);
   const entries = view.list();
   const all = [{ name: approvalName(entries, resolved), file: resolved.file, text: resolved.script }, ...namedWorkflows(view, entries, resolved.refs.workflows)];
-  return all.map(({ name, file, text }) => ({ name, file, hash: workflowHash(text) }));
+  return all.map(({ name, file, text }) => ({ name, file, hash: workflowHash(text), text }));
+}
+
+/** The person's yes to exactly these texts, as approvalTexts read them. A file edited since then
+ *  keeps no yes from it, nor does a workflow the edit starts by name. */
+export function approveTexts(paths: HomePaths, texts: Array<{ file: string; text: string }>, who: Who): void {
+  seedApprovals(paths);
+  for (const { file, text } of texts) approveWorkflow(paths, file, text, who);
 }
 
 /**

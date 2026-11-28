@@ -8,7 +8,7 @@ import { readStrictJsonFile, writeJsonFileDurably, type DurableIo } from "../../
 import { resolveWorkflow, type ResolvedWorkflow } from "../../workflows/dir.js";
 import type { OnEntry } from "../../workflows/meta.js";
 import { recordAction, type Who } from "../actions.js";
-import { approvalTexts, needApproval } from "../approval-check.js";
+import { approvalTexts, approveTexts } from "../approval-check.js";
 import { loadConfig, type HomePaths } from "../home.js";
 import { notify, type Tell } from "../notify.js";
 import { Refusal, word } from "../refusal.js";
@@ -397,8 +397,9 @@ export async function turnOn(paths: HomePaths, request: TurnOnRequest): Promise<
           by: request.who,
         });
       }
-      // The yes to the texts comes once every first poll answered, so a turn-on that failed approves nothing.
-      needApproval(paths, request.projectDir, resolved, request.who);
+      // The yes to the texts comes once every first poll answered, so a turn-on that failed approves
+      // nothing. It approves the texts the terms hashed, not the files as they are after the polls.
+      approveTexts(paths, texts, request.who);
       for (const { id, value } of cursors) writeCursor(paths, id, value);
       const before = readTriggers(paths);
       const notes: string[] = [];
