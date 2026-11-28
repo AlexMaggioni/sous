@@ -133,11 +133,31 @@ export function trustOf(pr, me) {
 
 const short = (sha) => String(sha ?? "").slice(0, 7);
 
-/** The event sous reads for one pull request. */
-export function toEvent(pr, kind, me) {
+/** The host of a pull request's web page, as GitHub gives it in html_url, else `fallback`. */
+function hostOf(pr, fallback) {
+  try {
+    return new URL(pr.html_url).hostname.toLowerCase() || fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+/**
+ * The key of a pull request. Each GitHub Enterprise host numbers its pull requests on its own, so a
+ * key outside github.com names the host of the pull request's page, and pull requests of two hosts
+ * never share a claim. A key on github.com stays github/pull/<id>.
+ */
+export function keyOf(pr, fallback = "github.com") {
+  const host = hostOf(pr, fallback);
+  return host === "github.com" ? `github/pull/${pr.id}` : `github/${host}/pull/${pr.id}`;
+}
+
+/** The event sous reads for one pull request. `host` is the trigger's web host, for a pull request with no html_url. */
+export function toEvent(pr, kind, me, host = "github.com") {
+  const key = keyOf(pr, host);
   return {
-    id: `github-pull-${pr.id}-${kind}-${short(pr.head?.sha)}`,
-    key: `github/pull/${pr.id}`,
+    id: `${key.replaceAll("/", "-")}-${kind}-${short(pr.head?.sha)}`,
+    key,
     kind,
     at: pr.updated_at,
     url: pr.html_url,
@@ -363,7 +383,7 @@ async function laterPoll(watch, cursor, gh, now) {
   }
   const events = [];
   for (const pr of seen.reverse()) {
-    const event = consider(pr, watch, cursor, known, old);
+    const event = consider(pr, watch, cursor, known, old, gh.webHost);
     if (event) events.push(event);
   }
   const kept = { v: 1, me: cursor.me, startedAt: cursor.startedAt, known, old: [...old] };
@@ -376,7 +396,7 @@ async function laterPoll(watch, cursor, gh, now) {
  * request leaves `known`, so the cursor does not grow without end. One that matched at turn-on
  * stays in `old` until it is merged, since only a merged pull request cannot open again.
  */
-function consider(pr, watch, cursor, known, old) {
+function consider(pr, watch, cursor, known, old, host) {
   const id = String(pr.id);
   if (pr.state !== "open") {
     delete known[id];
@@ -388,7 +408,7 @@ function consider(pr, watch, cursor, known, old) {
   if (Object.hasOwn(known, id)) {
     if (known[id] === sha) return undefined;
     known[id] = sha;
-    return why ? undefined : toEvent(pr, "updated", cursor.me);
+    return why ? undefined : toEvent(pr, "updated", cursor.me, host);
   }
   // A pull request that matched at turn-on and opened again is known once more, with no event.
   if (old.has(id)) {
@@ -398,7 +418,7 @@ function consider(pr, watch, cursor, known, old) {
   if (why) return undefined;
   if (watch.new && Date.parse(pr.created_at) < Date.parse(cursor.startedAt)) return undefined;
   known[id] = sha;
-  return toEvent(pr, "matched", cursor.me);
+  return toEvent(pr, "matched", cursor.me, host);
 }
 
 /** `get`: one pull request by its URL or key, and whether it meets every condition now. */
@@ -426,23 +446,27 @@ async function getOne(watch, request, gh) {
     // agent's dry run may ask, and the token must not read it other repositories' words.
     if (same(`${owner}/${name}`, watch.repo)) checkName(pr, watch);
     else if (!same(pr.base?.repo?.full_name ?? "", watch.repo)) return { matches: false, why: `it is in ${owner}/${name}, not ${watch.repo}` };
-    if (request.key && request.key !== `github/pull/${pr.id}`) throw new Error(`${request.url} is pull request ${pr.id}, not the item ${request.key}`);
+    // The same owner, name and number on another host is another pull request, such as a github.com
+    // link that the API of a GitHub Enterprise trigger answers with its own.
+    const on = hostOf(pr, gh.webHost);
+    if (on !== host) throw new Error(`${request.url} is on ${host}, but this trigger reads the pull requests of ${on}`);
+    if (request.key && request.key !== keyOf(pr, gh.webHost)) throw new Error(`${request.url} is pull request ${pr.id}, not the item ${request.key}`);
   } else {
-    const id = /^github\/pull\/(\d+)$/.exec(request.key ?? "")?.[1];
-    if (!id) throw new Error(`${request.key} is not a key of this source. Its keys are github/pull/<id>`);
+    const id = /^github\/(?:[a-z0-9.-]+\/)?pull\/(\d+)$/.exec(request.key ?? "")?.[1];
+    if (!id) throw new Error(`${request.key} is not a key of this source. Its keys are github/pull/<id>, or github/<host>/pull/<id> outside github.com`);
     for (let page = 1; page <= PAGES_PER_CALL && !pr; page++) {
       const path = pullsPath(watch, "all", page);
       const answer = await gh.get(path);
       const pulls = listIn(answer, path);
       for (const each of pulls) checkName(each, watch);
-      pr = pulls.find((each) => String(each.id) === id);
+      pr = pulls.find((each) => keyOf(each, gh.webHost) === request.key);
       if (!hasNext(answer.headers)) break;
     }
     if (!pr) throw new Error(`no pull request with id ${id} is among the ${PAGES_PER_CALL * 100} last updated in ${watch.repo}. Give its URL instead`);
   }
   const { me } = await whoAmI(gh);
   const why = pr.state !== "open" ? (pr.merged_at ? "it is merged" : "it is closed") : matchFailure(pr, watch, me);
-  return { event: toEvent(pr, "matched", me), matches: !why, ...(why ? { why } : {}) };
+  return { event: toEvent(pr, "matched", me, gh.webHost), matches: !why, ...(why ? { why } : {}) };
 }
 
 /** The answer to one request. `fetch` and the clock come in, so a test passes its own. */

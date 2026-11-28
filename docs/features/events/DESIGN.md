@@ -178,7 +178,7 @@ The built-in sources:
 
 | Source | Item | Key | Kinds | Starts a run by default |
 | --- | --- | --- | --- | --- |
-| `github-pr` | a pull request | `github/pull/<id>` | `matched`, `updated` | `matched` |
+| `github-pr` | a pull request | `github/pull/<id>`, or `github/<host>/pull/<id>` for one on GitHub Enterprise | `matched`, `updated` | `matched` |
 | `linear-issue` | a ticket | `linear/issue/<uuid>` | `matched`, `updated` | `matched` |
 
 `matched` means the item meets every condition of `watch` for the first time since the trigger was
@@ -599,7 +599,7 @@ One item seen more than once:
 | 2 | Two events of different kinds name one item: matched then updated, a second push. | Same key, one claim. The second is a follow-up. |
 | 3 | Two triggers match one item: two workflows, or one workflow turned on in two checkouts. | The claim's name holds no trigger. One run. |
 | 4 | One trigger is turned on twice, by two commands at once or after an off. | The trigger's id comes from its workflow file and entry, so the second replaces the first. Claims stay. |
-| 5 | Two sources report one outside thing. | Both must build the same key. The built-in sources do. A custom source for pull requests must use `github/pull/<id>`, which sous cannot check. |
+| 5 | Two sources report one outside thing. | Both must build the same key. The built-in sources do. A custom source for pull requests must use `github/pull/<id>`, or `github/<host>/pull/<id>` outside github.com, which sous cannot check. |
 | 6 | The outside id moves: a ticket changes team, a repository is renamed. | Keys use ids that do not move. |
 | 7 | A new sous builds keys a new way, and every old item looks new. | A source's key format is frozen, and a test pins one key per built-in source. A change must write a second claim under the new key for each old claim. A trigger that sets `burst` holds if one slips through. |
 | 8 | An item that existed before turn-on shows up in the first poll. | sous drops every event of the first call, and the source never reports `matched` for an item that matched then. |

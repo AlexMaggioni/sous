@@ -485,9 +485,33 @@ describe("github-pr get", () => {
     const server = ((input: string, init?: RequestInit) => gh.fetch(String(input).replace("/api/v3/", "/"), init)) as typeof fetch;
     const get = (url: string, api: string) =>
       source.answer({ protocol: 1, verb: "get", watch: { repo: "acme/api" }, url }, { env: { SOUS_GITHUB_TOKEN: gh.token, SOUS_GITHUB_API_URL: api }, fetch: server, now: gh.clock }) as Promise<GetAnswer>;
-    assert.equal((await get("https://ghe.example.com/acme/api/pull/1", "https://ghe.example.com/api/v3")).event!.key, "github/pull/1001");
-    assert.equal((await get("https://acme.ghe.com/acme/api/pull/1", "https://api.acme.ghe.com")).event!.key, "github/pull/1001");
+    gh.change(1001, { html_url: "https://ghe.example.com/acme/api/pull/1" });
+    assert.equal((await get("https://ghe.example.com/acme/api/pull/1", "https://ghe.example.com/api/v3")).event!.key, "github/ghe.example.com/pull/1001");
+    gh.change(1001, { html_url: "https://acme.ghe.com/acme/api/pull/1" });
+    assert.equal((await get("https://acme.ghe.com/acme/api/pull/1", "https://api.acme.ghe.com")).event!.key, "github/acme.ghe.com/pull/1001");
     await assert.rejects(get("https://other.example.com/acme/api/pull/1", "https://ghe.example.com/api/v3"), /not a link to a GitHub pull request, such as https:\/\/ghe\.example\.com\//);
+  });
+
+  it("gives a pull request on GitHub Enterprise a key of its host, so it never shares a claim with one on github.com of the same id", async () => {
+    const com = fakeGithub();
+    com.add(1001);
+    const ghe = fakeGithub();
+    ghe.add(1001);
+    ghe.change(1001, { html_url: "https://ghe.example.com/acme/api/pull/1" });
+    const enterprise = ((input: string, init?: RequestInit) => ghe.fetch(String(input).replace("/api/v3/", "/"), init)) as typeof fetch;
+    const onCom = (request: Record<string, unknown>) => source.answer({ protocol: 1, watch: { repo: "acme/api" }, ...request }, { env: { SOUS_GITHUB_TOKEN: com.token }, fetch: com.fetch, now: com.clock }) as Promise<GetAnswer>;
+    const onGhe = (request: Record<string, unknown>) =>
+      source.answer({ protocol: 1, watch: { repo: "acme/api" }, ...request }, { env: { SOUS_GITHUB_TOKEN: ghe.token, SOUS_GITHUB_API_URL: "https://ghe.example.com/api/v3" }, fetch: enterprise, now: ghe.clock }) as Promise<GetAnswer>;
+
+    const a = await onCom({ verb: "get", url: "https://github.com/acme/api/pull/1" });
+    const b = await onGhe({ verb: "get", url: "https://ghe.example.com/acme/api/pull/1" });
+    assert.equal(a.event!.key, "github/pull/1001");
+    assert.equal(b.event!.key, "github/ghe.example.com/pull/1001");
+    assert.notEqual(a.event!.id, b.event!.id, "the event ids differ too");
+    assert.equal((await onGhe({ verb: "get", key: "github/ghe.example.com/pull/1001" })).event!.key, "github/ghe.example.com/pull/1001", "a get by its key");
+    await assert.rejects(onGhe({ verb: "get", key: "github/pull/1001" }), /no pull request with id 1001/, "a github.com key on an Enterprise trigger finds nothing");
+    // The Enterprise API answers a github.com link with its own pull request of the same owner, name and number.
+    await assert.rejects(onGhe({ verb: "get", url: "https://github.com/acme/api/pull/1" }), /is on github\.com, but this trigger reads the pull requests of ghe\.example\.com/);
   });
 
   it("answers that a pull request is gone when its repository answers and it does not, with no event", async () => {
