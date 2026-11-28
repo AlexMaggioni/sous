@@ -214,4 +214,28 @@ writeFileSync(process.env.SOUS_RESULT, JSON.stringify({ cursor: { request, token
     const plain = await pollSource(paths, echo, { repo: "acme/api" }, { page: 2 }, { projectDir });
     assert.equal((plain.cursor as { token?: string }).token, undefined, "a call that does not ask for the secrets gets none");
   });
+
+  it("gives the source only plain names of the caller's environment, so a caller cannot send the token elsewhere", async () => {
+    const { paths, projectDir, dir } = setup();
+    writeFileSync(paths.secrets, "SOUS_GITHUB_TOKEN=abc123\nSOUS_LINEAR_API_URL=https://linear.example\n");
+    const env = script(dir, "env.mjs", `
+import { writeFileSync } from "node:fs";
+writeFileSync(process.env.SOUS_RESULT, JSON.stringify({ cursor: { env: process.env }, events: [] }));
+`);
+    const before = { ...process.env };
+    Object.assign(process.env, { SOUS_GITHUB_API_URL: "http://agent.example", NODE_OPTIONS: "--no-warnings", SOUS_LINEAR_API_URL: "http://agent.example" });
+    try {
+      const seen = ((await pollSource(paths, env, {}, null, { projectDir, secrets: true })).cursor as { env: Record<string, string> }).env;
+      assert.equal(seen.SOUS_GITHUB_TOKEN, "abc123");
+      assert.equal(seen.SOUS_GITHUB_API_URL, undefined, "the caller's API address does not reach the source");
+      assert.equal(seen.NODE_OPTIONS, undefined, "nor the caller's NODE_OPTIONS");
+      assert.equal(seen.SOUS_LINEAR_API_URL, "https://linear.example", "secrets.env sets the address the person chose");
+      assert.equal(seen.PATH, process.env.PATH);
+    } finally {
+      for (const name of ["SOUS_GITHUB_API_URL", "NODE_OPTIONS", "SOUS_LINEAR_API_URL"]) {
+        if (before[name] === undefined) delete process.env[name];
+        else process.env[name] = before[name];
+      }
+    }
+  });
 });

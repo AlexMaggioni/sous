@@ -929,8 +929,10 @@ A source of your own is a file in `.sous/sources/` or `~/.sous/sources/`: `<name
 `secrets.env` in its environment when you call it, when a trigger you turned on calls it, or when
 an agent calls a source file whose text you pinned at a turn-on. An agent's or a run's `sous
 check`, `sous trigger test` or `sous trigger on` runs any other source file with none of them, so
-a file an agent wrote cannot read your tokens. A source sous ships always gets them. It answers
-three verbs:
+a file an agent wrote cannot read your tokens. A source sous ships always gets them. From the
+environment of whoever calls it, a source gets only `PATH`, `HOME`, `USER`, `LOGNAME`, `SHELL`,
+`TMPDIR`, `LANG`, `LC_ALL`, `LC_CTYPE` and `TZ`. Put a proxy, a CA file or `NODE_OPTIONS` that a
+source needs in `secrets.env`. It answers three verbs:
 
 - `describe`: `{ kinds, starts, watch }`, the event kinds, the ones that start a run, and each
   setting it takes.

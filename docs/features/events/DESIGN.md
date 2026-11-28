@@ -86,6 +86,10 @@ A source is a file named `<name>.mjs`, `.js`, `.py` or `.sh`. sous looks for it 
   trigger that is on calls it, or when the source is one sous ships or a file whose text a trigger
   that is on pinned. An agent's or a run's call to any other source file gets none of them, so a
   source an agent wrote cannot read the person's tokens through `sous check`.
+- From the caller's own environment a source gets only `PATH`, `HOME`, `USER`, `LOGNAME`, `SHELL`,
+  `TMPDIR`, `LANG`, `LC_ALL`, `LC_CTYPE` and `TZ`. Settings such as `NODE_OPTIONS`, a proxy or
+  `SOUS_GITHUB_API_URL` come from `secrets.env` alone, so an agent that calls a source cannot send
+  the person's token to another server.
 - The script writes its answer as JSON to the file named by `$SOUS_RESULT`.
 - A non-zero exit, or no answer within 30 seconds, is a failed call. A failed call changes nothing.
 - A source may answer `{ "error": "...", "wait": 120 }` and exit 0. That is a failed call too.
