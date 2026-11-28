@@ -27,7 +27,7 @@ import { nextRun, parseCron } from "../runs/cron.js";
 import { loadConfig, loadSecrets, type HomePaths } from "../runs/home.js";
 import { projectWorkflows, resolveWorkflow } from "./dir.js";
 import { checkInputs } from "./meta.js";
-import { ROOM_KEYS, ROOM_TURNS, SAYS } from "../room/options.js";
+import { ROOM_KEYS, ROOM_TURNS, SAYS, TALK_SAYS } from "../room/options.js";
 import { readWorkflowScript, type InRef, type RoomRef, type ScriptCall, type ScriptRefs, type Seen, type TalkRef } from "./script.js";
 
 export interface CheckResult {
@@ -210,21 +210,6 @@ function roomProblems(room: RoomRef): string[] {
   opening(props["opening"], labels?.map((member) => member.label), say);
   return found;
 }
-
-const got = (value: unknown) => JSON.stringify(value) ?? typeof value;
-
-/** What `sous check` says of a talk() and of a send() or an agent() with `in`. */
-const TALK_SAYS = {
-  options: "takes an options object with rounds and goal",
-  key: (key: string) => `${key} is not a talk() option. talk() takes rounds and goal.`,
-  rounds: (value: unknown) => `rounds is a whole number of 1 or more, got ${got(value)}`,
-  goal: "goal is a text, the room's new goal",
-  agent: "agent() takes no in. Only a member's send() goes into a room.",
-  schema: "a send with in takes no schema. It answers as a room turn does.",
-  until: "a send with in takes no until. It runs one turn, as a room turn does.",
-  room: "in is a room that room() made",
-  member: (label: string) => `${label} is not a member of the room, so it can't send in it`,
-};
 
 /** The literal name of a room() call, when the text shows one. */
 function roomName(room: RoomRef | undefined): string | undefined {

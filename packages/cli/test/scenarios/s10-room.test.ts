@@ -25,7 +25,7 @@ const claude = session({ label: 'claude', model: 'claude/haiku' })
 const gpt = session({ label: 'gpt', model: 'codex/gpt-fake' })
 const mediator = session({ label: 'mediator', model: 'claude/haiku' })
 await parallel([() => claude.send(${JSON.stringify(alone(CLAUDE_WORD))}), () => gpt.send(${JSON.stringify(alone(GPT_WORD))})])
-const talk = await room({ name: 'plan', goal: 'Share the words you were given, then the mediator writes them all down.', members: [mediator, claude, gpt], decider: mediator })
+const talk = await room({ name: 'plan', goal: 'Share the words you were given, then the mediator writes them all down.', members: [mediator, claude, gpt], decider: mediator }).talk()
 return { ended: talk.ended, decision: talk.decision, rounds: talk.rounds, transcript: talk.transcript }`;
 
 /** The fakes' turns: the log lines that carry a prompt. */

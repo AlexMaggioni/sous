@@ -162,7 +162,7 @@ The steps a workflow can use:
 | `agent(prompt, options)` | runs an agent in a fresh session, with its model, effort, skills, MCP servers, timeout and output schema |
 | `session(options)`, `.send(prompt, options)` | make one agent session that several steps share, then run a step on it |
 | `.fork(options)` | copy a session into a new one, which goes on apart from it |
-| `room(options)` | let several sessions talk in rounds until they agree or a decider decides |
+| `room(options)`, `.talk(options)` | make a room of several sessions, then let them talk in rounds until they agree or a decider decides |
 | `sh`, `js`, `py`, `run`, `waitUntil` | run code on this machine. They take no agent slot and count no tokens. |
 | `parallel`, `pipeline` | run steps at once, or run items through stages |
 | `ask(question, options)` | ask you a question through the inbox |

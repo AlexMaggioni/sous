@@ -113,6 +113,13 @@ export interface EngineFields<S extends TSchema | undefined = TSchema | undefine
   onUsage?: (usage: AgentUsage) => void;
   /** Called once when the turn waits because a person holds its session. NOT hashed. */
   onWait?: () => void;
+  /** The turn's own note: sous's words for this turn, such as a room's rules and messages. The
+   *  harness sends it apart from the prompt, before it, and only with the first turn of the call.
+   *  Scripts do not set it. NOT hashed. */
+  note?: string;
+  /** Called with the note the turn is sent with, its own and the resume's joined, when it has one.
+   *  NOT hashed. */
+  onNote?: (note: string) => void;
   /** Out-of-band result provenance for the current attempt. The last report received
    *  before the attempt settles wins; late reports are dropped by the engine. */
   onResultProvenance?: (provenance: AgentResultProvenance) => void;
@@ -227,8 +234,8 @@ export interface PlannedRequest extends Omit<EngineFields, "callIndex" | "callHa
   disallowedToolNames?: string[];
   /** The account the step's harness runs as. */
   account?: Account;
-  /** A resume's note on a slash prompt, which goes apart from the prompt. On a plain prompt the
-   *  note is in the prompt, after a blank line. */
+  /** The note the turn is sent with: its own note and the resume's, joined. It goes apart from the
+   *  prompt, which stays as written. */
   note?: string;
 }
 

@@ -1,24 +1,36 @@
-// The room's loop. Each turn is one send() on a member's handle, with until "turn" and the room's
-// schema, so each member goes on in its own session and every turn is an ordinary agent step:
-// the journal, a resume, retries, --set, sous tell and sous join hold for it. room/order.ts names
-// who speaks and when the room ends, and room/prompt.ts writes each turn's prompt and schema.
+// Rooms. room() reads its options, makes the room and starts nothing. <room>.talk() runs rounds of
+// turns until the room ends, or until it has run the rounds it was given and pauses. A later talk
+// goes on from the transcript as it stands: its rounds go on from the room's count, maxRounds
+// counts the rounds of every talk, and a new goal wakes every member. A send with `in` gives a
+// member text of its own between talks: the prompt goes as written, the room's text goes in its
+// note, and the messages of its answer join the transcript at the last round run.
+//
+// Each room turn is one send() on a member's handle, with until "turn" and the room's schema, so
+// each member goes on in its own session and every turn is an ordinary agent step: the journal, a
+// resume, retries, --set, sous tell and sous join hold for it. The room's text goes in the turn's
+// note, apart from its prompt. room/order.ts names who speaks and when the room ends, and
+// room/prompt.ts writes each turn's note, prompt and schema.
 //
 // The answers of a round join the transcript in member order, never in the order the turns
-// finished, so a resumed room asks the same prompts and replays its turns. A turn runs inside the
+// finished, so a resumed room sends the same notes and replays its turns. A turn runs inside the
 // script's parallel(), so a failure that ends the run ends it here too, and any other failure
 // counts as a member that said nothing and is done.
 //
 // A member whose turn waits for the person, because its agent asked or the person stepped in,
 // gives way: in "together" and "in order" the other members go on, and its answer joins the
-// transcript at the first round boundary after its turn ends. A room where a person stepped in
-// may then ask other prompts on a resume, and those turns run live. In "moderated" one member
-// speaks at a time, so the room waits for it.
+// transcript at the first round boundary after its turn ends. In "moderated" one member speaks at
+// a time, so the room waits for it. A talk ends once every such turn has ended.
 
+import { WorkflowError, WorkflowErrorCode } from "../errors.js";
+import type { RoomTag } from "../run-events.js";
+import type { RoomDoor, RoomEntry, RoomGate } from "../turns/session.js";
 import type { Ended, MemberState, RoomMessage, Turns } from "./order.js";
 import { atTable, ending, lastTurn, together } from "./order.js";
-import { readRoomOptions, type Describe, type RoomMember, type RoomSetup } from "./options.js";
-import { decideNow, firstPrompt, laterPrompt, turnSchema, type Hears } from "./prompt.js";
-import type { RoomTag } from "../run-events.js";
+import { readRoomOptions, readTalkOptions, TALK_SAYS, type Describe, type RoomMember, type RoomSetup, type TalkOptions } from "./options.js";
+import { decideNow, firstNote, laterNote, NEW_MESSAGES, newGoal, OPENS, turnSchema, type Hears, type RoomWords } from "./prompt.js";
+
+/** Today's words for a room's prompts and notes. */
+const ROOM_WORDS: RoomWords = { opens: OPENS, newMessages: NEW_MESSAGES, firstNote, laterNote, newGoal, decideNow };
 
 export interface RoomDeps {
   /** Runs turns as the script's parallel() does. */
@@ -29,10 +41,14 @@ export interface RoomDeps {
   describe: Describe;
   /** Calls `fn` each time a turn of the session `label` waits for the person. Gives the call that stops it. */
   watch: (label: string, fn: () => void) => () => void;
-  /** Runs `fn` as a turn of the room `tag`, so its step records the room. */
-  inRoom: <T>(tag: RoomTag, fn: () => T) => T;
-  /** Gets the room as it stands: at its start, after each answer and at its end. */
+  /** Runs `fn` as a turn of the room `tag` with `note` as its own note, so its step records both. */
+  inRoom: <T>(tag: RoomTag, note: string, fn: () => T) => T;
+  /** Gets the room as it stands: at room(), at each talk's start, after each answer and at each talk's end. */
   note?: (room: RoomNote) => void;
+  /** Wraps a function the script calls, as the script's globals are wrapped. */
+  track?: <F extends (...args: never[]) => unknown>(fn: F) => F;
+  /** Other words for the room's prompts and notes, over today's. */
+  words?: Partial<RoomWords>;
 }
 
 /** A room as it stands, for the run's page. */
@@ -40,25 +56,39 @@ export interface RoomNote {
   name: string;
   /** Which room() call of its run it is, from 1. Its turns carry the same number. */
   call: number;
+  /** The goal the last talk gave, else room()'s. */
   goal: string;
   /** The members' labels, in order. */
   members: string[];
   turns: Turns;
   hears: Hears;
   decider?: string;
+  /** The rounds of every talk so far. */
   rounds: number;
   /** Every message so far, the opening first with round 0. */
   transcript: RoomMessage[];
+  /** How the last talk ended, once it has. */
+  ended?: Ended;
+  /** The decision of the last talk, once the decider gave one. */
+  decision?: unknown;
+  /** Each talk so far, in order. A turn's room tag names its talk by its place here, from 1. */
+  talks: TalkNote[];
+}
+
+/** One talk of a room, for the run's page. */
+export interface TalkNote {
+  /** The rounds it ran. */
+  rounds: number;
   /** How it ended, once it has. */
   ended?: Ended;
-  /** The decider's decision, once it gave one. */
+  /** Its decision, once the decider gave one. */
   decision?: unknown;
 }
 
-/** What room() returns. */
+/** What talk() returns. The rounds, transcript and members are the room's, over every talk. */
 export interface RoomResult {
   ended: Ended;
-  /** The decider's decision, or null. */
+  /** This talk's decision, or null. */
   decision: unknown;
   rounds: number;
   /** Every message, the opening first with round 0. */
@@ -66,8 +96,17 @@ export interface RoomResult {
   members: Record<string, { turns: number; done: boolean }>;
 }
 
+/** What room() returns. */
+export interface RoomHandle {
+  talk(options?: unknown): Promise<RoomResult>;
+}
+
 interface Member extends MemberState, RoomMember {
   turns: number;
+  /** It had a room turn. A send with `in` is no room turn. */
+  spoke?: boolean;
+  /** The goal its last note held, so a talk's new goal reaches its next note once. */
+  goal?: string;
 }
 
 /** A turn that waits for the person. Its answer joins the transcript once it ends. */
@@ -82,207 +121,366 @@ type Outcome = { answer: unknown } | { waits: Waiting };
 
 const isObject = (value: unknown): value is Record<string, unknown> => value !== null && typeof value === "object" && !Array.isArray(value);
 
+function fail(message: string): never {
+  throw new WorkflowError(message, WorkflowErrorCode.SCRIPT_VALIDATION_ERROR, { recoverable: false });
+}
+
 /** A message's first line, as the log shows it. */
 function firstLine(text: string): string {
   const line = text.trim().split("\n")[0] ?? "";
   return line.length > 120 ? `${line.slice(0, 120)}...` : line;
 }
 
-/** Makes room(), which reads its options, runs its turns and gives { ended, decision, rounds, transcript, members }. */
-export function createRoom(deps: RoomDeps) {
-  let calls = 0;
-  return (given: unknown): Promise<RoomResult> => {
-    const setup = readRoomOptions(given, deps.describe);
-    return runRoom(setup, ++calls, deps);
+/**
+ * Makes room(), which reads its options and gives a room with talk(), and the gate a send reads:
+ * a send with `in` enters a room, and any other send to a member waits for no talk.
+ */
+export function createRoom(deps: RoomDeps): { room: (given: unknown) => RoomHandle; gate: RoomGate } {
+  const track = deps.track ?? (<F>(fn: F) => fn);
+  const made = new WeakMap<object, Room>();
+  const rooms: Room[] = [];
+  const room = (given: unknown): RoomHandle => {
+    const one = new Room(readRoomOptions(given, deps.describe), rooms.length + 1, deps);
+    rooms.push(one);
+    const handle = Object.freeze({ talk: track((options?: unknown) => one.talk(options)) });
+    made.set(handle, one);
+    return handle;
   };
+  const gate: RoomGate = {
+    enter: (value, label, where) => {
+      const one = isObject(value) ? made.get(value) : undefined;
+      if (!one) fail(`${where}: ${TALK_SAYS.room}`);
+      return one.enter(label, where);
+    },
+    outside: (label, where) => {
+      const talking = rooms.find((one) => one.talking && one.has(label));
+      if (talking) fail(`${where}: a send() outside the room "${talking.name}" is refused while the room talks. Send it once talk() returns.`);
+    },
+  };
+  return { room, gate };
 }
 
-async function runRoom(room: RoomSetup, call: number, deps: RoomDeps): Promise<RoomResult> {
-  const transcript: RoomMessage[] = [...room.opening];
-  const members: Member[] = room.members.map((member) => ({ ...member, done: false, busy: false, turns: 0 }));
-  const byLabel = new Map(members.map((member) => [member.label, member]));
-  const waiting = new Map<string, Waiting>();
-  let rounds = 0;
-  let decided = false;
-  let decision: unknown = null;
+class Room {
+  readonly name: string;
+  /** A talk runs. */
+  talking = false;
+  private readonly room: RoomSetup;
+  private readonly tag: RoomTag;
+  private readonly transcript: RoomMessage[];
+  private readonly members: Member[];
+  private readonly byLabel: Map<string, Member>;
+  private readonly waiting = new Map<string, Waiting>();
+  private rounds = 0;
+  private talks = 0;
+  /** Sends with `in` that run. */
+  private sending = 0;
+  /** How the last talk ended. */
+  private ended: Ended | undefined;
+  /** Each talk so far, for the page. */
+  private readonly talkNotes: TalkNote[] = [];
+  // The talk that runs: the room's rounds at its start, the rounds it was given, and its decision.
+  private start = 0;
+  private limit: number | undefined;
+  private decided = false;
+  private decision: unknown = null;
   /** The member the decider named to speak next, in "moderated". */
-  let next: string | null = null;
-  const say = (text: string) => deps.log(`room ${room.name}  ${text}`);
-  for (const message of transcript) say(`${message.from} to ${message.to}: ${firstLine(message.text)}`);
-  const tag: RoomTag = { name: room.name, call };
+  private next: string | null = null;
+  /** sous's words for the room's prompts and notes. */
+  private readonly words: RoomWords;
+
+  constructor(
+    setup: RoomSetup,
+    call: number,
+    private readonly deps: RoomDeps,
+  ) {
+    this.room = { ...setup };
+    this.words = { ...ROOM_WORDS, ...deps.words };
+    this.name = setup.name;
+    this.tag = { name: setup.name, call };
+    this.transcript = [...setup.opening];
+    this.members = setup.members.map((member) => ({ ...member, done: false, busy: false, turns: 0 }));
+    this.byLabel = new Map(this.members.map((member) => [member.label, member]));
+    for (const message of this.transcript) this.say(`${message.from} to ${message.to}: ${firstLine(message.text)}`);
+    this.note();
+  }
+
+  has(label: string): boolean {
+    return this.byLabel.has(label);
+  }
+
+  /** Starts a talk. A wrong option, or a talk or a send with `in` that runs, fails it before any turn. */
+  talk(given: unknown): Promise<RoomResult> {
+    const options = readTalkOptions(given);
+    if (this.talking) fail(`room "${this.name}": talk() runs while another talk() of the room runs. Wait for it to return first.`);
+    if (this.sending > 0) fail(`room "${this.name}": talk() runs while a send() in the room runs. Wait for the send() first.`);
+    this.talking = true;
+    return this.run(options).finally(() => {
+      this.talking = false;
+    });
+  }
+
+  /** Checks a send with `in` from the member `label`. Its call gives the note and schema of its turn, and where its answer goes. */
+  enter(label: string, where: string): RoomDoor {
+    const member = this.byLabel.get(label);
+    if (!member) fail(`${where}: ${TALK_SAYS.member(label, this.name)}`);
+    if (this.talking) fail(`${where}: a send() in the room "${this.name}" is refused while the room talks. Send it once talk() returns.`);
+    return { schema: turnSchema(this.room, label), open: () => this.open(member) };
+  }
+
+  private open(member: Member): RoomEntry {
+    member.turns++;
+    this.sending++;
+    const note = this.noteFor(member);
+    let open = true;
+    return {
+      note,
+      end: (answer) => {
+        if (!open) return;
+        open = false;
+        this.sending--;
+        if (isObject(answer)) this.hear(member, answer, this.rounds);
+        this.note();
+      },
+    };
+  }
+
+  private say(text: string) {
+    this.deps.log(`room ${this.name}  ${text}`);
+  }
+
   /** Tells the run how the room stands. */
-  const note = (ended?: Ended) =>
-    deps.note?.({
+  private note() {
+    const room = this.room;
+    this.deps.note?.({
       name: room.name,
-      call,
+      call: this.tag.call,
       goal: room.goal,
-      members: members.map((member) => member.label),
+      members: this.members.map((member) => member.label),
       turns: room.turns,
       hears: room.hears,
       ...(room.decider === undefined ? {} : { decider: room.decider }),
-      rounds,
-      transcript: transcript.map((message) => ({ ...message })),
-      ...(ended ? { ended } : {}),
-      ...(decided ? { decision } : {}),
+      rounds: this.rounds,
+      transcript: this.transcript.map((message) => ({ ...message })),
+      ...(this.ended ? { ended: this.ended } : {}),
+      ...(this.decided ? { decision: this.decision } : {}),
+      talks: this.talkNotes.map((talk, index) =>
+        index < this.talkNotes.length - 1 ? { ...talk } : { rounds: this.rounds - this.start, ...(this.ended ? { ended: this.ended } : {}), ...(this.decided ? { decision: this.decision } : {}) },
+      ),
     });
-  note();
+  }
 
-  /** Sends the member its turn: what is new since its last turn, and `note` after it. */
-  const send = (member: Member, note?: string): Promise<unknown> => {
-    const prompt = member.read === undefined ? firstPrompt(room, member.label, transcript, rounds) : laterPrompt(room, member.label, transcript, member.read, rounds);
-    member.read = transcript.length;
+  /** A member's note: the room's text it has not read, in round `round`, and the new goal once. */
+  private noteFor(member: Member, round?: number): string {
+    const { firstNote, laterNote, newGoal } = this.words;
+    const text = member.read === undefined ? firstNote(this.room, member.label, this.transcript, round) : laterNote(this.room, member.label, this.transcript, member.read, round);
+    const goal = member.read !== undefined && member.goal !== this.room.goal ? `\n\n${newGoal(this.room.goal)}` : "";
+    member.read = this.transcript.length;
+    member.goal = this.room.goal;
+    return `${text}${goal}`;
+  }
+
+  /** Sends the member its room turn, with the room's text in its note and `extra` after it. */
+  private send(member: Member, extra?: string): Promise<unknown> {
+    const prompt = this.talks === 1 && this.rounds === 1 && !member.spoke ? this.words.opens : this.words.newMessages;
+    const note = this.noteFor(member, this.rounds);
+    member.spoke = true;
+    member.wake = false;
     member.turns++;
-    return deps.inRoom(tag, () => member.handle.send(note ? `${prompt}\n\n${note}` : prompt, { until: "turn", schema: turnSchema(room, member.label) }));
-  };
+    const schema = turnSchema(this.room, member.label);
+    return this.deps.inRoom({ ...this.tag, talk: this.talks }, extra ? `${note}\n\n${extra}` : note, () => member.handle.send(prompt, { until: "turn", schema }));
+  }
 
   /** A whole turn, run as parallel() runs one: null when it failed and the run goes on. */
-  const whole = async (member: Member, note?: string): Promise<unknown> => (await deps.parallel([() => send(member, note)]))[0];
+  private async whole(member: Member, extra?: string): Promise<unknown> {
+    return (await this.deps.parallel([() => this.send(member, extra)]))[0];
+  }
 
   /** A turn that gives way once it waits for the person. */
-  const mayWait = (member: Member): Promise<Outcome> => {
+  private mayWait(member: Member): Promise<Outcome> {
     let stop = () => {};
     const waits = new Promise<void>((resolve) => {
-      stop = deps.watch(member.label, resolve);
+      stop = this.deps.watch(member.label, resolve);
     });
-    const sent = send(member);
+    const sent = this.send(member);
     const turn: Waiting = { sent, settled: false, ended: Promise.resolve() };
     turn.ended = sent.then(
       () => void (turn.settled = true),
       () => void (turn.settled = true),
     );
     return Promise.race([sent.then((answer): Outcome => ({ answer })), waits.then((): Outcome => ({ waits: turn }))]).finally(stop);
-  };
+  }
 
-  /** Puts a member's answer in the transcript, in round `round`, and tells the run how the room stands. */
-  const take = (member: Member, answer: unknown, round: number) => {
+  /** Puts the messages of a member's answer in the transcript, in round `round`. */
+  private hear(member: Member, answer: Record<string, unknown>, round: number) {
+    for (const message of Array.isArray(answer.messages) ? answer.messages : []) {
+      if (!isObject(message) || typeof message.text !== "string") continue;
+      const to = typeof message.to === "string" && message.to !== member.label && (message.to === "all" || this.byLabel.has(message.to)) ? message.to : "all";
+      this.transcript.push({ round, from: member.label, to, text: message.text });
+      this.say(`${member.label} to ${to}: ${firstLine(message.text)}`);
+    }
+  }
+
+  /** Takes a member's answer to a room turn, in round `round`, and tells the run how the room stands. */
+  private take(member: Member, answer: unknown, round: number) {
     try {
       member.busy = false;
-      waiting.delete(member.label);
+      this.waiting.delete(member.label);
       if (!isObject(answer)) {
         member.done = true;
-        say(`${member.label} gave no answer`);
+        this.say(`${member.label} gave no answer`);
         return;
       }
-      for (const message of Array.isArray(answer.messages) ? answer.messages : []) {
-        if (!isObject(message) || typeof message.text !== "string") continue;
-        const to = typeof message.to === "string" && message.to !== member.label && (message.to === "all" || byLabel.has(message.to)) ? message.to : "all";
-        transcript.push({ round, from: member.label, to, text: message.text });
-        say(`${member.label} to ${to}: ${firstLine(message.text)}`);
-      }
+      this.hear(member, answer, round);
       member.done = answer.done === true;
-      if (member.label !== room.decider) return;
+      if (member.label !== this.room.decider) return;
       if (answer.decision !== null && answer.decision !== undefined) {
-        decided = true;
-        decision = answer.decision;
+        this.decided = true;
+        this.decision = answer.decision;
       }
-      next = typeof answer.next === "string" && answer.next !== member.label && byLabel.has(answer.next) ? answer.next : null;
+      this.next = typeof answer.next === "string" && answer.next !== member.label && this.byLabel.has(answer.next) ? answer.next : null;
     } finally {
-      note();
+      this.note();
     }
-  };
+  }
 
   /** Takes each turn's outcome, in the order the members spoke: an answer, or a turn that waits. */
-  const settle = (labels: readonly string[], outcomes: readonly unknown[]) => {
+  private settle(labels: readonly string[], outcomes: readonly unknown[]) {
     labels.forEach((label, index) => {
-      const member = byLabel.get(label)!;
+      const member = this.byLabel.get(label)!;
       const outcome = outcomes[index] as Outcome | null | undefined;
       if (outcome && "waits" in outcome) {
         member.busy = true;
-        waiting.set(label, outcome.waits);
-        say(`${label} waits for the person. The room goes on without it.`);
-      } else take(member, outcome?.answer ?? null, rounds);
+        this.waiting.set(label, outcome.waits);
+        this.say(`${label} waits for the person. The room goes on without it.`);
+      } else this.take(member, outcome?.answer ?? null, this.rounds);
     });
-  };
+  }
 
   /** Takes the answers of the turns that waited for the person, in member order: those that ended, or with `all` every one. */
-  const collect = async (all: boolean) => {
-    for (const member of members) {
-      const turn = waiting.get(member.label);
+  private async collect(all: boolean) {
+    for (const member of this.members) {
+      const turn = this.waiting.get(member.label);
       if (!turn || (!all && !turn.settled)) continue;
-      const [answer] = await deps.parallel([() => turn.sent]);
-      take(member, answer, rounds);
+      const [answer] = await this.deps.parallel([() => turn.sent]);
+      this.take(member, answer, this.rounds);
     }
-  };
+  }
 
   /** Waits for any turn that waits for the person to end. */
-  const anyEnds = () => Promise.race([...waiting.values()].map((turn) => turn.ended));
+  private anyEnds() {
+    return Promise.race([...this.waiting.values()].map((turn) => turn.ended));
+  }
 
-  const check = (silent: boolean) =>
-    ending({
-      members,
-      ...(room.decider === undefined ? {} : { decider: room.decider }),
-      decided,
-      rounds,
-      ...(room.maxRounds === undefined ? {} : { maxRounds: room.maxRounds }),
+  private check(silent: boolean) {
+    const { decider, maxRounds } = this.room;
+    return ending({
+      members: this.members,
+      ...(decider === undefined ? {} : { decider }),
+      decided: this.decided,
+      rounds: this.rounds,
+      ...(maxRounds === undefined ? {} : { maxRounds }),
       silent,
+      paused: this.limit !== undefined && this.rounds - this.start >= this.limit,
     });
+  }
 
   /** "together": each round, every free member with something new speaks at once. */
-  const inRounds = async (): Promise<Ended> => {
+  private async inRounds(): Promise<Ended> {
     for (;;) {
-      await collect(false);
-      const speakers = together(members, transcript);
-      const ended = check(speakers.length === 0);
+      await this.collect(false);
+      const speakers = together(this.members, this.transcript);
+      const ended = this.check(speakers.length === 0);
       if (ended) return ended;
       if (speakers.length === 0) {
-        await anyEnds();
+        await this.anyEnds();
         continue;
       }
-      rounds++;
-      settle(speakers, await deps.parallel(speakers.map((label) => () => mayWait(byLabel.get(label)!))));
+      this.rounds++;
+      this.settle(speakers, await this.deps.parallel(speakers.map((label) => () => this.mayWait(this.byLabel.get(label)!))));
     }
-  };
+  }
 
-  /** "in order": one member at a time around the table. The room ends at once on a decision. */
-  const aroundTable = async (): Promise<Ended> => {
+  /** "in order": one member at a time around the table. The talk ends at once on a decision. */
+  private async aroundTable(): Promise<Ended> {
+    const { members, transcript, byLabel } = this;
     for (;;) {
-      await collect(false);
+      await this.collect(false);
       const first = atTable(members, transcript, -1);
-      const ended = check(first === undefined);
+      const ended = this.check(first === undefined);
       if (ended) return ended;
       if (first === undefined) {
-        await anyEnds();
+        await this.anyEnds();
         continue;
       }
-      rounds++;
+      this.rounds++;
       for (let label: string | undefined = first; label !== undefined; label = atTable(members, transcript, members.indexOf(byLabel.get(label)!))) {
         const member = byLabel.get(label)!;
-        settle([label], await deps.parallel([() => mayWait(member)]));
-        if (decided) return "decided";
+        this.settle([label], await this.deps.parallel([() => this.mayWait(member)]));
+        if (this.decided) return "decided";
       }
     }
-  };
+  }
 
   /** "moderated": the decider speaks, then the member it names. A round is one pick. */
-  const moderated = async (): Promise<Ended> => {
-    const decider = byLabel.get(room.decider!)!;
+  private async moderated(): Promise<Ended> {
+    const decider = this.byLabel.get(this.room.decider!)!;
     for (;;) {
-      const ended = check(false);
+      const ended = this.check(false);
       if (ended) return ended;
-      rounds++;
-      take(decider, await whole(decider), rounds);
-      if (decided) return "decided";
-      const picked = next === null ? undefined : byLabel.get(next);
-      if (!picked) return check(true) ?? "quiet";
-      take(picked, await whole(picked), rounds);
+      this.rounds++;
+      this.take(decider, await this.whole(decider), this.rounds);
+      if (this.decided) return "decided";
+      const picked = this.next === null ? undefined : this.byLabel.get(this.next);
+      if (!picked) return this.check(true) ?? "quiet";
+      this.take(picked, await this.whole(picked), this.rounds);
     }
-  };
-
-  let ended = await (room.turns === "moderated" ? moderated() : room.turns === "in order" ? aroundTable() : inRounds());
-  // A room that ends while a member is with the person returns once that member's turn ends.
-  await collect(true);
-  if (decided) ended = "decided";
-  if (lastTurn(ended, room.decider, decided)) {
-    take(byLabel.get(room.decider!)!, await whole(byLabel.get(room.decider!)!, decideNow(ended as Exclude<Ended, "decided">, room.maxRounds)), rounds);
-    if (decided) ended = "decided";
   }
-  say(`ended ${ended} after ${rounds} round${rounds === 1 ? "" : "s"}`);
-  note(ended);
-  return {
-    ended,
-    decision: decided ? decision : null,
-    rounds,
-    transcript: transcript.map((message) => ({ ...message })),
-    members: Object.fromEntries(members.map((member) => [member.label, { turns: member.turns, done: member.done }])),
-  };
+
+  /**
+   * One talk. The room's first talk, or a talk with a new goal, wakes every member. A room whose
+   * maxRounds are spent ends "limit" at once, and a talk where nobody has a message it has not
+   * read ends "quiet" at once. Neither runs a turn.
+   */
+  private async run(options: TalkOptions): Promise<RoomResult> {
+    this.talks++;
+    this.start = this.rounds;
+    this.limit = options.rounds;
+    this.decided = false;
+    this.decision = null;
+    this.next = null;
+    this.ended = undefined;
+    this.talkNotes.push({ rounds: 0 });
+    if (options.goal !== undefined) this.room.goal = options.goal;
+    const wakes = this.talks === 1 || options.goal !== undefined;
+    for (const member of this.members) member.wake = wakes;
+    this.note();
+    const { decider, maxRounds, turns } = this.room;
+    let ended: Ended;
+    try {
+      if (maxRounds !== undefined && this.rounds >= maxRounds) ended = "limit";
+      else if (!wakes && together(this.members, this.transcript).length === 0) ended = "quiet";
+      else ended = await (turns === "moderated" ? this.moderated() : turns === "in order" ? this.aroundTable() : this.inRounds());
+      // A talk that ends while a member is with the person returns once that member's turn ends.
+      await this.collect(true);
+      if (this.decided) ended = "decided";
+      if (lastTurn(ended, decider, this.decided, this.rounds - this.start)) {
+        const last = this.byLabel.get(decider!)!;
+        this.take(last, await this.whole(last, this.words.decideNow(ended as Exclude<Ended, "decided" | "paused">, maxRounds)), this.rounds);
+        if (this.decided) ended = "decided";
+      }
+    } finally {
+      for (const member of this.members) member.wake = false;
+    }
+    this.say(`ended ${ended} after ${this.rounds} round${this.rounds === 1 ? "" : "s"}`);
+    this.ended = ended;
+    this.talkNotes[this.talkNotes.length - 1] = { rounds: this.rounds - this.start, ended, ...(this.decided ? { decision: this.decision } : {}) };
+    this.note();
+    return {
+      ended,
+      decision: this.decided ? this.decision : null,
+      rounds: this.rounds,
+      transcript: this.transcript.map((message) => ({ ...message })),
+      members: Object.fromEntries(this.members.map((member) => [member.label, { turns: member.turns, done: member.done }])),
+    };
+  }
 }

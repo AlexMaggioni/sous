@@ -57,7 +57,8 @@ return { summary: built }
 - A step runs until its agent says done, or one turn with `until: "turn"`. A failed `check`, a
   command or a function, goes back to the agent. `maxTurns` and `maxRepairs` cap it when set.
   `ask: false` stops the agent asking the person.
-- `room({ goal, members, decider })` lets sessions talk until they agree or the decider decides.
+- `room({ goal, members, decider })` makes a room, and its `talk()` lets them talk until
+  they agree or the decider decides.
 - `sh`, `js`, `py`, `run` and `waitUntil` run code and spend no tokens.
 - `ask(question, { choices })` asks the person. `answeredBy: "anyone"` lets an agent answer too.
 - `breakpoint(title, step)` runs the step, then waits for the person to approve it. Code steps,

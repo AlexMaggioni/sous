@@ -12,6 +12,7 @@ import { decisionOf, type Decision } from "./runs/inbox.js";
 import { parseDurationSeconds } from "./duration.js";
 import { isSchemaObject } from "./steps/answer.js";
 import { cloneStrictJsonValue } from "./strict-json.js";
+import type { RoomWords } from "./room/prompt.js";
 import { createRoom, type RoomNote } from "./room/room.js";
 import { createSessions, type SessionPlaces } from "./turns/session.js";
 
@@ -57,6 +58,8 @@ export interface SousGlobalDeps {
   parallel: (thunks: Array<() => Promise<unknown>>) => Promise<unknown[]>;
   /** Gets each room as it stands: at its start, after each answer and at its end. */
   onRoom?: (room: RoomNote) => void;
+  /** Other words for the rooms' prompts and notes, as a test gives them. */
+  roomWords?: Partial<RoomWords>;
 }
 
 interface StepOptions {
@@ -120,7 +123,7 @@ function plainCopy<T>(value: T): T {
 }
 
 export function createSousGlobals(deps: SousGlobalDeps) {
-  const { session, agent, describe, watch, inRoom } = createSessions({
+  const { session, agent, describe, watch, inRoom, useRooms } = createSessions({
     agent: deps.agent,
     resolveCwd: deps.resolveCwd,
     // A check command is a code step that may fail, as sh runs it.
@@ -142,7 +145,8 @@ export function createSousGlobals(deps: SousGlobalDeps) {
   });
 
   /** Agents that talk to each other until they reach a goal. Each member is a session handle. */
-  const room = createRoom({ parallel: deps.parallel, log: deps.log, describe, watch, inRoom, ...(deps.onRoom ? { note: deps.onRoom } : {}) });
+  const { room, gate } = createRoom({ parallel: deps.parallel, log: deps.log, describe, watch, inRoom, ...(deps.onRoom ? { note: deps.onRoom } : {}), ...(deps.track ? { track: deps.track } : {}), ...(deps.roomWords ? { words: deps.roomWords } : {}) });
+  useRooms(gate);
 
   const exec = (spec: ExecSpec, options: StepOptions, defaultLabel: string, where: string): Promise<unknown> => {
     const schema = schemaOf(options.schema, where);

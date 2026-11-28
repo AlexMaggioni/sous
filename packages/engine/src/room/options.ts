@@ -1,5 +1,5 @@
-// Reads and checks room()'s options before the room's first turn. A wrong option fails the script
-// with what to write instead. workflows/check.ts checks what it can see of them in the script's
+// Reads and checks the options of room() and of a room's talk() before any turn. A wrong option
+// fails the script with what to write instead. workflows/check.ts checks what it can see of them in the script's
 // text, and this checks all of them again, since a script can build them in code.
 
 import { WorkflowError, WorkflowErrorCode } from "../errors.js";
@@ -96,6 +96,52 @@ function openingOf(value: unknown, labels: ReadonlySet<string>): RoomMessage[] {
     if (typeof text !== "string") fail(SAYS.text(index, text));
     return { round: 0, from, to, text };
   });
+}
+
+/** talk()'s options. */
+const TALK_KEYS = ["rounds", "goal"] as const;
+const TALK_KEY_SET = new Set<string>(TALK_KEYS);
+
+/** A talk's options, read and checked. */
+export interface TalkOptions {
+  /** How many rounds the talk runs before it pauses. Without it, the talk runs until the room ends. */
+  rounds?: number;
+  /** The room's new goal. It wakes every member. */
+  goal?: string;
+}
+
+/**
+ * What a run says of a wrong talk() option or a wrong send with in. workflows/check.ts says the
+ * same words of what it sees in the text.
+ */
+export const TALK_SAYS = {
+  options: "takes an options object with rounds and goal",
+  key: (key: string) => `${key} is not a talk() option. talk() takes rounds and goal.`,
+  rounds: (value: unknown) => `rounds is a whole number of 1 or more, got ${got(value)}`,
+  goal: "goal is a text, the room's new goal",
+  agent: "agent() takes no in. Only a member's send() goes into a room.",
+  schema: "a send with in takes no schema. It answers as a room turn does.",
+  until: "a send with in takes no until. It runs one turn, as a room turn does.",
+  room: "in is a room that room() made",
+  /** The run names the room. sous check names only the handle. */
+  member: (label: string, room?: string) => `${label} is not a member of the room${room === undefined ? "" : ` "${room}"`}, so it can't send in it`,
+};
+
+/** Reads talk()'s options. Each option is read once, so a getter can't give two values. */
+export function readTalkOptions(given: unknown): TalkOptions {
+  const fail = (message: string): never => {
+    throw new WorkflowError(`talk(): ${message}`, WorkflowErrorCode.SCRIPT_VALIDATION_ERROR, { recoverable: false });
+  };
+  if (given === undefined) return {};
+  if (!isObject(given)) fail(TALK_SAYS.options);
+  const options = given as Record<string, unknown>;
+  for (const key of Object.keys(options)) {
+    if (!TALK_KEY_SET.has(key)) fail(TALK_SAYS.key(key));
+  }
+  const { rounds, goal } = options;
+  if (rounds !== undefined && (typeof rounds !== "number" || !Number.isInteger(rounds) || rounds < 1)) fail(TALK_SAYS.rounds(rounds));
+  if (goal !== undefined && (typeof goal !== "string" || !goal.trim())) fail(TALK_SAYS.goal);
+  return { ...(rounds === undefined ? {} : { rounds: rounds as number }), ...(typeof goal === "string" ? { goal: goal.trim() } : {}) };
 }
 
 /** Reads room()'s options. Each option is read once, so a getter can't give two values. */

@@ -47,6 +47,8 @@ export interface RunAgentStartPayload extends RunEventOrigin {
 export interface RoomTag {
   name: string;
   call: number;
+  /** Which talk() of the room the turn runs in, from 1. */
+  talk?: number;
 }
 
 export interface RunAgentEndPayload extends RunEventOrigin {

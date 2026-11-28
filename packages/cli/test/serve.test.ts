@@ -369,9 +369,9 @@ describe("a room on the run page", () => {
 const a = session({ label: 'a' })
 const b = session({ label: 'b' })
 await a.send('Before the room.')
-return (await room({ name: 'plan', goal: 'Agree on a plan.', members: [a, b] })).ended`;
+return (await room({ name: 'plan', goal: 'Agree on a plan.', members: [a, b] }).talk()).ended`;
     const { paths, projectDir } = testHome({ talk });
-    const { runner } = fakeRunner((step) => (step.prompt.startsWith("Round ") ? { messages: [{ to: "all", text: `${step.label} agrees.` }], done: true } : "Sent."));
+    const { runner } = fakeRunner((step) => (String(step.options.note ?? "").startsWith("Round ") ? { messages: [{ to: "all", text: `${step.label} agrees.` }], done: true } : "Sent."));
     const workers = inProcess({ inner: runner });
     const server = await startServer({ paths, project: projectDir, port: 0, host: "127.0.0.1", launch: workers.launch, commands: COMMANDS });
     t.after(() => server.close());
@@ -383,8 +383,8 @@ return (await room({ name: 'plan', goal: 'Agree on a plan.', members: [a, b] }))
       page.steps.map((step) => [step.label, step.room]),
       [
         ["a", undefined],
-        ["a", { name: "plan", call: 1 }],
-        ["b", { name: "plan", call: 1 }],
+        ["a", { name: "plan", call: 1, talk: 1 }],
+        ["b", { name: "plan", call: 1, talk: 1 }],
       ],
     );
     assert.deepEqual(page.rooms, [
@@ -402,6 +402,7 @@ return (await room({ name: 'plan', goal: 'Agree on a plan.', members: [a, b] }))
           { round: 1, from: "b", to: "all", text: "b agrees." },
         ],
         ended: "agreed",
+        talks: [{ rounds: 1, ended: "agreed" }],
       },
     ]);
   });

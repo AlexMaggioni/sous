@@ -118,7 +118,7 @@ describe("piece 13 review: sous resume --note", () => {
     const live = fake.prompts().slice(ran);
     const part = live.filter((prompt) => prompt.includes("Build part 1"));
     assert.equal(part.length, 1, `part 1 ran again: ${JSON.stringify(live)}`);
-    assert.ok(part[0]!.trimEnd().endsWith(NOTE), `part 1's prompt ends with the note:\n${part[0]}`);
+    assert.ok(part[0]!.startsWith(`${NOTE}\n`), `part 1 gets the note as a text before its prompt:\n${part[0]}`);
     assert.ok(live.every((prompt) => prompt.includes("Build part 1") || !prompt.includes(NOTE)), `no other call got the note: ${JSON.stringify(live)}`);
   });
 
@@ -138,7 +138,7 @@ describe("piece 13 review: sous resume --note", () => {
     assert.equal(live.length, 2, `the resume ran B and D: ${JSON.stringify(live)}`);
     assert.ok(!live[0]!.includes(NOTE), `B got no note:\n${live[0]}`);
     assert.match(live[1]!, /Do D\./);
-    assert.ok(live[1]!.trimEnd().endsWith(NOTE), `D's prompt ends with the note:\n${live[1]}`);
+    assert.ok(live[1]!.startsWith(`${NOTE}\n`), `D gets the note as a text before its prompt:\n${live[1]}`);
   });
 
   it("a note whose worker refused to start never reaches a later resume", async () => {

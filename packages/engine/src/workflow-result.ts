@@ -222,6 +222,9 @@ export interface JournalEntry {
   /** The emitting engine run's runId. Absent on old journals (treated as root).
    *  The manager persists only root-scope entries. */
   scope?: string;
+  /** The note sent with the call's turn, apart from its prompt: its own note, such as a room's
+   *  text, and a resume's note. Not part of replay identity. */
+  note?: string;
   /** Every sous tool call made in this turn, accepted or refused, in the order it came. Replay
    *  applies the accepted ones' effects in that order and calls no program. Not part of the hash. */
   toolCalls?: RecordedCall[];

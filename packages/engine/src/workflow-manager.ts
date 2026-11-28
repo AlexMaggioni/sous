@@ -1095,10 +1095,12 @@ export class WorkflowManager extends EventEmitter {
           publish(this.createRunEvent("agentStart", { runId: managed.runId, ...event }));
         },
         // A room's messages go to disk as they come, so the page shows the conversation while it runs.
-        onRoom: (room, context) => {
-          if (this.dropPostTerminal(managed, "room")) return;
-          noteRoom(managed.snapshot, { scope: context.scope, ...room });
-          this.persistRun(managed);
+        rooms: {
+          onRoom: (room, context) => {
+            if (this.dropPostTerminal(managed, "room")) return;
+            noteRoom(managed.snapshot, { scope: context.scope, ...room });
+            this.persistRun(managed);
+          },
         },
         onAgentEnd: (event) => {
           if (this.dropPostTerminal(managed, "agentEnd")) return;

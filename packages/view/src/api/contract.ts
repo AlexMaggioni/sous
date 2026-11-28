@@ -167,10 +167,12 @@ export interface Step {
   room?: RoomTag;
 }
 
-/** Which room a step is a turn of: its name, and which room() call of that name, from 1, in its run. */
+/** Which room a step is a turn of: its name, which room() call of that name, from 1, in its run, and which talk() of the room. */
 export interface RoomTag {
   name: string;
   call: number;
+  /** Which talk() of the room, from 1. */
+  talk?: number;
 }
 
 /** One room() call of a run, as it stands: who talks, every message so far, and how it ended. */
@@ -183,12 +185,27 @@ export interface Room extends RoomTag {
   turns: "together" | "in order" | "moderated";
   hears: "all" | "addressed";
   decider?: string;
-  /** The rounds run so far. */
+  /** The rounds of every talk so far. */
   rounds: number;
   transcript: RoomMessage[];
-  /** Set once it ended. */
-  ended?: "decided" | "agreed" | "quiet" | "limit";
-  /** The decider's decision, when it decided. */
+  /** How its last talk ended, once it has. */
+  ended?: RoomEnded;
+  /** The decision of its last talk, when the decider gave one. */
+  decision?: unknown;
+  /** Each talk so far, in order. A turn's tag names its talk by its place here, from 1. */
+  talks?: RoomTalk[];
+}
+
+/** Why a talk of a room ended. "paused" is a talk that ran the rounds it was given. */
+export type RoomEnded = "decided" | "agreed" | "quiet" | "limit" | "paused";
+
+/** One talk() of a room. */
+export interface RoomTalk {
+  /** The rounds it ran. */
+  rounds: number;
+  /** How it ended, once it has. */
+  ended?: RoomEnded;
+  /** Its decision, when the decider gave one. */
   decision?: unknown;
 }
 
@@ -395,6 +412,9 @@ export interface StepOptions {
   /** The label of the step whose session it goes on from: the handle's send before it, or for a
    *  fork's first send, the parent's last send before the fork() call. */
   continues?: string;
+  /** The room a send with `in` speaks in: its name, "room" for a room with none, or {source} for
+   *  one the text makes at run time. */
+  room?: string;
   /** When an agent step ends: when the agent reports done, or when its one turn ends. */
   until?: "done" | "turn";
   /** `ask: true`: the agent may stop with a question for the person. */
@@ -433,6 +453,8 @@ export interface StepOptions {
   decider?: string;
   /** The most rounds a room runs. */
   maxRounds?: number;
+  /** The rounds a talk() runs before it pauses. */
+  rounds?: number;
 }
 
 /** A for or a while loop repeats its body. */

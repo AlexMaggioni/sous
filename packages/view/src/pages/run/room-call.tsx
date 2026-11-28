@@ -3,6 +3,7 @@
 // shows its rounds so far. A member's name selects its lane, whose panel shows its turns.
 import type { Room, RoomMessage, RunPage } from "../../api/contract.ts";
 import { lineCount, plural } from "../../format.ts";
+import { talkOf } from "../../graph/overlay.ts";
 import { kidsOf, type Box, type Leaf, type Part } from "../../graph/tree.ts";
 import { PanelPart, Pairs, type About } from "../../plan/step-about.tsx";
 import { PanelColumns } from "../../plan/step-panel.tsx";
@@ -19,6 +20,7 @@ const ENDED: Record<NonNullable<Room["ended"]>, string> = {
   agreed: "Every member agreed",
   quiet: "Nobody had more to say",
   limit: "It ran its most rounds",
+  paused: "It ran the rounds its talk was given",
 };
 
 /** The run's record of the room a box shows. */
@@ -90,9 +92,11 @@ export type RoomCallProps = {
 /** The run's side of a room's panel. */
 export function RoomCall({ run, box, onSelect, about }: RoomCallProps) {
   const room = roomOf(run, box);
+  // The talk the box shows: how it ended and what it decided. The rounds and messages are the room's.
+  const talk = talkOf(room, box.room?.talk);
   const lanes: Lanes = { keys: new Map(leavesOf(box).map((leaf) => [leaf.label, leaf.key])), onSelect };
   const status = box.status;
-  const decision = room?.decision === undefined ? undefined : JSON.stringify(room.decision, null, 2);
+  const decision = talk?.decision === undefined ? undefined : JSON.stringify(talk.decision, null, 2);
   const facts = (
     <Pairs
       pairs={[
@@ -106,7 +110,7 @@ export function RoomCall({ run, box, onSelect, about }: RoomCallProps) {
           ),
         ],
         ["Rounds", room ? String(room.rounds) : undefined],
-        ["Ended", room?.ended ? ENDED[room.ended] : undefined],
+        ["Ended", talk?.ended ? ENDED[talk.ended] : undefined],
         ["Duration", box.duration],
       ]}
     />

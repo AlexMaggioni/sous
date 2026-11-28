@@ -27,6 +27,11 @@ describe("whom a message wakes", () => {
   it("wakes a member that said done when a message reaches it", () => {
     assert.equal(woken(member("a", { read: 1, done: true }), [say(1, "b", "all"), say(2, "b", "a")]), true);
   });
+
+  it("wakes a member a talk woke, with nothing new for it", () => {
+    assert.equal(woken(member("a", { read: 1, wake: true }), [say(1, "a", "b")]), true, "the room's first talk, or a talk with a new goal");
+    assert.equal(woken(member("a", { read: 1, wake: false }), [say(1, "a", "b")]), false);
+  });
 });
 
 describe("together", () => {
@@ -83,6 +88,16 @@ describe("the ending", () => {
     assert.equal(ending(check({ members, rounds: 500 })), undefined, "maxRounds has no default");
   });
 
+  it("ends paused once the talk ran its rounds, after every other ending", () => {
+    const members = [member("a"), member("b", { read: 0 })];
+    assert.equal(ending(check({ members, paused: true })), "paused");
+    assert.equal(ending(check({ members, decider: "b", decided: true, paused: true })), "decided", "decided beats paused");
+    assert.equal(ending(check({ members, rounds: 2, maxRounds: 2, paused: true })), "limit", "limit beats paused");
+    assert.equal(ending(check({ members, silent: true, paused: true })), "quiet");
+    assert.equal(ending(check({ members: [member("a", { done: true }), member("b", { done: true })], paused: true })), "agreed");
+    assert.equal(ending(check({ members, paused: false })), undefined);
+  });
+
   it("does not end agreed or quiet while a member's turn waits for the person, but ends on the limit", () => {
     const members = [member("a", { done: true }), member("b", { done: true, busy: true })];
     assert.equal(ending(check({ members, silent: true })), undefined);
@@ -92,9 +107,15 @@ describe("the ending", () => {
 
 describe("the decider's last turn", () => {
   it("comes before any ending but decided, when the decider has not decided", () => {
-    assert.equal(lastTurn("quiet", "m", false), true);
-    assert.equal(lastTurn("limit", "m", false), true);
-    assert.equal(lastTurn("decided", "m", true), false);
-    assert.equal(lastTurn("agreed", undefined, false), false, "no decider, no last turn");
+    assert.equal(lastTurn("quiet", "m", false, 1), true);
+    assert.equal(lastTurn("limit", "m", false, 1), true);
+    assert.equal(lastTurn("decided", "m", true, 1), false);
+    assert.equal(lastTurn("agreed", undefined, false, 1), false, "no decider, no last turn");
+  });
+
+  it("never comes on a talk that paused, or that ended before its first round", () => {
+    assert.equal(lastTurn("paused", "m", false, 1), false);
+    assert.equal(lastTurn("quiet", "m", false, 0), false, "quiet at once");
+    assert.equal(lastTurn("limit", "m", false, 0), false, "a room whose maxRounds are spent");
   });
 });

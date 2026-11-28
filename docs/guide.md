@@ -231,7 +231,8 @@ A script has these steps (see also [the engine README](../packages/engine/README
 - `agent(prompt, options)` is one send on a fresh session that no later step uses. It takes a
   handle's options and a send's options, and `place: "worktree"` (see [Places](#places)). Its
   `label` may repeat.
-- `room(options)` lets the sessions of several handles talk in rounds until they agree or one of
+- `room(options)` makes a room for the sessions of several handles and starts nothing, as
+  `session()` does. `<room>.talk(options)` lets them talk in rounds until they agree or one of
   them decides. Each turn of a member is one send on its handle, in its own session, so the
   journal, a resume, retries, `sous tell` and `sous join` work for it as for any send. Only the
   members hear what the room says. A session of the run outside the room hears none of it.
@@ -249,24 +250,48 @@ A script has these steps (see also [the engine README](../packages/engine/README
   - `maxRounds`: the room ends after this many rounds. A room has no limit unless it sets one.
   - `opening`: messages said before round 1, as `{ from, to, text }`.
 
-  A member speaks in round 1, and again once another member sent a message to it or to all. Each
-  turn answers with messages, each to one member's label or to `all`, and whether the member is
-  done. The room ends `"decided"` when the decider decides, `"agreed"` when every member is done
-  in a room with no decider, `"quiet"` when no member has anything new, and `"limit"` at
-  `maxRounds`. A decider that has not decided by then gets one more turn to decide. When a
-  member's agent asked, or a person stepped into its session, the other members go on, and its
-  answer joins the room at the next round. A `"moderated"` room waits for it. room() returns
-  `{ ended, decision, rounds, transcript, members }`. `decision` is null unless the decider
-  decided, and `transcript` lists each message as `{ round, from, to, text }`. The run page shows
-  a room as one box with a lane per member, and its panel shows the messages by round and the
-  decision.
+  `talk(options)` takes `rounds`, which stops this talk after that many rounds with
+  `ended: "paused"`, and `goal`, a new goal from this talk on. In the room's first talk every
+  member speaks in round 1, and again once another member sent a message to it or to all. A later
+  talk goes on from the transcript: each member with a message it has not read speaks, and with
+  none the talk ends `"quiet"` at once. A new goal makes every member speak. `maxRounds` counts
+  the rounds of all the room's talks. A second `talk()` while one runs fails the script.
+
+  sous gives each turn its own note, apart from the prompt: the room's rules in a member's first
+  turn, the goal when it changed, and the messages the member has not read. The prompt is
+  `The room opens.` in a member's first turn of the room's first round, and
+  `You have new messages.` in every later turn. Each turn answers with messages, each to one
+  member's label or to `all`, and whether the member is done.
+
+  A talk ends `"decided"` when the decider decides, `"agreed"` when every member is done in a room
+  with no decider, `"quiet"` when no member has anything new, `"limit"` at `maxRounds`, and
+  `"paused"` after its `rounds`. A decider that has not decided at the limit gets one more turn to
+  decide, and none after a pause. When a member's agent asked, or a person stepped into its
+  session, the other members go on, and its answer joins the room at the next round. A
+  `"moderated"` room waits for it. `talk()` returns `{ ended, decision, rounds, transcript,
+  members }`. `rounds`, `transcript` and `members` cover the whole room so far, and `decision` is
+  this talk's: null unless the decider decided in it. `transcript` lists each message as
+  `{ round, from, to, text }`.
+
+  `<member>.send(prompt, { in: room })` gives a member text of its own, as typed. It is an
+  ordinary step on the member's handle, and its turn gets the room's note and answers as a room
+  turn does: its messages join the transcript under the last round run, 0 before the first talk,
+  and the members they name speak in the next talk. It takes no `schema` and no `until`, and it is
+  refused while the room talks, or for a handle that is not a member. A send without `in` to a
+  member is refused while its room talks. `agent()` takes no `in`.
+
+  The run page shows each talk as one box with a lane per member, with how that talk ended. Its
+  panel shows the messages by round and the talk's decision.
 
   ```js
   const claude = session({ label: "claude", model: "claude/opus" })
   const gpt = session({ label: "gpt", model: "codex" })
   const lead = session({ label: "lead" })
-  const talk = await room({ goal: "Agree on one plan for the parser.", members: [claude, gpt, lead], decider: lead })
-  talk.decision
+  const parser = room({ goal: "Agree on one plan for the parser.", members: [claude, gpt, lead], decider: lead })
+  await claude.send("Read the parser first.", { in: parser })
+  const first = await parser.talk({ rounds: 2 })
+  const second = await parser.talk({ goal: "Agree on the tests too." })
+  second.decision
   ```
 - Code steps: `sh(command)`, `js(source, input)`, `py(source, input)`, `run(file)` and
   `waitUntil(command, { every })`. They run on this machine, count no tokens and take no agent

@@ -3,7 +3,7 @@
 // "sh: pnpm test" for a sh() with no label, else the next step of its kind in order. A loop shows
 // its latest round, a pipeline its items, a nested run its own box, a room a lane per member. When
 // a step finds no node, the graph shows the steps as they ran instead, so it is never wrong.
-import type { Flow, FlowLoop, FlowNode, FlowPipeline, FlowStep, NestedRun, Question, Room, Status, Step } from "../api/contract.ts";
+import type { Flow, FlowLoop, FlowNode, FlowPipeline, FlowStep, NestedRun, Question, Room, RoomEnded, Status, Step } from "../api/contract.ts";
 import { formatDuration, plural } from "../format.ts";
 import { isEnded } from "../status.ts";
 import { itemLabel, kindFits, madePart, namesRoom, namesScope, namesStep, runScopes, type Entry, type RoomEntry, type RunScope, type StepEntry } from "./match.ts";
@@ -46,8 +46,11 @@ interface Ctx {
   rooms: Room[];
   /** The steps behind each leaf, for the time a box took. */
   times: Map<Leaf, Step[]>;
-  /** The rooms still talking: between two rounds, every turn has ended but the room has not. */
-  talking: Set<Box>;
+  /**
+   * Each talk's box and whether it still talks: between two rounds every turn has ended but the
+   * talk has not. A talk that ended reads done, even one that ran no turn.
+   */
+  talks: Map<Box, "talking" | "ended">;
 }
 
 interface Slot {
@@ -339,25 +342,32 @@ function nestedBox(scope: RunScope, node: FlowStep | null, leaf: Leaf | null, w:
   };
 }
 
-/** How a room ended, after its name. */
-const ENDED: Record<NonNullable<Room["ended"]>, string> = { decided: "decided", agreed: "agreed", quiet: "went quiet", limit: "at its round limit" };
+/** How a talk of a room ended, after its name. */
+const ENDED: Record<RoomEnded, string> = { decided: "decided", agreed: "agreed", quiet: "went quiet", limit: "at its round limit", paused: "paused" };
+
+/** How a talk of a room stands: its own part of the room's record, else the record of a room saved before talks were. */
+export function talkOf(record: Room | undefined, talk: number | undefined): Pick<Room, "rounds" | "ended" | "decision"> | undefined {
+  return (talk === undefined ? undefined : record?.talks?.[talk - 1]) ?? record;
+}
 
 /**
- * A room: a box with one lane per member, in the order the room names them, each lane its member's
- * latest turn with the earlier ones as its calls. The run's record of the room names the members
- * and says how far it got. Without one, the text's members and the turns' labels stand in. Without
+ * A talk of a room: a box with one lane per member, in the order the room names them, each lane its
+ * member's latest turn of the talk with the earlier ones as its calls. The run's record of the room
+ * names the members and says how far the talk got. Without one, the text's members and the turns' labels stand in. Without
  * an entry, the room has not talked yet, and its members wait under the names the text gives them.
  */
 function roomBox(entry: RoomEntry | null, scope: string, node: FlowStep | null, leaf: Leaf | null, ctx: Ctx, path = ""): Box {
   const turnsOf = entry?.turns ?? [];
   const name = entry?.room.name ?? leaf?.label ?? "room";
-  const key = leaf ? leaf.key : `${path}/${turnsOf[0]?.step.key ?? name}`;
+  const key = leaf ? leaf.key : `${path}/${turnsOf[0]?.step.key ?? `${name}#${entry?.room.call}.${entry?.room.talk}`}`;
   const flow = leaf?.flow ? { flow: leaf.flow } : {};
   const record = entry ? ctx.rooms.find((r) => r.scope === scope && r.name === entry.room.name && r.call === entry.room.call) : undefined;
   const text = node ? roomMembers(node) : [];
   const members = entry ? [...new Set([...(record?.members ?? text.filter((m) => m !== "…")), ...turnsOf.map((t) => t.step.label)])] : text;
   const open = ctx.questions.filter((q) => q.scope === scope);
-  const miss: Status = ctx.ended ? "skipped" : "queued";
+  const talk = talkOf(record, entry?.room.talk);
+  // A member that never spoke in a talk that ended was skipped.
+  const miss: Status = ctx.ended || talk?.ended ? "skipped" : "queued";
   const lanes = members.map((label, i): Leaf => {
     const turns = turnsOf.filter((t) => t.step.label === label).map((t) => t.step);
     const last = turns[turns.length - 1];
@@ -380,7 +390,7 @@ function roomBox(entry: RoomEntry | null, scope: string, node: FlowStep | null, 
     ctx.times.set(lane, turns);
     return lane;
   });
-  const sub = record?.ended ? `${ENDED[record.ended]}, ${plural(record.rounds, "round")}` : record?.rounds ? `round ${record.rounds}` : undefined;
+  const sub = talk?.ended ? `${ENDED[talk.ended]}, ${plural(talk.rounds, "round")}` : record?.rounds ? `round ${record.rounds}` : undefined;
   const goal = record?.goal ?? node?.prompt;
   const box: Box = {
     t: "box",
@@ -396,7 +406,8 @@ function roomBox(entry: RoomEntry | null, scope: string, node: FlowStep | null, 
     ...(node ? { node: node.id } : {}),
     ...flow,
   };
-  if (entry && !record?.ended && !ctx.ended) ctx.talking.add(box);
+  if (entry && talk?.ended) ctx.talks.set(box, "ended");
+  else if (entry && !ctx.ended) ctx.talks.set(box, "talking");
   return box;
 }
 
@@ -442,7 +453,9 @@ function fillBoxes(part: Part, ctx: Ctx): Leaf[] {
   if (part.t !== "box" || part.kind === "loop") return leaves;
   const statuses = leaves.map((l) => l.status ?? "queued");
   part.status = part.body ? rollup(statuses, ctx) : ctx.ended ? "skipped" : "queued";
-  if (part.status === "done" && ctx.talking.has(part)) part.status = "running";
+  const talk = ctx.talks.get(part);
+  if (part.status === "done" && talk === "talking") part.status = "running";
+  else if (!ran(part.status) && talk === "ended") part.status = "done";
   part.needs = statuses.includes("needs") || undefined;
   part.bad = (!part.needs && statuses.includes("failed")) || undefined;
   if (part.kind === "pipeline") part.folded = !part.needs;
@@ -471,9 +484,9 @@ export function runGraph(input: RunInput): RunGraph {
     ended: !!input.status && isEnded(input.status),
     rooms: input.rooms ?? [],
     times: new Map(),
-    talking: new Set(),
+    talks: new Map(),
   };
-  const root = runScopes(input.steps, input.nested);
+  const root = runScopes(input.steps, input.nested, ctx.rooms);
   // A run with no step yet takes its id from a question it asks.
   if (!root.id) root.id = ctx.questions[0]?.runId ?? "";
   const w = { flows: ctx.flows, args: ctx.args, path: "", inside: [] };

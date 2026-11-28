@@ -1,8 +1,8 @@
 // A step's prompt reaches the program as the same bytes a person types in a session opened by
 // hand. The step's label goes in the system text, which stays the same on every turn of one
-// session. A resume's note follows a plain prompt after a blank line, and goes apart from a slash
-// prompt, as the step's note. Codex reads no slash command from text, so there a skill's command
-// goes as the skill's $ name.
+// session. A resume's note goes apart from every prompt, plain or slash, as a text of its own
+// before it. Codex reads no slash command from text, so there a skill's command goes as the
+// skill's $ name.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -65,7 +65,7 @@ return 'done'`;
       assert.deepEqual([first?.prompt, second?.prompt], ["Build it.", "Address the review."]);
     });
 
-    it("puts a note on a plain prompt after a blank line", async () => {
+    it("sends a note on a plain prompt as a text before it, and leaves the prompt as written", async () => {
       const place = fakePlace();
       const steps = createSteps(onFakes(place, { note: { text: NOTE } }));
       try {
@@ -73,9 +73,9 @@ return 'done'`;
       } finally {
         await steps.dispose();
       }
-      const [line] = place.lines();
-      assert.equal(line?.prompt, `Build part A.\n\n${NOTE}`);
-      assert.equal(line?.texts, undefined, "the note is in the one text block");
+      const lines = place.lines();
+      assert.equal(lines.length, 1, "the note is no turn of its own");
+      assert.deepEqual(lines[0]?.texts, [NOTE, "Build part A."]);
     });
 
     it("sends a note on a slash prompt as a text before it, in the same message", async () => {
@@ -97,6 +97,18 @@ return 'done'`;
 }
 
 describe("prompts as written on a runner of its own", () => {
+  it("gives the runner a plain prompt as written and its note apart", async () => {
+    const seen: Array<{ prompt: string; request: PlannedRequest }> = [];
+    const steps = createSteps({ cwd: process.cwd(), inner: { run: async (prompt, request) => (seen.push({ prompt, request }), "ok") }, note: { text: NOTE } });
+    try {
+      await steps.run("Build part A.", routed(steps, { label: "a" }, { runId: "run-note", callIndex: 0 }));
+    } finally {
+      await steps.dispose();
+    }
+    assert.equal(seen[0]?.prompt, "Build part A.");
+    assert.equal(seen[0]?.request.note, NOTE);
+  });
+
   it("gives the runner a slash prompt as written and its note apart", async () => {
     const seen: Array<{ prompt: string; request: PlannedRequest }> = [];
     const steps = createSteps({ cwd: process.cwd(), inner: { run: async (prompt, request) => (seen.push({ prompt, request }), "ok") }, note: { text: NOTE } });

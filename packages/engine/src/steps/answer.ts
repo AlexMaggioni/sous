@@ -18,13 +18,14 @@ export const REPROMPT_TEXT = REPORT_PROMPT;
 /** True for a prompt that starts with "/", which the program reads as a command or a skill. */
 export const isSlash = (prompt: string) => prompt.startsWith("/");
 
-/**
- * A turn's text with the resume's note. On a plain prompt the note follows after a blank line. On
- * a slash prompt it goes apart, as the step's note, so it never lands inside the command.
- */
+/** A turn's text with its note. The note goes apart from the prompt, so the prompt stays as written. */
 export function withNote(prompt: string, note: string | undefined): { prompt: string; note?: string } {
-  if (note === undefined) return { prompt };
-  return isSlash(prompt) ? { prompt, note } : { prompt: `${prompt}\n\n${note}` };
+  return note === undefined ? { prompt } : { prompt, note };
+}
+
+/** The note a turn is sent with: its own note, a blank line, then the resume's note. Either may be missing. */
+export function joinNotes(own: string | undefined, resume: string | undefined): string | undefined {
+  return own === undefined ? resume : resume === undefined ? own : `${own}\n\n${resume}`;
 }
 
 /** A fenced json block, else the first balanced {...} or [...]. */

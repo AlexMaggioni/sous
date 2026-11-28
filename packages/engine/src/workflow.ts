@@ -20,6 +20,7 @@ import type {
 } from "./steps/agent-run.js";
 import { checkUntil, untilFields, untilHash, type Until } from "./turns/until.js";
 import type { AgentRunner, StepAsk, StepRoute } from "./steps/agent-runner.js";
+import type { RoomWords } from "./room/prompt.js";
 import type { RoomNote } from "./room/room.js";
 import type { RoomTag } from "./run-events.js";
 import type { SessionPlaces } from "./turns/session.js";
@@ -317,8 +318,12 @@ export interface WorkflowRunOptions extends WorkflowAgentOptions {
     /** The room whose turn this step is. */
     room?: RoomTag;
   }) => void;
-  /** Gets each room() call as it stands: at its start, after each answer and at its end. */
-  onRoom?: (room: RoomNote, context: WorkflowCallbackContext) => void;
+  /**
+   * The rooms. onRoom gets each room() call as it stands: at its start, after each answer and at
+   * its end. words are other words for the rooms' prompts and notes, which stay out of the call's
+   * hash. Tests give them.
+   */
+  rooms?: { onRoom?: (room: RoomNote, context: WorkflowCallbackContext) => void; words?: Partial<RoomWords> };
   onAgentEnd?: (event: {
     label: string;
     phase?: string;
@@ -482,6 +487,20 @@ export interface StepSession {
   waits?: () => void;
   /** The room this turn belongs to. The step records it, and it stays out of the call hash. */
   room?: RoomTag;
+  /** The step's own note, such as a room's text, sent apart from the prompt. The row records it, and it stays out of the call hash. */
+  note?: string;
+}
+
+interface AttemptSlots {
+  sealed: boolean;
+  usage?: AgentUsage;
+  sessionRef?: AgentSessionRef;
+  /** The session's cumulative cost gauge at release; folded into the recorded ref. */
+  sessionCostGauge?: number;
+  modelResolved?: string;
+  provenance?: AgentResultProvenance;
+  history?: AgentHistoryEntry[];
+  note?: string;
 }
 
 interface RuntimeState {
@@ -989,16 +1008,8 @@ async function runLevel<T>(
 
     // Every identity component is computed before the index is allocated. A hash
     // serialization failure therefore consumes no index and leaves no journal gap.
-    const callHash = hashAgentCall(
-      prompt,
-      modelSpec,
-      effectiveMode,
-      assignedPhase,
-      agentOptions,
-      route.agentKey,
-      kept?.lastHash,
-      forking,
-    );
+    // A room turn's prompt is sous's words, as its note is, so the room's turns hash without it.
+    const callHash = hashAgentCall(agentOptions.session?.room ? "" : prompt, modelSpec, effectiveMode, assignedPhase, agentOptions, route.agentKey, kept?.lastHash, forking);
     const callPath = captureCallPath(vmFilename, preludeLines);
     const callInputs = {
       cwd: agentOptions.cwd ?? null,
@@ -1133,17 +1144,6 @@ async function runLevel<T>(
       const continuationCandidate = continuationIndex === undefined
         ? undefined
         : preparedContinuation?.candidates.get(continuationKey(runId, continuationIndex));
-
-      interface AttemptSlots {
-        sealed: boolean;
-        usage?: AgentUsage;
-        sessionRef?: AgentSessionRef;
-        /** The session's cumulative cost gauge at release; folded into the recorded ref. */
-        sessionCostGauge?: number;
-        modelResolved?: string;
-        provenance?: AgentResultProvenance;
-        history?: AgentHistoryEntry[];
-      }
 
       const recordTokens = (value: unknown, usage: AgentUsage | undefined): number => {
         // A code step uses no model, so it counts no tokens.
@@ -1343,7 +1343,8 @@ async function runLevel<T>(
                   cwd: runCwd,
                   mcpServers: agentOptions.mcpServers,
                   images: agentOptions.images,
-                  runId, ...(agentOptions.session?.waits ? { onWait: agentOptions.session.waits } : {}),
+                  runId, ...(agentOptions.session?.waits ? { onWait: agentOptions.session.waits } : {}), ...(agentOptions.session?.note === undefined ? {} : { note: agentOptions.session.note }),
+                  onNote: (sent: string) => void (slot.sealed || (slot.note = sent)),
                   ...(continueFromSession === undefined ? {} : { continueFromSession }),
                   // A kept turn sends this step's prompt into its session. Only a resumed, interrupted turn gets the
                   // runner's resume instruction. A session's turn keeps its program open until its step ends (endSession).
@@ -1449,6 +1450,7 @@ async function runLevel<T>(
               scope: runId,
               ...(session ? { session } : {}),
               ...(usage ? { usage } : {}),
+              ...(slot.note === undefined ? {} : { note: slot.note }),
               call: {
                 kind: "agent" as const,
                 label,
@@ -1869,7 +1871,7 @@ async function runLevel<T>(
     stepOverrides: options.stepOverrides,
     resolveCwd: (cwd) => resolvePath(baseCwd, cwd ?? "."),
     labelOf: (key) => sessionLabels.get(key), track: tracked, onDryRunCheck: options.codeEnv?.onDryRunCheck, endSession: endSession(sessions, agentRunner), forkSession: forkSession(sessions),
-    places: stepPlaces, parallel, onRoom: (room) => options.onRoom?.(room, callbackContext),
+    places: stepPlaces, parallel, onRoom: (room) => options.rooms?.onRoom?.(room, callbackContext), roomWords: options.rooms?.words,
   });
 
   const context = vm.createContext({
@@ -2186,8 +2188,9 @@ function checkSessionFields(options: AgentOptions): void {
   const session = options.session as unknown;
   if (session === undefined) return;
   if (session === null || typeof session !== "object" || Array.isArray(session)) refuse("session takes an object");
-  const { key, start, once, place, worktree, waits, room, ...rest } = session as Record<string, unknown>;
-  if (Object.keys(rest).length > 0) refuse(`session takes key, start, once, place, worktree, waits and room, not ${Object.keys(rest).join(", ")}`);
+  const { key, start, once, place, worktree, waits, room, note, ...rest } = session as Record<string, unknown>;
+  if (Object.keys(rest).length > 0) refuse(`session takes key, start, once, place, worktree, waits, room and note, not ${Object.keys(rest).join(", ")}`);
+  if (note !== undefined && typeof note !== "string") refuse("session.note is a text");
   if (room !== undefined && (typeof room !== "object" || room === null || typeof (room as RoomTag).name !== "string" || !Number.isSafeInteger((room as RoomTag).call))) refuse("session.room is a room's name and call");
   if (waits !== undefined && typeof waits !== "function") refuse("session.waits is a function");
   if (once !== undefined && typeof once !== "boolean") refuse("session.once is true or false");

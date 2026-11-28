@@ -21,6 +21,10 @@
 // the agent asked, the person stepped into the turn, or the turn waits because the person holds
 // the session. The room then goes on without that member until its turn ends.
 //
+// A send with `in: room` is a member's text in a room between talks, an ordinary step on its
+// handle. The rooms' gate gives its turn the room's text as its note, the room's schema and one
+// turn, and takes the messages of its answer. While a room talks, a member's only sends are the room's turns.
+//
 // A handle with place "worktree" gets its worktree when session() is called, and the workflow
 // that made it closes it when it returns. agent() with place "worktree" gets one for its step,
 // which closes when the step ends. A run that stops or pauses keeps both, for a resume. A fork
@@ -32,6 +36,7 @@ import { resolve } from "node:path";
 import { WorkflowError, WorkflowErrorCode } from "../errors.js";
 import type { RoomTag } from "../run-events.js";
 import type { Worktree } from "../places/places.js";
+import { TALK_SAYS } from "../room/options.js";
 import { LOOP_KEYS, checkLoopOptions, runUntilDone, type Check, type LoopDeps } from "./loop.js";
 import { CONTINUE_PROMPT, readStatus } from "./status.js";
 import type { StepUntil, Until } from "./until.js";
@@ -176,6 +181,86 @@ function engineOptions(options: Record<string, unknown>): Record<string, unknown
   return rest;
 }
 
+/** A send with `in`, as the room it enters takes it. It is an ordinary step on the member's handle, so its step records no room. */
+export interface RoomEntry {
+  /** The room's text for the member, the note of the send's turn. */
+  note: string;
+  /** Takes the send's answer, or undefined when it failed. */
+  end(answer: unknown): void;
+}
+
+/** A send with `in` the room let in: the schema its turn answers with, and the call that enters the room as the send runs. */
+export interface RoomDoor {
+  /** The room's schema of a member's answer. */
+  schema: Record<string, unknown>;
+  /** Counts the send in the room and gives its note. Called once every check passed, so a refused send leaves the room as it was. */
+  open(): RoomEntry;
+}
+
+/** What a send reads of the rooms. */
+export interface RoomGate {
+  /**
+   * Checks a send with `in` from the member `label`, and gives its schema and the call that enters
+   * the room once the send runs. Fails for what is not a room, for a handle that is not a member,
+   * and while the room talks.
+   */
+  enter(room: unknown, label: string, where: string): RoomDoor;
+  /** Fails while a room of the member `label` talks. Every send other than a room's turns asks. */
+  outside(label: string, where: string): void;
+}
+
+/** The room turn a send runs in: the room's tag, which its steps record, and the note of its first turn. */
+interface RoomTurn {
+  tag: RoomTag;
+  note: string;
+}
+
+/**
+ * Reads a send's options. A send with `in` takes no schema or until, and the gate checks it now
+ * and gives the call that enters the room once the send runs. A send without it, outside a room's
+ * turn, asks the gate whether its room talks.
+ */
+function readSend(sent: unknown, label: string, gate: RoomGate | undefined, turn: RoomTurn | undefined) {
+  const where = `session "${label}"`;
+  const { in: into, ...written } = optionsOf(sent, `${where}: send()`);
+  for (const key of Object.keys(written)) {
+    if (key === "session") fail(`${where}: send() takes no session option`);
+    if (!SEND_KEY_SET.has(key) && SESSION_KEY_SET.has(key)) fail(`${where}: ${key} belongs to the session. Set it in session().`);
+  }
+  if (!(sent !== null && typeof sent === "object" && "in" in sent)) {
+    if (!turn) gate?.outside(label, where);
+    return { written };
+  }
+  if (written.schema !== undefined) fail(`${where}: ${TALK_SAYS.schema}`);
+  if (written.until !== undefined) fail(`${where}: ${TALK_SAYS.until}`);
+  if (!gate) fail(`${where}: ${TALK_SAYS.room}`);
+  return { written, enter: gate.enter(into, label, where) };
+}
+
+/** The room fields of each turn of a send: the room of the turn it runs in, and the note, with its first turn only. */
+function roomFields(turn: RoomTurn | undefined, entry: RoomEntry | undefined): () => Record<string, unknown> {
+  let note = entry?.note ?? turn?.note;
+  return () => {
+    const fields = { ...(turn ? { room: turn.tag } : {}), ...(note === undefined ? {} : { note }) };
+    note = undefined;
+    return fields;
+  };
+}
+
+/** The room turn each send of a workflow runs in, and the rooms' gate once room() is made. */
+function roomTurns() {
+  const turn = new AsyncLocalStorage<RoomTurn>();
+  let gate: RoomGate | undefined;
+  return {
+    current: () => turn.getStore(),
+    gate: () => gate,
+    /** Runs `fn` as a turn of the room `tag`: each step its sends start records the room, and its first turn goes with `note`. */
+    inRoom: <T>(tag: RoomTag, note: string, fn: () => T): T => turn.run({ tag, note }, fn),
+    /** Gives the sends the rooms' gate, once room() is made. */
+    useRooms: (given: RoomGate) => void (gate = given),
+  };
+}
+
 /** What a room reads of a handle: its label and the model its turns run on. */
 export interface HandleInfo {
   label: string;
@@ -195,8 +280,8 @@ export function createSessions(deps: SessionDeps) {
   const away = (key: string) => {
     for (const watcher of [...(watchers.get(key) ?? [])]) watcher();
   };
-  /** The room whose turn a send runs in, so the step records it. */
-  const roomTurn = new AsyncLocalStorage<RoomTag>();
+  /** The room whose turn a send runs in, so the step records it, and the turn's note. */
+  const rooms = roomTurns();
   const track = deps.track ?? (<F>(fn: F) => fn);
   let agents = 0;
   /** How many agent() calls with place "worktree" each label and prompt had. */
@@ -305,13 +390,11 @@ export function createSessions(deps: SessionDeps) {
     let running = false;
 
     const send = async (prompt: string, sent?: unknown): Promise<unknown> => {
+      const store = rooms.current();
+      const { written, enter } = readSend(sent, label, rooms.gate(), store);
       if (running) fail(`session "${label}" runs one turn at a time. Wait for its send() to finish before the next.`);
-      const options = optionsOf(sent, `session "${label}": send()`);
-      for (const key of Object.keys(options)) {
-        if (key === "session") fail(`session "${label}": send() takes no session option`);
-        if (!SEND_KEY_SET.has(key) && SESSION_KEY_SET.has(key)) fail(`session "${label}": ${key} belongs to the session. Set it in session().`);
-      }
-      checkLoopOptions(options, `session "${label}": send()`);
+      checkLoopOptions(written, `session "${label}": send()`);
+      const options = enter ? { ...written, until: "turn", schema: enter.schema } : written;
       if (options.model !== undefined && !sameProgram(options.model, held.model)) {
         fail(`session "${label}": send() asks for ${String(options.model)}, which is on another program than the session's ${String(held.model)}`);
       }
@@ -319,16 +402,22 @@ export function createSessions(deps: SessionDeps) {
       const stepLabel = typeof turn.label === "string" && turn.label.trim() ? turn.label : label;
       const model = (stepLabel === label ? undefined : changedModel(stepLabel, label, held.model)) ?? changed ?? turn.model ?? held.model;
       const step = { ...held, ...turn, label: stepLabel, ...(model === undefined ? {} : { model }) };
+      let answer: unknown;
+      let entry: RoomEntry | undefined;
       running = true;
       try {
-        return await runStep(prompt, options, stepLabel, label, tree ? cwd : held.cwd, label, (text, until) => {
+        // The room counts the send only now, once every check passed.
+        entry = enter?.open();
+        const fields = roomFields(store, entry);
+        answer = await runStep(prompt, options, stepLabel, label, tree ? cwd : held.cwd, label, (text, until) => {
           const start = turns === 0 ? state.first : "kept";
           turns++;
-          const room = roomTurn.getStore();
-          return deps.agent(text, { ...step, until, session: { key: label, start, ...placed, waits: () => away(label), ...(room === undefined ? {} : { room }) } });
+          return deps.agent(text, { ...step, until, session: { key: label, start, ...placed, waits: () => away(label), ...fields() } });
         });
+        return answer;
       } finally {
         running = false;
+        entry?.end(answer);
       }
     };
 
@@ -370,6 +459,7 @@ export function createSessions(deps: SessionDeps) {
   const agent = async (prompt: string, given?: unknown): Promise<unknown> => {
     const written = optionsOf(given, "agent()");
     if (written.session !== undefined) fail("agent() takes no session option. Make a session with session() and send() each turn on it.");
+    if ("in" in written) fail(TALK_SAYS.agent);
     const label = typeof written.label === "string" ? written.label : undefined;
     if (label !== undefined && labels.has(label.trim())) {
       fail(`agent(): the label "${label}" is in use by a session of this workflow, so sous join could not tell them apart. Give the step another label.`);
@@ -424,8 +514,5 @@ export function createSessions(deps: SessionDeps) {
     };
   };
 
-  /** Runs `fn` as a turn of the room `tag`: each step its sends start records the room. */
-  const inRoom = <T>(tag: RoomTag, fn: () => T): T => roomTurn.run(tag, fn);
-
-  return { session, agent, describe, watch, inRoom };
+  return { session, agent, describe, watch, inRoom: rooms.inRoom, useRooms: rooms.useRooms };
 }

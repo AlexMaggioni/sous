@@ -43,7 +43,7 @@ import { hostStopError, type HostPause } from "../host-pause.js";
 import type { SlotPool } from "../runs/slots.js";
 import type { StepEndpoint } from "../protocol/calls.js";
 import type { Holder, SessionHolds } from "../runs/session-hold.js";
-import { checkImages, extractValidated, isSlash, REPORT_PROMPT, REPROMPT_TEXT, toMcpServer, validateValue, withNote } from "./answer.js";
+import { checkImages, extractValidated, isSlash, joinNotes, REPORT_PROMPT, REPROMPT_TEXT, toMcpServer, validateValue, withNote } from "./answer.js";
 
 /** The runner a test or the dry run gives instead of the programs. It gets the planned step. */
 export interface InnerRunner {
@@ -313,9 +313,12 @@ export function createSteps(options: StepsOptions): Steps {
         opened(ref);
       },
     };
-    // The note goes to the first call that holds a slot, once the checks above let it run.
-    const note = noteFor(call);
-    if (note !== undefined) report?.({ kind: "note", text: note });
+    // The resume's note goes to the first call that holds a slot, once the checks above let it run.
+    // It joins the turn's own note, and the engine records the note the turn is sent with.
+    const resumeNote = noteFor(call);
+    if (resumeNote !== undefined) report?.({ kind: "note", text: resumeNote });
+    const note = joinNotes(call.note, resumeNote);
+    if (note !== undefined) call.onNote?.(note);
 
     const signals = [call.signal, timeout, turn.stop.signal].filter((signal): signal is AbortSignal => signal !== undefined);
     const signal = signals.length > 1 ? AbortSignal.any(signals) : signals[0];
@@ -441,7 +444,7 @@ function pause(ms: number, signal: AbortSignal | undefined): Promise<void> {
 }
 
 /** A test's or the dry run's runner gets the planned step with the engine's own fields, and the
- *  account. A slash prompt's note goes apart from the prompt, in the request. It gets one call, with
+ *  account. The note goes apart from the prompt, in the request. It gets one call, with
  *  the turn's schema: a runner keeps no session for a report turn. Its value comes back as is. */
 async function runInner(
   inner: InnerRunner,
@@ -451,7 +454,7 @@ async function runInner(
   given: { signal?: AbortSignal; servers: McpServerConfig[]; account?: Account },
 ): Promise<unknown> {
   const { signal, servers, account } = given;
-  const { route, model: _model, callIndex: _index, callHash: _hash, callPath: _path, callInputsHash: _inputs, ...rest } = call;
+  const { route, model: _model, callIndex: _index, callHash: _hash, callPath: _path, callInputsHash: _inputs, note: _own, onNote: _onNote, ...rest } = call;
   const resolved = call.onModelResolved;
   const onModelResolved = resolved && ((id: string) => resolved(withHarness(step.harness, id)));
   if (step.model && step.model !== route.requested) onModelResolved?.(step.model);
@@ -490,7 +493,7 @@ async function runOnHarness(
     board?: { board: SteeringBoard; call: LiveCall };
     /** Gets the attempt's tokens so far while a turn runs. */
     usage?: (spent: AgentUsage) => void;
-    /** The resume's note, with the prompt or the continuation instruction. Report and repair turns go without it. */
+    /** The turn's note, with the prompt or the continuation instruction. Report and repair turns go without it. */
     note?: string;
   },
 ): Promise<unknown> {

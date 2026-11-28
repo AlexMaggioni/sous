@@ -39,6 +39,8 @@ interface LogLine {
   sessionId: string;
   resume: boolean;
   prompt: string;
+  /** The text blocks or items of the user message, when it had more than one. */
+  texts?: string[];
   schema?: unknown;
   login: string[];
   appendSystemPrompt?: string | null;
@@ -753,8 +755,8 @@ describe("piece 14: budget", () => {
 // Piece 13, resume with a note. `sous resume <run> --note "..." [--step <step>]` hands the worker
 // a note, and the worker passes it to createSteps as StepsOptions.note (design, "Resume with a
 // note"). The steps module adds it to the first agent call that runs in this go, or to the first
-// with that label when `step` is given: at the end of the fresh prompt, or after the continuation
-// instruction. An activity line of kind note records its use. The note stays outside the call
+// with that label when `step` is given: as a text of its own before the fresh prompt, or before
+// the continuation instruction. An activity line of kind note records its use. The note stays outside the call
 // hash. StepsOptions has no note yet, so the cast keeps the types right.
 type WithNote = Partial<StepsOptions> & { note: { text: string; step?: string }; onActivity?: (step: ActivityStep, entry: ActivityEntry) => void };
 const withNote = (extra: WithNote) => extra as Partial<StepsOptions>;
@@ -762,9 +764,11 @@ const withNote = (extra: WithNote) => extra as Partial<StepsOptions>;
 const NOTE = "Use the v2 API this time.";
 /** The prompt each request the fakes logged got, in order. */
 const prompts = (place: ReturnType<typeof fakePlace>) => place.lines().map((line) => line.prompt);
+/** The texts of each request the fakes logged, in order: the one prompt when it had one text. */
+const texts = (place: ReturnType<typeof fakePlace>) => place.lines().map((line) => line.texts ?? [line.prompt]);
 
 describe("piece 13: resume with a note", () => {
-  it("with a note, the first agent call's prompt ends with it and says so in its activity, and the second's has none", async () => {
+  it("with a note, the first agent call gets it as its first text and says so in its activity, and the second has none", async () => {
     const place = fakePlace();
     const seen: Array<{ step: ActivityStep; entry: ActivityEntry }> = [];
     const steps = createSteps(onFakes(place, withNote({ note: { text: NOTE }, onActivity: (step, entry) => seen.push({ step, entry }) })));
@@ -775,8 +779,7 @@ describe("piece 13: resume with a note", () => {
       await steps.dispose();
     }
     const [first, second] = prompts(place);
-    assert.match(first ?? "", /Build part A\./);
-    assert.ok((first ?? "").trimEnd().endsWith(NOTE), `the first call's prompt ends with the note:\n${first}`);
+    assert.deepEqual(texts(place)[0], [NOTE, "Build part A."], "the first call gets the note apart, before its prompt");
     assert.match(second ?? "", /Build part B\./);
     assert.ok(!(second ?? "").includes(NOTE), `the second call's prompt has no note:\n${second}`);
     const notes = seen.filter(({ entry }) => entry.kind === "note");
@@ -798,12 +801,12 @@ describe("piece 13: resume with a note", () => {
     }
     const [a, b, again, c] = prompts(place);
     assert.ok(!(a ?? "").includes(NOTE), `a has no note:\n${a}`);
-    assert.ok((b ?? "").trimEnd().endsWith(NOTE), `the first call of b ends with the note:\n${b}`);
+    assert.deepEqual(texts(place)[1], [NOTE, "Build part B."], `the first call of b gets the note apart:\n${b}`);
     assert.ok(!(again ?? "").includes(NOTE), `the second call of b has no note:\n${again}`);
     assert.ok(!(c ?? "").includes(NOTE), `c has no note:\n${c}`);
   });
 
-  it("in a continued session, the note follows the continuation instruction", async () => {
+  it("in a continued session, the note goes apart before the continuation instruction", async () => {
     const place = fakePlace();
     let first: AgentSessionRef | undefined;
     const before = createSteps(onFakes(place));
@@ -822,15 +825,10 @@ describe("piece 13: resume with a note", () => {
     }
     const lines = place.lines();
     assert.deepEqual([lines[1]?.resume, lines[1]?.sessionId], [true, first!.sessionId], "the second request continues the session");
-    const prompt = lines[1]?.prompt ?? "";
-    const instruction = prompt.indexOf(CONTINUE_PROMPT);
-    assert.ok(instruction >= 0, `the continued prompt holds the continuation instruction:\n${prompt}`);
-    const note = prompt.indexOf(NOTE);
-    assert.ok(note > instruction, `the note comes after the continuation instruction:\n${prompt}`);
-    assert.ok(prompt.trimEnd().endsWith(NOTE), `the continued prompt ends with the note:\n${prompt}`);
+    assert.deepEqual(lines[1]?.texts, [NOTE, CONTINUE_PROMPT], "the note is a text of its own, before the continuation instruction");
   });
 
-  it("the call hash is the same with and without the note, while the note reaches the prompt", async () => {
+  it("the call hash is the same with and without the note, while the note reaches the program", async () => {
     const script = `export const meta = { name: 'hash', description: 'one step' }
 return await agent('Build it.', { label: 'impl', model: 'claude/haiku' })`;
     const hashes: string[][] = [];
@@ -844,7 +842,7 @@ return await agent('Build it.', { label: 'impl', model: 'claude/haiku' })`;
         await agent.dispose();
       }
       const prompt = prompts(place)[0] ?? "";
-      if (note) assert.ok(prompt.trimEnd().endsWith(NOTE), `the run with a note sent it in the prompt:\n${prompt}`);
+      if (note) assert.deepEqual(texts(place)[0], [NOTE, "Build it."], `the run with a note sent it apart:\n${prompt}`);
       else assert.ok(!prompt.includes(NOTE), `the run without a note sent none:\n${prompt}`);
     }
     assert.equal(hashes[0]?.length, 1, `one call: ${JSON.stringify(hashes)}`);

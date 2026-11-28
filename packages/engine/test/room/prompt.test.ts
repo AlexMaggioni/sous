@@ -1,10 +1,10 @@
-// What a room member reads and how it answers.
+// What a room member reads in its note block and how it answers.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { fabricateFromSchema } from "../../src/fabricate.js";
 import type { RoomMessage } from "../../src/room/order.js";
-import { decideNow, firstPrompt, laterPrompt, turnSchema, type PromptRoom } from "../../src/room/prompt.js";
+import { decideNow, firstNote, laterNote, newGoal, turnSchema, type PromptRoom } from "../../src/room/prompt.js";
 
 const ROOM: PromptRoom = {
   name: "design",
@@ -27,14 +27,14 @@ const TRANSCRIPT: RoomMessage[] = [
 ];
 
 type Node = Record<string, unknown>;
-/** The texts of the messages a member's first prompt holds. */
+/** The texts of the messages a member's first note holds. */
 const heard = (room: PromptRoom, label: string, transcript: RoomMessage[]) =>
-  [...firstPrompt(room, label, transcript, 1).matchAll(/^\[\w+ to \w+\] (.*)$/gm)].map((match) => match[1]);
+  [...firstNote(room, label, transcript, 1).matchAll(/^\[\w+ to \w+\] (.*)$/gm)].map((match) => match[1]);
 const props = (schema: Node) => schema["properties"] as Record<string, Node>;
 
-describe("a member's first prompt", () => {
+describe("a member's first note", () => {
   it("holds the goal, the members with their models, its role, the rules and every message it hears", () => {
-    const prompt = firstPrompt(ROOM, "claude", TRANSCRIPT, 1);
+    const prompt = firstNote(ROOM, "claude", TRANSCRIPT, 1);
     assert.equal(
       prompt,
       [
@@ -55,39 +55,53 @@ describe("a member's first prompt", () => {
   });
 
   it("tells the decider it decides, and in a moderated room that it names the next member", () => {
-    const together = firstPrompt(ROOM, "mediator", [], 1);
+    const together = firstNote(ROOM, "mediator", [], 1);
     assert.match(together, /You decide for the room\. Put your decision in decision/);
     assert.doesNotMatch(together, /In next, name/);
     assert.match(together, /No messages yet\.$/);
-    const moderated = firstPrompt({ ...ROOM, turns: "moderated" }, "mediator", [], 1);
+    const moderated = firstNote({ ...ROOM, turns: "moderated" }, "mediator", [], 1);
     assert.match(moderated, /- In next, name the member who speaks next, or null when nobody needs to\./);
     assert.match(moderated, /- The decider speaks first and after each other turn/);
   });
 
   it("holds nothing that changes between two runs", () => {
-    assert.equal(firstPrompt(ROOM, "gpt", TRANSCRIPT, 2), firstPrompt(ROOM, "gpt", structuredClone(TRANSCRIPT), 2));
-    assert.doesNotMatch(firstPrompt(ROOM, "gpt", TRANSCRIPT, 2), /\d{4}-\d{2}-\d{2}|\d+:\d{2}|token/i);
+    assert.equal(firstNote(ROOM, "gpt", TRANSCRIPT, 2), firstNote(ROOM, "gpt", structuredClone(TRANSCRIPT), 2));
+    assert.doesNotMatch(firstNote(ROOM, "gpt", TRANSCRIPT, 2), /\d{4}-\d{2}-\d{2}|\d+:\d{2}|token/i);
   });
 });
 
-describe("a member's later prompt", () => {
+describe("a member's later note", () => {
   it("holds only the messages since its last turn, without its own", () => {
     assert.equal(
-      laterPrompt(ROOM, "gpt", TRANSCRIPT, 2, 2),
+      laterNote(ROOM, "gpt", TRANSCRIPT, 2, 2),
       "Round 2. New messages since your last turn:\n[mediator to claude] Can your design drop the queue?",
     );
   });
 
   it("says so when nothing is new", () => {
-    assert.equal(laterPrompt(ROOM, "gpt", TRANSCRIPT, 4, 3), "Round 3. No new messages since your last turn.");
+    assert.equal(laterNote(ROOM, "gpt", TRANSCRIPT, 4, 3), "Round 3. No new messages since your last turn.");
   });
 
   it("holds only the messages to the member or to all when it hears what is addressed to it", () => {
     const addressed = { ...ROOM, hears: "addressed" as const };
     assert.deepEqual(heard(addressed, "gpt", TRANSCRIPT), ["Proposal: an event log."], "not the mediator's message to claude");
     assert.deepEqual(heard(addressed, "claude", TRANSCRIPT), ["Proposal: a queue.", "Can your design drop the queue?"]);
-    assert.equal(laterPrompt(addressed, "gpt", TRANSCRIPT, 2, 2), "Round 2. No new messages since your last turn.", "a later turn leaves them out too");
-    assert.match(firstPrompt(addressed, "claude", TRANSCRIPT, 1), /- Each member reads only the messages sent to it or to all\./);
+    assert.equal(laterNote(addressed, "gpt", TRANSCRIPT, 2, 2), "Round 2. No new messages since your last turn.", "a later turn leaves them out too");
+    assert.match(firstNote(addressed, "claude", TRANSCRIPT, 1), /- Each member reads only the messages sent to it or to all\./);
+  });
+});
+
+describe("a member's note in a send with in", () => {
+  it("leaves the round out, and holds the rules or what is new as a room turn's does", () => {
+    assert.equal(firstNote(ROOM, "claude", TRANSCRIPT), firstNote(ROOM, "claude", TRANSCRIPT, 1).replace("Round 1. ", ""));
+    assert.equal(laterNote(ROOM, "gpt", TRANSCRIPT, 2), "New messages since your last turn:\n[mediator to claude] Can your design drop the queue?");
+    assert.equal(laterNote(ROOM, "gpt", TRANSCRIPT, 4), "No new messages since your last turn.");
+  });
+});
+
+describe("a new goal", () => {
+  it("gives the goal of a talk with a new one", () => {
+    assert.equal(newGoal("Agree on the spacing too."), "New goal:\nAgree on the spacing too.");
   });
 });
 

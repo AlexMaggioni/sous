@@ -30,7 +30,7 @@ await parallel([
   () => gpt.send(${JSON.stringify(`Keep this word in mind: ${GPT_WORD}.`)}),
   () => outsider.send('Read the parser.'),
 ])
-const talk = await room({ name: 'plan', goal: 'Share the words you were given. The mediator writes them all down.', members: [mediator, claude, gpt], decider: mediator })
+const talk = await room({ name: 'plan', goal: 'Share the words you were given. The mediator writes them all down.', members: [mediator, claude, gpt], decider: mediator }).talk()
 const heard = await outsider.send(${JSON.stringify(RECALL)}, { label: 'outsider recall' })
 return { decision: talk.decision, heard }`;
 
