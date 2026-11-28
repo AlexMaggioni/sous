@@ -19,6 +19,7 @@ import { readState } from "../store.js";
 import { backoffMs, burstHit, decideEvent, holdFor, LAUNCH_GRACE_MS, launchStep, nextPollMs, type TriggerLoad } from "./decide.js";
 import { checkEvent, type CheckedEvent } from "./event.js";
 import { createClaim, readClaim, readClaimByHash, updateClaim, withClaim, type Claim } from "./items.js";
+import { waitsToLaunch } from "./start.js";
 import { onHash, readTriggers, writeTriggers, type TriggerEntry } from "./registry.js";
 import { findSource, getFromSource, pollSource, SourceError, sourceHash, type SourceFile } from "./source.js";
 import { addMarker, appendTriggerLog, ClaimLockTimeout, keyHash, markers, readCursor, releaseTriggerLock, removeMarker, takeTriggerLock, writeCursor, type CursorFile, type TriggerLogLine } from "./store.js";
@@ -299,16 +300,13 @@ async function settle(ctx: Context): Promise<void> {
   const open = markers(ctx.paths).sort((a, b) => (a.at ?? "").localeCompare(b.at ?? ""));
   for (const marker of open) {
     const claim = readClaimByHash(ctx.paths, marker.hash);
-    if (claim && !claim.broken && claim.state === "started" && claim.by.kind === "trigger") {
-      watchLaunch(ctx, claim);
-      continue;
-    }
-    if (!claim || claim.broken || claim.state !== "claimed" || claim.by.kind !== "trigger") {
+    if (!claim || claim.broken || (claim.state !== "claimed" && claim.state !== "started") || claim.by.kind !== "trigger") {
       removeMarker(ctx.paths, marker.hash);
       continue;
     }
     try {
-      await settleClaim(ctx, claim, triggers.get(claim.by.trigger), loadOf);
+      if (claim.state === "started") watchLaunch(ctx, claim);
+      else await settleClaim(ctx, claim, triggers.get(claim.by.trigger), loadOf);
     } catch (error) {
       // A claim another process keeps locked waits for the next round. The claims after it go on.
       if (!(error instanceof ClaimLockTimeout)) throw error;
@@ -419,12 +417,21 @@ async function settleClaim(ctx: Context, claim: Claim, trigger: TriggerEntry | u
 
 /**
  * A started claim keeps its marker until its run shows a worker: a saved state, or a worker that
- * is alive. A worker that refused the run, or ended before it wrote a thing, never starts it, and
- * the run keeps its item, as a failed run does. The person hears once, with the rerun command.
+ * is alive. A worker that died with the machine before its first state goes back to claimed, as a
+ * launch a crash cut off, and the next round launches it again. A worker that refused the run, or
+ * ended in this boot before it wrote a thing, never starts it, and the run keeps its item, as a
+ * failed run does. The person hears once, with the rerun command.
  */
 function watchLaunch(ctx: Context, claim: Claim): void {
   const record = loadRecord(ctx.paths, claim.runId);
   if (!record || readState(ctx.paths, claim.runId) || workerAlive(record)) return removeMarker(ctx.paths, keyHash(claim.key));
+  const again = withClaim(ctx.paths, claim.key, () => {
+    const current = readClaim(ctx.paths, claim.key);
+    if (!current || current.broken || current.state !== "started" || current.runId !== claim.runId || !waitsToLaunch(ctx.paths, current)) return false;
+    updateClaim(ctx.paths, claim.key, (value) => ({ ...value, state: "claimed", startedAt: undefined }), ctx.deps.io);
+    return true;
+  });
+  if (again) return ctx.log(`claim ${claim.key}: the worker of run ${claim.runId} died with the machine before it started, so the next round launches it again`);
   if (!record.refused && claim.launchingAt && ctx.now.getTime() - Date.parse(claim.launchingAt) < LAUNCH_GRACE_MS) return;
   const why = record.refused ?? `run ${claim.runId} launched, and its worker ended before it wrote a thing`;
   appendTriggerLog(ctx.paths, { at: ctx.at, decision: "failed", trigger: claim.by.kind === "trigger" ? claim.by.trigger : undefined, key: claim.key, runId: claim.runId, why });

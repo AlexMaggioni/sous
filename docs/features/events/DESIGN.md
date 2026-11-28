@@ -497,6 +497,7 @@ Each row is one cut point. After the restart the service runs a round with no pe
 | during `createRun` | a claim, no record, maybe a worktree | `createRun` again with the same run id, in the same place. |
 | after the record, before the launch | a claim, a record, no engine state, a free lease | Launch. |
 | after the launch, before `started` | a worker, alive or dead | Engine state or a held lease means a worker ran, so the claim becomes `started`. Otherwise launch. |
+| after `started`, before the worker's first state | a started claim, a record whose pid has the old boot's id, no engine state | The worker died with the machine, so the claim goes back to `claimed`, and the round after launches the run again. Until then a stop, a turn-off or a start by hand skips it, as a launch a crash cut off. A worker that ended in this boot before its first state is not launched again: the person hears it did not start. |
 | while a step runs | state `running`, no worker | The run reads as interrupted, and the service resumes it. See below. |
 | during a claim's fsync | no final name, or a complete file | As "before any claim" or "after some claims". |
 | during a cursor write | the old file or the new one | As before or after the cursor. |

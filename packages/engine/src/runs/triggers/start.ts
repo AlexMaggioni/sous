@@ -2,6 +2,7 @@
 // through the claim of the event's item: a trigger's start must be the run its claim names, the
 // person's start joins the claim or makes it, and any other caller is refused.
 
+import { bootId } from "../../process-alive.js";
 import { recordAction, type Who } from "../actions.js";
 import type { HomePaths } from "../home.js";
 import { isRunId, loadRecord, noteRunItem, runItems, workerAlive, type RunRecord } from "../records.js";
@@ -49,13 +50,29 @@ export function checkEventStart(paths: HomePaths, args: Record<string, unknown>,
  * skip it. Call it under the claim's lock. A claim without launchingAt never launched. The round
  * launches under the lock too, and the launcher writes the worker's pid before it lets go, so a
  * claimed claim whose run has neither a state nor a live worker had its launch cut off by a crash,
- * or its worker ended at once. The next round would launch it again.
+ * or its worker ended at once. The next round would launch it again. A trigger's started claim
+ * whose worker died with the machine before its first state waits the same way.
  */
 export function waitsToLaunch(paths: HomePaths, claim: Claim): boolean {
+  if (claim.state === "started") {
+    if (claim.by.kind !== "trigger" || !claim.launchingAt) return false;
+    const record = loadRecord(paths, claim.runId);
+    return !!record && diedWithMachine(paths, record);
+  }
   if (claim.state !== "claimed") return false;
   if (!claim.launchingAt) return true;
   const record = loadRecord(paths, claim.runId);
   return !!record && !readState(paths, claim.runId) && !workerAlive(record);
+}
+
+/**
+ * Whether the run's worker died with an earlier boot of the machine before it saved a state: the
+ * pid was saved in another boot, and the worker refused nothing. A worker that ended in this boot
+ * before its first state ended by itself, and launching it again would end the same way.
+ */
+export function diedWithMachine(paths: HomePaths, record: RunRecord): boolean {
+  const now = bootId();
+  return record.boot !== undefined && now !== undefined && record.boot !== now && !record.refused && !readState(paths, record.runId);
 }
 
 /**

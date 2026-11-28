@@ -889,7 +889,8 @@ a later run works on one of them.
 A claim that waits longer than one poll interval, for a limit, the person's yes or anything else,
 is checked again with the source before it starts, and skipped when its item no longer matches.
 A run whose worker refuses it, or ends before it writes a thing, keeps its item, and sous tells
-you once with the `sous rerun` command. A failed poll moves nothing, and the next
+you once with the `sous rerun` command. A worker that died with the machine before it wrote a
+thing is not a failure: after the restart, sous launches the run again by itself. A failed poll moves nothing, and the next
 poll reads from the same point.
 
 ### Sources

@@ -632,11 +632,12 @@ export async function turnOff(paths: HomePaths, request: { workflow: string; pro
         recordAction(paths, { act: "trigger-off", ...request.who, workflow: trigger.name, trigger: trigger.id }, now);
       }
       for (const claim of listClaims(paths)) {
-        if (claim.state !== "claimed" || claim.by.kind !== "trigger" || !ids.has(claim.by.trigger)) continue;
+        if ((claim.state !== "claimed" && claim.state !== "started") || claim.by.kind !== "trigger" || !ids.has(claim.by.trigger)) continue;
         // Under the claim's lock, a claim whose run launched, or that the person started, stays. A
         // round writes launchingAt before it launches, and this call holds the trigger lock, so a
         // claim without it never launched, whether or not its record was written. One whose launch
-        // a crash cut off would launch again, so it is turned off too.
+        // a crash cut off, or whose worker died with the machine, would launch again, so it is
+        // turned off too.
         let turnedOff = false;
         updateClaim(paths, claim.key, (current) => {
           if (!waitsToLaunch(paths, current)) return current;

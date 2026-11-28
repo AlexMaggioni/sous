@@ -2,10 +2,11 @@ import assert from "node:assert/strict";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, it } from "node:test";
-import { loadRecord } from "../../../src/runs/records.js";
-import { createRun } from "../../../src/runs/launch.js";
+import { loadRecord, updateRecord } from "../../../src/runs/records.js";
+import { createRun, type Launcher } from "../../../src/runs/launch.js";
 import { removeRun } from "../../../src/runs/remove.js";
 import { pruneRuns, rerunRun, resumeRun, startRun, stopRun } from "../../../src/runs/run.js";
+import { bootId } from "../../../src/process-alive.js";
 import { tick } from "../../../src/runs/service.js";
 import { readClaim } from "../../../src/runs/triggers/items.js";
 import { turnOff } from "../../../src/runs/triggers/registry.js";
@@ -153,5 +154,63 @@ describe("a run that holds its item through sous item claim", () => {
     assert.equal(loadRecord(h.paths, again), undefined);
     assert.equal(resumes(h, scan), false);
     assert.throws(() => resumeRun(h.paths, h.launch, scan, PERSON, { choice: "same" }), { code: "item_taken" });
+  });
+});
+
+describe("a power cut after the claim said started, before the worker's first state", () => {
+  // The round launched the run and marked the claim started. The worker had saved its pid, then
+  // died with the machine before it saved a state. The machine comes back with a new boot.
+  const cutAfterStarted = async (h: TriggerHome, boot = "an-earlier-boot") => {
+    await h.on();
+    h.w.touch(1, { open: true });
+    const dies: Launcher = (_paths, runId, mode) => void h.launched.push(`${mode} ${runId}`);
+    await h.round({ launch: dies });
+    const runId = readClaim(h.paths, key)!.runId;
+    assert.equal(readClaim(h.paths, key)!.state, "started");
+    updateRecord(h.paths, runId, { pid: 999_999, boot });
+    h.wait(3_600_000);
+    return runId;
+  };
+
+  it("launches the run again with no person, and tells nobody it did not start", async () => {
+    const h = triggerHome();
+    const runId = await cutAfterStarted(h);
+    await h.round();
+    await h.round();
+    assert.deepEqual(starts(h), [`start ${runId}`, `start ${runId}`]);
+    assert.equal(readClaim(h.paths, key)!.state, "started");
+    assert.ok(!h.told.some((line) => line.includes("did not start")), JSON.stringify(h.told));
+  });
+
+  it("stops for sous stop before the next round, which launches nothing", async () => {
+    const h = triggerHome();
+    const runId = await cutAfterStarted(h);
+    assert.equal(stopRun(h.paths, runId, PERSON).outcome, "stopped");
+    assert.equal(readClaim(h.paths, key)!.state, "skipped");
+    await h.round();
+    await h.round();
+    assert.deepEqual(starts(h), [`start ${runId}`]);
+  });
+
+  it("is skipped by sous trigger off, and by the person's start by hand", async () => {
+    const h = triggerHome();
+    await cutAfterStarted(h);
+    const off = await turnOff(h.paths, { workflow: "fix", projectDir: h.projectDir, who: PERSON, now: h.now() });
+    assert.deepEqual(off.skipped, [key]);
+    const g = triggerHome();
+    const first = await cutAfterStarted(g);
+    const mine = startRun(g.paths, g.launch, { who: PERSON, workflow: "fix", projectDir: g.projectDir, inputs: { event: readClaim(g.paths, key)!.event } });
+    assert.match(readClaim(g.paths, key)!.why ?? "", /started run .* by hand/);
+    await g.round();
+    assert.deepEqual(starts(g), [`start ${first}`, `start ${mine.runId}`]);
+  });
+
+  it("is not launched again when its worker ended in this boot, and the person hears it did not start", async () => {
+    const h = triggerHome();
+    const runId = await cutAfterStarted(h, bootId()!);
+    await h.round();
+    await h.round();
+    assert.deepEqual(starts(h), [`start ${runId}`]);
+    assert.ok(h.told.some((line) => line.includes("did not start")), JSON.stringify(h.told));
   });
 });
