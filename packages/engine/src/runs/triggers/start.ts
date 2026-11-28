@@ -4,8 +4,9 @@
 
 import { recordAction, type Who } from "../actions.js";
 import type { HomePaths } from "../home.js";
-import { loadRecord, type RunRecord } from "../records.js";
+import { loadRecord, workerAlive, type RunRecord } from "../records.js";
 import { Refusal } from "../refusal.js";
+import { readState } from "../store.js";
 import { checkEvent, isEventName, type CheckedEvent } from "./event.js";
 import { claimHasRun, createClaim, readClaim, updateClaim, withClaim, type Claim } from "./items.js";
 import { appendTriggerLog, keyHash, removeMarker } from "./store.js";
@@ -44,6 +45,20 @@ export function checkEventStart(paths: HomePaths, args: Record<string, unknown>,
 }
 
 /**
+ * Whether a claim's run has yet to launch, so a person's start, a stop or a turn-off may still
+ * skip it. Call it under the claim's lock. A claim without launchingAt never launched. The round
+ * launches under the lock too, and the launcher writes the worker's pid before it lets go, so a
+ * claimed claim whose run has neither a state nor a live worker had its launch cut off by a crash,
+ * or its worker ended at once. The next round would launch it again.
+ */
+export function waitsToLaunch(paths: HomePaths, claim: Claim): boolean {
+  if (claim.state !== "claimed") return false;
+  if (!claim.launchingAt) return true;
+  const record = loadRecord(paths, claim.runId);
+  return !!record && !readState(paths, claim.runId) && !workerAlive(record);
+}
+
+/**
  * Join the run to its item's claim, just before its record is written. The person's run makes the
  * claim, or joins the claim's `again` list. A claim that waits with no run yet then gives way, so
  * the item still gets one run. Gives what the record keeps of the event.
@@ -57,8 +72,8 @@ export function joinClaim(paths: HomePaths, event: CheckedEvent, who: Who, runId
   if (!made) {
     updateClaim(paths, event.key, (claim) => {
       // The round writes launchingAt under this lock, and only while the claim is claimed. A claim
-      // without it never launched its run, even when the run's record exists, so it gives way.
-      const waiting = claim.state === "claimed" && !claim.launchingAt;
+      // that has not launched its run, or whose launch a crash cut off, gives way.
+      const waiting = waitsToLaunch(paths, claim);
       return {
         ...claim,
         again: [...claim.again, { runId, at }],
@@ -110,14 +125,15 @@ export function claimItem(paths: HomePaths, key: string, who: Who, url?: string,
 /**
  * Stop a trigger's run before its claim launches it. The claim becomes skipped, so no later round
  * launches the run, and the item stays with it, as with any stopped run. True when it did. A claim
- * whose launch has begun is left as it is, since its worker may be loading.
+ * whose launch has begun is left as it is, since its worker may be loading, unless a crash cut the
+ * launch off.
  */
 export function stopWaitingClaim(paths: HomePaths, record: RunRecord, now = new Date(), why = `sous stop stopped run ${record.runId} before it started`): boolean {
   if (!record.event) return false;
   const key = record.event.key;
   const stopped = withClaim(paths, key, () => {
     const claim = readClaim(paths, key);
-    if (!claim || claim.broken || claim.runId !== record.runId || claim.state !== "claimed" || claim.launchingAt) return false;
+    if (!claim || claim.broken || claim.runId !== record.runId || !waitsToLaunch(paths, claim)) return false;
     updateClaim(paths, key, (value) => ({ ...value, state: "skipped", why, held: undefined }));
     return true;
   });
@@ -130,15 +146,25 @@ export function stopWaitingClaim(paths: HomePaths, record: RunRecord, now = new 
 /**
  * The run a person started on this run's item after it, when one exists. Only the newest run of
  * an item goes on, so a run that a crash cut off or a usage limit paused never resumes beside the
- * rerun the person made meanwhile. A run in the claim's list whose record is gone does not count.
+ * rerun the person made meanwhile. A run in the claim's list whose record is gone counts only
+ * when sous removed it. Without that mark, a crash cut off the person's start before its record.
  */
 export function laterRunOnItem(paths: HomePaths, record: RunRecord): string | undefined {
   if (!record.event) return undefined;
   const claim = readClaim(paths, record.event.key);
   if (!claim || claim.broken || !claimHasRun(claim, record.runId)) return undefined;
-  const runs = [claim.runId, ...claim.again.map((entry) => entry.runId)].filter((runId) => runId && loadRecord(paths, runId));
-  const newest = runs.at(-1);
+  const later = claim.again.filter((entry) => entry.removedAt || loadRecord(paths, entry.runId)).map((entry) => entry.runId);
+  const newest = later.at(-1) ?? claim.runId;
   return newest && newest !== record.runId ? newest : undefined;
+}
+
+/** Mark the run removed in its item's `again` list before its record goes, so the run the person
+ *  started stays the newest one on the item, and the run it replaced still does not resume. */
+export function markRemovedOnItem(paths: HomePaths, record: RunRecord, now = new Date()): void {
+  const claim = record.event ? readClaim(paths, record.event.key) : undefined;
+  if (!claim || claim.broken || !claim.again.some((entry) => entry.runId === record.runId)) return;
+  const at = now.toISOString();
+  updateClaim(paths, claim.key, (value) => ({ ...value, again: value.again.map((entry) => (entry.runId === record.runId && !entry.removedAt ? { ...entry, removedAt: at } : entry)) }));
 }
 
 /** Whether the item's claim is still claimed for this run, so the round may yet launch it. */

@@ -15,6 +15,7 @@ import { Refusal, word } from "../refusal.js";
 import { nextPollMs, startKinds } from "./decide.js";
 import { listClaims, updateClaim } from "./items.js";
 import { describeSource, findSource, pollSource, SourceError, sourceHash, type Describe, type SourceFile } from "./source.js";
+import { waitsToLaunch } from "./start.js";
 import { folderFor, keyHash, readCursor, readRequests, releaseTriggerLock, removeCursor, removeMarker, removeRequest, takeTriggerLock, triggerLockHolder, triggersFile, writeCursor, writeRequest, type CursorFile } from "./store.js";
 
 /** One trigger that is on: one entry of a workflow's meta.on. */
@@ -633,10 +634,11 @@ export async function turnOff(paths: HomePaths, request: { workflow: string; pro
         if (claim.state !== "claimed" || claim.by.kind !== "trigger" || !ids.has(claim.by.trigger)) continue;
         // Under the claim's lock, a claim whose run launched, or that the person started, stays. A
         // round writes launchingAt before it launches, and this call holds the trigger lock, so a
-        // claim without it never launched, whether or not its record was written.
+        // claim without it never launched, whether or not its record was written. One whose launch
+        // a crash cut off would launch again, so it is turned off too.
         let turnedOff = false;
         updateClaim(paths, claim.key, (current) => {
-          if (current.state !== "claimed" || current.launchingAt) return current;
+          if (!waitsToLaunch(paths, current)) return current;
           turnedOff = true;
           return { ...current, state: "skipped", why: `the trigger ${claim.by.kind === "trigger" ? claim.by.trigger : ""} was turned off`, held: undefined };
         });

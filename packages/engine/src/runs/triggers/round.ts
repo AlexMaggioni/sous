@@ -380,7 +380,7 @@ async function settleClaim(ctx: Context, claim: Claim, trigger: TriggerEntry | u
     }
     if (!record) {
       // The person's start by hand reads the claim under the same lock. It skips a claim whose
-      // launch has not begun, record or not, and joins one whose launch has, never in between.
+      // run has not launched, record or not, and joins one whose run has, never in between.
       const made = withClaim(paths, claim.key, () => {
         const now = readClaim(paths, claim.key);
         if (!now || now.state !== "claimed") return "gone";
@@ -397,12 +397,18 @@ async function settleClaim(ctx: Context, claim: Claim, trigger: TriggerEntry | u
   const step = launchStep(current, { state: !!readState(paths, claim.runId), workerAlive: workerAlive(loadRecord(paths, claim.runId)!) }, ctx.now);
   if (step === "wait") return;
   if (step === "launch") {
-    // Under the claim's lock, so a sous stop that skipped the claim since the read above wins.
-    const launching = updateClaim(paths, claim.key, (value) => (value.state === "claimed" ? { ...value, launchingAt: ctx.at } : value), ctx.deps.io);
-    if (launching.state !== "claimed") return removeMarker(paths, keyHash(claim.key));
-    ctx.cut("launch");
-    ctx.deps.launch(paths, claim.runId, "start");
-    ctx.cut("launched");
+    // Under the claim's lock, so a sous stop, a turn-off or a start by hand that skipped the claim
+    // since the read above wins. The launcher writes the worker's pid before the lock goes, so
+    // each of them sees the run launched, or not launched, and a launch a crash cut off as not.
+    const launched = withClaim(paths, claim.key, () => {
+      const launching = updateClaim(paths, claim.key, (value) => (value.state === "claimed" ? { ...value, launchingAt: ctx.at } : value), ctx.deps.io);
+      if (launching.state !== "claimed") return false;
+      ctx.cut("launch");
+      ctx.deps.launch(paths, claim.runId, "start");
+      ctx.cut("launched");
+      return true;
+    });
+    if (!launched) return removeMarker(paths, keyHash(claim.key));
   }
   const startedClaim = updateClaim(paths, claim.key, (value) => ({ ...value, state: "started", startedAt: ctx.at, held: undefined }), ctx.deps.io);
   watchLaunch(ctx, startedClaim);

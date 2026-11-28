@@ -389,7 +389,9 @@ poll and on each service tick.
    `origin: "event"`, the inputs with `event` in them, the trigger's budget if it sets one, and
    `who: { by: "sous", through: { kind: "trigger", trigger: "<id>" } }`. Preparing the place again
    for the same run returns the same place.
-4. If no worker ever ran the run, write `launchingAt` in the claim with fsync, then launch it.
+4. If no worker ever ran the run, take the claim's lock, write `launchingAt` in the claim with
+   fsync, launch the run, and let go. The launcher writes the worker's pid in the run's record
+   before it returns, so whoever takes the lock next sees a launched run or none.
 5. Write `state: "started"` and `startedAt` in the claim, with fsync. The claim's marker stays
    until the run shows a worker, a saved engine state or a held lease. When the worker refused the
    run, or 30 seconds after `launchingAt` the run shows neither, sous logs `failed`, tells the
@@ -416,7 +418,12 @@ second run, and the person can still start it by hand with `sous run --event`.
 A claim that reaches `started` stays there. The run's record holds what happens next. A run that
 fails or stops does not free the item. `sous stop` on a run whose claim has not launched it yet
 makes the claim `skipped` under the claim's lock, so no later round launches it. The launch writes
-`launchingAt` under the same lock, and only for a claim still in state `claimed`.
+`launchingAt` and launches under the same lock, and only for a claim still in state `claimed`.
+
+A claim in state `claimed` has not launched its run when it has no `launchingAt`, or when its run
+has neither a saved state nor a live worker. The second is a launch a crash cut off, which the next
+round would make again. `sous stop`, `sous trigger off`, `sous remove` and the person's start by
+hand each treat both cases the same, and skip the claim (`waitsToLaunch` in `triggers/start.ts`).
 
 ## Where state lives
 
@@ -542,7 +549,7 @@ A start that does not come from the trigger:
 
 | # | Path | Closed by |
 | --- | --- | --- |
-| 15 | The person starts the item by hand with `sous run bugfix --event <url or key>`. | Allowed. sous builds the event with the source's `get`, or takes the claim's. The run joins the claim's `again` list, or creates the claim, so a later event starts nothing. A claim whose launch has not begun, record or not, turns `skipped`, so its run never launches. |
+| 15 | The person starts the item by hand with `sous run bugfix --event <url or key>`. | Allowed. sous builds the event with the source's `get`, or takes the claim's. The run joins the claim's `again` list, or creates the claim, so a later event starts nothing. A claim whose run has not launched, record or not, turns `skipped`, so its run never launches. A launch a crash cut off counts as not launched. |
 | 16 | An agent or a step of a run starts a workflow with an event, by `--event` or by passing `event` as an input. | Refused with `needs_person`. Only a trigger or the person starts a run that carries an event. |
 | 17 | `sous rerun <run>` of an event run. | It goes through `createRun`, so rule 6 applies. The person's rerun joins `again`. An agent's is refused. |
 | 18 | `sous resume`, `sous rerun --reuse`, the service's resume after a crash or a usage limit. | A resume goes on with the same run, so no second run exists. A run whose item has a later run in `again` never resumes. The service skips it, and `sous resume` refuses it with `item_taken`. `sous rerun --reuse` is a rerun, so 17 applies. |
@@ -554,7 +561,7 @@ State that goes missing:
 
 | # | Path | Closed by |
 | --- | --- | --- |
-| 22 | The run is pruned, removed or discarded, and the item comes by again. | Claims are not run files, so the claim stays and the item starts nothing. Removing a run whose claim has not launched it turns the claim `skipped`, so no round makes the run again. Prune leaves such a run alone. |
+| 22 | The run is pruned, removed or discarded, and the item comes by again. | Claims are not run files, so the claim stays and the item starts nothing. Removing a run whose claim has not launched it turns the claim `skipped`, so no round makes the run again. Prune leaves such a run alone. Removing or pruning a run of the claim's `again` list marks it `removedAt` there, so the run it replaced still never resumes. |
 | 23 | The workflow file is edited, renamed or moved, the project folder moves, or the trigger is turned off and on. | The claim's name is the key alone. |
 | 24 | A power cut leaves half a claim. | A claim appears complete, through the link, or not at all. |
 | 25 | A power cut loses a claim sous believed written. | sous acts on a claim only after its fsync returns, so a lost claim has no run. |

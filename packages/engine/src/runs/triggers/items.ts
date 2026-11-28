@@ -26,8 +26,9 @@ export interface Claim {
   /** The checked event, as args.event holds it. */
   event?: Record<string, unknown>;
   state: ClaimState;
-  /** Runs a person started by hand for this item after the first, oldest first. */
-  again: Array<{ runId: string; at: string }>;
+  /** Runs a person started by hand for this item after the first, oldest first. removedAt is when
+   *  sous removed the run's record, so the run still counts as the newest on the item. */
+  again: Array<{ runId: string; at: string; removedAt?: string }>;
   /** Why the claim waits, while it does. */
   held?: string;
   /** When it first waited. A claim that waited is checked with the source's get before it starts. */

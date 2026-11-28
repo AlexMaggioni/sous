@@ -11,7 +11,7 @@ import { recordAndTell, type Tell } from "./notify.js";
 import type { HomePaths, Place } from "./home.js";
 import { decisionOf, listQuestions, questionView, readQuestion, removeRunQuestions, reply, triedOf, type Misfit, type Question, type QuestionView, type Reply } from "./inbox.js";
 import { answerCalls, letAgentAnswerBy, mayAnswer } from "./consent.js";
-import { claimWaitsFor, refuseAgentAnswers, refuseLaterRun, stopWaitingClaim } from "./triggers/start.js";
+import { claimWaitsFor, markRemovedOnItem, refuseAgentAnswers, refuseLaterRun, stopWaitingClaim } from "./triggers/start.js";
 import { createRun, type CreateRunRequest, type Launcher } from "./launch.js";
 import { findRecord, isRunId, listRecords, loadRecord, loadSnapshot, requestNote, requestPause, requestStepStop, scopePrefix, updateRecord, workerAlive, type NoteRequest, type RunRecord } from "./records.js";
 import { liveSteps, withAsking, withTries, type RunningStep, type Step } from "./live-steps.js";
@@ -762,10 +762,11 @@ export function discardRun(paths: HomePaths, runId: string, who: Who, options: {
   return trees;
 }
 
-/** Delete a run's saved state, record, workflow snapshot, logs and open questions. Its worktrees
- *  stay. It returns false, and deletes nothing, when another process holds the run's lease. */
+/** Delete a run's saved state, record, snapshot, logs and questions, and mark it in its item's
+ *  claim. Its worktrees stay. False, with nothing deleted, when another process holds its lease. */
 export function forgetRun(paths: HomePaths, record: RunRecord): boolean {
   if (!removeEngineRun(paths, record.runId)) return false;
+  markRemovedOnItem(paths, record);
   removeRunFiles(paths, record);
   removeRunQuestions(paths, record.runId);
   return true;
