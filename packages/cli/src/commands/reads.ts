@@ -2,11 +2,11 @@
 
 import { describeAccount, HARNESSES, harnessName, hint, homeStatus, isHarness, limitNotice, listRecords, listRuns, logAfter, readLog, Refusal, runDetail, runQuestions, scopePath, shortRun, sinceWindow, statusLine, type HomeStatus, type RunDetail, type RunRecord } from "@sous-run/engine";
 import { str, Usage, type Parsed } from "../args.js";
-import { cut, reply, type Next, type Reply } from "../reply.js";
+import { cut, reply, visible, type Next, type Reply } from "../reply.js";
 import { age, needRun, runIdArg, waitFor, wholeFlag } from "./common.js";
 import type { Ctx } from "./index.js";
 import { nextCalls, promptLine, waitNext } from "./next.js";
-import { requestLines, SERVICE_DOWN, visible } from "./trigger.js";
+import { requestLines, SERVICE_DOWN } from "./trigger.js";
 
 type Step = RunDetail["steps"][number];
 

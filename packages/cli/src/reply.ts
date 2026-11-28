@@ -92,6 +92,14 @@ function unwritableHome(error: unknown): string | undefined {
   return syscall !== "open" || homeWriteProblem() !== undefined ? home : undefined;
 }
 
+/** Every character a terminal acts on or shows as nothing, and the line and paragraph separators. */
+const HIDDEN = /[\p{Cc}\p{Cf}\p{Default_Ignorable_Code_Point}\p{Zl}\p{Zp}]/gu;
+
+/** The text with each hidden character as its code, such as \n or \u{1b}, so a workflow file or a
+ *  request cannot move the cursor, recolor or rewrite the lines a person reads before a yes. */
+export const visible = (text: string): string =>
+  text.replace(HIDDEN, (char) => (char === "\n" ? "\\n" : char === "\t" ? "\\t" : `\\u{${char.codePointAt(0)!.toString(16)}}`));
+
 /** The lines under an error's first line in text, as its JSON has them. */
 const below = (body: ErrorBody): string[] => [
   `  change: ${body.change}`,
@@ -141,6 +149,8 @@ export function printError(error: unknown, json: boolean, write: (line: string) 
   // The calls an agent runs in the change, those that end in --json, keep the --project too.
   if (adjust) body.change = body.change.replace(/\bsous (?:[^,;.]|\.(?=\w))*?--json\b/g, (call) => adjust(call));
   if (json) write(JSON.stringify({ error: body }, null, 2));
-  else for (const line of body.code === "internal" ? [first] : [first, ...below(body)]) write(line);
+  // A message can name what an agent wrote, such as a meta key, so each line shows its hidden
+  // characters as codes. The line breaks sous put in a message stay.
+  else for (const line of body.code === "internal" ? [first] : [first, ...below(body)]) for (const part of line.split("\n")) write(visible(part));
   return exit;
 }

@@ -3,7 +3,7 @@
 
 import { claimItem, daemonPid, dropRequests, listClaims, previewOn, readTriggerLog, Refusal, rememberProject, releaseTrigger, testTrigger, triggerStatus, triggerTerms, turnOff, turnOn, word, type Claim, type TriggerLogLine, type TriggerTerms, type TriggerTest } from "@sous-run/engine";
 import { str, Usage, type Parsed } from "../args.js";
-import { cut, reply, type Next, type Reply } from "../reply.js";
+import { cut, reply, visible, type Next, type Reply } from "../reply.js";
 import { age, projectDir } from "./common.js";
 import type { Ctx } from "./index.js";
 
@@ -31,14 +31,6 @@ export async function cmdTrigger(args: Parsed, ctx: Ctx): Promise<Reply<object>>
   if (spec.usage && !workflow) throw new Usage(spec.usage);
   return spec.run(ctx, args, workflow ?? "");
 }
-
-/** Every character a terminal acts on or shows as nothing, and the line and paragraph separators. */
-const HIDDEN = /[\p{Cc}\p{Cf}\p{Default_Ignorable_Code_Point}\p{Zl}\p{Zp}]/gu;
-
-/** The text with each hidden character as its code, such as \n or \u{1b}, so a workflow file or a
- *  request cannot move the cursor, recolor or rewrite the lines a person reads before a yes. */
-export const visible = (text: string): string =>
-  text.replace(HIDDEN, (char) => (char === "\n" ? "\\n" : char === "\t" ? "\\t" : `\\u{${char.codePointAt(0)!.toString(16)}}`));
 
 const shown = (value: unknown) => (typeof value === "string" ? value : JSON.stringify(value));
 const pairs = (values: Record<string, unknown>) =>

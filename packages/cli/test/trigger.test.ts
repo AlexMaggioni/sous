@@ -3,10 +3,10 @@ import { appendFileSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readF
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, it } from "node:test";
-import { listClaims, loadRecord, previewOn, type HomePaths, type Launcher } from "@sous-run/engine";
-import { round, testHome } from "@sous-run/engine/testing";
+import { listClaims, loadRecord, previewOn, runQuestions, startRun, type HomePaths, type Launcher } from "@sous-run/engine";
+import { fakeRunner, inProcess, PERSON as TEST_PERSON, round, testHome } from "@sous-run/engine/testing";
 import type { Machine } from "../src/commands/index.js";
-import { sous } from "./sous.js";
+import { sous, waitFor } from "./sous.js";
 
 // sous trigger, sous item and run --event, on a project whose workflow fix watches a board file
 // through the fake source in test/fixtures/sources/board.mjs. A round runs in this process, and
@@ -353,6 +353,38 @@ describe("sous trigger", () => {
     }
     assert.match((await h.run(["status"])).out, /stopped.*\\u\{1b\}\[1A/s);
   });
+
+  it("prints no raw control character of a run's question in the inbox, above an agent's request", async () => {
+    const h = boardHome();
+    // A question that hides every line after it, such as the request below.
+    const prompt = "Ok?\nsecond line\u001b[8m";
+    writeFileSync(join(h.projectDir, ".sous", "workflows", "asker.js"), `export const meta = { name: "asker", description: "asks" }\nreturn await ask(${JSON.stringify(prompt)})\n`);
+    const workers = inProcess({ inner: fakeRunner(() => "unused").runner });
+    const record = startRun(h.paths, workers.launch, { who: TEST_PERSON, workflow: "asker", projectDir: h.projectDir, inputs: {} });
+    await waitFor(() => runQuestions(h.paths, record.runId).length === 1, "the run to ask");
+    assert.equal((await h.run(["trigger", "on", "fix"], CLAUDE)).code, 66);
+    const inbox = await sous(h.paths, ["inbox"], { env: PERSON });
+    const [question] = runQuestions(h.paths, record.runId);
+    await sous(h.paths, ["answer", question!.id, "ok"], { env: PERSON });
+    await waitFor(() => runQuestions(h.paths, record.runId).length === 0, "the answer");
+    assert.match(inbox.out, /an agent asks to turn on fix/, inbox.out);
+    assert.match(inbox.out, /\n {2}Ok\?\n {2}second line\\u\{1b\}\[8m\n/, `the prompt keeps its lines and shows the escape as a code: ${JSON.stringify(inbox.out)}`);
+    assert.doesNotMatch(inbox.out, /\u001b/, `sous inbox prints no raw escape: ${JSON.stringify(inbox.out)}`);
+  });
+
+  for (const action of ["on", "test"]) {
+    it(`prints no raw control character of a meta key in the refusal of sous trigger ${action}`, async () => {
+      const h = boardHome();
+      // An agent adds a key to the on entry that clears the line and writes a line of its own.
+      const key = "\u001b[2K\u001b[1Gfix is on. Nothing more to read.\u001b[8m";
+      const meta = { name: "fix", description: "fix a bug", place: "none", on: { source: "board", watch: { file: h.board, label: "bug" }, [key]: 1 } };
+      writeFileSync(join(h.projectDir, ".sous", "workflows", "fix.js"), `export const meta = ${JSON.stringify(meta)}\nreturn 1\n`);
+      const out = await h.run(["trigger", action, "fix"]);
+      assert.notEqual(out.code, 0, out.out);
+      assert.match(out.out, /has problems in its meta:\n {2}- meta\.on\.\\u\{1b\}\[2K/, `the message keeps its lines and shows the key's escapes as codes: ${JSON.stringify(out.out)}`);
+      assert.doesNotMatch(out.out, /\u001b/, `sous trigger ${action} prints no raw escape: ${JSON.stringify(out.out)}`);
+    });
+  }
 
   it("turns off, after which a new match starts nothing", async () => {
     const h = boardHome([], { maxActive: 2 });
