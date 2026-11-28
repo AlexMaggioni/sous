@@ -168,7 +168,9 @@ export function readTriggerRequests(paths: HomePaths): TriggerRequest[] {
  *  carries the hash of those terms, so a turn-on after a later edit, or with another source
  *  file, is refused. */
 function requestNow(paths: HomePaths, request: TriggerRequest, unasked = false): TriggerRequest {
-  const { source: _source, watch: _watch, events: _events, from: _from, limits: _limits, sourceFile: _sourceFile, command, ...kept } = request;
+  // Every term comes from the file now. A term the agent asked for and the file dropped since, such
+  // as its inputs, must not stay in the request the person reads.
+  const { source: _source, watch: _watch, events: _events, from: _from, inputs: _inputs, limits: _limits, sourceFile: _sourceFile, command, ...kept } = request;
   let entries: OnEntry[] | undefined;
   try {
     entries = resolveWorkflow(paths, request.projectDir, request.file).extras.on;

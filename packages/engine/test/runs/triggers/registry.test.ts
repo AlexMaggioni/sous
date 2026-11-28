@@ -82,17 +82,19 @@ describe("turning a trigger on", () => {
   });
 
   it("shows a request's terms as the file says now, and says when they changed since the agent asked", async () => {
-    const h = triggerHome({ on: { maxActive: 1 } });
+    const h = triggerHome({ on: { maxActive: 1, inputs: { mode: "read-only" } }, meta: { inputs: { mode: { type: "string", default: "push to main" } } } });
     await assert.rejects(h.on({ who: AGENT }), { code: "trigger_for_people" });
     const [asked] = readTriggerRequests(h.paths);
     assert.deepEqual(asked?.watch, h.w.watch());
     assert.deepEqual(asked?.limits, { maxActive: 1 });
+    assert.deepEqual(asked?.inputs, { mode: "read-only" });
     assert.equal(asked?.changed, undefined);
-    const file = h.workflow("fix", { source: "world", watch: h.w.watch({ labels: ["any"] }), from: "anyone" });
+    const file = h.workflow("fix", { source: "world", watch: h.w.watch({ labels: ["any"] }), from: "anyone" }, { inputs: { mode: { type: "string", default: "push to main" } } });
     const [now] = readTriggerRequests(h.paths);
     assert.deepEqual(now?.watch, h.w.watch({ labels: ["any"] }));
     assert.equal(now?.from, "anyone");
     assert.deepEqual(now?.limits, {}, "the limits the file dropped are gone too");
+    assert.equal(now?.inputs, undefined, "so are the inputs, and each run gets the default the person can read in the file");
     assert.match(now?.changed ?? "", /changed in .* since the agent asked/);
     h.workflow("fix", undefined);
     assert.match(readTriggerRequests(h.paths)[0]?.changed ?? "", /has no on entry 1 now/);
