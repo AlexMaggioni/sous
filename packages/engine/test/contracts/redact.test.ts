@@ -6,6 +6,12 @@ import { redactText, truncateUtf8 } from "../../src/redact.js";
 const OPAQUE = "abcdefghijklmnopqrstuvwxyz0123456789ABCD"; // 40 chars, letters + digits
 
 describe("redactText", () => {
+  it("hides a secret assigned to any name that holds a secret word, and leaves other names alone", () => {
+    assert.equal(redactText("x.api_key = v1 and -my-token:abc").value, "x.api_key=[REDACTED] and -my-token:[REDACTED]");
+    assert.equal(redactText("see -https://user:pw@host.example/path").value, "see -https://[REDACTED]@host.example/path");
+    assert.deepEqual(redactText("version=2 retries: 3"), { value: "version=2 retries: 3", redacted: false });
+  });
+
   it("redacts every credential form and reports redacted: true", () => {
     const cases: Array<{ input: string; forbidden: string; expected?: string }> = [
       {

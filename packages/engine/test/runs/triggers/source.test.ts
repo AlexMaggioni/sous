@@ -176,6 +176,20 @@ describe("calling a source", () => {
     await assert.rejects(getFromSource(paths, matches, {}, { key: "k" }, { projectDir }), /without an event and matches/);
   });
 
+  it("fails an answer that nests deeper than 64 levels, which sous could not write back as JSON", async () => {
+    const { paths, projectDir, dir } = setup();
+    const deep = (depth: number) => `${"[".repeat(depth)}${"]".repeat(depth)}`;
+    const answer = (name: string, text: string) => script(dir, name, `import { writeFileSync } from "node:fs";\nwriteFileSync(process.env.SOUS_RESULT, ${JSON.stringify(text)});\n`);
+    const cursor = answer("deepcursor.mjs", `{"cursor":${deep(200_000)},"events":[]}`);
+    await assert.rejects(pollSource(paths, cursor, {}, null, { projectDir }), (error: Error) => error instanceof SourceError && /nests deeper than 64 levels/.test(error.message));
+    const key = answer("deepkey.mjs", `{"cursor":1,"events":[{"key":${deep(200_000)}}]}`);
+    await assert.rejects(pollSource(paths, key, {}, null, { projectDir }), (error: Error) => error instanceof SourceError && /nests deeper/.test(error.message));
+    const get = answer("deepget.mjs", `{"matches":false,"why":${deep(200_000)}}`);
+    await assert.rejects(getFromSource(paths, get, {}, { key: "k" }, { projectDir }), (error: Error) => error instanceof SourceError && /nests deeper/.test(error.message));
+    const fine = answer("fine.mjs", `{"cursor":${deep(60)},"events":[]}`);
+    assert.equal((await pollSource(paths, fine, {}, null, { projectDir })).events.length, 0);
+  });
+
   it("fails a source that leaves a pipe or a device as its answer, and goes on", async () => {
     const { paths, projectDir, dir } = setup();
     const pipe = script(dir, "pipe.sh", `cat > /dev/null\nrm -f "$SOUS_RESULT"\nmkfifo "$SOUS_RESULT"\n`);

@@ -3,22 +3,30 @@
 
 const TRUNCATED_SUFFIX = "…[truncated]";
 
-const SENSITIVE_ASSIGNMENT =
-  /\b([A-Za-z0-9_.-]*(?:password|passwd|secret|token|api[_-]?key|credential|authorization|cookie|private[_-]?key)[A-Za-z0-9_.-]*)\s*([:=])\s*(?:"[^"]*"|'[^']*'|[^\s,;]+)/gi;
+// A name and its value. The match starts only where a name starts, and the name's word is checked
+// after, so a long run of names with no = backtracks once, not once per word. A pattern with the
+// word between two open runs took minutes on a 40,000-character text of "token.token.".
+const ASSIGNMENT = /(?<![A-Za-z0-9_.-])([A-Za-z0-9_.-]+)\s*([:=])\s*(?:"[^"]*"|'[^']*'|[^\s,;]+)/g;
+const SENSITIVE_NAME = /password|passwd|secret|token|api[_-]?key|credential|authorization|cookie|private[_-]?key/i;
 const PEM_PRIVATE_KEY = /-----BEGIN [^-\r\n]*PRIVATE KEY-----[\s\S]*?-----END [^-\r\n]*PRIVATE KEY-----/gi;
 const AUTH_CREDENTIAL = /\b(?:Bearer|Basic)\s+[A-Za-z0-9._~+\/-]+=*/gi;
-const URL_USER_INFO = /\b([A-Za-z][A-Za-z0-9+.-]*:\/\/)[^\s/@]+@/gi;
+// A scheme is short, and the bound keeps a long run of letters with no :// from backtracking once
+// per letter.
+const URL_USER_INFO = /\b([A-Za-z][A-Za-z0-9+.-]{0,31}:\/\/)[^\s/@]+@/gi;
 const JWT = /(?<![A-Za-z0-9_-])[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+(?![A-Za-z0-9_-])/g;
 const KNOWN_CREDENTIAL =
   /(?<![A-Za-z0-9_-])(?:github_pat_|sk-proj-|ghp_|gho_|ghu_|ghs_|xoxb-|xoxp-|sk-|AKIA|ASIA)[A-Za-z0-9_-]{8,}(?![A-Za-z0-9_-])/g;
 const OPAQUE_TOKEN =
   /(?<![A-Za-z0-9+/_=-])(?=[A-Za-z0-9+/_=-]{32,}(?![A-Za-z0-9+/_=-]))(?=[A-Za-z0-9+/_=-]*[A-Za-z])(?=[A-Za-z0-9+/_=-]*\d)[A-Za-z0-9+/_=-]{32,}(?![A-Za-z0-9+/_=-])/g;
 
+const hideAssignment = (match: string, key: string, separator: string): string => (SENSITIVE_NAME.test(key) ? `${key}${separator}[REDACTED]` : match);
+
 function replaceAndTrack(value: string, pattern: RegExp, replacement: string | ((...args: string[]) => string)) {
   let changed = false;
   const output = value.replace(pattern, (...args: string[]) => {
-    changed = true;
-    return typeof replacement === "string" ? replacement : replacement(...args);
+    const next = typeof replacement === "string" ? replacement : replacement(...args);
+    changed ||= next !== args[0];
+    return next;
   });
   return { output, changed };
 }
@@ -37,7 +45,7 @@ export function redactText(value: string): { value: string; redacted: boolean } 
   apply(AUTH_CREDENTIAL, "[REDACTED]");
   apply(URL_USER_INFO, (_match, scheme) => `${scheme}[REDACTED]@`);
   apply(JWT, "[REDACTED]");
-  apply(SENSITIVE_ASSIGNMENT, (_match, key, separator) => `${key}${separator}[REDACTED]`);
+  apply(ASSIGNMENT, hideAssignment);
   apply(KNOWN_CREDENTIAL, "[REDACTED]");
   apply(OPAQUE_TOKEN, "[REDACTED]");
   return { value: output, redacted };
@@ -57,7 +65,7 @@ export function redactKnownCredentials(value: string): string {
     .replace(AUTH_CREDENTIAL, "[REDACTED]")
     .replace(URL_USER_INFO, (_match, scheme: string) => `${scheme}[REDACTED]@`)
     .replace(SIGNED_TOKEN, "[REDACTED]")
-    .replace(SENSITIVE_ASSIGNMENT, (_match, key: string, separator: string) => `${key}${separator}[REDACTED]`)
+    .replace(ASSIGNMENT, hideAssignment)
     .replace(KNOWN_CREDENTIAL, "[REDACTED]");
 }
 

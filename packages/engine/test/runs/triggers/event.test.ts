@@ -124,6 +124,20 @@ describe("the text of an event", () => {
     assert.equal(body(`ok\ufe0f${smuggled}!`), "ok!");
   });
 
+  it("loses every character Unicode shows as nothing, such as fillers and the Mongolian variation selectors", () => {
+    const hidden = ["\u034f", "\u115f", "\u1160", "\u180b", "\u180f", "\u3164", "\uffa0", "\ufff9", "\u{1d173}", "\u{e0080}", "\u{e01f0}"];
+    for (const char of hidden) assert.equal(body(`a${char}b`), "ab", `U+${char.codePointAt(0)!.toString(16)}`);
+    assert.equal(body("café, naïve, 日本語, emoji 😀, line\nbreak and\ttab"), "café, naïve, 日本語, emoji 😀, line\nbreak and\ttab");
+  });
+
+  it("cleans 40,000 characters built to make the redaction backtrack in well under a second", () => {
+    for (const unit of ["token.", "a.", "secret-", "https:", "x-y."]) {
+      const started = Date.now();
+      body(unit.repeat(Math.ceil(40_000 / unit.length)));
+      assert.ok(Date.now() - started < 1000, `${unit} took ${Date.now() - started} ms`);
+    }
+  });
+
   it("keeps version numbers, file names, domains and commit hashes, and hides a signed token", () => {
     const text = "Bump react to 18.3.1 in src/app.test.ts on www.example.com at 3f2a9c1d8e7b6a5f4e3d2c1b0a9f8e7d6c5b4a39";
     assert.equal(body(text), text);

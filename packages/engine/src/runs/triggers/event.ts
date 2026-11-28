@@ -43,14 +43,18 @@ function cleanWord(value: string, extra = ""): string {
 export const cleanName = (name: string) => cleanWord(name, "\\[\\]");
 
 /** Control characters other than a newline and a tab, removed. So are the characters a reader
- *  cannot see: zero-width ones, the marks that turn the direction of text, Unicode tag characters
- *  and variation selectors, which can carry words a person never reads. */
-const HIDDEN = /[\u0000-\u0008\u000B-\u001F\u007F-\u009F\u00AD\u061C\u180E\u200B-\u200F\u202A-\u202E\u2060-\u206F\uFE00-\uFE0F\uFEFF]|[\u{E0000}-\u{E007F}\u{E0100}-\u{E01EF}]/gu;
+ *  cannot see: every format character and every character Unicode says to show as nothing, which
+ *  covers zero-width ones, the marks that turn the direction of text, tag characters, fillers and
+ *  variation selectors. Each can carry words a person never reads. */
+const HIDDEN = /(?![\n\t])[\p{Cc}\p{Cf}\p{Default_Ignorable_Code_Point}]/gu;
+
+/** Text with the characters a reader cannot see removed, as an event's text loses them. */
+const withoutHidden = (value: string): string => value.replace(HIDDEN, "");
 
 /** Hidden characters removed and credentials with a known shape hidden, then cut to TEXT_MAX. The
  *  cut comes last, so a cut never leaves part of a credential that the redaction no longer knows. */
 function cleanText(value: string): string {
-  return cut(redactKnownCredentials(cut(value, TEXT_MAX * 2).replace(HIDDEN, "")), TEXT_MAX);
+  return cut(redactKnownCredentials(withoutHidden(cut(value, TEXT_MAX * 2))), TEXT_MAX);
 }
 
 /** The first `length` UTF-16 units of a string, one fewer when the cut would split a pair. */

@@ -62,6 +62,22 @@ export class SourceError extends Error {
  *  the service's memory. */
 const MAX_ANSWER_BYTES = 64 * 1024 * 1024;
 
+/** The deepest an answer may nest. sous writes the cursor and the events back as JSON, and a far
+ *  deeper value would overflow the stack there, outside the source's call, on every round. */
+const MAX_DEPTH = 64;
+
+/** Whether a parsed value nests deeper than `max` lists and objects. It walks without recursion. */
+function nestsDeeper(value: unknown, max: number): boolean {
+  const stack: Array<[unknown, number]> = [[value, 0]];
+  while (stack.length) {
+    const [next, depth] = stack.pop()!;
+    if (!next || typeof next !== "object") continue;
+    if (depth >= max) return true;
+    for (const child of Object.values(next)) stack.push([child, depth + 1]);
+  }
+  return false;
+}
+
 /** The longest wait a source's failed call may ask for. */
 const MAX_WAIT_MS = 3600_000;
 
@@ -115,6 +131,7 @@ async function callSource(paths: HomePaths, source: SourceFile, request: Record<
   if (result.result === undefined) throw new SourceError(`the source ${source.name} wrote no answer to $SOUS_RESULT`);
   // A failure answer: the call failed, and the source may ask sous to wait some seconds before the next.
   const answer = result.result;
+  if (nestsDeeper(answer, MAX_DEPTH)) throw new SourceError(`the source ${source.name} gave an answer that nests deeper than ${MAX_DEPTH} levels`);
   if (object(answer) && typeof answer.error === "string") {
     const wait = typeof answer.wait === "number" && Number.isFinite(answer.wait) && answer.wait > 0 ? Math.min(answer.wait * 1000, MAX_WAIT_MS) : undefined;
     throw new SourceError(`the source ${source.name} failed: ${answer.error.slice(0, 2000)}`, wait);
