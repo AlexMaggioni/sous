@@ -103,7 +103,8 @@ const withoutHidden = (value: string): string => value.replace(HIDDEN, "");
 
 /**
  * A text with its hidden characters removed, then cut to `2 * max` units. The removal comes first,
- * so padding of hidden characters cannot move the cut into the words a reader sees. A credential
+ * so padding of hidden characters cannot move the cut into the words a reader sees. Anything else
+ * that shortens the text, such as a note's folded line breaks, must come before it too. A credential
  * that starts in the first `max` units the reader sees is whole when the redaction reads it.
  */
 const firstPart = (value: string, max: number): string => cut(withoutHidden(value), max * 2);
@@ -123,7 +124,7 @@ const NOTE_MAX = 2_000;
  *  words. A note is one line: sous prints it inside its own lines, so a line break or a tab in it
  *  turns into a space, and a source cannot print a line that looks like one sous wrote. */
 export function cleanNote(value: string): string {
-  return cut(redactKnownCredentials(firstPart(value, NOTE_MAX).replace(/[\n\t\u2028\u2029]+/g, " ")), NOTE_MAX);
+  return cut(redactKnownCredentials(firstPart(value.replace(/[\n\t\u2028\u2029]+/g, " "), NOTE_MAX)), NOTE_MAX);
 }
 
 /** The first `length` UTF-16 units of a string, one fewer when the cut would split a pair. */

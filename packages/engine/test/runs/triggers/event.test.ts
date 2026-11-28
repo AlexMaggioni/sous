@@ -302,4 +302,14 @@ describe("zero-width padding in front of a credential", () => {
     assert.ok(!out.includes("hunter2"), `the note keeps ${out.slice(-40)}`);
     assert.ok(out.startsWith("a".repeat(100)), "the words before it stay");
   });
+
+  it("leaves no part of a credential in a note padded with line breaks, which fold into one space", () => {
+    for (const pad of ["\n", "\t", "\u2028"]) {
+      const out = cleanNote(pad.repeat(4_000 - 23) + "x " + secret);
+      assert.ok(!out.includes("hunter2"), `the note keeps ${JSON.stringify(out.slice(-40))}`);
+    }
+    const jwt = "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJhZG1pbiIsInJvbGUiOiJyb290In0.c2lnbmF0dXJlc2lnbmF0dXJl";
+    const out = cleanNote("\u2029".repeat(4_000 - 40) + jwt);
+    assert.ok(!out.includes("eyJzdWIiOiJhZG1pbi"), `the note keeps ${JSON.stringify(out)}`);
+  });
 });
