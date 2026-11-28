@@ -2,10 +2,11 @@
 
 import { describeAccount, HARNESSES, harnessName, hint, homeStatus, isHarness, limitNotice, listRecords, listRuns, logAfter, readLog, Refusal, runDetail, runQuestions, scopePath, shortRun, sinceWindow, statusLine, type HomeStatus, type RunDetail, type RunRecord } from "@sous-run/engine";
 import { str, Usage, type Parsed } from "../args.js";
-import { cut, reply, type Next, type Reply } from "../reply.js";
+import { cut, printable, reply, visible, type Next, type Reply } from "../reply.js";
 import { age, needRun, runIdArg, waitFor, wholeFlag } from "./common.js";
 import type { Ctx } from "./index.js";
 import { nextCalls, promptLine, waitNext } from "./next.js";
+import { requestLines, SERVICE_DOWN } from "./trigger.js";
 
 type Step = RunDetail["steps"][number];
 
@@ -35,7 +36,19 @@ export function cmdStatus(args: Parsed, ctx: Ctx): Reply<object> {
     if (part.note) notes.push(part.note);
     return part.items;
   };
-  const data: HomeStatus = { needsYou: shown(status.needsYou, "entries that need you"), running: shown(status.running, "running runs"), waiting: shown(status.waiting, "waiting runs"), finished: shown(status.finished, "finished runs"), service: status.service };
+  const data: HomeStatus = {
+    needsYou: shown(status.needsYou, "entries that need you"),
+    running: shown(status.running, "running runs"),
+    waiting: shown(status.waiting, "waiting runs"),
+    finished: shown(status.finished, "finished runs"),
+    service: status.service,
+    ...(status.triggers ? { triggers: status.triggers } : {}),
+    ...(status.claims ? { claims: status.claims } : {}),
+    ...(status.requests ? { requests: status.requests } : {}),
+    ...(status.broken ? { broken: status.broken } : {}),
+  };
+  if (data.broken) notes.push(`no trigger polls, since the list of triggers does not read: ${data.broken}`);
+  if (data.triggers?.length && !data.service.running) notes.push(SERVICE_DOWN);
   if (earlier) notes.push(`${earlier} run${earlier === 1 ? "" : "s"} ended before the last ${since ?? "24h"}. Add --since ${longerWindow(since)} to see them.`);
   if (ctx.json) return reply(data, { notes, next: data.needsYou.flatMap(entryNext) });
   return reply({}, { notes, text: statusText(data, ctx.now()) });
@@ -67,9 +80,13 @@ function statusText(status: HomeStatus, now: Date): string[] {
   section("running", status.running, (run) => [`${run.runId}  ${run.workflow}  ${run.minutes}m  ${run.tokens} tokens${run.steps.length ? `  ${run.steps.join(", ")}` : ""}`]);
   section("waiting", status.waiting, (run) => [`${run.runId}  ${run.workflow}  ${run.what}${run.resumesAt ? `, resumes at ${run.resumesAt}` : ""}`]);
   section("finished", status.finished, (run) => [`${run.runId}  ${run.workflow}  ${run.status}  ${age(run.at, now)} ago${run.branch ? `  branch ${run.branch}` : ""}`]);
+  section("triggers that are on", status.triggers ?? [], (trigger) => [`${trigger.id}  ${trigger.workflow}  ${trigger.state}${trigger.why ? `: ${trigger.why}` : ""}`, ...(trigger.call ? [`  ${trigger.call}`] : [])]);
+  section("claims that wait", status.claims ?? [], (claim) => [`${claim.key}  ${claim.trigger}  ${claim.held}`]);
+  section("an agent asks to turn on", status.requests ?? [], (request) => [`${request.workflow}  ${request.source}`, ...requestLines(request, "  ")]);
   if (!text.length) text.push("nothing needs you, and no run runs or waits.");
   text.push(`service ${status.service.running ? "running" : "not running"}`);
-  return text;
+  // Names, reasons and calls come from workflow files and sources an agent may have written.
+  return text.map(visible);
 }
 
 /** How many runs sous list shows without --all. */
@@ -126,6 +143,7 @@ export function cmdShow(args: Parsed, ctx: Ctx): Reply<object> {
   const folder = record.worktree && !shortRun(run, ctx.now()).worktree ? "" : `  ${record.cwd}`;
   out(`place     ${record.place}${folder}${record.branch ? `  (branch ${record.branch})` : ""}`);
   out(`started   ${record.createdAt}  by ${record.origin}${record.schedule ? ` (${record.schedule})` : ""}${record.rerunOf ? `, rerun of ${record.rerunOf}` : ""}${record.reuseFrom ? `, reusing its unchanged steps` : ""}${record.startedByRun ? `, from run ${record.startedByRun}` : ""}`);
+  if (record.event) out(`item      ${record.event.key}${record.event.url ? `  ${record.event.url}` : ""}${record.event.trigger ? `  (trigger ${record.event.trigger})` : ""}`);
   if (Object.keys(record.args).length) out(`inputs    ${JSON.stringify(record.args)}`);
   if (record.overrides) out(`changes   ${JSON.stringify(record.overrides)}`);
   for (const [program, used] of Object.entries(record.programs ?? {})) {
@@ -232,12 +250,12 @@ export async function cmdLog(args: Parsed, ctx: Ctx): Promise<Reply<object>> {
   const { paths, machine } = ctx;
   let read = readLog(paths, runIdArg(args.positional[0]));
   if (ctx.json) return logPage(ctx, read.runId, read.running, args);
-  if (read.text) machine.write(read.text);
+  if (read.text) machine.write(printable(read.text));
   if (!args.flags.follow) return reply({});
   while (read.running) {
     await machine.sleep(400);
     read = followOn(paths, read);
-    if (read.text) machine.write(read.text);
+    if (read.text) machine.write(printable(read.text));
   }
   return reply({});
 }

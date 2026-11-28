@@ -1,5 +1,5 @@
 // The status of a run or a step, and where a run came from, each as an icon and a word.
-import { AppWindow, Bot, CalendarClock, ListChecks, RotateCcw, SquareTerminal, type LucideIcon } from "lucide-react";
+import { AppWindow, Bot, CalendarClock, ListChecks, RotateCcw, SquareTerminal, Zap, type LucideIcon } from "lucide-react";
 import type { RunOrigin } from "../api/contract.ts";
 import { STATUS_LABEL, StatusIcon, type Status } from "./status-icon.tsx";
 
@@ -20,9 +20,10 @@ const ORIGIN: Record<RunOrigin, { icon: LucideIcon; label: string }> = {
   rerun: { icon: RotateCcw, label: "Rerun" },
   agent: { icon: Bot, label: "Agent" },
   check: { icon: ListChecks, label: "Check" },
+  event: { icon: Zap, label: "Outside event" },
 };
 
-/** Who or what started a run: the terminal, this page, its schedule, a rerun, an agent, or sous check. */
+/** Who or what started a run: the terminal, this page, its schedule, a rerun, an agent, sous check, or an outside event. */
 export function OriginChip({ origin }: { origin: RunOrigin }) {
   const { icon: Icon, label } = ORIGIN[origin];
   return (

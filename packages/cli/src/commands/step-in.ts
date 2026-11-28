@@ -5,7 +5,7 @@
 // leaves. Every other step goes on.
 
 import { askedWords, joinName, joinProgram, joinQuestion, joinTarget, leaveSession, readRun, Refusal, takeSession, word, type JoinTarget, type RunQuestion, type RunView } from "@sous-run/engine";
-import type { Next } from "../reply.js";
+import { printable, type Next } from "../reply.js";
 import type { Ctx } from "./index.js";
 import { waitNext } from "./next.js";
 
@@ -68,7 +68,7 @@ export async function stepIn(ctx: Ctx, target: JoinTarget): Promise<Joined | { s
   const files = machine.privateFolder();
   try {
     const program = joinProgram(paths, target, files.write, ctx.env);
-    const say = (line: string) => machine.err(line);
+    const say = (line: string) => machine.err(printable(line));
     const question = joinQuestion(paths, target);
     // The agent's question is in its session, where the person reads it. A question asked with the
     // program's own tool ends with the turn sous ended there: Claude Code shows it as declined or
@@ -128,17 +128,17 @@ function waitLine(target: JoinTarget, holder: { by: string; pid: number } | unde
 export async function offerJoin(ctx: Ctx, question: RunQuestion): Promise<boolean> {
   const step = question.step ?? "agent";
   const later = `${joinCommand(question.runId, joinName(question))} steps into it later. The step waits until then.`;
-  const typed = await ctx.machine.ask(`\n"${step}" needs you in its session. Step into it now? (Y/n) > `);
+  const typed = await ctx.machine.ask(`\n"${printable(step)}" needs you in its session. Step into it now? (Y/n) > `);
   if (/^n(o)?$/i.test(typed.trim())) {
-    ctx.machine.err(later);
+    ctx.machine.err(printable(later));
     return false;
   }
   const joined = await stepIn(ctx, joinTarget(ctx.paths, question.runId, joinName(question)));
   if ("stopped" in joined) {
-    ctx.machine.err(`stopped waiting. ${later}`);
+    ctx.machine.err(printable(`stopped waiting. ${later}`));
     return false;
   }
   const { text, notes } = leftText(joined);
-  for (const line of [...text, ...notes.map((note) => `note: ${note}`)]) ctx.machine.err(line);
+  for (const line of [...text, ...notes.map((note) => `note: ${note}`)]) ctx.machine.err(printable(line));
   return true;
 }

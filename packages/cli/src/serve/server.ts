@@ -9,9 +9,10 @@ import { createServer, type IncomingMessage, type ServerResponse } from "node:ht
 import { createRequire } from "node:module";
 import { dirname, extname, join, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
-import { knownProjects, projectWorkflows, workerProcess, type HomePaths, type Launcher } from "@sous-run/engine";
+import { knownProjects, projectWorkflows, workerProcess, type HomePaths, type Launcher, type Who } from "@sous-run/engine";
 import type { ApiError, LiveEvent } from "@sous-run/view";
 import type { CommandSpec } from "../commands/index.js";
+import { pageWho } from "./call.js";
 import { catalogPrint } from "./catalog.js";
 import { LiveFeed, type LiveTimes } from "./live.js";
 import { answerApi } from "./routes.js";
@@ -34,6 +35,8 @@ export interface ServeOptions {
   env?: NodeJS.ProcessEnv;
   /** The built page. Default: $SOUS_VIEW_DIR, else packages/view/dist. */
   viewDir?: string;
+  /** Who started sous serve. The page's calls are theirs when it is an agent. Default: the person. */
+  who?: Who;
   /** Gets a line for each request sous itself failed. */
   log?: (line: string) => void;
   /** How often the live stream reads the home. */
@@ -205,6 +208,7 @@ export async function startServer(options: ServeOptions): Promise<Served> {
     version: cliVersion(),
     env,
     commands: options.commands,
+    who: pageWho(options.who),
     launch: ((...args) => (options.launch ?? (launcher ??= workers()))(...args)) as Launcher,
   };
   const live = new LiveFeed(

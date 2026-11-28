@@ -60,8 +60,15 @@ export { tellResult, tellStep } from "./runs/tell.js";
 export { askedWords, joinQuestion, joinTarget, leaveSession, takeSession, type JoinTarget } from "./runs/join.js";
 export { joinProgram } from "./runs/join-program.js";
 export { resumeWithNote } from "./runs/resume-note.js";
-export { homeStatus, sinceWindow, statusLine, type HomeStatus } from "./runs/status.js";
+export { homeStatus, sinceWindow, statusLine, triggerStatus, type HomeStatus } from "./runs/status.js";
 export { isPlace } from "./places/places.js";
+
+// ── Triggers: the outside events that start runs, and the claims of their items ──
+export { dropRequests, previewOn, readTriggerRequests, releaseTrigger, triggerTerms, turnOff, turnOn, type TriggerRequest, type TriggerTerms } from "./runs/triggers/registry.js";
+export { checkOnEntries, itemEvent, testTrigger, type TriggerTest } from "./runs/triggers/inspect.js";
+export { claimItem } from "./runs/triggers/start.js";
+export { listClaims, type Claim } from "./runs/triggers/items.js";
+export { readTriggerLog, type TriggerLogLine } from "./runs/triggers/store.js";
 
 // ── Saved workflows: the folders that hold them, the check and the dry run ──
 export { projectWorkflows, resolveWorkflow } from "./workflows/dir.js";

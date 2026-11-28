@@ -37,6 +37,7 @@ export interface WorkflowMeta {
   startedBy?: unknown;
   timeout?: unknown;
   schedule?: unknown;
+  on?: unknown;
   /** The cap on the run's calls. With none, the run has no cap. */
   maxAgents?: unknown;
   /** How deep workflow() may nest. With none, there is no cap. */

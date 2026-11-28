@@ -11,6 +11,7 @@ import { fileName, Path, type Fact } from "../../ui/facts.tsx";
 import { Fold } from "../../ui/fold.tsx";
 import { DetailFailed, DetailLoading, DetailPage, isMissing, LINK, None, Section, Stack } from "../detail/detail-page.tsx";
 import { placeOf } from "../detail/detail-words.ts";
+import { visible } from "../../visible.ts";
 
 const TYPE_WORDS = { stdio: "stdio, sous starts it", http: "http, sous connects to it", sse: "sse, sous connects to it" } as const;
 
@@ -55,9 +56,9 @@ function Connection({ mcp }: { mcp: McpPage }) {
   const rows = [
     { key: "type", label: "Type", value: TYPE_WORDS[mcp.type] },
     mcp.type === "stdio"
-      ? { key: "command", label: "Command", value: mcp.command ? <code>{[mcp.command, ...(mcp.args ?? [])].join(" ")}</code> : <None /> }
-      : { key: "url", label: "URL", value: mcp.url ? <code>{mcp.url}</code> : <None /> },
-    ...values.map((v) => ({ key: `${v.kind}:${v.key}`, label: <code className="text-fg">{v.key}</code>, value: <Value value={v} /> })),
+      ? { key: "command", label: "Command", value: mcp.command ? <code>{visible([mcp.command, ...(mcp.args ?? [])].join(" "))}</code> : <None /> }
+      : { key: "url", label: "URL", value: mcp.url ? <code>{visible(mcp.url)}</code> : <None /> },
+    ...values.map((v) => ({ key: `${v.kind}:${v.key}`, label: <code className="text-fg">{visible(v.key)}</code>, value: <Value value={v} /> })),
   ];
   return (
     <>
@@ -81,7 +82,7 @@ function UsedBy({ mcp, project }: { mcp: McpPage; project?: string }) {
             <Stack>
               {agents.map((a) => (
                 <Link key={a.name} to="/agents/$name" params={{ name: a.name }} search={search} className={LINK}>
-                  {a.name}
+                  {visible(a.name)}
                 </Link>
               ))}
             </Stack>
@@ -96,12 +97,12 @@ function UsedBy({ mcp, project }: { mcp: McpPage; project?: string }) {
             <Stack>
               {steps.map((s) => (
                 <span key={`${s.workflow}:${s.name}`}>
-                  <span className="font-mono text-xs">{s.name}</span>
+                  <span className="font-mono text-xs">{visible(s.name)}</span>
                   {s.workflow && (
                     <>
                       <span className="text-muted"> in </span>
                       <Link to="/workflows/$name" params={{ name: s.workflow }} search={search} className={LINK}>
-                        {s.workflow}
+                        {visible(s.workflow)}
                       </Link>
                     </>
                   )}

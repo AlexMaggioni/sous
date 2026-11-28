@@ -8,6 +8,7 @@ import { CommandBox } from "../../ui/copy.tsx";
 import { useArrived } from "../../ui/motion.ts";
 import { RelativeTime } from "../../ui/relative-time.tsx";
 import { StatusIcon } from "../../ui/status-icon.tsx";
+import { visible } from "../../visible.ts";
 import { resumeFor } from "./run-words.ts";
 
 /**
@@ -58,7 +59,7 @@ function pauseText(run: RunPage): ReactNode {
     case "step_failed":
       return run.failure ? null : "Paused on a failed step. Resume runs it again.";
     default:
-      return run.status === "paused" ? `${run.statusText}.` : null;
+      return run.status === "paused" ? `${visible(run.statusText)}.` : null;
   }
 }
 
@@ -77,14 +78,14 @@ export function Notices({ run, onOpenStep }: { run: RunPage; onOpenStep: (key: s
           <p>
             {step ? (
               <button type="button" onClick={() => onOpenStep(step.key)} className="rounded-sm font-mono text-xs underline decoration-1 underline-offset-2">
-                {step.name}
+                {visible(step.name)}
               </button>
             ) : (
               "A step"
             )}{" "}
             failed.
           </p>
-          <p className="mt-0.5 font-mono text-xs [overflow-wrap:anywhere] text-fail">{failed.message}</p>
+          <p className="mt-0.5 font-mono text-xs [overflow-wrap:anywhere] text-fail">{visible(failed.message)}</p>
         </Note>
       )}
       {paused && (

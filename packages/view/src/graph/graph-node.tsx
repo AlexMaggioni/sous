@@ -18,6 +18,7 @@ import {
 import type { ReactNode } from "react";
 import { IconButton } from "../ui/button.tsx";
 import { useWash } from "../ui/motion.ts";
+import { visible } from "../visible.ts";
 import { STATUS_LABEL, StatusIcon } from "../ui/status-icon.tsx";
 import { Tip } from "../ui/tooltip.tsx";
 import type { Measure } from "./measure.ts";
@@ -63,7 +64,7 @@ export type NodeActions = {
 function shownWords(part: Leaf | Box): string[] {
   const box = part.t === "box";
   const retries = part.t === "leaf" ? part.retries : undefined;
-  return [box ? part.title : part.label, box ? part.foldSub : part.sub, retries?.slice(2), part.count?.slice(1), part.duration].filter((s): s is string => !!s);
+  return [box ? part.title : part.label, box ? part.foldSub : part.sub, retries?.slice(2), part.count?.slice(1), part.duration].filter((s): s is string => !!s).map(visible);
 }
 
 /**
@@ -72,7 +73,7 @@ function shownWords(part: Leaf | Box): string[] {
  */
 export function describeNode(part: Leaf | Box, run: boolean): string {
   const box = part.t === "box";
-  const name = box ? part.title : part.label;
+  const name = visible(box ? part.title : part.label);
   const retries = part.t === "leaf" ? part.retries?.slice(2) : undefined;
   const kind = !run && part.t === "leaf" ? KIND[part.kind].name : box ? KIND[boxIcon(part)].name : "";
   const rest = [
@@ -88,8 +89,9 @@ export function describeNode(part: Leaf | Box, run: boolean): string {
 
 export function GraphNode({ part, x, y, w, h, actions, measure }: { part: Leaf | Box; x: number; y: number; w: number; h: number; actions: NodeActions; measure: Measure }) {
   const box = part.t === "box";
-  const name = box ? part.title : part.label;
-  const sub = box ? part.foldSub : part.sub;
+  // A label can be made at run time from an agent's result, so each hidden character shows as its code.
+  const name = visible(box ? part.title : part.label);
+  const sub = box ? part.foldSub && visible(part.foldSub) : part.sub && visible(part.sub);
   const retries = part.t === "leaf" ? part.retries : undefined;
   // The room the name has once the icon and the muted text took theirs.
   const room =
@@ -102,7 +104,7 @@ export function GraphNode({ part, x, y, w, h, actions, measure }: { part: Leaf |
     select?.(part.key);
     if (unfold) actions.onFold(part.key, false);
   } : undefined;
-  const tip = part.tip ?? (cut ? name : "");
+  const tip = part.tip !== undefined ? visible(part.tip) : cut ? name : "";
   const needs = part.needs || part.status === "needs";
   const quiet = part.status === "queued" || part.status === "skipped";
   const selected = actions.selected === part.key;
@@ -181,16 +183,16 @@ export function GraphBoxHead({ part, x, y, w, inset, actions }: { part: Box; x: 
           onClick={() => actions.onSelect?.(part.key)}
           className={`flex-none rounded-sm font-medium whitespace-nowrap text-fg underline-offset-2 hover:underline ${actions.selected === part.key ? "underline" : ""}`}
         >
-          {part.title}
+          {visible(part.title)}
         </button>
       ) : (
-        <span className="flex-none font-medium whitespace-nowrap text-fg">{part.title}</span>
+        <span className="flex-none font-medium whitespace-nowrap text-fg">{visible(part.title)}</span>
       )}
       {part.count && <span className="mono flex-none">{part.count}</span>}
       {part.sub && <span className="min-w-0 truncate">{part.sub}</span>}
       {part.status && filled && <span className="sr-only">{STATUS_LABEL[part.status]}</span>}
       {part.foldable && (
-        <IconButton icon={Minus} label={`Fold ${part.title}`} size="sm" data-gfold={part.key} className="ml-auto" onClick={() => actions.onFold(part.key, true)} />
+        <IconButton icon={Minus} label={`Fold ${visible(part.title)}`} size="sm" data-gfold={part.key} className="ml-auto" onClick={() => actions.onFold(part.key, true)} />
       )}
     </div>
   );

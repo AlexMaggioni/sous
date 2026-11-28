@@ -32,6 +32,9 @@ export interface OrcConfig {
   codexPath?: string;
   /** The most tokens one go of a run may spend, when the command gives no --budget. None by default. */
   budgetTokens?: number;
+  /** Triggers: resumeInterrupted false keeps the service from resuming a trigger's run that a
+   *  crash cut off. */
+  triggers?: { resumeInterrupted?: boolean };
 }
 
 const DEFAULT_CONFIG: OrcConfig = { maxAgents: 4, defaultPlace: "worktree", notify: true, retries: 2 };

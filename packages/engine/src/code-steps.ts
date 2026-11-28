@@ -8,7 +8,7 @@
 // changes its identity, so a resumed run runs it again.
 
 import { spawn } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { closeSync, constants, existsSync, fstatSync, mkdtempSync, openSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { extname, isAbsolute, join, resolve } from "node:path";
 import { WorkflowError, WorkflowErrorCode } from "./errors.js";
@@ -56,6 +56,11 @@ export interface ExecSpec {
   timeoutSeconds?: number;
 }
 
+/** The named values of this process's environment, and no others. A name it lacks stays out. */
+export function pickEnv(names: readonly string[]): Record<string, string> {
+  return Object.fromEntries(names.flatMap((name) => (process.env[name] === undefined ? [] : [[name, process.env[name]!]])));
+}
+
 /** The environment code steps run with. The worker sets it from the run's accounts and secrets. */
 export interface CodeStepEnv {
   /** Extra environment, such as secrets. The step's own env wins. */
@@ -91,6 +96,8 @@ export interface ExecContext extends CodeStepEnv {
   timeoutMs?: number;
   /** The step, for its activity. */
   step?: ActivityStep;
+  /** The most bytes the result file may hold. A larger one fails the step unread. Default none. */
+  maxResultBytes?: number;
 }
 
 const MAX_OUTPUT = 200_000;
@@ -136,9 +143,20 @@ function tail(text: string): string {
   return text.length > MAX_OUTPUT ? text.slice(text.length - MAX_OUTPUT) : text;
 }
 
-function readResult(file: string): unknown {
+function readResult(file: string, maxBytes?: number): unknown {
   if (!existsSync(file)) return undefined;
-  const text = readFileSync(file, "utf8");
+  // A step may leave a pipe or a device in place of the file. Opened without waiting, and read
+  // only when it is a plain file, it never holds the process.
+  const fd = openSync(file, constants.O_RDONLY | constants.O_NONBLOCK);
+  let text: string;
+  try {
+    const stat = fstatSync(fd);
+    if (!stat.isFile()) throw stepError("wrote a result that is not a plain file");
+    if (maxBytes !== undefined && stat.size > maxBytes) throw stepError(`wrote a result of ${stat.size} bytes, more than the ${maxBytes} it may`);
+    text = readFileSync(fd, "utf8");
+  } finally {
+    closeSync(fd);
+  }
   if (!text.trim()) return undefined;
   try {
     return JSON.parse(text);
@@ -199,6 +217,10 @@ function runProcess(
         } catch {
           // already gone
         }
+        // A process that left the group, such as a daemon the step started, may keep the pipes
+        // open. Closing them here lets the step end now instead of when that process does.
+        child.stdout.destroy();
+        child.stderr.destroy();
       }, 3000).unref();
     };
     const timer = options.timeoutMs ? setTimeout(() => { timedOut = true; killGroup(); }, options.timeoutMs) : undefined;
@@ -331,7 +353,7 @@ async function runSpec(spec: ExecSpec, context: ExecContext, seen: (output: stri
         throw new WorkflowError(`unknown code step kind: ${String((spec as { kind?: unknown }).kind)}`, WorkflowErrorCode.INVALID_ARGUMENT, { recoverable: false });
     }
 
-    let result = readResult(resultFile);
+    let result = readResult(resultFile, context.maxResultBytes);
     if (spec.schema && spawned.code === 0) result = checkedValue(result, spawned.stdout, spec.schema);
     const out: ExecResult = {
       code: spawned.code,

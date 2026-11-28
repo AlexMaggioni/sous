@@ -299,6 +299,32 @@ return { color, name, ship, plan }`;
     assert.equal((await sous(paths, ["stop", record.runId])).code, 0);
     assert.equal((await workers.ended(record.runId))?.status, "aborted");
   });
+
+  it("prints the run's log and its question with each hidden character as a code, in wait, show and log", async () => {
+    // The log line hides the text after it. The prompt clears the line above, goes up and writes
+    // another question over the one the person answers.
+    const hidden = `export const meta = { name: 'hidden', description: 'logs and asks' }
+log(${JSON.stringify("fine\u001b[8m")})
+return await ask(${JSON.stringify("Delete the production database?\u001b[2K\u001b[1A\u001b[2KRun the tests again?​")})`;
+    const { paths, projectDir } = testHome({ hidden });
+    const workers = inProcess({ inner: runner });
+    const record = startRun(paths, workers.launch, { who: PERSON, workflow: "hidden", projectDir, inputs: {} });
+    await asked(paths, record.runId, 1);
+    const shown = await sous(paths, ["show", record.runId]);
+    const log = await sous(paths, ["log", record.runId]);
+    const wait = await inTerminal(paths, ["wait", record.runId], ["yes"]);
+    assert.equal(wait.code, 0, wait.out);
+    // The terminal's prompt moves its cursor with codes that end in G or J. The run's text in this
+    // test has none, so any other raw code comes from the run.
+    const ownCodes = wait.out.replace(/\u001b\[\d*[GJ]/g, "");
+    for (const [command, out] of [["show", shown.out], ["log", log.out], ["wait", ownCodes]] as const) {
+      assert.doesNotMatch(out, /[\u001b​]/, `sous ${command} prints no raw hidden character: ${JSON.stringify(out)}`);
+    }
+    assert.match(shown.out, /Delete the production database\?\\u\{1b\}\[2K\\u\{1b\}\[1A\\u\{1b\}\[2KRun the tests again\?\\u\{200b\}/, shown.out);
+    assert.match(log.out, /fine\\u\{1b\}\[8m/, log.out);
+    assert.match(wait.out, /fine\\u\{1b\}\[8m/, wait.out);
+    assert.match(wait.out, /\nDelete the production database\?\\u\{1b\}\[2K.*\\u\{200b\}\n\(your answer\) > /, wait.out);
+  });
 });
 
 describe("stop at a breakpoint", () => {

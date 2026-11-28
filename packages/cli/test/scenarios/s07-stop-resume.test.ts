@@ -35,13 +35,18 @@ return await impl.send(${JSON.stringify(HELD)})`;
 /** The fakes' turns: the log lines that carry a prompt. */
 const turns = (lines: FakeLine[]) => lines.filter((line) => line.prompt !== undefined);
 
-/** Start the run and wait until its third turn runs and the saved state says the program has its prompt. */
+/** Start the run and wait until its third turn runs and the saved state says the program has its prompt.
+ *  The wait reads the third turn's own row. The state on disk can lag the fakes, so the second
+ *  turn's row may still read running, with a session that holds its task, while the fake logs the
+ *  third prompt. A kill then would leave the third turn not delivered, and the resume would send
+ *  its prompt again. */
 async function heldRun(world: FakeWorld): Promise<string> {
   const started = await world.sous("run", "held", "--json");
   assert.equal(started.code, 0, `${started.stdout}\n${started.stderr}`);
   const runId = (JSON.parse(started.stdout) as { runId: string }).runId;
-  for (let i = 0; i < 400; i++) {
-    const held = readState(world.paths, runId)?.agents?.find((row) => row.status === "running" && row.session !== undefined);
+  // A minute at most, since the state on disk can lag by many seconds on a busy machine.
+  for (let i = 0; i < 1200; i++) {
+    const held = readState(world.paths, runId)?.agents?.find((row) => row.status === "running" && row.prompt === HELD && row.session !== undefined);
     if (held?.session && held.session.delivered !== false && turns(world.log()).some((line) => line.prompt === HELD)) return runId;
     await new Promise((r) => setTimeout(r, 50));
   }

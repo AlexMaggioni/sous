@@ -57,7 +57,7 @@ export interface Overview {
 // ── GET /api/runs: every run, newest first ──
 
 /** Who started a run. "view" is the person on this page, "cli" the person in a terminal. */
-export type RunOrigin = "cli" | "view" | "schedule" | "rerun" | "agent" | "check";
+export type RunOrigin = "cli" | "view" | "schedule" | "rerun" | "agent" | "check" | "event";
 
 export interface RunRow {
   id: string;
@@ -281,6 +281,48 @@ export interface Question {
    *  with sous join, so the page's answer box refuses it. */
   answeredBy: "people" | "anyone" | "join";
   askedAt: string;
+}
+
+// ── GET /api/requests: an agent's requests to turn a trigger on, oldest first ──
+
+/** An agent asked to turn a trigger on. Only the person does it: in a terminal, or with the
+ *  page's button, which calls `argv` as the person. */
+export interface TriggerAsk {
+  /** The trigger's id, such as fix-1a2b3c4d5e6f7a8b. */
+  trigger: string;
+  workflow: string;
+  /** The workflow's file and its project's folder. */
+  file: string;
+  project: string;
+  /** The source and what it watches, from the workflow's meta.on as the file says now, which is
+   *  what Turn on turns on. */
+  source: string;
+  /** The source's file when sous does not ship it, so the person sees whose code polls. */
+  sourceFile?: string;
+  watch: Record<string, unknown>;
+  /** The kinds of event that start a run: the entry's events, else the source's own. */
+  events?: string[];
+  /** Whose items start a run: "me", "members", "anyone" or a list of names. */
+  from?: string | string[];
+  /** The values the entry gives each run's other inputs, when it gives any. */
+  inputs?: Record<string, unknown>;
+  /** The workflows whose text Turn on approves: this one and each it starts by name. */
+  approves?: string[];
+  /** How often sous polls the source, when the entry sets it. One minute otherwise. */
+  every?: string;
+  /** The limits the entry sets, such as maxActive or perDay. Empty when it sets none. */
+  limits: Record<string, unknown>;
+  /** The agent's program, when it named one. */
+  program?: string;
+  /** Why the terms are not what the agent asked for: the entry changed in the file, or is gone.
+   *  Unset when they are what the agent asked for. */
+  changed?: string;
+  at: string;
+  /** The command the person types in a terminal. Unset when the entry or its source is gone. */
+  command?: string;
+  /** The same command, as the words of a call to POST /api/call, with the hash of the terms shown
+   *  here. Unset when the entry the agent asked for is gone from the file, so Turn on is not offered. */
+  argv?: string[];
 }
 
 // ── The graph of a workflow's text, for a saved workflow and for a run ──
@@ -618,7 +660,7 @@ export interface Settings {
 /** The commands the page may call. Each takes the words the command line takes after `sous`,
  *  such as ["answer", "q-1a2b", "yes"]. The server adds --json and records the person, through
  *  the view. */
-export type CallCommand = "run" | "rerun" | "resume" | "pause" | "stop" | "answer" | "approve" | "send-back" | "tell" | "workflows";
+export type CallCommand = "run" | "rerun" | "resume" | "pause" | "stop" | "answer" | "approve" | "send-back" | "tell" | "workflows" | "trigger";
 
 export interface CallRequest {
   argv: string[];

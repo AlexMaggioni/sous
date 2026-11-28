@@ -4,10 +4,10 @@
 // and every other write goes through POST /api/call. /api/live is the server's, since it streams.
 
 import { isAbsolute, resolve } from "node:path";
-import { agentPage, listMcpServers, listSkills, mcpPage, removeRun, skillPage, trashWorkflow, type HomePaths, type Launcher } from "@sous-run/engine";
-import type { AgentPage, AgentRow, McpPage, McpRow, Overview, Question, Removed, RunPage, RunRow, Settings, SkillPage, SkillRow, StepDetail, WorkflowDiff, WorkflowPage, WorkflowRow } from "@sous-run/view";
+import { agentPage, listMcpServers, listSkills, mcpPage, readTriggerRequests, removeRun, skillPage, trashWorkflow, type HomePaths, type Launcher, type TriggerRequest, type Who } from "@sous-run/engine";
+import type { AgentPage, AgentRow, McpPage, McpRow, Overview, Question, Removed, RunPage, RunRow, Settings, SkillPage, SkillRow, StepDetail, TriggerAsk, WorkflowDiff, WorkflowPage, WorkflowRow } from "@sous-run/view";
 import type { CommandSpec } from "../commands/index.js";
-import { runCall, VIEW } from "./call.js";
+import { runCall } from "./call.js";
 import { agentRows, overview, settings } from "./catalog.js";
 import { ApiFailure, failureOf } from "./errors.js";
 import { openQuestions, runPage, runRows, stepDetail } from "./runs.js";
@@ -22,6 +22,8 @@ export interface ApiContext {
   env: NodeJS.ProcessEnv;
   launch: Launcher;
   commands: Record<string, CommandSpec>;
+  /** Who the page's calls are. */
+  who: Who;
 }
 
 /** A request, its path cut into words after /api/. */
@@ -72,6 +74,40 @@ function stepName(request: Request): string {
 
 const at = (request: Request, i: number) => request.words[i]!;
 
+/** An agent's request as the page shows it, with the words of the person's turn-on. The words
+ *  name the workflow's file, its project and the hash of the terms the page shows, so a turn-on
+ *  after a later edit of the file is refused. The terms are what the file says now, and changed
+ *  says when that differs from what the agent asked for. A request whose entry is gone has no
+ *  words, so the page offers no Turn on. */
+function triggerAsk(request: TriggerRequest): TriggerAsk {
+  const through = request.by.through;
+  // The engine keeps the poll's pace with the limits. The page names it apart, since it limits nothing.
+  const { every, ...limits } = request.limits;
+  return {
+    trigger: request.trigger,
+    workflow: request.workflow,
+    file: request.file,
+    project: request.projectDir,
+    source: request.source,
+    ...(request.sourceFile ? { sourceFile: request.sourceFile } : {}),
+    watch: request.watch,
+    // The kinds that start a run: the entry's events, else the ones the source's describe gave.
+    ...(request.starts?.length ? { events: request.starts } : request.events ? { events: request.events } : {}),
+    ...(request.from !== undefined ? { from: request.from } : {}),
+    ...(request.inputs ? { inputs: request.inputs } : {}),
+    ...(request.approves?.length ? { approves: request.approves } : {}),
+    ...(every !== undefined ? { every } : {}),
+    limits,
+    ...(through.kind === "agent" ? { program: through.program } : {}),
+    ...(request.changed ? { changed: request.changed } : {}),
+    at: request.at,
+    ...(request.command ? { command: request.command } : {}),
+    ...(request.terms ? { argv: ["trigger", "on", request.file, "--project", request.projectDir, "--terms", request.terms] } : {}),
+  };
+}
+
+const triggerAsks = (paths: HomePaths): TriggerAsk[] => readTriggerRequests(paths).map(triggerAsk).sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
+
 /** A route whose answer has the contract's type T. */
 const route = <T>(method: Route["method"], path: string[], handle: (request: Request, context: ApiContext) => T): Route => ({ method, path, handle });
 
@@ -79,13 +115,14 @@ const ROUTES: Route[] = [
   route<Overview>("GET", ["overview"], (_, c) => overview(c.paths, c.project, c.version)),
   route<RunRow[]>("GET", ["runs"], (_, c) => runRows(c.paths)),
   route<RunPage>("GET", ["runs", ":id"], (r, c) => runPage(c.paths, at(r, 1))),
-  route<Removed>("DELETE", ["runs", ":id"], (r, c) => removeRun(c.paths, at(r, 1), VIEW)),
+  route<Removed>("DELETE", ["runs", ":id"], (r, c) => removeRun(c.paths, at(r, 1), c.who)),
   route<StepDetail>("GET", ["runs", ":id", "step"], (r, c) => stepDetail(c.paths, at(r, 1), stepName(r), callOf(r))),
   route<Question[]>("GET", ["questions"], (_, c) => openQuestions(c.paths)),
+  route<TriggerAsk[]>("GET", ["requests"], (_, c) => triggerAsks(c.paths)),
   route<WorkflowRow[]>("GET", ["workflows"], (r, c) => workflowRows(c.paths, projectOf(r, c))),
   route<WorkflowPage>("GET", ["workflows", ":name"], (r, c) => workflowPage(c.paths, projectOf(r, c), at(r, 1))),
   route<WorkflowDiff>("GET", ["workflows", ":name", "diff"], (r, c) => workflowDiffOf(c.paths, projectOf(r, c), at(r, 1))),
-  route<Removed>("POST", ["workflows", ":name", "trash"], (r, c) => trashWorkflow(c.paths, projectOf(r, c), at(r, 1), VIEW)),
+  route<Removed>("POST", ["workflows", ":name", "trash"], (r, c) => trashWorkflow(c.paths, projectOf(r, c), at(r, 1), c.who)),
   route<AgentRow[]>("GET", ["agents"], (r, c) => agentRows(c.paths, projectOf(r, c), c.env)),
   route<AgentPage>("GET", ["agents", ":name"], (r, c) => agentPage(c.paths, projectOf(r, c), at(r, 1), c.env) ?? missing("agent", at(r, 1), "agents")),
   route<SkillRow[]>("GET", ["skills"], (r, c) => listSkills(c.paths, projectOf(r, c), c.env)),

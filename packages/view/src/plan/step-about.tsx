@@ -14,6 +14,7 @@ import type { ProjectSearch } from "../router.tsx";
 import { lineCount, plural } from "../format.ts";
 import { CodeFrame, CodeLines } from "../ui/code-block.tsx";
 import { aroundOf, insideOf, readsOf, textOf, type Read, type Ref } from "./plan.ts";
+import { visible, visibleLines } from "../visible.ts";
 
 const LINK = "rounded-sm underline decoration-1 underline-offset-2 hover:text-fg";
 
@@ -32,7 +33,8 @@ export function PanelPart({ title, meta, children }: { title: string; meta?: Rea
 
 type Pair = [label: string, value: ReactNode, from?: string];
 
-/** Label and value pairs, each with where its value comes from, such as "from the agent". Empty values drop out. */
+/** Label and value pairs, each with where its value comes from, such as "from the agent". Empty values drop out.
+ *  Most values are words of the workflow file, so each hidden character in a label or a text value shows as its code. */
 export function Pairs({ pairs }: { pairs: (Pair | null | false | undefined)[] }) {
   const shown = pairs.filter((p): p is Pair => !!p && p[1] !== undefined && p[1] !== null && p[1] !== "");
   if (!shown.length) return null;
@@ -40,9 +42,9 @@ export function Pairs({ pairs }: { pairs: (Pair | null | false | undefined)[] })
     <dl className="grid grid-cols-[88px_minmax(0,1fr)] gap-x-3 gap-y-1.5">
       {shown.map(([label, value, from]) => (
         <div key={label} className="contents">
-          <dt className="text-muted">{label}</dt>
+          <dt className="text-muted">{visible(label)}</dt>
           <dd className="min-w-0 [overflow-wrap:anywhere]">
-            {value}
+            {typeof value === "string" ? visible(value) : value}
             {from && <span className="text-muted"> {from}</span>}
           </dd>
         </div>
@@ -53,10 +55,10 @@ export function Pairs({ pairs }: { pairs: (Pair | null | false | undefined)[] })
 
 /** A part the words point to, as a button that selects it. */
 function RefButton({ to, onSelect }: { to: Ref; onSelect: (key: string) => void }) {
-  if (!to.key) return <span className="font-mono text-xs">{to.name}</span>;
+  if (!to.key) return <span className="font-mono text-xs">{visible(to.name)}</span>;
   return (
     <button type="button" onClick={() => onSelect(to.key)} className={`font-mono text-xs ${LINK}`}>
-      {to.name}
+      {visible(to.name)}
     </button>
   );
 }
@@ -87,18 +89,18 @@ function PromptText({ text, reads, onSelect }: { text: string; reads: Read[]; on
   return (
     <div className="max-h-[320px] overflow-auto rounded-lg border border-line bg-base px-3 py-2 text-sm leading-[1.55] whitespace-pre-wrap [overflow-wrap:anywhere]">
       {parts.map((piece, i) => {
-        if (!/^\{[^{}\n]+\}$/.test(piece)) return <span key={i}>{piece}</span>;
+        if (!/^\{[^{}\n]+\}$/.test(piece)) return <span key={i}>{visibleLines(piece)}</span>;
         const source = piece.slice(1, -1);
         const root = /^[A-Za-z_$][\w$]*/.exec(source)?.[0];
         const read = reads.find((r) => r.ref?.key && r.name === root);
         const look = "rounded-sm bg-hover px-1 font-mono text-xs";
         return read?.ref ? (
           <button key={i} type="button" onClick={() => onSelect(read.ref!.key)} className={`${look} underline decoration-1 underline-offset-2`}>
-            {source}
+            {visible(source)}
           </button>
         ) : (
           <code key={i} className={look}>
-            {source}
+            {visible(source)}
           </code>
         );
       })}
@@ -132,16 +134,16 @@ function agentAbout(node: FlowStep, agent: AgentPage | undefined, reads: Read[],
         {node.agent ? (
           <p>
             <Link to="/agents/$name" params={{ name: node.agent }} search={search} className={`font-medium ${LINK}`}>
-              {node.agent}
+              {visible(node.agent)}
             </Link>
-            {agent?.description && <span className="block text-pretty text-muted">{agent.description}</span>}
+            {agent?.description && <span className="block text-pretty text-muted">{visible(agent.description)}</span>}
           </p>
         ) : (
           <p className="text-muted">No agent named. The harness runs the prompt as it is.</p>
         )}
       </PanelPart>
       {node.prompt && (
-        <PanelPart title="Prompt" meta={node.result ? `Its answer is ${node.result}` : undefined}>
+        <PanelPart title="Prompt" meta={node.result ? `Its answer is ${visible(node.result)}` : undefined}>
           <PromptText text={node.prompt} reads={reads} onSelect={onSelect} />
         </PanelPart>
       )}
@@ -160,7 +162,7 @@ function agentAbout(node: FlowStep, agent: AgentPage | undefined, reads: Read[],
           ["MCP", list(mcp)],
           ["Retries", node.retries ? `Up to ${node.retries}` : undefined],
           ["Timeout", timeout, timeoutFrom],
-          ["Returns", o.schema?.length ? <span className="font-mono text-xs">{o.schema.join(", ")}</span> : undefined],
+          ["Returns", o.schema?.length ? <span className="font-mono text-xs">{visible(o.schema.join(", "))}</span> : undefined],
           ["Session", o.session ? `${o.session}, ${o.continues ? `going on from ${o.continues}` : "from the start"}` : undefined],
           ["Ends", o.until === "turn" ? "When its one turn ends" : o.until === "done" ? "When the agent reports done" : undefined],
           ["Asks you", o.asks ? "It may stop to ask you" : undefined],
@@ -197,7 +199,7 @@ function codeAbout(node: FlowStep): About {
         ["On failure", o.allowFail ? "The run goes on" : undefined],
         ["Retries", node.retries ? `Up to ${node.retries}` : undefined],
         ["Timeout", o.timeout],
-        ["Returns", node.result ? <span className="font-mono text-xs">{node.result}</span> : undefined],
+        ["Returns", node.result ? <span className="font-mono text-xs">{visible(node.result)}</span> : undefined],
       ]}
     />
   );
@@ -252,9 +254,9 @@ function WorkflowAbout({ node, project }: { node: FlowStep; project?: string }) 
         {name ? (
           <p>
             <Link to="/workflows/$name" params={{ name }} search={search} className={`font-medium ${LINK}`}>
-              {name}
+              {visible(name)}
             </Link>
-            {description && <span className="block text-pretty text-muted">{description}</span>}
+            {description && <span className="block text-pretty text-muted">{visible(description)}</span>}
           </p>
         ) : (
           <p className="text-muted">Its name is made at run time.</p>
@@ -262,7 +264,7 @@ function WorkflowAbout({ node, project }: { node: FlowStep; project?: string }) 
       </PanelPart>
       {o.inputs && Object.keys(o.inputs).length > 0 && (
         <PanelPart title="Inputs">
-          <Pairs pairs={Object.entries(o.inputs).map(([k, v]): Pair => [k, <code className="text-xs">{v}</code>])} />
+          <Pairs pairs={Object.entries(o.inputs).map(([k, v]): Pair => [k, <code className="text-xs">{visible(v)}</code>])} />
         </PanelPart>
       )}
     </>
@@ -277,7 +279,7 @@ function workflowAbout(node: FlowStep, project: string | undefined): About {
       <Pairs
         pairs={[
           ["Works in", place?.value],
-          ["Returns", node.result ? <span className="font-mono text-xs">{node.result}</span> : undefined],
+          ["Returns", node.result ? <span className="font-mono text-xs">{visible(node.result)}</span> : undefined],
         ]}
       />
     ),
@@ -323,8 +325,8 @@ function roomAbout(node: FlowStep, reads: Read[], onSelect: (key: string) => voi
           ["Hears", o.hears === "addressed" ? "What is sent to it" : "Every message"],
           ["Decider", o.decider],
           ["Rounds", o.maxRounds ? `Up to ${o.maxRounds}` : undefined],
-          ["Decides", o.schema?.length ? <span className="font-mono text-xs">{o.schema.join(", ")}</span> : undefined],
-          ["Returns", node.result ? <span className="font-mono text-xs">{node.result}</span> : undefined],
+          ["Decides", o.schema?.length ? <span className="font-mono text-xs">{visible(o.schema.join(", "))}</span> : undefined],
+          ["Returns", node.result ? <span className="font-mono text-xs">{visible(node.result)}</span> : undefined],
         ]}
       />
     ),
@@ -389,7 +391,7 @@ export function useStepAbout({ part, node, flow, flows, graph, project, onSelect
   const line = node?.line;
   const main = (
     <div className="flex flex-col">
-      {sentence && <p className="mb-4 max-w-[70ch] text-pretty">{sentence}</p>}
+      {sentence && <p className="mb-4 max-w-[70ch] text-pretty">{visible(sentence)}</p>}
       {kind.main}
       {inside.length > 0 && step?.kind !== "breakpoint" && step?.kind !== "room" && (
         <PanelPart title="Inside" meta={plural(inside.length, "step")}>
@@ -420,7 +422,7 @@ export function useStepAbout({ part, node, flow, flows, graph, project, onSelect
                 ? reads.map((r, i) => (
                     <span key={r.name}>
                       {i > 0 && ", "}
-                      {r.ref ? <RefButton to={{ ...r.ref, name: r.name }} onSelect={onSelect} /> : <span className="font-mono text-xs">{r.name}</span>}
+                      {r.ref ? <RefButton to={{ ...r.ref, name: r.name }} onSelect={onSelect} /> : <span className="font-mono text-xs">{visible(r.name)}</span>}
                     </span>
                   ))
                 : undefined,
@@ -433,7 +435,7 @@ export function useStepAbout({ part, node, flow, flows, graph, project, onSelect
       {line !== undefined && onLine && (
         <p className="mt-4 text-xs text-muted">
           <button type="button" onClick={() => onLine(line, flowName)} className={LINK}>
-            Line {line} of {flowName ? `the workflow ${flowName}` : (file ?? "the text")}
+            Line {line} of {visible(flowName ? `the workflow ${flowName}` : (file ?? "the text"))}
           </button>
         </p>
       )}

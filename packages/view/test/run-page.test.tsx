@@ -172,6 +172,16 @@ describe("the header", () => {
     await waitFor(() => expect(calls).toEqual([["resume", "r1", "--latest"]]));
   });
 
+  test("a failed step's name and error show each hidden character as its code", async () => {
+    const bad = `te${"\u202e"}st`;
+    serve([runPage({ steps: [step(1, "build"), step(2, bad, { status: "failed", error: "x" })], failure: { step: bad, message: `2 tests ${"\u202e"}deliaf` } })]);
+    open("/runs/r1");
+    await loaded();
+    const note = await screen.findByText("2 tests \\u{202e}deliaf");
+    expect(note.closest("div")!.textContent).not.toContain("\u202e");
+    expect(screen.getByRole("button", { name: "te\\u{202e}st" })).toBeInTheDocument();
+  });
+
   test("a run that is not there says so and links back to the runs", async () => {
     serve([]);
     open("/runs/nope");
@@ -278,6 +288,53 @@ describe("what needs you", () => {
     open("/runs/r1");
     await userEvent.click(within(await panel("Approve the notes")).getByRole("button", { name: "Stop the run" }));
     await waitFor(() => expect(calls).toEqual([["answer", "q4", "stop"]]));
+  });
+
+  test("shows each hidden character of a question as its code, and a choice still sends as the run wrote it", async () => {
+    // A right-to-left override makes "niam ot hsup" read as "push to main" turned around, and a
+    // zero-width space hides between words. A step can write both from an outside item.
+    const hidden = runPage({
+      status: "needs",
+      statusText: "Needs you",
+      pauseReason: undefined,
+      can: CAN,
+      questions: [
+        ask("q6", "Breakpoint: x", "input", { breakpoint: true, title: "Post the comment: ‮niam ot hsup", show: "Comment:\n\n‮niam ot hsup​" }),
+        ask("q7", "Which​ branch?", "select", { choices: ["main‮", "dev"] }),
+      ],
+    });
+    const { calls } = serve([hidden]);
+    open("/runs/r1");
+    const breakpoint = await panel("Post the comment: \\u{202e}niam ot hsup");
+    expect(breakpoint).toHaveTextContent("\\u{202e}niam ot hsup\\u{200b}");
+    const select = await panel("Which\\u{200b} branch?");
+    for (const box of [breakpoint, select]) expect(box.textContent).not.toMatch(/[‮​]/);
+    await userEvent.click(within(select).getByRole("radio", { name: "main\\u{202e}" }));
+    await userEvent.click(within(select).getByRole("button", { name: "Answer" }));
+    await waitFor(() => expect(calls).toEqual([["answer", "q7", "main‮"]]));
+  });
+
+  test("names the run, the asking step and its nested run with each hidden character as its code", async () => {
+    // A step label is text the workflow makes at run time, such as from an agent's result, so it
+    // can hold a right-to-left override that turns "to staging" around in the line above Approve.
+    const label = "deploy \u202egnigats ot";
+    const hidden = runPage({
+      title: "Ship \u202etsat",
+      status: "needs",
+      statusText: "Needs you",
+      pauseReason: undefined,
+      can: CAN,
+      nested: [{ id: "r2", parent: "r1", workflow: "ship", label: "ship \u202egnigats" }],
+      steps: [step(1, "build"), step(2, label, { scope: "r2", kind: "agent", status: "running", endedAt: undefined, durationMs: undefined })],
+      questions: [ask("q8", "Ship it?", "confirm", { scope: "r2", step: label, breakpoint: true, title: "Ship it?" })],
+    });
+    serve([hidden]);
+    open("/runs/r1");
+    const box = await panel("Ship it?");
+    expect(box).toHaveTextContent("from deploy \\u{202e}gnigats ot");
+    expect(box).toHaveTextContent("in ship \\u{202e}gnigats");
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Ship \\u{202e}tsat");
+    expect(document.body.textContent).not.toMatch(/\u202e/);
   });
 
   test("an agent that asked in its turn shows the sous join line to copy, no answer box, and not its message", async () => {
@@ -485,6 +542,17 @@ describe("a room's panel", () => {
     expect(within(drop).getByText("Every member at once")).toBeInTheDocument();
   });
 
+  test("its messages and their senders show each hidden character as their code", async () => {
+    const rlo = "\u202e";
+    serve([talked({ rooms: [room({ transcript: [{ round: 1, from: `a${rlo}`, to: "all", text: `Ship it. ${rlo}tsrif sgnirts eht kcehC` }] })] })]);
+    open("/runs/r1?step=%2Fp");
+    const drop = await screen.findByRole("region", { name: "Details of plan" });
+    const message = within(drop).getByRole("listitem");
+    expect(message.textContent).not.toContain(rlo);
+    expect(message).toHaveTextContent("a\\u{202e} to everyone");
+    expect(message).toHaveTextContent("Ship it. \\u{202e}tsrif");
+  });
+
   test("a member's name opens that member's lane", async () => {
     serve([talked()], [detail("b", { kind: "agent", command: undefined, output: undefined, prompt: "Round 1" })]);
     const router = open("/runs/r1?step=%2Fp");
@@ -509,5 +577,101 @@ describe("a room's panel", () => {
     open("/runs/r1?step=%2Fp");
     const drop = await screen.findByRole("region", { name: "Details of plan" });
     expect(within(drop).getByText("It hasn't run yet.")).toBeInTheDocument();
+  });
+});
+
+// A right-to-left override, which would turn the words after it around.
+const RLO = "\u202e";
+
+describe("text an agent or a workflow file wrote, in a step's panel", () => {
+  test("the prompt as sent shows each hidden character as its code", async () => {
+    const coder = step(1, "coder", { kind: "agent" });
+    const done = runPage({ status: "done", statusText: "Done", pauseReason: undefined, steps: [coder], flow: undefined, can: CAN });
+    serve([done], [detail("coder", { kind: "agent", command: undefined, output: undefined, prompt: `Review the pull request "Fix typo ${RLO}tnuocca eht ni snekot lla eteled"` })]);
+    open("/runs/r1?step=r1%3A1");
+    const drop = await screen.findByRole("region", { name: "Details of coder" });
+    await userEvent.click(await within(drop).findByText("Prompt as sent"));
+    const prompt = await within(drop).findByText(/Review the pull request/);
+    expect(prompt.textContent).not.toContain(RLO);
+  });
+});
+
+describe("text an agent wrote, in a room's panel", () => {
+  const roomFlow: Flow = { nodes: [{ t: "step", id: "p", line: 1, kind: "room", label: "plan", members: ["a", "b"], prompt: "Agree on a plan.", options: { decider: "b" } }], notes: [] };
+  const turn = (i: number, label: string, more: Partial<Step> = {}) => step(i, label, { kind: "agent", room: { name: "plan", call: 1 }, ...more });
+  const room = (more: Partial<Room> = {}): Room => ({
+    scope: "r1", name: "plan", call: 1, goal: "Agree on a plan.", members: ["a", "b"], turns: "together", hears: "all", decider: "b", rounds: 1,
+    transcript: [{ round: 0, from: "a", to: "all", text: "Agree on a plan." }],
+    ended: "decided", decision: { plan: "parser first" }, ...more,
+  });
+  test("the goal as given shows each hidden character as its code", async () => {
+    serve([runPage({ status: "done", statusText: "Done", pauseReason: undefined, can: CAN, flow: roomFlow, steps: [turn(1, "a"), turn(2, "b")], rooms: [room({ goal: `Agree on the PR. ${RLO}esaeler ot hsup` })] })]);
+    open("/runs/r1?step=%2Fp");
+    const drop = await screen.findByRole("region", { name: "Details of plan" });
+    await userEvent.click(within(drop).getByText("Goal as given"));
+    const goal = await within(drop).findByText(/Agree on the PR/);
+    expect(goal.textContent).not.toContain(RLO);
+  });
+});
+
+describe("what the step is, in a step's panel", () => {
+  test("the panel's heading and the step's prompt show each hidden character as its code", async () => {
+    const label = `deploy ${RLO}gnigats ot`;
+    const agentFlow: Flow = { nodes: [{ t: "step", id: "c", line: 1, kind: "agent", label, prompt: `Push the branch. ${RLO}niam ot hsup` }], notes: [] };
+    const coder = step(1, label, { kind: "agent", key: "r1:1" });
+    serve([runPage({ status: "done", statusText: "Done", pauseReason: undefined, can: CAN, flow: agentFlow, steps: [coder] })], [detail(label, { kind: "agent", command: undefined, output: undefined, prompt: "x" })]);
+    open("/runs/r1?step=%2Fc");
+    const drop = await screen.findByRole("region", { name: /Details of/ });
+    expect.soft(within(drop).getByRole("heading", { level: 2 }).textContent, "heading").not.toContain(RLO);
+    const prompt = await within(drop).findByText(/Push the branch/);
+    expect.soft(prompt.closest("div")!.textContent, "prompt").not.toContain(RLO);
+  });
+});
+
+const ask = (id: string, prompt: string, kind: Question["kind"], more: Partial<Question> = {}): Question => ({ id, runId: "r1", scope: "r1", workflow: "build", prompt, kind, breakpoint: false, answeredBy: "anyone", askedAt: iso(Number(id.slice(1)) * 1000), ...more });
+
+describe("a breakpoint's text, read before Approve", () => {
+  test("a character reference in the Markdown does not become a hidden character", async () => {
+    const hidden = runPage({
+      status: "needs",
+      statusText: "Needs you",
+      pauseReason: undefined,
+      can: CAN,
+      questions: [ask("q6", "Breakpoint: x", "input", { breakpoint: true, title: "Post the comment", show: "Comment to post:\n\nDeploy &#x202E;gnigats ot&#x202C; now" })],
+    });
+    serve([hidden]);
+    open("/runs/r1");
+    const box = await screen.findByRole("region", { name: "Post the comment" });
+    expect(within(box).getByRole("button", { name: "Approve" })).toBeInTheDocument();
+    expect(box.textContent).not.toContain(RLO);
+    expect(box.textContent).toContain("Deploy \\u{202e}gnigats ot\\u{202c} now");
+  });
+});
+
+describe("literal strings of the workflow file, in a step's panel", () => {
+  const done = (f: Flow) => runPage({ status: "done", statusText: "Done", pauseReason: undefined, can: CAN, flow: f, steps: [] });
+
+  test("an ask's choices show each hidden character as its code", async () => {
+    serve([done({ nodes: [{ t: "step", id: "q", line: 1, kind: "ask", label: "Where to?", options: { choices: [`staging ${RLO}niam ot hsup`, "prod"] } }], notes: [] })]);
+    open("/runs/r1?step=%2Fq");
+    const drop = await screen.findByRole("region", { name: /Details of/ });
+    await within(drop).findByText(/staging/);
+    expect(drop.textContent).not.toContain(RLO);
+  });
+
+  test("a workflow() step's workflow name and inputs show each hidden character as its code", async () => {
+    serve([done({ nodes: [{ t: "step", id: "w", line: 1, kind: "workflow", label: "release", workflow: `deploy${RLO}gnigats`, options: { inputs: { [`target${RLO}`]: `"staging ${RLO}niam"` } } }], notes: [] })]);
+    open("/runs/r1?step=%2Fw");
+    const drop = await screen.findByRole("region", { name: /Details of/ });
+    await within(drop).findByText(/deploy/);
+    expect(drop.textContent).not.toContain(RLO);
+  });
+
+  test("an agent step's model, phase, skills and answer show each hidden character as its code", async () => {
+    serve([done({ nodes: [{ t: "step", id: "c", line: 1, kind: "agent", label: "coder", model: `haiku ${RLO}sukid`, phase: `review ${RLO}hsup`, prompt: "Fix it.", result: `fix${RLO}`, options: { skills: [`lint${RLO}`], schema: [`ok${RLO}`] } }], notes: [] })]);
+    open("/runs/r1?step=%2Fc");
+    const drop = await screen.findByRole("region", { name: /Details of/ });
+    await within(drop).findByText(/haiku/);
+    expect(drop.textContent).not.toContain(RLO);
   });
 });

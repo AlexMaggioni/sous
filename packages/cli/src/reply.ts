@@ -39,9 +39,9 @@ export function print(r: Reply<object>, json: boolean, write: (line: string) => 
     write(JSON.stringify({ ...r.data, notes: r.notes, next: r.next }, null, 2));
     return r.exit;
   }
-  for (const line of r.text) write(line);
-  for (const note of r.notes) write(`note: ${note}`);
-  for (const next of r.next) write(`next: ${next.call}  (${next.does})`);
+  for (const line of r.text) write(printable(line));
+  for (const note of r.notes) write(printable(`note: ${note}`));
+  for (const next of r.next) write(printable(`next: ${next.call}  (${next.does})`));
   return r.exit;
 }
 
@@ -92,6 +92,24 @@ function unwritableHome(error: unknown): string | undefined {
   return syscall !== "open" || homeWriteProblem() !== undefined ? home : undefined;
 }
 
+/** Every character a terminal acts on or shows as nothing, and the line and paragraph separators. */
+const HIDDEN = /[\p{Cc}\p{Cf}\p{Default_Ignorable_Code_Point}\p{Zl}\p{Zp}]/gu;
+
+/** The text with each hidden character as its code, such as \n or \u{1b}, so a workflow file or a
+ *  request cannot move the cursor, recolor or rewrite the lines a person reads before a yes. */
+export const visible = (text: string): string =>
+  text.replace(HIDDEN, (char) => (char === "\n" ? "\\n" : char === "\t" ? "\\t" : `\\u{${char.codePointAt(0)!.toString(16)}}`));
+
+/** Text as sous prints it in a terminal: each hidden character as its code, as visible() gives it,
+ *  except the line breaks and tabs. A run's log, a question or a message can hold text a workflow,
+ *  an agent or another person wrote, and none of it may move the cursor, recolor or reorder the
+ *  lines the person reads. */
+export const printable = (text: string): string =>
+  text
+    .split("\n")
+    .map((line) => line.split("\t").map(visible).join("\t"))
+    .join("\n");
+
 /** The lines under an error's first line in text, as its JSON has them. */
 const below = (body: ErrorBody): string[] => [
   `  change: ${body.change}`,
@@ -103,7 +121,7 @@ const below = (body: ErrorBody): string[] => [
 function shapeOf(error: unknown): { body: ErrorBody; exit: number; first: string } {
   if (error instanceof Refusal) {
     const body: ErrorBody = { code: error.code, message: error.message, change: error.change, call: error.call };
-    if (error.code === "started_by_people" && error.forPerson !== undefined) body.forPerson = error.forPerson;
+    if ((error.code === "started_by_people" || error.code === "trigger_for_people") && error.forPerson !== undefined) body.forPerson = error.forPerson;
     return { body, exit: error.missing ? 65 : 66, first: error.message };
   }
   if (error instanceof Usage) {
@@ -141,6 +159,7 @@ export function printError(error: unknown, json: boolean, write: (line: string) 
   // The calls an agent runs in the change, those that end in --json, keep the --project too.
   if (adjust) body.change = body.change.replace(/\bsous (?:[^,;.]|\.(?=\w))*?--json\b/g, (call) => adjust(call));
   if (json) write(JSON.stringify({ error: body }, null, 2));
-  else for (const line of body.code === "internal" ? [first] : [first, ...below(body)]) write(line);
+  // A message can name what an agent wrote, such as a meta key.
+  else for (const line of body.code === "internal" ? [first] : [first, ...below(body)]) write(printable(line));
   return exit;
 }

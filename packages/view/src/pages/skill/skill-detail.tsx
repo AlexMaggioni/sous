@@ -12,6 +12,7 @@ import { Tip } from "../../ui/tooltip.tsx";
 import { DetailFailed, DetailLoading, DetailPage, isMissing, LINK, None, Stack } from "../detail/detail-page.tsx";
 import { placeOf } from "../detail/detail-words.ts";
 import { SourceBlock } from "../detail/source-block.tsx";
+import { visible } from "../../visible.ts";
 
 /** One short row per place: its name, then a check, and a row with "missing" for each harness without it. */
 function Copies({ skill }: { skill: SkillPage }) {
@@ -48,16 +49,16 @@ function skillFacts(skill: SkillPage, search: ProjectSearch): Fact[] {
           {skill.usedBy.map((use) =>
             use.kind === "agent" ? (
               <Link key={`agent:${use.name}`} to="/agents/$name" params={{ name: use.name }} search={search} className={LINK}>
-                {use.name}
+                {visible(use.name)}
               </Link>
             ) : (
               <span key={`step:${use.workflow}:${use.name}`}>
-                <span className="font-mono text-xs">{use.name}</span>
+                <span className="font-mono text-xs">{visible(use.name)}</span>
                 {use.workflow && (
                   <>
                     <span className="text-muted"> in </span>
                     <Link to="/workflows/$name" params={{ name: use.workflow }} search={search} className={LINK}>
-                      {use.workflow}
+                      {visible(use.workflow)}
                     </Link>
                   </>
                 )}

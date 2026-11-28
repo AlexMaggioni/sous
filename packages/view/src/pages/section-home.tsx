@@ -1,7 +1,7 @@
 import { Link, useRouterState } from "@tanstack/react-router";
 import { Plus } from "lucide-react";
 import type { Question, RunRow } from "../api/contract.ts";
-import { useQuestions, useRuns } from "../api/queries.ts";
+import { useQuestions, useRuns, useTriggerAsks } from "../api/queries.ts";
 import { formatAgo, formatCost, formatTokens, plural } from "../format.ts";
 import { useHiddenRuns } from "../lists/removals.ts";
 import { groupRuns, needsPerson } from "../lists/run-groups.ts";
@@ -12,9 +12,11 @@ import { Button } from "../ui/button.tsx";
 import { EmptyState } from "../ui/empty-state.tsx";
 import { RelativeTime } from "../ui/relative-time.tsx";
 import { STATUS_LABEL, StatusIcon } from "../ui/status-icon.tsx";
+import { visible } from "../visible.ts";
 import { AgentsHome, McpHome, SkillsHome, WorkflowsHome } from "./catalog-home.tsx";
 import { HomeTable, notReady, Part, type Column } from "./home-parts.tsx";
 import { Page } from "./page.tsx";
+import { TriggerAskRow } from "./trigger-asks.tsx";
 import { workflowWeek, type WorkflowWeek } from "./runs-week.ts";
 
 // A section with nothing picked in its list. Runs shows what waits on the person and what each
@@ -40,7 +42,7 @@ function QuestionRow({ question, run }: { question: Question; run?: RunRow }) {
             its tooltip button room around it. */}
         <div className="flex items-baseline gap-3">
           <Link to="/runs/$runId" params={{ runId: question.runId }} className="min-w-0 flex-1 font-medium text-fg no-underline [overflow-wrap:anywhere] hover:underline">
-            {firstLine(question.prompt)}
+            {visible(firstLine(question.prompt))}
           </Link>
           <span className="flex-none text-xs text-muted">
             <span className="sr-only">Asked </span>
@@ -48,9 +50,9 @@ function QuestionRow({ question, run }: { question: Question; run?: RunRow }) {
           </span>
         </div>
         <p className="mt-0.5 text-xs text-muted">
-          {kind} in {run?.title ?? question.runId}
-          {run && run.workflow !== run.title ? ` (${run.workflow})` : ""}
-          {question.step ? `, step ${question.step}` : ""}.
+          {kind} in {visible(run?.title ?? question.runId)}
+          {run && run.workflow !== run.title ? ` (${visible(run.workflow)})` : ""}
+          {question.step ? `, step ${visible(question.step)}` : ""}.
         </p>
       </div>
     </li>
@@ -58,13 +60,13 @@ function QuestionRow({ question, run }: { question: Question; run?: RunRow }) {
 }
 
 function RunRowLink({ run, withProject }: { run: RunRow; withProject: boolean }) {
-  const meta = [run.workflow === run.title ? "" : run.workflow, withProject ? run.project.name : ""].filter(Boolean).join(", ");
+  const meta = [run.workflow === run.title ? "" : visible(run.workflow), withProject ? visible(run.project.name) : ""].filter(Boolean).join(", ");
   return (
     <li className="border-b border-line">
       <Link to="/runs/$runId" params={{ runId: run.id }} className="flex h-9 items-center gap-2 px-1 text-fg no-underline hover:bg-hover max-[699px]:h-10">
         <StatusIcon status={needsPerson(run) ? "needs" : run.status} label={false} />
         <span className="fade-end min-w-0 flex-1">
-          {run.title}
+          {visible(run.title)}
           {meta && <span className="ml-1 text-muted"> {meta}</span>}
         </span>
         {/* The icon says the status, so only words that add to it show, such as "Paused at a usage limit". */}
@@ -88,7 +90,7 @@ const WEEK_COLUMNS: Column<WorkflowWeek>[] = [
     fill: true,
     cell: (row) => (
       <Link to="/workflows/$name" params={{ name: row.workflow }} className="block py-2 font-medium text-fg no-underline hover:underline">
-        {row.workflow}
+        {visible(row.workflow)}
       </Link>
     ),
   },
@@ -112,15 +114,24 @@ const WEEK_COLUMNS: Column<WorkflowWeek>[] = [
 function RunsHome() {
   const runs = useRuns();
   const questions = useQuestions();
+  const asks = useTriggerAsks().data ?? [];
   const hidden = useHiddenRuns();
   const sidebar = useSidebarContext();
   const waiting = notReady(runs, "Loading runs");
   if (waiting || !runs.data) return <Page title="Runs">{waiting}</Page>;
 
   const all = runs.data.filter((run) => !hidden.has(run.id));
+  // An agent's request to turn a trigger on waits on the person too, even before any run.
+  // Turn on turns on every entry of a file, and each entry has a row, so a row counts its file's rows.
+  const askRows = asks.map((ask) => <TriggerAskRow key={ask.trigger} ask={ask} together={asks.filter((other) => other.file === ask.file).length} />);
   if (!all.length) {
     return (
       <Page title="Runs">
+        {askRows.length > 0 && (
+          <Part title="Waiting on you" count={askRows.length}>
+            <ul className="border-t border-line">{askRows}</ul>
+          </Part>
+        )}
         <EmptyState
           title="No runs yet"
           command="sous run <workflow>"
@@ -150,12 +161,13 @@ function RunsHome() {
       <p className="mt-1 text-md text-muted">
         {plural(all.length, "run")}: {counts.join(", ")}.
       </p>
-      {asked.length > 0 ? (
-        <Part title="Waiting on you" count={asked.length}>
+      {asked.length + askRows.length > 0 ? (
+        <Part title="Waiting on you" count={asked.length + askRows.length}>
           <ul className="border-t border-line">
             {asked.map((q) => (
               <QuestionRow key={q.id} question={q} run={byId.get(q.runId)} />
             ))}
+            {askRows}
           </ul>
         </Part>
       ) : (

@@ -1,11 +1,26 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
-import { redactText, truncateUtf8 } from "../../src/redact.js";
+import { redactKnownCredentials, redactText, truncateUtf8 } from "../../src/redact.js";
 
 const OPAQUE = "abcdefghijklmnopqrstuvwxyz0123456789ABCD"; // 40 chars, letters + digits
 
 describe("redactText", () => {
+  it("hides a secret assigned to any name that holds a secret word, and leaves other names alone", () => {
+    assert.equal(redactText("x.api_key = v1 and -my-token:abc").value, "x.api_key=[REDACTED] and -my-token:[REDACTED]");
+    assert.equal(redactText("see -https://user:pw@host.example/path").value, "see -https://[REDACTED]@host.example/path");
+    assert.deepEqual(redactText("version=2 retries: 3"), { value: "version=2 retries: 3", redacted: false });
+  });
+
+  it("hides a secret in a URL's query, which the name before the URL's colon would swallow", () => {
+    const text = "see https://api.example.test/items?token=s3cr3t0123&page=2 and http://h.test/?a=1&access_token=s3cr3t0123#top";
+    const shown = "see https://api.example.test/items?token=[REDACTED]&page=2 and http://h.test/?a=1&access_token=[REDACTED]#top";
+    // redactText also hides a.b.c names such as api.example.test, as it hides a signed token.
+    assert.ok(!redactText(text).value.includes("s3cr3t"), redactText(text).value);
+    assert.equal(redactKnownCredentials(text), shown);
+    assert.equal(redactKnownCredentials("https://h.test/search?q=token&page=2"), "https://h.test/search?q=token&page=2");
+  });
+
   it("redacts every credential form and reports redacted: true", () => {
     const cases: Array<{ input: string; forbidden: string; expected?: string }> = [
       {
@@ -100,5 +115,17 @@ describe("truncateUtf8", () => {
       assert.notEqual(shortened, sample, JSON.stringify(sample));
       assert.ok(byteLength(shortened) <= byteLimit - 1, JSON.stringify(sample));
     }
+  });
+});
+
+describe("a private key whose END line is gone", () => {
+  it("is hidden to the end of the text by both redactions", () => {
+    const text = "config: -----BEGIN OPENSSH PRIVATE KEY-----\nb3BlbnNzaC1rZXktdjEAAAAA\nAAAAB";
+    assert.equal(redactKnownCredentials(text), "config: [REDACTED]");
+    assert.equal(redactText(text).value, "config: [REDACTED]");
+  });
+
+  it("leaves the text after a whole key alone", () => {
+    assert.equal(redactKnownCredentials("a -----BEGIN PRIVATE KEY-----\nMIIE\n-----END PRIVATE KEY----- b"), "a [REDACTED] b");
   });
 });

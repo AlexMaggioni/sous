@@ -10,6 +10,7 @@ import { CodeFrame, CodeLines } from "../../ui/code-block.tsx";
 import { Fold } from "../../ui/fold.tsx";
 import { Markdown } from "../../ui/markdown.tsx";
 import { STATUS_LABEL, StatusIcon } from "../../ui/status-icon.tsx";
+import { visible, visibleLines } from "../../visible.ts";
 
 const LINK = "rounded-sm underline decoration-1 underline-offset-2 hover:text-fg";
 
@@ -36,10 +37,10 @@ type Lanes = { keys: Map<string, string>; onSelect: (key: string) => void };
 
 function Member({ label, lanes }: { label: string; lanes: Lanes }) {
   const key = lanes.keys.get(label);
-  if (!key) return <span>{label}</span>;
+  if (!key) return <span>{visible(label)}</span>;
   return (
     <button type="button" onClick={() => lanes.onSelect(key)} className={LINK}>
-      {label}
+      {visible(label)}
     </button>
   );
 }
@@ -52,7 +53,7 @@ function Message({ message, lanes }: { message: RoomMessage; lanes: Lanes }) {
         <Member label={message.from} lanes={lanes} /> to {message.to === "all" ? "everyone" : <Member label={message.to} lanes={lanes} />}
       </p>
       <div className="max-w-[70ch] text-pretty">
-        <Markdown>{message.text}</Markdown>
+        <Markdown>{visibleLines(message.text)}</Markdown>
       </div>
     </li>
   );

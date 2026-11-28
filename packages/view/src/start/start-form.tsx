@@ -20,6 +20,7 @@ import { Refusal } from "../ui/refusal.tsx";
 import { LoadingRows, Skel } from "../ui/skeleton.tsx";
 import { closeStart, openStart } from "./start-store.ts";
 import { checkValues, initialValues, startArgv, type Values } from "./start-words.ts";
+import { visible } from "../visible.ts";
 
 /** The muted word after an input's name: required, its default, or optional. */
 function noteOf(input: Input): string {
@@ -30,7 +31,7 @@ function noteOf(input: Input): string {
 
 /** One input, with the control its type asks for. Each change goes to `onChange` under the input's name. */
 function StartField({ input, value, error, first, onChange }: { input: Input; value: string | boolean; error?: string; first: boolean; onChange: (value: string | boolean) => void }) {
-  const name = <code className="font-mono text-xs font-normal">{input.name}</code>;
+  const name = <code className="font-mono text-xs font-normal">{visible(input.name)}</code>;
   if (input.type === "boolean") {
     const id = `start-in-${input.name}`;
     return (
@@ -94,7 +95,7 @@ function Notes({ w }: { w: WorkflowPage }) {
           Start shows the {w.approved ? "change" : "text"} before it runs.
         </Banner>
       )}
-      {w.startedBy === "people" && <p className="mt-4 text-muted">Only people start {w.name}. You start it here, so the run shows you as the one who started it.</p>}
+      {w.startedBy === "people" && <p className="mt-4 text-muted">Only people start {visible(w.name)}. You start it here, so the run shows you as the one who started it.</p>}
     </>
   );
 }
@@ -228,10 +229,10 @@ export function StartForm({ name, open }: { name: string; open: boolean }) {
     );
 
   return (
-    <Dialog open={open} onOpenChange={(next) => !next && closeStart()} title={`Start ${name}`} description={w?.description} actions={actions} wide={step === "review"}>
+    <Dialog open={open} onOpenChange={(next) => !next && closeStart()} title={`Start ${visible(name)}`} description={w?.description && visible(w.description)} actions={actions} wide={step === "review"}>
       <form id={formId} ref={form} noValidate onSubmit={submit}>
         {query.isPending && <Loading />}
-        {missing && <p className="text-pretty">sous finds no workflow named {name}. It was moved or removed. Pick another to start.</p>}
+        {missing && <p className="text-pretty">sous finds no workflow named {visible(name)}. It was moved or removed. Pick another to start.</p>}
         {query.error && !missing && !w && <Refusal error={query.error} action={<Button size="sm" onClick={() => void query.refetch()}>Try again</Button>} />}
         {w && values && step === "fill" && (
           <div className="flex flex-col gap-4">

@@ -138,6 +138,13 @@ const HOMES = [
     ],
   },
   {
+    // A claim is never deleted or replaced, and the files around it are written in a set order.
+    // One file names them all, so no other code writes there by mistake.
+    idea: "the item and trigger files: the claims, the triggers that are on, their cursors, requests, log and lock",
+    pattern: /\bpaths\.(items|triggers)\b|["'`](items|triggers)["'`]/,
+    home: ["packages/engine/src/runs/triggers/store.ts"],
+  },
+  {
     // The core, the manager and the rule modules take their settings as arguments.
     idea: "reading the environment",
     pattern: /\bprocess\.env\b/,
@@ -195,6 +202,9 @@ const TOUCHES_MACHINE = [
   "packages/engine/src/runs/session-hold.ts",
   "packages/engine/src/runs/slots.ts",
   "packages/engine/src/runs/store.ts",
+  "packages/engine/src/runs/triggers/items.ts",
+  "packages/engine/src/runs/triggers/source.ts",
+  "packages/engine/src/runs/triggers/store.ts",
   "packages/engine/src/runs/worker.ts",
   "packages/engine/src/testing.ts",
   "packages/engine/src/workflow-paths.ts",
@@ -227,6 +237,7 @@ const RULE_MODULES = [
   "packages/engine/src/room/order.ts",
   "packages/engine/src/room/prompt.ts",
   "packages/engine/src/runs/rule.ts",
+  "packages/engine/src/runs/triggers/decide.ts",
   "packages/engine/src/step-ledger.ts",
   "packages/engine/src/steps/answer.ts",
   "packages/engine/src/turns/status.ts",

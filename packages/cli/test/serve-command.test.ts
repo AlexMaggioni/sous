@@ -1,7 +1,11 @@
 import assert from "node:assert/strict";
+import { copyFileSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { request } from "node:http";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe, it } from "node:test";
-import { testHome } from "@sous-run/engine/testing";
+import { readTriggerRequests } from "@sous-run/engine";
+import { readActions, testHome } from "@sous-run/engine/testing";
 import { main } from "../src/cli.js";
 import type { Machine } from "../src/commands/index.js";
 import { waitFor } from "./sous.js";
@@ -22,6 +26,10 @@ function terminal(isTerminal: boolean) {
     exists: no,
     guideDir: "",
     skillDir: "",
+    writeText: () => {},
+    remove: () => {},
+    sourcesDir: "",
+    platform: process.platform,
     spawnDaemon: no,
     kill: no,
     sleep: (ms) => new Promise((done) => setTimeout(done, ms)),
@@ -118,5 +126,37 @@ describe("sous serve", () => {
     stop();
     assert.equal(await running, 0);
     assert.deepEqual(opened, []);
+  });
+
+  it("started by an agent with --by person, runs the page's calls as that agent, so a turn-on from the page is a request", async () => {
+    const { paths, projectDir } = testHome();
+    mkdirSync(join(projectDir, ".sous", "sources"), { recursive: true });
+    copyFileSync(join(import.meta.dirname, "fixtures", "sources", "board.mjs"), join(projectDir, ".sous", "sources", "board.mjs"));
+    const board = join(mkdtempSync(join(tmpdir(), "sous-board-")), "board.json");
+    writeFileSync(board, JSON.stringify({ items: [] }));
+    const meta = { name: "fix", description: "fix a bug", place: "none", on: { source: "board", watch: { file: board } } };
+    writeFileSync(join(projectDir, ".sous", "workflows", "fix.js"), `export const meta = ${JSON.stringify(meta)}\nreturn 1\n`);
+    const { machine, out, stop } = terminal(false);
+    const env = { ...process.env, CLAUDECODE: "1", CLAUDE_CODE_SESSION_ID: "s1", SOUS_SERVE_TOKEN: "agent-token" };
+    const running = onHome(paths.home, () => main(["serve", "--no-open", "--port", "0", "--project", projectDir, "--by", "person"], { machine, env }));
+    await waitFor(() => out.some((line) => line.startsWith("sous serve: ")), "the link");
+    const base = new URL(out.find((line) => line.startsWith("sous serve: "))!.slice("sous serve: ".length)).origin;
+    const post = async (argv: string[]) => {
+      const res = await fetch(`${base}/api/call`, { method: "POST", headers: { authorization: "Bearer agent-token", "content-type": "application/json" }, body: JSON.stringify({ argv }) });
+      return (await res.json()) as { ok: boolean; error?: { code: string } };
+    };
+    try {
+      const turnOn = await post(["trigger", "on", "fix"]);
+      assert.equal(turnOn.error?.code, "trigger_for_people", JSON.stringify(turnOn));
+      const forAnyone = await post(["trigger", "on", "fix", "--yes"]);
+      assert.equal(forAnyone.error?.code, "trigger_for_people", JSON.stringify(forAnyone));
+      assert.deepEqual(readActions(paths, { act: "trigger-on" }), [], "the agent's page turned nothing on");
+      const [asked, ...more] = readTriggerRequests(paths);
+      assert.deepEqual(more, []);
+      assert.deepEqual([asked?.by.by, asked?.by.through], ["person", { kind: "agent", program: "claude", session: "s1" }]);
+    } finally {
+      stop();
+      await running;
+    }
   });
 });

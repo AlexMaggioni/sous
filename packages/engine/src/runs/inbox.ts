@@ -385,7 +385,7 @@ function shownOf(question: Question): { title: string; show?: string } {
 }
 
 /** The view of a question, for its root run's record: one started with --let-agent-answer or not. */
-export function questionView(question: Question, record?: Pick<RunRecord, "letAgentAnswer">): QuestionView {
+export function questionView(question: Question, record?: Pick<RunRecord, "letAgentAnswer" | "event">): QuestionView {
   const { id, step, prompt, kind, choices, breakpoint, askedAt, schema } = question;
   const shown = breakpoint ? shownOf(question) : {};
   const join = question.answeredBy === "join" ? { join: joinName(question) } : {};

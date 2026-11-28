@@ -11,6 +11,7 @@ import type { RunEventPersistence } from "./persistence/run-event-persistence.js
 import type { PersistedRunEvent } from "../run-events.js";
 import { rootRunId } from "../resume-identity.js";
 import type { HomePaths } from "./home.js";
+import { requestsDir } from "./triggers/store.js";
 import type { RunRecord } from "./records.js";
 import { SlotPool, type Priority } from "./slots.js";
 
@@ -86,6 +87,11 @@ function holdFiles(paths: HomePaths, runId: string): string[] {
   } catch {
     return [];
   }
+}
+
+/** The item keys the run's steps claimed with `sous item claim`, one JSON line per key. */
+export function itemsFile(paths: HomePaths, runId: string): string {
+  return join(paths.records, `${runId}.items.jsonl`);
 }
 
 /** What the run's steps did, one JSON line per entry. Only the worker appends to it. */
@@ -190,8 +196,13 @@ export function readStates(paths: HomePaths, runIds: Iterable<string>, fs: Store
  *  changes when a file of it changes, comes or goes. It reads only folder lists and file stats. */
 export interface RunStamps {
   runs: Map<string, string>;
+  /** By root run id, and the agents' requests to turn a trigger on under REQUESTS_STAMP, since
+   *  they wait for the person as a question does. */
   questions: Map<string, string>;
 }
+
+/** The key of the requests' stamp among the questions' stamps. No run id has this form. */
+const REQUESTS_STAMP = "requests";
 
 /**
  * The stamps of the runs' records and engine files, and of the open questions. A watcher that
@@ -219,6 +230,7 @@ export function runStamps(paths: HomePaths): RunStamps {
   stamps(paths.records, (name) => rootRunId(name.split(".")[0]!), runs);
   stamps(engineFolders(paths).runsDir, (name) => rootRunId(name.split(".")[0]!), runs);
   stamps(paths.inbox, askedBy, questions);
+  stamps(requestsDir(paths), () => REQUESTS_STAMP, questions);
   return { runs, questions };
 }
 
@@ -263,12 +275,12 @@ export function removeEngineRun(paths: HomePaths, runId: string): boolean {
   }
 }
 
-/** Delete a run's record, workflow snapshot, step stop, tell, join and note requests, session holds,
- *  and logs. removeEngineRun deletes the engine's files. */
+/** Delete a run's record, workflow snapshot, step stop, tell, join and note requests, claimed
+ *  item keys, session holds and logs. removeEngineRun deletes the engine's files. */
 export function removeRunFiles(paths: HomePaths, record: RunRecord): void {
   // The engine keeps its own copy of the log, in a folder named after where the run worked.
   const engineLogs = workflowProjectPaths(record.cwd, { persistenceRoot: paths.runs });
-  const files = [recordFile(paths, record.runId), snapshotFile(paths, record.runId), stopRequestFile(paths, record.runId), pauseRequestFile(paths, record.runId), tellRequestFile(paths, record.runId), joinRequestFile(paths, record.runId), noteFile(paths, record.runId), activityFile(paths, record.runId), logFile(paths, record.runId), join(engineLogs.runsDir, `${record.runId}.log`), ...holdFiles(paths, record.runId)];
+  const files = [recordFile(paths, record.runId), snapshotFile(paths, record.runId), stopRequestFile(paths, record.runId), pauseRequestFile(paths, record.runId), tellRequestFile(paths, record.runId), joinRequestFile(paths, record.runId), noteFile(paths, record.runId), itemsFile(paths, record.runId), activityFile(paths, record.runId), logFile(paths, record.runId), join(engineLogs.runsDir, `${record.runId}.log`), ...holdFiles(paths, record.runId)];
   for (const file of files) {
     try {
       unlinkSync(file);

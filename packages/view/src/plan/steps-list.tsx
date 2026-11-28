@@ -14,6 +14,7 @@ import { useListMotion, useWash } from "../ui/motion.ts";
 import { StatusIcon, type Status } from "../ui/status-icon.tsx";
 import { nameOf, nodeOf, type Plan } from "./plan.ts";
 import { groupsAround, planRows, startFolded, type PlanRow } from "./rows.ts";
+import { visible } from "../visible.ts";
 
 /** Running, failed and needs-you bars take their color. Every other bar is gray. */
 const BAR: Partial<Record<Status, string>> = {
@@ -283,7 +284,7 @@ export function StepsList({ plan, flow, flows, run, now, selected, onSelect }: S
           } else {
             const setting = settingOf(row.part, nodeOf(row.part, flow, flows));
             if (setting?.text)
-              right = <span className={`max-w-[55%] min-w-0 truncate text-right text-xs text-muted ${setting.code ? "font-mono" : ""}`}>{setting.text}</span>;
+              right = <span className={`max-w-[55%] min-w-0 truncate text-right text-xs text-muted ${setting.code ? "font-mono" : ""}`}>{visible(setting.text)}</span>;
           }
           return (
             <li key={row.key} data-motion-key={row.key}>

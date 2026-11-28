@@ -18,6 +18,15 @@ describe("confirm", () => {
     expect(run).not.toHaveBeenCalled();
   });
 
+  test("shows the path with hidden characters as codes", async () => {
+    render(<ConfirmHost />);
+    act(() => void confirm({ title: "Move it?", body: "The file moves.", path: "/tmp/shop/.sous/workflows/ship\u202esj.ognid.js", confirmLabel: "Move" }));
+    const dialog = await screen.findByRole("alertdialog", { name: "Move it?" });
+    expect(dialog.textContent).not.toContain("\u202e");
+    expect(dialog).toHaveTextContent("ship\\u{202e}sj.ognid.js");
+    await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
+  });
+
   test("the confirm button runs the work once and resolves true", async () => {
     const run = vi.fn(async () => {});
     render(<ConfirmHost />);

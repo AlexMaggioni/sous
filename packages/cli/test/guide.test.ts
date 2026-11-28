@@ -14,7 +14,7 @@ delete process.env.SOUS_RUN_ID;
 delete process.env.CLAUDECODE;
 
 const GUIDE = resolve(dirname(fileURLToPath(import.meta.url)), "../guide");
-const TOPICS = ["start", "wait", "asks", "ends", "pauses", "steer", "writing", "errors", "inside", "replies"];
+const TOPICS = ["start", "wait", "asks", "ends", "pauses", "steer", "writing", "errors", "inside", "events", "replies"];
 const topicFile = (topic: string) => join(GUIDE, `${topic}.md`);
 
 /** The topic's text, or a failed assertion that names the missing file. */
@@ -61,7 +61,7 @@ function savedPauseReasons(): string[] {
 }
 
 describe("the guide topics", () => {
-  it("each of the ten topic files exists and is under 4,000 characters", () => {
+  it("each of the eleven topic files exists and is under 4,000 characters", () => {
     for (const topic of TOPICS) {
       const text = topicText(topic);
       assert.ok(text.trim().length > 0, `${topic}.md is empty`);
@@ -115,7 +115,7 @@ describe("the guide topics", () => {
 });
 
 describe("sous guide", () => {
-  it("lists the ten topics with one line each", async () => {
+  it("lists the eleven topics with one line each", async () => {
     const { paths } = testHome();
     const { code, out } = await sous(paths, ["guide"]);
     assert.equal(code, 0, out);
@@ -126,7 +126,7 @@ describe("sous guide", () => {
     }
   });
 
-  it("lists the ten topics with --json, each with its line", async () => {
+  it("lists the eleven topics with --json, each with its line", async () => {
     const { paths } = testHome();
     const { code, out } = await sous(paths, ["guide", "--json"]);
     assert.equal(code, 0, out);

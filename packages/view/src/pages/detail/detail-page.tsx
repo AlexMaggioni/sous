@@ -14,6 +14,7 @@ import { LoadingRows, Skel } from "../../ui/skeleton.tsx";
 import { StatusIcon } from "../../ui/status-icon.tsx";
 import { useMedia, useWidth, WIDE } from "../../ui/use-media.ts";
 import { Page } from "../page.tsx";
+import { visible } from "../../visible.ts";
 
 export type CatalogSection = "workflows" | "agents" | "skills" | "mcp";
 
@@ -71,9 +72,9 @@ export function DetailPage({ section, name, description, actions, banners, top, 
     </aside>
   );
   return (
-    <Page crumbs={<Crumbs section={section} name={name} />} title={name} actions={actions}>
+    <Page crumbs={<Crumbs section={section} name={visible(name)} />} title={visible(name)} actions={actions}>
       <div ref={box}>
-        {description && <p className="mt-1 max-w-[60em] text-pretty text-muted">{description}</p>}
+        {description && <p className="mt-1 max-w-[60em] text-pretty text-muted">{visible(description)}</p>}
         {banners}
         {!beside && details}
         {top && <div className="mt-8">{top}</div>}

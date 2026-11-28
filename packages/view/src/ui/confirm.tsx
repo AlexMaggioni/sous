@@ -10,6 +10,7 @@ import {
 } from "@ui-sdk/react/alert-dialog";
 import { useRef, type ReactNode } from "react";
 import { Button } from "./button.tsx";
+import { visible } from "../visible.ts";
 import { BOX, SCRIM } from "./dialog.tsx";
 import { Refusal } from "./refusal.tsx";
 
@@ -52,7 +53,7 @@ export function ConfirmHost() {
             <div className="flex min-h-0 flex-col gap-3 overflow-y-auto p-5">
               <AlertDialogTitle className="text-[15px] font-medium">{q.title}</AlertDialogTitle>
               <AlertDialogDescription render={<div />}>{q.body}</AlertDialogDescription>
-              {q.path && <code className="block rounded-md bg-hover px-2 py-1 leading-[18px] [overflow-wrap:anywhere]">{q.path}</code>}
+              {q.path && <code className="block rounded-md bg-hover px-2 py-1 leading-[18px] [overflow-wrap:anywhere]">{visible(q.path)}</code>}
               <AlertDialogClose
                 value="confirm"
                 {...(q.run ? { action: q.run } : {})}
