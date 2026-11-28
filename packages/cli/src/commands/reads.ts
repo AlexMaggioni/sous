@@ -82,10 +82,11 @@ function statusText(status: HomeStatus, now: Date): string[] {
   section("finished", status.finished, (run) => [`${run.runId}  ${run.workflow}  ${run.status}  ${age(run.at, now)} ago${run.branch ? `  branch ${run.branch}` : ""}`]);
   section("triggers that are on", status.triggers ?? [], (trigger) => [`${trigger.id}  ${trigger.workflow}  ${trigger.state}${trigger.why ? `: ${trigger.why}` : ""}`, ...(trigger.call ? [`  ${trigger.call}`] : [])]);
   section("claims that wait", status.claims ?? [], (claim) => [`${claim.key}  ${claim.trigger}  ${claim.held}`]);
-  section("an agent asks to turn on", status.requests ?? [], (request) => [`${visible(request.workflow)}  ${visible(request.source)}`, ...requestLines(request, "  ")]);
+  section("an agent asks to turn on", status.requests ?? [], (request) => [`${request.workflow}  ${request.source}`, ...requestLines(request, "  ")]);
   if (!text.length) text.push("nothing needs you, and no run runs or waits.");
   text.push(`service ${status.service.running ? "running" : "not running"}`);
-  return text;
+  // Names, reasons and calls come from workflow files and sources an agent may have written.
+  return text.map(visible);
 }
 
 /** How many runs sous list shows without --all. */

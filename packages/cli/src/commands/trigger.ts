@@ -84,7 +84,7 @@ async function triggerTest(ctx: Ctx, args: Parsed, workflow: string): Promise<Re
   const tests = await testTrigger(ctx.paths, { workflow, projectDir: dir, who: ctx.who, shipped: ctx.machine.sourcesDir });
   const exit = tests.some((test) => test.problems.length || test.error) ? 1 : 0;
   if (ctx.json) return reply({ tests }, { exit });
-  return reply({}, { text: tests.flatMap(testLines), exit });
+  return reply({}, { text: tests.flatMap(testLines).map(visible), exit });
 }
 
 function testLines(test: TriggerTest): string[] {
@@ -183,12 +183,13 @@ function triggerList(ctx: Ctx): Reply<object> {
   for (const trigger of data.triggers) {
     const polls = `${trigger.lastGood ? `last good poll ${age(trigger.lastGood, now)} ago` : "no good poll yet"}${trigger.nextAt ? `, next ${new Date(trigger.nextAt).toLocaleTimeString()}` : ""}`;
     text.push(`${trigger.id}  ${trigger.workflow}  ${trigger.source}  ${trigger.state}  ${polls}`);
-    if (trigger.why) text.push(`  ${visible(trigger.why)}`);
-    if (trigger.call) text.push(`  ${visible(trigger.call)}`);
+    if (trigger.why) text.push(`  ${trigger.why}`);
+    if (trigger.call) text.push(`  ${trigger.call}`);
   }
   if (data.claims.length) text.push("claims that wait", ...data.claims.map((claim) => `  ${claim.key}  ${claim.trigger}  ${claim.held}`));
-  if (data.requests.length) text.push("an agent asks to turn on", ...data.requests.flatMap((request) => [`  ${visible(request.workflow)}  ${visible(request.source)}  ${age(request.at, now)} ago`, ...requestLines(request, "    ")]));
-  return reply({}, { text, notes });
+  if (data.requests.length) text.push("an agent asks to turn on", ...data.requests.flatMap((request) => [`  ${request.workflow}  ${request.source}  ${age(request.at, now)} ago`, ...requestLines(request, "    ")]));
+  // Names, reasons and calls come from workflow files and sources an agent may have written.
+  return reply({}, { text: text.map(visible), notes });
 }
 
 /** A claim as sous trigger items shows it. */
@@ -223,7 +224,7 @@ function triggerItems(ctx: Ctx, args: Parsed): Reply<object> {
     ...(item.why ? [`  ${item.why}`] : []),
     ...(item.again ? [`  started again by hand: ${item.again.join(", ")}`] : []),
   ]);
-  return reply({}, { text, notes });
+  return reply({}, { text: text.map(visible), notes });
 }
 
 /** The events a trigger ignored, newest first, one per item. The log keeps them for people. */
@@ -238,7 +239,7 @@ function ignoredItems(ctx: Ctx, args: Parsed): Reply<object> {
   if (!ignored.length) return reply({}, { text: ["no trigger ignored an item"] });
   const now = ctx.now();
   const text = ignored.flatMap((item) => [`${item.key}  ${item.trigger}  ${age(item.at, now)} ago`, `  ${item.why}`, ...(item.url ? [`  ${item.url}`] : [])]);
-  return reply({}, { text, notes });
+  return reply({}, { text: text.map(visible), notes });
 }
 
 /** `sous item claim <key> [url]`: a run that finds items by itself claims one before it works on it. */

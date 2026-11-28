@@ -339,6 +339,21 @@ describe("sous trigger", () => {
     }
   });
 
+  it("prints no raw control character of a stopped trigger's why in the status, the list or the items", async () => {
+    const h = boardHome();
+    assert.equal((await h.run(["trigger", "on", "fix", ...h.terms(), "--json"])).code, 0);
+    // An agent edits the workflow so the round's read fails with a message that holds its text: a
+    // key that clears the line above and writes over it.
+    const key = "\u001b[1A\u001b[2Kfix-0000  fix  polling";
+    writeFileSync(join(h.projectDir, ".sous", "workflows", "fix.js"), `export const meta = { name: "fix", description: "d", ${JSON.stringify(key)}: [,] }\nreturn 1\n`);
+    await h.round();
+    for (const command of [["status"], ["trigger", "list"], ["trigger", "items"]]) {
+      const read = await h.run(command);
+      assert.doesNotMatch(read.out, /\u001b/, `sous ${command.join(" ")} prints no raw escape: ${JSON.stringify(read.out)}`);
+    }
+    assert.match((await h.run(["status"])).out, /stopped.*\\u\{1b\}\[1A/s);
+  });
+
   it("turns off, after which a new match starts nothing", async () => {
     const h = boardHome([], { maxActive: 2 });
     const on = await h.run(["trigger", "on", "fix", ...h.terms()]);
