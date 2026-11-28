@@ -102,16 +102,11 @@ const HIDDEN = /(?![\n\t])[\p{Cc}\p{Cf}\p{Default_Ignorable_Code_Point}]/gu;
 const withoutHidden = (value: string): string => value.replace(HIDDEN, "");
 
 /**
- * The first `2 * max` units of a text, with its hidden characters removed. When that cut falls
- * inside the text, the word it splits goes too. Hidden characters count toward the cut and then
- * go, so padding can move the cut into the words a reader sees, and the part of a credential it
- * leaves would no longer have the shape the redaction knows. A credential holds no space, so the
- * whole split piece goes.
+ * A text with its hidden characters removed, then cut to `2 * max` units. The removal comes first,
+ * so padding of hidden characters cannot move the cut into the words a reader sees. A credential
+ * that starts in the first `max` units the reader sees is whole when the redaction reads it.
  */
-function firstPart(value: string, max: number): string {
-  const kept = withoutHidden(cut(value, max * 2));
-  return value.length > max * 2 ? kept.replace(/\S*$/, "") : kept;
-}
+const firstPart = (value: string, max: number): string => cut(withoutHidden(value), max * 2);
 
 /** Hidden characters removed and credentials with a known shape hidden, then cut to TEXT_MAX. The
  *  last cut comes after the redaction, so it never leaves part of a credential the redaction no
