@@ -121,7 +121,8 @@ function RunsHome() {
 
   const all = runs.data.filter((run) => !hidden.has(run.id));
   // An agent's request to turn a trigger on waits on the person too, even before any run.
-  const askRows = asks.map((ask) => <TriggerAskRow key={ask.trigger} ask={ask} />);
+  // Turn on turns on every entry of a file, and each entry has a row, so a row counts its file's rows.
+  const askRows = asks.map((ask) => <TriggerAskRow key={ask.trigger} ask={ask} together={asks.filter((other) => other.file === ask.file).length} />);
   if (!all.length) {
     return (
       <Page title="Runs">

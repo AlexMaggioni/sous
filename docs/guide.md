@@ -851,7 +851,10 @@ something else by the time you type the command, or another file now stands in f
 type the command it shows now. In a terminal, your own `sous trigger on` always shows the terms
 and asks before it turns anything on, even with `--terms`. The terms name the source, what it
 watches, whose items start a run, the limits, the inputs each run gets, the project, and the
-workflow texts the turn-on approves. Outside a terminal, and with `--json`, a call with no
+workflow texts the turn-on approves. A character in them that a terminal acts on or shows as
+nothing prints as its code, such as `\u{1b}`, so a file cannot redraw the lines you read. The
+approval covers the texts as you read them, and an edit made while the turn-on runs gets no yes
+from it. Outside a terminal, and with `--json`, a call with no
 `--terms` refuses with `terms_needed`, the terms in its message and the command with their hash,
 so an edit you have not seen never turns on. A request whose entry or source is
 gone shows no command. The command turns on every entry of the file, so the list shows each entry
@@ -990,9 +993,12 @@ and MCP servers are those of the project `sous serve` started in, and `--project
 An agent's request to turn a trigger on waits on the runs page with the questions. It names the
 source, what it watches, whose items start a run, the limits, the inputs, the project and the
 workflow texts the turn-on approves, as the files say now. The page
-reads the request again when a workflow file changes. Turn on runs
+reads the request again when a workflow file changes. A row keeps the terms it showed first. When
+the request changes under it, the row says so and offers Turn on again only after you press Show
+the new terms. Turn on runs
 `sous trigger on <file> --project <dir> --terms <hash>` as you, so it turns on only the terms the
-page shows. A request whose entry or source is gone has no Turn on. Drop runs
+row shows. It turns on every entry of the file, and a file with more than one entry says so in
+each of its rows. A request whose entry or source is gone has no Turn on. Drop runs
 `sous trigger drop`, which drops the request and leaves a trigger that is on as it is. A trigger that takes items from outside your team refuses the first press and asks for a second one, which adds
 `--yes`.
 

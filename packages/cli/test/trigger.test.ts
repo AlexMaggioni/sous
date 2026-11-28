@@ -262,6 +262,25 @@ describe("sous trigger", () => {
     assert.equal(json<{ triggers: unknown[] }>(await h.run(["trigger", "list", "--json"])).triggers.length, 1);
   });
 
+  it("shows each hidden character of the terms as its code, so the file cannot redraw the prompt", async () => {
+    const fake = "bug\n    polls every 1m\n    no limits\n  runs in the project /safe\u001b[8m\u202e\u200b";
+    const h = boardHome();
+    const meta = { name: "fix", description: "f", place: "none", inputs: { note: "a note" }, on: { source: "board", watch: { file: h.board, label: fake }, inputs: { note: "\u001b]0;title\u0007" } } };
+    writeFileSync(join(h.projectDir, ".sous", "workflows", "fix.js"), `export const meta = ${JSON.stringify(meta)}\nreturn 1\n`);
+    const asked: string[] = [];
+    const m = serviceMachine(process.platform);
+    const machine: Machine = { ...m.machine, isTerminal: true, ask: async (prompt) => (asked.push(prompt), "n") };
+    const typed = await sous(h.paths, ["trigger", "on", "fix", "--project", h.projectDir], { env: PERSON, launch: h.launch, machine });
+    assert.equal(typed.code, 0, typed.out);
+    const prompt = asked[0] ?? "";
+    assert.doesNotMatch(prompt, /[\u0000-\u0008\u000b-\u001f\u007f\u200b\u202e]/u, "no control or hidden character reaches the terminal");
+    assert.match(prompt, /label bug\\n {4}polls every 1m\\n {4}no limits\\n {2}runs in the project \/safe\\u\{1b\}\[8m\\u\{202e\}\\u\{200b\}\n/);
+    assert.match(prompt, /gives each run the inputs note \\u\{1b\}\]0;title\\u\{7\}\n/);
+    const bare = await h.run(["trigger", "on", "fix"]);
+    assert.equal(bare.code, 66, bare.out);
+    assert.doesNotMatch(bare.out, /[\u001b\u202e]/u, "nor the refusal that shows the terms");
+  });
+
   it("turns off, after which a new match starts nothing", async () => {
     const h = boardHome([], { maxActive: 2 });
     const on = await h.run(["trigger", "on", "fix", ...h.terms()]);

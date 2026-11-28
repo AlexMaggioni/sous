@@ -6,7 +6,7 @@ import { cut, reply, type Next, type Reply } from "../reply.js";
 import { age, needRun, runIdArg, waitFor, wholeFlag } from "./common.js";
 import type { Ctx } from "./index.js";
 import { nextCalls, promptLine, waitNext } from "./next.js";
-import { requestLines, SERVICE_DOWN } from "./trigger.js";
+import { requestLines, SERVICE_DOWN, visible } from "./trigger.js";
 
 type Step = RunDetail["steps"][number];
 
@@ -82,7 +82,7 @@ function statusText(status: HomeStatus, now: Date): string[] {
   section("finished", status.finished, (run) => [`${run.runId}  ${run.workflow}  ${run.status}  ${age(run.at, now)} ago${run.branch ? `  branch ${run.branch}` : ""}`]);
   section("triggers that are on", status.triggers ?? [], (trigger) => [`${trigger.id}  ${trigger.workflow}  ${trigger.state}${trigger.why ? `: ${trigger.why}` : ""}`, ...(trigger.call ? [`  ${trigger.call}`] : [])]);
   section("claims that wait", status.claims ?? [], (claim) => [`${claim.key}  ${claim.trigger}  ${claim.held}`]);
-  section("an agent asks to turn on", status.requests ?? [], (request) => [`${request.workflow}  ${request.source}`, ...requestLines(request, "  ")]);
+  section("an agent asks to turn on", status.requests ?? [], (request) => [`${visible(request.workflow)}  ${visible(request.source)}`, ...requestLines(request, "  ")]);
   if (!text.length) text.push("nothing needs you, and no run runs or waits.");
   text.push(`service ${status.service.running ? "running" : "not running"}`);
   return text;

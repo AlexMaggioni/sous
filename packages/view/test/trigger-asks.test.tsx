@@ -47,15 +47,18 @@ function serve(first?: ApiError) {
   return calls;
 }
 
-function show(ask: TriggerAsk = ASK) {
+function show(ask: TriggerAsk = ASK, together?: number) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  render(
+  const row = (next: TriggerAsk) => (
     <QueryClientProvider client={client}>
       <ul>
-        <TriggerAskRow ask={ask} />
+        <TriggerAskRow ask={next} {...(together ? { together } : {})} />
       </ul>
-    </QueryClientProvider>,
+    </QueryClientProvider>
   );
+  const { rerender } = render(row(ask));
+  /** The page read the request again, as after a workflow file changed. */
+  return (next: TriggerAsk) => rerender(row(next));
 }
 
 const press = async (name: string) => act(async () => screen.getByRole("button", { name }).click());
@@ -142,6 +145,58 @@ describe("a request whose entry changed", () => {
     client.setQueryData(requests, [ASK]);
     applyLive(client, { type: "changed", runs: [], questions: false, workflows: true, catalog: false });
     expect(client.getQueryState(requests)?.isInvalidated).toBe(true);
+  });
+});
+
+describe("a request read again while the person reads it", () => {
+  const NEW_TERMS = "fedcba9876543210fedcba9876543210";
+  const edited: TriggerAsk = {
+    ...ASK,
+    from: "anyone",
+    limits: {},
+    command: ASK.command!.replace(/[0-9a-f]{32}$/, NEW_TERMS),
+    argv: [...ASK.argv!.slice(0, -1), NEW_TERMS],
+  };
+
+  test("keeps the terms the person read, says they changed, and offers no Turn on until the person reads the new ones", async () => {
+    const calls = serve();
+    const again = show();
+    again(edited);
+    expect(terms()).toEqual(["Watches github-pr: repo acme/api, labels [\"bug\"].", "Starts a run on matched, for the items of members.", "Polls every 30s.", "Limits: maxActive 2.", "Runs in the project /p."]);
+    expect(screen.getByRole("status")).toHaveTextContent("The agent's request changed while you read it.");
+    expect(screen.queryByRole("button", { name: "Turn on" })).toBeNull();
+    await press("Show the new terms");
+    expect(terms()[1]).toBe("Starts a run on matched, for the items of anyone who can write one.");
+    expect(screen.queryByRole("status")).toBeNull();
+    await press("Turn on");
+    expect(calls).toEqual([edited.argv]);
+  });
+
+  test("changes nothing when the request read again has the same terms", () => {
+    const again = show();
+    again({ ...ASK, at: "2026-11-27T11:00:00.000Z" });
+    expect(screen.queryByRole("status")).toBeNull();
+    expect(screen.getByRole("button", { name: "Turn on" })).toBeInTheDocument();
+  });
+});
+
+describe("a file with more than one on entry", () => {
+  test("says Turn on turns on the file's other entries too", () => {
+    show(ASK, 3);
+    expect(screen.getByText("Turn on also turns on the other 2 entries of this file, each in its own row here.")).toBeInTheDocument();
+  });
+
+  test("says nothing more for a file with one entry", () => {
+    show();
+    expect(screen.queryByText(/also turns on/)).toBeNull();
+  });
+});
+
+describe("a request whose terms hold hidden characters", () => {
+  test("shows each as its code, so the text cannot reorder or hide what the person reads", () => {
+    show({ ...ASK, watch: { repo: "acme/api\u202e\u200b" }, workflow: "fix\u001b[8m" });
+    expect(terms()[0]).toBe("Watches github-pr: repo acme/api\\u{202e}\\u{200b}.");
+    expect(screen.getByText("Turn on fix\\u{1b}[8m?")).toBeInTheDocument();
   });
 });
 

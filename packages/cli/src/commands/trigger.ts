@@ -32,6 +32,14 @@ export async function cmdTrigger(args: Parsed, ctx: Ctx): Promise<Reply<object>>
   return spec.run(ctx, args, workflow ?? "");
 }
 
+/** Every character a terminal acts on or shows as nothing, and the line and paragraph separators. */
+const HIDDEN = /[\p{Cc}\p{Cf}\p{Default_Ignorable_Code_Point}\p{Zl}\p{Zp}]/gu;
+
+/** The text with each hidden character as its code, such as \n or \u{1b}, so a workflow file or a
+ *  request cannot move the cursor, recolor or rewrite the lines a person reads before a yes. */
+export const visible = (text: string): string =>
+  text.replace(HIDDEN, (char) => (char === "\n" ? "\\n" : char === "\t" ? "\\t" : `\\u{${char.codePointAt(0)!.toString(16)}}`));
+
 const shown = (value: unknown) => (typeof value === "string" ? value : JSON.stringify(value));
 const pairs = (values: Record<string, unknown>) =>
   Object.entries(values)
@@ -43,7 +51,7 @@ const pairs = (values: Record<string, unknown>) =>
 function termLines(terms: TriggerTerms): string[] {
   const { every, ...limits } = terms.limits;
   const from = terms.from === undefined ? "members" : Array.isArray(terms.from) ? terms.from.join(", ") : terms.from;
-  return [
+  const lines = [
     `watches ${terms.source}: ${pairs(terms.watch) || "everything it sees"}`,
     ...(terms.sourceFile ? [`source file ${terms.sourceFile}, which sous does not ship`] : []),
     `starts a run on ${terms.events?.length ? terms.events.join(", ") : "the kinds its source names, which sous trigger test shows"}, for the items of ${from === "anyone" ? "anyone who can write one" : from}`,
@@ -51,16 +59,18 @@ function termLines(terms: TriggerTerms): string[] {
     `polls every ${every ?? "1m"}`,
     Object.keys(limits).length ? `limits: ${pairs(limits)}` : "no limits",
   ];
+  return lines.map(visible);
 }
 
 /** What a turn-on does beyond its entries: the project its runs start in, and the texts it approves. */
-const fileLines = (projectDir: string, approves?: string[]): string[] => [`runs in the project ${projectDir}`, ...(approves?.length ? [`approves the text of ${approves.join(", ")}, as the files say now`] : [])];
+const fileLines = (projectDir: string, approves?: string[]): string[] =>
+  [`runs in the project ${projectDir}`, ...(approves?.length ? [`approves the text of ${approves.join(", ")}, as the files say now`] : [])].map(visible);
 
 /** A request's lines under its title, indented, with the warning when its entry changed. The
  *  events line names the kinds that start a run, which the source's describe gave. A request
  *  whose entry or source is gone has no command. */
 export const requestLines = (request: TriggerTerms & { command?: string; changed?: string; starts?: string[]; projectDir: string; approves?: string[] }, indent: string): string[] => [
-  ...(request.changed ? [`${indent}changed: ${request.changed}`] : []),
+  ...(request.changed ? [`${indent}changed: ${visible(request.changed)}`] : []),
   ...termLines({ ...request, events: request.starts?.length ? request.starts : request.events }).map((line) => `${indent}${line}`),
   ...fileLines(request.projectDir, request.approves).map((line) => `${indent}${line}`),
   ...(request.command ? [`${indent}${request.command}`] : []),
@@ -117,7 +127,7 @@ async function triggerOn(ctx: Ctx, args: Parsed, workflow: string): Promise<Repl
 async function readTerms(ctx: Ctx, workflow: string, dir: string, yes: boolean): Promise<string | null> {
   const preview = previewOn(ctx.paths, { workflow, projectDir: dir, shipped: ctx.machine.sourcesDir });
   const lines = [
-    `${preview.file} turns on ${preview.entries.length === 1 ? "this trigger" : `these ${preview.entries.length} triggers`}:`,
+    `${visible(preview.file)} turns on ${preview.entries.length === 1 ? "this trigger" : `these ${preview.entries.length} triggers`}:`,
     ...preview.entries.flatMap((entry) => termLines(entry).map((line, i) => `${i ? "    " : "  - "}${line}`)),
     ...fileLines(preview.projectDir, preview.approves).map((line) => `  ${line}`),
   ];
@@ -172,7 +182,7 @@ function triggerList(ctx: Ctx): Reply<object> {
     if (trigger.call) text.push(`  ${trigger.call}`);
   }
   if (data.claims.length) text.push("claims that wait", ...data.claims.map((claim) => `  ${claim.key}  ${claim.trigger}  ${claim.held}`));
-  if (data.requests.length) text.push("an agent asks to turn on", ...data.requests.flatMap((request) => [`  ${request.workflow}  ${request.source}  ${age(request.at, now)} ago`, ...requestLines(request, "    ")]));
+  if (data.requests.length) text.push("an agent asks to turn on", ...data.requests.flatMap((request) => [`  ${visible(request.workflow)}  ${visible(request.source)}  ${age(request.at, now)} ago`, ...requestLines(request, "    ")]));
   return reply({}, { text, notes });
 }
 
