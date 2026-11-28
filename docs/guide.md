@@ -857,7 +857,8 @@ workflow texts the turn-on approves. A character in them that a terminal acts on
 nothing prints as its code, such as `\u{1b}`, so a file cannot redraw the lines you read. Every
 line sous prints as text does the same and keeps only its line breaks and tabs. That covers a
 run's questions and log in `sous wait`, `sous show` and `sous log`, the notes of `sous check`,
-and every refusal. The approval covers the texts as you read them, and an edit made while the turn-on runs gets no yes
+and every refusal. The page shows the same codes in an agent's request, a question, its choices
+and a breakpoint's text. The approval covers the texts as you read them, and an edit made while the turn-on runs gets no yes
 from it. Outside a terminal, and with `--json`, a call with no
 `--terms` refuses with `terms_needed`, the terms in its message and the command with their hash,
 so an edit you have not seen never turns on. A request whose entry or source is

@@ -12,6 +12,7 @@ import { Button } from "../ui/button.tsx";
 import { EmptyState } from "../ui/empty-state.tsx";
 import { RelativeTime } from "../ui/relative-time.tsx";
 import { STATUS_LABEL, StatusIcon } from "../ui/status-icon.tsx";
+import { visible } from "../visible.ts";
 import { AgentsHome, McpHome, SkillsHome, WorkflowsHome } from "./catalog-home.tsx";
 import { HomeTable, notReady, Part, type Column } from "./home-parts.tsx";
 import { Page } from "./page.tsx";
@@ -41,7 +42,7 @@ function QuestionRow({ question, run }: { question: Question; run?: RunRow }) {
             its tooltip button room around it. */}
         <div className="flex items-baseline gap-3">
           <Link to="/runs/$runId" params={{ runId: question.runId }} className="min-w-0 flex-1 font-medium text-fg no-underline [overflow-wrap:anywhere] hover:underline">
-            {firstLine(question.prompt)}
+            {visible(firstLine(question.prompt))}
           </Link>
           <span className="flex-none text-xs text-muted">
             <span className="sr-only">Asked </span>

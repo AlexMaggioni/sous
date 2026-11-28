@@ -280,6 +280,30 @@ describe("what needs you", () => {
     await waitFor(() => expect(calls).toEqual([["answer", "q4", "stop"]]));
   });
 
+  test("shows each hidden character of a question as its code, and a choice still sends as the run wrote it", async () => {
+    // A right-to-left override makes "niam ot hsup" read as "push to main" turned around, and a
+    // zero-width space hides between words. A step can write both from an outside item.
+    const hidden = runPage({
+      status: "needs",
+      statusText: "Needs you",
+      pauseReason: undefined,
+      can: CAN,
+      questions: [
+        ask("q6", "Breakpoint: x", "input", { breakpoint: true, title: "Post the comment: ‮niam ot hsup", show: "Comment:\n\n‮niam ot hsup​" }),
+        ask("q7", "Which​ branch?", "select", { choices: ["main‮", "dev"] }),
+      ],
+    });
+    const { calls } = serve([hidden]);
+    open("/runs/r1");
+    const breakpoint = await panel("Post the comment: \\u{202e}niam ot hsup");
+    expect(breakpoint).toHaveTextContent("\\u{202e}niam ot hsup\\u{200b}");
+    const select = await panel("Which\\u{200b} branch?");
+    for (const box of [breakpoint, select]) expect(box.textContent).not.toMatch(/[‮​]/);
+    await userEvent.click(within(select).getByRole("radio", { name: "main\\u{202e}" }));
+    await userEvent.click(within(select).getByRole("button", { name: "Answer" }));
+    await waitFor(() => expect(calls).toEqual([["answer", "q7", "main‮"]]));
+  });
+
   test("an agent that asked in its turn shows the sous join line to copy, no answer box, and not its message", async () => {
     const joining = runPage({
       status: "needs",

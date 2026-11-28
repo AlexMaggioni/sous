@@ -38,9 +38,9 @@ const workflows: WorkflowRow[] = [{ name: "review", file: "/work/shop/.sous/work
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
 
 /** A stand-in for `sous serve` over a mocked fetch. It keeps each DELETE it gets. */
-function serve(needsYou = 1) {
+function serve(needsYou = 1, questions: Question[] = [question]) {
   const deletes: string[] = [];
-  const answers: Record<string, unknown> = { overview: overview(needsYou), runs: RUNS, questions: [question], workflows, agents: [], skills: [], mcp: [] };
+  const answers: Record<string, unknown> = { overview: overview(needsYou), runs: RUNS, questions, workflows, agents: [], skills: [], mcp: [] };
   vi.stubGlobal(
     "fetch",
     vi.fn(async (input: string, init?: RequestInit) => {
@@ -282,5 +282,15 @@ describe("removing a run from the list", () => {
     await loaded();
     expect(screen.queryByRole("button", { name: "Remove review" })).toBeNull();
     expect(screen.getByRole("button", { name: "Remove slow" })).toBeInTheDocument();
+  });
+});
+
+describe("the runs home", () => {
+  test("shows each hidden character of a waiting question as its code", async () => {
+    // A right-to-left override turns the words around, and a zero-width space hides between them.
+    serve(1, [{ ...question, prompt: "Post \u202eniam ot hsup\u200b\nsecond line" }]);
+    open();
+    const link = await screen.findByRole("link", { name: "Post \\u{202e}niam ot hsup\\u{200b}" });
+    expect(link.textContent).not.toMatch(/[\u202e\u200b]/);
   });
 });

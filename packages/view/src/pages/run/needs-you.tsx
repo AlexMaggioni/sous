@@ -16,6 +16,7 @@ import { RelativeTime } from "../../ui/relative-time.tsx";
 import { LoadingRows } from "../../ui/skeleton.tsx";
 import { StatusIcon } from "../../ui/status-icon.tsx";
 import { ActivityList } from "./activity.tsx";
+import { visible } from "../../visible.ts";
 import { FLAG_TEXT, askedOf, readsAsFlag, words } from "./run-words.ts";
 
 /** An answer the person gave on this page, kept while they stay on the run. */
@@ -85,16 +86,16 @@ function SelectAnswer({ question, primary, answer, sending }: AnswerProps) {
   const [choice, setChoice] = useState<string | null>(null);
   const submit = (event: FormEvent) => {
     event.preventDefault();
-    if (choice !== null) void answer(words.answer(question.id, choice), `You answered "${choice}".`, "Answer sent");
+    if (choice !== null) void answer(words.answer(question.id, choice), `You answered "${visible(choice)}".`, "Answer sent");
   };
   return (
     <form onSubmit={submit} className="mt-3">
       <fieldset className="flex flex-col">
-        <legend className="sr-only">{question.prompt}</legend>
+        <legend className="sr-only">{visible(question.prompt)}</legend>
         {(question.choices ?? []).map((c) => (
           <label key={c} className="flex min-h-7 w-fit cursor-pointer items-center gap-2 max-[699px]:min-h-10">
             <input type="radio" name={`choice-${question.id}`} value={c} checked={choice === c} onChange={() => setChoice(c)} className="m-0 size-4 accent-ink" />
-            {c}
+            {visible(c)}
           </label>
         ))}
       </fieldset>

@@ -11,13 +11,7 @@ import { CommandBox } from "../ui/copy.tsx";
 import { Refusal } from "../ui/refusal.tsx";
 import { RelativeTime } from "../ui/relative-time.tsx";
 import { StatusIcon } from "../ui/status-icon.tsx";
-
-/** Every character that shows as nothing or moves the text around, and the line separators. */
-const HIDDEN = /[\p{Cc}\p{Cf}\p{Default_Ignorable_Code_Point}\p{Zl}\p{Zp}]/gu;
-
-/** The text with each hidden character as its code, such as \u{202e}, so an agent's text cannot
- *  reorder or hide the terms the person reads. */
-const visible = (text: string): string => text.replace(HIDDEN, (char) => `\\u{${char.codePointAt(0)!.toString(16)}}`);
+import { visible } from "../visible.ts";
 
 const shown = (value: unknown) => (typeof value === "string" ? value : JSON.stringify(value));
 const pairs = (values: Record<string, unknown>) =>
