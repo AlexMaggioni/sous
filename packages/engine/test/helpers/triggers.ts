@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { HomePaths } from "../../src/runs/home.js";
 import type { Launcher } from "../../src/runs/launch.js";
-import { turnOn, type TurnOnRequest } from "../../src/runs/triggers/registry.js";
+import { previewOn, turnOn, type TurnOnRequest } from "../../src/runs/triggers/registry.js";
 import { round, type RoundDeps } from "../../src/runs/triggers/round.js";
 import { PERSON, testHome } from "../../src/testing.js";
 import { WORLD_SOURCE, world, type World, type WorldState } from "./world.js";
@@ -28,6 +28,7 @@ export interface TriggerHome {
   now(): Date;
   /** Move the clock on. */
   wait(ms: number): void;
+  /** The person's turn-on, with the terms the file has as the call starts, unless `extra` names others. */
   on(extra?: Partial<TurnOnRequest>): ReturnType<typeof turnOn>;
   round(extra?: Partial<RoundDeps>): ReturnType<typeof round>;
 }
@@ -69,7 +70,18 @@ export function triggerHome(options: { world?: Partial<WorldState>; on?: Record<
     wait: (ms) => {
       clock += ms;
     },
-    on: (extra = {}) => turnOn(paths, { workflow: "fix", projectDir, who: PERSON, tell, now: new Date(clock), ...extra }),
+    on: async (extra = {}) => {
+      const workflow = extra.workflow ?? "fix";
+      // A file sous cannot read has no terms, and turnOn gives its own refusal for it.
+      const terms = () => {
+        try {
+          return { terms: previewOn(paths, { workflow, projectDir: extra.projectDir ?? projectDir, ...(extra.shipped ? { shipped: extra.shipped } : {}) }).terms };
+        } catch {
+          return {};
+        }
+      };
+      return turnOn(paths, { workflow, projectDir, who: PERSON, tell, now: new Date(clock), ...("terms" in extra ? {} : terms()), ...extra });
+    },
     round: (extra = {}) => {
       clock += 10 * 60_000;
       return round(paths, { launch, tell, log: (line) => lines.push(line), now: new Date(clock), ...extra });

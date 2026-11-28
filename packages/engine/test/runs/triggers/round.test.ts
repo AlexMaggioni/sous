@@ -10,7 +10,7 @@ import { discardRun, listRuns, pruneRuns, rerunRun, resumeRun, startRun } from "
 import { removeRun } from "../../../src/runs/remove.js";
 import { loadRecord } from "../../../src/runs/records.js";
 import { listClaims, readClaim } from "../../../src/runs/triggers/items.js";
-import { readTriggers, releaseTrigger, turnOff, turnOn, writeTriggers } from "../../../src/runs/triggers/registry.js";
+import { readTriggers, releaseTrigger, turnOff, writeTriggers } from "../../../src/runs/triggers/registry.js";
 import { round, type CutPoint } from "../../../src/runs/triggers/round.js";
 import { claimFileOf, keyHash, markers, readCursor, readTriggerLog, takeTriggerLock, releaseTriggerLock } from "../../../src/runs/triggers/store.js";
 import { PERSON, fakeRunner, inProcess, plantState } from "../../../src/testing.js";
@@ -772,7 +772,7 @@ describe("the rest of the ways around the claim", () => {
     renameSync(h.projectDir, moved);
     rmSync(join(moved, ".sous", "workflows", "fix.js"));
     writeFileSync(join(moved, ".sous", "workflows", "mend.js"), workflowText("mend", { source: "world", watch: h.w.watch() }));
-    await turnOn(h.paths, { workflow: "mend", projectDir: moved, who: PERSON, tell: h.tell, now: h.now() });
+    await h.on({ workflow: "mend", projectDir: moved });
     h.w.touch(1, { open: false });
     h.w.touch(1, { open: true });
     h.w.touch(2, { open: true });

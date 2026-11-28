@@ -845,7 +845,10 @@ with `--terms <hash>`, the hash of the `on` entries you read in the request and 
 A source sous does not ship shows as its file, and the hash covers that file's text. When the
 workflow file or a source says something else by the time you type the command, or another file
 now stands in for a source, `sous trigger on` refuses with `terms_changed` and turns nothing on.
-Read the request again, then type the command it shows now. A request whose entry or source is
+Read the request again, then type the command it shows now. Your own `sous trigger on` with no
+`--terms` shows the terms and asks before it turns anything on. Outside a terminal, and with
+`--json`, it refuses with `terms_needed`, the terms in its message and the command with their
+hash, so an edit you have not seen never turns on. A request whose entry or source is
 gone shows no command. The command turns on every entry of the file, so the list shows each entry
 of a file with a request, even one whose request an agent removed. `sous trigger drop <workflow>`
 drops the requests of the whole file and leaves a trigger that is on as it is. When the trigger is on already with the same terms, the agent's call writes no

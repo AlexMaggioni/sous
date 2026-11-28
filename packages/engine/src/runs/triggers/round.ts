@@ -273,7 +273,7 @@ function tellOnce(ctx: Context, told: string[] | undefined, what: string, title:
 
 function stop(ctx: Context, trigger: TriggerEntry, why: string): void {
   trigger.stopped = why;
-  const command = `sous trigger on ${word(trigger.name)} --project ${word(trigger.projectDir)}`;
+  const command = `sous trigger on ${word(trigger.file)} --project ${word(trigger.projectDir)}`;
   trigger.told = tellOnce(ctx, trigger.told, `stopped:${why}`, `${trigger.name} stopped watching`, `${why}. ${command} turns it on again, from that moment.`) ?? trigger.told;
   saveTrigger(ctx, trigger);
   appendTriggerLog(ctx.paths, { at: ctx.at, decision: "stopped", trigger: trigger.id, why });

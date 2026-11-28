@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { after, describe, it } from "node:test";
-import { listClaims, loadRecord, type Launcher } from "@sous-run/engine";
+import { listClaims, loadRecord, previewOn, type Launcher } from "@sous-run/engine";
 import { round, testHome } from "@sous-run/engine/testing";
 import { fakeGithub } from "../helpers/fake-github.js";
 import { fakeLinear } from "../helpers/fake-linear.js";
@@ -31,6 +31,8 @@ function project(name: string, on: Record<string, unknown>, secrets: Record<stri
     paths,
     launched,
     run: (argv: string[]) => sous(paths, [...argv, "--project", projectDir], { env: PERSON, launch }),
+    /** --terms and the hash of what the workflow says now, as the person types it after reading the terms. */
+    terms: () => ["--terms", previewOn(paths, { workflow: name, projectDir, shipped: SHIPPED }).terms],
     round: async () => {
       clock += 10 * 60_000;
       const report = await round(paths, { launch, tell: () => {}, log: () => {}, now: new Date(clock), shipped: SHIPPED });
@@ -62,7 +64,7 @@ describe("the shipped github-pr source", () => {
     const test = json<{ tests: Array<{ on: boolean; problems: string[]; events: unknown[] }> }>(await h.run(["trigger", "test", "review", "--json"]));
     assert.deepEqual(test.tests.map((t) => [t.on, t.problems, t.events.length]), [[false, [], 0]]);
 
-    const on = await h.run(["trigger", "on", "review", "--json"]);
+    const on = await h.run(["trigger", "on", "review", ...h.terms(), "--json"]);
     assert.equal(on.code, 0, on.out);
     const trigger = json<{ triggers: Array<{ id: string }> }>(on).triggers[0]!.id;
     await h.round();
@@ -117,7 +119,7 @@ describe("the shipped linear-issue source", () => {
 
     const check = await h.run(["check", "fix", "--json"]);
     assert.deepEqual(json<{ problems: string[] }>(check).problems, [], check.out);
-    const on = await h.run(["trigger", "on", "fix", "--json"]);
+    const on = await h.run(["trigger", "on", "fix", ...h.terms(), "--json"]);
     assert.equal(on.code, 0, on.out);
     const trigger = json<{ triggers: Array<{ id: string }> }>(on).triggers[0]!.id;
     await h.round();

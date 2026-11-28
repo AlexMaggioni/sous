@@ -255,7 +255,10 @@ The command does these steps in order, under the trigger lock.
    one later gives other terms. The request keeps the source it found, the kinds that start a run
    from `describe`, and how many entries the file had. When the trigger is on already with the
    same entries and sources, the agent's call returns it and writes no request. The person goes on to step 3. When their `--terms` differs from the hash
-   of what the file says then, sous refuses with `terms_changed` and turns nothing on.
+   of what the file says then, sous refuses with `terms_changed` and turns nothing on. A person's
+   call with no `--terms` gets `terms_needed`. The cli catches that first: in a terminal it shows
+   the terms from `previewOn`, which runs no source code, and asks. Anywhere else it refuses with
+   the terms in the message and the command with their hash.
 3. `needApproval` records the person's yes to the workflow's text.
 4. It calls the source with `describe`, then with `poll` and `cursor: null` until the answer has no
    `more`. It keeps the cursor and drops the events.

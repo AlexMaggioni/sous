@@ -291,9 +291,7 @@ export async function turnOn(paths: HomePaths, request: TurnOnRequest): Promise<
   if (through.kind === "run") {
     throw new Refusal("no_person_here", `a step of run ${through.runId} cannot turn a trigger on, and has no person to ask`, "Only the person turns a trigger on. Leave it to them.", null);
   }
-  const sources = entries.map((entry) => sourceOf(paths, request.projectDir, entry, request.shipped));
-  const pinned = sources.map((source) => sourceTerms(source));
-  const terms = termsHash(resolved.file, entries, pinned);
+  const { sources, pinned, terms } = termsOf(paths, request.projectDir, resolved, entries, request.shipped);
   const command = `${request.command?.(resolved.file) ?? `sous trigger on ${word(resolved.file)}`} --terms ${terms}`;
   const config = loadConfig(paths);
   if ((resolved.extras.place ?? config.defaultPlace) === "folder") {
@@ -307,7 +305,15 @@ export async function turnOn(paths: HomePaths, request: TurnOnRequest): Promise<
     if (on) return { triggers: on, notes: [`${resolved.name} is on already with these terms, so nothing changed.`] };
     return askThePerson(paths, resolved, entries, pinned, described, request, command, now);
   }
-  if (request.terms !== undefined && request.terms !== terms) {
+  if (request.terms === undefined) {
+    throw new Refusal(
+      "terms_needed",
+      `sous turns ${resolved.name} on only with the hash of the terms you read, so an edit you have not seen never turns on`,
+      "Read the terms sous trigger list or sous trigger on in a terminal shows, then type the command with --terms.",
+      command,
+    );
+  }
+  if (request.terms !== terms) {
     throw new Refusal(
       "terms_changed",
       `the on entries of ${resolved.file} changed since you read them, so sous turns nothing on`,
@@ -402,6 +408,29 @@ async function describedEntry(paths: HomePaths, resolved: ResolvedWorkflow, coun
   const problems = entryProblems(entry, described);
   if (problems.length) throw new Refusal("workflow_invalid", `meta.on${count > 1 ? `[${index}]` : ""} of ${resolved.name}: ${problems.join("; ")}`, `Fix the entry in ${resolved.file}.`, `sous check ${word(resolved.name)} --json`);
   return described;
+}
+
+/** The sources of a workflow's entries, what the hash pins of each, and the hash of the terms. */
+function termsOf(paths: HomePaths, projectDir: string, resolved: ResolvedWorkflow, entries: OnEntry[], shipped?: string): { sources: SourceFile[]; pinned: SourceTerms[]; terms: string } {
+  const sources = entries.map((entry) => sourceOf(paths, projectDir, entry, shipped));
+  const pinned = sources.map((source) => sourceTerms(source));
+  return { sources, pinned, terms: termsHash(resolved.file, entries, pinned) };
+}
+
+/** What sous trigger on would turn on, as the file says now: its file, the terms of each entry and
+ *  their hash, which --terms names. It runs no source code, so the events of an entry that names
+ *  none are unset. */
+export interface OnPreview {
+  name: string;
+  file: string;
+  terms: string;
+  entries: TriggerTerms[];
+}
+
+export function previewOn(paths: HomePaths, request: { workflow: string; projectDir: string; shipped?: string }): OnPreview {
+  const { resolved, entries } = onEntries(paths, request.projectDir, request.workflow);
+  const { sources, terms } = termsOf(paths, request.projectDir, resolved, entries, request.shipped);
+  return { name: resolved.name, file: resolved.file, terms, entries: entries.map((entry, i) => triggerTerms(entry, sources[i])) };
 }
 
 /** The workflow and its on entries. A workflow with none, or with a problem in its meta, is refused. */

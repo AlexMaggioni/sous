@@ -4,7 +4,8 @@ import { describe, it } from "node:test";
 import type { Who } from "../../../src/runs/actions.js";
 import { readActions } from "../../../src/runs/actions.js";
 import { isApproved } from "../../../src/runs/approvals.js";
-import { checkOnEntries, dropRequests, itemEvent, readTriggerRequests, testTrigger, readTriggers, releaseTrigger, turnOff, writeTriggers } from "../../../src/runs/triggers/registry.js";
+import type { Refusal } from "../../../src/runs/refusal.js";
+import { checkOnEntries, dropRequests, itemEvent, previewOn, readTriggerRequests, testTrigger, readTriggers, releaseTrigger, turnOff, writeTriggers } from "../../../src/runs/triggers/registry.js";
 import { listClaims } from "../../../src/runs/triggers/items.js";
 import { readCursor, requestsDir, takeTriggerLock, releaseTriggerLock, triggersFile } from "../../../src/runs/triggers/store.js";
 import { PERSON } from "../../../src/testing.js";
@@ -119,6 +120,24 @@ describe("turning a trigger on", () => {
     const now = readTriggerRequests(h.paths)[0]!;
     assert.match(now.changed ?? "", /changed in .* since the agent asked/);
     const { triggers } = await h.on({ workflow: file, terms: terms(now), yes: true });
+    assert.deepEqual(triggers.map((trigger) => trigger.file), [file]);
+  });
+
+  it("refuses the person's turn-on with no terms, and turns on with the terms previewOn gives, which match the request's", async () => {
+    const h = triggerHome({ on: { maxActive: 1 } });
+    const file = join(h.projectDir, ".sous", "workflows", "fix.js");
+    await assert.rejects(h.on({ terms: undefined }), (error: Refusal) => {
+      assert.equal(error.code, "terms_needed");
+      assert.match(error.call ?? "", new RegExp(`^sous trigger on .*fix\\.js --terms [0-9a-f]{32}$`));
+      return true;
+    });
+    assert.deepEqual(readTriggers(h.paths), [], "nothing turned on");
+    const preview = previewOn(h.paths, { workflow: "fix", projectDir: h.projectDir });
+    assert.equal(preview.file, file);
+    assert.deepEqual(preview.entries, [{ source: "world", sourceFile: join(h.projectDir, ".sous", "sources", "world.mjs"), watch: h.w.watch(), limits: { maxActive: 1 } }]);
+    await assert.rejects(h.on({ who: AGENT }), { code: "trigger_for_people" });
+    assert.equal(readTriggerRequests(h.paths)[0]?.terms, preview.terms, "the page and the terminal show the same hash");
+    const { triggers } = await h.on({ terms: preview.terms });
     assert.deepEqual(triggers.map((trigger) => trigger.file), [file]);
   });
 

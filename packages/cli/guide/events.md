@@ -11,7 +11,9 @@ From you, `sous trigger on <workflow>` writes a request for the person and exits
 and writes nothing. `--by person` changes neither. Give the person the command in the error's
 `forPerson`. They type it in their own terminal. It names the workflow's file and ends with
 `--terms <hash>`. When the file changes before they type it, sous refuses it with `terms_changed`,
-and `sous trigger list` shows the new command. `sous run <workflow> --event <url>`
+and `sous trigger list` shows the new command. The person's own `sous trigger on` with no
+`--terms` shows the terms and asks in a terminal, and refuses with `terms_needed` anywhere else.
+`sous run <workflow> --event <url>`
 exits 66 with `needs_person` too. You may run `sous trigger off <workflow>`.
 
 ## Write one

@@ -1,7 +1,7 @@
 // sous trigger and sous item: the outside events that start a workflow, and the claims of their
 // items. Only the person turns a trigger on or releases one. An agent's turn-on writes a request.
 
-import { claimItem, daemonPid, dropRequests, listClaims, readTriggerLog, rememberProject, releaseTrigger, testTrigger, triggerStatus, triggerTerms, turnOff, turnOn, word, type Claim, type TriggerLogLine, type TriggerTerms, type TriggerTest } from "@sous-run/engine";
+import { claimItem, daemonPid, dropRequests, listClaims, previewOn, readTriggerLog, Refusal, rememberProject, releaseTrigger, testTrigger, triggerStatus, triggerTerms, turnOff, turnOn, word, type Claim, type TriggerLogLine, type TriggerTerms, type TriggerTest } from "@sous-run/engine";
 import { str, Usage, type Parsed } from "../args.js";
 import { cut, reply, type Next, type Reply } from "../reply.js";
 import { age, projectDir } from "./common.js";
@@ -88,7 +88,9 @@ async function triggerOn(ctx: Ctx, args: Parsed, workflow: string): Promise<Repl
   if (terms !== undefined && !/^[0-9a-f]{32}$/.test(terms)) throw new Usage(`--terms takes the 32 letters and digits the request shows, got "${terms}"`);
   // The command names the workflow's file, so it turns on the file the person read, not one that shadows it later.
   const command = (file: string) => personCall("on", file, dir);
-  const result = await turnOn(ctx.paths, { workflow, projectDir: dir, who: ctx.who, yes: args.flags.yes === true, shipped: ctx.machine.sourcesDir, command, ...(terms !== undefined ? { terms } : {}) });
+  const read = terms ?? (ctx.who.through.kind === "person" ? await readTerms(ctx, workflow, dir, args.flags.yes === true) : undefined);
+  if (read === null) return reply({}, { text: ["turned nothing on"] });
+  const result = await turnOn(ctx.paths, { workflow, projectDir: dir, who: ctx.who, yes: args.flags.yes === true, shipped: ctx.machine.sourcesDir, command, ...(read !== undefined ? { terms: read } : {}) });
   const notes = [...result.notes, ...(daemonPid(ctx.paths) ? [] : [SERVICE_DOWN])];
   const triggers = result.triggers.map((trigger) => ({ id: trigger.id, workflow: trigger.name, ...triggerTerms(trigger.on, trigger.source), starts: trigger.starts, turnedOnAt: trigger.turnedOnAt }));
   const next: Next[] = [{ call: "sous trigger list --json", does: "shows each trigger and its last poll" }];
@@ -96,6 +98,25 @@ async function triggerOn(ctx: Ctx, args: Parsed, workflow: string): Promise<Repl
   // The events line names the kinds that start a run, which the source's describe gives when the entry names none.
   const text = triggers.flatMap((trigger) => [`on: ${trigger.id}  from now`, ...termLines({ ...trigger, events: trigger.starts }).map((line) => `  ${line}`)]);
   return reply({}, { text, notes });
+}
+
+/**
+ * The terms a person's turn-on with no --terms turns on. In a terminal sous shows them and asks,
+ * and a no gives null. Anywhere else it refuses with the terms in its message and the command with
+ * their hash, so nobody turns on an edit they have not seen.
+ */
+async function readTerms(ctx: Ctx, workflow: string, dir: string, yes: boolean): Promise<string | null> {
+  const preview = previewOn(ctx.paths, { workflow, projectDir: dir, shipped: ctx.machine.sourcesDir });
+  const lines = [
+    `${preview.file} turns on ${preview.entries.length === 1 ? "this trigger" : `these ${preview.entries.length} triggers`}:`,
+    ...preview.entries.flatMap((entry) => termLines(entry).map((line, i) => `${i ? "    " : "  - "}${line}`)),
+  ];
+  if (ctx.machine.isTerminal && !ctx.json) {
+    const typed = await ctx.machine.ask(`\n${lines.join("\n")}\nTurn it on? (y/N) > `);
+    return /^y(es)?$/i.test(typed.trim()) ? preview.terms : null;
+  }
+  const call = personCall("on", preview.file, dir, ` --terms ${preview.terms}${yes ? " --yes" : ""}`);
+  throw new Refusal("terms_needed", `sous turns a trigger on only with the hash of the terms you read.\n${lines.join("\n")}`, "Read the terms, then type the command with --terms.", call);
 }
 
 async function triggerOff(ctx: Ctx, args: Parsed, workflow: string): Promise<Reply<object>> {
