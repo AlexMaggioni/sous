@@ -70,6 +70,9 @@ export interface StepOptions {
   /** The label of the step whose session it goes on from: the handle's send before it, or for a
    *  fork's first send, the parent's last send before the fork() call. */
   continues?: string;
+  /** The room a send with `in` speaks in: its name, "room" for a room with none, or {source} for
+   *  one the text makes at run time. */
+  room?: string;
   /** When an agent step ends: when the agent reports done, or when its one turn ends. */
   until?: "done" | "turn";
   /** `ask: true`: the agent may stop with a question for the person. */
@@ -110,6 +113,8 @@ export interface StepOptions {
   decider?: string;
   /** The most rounds a room runs. */
   maxRounds?: number;
+  /** The rounds a talk() runs before it pauses. */
+  rounds?: number;
 }
 
 export interface FlowLoop extends FlowBase {

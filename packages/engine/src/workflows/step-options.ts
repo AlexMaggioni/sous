@@ -44,6 +44,7 @@ const OPTIONS: Array<{ key: string; field: keyof StepOptions; kinds: StepKind[];
   { key: "turns", field: "turns", kinds: ["room"], read: oneOf("together", "in order", "moderated") },
   { key: "hears", field: "hears", kinds: ["room"], read: oneOf("all", "addressed") },
   { key: "maxRounds", field: "maxRounds", kinds: ["room"], read: numberOf },
+  { key: "rounds", field: "rounds", kinds: ["room"], read: numberOf },
 ];
 
 /** The steps that take an `input` option. js and py take theirs as their second argument. */

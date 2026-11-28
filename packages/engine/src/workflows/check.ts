@@ -4,7 +4,8 @@
 // checked, so it reads strings written in the script only. An agent named by an input, as
 // agentType: args.planner, is checked with the input given or its default.
 // A step that names an agent and a harness must be able to run that agent there. A room's options
-// must be ones room() takes, as far as the text shows them.
+// must be ones room() takes, as far as the text shows them, and so must the options of each talk()
+// on it and of each send() with `in`.
 
 import { existsSync } from "node:fs";
 import { isAbsolute, join } from "node:path";
@@ -27,7 +28,7 @@ import { loadConfig, loadSecrets, type HomePaths } from "../runs/home.js";
 import { projectWorkflows, resolveWorkflow } from "./dir.js";
 import { checkInputs } from "./meta.js";
 import { ROOM_KEYS, ROOM_TURNS, SAYS } from "../room/options.js";
-import { readWorkflowScript, type RoomRef, type ScriptCall, type ScriptRefs, type Seen } from "./script.js";
+import { readWorkflowScript, type InRef, type RoomRef, type ScriptCall, type ScriptRefs, type Seen, type TalkRef } from "./script.js";
 
 export interface CheckResult {
   workflow: string;
@@ -149,6 +150,8 @@ export function checkWorkflow(paths: HomePaths, projectDir: string, nameOrPath: 
     }
     if (refs.choosesAnyWorkflow) notes.push(`an agent may pick any saved workflow${where}`);
     for (const room of refs.rooms) problems.push(...roomProblems(room).map((problem) => `${within}${problem}`));
+    for (const talk of refs.talks) problems.push(...talkProblems(talk, refs.rooms).map((problem) => `${within}${problem}`));
+    for (const into of refs.ins) problems.push(...inProblems(into, refs.rooms).map((problem) => `${within}${problem}`));
   };
   visit(resolved.name, resolved.refs, 1);
 
@@ -205,6 +208,73 @@ function roomProblems(room: RoomRef): string[] {
   const handles = labels?.map((member) => member.at);
   if (decider && decider.t !== "unknown" && (decider.t !== "handle" || (handles && !handles.includes(decider.at)))) say(SAYS.decider);
   opening(props["opening"], labels?.map((member) => member.label), say);
+  return found;
+}
+
+const got = (value: unknown) => JSON.stringify(value) ?? typeof value;
+
+/** What `sous check` says of a talk() and of a send() or an agent() with `in`. */
+const TALK_SAYS = {
+  options: "takes an options object with rounds and goal",
+  key: (key: string) => `${key} is not a talk() option. talk() takes rounds and goal.`,
+  rounds: (value: unknown) => `rounds is a whole number of 1 or more, got ${got(value)}`,
+  goal: "goal is a text, the room's new goal",
+  agent: "agent() takes no in. Only a member's send() goes into a room.",
+  schema: "a send with in takes no schema. It answers as a room turn does.",
+  until: "a send with in takes no until. It runs one turn, as a room turn does.",
+  room: "in is a room that room() made",
+  member: (label: string) => `${label} is not a member of the room, so it can't send in it`,
+};
+
+/** The literal name of a room() call, when the text shows one. */
+function roomName(room: RoomRef | undefined): string | undefined {
+  const name = literal(room?.options.t === "object" ? room.options.props["name"] : undefined);
+  return typeof name?.value === "string" && name.value.trim() ? name.value.trim() : undefined;
+}
+
+/** What a talk() call's text shows is wrong. A value made at run time is left to the run. */
+function talkProblems(talk: TalkRef, rooms: RoomRef[]): string[] {
+  const found: string[] = [];
+  const name = roomName(rooms.find((room) => room.at === talk.room));
+  const say = (problem: string) => found.push(`talk${name === undefined ? "" : ` of room "${name}"`} (line ${talk.line}): ${problem}`);
+  const { options } = talk;
+  if (options.t === "literal" || options.t === "list" || options.t === "handle" || options.t === "room" || options.t === "other") say(TALK_SAYS.options);
+  if (options.t !== "object") return found;
+  for (const key of Object.keys(options.props)) if (key !== "rounds" && key !== "goal") say(TALK_SAYS.key(key));
+  const rounds = literal(options.props["rounds"]);
+  if (rounds && (typeof rounds.value !== "number" || !Number.isInteger(rounds.value) || rounds.value < 1)) say(TALK_SAYS.rounds(rounds.value));
+  const goal = literal(options.props["goal"]);
+  if (goal && (typeof goal.value !== "string" || !goal.value.trim())) say(TALK_SAYS.goal);
+  return found;
+}
+
+/** What a send() or an agent() with `in` shows is wrong, as the run reads it. agent() takes no
+ *  `in` whatever its value. A send with `in` takes no schema and no until, whatever its room. Its
+ *  `in` is a room, and its handle is one of the room's members when the text shows them all. A
+ *  value made at run time is left to the run. */
+function inProblems(into: InRef, rooms: RoomRef[]): string[] {
+  const found: string[] = [];
+  const say = (problem: string) => found.push(`${into.step}${into.label === undefined ? "" : ` "${into.label}"`} (line ${into.line}): ${problem}`);
+  const props = into.options.t === "object" ? into.options.props : {};
+  const room = props["in"];
+  if (!room) return found;
+  if (into.step === "agent") {
+    say(TALK_SAYS.agent);
+    return found;
+  }
+  // The run refuses a schema or an until that is not undefined, and a value made at run time may be undefined.
+  if (props["schema"] && props["schema"].t !== "unknown") say(TALK_SAYS.schema);
+  if (props["until"] && props["until"].t !== "unknown") say(TALK_SAYS.until);
+  if (room.t === "unknown") return found;
+  if (room.t !== "room") {
+    say(TALK_SAYS.room);
+    return found;
+  }
+  const made = rooms.find((ref) => ref.at === room.at);
+  const options = made?.options.t === "object" ? made.options.props : undefined;
+  const known = options && members(options["members"], () => {});
+  const handle = into.handle;
+  if (known && handle?.t === "handle" && !known.some((member) => member.at === handle.at)) say(TALK_SAYS.member(handle.label ?? "this session"));
   return found;
 }
 

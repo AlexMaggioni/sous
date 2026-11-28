@@ -1,8 +1,10 @@
 // The graph of a workflow's text: its steps in the order they run, with the loops, branches,
 // parallel parts and pipelines around them. The page draws it for a saved workflow, and lays a
 // run's steps over it by label. It reads only the text it is given, and never throws.
+// room() makes a room and runs nothing, so the room's step is drawn at each <room>.talk().
 
 import { bind, hoist, isBound, lookup, valueOf, type Known, type Scope } from "./flow-scope.js";
+import { handleCall, isMethod, MAX_CHAIN, roomCall } from "./flow-targets.js";
 import { stepOptions } from "./step-options.js";
 import { boundNames, childrenOf, givenCalls, isFunction, parseWorkflowText, property, returned, SAVED_WORKFLOW_NAME, staticString, type AnyNode } from "./syntax.js";
 import type { Flow, FlowNode, FlowPipeline, FlowStep, StepKind, StepOptions } from "./flow-types.js";
@@ -43,9 +45,6 @@ const PROMISE_GROUPS = new Set(["all", "allSettled", "race", "any"]);
 /** The array methods that call their function for every item at once, when it runs a step. */
 const PER_ITEM = new Set(["map", "forEach", "flatMap"]);
 
-/** How many fork() calls deep the reader follows a handle back to its session(). */
-const MAX_CHAIN = 20;
-
 /** How many functions deep the reader inlines a call. */
 const MAX_DEPTH = 3;
 
@@ -56,6 +55,22 @@ interface Handle {
   objects?: AnyNode[];
   /** The label of the last send() read on it, which the next send goes on from. */
   last?: string;
+}
+
+/** A room that room({...}) makes, as the text writes it. Each talk() on it draws its step. */
+interface Room {
+  /** Its name option, when the text writes one. */
+  name?: AnyNode;
+  /** Its options object, when the text writes it in place or keeps it in a name. */
+  object?: AnyNode;
+  /** Each member by its handle's label, or {source} for one the text makes at run time. */
+  members?: string[];
+  /** The members' handles the text shows, which go on from the room after each talk(). */
+  handles: Handle[];
+  goal?: string;
+  decider?: string;
+  /** What room()'s options read, such as an earlier step's result in an opening message. */
+  reads: string[];
 }
 
 /** Where the reader stands in the text. */
@@ -92,6 +107,8 @@ class FlowReader {
   /** The handle each session() or fork() call makes, by the call. Reading the call again, as a
    *  function called twice does, makes a new handle. */
   private readonly handles = new Map<AnyNode, Handle>();
+  /** The room each room() call makes, by the call, as handles keeps a handle. */
+  private readonly rooms = new Map<AnyNode, Room>();
   /** The name the text keeps a step call's result under, by the call. */
   private readonly results = new Map<AnyNode, string>();
   /** The result names of the steps read so far. */
@@ -208,7 +225,11 @@ class FlowReader {
       if (spec) return this.step(node, spec, at);
       if (callee.name === "parallel") return this.parallel(node, at, true);
       if (callee.name === "pipeline") return this.pipeline(node, at);
-      if (callee.name === "room") return this.room(node, at);
+      if (callee.name === "room") {
+        const before = this.list(node.arguments, at);
+        this.rooms.set(node, this.roomMade(node, at));
+        return before;
+      }
       if (callee.name === "session") {
         const before = this.list(node.arguments, at);
         this.handles.set(node, this.made(node, undefined, at));
@@ -235,6 +256,12 @@ class FlowReader {
         const before = [...this.expression(callee.object, at), ...this.list(node.arguments, at)];
         this.handles.set(node, this.made(node, handle, at));
         return before;
+      }
+      // A talk() on something the text shows is no room is a plain call.
+      const room = method === "talk" ? roomCall(at.scope, callee.object) : "none";
+      if (room !== "none") {
+        const before = [...this.expression(callee.object, at), ...this.list(node.arguments, at)];
+        return [...before, this.talk(node, room && this.roomAt(room, at), at)];
       }
     }
     return [...this.expression(callee, at), ...this.list(node.arguments, at)];
@@ -278,48 +305,90 @@ class FlowReader {
     }
     if (body?.length) step.body = body;
     this.describe(step, node, spec, object, at, handle ?? undefined);
+    // A send with in speaks in the room: by its name, "room" when it has none, or {source}.
+    const into = handle !== undefined && object ? property(object, "in") : undefined;
+    const room = into && roomCall(at.scope, into);
+    if (into && room !== "none") step.options = { ...step.options, room: room ? this.roomLabel(this.roomAt(room, at)) : `{${this.src(into)}}` };
     if (handle) handle.last = step.dynamic ? undefined : step.label;
     return [...before, step];
   }
 
-  /** A room() call: one step, with each member by its handle's label. A member the text makes at
-   *  run time reads as {source}. After the room, each member's session goes on from it. */
-  private room(node: AnyNode, at: At): FlowNode[] {
-    const before = this.list(node.arguments, at);
-    const step: FlowStep = { t: "step", id: this.id("s", node, at), line: lineOf(node), kind: "room", label: "room" };
+  /** What a room() call makes: its name, its members by their handles' labels, its goal and its
+   *  decider. A member the text makes at run time reads as {source}. room() runs nothing. */
+  private roomMade(node: AnyNode, at: At): Room {
+    const line = lineOf(node);
     const given = node.arguments[0] as AnyNode | undefined;
     const value = given && valueOf(at.scope, given);
     const object = value?.type === "ObjectExpression" ? value : undefined;
-    if (given && !object) this.note(`The room on line ${step.line} takes its options from ${this.src(given)}, so its members are not known.`);
-    const name = object && property(object, "name");
-    if (name) this.label(step, name);
+    const room: Room = { handles: [], reads: readsOf(node.arguments, (name) => this.kept.has(name) || isBound(at.scope, name)) };
+    if (given && !object) this.note(`The room on line ${line} takes its options from ${this.src(given)}, so its members are not known.`);
+    if (!object) return room;
+    room.object = object;
+    const name = property(object, "name");
+    if (name) room.name = name;
     const labelOf = (target: AnyNode | undefined) => {
       const handle = target && this.handleOf(target, at);
       const label = handle && handle !== "none" ? handleOption(handle, "label") : undefined;
       return { handle: handle && handle !== "none" ? handle : undefined, label: label && this.rendered(label) };
     };
-    const written = object && property(object, "members");
+    const written = property(object, "members");
     const list = written && valueOf(at.scope, written);
-    const handles: Handle[] = [];
     if (list?.type === "ArrayExpression") {
-      step.members = (list.elements as Array<AnyNode | null>).flatMap((item) => {
+      room.members = (list.elements as Array<AnyNode | null>).flatMap((item) => {
         if (!item) return [];
         if (item.type === "SpreadElement") return [`{...${this.src(item.argument)}}`];
         const member = valueOf(at.scope, item);
         const target = member.type === "ObjectExpression" ? property(member, "session") : item;
         const { handle, label } = labelOf(target);
-        if (handle) handles.push(handle);
+        if (handle) room.handles.push(handle);
         return [label ?? `{${this.src(target ?? item)}}`];
       });
-    } else if (written) step.members = [`{${this.src(written)}}`];
-    if (step.members?.some((member) => member.startsWith("{"))) this.note(`The room on line ${step.line} has members made at run time, so the graph can't name each one.`);
-    this.describe(step, node, { kind: "room" }, object, at);
+    } else if (written) room.members = [`{${this.src(written)}}`];
+    if (room.members?.some((member) => member.startsWith("{"))) this.note(`The room on line ${line} has members made at run time, so the graph can't name each one.`);
+    const goal = property(object, "goal");
+    if (goal) room.goal = this.rendered(goal);
+    const decider = labelOf(property(object, "decider")).label;
+    if (decider !== undefined) room.decider = decider;
+    return room;
+  }
+
+  /** The room a room() call makes, read where the text first needs it. */
+  private roomAt(call: AnyNode, at: At): Room {
+    let room = this.rooms.get(call);
+    if (!room) this.rooms.set(call, (room = this.roomMade(call, at)));
+    return room;
+  }
+
+  /** A room's name as the text writes it, or "room" for one with none. */
+  private roomLabel(room: Room): string {
+    return room.name ? this.rendered(room.name) : "room";
+  }
+
+  /** A talk() call: the room's step, with its members, the goal in force as the prompt, the room's
+   *  options and this talk's rounds. A room the text makes at run time reads as {source}. After
+   *  it, each member's session goes on from the room. */
+  private talk(node: AnyNode, room: Room | undefined, at: At): FlowStep {
+    const step: FlowStep = { t: "step", id: this.id("s", node, at), line: lineOf(node), kind: "room", label: "room" };
+    const given = node.arguments[0] as AnyNode | undefined;
+    const value = given && valueOf(at.scope, given);
+    const object = value?.type === "ObjectExpression" ? value : undefined;
+    if (!room) {
+      step.label = `{${this.src(node.callee.object)}}`;
+      step.dynamic = true;
+      this.note(`The talk() on line ${step.line} goes to a room made at run time, so its name and members are not known.`);
+    } else if (room.name) this.label(step, room.name);
+    if (room?.members) step.members = room.members;
+    this.describe(step, node, { kind: "room" }, object, at, undefined, room?.object ? [room.object] : []);
+    // A talk's goal is the room's goal from that talk on, in the order the text reads.
     const goal = object && property(object, "goal");
-    if (goal) step.prompt = this.rendered(goal);
-    const decider = labelOf(object && property(object, "decider")).label;
-    if (decider !== undefined) step.options = { ...step.options, decider };
-    for (const handle of handles) handle.last = step.dynamic ? undefined : step.label;
-    return [...before, step];
+    if (goal && room) room.goal = this.rendered(goal);
+    const prompt = goal ? this.rendered(goal) : room?.goal;
+    if (prompt !== undefined) step.prompt = prompt;
+    if (room?.decider !== undefined) step.options = { ...step.options, decider: room.decider };
+    const reads = [...new Set([...(room?.reads ?? []), ...(step.reads ?? [])])];
+    if (reads.length) step.reads = reads;
+    for (const handle of room?.handles ?? []) handle.last = step.dynamic ? undefined : step.label;
+    return step;
   }
 
   /** The handle a session() or a fork() call makes. A fork starts from its parent's options and
@@ -350,8 +419,8 @@ class FlowReader {
   }
 
   /** What the step panel says of a step: its phase, its prompt or code, the name of its result,
-   *  what it reads and its options. */
-  private describe(step: FlowStep, node: AnyNode, spec: StepSpec, object: AnyNode | undefined, at: At, handle?: Handle): void {
+   *  what it reads and its options. A talk() takes its room's options, `under` its own. */
+  private describe(step: FlowStep, node: AnyNode, spec: StepSpec, object: AnyNode | undefined, at: At, handle?: Handle, under: AnyNode[] = []): void {
     const args = node.arguments as AnyNode[];
     const own = object && property(object, "phase");
     const phase = own ? this.rendered(own) : this.phase;
@@ -366,7 +435,7 @@ class FlowReader {
     const named = (part: AnyNode) => (part.type === "Identifier" && !isBound(at.scope, part.name) ? lookup(at.scope, part.name)?.fn : undefined) ?? part;
     const reader = { src: (part: AnyNode) => this.src(part), valueOf: (part: AnyNode) => named(valueOf(at.scope, part)) };
     // A send takes its handle's options under its own.
-    const handleOptions = (handle?.objects ?? []).map((each) => stepOptions(step.kind, each, [], reader));
+    const handleOptions = [...under, ...(handle?.objects ?? [])].map((each) => stepOptions(step.kind, each, [], reader));
     const options: StepOptions = Object.assign({}, ...handleOptions, stepOptions(step.kind, object, args, reader));
     const name = handle && staticString(handleOption(handle, "label"));
     if (name !== undefined) options.session = name;
@@ -667,62 +736,19 @@ function branchValues(node: AnyNode | null | undefined): Array<AnyNode | undefin
 function firstStep(node: AnyNode, scope: Scope, seen: Set<AnyNode>): AnyNode | undefined {
   if (node.type === "CallExpression" && node.callee.type === "Identifier") {
     const known = lookup(scope, node.callee.name);
-    if (!known && (STEPS.has(node.callee.name) || node.callee.name === "room")) return node;
+    if (!known && STEPS.has(node.callee.name)) return node;
     if (known && !seen.has(known.fn)) {
       seen.add(known.fn);
       if (firstStep(known.fn, known.scope, seen)) return node;
     }
   }
-  if (node.type === "CallExpression" && isSend(node.callee) && handleCall(scope, node.callee.object) !== "none") return node;
+  if (node.type === "CallExpression" && isMethod(node.callee, "send") && handleCall(scope, node.callee.object) !== "none") return node;
+  if (node.type === "CallExpression" && isMethod(node.callee, "talk") && roomCall(scope, node.callee.object) !== "none") return node;
   for (const child of childrenOf(node)) {
     const found = firstStep(child, scope, seen);
     if (found) return found;
   }
   return undefined;
-}
-
-/** <target>.send: a send(), on a session handle unless handleCall says "none". */
-function isSend(callee: AnyNode): boolean {
-  return isMethod(callee, "send");
-}
-
-function isMethod(callee: AnyNode, name: string): boolean {
-  return callee.type === "MemberExpression" && !callee.computed && callee.property.type === "Identifier" && callee.property.name === name;
-}
-
-/** What a send() or a fork() runs on. The session() or fork() call that makes the handle, when
- *  the text writes it in place or keeps it in a name set once. "none" when the text shows the
- *  target is no handle: an object, an array, a new expression, a literal, a function, or the
- *  result of a call to a function the text does not define, other than session() and fork().
- *  Undefined when the text makes it at run time, such as a parameter, a name assigned more than
- *  once, or the result of a function the text defines. */
-function handleCall(scope: Scope, target: AnyNode, depth = 0): AnyNode | "none" | undefined {
-  const unwrapped = target.type === "AwaitExpression" ? (target.argument as AnyNode) : target;
-  let node = valueOf(scope, unwrapped);
-  if (node.type === "AwaitExpression") node = node.argument as AnyNode;
-  switch (node.type) {
-    case "CallExpression": {
-      const callee = node.callee as AnyNode;
-      if (callee.type === "Identifier" && lookup(scope, callee.name)) return undefined;
-      if (callee.type === "Identifier" && callee.name === "session") return node;
-      if (!isMethod(callee, "fork")) return "none";
-      if (depth > MAX_CHAIN) return undefined;
-      return handleCall(scope, callee.object, depth + 1) === "none" ? "none" : node;
-    }
-    case "ObjectExpression":
-    case "ArrayExpression":
-    case "NewExpression":
-    case "Literal":
-    case "TemplateLiteral":
-    case "FunctionExpression":
-    case "ArrowFunctionExpression":
-    case "ClassExpression":
-      return "none";
-    case "Identifier":
-      return lookup(scope, node.name) ? "none" : undefined;
-    default:
-      return undefined;
-  }
 }
 
 /** The node a handle's options give for a key: the last options object that writes it. */

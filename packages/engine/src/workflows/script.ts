@@ -39,8 +39,8 @@ export interface ScriptRefs {
   choosesAnyWorkflow: boolean;
   /** The ask() and breakpoint() calls the script writes. One in a loop counts once. */
   asks: number;
-  /** The step calls the script writes, in order, a send() as an agent call. One in a loop shows
-   *  once, and one on another object is none. */
+  /** The step calls the script writes, in order, a send() as an agent call and a room's talk() as
+   *  its room. One in a loop shows once, and one on another object is none. */
   calls: ScriptCall[];
   /**
    * The agent() and send() calls whose prompt starts with a value made at run time, in order.
@@ -51,24 +51,49 @@ export interface ScriptRefs {
   runTimePrompts: PromptRef[];
   /** The room() calls the script writes, with what the text shows of their options. */
   rooms: RoomRef[];
+  /** The talk() calls on a room the script writes, on a room() call or on a room made at run time. */
+  talks: TalkRef[];
+  /** The send() and agent() calls whose options write `in`. */
+  ins: InRef[];
 }
 
-/** A room() call: the line it starts on and its options as the text shows them. */
+/** A room() call: where it starts in the text, the line it starts on, and its options as the text
+ *  shows them. room() makes the room and runs nothing, so its step is each talk() on it. */
 export interface RoomRef {
+  at: number;
   line: number;
+  options: Seen;
+}
+
+/** A <room>.talk() call: its line, the room() call it talks on by where that starts, when the text
+ *  shows it, and its options as the text shows them. */
+export interface TalkRef {
+  line: number;
+  room?: number;
+  options: Seen;
+}
+
+/** A send() or an agent() whose options write `in`: its line, its literal label, the handle a
+ *  send runs on, and its options as the text shows them. */
+export interface InRef {
+  line: number;
+  step: "send" | "agent";
+  label?: string;
+  handle?: Seen;
   options: Seen;
 }
 
 /**
  * A value as the text shows it, for the checks of `sous check`. A literal is a string, a number, a
  * boolean or null. A handle is a session() or fork() call, by where it starts in the text, with
- * its literal label. An object holds its keys, unless a spread or a computed key hides some. A
- * list stops at its first spread. "other" is a value the text shows is no handle and no literal,
+ * its literal label. A room is a room() call, by where it starts. An object holds its keys, unless
+ * a spread or a computed key hides some. A list stops at its first spread. "other" is a value the text shows is no handle and no literal,
  * such as a function. Anything made at run time is "unknown".
  */
 export type Seen =
   | { t: "literal"; value: string | number | boolean | null }
   | { t: "handle"; at: number; label?: string }
+  | { t: "room"; at: number }
   | { t: "object"; props: Record<string, Seen>; open: boolean }
   | { t: "list"; items: Seen[]; open: boolean }
   | { t: "other" }
@@ -408,6 +433,19 @@ function handleCall(target: AnyNode, names: Names, depth = 0): AnyNode | "none" 
   }
 }
 
+/** What a talk() or a send's `in` names, as the graph's reader finds it: the room() call that
+ *  makes the room, "none" when the script shows it is no room, such as a session(), and undefined
+ *  when the script makes it at run time. */
+function roomTarget(target: AnyNode, names: Names): AnyNode | "none" | undefined {
+  const unwrapped = target.type === "AwaitExpression" ? (target.argument as AnyNode) : target;
+  let node = unwrapped.type === "Identifier" ? names.get(unwrapped.name) : unwrapped;
+  if (node?.type === "AwaitExpression") node = node.argument as AnyNode;
+  if (node?.type !== "CallExpression") return node ? handleCall(node, names) : undefined;
+  const callee = node.callee as AnyNode;
+  if (callee.type === "Identifier" && names.has(callee.name)) return undefined;
+  return callee.type === "Identifier" && callee.name === "room" ? node : "none";
+}
+
 /** The options objects of the handle a send() or a fork() is called on: a session({...}), then
  *  each fork({...}), so a later one wins. Undefined when the script makes the handle at run time. */
 function handleObjects(target: AnyNode, names: Names, depth = 0): AnyNode[] | undefined {
@@ -521,6 +559,8 @@ function seen(node: AnyNode | undefined | null, names: Names, depth = 0): Seen {
     const label = staticString(handleObjects(node, names)?.reduce<AnyNode | undefined>((found, object) => property(object, "label") ?? found, undefined));
     return { t: "handle", at: call.start, ...(label === undefined ? {} : { label }) };
   }
+  const room = roomTarget(node, names);
+  if (room && room !== "none") return { t: "room", at: room.start };
   const value = resolved(node, names);
   if (!value) return { t: "unknown" };
   const text = staticString(value);
@@ -549,7 +589,8 @@ function seen(node: AnyNode | undefined | null, names: Names, depth = 0): Seen {
   return value.type === "FunctionDeclaration" || value.type === "ClassExpression" || isFunction(value) ? { t: "other" } : { t: "unknown" };
 }
 
-/** A room() as a step call: its literal name as its label, and its members' literal labels. */
+/** A room's talk() as a step call: the literal name of its room() as its label, and its members'
+ *  literal labels. */
 function roomCall(options: Seen): ScriptCall {
   const call: ScriptCall = { kind: "room" };
   const props = options.t === "object" ? options.props : {};
@@ -574,7 +615,16 @@ function scriptRefs(ast: AnyNode): ScriptRefs {
   const calls: ScriptCall[] = [];
   const runTimePrompts: PromptRef[] = [];
   const rooms: RoomRef[] = [];
+  const talks: TalkRef[] = [];
+  const ins: InRef[] = [];
   const names = declaredNames(ast);
+  const lineOf = (node: AnyNode) => node.loc?.start.line ?? 0;
+  /** Notes a call whose options write `in`. */
+  const into = (node: AnyNode, step: InRef["step"], label: string | undefined, options: Seen) => {
+    if (options.t !== "object" || !options.props["in"]) return;
+    const handle = step === "send" ? seen(node.callee.object, names) : undefined;
+    ins.push({ line: lineOf(node), step, ...(label === undefined ? {} : { label }), ...(handle ? { handle } : {}), options });
+  };
   const pending = [ast];
   while (pending.length > 0) {
     const node = pending.pop()!;
@@ -584,6 +634,13 @@ function scriptRefs(ast: AnyNode): ScriptRefs {
       calls.push(call);
       if (refs) steps.push(refs);
       if (startsAtRunTime(node.arguments[0])) runTimePrompts.push({ ...(call.label === undefined ? {} : { label: call.label }), line: node.loc?.start.line ?? 0 });
+      into(node, "send", call.label, seen(node.arguments[1], names));
+    }
+    // A talk() is the room's step. One on something the script shows is no room is none.
+    const room = isMethod(node, "talk") ? roomTarget(node.callee.object, names) : "none";
+    if (room !== "none") {
+      talks.push({ line: lineOf(node), ...(room ? { room: room.start } : {}), options: seen(node.arguments[0], names) });
+      calls.push(room ? roomCall(seen(room.arguments[0], names)) : { kind: "room" });
     }
     if (node.type === "CallExpression" && node.callee?.type === "Identifier") {
       const first = staticString(node.arguments[0]);
@@ -593,14 +650,11 @@ function scriptRefs(ast: AnyNode): ScriptRefs {
       if (call?.kind === "agent" && startsAtRunTime(node.arguments[0])) {
         runTimePrompts.push({ ...(call.label === undefined ? {} : { label: call.label }), line: node.loc?.start.line ?? 0 });
       }
+      if (call?.kind === "agent") into(node, "agent", call.label, seen(node.arguments[1], names));
       if (callee === "workflow" && first && SAVED_WORKFLOW_NAME.test(first)) workflows.add(first);
       if (callee === "run" && first) scripts.add(first);
       if (callee === "ask" || callee === "breakpoint") asks++;
-      if (callee === "room" && !names.has("room")) {
-        const options = seen(node.arguments[0], names);
-        rooms.push({ line: node.loc?.start.line ?? 0, options });
-        calls.push(roomCall(options));
-      }
+      if (callee === "room" && !names.has("room")) rooms.push({ at: node.start, line: lineOf(node), options: seen(node.arguments[0], names) });
       if (callee === "choose") {
         for (const argument of node.arguments as AnyNode[]) {
           const any = argument.type === "ObjectExpression" ? property(argument, "any") : undefined;
@@ -633,5 +687,5 @@ function scriptRefs(ast: AnyNode): ScriptRefs {
     }
     pushAstChildren(node, pending);
   }
-  return { workflows: [...workflows], models: [...models], steps, scripts: [...scripts], choosesAnyWorkflow, asks, calls, runTimePrompts, rooms };
+  return { workflows: [...workflows], models: [...models], steps, scripts: [...scripts], choosesAnyWorkflow, asks, calls, runTimePrompts, rooms, talks, ins };
 }
