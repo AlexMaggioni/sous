@@ -173,7 +173,8 @@ async function callSource(paths: HomePaths, source: SourceFile, request: Record<
       { cwd: join(folder, "work"), base: baseEnv(options), env: options.secrets ? loadSecrets(paths) : {}, timeoutMs: options.timeoutMs ?? 30_000, maxResultBytes: MAX_ANSWER_BYTES },
     );
   } catch (error) {
-    throw new SourceError(`the source ${source.name} failed: ${(error as Error).message}${withheld}`);
+    // The message ends with the source's own stderr, which can hold a service's error and a token.
+    throw new SourceError(`the source ${source.name} failed: ${cleanNote((error as Error).message)}${withheld}`);
   } finally {
     rmSync(folder, { recursive: true, force: true });
   }
@@ -183,7 +184,7 @@ async function callSource(paths: HomePaths, source: SourceFile, request: Record<
   if (nestsDeeper(answer, MAX_DEPTH)) throw new SourceError(`the source ${source.name} gave an answer that nests deeper than ${MAX_DEPTH} levels`);
   if (object(answer) && typeof answer.error === "string") {
     const wait = typeof answer.wait === "number" && Number.isFinite(answer.wait) && answer.wait > 0 ? Math.min(answer.wait * 1000, MAX_WAIT_MS) : undefined;
-    throw new SourceError(`the source ${source.name} failed: ${answer.error.slice(0, 2000)}${withheld}`, wait);
+    throw new SourceError(`the source ${source.name} failed: ${cleanNote(answer.error)}${withheld}`, wait);
   }
   return answer;
 }
@@ -224,5 +225,5 @@ export async function getFromSource(paths: HomePaths, source: SourceFile, watch:
   if (!object(answer) || typeof answer.matches !== "boolean" || (!object(event) && (answer.matches || event !== undefined))) {
     throw new SourceError(`the source ${source.name} answered get without an event and matches`);
   }
-  return { ...(event !== undefined ? { event } : {}), matches: answer.matches, ...(typeof answer.why === "string" ? { why: cleanNote(answer.why) } : {}) };
+  return { ...(event !== undefined ? { event } : {}), matches: answer.matches, ...(typeof answer.why === "string" && cleanNote(answer.why) ? { why: cleanNote(answer.why) } : {}) };
 }

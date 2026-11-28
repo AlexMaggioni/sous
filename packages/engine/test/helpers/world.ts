@@ -42,6 +42,8 @@ export interface WorldState {
   nullCursor?: boolean;
   /** Each get fails with this message, while polls still answer. */
   failGet?: string;
+  /** Each call answers { error } with this text. */
+  answerError?: string;
 }
 
 export interface World {

@@ -3,9 +3,10 @@
 //
 // The world: { clock, items: [{ id, at, created, open, labels, author, trust, title, body, branch }],
 //              fail, gap, next, pageSize, loudFirst, badEvent, sleepMs, endless, waitFor, nullCursor,
-//              failGet }
+//              failGet, answerError }
 // An item with gone: true is deleted. A poll leaves it out, and a get answers it is gone, with no
-// event. failGet makes each get fail while polls still answer.
+// event. failGet makes each get fail while polls still answer. answerError makes each call answer
+// { error } with that text, as a source that passes on a service's error does.
 // `at` is the clock of the item's last change. An item matches when it is open (unless watch.open
 // is false), has every label of watch.labels, and its author is watch.author when that is set.
 // An endless world says it has more on every poll.
@@ -32,6 +33,10 @@ if (world.sleepMs) await new Promise((resolve) => setTimeout(resolve, world.slee
 if (world.fail) {
   process.stderr.write(`${world.fail}\n`);
   process.exit(1);
+}
+if (world.answerError) {
+  answer({ error: world.answerError });
+  process.exit(0);
 }
 if (world.waitFor) {
   answer({ error: "the world asks for a wait", wait: world.waitFor });

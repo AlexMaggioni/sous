@@ -149,7 +149,10 @@ words which condition fails, and only when `matches` is false. An item the outsi
 longer has, such as a deleted ticket, has no event, and the answer is
 `{ "matches": false, "why": "it is gone" }`. An `event` of null counts as none. `why` can hold
 outside words, such as a status name, so sous removes its hidden characters and credentials as it
-does an event's text, and cuts it to 2,000 characters. A poll's `gap` gets the same.
+does an event's text, and cuts it to 2,000 characters. sous prints `why` inside its own lines, so
+a line break or a tab in it becomes a space, and a source cannot print a line that looks like one
+sous wrote. A poll's `gap` gets the same, and so does the reason of a failed call: the source's
+`error`, or the end of what it wrote to stderr.
 
 `more: true` means another page waits. sous saves this page's work and its cursor, then calls again
 at once. sous stops a source after 30 seconds, so the shipped sources answer `more: true` after 10
@@ -262,7 +265,8 @@ sous builds `args.event` from the source's event with these checks.
   nothing, such as zero-width ones, direction marks and overrides, tag characters and variation
   selectors. Line breaks and tabs stay.
   It hides credentials of a known shape with `redactKnownCredentials`, such as a private key, a
-  Bearer header, a token that starts with `ghp_` or `eyJ`, and a value after `token=`. Version
+  Bearer header, a token that starts with `ghp_` or `eyJ`, and a value after `token=`, also in a
+  URL's query such as `?api_key=`. Version
   numbers, file names, domains and commit hashes stay. Then it cuts each to 20,000 characters, so
   a cut never leaves part of a credential.
 - The whole event stays under 100 KB. sous cuts `text` further to get there.

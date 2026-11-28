@@ -7,6 +7,9 @@ const TRUNCATED_SUFFIX = "…[truncated]";
 // after, so a long run of names with no = backtracks once, not once per word. A pattern with the
 // word between two open runs took minutes on a 40,000-character text of "token.token.".
 const ASSIGNMENT = /(?<![A-Za-z0-9_.-])([A-Za-z0-9_.-]+)\s*([:=])\s*(?:"[^"]*"|'[^']*'|[^\s,;]+)/g;
+// A name and its value in a URL's query, such as ?token=... or &api_key=... ASSIGNMENT reads a
+// URL's scheme as a name, so its value runs over the whole URL and never looks inside the query.
+const QUERY_PAIR = /([?&])([A-Za-z0-9_.-]+)=([^\s&#"']*)/g;
 const SENSITIVE_NAME = /password|passwd|secret|token|api[_-]?key|credential|authorization|cookie|private[_-]?key/i;
 const PEM_PRIVATE_KEY = /-----BEGIN [^-\r\n]*PRIVATE KEY-----[\s\S]*?-----END [^-\r\n]*PRIVATE KEY-----/gi;
 const AUTH_CREDENTIAL = /\b(?:Bearer|Basic)\s+[A-Za-z0-9._~+\/-]+=*/gi;
@@ -19,6 +22,7 @@ const KNOWN_CREDENTIAL =
 const OPAQUE_TOKEN =
   /(?<![A-Za-z0-9+/_=-])(?=[A-Za-z0-9+/_=-]{32,}(?![A-Za-z0-9+/_=-]))(?=[A-Za-z0-9+/_=-]*[A-Za-z])(?=[A-Za-z0-9+/_=-]*\d)[A-Za-z0-9+/_=-]{32,}(?![A-Za-z0-9+/_=-])/g;
 
+const hideQueryPair = (match: string, mark: string, key: string): string => (SENSITIVE_NAME.test(key) ? `${mark}${key}=[REDACTED]` : match);
 const hideAssignment = (match: string, key: string, separator: string): string => (SENSITIVE_NAME.test(key) ? `${key}${separator}[REDACTED]` : match);
 
 function replaceAndTrack(value: string, pattern: RegExp, replacement: string | ((...args: string[]) => string)) {
@@ -45,6 +49,7 @@ export function redactText(value: string): { value: string; redacted: boolean } 
   apply(AUTH_CREDENTIAL, "[REDACTED]");
   apply(URL_USER_INFO, (_match, scheme) => `${scheme}[REDACTED]@`);
   apply(JWT, "[REDACTED]");
+  apply(QUERY_PAIR, hideQueryPair);
   apply(ASSIGNMENT, hideAssignment);
   apply(KNOWN_CREDENTIAL, "[REDACTED]");
   apply(OPAQUE_TOKEN, "[REDACTED]");
@@ -56,7 +61,7 @@ const SIGNED_TOKEN = /(?<![A-Za-z0-9_-])eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za
 /**
  * Hide only the credentials that have a known shape: a private key, a Bearer or Basic header, a
  * password in a URL, a signed token that starts with eyJ, a secret assigned to a name such as
- * token=, and the prefixes of known keys such as ghp_. Other people's text keeps its version
+ * token=, also in a URL's query, and the prefixes of known keys such as ghp_. Other people's text keeps its version
  * numbers, file names, domains and commit hashes, which redactText would hide too.
  */
 export function redactKnownCredentials(value: string): string {
@@ -65,6 +70,7 @@ export function redactKnownCredentials(value: string): string {
     .replace(AUTH_CREDENTIAL, "[REDACTED]")
     .replace(URL_USER_INFO, (_match, scheme: string) => `${scheme}[REDACTED]@`)
     .replace(SIGNED_TOKEN, "[REDACTED]")
+    .replace(QUERY_PAIR, hideQueryPair)
     .replace(ASSIGNMENT, hideAssignment)
     .replace(KNOWN_CREDENTIAL, "[REDACTED]");
 }

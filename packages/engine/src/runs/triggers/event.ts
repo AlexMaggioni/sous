@@ -102,9 +102,11 @@ function cleanText(value: string): string {
 const NOTE_MAX = 2_000;
 
 /** A source's note, cleaned as an event's text is and cut to NOTE_MAX. It can carry outside words,
- *  such as a status name, so no character in it may redraw a line or hide words. */
+ *  such as a status name or a service's error, so no character in it may redraw a line or hide
+ *  words. A note is one line: sous prints it inside its own lines, so a line break or a tab in it
+ *  turns into a space, and a source cannot print a line that looks like one sous wrote. */
 export function cleanNote(value: string): string {
-  return cut(redactKnownCredentials(withoutHidden(cut(value, NOTE_MAX * 2))), NOTE_MAX);
+  return cut(redactKnownCredentials(withoutHidden(cut(value, NOTE_MAX * 2)).replace(/[\n\t\u2028\u2029]+/g, " ")), NOTE_MAX);
 }
 
 /** The first `length` UTF-16 units of a string, one fewer when the cut would split a pair. */
