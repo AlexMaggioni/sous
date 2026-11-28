@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { checkEvent, isEventName, type CheckedEvent } from "../../../src/runs/triggers/event.js";
+import { checkEvent, cleanNote, isEventName, type CheckedEvent } from "../../../src/runs/triggers/event.js";
 
 // Other people write the items a source reads, so sous checks every field of an event before a
 // run sees it. Only args.event.text carries their words, and nothing else can carry a command.
@@ -76,6 +76,14 @@ describe("checkEvent", () => {
     assert.equal(checked({ ...good, url: "https://x.test/a?b=c%20d" }).url, "https://x.test/a?b=c%20d");
   });
 
+  it("leaves out a URL with a name before an @ in its host part, or a credential in it", () => {
+    const secret = "ghp_abcdefghijklmnopqrstuvwxyz0123456789";
+    for (const url of [`https://ci.example.com/job/1?token=${secret}`, `https://bot:${secret}@ci.example.com/job/1`, "https://github.com@evil.example/acme/api/pull/12"]) {
+      assert.equal(checked({ ...good, url }).url, undefined, url);
+    }
+    assert.equal(checked({ ...good, url: "https://x.test/@acme/api?ref=main#top" }).url, "https://x.test/@acme/api?ref=main#top");
+  });
+
   it("reads an unknown trust as unknown, and keeps the brackets of a bot's name", () => {
     assert.deepEqual(checked({ ...good, actor: { name: "dependabot[bot]", trust: "owner" } }).actor, { name: "dependabot[bot]", trust: "unknown" });
     assert.deepEqual(checked({ ...good, actor: undefined }).actor, { trust: "unknown" });
@@ -128,6 +136,25 @@ describe("checkEvent", () => {
     assert.equal(Object.getPrototypeOf(event.text), Object.prototype);
     assert.deepEqual(event.item, { ok: 1 });
     assert.deepEqual(event.text, { body: "z" });
+  });
+});
+
+describe("a private key that crosses the first cut", () => {
+  // The body of a 4096-bit RSA key is about 3,200 base64 characters in lines of 64.
+  const body = Array.from({ length: 50 }, (_, i) => `MIIJKAIBAAKCAgEA${String(i).padStart(2, "0")}`.padEnd(64, "q")).join("\n");
+  const key = `-----BEGIN RSA PRIVATE KEY-----\n${body}\n-----END RSA PRIVATE KEY-----`;
+
+  it("is hidden whole in a note, also when its END line falls after the first cut", () => {
+    const why = `could not parse /etc/acme/source.conf: ${"x".repeat(960)} ${key}`;
+    assert.ok(why.indexOf("-----BEGIN") < 2000 && why.indexOf("-----END") > 4000);
+    assert.ok(!cleanNote(why).includes("MIIJKAIBAAKCAgEA"));
+    const small = `-----BEGIN PRIVATE KEY-----\n${body.slice(0, 1700)}\n-----END PRIVATE KEY-----`;
+    assert.ok(!cleanNote(`${"\u200b".repeat(3000)}${small}`).includes("MIIJKAIBAAKCAgEA"));
+  });
+
+  it("is hidden whole in an event's text that hidden characters push across the cut", () => {
+    const text = checked({ ...good, text: { body: `${"\u200b".repeat(39_000)}${key}` } }).text.body!;
+    assert.ok(!text.includes("MIIJKAIBAAKCAgEA"), text.slice(0, 100));
   });
 });
 

@@ -18,7 +18,9 @@ import { join } from "node:path";
 import { readJsonFile, writeJsonFile, writeJsonFileDurably } from "../json-file.js";
 import type { RunRecord } from "./records.js";
 import { round, type RoundDeps } from "./triggers/round.js";
-import { laterRunOnItem } from "./triggers/start.js";
+import { laterRunOnItem, stopNotSaved } from "./triggers/start.js";
+import { stopColdRun } from "./worker.js";
+import { removeRunQuestions } from "./inbox.js";
 import { bootId, processAlive } from "../process-alive.js";
 import { openWorkflowDir } from "../workflows/dir.js";
 import { recordAction, SERVICE } from "./actions.js";
@@ -192,6 +194,14 @@ export function tick(paths: HomePaths, launch: Launcher, deps: TickDeps = {}): v
     // A run older code saved never goes on, so the service neither tells of it nor resumes it.
     // Nor does a dry run, which `sous check --dry-run` runs again.
     if (!run.resume.ok && (run.resume.why === "older" || run.resume.why === "dry-run")) continue;
+    // The person stopped this go, and its worker ended before it saved the stop. The service saves
+    // it now, so the run stays stopped and never resumes on its own.
+    if (stopNotSaved(paths, record)) {
+      stopColdRun(paths, record);
+      removeRunQuestions(paths, record.runId);
+      log(`saved the stop of run ${record.runId}, whose worker ended before it saved it`);
+      continue;
+    }
     // A run whose item the person started again since never goes on, and sous resume refuses it too.
     if (laterRunOnItem(paths, record)) continue;
     if (pause.reason === "interrupted") {

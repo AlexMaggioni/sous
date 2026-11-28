@@ -11,7 +11,8 @@ const ASSIGNMENT = /(?<![A-Za-z0-9_.-])([A-Za-z0-9_.-]+)\s*([:=])\s*(?:"[^"]*"|'
 // URL's scheme as a name, so its value runs over the whole URL and never looks inside the query.
 const QUERY_PAIR = /([?&])([A-Za-z0-9_.-]+)=([^\s&#"']*)/g;
 const SENSITIVE_NAME = /password|passwd|secret|token|api[_-]?key|credential|authorization|cookie|private[_-]?key/i;
-const PEM_PRIVATE_KEY = /-----BEGIN [^-\r\n]*PRIVATE KEY-----[\s\S]*?-----END [^-\r\n]*PRIVATE KEY-----/gi;
+// A key whose END line a cut took away is hidden to the end of the text, so no part of its body stays.
+const PEM_PRIVATE_KEY = /-----BEGIN [^-\r\n]*PRIVATE KEY-----(?:[\s\S]*?-----END [^-\r\n]*PRIVATE KEY-----|[\s\S]*$)/gi;
 const AUTH_CREDENTIAL = /\b(?:Bearer|Basic)\s+[A-Za-z0-9._~+\/-]+=*/gi;
 // A scheme is short, and the bound keeps a long run of letters with no :// from backtracking once
 // per letter.

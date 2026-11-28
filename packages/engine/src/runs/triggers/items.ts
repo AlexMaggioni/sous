@@ -46,6 +46,9 @@ export interface Claim {
   /** When sous stop signalled the live worker of its started run. A run the person stopped never
    *  launches again, even when its worker died before its first state. */
   stoppedAt?: string;
+  /** The worker pid that stop signalled. While the run's record still names that pid and the worker
+   *  is gone, the stop is not saved yet, and the service saves it instead of resuming the run. */
+  stoppedPid?: number;
   /** Why it was skipped. */
   why?: string;
   /** The reasons the person was told of, so each one is told once. */

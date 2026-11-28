@@ -251,7 +251,8 @@ sous builds `args.event` from the source's event with these checks.
   `at` is an ISO time. An event that fails this is a source error. sous logs it, and the cursor
   does not move.
 - `url` is an `https://` address of the same characters plus `%`, `=` and `?`, or sous leaves it
-  out.
+  out. sous also leaves out a `url` with a name and an `@` before its first `/`, which reads as one
+  host and opens another, and a `url` that holds a credential `redactKnownCredentials` would hide.
 - `actor.trust` is `self`, `member`, `outside` or `bot`, and anything else becomes `unknown`.
 - `actor.name` keeps the same characters plus `[` and `]`. sous writes every other character,
   `%` too, and a leading `-`, `+` or `#`, as the `%XX` escapes of its UTF-8 bytes, so `Jane Doe` reaches
@@ -269,7 +270,8 @@ sous builds `args.event` from the source's event with these checks.
   Bearer header, a token that starts with `ghp_` or `eyJ`, and a value after `token=`, also in a
   URL's query such as `?api_key=`. Version
   numbers, file names, domains and commit hashes stay. Then it cuts each to 20,000 characters, so
-  a cut never leaves part of a credential.
+  a cut never leaves part of a credential. A private key whose END line the first cut took away
+  is hidden to the end of the text, so no part of its body stays.
 - The whole event stays under 100 KB. sous cuts `text` further to get there.
 
 So an author knows one rule. Other people wrote everything under `args.event.text`, and nothing
@@ -464,7 +466,12 @@ live worker of such a claim, after a crash cut the round between the launch and 
 the claim too, so a worker that dies of the stop before its first state is not launched again.
 The stop writes this under the claim's lock before it sends the signal. A claim still `claimed`
 turns `skipped`, and a claim already `started` gets `stoppedAt`. The round never launches again a
-claim with `stoppedAt`, even when its worker died before it saved a state.
+claim with `stoppedAt`, even when its worker died before it saved a state. The stop also writes
+the worker's pid as `stoppedPid`. When that worker died before it saved the stop, the service
+saves the stop in its place and does not resume the run, and `sous account use` skips the run. A
+person's `sous resume` starts a new worker with a new pid, so the service resumes that one as
+usual. A stop that comes while the round launches the run under the claim's lock waits for the
+lock, then finds the new worker and signals it.
 
 A round that read the workflow texts before the person approved them does not launch a record it
 made after the approval came. The round checked no `get` for that claim, so the claim waits, and

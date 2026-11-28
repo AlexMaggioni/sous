@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
-import { readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, it } from "node:test";
 import { loadRecord, updateRecord } from "../../../src/runs/records.js";
@@ -200,6 +200,87 @@ describe("a sous stop of a started run whose worker dies before its first state"
     h.wait(3_600_000);
     await h.round();
     assert.deepEqual(starts(h), [`start ${runId}`]);
+  });
+});
+
+describe("a trigger's run the person stopped, whose worker ended before it saved the stop", () => {
+  it("is not resumed by the service, which saves the stop instead", async () => {
+    const h = triggerHome();
+    await h.on();
+    h.w.touch(1, { open: true });
+    const worker = spawn("sleep", ["60"], { stdio: "ignore" });
+    const live: Launcher = (paths, runId, mode) => {
+      h.launched.push(`${mode} ${runId}`);
+      updateRecord(paths, runId, { pid: worker.pid, boot: bootId() });
+    };
+    await h.round({ launch: live });
+    const runId = readClaim(h.paths, key)!.runId;
+    const at = new Date().toISOString();
+    plantState(h.paths, { runId, status: "running", startedAt: at, updatedAt: at, agents: [], logs: [], phases: [], script: readFileSync(loadRecord(h.paths, runId)!.file, "utf8") });
+    const exited = once(worker, "exit");
+    assert.equal(stopRun(h.paths, runId, PERSON).outcome, "stopping");
+    // sleep dies of the signal at once and saves nothing, as a worker cut off mid-stop does.
+    await exited;
+    assert.equal(readClaim(h.paths, key)!.stoppedPid, worker.pid);
+    tick(h.paths, h.launch, { now: new Date(), log: (line) => h.lines.push(line), notify: h.tell });
+    assert.deepEqual(h.launched.filter((line) => line.startsWith("resume")), []);
+    assert.ok(h.lines.some((line) => line.includes(`saved the stop of run ${runId}`)), h.lines.join("\n"));
+    assert.equal(stopRun(h.paths, runId, PERSON).outcome, "already-ended");
+  });
+
+  it("goes on as any run after the person resumes it, since the new go has another pid", async () => {
+    const h = triggerHome();
+    await h.on();
+    h.w.touch(1, { open: true });
+    const worker = spawn("sleep", ["60"], { stdio: "ignore" });
+    const live: Launcher = (paths, runId, mode) => {
+      h.launched.push(`${mode} ${runId}`);
+      updateRecord(paths, runId, { pid: worker.pid, boot: bootId() });
+    };
+    await h.round({ launch: live });
+    const runId = readClaim(h.paths, key)!.runId;
+    const at = new Date().toISOString();
+    plantState(h.paths, { runId, status: "running", startedAt: at, updatedAt: at, agents: [], logs: [], phases: [], script: readFileSync(loadRecord(h.paths, runId)!.file, "utf8") });
+    const exited = once(worker, "exit");
+    stopRun(h.paths, runId, PERSON);
+    await exited;
+    // The person's resume launched a new worker, which a crash cut off in its turn.
+    updateRecord(h.paths, runId, { pid: 999_999_999, boot: bootId() });
+    tick(h.paths, h.launch, { now: new Date(), log: (line) => h.lines.push(line), notify: h.tell });
+    assert.ok(!h.lines.some((line) => line.includes("saved the stop")), h.lines.join("\n"));
+    assert.deepEqual(h.launched.filter((line) => line.startsWith("resume")), [`resume ${runId}`]);
+  });
+});
+
+describe("a sous stop that comes while the round launches the run under the claim's lock", () => {
+  it("signals the worker the launch started and marks the claim", async () => {
+    const h = triggerHome();
+    await h.on();
+    h.w.touch(1, { open: true });
+    const worker = spawn("sleep", ["60"], { stdio: "ignore" });
+    const started = join(h.paths.home, "stop-started");
+    const out = join(h.paths.home, "stop-out.json");
+    const child = join(import.meta.dirname, "..", "..", "fixtures", "stop-child.ts");
+    let stopper: ReturnType<typeof spawn> | undefined;
+    const pause = (ms: number) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+    const live: Launcher = (paths, runId, mode) => {
+      h.launched.push(`${mode} ${runId}`);
+      stopper = spawn(process.execPath, ["--import", "tsx", child, paths.home, runId, started, out], { stdio: "inherit", env: process.env });
+      for (let i = 0; i < 300 && !existsSync(started); i++) pause(100);
+      assert.ok(existsSync(started), "the stop started");
+      // The stop finds no worker and no state, and now waits for the claim's lock.
+      pause(1500);
+      updateRecord(paths, runId, { pid: worker.pid, boot: bootId() });
+    };
+    const exited = once(worker, "exit");
+    await h.round({ launch: live });
+    for (let i = 0; i < 300 && !existsSync(out); i++) await new Promise((done) => setTimeout(done, 100));
+    stopper?.kill();
+    const result = JSON.parse(readFileSync(out, "utf8")) as { outcome: string };
+    assert.equal(result.outcome, "stopping");
+    await exited;
+    const claim = readClaim(h.paths, key)!;
+    assert.ok(claim.state === "skipped" || claim.stoppedAt, `the claim is ${claim.state} with no stoppedAt`);
   });
 });
 

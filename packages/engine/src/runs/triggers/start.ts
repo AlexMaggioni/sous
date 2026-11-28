@@ -199,7 +199,7 @@ export function stopWaitingClaim(paths: HomePaths, record: RunRecord, now = new 
 /**
  * Before sous stop signals a live worker, mark its claim, so the stop holds whatever the worker
  * does. A claim not yet marked started becomes skipped: a round launched the run and had not marked
- * it, or a crash cut the round there. A started claim gets stoppedAt. A worker that dies of the
+ * it, or a crash cut the round there. The claim gets stoppedAt and the pid it signalled. A worker that dies of the
  * signal before its first state, or a machine that goes down, would otherwise look like a launch a
  * crash cut off, and a round would launch the run again.
  */
@@ -210,8 +210,20 @@ export function markClaimStopped(paths: HomePaths, record: RunRecord, now = new 
     const claim = readClaim(paths, key);
     if (!claim || claim.broken || claim.runId !== record.runId) return;
     if (claim.state === "claimed") stopWaitingClaim(paths, record, now, undefined, true);
-    else if (claim.state === "started" && !claim.stoppedAt) updateClaim(paths, key, (value) => ({ ...value, stoppedAt: now.toISOString() }));
+    else if (claim.state !== "started" || claim.stoppedPid === record.pid) return;
+    updateClaim(paths, key, (value) => ({ ...value, stoppedAt: now.toISOString(), stoppedPid: record.pid }));
   });
+}
+
+/**
+ * Whether the person stopped the go of this run that its record names, and its worker ended before
+ * it saved the stop, as at a power cut or a signal that came while the worker loaded. Its state
+ * then still says running, so the rule reads it as interrupted. A later go has another pid, so a
+ * person's resume after the stop counts as a new go.
+ */
+export function stopNotSaved(paths: HomePaths, record: RunRecord): boolean {
+  const claim = record.event ? readClaim(paths, record.event.key) : undefined;
+  return !!claim && !claim.broken && claim.runId === record.runId && claim.stoppedPid !== undefined && claim.stoppedPid === record.pid && !workerAlive(record);
 }
 
 /**

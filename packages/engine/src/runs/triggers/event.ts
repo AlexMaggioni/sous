@@ -23,6 +23,11 @@ export interface CheckedEvent {
 // A name starts with a letter, a digit or . _ / : @, so it never reads as an option or a comment.
 const NAME = /^[A-Za-z0-9._/:@][A-Za-z0-9._\-/:@#+]{0,199}$/;
 const URL = /^https:\/\/[A-Za-z0-9._\-/:@#+%=?]{1,1990}$/;
+/** An event's URL, when sous may show it and put it in a command. A URL with a name before an @
+ *  in its host part reads as one host and opens another, and a URL that holds a credential, such as
+ *  ?token=, would leak it into claims, logs and commands, so either is left out. */
+const urlOf = (value: unknown): string | undefined =>
+  typeof value === "string" && URL.test(value) && !/^https:\/\/[^/?#]*@/.test(value) && redactKnownCredentials(value) === value ? value : undefined;
 const ISO = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:?\d{2})$/;
 const TRUST = new Set<Trust>(["self", "member", "outside", "bot", "unknown"]);
 const TEXT_MAX = 20_000;
@@ -160,12 +165,13 @@ export function checkEvent(raw: unknown, from: "source" | "checked" = "source"):
   }
   const text: Record<string, string> = {};
   for (const [name, entry] of Object.entries(record(value.text)).slice(0, 100)) if (typeof entry === "string" && fieldName(cleanWord(name))) text[cleanWord(name)] = cleanText(entry);
+  const url = urlOf(value.url);
   const event: CheckedEvent = {
     id: value.id as string,
     key: value.key as string,
     kind: value.kind as string,
     at: value.at,
-    ...(typeof value.url === "string" && URL.test(value.url) ? { url: value.url } : {}),
+    ...(url ? { url } : {}),
     actor: { ...(typeof actor.name === "string" && actor.name ? { name: from === "checked" ? keepName(actor.name) : cleanName(actor.name) } : {}), trust },
     item,
     text,

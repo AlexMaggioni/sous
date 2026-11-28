@@ -451,21 +451,24 @@ export type StopOutcome = "stopping" | "stopped" | "already-ended" | "never-star
 
 /** Stop a run. A running one gets SIGTERM. A paused one is marked stopped here. */
 export function stopRun(paths: HomePaths, runId: string, who: Who): { outcome: StopOutcome; status?: RunStatus } {
-  const record = needRecord(paths, runId);
-  if (workerAlive(record)) {
-    markClaimStopped(paths, record);
-    process.kill(record.pid!, "SIGTERM");
-    recordAction(paths, { act: "stop", ...who, runId: record.runId });
-    return { outcome: "stopping" };
+  let record = needRecord(paths, runId);
+  if (!workerAlive(record)) {
+    const result = stopColdRun(paths, record);
+    removeRunQuestions(paths, record.runId);
+    if (result.outcome === "already-terminal") return { outcome: "already-ended", ...(result.state?.status ? { status: result.state.status } : {}) };
+    if (result.outcome === "owned-elsewhere") return { outcome: "held-elsewhere" };
+    // A trigger's run that waits for its launch would start at the next round, so its claim stops it.
+    // A round that held the claim's lock may have launched it meanwhile, and then its worker gets the signal.
+    if (result.outcome !== "missing" || stopWaitingClaim(paths, record)) {
+      recordAction(paths, { act: "stop", ...who, runId });
+      return { outcome: "stopped" };
+    }
+    if (!workerAlive((record = needRecord(paths, runId)))) return { outcome: "never-started" };
   }
-  const result = stopColdRun(paths, record);
-  removeRunQuestions(paths, record.runId);
-  if (result.outcome === "already-terminal") return { outcome: "already-ended", ...(result.state?.status ? { status: result.state.status } : {}) };
-  // A trigger's run that waits for its launch would start at the next round, so its claim stops it.
-  if (result.outcome === "missing" && !stopWaitingClaim(paths, record)) return { outcome: "never-started" };
-  if (result.outcome === "owned-elsewhere") return { outcome: "held-elsewhere" };
+  markClaimStopped(paths, record);
+  process.kill(record.pid!, "SIGTERM");
   recordAction(paths, { act: "stop", ...who, runId: record.runId });
-  return { outcome: "stopped" };
+  return { outcome: "stopping" };
 }
 
 /** Stop one running step by its name in the log. The run pauses on it, and resume runs it again.

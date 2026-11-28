@@ -117,3 +117,15 @@ describe("truncateUtf8", () => {
     }
   });
 });
+
+describe("a private key whose END line is gone", () => {
+  it("is hidden to the end of the text by both redactions", () => {
+    const text = "config: -----BEGIN OPENSSH PRIVATE KEY-----\nb3BlbnNzaC1rZXktdjEAAAAA\nAAAAB";
+    assert.equal(redactKnownCredentials(text), "config: [REDACTED]");
+    assert.equal(redactText(text).value, "config: [REDACTED]");
+  });
+
+  it("leaves the text after a whole key alone", () => {
+    assert.equal(redactKnownCredentials("a -----BEGIN PRIVATE KEY-----\nMIIE\n-----END PRIVATE KEY----- b"), "a [REDACTED] b");
+  });
+});
