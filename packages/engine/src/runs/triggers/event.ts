@@ -139,13 +139,17 @@ const record = (value: unknown): Record<string, unknown> => (value && typeof val
  * checked before, as a claim keeps it, is checked again with `from` "checked", which keeps its
  * author's name as written. Every other cleaning gives the same result a second time.
  */
+/** A bad value of an event, quoted for its error. The error reaches the cursor, the trigger log and
+ *  the service log, so it goes on one line with no hidden character or credential, as a note does. */
+const quoted = (value: unknown): string => cut(cleanNote(JSON.stringify(value) ?? "undefined"), 80);
+
 export function checkEvent(raw: unknown, from: "source" | "checked" = "source"): { event: CheckedEvent } | { error: string } {
   const value = record(raw);
   for (const field of ["key", "id", "kind"] as const) {
-    if (!isEventName(value[field])) return { error: `the event's ${field} must be 1 to 200 letters, digits or . _ - / : @ # +, not starting with - + or #, got ${JSON.stringify(value[field])?.slice(0, 80)}` };
+    if (!isEventName(value[field])) return { error: `the event's ${field} must be 1 to 200 letters, digits or . _ - / : @ # +, not starting with - + or #, got ${quoted(value[field])}` };
   }
   if (typeof value.at !== "string" || !ISO.test(value.at) || Number.isNaN(Date.parse(value.at))) {
-    return { error: `the event's at must be an ISO time, got ${JSON.stringify(value.at)?.slice(0, 80)}` };
+    return { error: `the event's at must be an ISO time, got ${quoted(value.at)}` };
   }
   const actor = record(value.actor);
   const trust = TRUST.has(actor.trust as Trust) ? (actor.trust as Trust) : "unknown";

@@ -406,7 +406,8 @@ async function settleClaim(ctx: Context, claim: Claim, trigger: TriggerEntry | u
     // meanwhile. Its age says so, so no path that leaves a claim waiting skips the check. One get a poll
     // interval is enough, none goes to a source that failed its last poll or asked for a wait,
     // and none to an item whose workflow waits for the person's approval.
-    if (!checkedLately(ctx, claim, trigger) && approvedNow(ctx, trigger)) {
+    const unchecked = !checkedLately(ctx, claim, trigger);
+    if (unchecked && approvedNow(ctx, trigger)) {
       if (cursor?.failures) return;
       if (claim.getRetryAt && ctx.now.getTime() < Date.parse(claim.getRetryAt)) return;
       if (!(await stillMatches(ctx, claim, trigger))) return;
@@ -422,6 +423,9 @@ async function settleClaim(ctx: Context, claim: Claim, trigger: TriggerEntry | u
       });
       if (made === "held") return;
       if (made === "made") load.started(trigger);
+      // The person approved the texts after this round read them, so createRun made the run and
+      // no get ran. The next round runs it before the launch, as for any record that waited.
+      if (unchecked && !approvedNow(ctx, trigger)) return;
     }
   }
   // A person who started the item by hand meanwhile may have skipped the claim.
@@ -470,6 +474,8 @@ function watchLaunch(ctx: Context, claim: Claim): void {
   // A run the person replaced by hand stays started, and its item stays with their run.
   if (laterRunOnItem(ctx.paths, record)) return removeMarker(ctx.paths, keyHash(claim.key));
   if (workerAlive(record)) return;
+  // The person stopped the run before its first state. It stays stopped and keeps its item.
+  if (claim.stoppedAt) return removeMarker(ctx.paths, keyHash(claim.key));
   const again = withClaim(ctx.paths, claim.key, () => {
     const current = readClaim(ctx.paths, claim.key);
     if (!current || current.broken || current.state !== "started" || current.runId !== claim.runId || !waitsToLaunch(ctx.paths, current)) return false;

@@ -140,6 +140,69 @@ describe("a sous stop that lands right after the round launched the run", () => 
   });
 });
 
+describe("a sous stop of a started run whose worker dies before its first state", () => {
+  for (const reboot of [false, true]) {
+    it(`never launches the run again${reboot ? ", also after the machine went down" : ""}`, async () => {
+      const h = triggerHome();
+      await h.on();
+      h.w.touch(1, { open: true });
+      // A real process stands in for the worker, so sous stop reaches it with SIGTERM. It dies of
+      // the signal before it saves a state, as a worker still loading does.
+      const worker = spawn("sleep", ["60"], { stdio: "ignore" });
+      const live: Launcher = (paths, runId, mode) => {
+        h.launched.push(`${mode} ${runId}`);
+        updateRecord(paths, runId, { pid: worker.pid, boot: bootId() });
+      };
+      await h.round({ launch: live });
+      const runId = readClaim(h.paths, key)!.runId;
+      assert.equal(readClaim(h.paths, key)!.state, "started");
+      const exited = once(worker, "exit");
+      assert.equal(stopRun(h.paths, runId, PERSON).outcome, "stopping");
+      await exited;
+      assert.ok(readClaim(h.paths, key)!.stoppedAt, "the stop left no mark on the claim");
+      // After a restart the record's boot is an earlier one, as for a worker that died with the machine.
+      if (reboot) updateRecord(h.paths, runId, { boot: "an-earlier-boot" });
+      h.wait(3_600_000);
+      await h.round();
+      await h.round();
+      assert.deepEqual(starts(h), [`start ${runId}`], "the run the person stopped is launched again");
+      assert.equal(readClaim(h.paths, key)!.state, "started");
+      assert.deepEqual(h.told.filter((line) => line.includes("did not start")), [], "the person heard that the run they stopped did not start");
+    });
+  }
+
+  it("marks the claim before the signal, so a power cut between the two loses no stop", async () => {
+    const h = triggerHome();
+    await h.on();
+    h.w.touch(1, { open: true });
+    const worker = spawn("sleep", ["60"], { stdio: "ignore" });
+    const live: Launcher = (paths, runId, mode) => {
+      h.launched.push(`${mode} ${runId}`);
+      updateRecord(paths, runId, { pid: worker.pid, boot: bootId() });
+    };
+    await assert.rejects(h.round({ launch: live, cut: (at) => { if (at === "launched") throw new Error("cut"); } }));
+    const runId = readClaim(h.paths, key)!.runId;
+    const kill = process.kill;
+    // The machine goes down as sous stop sends the signal.
+    process.kill = ((pid: number, signal?: string | number) => {
+      if (signal === "SIGTERM") throw new Error("the machine went down");
+      return kill.call(process, pid, signal);
+    }) as typeof process.kill;
+    try {
+      assert.throws(() => stopRun(h.paths, runId, PERSON), /the machine went down/);
+    } finally {
+      process.kill = kill;
+    }
+    assert.equal(readClaim(h.paths, key)!.state, "skipped");
+    worker.kill();
+    await once(worker, "exit");
+    updateRecord(h.paths, runId, { boot: "an-earlier-boot" });
+    h.wait(3_600_000);
+    await h.round();
+    assert.deepEqual(starts(h), [`start ${runId}`]);
+  });
+});
+
 describe("a claim that waited while the person took meta.on out of the workflow", () => {
   const withoutOn = `export const meta = ${JSON.stringify({ name: "fix", description: "the fix workflow", place: "none" })}\nreturn 'ok'\n`;
 

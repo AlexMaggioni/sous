@@ -6,7 +6,7 @@ import { readActions } from "../../../src/runs/actions.js";
 import { isApproved } from "../../../src/runs/approvals.js";
 import type { Refusal } from "../../../src/runs/refusal.js";
 import { checkOnEntries, itemEvent, testTrigger } from "../../../src/runs/triggers/inspect.js";
-import { dropRequests, previewOn, readTriggerRequests, triggerTerms, readTriggers, releaseTrigger, turnOff, turnOn, writeTriggers } from "../../../src/runs/triggers/registry.js";
+import { dropRequests, entryProblems, previewOn, readTriggerRequests, triggerTerms, readTriggers, releaseTrigger, turnOff, turnOn, writeTriggers } from "../../../src/runs/triggers/registry.js";
 import { listClaims } from "../../../src/runs/triggers/items.js";
 import { readCursor, requestsDir, takeTriggerLock, releaseTriggerLock, triggersFile } from "../../../src/runs/triggers/store.js";
 import { PERSON } from "../../../src/testing.js";
@@ -567,5 +567,12 @@ describe("the terms a person reads cover what the turn-on approves and where it 
     assert.match(madeUp.changed ?? "", /request for on entry 1 .* is gone/);
     assert.deepEqual(await dropRequests(h.paths, { workflow: madeUp.trigger, projectDir: h.projectDir, who: PERSON }), [rows[1]!.trigger]);
     assert.deepEqual(readTriggerRequests(h.paths).filter((row) => row.file === two), []);
+  });
+});
+
+describe("the watch settings a source takes", () => {
+  it("names a setting the source does not take, also one named after a key every object has", () => {
+    const problems = entryProblems({ watch: { constructor: "x", toString: "y" } }, { kinds: ["matched"], starts: [], watch: { labels: "the labels" } });
+    assert.equal(problems.length, 2, JSON.stringify(problems));
   });
 });

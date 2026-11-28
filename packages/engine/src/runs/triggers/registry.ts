@@ -522,7 +522,7 @@ export function entryProblems(entry: Pick<OnEntry, "events" | "watch">, describe
   const problems: string[] = [];
   for (const kind of entry.events ?? []) if (!described.kinds.includes(kind)) problems.push(`the source reports no event of kind ${kind}. It reports ${described.kinds.join(", ")}`);
   for (const name of Object.keys(entry.watch)) {
-    if (!(name in described.watch)) problems.push(`the source takes no watch setting ${name}. It takes ${Object.keys(described.watch).join(", ") || "none"}`);
+    if (!Object.hasOwn(described.watch, name)) problems.push(`the source takes no watch setting ${name}. It takes ${Object.keys(described.watch).join(", ") || "none"}`);
   }
   return problems;
 }

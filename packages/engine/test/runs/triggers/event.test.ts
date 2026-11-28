@@ -131,6 +131,15 @@ describe("checkEvent", () => {
   });
 });
 
+describe("the error of a bad event", () => {
+  it("quotes the bad value on one line with no hidden character", () => {
+    const bad = checkEvent({ key: "x\u2028trigger fix: started\u202e\u009b31m", id: "a", kind: "matched", at: "2026-11-26T10:00:00Z" });
+    assert.ok("error" in bad);
+    assert.doesNotMatch(bad.error, /[\u2028\u2029\u202e\u0080-\u009f\n]/);
+    assert.match(bad.error, /trigger fix: started/);
+  });
+});
+
 describe("the text of an event", () => {
   const body = (text: string) => checked({ ...good, text: { body: text } }).text.body;
 

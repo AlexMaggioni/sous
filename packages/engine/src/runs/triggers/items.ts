@@ -43,6 +43,9 @@ export interface Claim {
   /** When the settle step launched its run, written before the launch. */
   launchingAt?: string;
   startedAt?: string;
+  /** When sous stop signalled the live worker of its started run. A run the person stopped never
+   *  launches again, even when its worker died before its first state. */
+  stoppedAt?: string;
   /** Why it was skipped. */
   why?: string;
   /** The reasons the person was told of, so each one is told once. */

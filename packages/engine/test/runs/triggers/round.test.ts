@@ -736,6 +736,26 @@ describe("holds", () => {
     await h.round();
     assert.equal(started(h).length, 2);
   });
+
+  it("checks a claim that waited for approval with get, also when the person approves while the round runs", async () => {
+    const h = triggerHome();
+    await h.on();
+    const file = readTriggers(h.paths)[0]!.file;
+    writeFileSync(file, readFileSync(file, "utf8").replace("return 'ok'", "return 'edited'"));
+    h.w.touch(1, { open: true });
+    await h.round();
+    assert.equal(readClaim(h.paths, key(1))!.held, "not approved");
+    // Three days on the item has closed. The person approves the edit in another process after the
+    // round read the workflow as unapproved and before it makes the run, here at the createRun cut.
+    h.wait(3 * 86_400_000);
+    h.w.touch(1, { open: false });
+    await h.round({ cut: (at) => { if (at === "createRun") approveWorkflow(h.paths, file, readFileSync(file, "utf8"), PERSON); } });
+    assert.deepEqual(h.launched, [], "the round launched the run with no get");
+    await h.round();
+    assert.deepEqual(h.launched, [], "a run started for an item that closed while its claim waited");
+    assert.ok(h.w.calls().includes("get"), `no get checked the claim that waited three days: ${JSON.stringify(h.w.calls())}`);
+    assert.equal(readClaim(h.paths, key(1))!.state, "skipped");
+  });
 });
 
 describe("a trigger stops", () => {
@@ -811,6 +831,24 @@ describe("a poll that fails", () => {
     });
     await h.round();
     assert.equal(started(h).length, 1);
+  });
+
+  it("writes a bad event's text to the cursor, the trigger log and the service log on one line with no hidden character", async () => {
+    const hidden = new RegExp(`[${String.fromCharCode(0x2028, 0x2029, 0x202e)}${String.fromCharCode(0x80)}-${String.fromCharCode(0x9f)}]`);
+    const h = triggerHome({ world: { badEvent: true } });
+    const copy = join(h.projectDir, ".sous", "sources", "world.mjs");
+    writeFileSync(copy, readFileSync(copy, "utf8").replace('id: "bad id with spaces"', 'id: "a\\u2028trigger fix: started run x\\u202eabc\\u009b31m"'));
+    const id = (await h.on()).triggers[0]!.id;
+    h.w.touch(1, { open: true });
+    assert.deepEqual((await h.round()).failed, [id]);
+    const error = readCursor(h.paths, id)!.error ?? "";
+    assert.match(error, /gave a bad event/);
+    assert.doesNotMatch(error, hidden, JSON.stringify(error));
+    const why = readTriggerLog(h.paths).find((line) => line.decision === "failed")?.why ?? "";
+    assert.doesNotMatch(why, hidden, JSON.stringify(why));
+    const logged = h.lines.find((line) => line.includes("the poll failed")) ?? "";
+    assert.match(logged, /gave a bad event/);
+    assert.doesNotMatch(logged, hidden, JSON.stringify(logged));
   });
 
   it("waits as long as the source asks when its failure answer names a wait", async () => {

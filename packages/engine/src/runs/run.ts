@@ -11,7 +11,7 @@ import { recordAndTell, type Tell } from "./notify.js";
 import type { HomePaths, Place } from "./home.js";
 import { decisionOf, listQuestions, questionView, readQuestion, removeRunQuestions, reply, triedOf, type Misfit, type Question, type QuestionView, type Reply } from "./inbox.js";
 import { answerCalls, letAgentAnswerBy, mayAnswer } from "./consent.js";
-import { claimWaitsFor, markRemovedOnItem, refuseAgentAnswers, refuseLaterRun, skipUnmarkedClaim, stopWaitingClaim } from "./triggers/start.js";
+import { claimWaitsFor, markRemovedOnItem, refuseAgentAnswers, refuseLaterRun, markClaimStopped, stopWaitingClaim } from "./triggers/start.js";
 import { createRun, type CreateRunRequest, type Launcher } from "./launch.js";
 import { findRecord, isRunId, listRecords, loadRecord, loadSnapshot, requestNote, requestPause, requestStepStop, scopePrefix, updateRecord, workerAlive, type NoteRequest, type RunRecord } from "./records.js";
 import { liveSteps, withAsking, withTries, type RunningStep, type Step } from "./live-steps.js";
@@ -453,8 +453,8 @@ export type StopOutcome = "stopping" | "stopped" | "already-ended" | "never-star
 export function stopRun(paths: HomePaths, runId: string, who: Who): { outcome: StopOutcome; status?: RunStatus } {
   const record = needRecord(paths, runId);
   if (workerAlive(record)) {
+    markClaimStopped(paths, record);
     process.kill(record.pid!, "SIGTERM");
-    skipUnmarkedClaim(paths, record);
     recordAction(paths, { act: "stop", ...who, runId: record.runId });
     return { outcome: "stopping" };
   }

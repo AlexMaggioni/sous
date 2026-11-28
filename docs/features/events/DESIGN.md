@@ -152,7 +152,8 @@ outside words, such as a status name, so sous removes its hidden characters and 
 does an event's text, and cuts it to 2,000 characters. sous prints `why` inside its own lines, so
 a line break or a tab in it becomes a space, and a source cannot print a line that looks like one
 sous wrote. A poll's `gap` gets the same, and so does the reason of a failed call: the source's
-`error`, or the end of what it wrote to stderr.
+`error`, or the end of what it wrote to stderr. An event that fails its check fails the poll with
+an error that quotes the bad value, cleaned the same way and cut to 80 characters.
 
 `more: true` means another page waits. sous saves this page's work and its cursor, then calls again
 at once. sous stops a source after 30 seconds, so the shipped sources answer `more: true` after 10
@@ -461,6 +462,13 @@ After the launch, the round marks the claim `started` only while it is still `cl
 that skipped it in between stays, and no round launches its run again. A stop that reaches the
 live worker of such a claim, after a crash cut the round between the launch and the mark, skips
 the claim too, so a worker that dies of the stop before its first state is not launched again.
+The stop writes this under the claim's lock before it sends the signal. A claim still `claimed`
+turns `skipped`, and a claim already `started` gets `stoppedAt`. The round never launches again a
+claim with `stoppedAt`, even when its worker died before it saved a state.
+
+A round that read the workflow texts before the person approved them does not launch a record it
+made after the approval came. The round checked no `get` for that claim, so the claim waits, and
+the next round checks it with `get` before its launch.
 
 A claim in state `claimed` has not launched its run when it has no `launchingAt`, or when its run
 has neither a saved state nor a live worker. The second is a launch a crash cut off, which the next

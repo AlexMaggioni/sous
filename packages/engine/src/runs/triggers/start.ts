@@ -55,6 +55,7 @@ export function checkEventStart(paths: HomePaths, args: Record<string, unknown>,
  * whose worker died with the machine before its first state waits the same way.
  */
 export function waitsToLaunch(paths: HomePaths, claim: Claim): boolean {
+  if (claim.stoppedAt) return false;
   if (claim.state === "started") {
     if (claim.by.kind !== "trigger" || !claim.launchingAt) return false;
     const record = loadRecord(paths, claim.runId);
@@ -196,13 +197,21 @@ export function stopWaitingClaim(paths: HomePaths, record: RunRecord, now = new 
 }
 
 /**
- * After sous stop sent a live worker its signal, skip any claim of the run not yet marked started.
- * A round launched the run and had not marked it, or a crash cut the round there. The worker may
- * die of the signal before it saves a state, and a round would take that for a launch a crash cut
- * off and launch it again.
+ * Before sous stop signals a live worker, mark its claim, so the stop holds whatever the worker
+ * does. A claim not yet marked started becomes skipped: a round launched the run and had not marked
+ * it, or a crash cut the round there. A started claim gets stoppedAt. A worker that dies of the
+ * signal before its first state, or a machine that goes down, would otherwise look like a launch a
+ * crash cut off, and a round would launch the run again.
  */
-export function skipUnmarkedClaim(paths: HomePaths, record: RunRecord): void {
-  stopWaitingClaim(paths, record, undefined, undefined, true);
+export function markClaimStopped(paths: HomePaths, record: RunRecord, now = new Date()): void {
+  if (!record.event) return;
+  const key = record.event.key;
+  withClaim(paths, key, () => {
+    const claim = readClaim(paths, key);
+    if (!claim || claim.broken || claim.runId !== record.runId) return;
+    if (claim.state === "claimed") stopWaitingClaim(paths, record, now, undefined, true);
+    else if (claim.state === "started" && !claim.stoppedAt) updateClaim(paths, key, (value) => ({ ...value, stoppedAt: now.toISOString() }));
+  });
 }
 
 /**
