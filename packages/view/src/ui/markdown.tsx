@@ -11,6 +11,16 @@ import { visibleLines } from "../visible.ts";
 // A node of the markdown tree, as react-markdown hands it to a component.
 type MdNode = { type: string; tagName?: string; value?: string; children?: MdNode[] };
 
+/** Markdown turns a character reference such as &#x202E; into its character while it parses, after
+ *  the text was escaped, so every text node of the parsed tree is escaped again. */
+const rehypeVisible = () => (tree: MdNode) => {
+  const walk = (node: MdNode) => {
+    if (node.type === "text" && node.value !== undefined) node.value = visibleLines(node.value);
+    node.children?.forEach(walk);
+  };
+  walk(tree);
+};
+
 const textOf = (node: MdNode): string => (node.type === "text" ? (node.value ?? "") : (node.children ?? []).map(textOf).join(""));
 const cellsOf = (node: MdNode): MdNode[] => (node.tagName === "th" ? [node] : (node.children ?? []).flatMap(cellsOf));
 
@@ -105,7 +115,7 @@ export function Markdown({ children }: { children: string }) {
           </tbody>
         </table>
       )}
-      <ReactMarkdown remarkPlugins={[remarkGfm]} components={COMPONENTS}>
+      <ReactMarkdown remarkPlugins={[remarkGfm]} rehypePlugins={[rehypeVisible]} components={COMPONENTS}>
         {body}
       </ReactMarkdown>
     </div>

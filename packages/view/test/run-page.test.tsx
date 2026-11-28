@@ -627,3 +627,51 @@ describe("what the step is, in a step's panel", () => {
     expect.soft(prompt.closest("div")!.textContent, "prompt").not.toContain(RLO);
   });
 });
+
+const ask = (id: string, prompt: string, kind: Question["kind"], more: Partial<Question> = {}): Question => ({ id, runId: "r1", scope: "r1", workflow: "build", prompt, kind, breakpoint: false, answeredBy: "anyone", askedAt: iso(Number(id.slice(1)) * 1000), ...more });
+
+describe("a breakpoint's text, read before Approve", () => {
+  test("a character reference in the Markdown does not become a hidden character", async () => {
+    const hidden = runPage({
+      status: "needs",
+      statusText: "Needs you",
+      pauseReason: undefined,
+      can: CAN,
+      questions: [ask("q6", "Breakpoint: x", "input", { breakpoint: true, title: "Post the comment", show: "Comment to post:\n\nDeploy &#x202E;gnigats ot&#x202C; now" })],
+    });
+    serve([hidden]);
+    open("/runs/r1");
+    const box = await screen.findByRole("region", { name: "Post the comment" });
+    expect(within(box).getByRole("button", { name: "Approve" })).toBeInTheDocument();
+    expect(box.textContent).not.toContain(RLO);
+    expect(box.textContent).toContain("Deploy \\u{202e}gnigats ot\\u{202c} now");
+  });
+});
+
+describe("literal strings of the workflow file, in a step's panel", () => {
+  const done = (f: Flow) => runPage({ status: "done", statusText: "Done", pauseReason: undefined, can: CAN, flow: f, steps: [] });
+
+  test("an ask's choices show each hidden character as its code", async () => {
+    serve([done({ nodes: [{ t: "step", id: "q", line: 1, kind: "ask", label: "Where to?", options: { choices: [`staging ${RLO}niam ot hsup`, "prod"] } }], notes: [] })]);
+    open("/runs/r1?step=%2Fq");
+    const drop = await screen.findByRole("region", { name: /Details of/ });
+    await within(drop).findByText(/staging/);
+    expect(drop.textContent).not.toContain(RLO);
+  });
+
+  test("a workflow() step's workflow name and inputs show each hidden character as its code", async () => {
+    serve([done({ nodes: [{ t: "step", id: "w", line: 1, kind: "workflow", label: "release", workflow: `deploy${RLO}gnigats`, options: { inputs: { [`target${RLO}`]: `"staging ${RLO}niam"` } } }], notes: [] })]);
+    open("/runs/r1?step=%2Fw");
+    const drop = await screen.findByRole("region", { name: /Details of/ });
+    await within(drop).findByText(/deploy/);
+    expect(drop.textContent).not.toContain(RLO);
+  });
+
+  test("an agent step's model, phase, skills and answer show each hidden character as its code", async () => {
+    serve([done({ nodes: [{ t: "step", id: "c", line: 1, kind: "agent", label: "coder", model: `haiku ${RLO}sukid`, phase: `review ${RLO}hsup`, prompt: "Fix it.", result: `fix${RLO}`, options: { skills: [`lint${RLO}`], schema: [`ok${RLO}`] } }], notes: [] })]);
+    open("/runs/r1?step=%2Fc");
+    const drop = await screen.findByRole("region", { name: /Details of/ });
+    await within(drop).findByText(/haiku/);
+    expect(drop.textContent).not.toContain(RLO);
+  });
+});
