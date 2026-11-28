@@ -1,12 +1,15 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { describe, it } from "node:test";
 import { loadRecord } from "../../../src/runs/records.js";
+import { createRun } from "../../../src/runs/launch.js";
 import { removeRun } from "../../../src/runs/remove.js";
 import { pruneRuns, rerunRun, resumeRun, startRun, stopRun } from "../../../src/runs/run.js";
 import { tick } from "../../../src/runs/service.js";
 import { readClaim } from "../../../src/runs/triggers/items.js";
 import { turnOff } from "../../../src/runs/triggers/registry.js";
+import { claimItem } from "../../../src/runs/triggers/start.js";
 import { PERSON, plantState } from "../../../src/testing.js";
 import { triggerHome, type TriggerHome } from "../../helpers/triggers.js";
 
@@ -106,5 +109,49 @@ describe("a run the person replaced", () => {
     tick(h.paths, h.launch, { now: new Date(), log: () => {}, notify: h.tell });
     assert.ok(!h.launched.includes(`resume ${first}`), "the service did not resume the replaced run");
     assert.throws(() => resumeRun(h.paths, h.launch, first, PERSON, { choice: "same" }), { code: "item_taken" });
+  });
+});
+
+describe("a run that holds its item through sous item claim", () => {
+  const event = { id: "world-1-matched-1", key, kind: "matched", at: "2026-11-26T10:00:01.000Z", actor: { name: "me", trust: "self" }, item: { id: 1 }, text: { title: "item 1" } };
+  const scanRun = (h: TriggerHome) => {
+    writeFileSync(join(h.projectDir, ".sous", "workflows", "scan.js"), "export const meta = { name: 'scan', description: 'finds items', place: 'none' }\nreturn 'ok'\n");
+    const runId = createRun(h.paths, { who: PERSON, workflow: "scan", projectDir: h.projectDir, inputs: {} }).runId;
+    claimItem(h.paths, key, { by: "agent", through: { kind: "run", runId } });
+    const past = new Date(Date.now() - 3 * 3_600_000).toISOString();
+    plantState(h.paths, { runId, status: "paused", pauseReason: "usage_limit", pausedAt: past, resetAt: past, startedAt: past, updatedAt: past, agents: [], logs: [], phases: [], script: readFileSync(loadRecord(h.paths, runId)!.file, "utf8") });
+    return runId;
+  };
+  const resumes = (h: TriggerHome, runId: string) => {
+    tick(h.paths, h.launch, { now: new Date(), log: () => {}, notify: h.tell });
+    return h.launched.includes(`resume ${runId}`);
+  };
+
+  it("resumes after its usage limit when nobody else works on the item", () => {
+    const h = triggerHome();
+    const scan = scanRun(h);
+    assert.equal(resumes(h, scan), true);
+  });
+
+  it("does not resume beside the run the person started on the item by hand", () => {
+    const h = triggerHome();
+    const scan = scanRun(h);
+    const mine = createRun(h.paths, { who: PERSON, workflow: "fix", projectDir: h.projectDir, inputs: { event } }).runId;
+    assert.equal(resumes(h, scan), false, `the service resumed ${scan} beside ${mine}`);
+    assert.throws(() => resumeRun(h.paths, h.launch, scan, PERSON, { choice: "same" }), { code: "item_taken" });
+  });
+
+  it("does not resume beside its rerun that claimed the item, also once the rerun is removed", () => {
+    const h = triggerHome();
+    const scan = scanRun(h);
+    const again = rerunRun(h.paths, h.launch, scan, { place: "none", who: PERSON }).runId;
+    claimItem(h.paths, key, { by: "agent", through: { kind: "run", runId: again } });
+    assert.throws(() => resumeRun(h.paths, h.launch, scan, PERSON, { choice: "same" }), { code: "item_taken" });
+    const at = new Date().toISOString();
+    plantState(h.paths, { runId: again, status: "completed", startedAt: at, updatedAt: at, completedAt: at, agents: [], logs: [], phases: [], script: readFileSync(loadRecord(h.paths, again)!.file, "utf8") });
+    removeRun(h.paths, again, PERSON);
+    assert.equal(loadRecord(h.paths, again), undefined);
+    assert.equal(resumes(h, scan), false);
+    assert.throws(() => resumeRun(h.paths, h.launch, scan, PERSON, { choice: "same" }), { code: "item_taken" });
   });
 });

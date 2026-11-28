@@ -4,7 +4,7 @@
 
 import { recordAction, type Who } from "../actions.js";
 import type { HomePaths } from "../home.js";
-import { loadRecord, workerAlive, type RunRecord } from "../records.js";
+import { isRunId, loadRecord, noteRunItem, runItems, workerAlive, type RunRecord } from "../records.js";
 import { Refusal } from "../refusal.js";
 import { readState } from "../store.js";
 import { checkEvent, isEventName, type CheckedEvent } from "./event.js";
@@ -102,6 +102,10 @@ export function claimItem(paths: HomePaths, key: string, who: Who, url?: string,
   if (through.kind !== "run" && through.kind !== "person") {
     throw new Refusal("needs_person", `only a step of a run or the person claims an item, not ${through.kind === "agent" ? "an agent outside a run" : `the ${through.kind}`}`, "Claim the item from a step of the run that works on it.", null);
   }
+  if (through.kind === "run") {
+    if (!isRunId(through.runId)) throw new Refusal("no_such_run", `SOUS_RUN_ID holds ${JSON.stringify(through.runId).slice(0, 80)}, which is not a run id`, "Claim the item from a step of the run that works on it.", null);
+    noteRunItem(paths, through.runId, key);
+  }
   const at = now.toISOString();
   const claim: Claim =
     through.kind === "run"
@@ -144,27 +148,33 @@ export function stopWaitingClaim(paths: HomePaths, record: RunRecord, now = new 
 }
 
 /**
- * The run a person started on this run's item after it, when one exists. Only the newest run of
- * an item goes on, so a run that a crash cut off or a usage limit paused never resumes beside the
- * rerun the person made meanwhile. A run in the claim's list whose record is gone counts only
- * when sous removed it. Without that mark, a crash cut off the person's start before its record.
+ * A run a person started on one of this run's items after it, when one exists. Only the newest run
+ * of an item goes on, so a run that a crash cut off or a usage limit paused never resumes beside
+ * the rerun the person made meanwhile. The items are the run's event and the keys its steps
+ * claimed. A run in the claim's list whose record is gone counts only when sous removed it.
+ * Without that mark, a crash cut off the person's start before its record.
  */
-export function laterRunOnItem(paths: HomePaths, record: RunRecord): string | undefined {
-  if (!record.event) return undefined;
-  const claim = readClaim(paths, record.event.key);
-  if (!claim || claim.broken || !claimHasRun(claim, record.runId)) return undefined;
-  const later = claim.again.filter((entry) => entry.removedAt || loadRecord(paths, entry.runId)).map((entry) => entry.runId);
-  const newest = later.at(-1) ?? claim.runId;
-  return newest && newest !== record.runId ? newest : undefined;
+export function laterRunOnItem(paths: HomePaths, record: RunRecord): { key: string; runId: string } | undefined {
+  for (const key of runItems(paths, record)) {
+    const claim = readClaim(paths, key);
+    if (!claim || claim.broken || !claimHasRun(claim, record.runId)) continue;
+    const later = claim.again.filter((entry) => entry.removedAt || loadRecord(paths, entry.runId)).map((entry) => entry.runId);
+    const newest = later.at(-1) ?? claim.runId;
+    if (newest && newest !== record.runId) return { key, runId: newest };
+  }
+  return undefined;
 }
 
-/** Mark the run removed in its item's `again` list before its record goes, so the run the person
- *  started stays the newest one on the item, and the run it replaced still does not resume. */
+/** Mark the run removed in the `again` list of each of its items before its record goes, so the
+ *  run the person started stays the newest one on the item, and the run it replaced still does not
+ *  resume. */
 export function markRemovedOnItem(paths: HomePaths, record: RunRecord, now = new Date()): void {
-  const claim = record.event ? readClaim(paths, record.event.key) : undefined;
-  if (!claim || claim.broken || !claim.again.some((entry) => entry.runId === record.runId)) return;
   const at = now.toISOString();
-  updateClaim(paths, claim.key, (value) => ({ ...value, again: value.again.map((entry) => (entry.runId === record.runId && !entry.removedAt ? { ...entry, removedAt: at } : entry)) }));
+  for (const key of runItems(paths, record)) {
+    const claim = readClaim(paths, key);
+    if (!claim || claim.broken || !claim.again.some((entry) => entry.runId === record.runId)) continue;
+    updateClaim(paths, key, (value) => ({ ...value, again: value.again.map((entry) => (entry.runId === record.runId && !entry.removedAt ? { ...entry, removedAt: at } : entry)) }));
+  }
 }
 
 /** Whether the item's claim is still claimed for this run, so the round may yet launch it. */
@@ -177,6 +187,6 @@ export function claimWaitsFor(paths: HomePaths, record: RunRecord): boolean {
 export function refuseLaterRun(paths: HomePaths, record: RunRecord): void {
   const later = laterRunOnItem(paths, record);
   if (!later) return;
-  const message = `${record.runId} works on ${record.event!.key}, and run ${later} started on it since, so ${record.runId} does not resume. One run works on an item at a time.`;
-  throw new Refusal("item_taken", message, `Look at run ${later}, which works on the item now.`, `sous show ${later} --json`);
+  const message = `${record.runId} works on ${later.key}, and run ${later.runId} started on it since, so ${record.runId} does not resume. One run works on an item at a time.`;
+  throw new Refusal("item_taken", message, `Look at run ${later.runId}, which works on the item now.`, `sous show ${later.runId} --json`);
 }

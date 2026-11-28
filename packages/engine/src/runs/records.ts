@@ -7,7 +7,7 @@
 
 import { appendFileSync, existsSync, readFileSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
 import type { HarnessId, SteerOutcome } from "@sous-run/harnesses";
-import { appendJsonLine, readJsonFile, readJsonLines, writeJsonFile, writeJsonFileDurably } from "../json-file.js";
+import { appendJsonLine, appendJsonLineDurably, readJsonFile, readJsonLines, writeJsonFile, writeJsonFileDurably } from "../json-file.js";
 import { processAlive } from "../process-alive.js";
 import { redactText } from "../redact.js";
 import type { ActivityEntry, ActivityStep, OnActivity } from "../steps/activity.js";
@@ -15,7 +15,7 @@ import type { PlaceNotes } from "../places/places.js";
 import type { By, Through } from "./actions.js";
 import type { HomePaths, Place } from "./home.js";
 import type { Priority } from "./slots.js";
-import { activityFile, joinRequestFile, noteFile, pauseRequestFile, recordFile, recordFiles, snapshotFile, stopRequestFile, tellRequestFile } from "./store.js";
+import { activityFile, itemsFile, joinRequestFile, noteFile, pauseRequestFile, recordFile, recordFiles, snapshotFile, stopRequestFile, tellRequestFile } from "./store.js";
 import { Refusal } from "./refusal.js";
 
 export interface RunRecord {
@@ -379,6 +379,23 @@ export function activityWriter(paths: HomePaths, runId: string, secrets: readonl
 /** The run's saved activity, oldest first. */
 export function readActivity(paths: HomePaths, runId: string): ActivityLine[] {
   return readJsonLines<ActivityLine>(activityFile(paths, runId));
+}
+
+/**
+ * Note that a step of the run claims `key`. A command writes this beside the record, since the
+ * worker alone writes the record while it runs. The note reaches the disk before the claim is
+ * made, so a crash between the two leaves a note with no claim, which counts for nothing, and never
+ * a claim the run does not know it holds.
+ */
+export function noteRunItem(paths: HomePaths, runId: string, key: string): void {
+  if (runItems(paths, { runId }).includes(key)) return;
+  appendJsonLineDurably(itemsFile(paths, runId), { key });
+}
+
+/** The item keys a run works on: the key of its event and the keys its steps claimed. */
+export function runItems(paths: HomePaths, record: Pick<RunRecord, "runId" | "event">): string[] {
+  const claimed = readJsonLines<{ key?: unknown }>(itemsFile(paths, record.runId)).flatMap((line) => (typeof line.key === "string" ? [line.key] : []));
+  return [...new Set([...(record.event ? [record.event.key] : []), ...claimed])];
 }
 
 export function updateRecord(paths: HomePaths, runId: string, change: Partial<RunRecord>): RunRecord | undefined {

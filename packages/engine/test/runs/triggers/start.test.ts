@@ -1,7 +1,11 @@
 import assert from "node:assert/strict";
+import { readdirSync, readFileSync } from "node:fs";
+import { dirname } from "node:path";
 import { describe, it } from "node:test";
 import { readActions, type Who } from "../../../src/runs/actions.js";
 import { createRun, InputProblems } from "../../../src/runs/launch.js";
+import { runItems } from "../../../src/runs/records.js";
+import { itemsFile } from "../../../src/runs/store.js";
 import { listRuns, rerunRun, resumeRun } from "../../../src/runs/run.js";
 import { claimItem } from "../../../src/runs/triggers/start.js";
 import { readClaim } from "../../../src/runs/triggers/items.js";
@@ -118,5 +122,22 @@ describe("sous item claim", () => {
     const h = triggerHome();
     assert.throws(() => claimItem(h.paths, "world/item/1", AGENT), { code: "needs_person" });
     assert.throws(() => claimItem(h.paths, "has spaces", run("r1")), { code: "workflow_invalid" });
+  });
+
+  it("refuses a SOUS_RUN_ID that is not a run id, and writes no claim and no file outside the records", () => {
+    const h = triggerHome();
+    const before = readdirSync(dirname(h.paths.records)).sort();
+    assert.throws(() => claimItem(h.paths, "world/item/1", run("../escape")), { code: "no_such_run" });
+    assert.equal(readClaim(h.paths, "world/item/1"), undefined);
+    assert.deepEqual(readdirSync(dirname(h.paths.records)).sort(), before);
+  });
+
+  it("notes the key beside the run's record before the claim, once", () => {
+    const h = triggerHome();
+    claimItem(h.paths, "world/item/1", run("r1"));
+    claimItem(h.paths, "world/item/1", run("r1"));
+    claimItem(h.paths, "world/item/2", run("r1"));
+    assert.deepEqual(runItems(h.paths, { runId: "r1" }), ["world/item/1", "world/item/2"]);
+    assert.equal(readFileSync(itemsFile(h.paths, "r1"), "utf8").trim().split("\n").length, 2);
   });
 });

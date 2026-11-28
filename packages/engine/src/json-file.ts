@@ -149,6 +149,19 @@ export function appendJsonLine(file: string, value: unknown): void {
   appendFileSync(file, `${JSON.stringify(value)}\n`);
 }
 
+/** appendJsonLine that a power cut cannot undo once it returns: the line and, for a new file, its
+ *  name in the folder reach the disk first. */
+export function appendJsonLineDurably(file: string, value: unknown, io: DurableIo = DISK): void {
+  const fd = openSync(file, "a");
+  try {
+    writeFileSync(fd, `${JSON.stringify(value)}\n`);
+    io.fsync(fd);
+  } finally {
+    closeSync(fd);
+  }
+  syncFolder(dirname(file), io);
+}
+
 /** The values of a JSON lines file, in order. A missing file gives none. A line that does not
  *  parse is skipped, such as the torn last line a crash in the middle of a write leaves. */
 export function readJsonLines<T>(file: string): T[] {

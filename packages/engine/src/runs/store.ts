@@ -89,6 +89,11 @@ function holdFiles(paths: HomePaths, runId: string): string[] {
   }
 }
 
+/** The item keys the run's steps claimed with `sous item claim`, one JSON line per key. */
+export function itemsFile(paths: HomePaths, runId: string): string {
+  return join(paths.records, `${runId}.items.jsonl`);
+}
+
 /** What the run's steps did, one JSON line per entry. Only the worker appends to it. */
 export function activityFile(paths: HomePaths, runId: string): string {
   return join(paths.records, `${runId}.activity.jsonl`);
@@ -270,12 +275,12 @@ export function removeEngineRun(paths: HomePaths, runId: string): boolean {
   }
 }
 
-/** Delete a run's record, workflow snapshot, step stop, tell, join and note requests, session holds,
- *  and logs. removeEngineRun deletes the engine's files. */
+/** Delete a run's record, workflow snapshot, step stop, tell, join and note requests, claimed
+ *  item keys, session holds and logs. removeEngineRun deletes the engine's files. */
 export function removeRunFiles(paths: HomePaths, record: RunRecord): void {
   // The engine keeps its own copy of the log, in a folder named after where the run worked.
   const engineLogs = workflowProjectPaths(record.cwd, { persistenceRoot: paths.runs });
-  const files = [recordFile(paths, record.runId), snapshotFile(paths, record.runId), stopRequestFile(paths, record.runId), pauseRequestFile(paths, record.runId), tellRequestFile(paths, record.runId), joinRequestFile(paths, record.runId), noteFile(paths, record.runId), activityFile(paths, record.runId), logFile(paths, record.runId), join(engineLogs.runsDir, `${record.runId}.log`), ...holdFiles(paths, record.runId)];
+  const files = [recordFile(paths, record.runId), snapshotFile(paths, record.runId), stopRequestFile(paths, record.runId), pauseRequestFile(paths, record.runId), tellRequestFile(paths, record.runId), joinRequestFile(paths, record.runId), noteFile(paths, record.runId), itemsFile(paths, record.runId), activityFile(paths, record.runId), logFile(paths, record.runId), join(engineLogs.runsDir, `${record.runId}.log`), ...holdFiles(paths, record.runId)];
   for (const file of files) {
     try {
       unlinkSync(file);
