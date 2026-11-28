@@ -6,6 +6,8 @@
 //   3. Anyone, an agent or a step of a run, may answer a question whose author set answeredBy "anyone".
 //   4. An agent may answer a people question of a run started with --let-agent-answer. The
 //      record is the root run's, so it covers nested runs.
+//   A run an outside event started keeps every question for people, an anyone question too,
+//   since another person's text reaches its agents (DESIGN.md of events, Limits).
 //   Otherwise question_for_people. An agent gets the call that passes on the person's answer with
 //   --by person. A step of a run gets no call, since it cannot give --by person: the run waits.
 // An old question file without answeredBy is a people question.
@@ -40,6 +42,8 @@ const old = { ...base, id: "run-1--2", callIndex: 2, kind: "select", choices: ["
 
 const record = { runId: "run-1", workflow: "asks" };
 const letAgent = { ...record, letAgentAnswer: { by: "person", through: { kind: "person" }, at: "2026-11-24T09:59:00.000Z" } };
+/** The record of a run a trigger started for an outside item. */
+const eventRun = { ...record, event: { source: "github", key: "github:pr:o/r#7", kind: "opened", title: "an outsider's pull request" } };
 
 function refusedFor(run: () => void, what: string): Refusal {
   let caught: unknown;
@@ -119,6 +123,22 @@ describe("piece 8: mayAnswer", () => {
         assert.ok(refusal.call?.startsWith(`sous answer ${question.id} <red|blue>`), `the call answers with one of the choices: ${refusal.call}`);
         assert.ok(refusal.call?.includes("--by person"), `the call passes on the person's choice: ${refusal.call}`);
       }
+    }
+  });
+
+  it("an event run's question goes only to people, even one whose author set answeredBy anyone", async () => {
+    const may = await mayAnswer();
+    const consent = (await import("../../src/runs/consent.js")) as Record<string, unknown>;
+    const answeredByFor = consent.answeredByFor as (question: object, record?: object) => string;
+    for (const question of [anyone, people, old]) {
+      assert.equal(answeredByFor(question, eventRun), "people", question.id);
+      for (const who of [AGENT, CODEX, RUN_STEP]) {
+        const refusal = refusedFor(() => may(question, eventRun, who), `${question.id} of an event run by ${who.through.kind}`);
+        if (who.through.kind === "run") assert.equal(refusal.call, null, "a step of a run gets no call");
+        else assert.ok(refusal.call?.includes("--by person"), `the call passes on the person's answer: ${refusal.call}`);
+      }
+      assert.doesNotThrow(() => may(question, eventRun, PERSON), question.id);
+      assert.doesNotThrow(() => may(question, eventRun, PASSED_ON), question.id);
     }
   });
 });

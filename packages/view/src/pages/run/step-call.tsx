@@ -24,6 +24,7 @@ import { ActivityList } from "./activity.tsx";
 import { QuestionPanel } from "./needs-you.tsx";
 import { FLAG_TEXT, readsAsFlag, resumeFor, words } from "./run-words.ts";
 import { stepDuration } from "./time-axis.ts";
+import { visible } from "../../visible.ts";
 
 /** A step's time as a clock, 14:05:09, with the date before it when it is not today. The full date is in its title. */
 function at(time: string | undefined): ReactNode {
@@ -65,13 +66,13 @@ function Tell({ run, step, calls }: { run: RunPage; step: Step; calls: number })
     event.preventDefault();
     if (!text.trim() || readsAsFlag(text)) return;
     const argv = words.tell(run.id, step.name, text, calls > 1 ? step.call : undefined);
-    const reply = await send(argv, (r) => (r.data.delivery === "pending" ? `Sent to ${step.label}, not read yet` : `Told ${step.label}`));
+    const reply = await send(argv, (r) => (r.data.delivery === "pending" ? `Sent to ${visible(step.label)}, not read yet` : `Told ${visible(step.label)}`));
     if (reply) setText("");
   };
   return (
     <form onSubmit={submit} className="max-w-[70ch]">
       <label htmlFor={`tell-${step.key}`} className="mb-1.5 block text-xs font-medium text-muted">
-        Tell {step.label}
+        Tell {visible(step.label)}
       </label>
       <div className="flex gap-2">
         <TextInput id={`tell-${step.key}`} value={text} onChange={(e) => setText(e.currentTarget.value)} placeholder="It reads this after its current tool call" />
@@ -99,7 +100,7 @@ function FailedFirst({ run, step, detail, primary }: { run: RunPage; step: Step;
       </div>
       {run.can.resume && (
         <div className="mt-2.5 flex flex-wrap items-center gap-2">
-          <Button variant={primary ? "primary" : "secondary"} icon={Play} onClick={() => send(argv, () => `Resumed from ${step.label}`)}>
+          <Button variant={primary ? "primary" : "secondary"} icon={Play} onClick={() => send(argv, () => `Resumed from ${visible(step.label)}`)}>
             Resume from here
           </Button>
           <CommandBox command={commandOf(argv)} />
@@ -188,15 +189,15 @@ function CallDetail({ step, detail, source }: { step: Step; detail: StepDetail; 
       )}
       {command && (
         <PanelPart title="Command as it ran">
-          <NamedCode code={command} label={`Command of ${step.label}`} />
+          <NamedCode code={command} label={`Command of ${visible(step.label)}`} />
         </PanelPart>
       )}
       {detail.kind === "exec" && (
-        <PanelPart title="Output">{detail.output ? <NamedCode code={detail.output} label={`Output of ${step.label}`} /> : <p className="text-xs text-muted">No output.</p>}</PanelPart>
+        <PanelPart title="Output">{detail.output ? <NamedCode code={detail.output} label={`Output of ${visible(step.label)}`} /> : <p className="text-xs text-muted">No output.</p>}</PanelPart>
       )}
       {result && (
         <PanelPart title="Result">
-          <NamedCode code={result} label={`Result of ${step.label}`} lang="json" />
+          <NamedCode code={result} label={`Result of ${visible(step.label)}`} lang="json" />
         </PanelPart>
       )}
       {detail.prompt && (
@@ -247,7 +248,7 @@ export function StepCall({ run, leaf, now, primary, onSelect, about, source, onP
   const did =
     step &&
     (detail.isPending ? (
-      <LoadingRows label={`Loading ${step.label}`} rows={4} rowHeight={28} />
+      <LoadingRows label={`Loading ${visible(step.label)}`} rows={4} rowHeight={28} />
     ) : detail.isError ? (
       <Refusal
         error={detail.error}

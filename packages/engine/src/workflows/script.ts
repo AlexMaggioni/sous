@@ -98,6 +98,10 @@ export interface ScriptCall {
   session?: string;
   /** The literal name a workflow call starts. */
   workflow?: string;
+  /** An sh call whose command is built from args.event.text, which other people write. */
+  eventText?: true;
+  /** An agent or send call whose prompt begins with args.event.text, so a / there runs a slash command. */
+  promptEventText?: true;
   /** The literal labels of a room's members, in order. A member made at run time is left out. */
   members?: string[];
 }
@@ -435,6 +439,7 @@ function sendCall(node: AnyNode, names: Names): { call: ScriptCall; refs?: StepR
   if (model !== undefined) call.model = model;
   listsOf(call, option);
   if (session !== undefined) call.session = session;
+  if (node.arguments[0] && startsWithEventText(node.arguments[0])) call.promptEventText = true;
   if (!option("agentType") && !option("mcp")) return { call };
   const servers = option("mcp");
   const input = inputName(option("agentType"));
@@ -474,7 +479,38 @@ function scriptCall(node: AnyNode): ScriptCall | undefined {
     const name = staticString(node.arguments[0]);
     if (name !== undefined && SAVED_WORKFLOW_NAME.test(name)) call.workflow = name;
   }
+  if (kind === "sh" && node.arguments[0] && namesEventText(node.arguments[0])) call.eventText = true;
+  if (kind === "agent" && node.arguments[0] && startsWithEventText(node.arguments[0])) call.promptEventText = true;
   return call;
+}
+
+/** True when a node reads args.event.text, as args.event.text.title or a part of it. */
+function namesEventText(node: AnyNode): boolean {
+  const pending = [node];
+  while (pending.length > 0) {
+    const next = pending.pop()!;
+    if (next.type === "MemberExpression" && memberPath(next).startsWith("args.event.text")) return true;
+    pushAstChildren(next, pending);
+  }
+  return false;
+}
+
+/** True when a text begins with args.event.text: the value itself, a call on it, a template with
+ *  nothing but blanks before it, or a sum whose left side begins with it. */
+function startsWithEventText(node: AnyNode): boolean {
+  if (node.type === "MemberExpression") return memberPath(node).startsWith("args.event.text");
+  if (node.type === "CallExpression") return node.callee?.type === "MemberExpression" && startsWithEventText(node.callee);
+  if (node.type === "TemplateLiteral") return /^\s*$/.test(node.quasis[0]?.value?.cooked ?? "") && node.expressions.length > 0 && startsWithEventText(node.expressions[0]);
+  if (node.type === "BinaryExpression" && node.operator === "+") return startsWithEventText(node.left);
+  return false;
+}
+
+/** A dotted path such as args.event.text, for names and literal keys only. */
+function memberPath(node: AnyNode): string {
+  if (node.type === "Identifier") return node.name;
+  if (node.type !== "MemberExpression") return "";
+  const key = node.computed ? staticString(node.property) : node.property?.name;
+  return `${memberPath(node.object)}.${key ?? "?"}`;
 }
 
 /** What the text shows of a value. A name set once reads as its value. */

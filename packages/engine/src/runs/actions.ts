@@ -7,13 +7,14 @@ import { redactText, truncateUtf8 } from "../redact.js";
 import type { HomePaths } from "./home.js";
 
 /** How a call reached sous: from the person's terminal, an agent's shell, a step of a run, a
- *  schedule, or the service's own chores (an automatic resume, a prune or a gc). The person's
- *  writes from the page `sous serve` opens have `via: "view"`. */
+ *  schedule, a trigger the person turned on, or the service's own chores (an automatic resume, a
+ *  prune or a gc). The person's writes from the page `sous serve` opens have `via: "view"`. */
 export type Through =
   | { kind: "person"; via?: "view" }
   | { kind: "agent"; program: "claude" | "codex"; session?: string }
   | { kind: "run"; runId: string }
   | { kind: "schedule"; schedule: string }
+  | { kind: "trigger"; trigger: string }
   | { kind: "service" };
 
 /** Who decided: the person, an agent, or sous itself on a schedule. */
@@ -32,7 +33,8 @@ export type ActionKind =
   | "run" | "rerun" | "resume" | "pause" | "stop" | "stop-step" | "discard" | "prune" | "gc"
   | "answer" | "approve" | "send-back" | "let-agent-answer" | "approve-workflow" | "tell"
   | "schedule-add" | "schedule-remove" | "schedule-enable" | "schedule-disable" | "account-use" | "skill-install" | "hook-install" | "hook-remove"
-  | "remove-run" | "trash-workflow" | "join" | "leave";
+  | "remove-run" | "trash-workflow" | "join" | "leave"
+  | "trigger-on" | "trigger-off" | "trigger-drop" | "trigger-release" | "item-claim" | "item-start";
 
 /** One line of events.jsonl. */
 export interface Action {
@@ -53,6 +55,10 @@ export interface Action {
   hash?: string;
   /** The tokens one go may spend, for a run, a rerun or a resume that set a budget. */
   budget?: number;
+  /** The trigger a trigger-on, off or release changed. */
+  trigger?: string;
+  /** The item's key, for an item-claim or an item-start. */
+  key?: string;
 }
 
 /** The most bytes of free text a line keeps. */

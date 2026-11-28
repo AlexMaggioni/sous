@@ -16,6 +16,7 @@ import { RelativeTime } from "../../ui/relative-time.tsx";
 import { LoadingRows } from "../../ui/skeleton.tsx";
 import { StatusIcon } from "../../ui/status-icon.tsx";
 import { ActivityList } from "./activity.tsx";
+import { visible } from "../../visible.ts";
 import { FLAG_TEXT, askedOf, readsAsFlag, words } from "./run-words.ts";
 
 /** An answer the person gave on this page, kept while they stay on the run. */
@@ -85,16 +86,16 @@ function SelectAnswer({ question, primary, answer, sending }: AnswerProps) {
   const [choice, setChoice] = useState<string | null>(null);
   const submit = (event: FormEvent) => {
     event.preventDefault();
-    if (choice !== null) void answer(words.answer(question.id, choice), `You answered "${choice}".`, "Answer sent");
+    if (choice !== null) void answer(words.answer(question.id, choice), `You answered "${visible(choice)}".`, "Answer sent");
   };
   return (
     <form onSubmit={submit} className="mt-3">
       <fieldset className="flex flex-col">
-        <legend className="sr-only">{question.prompt}</legend>
+        <legend className="sr-only">{visible(question.prompt)}</legend>
         {(question.choices ?? []).map((c) => (
           <label key={c} className="flex min-h-7 w-fit cursor-pointer items-center gap-2 max-[699px]:min-h-10">
             <input type="radio" name={`choice-${question.id}`} value={c} checked={choice === c} onChange={() => setChoice(c)} className="m-0 size-4 accent-ink" />
-            {c}
+            {visible(c)}
           </label>
         ))}
       </fieldset>
@@ -181,7 +182,7 @@ function BeforeAsking({ run, step }: { run: RunPage; step: Step }) {
   const detail = useStep(run.id, step.name, step.call, open);
   return (
     <div className="mt-2 max-w-[760px] text-xs">
-      <Fold title={<span className="font-normal text-muted">What {step.label} did before asking</span>} open={open} onOpenChange={setOpen}>
+      <Fold title={<span className="font-normal text-muted">What {visible(step.label)} did before asking</span>} open={open} onOpenChange={setOpen}>
         {detail.isPending ? <LoadingRows label="Loading the activity" rows={3} rowHeight={28} /> : detail.isError ? <Refusal error={detail.error} /> : <ActivityList activity={detail.data.activity.slice(-6)} live={false} />}
       </Fold>
     </div>
@@ -242,11 +243,11 @@ export function QuestionPanel({
           <span>
             from{" "}
             <button type="button" onClick={() => onOpenStep(step.key)} className="rounded-sm font-mono underline decoration-1 underline-offset-2">
-              {step.label}
+              {visible(step.label)}
             </button>
           </span>
         )}
-        {nested && <span>in {nested.label ?? nested.workflow}</span>}
+        {nested && <span>in {visible(nested.label ?? nested.workflow)}</span>}
         <span>
           {inPanel ? "Asked" : "asked"} <RelativeTime at={question.askedAt} />
         </span>

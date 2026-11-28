@@ -11,6 +11,7 @@ import { recordAndTell, type Tell } from "./notify.js";
 import type { HomePaths, Place } from "./home.js";
 import { decisionOf, listQuestions, questionView, readQuestion, removeRunQuestions, reply, triedOf, type Misfit, type Question, type QuestionView, type Reply } from "./inbox.js";
 import { answerCalls, letAgentAnswerBy, mayAnswer } from "./consent.js";
+import { claimWaitsFor, markRemovedOnItem, refuseAgentAnswers, refuseLaterRun, markClaimStopped, stopWaitingClaim } from "./triggers/start.js";
 import { createRun, type CreateRunRequest, type Launcher } from "./launch.js";
 import { findRecord, isRunId, listRecords, loadRecord, loadSnapshot, requestNote, requestPause, requestStepStop, scopePrefix, updateRecord, workerAlive, type NoteRequest, type RunRecord } from "./records.js";
 import { liveSteps, withAsking, withTries, type RunningStep, type Step } from "./live-steps.js";
@@ -103,6 +104,8 @@ export interface ShortRun {
   resumesAt?: string;
   /** A dry run, from sous check --dry-run. It never resumes: the check runs it again. */
   dryRun?: true;
+  /** The outside item the run works on, when an event started it. */
+  item?: { key: string; url?: string; trigger?: string };
 }
 
 /** What a run that starts may cost, from the workflow's text and its last runs. */
@@ -250,6 +253,7 @@ export function shortRun(run: RunDetail, now: Date): ShortRun {
     ...withFailure(run.failure),
     ...(run.pause?.resumeAt ? { resumesAt: run.pause.resumeAt.toISOString() } : {}),
     ...(record.origin === "check" ? { dryRun: true as const } : {}),
+    ...(record.event ? { item: record.event } : {}),
   };
 }
 
@@ -447,19 +451,24 @@ export type StopOutcome = "stopping" | "stopped" | "already-ended" | "never-star
 
 /** Stop a run. A running one gets SIGTERM. A paused one is marked stopped here. */
 export function stopRun(paths: HomePaths, runId: string, who: Who): { outcome: StopOutcome; status?: RunStatus } {
-  const record = needRecord(paths, runId);
-  if (workerAlive(record)) {
-    process.kill(record.pid!, "SIGTERM");
-    recordAction(paths, { act: "stop", ...who, runId: record.runId });
-    return { outcome: "stopping" };
+  let record = needRecord(paths, runId);
+  if (!workerAlive(record)) {
+    const result = stopColdRun(paths, record);
+    removeRunQuestions(paths, record.runId);
+    if (result.outcome === "already-terminal") return { outcome: "already-ended", ...(result.state?.status ? { status: result.state.status } : {}) };
+    if (result.outcome === "owned-elsewhere") return { outcome: "held-elsewhere" };
+    // A trigger's run that waits for its launch would start at the next round, so its claim stops it.
+    // A round that held the claim's lock may have launched it meanwhile, and then its worker gets the signal.
+    if (result.outcome !== "missing" || stopWaitingClaim(paths, record)) {
+      recordAction(paths, { act: "stop", ...who, runId });
+      return { outcome: "stopped" };
+    }
+    if (!workerAlive((record = needRecord(paths, runId)))) return { outcome: "never-started" };
   }
-  const result = stopColdRun(paths, record);
-  removeRunQuestions(paths, record.runId);
-  if (result.outcome === "already-terminal") return { outcome: "already-ended", ...(result.state?.status ? { status: result.state.status } : {}) };
-  if (result.outcome === "missing") return { outcome: "never-started" };
-  if (result.outcome === "owned-elsewhere") return { outcome: "held-elsewhere" };
+  markClaimStopped(paths, record);
+  process.kill(record.pid!, "SIGTERM");
   recordAction(paths, { act: "stop", ...who, runId: record.runId });
-  return { outcome: "stopped" };
+  return { outcome: "stopping" };
 }
 
 /** Stop one running step by its name in the log. The run pauses on it, and resume runs it again.
@@ -562,6 +571,7 @@ export function resumeRun(paths: HomePaths, launch: Launcher, runId: string, who
   const { choice, letAgentAnswer } = options;
   const view = options.view ?? readRun(paths, runId);
   const { record, resume } = view;
+  refuseAgentAnswers(record.workflow, !!record.event, !!letAgentAnswer);
   const consent = letAgentAnswer ? letAgentAnswerBy(who, letAgentAnswer.command, new Date()) : undefined;
   const why = resume.ok ? undefined : resume.why;
   if (why === "older") {
@@ -573,6 +583,7 @@ export function resumeRun(paths: HomePaths, launch: Launcher, runId: string, who
     throw new Refusal("cannot_resume", message, "Run the dry run again. To run the workflow for real, start it with sous run.", `sous check ${record.workflow} --dry-run --json`);
   }
   if (why) return { wrongState: why, view, message: WRONG_STATE[why](record.runId) };
+  refuseLaterRun(paths, record);
   // The rule lets a run resume only once it has a state. The check runs with a choice too, so a
   // workflow folder that cannot be read stops the resume here.
   const state = readState(paths, record.runId)!;
@@ -751,10 +762,11 @@ export function discardRun(paths: HomePaths, runId: string, who: Who, options: {
   return trees;
 }
 
-/** Delete a run's saved state, record, workflow snapshot, logs and open questions. Its worktrees
- *  stay. It returns false, and deletes nothing, when another process holds the run's lease. */
+/** Delete a run's saved state, record, snapshot, logs and questions, and mark it in its item's
+ *  claim. Its worktrees stay. False, with nothing deleted, when another process holds its lease. */
 export function forgetRun(paths: HomePaths, record: RunRecord): boolean {
   if (!removeEngineRun(paths, record.runId)) return false;
+  markRemovedOnItem(paths, record);
   removeRunFiles(paths, record);
   removeRunQuestions(paths, record.runId);
   return true;
@@ -800,6 +812,8 @@ export function pruneRuns(paths: HomePaths, days: number, who: Who, now = new Da
   for (const run of listRuns(paths)) {
     const { record } = run;
     if (Date.parse(record.createdAt) > cutoff || workerRuns(run) || startedAndUnfinished(run)) continue;
+    // A trigger's claim that waits for this run still launches it, so its record stays.
+    if (claimWaitsFor(paths, record)) continue;
     if (forgetRun(paths, record)) removed.push(record.runId);
   }
   if (removed.length) recordAction(paths, { act: "prune", ...who, value: removed });

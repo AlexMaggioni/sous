@@ -15,6 +15,7 @@ import type {
   SkillPage,
   SkillRow,
   StepDetail,
+  TriggerAsk,
   WorkflowDiff,
   WorkflowPage,
   WorkflowRow,
@@ -30,6 +31,8 @@ const keys = {
   run: (id: string) => ["run", id] as const,
   step: (id: string, name: string, call?: number) => ["step", id, name, call ?? 0] as const,
   questions: ["questions"] as const,
+  // Under "questions", since /api/live names an agent's requests among the questions.
+  requests: ["questions", "requests"] as const,
   workflows: (project?: string) => ["workflows", project ?? ""] as const,
   workflow: (name: string, project?: string) => ["workflow", project ?? "", name] as const,
   diff: (name: string, project?: string) => ["diff", project ?? "", name] as const,
@@ -48,6 +51,7 @@ export const useOverview = () => useQuery({ queryKey: keys.overview, queryFn: ()
 export const useRuns = () => useQuery({ queryKey: keys.runs, queryFn: () => getJson<RunRow[]>("runs") });
 export const useRun = (id: string) => useQuery({ queryKey: keys.run(id), queryFn: () => getJson<RunPage>(named("runs", id)) });
 export const useQuestions = () => useQuery({ queryKey: keys.questions, queryFn: () => getJson<Question[]>("questions") });
+export const useTriggerAsks = () => useQuery({ queryKey: keys.requests, queryFn: () => getJson<TriggerAsk[]>("requests") });
 
 /** One step call, whole. Only asked for while its panel is open. */
 export const useStep = (runId: string, name: string, call?: number, enabled = true) =>
@@ -81,7 +85,11 @@ export function applyLive(client: QueryClient, event: LiveEvent): void {
     void client.invalidateQueries({ queryKey: ["step", id] });
   }
   if (event.questions) again("questions");
-  if (event.workflows) for (const word of ["workflows", "workflow", "diff"]) again(word);
+  if (event.workflows) {
+    for (const word of ["workflows", "workflow", "diff"]) again(word);
+    // A request shows the terms its workflow file has now, so an edit of the file changes it.
+    void client.invalidateQueries({ queryKey: keys.requests });
+  }
   if (event.catalog) for (const word of ["agents", "agent", "skills", "skill", "mcps", "mcp"]) again(word);
 }
 

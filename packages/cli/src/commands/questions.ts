@@ -1,11 +1,12 @@
 // sous inbox, answer, approve and send-back: the questions runs ask.
 
-import { answerCallsFor, answerQuestion, findQuestion, hint, loadRecord, questionView, runQuestions, type HomePaths, type Reply as Typed, type RunQuestion } from "@sous-run/engine";
+import { answerCallsFor, answerQuestion, findQuestion, hint, loadRecord, questionView, runQuestions, triggerStatus, type HomePaths, type Reply as Typed, type RunQuestion } from "@sous-run/engine";
 import { Usage, type Parsed } from "../args.js";
-import { reply, type Reply } from "../reply.js";
+import { reply, visible, type Reply } from "../reply.js";
 import { age, needRun, stopReply } from "./common.js";
 import { answerNext, resumeNext, waitNext } from "./next.js";
 import type { Ctx } from "./index.js";
+import { requestLines } from "./trigger.js";
 
 function needQuestion(paths: HomePaths, id: string | undefined): RunQuestion {
   if (!id) throw new Usage("give a question id (sous inbox shows them)");
@@ -15,17 +16,24 @@ function needQuestion(paths: HomePaths, id: string | undefined): RunQuestion {
 export function cmdInbox(args: Parsed, ctx: Ctx): Reply<object> {
   const { paths } = ctx;
   const questions = args.positional[0] ? needRun(paths, args.positional[0]).questions : runQuestions(paths);
+  // An agent's request to turn a trigger on waits for the person too, until they answer it.
+  const requests = args.positional[0] ? [] : (triggerStatus(paths).requests ?? []);
   if (ctx.json) {
     // Each question as wait shows it, with who may answer it for its run, and the caller's answer calls.
     const views = questions.map((question) => ({ ...questionView(question, loadRecord(paths, question.runId)), runId: question.runId, workflow: question.workflow }));
-    return reply({ questions: views }, { next: views.flatMap((view) => answerNext(view, ctx.who)) });
+    return reply({ questions: views, ...(requests.length ? { requests } : {}) }, { next: views.flatMap((view) => answerNext(view, ctx.who)) });
   }
-  if (!questions.length) return reply({}, { text: ["nothing waits for you"] });
+  if (!questions.length && !requests.length) return reply({}, { text: ["nothing waits for you"] });
+  // A prompt keeps its line breaks, and shows its other hidden characters as codes, so it cannot
+  // rewrite the lines below it, such as an agent's request to turn a trigger on.
   const text = questions.flatMap((question) => [
-    `${question.id}  ${question.workflow}  ${age(question.askedAt, ctx.now())} ago`,
-    `  ${question.prompt.replace(/\n/g, "\n  ")}`,
-    `  ${hint(question)}`,
+    visible(`${question.id}  ${question.workflow}  ${age(question.askedAt, ctx.now())} ago`),
+    ...question.prompt.split("\n").map((line) => `  ${visible(line)}`),
+    `  ${visible(hint(question))}`,
   ]);
+  for (const request of requests) {
+    text.push(`an agent asks to turn on ${visible(request.workflow)}, on ${visible(request.source)}  ${age(request.at, ctx.now())} ago`, ...requestLines(request, "  "), `  sous trigger drop ${request.trigger} drops it`);
+  }
   return reply({}, { text });
 }
 

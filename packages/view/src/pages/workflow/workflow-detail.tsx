@@ -14,6 +14,7 @@ import { Banner, DetailFailed, DetailLoading, DetailPage, isMissing, LINK, None,
 import { WorkflowActions } from "./workflow-actions.tsx";
 import { WorkflowViews, type WorkflowView } from "./workflow-views.tsx";
 import { approvedBy, cronWords, inputWords, placeWords } from "./workflow-words.ts";
+import { visible } from "../../visible.ts";
 
 function WorkflowLinks({ names, project }: { names: readonly string[]; project?: string }) {
   const search = useProjectSearch(project);
@@ -22,7 +23,7 @@ function WorkflowLinks({ names, project }: { names: readonly string[]; project?:
     <Stack>
       {names.map((name) => (
         <Link key={name} to="/workflows/$name" params={{ name }} search={search} className={LINK}>
-          {name}
+          {visible(name)}
         </Link>
       ))}
     </Stack>
@@ -32,7 +33,7 @@ function WorkflowLinks({ names, project }: { names: readonly string[]; project?:
 function workflowFacts(w: WorkflowPage, project: string | undefined, projectName: string | undefined): Fact[] {
   const place = placeWords(w.place);
   const cron = w.schedule && cronWords(w.schedule.cron);
-  const scheduleInputs = w.schedule?.inputs && Object.keys(w.schedule.inputs).length ? `with ${JSON.stringify(w.schedule.inputs)}` : undefined;
+  const scheduleInputs = w.schedule?.inputs && Object.keys(w.schedule.inputs).length ? `with ${visible(JSON.stringify(w.schedule.inputs))}` : undefined;
   const facts: Fact[] = [
     w.from === "home"
       ? { label: "Lives in", value: "Home", sub: "Any project can start it" }
@@ -45,10 +46,10 @@ function workflowFacts(w: WorkflowPage, project: string | undefined, projectName
     { label: "Works in", value: place.value, sub: place.sub },
     {
       label: "Schedule",
-      value: w.schedule ? cron ?? <code>{w.schedule.cron}</code> : <None />,
+      value: w.schedule ? cron ?? <code>{visible(w.schedule.cron)}</code> : <None />,
       sub: w.schedule && (cron || scheduleInputs) ? (
         <>
-          {cron && <code>{w.schedule.cron}</code>}
+          {cron && <code>{visible(w.schedule.cron)}</code>}
           {cron && scheduleInputs && ", "}
           {scheduleInputs}
         </>
@@ -71,7 +72,7 @@ function workflowFacts(w: WorkflowPage, project: string | undefined, projectName
         <Stack>
           {notes.map((note) => (
             <span key={note} className="text-pretty">
-              {note[0]!.toUpperCase() + note.slice(1)}.
+              {visible(note[0]!.toUpperCase() + note.slice(1))}.
             </span>
           ))}
         </Stack>
@@ -91,12 +92,12 @@ function WorkflowBanners({ w, view, onChanges }: { w: WorkflowPage; view: Workfl
     <>
       {w.problems.length > 0 && (
         <Banner tone="failed" title={w.problems.length === 1 ? "sous check finds a problem." : `sous check finds ${w.problems.length} problems.`} actions={<CommandBox command={`sous check ${w.name}`} />}>
-          {w.problems.length === 1 ? `${w.problems[0]} ` : ""}
+          {w.problems.length === 1 ? `${visible(w.problems[0]!)} ` : ""}
           Start stays off until the file passes.
           {w.problems.length > 1 && (
             <ul className="mt-1 list-disc pl-5">
               {w.problems.map((p) => (
-                <li key={p}>{p}</li>
+                <li key={p}>{visible(p)}</li>
               ))}
             </ul>
           )}
@@ -113,7 +114,7 @@ function WorkflowBanners({ w, view, onChanges }: { w: WorkflowPage; view: Workfl
         </Banner>
       )}
       {w.waitsOn.length > 0 && (
-        <Banner tone="needs" title={`It starts ${w.waitsOn.join(" and ")}, with no yes yet.`}>
+        <Banner tone="needs" title={`It starts ${visible(w.waitsOn.join(" and "))}, with no yes yet.`}>
           A run that an agent or the schedule starts stops there. Your own start approves {w.waitsOn.length === 1 ? "it" : "them"} too.
         </Banner>
       )}
@@ -128,11 +129,11 @@ function Inputs({ w }: { w: WorkflowPage }) {
       {w.inputs.map((input) => (
         <div key={input.name} className="contents">
           <dt className="pt-px max-[699px]:mt-2">
-            <code>{input.name}</code>
+            <code>{visible(input.name)}</code>
           </dt>
           <dd className="min-w-0 text-pretty">
-            {input.description}
-            <span className={`block text-xs text-muted ${input.description ? "" : "pt-px"}`}>{inputWords(input)}</span>
+            {input.description && visible(input.description)}
+            <span className={`block text-xs text-muted ${input.description ? "" : "pt-px"}`}>{visible(inputWords(input))}</span>
           </dd>
         </div>
       ))}

@@ -1,5 +1,6 @@
 import { render, screen, within } from "@testing-library/react";
-import { describe, expect, test } from "vitest";
+import userEvent from "@testing-library/user-event";
+import { describe, expect, test, vi } from "vitest";
 import { SousError } from "../src/api/client.ts";
 import { Refusal } from "../src/ui/refusal.tsx";
 
@@ -40,5 +41,25 @@ describe("refusal", () => {
     expect(within(items[1]!).getByText("sous answer q1 sqlite").tagName).toBe("CODE");
     expect(items[1]).toHaveTextContent("Answer with the second choice");
     expect(screen.getAllByRole("button", { name: "Copy the call" })).toHaveLength(2);
+  });
+
+  test("shows each hidden character of its words and calls as its code, and copies the call as sous wrote it", async () => {
+    // A refusal can name a folder or a file an agent chose, such as one named with a right-to-left override.
+    const writeText = vi.fn(async () => {});
+    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+    const call = "sous trigger on '/p/api\u202etset/fix.js' --yes";
+    const next = [
+      { call, does: "Turn it on\u200b for anyone" },
+      { call: "sous trigger drop t1", does: "Drop it" },
+    ];
+    render(<Refusal error={{ code: "needs_person", message: "fix\u202e takes from anyone.\nType it again.", change: "Use --yes\u2066 when you mean it.", call, next }} />);
+    const alert = screen.getByRole("alert");
+    expect(alert).toHaveTextContent("fix\\u{202e} takes from anyone.");
+    expect(alert).toHaveTextContent("Use --yes\\u{2066} when you mean it.");
+    expect(alert).toHaveTextContent("Turn it on\\u{200b} for anyone");
+    expect(within(alert).getByText("sous trigger on '/p/api\\u{202e}tset/fix.js' --yes").tagName).toBe("CODE");
+    expect(alert.textContent).not.toMatch(/[\u202e\u200b\u2066]/);
+    await userEvent.click(screen.getAllByRole("button", { name: "Copy the call" })[0]!);
+    expect(writeText).toHaveBeenCalledWith(call);
   });
 });

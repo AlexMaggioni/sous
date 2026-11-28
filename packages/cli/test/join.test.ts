@@ -74,8 +74,12 @@ function terminal(world: FakeWorld, answers: string[] = [], onErr?: (line: strin
   const machine: Machine = {
     readText: (file) => readFileSync(file, "utf8"),
     exists: (file) => existsSync(file),
+    writeText: no,
+    remove: no,
     guideDir: "",
     skillDir: "",
+    sourcesDir: "",
+    platform: process.platform,
     spawnDaemon: no,
     kill: no,
     sleep: (ms) => new Promise((done) => setTimeout(done, ms)),

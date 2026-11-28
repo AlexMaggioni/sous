@@ -12,6 +12,7 @@ import { Path, type Fact } from "../../ui/facts.tsx";
 import { Banner, DetailFailed, DetailLoading, DetailPage, isMissing, LINK, None, Section, Stack } from "../detail/detail-page.tsx";
 import { placeOf } from "../detail/detail-words.ts";
 import { SourceBlock } from "../detail/source-block.tsx";
+import { visible } from "../../visible.ts";
 
 /** Names as mono tokens, such as a tool list. */
 function Tokens({ names }: { names: readonly string[] }) {
@@ -65,10 +66,10 @@ function McpLine({ name, harness, project }: { name: string; harness: Harness; p
     <div className="contents">
       <dt className="max-[699px]:mt-2">
         {missing ? (
-          <span>{name}</span>
+          <span>{visible(name)}</span>
         ) : (
           <Link to="/mcp/$name" params={{ name }} search={search} className={LINK}>
-            {name}
+            {visible(name)}
           </Link>
         )}
       </dt>
@@ -76,7 +77,7 @@ function McpLine({ name, harness, project }: { name: string; harness: Harness; p
         {server.isPending && <span className="text-muted">Reading</span>}
         {s && (
           <span className="[overflow-wrap:anywhere]">
-            {s.type} {how && <code>{how}</code>}
+            {visible(s.type)} {how && <code>{visible(how)}</code>}
           </span>
         )}
         {missing && <span className="text-fail">Not found</span>}
@@ -161,10 +162,10 @@ function agentFacts(agent: AgentPage, search: ProjectSearch): Fact[] {
         <Stack>
           {agent.usedBy.map((use) => (
             <span key={`${use.workflow}:${use.step}`}>
-              <span className="font-mono text-xs">{use.step}</span>
+              <span className="font-mono text-xs">{visible(use.step)}</span>
               <span className="text-muted"> in </span>
               <Link to="/workflows/$name" params={{ name: use.workflow }} search={search} className={LINK}>
-                {use.workflow}
+                {visible(use.workflow)}
               </Link>
             </span>
           ))}
@@ -200,7 +201,7 @@ function Loaded({ agent, project }: { agent: AgentPage; project?: string }) {
       section="agents"
       name={agent.name}
       description={agent.description}
-      banners={agent.problem && <Banner tone="failed" title="A step can't use it as it is.">{agent.problem}</Banner>}
+      banners={agent.problem && <Banner tone="failed" title="A step can't use it as it is.">{visible(agent.problem)}</Banner>}
       facts={agentFacts(agent, search)}
     >
       <Section title="Prompt">

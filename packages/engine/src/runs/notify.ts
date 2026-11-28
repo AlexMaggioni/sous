@@ -5,9 +5,16 @@ import { spawn } from "node:child_process";
 import { noticeOf, recordAction, type Action } from "./actions.js";
 import { loadConfig, type HomePaths } from "./home.js";
 
+/** Control characters, format characters and the characters Unicode says to show as nothing. */
+const HIDDEN = /[\p{Cc}\p{Cf}\p{Default_Ignorable_Code_Point}]/gu;
+
 export function notify(title: string, message: string, enabled = true): void {
   if (!enabled || process.env.SOUS_NOTIFY === "0" || process.platform !== "darwin") return;
-  const quote = (text: string) => `"${text.replace(/\\/g, "\\\\").replace(/"/g, '\\"').slice(0, 240)}"`;
+  // Hidden characters go first, so none can reorder or hide the words the person reads. Then the
+  // cut, then the escape, so the cut never leaves a lone backslash that ends the string early and
+  // runs the rest of the line as AppleScript.
+  // A line or paragraph separator breaks the banner into lines, so it becomes a space.
+  const quote = (text: string) => `"${Array.from(text.replace(/[\u2028\u2029]/g, " ").replace(HIDDEN, "")).slice(0, 240).join("").replace(/\\/g, "\\\\").replace(/"/g, '\\"')}"`;
   try {
     const child = spawn("osascript", ["-e", `display notification ${quote(message)} with title ${quote(title)}`], {
       stdio: "ignore",

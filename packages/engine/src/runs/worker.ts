@@ -20,6 +20,7 @@ import { workflowHash } from "./approvals.js";
 import { authorAnsweredBy } from "./consent.js";
 import { Refusal } from "./refusal.js";
 import { activityWriter, endWorker, loadRecord, loadSnapshot, placeNotes, requestJoin, saveSnapshot, scopePrefix, takeJoins, takeNote, takePause, takeStepStops, takeTells, TELL_RECEIPTS, updateRecord, type NoteRequest, type RunRecord, type TellOutcome } from "./records.js";
+import { refuseLaterRun } from "./triggers/start.js";
 import { sessionHolds } from "./session-hold.js";
 import { goLimits } from "./limits.js";
 import { judge } from "./rule.js";
@@ -206,6 +207,9 @@ export async function runWorker(runId: string, mode: "start" | "resume", options
   if (!record) throw new Error(`no run ${runId}`);
   // A resume's note goes to this go only, so it is taken before any check that ends the go.
   const note = mode === "resume" ? takeNote(paths, runId) : undefined;
+  // Each caller that resumes a run checks this too. The worker checks it last, also on a start, so
+  // no path starts or resumes a run beside the later run that works on its item.
+  refuseLaterRun(paths, record, mode);
   const script = checkedText(paths, record, mode);
   // The steps run on the run's recorded accounts, also when the service resumes it with its own
   // environment. A dry run talks to no agent.
@@ -440,7 +444,9 @@ async function runOnAccounts(
     cwd: record.cwd,
     confirm: confirm as never,
     // Code steps also get the project folder, since a run may work elsewhere (a worktree, a scratch folder).
-    codeEnv: { env: { ...secrets, SOUS_PROJECT: record.projectDir }, base, onActivity, ...(options.dryRun ? { onDryRunCheck: dryRunCheck(log, options) } : {}) },
+    // They get the run's id too, which a dry run in the cli's own process does not have in its
+    // environment, so a sous command from a dry run's step is a step's, not the person's.
+    codeEnv: { env: { ...secrets, SOUS_PROJECT: record.projectDir, SOUS_RUN_ID: runId }, base, onActivity, ...(options.dryRun ? { onDryRunCheck: dryRunCheck(log, options) } : {}) },
     ...(record.concurrency ? { concurrency: record.concurrency } : {}),
     // A dry run keeps a cap on its calls, since it starts no program and a loop would never end.
     ...(options.dryRun ? { maxAgents: DRY_RUN_MAX_CALLS } : {}),

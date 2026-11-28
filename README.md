@@ -84,6 +84,9 @@ notifications, and CI runs the tests on Linux. To build it from source, see
 - **Worktrees.** Each run gets a branch and a worktree, or works in the project folder, or in a
   scratch folder. A single step can also work on a branch of its own.
 - **Schedules.** A cron line in the workflow, or `sous schedule add`.
+- **Triggers.** `on` in a workflow's meta starts one run for each new GitHub pull request or
+  Linear ticket that meets its conditions, or for an item of a source you write. An item gets one
+  run, ever, and only you turn a trigger on.
 - **Checks and dry runs.** `sous check` finds missing agents, MCP servers and inputs before a run.
   `--dry-run` runs the whole workflow with stand-in agents, for free.
 - **Accounts.** Switch the Claude Code login for new runs. The runs waiting at one account's
@@ -232,6 +235,16 @@ A workflow can also carry its schedule in its meta, as `schedule: "0 2 * * *"`. 
 the schedules every 20 seconds. It also resumes the runs paused at the usage limit once the limit
 resets, and removes merged branches once an hour.
 
+```sh
+echo 'SOUS_GITHUB_TOKEN=github_pat_...' >> ~/.sous/secrets.env
+sous trigger test review       # one poll that writes nothing
+sous trigger on review         # from this moment, one run per new matching pull request
+sous daemon install            # the service starts at login and after a crash
+```
+
+The service also polls the triggers that are on. The guide's
+[Triggers](docs/guide.md#triggers) section has the sources, the conditions and the limits.
+
 ## From a Claude Code session
 
 A session can start a workflow like a subagent, through its shell:
@@ -267,7 +280,7 @@ The home folder is `~/.sous`, or the folder `SOUS_HOME` names. A project keeps i
 
 | Package | What it does |
 | --- | --- |
-| [`packages/cli`](packages/cli) | the `sous` command: runs, the inbox, schedules, accounts and the service |
+| [`packages/cli`](packages/cli) | the `sous` command: runs, the inbox, schedules, triggers, accounts and the service |
 | [`packages/engine`](packages/engine) | runs a workflow script, with its journal, resume and questions |
 | [`packages/harnesses`](packages/harnesses) | runs one step on Claude Code, through the Claude Agent SDK, or on Codex, through `codex app-server` |
 

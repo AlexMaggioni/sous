@@ -1,6 +1,7 @@
 // The words of each sous command the run page sends to /api/call, the action a run's state puts
 // first, and what a question shows. Pure, so the tests read them without a page.
 import type { Question, RunPage } from "../../api/contract.ts";
+import { visible, visibleLines } from "../../visible.ts";
 
 /** The argv of each sous command the page runs. The server adds --json. */
 export const words = {
@@ -60,8 +61,8 @@ export interface Asked {
  * agent that asked in its turn shows no message, since the person reads it in its session.
  */
 export function askedOf(question: Pick<Question, "prompt" | "kind" | "breakpoint" | "step" | "title" | "show" | "answeredBy">): Asked {
-  if (question.breakpoint) return { who: "Breakpoint", title: question.title ?? question.prompt, ...(question.show ? { show: question.show } : {}) };
+  if (question.breakpoint) return { who: "Breakpoint", title: visible(question.title ?? question.prompt), ...(question.show ? { show: visibleLines(question.show) } : {}) };
   if (question.answeredBy === "join") return { who: "Agent", title: "This agent needs you" };
-  const who = question.step ? `${question.step} asks` : question.kind === "confirm" ? "Checkpoint" : "Question";
-  return { who, title: question.prompt };
+  const who = question.step ? `${visible(question.step)} asks` : question.kind === "confirm" ? "Checkpoint" : "Question";
+  return { who, title: visible(question.prompt) };
 }

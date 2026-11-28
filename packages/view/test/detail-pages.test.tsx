@@ -59,7 +59,7 @@ const linear: McpPage = {
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
 
 /** A stand-in for `sous serve` that answers the overview, one workflow and one MCP server, and keeps each write's path. */
-function serve() {
+function serve(page: WorkflowPage = nightly) {
   const writes: string[] = [];
   vi.stubGlobal(
     "fetch",
@@ -70,7 +70,7 @@ function serve() {
         return json({ removed: [FILE] });
       }
       if (url.pathname === "/api/overview") return json(overview);
-      if (url.pathname === "/api/workflows/nightly") return json(nightly);
+      if (url.pathname === "/api/workflows/nightly") return json(page);
       if (url.pathname === "/api/mcp/linear") return json(linear);
       return json({ error: { code: "no_such_thing", message: `Nothing at ${url.pathname}.`, change: "", call: null } }, 404);
     }),
@@ -167,5 +167,29 @@ describe("an MCP server's values", () => {
     expect(connection).not.toHaveTextContent(/[0-9a-f]{20}/);
     expect(screen.getByText("Masked on this page")).toBeInTheDocument();
     expect(rows.getByText("sous fills each ${NAME} when a step starts. Neither this page nor the agent sees the value.")).toBeInTheDocument();
+  });
+});
+
+// A right-to-left override, which would turn the words after it around.
+const RLO = "\u202e";
+
+describe("strings of the workflow file on the workflow page, read before Approve", () => {
+  test("the inputs show each hidden character as its code", async () => {
+    serve({ ...nightly, approved: null, inputs: [{ name: `target${RLO}`, type: "string", required: false, default: `staging ${RLO}niam`, choices: [`staging ${RLO}niam`, "prod"] }] });
+    open("/workflows/nightly");
+    const section = (await screen.findByText(/target/)).closest("dl")!;
+    expect(section.textContent).not.toContain(RLO);
+  });
+
+  test("the banner about nested workflows with no yes, the Starts links, the notes and the schedule show each hidden character as its code", async () => {
+    const nested = `deploy${RLO}gnigats`;
+    serve({ ...nightly, calls: [nested], waitsOn: [nested], notes: [`reads ${RLO}x`], schedule: { cron: `0 3 * * ${RLO}`, inputs: { tag: `v${RLO}1` } } });
+    open("/workflows/nightly");
+    const banner = await screen.findByText(/with no yes yet/);
+    expect.soft(banner.textContent, "banner").not.toContain(RLO);
+    const links = screen.getAllByRole("link").filter((a) => a.textContent?.startsWith("deploy"));
+    expect(links.length).toBeGreaterThan(0);
+    for (const a of links) expect.soft(a.textContent, "Starts link").not.toContain(RLO);
+    expect(document.body.textContent, "the whole page").not.toContain(RLO);
   });
 });

@@ -1,7 +1,9 @@
-// POST /api/call: one sous command, run in this process as the person through the page. The
+// POST /api/call: one sous command, run in this process as the person through the page, or as
+// the agent that started sous serve with --by person. The
 // command gets the same consent rules, refusals and events.jsonl lines as at the terminal. Its
 // reply is JSON, and nothing reaches the server's terminal.
 
+import { fileURLToPath } from "node:url";
 import { traceCall, type HomePaths, type Launcher, type Who } from "@sous-run/engine";
 import type { CallCommand, CallReply } from "@sous-run/view";
 import { parseArgs, str, Usage, type Parsed } from "../args.js";
@@ -11,10 +13,22 @@ import { personCommand } from "../through.js";
 import { ApiFailure, failureOf } from "./errors.js";
 
 /** The person, through the page sous serve opens. */
-export const VIEW: Who = { by: "person", through: { kind: "person", via: "view" } };
+const VIEW: Who = { by: "person", through: { kind: "person", via: "view" } };
+
+/** Who the page's calls are. An agent starts sous serve only with --by person, and it holds the
+ *  link, so the page's calls are that agent with --by person: a trigger's turn-on from them is a
+ *  request, as at the agent's own terminal. */
+export function pageWho(starter: Who | undefined): Who {
+  if (starter === undefined || starter.through.kind === "person") return VIEW;
+  return { by: "person", through: starter.through };
+}
 
 /** The commands the page may call. */
-const CALLS: readonly CallCommand[] = ["run", "rerun", "resume", "pause", "stop", "answer", "approve", "send-back", "tell", "workflows"];
+const CALLS: readonly CallCommand[] = ["run", "rerun", "resume", "pause", "stop", "answer", "approve", "send-back", "tell", "workflows", "trigger"];
+
+/** The sources sous ships, next to dist/ as for the command line. sous trigger and sous run
+ *  --event read them. */
+const SHIPPED_SOURCES = fileURLToPath(new URL("../../sources", import.meta.url));
 
 /** The flags the page may not give: who calls is the person, and a call never waits or prints help. */
 const NOT_FROM_THE_PAGE = ["by", "wait", "help", "h"];
@@ -26,6 +40,8 @@ export interface CallContext {
   env: NodeJS.ProcessEnv;
   launch: Launcher;
   commands: Record<string, CommandSpec>;
+  /** Who the calls are: the person through the page, or the agent that started sous serve. */
+  who: Who;
 }
 
 const bad = (message: string, change: string) => new ApiFailure(400, { code: "bad_argument", message, change, call: null });
@@ -69,8 +85,12 @@ function quietMachine(): Machine {
   return {
     readText: no("read a file"),
     exists: () => false,
+    writeText: no("write a file"),
+    remove: no("remove a file"),
     guideDir: "",
     skillDir: "",
+    sourcesDir: SHIPPED_SOURCES,
+    platform: process.platform,
     spawnDaemon: no("start the service"),
     kill: no("end a process"),
     sleep: (ms) => new Promise((done) => setTimeout(done, ms)),
@@ -104,7 +124,7 @@ export async function runCall(body: unknown, context: CallContext): Promise<{ st
     argv = [command!, ...words];
     parsed = parseArgs(words, spec.flags, spec.inputs === true, command);
     const ctx: Ctx = {
-      who: VIEW,
+      who: context.who,
       command: personCommand(argv),
       paths: context.paths,
       env: context.env,
@@ -124,7 +144,7 @@ export async function runCall(body: unknown, context: CallContext): Promise<{ st
     answer = { status, reply: { ok: false, error: apiError }, exit, code: apiError.code };
   }
   if (argv && context.env.SOUS_TRACE_CALLS === "1") {
-    traceCall(context.paths, { argv, exit: answer.exit, ...(answer.code ? { code: answer.code } : {}), through: VIEW.through });
+    traceCall(context.paths, { argv, exit: answer.exit, ...(answer.code ? { code: answer.code } : {}), through: context.who.through });
   }
   return { status: answer.status, reply: answer.reply };
 }

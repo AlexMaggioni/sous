@@ -4,11 +4,11 @@
 // holds the only machine access of the cli.
 
 import { spawn } from "node:child_process";
-import { closeSync, existsSync, mkdtempSync, openSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { closeSync, existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { constants, tmpdir } from "node:os";
 import { createRequire } from "node:module";
 import { createInterface } from "node:readline/promises";
-import { join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { daemonLog, ensureHome, homePaths, seedApprovals, traceCall, workerMain, workerProcess, type HomePaths, type Launcher, type Who } from "@sous-run/engine";
 import { flagList, parseArgs, str, Usage, type Parsed } from "./args.js";
@@ -94,8 +94,15 @@ function machine(): Machine {
       }),
     readText: (file) => readFileSync(file, "utf8"),
     exists: (file) => existsSync(file),
+    writeText(file, text) {
+      mkdirSync(dirname(file), { recursive: true });
+      writeFileSync(file, text);
+    },
+    remove: (file) => rmSync(file, { force: true }),
     guideDir: join(here, "..", "guide"),
     skillDir: join(here, "..", "skill", "sous"),
+    sourcesDir: join(here, "..", "sources"),
+    platform: process.platform,
     spawnDaemon(paths) {
       const fd = openSync(daemonLog(paths), "a");
       const child = spawn(process.execPath, [process.argv[1]!, "daemon", "run"], { detached: true, stdio: ["ignore", fd, fd], env: process.env });
@@ -210,6 +217,7 @@ sous runs saved workflows in the background.
         --concurrency N                 steps at once in this run
         --budget N                      tokens one go may spend; at N the run pauses (default: config, else none)
         --wait                          follow the run until it ends; in a terminal, answer here
+        --event <url or key>            for a workflow with meta.on: the item to start, by hand
         --json                          machine-readable output
   sous wait <run> [--timeout N] [--json]  wait for a run to end, pause or ask (exit 0 done, 1 failed,
                                         2 paused, 3 stopped, 4 waits for an answer, 5 timed out)
@@ -256,7 +264,16 @@ sous runs saved workflows in the background.
   sous schedule add <name> <workflow> --cron "<min hour day month weekday>" [--name value ...]
   sous schedule list|remove|enable|disable|test <name>
                                         schedule: "0 9 * * 1-5" in a workflow's meta also schedules it
-  sous daemon start|stop|status         the service that starts schedules and resumes runs after the limit
+  sous daemon start|stop|status         the service that starts schedules and triggers, and resumes runs after the limit
+  sous daemon install|uninstall         start the service at login and after a crash (launchd or systemd)
+  sous trigger test <workflow>          one poll of its meta.on that writes nothing: each event and what sous would do
+  sous trigger on|off <workflow>        start or stop it on outside events, from this moment; only the person turns one on
+        --yes                           accept a trigger that takes items from outside your team
+  sous trigger drop <workflow>          drop an agent's request to turn it on; a trigger that is on stays on
+  sous trigger list                     each trigger, its polls, the claims that wait, an agent's requests
+  sous trigger items [--held|--ignored] the claimed items and their runs; the ones that wait; the ones ignored
+  sous trigger release <workflow>       let the claims a burst held start
+  sous item claim <key> [url]           from a run: take an item it found by itself, or exit 66 when another run has it
   sous gc [--dry-run]                   remove worktrees whose branch is merged
   sous discard <run> [--yes]            delete the run's branches and worktrees, merged or not;
                                         without --yes, list what it would delete

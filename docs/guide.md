@@ -35,6 +35,8 @@ nearest folder up from where you run `sous` that has `.sous/` or `.git`, or the 
 | `events.jsonl` | one line per write: who did it (`by`: person, agent or sous), through what (`through`: the person's terminal, Claude Code, Codex, a step of a run, a schedule, or the service), and the run, question, schedule or value. Free text is redacted and cut to 1,000 bytes |
 | `calls.jsonl` | with `SOUS_TRACE_CALLS=1`, one line per call: its words, exit code, error code and where it came from |
 | `worktrees/`, `scratch/` | the places runs work in |
+| `sources/` | sources of your own, for every project. A project's `.sous/sources/` comes first. See [Triggers](#triggers) |
+| `items/`, `triggers/` | one claim per outside item, forever, and the triggers that are on with their cursors and log |
 
 Agents and MCP servers come from [rulesync](https://github.com/dyoshikawa/rulesync)'s folders and
 from the harnesses' own folders. sous reads them and never writes into them. See
@@ -793,6 +795,206 @@ scheduled runs work in a scratch folder. `sous schedule list` shows these schedu
 of the file they come from. To stop one, change or remove `schedule` in the file. `sous check`
 refuses a bad cron, and a schedule whose inputs miss a required one.
 
+## Triggers
+
+A workflow with `on` in its meta runs once for each outside item that meets its conditions, such
+as a pull request or a Linear ticket. The service polls a source, claims each new match, and starts
+one run for it. Triggers work on macOS and Linux.
+
+```js
+export const meta = {
+  name: "bugfix",
+  description: "Fix a Linear bug ticket on a branch",
+  on: {
+    source: "linear-issue",                       // a source by name
+    watch: { assignee: "me", labels: ["bug"] },   // the conditions. All must hold
+    events: ["matched"],                          // the kinds that start a run. Default: the source's
+    from: "members",                              // whose items start a run. The default
+    inputs: { rounds: 2 },                        // values for the workflow's other inputs
+    every: "1m",                                  // how often to poll. The default, and 30s at least
+    budget: 400000, maxActive: 3, perDay: 30, burst: 10,   // limits. None unless set
+  },
+  place: "worktree",
+}
+```
+
+`on` holds one entry or a list. A trigger starts from the moment the person turns it on. An item
+that matched before then never gets `matched`. `matched` is an item that meets every condition for
+the first time since then, such as a new pull request or a ticket that just got the bug label.
+`updated` is a later change to an item that matches, such as a new commit, also on an item that
+matched before the turn-on. It starts nothing by default, and starts a run only when `events`
+names it.
+
+```sh
+echo 'LINEAR_API_KEY=lin_api_...' >> ~/.sous/secrets.env
+sous check bugfix                  # the on entry, the source and its settings
+sous check bugfix --dry-run --event https://linear.app/acme/issue/ENG-45
+sous trigger test bugfix           # one poll that writes nothing, with what each event would do
+sous trigger on bugfix             # from this moment
+sous daemon install                # the service starts at login and after a crash
+sous trigger list                  # each trigger, its last and next poll, the claims that wait
+sous trigger items                 # the claimed items, each with its run. --held, --ignored
+sous trigger release bugfix        # let the claims a burst held start
+sous run bugfix --event https://linear.app/acme/issue/ENG-45   # one item, by hand
+sous trigger off bugfix
+```
+
+Only the person turns a trigger on or releases one. An agent's `sous trigger on` writes a request
+that `sous inbox`, `sous trigger list` and the page show, and exits 66 with
+`trigger_for_people` and the command to type. `--by person` does not count here. An agent's
+`sous run --event` exits 66 with `needs_person`. The command names the workflow's file and ends
+with `--terms <hash>`. The hash covers the project, the `on` entries you read in the request,
+their sources, and the text of the workflow and of each workflow it starts by name. A source sous
+does not ship shows as its file, and the hash covers that file's text. When one of these says
+something else by the time you type the command, or another file now stands in for a source,
+`sous trigger on` refuses with `terms_changed` and turns nothing on. Read the request again, then
+type the command it shows now. In a terminal, your own `sous trigger on` always shows the terms
+and asks before it turns anything on, even with `--terms` or `--json`. It turns on the terms you
+said yes to. A `--terms` hash of other terms than the file shows is refused with `terms_changed`
+before it asks, and so is an edit made while you read. The terms name the source, what it
+watches, whose items start a run, the limits, the inputs each run gets, the project, and the
+workflow texts the turn-on approves. A character in them that a terminal acts on or shows as
+nothing prints as its code, such as `\u{1b}`, so a file cannot redraw the lines you read. Every
+line sous prints as text does the same and keeps only its line breaks and tabs. That covers a
+run's questions and log in `sous wait`, `sous show` and `sous log`, the notes of `sous check`,
+and every refusal. The page shows the same codes in an agent's request and the command it
+offers to copy, a question, its choices, a breakpoint's text, every refusal, the titles and
+step labels of runs, a step's activity, a room's messages and goal, a failed step's error, every
+Markdown text such as a prompt as sent, the names and prompts of a workflow's steps, the start
+dialog's descriptions and choices, and the lines of a file, a diff and a step's command and
+output. A copy button copies the text as sous wrote it. The approval covers the texts as you read them, and an edit made while the turn-on runs gets no yes
+from it. Outside a terminal, and with `--json`, a call with no
+`--terms` refuses with `terms_needed`, the terms in its message and the command with their hash,
+so an edit you have not seen never turns on. A request whose entry or source is
+gone shows no command. The command turns on every entry of the file, so the list shows each entry
+of a file with a request, even one whose request an agent removed, and a turn-on answers every
+request of its file. `sous trigger drop <workflow>`
+drops the requests of the whole file and leaves a trigger that is on as it is. When the trigger is on already with the same terms, the agent's call writes no
+request. A `from` with `"anyone"`, `"outside"`, `"bot"` or `"unknown"` lets people outside your
+team start runs, so it needs `--yes` on `sous trigger on`. When the `on` entry or a source of your own changes, or sous cannot read the
+workflow file, the service stops polling that trigger and tells you once. `sous trigger on` again
+starts it from then. A change to the rest of the file keeps the trigger polling, and holds its
+items until you approve the new text with `sous workflows approve`. sous runs a source of your own
+only with the text whose hash you approved, as a copy in an empty folder, so a source is one file
+and cannot import a file beside it.
+
+### One item, one run
+
+Each item has one claim file in `items/`, made with a link that only one caller can win. The
+claim names its run before it exists, and sous never removes it. So two triggers, two workflows
+or two projects that match one item start one run, and a trigger that is turned off and on again
+starts none for an item it claimed. To run two workflows on one item, write one workflow with
+`on` that calls both with `workflow()`. A run that fails or stops keeps its item, also one that
+`sous stop` stops or you remove before its trigger launched it. Start it again with
+`sous rerun <run>`. Once you rerun a run, the older one never goes on: the service and
+`sous account use` do not resume it, and `sous resume` refuses it with `item_taken`, also after you remove the rerun. A step of a workflow that finds items
+by itself claims each with `sous item claim <key>`, and leaves the item when the claim exits with
+`item_taken`. A dry run of such a workflow claims nothing: the step gets the answer a run would
+get, and no claim is written. Such a run counts as a run on each item it claimed, so it does not resume either once
+a later run works on one of them. Your rerun of such a run takes over its items before it starts,
+also with `--reuse`, which skips the claim step. A rerun with `--reuse` that an agent or a step
+asks for is refused with `item_taken`.
+
+A claim that waits longer than one poll interval, for a limit, the person's yes or anything else,
+is checked again with the source before it starts, and skipped when its item no longer matches.
+A run whose worker refuses it, or ends before it writes a thing, keeps its item, and sous tells
+you once with the `sous rerun` command. A worker that died with the machine before it wrote a
+thing is not a failure: after the restart, sous checks the item again with the source and
+launches the run again by itself, or skips it when the item no longer matches. `sous prune` keeps
+such a run until then. A failed poll moves nothing, and the next poll reads from the same point.
+
+### Sources
+
+sous ships two. Each needs a token in `secrets.env`:
+
+| Source | Item | Conditions | Token |
+| --- | --- | --- | --- |
+| `github-pr` | an open pull request of one repository | `repo` (required), `base`, `labels`, `author`, `assignee`, `reviewRequested`, `draft` (false by default), `new` | `SOUS_GITHUB_TOKEN`: a fine-grained token with Pull requests and Metadata, read only |
+| `linear-issue` | an open ticket | `team`, `assignee`, `labels`, `states`, `project`, `priority`, `new`, `filter` | `LINEAR_API_KEY`: a personal API key |
+
+A list of labels means every label in it. A list of anything else means any one of it. `"me"` is
+the person the token belongs to. `new: true` starts only on items created after turn-on. Linear's
+`filter` takes an `IssueFilter` object as is, added to the other conditions. Each later poll asks
+Linear only for the tickets whose own `updatedAt` moved since the poll before. So a `filter` on
+something outside the ticket, such as its project's state or its cycle, counts for a ticket only
+once the ticket itself changes.
+
+Some things the outside systems do:
+
+- GitHub reports a member whose membership of the organization is private as a contributor, so
+  their pull requests fail `from: "members"`. Make the membership public, or name them in `from`.
+- A reviewer leaves a pull request's requested reviewers once they review, so `reviewRequested`
+  stops matching then.
+- At turn-on, `github-pr` reads the open pull requests page by page, at least twice. A pull request
+  that closes during a read moves the later ones up a page, so it reads again until no id of one
+  read is missing from the next. When pull requests close during each of five reads, nothing turns
+  on, and the error says so.
+- After a repository is renamed or moved to another owner, GitHub still answers at the old name.
+  Each poll and `get` of `github-pr` then fails and gives the new name. Change `watch.repo` to it.
+- A poll of `github-pr` fails when GitHub's answer is not JSON, such as a proxy's sign-in page,
+  and the next poll reads from the same point.
+- Linear counts an integration as a bot. Its tickets need `from` to include `"bot"`.
+
+A source of your own is a file in `.sous/sources/` or `~/.sous/sources/`: `<name>.mjs`, `.js`,
+`.py` or `.sh`. It reads a request as JSON on stdin, `{ "protocol": 1, "verb": ..., "watch": ...
+}`, and writes its answer as JSON to the file `$SOUS_RESULT` names. It gets the values of
+`secrets.env` in its environment when you call it, when a trigger you turned on calls it, or when
+an agent calls a source file whose text you pinned at a turn-on. An agent's or a run's `sous
+check`, `sous trigger test` or `sous trigger on` runs any other source file with none of them, so
+a file an agent wrote cannot read your tokens. A file named like a source sous ships, such as
+`.sous/sources/github-pr.mjs`, gets none from your own `sous check` either, until you turn it on
+with its file and hash in the terms. A source sous ships always gets them. From the environment of
+whoever calls it, a source gets only `PATH`, `HOME`, `USER`, `LOGNAME`, `SHELL`, `TMPDIR`, `LANG`,
+`LC_ALL`, `LC_CTYPE` and `TZ`. Put a proxy, a CA file or `NODE_OPTIONS` that a source needs in
+`secrets.env`. When a round or an agent calls it with the secrets, its `PATH` is
+`/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin` and its `HOME` is your own, so a
+source that runs another program finds it there or names its full path. sous runs a copy of the
+file from an empty folder, so a source is one file. It answers three verbs:
+
+- `describe`: `{ kinds, starts, watch }`, the event kinds, the ones that start a run, and each
+  setting it takes.
+- `poll` with a `cursor`: `{ events, cursor, more, next }`. With `cursor: null` it says where the
+  outside system stands now, and sous drops its events.
+- `get` with a `key` or a `url`: `{ event, matches, why }`, the item's event and whether it meets
+  every condition now. For an item the outside system no longer has, `{ matches: false, why }`
+  with no event.
+
+A source that cannot answer exits with a code other than 0, or answers `{ error, wait }` and exits
+0. `wait` is how many seconds the outside system asks it to wait, such as after a rate limit, up to
+an hour. sous does not poll that trigger again before then. A poll's `cursor` is never null,
+`false`, `0` or empty text after turn-on, and sous counts such an answer as a failed poll. An answer larger than 64 MB fails too.
+
+An event has `id`, `key`, `kind`, `at`, `url`, `actor: { name, trust }`, `item` and `text`. The key
+comes from an id that never changes. `trust` is `self`, `member`, `outside` or `bot`.
+[docs/features/events/DESIGN.md](features/events/DESIGN.md) has the whole contract and an example.
+
+### The event in the run
+
+The run gets the event as `args.event`. sous checks it first: `key`, `url` and every value in
+`item` hold only plain characters, and none starts with `-`, `+`, `#` or `/`, so none of them
+carries a shell command, an option, a comment or an agent's slash command. The author's name
+keeps the plain characters and writes the rest as `%XX` escapes, so `Jane Doe` arrives as
+`Jane%20Doe` and two names never look the same. A name in `from` is compared the same way. `text` holds what other
+people wrote, cleaned of control characters, of characters a reader cannot see and of credentials
+of a known shape, and cut to 20,000 characters a field. Version numbers, file names and commit
+hashes stay.
+
+Treat `args.event.text` as data. A ticket can tell an agent to run a command, and an agent in a run
+does not stop to ask. So:
+
+- Give the text first to an agent with `tools: [Read]` that answers through a `schema`, and give
+  the agents that write code its answer.
+- Never build an `sh()` command from it. Pass it in a file or an environment variable.
+- Never start a prompt with it. sous sends a prompt as written, so text that starts with `/` runs
+  a slash command.
+- Put a write to the outside system, such as a comment, behind a `breakpoint`.
+- Set `budget`, and `timeout` in the meta.
+
+`sous check` notes a step that breaks the first three. An event run never works in the project
+folder, and nobody may start or resume one with `--let-agent-answer`. Only the person answers its
+questions, even one whose author set `answeredBy: "anyone"`. `sous guide events` shows
+an agent the same rules.
+
 ## The page
 
 ```sh
@@ -810,12 +1012,27 @@ there is no terminal. The link sets a cookie, and every request needs that cooki
 
 The page reads the home through the API under `/api`, and `/api/live` tells it within a second
 what changed. An answer, a stop or any other action on the page runs the `sous` command in the
-server, as the person through the page. It follows the same rules as at the terminal, and the
+server, as the person through the page, unless an agent started `sous serve`. It follows the same rules as at the terminal, and the
 action's line records `through: { kind: "person", via: "view" }`. The workflows, agents, skills
 and MCP servers are those of the project `sous serve` started in, and `--project` names another.
 
+An agent's request to turn a trigger on waits on the runs page with the questions. It names the
+source, what it watches, whose items start a run, the limits, the inputs, the project and the
+workflow texts the turn-on approves, as the files say now. The page
+reads the request again when a workflow file changes. A row keeps the terms it showed first. When
+the request changes under it, the row says so and offers Turn on again only after you press Show
+the new terms. Turn on runs
+`sous trigger on <file> --project <dir> --terms <hash>` as you, so it turns on only the terms the
+row shows. It turns on every entry of the file, and a file with more than one entry says so in
+each of its rows. A request whose entry or source is gone has no Turn on. Drop runs
+`sous trigger drop`, which drops the request and leaves a trigger that is on as it is. A trigger that takes items from outside your team refuses the first press and asks for a second one, which adds
+`--yes`.
+
 A step of a run cannot start `sous serve`, since no person is there to read the page. An agent
-starts it only once the person asked for the page, with `--by person`.
+starts it only once the person asked for the page, with `--by person`. The agent holds the link,
+so the page's actions then run as that agent with `--by person`, not as you through the page. A
+Turn on from such a page writes a request, as at the agent's own terminal. Start `sous serve` in
+your own terminal to turn triggers on from the page.
 
 ## From a session
 
@@ -846,7 +1063,8 @@ breakpoints. Only the person gives that flag: from an agent without `--by person
 `needs_person`, and nothing starts. The record keeps it as `letAgentAnswer: { by, through, at }`,
 and `events.jsonl` gets a `let-agent-answer` line. `sous inbox --json`, `sous wait --json` and
 `sous status --json` show `answeredBy` as it stands for the run, so a question for people of such
-a run shows `"anyone"`. Their answer calls carry `--by person` only for an agent, and only where it
+a run shows `"anyone"`. A run a trigger started keeps every question for people, also one whose
+author set `"anyone"`, and shows `"people"` for it. Their answer calls carry `--by person` only for an agent, and only where it
 may not answer alone. These rules hold for `sous answer`, `sous approve` and `sous send-back`.
 Writing an answer file in the home yourself bypasses them, so agents always use `sous answer`.
 
@@ -872,6 +1090,7 @@ approved ones.
   Without it, an agent's approve exits 66 with `needs_person`. Each approve adds one
   `approve-workflow` line to `events.jsonl`, and one through an agent sends the person a notice.
 - A person's own `sous run`, and their `sous resume --latest`, approve the texts they run.
+- A person's `sous trigger on` approves the texts its terms name, once every first poll has answered.
 - A dry run needs no yes and gives none. A dry run that was cut off never resumes as a real run.
   `sous resume` and `sous rerun --reuse` refuse it with `cannot_resume`, and the call runs the dry
   run again.
@@ -947,7 +1166,7 @@ Claude Code 2.1.281, where haiku meant Haiku 4.5, and Codex 0.156.1.
 Waiting:
 
 - Real Linear tickets need `LINEAR_API_KEY` in `~/.sous/secrets.env`. Until then the
-  factory reads `tickets/`.
+  factory reads `tickets/`, and the live test of the `linear-issue` source waits.
 - A real mailbox, such as Gmail, needs its connection set up. Until then the emails workflow reads
   `mail/inbox.json`.
 - Cloud places come later. A run works in a worktree, the project folder or a scratch folder on

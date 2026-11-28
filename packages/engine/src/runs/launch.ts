@@ -10,7 +10,7 @@ import { makePlace, preparePlace, type PreparedPlace } from "../places/places.js
 import { loadConfig, rememberProject, type HomePaths, type OrcConfig, type Place } from "./home.js";
 import { accountsForRun } from "../accounts.js";
 import { bootId } from "../process-alive.js";
-import { saveRecord, updateRecord, type RunRecord } from "./records.js";
+import { loadRecord, noteRerun, saveRecord, updateRecord, type RunRecord } from "./records.js";
 import { logFile } from "./store.js";
 import type { Priority } from "./slots.js";
 import { Refusal } from "./refusal.js";
@@ -19,8 +19,11 @@ import { recordAndTell, type Tell } from "./notify.js";
 import { letAgentAnswerBy, mayStart } from "./consent.js";
 import { needApproval } from "./approval-check.js";
 import { workflowHash } from "./approvals.js";
+import { checkEventStart, claimsHeldBy, joinClaim, joinHeldClaims, refuseAgentAnswers, refuseOtherStarters } from "./triggers/start.js";
 
 export interface CreateRunRequest {
+  /** The run id a trigger's claim holds. Every other start gets a new one. */
+  runId?: string;
   workflow: string;
   projectDir: string;
   inputs: Record<string, unknown>;
@@ -59,6 +62,12 @@ export class InputProblems extends Error {
 /** Check the request and write the run's record. Nothing runs yet. */
 export function createRun(paths: HomePaths, request: CreateRunRequest): RunRecord {
   const resolved = resolveWorkflow(paths, request.projectDir, request.workflow);
+  // A rerun of a run an outside event started goes through the claim of its item too, even when
+  // the workflow has no meta.on now. So does a trigger's start, whose claim may have waited while
+  // the person took meta.on out of the file.
+  const eventRules =
+    request.origin !== "check" && (!!resolved.extras.on || request.who.through.kind === "trigger" || (request.rerunOf !== undefined && !!loadRecord(paths, request.rerunOf)?.event));
+  if (eventRules) refuseOtherStarters(request.who, resolved.name);
   const checked = checkInputs(resolved.extras, request.inputs);
   const args = checked.args;
   const problems = [...(resolved.extras.metaProblems ?? []), ...checked.problems];
@@ -69,6 +78,14 @@ export function createRun(paths: HomePaths, request: CreateRunRequest): RunRecor
   }
   if (problems.length) throw new InputProblems(resolved.name, problems);
   mayStart(resolved, request.who, request.command ?? `sous run ${resolved.name}`);
+  if (request.runId !== undefined && (request.who.through.kind !== "trigger" || loadRecord(paths, request.runId))) {
+    throw new Error(`a start gives its own run id only for a trigger's claim, and only once: ${request.runId}`);
+  }
+  // A workflow with meta.on starts only with an event, through the claim of its item. A dry run
+  // claims nothing.
+  const eventStart = eventRules ? checkEventStart(paths, args, request.who, request.runId, resolved.name) : undefined;
+  if (eventStart && "problem" in eventStart) throw new InputProblems(resolved.name, [eventStart.problem]);
+  refuseAgentAnswers(resolved.name, !!eventStart, !!request.letAgentAnswer);
   const letAgentAnswer = request.letAgentAnswer ? letAgentAnswerBy(request.who, request.command ?? `sous run ${resolved.name} --let-agent-answer`, new Date()) : undefined;
   // A person's start makes its project known before the check, so a first use there seeds its
   // workflows. Another start makes it known only once the record is written, so each start calls
@@ -78,17 +95,32 @@ export function createRun(paths: HomePaths, request: CreateRunRequest): RunRecor
   if (request.origin !== "check") needApproval(paths, request.projectDir, resolved, request.who);
   const config = loadConfig(paths);
   const budget = request.budget ?? configBudget(paths, config, request.command ?? `sous run ${resolved.name}`);
-  const runId = generateRunId();
+  const runId = request.runId ?? generateRunId();
   const reuse = request.reuseFrom;
+  // A rerun works on the items its run claimed. Only the person moves an item to a new run, and a
+  // rerun that reuses the claim step would hold it with no claim at all.
+  const held = request.rerunOf && request.origin !== "check" ? claimsHeldBy(paths, request.rerunOf) : [];
+  if (held.length && reuse && !person) {
+    throw new Refusal("item_taken", `${request.rerunOf} holds ${held.join(", ")}, and only the person moves an item to a new run`, "Ask the person to rerun it, or rerun it without --reuse so its claim step asks again.", null);
+  }
   // A run that reuses another's results needs that run's files too, so it works where it did. Its
   // worktree's folder went when that run ended, so sous makes it again from the branch.
   const place = reuse ? reuse.place : (request.place ?? resolved.extras.place ?? config.defaultPlace);
+  if (eventStart && place === "folder") {
+    throw new Refusal("workflow_invalid", `${resolved.name} works in the project folder, and a run an outside event starts never does`, `Set place: "worktree" or place: "none" in the meta of ${resolved.file}.`, null);
+  }
   const prepared = reuse ? reusedPlace(reuse) : preparePlace(paths, place, runId, request.projectDir);
+  // Everything that can still fail comes before the claim is joined, so a refusal leaves the claim as it was.
+  const accounts = accountsForRun(paths, process.env, { caller: request.caller, parentRunId: request.startedByRun });
+  const event = eventStart ? joinClaim(paths, eventStart.event, request.who, runId, resolved.name) : undefined;
+  if (held.length && person) joinHeldClaims(paths, held, request.rerunOf!, runId, request.who);
+  // The run the person reran may still resume. It no longer claims an item, since the rerun does.
+  if (request.rerunOf && person && request.origin !== "check") noteRerun(paths, request.rerunOf, runId);
   const record: RunRecord = {
     runId,
     workflow: resolved.name,
     file: resolved.file,
-    args,
+    args: eventStart ? { ...args, event: eventStart.event } : args,
     place,
     cwd: prepared.cwd,
     projectDir: request.projectDir,
@@ -96,6 +128,7 @@ export function createRun(paths: HomePaths, request: CreateRunRequest): RunRecor
     priority: request.priority ?? "user",
     origin: request.origin ?? "cli",
     ...(request.schedule ? { schedule: request.schedule } : {}),
+    ...(event ? { event } : {}),
     createdAt: new Date().toISOString(),
     ...(request.overrides && Object.keys(request.overrides).length ? { overrides: request.overrides } : {}),
     ...(request.defaultModel ? { defaultModel: request.defaultModel } : {}),
@@ -108,7 +141,7 @@ export function createRun(paths: HomePaths, request: CreateRunRequest): RunRecor
     through: request.who.through,
     ...(letAgentAnswer ? { letAgentAnswer } : {}),
     workflowHash: workflowHash(resolved.script),
-    accounts: accountsForRun(paths, process.env, { caller: request.caller, parentRunId: request.startedByRun }),
+    accounts,
   };
   saveRecord(paths, record);
   if (!person) rememberProject(paths, request.projectDir);

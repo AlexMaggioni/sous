@@ -12,6 +12,7 @@ import { cmdJoin } from "./join.js";
 import { cmdStep } from "./step.js";
 import { cmdDaemon, cmdSchedule } from "./service.js";
 import { cmdAccount, cmdDoctor, cmdGuide, cmdHook, cmdSkill } from "./setup.js";
+import { cmdItem, cmdTrigger } from "./trigger.js";
 import { cmdUpdate, cmdVersion } from "./update.js";
 import { cmdAgents, cmdCheck, cmdWorkflows } from "./workflows.js";
 
@@ -20,9 +21,15 @@ export interface Machine {
   /** Input files, such as the answers of a dry run. */
   readText(file: string): string;
   exists(file: string): boolean;
-  /** The guide topics and the skill, next to dist/cli.js. */
+  /** Write a file, and make its folder first. */
+  writeText(file: string, text: string): void;
+  remove(file: string): void;
+  /** The guide topics, the skill and the sources sous ships, next to dist/cli.js. */
   guideDir: string;
   skillDir: string;
+  sourcesDir: string;
+  /** The system sous runs on, which picks the service's installer. */
+  platform: NodeJS.Platform;
   /** Start the service in the background, and give its pid. */
   spawnDaemon(paths: HomePaths): number | undefined;
   /** End the service. */
@@ -117,6 +124,8 @@ export const COMMANDS: Record<string, CommandSpec> = {
   check: { run: cmdCheck, flags: takes("project", "dry-run", "answers", "json"), inputs: true },
   schedule: { run: cmdSchedule, flags: takes("cron", "place", "project", "by", "json"), inputs: true },
   daemon: { run: cmdDaemon, flags: takes("json") },
+  trigger: { run: cmdTrigger, flags: takes("project", "terms", "yes", "held", "ignored", "all", "by", "json") },
+  item: { run: cmdItem, flags: takes("by", "json") },
   gc: { run: cmdGc, flags: takes("dry-run", "by", "json") },
   discard: { run: cmdDiscard, flags: takes("yes", "by", "json") },
   prune: { run: cmdPrune, flags: takes("days", "by", "json") },
@@ -131,4 +140,4 @@ export const COMMANDS: Record<string, CommandSpec> = {
 };
 
 /** The other names a command answers to. Help does not list them. */
-export const ALIASES: Record<string, CommandSpec> = { ls: COMMANDS.list!, logs: COMMANDS.log!, questions: COMMANDS.inbox!, schedules: COMMANDS.schedule!, accounts: COMMANDS.account! };
+export const ALIASES: Record<string, CommandSpec> = { ls: COMMANDS.list!, logs: COMMANDS.log!, questions: COMMANDS.inbox!, schedules: COMMANDS.schedule!, accounts: COMMANDS.account!, triggers: COMMANDS.trigger!, items: COMMANDS.item! };

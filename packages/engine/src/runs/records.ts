@@ -7,7 +7,7 @@
 
 import { appendFileSync, existsSync, readFileSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
 import type { HarnessId, SteerOutcome } from "@sous-run/harnesses";
-import { appendJsonLine, readJsonFile, readJsonLines, writeJsonFile } from "../json-file.js";
+import { appendJsonLine, appendJsonLineDurably, readJsonFile, readJsonLines, writeJsonFile, writeJsonFileDurably } from "../json-file.js";
 import { processAlive } from "../process-alive.js";
 import { redactText } from "../redact.js";
 import type { ActivityEntry, ActivityStep, OnActivity } from "../steps/activity.js";
@@ -15,7 +15,7 @@ import type { PlaceNotes } from "../places/places.js";
 import type { By, Through } from "./actions.js";
 import type { HomePaths, Place } from "./home.js";
 import type { Priority } from "./slots.js";
-import { activityFile, joinRequestFile, noteFile, pauseRequestFile, recordFile, recordFiles, snapshotFile, stopRequestFile, tellRequestFile } from "./store.js";
+import { activityFile, itemsFile, joinRequestFile, noteFile, pauseRequestFile, recordFile, recordFiles, snapshotFile, stopRequestFile, tellRequestFile } from "./store.js";
 import { Refusal } from "./refusal.js";
 
 export interface RunRecord {
@@ -33,9 +33,12 @@ export interface RunRecord {
   worktree?: string;
   branch?: string;
   priority: Priority;
-  /** Who started it: a person at the command line, a schedule, a rerun, or an agent in another run. */
-  origin: "cli" | "schedule" | "rerun" | "agent" | "check";
+  /** Who started it: a person at the command line, a schedule, a rerun, an agent in another run,
+   *  or an outside event through a trigger. */
+  origin: "cli" | "schedule" | "rerun" | "agent" | "check" | "event";
   schedule?: string;
+  /** The item of a run whose inputs hold an event, and the trigger that started it, if one did. */
+  event?: { key: string; url?: string; trigger?: string };
   /** The worker process, while one runs the run. */
   pid?: number;
   /** The boot the pid belongs to. A pid from another boot names some other process. */
@@ -161,7 +164,12 @@ export function loadSnapshot(paths: HomePaths, runId: string): Record<string, st
 }
 
 export function saveRecord(paths: HomePaths, record: RunRecord): void {
-  writeJsonFile(recordFile(paths, record.runId), record);
+  // The record of an item's run reaches the disk before the call returns. A trigger's round marks
+  // the claim started only after this, so a power cut never leaves its started claim with no run.
+  // The person's start writes its claim first. A cut there leaves a started claim with no run, and
+  // the person's next sous run --event on the item starts a run again. A rerun can take over the
+  // items its run claimed with sous item claim, which hold no event, so its record goes the same way.
+  (record.event || record.rerunOf ? writeJsonFileDurably : writeJsonFile)(recordFile(paths, record.runId), record);
 }
 
 /**
@@ -372,6 +380,38 @@ export function activityWriter(paths: HomePaths, runId: string, secrets: readonl
 /** The run's saved activity, oldest first. */
 export function readActivity(paths: HomePaths, runId: string): ActivityLine[] {
   return readJsonLines<ActivityLine>(activityFile(paths, runId));
+}
+
+/**
+ * Note that a step of the run claims `key`. A command writes this beside the record, since the
+ * worker alone writes the record while it runs. The note reaches the disk before the claim is
+ * made, so a crash between the two leaves a note with no claim, which counts for nothing, and never
+ * a claim the run does not know it holds.
+ */
+export function noteRunItem(paths: HomePaths, runId: string, key: string): void {
+  if (runItems(paths, { runId }).includes(key)) return;
+  appendJsonLineDurably(itemsFile(paths, runId), { key });
+}
+
+/**
+ * Note that the person reran `runId` as `rerunId`. createRun writes it before the rerun's record,
+ * in the file of the run's items, which runItems reads only for keys. The note counts only while
+ * the rerun's record is there, so a crash between the two leaves a note that counts for nothing.
+ */
+export function noteRerun(paths: HomePaths, runId: string, rerunId: string): void {
+  appendJsonLineDurably(itemsFile(paths, runId), { rerun: rerunId });
+}
+
+/** The runs the person started to rerun `runId`, as noteRerun wrote them, whose records are there. */
+export function personReruns(paths: HomePaths, runId: string): string[] {
+  const reruns = readJsonLines<{ rerun?: unknown }>(itemsFile(paths, runId)).flatMap((line) => (typeof line.rerun === "string" ? [line.rerun] : []));
+  return reruns.filter((rerun) => isRunId(rerun) && loadRecord(paths, rerun) !== undefined);
+}
+
+/** The item keys a run works on: the key of its event and the keys its steps claimed. */
+export function runItems(paths: HomePaths, record: Pick<RunRecord, "runId" | "event">): string[] {
+  const claimed = readJsonLines<{ key?: unknown }>(itemsFile(paths, record.runId)).flatMap((line) => (typeof line.key === "string" ? [line.key] : []));
+  return [...new Set([...(record.event ? [record.event.key] : []), ...claimed])];
 }
 
 export function updateRecord(paths: HomePaths, runId: string, change: Partial<RunRecord>): RunRecord | undefined {

@@ -27,7 +27,7 @@ import { loadConfig, loadSecrets, type HomePaths } from "../runs/home.js";
 import { projectWorkflows, resolveWorkflow } from "./dir.js";
 import { checkInputs } from "./meta.js";
 import { ROOM_KEYS, ROOM_TURNS, SAYS } from "../room/options.js";
-import { readWorkflowScript, type RoomRef, type ScriptRefs, type Seen } from "./script.js";
+import { readWorkflowScript, type RoomRef, type ScriptCall, type ScriptRefs, type Seen } from "./script.js";
 
 export interface CheckResult {
   workflow: string;
@@ -36,6 +36,25 @@ export interface CheckResult {
   inputs: Record<string, unknown>;
   problems: string[];
   notes: string[];
+}
+
+/**
+ * Hints for a workflow that outside events start. Other people write args.event.text, so a shell
+ * command built from it, a prompt that starts with it, or an agent with every tool, is worth a
+ * second look. A hint, not a proof.
+ */
+function eventNotes(calls: ScriptCall[], agents: ReturnType<typeof lookupAgents>): string[] {
+  const notes: string[] = [];
+  for (const call of calls) {
+    const name = call.label ? `the step ${call.label}` : `a ${call.kind}() step`;
+    if (call.eventText) notes.push(`${name} builds a shell command from args.event.text, which other people write. Pass it in a file or an environment variable, never in the command.`);
+    if (call.promptEventText) notes.push(`${name} starts its prompt with args.event.text, which other people write. sous sends a prompt as written, so text that starts with / runs a slash command. Put your own words first.`);
+    if (call.kind !== "agent") continue;
+    const planned = call.agent ? planStep(agents, call.agent, call.model ? { model: call.model } : {}) : undefined;
+    const tools = planned && "plan" in planned ? planned.plan.tools : undefined;
+    if (!tools?.length) notes.push(`${name} has no tools list, so its agent can run any tool. Give the step that reads args.event.text an agent with tools: [Read] and a schema, as sous guide events shows.`);
+  }
+  return notes;
 }
 
 export function checkWorkflow(paths: HomePaths, projectDir: string, nameOrPath: string, given?: Record<string, unknown>): CheckResult {
@@ -139,6 +158,7 @@ export function checkWorkflow(paths: HomePaths, projectDir: string, nameOrPath: 
     const next = nextRun(parseCron(extras.schedule.cron));
     notes.push(`the service starts it at "${extras.schedule.cron}"${next ? `, next ${next.toLocaleString()}` : ""}, when it runs (sous daemon start)`);
   }
+  if (extras.on?.length) notes.push(...eventNotes(resolved.refs.calls, agents));
   return {
     workflow: resolved.name,
     file: resolved.file,

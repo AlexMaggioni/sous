@@ -6,9 +6,20 @@ import { CodeFrame, CodeLines, TokenLine } from "./code-block.tsx";
 import { langOf, useTokens } from "./highlight.ts";
 import { ScrollBox } from "./scroll-area.tsx";
 import { Segmented } from "./segmented.tsx";
+import { visibleLines } from "../visible.ts";
 
 // A node of the markdown tree, as react-markdown hands it to a component.
 type MdNode = { type: string; tagName?: string; value?: string; children?: MdNode[] };
+
+/** Markdown turns a character reference such as &#x202E; into its character while it parses, after
+ *  the text was escaped, so every text node of the parsed tree is escaped again. */
+const rehypeVisible = () => (tree: MdNode) => {
+  const walk = (node: MdNode) => {
+    if (node.type === "text" && node.value !== undefined) node.value = visibleLines(node.value);
+    node.children?.forEach(walk);
+  };
+  walk(tree);
+};
 
 const textOf = (node: MdNode): string => (node.type === "text" ? (node.value ?? "") : (node.children ?? []).map(textOf).join(""));
 const cellsOf = (node: MdNode): MdNode[] => (node.tagName === "th" ? [node] : (node.children ?? []).flatMap(cellsOf));
@@ -88,7 +99,8 @@ function splitFrontmatter(text: string): { fields: [string, string][]; body: str
 
 /** Rendered markdown with GitHub's tables, task lists and strikethrough. Raw HTML stays text. Frontmatter shows as a small table. */
 export function Markdown({ children }: { children: string }) {
-  const { fields, body } = splitFrontmatter(children);
+  // An agent or a workflow file may have written the text, so each hidden character shows as its code.
+  const { fields, body } = splitFrontmatter(visibleLines(children.replace(/\r\n?/g, "\n")));
   return (
     <div className="prose">
       {fields.length > 0 && (
@@ -103,7 +115,7 @@ export function Markdown({ children }: { children: string }) {
           </tbody>
         </table>
       )}
-      <ReactMarkdown remarkPlugins={[remarkGfm]} components={COMPONENTS}>
+      <ReactMarkdown remarkPlugins={[remarkGfm]} rehypePlugins={[rehypeVisible]} components={COMPONENTS}>
         {body}
       </ReactMarkdown>
     </div>

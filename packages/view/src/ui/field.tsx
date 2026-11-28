@@ -8,6 +8,7 @@ import { Check, ChevronDown, CircleAlert } from "lucide-react";
 import type { ComponentProps, ReactNode } from "react";
 import type { Input as InputSpec } from "../api/contract.ts";
 import { POPUP } from "./motion.ts";
+import { visible } from "../visible.ts";
 
 // Inputs sit on --bg-raised with a --border-strong line, 32px tall and 40px under 700px.
 const CONTROL =
@@ -47,7 +48,7 @@ export function Field({ label, note, description, error, name, disabled, childre
         {label}
         {note && <span className="text-xs font-normal text-muted">{note}</span>}
       </FieldLabel>
-      {description && <FieldDescription className="mt-0.5 text-xs text-muted">{description}</FieldDescription>}
+      {description && <FieldDescription className="mt-0.5 text-xs text-muted">{typeof description === "string" ? visible(description) : description}</FieldDescription>}
       <div className="mt-1.5">{children}</div>
       {error && <ErrorLine>{error}</ErrorLine>}
     </SdkField>
@@ -72,7 +73,7 @@ export type Option = string | { value: string; label: string };
 
 /** A pick of one value from a list that opens under it. A string option is its own label. */
 export function SelectInput({ options, placeholder = "Choose one", name, value, defaultValue, onValueChange, required, disabled }: { options: readonly Option[]; placeholder?: string; name?: string; value?: string; defaultValue?: string; onValueChange?: (value: string) => void; required?: boolean; disabled?: boolean }) {
-  const items = options.map((o) => (typeof o === "string" ? { value: o, label: o } : o));
+  const items = options.map((o) => (typeof o === "string" ? { value: o, label: visible(o) } : { ...o, label: visible(o.label) }));
   return (
     <Select
       items={items}
@@ -134,7 +135,7 @@ export function CheckboxInput({ children, name, checked, defaultChecked, onCheck
 /** The note after an input's name: required, its default, or optional. */
 function noteOf(input: InputSpec): string {
   if (input.required) return "required";
-  if (input.default !== undefined) return `default ${JSON.stringify(input.default)}`;
+  if (input.default !== undefined) return `default ${visible(JSON.stringify(input.default))}`;
   return "optional";
 }
 
@@ -144,7 +145,7 @@ function noteOf(input: InputSpec): string {
  * default and submits under the input's name, so the form reads every value with FormData.
  */
 export function InputField({ input, error }: { input: InputSpec; error?: string }) {
-  const label = <code className="font-mono text-xs font-normal">{input.name}</code>;
+  const label = <code className="font-mono text-xs font-normal">{visible(input.name)}</code>;
   const fallback = input.default === undefined ? undefined : input.default;
   if (input.type === "boolean") {
     return (
@@ -155,7 +156,7 @@ export function InputField({ input, error }: { input: InputSpec; error?: string 
         </FieldLegend>
         <div className="mt-1.5">
           <CheckboxInput name={input.name} defaultChecked={fallback === true}>
-            {input.description ?? input.name}
+            {visible(input.description ?? input.name)}
           </CheckboxInput>
         </div>
       </FieldSet>

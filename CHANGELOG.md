@@ -55,6 +55,32 @@ says.
 - A step cut off by a stop, a time limit, the budget, the subscription limit or a kill goes on in
   its own session and folder when the run resumes, in a nested workflow or a worktree too.
 
+### Triggers
+
+- `on` in a workflow's meta names a source and its conditions. Once the person types
+  `sous trigger on <workflow>`, the service polls the source and starts one run for each item
+  that starts to meet every condition, with the event in `args.event`. macOS and Linux only.
+- sous ships two sources. `github-pr` watches the open pull requests of a repository with
+  `SOUS_GITHUB_TOKEN`, and `linear-issue` watches Linear tickets with `LINEAR_API_KEY`. A source
+  of your own is a `.mjs`, `.js`, `.py` or `.sh` file in `.sous/sources/` or `~/.sous/sources/`.
+- An item gets one run, ever, across every trigger, workflow and project. sous claims it in
+  `items/` with a link only one caller can win, and never removes the claim. A run that fails
+  keeps its item, and the person starts it again with `sous rerun`.
+- Only the person turns a trigger on, releases one, or starts one item by hand with
+  `sous run <workflow> --event <url>`. An agent's `sous trigger on` writes a request and exits 66
+  with `trigger_for_people`.
+- The page that `sous serve` opens lists an agent's requests with the questions. Its Turn on
+  button runs `sous trigger on` as the person, and Drop runs `sous trigger off`.
+- `from` says whose items start a run, members by default. `budget`, `maxActive`, `perDay` and
+  `burst` limit a trigger, and none is set unless the entry sets it.
+- `sous trigger test` polls once and writes nothing. `sous trigger list`, `items`, `release` and
+  `off`, and `sous item claim` for a workflow that finds items itself, complete the set.
+  `sous check --dry-run --event <url>` runs a dry run on one item.
+- `sous check` notes a step that builds a shell command from `args.event.text`, a prompt that
+  starts with it, and an agent step with no tools list. `sous guide events` has the rules.
+- `sous daemon install` starts the service at login and after a crash, with launchd on macOS and
+  a systemd user unit on Linux.
+
 ### Examples
 
 - `examples/build` builds one stage of a project from its design. A planner cuts it into tickets,

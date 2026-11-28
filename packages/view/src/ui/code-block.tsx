@@ -4,15 +4,20 @@ import { lineCount, plural } from "../format.ts";
 import { CopyButton } from "./copy.tsx";
 import { langOf, useTokens, type Token } from "./highlight.ts";
 import { ScrollBox } from "./scroll-area.tsx";
+import { visible, visibleLines } from "../visible.ts";
 
-/** A line's tokens, or its plain text while they load. */
+/**
+ * A line's tokens, or its plain text while they load. A file an agent edited can hold a character
+ * that reorders or hides the code, such as a right-to-left override, so each one shows as its
+ * code. The highlighter reads the raw text, and the copy buttons copy it.
+ */
 export function TokenLine({ tokens, text }: { tokens: Token[] | undefined; text: string }) {
-  if (!tokens) return <>{text}</>;
+  if (!tokens) return <>{visibleLines(text)}</>;
   return (
     <>
       {tokens.map((t, i) => (
         <span key={i} style={t.color ? { color: t.color } : undefined} className={`${t.italic ? "italic" : ""} ${t.strong ? "font-medium" : ""}`}>
-          {t.text}
+          {visibleLines(t.text)}
         </span>
       ))}
     </>
@@ -59,7 +64,7 @@ export function CodeFrame({ path, meta, copy, copyLabel, children }: { path?: st
   return (
     <div className="max-w-full min-w-0 overflow-hidden rounded-lg border border-line bg-raised">
       <div className="flex min-h-8 items-center gap-2 border-b border-line pr-1 pl-3 text-xs text-muted">
-        <span className="min-w-0 flex-1 truncate font-mono">{path}</span>
+        <span className="min-w-0 flex-1 truncate font-mono">{path === undefined ? path : visible(path)}</span>
         <span className="flex-none">{meta}</span>
         {copy !== undefined && <CopyButton text={copy} label={copyLabel ?? (path ? "Copy the file" : "Copy")} />}
         {copy === undefined && <span className="h-6" />}
