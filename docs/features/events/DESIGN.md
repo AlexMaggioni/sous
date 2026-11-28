@@ -363,8 +363,10 @@ poll and on each service tick.
 
 1. Stop when something holds the claim: a limit the trigger sets, a burst, a missing yes. Write the
    reason in the claim as `held`, and `heldAt` the first time, and try at the next tick.
-2. If the run's record is missing and the claim has `heldAt`, call the source with `get` for the
-   key. When the item no longer meets every condition, write `state: "skipped"` and the source's
+2. If no poll and no `get` saw the item match within one poll interval, call the source with
+   `get` for the key. The poll that made the claim counts, so a claim that starts in its own round
+   needs no call. The check reads the claim's age alone, so a claim that waited for any reason,
+   such as a cut-off round, gets it. When the item no longer meets every condition, write `state: "skipped"` and the source's
    `why` in the claim, with fsync, and tell the person once. When the call fails, the claim stays
    held until the next tick. When it matches, go on. The run gets the event the claim holds.
 3. If the run's record is missing, call `createRun` with the claim's run id. The request has
@@ -372,7 +374,11 @@ poll and on each service tick.
    `who: { by: "sous", through: { kind: "trigger", trigger: "<id>" } }`. Preparing the place again
    for the same run returns the same place.
 4. If no worker ever ran the run, write `launchingAt` in the claim with fsync, then launch it.
-5. Write `state: "started"` and `startedAt` in the claim, with fsync.
+5. Write `state: "started"` and `startedAt` in the claim, with fsync. The claim's marker stays
+   until the run shows a worker, a saved engine state or a held lease. When the worker refused the
+   run, or 30 seconds after `launchingAt` the run shows neither, sous logs `failed`, tells the
+   person once with `sous rerun <run>`, and removes the marker. The run keeps its item, as a
+   failed run does.
 
 After a crash, step 4 decides from what is on disk.
 
@@ -401,7 +407,7 @@ fails or stops does not free the item.
 | `items/<xx>/<hash>.json` | one claim per key, forever | temporary file, fsync, link, fsync the folder. Later changes: temporary file, fsync, rename |
 | `triggers/triggers.json` | the triggers that are on, with what the person pinned | temporary file, fsync, rename, fsync the folder |
 | `triggers/cursors/<trigger>.json` | the source's cursor, the last good poll, failures in a row, the next poll time | same |
-| `triggers/open/<hash>` | an empty marker per claim that still needs a start | created before the claim, removed at `started` or `skipped` |
+| `triggers/open/<hash>` | an empty marker per claim that still needs a start, or whose run shows no worker yet | created before the claim, removed at `skipped`, or once a started run shows a worker or fails to start |
 | `triggers/log.jsonl` | one line per decision: polled, ignored, claimed, held, started, skipped, follow-up, failed, gap | appended, text redacted and cut to 1,000 bytes |
 | `triggers/requests/<trigger>.json` | an agent's request to turn a trigger on, until the person answers | temporary file, rename |
 | `triggers/lock` | who polls and settles now: pid, boot id, token | exclusive create |
@@ -584,7 +590,7 @@ A trigger has no limit unless its `on` entry sets one.
 
 | Limit | When it is reached |
 | --- | --- |
-| `maxActive` | That many runs of this trigger have started and not finished, counting those that wait for the person. Further claims wait. |
+| `maxActive` | That many runs of this trigger have started and not finished, counting those that wait for the person and those about to launch. A run whose worker refused it or never wrote a thing counts no more. Further claims wait. |
 | `perDay` | That many starts in the last 24 hours. Further claims wait. |
 | `burst` | More new claims than this in one poll hold the trigger, with one notice. `sous trigger release` lets them start under the other limits. `sous trigger off` marks them `skipped`. |
 | `budget` | Each go of a run pauses at this many tokens, as `--budget` does. |

@@ -1,6 +1,7 @@
 // A home with a project, the fake source copied into the project's sources, and a workflow fix
 // whose meta.on watches the world. The clock starts now and each round moves it 10 minutes on,
-// so every trigger is due. The launcher only notes the runs it would start.
+// so every trigger is due. The launcher notes the runs it would start, and gives each a running
+// state, as a worker would.
 
 import { copyFileSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -9,7 +10,7 @@ import type { HomePaths } from "../../src/runs/home.js";
 import type { Launcher } from "../../src/runs/launch.js";
 import { previewOn, turnOn, type TurnOnRequest } from "../../src/runs/triggers/registry.js";
 import { round, type RoundDeps } from "../../src/runs/triggers/round.js";
-import { PERSON, testHome } from "../../src/testing.js";
+import { PERSON, plantState, testHome } from "../../src/testing.js";
 import { WORLD_SOURCE, world, type World, type WorldState } from "./world.js";
 
 export interface TriggerHome {
@@ -47,8 +48,12 @@ export function triggerHome(options: { world?: Partial<WorldState>; on?: Record<
   const lines: string[] = [];
   let clock = Date.now();
   const tell = (title: string, body: string) => told.push(`${title}: ${body}`);
+  // A launched run has a state, as one whose worker started has. A run with none never started,
+  // and holds no place under maxActive.
   const launch: Launcher = (_paths, runId, mode) => {
     launched.push(`${mode} ${runId}`);
+    const at = new Date(clock).toISOString();
+    if (mode === "start") plantState(paths, { runId, status: "running", startedAt: at, updatedAt: at, agents: [], logs: [], phases: [] });
   };
   const workflow = (name: string, on: unknown, meta?: Record<string, unknown>, body?: string) => {
     const file = join(projectDir, ".sous", "workflows", `${name}.js`);

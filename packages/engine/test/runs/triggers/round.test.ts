@@ -8,7 +8,8 @@ import { approveWorkflow } from "../../../src/runs/approvals.js";
 import { createRun } from "../../../src/runs/launch.js";
 import { discardRun, listRuns, pruneRuns, rerunRun, resumeRun, startRun } from "../../../src/runs/run.js";
 import { removeRun } from "../../../src/runs/remove.js";
-import { loadRecord } from "../../../src/runs/records.js";
+import { loadRecord, updateRecord } from "../../../src/runs/records.js";
+import type { Launcher } from "../../../src/runs/launch.js";
 import { listClaims, readClaim } from "../../../src/runs/triggers/items.js";
 import { readTriggers, releaseTrigger, turnOff, writeTriggers } from "../../../src/runs/triggers/registry.js";
 import { round, type CutPoint } from "../../../src/runs/triggers/round.js";
@@ -264,6 +265,66 @@ describe("a round cut off after its claims", () => {
     assert.match(readTriggers(h.paths)[0]!.held ?? "", /^burst: 3 new items/);
   });
 
+  it("asks the source about a claim the cut left once it waited past a poll interval, and skips it when the item closed", async () => {
+    const h = triggerHome({ on: { burst: 5 } });
+    const id = (await h.on()).triggers[0]!.id;
+    for (const item of [1, 2]) h.w.touch(item, { open: true });
+    let claims = 0;
+    await assert.rejects(h.round({ cut: (at) => { if (at === "claim" && ++claims === 2) throw new Error("cut"); } }));
+    assert.equal(listClaims(h.paths).length, 1);
+    h.w.set((state) => {
+      state.fail = "the network is down";
+    });
+    await h.round();
+    h.w.touch(1, { open: false });
+    h.w.set((state) => {
+      delete state.fail;
+    });
+    await h.round();
+    assert.equal(readCursor(h.paths, id)!.claiming, undefined);
+    assert.equal(readClaim(h.paths, key(1))!.state, "skipped", "the item closed while its claim waited");
+    assert.deepEqual(started(h), [runOf(h, 2)]);
+  });
+
+  it("asks the source before it launches a run whose record a cut left, and a run that never starts holds no place under maxActive", async () => {
+    const h = triggerHome({ on: { maxActive: 1 } });
+    await h.on();
+    h.w.touch(1, { open: true });
+    await assert.rejects(h.round({ cut: (at) => { if (at === "record") throw new Error("cut"); } }));
+    const first = runOf(h, 1)!;
+    assert.ok(loadRecord(h.paths, first), "the cut came after the record");
+    h.w.touch(1, { open: false });
+    h.w.touch(2, { open: true });
+    await h.round();
+    assert.equal(readClaim(h.paths, key(1))!.state, "skipped");
+    assert.equal(h.launched.filter((line) => line.endsWith(first)).length, 0, "the closed item's run never launched");
+    await h.round();
+    assert.deepEqual(started(h), [runOf(h, 2)], "the run that never started does not hold maxActive");
+  });
+
+  it("tells the person once of a run its worker refused, or whose worker never wrote a thing, and frees its place under maxActive", async () => {
+    const h = triggerHome({ on: { maxActive: 1 } });
+    await h.on();
+    const quiet: Launcher = (_paths, runId, mode) => void h.launched.push(`${mode} ${runId}`);
+    h.w.touch(1, { open: true });
+    await h.round({ launch: quiet });
+    const first = runOf(h, 1)!;
+    assert.equal(markers(h.paths).length, 1, "the launched run shows no worker yet");
+    updateRecord(h.paths, first, { refused: "fix.js changed after sous checked it, so the run did not start" });
+    h.w.touch(2, { open: true });
+    await h.round({ launch: quiet });
+    assert.deepEqual(started(h), [first, runOf(h, 2)], "the refused run holds no place");
+    assert.deepEqual(h.told.filter((line) => line.startsWith("fix did not start")), [`fix did not start: ${readClaim(h.paths, key(1))!.url}: fix.js changed after sous checked it, so the run did not start. The item stays with this run. sous rerun ${first} starts it again.`]);
+    h.w.touch(3, { open: true });
+    await h.round({ launch: quiet });
+    assert.deepEqual(started(h), [first, runOf(h, 2), runOf(h, 3)], "a run with no state 10 minutes after its launch holds none either");
+    assert.match(h.told.filter((line) => line.startsWith("fix did not start"))[1] ?? "", new RegExp(`run ${runOf(h, 2)} launched, and its worker ended before it wrote a thing`));
+    assert.equal(readClaim(h.paths, key(1))!.state, "started", "a run that did not start keeps its item");
+    await h.round();
+    assert.equal(h.told.filter((line) => line.startsWith("fix did not start")).length, 3, "once each");
+    assert.deepEqual(markers(h.paths), []);
+  });
+
   it("does not count again a claim that waits under maxActive, so no burst comes of it", async () => {
     const h = triggerHome({ on: { burst: 1, maxActive: 1 } });
     await h.on();
@@ -393,7 +454,10 @@ describe("a claim waits on its trigger until its run launches", () => {
     h.wait(3600_000);
     await h.round();
     assert.match(readClaim(h.paths, key(1))!.held ?? "", /^the run could not start/);
-    for (let n = 0; n < 4; n++) await h.round();
+    // The poll that claimed the item counts as a check, so the first get comes an hour after it.
+    for (let n = 0; n < 5; n++) await h.round();
+    assert.equal(h.w.calls().filter((call) => call === "get").length, 0, "the poll saw the item match under an hour ago");
+    for (let n = 0; n < 6; n++) await h.round();
     assert.equal(h.w.calls().filter((call) => call === "get").length, 1, "rounds 10 minutes apart under an hour's poll interval");
   });
 

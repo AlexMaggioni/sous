@@ -92,7 +92,7 @@ export function nextPollMs(entry: Pick<OnEntry, "every">, sourceNext: unknown, d
 }
 
 /** How long a launch may take before the settle step looks again: a worker may be loading. */
-const LAUNCH_GRACE_MS = 30 * SECOND;
+export const LAUNCH_GRACE_MS = 30 * SECOND;
 
 /** What the settle step does with a claim whose run record exists and has no engine state. */
 export function launchStep(claim: { launchingAt?: string }, seen: { state: boolean; workerAlive: boolean }, now: Date): "started" | "wait" | "launch" {

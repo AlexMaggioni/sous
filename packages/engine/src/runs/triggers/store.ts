@@ -3,7 +3,8 @@
 //   items/<xx>/<sha256 of the key>.json   one claim per key, forever
 //   triggers/triggers.json                the triggers that are on
 //   triggers/cursors/<trigger>.json       each trigger's cursor and poll times
-//   triggers/open/<hash>.json             a marker per claim that still needs a start
+//   triggers/open/<hash>.json             a marker per claim that still needs a start, or whose run
+//                                         shows no worker yet
 //   triggers/requests/<trigger>.json      an agent's request to turn a trigger on
 //   triggers/log.jsonl                    one line per decision, for people
 //   triggers/lock                         who polls and settles now

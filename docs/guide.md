@@ -870,8 +870,10 @@ starts none for an item it claimed. To run two workflows on one item, write one 
 with `sous rerun <run>`. A step of a workflow that finds items by itself claims each with
 `sous item claim <key>`, and leaves the item when the claim exits with `item_taken`.
 
-A claim that waits for a limit or for the person's yes is checked again with the source before
-it starts, and skipped when its item no longer matches. A failed poll moves nothing, and the next
+A claim that waits longer than one poll interval, for a limit, the person's yes or anything else,
+is checked again with the source before it starts, and skipped when its item no longer matches.
+A run whose worker refuses it, or ends before it writes a thing, keeps its item, and sous tells
+you once with the `sous rerun` command. A failed poll moves nothing, and the next
 poll reads from the same point.
 
 ### Sources

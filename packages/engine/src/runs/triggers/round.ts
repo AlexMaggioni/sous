@@ -16,7 +16,7 @@ import { loadRecord, workerAlive } from "../records.js";
 import { word } from "../refusal.js";
 import { listRuns, type RunView } from "../run.js";
 import { readState } from "../store.js";
-import { backoffMs, burstHit, decideEvent, holdFor, launchStep, nextPollMs, type TriggerLoad } from "./decide.js";
+import { backoffMs, burstHit, decideEvent, holdFor, LAUNCH_GRACE_MS, launchStep, nextPollMs, type TriggerLoad } from "./decide.js";
 import { checkEvent, type CheckedEvent } from "./event.js";
 import { createClaim, readClaim, readClaimByHash, updateClaim, withClaim, type Claim } from "./items.js";
 import { onHash, readTriggers, writeTriggers, type TriggerEntry } from "./registry.js";
@@ -299,6 +299,10 @@ async function settle(ctx: Context): Promise<void> {
   const open = markers(ctx.paths).sort((a, b) => (a.at ?? "").localeCompare(b.at ?? ""));
   for (const marker of open) {
     const claim = readClaimByHash(ctx.paths, marker.hash);
+    if (claim && !claim.broken && claim.state === "started" && claim.by.kind === "trigger") {
+      watchLaunch(ctx, claim);
+      continue;
+    }
     if (!claim || claim.broken || claim.state !== "claimed" || claim.by.kind !== "trigger") {
       removeMarker(ctx.paths, marker.hash);
       continue;
@@ -324,7 +328,7 @@ function loads(ctx: Context): { of(trigger: TriggerEntry): TriggerLoad; started(
     if (!load) {
       runs ??= listRuns(ctx.paths);
       const mine = runs.filter((run) => run.record.event?.trigger === trigger.id);
-      load = { active: mine.filter((run) => run.unfinished).length, lastDay: mine.filter((run) => ctx.now.getTime() - Date.parse(run.record.createdAt) < DAY_MS).length };
+      load = { active: mine.filter((run) => run.unfinished && (run.status !== "not started" || mayStillStart(ctx, run))).length, lastDay: mine.filter((run) => ctx.now.getTime() - Date.parse(run.record.createdAt) < DAY_MS).length };
       cache.set(trigger.id, load);
     }
     return load;
@@ -334,6 +338,17 @@ function loads(ctx: Context): { of(trigger: TriggerEntry): TriggerLoad; started(
     if (load) Object.assign(load, { active: load.active + 1, lastDay: load.lastDay + 1 });
   };
   return { of, started };
+}
+
+/** Whether a run with no state may still start: its claim waits to launch it, or launched it so
+ *  lately that its worker may be loading. A run whose worker refused it, whose claim was skipped,
+ *  or whose worker never wrote a thing never starts by itself, so it holds no place under maxActive. */
+function mayStillStart(ctx: Context, run: RunView): boolean {
+  if (run.record.refused || !run.record.event) return false;
+  const claim = readClaim(ctx.paths, run.record.event.key);
+  if (!claim || claim.broken || claim.runId !== run.runId) return false;
+  if (claim.state === "claimed") return true;
+  return claim.state === "started" && !!claim.launchingAt && ctx.now.getTime() - Date.parse(claim.launchingAt) < LAUNCH_GRACE_MS;
 }
 
 async function settleClaim(ctx: Context, claim: Claim, trigger: TriggerEntry | undefined, load: ReturnType<typeof loads>): Promise<void> {
@@ -351,17 +366,18 @@ async function settleClaim(ctx: Context, claim: Claim, trigger: TriggerEntry | u
     }
     const why = trigger.stopped ? `the trigger stopped: ${trigger.stopped}` : record ? trigger.held : holdFor(trigger, trigger.on, load.of(trigger));
     if (why) return holdClaim(ctx, claim, why);
+    const cursor = readCursor(paths, trigger.id);
+    // A round that wrote claims was cut off before it checked them against burst. The next poll that answers does.
+    if (!record && cursor?.claiming) return;
+    // A claim that waited, for any reason, is checked again, since the item may have closed
+    // meanwhile. Its age says so, so no path that leaves a claim waiting skips the check. One get a poll
+    // interval is enough, none goes to a source that failed its last poll or asked for a wait,
+    // and none to an item whose workflow waits for the person's approval.
+    if (!checkedLately(ctx, claim, trigger) && approvedNow(ctx, trigger)) {
+      if (cursor?.failures) return;
+      if (!(await stillMatches(ctx, claim, trigger))) return;
+    }
     if (!record) {
-      const cursor = readCursor(paths, trigger.id);
-      // A round that wrote claims was cut off before it checked them against burst. The next poll that answers does.
-      if (cursor?.claiming) return;
-      // A claim that waited is checked again: the item may have closed meanwhile. One get a poll
-      // interval is enough, none goes to a source that failed its last poll or asked for a wait,
-      // and none to an item whose workflow waits for the person's approval.
-      if (claim.heldAt && !checkedLately(ctx, claim, trigger) && approvedNow(ctx, trigger)) {
-        if (cursor?.failures) return;
-        if (!(await stillMatches(ctx, claim, trigger))) return;
-      }
       // The person's start by hand reads the claim under the same lock. It sees the claim before
       // this run's record exists and skips it, or after and joins it, never in between.
       const made = withClaim(paths, claim.key, () => {
@@ -385,11 +401,27 @@ async function settleClaim(ctx: Context, claim: Claim, trigger: TriggerEntry | u
     ctx.deps.launch(paths, claim.runId, "start");
     ctx.cut("launched");
   }
-  updateClaim(paths, claim.key, (value) => ({ ...value, state: "started", startedAt: ctx.at, held: undefined }), ctx.deps.io);
-  removeMarker(paths, keyHash(claim.key));
+  const startedClaim = updateClaim(paths, claim.key, (value) => ({ ...value, state: "started", startedAt: ctx.at, held: undefined }), ctx.deps.io);
+  watchLaunch(ctx, startedClaim);
   ctx.report.started.push(claim.runId);
   appendTriggerLog(paths, { at: ctx.at, decision: "started", trigger: trigger?.id ?? (claim.by.kind === "trigger" ? claim.by.trigger : undefined), key: claim.key, runId: claim.runId, ...(claim.url ? { url: claim.url } : {}) });
   ctx.log(`trigger ${trigger?.id ?? "(off)"}: started run ${claim.runId} for ${claim.url ?? claim.key}`);
+}
+
+/**
+ * A started claim keeps its marker until its run shows a worker: a saved state, or a worker that
+ * is alive. A worker that refused the run, or ended before it wrote a thing, never starts it, and
+ * the run keeps its item, as a failed run does. The person hears once, with the rerun command.
+ */
+function watchLaunch(ctx: Context, claim: Claim): void {
+  const record = loadRecord(ctx.paths, claim.runId);
+  if (!record || readState(ctx.paths, claim.runId) || workerAlive(record)) return removeMarker(ctx.paths, keyHash(claim.key));
+  if (!record.refused && claim.launchingAt && ctx.now.getTime() - Date.parse(claim.launchingAt) < LAUNCH_GRACE_MS) return;
+  const why = record.refused ?? `run ${claim.runId} launched, and its worker ended before it wrote a thing`;
+  appendTriggerLog(ctx.paths, { at: ctx.at, decision: "failed", trigger: claim.by.kind === "trigger" ? claim.by.trigger : undefined, key: claim.key, runId: claim.runId, why });
+  ctx.log(`claim ${claim.key}: ${why}`);
+  ctx.tell(`${record.workflow} did not start`, `${claim.url ?? claim.key}: ${why}. The item stays with this run. sous rerun ${claim.runId} starts it again.`);
+  removeMarker(ctx.paths, keyHash(claim.key));
 }
 
 /** Ask the source whether a claim's item still meets every condition. False when the claim was
@@ -415,9 +447,11 @@ async function stillMatches(ctx: Context, claim: Claim, trigger: TriggerEntry): 
   return false;
 }
 
-/** Whether the source's get said the claim's item matches within the trigger's poll interval. */
+/** Whether a poll or the source's get said the claim's item matches within the trigger's poll
+ *  interval. The poll that claimed it counts, so a claim that starts in its own round needs no get. */
 function checkedLately(ctx: Context, claim: Claim, trigger: TriggerEntry): boolean {
-  return !!claim.checkedAt && ctx.now.getTime() - Date.parse(claim.checkedAt) < nextPollMs(trigger.on, undefined);
+  const last = Math.max(Date.parse(claim.claimedAt), claim.checkedAt ? Date.parse(claim.checkedAt) : 0);
+  return ctx.now.getTime() - last < nextPollMs(trigger.on, undefined);
 }
 
 /** Whether the trigger's workflow has the person's yes now, asked once a round for each trigger. */
