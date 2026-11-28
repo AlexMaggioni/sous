@@ -225,6 +225,9 @@ export interface JournalEntry {
   /** The note sent with the call's turn, apart from its prompt: its own note, such as a room's
    *  text, and a resume's note. Not part of replay identity. */
   note?: string;
+  /** Set on a room turn that gave way: the count of the room's round boundaries it ended after,
+   *  so a replay takes its answer at the same boundary. Not part of replay identity. */
+  waited?: number;
   /** Every sous tool call made in this turn, accepted or refused, in the order it came. Replay
    *  applies the accepted ones' effects in that order and calls no program. Not part of the hash. */
   toolCalls?: RecordedCall[];

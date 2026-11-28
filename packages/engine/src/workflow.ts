@@ -22,6 +22,7 @@ import { checkUntil, untilFields, untilHash, type Until } from "./turns/until.js
 import type { AgentRunner, StepAsk, StepRoute } from "./steps/agent-runner.js";
 import type { RoomWords } from "./room/prompt.js";
 import type { RoomNote } from "./room/room.js";
+import { isTurnMark, rewaited, waitedOf, type TurnMark } from "./room/turn-mark.js";
 import type { RoomTag } from "./run-events.js";
 import type { SessionPlaces } from "./turns/session.js";
 import { endSession, forkSession, sessionCost, sessionRefOf, type SessionEntry } from "./turns/session-map.js";
@@ -489,6 +490,8 @@ export interface StepSession {
   room?: RoomTag;
   /** The step's own note, such as a room's text, sent apart from the prompt. The row records it, and it stays out of the call hash. */
   note?: string;
+  /** A room turn's hooks for where its answer joins the transcript, which its row records as `waited`. */
+  mark?: TurnMark;
 }
 
 interface AttemptSlots {
@@ -1451,16 +1454,14 @@ async function runLevel<T>(
               ...(session ? { session } : {}),
               ...(usage ? { usage } : {}),
               ...(slot.note === undefined ? {} : { note: slot.note }),
+              ...waitedOf(agentOptions.session?.mark, resultSnapshot),
               call: {
                 kind: "agent" as const,
                 label,
                 phase: assignedPhase,
                 model: slot.modelResolved ?? displayModel,
                 backendId: session?.backendId,
-                ...(slot.provenance?.source === "live" &&
-                  slot.provenance.continuation?.reattached === true
-                  ? { continuation: { method: slot.provenance.continuation.method } }
-                  : {}),
+                ...(slot.provenance?.source === "live" && slot.provenance.continuation?.reattached === true ? { continuation: { method: slot.provenance.continuation.method } } : {}),
               },
             });
             const terminalRecord = stepSlot.settle({
@@ -1603,15 +1604,14 @@ async function runLevel<T>(
         scope: runId,
         ...(cachedSession ? { session: cachedSession } : {}),
         ...(cachedUsage ? { usage: cachedUsage } : {}),
+        ...rewaited(agentOptions.session?.mark, row.entry.waited),
         call: {
           kind: "agent" as const,
           label,
           phase: assignedPhase,
           model: displayModel,
           backendId: cachedSession?.backendId,
-          ...(row.entry.call?.kind === "agent" && row.entry.call.continuation
-            ? { continuation: row.entry.call.continuation }
-            : {}),
+          ...(row.entry.call?.kind === "agent" && row.entry.call.continuation ? { continuation: row.entry.call.continuation } : {}),
         },
       });
       const terminalRecord = stepSlot.settle({
@@ -2188,8 +2188,9 @@ function checkSessionFields(options: AgentOptions): void {
   const session = options.session as unknown;
   if (session === undefined) return;
   if (session === null || typeof session !== "object" || Array.isArray(session)) refuse("session takes an object");
-  const { key, start, once, place, worktree, waits, room, note, ...rest } = session as Record<string, unknown>;
-  if (Object.keys(rest).length > 0) refuse(`session takes key, start, once, place, worktree, waits, room and note, not ${Object.keys(rest).join(", ")}`);
+  const { key, start, once, place, worktree, waits, room, note, mark, ...rest } = session as Record<string, unknown>;
+  if (Object.keys(rest).length > 0) refuse(`session takes key, start, once, place, worktree, waits, room, note and mark, not ${Object.keys(rest).join(", ")}`);
+  if (mark !== undefined && !isTurnMark(mark)) refuse("session.mark is a room turn's ended and replayed calls");
   if (note !== undefined && typeof note !== "string") refuse("session.note is a text");
   if (room !== undefined && (typeof room !== "object" || room === null || typeof (room as RoomTag).name !== "string" || !Number.isSafeInteger((room as RoomTag).call))) refuse("session.room is a room's name and call");
   if (waits !== undefined && typeof waits !== "function") refuse("session.waits is a function");

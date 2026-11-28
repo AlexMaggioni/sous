@@ -19,7 +19,10 @@
 // A member whose turn waits for the person, because its agent asked or the person stepped in,
 // gives way: in "together" and "in order" the other members go on, and its answer joins the
 // transcript at the first round boundary after its turn ends. In "moderated" one member speaks at
-// a time, so the room waits for it. A talk ends once every such turn has ended.
+// a time, so the room waits for it. A talk ends once every such turn has ended. The turn's row
+// records how many boundaries the room had passed when it ended, and the room takes the answer
+// by that count, live and in a replay alike, so a resumed room keeps the order of the run
+// (room/turn-mark.ts).
 
 import { WorkflowError, WorkflowErrorCode } from "../errors.js";
 import type { RoomTag } from "../run-events.js";
@@ -28,6 +31,7 @@ import type { Ended, MemberState, RoomMessage, Turns } from "./order.js";
 import { atTable, ending, lastTurn, together } from "./order.js";
 import { readRoomOptions, readTalkOptions, TALK_SAYS, type Describe, type RoomMember, type RoomSetup, type TalkOptions } from "./options.js";
 import { decideNow, firstNote, laterNote, NEW_MESSAGES, newGoal, OPENS, turnSchema, type Hears, type RoomWords } from "./prompt.js";
+import type { TurnMark } from "./turn-mark.js";
 
 /** Today's words for a room's prompts and notes. */
 const ROOM_WORDS: RoomWords = { opens: OPENS, newMessages: NEW_MESSAGES, firstNote, laterNote, newGoal, decideNow };
@@ -41,8 +45,8 @@ export interface RoomDeps {
   describe: Describe;
   /** Calls `fn` each time a turn of the session `label` waits for the person. Gives the call that stops it. */
   watch: (label: string, fn: () => void) => () => void;
-  /** Runs `fn` as a turn of the room `tag` with `note` as its own note, so its step records both. */
-  inRoom: <T>(tag: RoomTag, note: string, fn: () => T) => T;
+  /** Runs `fn` as a turn of the room `tag` with `note` as its own note, so its step records both, and gives its steps `mark`. */
+  inRoom: <T>(tag: RoomTag, note: string, fn: () => T, mark?: TurnMark) => T;
   /** Gets the room as it stands: at room(), at each talk's start, after each answer and at each talk's end. */
   note?: (room: RoomNote) => void;
   /** Wraps a function the script calls, as the script's globals are wrapped. */
@@ -114,6 +118,14 @@ interface Waiting {
   sent: Promise<unknown>;
   settled: boolean;
   ended: Promise<void>;
+  way: Way;
+}
+
+/** How a turn that may give way stands: it gave way, the boundaries the room had passed when it ended, and what to call when a replay says it gave way. */
+interface Way {
+  gave: boolean;
+  at?: number;
+  onWay?: () => void;
 }
 
 /** What a turn that may give way gave: its answer, or its turn that waits for the person. */
@@ -172,6 +184,8 @@ class Room {
   private readonly waiting = new Map<string, Waiting>();
   private rounds = 0;
   private talks = 0;
+  /** The round boundaries passed: each collect() is one. */
+  private boundaries = 0;
   /** Sends with `in` that run. */
   private sending = 0;
   /** How the last talk ended. */
@@ -279,15 +293,15 @@ class Room {
     return `${text}${goal}`;
   }
 
-  /** Sends the member its room turn, with the room's text in its note and `extra` after it. */
-  private send(member: Member, extra?: string): Promise<unknown> {
+  /** Sends the member its room turn, with the room's text in its note and `extra` after it, and `mark` for its steps. */
+  private send(member: Member, extra?: string, mark?: TurnMark): Promise<unknown> {
     const prompt = this.talks === 1 && this.rounds === 1 && !member.spoke ? this.words.opens : this.words.newMessages;
     const note = this.noteFor(member, this.rounds);
     member.spoke = true;
     member.wake = false;
     member.turns++;
     const schema = turnSchema(this.room, member.label);
-    return this.deps.inRoom({ ...this.tag, talk: this.talks }, extra ? `${note}\n\n${extra}` : note, () => member.handle.send(prompt, { until: "turn", schema }));
+    return this.deps.inRoom({ ...this.tag, talk: this.talks }, extra ? `${note}\n\n${extra}` : note, () => member.handle.send(prompt, { until: "turn", schema }), mark);
   }
 
   /** A whole turn, run as parallel() runs one: null when it failed and the run goes on. */
@@ -295,14 +309,30 @@ class Room {
     return (await this.deps.parallel([() => this.send(member, extra)]))[0];
   }
 
-  /** A turn that gives way once it waits for the person. */
+  /**
+   * A turn that gives way once it waits for the person, or once a replay says it gave way. Its
+   * row records the boundaries passed when it ended, and a replay hands them back.
+   */
   private mayWait(member: Member): Promise<Outcome> {
     let stop = () => {};
+    const way: Way = { gave: false };
     const waits = new Promise<void>((resolve) => {
-      stop = this.deps.watch(member.label, resolve);
+      way.onWay = resolve;
+      stop = this.deps.watch(member.label, () => {
+        way.gave = true;
+        resolve();
+      });
     });
-    const sent = this.send(member);
-    const turn: Waiting = { sent, settled: false, ended: Promise.resolve() };
+    const mark: TurnMark = {
+      ended: () => (way.gave ? (way.at ??= this.boundaries) : undefined),
+      replayed: (at) => {
+        way.at ??= at;
+        way.gave = true;
+        way.onWay?.();
+      },
+    };
+    const sent = this.send(member, undefined, mark);
+    const turn: Waiting = { sent, settled: false, ended: Promise.resolve(), way };
     turn.ended = sent.then(
       () => void (turn.settled = true),
       () => void (turn.settled = true),
@@ -356,11 +386,16 @@ class Room {
     });
   }
 
-  /** Takes the answers of the turns that waited for the person, in member order: those that ended, or with `all` every one. */
+  /**
+   * Takes the answers of the turns that waited for the person, in member order: those that ended
+   * before this boundary, or with `all` every one. A turn whose row recorded the boundaries it
+   * ended after is read by that count, and one with no row, which failed, by whether it settled.
+   */
   private async collect(all: boolean) {
+    const boundary = ++this.boundaries;
     for (const member of this.members) {
       const turn = this.waiting.get(member.label);
-      if (!turn || (!all && !turn.settled)) continue;
+      if (!turn || (!all && !(turn.way.at === undefined ? turn.settled : turn.way.at < boundary))) continue;
       const [answer] = await this.deps.parallel([() => turn.sent]);
       this.take(member, answer, this.rounds);
     }

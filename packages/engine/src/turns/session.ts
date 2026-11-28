@@ -19,7 +19,9 @@
 //
 // A room watches its members' handles. watch() tells it when a member's turn waits for the person:
 // the agent asked, the person stepped into the turn, or the turn waits because the person holds
-// the session. The room then goes on without that member until its turn ends.
+// the session. The room then goes on without that member until its turn ends. Each step of a room
+// turn carries the room's mark, and the row of its finished turn records where the room took its
+// answer (room/turn-mark.ts).
 //
 // A send with `in: room` is a member's text in a room between talks, an ordinary step on its
 // handle. The rooms' gate gives its turn the room's text as its note, the room's schema and one
@@ -37,6 +39,7 @@ import { WorkflowError, WorkflowErrorCode } from "../errors.js";
 import type { RoomTag } from "../run-events.js";
 import type { Worktree } from "../places/places.js";
 import { TALK_SAYS } from "../room/options.js";
+import type { TurnMark } from "../room/turn-mark.js";
 import { LOOP_KEYS, checkLoopOptions, runUntilDone, type Check, type LoopDeps } from "./loop.js";
 import { CONTINUE_PROMPT, readStatus } from "./status.js";
 import type { StepUntil, Until } from "./until.js";
@@ -209,10 +212,11 @@ export interface RoomGate {
   outside(label: string, where: string): void;
 }
 
-/** The room turn a send runs in: the room's tag, which its steps record, and the note of its first turn. */
+/** The room turn a send runs in: the room's tag, which its steps record, the note of its first turn, and the room's mark. */
 interface RoomTurn {
   tag: RoomTag;
   note: string;
+  mark?: TurnMark;
 }
 
 /**
@@ -237,11 +241,16 @@ function readSend(sent: unknown, label: string, gate: RoomGate | undefined, turn
   return { written, enter: gate.enter(into, label, where) };
 }
 
-/** The room fields of each turn of a send: the room of the turn it runs in, and the note, with its first turn only. */
+/**
+ * The room fields of each turn of a send: the room of the turn it runs in, the note, with its first
+ * turn only, and the room's mark, which hears only of a turn that finished.
+ */
 function roomFields(turn: RoomTurn | undefined, entry: RoomEntry | undefined): () => Record<string, unknown> {
   let note = entry?.note ?? turn?.note;
+  const mark = turn?.mark;
+  const marked = mark ? { mark: { ended: (result: unknown) => (unfinished(result) ? undefined : mark.ended(result)), replayed: mark.replayed } } : {};
   return () => {
-    const fields = { ...(turn ? { room: turn.tag } : {}), ...(note === undefined ? {} : { note }) };
+    const fields = { ...(turn ? { room: turn.tag } : {}), ...marked, ...(note === undefined ? {} : { note }) };
     note = undefined;
     return fields;
   };
@@ -254,8 +263,8 @@ function roomTurns() {
   return {
     current: () => turn.getStore(),
     gate: () => gate,
-    /** Runs `fn` as a turn of the room `tag`: each step its sends start records the room, and its first turn goes with `note`. */
-    inRoom: <T>(tag: RoomTag, note: string, fn: () => T): T => turn.run({ tag, note }, fn),
+    /** Runs `fn` as a turn of the room `tag`: each step its sends start records the room and carries `mark`, and its first turn goes with `note`. */
+    inRoom: <T>(tag: RoomTag, note: string, fn: () => T, mark?: TurnMark): T => turn.run({ tag, note, ...(mark ? { mark } : {}) }, fn),
     /** Gives the sends the rooms' gate, once room() is made. */
     useRooms: (given: RoomGate) => void (gate = given),
   };
