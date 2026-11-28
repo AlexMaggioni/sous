@@ -70,7 +70,7 @@ export function waitsToLaunch(paths: HomePaths, claim: Claim): boolean {
  * pid was saved in another boot, and the worker refused nothing. A worker that ended in this boot
  * before its first state ended by itself, and launching it again would end the same way.
  */
-export function diedWithMachine(paths: HomePaths, record: RunRecord): boolean {
+function diedWithMachine(paths: HomePaths, record: RunRecord): boolean {
   const now = bootId();
   return record.boot !== undefined && now !== undefined && record.boot !== now && !record.refused && !readState(paths, record.runId);
 }

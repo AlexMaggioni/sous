@@ -56,6 +56,11 @@ export interface ExecSpec {
   timeoutSeconds?: number;
 }
 
+/** The named values of this process's environment, and no others. A name it lacks stays out. */
+export function pickEnv(names: readonly string[]): Record<string, string> {
+  return Object.fromEntries(names.flatMap((name) => (process.env[name] === undefined ? [] : [[name, process.env[name]!]])));
+}
+
 /** The environment code steps run with. The worker sets it from the run's accounts and secrets. */
 export interface CodeStepEnv {
   /** Extra environment, such as secrets. The step's own env wins. */

@@ -6,7 +6,7 @@
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { runCodeStep } from "../../code-steps.js";
+import { pickEnv, runCodeStep } from "../../code-steps.js";
 import { loadSecrets, type HomePaths } from "../home.js";
 
 /** A source's file, and whether sous ships it. */
@@ -122,16 +122,13 @@ const object = (value: unknown): value is Record<string, unknown> => !!value && 
  *  own code into a source or send the person's token to another server. */
 const PLAIN_ENV = ["PATH", "HOME", "USER", "LOGNAME", "SHELL", "TMPDIR", "LANG", "LC_ALL", "LC_CTYPE", "TZ"];
 
-const plainEnv = (): Record<string, string> =>
-  Object.fromEntries(PLAIN_ENV.flatMap((name) => (process.env[name] === undefined ? [] : [[name, process.env[name]!]])));
-
 /** Run the source with one request and give its answer. Throws SourceError on a failed call. */
 async function callSource(paths: HomePaths, source: SourceFile, request: Record<string, unknown>, options: CallOptions): Promise<unknown> {
   let result;
   try {
     result = await runCodeStep(
       { kind: "file", file: source.file, input: { protocol: 1, ...request } },
-      { cwd: options.projectDir, base: plainEnv(), env: options.secrets ? loadSecrets(paths) : {}, timeoutMs: options.timeoutMs ?? 30_000, maxResultBytes: MAX_ANSWER_BYTES },
+      { cwd: options.projectDir, base: pickEnv(PLAIN_ENV), env: options.secrets ? loadSecrets(paths) : {}, timeoutMs: options.timeoutMs ?? 30_000, maxResultBytes: MAX_ANSWER_BYTES },
     );
   } catch (error) {
     throw new SourceError(`the source ${source.name} failed: ${(error as Error).message}`);
