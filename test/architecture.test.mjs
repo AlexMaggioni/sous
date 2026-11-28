@@ -230,6 +230,7 @@ const RULE_MODULES = [
   "packages/engine/src/continuation-candidates.ts",
   "packages/engine/src/failed-attempt.ts",
   "packages/engine/src/protocol/calls.ts",
+  "packages/engine/src/protocol/check.ts",
   "packages/engine/src/protocol/grants.ts",
   "packages/engine/src/protocol/queue.ts",
   "packages/engine/src/protocol/words.ts",
@@ -245,6 +246,7 @@ const RULE_MODULES = [
   "packages/engine/src/runs/triggers/decide.ts",
   "packages/engine/src/step-ledger.ts",
   "packages/engine/src/steps/answer.ts",
+  "packages/engine/src/steps/report.ts",
   "packages/engine/src/turns/status.ts",
 ];
 
