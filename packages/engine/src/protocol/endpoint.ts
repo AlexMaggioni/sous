@@ -13,7 +13,7 @@ import { createRequire } from "node:module";
 import type { AddressInfo } from "node:net";
 import { Check, Errors } from "typebox/value";
 import type { CallIds, CallReply, EndpointSession, RefusalCode, SessionRef, SessionTools, StepEndpoint, ToolName } from "./calls.js";
-import { listedTools, systemWords, TOOL_DEFINITIONS, toolNames, WORDS } from "./words.js";
+import { listedTools, reachLine, systemWords, TOOL_DEFINITIONS, WORDS } from "./words.js";
 
 /** The run's endpoint, open until close(). */
 export interface Endpoint extends StepEndpoint {
@@ -62,12 +62,14 @@ class HttpError extends Error {
  * Opens the run's endpoint on 127.0.0.1, on a port the system picks.
  *
  * - `session()` gives a session a path and a token of its own, and the system words for the tools
- *   it lists. A token works only on its own path, and only until the session closes.
+ *   it lists. A token works only on its own path, and only until the session closes. With a token
+ *   given, it uses that one, and throws when the token is empty or another live session holds it.
  * - The server answers `initialize`, `tools/list` (report always, then say and start when the
  *   session lists them), `tools/call`, `ping` and `sous/turnReported`, which it never lists.
  * - It refuses an unknown tool, a tool the session does not list and arguments that do not fit
  *   the tool's input schema by itself, tells the session's onRefused, and hands every other call
- *   to the session's onCall with the toolUseId or the Codex thread and turn ids it came with.
+ *   to the session's onCall with the toolUseId or the Codex ids it came with. Each of its own
+ *   refusals ends with the labels the session may reach.
  * - The server does not keep the process alive.
  */
 export async function openEndpoint(): Promise<Endpoint> {
@@ -113,9 +115,13 @@ export async function openEndpoint(): Promise<Endpoint> {
 
   return {
     server,
-    session(_ref: SessionRef, tools: SessionTools): EndpointSession {
+    session(_ref: SessionRef, tools: SessionTools, given?: string): EndpointSession {
+      if (given !== undefined && !/^\S+$/.test(given)) throw new Error("A session's token must be a run of characters with no space in it.");
+      if (given !== undefined && [...live.values()].some((session) => session.token.equals(Buffer.from(given)))) {
+        throw new Error("Another live session of this run holds that token.");
+      }
       const id = randomBytes(16).toString("hex");
-      const token = randomBytes(32).toString("base64url");
+      const token = given ?? randomBytes(32).toString("base64url");
       live.set(id, { token: Buffer.from(token), tools, listed: listedTools(tools.tools) });
       return {
         url: `http://127.0.0.1:${port}/mcp/${id}`,
@@ -142,9 +148,9 @@ export async function openEndpoint(): Promise<Endpoint> {
 export function laterEndpoint(opener: () => Promise<Endpoint>): StepEndpoint & { open(): Promise<void>; close(): Promise<void> } {
   let endpoint: Endpoint | undefined;
   return {
-    session(ref, tools) {
+    session(ref, tools, token) {
       if (endpoint === undefined) throw new Error("The run's endpoint is not open yet.");
-      return endpoint.session(ref, tools);
+      return endpoint.session(ref, tools, token);
     },
     async open() {
       endpoint = await opener();
@@ -186,15 +192,15 @@ async function callTool(session: LiveSession, params: Record<string, unknown>): 
   const name = typeof params.name === "string" ? params.name : "";
   const args = params.arguments ?? {};
   const ids = idsOf(params._meta);
-  const refuse = (code: RefusalCode, detail: string): CallReply => {
-    const reply = { accepted: false as const, code, text: `${WORDS.refusals[code]} ${detail}` };
+  const refuse = (code: RefusalCode, detail?: string): CallReply => {
+    const text = [WORDS.refusals[code], detail, reachLine(session.tools.reach)].filter(Boolean).join(" ");
+    const reply = { accepted: false as const, code, text };
     session.tools.onRefused?.({ tool: name, args, reply, ...ids });
     return reply;
   };
-  const has = `This session has ${toolNames(session.listed)}.`;
   const definition = TOOL_DEFINITIONS.find((tool) => tool.name === name);
-  if (definition === undefined) return refuse("unknown_tool", has);
-  if (!session.listed.includes(definition.name)) return refuse("outside_grant", has);
+  if (definition === undefined) return refuse("unknown_tool");
+  if (!session.listed.includes(definition.name)) return refuse("outside_grant");
   if (!Check(definition.inputSchema, args)) return refuse("bad_arguments", misfit(definition.inputSchema, args));
   return session.tools.onCall({ tool: definition.name, args, ...ids } as Parameters<SessionTools["onCall"]>[0]);
 }
@@ -222,9 +228,10 @@ function toolResult(reply: CallReply): unknown {
 
 /**
  * The ids a call came with. Claude Code puts the tool use id in `_meta["claudecode/toolUseId"]`.
- * Codex puts the thread id in `_meta.threadId`, and its turn metadata in
- * `_meta["x-codex-turn-metadata"]`, with the thread id again as thread_id and the turn id as
- * turn_id. `_meta.threadId` wins when both are there.
+ * Codex puts the call id in `_meta.callId`, the thread id in `_meta.threadId`, and its turn
+ * metadata in `_meta["x-codex-turn-metadata"]`, with the thread id again as thread_id, the turn id
+ * as turn_id and, on a subagent's call, the parent's thread as parent_thread_id. `_meta.threadId`
+ * wins when both are there. `id` is the tool use id, else the call id.
  */
 function idsOf(meta: unknown): CallIds {
   const record = (typeof meta === "object" && meta !== null ? meta : {}) as Record<string, unknown>;
@@ -234,8 +241,12 @@ function idsOf(meta: unknown): CallIds {
   const toolUseId = record["claudecode/toolUseId"];
   const threadId = typeof record.threadId === "string" ? record.threadId : turn.thread_id;
   if (typeof toolUseId === "string") ids.toolUseId = toolUseId;
+  if (typeof record.callId === "string") ids.callId = record.callId;
   if (typeof threadId === "string") ids.threadId = threadId;
+  if (typeof turn.parent_thread_id === "string") ids.parentThreadId = turn.parent_thread_id;
   if (typeof turn.turn_id === "string") ids.turnId = turn.turn_id;
+  const id = ids.toolUseId ?? ids.callId;
+  if (id !== undefined) ids.id = id;
   return ids;
 }
 

@@ -80,9 +80,17 @@ export function listedTools(tools: readonly ToolName[]): ToolName[] {
 }
 
 /** The tools by the names the model sees, joined as "A", "A and B" or "A, B and C". */
-export function toolNames(tools: readonly ToolName[]): string {
+function toolNames(tools: readonly ToolName[]): string {
   const names = tools.map((name) => `mcp__sous__${name}`);
   return names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
+}
+
+/**
+ * The line that ends a refused call's reply, with the labels the session may reach:
+ * "You can reach: lead, reviewer.", or "You can reach no session." when it reaches none.
+ */
+export function reachLine(reach: readonly string[]): string {
+  return reach.length === 0 ? "You can reach no session." : `You can reach: ${reach.join(", ")}.`;
 }
 
 /**

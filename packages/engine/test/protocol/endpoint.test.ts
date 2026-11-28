@@ -6,7 +6,7 @@ import type { AddressInfo } from "node:net";
 import { networkInterfaces } from "node:os";
 import { describe, it } from "node:test";
 import type { CallReply, EndpointRefusal, EndpointSession, SessionRef, SessionTools, ToolCall } from "../../src/protocol/calls.js";
-import { openEndpoint, type Endpoint } from "../../src/protocol/endpoint.js";
+import { laterEndpoint, openEndpoint, type Endpoint } from "../../src/protocol/endpoint.js";
 import { TOOL_DEFINITIONS, WORDS } from "../../src/protocol/words.js";
 
 const REF: SessionRef = { scope: "run-1", key: "agent", label: "writer" };
@@ -27,6 +27,7 @@ function recording(endpoint: Endpoint, options: Partial<SessionTools> = {}) {
   const refused: EndpointRefusal[] = [];
   const session = endpoint.session(REF, {
     tools: [],
+    reach: [],
     onCall: (call) => {
       calls.push(call);
       return RECORDED;
@@ -162,6 +163,7 @@ describe("the endpoint", () => {
     withEndpoint(async (endpoint) => {
       const session = endpoint.session(REF, {
         tools: [],
+        reach: [],
         onCall: () => {
           throw new Error("the step is gone");
         },
@@ -206,8 +208,8 @@ describe("the endpoint", () => {
       await call(session, "report", { status: "working", message: "tests left" }, { "x-codex-turn-metadata": { thread_id: "thread-2", turn_id: "turn-2" } });
       await call(session, "report", { status: "question", message: "which?" });
       assert.deepEqual(calls, [
-        { tool: "report", args: { status: "done", result: { n: 4 } }, toolUseId: "toolu_01" },
-        { tool: "say", args: { to: ["tester"], text: "hi" }, threadId: "thread-1", turnId: "turn-1" },
+        { tool: "report", args: { status: "done", result: { n: 4 } }, toolUseId: "toolu_01", id: "toolu_01" },
+        { tool: "say", args: { to: ["tester"], text: "hi" }, callId: "exec-1", id: "exec-1", threadId: "thread-1", turnId: "turn-1" },
         { tool: "report", args: { status: "working", message: "tests left" }, threadId: "thread-2", turnId: "turn-2" },
         { tool: "report", args: { status: "question", message: "which?" } },
       ]);
@@ -216,22 +218,21 @@ describe("the endpoint", () => {
   it("sends the handler's refusal as the tool's error", () =>
     withEndpoint(async (endpoint) => {
       const reply: CallReply = { accepted: false, code: "ask_off", text: WORDS.refusals.ask_off };
-      const session = endpoint.session(REF, { tools: [], onCall: () => reply });
+      const session = endpoint.session(REF, { tools: [], reach: [], onCall: () => reply });
       assert.deepEqual(await call(session, "report", { status: "question", message: "which?" }), { text: WORDS.refusals.ask_off, isError: true });
     }));
 
   it("refuses a tool the session does not list with outside_grant, an unknown name with unknown_tool, bad arguments with bad_arguments", () =>
     withEndpoint(async (endpoint) => {
-      const { session, calls, refused } = recording(endpoint, { tools: ["say"] });
+      const { session, calls, refused } = recording(endpoint, { tools: ["say"], reach: ["tester"] });
       const outside = await call(session, "start", { name: "helper", prompt: "go" }, { "claudecode/toolUseId": "toolu_02" });
       assert.equal(outside.isError, true);
       assert.ok(outside.text.startsWith(WORDS.refusals.outside_grant), outside.text);
-      assert.match(outside.text, /mcp__sous__report and mcp__sous__say/);
+      assert.equal(outside.text, `${WORDS.refusals.outside_grant} You can reach: tester.`);
       const unknown = await call(session, "finish", {});
       assert.equal(unknown.isError, true);
       assert.ok(unknown.text.startsWith(WORDS.refusals.unknown_tool), unknown.text);
-      assert.equal(unknown.text.split("mcp__sous__report").length, 2, `the reply names the session's tools once: ${unknown.text}`);
-      assert.match(unknown.text, /mcp__sous__report and mcp__sous__say\.$/);
+      assert.equal(unknown.text, `${WORDS.refusals.unknown_tool} You can reach: tester.`);
       // Each reply names what did not fit: the values a field takes, the argument the tool does not
       // take, the argument it needs.
       const misfits: Array<[object, RegExp]> = [
@@ -270,8 +271,70 @@ describe("the endpoint", () => {
       assert.deepEqual((await rpc(session, "sous/turnReported", { turnId: "turn-2" })).result, { reported: false });
       assert.equal((await rpc(session, "sous/turnReported", {})).error?.code, -32602);
       // A session whose handler keeps no record has no reported turn.
-      const plain = endpoint.session(REF, { tools: [], onCall: () => RECORDED });
+      const plain = endpoint.session(REF, { tools: [], reach: [], onCall: () => RECORDED });
       assert.deepEqual((await rpc(plain, "sous/turnReported", { turnId: "turn-1" })).result, { reported: false });
+    }));
+
+  it("records a Codex call's callId as the call's id, with the parent thread a child's call names", () =>
+    withEndpoint(async (endpoint) => {
+      const { session, calls, refused } = recording(endpoint, { tools: ["say"] });
+      // A Codex child's call: its own thread, and the parent's in the turn metadata.
+      const child = { callId: "call-7", threadId: "child-1", "x-codex-turn-metadata": { thread_id: "child-1", parent_thread_id: "parent-1", turn_id: "turn-3" } };
+      await call(session, "report", { status: "done" }, child);
+      // A call with both ids records the tool use id.
+      await call(session, "report", { status: "working" }, { "claudecode/toolUseId": "toolu_09", callId: "call-8" });
+      await call(session, "start", { name: "helper", prompt: "go" }, { callId: "call-9" });
+      assert.deepEqual(calls, [
+        { tool: "report", args: { status: "done" }, callId: "call-7", id: "call-7", threadId: "child-1", parentThreadId: "parent-1", turnId: "turn-3" },
+        { tool: "report", args: { status: "working" }, toolUseId: "toolu_09", callId: "call-8", id: "toolu_09" },
+      ]);
+      assert.deepEqual(
+        refused.map(({ tool, id, callId }) => [tool, id, callId]),
+        [["start", "call-9", "call-9"]],
+      );
+    }));
+
+  it("ends each refusal it gives with the labels the session can reach", () =>
+    withEndpoint(async (endpoint) => {
+      const two = recording(endpoint, { tools: ["say"], reach: ["lead", "reviewer"] }).session;
+      const none = recording(endpoint, { tools: [], reach: [] }).session;
+      assert.deepEqual(await call(two, "start", { name: "helper", prompt: "go" }), { text: `${WORDS.refusals.outside_grant} You can reach: lead, reviewer.`, isError: true });
+      assert.deepEqual(await call(none, "say", { to: ["lead"], text: "hi" }), { text: `${WORDS.refusals.outside_grant} You can reach no session.`, isError: true });
+      assert.deepEqual(await call(none, "finish", {}), { text: `${WORDS.refusals.unknown_tool} You can reach no session.`, isError: true });
+      const misfit = await call(two, "report", { status: "finished" });
+      assert.ok(misfit.text.startsWith(WORDS.refusals.bad_arguments), misfit.text);
+      assert.match(misfit.text, /"done", "working" or "question"\. You can reach: lead, reviewer\.$/);
+    }));
+
+  it("serves a session on the token it is given", () =>
+    withEndpoint(async (endpoint) => {
+      const tools: SessionTools = { tools: [], reach: [], onCall: () => RECORDED };
+      const joined = endpoint.session(REF, tools, "join-token-1");
+      assert.equal(joined.token, "join-token-1");
+      assert.equal(joined.url.includes("join-token-1"), false);
+      assert.equal((await post(joined, { jsonrpc: "2.0", id: 1, method: "ping" })).status, 200);
+      assert.equal((await post(joined, { jsonrpc: "2.0", id: 1, method: "ping" }, { token: "join-token-2" })).status, 404);
+      // The endpoint the worker hands on before it opens passes the token through.
+      const later = laterEndpoint(openEndpoint);
+      await later.open();
+      try {
+        assert.equal(later.session(REF, tools, "join-token-3").token, "join-token-3");
+      } finally {
+        await later.close();
+      }
+    }));
+
+  it("refuses a given token that another live session holds, or an empty one", () =>
+    withEndpoint(async (endpoint) => {
+      const tools: SessionTools = { tools: [], reach: [], onCall: () => RECORDED };
+      const made = endpoint.session(REF, tools);
+      assert.throws(() => endpoint.session(REF, tools, made.token), /token/);
+      const given = endpoint.session(REF, tools, "join-token-1");
+      assert.throws(() => endpoint.session(REF, tools, "join-token-1"), /token/);
+      assert.throws(() => endpoint.session(REF, tools, ""), /token/);
+      // The sessions that hold the tokens still answer on them.
+      assert.equal((await post(made, { jsonrpc: "2.0", id: 1, method: "ping" })).status, 200);
+      assert.equal((await post(given, { jsonrpc: "2.0", id: 1, method: "ping" })).status, 200);
     }));
 
   it("stops answering once it closes", async () => {

@@ -56,6 +56,12 @@ export type ReportStatus = "done" | "working" | "question";
  * The decider of a room reports `result: { decision, next }`, where `decision` fits the room's
  * schema or is null, and `next` names who speaks next in a "moderated" room or is null. No other
  * room member's report carries a result.
+ *
+ * Two rules read a report that has no `result`:
+ *
+ * - A decider's report with no result reads as `{ decision: null, next: null }`.
+ * - A `done` report with no result, on a step with no schema, gives the turn's last text as the
+ *   step's result, so such a step still returns text.
  */
 export interface ReportArgs {
   status: ReportStatus;
@@ -146,10 +152,16 @@ export type CallReply = { accepted: true; text: string; name?: string } | { acce
 export interface CallIds {
   /** Claude Code: `_meta["claudecode/toolUseId"]`, the id of the call's `tool_use` frame. Its `parent_tool_use_id` tells a subagent's call. */
   toolUseId?: string;
+  /** Codex: `_meta.callId`, the program's own id of the call. */
+  callId?: string;
   /** Codex: the thread the call came from, which is a subagent's own thread when one made it. */
   threadId?: string;
+  /** Codex: `_meta["x-codex-turn-metadata"].parent_thread_id`, the parent's thread when a subagent made the call. */
+  parentThreadId?: string;
   /** Codex: the program's own id of the turn the call came in, which the stop hook names too. */
   turnId?: string;
+  /** The id the engine records as `RecordedCall.id`: `toolUseId`, else `callId`. The endpoint sets it. */
+  id?: string;
 }
 
 /** A call the endpoint hands to the session's handler: a tool the session lists, with arguments that fit the tool's input schema. */
@@ -162,11 +174,16 @@ export type EndpointRefusal = { tool: string; args: unknown; reply: CallReply & 
 export interface SessionTools {
   /** The tools the session lists besides `report`, which every session lists. */
   tools: readonly ToolName[];
+  /** The labels the session may reach. Each refusal the endpoint gives ends with them. */
+  reach: string[];
   /** Answers each call the endpoint does not refuse itself. A throw answers the call with a JSON-RPC error. */
   onCall(call: ToolCall): CallReply | Promise<CallReply>;
   /** Hears each call the endpoint refused itself, so the turn's row records it and counts it. */
   onRefused?(refusal: EndpointRefusal): void;
-  /** Whether the program's turn with this id has an accepted `report`, for `sous/turnReported`. Without it, no turn has one. */
+  /**
+   * May this stop pass, for `sous/turnReported`: true when the program's turn with this id holds an
+   * accepted `report`. Without it, no turn has one. Stage 3 adds the case of a subagent's stop.
+   */
   reported?(turnId: string): boolean;
 }
 
@@ -174,7 +191,7 @@ export interface SessionTools {
 export interface EndpointSession {
   /** The session's own path on the endpoint, with no token in it. */
   url: string;
-  /** Random, made for this session. The program sends it as a bearer header. */
+  /** Random, made for this session unless session() was given one. The program sends it as a bearer header. */
   token: string;
   /** The system words for the tools this session lists, for the system prompt or the developer instructions. */
   instructions: string;
@@ -185,10 +202,12 @@ export interface EndpointSession {
 /**
  * The run's MCP endpoint as the steps module sees it. The worker opens it (protocol/endpoint.ts)
  * and hands it to createSteps, since the workflow core never reaches the endpoint itself. Each
- * session() is one program's session: a path and a token of its own until close().
+ * session() is one program's session: a path and a token of its own until close(). A `sous join`
+ * makes its session's token itself and gives it as `token`, and the endpoint uses that one in place
+ * of making one. A given token that another live session holds, an empty one, or one with a space in it, throws.
  */
 export interface StepEndpoint {
-  session(ref: SessionRef, tools: SessionTools): EndpointSession;
+  session(ref: SessionRef, tools: SessionTools, token?: string): EndpointSession;
 }
 
 /**
@@ -226,7 +245,8 @@ export type TurnEnd = { status: ReportStatus; result?: unknown; message?: string
  *   program ran, its own turns included.
  * - `statusQuestions`: 1 on the row of a status question. The status question is a turn of its
  *   own, with its own row, sent once at most after a silent turn.
- * - `refusedCalls`: each call the engine refused in this turn.
+ * - `refusedCalls`: each call sous refused in this turn, the hook's refusals included. A call the
+ *   hook refused never reaches the endpoint, so the engine counts it from the harness's result.
  *
  * Each count goes on the row of the turn it happened in.
  * `maxRepairs` counts refused stops and status questions. `maxTurns` counts the status question

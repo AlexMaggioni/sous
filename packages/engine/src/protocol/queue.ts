@@ -44,8 +44,6 @@ export interface QueuedMessage {
    * block delivers the person's messages first, then the others, each group by this number.
    */
   order: number;
-  /** The room whose turn sent it, for a `say` in a room turn. */
-  room?: string;
 }
 
 /**

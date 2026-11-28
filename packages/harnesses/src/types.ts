@@ -66,6 +66,11 @@ interface StepProtocol {
    * no hook.
    */
   stopHook?: string;
+  /**
+   * The text a subagent's `report` or `start` gets from the program's hook, which refuses the call
+   * before it reaches the endpoint. Undefined sets nothing.
+   */
+  subagentRefusal?: string;
 }
 
 /** An image the prompt carries, as base64. */
@@ -154,10 +159,13 @@ export interface StepResult {
   asked?: string;
   /**
    * The tool calls the program made in this turn, in the order it made them: the sous tools and
-   * any other. A call from one of the program's own subagents names it. error holds the tool's
-   * error text when the call failed, so a sous call the engine refused shows it.
+   * any other. tool is the program's own name, such as mcp__sous__report, where the engine's
+   * RecordedCall.tool is the short one. A call from one of the program's own subagents names it.
+   * error holds the tool's error text when the call failed, so a sous call the engine refused shows
+   * it. hook is set when sous's own hook refused the call (Claude Code's PreToolUse, or a Codex
+   * approval sous answered), so it never reached the endpoint.
    */
-  toolCalls?: Array<{ tool: string; id?: string; args?: unknown; subagent?: string; error?: string }>;
+  toolCalls?: Array<{ tool: string; id?: string; args?: unknown; subagent?: string; error?: string; hook?: true }>;
   /**
    * The program's own subagents seen in this turn, in the order they started. id is the task id
    * on Claude Code and the thread id on Codex. ended is absent for one still running when the
@@ -217,6 +225,8 @@ export interface HistoryEntry {
   text: string;
   toolName?: string;
   isError?: boolean;
+  /** The id of the program's own subagent, when the entry came from one. */
+  subagent?: string;
   /** Milliseconds since the epoch. */
   at: number;
 }

@@ -77,7 +77,11 @@ export interface SessionGrant {
   start: false | StartGrant;
   /** The workflows it may start as child runs: none, any that an agent may start today, or these names. */
   run: false | "any" | string[];
-  /** The ids of the child runs it started. It may read, tell and stop those, and no other run but its own. */
+  /**
+   * The ids of the child runs it started. It may run any command on those, as the person who
+   * started them, and on no other run but its own. The engine reads this list from the runs'
+   * `startedBySession` at each check.
+   */
   runs: string[];
 }
 
@@ -90,15 +94,16 @@ export interface SessionGrant {
 export interface TurnGrant {
   /**
    * The room this turn is in. `members` and `decider` are labels, unique within the room. Only the
-   * decider's report carries a result, so another member's result is refused with `bad_result`.
+   * decider's report carries a result, so another member's result is refused with `bad_result`. A
+   * room with no decider takes a result from no member.
    */
-  room?: { name: string; members: string[]; decider: string };
+  room?: { name: string; members: string[]; decider?: string };
   /** The send's `ask`. False refuses a `question` report with `ask_off`. */
   ask: boolean;
   /**
    * Whether a step runs now. False in a session `sous join` opened on a run with no worker. Its
    * `report` is accepted with a text that says no step runs now and changes nothing, and its `say`
-   * is refused with `no_step`.
+   * and `start` are refused with `no_step`.
    */
   step: boolean;
 }
