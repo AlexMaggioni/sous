@@ -75,7 +75,10 @@ describe("checkEvent", () => {
   it("reads an unknown trust as unknown, and keeps the brackets of a bot's name", () => {
     assert.deepEqual(checked({ ...good, actor: { name: "dependabot[bot]", trust: "owner" } }).actor, { name: "dependabot[bot]", trust: "unknown" });
     assert.deepEqual(checked({ ...good, actor: undefined }).actor, { trust: "unknown" });
-    assert.deepEqual(checked({ ...good, actor: { name: "a b$(c)", trust: "member" } }).actor, { name: "a_b__c_", trust: "member" });
+    assert.deepEqual(checked({ ...good, actor: { name: "a b$(c)", trust: "member" } }).actor, { name: "a%20b%24%28c%29", trust: "member" });
+    assert.deepEqual(checked({ ...good, actor: { name: "-x_%", trust: "member" } }).actor, { name: "%2Dx_%25", trust: "member" });
+    const cut = checked({ ...good, actor: { name: `${"a".repeat(195)}ö`, trust: "member" } }).actor.name!;
+    assert.equal(cut, `${"a".repeat(195)}%%`, "a cut never splits an escape, and ends in %%");
   });
 
   it("cuts the longest text until the whole event is under 100 KB", () => {

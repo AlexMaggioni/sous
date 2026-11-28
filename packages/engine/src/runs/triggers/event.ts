@@ -39,8 +39,37 @@ function cleanWord(value: string, extra = ""): string {
   return value.slice(0, 200).replace(allowed, "_").replace(/^[-+]/, "_");
 }
 
-/** An author's name as the event holds it. A name such as dependabot[bot] keeps its brackets. */
-export const cleanName = (name: string) => cleanWord(name, "\\[\\]");
+const NAME_CHAR = /^[A-Za-z0-9._\-/:@#+[\]]$/;
+const NAME_MAX = 200;
+
+/** The UTF-8 bytes of one code point as %XX escapes. A lone surrogate gets the three bytes its
+ *  number would have, so it stays apart from U+FFFD. */
+function escapeChar(char: string): string {
+  const code = char.codePointAt(0)!;
+  const bytes = code < 0x80 ? [code] : code < 0x800 ? [0xc0 | (code >> 6), 0x80 | (code & 63)] : code < 0x10000 ? [0xe0 | (code >> 12), 0x80 | ((code >> 6) & 63), 0x80 | (code & 63)] : [0xf0 | (code >> 18), 0x80 | ((code >> 12) & 63), 0x80 | ((code >> 6) & 63), 0x80 | (code & 63)];
+  return bytes.map((byte) => `%${byte.toString(16).toUpperCase().padStart(2, "0")}`).join("");
+}
+
+/**
+ * A name written with the safe characters alone, and no two names written the same. Every other
+ * character, "%" too, becomes the %XX escapes of its UTF-8 bytes, and so does a leading "-" or
+ * "+", which could read as an option. A name such as dependabot[bot] keeps its brackets. With a
+ * `max`, a longer result is cut at a character and ends in "%%", which no whole name can hold, so a
+ * cut name never equals a name in `from`.
+ */
+export function writeName(name: string, max = Infinity): string {
+  let out = "";
+  let fits = "";
+  for (const char of name) {
+    out += NAME_CHAR.test(char) && !(out === "" && (char === "-" || char === "+")) ? char : escapeChar(char);
+    if (out.length > max) return `${fits}%%`;
+    if (out.length <= max - 2) fits = out;
+  }
+  return out;
+}
+
+/** An author's name as the event holds it: written by writeName and cut to 200. */
+const cleanName = (name: string) => writeName(name, NAME_MAX);
 
 /** Control characters other than a newline and a tab, removed. So are the characters a reader
  *  cannot see: every format character and every character Unicode says to show as nothing, which

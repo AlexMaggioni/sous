@@ -954,7 +954,9 @@ comes from an id that never changes. `trust` is `self`, `member`, `outside` or `
 ### The event in the run
 
 The run gets the event as `args.event`. sous checks it first: `key`, `url` and every value in
-`item` hold only plain characters, so none of them carries a shell command. `text` holds what other
+`item` hold only plain characters, so none of them carries a shell command. The author's name
+keeps the plain characters and writes the rest as `%XX` escapes, so `Jane Doe` arrives as
+`Jane%20Doe` and two names never look the same. A name in `from` is compared the same way. `text` holds what other
 people wrote, cleaned of control characters, of characters a reader cannot see and of credentials
 of a known shape, and cut to 20,000 characters a field. Version numbers, file names and commit
 hashes stay.

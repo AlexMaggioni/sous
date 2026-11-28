@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { backoffMs, burstHit, decideEvent, holdFor, launchStep, nextPollMs, startKinds } from "../../../src/runs/triggers/decide.js";
-import type { CheckedEvent } from "../../../src/runs/triggers/event.js";
+import { checkEvent, type CheckedEvent } from "../../../src/runs/triggers/event.js";
 
 const event = (over: Partial<CheckedEvent> = {}): CheckedEvent => ({
   id: "e1",
@@ -36,9 +36,28 @@ describe("the from rule of decideEvent", () => {
   it("names an author with no regard to case, and as the event cleans the name", () => {
     assert.equal(passes(["Alice"], { name: "alice", trust: "member" }), true);
     assert.equal(passes(["Dependabot[bot]"], { name: "dependabot[bot]", trust: "bot" }), true);
-    // The event holds "Jane Doe" as Jane_Doe, so the from name is cleaned the same way.
-    assert.equal(passes(["Jane Doe"], { name: "Jane_Doe", trust: "member" }), true);
-    assert.equal(passes(["Jane Dole"], { name: "Jane_Doe", trust: "member" }), false);
+    // The event holds "Jane Doe" as Jane%20Doe, so the from name is written the same way.
+    assert.equal(passes(["Jane Doe"], { name: "Jane%20Doe", trust: "member" }), true);
+    assert.equal(passes(["Jane Dole"], { name: "Jane%20Doe", trust: "member" }), false);
+  });
+
+  it("lets in no other author whose name the event had to change", () => {
+    const actor = (name: string) => {
+      const result = checkEvent({ id: "e1", key: "linear:ENG-1", kind: "matched", at: "2026-11-27T00:00:00Z", actor: { name, trust: "outside" } });
+      if ("error" in result) throw new Error(result.error);
+      return result.event.actor;
+    };
+    for (const name of ["Jöhn", "J_hn", "J!hn", "J%C3%B6hn", "j%c3%b6hn"]) assert.equal(passes(["Jöhn"], actor(name)), name === "Jöhn", name);
+    assert.equal(passes(["Jane Doe"], actor("Jane!Doe")), false);
+    assert.equal(passes(["Jane_Doe"], actor("Jane Doe")), false);
+    assert.equal(passes(["-rm"], actor("_rm")), false);
+    assert.equal(passes(["-rm"], actor("-rm")), true);
+    // A name too long to keep whole is cut, and a cut name matches no from name.
+    const long = "a".repeat(300);
+    assert.equal(passes([long], actor(long)), false);
+    assert.equal(passes(["a".repeat(198)], actor(long)), false);
+    assert.equal(passes(["a".repeat(200)], actor(long)), false);
+    assert.equal(passes(["ö".repeat(30)], actor("ö".repeat(30))), true);
   });
 });
 
