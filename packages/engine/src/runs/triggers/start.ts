@@ -34,7 +34,8 @@ export function refuseOtherStarters(who: Who, workflow: string): void {
 export function checkEventStart(paths: HomePaths, args: Record<string, unknown>, who: Who, runId: string | undefined, workflow: string): { event: CheckedEvent } | { problem: string } {
   refuseOtherStarters(who, workflow);
   const through = who.through;
-  const checked = checkEvent(args.event);
+  // The event comes from a claim or from itemEvent, which checked it already.
+  const checked = checkEvent(args.event, "checked");
   if ("error" in checked) return { problem: `--event: ${checked.error}` };
   if (through.kind === "trigger") {
     const claim = readClaim(paths, checked.event.key);

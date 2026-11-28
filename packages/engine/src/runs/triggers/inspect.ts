@@ -112,7 +112,7 @@ export async function itemEvent(paths: HomePaths, request: { workflow: string; p
   }
   const claimed = byUrl ? undefined : readClaim(paths, request.item)?.event;
   if (claimed) {
-    const checked = checkEvent(claimed);
+    const checked = checkEvent(claimed, "checked");
     if ("event" in checked) return { event: checked.event, fromClaim: true };
   }
   const failures: string[] = [];

@@ -74,6 +74,15 @@ export function writeName(name: string, max = Infinity): string {
 /** An author's name as the event holds it: written by writeName and cut to 200. */
 const cleanName = (name: string) => writeName(name, NAME_MAX);
 
+/** A name as writeName writes it: safe characters and %XX escapes, no "-", "+" or "#" first, at
+ *  most 200 long, and "%%" at the end of a cut one. */
+const WRITTEN_NAME = /^(?![-+#])(?:[A-Za-z0-9._\-/:@#+[\]]|%[0-9A-F]{2})*(?:%%)?$/;
+
+/** The name of an event sous checked before, as a claim keeps it. writeName escapes "%" too, so
+ *  writing a written name again would change it. A name that is not in the written form is
+ *  written. */
+const keepName = (name: string) => (name.length <= NAME_MAX && WRITTEN_NAME.test(name) ? name : cleanName(name));
+
 /** Control characters other than a newline and a tab, removed. So are the characters a reader
  *  cannot see: every format character and every character Unicode says to show as nothing, which
  *  covers zero-width ones, the marks that turn the direction of text, tag characters, fillers and
@@ -98,8 +107,9 @@ function cut(value: string, length: number): string {
 /** A name a plain object can hold as its own field. "__proto__" would set the object's prototype. */
 const fieldName = (name: string) => name !== "__proto__";
 
+/** A number below zero is left out, since its "-" could read as an option. */
 function itemValue(value: unknown): ItemValue | undefined {
-  if (typeof value === "number") return Number.isFinite(value) ? value : undefined;
+  if (typeof value === "number") return Number.isFinite(value) && value >= 0 ? value : undefined;
   if (typeof value === "boolean") return value;
   if (typeof value === "string") return cleanWord(value);
   if (Array.isArray(value)) {
@@ -114,9 +124,11 @@ const record = (value: unknown): Record<string, unknown> => (value && typeof val
 /**
  * Check one event of a source. An event whose key, id, kind or time is wrong is a source error,
  * and the poll that brought it changes nothing. The rest is cleaned: a bad URL is left out, an
- * unknown trust is "unknown", and item and text values lose what is not allowed.
+ * unknown trust is "unknown", and item and text values lose what is not allowed. An event sous
+ * checked before, as a claim keeps it, is checked again with `from` "checked", which keeps its
+ * author's name as written. Every other cleaning gives the same result a second time.
  */
-export function checkEvent(raw: unknown): { event: CheckedEvent } | { error: string } {
+export function checkEvent(raw: unknown, from: "source" | "checked" = "source"): { event: CheckedEvent } | { error: string } {
   const value = record(raw);
   for (const field of ["key", "id", "kind"] as const) {
     if (!isEventName(value[field])) return { error: `the event's ${field} must be 1 to 200 letters, digits or . _ - / : @ # +, not starting with - + or #, got ${JSON.stringify(value[field])?.slice(0, 80)}` };
@@ -139,7 +151,7 @@ export function checkEvent(raw: unknown): { event: CheckedEvent } | { error: str
     kind: value.kind as string,
     at: value.at,
     ...(typeof value.url === "string" && URL.test(value.url) ? { url: value.url } : {}),
-    actor: { ...(typeof actor.name === "string" && actor.name ? { name: cleanName(actor.name) } : {}), trust },
+    actor: { ...(typeof actor.name === "string" && actor.name ? { name: from === "checked" ? keepName(actor.name) : cleanName(actor.name) } : {}), trust },
     item,
     text,
   };

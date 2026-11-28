@@ -59,6 +59,10 @@ describe("checkEvent", () => {
     assert.deepEqual(Object.keys(event.text), ["bad_name_"]);
   });
 
+  it("drops a number below zero, whose - could read as an option", () => {
+    assert.deepEqual(checked({ ...good, item: { count: -5, zero: 0, list: [-1, 2, "x"] } }).item, { zero: 0, list: [2, "x"] });
+  });
+
   it("drops values that are not text, numbers or true and false", () => {
     const event = checked({ ...good, item: { n: Number.NaN, f: Infinity, o: { a: 1 }, z: null, ok: 3 }, text: { n: 5, ok: "y" } });
     assert.deepEqual(event.item, { ok: 3 });
@@ -189,6 +193,22 @@ describe("the words of an event", () => {
     const event = checked({ ...good, actor: { name: "#me", trust: "member" }, item: { branch: "#skip", "#name": 1, list: ["#a", "b#c"] } });
     assert.deepEqual(event.item, { branch: "_skip", _name: 1, list: ["_a", "b#c"] });
     assert.equal(event.actor.name, "%23me");
+  });
+});
+
+describe("an event sous checked before", () => {
+  it("comes out the same when checked again, with its author's name as written", () => {
+    const once = checked({ ...good, actor: { name: "Jane Doe #1%", trust: "member" }, item: { branch: "#x", list: ["-a"] }, text: { body: "a\u200bb token=abcdef123456" } });
+    assert.equal(once.actor.name, "Jane%20Doe%20#1%25");
+    const again = checkEvent(once, "checked");
+    assert.ok("event" in again);
+    assert.deepEqual(again.event, once);
+  });
+
+  it("still writes a name that is not in the written form", () => {
+    const again = checkEvent({ ...good, actor: { name: "-Jane Doe", trust: "member" } }, "checked");
+    assert.ok("event" in again);
+    assert.equal(again.event.actor.name, "%2DJane%20Doe");
   });
 });
 

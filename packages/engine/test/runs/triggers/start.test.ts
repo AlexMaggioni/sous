@@ -101,6 +101,19 @@ describe("the claim rule of createRun", () => {
   });
 });
 
+describe("the event a trigger's run gets", () => {
+  it("holds the author's name as the claim does, written once", async () => {
+    const h = triggerHome({ on: { from: "anyone" } });
+    await h.on({ yes: true });
+    h.w.touch(1, { open: true, author: "Jane Doe", trust: "member" });
+    await h.round();
+    const claim = readClaim(h.paths, "world/item/1")!;
+    assert.equal((claim.event as { actor: { name: string } }).actor.name, "Jane%20Doe");
+    const record = loadRecord(h.paths, claim.runId)!;
+    assert.equal((record.args.event as { actor: { name: string } }).actor.name, "Jane%20Doe");
+  });
+});
+
 describe("sous item claim", () => {
   const run = (runId: string): Who => ({ by: "agent", through: { kind: "run", runId } });
 
