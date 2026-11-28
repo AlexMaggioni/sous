@@ -271,11 +271,13 @@ The command does these steps in order, under the trigger lock.
    of what the file says then, sous refuses with `terms_changed` and turns nothing on. A person's
    call with no `--terms` gets `terms_needed`. The cli catches that first. In a terminal it always
    shows the terms from `previewOn`, which runs no source code, and asks, even when the command
-   carries `--terms`. Anywhere else a call with no `--terms` refuses with the terms in the message
+   carries `--terms` or `--json`. A `--terms` that differs from what the prompt would show is
+   refused before the prompt, and a yes sends the hash of the terms shown. Anywhere else a call with no `--terms` refuses with the terms in the message
    and the command with their hash. The terms name the inputs each run gets, the project, and the
    texts the turn-on approves.
-3. Under the trigger lock, after every first poll of step 4 answered, `needApproval` records the
-   person's yes to those texts. A turn-on that fails approves nothing.
+3. Under the trigger lock, after every first poll of step 4 answered, `approveTexts` records the
+   person's yes to those texts, as the terms hashed them before the polls. A file edited during
+   the polls gets no yes. A turn-on that fails approves nothing.
 4. It calls the source with `describe`, then with `poll` and `cursor: null` until the answer has no
    `more`. It keeps the cursor and drops the events.
 5. It writes the cursor file, then the trigger's entry in `triggers.json`, each with fsync, records

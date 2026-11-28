@@ -849,10 +849,13 @@ does not ship shows as its file, and the hash covers that file's text. When one 
 something else by the time you type the command, or another file now stands in for a source,
 `sous trigger on` refuses with `terms_changed` and turns nothing on. Read the request again, then
 type the command it shows now. In a terminal, your own `sous trigger on` always shows the terms
-and asks before it turns anything on, even with `--terms`. The terms name the source, what it
+and asks before it turns anything on, even with `--terms` or `--json`. It turns on the terms you
+said yes to. A `--terms` hash of other terms than the file shows is refused with `terms_changed`
+before it asks, and so is an edit made while you read. The terms name the source, what it
 watches, whose items start a run, the limits, the inputs each run gets, the project, and the
 workflow texts the turn-on approves. A character in them that a terminal acts on or shows as
 nothing prints as its code, such as `\u{1b}`, so a file cannot redraw the lines you read. The
+list, `sous inbox` and `sous status` print a request's command the same way. The
 approval covers the texts as you read them, and an edit made while the turn-on runs gets no yes
 from it. Outside a terminal, and with `--json`, a call with no
 `--terms` refuses with `terms_needed`, the terms in its message and the command with their hash,

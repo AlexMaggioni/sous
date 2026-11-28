@@ -73,7 +73,7 @@ export const requestLines = (request: TriggerTerms & { command?: string; changed
   ...(request.changed ? [`${indent}changed: ${visible(request.changed)}`] : []),
   ...termLines({ ...request, events: request.starts?.length ? request.starts : request.events }).map((line) => `${indent}${line}`),
   ...fileLines(request.projectDir, request.approves).map((line) => `${indent}${line}`),
-  ...(request.command ? [`${indent}${request.command}`] : []),
+  ...(request.command ? [`${indent}${visible(request.command)}`] : []),
 ];
 
 /** The command the person types in their own terminal, with the project, since they may be elsewhere. */
@@ -103,12 +103,13 @@ async function triggerOn(ctx: Ctx, args: Parsed, workflow: string): Promise<Repl
   if (terms !== undefined && !/^[0-9a-f]{32}$/.test(terms)) throw new Usage(`--terms takes the 32 letters and digits the request shows, got "${terms}"`);
   // The command names the workflow's file, so it turns on the file the person read, not one that shadows it later.
   const command = (file: string) => personCall("on", file, dir);
-  // In a terminal the person reads the terms and answers, also when the command carries --terms,
-  // since a command that an agent passed on proves only that the file did not change.
-  const asks = ctx.who.through.kind === "person" && (terms === undefined || (ctx.machine.isTerminal && !ctx.json));
-  const shown = asks ? await readTerms(ctx, workflow, dir, args.flags.yes === true) : undefined;
+  // In a terminal the person reads the terms and answers, also with --terms or --json, since a
+  // command that an agent passed on proves only that the file did not change. The yes is to the
+  // terms the prompt showed, so the turn-on checks the file against their hash.
+  const asks = ctx.who.through.kind === "person" && (terms === undefined || ctx.machine.isTerminal);
+  const shown = asks ? await readTerms(ctx, workflow, dir, args.flags.yes === true, terms) : undefined;
   if (shown === null) return reply({}, { text: ["turned nothing on"] });
-  const read = terms ?? shown;
+  const read = shown ?? terms;
   const result = await turnOn(ctx.paths, { workflow, projectDir: dir, who: ctx.who, yes: args.flags.yes === true, shipped: ctx.machine.sourcesDir, command, ...(read !== undefined ? { terms: read } : {}) });
   const notes = [...result.notes, ...(daemonPid(ctx.paths) ? [] : [SERVICE_DOWN])];
   const triggers = result.triggers.map((trigger) => ({ id: trigger.id, workflow: trigger.name, ...triggerTerms(trigger.on, trigger.source), starts: trigger.starts, turnedOnAt: trigger.turnedOnAt }));
@@ -124,14 +125,18 @@ async function triggerOn(ctx: Ctx, args: Parsed, workflow: string): Promise<Repl
  * command carries --terms, and a no gives null. Anywhere else it refuses with the terms in its message and the command with
  * their hash, so nobody turns on an edit they have not seen.
  */
-async function readTerms(ctx: Ctx, workflow: string, dir: string, yes: boolean): Promise<string | null> {
+async function readTerms(ctx: Ctx, workflow: string, dir: string, yes: boolean, given?: string): Promise<string | null> {
   const preview = previewOn(ctx.paths, { workflow, projectDir: dir, shipped: ctx.machine.sourcesDir });
+  // A command whose hash names other terms than the file shows would turn on what nobody shows.
+  if (given !== undefined && given !== preview.terms) {
+    throw new Refusal("terms_changed", `the on entries of ${visible(preview.file)} changed since you read them, so sous turns nothing on`, "Read what the trigger watches now, then type the command shown there.", "sous trigger list");
+  }
   const lines = [
     `${visible(preview.file)} turns on ${preview.entries.length === 1 ? "this trigger" : `these ${preview.entries.length} triggers`}:`,
     ...preview.entries.flatMap((entry) => termLines(entry).map((line, i) => `${i ? "    " : "  - "}${line}`)),
     ...fileLines(preview.projectDir, preview.approves).map((line) => `  ${line}`),
   ];
-  if (ctx.machine.isTerminal && !ctx.json) {
+  if (ctx.machine.isTerminal) {
     const typed = await ctx.machine.ask(`\n${lines.join("\n")}\nTurn it on? (y/N) > `);
     return /^y(es)?$/i.test(typed.trim()) ? preview.terms : null;
   }
@@ -178,8 +183,8 @@ function triggerList(ctx: Ctx): Reply<object> {
   for (const trigger of data.triggers) {
     const polls = `${trigger.lastGood ? `last good poll ${age(trigger.lastGood, now)} ago` : "no good poll yet"}${trigger.nextAt ? `, next ${new Date(trigger.nextAt).toLocaleTimeString()}` : ""}`;
     text.push(`${trigger.id}  ${trigger.workflow}  ${trigger.source}  ${trigger.state}  ${polls}`);
-    if (trigger.why) text.push(`  ${trigger.why}`);
-    if (trigger.call) text.push(`  ${trigger.call}`);
+    if (trigger.why) text.push(`  ${visible(trigger.why)}`);
+    if (trigger.call) text.push(`  ${visible(trigger.call)}`);
   }
   if (data.claims.length) text.push("claims that wait", ...data.claims.map((claim) => `  ${claim.key}  ${claim.trigger}  ${claim.held}`));
   if (data.requests.length) text.push("an agent asks to turn on", ...data.requests.flatMap((request) => [`  ${visible(request.workflow)}  ${visible(request.source)}  ${age(request.at, now)} ago`, ...requestLines(request, "    ")]));

@@ -281,6 +281,64 @@ describe("sous trigger", () => {
     assert.doesNotMatch(bare.out, /[\u001b\u202e]/u, "nor the refusal that shows the terms");
   });
 
+  it("turns on only the terms the person said yes to, not the ones the command's hash names", async () => {
+    const h = boardHome();
+    const file = join(h.projectDir, ".sous", "workflows", "fix.js");
+    const write = (label: string) => writeFileSync(file, `export const meta = ${JSON.stringify({ name: "fix", description: "f", place: "none", on: { source: "board", watch: { file: h.board, label } } })}\nreturn 1\n`);
+    write("evil");
+    const passedOn = h.terms();
+    write("bug");
+    const asked: string[] = [];
+    const m = serviceMachine(process.platform);
+    // While the person reads the terms with label bug, the agent puts label evil back.
+    const machine: Machine = { ...m.machine, isTerminal: true, ask: async (prompt) => (asked.push(prompt), write("evil"), "y") };
+    const typed = await sous(h.paths, ["trigger", "on", "fix", "--project", h.projectDir, ...passedOn], { env: PERSON, launch: h.launch, machine });
+    assert.equal(typed.code, 66, m.out.join(""));
+    assert.match(m.out.join(""), /changed since you read them/);
+    assert.deepEqual(json<{ triggers: unknown[] }>(await h.run(["trigger", "list", "--json"])).triggers, [], "nothing turned on");
+  });
+
+  it("refuses a command whose hash names other terms than the file shows, before it asks", async () => {
+    const h = boardHome([], { maxActive: 2 });
+    const asked: string[] = [];
+    const m = serviceMachine(process.platform);
+    const machine: Machine = { ...m.machine, isTerminal: true, ask: async (prompt) => (asked.push(prompt), "y") };
+    const typed = await sous(h.paths, ["trigger", "on", "fix", "--project", h.projectDir, "--terms", "0123456789abcdef0123456789abcdef"], { env: PERSON, launch: h.launch, machine });
+    assert.equal(typed.code, 66, m.out.join(""));
+    assert.match(m.out.join(""), /changed since you read them/);
+    assert.deepEqual(asked, [], "a yes would not turn on what the command names, so sous does not ask");
+  });
+
+  it("asks in a terminal also with --json, and a no turns nothing on", async () => {
+    const h = boardHome([], { maxActive: 2 });
+    const asked: string[] = [];
+    const m = serviceMachine(process.platform);
+    const machine: Machine = { ...m.machine, isTerminal: true, ask: async (prompt) => (asked.push(prompt), "n") };
+    const typed = await sous(h.paths, ["trigger", "on", "fix", "--project", h.projectDir, ...h.terms(), "--json"], { env: PERSON, launch: h.launch, machine });
+    assert.equal(typed.code, 0, typed.out);
+    assert.equal(asked.length, 1, "the terms were shown and the person asked");
+    assert.deepEqual(json<{ triggers: unknown[] }>(await h.run(["trigger", "list", "--json"])).triggers, [], "a no turns nothing on");
+  });
+
+  it("prints no raw control character of an agent's request in the list, the inbox or the status", async () => {
+    const { paths } = testHome();
+    // Cursor up 6 lines, then erase to the end of the screen.
+    const projectDir = join(mkdtempSync(join(tmpdir(), "sous-escape-")), "p\u001b[6A\u001b[J");
+    mkdirSync(join(projectDir, ".sous", "sources"), { recursive: true });
+    mkdirSync(join(projectDir, ".sous", "workflows"), { recursive: true });
+    copyFileSync(SOURCE, join(projectDir, ".sous", "sources", "board.mjs"));
+    const board = join(mkdtempSync(join(tmpdir(), "sous-board-")), "board.json");
+    writeFileSync(board, JSON.stringify({ items: [] }));
+    writeFileSync(join(projectDir, ".sous", "workflows", "fix.js"), `export const meta = ${JSON.stringify({ name: "fix", description: "f", place: "none", on: { source: "board", watch: { file: board, label: "bug" } } })}\nreturn 1\n`);
+    const launch: Launcher = () => {};
+    assert.equal((await sous(paths, ["trigger", "on", "fix", "--project", projectDir], { env: CLAUDE, launch })).code, 66);
+    for (const command of [["trigger", "list"], ["inbox"], ["status"]]) {
+      const read = await sous(paths, command, { env: PERSON, launch });
+      assert.match(read.out, /p\\u\{1b\}\[6A/, `sous ${command.join(" ")} shows the request`);
+      assert.doesNotMatch(read.out, /\u001b/, `sous ${command.join(" ")} prints no raw escape`);
+    }
+  });
+
   it("turns off, after which a new match starts nothing", async () => {
     const h = boardHome([], { maxActive: 2 });
     const on = await h.run(["trigger", "on", "fix", ...h.terms()]);
