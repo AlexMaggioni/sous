@@ -397,7 +397,9 @@ async function settleClaim(ctx: Context, claim: Claim, trigger: TriggerEntry | u
   const step = launchStep(current, { state: !!readState(paths, claim.runId), workerAlive: workerAlive(loadRecord(paths, claim.runId)!) }, ctx.now);
   if (step === "wait") return;
   if (step === "launch") {
-    updateClaim(paths, claim.key, (value) => ({ ...value, launchingAt: ctx.at }), ctx.deps.io);
+    // Under the claim's lock, so a sous stop that skipped the claim since the read above wins.
+    const launching = updateClaim(paths, claim.key, (value) => (value.state === "claimed" ? { ...value, launchingAt: ctx.at } : value), ctx.deps.io);
+    if (launching.state !== "claimed") return removeMarker(paths, keyHash(claim.key));
     ctx.cut("launch");
     ctx.deps.launch(paths, claim.runId, "start");
     ctx.cut("launched");

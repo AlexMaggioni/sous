@@ -403,7 +403,9 @@ skips. A claim that `get` skips keeps its file and its run id, so the item still
 second run, and the person can still start it by hand with `sous run --event`.
 
 A claim that reaches `started` stays there. The run's record holds what happens next. A run that
-fails or stops does not free the item.
+fails or stops does not free the item. `sous stop` on a run whose claim has not launched it yet
+makes the claim `skipped` under the claim's lock, so no later round launches it. The launch writes
+`launchingAt` under the same lock, and only for a claim still in state `claimed`.
 
 ## Where state lives
 

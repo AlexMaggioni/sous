@@ -7,7 +7,8 @@ import type { HomePaths } from "../home.js";
 import { loadRecord, type RunRecord } from "../records.js";
 import { Refusal } from "../refusal.js";
 import { checkEvent, isEventName, type CheckedEvent } from "./event.js";
-import { claimHasRun, createClaim, readClaim, updateClaim, type Claim } from "./items.js";
+import { claimHasRun, createClaim, readClaim, updateClaim, withClaim, type Claim } from "./items.js";
+import { appendTriggerLog, keyHash, removeMarker } from "./store.js";
 
 /** Only a trigger or the person starts a workflow with meta.on. createRun asks this before it
  *  checks the inputs, so an agent learns that first, and not how to write the event. */
@@ -102,4 +103,25 @@ export function claimItem(paths: HomePaths, key: string, who: Who, url?: string,
   }
   const holder = held.runId ? `run ${held.runId}` : held.by.kind === "person" ? "the person" : "a claim with no run";
   throw new Refusal("item_taken", `${key} is claimed by ${holder} since ${held.claimedAt}, so this run leaves it`, "Leave the item. Another run does its work, or did.", null);
+}
+
+/**
+ * Stop a trigger's run before its claim launches it. The claim becomes skipped, so no later round
+ * launches the run, and the item stays with it, as with any stopped run. True when it did. A claim
+ * whose launch has begun is left as it is, since its worker may be loading.
+ */
+export function stopWaitingClaim(paths: HomePaths, record: RunRecord, now = new Date()): boolean {
+  if (!record.event) return false;
+  const key = record.event.key;
+  const why = `sous stop stopped run ${record.runId} before it started`;
+  const stopped = withClaim(paths, key, () => {
+    const claim = readClaim(paths, key);
+    if (!claim || claim.broken || claim.runId !== record.runId || claim.state !== "claimed" || claim.launchingAt) return false;
+    updateClaim(paths, key, (value) => ({ ...value, state: "skipped", why, held: undefined }));
+    return true;
+  });
+  if (!stopped) return false;
+  removeMarker(paths, keyHash(key));
+  appendTriggerLog(paths, { at: now.toISOString(), decision: "skipped", ...(record.event.trigger ? { trigger: record.event.trigger } : {}), key, runId: record.runId, why });
+  return true;
 }

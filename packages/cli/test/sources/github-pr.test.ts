@@ -461,8 +461,8 @@ describe("github-pr get", () => {
     gh.add(1002);
     const byUrl = await ask<GetAnswer>({ verb: "get", url: "https://github.com/acme/api/pull/1" });
     assert.equal(byUrl.matches, true);
-    assert.equal(byUrl.event.key, "github/pull/1001");
-    assert.equal(byUrl.event.kind, "matched");
+    assert.equal(byUrl.event!.key, "github/pull/1001");
+    assert.equal(byUrl.event!.kind, "matched");
     const byKey = await ask<GetAnswer>({ verb: "get", key: "github/pull/1002" });
     assert.deepEqual([byKey.matches, byKey.why], [false, 'it lacks the label "bug"']);
     gh.change(1001, { state: "closed", merged_at: gh.clock.toISOString() });
@@ -485,8 +485,8 @@ describe("github-pr get", () => {
     const server = ((input: string, init?: RequestInit) => gh.fetch(String(input).replace("/api/v3/", "/"), init)) as typeof fetch;
     const get = (url: string, api: string) =>
       source.answer({ protocol: 1, verb: "get", watch: { repo: "acme/api" }, url }, { env: { SOUS_GITHUB_TOKEN: gh.token, SOUS_GITHUB_API_URL: api }, fetch: server, now: gh.clock }) as Promise<GetAnswer>;
-    assert.equal((await get("https://ghe.example.com/acme/api/pull/1", "https://ghe.example.com/api/v3")).event.key, "github/pull/1001");
-    assert.equal((await get("https://acme.ghe.com/acme/api/pull/1", "https://api.acme.ghe.com")).event.key, "github/pull/1001");
+    assert.equal((await get("https://ghe.example.com/acme/api/pull/1", "https://ghe.example.com/api/v3")).event!.key, "github/pull/1001");
+    assert.equal((await get("https://acme.ghe.com/acme/api/pull/1", "https://api.acme.ghe.com")).event!.key, "github/pull/1001");
     await assert.rejects(get("https://other.example.com/acme/api/pull/1", "https://ghe.example.com/api/v3"), /not a link to a GitHub pull request, such as https:\/\/ghe\.example\.com\//);
   });
 

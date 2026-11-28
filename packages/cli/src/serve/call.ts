@@ -13,7 +13,7 @@ import { personCommand } from "../through.js";
 import { ApiFailure, failureOf } from "./errors.js";
 
 /** The person, through the page sous serve opens. */
-export const VIEW: Who = { by: "person", through: { kind: "person", via: "view" } };
+const VIEW: Who = { by: "person", through: { kind: "person", via: "view" } };
 
 /** Who the page's calls are. An agent starts sous serve only with --by person, and it holds the
  *  link, so the page's calls are that agent with --by person: a trigger's turn-on from them is a

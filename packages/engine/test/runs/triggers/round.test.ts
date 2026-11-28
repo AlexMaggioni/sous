@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { describe, it } from "node:test";
 import { approveWorkflow } from "../../../src/runs/approvals.js";
 import { createRun } from "../../../src/runs/launch.js";
-import { discardRun, listRuns, pruneRuns, rerunRun, resumeRun, startRun } from "../../../src/runs/run.js";
+import { discardRun, listRuns, pruneRuns, rerunRun, resumeRun, startRun, stopRun } from "../../../src/runs/run.js";
 import { removeRun } from "../../../src/runs/remove.js";
 import { loadRecord, updateRecord } from "../../../src/runs/records.js";
 import type { Launcher } from "../../../src/runs/launch.js";
@@ -284,6 +284,21 @@ describe("a round cut off after its claims", () => {
     assert.equal(readCursor(h.paths, id)!.claiming, undefined);
     assert.equal(readClaim(h.paths, key(1))!.state, "skipped", "the item closed while its claim waited");
     assert.deepEqual(started(h), [runOf(h, 2)]);
+  });
+
+  it("lets sous stop stop a run its claim has not launched, so no later round launches it", async () => {
+    const h = triggerHome();
+    await h.on();
+    h.w.touch(1, { open: true });
+    await assert.rejects(h.round({ cut: (at) => { if (at === "record") throw new Error("cut"); } }));
+    const first = runOf(h, 1)!;
+    assert.deepEqual(stopRun(h.paths, first, PERSON), { outcome: "stopped" });
+    const claim = readClaim(h.paths, key(1))!;
+    assert.deepEqual([claim.state, claim.why], ["skipped", `sous stop stopped run ${first} before it started`]);
+    for (let n = 0; n < 3; n++) await h.round();
+    assert.deepEqual(h.launched, [], "no round launched the stopped run");
+    assert.deepEqual(markers(h.paths), []);
+    assert.deepEqual(stopRun(h.paths, first, PERSON), { outcome: "never-started" }, "a second stop changes nothing");
   });
 
   it("asks the source before it launches a run whose record a cut left, and a run that never starts holds no place under maxActive", async () => {

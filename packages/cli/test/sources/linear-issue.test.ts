@@ -389,8 +389,8 @@ describe("linear-issue get", () => {
     const plain = linear.add();
     const byUrl = await ask<GetAnswer>({ verb: "get", url: bug.url });
     assert.equal(byUrl.matches, true);
-    assert.equal(byUrl.event.key, key(bug));
-    assert.equal(byUrl.event.kind, "matched");
+    assert.equal(byUrl.event!.key, key(bug));
+    assert.equal(byUrl.event!.kind, "matched");
     const byKey = await ask<GetAnswer>({ verb: "get", key: key(plain) });
     assert.deepEqual([byKey.matches, byKey.why], [false, 'it lacks the label "bug"']);
     linear.change(bug.id, { state: STATES.done });
@@ -413,8 +413,8 @@ describe("linear-issue get", () => {
     Object.assign(issue, { previousIdentifiers: ["ENG-1"] });
     linear.calls.length = 0;
     const answer = await ask<GetAnswer>({ verb: "get", key: key(issue), url: oldUrl });
-    assert.equal(answer.event.key, key(issue));
-    assert.equal(answer.event.item.identifier, "WEB-7");
+    assert.equal(answer.event!.key, key(issue));
+    assert.equal(answer.event!.item.identifier, "WEB-7");
     assert.deepEqual(linear.calls.find((call) => call.operation === "One")!.variables, { id: issue.id }, "it asked Linear by the UUID");
     assert.deepEqual(await ask({ verb: "get", url: oldUrl }), { matches: false, why: "Linear has no ticket ENG-1, or the key cannot read it" }, "a URL alone still goes by its identifier");
   });
