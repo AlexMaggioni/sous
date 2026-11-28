@@ -15,15 +15,16 @@ interface Answer {
   next?: number;
 }
 interface GetAnswer {
-  event: Answer["events"][number];
+  event?: Answer["events"][number];
   matches: boolean;
   why?: string;
 }
 interface Source {
-  answer(request: unknown, options: { env: Record<string, string>; fetch: typeof fetch; now?: Date }): Promise<unknown>;
+  answer(request: unknown, options: { env: Record<string, string>; fetch: typeof fetch; now?: Date; clock?: () => number }): Promise<unknown>;
   DESCRIBE: { kinds: string[]; starts: string[]; watch: Record<string, string> };
   WaitError: new (message: string, wait: number) => Error & { wait: number };
   PAGES_PER_CALL: number;
+  CALL_BUDGET_MS: number;
   RequestError: new (message: string) => Error;
 }
 
@@ -315,6 +316,48 @@ describe("linear-issue poll", () => {
     assert.equal(Object.keys(cursor.known!).length, total * 2);
   });
 
+  it("answers more: true once a call has read pages for its time budget, and loses nothing", async () => {
+    const { linear, env } = setup();
+    const total = 450;
+    for (let i = 0; i < total; i++) linear.add();
+    linear.tick(5 * 60_000);
+    // Each page takes a third of the budget, so a call reads three pages and answers.
+    let time = 0;
+    const slow = (async (input: string | URL | Request, init?: RequestInit) => {
+      time += source.CALL_BUDGET_MS / 3;
+      return linear.fetch(input as string, init);
+    }) as typeof fetch;
+    const ask = async (cursor: unknown) => (await source.answer({ protocol: 1, watch: {}, verb: "poll", cursor }, { env, fetch: slow, now: linear.clock, clock: () => time })) as Answer;
+    let answer = await ask(null);
+    assert.deepEqual([answer.more, linear.calls.length], [true, 3], "the first call read three pages of five");
+    answer = await ask(answer.cursor);
+    assert.equal(answer.more, false);
+    assert.equal(Object.keys(answer.cursor.known!).length, total);
+    linear.tick(60_000);
+    for (let i = 0; i < total; i++) linear.add();
+    const keys = new Set<string>();
+    let cursor = answer.cursor;
+    let calls = 0;
+    do {
+      answer = await ask(cursor);
+      cursor = answer.cursor;
+      calls++;
+      for (const event of answer.events) keys.add(event.key);
+    } while (answer.more);
+    assert.equal(calls, Math.ceil(total / 50 / 3), "each call of the later poll read three pages of 50");
+    assert.equal(keys.size, total, "each new ticket is reported once");
+  });
+
+  it("waits as long as Linear's Retry-After asks on a 429", async () => {
+    const { env } = setup();
+    const busy = (async () => new Response("Too Many Requests", { status: 429, headers: { "retry-after": "600" } })) as typeof fetch;
+    await assert.rejects(source.answer({ protocol: 1, verb: "poll", watch: {}, cursor: null }, { env, fetch: busy }), (error: Error & { wait?: number }) => {
+      assert.ok(error instanceof source.WaitError, error.message);
+      assert.equal(error.wait, 600);
+      return true;
+    });
+  });
+
   it("fails the poll when the rate limit is used up, with a wait until it resets", async () => {
     const { env } = setup();
     const reset = Date.now() + 900_000;
@@ -373,7 +416,7 @@ describe("linear-issue get", () => {
     assert.equal(answer.event.key, key(issue));
     assert.equal(answer.event.item.identifier, "WEB-7");
     assert.deepEqual(linear.calls.find((call) => call.operation === "One")!.variables, { id: issue.id }, "it asked Linear by the UUID");
-    await assert.rejects(ask({ verb: "get", url: oldUrl }), /Linear has no ticket ENG-1/, "a URL alone still goes by its identifier");
+    assert.deepEqual(await ask({ verb: "get", url: oldUrl }), { matches: false, why: "Linear has no ticket ENG-1, or the key cannot read it" }, "a URL alone still goes by its identifier");
   });
 
   it("refuses a URL that names another ticket than the key, a link elsewhere, and a ticket Linear lacks", async () => {
@@ -382,8 +425,15 @@ describe("linear-issue get", () => {
     const b = linear.add();
     await assert.rejects(ask({ verb: "get", key: key(b), url: a.url }), new RegExp(`is the ticket ${a.id}, not the item linear/issue/${b.id}`));
     await assert.rejects(ask({ verb: "get", url: "https://github.com/acme/api/issues/1" }), /not a link to a Linear ticket/);
-    await assert.rejects(ask({ verb: "get", url: "https://linear.app/acme/issue/ENG-99" }), /Linear has no ticket ENG-99/);
     await assert.rejects(ask({ verb: "get", key: "github/pull/1" }), /not a key of this source/);
+  });
+
+  it("answers that a ticket Linear lacks is gone, by its URL or its key, with no event", async () => {
+    const { linear, ask } = setup();
+    const a = linear.add();
+    assert.deepEqual(await ask({ verb: "get", url: "https://linear.app/acme/issue/ENG-99" }), { matches: false, why: "Linear has no ticket ENG-99, or the key cannot read it" });
+    linear.issues.splice(linear.issues.indexOf(a), 1);
+    assert.deepEqual(await ask({ verb: "get", key: key(a), url: a.url }), { matches: false, why: `Linear has no ticket ${a.id}, or the key cannot read it` });
   });
 });
 

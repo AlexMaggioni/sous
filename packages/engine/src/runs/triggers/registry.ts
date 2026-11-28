@@ -782,6 +782,7 @@ export async function itemEvent(paths: HomePaths, request: { workflow: string; p
     const source = sourceOf(paths, request.projectDir, entry, request.shipped);
     try {
       const answer = await getFromSource(paths, source, entry.watch, byUrl ? { url: request.item } : { key: request.item }, { projectDir: request.projectDir, secrets: secretsFor(paths, source, request.who), ...(request.timeoutMs ? { timeoutMs: request.timeoutMs } : {}) });
+      if (answer.event === undefined) throw new SourceError(`the source ${source.name} has no such item: ${answer.why ?? "it is gone"}`);
       const checked = checkEvent(answer.event);
       if ("error" in checked) throw new SourceError(`the source ${source.name} gave a bad event: ${checked.error}`);
       return { event: checked.event, fromClaim: false, matches: answer.matches, ...(answer.why ? { why: answer.why } : {}) };

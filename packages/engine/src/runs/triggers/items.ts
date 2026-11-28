@@ -34,6 +34,11 @@ export interface Claim {
   heldAt?: string;
   /** When the source's get last said the item still matches. One get a poll interval is enough. */
   checkedAt?: string;
+  /** How many of the source's gets in a row failed, and the time before which none is tried
+   *  again. The wait grows as a failed poll's does, so a get that keeps failing does not run on
+   *  every tick. */
+  getFailures?: number;
+  getRetryAt?: string;
   /** When the settle step launched its run, written before the launch. */
   launchingAt?: string;
   startedAt?: string;

@@ -922,7 +922,8 @@ three verbs:
 - `poll` with a `cursor`: `{ events, cursor, more, next }`. With `cursor: null` it says where the
   outside system stands now, and sous drops its events.
 - `get` with a `key` or a `url`: `{ event, matches, why }`, the item's event and whether it meets
-  every condition now.
+  every condition now. For an item the outside system no longer has, `{ matches: false, why }`
+  with no event.
 
 A source that cannot answer exits with a code other than 0, or answers `{ error, wait }` and exits
 0. `wait` is how many seconds the outside system asks it to wait, such as after a rate limit, up to

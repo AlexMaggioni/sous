@@ -82,7 +82,8 @@ export interface PollAnswer {
 }
 
 export interface GetAnswer {
-  event: unknown;
+  /** The item's event. A source may leave it out when the item is gone, with matches false. */
+  event?: unknown;
   matches: boolean;
   why?: string;
 }
@@ -150,8 +151,9 @@ export async function pollSource(paths: HomePaths, source: SourceFile, watch: Re
 /** The event of one item, by its key or its URL, and whether it meets every condition now. */
 export async function getFromSource(paths: HomePaths, source: SourceFile, watch: Record<string, unknown>, item: { key?: string; url?: string }, options: CallOptions): Promise<GetAnswer> {
   const answer = await callSource(paths, source, { verb: "get", watch, ...item }, options);
-  if (!object(answer) || typeof answer.matches !== "boolean" || !object(answer.event)) {
+  // An item that is gone has no event, so only an answer that says it does not match may leave it out.
+  if (!object(answer) || typeof answer.matches !== "boolean" || (!object(answer.event) && (answer.matches || answer.event !== undefined))) {
     throw new SourceError(`the source ${source.name} answered get without an event and matches`);
   }
-  return { event: answer.event, matches: answer.matches, ...(typeof answer.why === "string" ? { why: answer.why } : {}) };
+  return { ...(answer.event !== undefined ? { event: answer.event } : {}), matches: answer.matches, ...(typeof answer.why === "string" ? { why: answer.why } : {}) };
 }

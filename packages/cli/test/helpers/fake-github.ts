@@ -125,6 +125,7 @@ function handle(fake: FakeGithub, path: string, authorization: string, etag: str
   if (authorization !== `Bearer ${fake.token}`) return { status: 401, headers, body: { message: "Bad credentials" } };
   const url = new URL(path, "https://api.github.test");
   if (url.pathname === "/user") return { status: 200, headers, body: { login: "me-login", type: "User" } };
+  if (url.pathname === `/repos/${REPO}`) return { status: 200, headers, body: { full_name: REPO } };
   const one = /^\/repos\/([^/]+\/[^/]+)\/pulls\/(\d+)$/.exec(url.pathname);
   if (one) {
     const pull = one[1] === REPO ? fake.pulls.find((each) => each.number === Number(one[2])) : undefined;

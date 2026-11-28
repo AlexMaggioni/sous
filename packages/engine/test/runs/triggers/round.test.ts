@@ -461,6 +461,50 @@ describe("a claim waits on its trigger until its run launches", () => {
     assert.equal(h.w.calls().filter((call) => call === "get").length, 1, "rounds 10 minutes apart under an hour's poll interval");
   });
 
+  it("skips a waiting claim whose item is gone, from a get that gives no event", async () => {
+    const h = triggerHome({ on: { maxActive: 1 } });
+    await h.on();
+    h.w.touch(1, { open: true });
+    h.w.touch(2, { open: true });
+    await h.round();
+    done(h, runOf(h, 1)!);
+    h.w.touch(2, { gone: true });
+    await h.round();
+    const claim = readClaim(h.paths, key(2))!;
+    assert.deepEqual([claim.state, claim.why], ["skipped", "it is gone"]);
+    assert.deepEqual(started(h), [runOf(h, 1)]);
+  });
+
+  it("waits longer after each failed get, while the polls answer, and goes on once a get answers", async () => {
+    const h = triggerHome({ on: { maxActive: 1 } });
+    await h.on();
+    h.w.touch(1, { open: true });
+    h.w.touch(2, { open: true });
+    await h.round();
+    done(h, runOf(h, 1)!);
+    h.w.set((state) => {
+      state.failGet = "the item API is down";
+    });
+    // Rounds a second apart, an hour on, so the claim needs a get on each.
+    const base = h.now().getTime() + 3600_000;
+    for (let s = 0; s <= 20; s++) await h.round({ now: new Date(base + s * 1000) });
+    const gets = () => h.w.calls().filter((call) => call === "get").length;
+    assert.equal(gets(), 3, "gets at 0, 5 and 15 seconds, each wait twice the last");
+    const claim = readClaim(h.paths, key(2))!;
+    assert.equal(claim.getFailures, 3);
+    assert.match(claim.held ?? "", /^the source's get failed: .*the item API is down/);
+    h.w.set((state) => {
+      delete state.failGet;
+    });
+    await h.round({ now: new Date(base + 34_000) });
+    assert.equal(gets(), 3, "the next get waits 20 seconds");
+    await h.round({ now: new Date(base + 35_000) });
+    assert.equal(gets(), 4);
+    assert.equal(started(h).length, 2);
+    const after = readClaim(h.paths, key(2))!;
+    assert.deepEqual([after.getFailures, after.getRetryAt], [undefined, undefined]);
+  });
+
   it("asks the source nothing while its polls fail, and goes on once one answers", async () => {
     const h = triggerHome({ on: { maxActive: 1 } });
     await h.on();

@@ -375,6 +375,7 @@ async function settleClaim(ctx: Context, claim: Claim, trigger: TriggerEntry | u
     // and none to an item whose workflow waits for the person's approval.
     if (!checkedLately(ctx, claim, trigger) && approvedNow(ctx, trigger)) {
       if (cursor?.failures) return;
+      if (claim.getRetryAt && ctx.now.getTime() < Date.parse(claim.getRetryAt)) return;
       if (!(await stillMatches(ctx, claim, trigger))) return;
     }
     if (!record) {
@@ -436,12 +437,16 @@ async function stillMatches(ctx: Context, claim: Claim, trigger: TriggerEntry): 
     const options = { projectDir: trigger.projectDir, secrets: true, ...(ctx.deps.timeoutMs ? { timeoutMs: ctx.deps.timeoutMs } : {}) };
     const got = await getFromSource(ctx.paths, found.source, trigger.on.watch, { key: claim.key, ...(claim.url ? { url: claim.url } : {}) }, options);
     if (got.matches) {
-      updateClaim(ctx.paths, claim.key, (value) => ({ ...value, checkedAt: ctx.at }), ctx.deps.io);
+      updateClaim(ctx.paths, claim.key, (value) => ({ ...value, checkedAt: ctx.at, getFailures: undefined, getRetryAt: undefined }), ctx.deps.io);
       return true;
     }
     skip(ctx, claim, got.why ?? "the item no longer matches", true);
   } catch (error) {
     if (!(error instanceof SourceError)) throw error;
+    updateClaim(ctx.paths, claim.key, (value) => {
+      const failures = (value.getFailures ?? 0) + 1;
+      return { ...value, getFailures: failures, getRetryAt: new Date(ctx.now.getTime() + Math.max(backoffMs(failures), error.waitMs ?? 0)).toISOString() };
+    }, ctx.deps.io);
     holdClaim(ctx, claim, `the source's get failed: ${error.message}`);
   }
   return false;

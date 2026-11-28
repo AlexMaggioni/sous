@@ -28,6 +28,9 @@ export const DESCRIBE = {
 
 /** The most pages one call reads. A source with more answers more: true. */
 export const PAGES_PER_CALL = 10;
+/** How long one call reads pages before it answers more: true. sous stops a source after 30
+ *  seconds, so a call of slow pages answers with what it read in time. */
+export const CALL_BUDGET_MS = 15_000;
 /** How far back a poll reads before the last one's time, so a clock that differs loses nothing. */
 const OVERLAP_MS = 60_000;
 /** Below this many requests left, the source asks sous to wait until Linear's limit resets. */
@@ -39,6 +42,9 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** A request this source cannot answer, such as an unknown verb. The process exits 64. */
 export class RequestError extends Error {}
+
+/** Linear has no ticket by that id, so get can answer that the item is gone. */
+class NotFoundError extends Error {}
 
 /** A limit that asks for a wait. The answer is a failure answer, { error, wait }, so sous waits
  *  that many seconds before it calls again. */
@@ -191,13 +197,16 @@ const START = `query Start($filter: IssueFilter!, $after: String) {
 const ONE = `query One($id: String!) { issue(id: $id) { ${ISSUE} previousIdentifiers } }`;
 const MATCHES = `query Matches($filter: IssueFilter!) { issues(filter: $filter, first: 1, includeArchived: true) { nodes { id } } }`;
 
-/** A small Linear client over a fetch, for one key. */
-export function linear(env, fetcher) {
+/** A small Linear client over a fetch, for one key. `clock` gives the time in milliseconds. */
+export function linear(env, fetcher, clock = Date.now) {
   const key = env.LINEAR_API_KEY;
   if (!key) throw new Error("LINEAR_API_KEY is not set. Put a Linear API key in ~/.sous/secrets.env");
   const url = env.SOUS_LINEAR_API_URL || "https://api.linear.app/graphql";
   let rate;
+  const began = clock();
   return {
+    /** Whether this call has read pages for CALL_BUDGET_MS, so it answers with what it has. */
+    spent: () => clock() - began >= CALL_BUDGET_MS,
     /** Run one query. Gives its data and the response's time. */
     async query(query, variables, now) {
       const response = await fetcher(url, {
@@ -219,8 +228,10 @@ export function linear(env, fetcher) {
       if (response.status === 401 || errors.some((error) => error.extensions?.code === "AUTHENTICATION_ERROR")) {
         throw new Error("Linear refused LINEAR_API_KEY. Check the key in ~/.sous/secrets.env");
       }
-      if (errors.some((error) => error.extensions?.code === "RATELIMITED")) {
-        const wait = rate && Number.isFinite(rate.reset) ? Math.max(60, Math.ceil((rate.reset - Date.now()) / 1000) + 5) : 60;
+      if (response.status === 429 || errors.some((error) => error.extensions?.code === "RATELIMITED")) {
+        const retry = Number(response.headers.get("retry-after") ?? NaN);
+        const reset = rate && Number.isFinite(rate.reset) ? Math.ceil((rate.reset - Date.now()) / 1000) + 5 : 0;
+        const wait = Math.max(60, reset, Number.isFinite(retry) ? retry : 0);
         throw new WaitError(`Linear's rate limit for this key is used up${rate ? ` until ${new Date(rate.reset).toISOString()}` : ""}`, wait);
       }
       if (errors.length) throw new Error(`Linear answered: ${errors.map((error) => error.message).join("; ")}`);
@@ -261,6 +272,7 @@ async function firstPoll(watch, cursor, client, now) {
       return { cursor: { v: 1, startedAt, since, known, old: Object.keys(known) }, events: [], more: false };
     }
     after = data.issues.pageInfo.endCursor;
+    if (client.spent()) break;
   }
   return { cursor: { v: 1, start: true, startedAt, after, known }, events: [], more: true };
 }
@@ -298,6 +310,7 @@ async function laterPoll(watch, cursor, client, now) {
     seen.push(...data.issues.nodes);
     if (data.issues.pageInfo.hasNextPage) after = data.issues.pageInfo.endCursor;
     else done = true;
+    if (!done && client.spent()) break;
   }
   const events = [];
   for (const issue of seen.reverse()) {
@@ -336,7 +349,7 @@ function consider(issue, watch, cursor, known, old) {
 
 /** One ticket by its id or its identifier, such as ENG-12. Throws when Linear has none. */
 async function fetchOne(id, client, now) {
-  const missing = new Error(`Linear has no ticket ${id}, or the key cannot read it`);
+  const missing = new NotFoundError(`Linear has no ticket ${id}, or the key cannot read it`);
   let issue;
   try {
     issue = (await client.query(ONE, { id }, now)).data.issue;
@@ -365,7 +378,15 @@ async function getOne(watch, request, client, now) {
     uuid = /^linear\/issue\/([0-9a-f-]{36})$/i.exec(request.key ?? "")?.[1];
     if (!uuid) throw new Error(`${request.key} is not a key of this source. Its keys are linear/issue/<uuid>`);
   }
-  const issue = await fetchOne(uuid ?? named, client, now);
+  let issue;
+  try {
+    issue = await fetchOne(uuid ?? named, client, now);
+  } catch (error) {
+    // A ticket deleted for good is gone. Linear says the same of a ticket the key cannot read,
+    // and get only ever skips a claim, which the person can still start by hand.
+    if (error instanceof NotFoundError) return { matches: false, why: error.message };
+    throw error;
+  }
   if (uuid && named && ![issue.identifier, ...(issue.previousIdentifiers ?? [])].some((identifier) => same(identifier, named))) {
     const other = await fetchOne(named, client, now);
     throw new Error(`${request.url} is the ticket ${other.id}, not the item ${request.key}`);
@@ -377,12 +398,12 @@ async function getOne(watch, request, client, now) {
 }
 
 /** The answer to one request. `fetch` and the clock come in, so a test passes its own. */
-export async function answer(request, { env = process.env, fetch: fetcher = globalThis.fetch, now = new Date() } = {}) {
+export async function answer(request, { env = process.env, fetch: fetcher = globalThis.fetch, now = new Date(), clock = Date.now } = {}) {
   if (!request || typeof request !== "object") throw new RequestError("the request is not a JSON object");
   if (request.verb === "describe") return DESCRIBE;
   if (request.verb !== "poll" && request.verb !== "get") throw new RequestError(`this source answers describe, poll and get, not ${JSON.stringify(request.verb)}`);
   const watch = parseWatch(request.watch);
-  const client = linear(env, fetcher);
+  const client = linear(env, fetcher, clock);
   let result;
   if (request.verb === "get") result = await getOne(watch, request, client, now);
   else if (request.cursor === null || request.cursor === undefined || request.cursor.start) result = await firstPoll(watch, request.cursor ?? undefined, client, now);

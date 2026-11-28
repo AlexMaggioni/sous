@@ -20,6 +20,8 @@ export interface WorldItem {
   title?: string;
   body?: string;
   branch?: string;
+  /** The outside system has deleted it. A get answers that it is gone, with no event. */
+  gone?: boolean;
 }
 
 export interface WorldState {
@@ -38,6 +40,8 @@ export interface WorldState {
   waitFor?: number;
   /** The source answers a later poll with a null cursor, as a wrong source might. */
   nullCursor?: boolean;
+  /** Each get fails with this message, while polls still answer. */
+  failGet?: string;
 }
 
 export interface World {

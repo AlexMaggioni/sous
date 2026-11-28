@@ -151,6 +151,13 @@ describe("calling a source", () => {
     await assert.rejects(describeSource(paths, noKinds, { projectDir }), /without kinds/);
     const noMatches = script(dir, "nomatches.sh", `cat > /dev/null\necho '{"event":{}}' > "$SOUS_RESULT"\n`);
     await assert.rejects(getFromSource(paths, noMatches, {}, { key: "k" }, { projectDir }), /without an event and matches/);
+    // Only an item that does not match may come with no event, since a gone item has none.
+    const noEvent = script(dir, "noevent.sh", `cat > /dev/null\necho '{"matches":true}' > "$SOUS_RESULT"\n`);
+    await assert.rejects(getFromSource(paths, noEvent, {}, { key: "k" }, { projectDir }), /without an event and matches/);
+    const badEvent = script(dir, "badevent.sh", `cat > /dev/null\necho '{"matches":false,"event":"x"}' > "$SOUS_RESULT"\n`);
+    await assert.rejects(getFromSource(paths, badEvent, {}, { key: "k" }, { projectDir }), /without an event and matches/);
+    const gone = script(dir, "gone.sh", `cat > /dev/null\necho '{"matches":false,"why":"it is gone"}' > "$SOUS_RESULT"\n`);
+    assert.deepEqual(await getFromSource(paths, gone, {}, { key: "k" }, { projectDir }), { matches: false, why: "it is gone" });
   });
 
   it("gives the source the request on stdin, protocol 1, the secrets, and the project as its folder", async () => {

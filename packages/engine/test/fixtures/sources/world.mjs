@@ -2,7 +2,10 @@
 // test changes that file to make things happen. Each call adds its verb to <file>.calls.
 //
 // The world: { clock, items: [{ id, at, created, open, labels, author, trust, title, body, branch }],
-//              fail, gap, next, pageSize, loudFirst, badEvent, sleepMs, endless, waitFor, nullCursor }
+//              fail, gap, next, pageSize, loudFirst, badEvent, sleepMs, endless, waitFor, nullCursor,
+//              failGet }
+// An item with gone: true is deleted. A poll leaves it out, and a get answers it is gone, with no
+// event. failGet makes each get fail while polls still answer.
 // `at` is the clock of the item's last change. An item matches when it is open (unless watch.open
 // is false), has every label of watch.labels, and its author is watch.author when that is set.
 // An endless world says it has more on every poll.
@@ -37,6 +40,7 @@ if (world.waitFor) {
 
 // Why the item does not match the watch, or undefined when it does.
 const mismatch = (item) => {
+  if (item.gone) return "gone";
   if (watch.open !== false && item.open === false) return "closed";
   for (const label of watch.labels ?? []) if (!(item.labels ?? []).includes(label)) return `no label ${label}`;
   if (watch.author && item.author !== watch.author) return `the author is not ${watch.author}`;
@@ -54,11 +58,19 @@ const toEvent = (item, kind) => ({
 });
 
 if (verb === "get") {
+  if (world.failGet) {
+    process.stderr.write(`${world.failGet}\n`);
+    process.exit(1);
+  }
   const id = (request.key ?? request.url ?? "").split("/").pop();
   const item = world.items.find((candidate) => String(candidate.id) === id);
   if (!item) {
     process.stderr.write(`no item ${id}\n`);
     process.exit(1);
+  }
+  if (item.gone) {
+    answer({ matches: false, why: "it is gone" });
+    process.exit(0);
   }
   const why = mismatch(item);
   answer({ event: toEvent(item, "matched"), matches: !why, ...(why ? { why } : {}) });

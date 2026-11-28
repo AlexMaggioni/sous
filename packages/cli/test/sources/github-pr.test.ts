@@ -16,15 +16,16 @@ interface Answer {
   next?: number;
 }
 interface GetAnswer {
-  event: Answer["events"][number];
+  event?: Answer["events"][number];
   matches: boolean;
   why?: string;
 }
 interface Source {
-  answer(request: unknown, options: { env: Record<string, string>; fetch: typeof fetch; now?: Date }): Promise<unknown>;
+  answer(request: unknown, options: { env: Record<string, string>; fetch: typeof fetch; now?: Date; clock?: () => number }): Promise<unknown>;
   DESCRIBE: { kinds: string[]; starts: string[]; watch: Record<string, string> };
   WaitError: new (message: string, wait: number) => Error & { wait: number };
   PAGES_PER_CALL: number;
+  CALL_BUDGET_MS: number;
   FIRST_POLL_PASSES: number;
   RequestError: new (message: string) => Error;
 }
@@ -299,6 +300,43 @@ describe("github-pr poll", () => {
     assert.equal(Object.keys(cursor.known!).length, total * 2);
   });
 
+  it("answers more: true once a call has read pages for its time budget, and loses nothing", async () => {
+    const { gh, env } = setup();
+    const total = 450;
+    for (let i = 0; i < total; i++) gh.add(10_000 + i);
+    gh.tick(5 * 60_000);
+    // Each page takes a third of the budget, so a call reads three pages and answers.
+    let time = 0;
+    const slow = (async (input: string | URL | Request, init?: RequestInit) => {
+      time += source.CALL_BUDGET_MS / 3;
+      return gh.fetch(input as string, init);
+    }) as typeof fetch;
+    const ask = async (cursor: unknown) => (await source.answer({ protocol: 1, watch: { repo: "acme/api" }, verb: "poll", cursor }, { env, fetch: slow, now: gh.clock, clock: () => time })) as Answer;
+    const pages = () => gh.calls.filter((call) => call.path.includes("/pulls?")).length;
+    let answer = await ask(null);
+    assert.deepEqual([answer.more, pages()], [true, 2], "the first call read /user and two pages");
+    let calls = 1;
+    while (answer.more) {
+      answer = await ask(answer.cursor);
+      calls++;
+    }
+    assert.equal(Object.keys(answer.cursor.known!).length, total);
+    assert.ok(calls > 2, "the first poll took more than one call");
+    gh.tick(60_000);
+    for (let i = 0; i < total; i++) gh.add(100_000 + i);
+    const keys = new Set<string>();
+    let cursor = answer.cursor;
+    calls = 0;
+    do {
+      answer = await ask(cursor);
+      cursor = answer.cursor;
+      calls++;
+      for (const event of answer.events) keys.add(event.key);
+    } while (answer.more);
+    assert.ok(calls > 1, "the later poll took more than one call");
+    assert.equal(keys.size, total, "each new pull request is reported once");
+  });
+
   it("misses no open pull request at turn-on when another one closes between two pages", async () => {
     const { gh, poll } = setup();
     for (let id = 1850; id <= 2000; id++) gh.add(id);
@@ -450,6 +488,18 @@ describe("github-pr get", () => {
     assert.equal((await get("https://ghe.example.com/acme/api/pull/1", "https://ghe.example.com/api/v3")).event.key, "github/pull/1001");
     assert.equal((await get("https://acme.ghe.com/acme/api/pull/1", "https://api.acme.ghe.com")).event.key, "github/pull/1001");
     await assert.rejects(get("https://other.example.com/acme/api/pull/1", "https://ghe.example.com/api/v3"), /not a link to a GitHub pull request, such as https:\/\/ghe\.example\.com\//);
+  });
+
+  it("answers that a pull request is gone when its repository answers and it does not, with no event", async () => {
+    const { gh, ask } = setup();
+    gh.add(1001);
+    const answer = await ask<GetAnswer>({ verb: "get", key: "github/pull/1999", url: "https://github.com/acme/api/pull/7" });
+    assert.deepEqual(answer, { matches: false, why: "GitHub has no pull request acme/api#7 now" });
+  });
+
+  it("fails the get when the token cannot read the repository, so the claim waits rather than being skipped", async () => {
+    const { ask } = setup({ repo: "acme/gone" });
+    await assert.rejects(ask({ verb: "get", url: "https://github.com/acme/gone/pull/1" }), /found nothing at \/repos\/acme\/gone\b/);
   });
 
   it("says when a pull request is in another repository than the watch", async () => {

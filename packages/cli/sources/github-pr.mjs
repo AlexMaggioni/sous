@@ -32,6 +32,9 @@ export const PAGES_PER_CALL = 10;
  * repository of about 10,000 open pull requests.
  */
 export const FIRST_POLL_PASSES = 5;
+/** How long one call reads pages before it answers more: true. sous stops a source after 30
+ *  seconds, so a call of slow pages answers with what it read in time. */
+export const CALL_BUDGET_MS = 15_000;
 /** How far back a poll reads before the last one's time, so a clock that differs loses nothing. */
 const OVERLAP_MS = 60_000;
 /** Below this many calls left, the source asks sous to wait until GitHub's limit resets. */
@@ -39,6 +42,9 @@ const LOW_RATE = 100;
 
 /** A request this source cannot answer, such as an unknown verb. The process exits 64. */
 export class RequestError extends Error {}
+
+/** GitHub's 404, so get can tell a pull request that is gone from a repository it cannot read. */
+class NotFoundError extends Error {}
 
 /** A limit that asks for a wait. The answer is a failure answer, { error, wait }, so sous waits
  *  that many seconds before it calls again. */
@@ -151,13 +157,16 @@ export function toEvent(pr, kind, me) {
   };
 }
 
-/** A small GitHub client over a fetch, for one token. */
-export function github(env, fetcher) {
+/** A small GitHub client over a fetch, for one token. `clock` gives the time in milliseconds. */
+export function github(env, fetcher, clock = Date.now) {
   const token = env.SOUS_GITHUB_TOKEN;
   if (!token) throw new Error("SOUS_GITHUB_TOKEN is not set. Put a token that can read the repository's pull requests in ~/.sous/secrets.env");
   const base = (env.SOUS_GITHUB_API_URL || "https://api.github.com").replace(/\/+$/, "");
   let rate;
+  const began = clock();
   return {
+    /** Whether this call has read pages for CALL_BUDGET_MS, so it answers with what it has. */
+    spent: () => clock() - began >= CALL_BUDGET_MS,
     /** The host of the pull requests' web pages: github.com, or the host of GitHub Enterprise. */
     webHost: webHostOf(base),
     /** GET a path. Gives the status, the JSON body and the headers. A 304 has no body. */
@@ -188,7 +197,7 @@ export function github(env, fetcher) {
       if ((response.status === 403 || response.status === 429) && (retry !== undefined || /secondary rate limit/i.test(said))) {
         throw new WaitError(`GitHub's secondary rate limit asks this token to wait ${retry ?? 60} seconds${said}`, Math.max(60, retry ?? 60));
       }
-      if (response.status === 404) throw new Error(`GitHub found nothing at ${path} (404). The repository may not exist, or the token cannot read it`);
+      if (response.status === 404) throw new NotFoundError(`GitHub found nothing at ${path} (404). The repository may not exist, or the token cannot read it`);
       throw new Error(`GitHub answered ${response.status} for ${path}${said}`);
     },
     /** The seconds to wait before the next poll when few calls are left. */
@@ -295,6 +304,7 @@ async function firstPoll(watch, cursor, gh, now) {
     }
     if (hasNext(answer.headers) && pulls.length) {
       page++;
+      if (gh.spent()) break;
       continue;
     }
     if (last && last.every((id) => ids.has(id))) {
@@ -309,6 +319,7 @@ async function firstPoll(watch, cursor, gh, now) {
     known = {};
     pass++;
     page = 1;
+    if (gh.spent()) break;
   }
   return { cursor: { v: 1, start: true, me: state.me, startedAt: state.startedAt, pass, page, ids: [...ids], ...(last ? { last } : {}), known }, events: [], more: true };
 }
@@ -345,6 +356,10 @@ async function laterPoll(watch, cursor, gh, now) {
       seen.push(pr);
     }
     if (!hasNext(headers) || !body.length) done = true;
+    else if (gh.spent()) {
+      page++;
+      break;
+    }
   }
   const events = [];
   for (const pr of seen.reverse()) {
@@ -395,7 +410,15 @@ async function getOne(watch, request, gh) {
     if (!parts || (host !== "github.com" && host !== gh.webHost)) throw new Error(`${request.url} is not a link to a GitHub pull request, such as https://${gh.webHost}/acme/api/pull/12`);
     const [, , owner, name, number] = parts;
     const path = `/repos/${owner}/${name}/pulls/${number}`;
-    pr = objectIn(await gh.get(path), path);
+    try {
+      pr = objectIn(await gh.get(path), path);
+    } catch (error) {
+      if (!(error instanceof NotFoundError)) throw error;
+      // The repository answers, so the pull request is gone. A repository the token cannot read
+      // throws here too, and the claim waits for the token rather than being skipped.
+      await gh.get(`/repos/${owner}/${name}`);
+      return { matches: false, why: `GitHub has no pull request ${owner}/${name}#${number} now` };
+    }
     // A link to another repository is a pull request that fails the watch. A link to the watched
     // one that comes back with another name means the repository was renamed.
     if (same(`${owner}/${name}`, watch.repo)) checkName(pr, watch);
@@ -419,12 +442,12 @@ async function getOne(watch, request, gh) {
 }
 
 /** The answer to one request. `fetch` and the clock come in, so a test passes its own. */
-export async function answer(request, { env = process.env, fetch: fetcher = globalThis.fetch, now = new Date() } = {}) {
+export async function answer(request, { env = process.env, fetch: fetcher = globalThis.fetch, now = new Date(), clock = Date.now } = {}) {
   if (!request || typeof request !== "object") throw new RequestError("the request is not a JSON object");
   if (request.verb === "describe") return DESCRIBE;
   if (request.verb !== "poll" && request.verb !== "get") throw new RequestError(`this source answers describe, poll and get, not ${JSON.stringify(request.verb)}`);
   const watch = parseWatch(request.watch);
-  const gh = github(env, fetcher);
+  const gh = github(env, fetcher, clock);
   let result;
   if (request.verb === "get") result = await getOne(watch, request, gh);
   else if (request.cursor === null || request.cursor === undefined || request.cursor.start) result = await firstPoll(watch, request.cursor ?? undefined, gh, now);

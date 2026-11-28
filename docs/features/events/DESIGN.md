@@ -128,10 +128,13 @@ The answer to `poll`:
 | `get` | yes | Returns the event for one item, named by its key or its URL, and whether the item meets every condition of `watch` now. sous calls it for a start by hand, for a dry run, and before it starts a claim that waited. |
 
 The answer to `get` is `{ "event": {...}, "matches": false, "why": "closed" }`. `why` says in a few
-words which condition fails, and only when `matches` is false.
+words which condition fails, and only when `matches` is false. An item the outside system no
+longer has, such as a deleted ticket, has no event, and the answer is
+`{ "matches": false, "why": "it is gone" }`.
 
 `more: true` means another page waits. sous saves this page's work and its cursor, then calls again
-at once. `next` is the wait the source asks for in seconds, such as GitHub's `X-Poll-Interval`.
+at once. sous stops a source after 30 seconds, so the shipped sources answer `more: true` after 10
+pages or 15 seconds of reading, whichever comes first. `next` is the wait the source asks for in seconds, such as GitHub's `X-Poll-Interval`.
 sous keeps it between 30 seconds and 15 minutes.
 
 Five rules bind a source. sous enforces the first three, so a wrong script cannot break them.
@@ -366,9 +369,11 @@ poll and on each service tick.
 2. If no poll and no `get` saw the item match within one poll interval, call the source with
    `get` for the key. The poll that made the claim counts, so a claim that starts in its own round
    needs no call. The check reads the claim's age alone, so a claim that waited for any reason,
-   such as a cut-off round, gets it. When the item no longer meets every condition, write `state: "skipped"` and the source's
-   `why` in the claim, with fsync, and tell the person once. When the call fails, the claim stays
-   held until the next tick. When it matches, go on. The run gets the event the claim holds.
+   such as a cut-off round, gets it. When the item no longer meets every condition, write
+   `state: "skipped"` and the source's `why` in the claim, with fsync, and tell the person once.
+   When the call fails, the claim stays held, and the next call waits as a failed poll does, 5
+   seconds, then twice as long each time up to 15 minutes, or the source's `wait` when that is
+   longer. When it matches, go on. The run gets the event the claim holds.
 3. If the run's record is missing, call `createRun` with the claim's run id. The request has
    `origin: "event"`, the inputs with `event` in them, the trigger's budget if it sets one, and
    `who: { by: "sous", through: { kind: "trigger", trigger: "<id>" } }`. Preparing the place again
