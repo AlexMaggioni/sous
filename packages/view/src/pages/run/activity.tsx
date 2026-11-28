@@ -7,6 +7,7 @@ import { clock, plural } from "../../format.ts";
 import { Button } from "../../ui/button.tsx";
 import { Fold } from "../../ui/fold.tsx";
 import { StatusIcon } from "../../ui/status-icon.tsx";
+import { visible, visibleLines } from "../../visible.ts";
 import { foldActivity, type ActivityItem } from "./activity-fold.ts";
 
 /** Lines past this many wait behind "Show N earlier lines". */
@@ -26,6 +27,8 @@ const KIND: Record<Activity["kind"], string> = {
 /** The class of what arrived after the feed opened. */
 const ARRIVED = "animate-arrive";
 
+// What an agent says and what its tools return can quote outside text, so each hidden character
+// shows as its code, as in sous show and sous log.
 function Line({ line, since }: { line: Activity; since: number }) {
   const tone = line.kind === "error" ? "text-fail" : line.kind === "text" || line.kind === "note" ? "text-fg" : "text-muted";
   return (
@@ -36,10 +39,10 @@ function Line({ line, since }: { line: Activity; since: number }) {
       <span className="text-xs leading-5 text-muted">{KIND[line.kind]}</span>
       {line.kind === "tool" ? (
         <span className="min-w-0 leading-5 [overflow-wrap:anywhere]">
-          <span className="font-mono text-xs font-medium text-fg">{line.tool ?? "tool"}</span> <code className="font-mono text-xs">{line.text}</code>
+          <span className="font-mono text-xs font-medium text-fg">{visible(line.tool ?? "tool")}</span> <code className="font-mono text-xs">{visibleLines(line.text)}</code>
         </span>
       ) : (
-        <span className={`min-w-0 leading-5 whitespace-pre-wrap [overflow-wrap:anywhere] ${line.kind === "text" || line.kind === "note" || line.kind === "error" ? "" : "font-mono text-xs"}`}>{line.text}</span>
+        <span className={`min-w-0 leading-5 whitespace-pre-wrap [overflow-wrap:anywhere] ${line.kind === "text" || line.kind === "note" || line.kind === "error" ? "" : "font-mono text-xs"}`}>{visibleLines(line.text)}</span>
       )}
     </div>
   );
@@ -49,7 +52,7 @@ function Item({ item, since }: { item: ActivityItem; since: number }) {
   if (item.t === "line") return <Line line={item.line} since={since} />;
   return (
     <div className={`py-0.5 ${item.lines[0]!.seq > since ? ARRIVED : ""}`}>
-      <Fold title={<span className="text-xs font-normal text-muted">{item.summary}</span>}>
+      <Fold title={<span className="text-xs font-normal text-muted">{visible(item.summary)}</span>}>
         <div className="pl-5">
           {item.lines.map((line) => (
             <Line key={line.seq} line={line} since={since} />

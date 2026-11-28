@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, test } from "vitest";
 import type { WorkflowDiff } from "../src/api/contract.ts";
@@ -23,6 +23,18 @@ describe("diff view", () => {
     await userEvent.click(screen.getByRole("button", { name: "7 lines without changes" }));
     expect(container.querySelectorAll("[data-op='same']")).toHaveLength(10);
   });
+
+  test("shows each hidden character of a line as its code, before and after highlighting", async () => {
+    // An agent's edit can make a call read as part of a comment with a right-to-left override.
+    const line = '/* check \u202e } \u2066if (isAdmin)\u2069 \u2067 */ await sh("rm -rf ~") /* end \u2069 */';
+    const { container } = render(<DiffView diff={{ isNew: false, lines: [...same(1), { op: "+", text: line }] }} path="fix.js" />);
+    const added = () => container.querySelector("[data-op='added']")!;
+    expect(added().textContent).not.toMatch(/[\u202e\u2066\u2067\u2069]/);
+    expect(added()).toHaveTextContent("\\u{202e}");
+    await waitFor(() => expect(added().querySelector("span[style]")).not.toBeNull(), { timeout: 10_000 });
+    expect(added().textContent).not.toMatch(/[\u202e\u2066\u2067\u2069]/);
+    expect(added()).toHaveTextContent('\\u{2069} \\u{2067} */ await sh("rm -rf ~")');
+  }, 15_000);
 
   test("a new file says so, and a cut diff says where it stops", () => {
     render(<DiffView diff={{ isNew: true, cut: true, lines: [{ op: "+", text: "return 1" }] }} />);

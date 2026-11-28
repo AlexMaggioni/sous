@@ -1,5 +1,6 @@
 import { render, screen, waitFor } from "@testing-library/react";
-import { describe, expect, test } from "vitest";
+import userEvent from "@testing-library/user-event";
+import { describe, expect, test, vi } from "vitest";
 import { CodeBlock } from "../src/ui/code-block.tsx";
 
 describe("code block", () => {
@@ -16,6 +17,21 @@ describe("code block", () => {
     expect(keyword).toHaveClass("font-medium");
     const comment = [...container.querySelectorAll("span[style]")].find((s) => s.textContent?.includes("// once"));
     expect(comment).toHaveClass("italic");
+  });
+
+  test("shows each hidden character as its code, keeps tabs, and copies the file as it is", async () => {
+    const writeText = vi.fn(async () => {});
+    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+    const code = "const ok = true\t// \u202e;)(nur\nreturn ok\n";
+    const { container } = render(<CodeBlock code={code} path="fix.ts" />);
+    const lines = () => container.querySelector("[data-slot='scroll-area-content'] > div")!;
+    expect(lines().textContent).not.toContain("\u202e");
+    expect(lines().textContent).toContain("const ok = true\t// \\u{202e};)(nur");
+    await waitFor(() => expect(lines()).toHaveAttribute("data-highlighted"), { timeout: 10_000 });
+    expect(lines().textContent).not.toContain("\u202e");
+    expect(lines().textContent).toContain("\\u{202e};)(nur");
+    await userEvent.click(screen.getByRole("button", { name: "Copy the file" }));
+    expect(writeText).toHaveBeenCalledWith(code);
   });
 
   test("a language shiki doesn't know stays plain", () => {

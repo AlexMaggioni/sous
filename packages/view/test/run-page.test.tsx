@@ -172,6 +172,16 @@ describe("the header", () => {
     await waitFor(() => expect(calls).toEqual([["resume", "r1", "--latest"]]));
   });
 
+  test("a failed step's name and error show each hidden character as its code", async () => {
+    const bad = `te${"\u202e"}st`;
+    serve([runPage({ steps: [step(1, "build"), step(2, bad, { status: "failed", error: "x" })], failure: { step: bad, message: `2 tests ${"\u202e"}deliaf` } })]);
+    open("/runs/r1");
+    await loaded();
+    const note = await screen.findByText("2 tests \\u{202e}deliaf");
+    expect(note.closest("div")!.textContent).not.toContain("\u202e");
+    expect(screen.getByRole("button", { name: "te\\u{202e}st" })).toBeInTheDocument();
+  });
+
   test("a run that is not there says so and links back to the runs", async () => {
     serve([]);
     open("/runs/nope");
@@ -530,6 +540,17 @@ describe("a room's panel", () => {
     expect(lines).toEqual(["a to everyone", "a to b", "b to everyone"]);
     // What the room is, from the text.
     expect(within(drop).getByText("Every member at once")).toBeInTheDocument();
+  });
+
+  test("its messages and their senders show each hidden character as their code", async () => {
+    const rlo = "\u202e";
+    serve([talked({ rooms: [room({ transcript: [{ round: 1, from: `a${rlo}`, to: "all", text: `Ship it. ${rlo}tsrif sgnirts eht kcehC` }] })] })]);
+    open("/runs/r1?step=%2Fp");
+    const drop = await screen.findByRole("region", { name: "Details of plan" });
+    const message = within(drop).getByRole("listitem");
+    expect(message.textContent).not.toContain(rlo);
+    expect(message).toHaveTextContent("a\\u{202e} to everyone");
+    expect(message).toHaveTextContent("Ship it. \\u{202e}tsrif");
   });
 
   test("a member's name opens that member's lane", async () => {
