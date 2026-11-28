@@ -3,7 +3,7 @@
 
 import { parseDurationSeconds } from "../../duration.js";
 import type { From, OnEntry } from "../../workflows/meta.js";
-import type { CheckedEvent, Trust } from "./event.js";
+import { cleanName, type CheckedEvent, type Trust } from "./event.js";
 
 /** Whether the item's author passes the trigger's `from`. Default "members": the person and members. */
 function passesFrom(from: From | undefined, actor: CheckedEvent["actor"]): boolean {
@@ -13,7 +13,9 @@ function passesFrom(from: From | undefined, actor: CheckedEvent["actor"]): boole
     if (word === "me") return actor.trust === "self";
     if (word === "members") return actor.trust === "self" || actor.trust === "member";
     if (TRUST_WORDS.has(word as Trust)) return actor.trust === word;
-    return actor.name !== undefined && actor.name === word;
+    // The event holds the author's name cleaned, so `from` names are cleaned the same way. Logins
+    // and names compare with no regard to case, as GitHub and Linear treat them.
+    return actor.name !== undefined && actor.name.toLowerCase() === cleanName(word).toLowerCase();
   });
 }
 

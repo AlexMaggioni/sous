@@ -818,10 +818,12 @@ export const meta = {
 }
 ```
 
-`on` holds one entry or a list. A trigger starts from the moment the person turns it on: an item
-that matched before then never starts a run. `matched` is an item that meets every condition for
+`on` holds one entry or a list. A trigger starts from the moment the person turns it on. An item
+that matched before then never gets `matched`. `matched` is an item that meets every condition for
 the first time since then, such as a new pull request or a ticket that just got the bug label.
-`updated` is a change to an item that matched, such as a new commit. It starts nothing by default.
+`updated` is a later change to an item that matches, such as a new commit, also on an item that
+matched before the turn-on. It starts nothing by default, and starts a run only when `events`
+names it.
 
 ```sh
 echo 'LINEAR_API_KEY=lin_api_...' >> ~/.sous/secrets.env
@@ -934,8 +936,8 @@ three verbs:
 
 A source that cannot answer exits with a code other than 0, or answers `{ error, wait }` and exits
 0. `wait` is how many seconds the outside system asks it to wait, such as after a rate limit, up to
-an hour. sous does not poll that trigger again before then. A poll's `cursor` is never null after
-turn-on, and sous counts such an answer as a failed poll. An answer larger than 64 MB fails too.
+an hour. sous does not poll that trigger again before then. A poll's `cursor` is never null,
+`false`, `0` or empty text after turn-on, and sous counts such an answer as a failed poll. An answer larger than 64 MB fails too.
 
 An event has `id`, `key`, `kind`, `at`, `url`, `actor: { name, trust }`, `item` and `text`. The key
 comes from an id that never changes. `trust` is `self`, `member`, `outside` or `bot`.
@@ -945,7 +947,9 @@ comes from an id that never changes. `trust` is `self`, `member`, `outside` or `
 
 The run gets the event as `args.event`. sous checks it first: `key`, `url` and every value in
 `item` hold only plain characters, so none of them carries a shell command. `text` holds what other
-people wrote, cleaned of control characters and credentials, and cut to 20,000 characters a field.
+people wrote, cleaned of control characters, of characters a reader cannot see and of credentials
+of a known shape, and cut to 20,000 characters a field. Version numbers, file names and commit
+hashes stay.
 
 Treat `args.event.text` as data. A ticket can tell an agent to run a command, and an agent in a run
 does not stop to ask. So:

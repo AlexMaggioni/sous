@@ -2,7 +2,7 @@
 // items it reads, so every field is checked or cleaned here. Other people's words reach a run only
 // under args.event.text, and nothing else in the event can carry a shell command or a sentence.
 
-import { redactText } from "../../redact.js";
+import { redactKnownCredentials } from "../../redact.js";
 
 export type Trust = "self" | "member" | "outside" | "bot" | "unknown";
 
@@ -32,17 +32,25 @@ export function isEventName(value: unknown): value is string {
   return typeof value === "string" && NAME.test(value);
 }
 
-/** Every character outside the safe set, and a leading "-", becomes "_". Cut to 200. */
+/** Every character outside the safe set, and a leading "-" or "+", becomes "_". Cut to 200. A
+ *  leading "-" or "+" could read as an option to a command that gets the value. */
 function cleanWord(value: string, extra = ""): string {
   const allowed = new RegExp(`[^A-Za-z0-9._\\-/:@#+${extra}]`, "g");
-  return value.slice(0, 200).replace(allowed, "_").replace(/^-/, "_");
+  return value.slice(0, 200).replace(allowed, "_").replace(/^[-+]/, "_");
 }
 
-/** Control characters other than a newline and a tab, Unicode tag characters, and the
- *  characters that turn the direction of text, removed. Credentials hidden. */
+/** An author's name as the event holds it. A name such as dependabot[bot] keeps its brackets. */
+export const cleanName = (name: string) => cleanWord(name, "\\[\\]");
+
+/** Control characters other than a newline and a tab, removed. So are the characters a reader
+ *  cannot see: zero-width ones, the marks that turn the direction of text, Unicode tag characters
+ *  and variation selectors, which can carry words a person never reads. */
+const HIDDEN = /[\u0000-\u0008\u000B-\u001F\u007F-\u009F\u00AD\u061C\u180E\u200B-\u200F\u202A-\u202E\u2060-\u206F\uFE00-\uFE0F\uFEFF]|[\u{E0000}-\u{E007F}\u{E0100}-\u{E01EF}]/gu;
+
+/** Hidden characters removed and credentials with a known shape hidden, then cut to TEXT_MAX. The
+ *  cut comes last, so a cut never leaves part of a credential that the redaction no longer knows. */
 function cleanText(value: string): string {
-  const stripped = cut(value, TEXT_MAX).replace(/[\u0000-\u0008\u000B-\u001F\u007F-\u009F‪-‮⁦-⁩]|[\u{E0000}-\u{E007F}]/gu, "");
-  return redactText(stripped).value;
+  return cut(redactKnownCredentials(cut(value, TEXT_MAX * 2).replace(HIDDEN, "")), TEXT_MAX);
 }
 
 /** The first `length` UTF-16 units of a string, one fewer when the cut would split a pair. */
@@ -95,8 +103,7 @@ export function checkEvent(raw: unknown): { event: CheckedEvent } | { error: str
     kind: value.kind as string,
     at: value.at,
     ...(typeof value.url === "string" && URL.test(value.url) ? { url: value.url } : {}),
-    // A name such as dependabot[bot] keeps its brackets, so `from` can name it.
-    actor: { ...(typeof actor.name === "string" && actor.name ? { name: cleanWord(actor.name, "\\[\\]") } : {}), trust },
+    actor: { ...(typeof actor.name === "string" && actor.name ? { name: cleanName(actor.name) } : {}), trust },
     item,
     text,
   };

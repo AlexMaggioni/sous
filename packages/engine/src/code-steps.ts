@@ -8,7 +8,7 @@
 // changes its identity, so a resumed run runs it again.
 
 import { spawn } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { closeSync, constants, existsSync, fstatSync, mkdtempSync, openSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { extname, isAbsolute, join, resolve } from "node:path";
 import { WorkflowError, WorkflowErrorCode } from "./errors.js";
@@ -140,9 +140,18 @@ function tail(text: string): string {
 
 function readResult(file: string, maxBytes?: number): unknown {
   if (!existsSync(file)) return undefined;
-  const size = statSync(file).size;
-  if (maxBytes !== undefined && size > maxBytes) throw stepError(`wrote a result of ${size} bytes, more than the ${maxBytes} it may`);
-  const text = readFileSync(file, "utf8");
+  // A step may leave a pipe or a device in place of the file. Opened without waiting, and read
+  // only when it is a plain file, it never holds the process.
+  const fd = openSync(file, constants.O_RDONLY | constants.O_NONBLOCK);
+  let text: string;
+  try {
+    const stat = fstatSync(fd);
+    if (!stat.isFile()) throw stepError("wrote a result that is not a plain file");
+    if (maxBytes !== undefined && stat.size > maxBytes) throw stepError(`wrote a result of ${stat.size} bytes, more than the ${maxBytes} it may`);
+    text = readFileSync(fd, "utf8");
+  } finally {
+    closeSync(fd);
+  }
   if (!text.trim()) return undefined;
   try {
     return JSON.parse(text);

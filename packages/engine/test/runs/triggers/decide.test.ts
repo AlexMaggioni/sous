@@ -32,6 +32,14 @@ describe("the from rule of decideEvent", () => {
     assert.equal(passes(["dependabot[bot]"], { name: "renovate[bot]", trust: "bot" }), false);
     assert.equal(passes(["sam"], { trust: "member" }), false, "a name needs the author's name");
   });
+
+  it("names an author with no regard to case, and as the event cleans the name", () => {
+    assert.equal(passes(["Alice"], { name: "alice", trust: "member" }), true);
+    assert.equal(passes(["Dependabot[bot]"], { name: "dependabot[bot]", trust: "bot" }), true);
+    // The event holds "Jane Doe" as Jane_Doe, so the from name is cleaned the same way.
+    assert.equal(passes(["Jane Doe"], { name: "Jane_Doe", trust: "member" }), true);
+    assert.equal(passes(["Jane Dole"], { name: "Jane_Doe", trust: "member" }), false);
+  });
 });
 
 describe("decideEvent", () => {

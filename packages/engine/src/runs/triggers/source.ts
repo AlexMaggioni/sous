@@ -134,8 +134,9 @@ export async function describeSource(paths: HomePaths, source: SourceFile, optio
 export async function pollSource(paths: HomePaths, source: SourceFile, watch: Record<string, unknown>, cursor: unknown, options: CallOptions): Promise<PollAnswer> {
   const answer = await callSource(paths, source, { verb: "poll", watch, cursor: cursor ?? null }, options);
   // A null cursor would make the next poll a first poll, whose events are the items that matched
-  // before turn-on. sous refuses it here, so no wrong source starts those.
-  if (!object(answer) || answer.cursor === null || answer.cursor === undefined || !Array.isArray(answer.events)) {
+  // before turn-on. sous refuses it here, so no wrong source starts those. A cursor of false, 0
+  // or "" is refused too, since a source that tests `if (!cursor)` takes it for null.
+  if (!object(answer) || !answer.cursor || !Array.isArray(answer.events)) {
     throw new SourceError(`the source ${source.name} answered poll without a cursor and a list of events`);
   }
   if (answer.gap !== undefined && typeof answer.gap !== "string") throw new SourceError(`the source ${source.name} answered a gap that is not text`);
@@ -151,9 +152,11 @@ export async function pollSource(paths: HomePaths, source: SourceFile, watch: Re
 /** The event of one item, by its key or its URL, and whether it meets every condition now. */
 export async function getFromSource(paths: HomePaths, source: SourceFile, watch: Record<string, unknown>, item: { key?: string; url?: string }, options: CallOptions): Promise<GetAnswer> {
   const answer = await callSource(paths, source, { verb: "get", watch, ...item }, options);
-  // An item that is gone has no event, so only an answer that says it does not match may leave it out.
-  if (!object(answer) || typeof answer.matches !== "boolean" || (!object(answer.event) && (answer.matches || answer.event !== undefined))) {
+  // An item that is gone has no event, so only an answer that says it does not match may leave it
+  // out. An event of null counts as none.
+  const event = object(answer) && answer.event !== null ? answer.event : undefined;
+  if (!object(answer) || typeof answer.matches !== "boolean" || (!object(event) && (answer.matches || event !== undefined))) {
     throw new SourceError(`the source ${source.name} answered get without an event and matches`);
   }
-  return { ...(answer.event !== undefined ? { event: answer.event } : {}), matches: answer.matches, ...(typeof answer.why === "string" ? { why: answer.why } : {}) };
+  return { ...(event !== undefined ? { event } : {}), matches: answer.matches, ...(typeof answer.why === "string" ? { why: answer.why } : {}) };
 }

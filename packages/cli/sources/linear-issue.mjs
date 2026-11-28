@@ -216,7 +216,10 @@ export function linear(env, fetcher, clock = Date.now) {
       });
       const remaining = response.headers.get("x-ratelimit-requests-remaining");
       const reset = response.headers.get("x-ratelimit-requests-reset");
-      if (remaining !== null && reset !== null) rate = { remaining: Number(remaining), reset: Number(reset) };
+      // Only numbers that make a time count, so a bad header never breaks the answer.
+      if (remaining !== null && reset !== null && Number.isFinite(Number(remaining)) && Number.isFinite(new Date(Number(reset)).getTime())) {
+        rate = { remaining: Number(remaining), reset: Number(reset) };
+      }
       const text = await response.text();
       let body;
       try {
@@ -230,7 +233,7 @@ export function linear(env, fetcher, clock = Date.now) {
       }
       if (response.status === 429 || errors.some((error) => error.extensions?.code === "RATELIMITED")) {
         const retry = Number(response.headers.get("retry-after") ?? NaN);
-        const reset = rate && Number.isFinite(rate.reset) ? Math.ceil((rate.reset - Date.now()) / 1000) + 5 : 0;
+        const reset = rate ? Math.ceil((rate.reset - Date.now()) / 1000) + 5 : 0;
         const wait = Math.max(60, reset, Number.isFinite(retry) ? retry : 0);
         throw new WaitError(`Linear's rate limit for this key is used up${rate ? ` until ${new Date(rate.reset).toISOString()}` : ""}`, wait);
       }
@@ -241,7 +244,7 @@ export function linear(env, fetcher, clock = Date.now) {
     },
     /** The seconds to wait before the next poll when few requests are left. */
     next(now) {
-      if (!rate || !Number.isFinite(rate.remaining) || rate.remaining >= LOW_RATE) return undefined;
+      if (!rate || rate.remaining >= LOW_RATE) return undefined;
       return Math.max(60, Math.ceil((rate.reset - now.getTime()) / 1000) + 5);
     },
   };

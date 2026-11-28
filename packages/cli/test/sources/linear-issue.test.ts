@@ -374,6 +374,22 @@ describe("linear-issue poll", () => {
     });
   });
 
+  it("still asks for a wait when Linear sends a reset time that is not a time", async () => {
+    const { env } = setup();
+    for (const reset of ["soon", "1e20"]) {
+      const spent = (async () =>
+        new Response(JSON.stringify({ errors: [{ message: "Rate limit exceeded", extensions: { code: "RATELIMITED" } }] }), {
+          status: 400,
+          headers: { "content-type": "application/json", "x-ratelimit-requests-remaining": "0", "x-ratelimit-requests-reset": reset },
+        })) as typeof fetch;
+      await assert.rejects(source.answer({ protocol: 1, verb: "poll", watch: {}, cursor: null }, { env, fetch: spent }), (error: Error & { wait?: number }) => {
+        assert.ok(error instanceof source.WaitError, `${reset}: ${error.message}`);
+        assert.equal(error.wait, 60);
+        return true;
+      });
+    }
+  });
+
   it("asks sous to wait when few requests are left in the rate limit", async () => {
     const { linear, poll } = setup();
     linear.remaining = 20;

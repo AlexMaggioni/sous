@@ -43,6 +43,24 @@ export function redactText(value: string): { value: string; redacted: boolean } 
   return { value: output, redacted };
 }
 
+const SIGNED_TOKEN = /(?<![A-Za-z0-9_-])eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+(?![A-Za-z0-9_-])/g;
+
+/**
+ * Hide only the credentials that have a known shape: a private key, a Bearer or Basic header, a
+ * password in a URL, a signed token that starts with eyJ, a secret assigned to a name such as
+ * token=, and the prefixes of known keys such as ghp_. Other people's text keeps its version
+ * numbers, file names, domains and commit hashes, which redactText would hide too.
+ */
+export function redactKnownCredentials(value: string): string {
+  return value
+    .replace(PEM_PRIVATE_KEY, "[REDACTED]")
+    .replace(AUTH_CREDENTIAL, "[REDACTED]")
+    .replace(URL_USER_INFO, (_match, scheme: string) => `${scheme}[REDACTED]@`)
+    .replace(SIGNED_TOKEN, "[REDACTED]")
+    .replace(SENSITIVE_ASSIGNMENT, (_match, key: string, separator: string) => `${key}${separator}[REDACTED]`)
+    .replace(KNOWN_CREDENTIAL, "[REDACTED]");
+}
+
 // WHATWG TextEncoder rather than a Node-only byte counter so this stays runnable in a browser; the two agree
 // byte-for-byte on every string (lone surrogates encode as U+FFFD, three bytes, in both).
 const utf8 = new TextEncoder();

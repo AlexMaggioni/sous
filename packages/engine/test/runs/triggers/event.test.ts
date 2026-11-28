@@ -118,10 +118,33 @@ describe("the text of an event", () => {
     assert.equal(body("x".repeat(30_000)).length, 20_000);
   });
 
+  it("loses zero-width characters, the marks of direction and variation selectors, which hide words", () => {
+    assert.equal(body("a\u200bb\u200ec\u200fd\u2060e\ufeff"), "abcde");
+    const smuggled = [...[1, 2, 3]].map((n) => String.fromCodePoint(0xe0100 + n)).join("");
+    assert.equal(body(`ok\ufe0f${smuggled}!`), "ok!");
+  });
+
+  it("keeps version numbers, file names, domains and commit hashes, and hides a signed token", () => {
+    const text = "Bump react to 18.3.1 in src/app.test.ts on www.example.com at 3f2a9c1d8e7b6a5f4e3d2c1b0a9f8e7d6c5b4a39";
+    assert.equal(body(text), text);
+    assert.equal(body("auth eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIn0.abc_DEF-123 end"), "auth [REDACTED] end");
+  });
+
+  it("hides a credential that the cut at 20,000 characters would split", () => {
+    const text = body(`${"x".repeat(19_995)} ghp_abcdefghijklmnopqrstuvwxyz0123`);
+    assert.ok(!text.includes("ghp_"), text.slice(-20));
+  });
+
   it("never cuts a character made of two UTF-16 units in half", () => {
     const cutText = body(`${"x".repeat(19_999)}😀and more`);
     assert.equal(cutText, "x".repeat(19_999));
     assert.ok(!/[\uD800-\uDBFF]$/.test(cutText));
+  });
+});
+
+describe("the words of an event", () => {
+  it("turns a leading + of an item value into _, as it does a leading -", () => {
+    assert.deepEqual(checked({ ...good, item: { a: "+x", b: "-y", c: "a+b" } }).item, { a: "_x", b: "_y", c: "a+b" });
   });
 });
 

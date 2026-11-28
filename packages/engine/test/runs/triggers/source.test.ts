@@ -160,6 +160,30 @@ describe("calling a source", () => {
     assert.deepEqual(await getFromSource(paths, gone, {}, { key: "k" }, { projectDir }), { matches: false, why: "it is gone" });
   });
 
+  it("refuses a poll's cursor of false, 0 or empty text, which a source could take for none", async () => {
+    const { paths, projectDir, dir } = setup();
+    for (const [index, cursor] of ["false", "0", '""'].entries()) {
+      const bad = script(dir, `falsy${index}.sh`, `cat > /dev/null\necho '{"cursor":${cursor},"events":[]}' > "$SOUS_RESULT"\n`);
+      await assert.rejects(pollSource(paths, bad, {}, { at: 1 }, { projectDir }), (error: Error) => error instanceof SourceError && /without a cursor/.test(error.message), cursor);
+    }
+  });
+
+  it("takes a get's event of null as no event, for an item that is gone", async () => {
+    const { paths, projectDir, dir } = setup();
+    const gone = script(dir, "nullevent.sh", `cat > /dev/null\necho '{"matches":false,"event":null,"why":"it is gone"}' > "$SOUS_RESULT"\n`);
+    assert.deepEqual(await getFromSource(paths, gone, {}, { key: "k" }, { projectDir }), { matches: false, why: "it is gone" });
+    const matches = script(dir, "nullmatch.sh", `cat > /dev/null\necho '{"matches":true,"event":null}' > "$SOUS_RESULT"\n`);
+    await assert.rejects(getFromSource(paths, matches, {}, { key: "k" }, { projectDir }), /without an event and matches/);
+  });
+
+  it("fails a source that leaves a pipe or a device as its answer, and goes on", async () => {
+    const { paths, projectDir, dir } = setup();
+    const pipe = script(dir, "pipe.sh", `cat > /dev/null\nrm -f "$SOUS_RESULT"\nmkfifo "$SOUS_RESULT"\n`);
+    await assert.rejects(pollSource(paths, pipe, {}, null, { projectDir }), /not a plain file/);
+    const device = script(dir, "device.sh", `cat > /dev/null\nrm -f "$SOUS_RESULT"\nln -s /dev/zero "$SOUS_RESULT"\n`);
+    await assert.rejects(pollSource(paths, device, {}, null, { projectDir }), /not a plain file/);
+  });
+
   it("gives the source the request on stdin, protocol 1, the secrets, and the project as its folder", async () => {
     const { paths, projectDir, dir } = setup();
     writeFileSync(paths.secrets, "SOUS_GITHUB_TOKEN=abc123\n");
