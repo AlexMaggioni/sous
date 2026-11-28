@@ -448,6 +448,11 @@ has neither a saved state nor a live worker. The second is a launch a crash cut 
 round would make again. `sous stop`, `sous trigger off`, `sous remove` and the person's start by
 hand each treat both cases the same, and skip the claim (`waitsToLaunch` in `triggers/start.ts`).
 
+The round that launches such a claim again first checks it as one that never launched. The
+trigger must still be on, and the source's `get` must still find the item matching, or the claim
+turns `skipped` with the reason. `sous prune` leaves its run alone, as it does any run a claim has
+yet to launch.
+
 ## Where state lives
 
 | Path under the home | What it holds | Written how |

@@ -364,9 +364,14 @@ async function settleClaim(ctx: Context, claim: Claim, trigger: TriggerEntry | u
   // launchingAt is written only after the run's record is on disk. A claim that has it and no
   // record had its run launched, then removed by the person or by sous prune. It started once.
   if (!record && claim.launchingAt) return startedOnce(ctx, claim, trigger);
+  // A launch a crash cut off, or a worker that died with the machine, goes back to the launch
+  // with no worker in sight. Its claim may have waited days, so it is checked as a claim that
+  // never launched is.
+  const before = record && claim.launchingAt ? launchStep(claim, { state: !!readState(paths, claim.runId), workerAlive: workerAlive(record) }, ctx.now) : undefined;
+  if (before === "wait") return;
   // A run never launched waits on its trigger as a claim with no run does. Only its limits are
   // counted already, since its record counts toward them.
-  if (!claim.launchingAt) {
+  if (!claim.launchingAt || before === "launch") {
     if (!trigger) return skip(ctx, claim, "its trigger is off", false);
     if (claim.by.kind === "trigger" && claim.by.onHash && claim.by.onHash !== trigger.onHash) {
       return skip(ctx, claim, "the trigger was turned on with another on entry since the item matched", true);

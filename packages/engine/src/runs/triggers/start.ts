@@ -194,10 +194,12 @@ export function markRemovedOnItem(paths: HomePaths, record: RunRecord, now = new
   }
 }
 
-/** Whether the item's claim is still claimed for this run, so the round may yet launch it. */
+/** Whether the item's claim may still launch this run: it is claimed for it, or its worker died
+ *  with the machine before its first state, which the round launches again. */
 export function claimWaitsFor(paths: HomePaths, record: RunRecord): boolean {
   const claim = record.event ? readClaim(paths, record.event.key) : undefined;
-  return claim?.state === "claimed" && claim.runId === record.runId;
+  if (!claim || claim.broken || claim.runId !== record.runId) return false;
+  return claim.state === "claimed" || waitsToLaunch(paths, claim);
 }
 
 /** Refuses to resume a run when a later run works on its item. */

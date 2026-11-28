@@ -76,6 +76,18 @@ describe("a launch a crash cut off", () => {
     await h.round();
     assert.deepEqual(h.launched, [`start ${runId}`]);
   });
+
+  it("is checked with get before the next round launches it, and skipped when the item closed meanwhile", async () => {
+    const h = triggerHome();
+    const runId = await cutOff(h);
+    h.wait(3 * 86_400_000);
+    h.w.touch(1, { open: false });
+    await h.round();
+    await h.round();
+    assert.ok(h.w.calls().includes("get"), "the claim waited three days, and a get checked it");
+    assert.deepEqual(h.launched, [], `run ${runId} never launched for an item that closed`);
+    assert.equal(readClaim(h.paths, key)!.state, "skipped");
+  });
 });
 
 describe("a run the person replaced", () => {
@@ -203,6 +215,28 @@ describe("a power cut after the claim said started, before the worker's first st
     assert.match(readClaim(g.paths, key)!.why ?? "", /started run .* by hand/);
     await g.round();
     assert.deepEqual(starts(g), [`start ${first}`, `start ${mine.runId}`]);
+  });
+
+  it("is checked with get before it is launched again, and skipped when the item closed meanwhile", async () => {
+    const h = triggerHome();
+    const runId = await cutAfterStarted(h);
+    h.wait(3 * 86_400_000);
+    h.w.touch(1, { open: false });
+    await h.round();
+    await h.round();
+    assert.ok(h.w.calls().includes("get"), "a get checked the claim that waited");
+    assert.deepEqual(starts(h), [`start ${runId}`], "the run was not launched again");
+    assert.equal(readClaim(h.paths, key)!.state, "skipped");
+  });
+
+  it("keeps its run through sous prune, so the round launches it again", async () => {
+    const h = triggerHome();
+    const runId = await cutAfterStarted(h);
+    assert.deepEqual(pruneRuns(h.paths, 1, PERSON, new Date(Date.now() + 2 * 86_400_000)), []);
+    assert.ok(loadRecord(h.paths, runId));
+    await h.round();
+    await h.round();
+    assert.deepEqual(starts(h), [`start ${runId}`, `start ${runId}`]);
   });
 
   it("is not launched again when its worker ended in this boot, and the person hears it did not start", async () => {
