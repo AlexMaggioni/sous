@@ -143,6 +143,34 @@ export function claimItem(paths: HomePaths, key: string, who: Who, url?: string,
   throw new Refusal("item_taken", `${key} is claimed by ${holder} since ${held.claimedAt}, so this run leaves it`, "Leave the item. Another run does its work, or did.", null);
 }
 
+/** The items a run holds through `sous item claim`: each key a step of it claimed whose claim
+ *  still names the run. Its event's item is not among them, since the event start joins that one. */
+export function claimsHeldBy(paths: HomePaths, runId: string): string[] {
+  return runItems(paths, { runId }).filter((key) => {
+    const claim = readClaim(paths, key);
+    return !!claim && !claim.broken && claimHasRun(claim, runId);
+  });
+}
+
+/**
+ * The person's rerun takes over the items the run it repeats claimed, before its record is
+ * written. A rerun that reuses the claim step never calls `sous item claim` again, so without this
+ * it would work on the item while the run it replaced could still resume. Each key is noted beside
+ * the new run's record before its claim's `again` list names the run, as a claim is.
+ */
+export function joinHeldClaims(paths: HomePaths, keys: string[], rerunOf: string, runId: string, who: Who, now = new Date()): void {
+  const at = now.toISOString();
+  for (const key of keys) {
+    withClaim(paths, key, () => {
+      const claim = readClaim(paths, key);
+      if (!claim || claim.broken || !claimHasRun(claim, rerunOf) || claimHasRun(claim, runId)) return;
+      noteRunItem(paths, runId, key);
+      updateClaim(paths, key, (value) => ({ ...value, again: [...value.again, { runId, at }] }));
+      recordAction(paths, { act: "item-claim", ...who, key, runId }, now);
+    });
+  }
+}
+
 /**
  * Stop a trigger's run before its claim launches it. The claim becomes skipped, so no later round
  * launches the run, and the item stays with it, as with any stopped run. True when it did. A claim

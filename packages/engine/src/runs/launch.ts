@@ -19,7 +19,7 @@ import { recordAndTell, type Tell } from "./notify.js";
 import { letAgentAnswerBy, mayStart } from "./consent.js";
 import { needApproval } from "./approval-check.js";
 import { workflowHash } from "./approvals.js";
-import { checkEventStart, joinClaim, refuseAgentAnswers, refuseOtherStarters } from "./triggers/start.js";
+import { checkEventStart, claimsHeldBy, joinClaim, joinHeldClaims, refuseAgentAnswers, refuseOtherStarters } from "./triggers/start.js";
 
 export interface CreateRunRequest {
   /** The run id a trigger's claim holds. Every other start gets a new one. */
@@ -95,6 +95,12 @@ export function createRun(paths: HomePaths, request: CreateRunRequest): RunRecor
   const budget = request.budget ?? configBudget(paths, config, request.command ?? `sous run ${resolved.name}`);
   const runId = request.runId ?? generateRunId();
   const reuse = request.reuseFrom;
+  // A rerun works on the items its run claimed. Only the person moves an item to a new run, and a
+  // rerun that reuses the claim step would hold it with no claim at all.
+  const held = request.rerunOf && request.origin !== "check" ? claimsHeldBy(paths, request.rerunOf) : [];
+  if (held.length && reuse && !person) {
+    throw new Refusal("item_taken", `${request.rerunOf} holds ${held.join(", ")}, and only the person moves an item to a new run`, "Ask the person to rerun it, or rerun it without --reuse so its claim step asks again.", null);
+  }
   // A run that reuses another's results needs that run's files too, so it works where it did. Its
   // worktree's folder went when that run ended, so sous makes it again from the branch.
   const place = reuse ? reuse.place : (request.place ?? resolved.extras.place ?? config.defaultPlace);
@@ -105,6 +111,7 @@ export function createRun(paths: HomePaths, request: CreateRunRequest): RunRecor
   // Everything that can still fail comes before the claim is joined, so a refusal leaves the claim as it was.
   const accounts = accountsForRun(paths, process.env, { caller: request.caller, parentRunId: request.startedByRun });
   const event = eventStart ? joinClaim(paths, eventStart.event, request.who, runId, resolved.name) : undefined;
+  if (held.length && person) joinHeldClaims(paths, held, request.rerunOf!, runId, request.who);
   const record: RunRecord = {
     runId,
     workflow: resolved.name,

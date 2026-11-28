@@ -1,15 +1,18 @@
 import assert from "node:assert/strict";
-import { readdirSync, readFileSync } from "node:fs";
-import { dirname } from "node:path";
+import { readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { describe, it } from "node:test";
 import { readActions, type Who } from "../../../src/runs/actions.js";
-import { createRun, InputProblems } from "../../../src/runs/launch.js";
-import { runItems } from "../../../src/runs/records.js";
-import { itemsFile } from "../../../src/runs/store.js";
+import { approveWorkflow } from "../../../src/runs/approvals.js";
+import { createRun, InputProblems, type Launcher } from "../../../src/runs/launch.js";
+import { loadRecord, runItems } from "../../../src/runs/records.js";
+import { itemsFile, readState } from "../../../src/runs/store.js";
 import { listRuns, rerunRun, resumeRun } from "../../../src/runs/run.js";
 import { claimItem } from "../../../src/runs/triggers/start.js";
 import { readClaim } from "../../../src/runs/triggers/items.js";
-import { PERSON } from "../../../src/testing.js";
+import { runWorker } from "../../../src/runs/worker.js";
+import type { AgentRunner } from "../../../src/steps/agent-runner.js";
+import { PERSON, testHome } from "../../../src/testing.js";
 import { triggerHome } from "../../helpers/triggers.js";
 
 // Every start of a workflow with meta.on carries an event, and goes through the claim of its item.
@@ -139,5 +142,56 @@ describe("sous item claim", () => {
     claimItem(h.paths, "world/item/2", run("r1"));
     assert.deepEqual(runItems(h.paths, { runId: "r1" }), ["world/item/1", "world/item/2"]);
     assert.equal(readFileSync(itemsFile(h.paths, "r1"), "utf8").trim().split("\n").length, 2);
+  });
+});
+
+describe("a rerun of a run that claimed an item", () => {
+  const key = "world/item/7";
+  const scan = (end: string) => `export const meta = { name: 'scan', description: 'claims an item it found' }
+await agent('claim', { label: 'claim' })
+${end}`;
+  const quiet = () => {};
+  const recordOnly: Launcher = () => {};
+
+  // A first run claims the item in its claim step, then fails. The person fixes the workflow.
+  async function failedClaimer() {
+    const { paths, projectDir } = testHome({ scan: scan("throw new Error('bug')") }, { retries: 0 });
+    const holder = { runId: "" };
+    const runner = {
+      async run(prompt: string) {
+        if (prompt === "claim") claimItem(paths, key, { by: "agent", through: { kind: "run", runId: holder.runId } });
+        return `${prompt} done`;
+      },
+    } as unknown as AgentRunner;
+    const first = createRun(paths, { who: PERSON, workflow: "scan", projectDir, inputs: {} });
+    holder.runId = first.runId;
+    await runWorker(first.runId, "start", { paths, inner: runner, pollMs: 20, log: quiet });
+    assert.equal(readState(paths, first.runId)?.status, "failed");
+    assert.equal(readClaim(paths, key)?.runId, first.runId);
+    const file = join(projectDir, ".sous", "workflows", "scan.js");
+    writeFileSync(file, scan("return 'ok'"));
+    approveWorkflow(paths, file, scan("return 'ok'"), PERSON);
+    return { paths, first, holder, runner };
+  }
+
+  it("with --reuse joins the claim before its record is written, so the old run never resumes", async () => {
+    const { paths, first, holder, runner } = await failedClaimer();
+    const rerun = rerunRun(paths, recordOnly, first.runId, { place: "none", reuse: true, who: PERSON });
+    assert.deepEqual(readClaim(paths, key)!.again.map((entry) => entry.runId), [rerun.runId]);
+    assert.deepEqual(runItems(paths, { runId: rerun.runId }), [key]);
+    holder.runId = rerun.runId;
+    await runWorker(rerun.runId, "start", { paths, inner: runner, pollMs: 20, log: quiet });
+    assert.equal(readState(paths, rerun.runId)?.status, "completed");
+    assert.throws(() => resumeRun(paths, recordOnly, first.runId, PERSON, { choice: "same" }), { code: "item_taken" });
+  });
+
+  it("with --reuse by anyone but the person is refused, and writes no record and no claim change", async () => {
+    const { paths, first } = await failedClaimer();
+    const before = listRuns(paths).length;
+    const step: Who = { by: "agent", through: { kind: "run", runId: first.runId } };
+    assert.throws(() => rerunRun(paths, recordOnly, first.runId, { place: "none", reuse: true, who: step }), { code: "item_taken" });
+    assert.equal(listRuns(paths).length, before);
+    assert.deepEqual(readClaim(paths, key)!.again, []);
+    assert.equal(loadRecord(paths, first.runId)?.runId, first.runId);
   });
 });

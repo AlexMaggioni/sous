@@ -884,7 +884,9 @@ starts none for an item it claimed. To run two workflows on one item, write one 
 resume it, and `sous resume` refuses it with `item_taken`, also after you remove the rerun. A step of a workflow that finds items
 by itself claims each with `sous item claim <key>`, and leaves the item when the claim exits with
 `item_taken`. Such a run counts as a run on each item it claimed, so it does not resume either once
-a later run works on one of them.
+a later run works on one of them. Your rerun of such a run takes over its items before it starts,
+also with `--reuse`, which skips the claim step. A rerun with `--reuse` that an agent or a step
+asks for is refused with `item_taken`.
 
 A claim that waits longer than one poll interval, for a limit, the person's yes or anything else,
 is checked again with the source before it starts, and skipped when its item no longer matches.
