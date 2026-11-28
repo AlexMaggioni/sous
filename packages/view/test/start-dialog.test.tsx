@@ -219,3 +219,14 @@ describe("the start dialog", () => {
     expect(router.state.location.pathname).toBe("/workflows");
   });
 });
+
+// A right-to-left override, which would turn the words after it around.
+const RLO = "\u202e";
+
+test("the start dialog shows a workflow's description and an input's description with hidden characters as codes", async () => {
+  serve(workflow({ description: `Build and test a branch. ${RLO}dorp ot hsup`, inputs: [{ name: "branch", type: "string", required: true, description: `The branch ${RLO}niam ot` }] }));
+  open();
+  const dialog = await startShip();
+  expect.soft(within(dialog).getByText(/Build and test a branch/).textContent, "description").not.toContain(RLO);
+  expect.soft(within(dialog).getByText(/The branch/).textContent, "input description").not.toContain(RLO);
+});

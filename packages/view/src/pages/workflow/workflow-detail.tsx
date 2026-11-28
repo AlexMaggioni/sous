@@ -14,6 +14,7 @@ import { Banner, DetailFailed, DetailLoading, DetailPage, isMissing, LINK, None,
 import { WorkflowActions } from "./workflow-actions.tsx";
 import { WorkflowViews, type WorkflowView } from "./workflow-views.tsx";
 import { approvedBy, cronWords, inputWords, placeWords } from "./workflow-words.ts";
+import { visible } from "../../visible.ts";
 
 function WorkflowLinks({ names, project }: { names: readonly string[]; project?: string }) {
   const search = useProjectSearch(project);
@@ -131,7 +132,7 @@ function Inputs({ w }: { w: WorkflowPage }) {
             <code>{input.name}</code>
           </dt>
           <dd className="min-w-0 text-pretty">
-            {input.description}
+            {input.description && visible(input.description)}
             <span className={`block text-xs text-muted ${input.description ? "" : "pt-px"}`}>{inputWords(input)}</span>
           </dd>
         </div>

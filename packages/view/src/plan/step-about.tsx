@@ -14,6 +14,7 @@ import type { ProjectSearch } from "../router.tsx";
 import { lineCount, plural } from "../format.ts";
 import { CodeFrame, CodeLines } from "../ui/code-block.tsx";
 import { aroundOf, insideOf, readsOf, textOf, type Read, type Ref } from "./plan.ts";
+import { visible, visibleLines } from "../visible.ts";
 
 const LINK = "rounded-sm underline decoration-1 underline-offset-2 hover:text-fg";
 
@@ -87,18 +88,18 @@ function PromptText({ text, reads, onSelect }: { text: string; reads: Read[]; on
   return (
     <div className="max-h-[320px] overflow-auto rounded-lg border border-line bg-base px-3 py-2 text-sm leading-[1.55] whitespace-pre-wrap [overflow-wrap:anywhere]">
       {parts.map((piece, i) => {
-        if (!/^\{[^{}\n]+\}$/.test(piece)) return <span key={i}>{piece}</span>;
+        if (!/^\{[^{}\n]+\}$/.test(piece)) return <span key={i}>{visibleLines(piece)}</span>;
         const source = piece.slice(1, -1);
         const root = /^[A-Za-z_$][\w$]*/.exec(source)?.[0];
         const read = reads.find((r) => r.ref?.key && r.name === root);
         const look = "rounded-sm bg-hover px-1 font-mono text-xs";
         return read?.ref ? (
           <button key={i} type="button" onClick={() => onSelect(read.ref!.key)} className={`${look} underline decoration-1 underline-offset-2`}>
-            {source}
+            {visible(source)}
           </button>
         ) : (
           <code key={i} className={look}>
-            {source}
+            {visible(source)}
           </code>
         );
       })}
@@ -132,9 +133,9 @@ function agentAbout(node: FlowStep, agent: AgentPage | undefined, reads: Read[],
         {node.agent ? (
           <p>
             <Link to="/agents/$name" params={{ name: node.agent }} search={search} className={`font-medium ${LINK}`}>
-              {node.agent}
+              {visible(node.agent)}
             </Link>
-            {agent?.description && <span className="block text-pretty text-muted">{agent.description}</span>}
+            {agent?.description && <span className="block text-pretty text-muted">{visible(agent.description)}</span>}
           </p>
         ) : (
           <p className="text-muted">No agent named. The harness runs the prompt as it is.</p>
@@ -254,7 +255,7 @@ function WorkflowAbout({ node, project }: { node: FlowStep; project?: string }) 
             <Link to="/workflows/$name" params={{ name }} search={search} className={`font-medium ${LINK}`}>
               {name}
             </Link>
-            {description && <span className="block text-pretty text-muted">{description}</span>}
+            {description && <span className="block text-pretty text-muted">{visible(description)}</span>}
           </p>
         ) : (
           <p className="text-muted">Its name is made at run time.</p>
@@ -420,7 +421,7 @@ export function useStepAbout({ part, node, flow, flows, graph, project, onSelect
                 ? reads.map((r, i) => (
                     <span key={r.name}>
                       {i > 0 && ", "}
-                      {r.ref ? <RefButton to={{ ...r.ref, name: r.name }} onSelect={onSelect} /> : <span className="font-mono text-xs">{r.name}</span>}
+                      {r.ref ? <RefButton to={{ ...r.ref, name: r.name }} onSelect={onSelect} /> : <span className="font-mono text-xs">{visible(r.name)}</span>}
                     </span>
                   ))
                 : undefined,

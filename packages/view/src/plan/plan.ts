@@ -5,6 +5,7 @@ import type { Flow, FlowNode, FlowStep, Question } from "../api/contract.ts";
 import { savedGraph } from "../graph/model.ts";
 import { runGraph, type RunGraph, type RunInput } from "../graph/overlay.ts";
 import { kidsOf, pathTo, type Part, type Seq } from "../graph/tree.ts";
+import { visible } from "../visible.ts";
 
 export type Plan = RunGraph;
 
@@ -76,8 +77,10 @@ export function nodeOf(part: Part, flow: Flow | undefined, flows: Record<string,
   return id && text ? findNode(text.nodes, id) : undefined;
 }
 
-/** A part's name, as its row and its panel show it. */
-export function nameOf(part: Part): string {
+/** A part's name, as its row and its panel show it, with each hidden character as its code. */
+export const nameOf = (part: Part): string => visible(rawName(part));
+
+function rawName(part: Part): string {
   switch (part.t) {
     case "leaf":
       return part.label;

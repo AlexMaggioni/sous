@@ -859,8 +859,10 @@ line sous prints as text does the same and keeps only its line breaks and tabs. 
 run's questions and log in `sous wait`, `sous show` and `sous log`, the notes of `sous check`,
 and every refusal. The page shows the same codes in an agent's request and the command it
 offers to copy, a question, its choices, a breakpoint's text, every refusal, the titles and
-step labels of runs, a step's activity, a room's messages, a failed step's error, and the lines of
-a file, a diff and a step's command and output. A copy button copies the text as sous wrote it. The approval covers the texts as you read them, and an edit made while the turn-on runs gets no yes
+step labels of runs, a step's activity, a room's messages and goal, a failed step's error, every
+Markdown text such as a prompt as sent, the names and prompts of a workflow's steps, the start
+dialog's descriptions and choices, and the lines of a file, a diff and a step's command and
+output. A copy button copies the text as sous wrote it. The approval covers the texts as you read them, and an edit made while the turn-on runs gets no yes
 from it. Outside a terminal, and with `--json`, a call with no
 `--terms` refuses with `terms_needed`, the terms in its message and the command with their hash,
 so an edit you have not seen never turns on. A request whose entry or source is

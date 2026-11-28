@@ -58,12 +58,12 @@ type NamedPath = "/workflows/$name" | "/agents/$name" | "/skills/$name" | "/mcp/
 export function NameRow({ to, name, index, selected, tip, mark }: { to: NamedPath; name: string; index: number; selected: boolean; tip?: string; mark?: ReactNode }) {
   const link = (
     <Link to={to} params={{ name }} data-row={index} className={LINK}>
-      <span className="fade-end min-w-0 flex-1">{name}</span>
+      <span className="fade-end min-w-0 flex-1">{visible(name)}</span>
       {mark && <span className="flex flex-none items-center gap-1.5 text-xs text-muted">{mark}</span>}
     </Link>
   );
   return <div className={rowClass(selected)}>{tip ? (
-        <Tip side="right" text={tip}>
+        <Tip side="right" text={visible(tip)}>
           {link}
         </Tip>
       ) : (

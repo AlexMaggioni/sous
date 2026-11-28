@@ -6,6 +6,7 @@ import { CodeFrame, CodeLines, TokenLine } from "./code-block.tsx";
 import { langOf, useTokens } from "./highlight.ts";
 import { ScrollBox } from "./scroll-area.tsx";
 import { Segmented } from "./segmented.tsx";
+import { visibleLines } from "../visible.ts";
 
 // A node of the markdown tree, as react-markdown hands it to a component.
 type MdNode = { type: string; tagName?: string; value?: string; children?: MdNode[] };
@@ -88,7 +89,8 @@ function splitFrontmatter(text: string): { fields: [string, string][]; body: str
 
 /** Rendered markdown with GitHub's tables, task lists and strikethrough. Raw HTML stays text. Frontmatter shows as a small table. */
 export function Markdown({ children }: { children: string }) {
-  const { fields, body } = splitFrontmatter(children);
+  // An agent or a workflow file may have written the text, so each hidden character shows as its code.
+  const { fields, body } = splitFrontmatter(visibleLines(children.replace(/\r\n?/g, "\n")));
   return (
     <div className="prose">
       {fields.length > 0 && (
