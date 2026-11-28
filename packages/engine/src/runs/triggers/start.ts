@@ -177,14 +177,15 @@ export function joinHeldClaims(paths: HomePaths, keys: string[], rerunOf: string
  * Stop a trigger's run before its claim launches it. The claim becomes skipped, so no later round
  * launches the run, and the item stays with it, as with any stopped run. True when it did. A claim
  * whose launch has begun is left as it is, since its worker may be loading, unless a crash cut the
- * launch off.
+ * launch off. With `launched`, any claim of the run not yet marked started becomes skipped.
  */
-export function stopWaitingClaim(paths: HomePaths, record: RunRecord, now = new Date(), why = `sous stop stopped run ${record.runId} before it started`): boolean {
+export function stopWaitingClaim(paths: HomePaths, record: RunRecord, now = new Date(), why = `sous stop stopped run ${record.runId} before it started`, launched = false): boolean {
   if (!record.event) return false;
   const key = record.event.key;
   const stopped = withClaim(paths, key, () => {
     const claim = readClaim(paths, key);
-    if (!claim || claim.broken || claim.runId !== record.runId || !waitsToLaunch(paths, claim)) return false;
+    if (!claim || claim.broken || claim.runId !== record.runId) return false;
+    if (!(launched ? claim.state === "claimed" : waitsToLaunch(paths, claim))) return false;
     updateClaim(paths, key, (value) => ({ ...value, state: "skipped", why, held: undefined }));
     return true;
   });
@@ -192,6 +193,16 @@ export function stopWaitingClaim(paths: HomePaths, record: RunRecord, now = new 
   removeMarker(paths, keyHash(key));
   appendTriggerLog(paths, { at: now.toISOString(), decision: "skipped", ...(record.event.trigger ? { trigger: record.event.trigger } : {}), key, runId: record.runId, why });
   return true;
+}
+
+/**
+ * After sous stop sent a live worker its signal, skip any claim of the run not yet marked started.
+ * A round launched the run and had not marked it, or a crash cut the round there. The worker may
+ * die of the signal before it saves a state, and a round would take that for a launch a crash cut
+ * off and launch it again.
+ */
+export function skipUnmarkedClaim(paths: HomePaths, record: RunRecord): void {
+  stopWaitingClaim(paths, record, undefined, undefined, true);
 }
 
 /**

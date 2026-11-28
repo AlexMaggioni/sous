@@ -1,4 +1,6 @@
 import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
+import { once } from "node:events";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, it } from "node:test";
@@ -112,6 +114,70 @@ describe("a sous stop that lands right after the round launched the run", () => 
     await h.round();
     assert.deepEqual(starts(h), [], "the stopped run never launches");
     assert.equal(readClaim(h.paths, key)!.state, "skipped");
+  });
+
+  it("keeps the run stopped when a crash cut the round after the launch, and the worker died of the stop before its first state", async () => {
+    const h = triggerHome();
+    await h.on();
+    h.w.touch(1, { open: true });
+    // A real process stands in for the worker, so sous stop reaches it with SIGTERM.
+    const worker = spawn("sleep", ["60"], { stdio: "ignore" });
+    const live: Launcher = (paths, runId, mode) => {
+      h.launched.push(`${mode} ${runId}`);
+      updateRecord(paths, runId, { pid: worker.pid, boot: bootId() });
+    };
+    await assert.rejects(h.round({ launch: live, cut: (at) => { if (at === "launched") throw new Error("cut"); } }));
+    const runId = readClaim(h.paths, key)!.runId;
+    assert.equal(readClaim(h.paths, key)!.state, "claimed");
+    const exited = once(worker, "exit");
+    assert.equal(stopRun(h.paths, runId, PERSON).outcome, "stopping");
+    await exited;
+    assert.equal(readClaim(h.paths, key)!.state, "skipped");
+    h.wait(3_600_000);
+    await h.round();
+    await h.round();
+    assert.deepEqual(starts(h), [`start ${runId}`], "the run the person stopped never launches again");
+  });
+});
+
+describe("a claim that waited while the person took meta.on out of the workflow", () => {
+  const withoutOn = `export const meta = ${JSON.stringify({ name: "fix", description: "the fix workflow", place: "none" })}\nreturn 'ok'\n`;
+
+  for (const at of ["createRun", "launch"] as const) {
+    it(`makes and launches no run of the trigger, cut at ${at}, and holds the claim until the next poll stops the trigger`, async () => {
+      const h = triggerHome({ on: { every: "1h" } });
+      await h.on();
+      h.w.touch(1, { open: true });
+      h.wait(3_600_000);
+      await assert.rejects(h.round({ cut: (point) => { if (point === at) throw new Error("cut"); } }));
+      const claim = readClaim(h.paths, key)!;
+      assert.equal(claim.state, "claimed");
+      // Ten minutes on, before the next poll, the person takes meta.on out and approves the text.
+      const file = join(h.projectDir, ".sous", "workflows", "fix.js");
+      writeFileSync(file, withoutOn);
+      approveWorkflow(h.paths, file, withoutOn, PERSON);
+      h.wait(600_000);
+      await h.round();
+      assert.deepEqual(starts(h), [], "the round launched a run of a workflow with no meta.on");
+      if (at === "createRun") assert.equal(loadRecord(h.paths, claim.runId), undefined, "the round made a run of a workflow with no meta.on");
+      assert.equal(readClaim(h.paths, key)!.state, "claimed");
+      assert.match(readClaim(h.paths, key)!.held ?? "", /^the trigger stopped: the workflow file .* has no on entry 1 now$/);
+    });
+  }
+
+  it("still joins the claim when a trigger's start reaches createRun, so the run keeps its item", async () => {
+    const h = triggerHome({ on: { every: "1h" } });
+    await h.on();
+    h.w.touch(1, { open: true });
+    h.wait(3_600_000);
+    await assert.rejects(h.round({ cut: (point) => { if (point === "createRun") throw new Error("cut"); } }));
+    const claim = readClaim(h.paths, key)!;
+    const file = join(h.projectDir, ".sous", "workflows", "fix.js");
+    writeFileSync(file, withoutOn);
+    approveWorkflow(h.paths, file, withoutOn, PERSON);
+    const trigger = claim.by.kind === "trigger" ? claim.by.trigger : "";
+    const record = createRun(h.paths, { runId: claim.runId, workflow: "fix", projectDir: h.projectDir, inputs: { event: claim.event }, origin: "event", who: { by: "sous", through: { kind: "trigger", trigger } } });
+    assert.equal(record.event?.key, key, "the trigger's run has no event, so sous no longer knows it works on the item");
   });
 });
 

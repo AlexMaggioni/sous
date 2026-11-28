@@ -391,7 +391,8 @@ Six rules hold from then on, and "one item, one run" follows from them.
 4. The engine starts a run id once. A second start of an id with a saved state fails, and the run's
    lease lets one worker in.
 5. A cursor moves only after every event of its poll has a claim or a logged decision.
-6. Every start of a run whose inputs hold an event goes through the claim, in `createRun`.
+6. Every start of a run whose inputs hold an event goes through the claim, in `createRun`. So
+   does every start by a trigger, even when the workflow has lost its `on` entry since the claim.
 
 A claim covers its item across every trigger, workflow, project and time. Two triggers that match
 one item get one run, and the trigger whose poll sees it first claims it. `sous trigger on` prints
@@ -444,7 +445,9 @@ schedule. A claim whose record a crash left before the launch waits the same way
 it would run has no yes, since no `createRun` comes to refuse it. After `sous workflows approve`,
 the next tick checks the held claims again and starts
 those whose items still match. A workflow file
-that is gone or broken holds the claim the same way.
+that is gone or broken holds the claim the same way. So does a file whose `on` entry or source
+changed since the claim. The claim waits as `held: "the trigger stopped: <why>"`, sous makes and
+launches no run of a workflow that no longer has the entry, and the next poll stops the trigger.
 
 A claim held by a limit or a burst gets the same check when it can start. The check only ever
 skips. A claim that `get` skips keeps its file and its run id, so the item still never starts a
@@ -455,7 +458,9 @@ fails or stops does not free the item. `sous stop` on a run whose claim has not 
 makes the claim `skipped` under the claim's lock, so no later round launches it. The launch writes
 `launchingAt` and launches under the same lock, and only for a claim still in state `claimed`.
 After the launch, the round marks the claim `started` only while it is still `claimed`. A stop
-that skipped it in between stays, and no round launches its run again.
+that skipped it in between stays, and no round launches its run again. A stop that reaches the
+live worker of such a claim, after a crash cut the round between the launch and the mark, skips
+the claim too, so a worker that dies of the stop before its first state is not launched again.
 
 A claim in state `claimed` has not launched its run when it has no `launchingAt`, or when its run
 has neither a saved state nor a live worker. The second is a launch a crash cut off, which the next

@@ -63,8 +63,10 @@ export class InputProblems extends Error {
 export function createRun(paths: HomePaths, request: CreateRunRequest): RunRecord {
   const resolved = resolveWorkflow(paths, request.projectDir, request.workflow);
   // A rerun of a run an outside event started goes through the claim of its item too, even when
-  // the workflow has no meta.on now.
-  const eventRules = request.origin !== "check" && (!!resolved.extras.on || (request.rerunOf !== undefined && !!loadRecord(paths, request.rerunOf)?.event));
+  // the workflow has no meta.on now. So does a trigger's start, whose claim may have waited while
+  // the person took meta.on out of the file.
+  const eventRules =
+    request.origin !== "check" && (!!resolved.extras.on || request.who.through.kind === "trigger" || (request.rerunOf !== undefined && !!loadRecord(paths, request.rerunOf)?.event));
   if (eventRules) refuseOtherStarters(request.who, resolved.name);
   const checked = checkInputs(resolved.extras, request.inputs);
   const args = checked.args;

@@ -63,6 +63,8 @@ interface Context {
   report: RoundReport;
   /** Whether each trigger's workflow has the person's yes, as approvedNow found this round. */
   approved: Map<string, boolean>;
+  /** Each trigger's source, or why it stops, as sourceNow found this round. */
+  sources: Map<string, { source: SourceFile } | { stopped: string }>;
 }
 
 /** The most pages one trigger's poll takes in a round. A source with more goes on at the next round. */
@@ -85,6 +87,7 @@ export async function round(paths: HomePaths, deps: RoundDeps): Promise<RoundRep
     cut: deps.cut ?? (() => {}),
     report,
     approved: new Map(),
+    sources: new Map(),
   };
   try {
     for (const trigger of readTriggers(paths)) {
@@ -182,6 +185,13 @@ function currentSource(ctx: Context, trigger: TriggerEntry): { source: SourceFil
   if (trigger.source.builtin) return found.builtin ? { source: found } : { stopped: `${found.file} now stands in for the source ${trigger.source.name} that sous ships` };
   if (found.file !== trigger.source.file || sourceHash(found.file) !== trigger.source.hash) return { stopped: `the source file ${trigger.source.file} changed since the trigger was turned on` };
   return { source: found };
+}
+
+/** currentSource, found once a round for each trigger. */
+function sourceNow(ctx: Context, trigger: TriggerEntry): { source: SourceFile } | { stopped: string } {
+  let found = ctx.sources.get(trigger.id);
+  if (!found) ctx.sources.set(trigger.id, (found = currentSource(ctx, trigger)));
+  return found;
 }
 
 /** A round's calls get the secrets with no person at the terminal, so they run on the fixed PATH,
@@ -388,6 +398,10 @@ async function settleClaim(ctx: Context, claim: Claim, trigger: TriggerEntry | u
     // With no record, createRun refuses an unapproved workflow. A record made before an edit would
     // launch the run under texts the person has not approved, so the claim waits for them here.
     if (record && !approvedNow(ctx, trigger)) return holdClaim(ctx, claim, "not approved");
+    // The person may have changed the workflow's on entry, or its source, since the last poll. The
+    // next poll stops the trigger. Until then, no claim of it starts, even one checked lately.
+    const source = sourceNow(ctx, trigger);
+    if ("stopped" in source) return holdClaim(ctx, claim, `the trigger stopped: ${source.stopped}`);
     // A claim that waited, for any reason, is checked again, since the item may have closed
     // meanwhile. Its age says so, so no path that leaves a claim waiting skips the check. One get a poll
     // interval is enough, none goes to a source that failed its last poll or asked for a wait,
@@ -474,7 +488,7 @@ function watchLaunch(ctx: Context, claim: Claim): void {
 /** Ask the source whether a claim's item still meets every condition. False when the claim was
  *  skipped or stays held. */
 async function stillMatches(ctx: Context, claim: Claim, trigger: TriggerEntry): Promise<boolean> {
-  const found = currentSource(ctx, trigger);
+  const found = sourceNow(ctx, trigger);
   if ("stopped" in found) {
     holdClaim(ctx, claim, `the trigger stopped: ${found.stopped}`);
     return false;
