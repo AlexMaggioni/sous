@@ -253,20 +253,25 @@ The command does these steps in order, under the trigger lock.
    as `sous check` does, writes `triggers/requests/<trigger>.json`, sends the person one notice,
    and exits 66 with `trigger_for_people`. The error's `forPerson` holds the command to type. It
    names the workflow's file and ends with `--terms <hash>`, 32 hex of the sha256 of the file's
-   path, all its `on` entries and their sources. A source sous ships counts by its name. Any other
-   counts by its file and the sha256 of its text, so a project source that stands in for a shipped
-   one later gives other terms. The request keeps the source it found, the kinds that start a run
+   path, the project, all its `on` entries, their sources, and the texts the turn-on approves. Those
+   texts are the workflow's own and those of each workflow it starts by name, each by its file and
+   the sha256 of its text. A source sous ships counts by its name. Any other counts by its file and
+   the sha256 of its text, so a project source that stands in for a shipped one later gives other
+   terms. The request keeps the source it found, the kinds that start a run
    from `describe`, and how many entries the file had. When the trigger is on already with the
    same entries and sources, the agent's call returns it and writes no request. The person goes on to step 3. When their `--terms` differs from the hash
    of what the file says then, sous refuses with `terms_changed` and turns nothing on. A person's
-   call with no `--terms` gets `terms_needed`. The cli catches that first: in a terminal it shows
-   the terms from `previewOn`, which runs no source code, and asks. Anywhere else it refuses with
-   the terms in the message and the command with their hash.
-3. `needApproval` records the person's yes to the workflow's text.
+   call with no `--terms` gets `terms_needed`. The cli catches that first. In a terminal it always
+   shows the terms from `previewOn`, which runs no source code, and asks, even when the command
+   carries `--terms`. Anywhere else a call with no `--terms` refuses with the terms in the message
+   and the command with their hash. The terms name the inputs each run gets, the project, and the
+   texts the turn-on approves.
+3. Under the trigger lock, after every first poll of step 4 answered, `needApproval` records the
+   person's yes to those texts. A turn-on that fails approves nothing.
 4. It calls the source with `describe`, then with `poll` and `cursor: null` until the answer has no
    `more`. It keeps the cursor and drops the events.
 5. It writes the cursor file, then the trigger's entry in `triggers.json`, each with fsync, records
-   a `trigger-on` line in `events.jsonl`, and removes the request if there is one.
+   a `trigger-on` line in `events.jsonl`, and removes every request of the workflow's file.
 
 The moment the trigger starts from is the outside system's state at step 4, after the person's
 yes. No laptop clock takes part, so a wrong clock cannot pull old items in. Offline, step 4 fails,
@@ -847,6 +852,7 @@ New files, all under `packages/engine/src/runs/triggers/`:
 | `store.ts` | the paths of the item and trigger files, and the lock |
 | `items.ts` | the claim: create, read, change, list |
 | `registry.ts` | `triggers.json`: on, off, the pinned hashes |
+| `inspect.ts` | a test poll, the event of one item, and the on entries' problems for `sous check` |
 | `source.ts` | find a source file, call it through `runCodeStep`, read its answer |
 | `event.ts` | the checks on an event. Pure |
 | `decide.ts` | what one event leads to, and whether a claim may start now. Pure, and a rule module |

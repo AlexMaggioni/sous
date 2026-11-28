@@ -95,6 +95,16 @@ export function needApproval(paths: HomePaths, projectDir: string, resolved: Pic
   if (missing.length) throw new NotApproved(missing, unapproved(missing, root));
 }
 
+/** The texts a person's start or turn-on approves: the workflow's own and each saved workflow it
+ *  starts by name, by their names, files and hashes. A trigger's terms name them, so an edit of any
+ *  of them after the person read the terms is refused. */
+export function approvalTexts(paths: HomePaths, projectDir: string, resolved: Pick<ResolvedWorkflow, "name" | "file" | "script" | "refs">): Array<{ name: string; file: string; hash: string }> {
+  const view = projectWorkflows(paths, projectDir);
+  const entries = view.list();
+  const all = [{ name: approvalName(entries, resolved), file: resolved.file, text: resolved.script }, ...namedWorkflows(view, entries, resolved.refs.workflows)];
+  return all.map(({ name, file, text }) => ({ name, file, hash: workflowHash(text) }));
+}
+
 /**
  * The saved workflows a script starts by name, and the ones those start, that have no yes for
  * their text, as needApproval reads them. A start of the script by an agent is refused for them.

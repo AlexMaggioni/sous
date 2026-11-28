@@ -5,13 +5,14 @@ import type { Who } from "../../../src/runs/actions.js";
 import { readActions } from "../../../src/runs/actions.js";
 import { isApproved } from "../../../src/runs/approvals.js";
 import type { Refusal } from "../../../src/runs/refusal.js";
-import { checkOnEntries, dropRequests, itemEvent, previewOn, readTriggerRequests, testTrigger, readTriggers, releaseTrigger, turnOff, writeTriggers } from "../../../src/runs/triggers/registry.js";
+import { checkOnEntries, itemEvent, testTrigger } from "../../../src/runs/triggers/inspect.js";
+import { dropRequests, previewOn, readTriggerRequests, triggerTerms, readTriggers, releaseTrigger, turnOff, writeTriggers } from "../../../src/runs/triggers/registry.js";
 import { listClaims } from "../../../src/runs/triggers/items.js";
 import { readCursor, requestsDir, takeTriggerLock, releaseTriggerLock, triggersFile } from "../../../src/runs/triggers/store.js";
 import { PERSON } from "../../../src/testing.js";
 import { triggerHome, workflowText } from "../../helpers/triggers.js";
 import { WORLD_SOURCE } from "../../helpers/world.js";
-import { appendFileSync, copyFileSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -441,5 +442,69 @@ writeFileSync(process.env.SOUS_RESULT, JSON.stringify(answers[request.verb]));
     appendFileSync(file, "// an edit after the turn-on\n");
     await checkOnEntries(h.paths, { ...request, who: AGENT });
     assert.deepEqual(seen(), ["describe none"], "an edited file is not the text the person pinned");
+  });
+});
+
+describe("the terms a person reads cover what the turn-on approves and where it runs", () => {
+  it("refuses a turn-on after an edit of the workflow's text or of a workflow it starts by name", async () => {
+    const h = triggerHome();
+    const file = h.workflow("fix", { source: "world", watch: h.w.watch() }, {}, "return 'first'");
+    const deploy = join(h.projectDir, ".sous", "workflows", "deploy.js");
+    writeFileSync(deploy, "export const meta = {name:'deploy', description:'d'}\nreturn 'first'\n");
+    await assert.rejects(h.on({ who: AGENT }), { code: "trigger_for_people" });
+    const read = readTriggerRequests(h.paths)[0]!;
+    assert.deepEqual(read.approves, ["fix"]);
+    h.workflow("fix", { source: "world", watch: h.w.watch() }, {}, "await workflow('deploy'); return 'second'");
+    const now = readTriggerRequests(h.paths)[0]!;
+    assert.match(now.changed ?? "", /the text of .*fix\.js, or of a workflow it starts by name, changed since the agent asked/);
+    assert.deepEqual(now.approves, ["fix", "deploy"]);
+    assert.notEqual(now.terms, read.terms);
+    await assert.rejects(h.on({ workflow: file, terms: read.terms! }), { code: "terms_changed" });
+    assert.equal(isApproved(h.paths, file, readFileSync(file, "utf8")), false, "a refused turn-on approves nothing");
+    writeFileSync(deploy, "export const meta = {name:'deploy', description:'d'}\nreturn 'second'\n");
+    await assert.rejects(h.on({ workflow: file, terms: now.terms! }), { code: "terms_changed" }, "an edit of the named workflow changes the terms too");
+    const last = readTriggerRequests(h.paths)[0]!.terms!;
+    await h.on({ workflow: file, terms: last });
+    assert.ok(isApproved(h.paths, deploy, readFileSync(deploy, "utf8")));
+  });
+
+  it("shows the inputs an entry gives each run", () => {
+    assert.deepEqual(triggerTerms({ source: "world", watch: { x: 1 }, inputs: { target: "prod" } }).inputs, { target: "prod" });
+    assert.equal(triggerTerms({ source: "world", watch: { x: 1 }, inputs: {} }).inputs, undefined);
+  });
+
+  it("gives another hash for another project, and names the project", async () => {
+    const h = triggerHome();
+    mkdirSync(join(h.paths.home, "sources"), { recursive: true });
+    copyFileSync(WORLD_SOURCE, join(h.paths.home, "sources", "world.mjs"));
+    rmSync(join(h.projectDir, ".sous", "sources", "world.mjs"));
+    const file = h.workflow("fix", { source: "world", watch: h.w.watch() });
+    const other = mkdtempSync(join(tmpdir(), "other-project-"));
+    await assert.rejects(h.on({ who: AGENT, workflow: file }), { code: "trigger_for_people" });
+    const first = readTriggerRequests(h.paths)[0]!;
+    assert.equal(previewOn(h.paths, { workflow: file, projectDir: h.projectDir }).projectDir, h.projectDir);
+    await assert.rejects(h.on({ who: AGENT, workflow: file, projectDir: other }), { code: "trigger_for_people" });
+    const second = readTriggerRequests(h.paths)[0]!;
+    assert.equal(second.projectDir, other);
+    assert.notEqual(second.terms, first.terms, "the old command no longer turns it on, in either project");
+    await assert.rejects(h.on({ workflow: file, terms: first.terms!, projectDir: other }), { code: "terms_changed" });
+  });
+
+  it("answers every request of the file on turn-on, and Drop takes a row the list made up", async () => {
+    const h = triggerHome();
+    const file = h.workflow("fix", [{ source: "world", watch: h.w.watch() }, { source: "world", watch: h.w.watch({ open: false }) }]);
+    await assert.rejects(h.on({ who: AGENT }), { code: "trigger_for_people" });
+    h.workflow("fix", [{ source: "world", watch: h.w.watch() }]);
+    await h.on({ workflow: file });
+    assert.deepEqual(readTriggerRequests(h.paths), [], "no request outlives the turn-on");
+    // A file with two entries and a request for the second alone shows a made-up row for the first.
+    const two = h.workflow("fix2", [{ source: "world", watch: h.w.watch() }, { source: "world", watch: h.w.watch({ open: false }) }]);
+    await assert.rejects(h.on({ who: AGENT, workflow: two }), { code: "trigger_for_people" });
+    const rows = readTriggerRequests(h.paths).filter((row) => row.file === two);
+    rmSync(join(requestsDir(h.paths), `${rows[0]!.trigger}.json`));
+    const madeUp = readTriggerRequests(h.paths).find((row) => row.file === two && row.index === 0)!;
+    assert.match(madeUp.changed ?? "", /request for on entry 1 .* is gone/);
+    assert.deepEqual(await dropRequests(h.paths, { workflow: madeUp.trigger, projectDir: h.projectDir, who: PERSON }), [rows[1]!.trigger]);
+    assert.deepEqual(readTriggerRequests(h.paths).filter((row) => row.file === two), []);
   });
 });

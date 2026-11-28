@@ -11,8 +11,7 @@ import { recordAndTell, type Tell } from "./notify.js";
 import type { HomePaths, Place } from "./home.js";
 import { decisionOf, listQuestions, questionView, readQuestion, removeRunQuestions, reply, triedOf, type Misfit, type Question, type QuestionView, type Reply } from "./inbox.js";
 import { answerCalls, letAgentAnswerBy, mayAnswer } from "./consent.js";
-import { readClaim } from "./triggers/items.js";
-import { laterRunOnItem, refuseAgentAnswers, stopWaitingClaim } from "./triggers/start.js";
+import { claimWaitsFor, refuseAgentAnswers, refuseLaterRun, stopWaitingClaim } from "./triggers/start.js";
 import { createRun, type CreateRunRequest, type Launcher } from "./launch.js";
 import { findRecord, isRunId, listRecords, loadRecord, loadSnapshot, requestNote, requestPause, requestStepStop, scopePrefix, updateRecord, workerAlive, type NoteRequest, type RunRecord } from "./records.js";
 import { liveSteps, withAsking, withTries, type RunningStep, type Step } from "./live-steps.js";
@@ -584,11 +583,7 @@ export function resumeRun(paths: HomePaths, launch: Launcher, runId: string, who
     throw new Refusal("cannot_resume", message, "Run the dry run again. To run the workflow for real, start it with sous run.", `sous check ${record.workflow} --dry-run --json`);
   }
   if (why) return { wrongState: why, view, message: WRONG_STATE[why](record.runId) };
-  const later = laterRunOnItem(paths, record);
-  if (later) {
-    const message = `${record.runId} works on ${record.event!.key}, and run ${later} started on it since, so ${record.runId} does not resume. One run works on an item at a time.`;
-    throw new Refusal("item_taken", message, `Look at run ${later}, which works on the item now.`, `sous show ${later} --json`);
-  }
+  refuseLaterRun(paths, record);
   // The rule lets a run resume only once it has a state. The check runs with a choice too, so a
   // workflow folder that cannot be read stops the resume here.
   const state = readState(paths, record.runId)!;
@@ -817,8 +812,7 @@ export function pruneRuns(paths: HomePaths, days: number, who: Who, now = new Da
     const { record } = run;
     if (Date.parse(record.createdAt) > cutoff || workerRuns(run) || startedAndUnfinished(run)) continue;
     // A trigger's claim that waits for this run still launches it, so its record stays.
-    const claim = record.event ? readClaim(paths, record.event.key) : undefined;
-    if (claim?.state === "claimed" && claim.runId === record.runId) continue;
+    if (claimWaitsFor(paths, record)) continue;
     if (forgetRun(paths, record)) removed.push(record.runId);
   }
   if (removed.length) recordAction(paths, { act: "prune", ...who, value: removed });

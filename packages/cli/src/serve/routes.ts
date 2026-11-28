@@ -94,6 +94,8 @@ function triggerAsk(request: TriggerRequest): TriggerAsk {
     // The kinds that start a run: the entry's events, else the ones the source's describe gave.
     ...(request.starts?.length ? { events: request.starts } : request.events ? { events: request.events } : {}),
     ...(request.from !== undefined ? { from: request.from } : {}),
+    ...(request.inputs ? { inputs: request.inputs } : {}),
+    ...(request.approves?.length ? { approves: request.approves } : {}),
     ...(every !== undefined ? { every } : {}),
     limits,
     ...(through.kind === "agent" ? { program: through.program } : {}),

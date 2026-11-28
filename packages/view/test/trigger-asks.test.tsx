@@ -72,7 +72,20 @@ const terms = () =>
 describe("the terms of a request", () => {
   test("name the watch, the events, whose items start a run, and the limits", () => {
     show();
-    expect(terms()).toEqual(["Watches github-pr: repo acme/api, labels [\"bug\"].", "Starts a run on matched, for the items of members.", "Polls every 30s.", "Limits: maxActive 2."]);
+    expect(terms()).toEqual(["Watches github-pr: repo acme/api, labels [\"bug\"].", "Starts a run on matched, for the items of members.", "Polls every 30s.", "Limits: maxActive 2.", "Runs in the project /p."]);
+  });
+
+  test("name the inputs each run gets and the texts Turn on approves", () => {
+    show({ ...ASK, inputs: { target: "prod" }, approves: ["fix", "deploy"] });
+    expect(terms()).toEqual([
+      "Watches github-pr: repo acme/api, labels [\"bug\"].",
+      "Starts a run on matched, for the items of members.",
+      "Gives each run the inputs target prod.",
+      "Polls every 30s.",
+      "Limits: maxActive 2.",
+      "Runs in the project /p.",
+      "Approves the text of fix, deploy, as the files say now.",
+    ]);
   });
 
   test("say the source names the kinds when sous does not know them, and never guess matched", () => {
@@ -94,6 +107,7 @@ describe("the terms of a request", () => {
       "Starts a run on matched, updated, for the items of anyone who can write one.",
       "Polls every 1m.",
       "No limits.",
+      "Runs in the project /p.",
     ]);
   });
 });

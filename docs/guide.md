@@ -841,16 +841,20 @@ Only the person turns a trigger on or releases one. An agent's `sous trigger on`
 that `sous inbox`, `sous trigger list` and the page show, and exits 66 with
 `trigger_for_people` and the command to type. `--by person` does not count here. An agent's
 `sous run --event` exits 66 with `needs_person`. The command names the workflow's file and ends
-with `--terms <hash>`, the hash of the `on` entries you read in the request and of their sources.
-A source sous does not ship shows as its file, and the hash covers that file's text. When the
-workflow file or a source says something else by the time you type the command, or another file
-now stands in for a source, `sous trigger on` refuses with `terms_changed` and turns nothing on.
-Read the request again, then type the command it shows now. Your own `sous trigger on` with no
-`--terms` shows the terms and asks before it turns anything on. Outside a terminal, and with
-`--json`, it refuses with `terms_needed`, the terms in its message and the command with their
-hash, so an edit you have not seen never turns on. A request whose entry or source is
+with `--terms <hash>`. The hash covers the project, the `on` entries you read in the request,
+their sources, and the text of the workflow and of each workflow it starts by name. A source sous
+does not ship shows as its file, and the hash covers that file's text. When one of these says
+something else by the time you type the command, or another file now stands in for a source,
+`sous trigger on` refuses with `terms_changed` and turns nothing on. Read the request again, then
+type the command it shows now. In a terminal, your own `sous trigger on` always shows the terms
+and asks before it turns anything on, even with `--terms`. The terms name the source, what it
+watches, whose items start a run, the limits, the inputs each run gets, the project, and the
+workflow texts the turn-on approves. Outside a terminal, and with `--json`, a call with no
+`--terms` refuses with `terms_needed`, the terms in its message and the command with their hash,
+so an edit you have not seen never turns on. A request whose entry or source is
 gone shows no command. The command turns on every entry of the file, so the list shows each entry
-of a file with a request, even one whose request an agent removed. `sous trigger drop <workflow>`
+of a file with a request, even one whose request an agent removed, and a turn-on answers every
+request of its file. `sous trigger drop <workflow>`
 drops the requests of the whole file and leaves a trigger that is on as it is. When the trigger is on already with the same terms, the agent's call writes no
 request. A `from` with `"anyone"`, `"outside"`, `"bot"` or `"unknown"` lets people outside your
 team start runs, so it needs `--yes` on `sous trigger on`. When the `on` entry or a source of your own changes, or sous cannot read the
@@ -980,7 +984,8 @@ action's line records `through: { kind: "person", via: "view" }`. The workflows,
 and MCP servers are those of the project `sous serve` started in, and `--project` names another.
 
 An agent's request to turn a trigger on waits on the runs page with the questions. It names the
-source, what it watches, whose items start a run, and the limits, as the file says now. The page
+source, what it watches, whose items start a run, the limits, the inputs, the project and the
+workflow texts the turn-on approves, as the files say now. The page
 reads the request again when a workflow file changes. Turn on runs
 `sous trigger on <file> --project <dir> --terms <hash>` as you, so it turns on only the terms the
 page shows. A request whose entry or source is gone has no Turn on. Drop runs
@@ -1048,6 +1053,7 @@ approved ones.
   Without it, an agent's approve exits 66 with `needs_person`. Each approve adds one
   `approve-workflow` line to `events.jsonl`, and one through an agent sends the person a notice.
 - A person's own `sous run`, and their `sous resume --latest`, approve the texts they run.
+- A person's `sous trigger on` approves the texts its terms name, once every first poll has answered.
 - A dry run needs no yes and gives none. A dry run that was cut off never resumes as a real run.
   `sous resume` and `sous rerun --reuse` refuse it with `cannot_resume`, and the call runs the dry
   run again.

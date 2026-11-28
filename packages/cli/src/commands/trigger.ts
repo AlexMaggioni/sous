@@ -47,17 +47,22 @@ function termLines(terms: TriggerTerms): string[] {
     `watches ${terms.source}: ${pairs(terms.watch) || "everything it sees"}`,
     ...(terms.sourceFile ? [`source file ${terms.sourceFile}, which sous does not ship`] : []),
     `starts a run on ${terms.events?.length ? terms.events.join(", ") : "the kinds its source names, which sous trigger test shows"}, for the items of ${from === "anyone" ? "anyone who can write one" : from}`,
+    ...(terms.inputs ? [`gives each run the inputs ${pairs(terms.inputs)}`] : []),
     `polls every ${every ?? "1m"}`,
     Object.keys(limits).length ? `limits: ${pairs(limits)}` : "no limits",
   ];
 }
 
+/** What a turn-on does beyond its entries: the project its runs start in, and the texts it approves. */
+const fileLines = (projectDir: string, approves?: string[]): string[] => [`runs in the project ${projectDir}`, ...(approves?.length ? [`approves the text of ${approves.join(", ")}, as the files say now`] : [])];
+
 /** A request's lines under its title, indented, with the warning when its entry changed. The
  *  events line names the kinds that start a run, which the source's describe gave. A request
  *  whose entry or source is gone has no command. */
-export const requestLines = (request: TriggerTerms & { command?: string; changed?: string; starts?: string[] }, indent: string): string[] => [
+export const requestLines = (request: TriggerTerms & { command?: string; changed?: string; starts?: string[]; projectDir: string; approves?: string[] }, indent: string): string[] => [
   ...(request.changed ? [`${indent}changed: ${request.changed}`] : []),
   ...termLines({ ...request, events: request.starts?.length ? request.starts : request.events }).map((line) => `${indent}${line}`),
+  ...fileLines(request.projectDir, request.approves).map((line) => `${indent}${line}`),
   ...(request.command ? [`${indent}${request.command}`] : []),
 ];
 
@@ -88,8 +93,12 @@ async function triggerOn(ctx: Ctx, args: Parsed, workflow: string): Promise<Repl
   if (terms !== undefined && !/^[0-9a-f]{32}$/.test(terms)) throw new Usage(`--terms takes the 32 letters and digits the request shows, got "${terms}"`);
   // The command names the workflow's file, so it turns on the file the person read, not one that shadows it later.
   const command = (file: string) => personCall("on", file, dir);
-  const read = terms ?? (ctx.who.through.kind === "person" ? await readTerms(ctx, workflow, dir, args.flags.yes === true) : undefined);
-  if (read === null) return reply({}, { text: ["turned nothing on"] });
+  // In a terminal the person reads the terms and answers, also when the command carries --terms,
+  // since a command that an agent passed on proves only that the file did not change.
+  const asks = ctx.who.through.kind === "person" && (terms === undefined || (ctx.machine.isTerminal && !ctx.json));
+  const shown = asks ? await readTerms(ctx, workflow, dir, args.flags.yes === true) : undefined;
+  if (shown === null) return reply({}, { text: ["turned nothing on"] });
+  const read = terms ?? shown;
   const result = await turnOn(ctx.paths, { workflow, projectDir: dir, who: ctx.who, yes: args.flags.yes === true, shipped: ctx.machine.sourcesDir, command, ...(read !== undefined ? { terms: read } : {}) });
   const notes = [...result.notes, ...(daemonPid(ctx.paths) ? [] : [SERVICE_DOWN])];
   const triggers = result.triggers.map((trigger) => ({ id: trigger.id, workflow: trigger.name, ...triggerTerms(trigger.on, trigger.source), starts: trigger.starts, turnedOnAt: trigger.turnedOnAt }));
@@ -101,8 +110,8 @@ async function triggerOn(ctx: Ctx, args: Parsed, workflow: string): Promise<Repl
 }
 
 /**
- * The terms a person's turn-on with no --terms turns on. In a terminal sous shows them and asks,
- * and a no gives null. Anywhere else it refuses with the terms in its message and the command with
+ * The terms a person's turn-on turns on. In a terminal sous shows them and asks, also when the
+ * command carries --terms, and a no gives null. Anywhere else it refuses with the terms in its message and the command with
  * their hash, so nobody turns on an edit they have not seen.
  */
 async function readTerms(ctx: Ctx, workflow: string, dir: string, yes: boolean): Promise<string | null> {
@@ -110,6 +119,7 @@ async function readTerms(ctx: Ctx, workflow: string, dir: string, yes: boolean):
   const lines = [
     `${preview.file} turns on ${preview.entries.length === 1 ? "this trigger" : `these ${preview.entries.length} triggers`}:`,
     ...preview.entries.flatMap((entry) => termLines(entry).map((line, i) => `${i ? "    " : "  - "}${line}`)),
+    ...fileLines(preview.projectDir, preview.approves).map((line) => `  ${line}`),
   ];
   if (ctx.machine.isTerminal && !ctx.json) {
     const typed = await ctx.machine.ask(`\n${lines.join("\n")}\nTurn it on? (y/N) > `);

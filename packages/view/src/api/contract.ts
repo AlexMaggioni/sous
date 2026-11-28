@@ -304,6 +304,10 @@ export interface TriggerAsk {
   events?: string[];
   /** Whose items start a run: "me", "members", "anyone" or a list of names. */
   from?: string | string[];
+  /** The values the entry gives each run's other inputs, when it gives any. */
+  inputs?: Record<string, unknown>;
+  /** The workflows whose text Turn on approves: this one and each it starts by name. */
+  approves?: string[];
   /** How often sous polls the source, when the entry sets it. One minute otherwise. */
   every?: string;
   /** The limits the entry sets, such as maxActive or perDay. Empty when it sets none. */

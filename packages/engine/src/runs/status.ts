@@ -29,7 +29,7 @@ export interface TriggerParts {
   /** Claims a limit or a held trigger keeps from starting. Unset when none waits. */
   claims?: Array<{ key: string; runId: string; trigger: string; held: string; url?: string }>;
   /** Agents' requests to turn a trigger on, until the person answers. Unset when none waits. */
-  requests?: Array<TriggerTerms & { trigger: string; workflow: string; command?: string; starts?: string[]; at: string; changed?: string }>;
+  requests?: Array<TriggerTerms & { trigger: string; workflow: string; projectDir: string; approves?: string[]; command?: string; starts?: string[]; at: string; changed?: string }>;
   /** Why the list of triggers that are on could not be read, such as a hand edit that broke it.
    *  No trigger polls until it is fixed. Unset when it reads. */
   broken?: string;
@@ -121,6 +121,8 @@ export function triggerStatus(paths: HomePaths): TriggerParts {
   const requests = readTriggerRequests(paths).map((request) => ({
     trigger: request.trigger,
     workflow: request.workflow,
+    projectDir: request.projectDir,
+    ...(request.approves?.length ? { approves: request.approves } : {}),
     ...pickTerms(request),
     ...(request.command ? { command: request.command } : {}),
     ...(request.starts?.length ? { starts: request.starts } : {}),
@@ -157,4 +159,4 @@ const VERBS = {
 } as const;
 
 /** A request's terms alone. */
-const pickTerms = ({ source, sourceFile, watch, events, from, limits }: TriggerTerms): TriggerTerms => ({ source, ...(sourceFile ? { sourceFile } : {}), watch, ...(events ? { events } : {}), ...(from !== undefined ? { from } : {}), limits });
+const pickTerms = ({ source, sourceFile, watch, events, from, inputs, limits }: TriggerTerms): TriggerTerms => ({ source, ...(sourceFile ? { sourceFile } : {}), watch, ...(events ? { events } : {}), ...(from !== undefined ? { from } : {}), ...(inputs ? { inputs } : {}), limits });

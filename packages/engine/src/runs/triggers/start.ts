@@ -140,3 +140,17 @@ export function laterRunOnItem(paths: HomePaths, record: RunRecord): string | un
   const newest = runs.at(-1);
   return newest && newest !== record.runId ? newest : undefined;
 }
+
+/** Whether the item's claim is still claimed for this run, so the round may yet launch it. */
+export function claimWaitsFor(paths: HomePaths, record: RunRecord): boolean {
+  const claim = record.event ? readClaim(paths, record.event.key) : undefined;
+  return claim?.state === "claimed" && claim.runId === record.runId;
+}
+
+/** Refuses to resume a run when a later run works on its item. */
+export function refuseLaterRun(paths: HomePaths, record: RunRecord): void {
+  const later = laterRunOnItem(paths, record);
+  if (!later) return;
+  const message = `${record.runId} works on ${record.event!.key}, and run ${later} started on it since, so ${record.runId} does not resume. One run works on an item at a time.`;
+  throw new Refusal("item_taken", message, `Look at run ${later}, which works on the item now.`, `sous show ${later} --json`);
+}

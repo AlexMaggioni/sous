@@ -17,15 +17,19 @@ const pairs = (values: Record<string, unknown>) =>
     .map(([name, value]) => `${name} ${shown(value)}`)
     .join(", ");
 
-/** The terms of the trigger, one line each: what it watches, on which events, from whom, how often, and its limits. */
+/** The terms of the trigger, one line each: what it watches, on which events, from whom, with which
+ *  inputs, how often, its limits, its project, and the texts Turn on approves. */
 function askTerms(ask: TriggerAsk): string[] {
   const from = ask.from === undefined ? "members" : Array.isArray(ask.from) ? ask.from.join(", ") : ask.from;
   return [
     `Watches ${ask.source}: ${pairs(ask.watch) || "everything it sees"}.`,
     ...(ask.sourceFile ? [`Source file ${ask.sourceFile}, which sous does not ship.`] : []),
     `Starts a run on ${ask.events?.length ? ask.events.join(", ") : "the kinds its source names, which sous trigger test shows"}, for the items of ${from === "anyone" ? "anyone who can write one" : from}.`,
+    ...(ask.inputs ? [`Gives each run the inputs ${pairs(ask.inputs)}.`] : []),
     `Polls every ${ask.every ?? "1m"}.`,
     Object.keys(ask.limits).length ? `Limits: ${pairs(ask.limits)}.` : "No limits.",
+    `Runs in the project ${ask.project}.`,
+    ...(ask.approves?.length ? [`Approves the text of ${ask.approves.join(", ")}, as the files say now.`] : []),
   ];
 }
 
