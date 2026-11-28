@@ -450,6 +450,8 @@ A claim that reaches `started` stays there. The run's record holds what happens 
 fails or stops does not free the item. `sous stop` on a run whose claim has not launched it yet
 makes the claim `skipped` under the claim's lock, so no later round launches it. The launch writes
 `launchingAt` and launches under the same lock, and only for a claim still in state `claimed`.
+After the launch, the round marks the claim `started` only while it is still `claimed`. A stop
+that skipped it in between stays, and no round launches its run again.
 
 A claim in state `claimed` has not launched its run when it has no `launchingAt`, or when its run
 has neither a saved state nor a live worker. The second is a launch a crash cut off, which the next

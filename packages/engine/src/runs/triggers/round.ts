@@ -429,7 +429,12 @@ async function settleClaim(ctx: Context, claim: Claim, trigger: TriggerEntry | u
     });
     if (!launched) return removeMarker(paths, keyHash(claim.key));
   }
-  const startedClaim = updateClaim(paths, claim.key, (value) => ({ ...value, state: "started", startedAt: ctx.at, held: undefined }), ctx.deps.io);
+  // The claim's lock went with the launch, so a sous stop, a turn-off or a start by hand may have
+  // skipped the claim since. Only a claim that still waits becomes started. Writing over a skip
+  // would let watchLaunch take a dead worker for a cut launch and launch the run again.
+  let marked = false;
+  const startedClaim = updateClaim(paths, claim.key, (value) => (value.state === "claimed" ? ((marked = true), { ...value, state: "started", startedAt: ctx.at, held: undefined }) : value), ctx.deps.io);
+  if (!marked) return removeMarker(paths, keyHash(claim.key));
   watchLaunch(ctx, startedClaim);
   ctx.report.started.push(claim.runId);
   appendTriggerLog(paths, { at: ctx.at, decision: "started", trigger: trigger?.id ?? (claim.by.kind === "trigger" ? claim.by.trigger : undefined), key: claim.key, runId: claim.runId, ...(claim.url ? { url: claim.url } : {}) });

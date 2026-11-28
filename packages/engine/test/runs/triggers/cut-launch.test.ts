@@ -91,6 +91,30 @@ describe("a launch a crash cut off", () => {
   });
 });
 
+describe("a sous stop that lands right after the round launched the run", () => {
+  it("keeps the claim skipped, so no later round launches the run again", async () => {
+    const h = triggerHome();
+    await h.on();
+    h.w.touch(1, { open: true });
+    // The worker never comes up, and the person's stop comes in after the launch, before the round
+    // marks the claim started. Claim locks are reentrant in one process, so the launcher can stand
+    // in for the other process that the stop runs in.
+    let stopped = "";
+    const launch: Launcher = (_paths, runId) => {
+      stopped = stopRun(h.paths, runId, PERSON).outcome;
+    };
+    await h.round({ launch });
+    assert.equal(stopped, "stopped");
+    const claim = readClaim(h.paths, key)!;
+    assert.equal(claim.state, "skipped", "the round's started mark does not write over the stop");
+    h.wait(3_600_000);
+    await h.round();
+    await h.round();
+    assert.deepEqual(starts(h), [], "the stopped run never launches");
+    assert.equal(readClaim(h.paths, key)!.state, "skipped");
+  });
+});
+
 describe("a run the person replaced", () => {
   const cutOffWhileRunning = async (h: TriggerHome) => {
     await h.on();
