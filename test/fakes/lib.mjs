@@ -38,6 +38,82 @@
 //                          its files and before it answers, as a model's Bash call would, such as
 //                          a git commit. A goal runs it with its files. A failed command goes
 //                          to FAKE_DEBUG, and the turn answers anyway.
+//               calls      a list of tool calls the turn makes in order, after its tool, wait and
+//                          question and before its files and its answer: { tool, args, server }.
+//                          server names an MCP server and is "sous" when left out. The fake
+//                          speaks MCP over plain HTTP JSON-RPC to the server's url with its
+//                          headers: initialize, notifications/initialized and tools/list once
+//                          per server, then tools/call. Only http servers work. The turn's
+//                          FAKE_LOG line then comes after the calls and holds them as
+//                          calls: [{ tool, args, server, reply }], server only when the entry
+//                          named one. reply is { text, isError } from the result, { status } for
+//                          an HTTP error, or { error } for a JSON-RPC error, an unknown server or
+//                          one that cannot be reached. The turn goes on after any reply.
+//                          Claude: servers come from the same places as the session's list, and
+//                          the token reaches the server as a header in the server's options
+//                          (headers). Before initialize the fake sends server/discover with
+//                          MCP-Protocol-Version 2026-07-28, as Claude Code 2.1.332 does. A 400
+//                          (what sous's endpoint gives) or a 403 falls back to initialize
+//                          (protocolVersion 2025-11-25). Any other status, such as a 404, ends
+//                          the call with { status }, as spike S4 saw. Each call is a
+//                          tool_use named mcp__<server>__<tool> and a tool_result, and the
+//                          tools/call carries _meta { "claudecode/toolUseId": <that tool_use's
+//                          id> }. The step's own calls have parent_tool_use_id null. A
+//                          call with no server to a tool Claude Code has built in keeps its own
+//                          name and runs in the fake. The built-ins are the init tools spike S4
+//                          saw from 2.1.332 (Agent, Task, AskUserQuestion, Bash, Edit,
+//                          EnterPlanMode, ExitPlanMode, Monitor, NotebookEdit, Read,
+//                          SendMessage, Skill, TaskStop, ToolSearch, WebSearch, Write and the
+//                          rest), SubagentHandback, and the older Glob, Grep, WebFetch,
+//                          TodoWrite, KillShell and BashOutput, which are not in 2.1.332's init
+//                          list but which engine tests, view tests and the scenario-tools golden
+//                          file use. claude's BUILT_INS lists them all. Write
+//                          { file_path, content } writes the file, Edit { file_path,
+//                          old_string, new_string } edits it, Read { file_path } reads it, Bash
+//                          { command } runs it, and the rest answer "Done." with nothing done.
+//                          Any other name with no server goes to the sous server. Before each
+//                          call, and before a tool rule's call, the fake sends the client's
+//                          PreToolUse hooks (see Hooks below). A deny refuses the call with
+//                          reply { refused: "PreToolUse:<tool> hook error: <reason>" }, the
+//                          tool_result the model sees. In permission mode dontAsk, a call that
+//                          would ask for permission is refused with reply { refused: "Permission
+//                          to use <tool> has been denied because Claude Code is running in don't
+//                          ask mode" }, as spike S4 saw, unless allowedTools names it or a
+//                          PreToolUse hook answered permissionDecision "allow". The calls that
+//                          ask are Write, Edit, NotebookEdit, AskUserQuestion, a Bash command
+//                          whose first word is not cat, echo, grep, head, ls, printf, pwd, tail,
+//                          true or wc, and every MCP tool. allowedTools names a call by the
+//                          tool's name (a "(...)" rule after it is ignored), and an MCP tool also
+//                          by mcp__<server> or mcp__<server>__*. Each refusal is in
+//                          permission_denials.
+//                          Codex: servers come from the thread's config mcp_servers over the
+//                          -c overrides, with url and http_headers, env_http_headers or
+//                          bearer_token_env_var. The token reaches the server through
+//                          bearer_token_env_var: the fake reads the named variable from its
+//                          own environment and sends Authorization: Bearer <value>, and an
+//                          unset variable fails the call. No server/discover. Each call's
+//                          mcpToolCall item id is exec-<uuid>, and its tools/call carries the
+//                          _meta a live 0.169.0 run recorded on 2026-11-28 (the engine-protocol
+//                          probe of an MCP call and a hook): { callId: <the item's id>,
+//                          "x-codex-turn-metadata": { session_id, thread_id, turn_id, model,
+//                          reasoning_effort, sandbox, sandbox_mode, turn_started_at_unix_ms,
+//                          codex_version "0.169.0", user_input_requested_during_turn, ... },
+//                          threadId, sessionId, windowId "<thread>:0", itemId "ctc_...",
+//                          progressToken }. The ids are the thread's and the turn's, a
+//                          subagent thread's own for its calls. The fake opens the server's
+//                          session and lists its tools before it decides on approval. A server
+//                          with default_tools_approval_mode "approve", or the tool with
+//                          tools.<tool>.approval_mode "approve", runs the call at once.
+//                          Otherwise approval policy never runs it under dangerFullAccess and
+//                          refuses it under any other sandbox, as 0.169.0 does, and any other
+//                          policy asks the client first with mcpServer/elicitation/request,
+//                          message 'Allow the <server> MCP server to run tool "<tool>"?' and
+//                          the _meta spike S5 recorded: { codex_approval_kind: "mcp_tool_call",
+//                          persist: ["session", "always"], tool_name, tool_description (from
+//                          tools/list), tool_params, tool_params_display: [{ name, value,
+//                          display_name }] }. The call runs only when the client accepts, and
+//                          the log entry keeps the answer in approval. Each call is an
+//                          mcpToolCall item, completed or failed.
 //               mark       Claude writes a file of this name next to FAKE_LOG once the turn
 //                          has sent its result, so a test can tell the turn ran to its end
 //               noSteer    Codex fails turn/steer during the turn as a Codex before 0.169.0
@@ -120,6 +196,43 @@
 // logs "queued" when it gets the message and "read" when the turn reads it, after its tool call.
 // Codex logs "read", or why it refused: "no_active_turn", "wrong_turn", "not_steerable" or
 // "unknown_method".
+//
+// Hooks. A rule needs no field for them: the client registers them.
+//   Claude, Stop: when initialize registered hooks.Stop callbacks, the fake sends each one a
+//   hook_callback control request with { session_id, transcript_path, cwd, permission_mode,
+//   hook_event_name: "Stop", stop_hook_active, last_assistant_message } once a turn that answers
+//   has its answer, and before its result. stop_hook_active is false the first time. A reply with
+//   decision "block" and a reason makes the turn go on: the reason goes into the session as the
+//   user message "Stop hook feedback:\n<reason>", the first rule that matches that whole text
+//   gives the next answer and its calls, and the hooks run again with stop_hook_active true. The
+//   fake honors three blocks in a turn. Claude Code has no cap, so a fourth block is logged with
+//   ignored: true and fails the turn: the result is error_during_execution, and its error names the
+//   cap. Otherwise one result comes at the end, with the last answer.
+//   Claude, PreToolUse: when initialize registered hooks.PreToolUse callbacks, the fake sends a
+//   hook_callback to each whose matcher fits the tool's name, before each scripted call (a calls
+//   entry or a tool rule's Bash call), with { session_id, transcript_path, cwd, permission_mode,
+//   hook_event_name: "PreToolUse", tool_name, tool_input, tool_use_id } and the tool_use_id. A
+//   matcher is a regex over the whole name; none, "" or "*" fits every tool. It does so in every
+//   permission mode, as Claude Code does. A reply with hookSpecificOutput.permissionDecision
+//   "deny", or decision "block", refuses the call: the tool does not run, its tool_result is the
+//   error "PreToolUse:<tool> hook error: <reason>" (permissionDecisionReason, else reason), as
+//   spike S4 saw, and the result lists the call in permission_denials. Any other reply lets it
+//   run, but for dontAsk (see calls).
+//   Codex, Stop: when the thread's config has hooks.Stop commands and bypass_hook_trust true, the
+//   fake runs each command with sh in the thread's cwd once the turn's agent message is out, with
+//   { session_id, turn_id, cwd, hook_event_name: "Stop", stop_hook_active,
+//   last_assistant_message } on stdin, as 0.169.0 does. Without bypass_hook_trust in the thread's
+//   config the hooks do not run. Each run sends hook/started, then hook/completed with the status
+//   "blocked", "completed" or "failed". Stdout { "decision": "block", "reason" } with exit 0
+//   blocks: the run gets a feedback entry with the reason, a hookPrompt item carries it, and the
+//   turn goes on as Claude's does, in the same turn, with one turn/completed at the end. The
+//   rules match the reason itself. As on Claude, a fourth block in a turn is logged with
+//   ignored: true and fails the turn: an error notification, then turn/completed "failed" with an
+//   error that names the cap.
+//   Each hook call logs one line: { stopHook: { active, blocked, answer, ignored } } (Codex adds
+//   exit), or { preToolUse: { tool, input, answers, denied, reason } }. A turn that goes on after
+//   a block logs { prompt, rule, outcome, continued: true, calls } for the rule that matched,
+//   with the text it matched as the prompt.
 //
 // Sessions. Each program keeps a session's user messages, one JSON line { role, text } each, in
 // a folder next to FAKE_LOG, and passes them to decide() for recall.
@@ -319,7 +432,7 @@ export function decide(program, prompt, schema, context = {}) {
     break;
   }
   const rule = picked?.rule ?? {};
-  const out = { rule: picked?.index ?? null, delayMs: rule.delayMs ?? 0, hold: rule.hold, usage: rule.usage, approval: rule.approval, listTools: rule.listTools === true, tool: rule.tool, notSteerable: rule.notSteerable, noSteer: rule.noSteer === true, mark: rule.mark, stop: rule.stop, errorInfo: rule.errorInfo, goal: rule.goal, lateInterrupt: rule.lateInterrupt === true, ask: rule.ask, files: rule.files, run: rule.run };
+  const out = { rule: picked?.index ?? null, delayMs: rule.delayMs ?? 0, hold: rule.hold, usage: rule.usage, approval: rule.approval, listTools: rule.listTools === true, tool: rule.tool, notSteerable: rule.notSteerable, noSteer: rule.noSteer === true, mark: rule.mark, stop: rule.stop, errorInfo: rule.errorInfo, goal: rule.goal, lateInterrupt: rule.lateInterrupt === true, ask: rule.ask, files: rule.files, run: rule.run, calls: Array.isArray(rule.calls) ? rule.calls : undefined };
   if (rule.exit !== undefined) return { ...out, kind: "exit", code: rule.exit };
   if (rule.limit) return { ...out, kind: "limit", resetsAt: rule.limit.resetsAt, first: rule.limit.first === true, silent: rule.limit.silent === true };
   if (rule.auth) return { ...out, kind: "auth" };
@@ -475,3 +588,117 @@ export function readJsonLines(stream, onMessage) {
     }
   });
 }
+
+/** MCP sessions this process opened, by url and headers: { id, ready }. */
+const mcpSessions = new Map();
+
+/** A JSON-RPC message from an MCP reply, which is JSON or an event stream with data lines. */
+function mcpMessage(text) {
+  const trimmed = text.trim();
+  if (trimmed.startsWith("{")) return JSON.parse(trimmed);
+  const data = trimmed.split("\n").filter((line) => line.startsWith("data:")).map((line) => line.slice(5).trim());
+  for (const line of data.reverse()) {
+    const message = JSON.parse(line);
+    if (message.id !== undefined) return message;
+  }
+  return undefined;
+}
+
+/** One MCP request over HTTP, with extra headers if given. Returns { message } or { status } or { error }. */
+async function mcpPost(server, session, body, extra = {}) {
+  try {
+    const response = await fetch(server.url, {
+      method: "POST",
+      headers: { "content-type": "application/json", accept: "application/json, text/event-stream", ...extra, ...(session.id ? { "mcp-session-id": session.id } : {}), ...server.headers },
+      body: JSON.stringify({ jsonrpc: "2.0", ...body }),
+      signal: AbortSignal.timeout(30_000),
+    });
+    const id = response.headers.get("mcp-session-id");
+    if (id) session.id = id;
+    const text = await response.text();
+    if (!response.ok) return { status: response.status };
+    if (body.id === undefined) return {};
+    const message = mcpMessage(text);
+    if (!message) return { error: "the server sent no reply" };
+    if (message.error) return { error: message.error.message ?? String(message.error.code) };
+    return { message };
+  } catch (error) {
+    return { error: error?.cause?.code ?? error?.message ?? String(error) };
+  }
+}
+
+/** The protocol version of the server/discover probe Claude Code 2.1.332 sends first (spike S4). */
+const DISCOVER_VERSION = "2026-07-28";
+
+let mcpIds = 0;
+
+/**
+ * Opens an MCP session on an http server { url, headers }, once per url and headers: initialize,
+ * notifications/initialized and tools/list. Options:
+ * - client: the clientInfo name.
+ * - discover: send server/discover with MCP-Protocol-Version 2026-07-28 before all of that, as
+ *   Claude Code 2.1.332 does. A 400 or a 403 falls back to initialize, with protocolVersion
+ *   2025-11-25. Any other HTTP status ends there, as a 404 does in spike S4. A 200 skips initialize
+ *   and notifications/initialized and goes on to tools/list. A server that cannot be reached ends
+ *   there too.
+ * Returns { session } with session.tools from tools/list, or the reply a calls entry logs:
+ * { status } or { error }.
+ */
+async function mcpOpen(server, { client = "fake", discover = false } = {}) {
+  const key = JSON.stringify([server.url, server.headers ?? {}]);
+  const open = mcpSessions.get(key);
+  if (open?.ready) return { session: open };
+  const session = { id: undefined, ready: false, tools: [] };
+  const info = { name: client, version: "0" };
+  let opened = false;
+  if (discover) {
+    const probe = await mcpPost(
+      server,
+      session,
+      { id: `server-discover-probe-${++mcpIds}`, method: "server/discover", params: { _meta: { "io.modelcontextprotocol/protocolVersion": DISCOVER_VERSION, "io.modelcontextprotocol/clientInfo": info, "io.modelcontextprotocol/clientCapabilities": {} } } },
+      { "mcp-protocol-version": DISCOVER_VERSION },
+    );
+    if (probe.error) return probe;
+    if (probe.status !== undefined && probe.status !== 400 && probe.status !== 403) return probe;
+    opened = probe.message !== undefined;
+  }
+  if (!opened) {
+    const init = await mcpPost(server, session, { id: ++mcpIds, method: "initialize", params: { protocolVersion: discover ? "2025-11-25" : "2025-06-18", capabilities: {}, clientInfo: info } });
+    if (!init.message) return init;
+    const initialized = await mcpPost(server, session, { method: "notifications/initialized" });
+    if (initialized.status || initialized.error) return initialized;
+  }
+  const listed = await mcpPost(server, session, { id: ++mcpIds, method: "tools/list", params: {} });
+  if (!listed.message) return listed;
+  session.tools = Array.isArray(listed.message.result?.tools) ? listed.message.result.tools : [];
+  session.ready = true;
+  mcpSessions.set(key, session);
+  return { session };
+}
+
+/**
+ * The tools an http MCP server { url, headers } lists, opening its session first as mcpOpen does.
+ * Returns { tools } or the reply a calls entry logs: { status } or { error }.
+ */
+export async function mcpTools(server, options = {}) {
+  const opened = await mcpOpen(server, options);
+  return opened.session ? { tools: opened.session.tools } : opened;
+}
+
+/**
+ * Calls one tool on an http MCP server { url, headers }, as a model's call does. Opens the session
+ * first, as mcpOpen does with the same options. meta is the tools/call _meta object. Returns the
+ * reply a calls entry logs: { text, isError }, { status } or { error }.
+ */
+export async function mcpCall(server, tool, args, { client = "fake", discover = false, meta } = {}) {
+  const opened = await mcpOpen(server, { client, discover });
+  if (!opened.session) return opened;
+  const called = await mcpPost(server, opened.session, { id: ++mcpIds, method: "tools/call", params: { name: tool, arguments: args ?? {}, ...(meta ? { _meta: meta } : {}) } });
+  if (!called.message) return called;
+  const result = called.message.result ?? {};
+  const text = (Array.isArray(result.content) ? result.content : []).filter((block) => block?.type === "text").map((block) => block.text).join("\n");
+  return { text, isError: result.isError === true };
+}
+
+/** The log entry of one calls entry: { tool, args, server } as the rule gave them, then more. */
+export const callEntry = (call, fields) => ({ tool: call.tool, args: call.args ?? {}, ...(call.server !== undefined ? { server: call.server } : {}), ...fields });

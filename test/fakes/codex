@@ -37,12 +37,15 @@
 // does. Its flags are accepted and ignored, and the log keeps them. lib.mjs says more.
 // An ask rule sends item/tool/requestUserInput during the turn and logs the answer. A turn/interrupt
 // then ends the turn as interrupted, as 0.169.0 does after a refused question. lib.mjs says more.
+// A rule's calls go to the thread's MCP servers, asking the client first unless the config
+// approves them, and a thread's Stop hook commands run under bypass_hook_trust. lib.mjs says how.
 // `codex --version` prints a version like the real one, or FAKE_VERSION.
 
+import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { appendFileSync, copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { appendLog, debug, decide, limitRule, loginPresent, mcpSummary, personLine, personStays, readJsonLines, sessionMessages, waitFor, makeEdits } from "./lib.mjs";
+import { appendLog, callEntry, debug, decide, limitRule, mcpCall, mcpTools, loginPresent, mcpSummary, personLine, personStays, readJsonLines, sessionMessages, waitFor, makeEdits } from "./lib.mjs";
 
 const VERSION = process.env.FAKE_VERSION ?? "0.169.0";
 const argv = process.argv.slice(2);
@@ -461,7 +464,7 @@ async function runTurn(thread, turnId, params) {
     if (request.item) notify("item/started", { ...base, item: request.item(undefined), startedAtMs: 1700000000000 });
     answer = await ask(request.method, request.params);
   }
-  appendLog({
+  const turnLine = {
     program: "codex",
     argv,
     cwd: params.cwd ?? thread.cwd,
@@ -487,7 +490,8 @@ async function runTurn(thread, turnId, params) {
     rule: decision.rule,
     outcome: decision.kind,
     ...(answer ? { approval: answer.error ? { error: answer.error } : answer.result } : {}),
-  });
+  };
+  if (!decision.calls?.length || decision.kind !== "answer") appendLog(turnLine);
   transcript(thread, prompt);
   thread.preview ||= prompt.slice(0, 80);
 
@@ -518,6 +522,7 @@ async function runTurn(thread, turnId, params) {
     process.exit(decision.code);
   }
   if (tool && !turn.interrupted) notify("item/completed", { ...base, item: { ...tool, status: "completed", aggregatedOutput: "ok", exitCode: 0 }, completedAtMs: 1700000000500 });
+  if (decision.calls?.length && decision.kind === "answer") appendLog({ ...turnLine, ...(turn.interrupted ? {} : { calls: await runCalls(thread, decision.calls, base, params, turn) }) });
   thread.turn = undefined;
 
   if (request?.item) notify("item/completed", { ...base, item: request.item(request.accepts(answer.result ?? {})), completedAtMs: 1700000000500 });
@@ -546,15 +551,226 @@ async function runTurn(thread, turnId, params) {
     notify("turn/completed", { threadId: thread.id, turn: turnView("failed", [], error) });
     return;
   }
-  makeEdits(decision, params.cwd ?? thread.cwd);
-  const itemId = `msg_${randomUUID().slice(0, 8)}`;
-  const item = { type: "agentMessage", id: itemId, text: "", phase: null, memoryCitation: null, delivery: null, questions: null };
-  notify("item/started", { ...base, item, startedAtMs: 1700000000000 });
-  notify("item/agentMessage/delta", { ...base, itemId, delta: decision.text });
-  const done = { ...item, text: decision.text };
-  notify("item/completed", { ...base, item: done, completedAtMs: 1700000001000 });
+  const say = (picked) => {
+    makeEdits(picked, params.cwd ?? thread.cwd);
+    const itemId = `msg_${randomUUID().slice(0, 8)}`;
+    const item = { type: "agentMessage", id: itemId, text: "", phase: null, memoryCitation: null, delivery: null, questions: null };
+    notify("item/started", { ...base, item, startedAtMs: 1700000000000 });
+    notify("item/agentMessage/delta", { ...base, itemId, delta: picked.text });
+    const done = { ...item, text: picked.text };
+    notify("item/completed", { ...base, item: done, completedAtMs: 1700000001000 });
+    return done;
+  };
+  const said = [say(decision)];
+  // The thread's Stop hooks may send the turn on, each time with the rule the hook's reason matches.
+  for (let blocks = 0; ; blocks++) {
+    const reason = await stopHooks(thread, base, said.at(-1).text, blocks);
+    if (reason === undefined) break;
+    if (reason.capped) {
+      process.stderr.write(`${reason.capped}\n`);
+      const error = { message: reason.capped, codexErrorInfo: null, additionalDetails: null, misalignment: null };
+      notify("error", { ...base, error, willRetry: false });
+      notify("turn/completed", { threadId: thread.id, turn: turnView("failed", said, error) });
+      return;
+    }
+    transcript(thread, reason);
+    const picked = decide("codex", reason, schema, { ...context(thread), last: reason });
+    const calls = picked.calls?.length ? await runCalls(thread, picked.calls, base, params, turn) : undefined;
+    appendLog({ program: "codex", sessionId: thread.id, prompt: reason, rule: picked.rule, outcome: picked.kind, continued: true, ...(calls ? { calls } : {}) });
+    said.push(say(picked));
+  }
   notify("thread/tokenUsage/updated", { ...base, tokenUsage: tokenUsage(thread, USAGE) });
-  notify("turn/completed", { threadId: thread.id, turn: turnView("completed", [done]) });
+  notify("turn/completed", { threadId: thread.id, turn: turnView("completed", said) });
+}
+
+/** The headers a call to a configured server sends, or the error when a token's variable is not set. */
+function serverHeaders(server) {
+  const headers = { ...server.http_headers };
+  for (const [name, variable] of Object.entries(server.env_http_headers ?? {})) if (process.env[variable] !== undefined) headers[name] = process.env[variable];
+  if (server.bearer_token_env_var) {
+    const token = process.env[server.bearer_token_env_var];
+    if (token === undefined || token === "") return { error: `the environment variable ${server.bearer_token_env_var} is not set` };
+    headers.Authorization = `Bearer ${token}`;
+  }
+  return { headers };
+}
+
+/**
+ * Whether a call runs without asking: "run", "refuse" or "ask". The server's or the tool's
+ * approval_mode "approve" runs it. Otherwise the policy decides, as 0.169.0 does.
+ */
+function callApproval(server, tool, params, thread) {
+  const mode = server.tools?.[tool]?.approval_mode ?? server.default_tools_approval_mode;
+  if (mode === "approve") return "run";
+  const policy = params.approvalPolicy ?? thread.approvalPolicy;
+  const sandbox = params.sandboxPolicy ?? thread.sandboxPolicy;
+  if (policy === "never") return sandbox?.type === "dangerFullAccess" ? "run" : "refuse";
+  return "ask";
+}
+
+/**
+ * The _meta of the approval request for one call, as spike S5 recorded from 0.169.0: the kind,
+ * the ways the answer may persist, and the tool's name, description and params.
+ */
+function approvalMeta(tool, args, tools) {
+  return {
+    codex_approval_kind: "mcp_tool_call",
+    persist: ["session", "always"],
+    tool_name: tool,
+    tool_description: tools.find((listed) => listed?.name === tool)?.description ?? "",
+    tool_params: args,
+    tool_params_display: Object.entries(args).map(([name, value]) => ({ name, value, display_name: name })),
+  };
+}
+
+/** The sandbox_mode names of the sandbox policy types. */
+const SANDBOX_MODES = { readOnly: "read-only", workspaceWrite: "workspace-write", dangerFullAccess: "danger-full-access", externalSandbox: "external-sandbox" };
+
+/**
+ * The tools/call _meta of one call, in the shape a live 0.169.0 run recorded (the engine-protocol
+ * probe of an MCP call and a hook): the item's id as callId, the thread's id as threadId, sessionId
+ * and windowId "<thread>:0", the model's item id as itemId, a progressToken counted per thread, and
+ * x-codex-turn-metadata with the thread's and turn's ids in snake case beside the turn's settings.
+ * A subagent's thread sends its own id.
+ */
+function callMeta(thread, base, params, item, asked) {
+  thread.progressTokens = (thread.progressTokens ?? 0) + 1;
+  const policy = params.sandboxPolicy ?? thread.sandboxPolicy;
+  return {
+    callId: item.id,
+    "x-codex-turn-metadata": {
+      session_id: base.threadId,
+      thread_id: base.threadId,
+      reasoning_effort: params.effort ?? thread.effort ?? "medium",
+      turn_id: base.turnId,
+      model: params.model ?? thread.model,
+      sandbox: "seatbelt",
+      sandbox_mode: SANDBOX_MODES[policy?.type] ?? thread.config?.sandbox_mode ?? cliOverrides.sandbox_mode ?? "read-only",
+      auto_review_enabled: false,
+      node_repl_auto_review_required: false,
+      node_repl_disabled: false,
+      turn_started_at_unix_ms: 1700000000000,
+      codex_version: "0.169.0",
+      user_input_requested_during_turn: asked,
+    },
+    threadId: base.threadId,
+    sessionId: base.threadId,
+    windowId: `${base.threadId}:0`,
+    itemId: `ctc_${randomUUID().replaceAll("-", "")}`,
+    progressToken: thread.progressTokens,
+  };
+}
+
+/** Runs a rule's calls in order, each as an mcpToolCall item. Returns their log entries. */
+async function runCalls(thread, calls, base, params, turn) {
+  const entries = [];
+  for (const call of calls) {
+    if (turn.interrupted) break;
+    const name = call.server ?? "sous";
+    const args = call.args ?? {};
+    const item = { type: "mcpToolCall", id: `exec-${randomUUID()}`, server: name, tool: call.tool, arguments: args, appContext: null, mcpAppUi: null, pluginId: null, readOnlyHint: null, durationMs: null };
+    notify("item/started", { ...base, item: { ...item, status: "inProgress", result: null, error: null }, startedAtMs: 1700000000000 });
+    const server = thread.mcpServers[name];
+    const fields = {};
+    let asked = false;
+    let reply;
+    if (!server) reply = { error: `no MCP server named ${name}` };
+    else if (typeof server.url !== "string") reply = { error: `the fake reaches only http servers, and ${name} has no url` };
+    else {
+      const headers = serverHeaders(server);
+      const target = { url: server.url, headers: headers.headers };
+      // Codex lists a server's tools when the thread starts, before any call.
+      const listed = headers.error ? { error: headers.error } : await mcpTools(target, { client: "codex" });
+      if (!listed.tools) reply = listed;
+      const way = reply ? "run" : callApproval(server, call.tool, params, thread);
+      if (way === "ask") {
+        asked = true;
+        const answer = await ask("mcpServer/elicitation/request", { ...base, serverName: name, mode: "form", _meta: approvalMeta(call.tool, args, listed.tools), message: `Allow the ${name} MCP server to run tool "${call.tool}"?`, requestedSchema: { type: "object", properties: {} } });
+        fields.approval = answer.error ? { error: answer.error } : answer.result;
+        if (answer.result?.action !== "accept") reply = { error: "user cancelled MCP tool call" };
+      } else if (way === "refuse") reply = { error: "MCP tool call requires approval, but approval policy is never" };
+      if (!reply) reply = await mcpCall(target, call.tool, args, { client: "codex", meta: callMeta(thread, base, params, item, asked) });
+    }
+    const ok = reply.text !== undefined;
+    const error = ok ? null : { message: reply.error ?? `HTTP ${reply.status}` };
+    const result = ok ? { content: [{ type: "text", text: reply.text }], structuredContent: null, _meta: null } : null;
+    notify("item/completed", { ...base, item: { ...item, status: ok ? "completed" : "failed", result, error }, completedAtMs: 1700000000500 });
+    entries.push(callEntry(call, { ...fields, reply }));
+  }
+  return entries;
+}
+
+/** Where 0.169.0 says a thread's own hooks come from. */
+const HOOK_SOURCE = "/<session-flags>/config.toml";
+/**
+ * The fake honors this many Stop hook blocks in one turn. A hook that blocks once more fails the
+ * turn with an error that names the cap, rather than passing a test.
+ */
+const STOP_BLOCKS = 3;
+
+/** Runs one hook command with its input on stdin. Resolves with { stdout, exit, error }. */
+function runHookCommand(command, cwd, input, timeoutSeconds) {
+  return new Promise((resolve) => {
+    const child = spawn("sh", ["-c", command], { cwd, stdio: ["pipe", "pipe", "pipe"] });
+    let stdout = "";
+    let stderr = "";
+    const timer = setTimeout(() => child.kill("SIGKILL"), (timeoutSeconds ?? 600) * 1000);
+    child.stdout.on("data", (chunk) => (stdout += String(chunk)));
+    child.stderr.on("data", (chunk) => (stderr += String(chunk)));
+    child.on("error", (error) => {
+      clearTimeout(timer);
+      resolve({ stdout, exit: null, error: error.message });
+    });
+    child.on("close", (exit, signal) => {
+      clearTimeout(timer);
+      resolve({ stdout, exit, ...(signal ? { error: `killed by ${signal}` } : exit !== 0 ? { error: stderr.trim() || `exited with ${exit}` } : {}) });
+    });
+    child.stdin.on("error", () => {});
+    child.stdin.end(JSON.stringify(input));
+  });
+}
+
+/**
+ * Runs the thread's Stop hook commands once the turn's agent message is out, when the thread's
+ * config trusts them with bypass_hook_trust. Returns the reason when a hook sends the turn on,
+ * { capped } with the error when the hooks block past STOP_BLOCKS, or undefined.
+ */
+async function stopHooks(thread, base, said, blocks) {
+  if (thread.config.bypass_hook_trust !== true) return undefined;
+  const commands = (thread.config.hooks?.Stop ?? []).flatMap((group) => group?.hooks ?? []).filter((hook) => hook?.type === "command" && typeof hook.command === "string");
+  if (!commands.length) return undefined;
+  const reasons = [];
+  const answers = [];
+  for (const [index, hook] of commands.entries()) {
+    const run = { id: `stop:${index}:${HOOK_SOURCE}`, eventName: "stop", handlerType: "command", executionMode: "sync", scope: "turn", sourcePath: HOOK_SOURCE, source: "sessionFlags", displayOrder: index, status: "running", statusMessage: null, startedAt: 1700000000, completedAt: null, durationMs: null, entries: [] };
+    notify("hook/started", { ...base, run });
+    const input = { session_id: thread.id, turn_id: base.turnId, cwd: thread.cwd, hook_event_name: "Stop", stop_hook_active: blocks > 0, last_assistant_message: said };
+    const ran = await runHookCommand(hook.command, thread.cwd, input, hook.timeout);
+    let answer = null;
+    let error = ran.error;
+    if (!error && ran.stdout.trim()) {
+      try {
+        answer = JSON.parse(ran.stdout);
+      } catch {
+        error = "the hook printed text that is not JSON";
+      }
+    }
+    const reason = answer?.decision === "block" ? String(answer.reason ?? "") : undefined;
+    const status = error ? "failed" : reason !== undefined ? "blocked" : "completed";
+    if (reason !== undefined) reasons.push({ text: reason, hookRunId: run.id });
+    answers.push({ answer, exit: ran.exit, ...(error ? { error } : {}) });
+    notify("hook/completed", { ...base, run: { ...run, status, statusMessage: error ?? null, completedAt: 1700000001, durationMs: 1000, entries: reason !== undefined ? [{ kind: "feedback", text: reason }] : [] } });
+  }
+  const ignored = reasons.length > 0 && blocks >= STOP_BLOCKS;
+  const one = answers.length === 1 ? answers[0] : { answer: answers.map((entry) => entry.answer), exit: answers.map((entry) => entry.exit) };
+  appendLog({ program: "codex", sessionId: thread.id, stopHook: { active: blocks > 0, blocked: reasons.length > 0, ...one, ...(ignored ? { ignored: true } : {}) } });
+  if (!reasons.length) return undefined;
+  if (ignored) return { capped: `fake codex: the Stop hook blocked the stop ${blocks + 1} times in one turn, past the fake's cap of ${STOP_BLOCKS}. A hook that always blocks would keep the turn going forever.` };
+  const id = `hook_prompt_${randomUUID().slice(0, 8)}`;
+  const item = { type: "hookPrompt", id, fragments: reasons };
+  notify("item/started", { ...base, item, startedAtMs: 1700000001000 });
+  notify("item/completed", { ...base, item, completedAtMs: 1700000001000 });
+  return reasons.map((fragment) => fragment.text).join("\n");
 }
 
 /** The goal as thread/goal/get and thread/goal/updated show it. */
