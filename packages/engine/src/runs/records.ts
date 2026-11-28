@@ -167,8 +167,9 @@ export function saveRecord(paths: HomePaths, record: RunRecord): void {
   // The record of an item's run reaches the disk before the call returns. A trigger's round marks
   // the claim started only after this, so a power cut never leaves its started claim with no run.
   // The person's start writes its claim first. A cut there leaves a started claim with no run, and
-  // the person's next sous run --event on the item starts a run again.
-  (record.event ? writeJsonFileDurably : writeJsonFile)(recordFile(paths, record.runId), record);
+  // the person's next sous run --event on the item starts a run again. A rerun can take over the
+  // items its run claimed with sous item claim, which hold no event, so its record goes the same way.
+  (record.event || record.rerunOf ? writeJsonFileDurably : writeJsonFile)(recordFile(paths, record.runId), record);
 }
 
 /**
