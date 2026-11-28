@@ -44,3 +44,14 @@ it("cuts a long message before it escapes it, so the line stays two whole string
   assert.equal(match[1], `${"a".repeat(239)}\\"`);
   assert.equal(match[2], "fix did not start");
 });
+
+it("removes hidden characters before the cut, so none reorders or hides the words", { skip: process.platform !== "darwin" }, async () => {
+  // A mark that turns the text around, a zero-width space and an escape, then a long tail. The
+  // hidden characters do not count toward the 240 shown.
+  const message = `ok‮​\u001b[8m${"b".repeat(300)}`;
+  const script = await scriptFor("fix⁦ held", message);
+  const match = new RegExp(`^display notification ${STRING} with title ${STRING}$`).exec(script);
+  assert.ok(match, `two whole strings: ${script}`);
+  assert.equal(match[1], `ok[8m${"b".repeat(240 - 5)}`);
+  assert.equal(match[2], "fix held");
+});

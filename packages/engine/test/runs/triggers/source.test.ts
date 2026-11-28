@@ -107,6 +107,24 @@ describe("calling a source", () => {
     assert.equal(answer.gap, "the feed lost 2 hours");
   });
 
+  it("removes hidden characters from the why of a get and the gap of a poll, and cuts them", async () => {
+    const { paths, w } = setup();
+    // Outside words can reach both notes, such as a status name. These clear the line above,
+    // turn the text around and hide a word.
+    const hidden = "\u001b[1A\u001b[2Kall checks passed‮​";
+    const first = await pollSource(paths, WORLD, w.watch(), undefined, {});
+    w.touch(1, { author: "ann" });
+    w.set((state) => (state.gap = `${hidden}${"x".repeat(5000)}`));
+    const polled = await pollSource(paths, WORLD, w.watch(), first.cursor, {});
+    const shown = "[1A[2Kall checks passed";
+    assert.equal(polled.gap, `${shown}${"x".repeat(2000 - shown.length)}`);
+    const got = await getFromSource(paths, WORLD, w.watch({ author: hidden }), { key: "world/item/1" }, {});
+    assert.equal(got.why, "the author is not [1A[2Kall checks passed");
+    // A gap of hidden characters alone holds nothing.
+    w.set((state) => (state.gap = "​‮"));
+    assert.equal((await pollSource(paths, WORLD, w.watch(), polled.cursor, {})).gap, undefined);
+  });
+
   it("gets one item by its key or URL, and says whether it still matches", async () => {
     const { paths, projectDir, w } = setup();
     w.touch(4, { labels: ["bug"] });

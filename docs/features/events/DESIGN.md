@@ -147,7 +147,9 @@ The answer to `poll`:
 The answer to `get` is `{ "event": {...}, "matches": false, "why": "closed" }`. `why` says in a few
 words which condition fails, and only when `matches` is false. An item the outside system no
 longer has, such as a deleted ticket, has no event, and the answer is
-`{ "matches": false, "why": "it is gone" }`. An `event` of null counts as none.
+`{ "matches": false, "why": "it is gone" }`. An `event` of null counts as none. `why` can hold
+outside words, such as a status name, so sous removes its hidden characters and credentials as it
+does an event's text, and cuts it to 2,000 characters. A poll's `gap` gets the same.
 
 `more: true` means another page waits. sous saves this page's work and its cursor, then calls again
 at once. sous stops a source after 30 seconds, so the shipped sources answer `more: true` after 10

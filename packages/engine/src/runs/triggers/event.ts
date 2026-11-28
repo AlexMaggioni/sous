@@ -98,6 +98,15 @@ function cleanText(value: string): string {
   return cut(redactKnownCredentials(withoutHidden(cut(value, TEXT_MAX * 2))), TEXT_MAX);
 }
 
+/** The most a source's own note may hold: the `why` of a get and the `gap` of a poll. */
+const NOTE_MAX = 2_000;
+
+/** A source's note, cleaned as an event's text is and cut to NOTE_MAX. It can carry outside words,
+ *  such as a status name, so no character in it may redraw a line or hide words. */
+export function cleanNote(value: string): string {
+  return cut(redactKnownCredentials(withoutHidden(cut(value, NOTE_MAX * 2))), NOTE_MAX);
+}
+
 /** The first `length` UTF-16 units of a string, one fewer when the cut would split a pair. */
 function cut(value: string, length: number): string {
   const end = length > 0 && length < value.length && /[\uD800-\uDBFF]/.test(value[length - 1]!) ? length - 1 : length;

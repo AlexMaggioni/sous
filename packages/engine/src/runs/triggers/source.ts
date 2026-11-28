@@ -13,6 +13,7 @@ import { userInfo } from "node:os";
 import { extname, join } from "node:path";
 import { pickEnv, runCodeStep } from "../../code-steps.js";
 import { loadSecrets, type HomePaths } from "../home.js";
+import { cleanNote } from "./event.js";
 
 /** A source's file, and whether sous ships it. */
 export interface SourceFile {
@@ -210,7 +211,7 @@ export async function pollSource(paths: HomePaths, source: SourceFile, watch: Re
     events: answer.events,
     more: answer.more === true,
     ...(typeof answer.next === "number" ? { next: answer.next } : {}),
-    ...(typeof answer.gap === "string" && answer.gap ? { gap: answer.gap } : {}),
+    ...(typeof answer.gap === "string" && cleanNote(answer.gap) ? { gap: cleanNote(answer.gap) } : {}),
   };
 }
 
@@ -223,5 +224,5 @@ export async function getFromSource(paths: HomePaths, source: SourceFile, watch:
   if (!object(answer) || typeof answer.matches !== "boolean" || (!object(event) && (answer.matches || event !== undefined))) {
     throw new SourceError(`the source ${source.name} answered get without an event and matches`);
   }
-  return { ...(event !== undefined ? { event } : {}), matches: answer.matches, ...(typeof answer.why === "string" ? { why: answer.why } : {}) };
+  return { ...(event !== undefined ? { event } : {}), matches: answer.matches, ...(typeof answer.why === "string" ? { why: cleanNote(answer.why) } : {}) };
 }
