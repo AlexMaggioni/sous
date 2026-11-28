@@ -2,6 +2,8 @@
 
 import type { AgentResultProvenance, AgentUsage, ContinuationSkipReason } from "./steps/agent-run.js";
 import type { AuthErrorContext, CheckpointContext, WorkflowRecordedError } from "./errors.js";
+import type { RecordedCall, Recoveries, SessionRef, SubagentRecord } from "./protocol/calls.js";
+import type { Delivery } from "./protocol/queue.js";
 
 /** Aggregate token/cost usage for a whole run (engine-summed; matches the
  *  onTokenUsage shape at workflow.ts:112-119). */
@@ -220,6 +222,20 @@ export interface JournalEntry {
   /** The emitting engine run's runId. Absent on old journals (treated as root).
    *  The manager persists only root-scope entries. */
   scope?: string;
+  /** Every sous tool call made in this turn, accepted or refused, in the order it came. Replay
+   *  applies the accepted ones' effects in that order and calls no program. Not part of the hash. */
+  toolCalls?: RecordedCall[];
+  /** What the queue delivered in this turn's note block, in order. Replay reads it back. Not part
+   *  of the hash, since only what the script wrote counts there. */
+  deliveries?: Delivery[];
+  /** The program's own subagents seen in this turn. */
+  subagents?: SubagentRecord[];
+  /** What the turn did to get a report, counted on this row. Absent when it took nothing. */
+  recoveries?: Recoveries;
+  /** Set on each row of a child from `start`: its parent session and the parent's turn that started
+   *  it, as its line has them. These rows come from no script call, so replay never pairs them
+   *  with one. */
+  parent?: { session: SessionRef; turn: number };
 }
 
 /** Resume correspondence policy selected for a manager-prepared new execution. */

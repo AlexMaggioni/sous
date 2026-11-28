@@ -41,9 +41,32 @@ export interface Account {
   named?: boolean;
 }
 
+/** alwaysLoad lists the server's tools to the model from the start, never behind a tool search. Claude Code only. */
 export type McpServer =
-  | { name: string; type: "stdio"; command: string; args?: string[]; env?: Record<string, string> }
-  | { name: string; type: "http"; url: string; headers?: Record<string, string> };
+  | { name: string; type: "stdio"; command: string; args?: string[]; env?: Record<string, string>; alwaysLoad?: boolean }
+  | { name: string; type: "http"; url: string; headers?: Record<string, string>; alwaysLoad?: boolean };
+
+/**
+ * What a step carries to reach sous's endpoint, the HTTP MCP server named sous that gives the
+ * session the tools report, say and start. The adapter adds the server, always loaded, lets its
+ * tools and the tool that starts a subagent run whatever the step's tool lists say, and keeps
+ * every other server named sous out. It stays unexported until a caller imports it. Name it as
+ * NonNullable<Step["protocol"]>.
+ */
+interface StepProtocol {
+  /** The endpoint's address for this session, on 127.0.0.1. */
+  url: string;
+  /** The session's token. It goes in a bearer header, never in the URL, and never in the step's history. */
+  token: string;
+  /** sous's lines for the system prompt. They go after Step.instructions, and on Codex in the developer instructions. */
+  instructions: string;
+  /**
+   * The reason the stop hook gives when the turn tries to end with no accepted report call in it.
+   * The hook refuses the stop once per turn, and the agent goes on in the same turn. Undefined sets
+   * no hook.
+   */
+  stopHook?: string;
+}
 
 /** An image the prompt carries, as base64. */
 export interface Image {
@@ -96,6 +119,8 @@ export interface Step {
    * question tool stays off, as on every step before.
    */
   ask?: boolean;
+  /** sous's endpoint for this session. Undefined runs the step without the sous tools, as before. */
+  protocol?: StepProtocol;
   signal?: AbortSignal;
 }
 
@@ -127,6 +152,26 @@ export interface StepResult {
    * the schema came before the turn ended.
    */
   asked?: string;
+  /**
+   * The tool calls the program made in this turn, in the order it made them: the sous tools and
+   * any other. A call from one of the program's own subagents names it. error holds the tool's
+   * error text when the call failed, so a sous call the engine refused shows it.
+   */
+  toolCalls?: Array<{ tool: string; id?: string; args?: unknown; subagent?: string; error?: string }>;
+  /**
+   * The program's own subagents seen in this turn, in the order they started. id is the task id
+   * on Claude Code and the thread id on Codex. ended is absent for one still running when the
+   * turn's program closed.
+   */
+  subagents?: Array<{ id: string; type?: string; description?: string; ended?: "completed" | "failed" | "stopped" }>;
+  /** How many stops the stop hook refused: at most one per turn the program ran, so at most 1 + ownTurns. */
+  refusedStops?: number;
+  /**
+   * How many turns the program started by itself, when a background subagent finished. run()
+   * folds them into this result, since they belong to this step, and never reads their frames as
+   * the answer to a later prompt.
+   */
+  ownTurns?: number;
 }
 
 /** What `sous join` needs to open a step's session by hand in the program's own full-screen view. It
@@ -141,6 +186,12 @@ interface JoinStep {
   /** The step's appended system text, as Step.instructions. */
   instructions?: string;
   mcpServers?: McpServer[];
+  /**
+   * sous's endpoint for the joined session, as Step.protocol. Its report answers that no step
+   * runs when the run has no worker. joinArgs passes the token through the env it returns, never
+   * on the command line.
+   */
+  protocol?: StepProtocol;
 }
 
 export type Failure =
@@ -186,6 +237,8 @@ export interface StepEvents {
    * comes once per turn, after session.
    */
   delivered?(): void;
+  /** One of the program's own subagents started or ended, as the result's subagents records it. */
+  subagent?(event: { id: string; type?: string; description?: string; ended?: "completed" | "failed" | "stopped" }): void;
 }
 
 export interface Harness {
@@ -210,8 +263,9 @@ export interface Harness {
   /**
    * The program's arguments to open the session by hand, and what it could not pass. `write` saves
    * a text in a private file of the caller's and gives its path, for a config that holds secrets.
+   * env holds the variables the program needs on top of the caller's, such as the endpoint's token.
    */
-  joinArgs(join: JoinStep, write: (name: string, text: string) => string): { args: string[]; notes: string[] };
+  joinArgs(join: JoinStep, write: (name: string, text: string) => string): { args: string[]; notes: string[]; env?: Record<string, string> };
   /**
    * The program's login in env, for callers that start no step, such as an account list.
    * variable moves the program's folder, value is what env sets it to, folder is the folder the

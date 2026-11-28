@@ -12,6 +12,7 @@ import { processAlive } from "../process-alive.js";
 import { redactText } from "../redact.js";
 import type { ActivityEntry, ActivityStep, OnActivity } from "../steps/activity.js";
 import type { PlaceNotes } from "../places/places.js";
+import type { SessionRef } from "../protocol/calls.js";
 import type { By, Through } from "./actions.js";
 import type { HomePaths, Place } from "./home.js";
 import type { Priority } from "./slots.js";
@@ -66,6 +67,9 @@ export interface RunRecord {
   reuseFrom?: string;
   /** The run whose agent started this one. */
   startedByRun?: string;
+  /** The session in startedByRun whose step started this one. The child run stops with that run,
+   *  and `sous show` and the page list it under that session. Older records have none. */
+  startedBySession?: SessionRef;
   /** How the start reached sous. A run an agent or a step started may not reach a people
    *  workflow inside itself, through workflow() or choose(). Older records have none. */
   through?: Through;
