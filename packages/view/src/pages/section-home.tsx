@@ -50,9 +50,9 @@ function QuestionRow({ question, run }: { question: Question; run?: RunRow }) {
           </span>
         </div>
         <p className="mt-0.5 text-xs text-muted">
-          {kind} in {run?.title ?? question.runId}
-          {run && run.workflow !== run.title ? ` (${run.workflow})` : ""}
-          {question.step ? `, step ${question.step}` : ""}.
+          {kind} in {visible(run?.title ?? question.runId)}
+          {run && run.workflow !== run.title ? ` (${visible(run.workflow)})` : ""}
+          {question.step ? `, step ${visible(question.step)}` : ""}.
         </p>
       </div>
     </li>
@@ -60,13 +60,13 @@ function QuestionRow({ question, run }: { question: Question; run?: RunRow }) {
 }
 
 function RunRowLink({ run, withProject }: { run: RunRow; withProject: boolean }) {
-  const meta = [run.workflow === run.title ? "" : run.workflow, withProject ? run.project.name : ""].filter(Boolean).join(", ");
+  const meta = [run.workflow === run.title ? "" : visible(run.workflow), withProject ? visible(run.project.name) : ""].filter(Boolean).join(", ");
   return (
     <li className="border-b border-line">
       <Link to="/runs/$runId" params={{ runId: run.id }} className="flex h-9 items-center gap-2 px-1 text-fg no-underline hover:bg-hover max-[699px]:h-10">
         <StatusIcon status={needsPerson(run) ? "needs" : run.status} label={false} />
         <span className="fade-end min-w-0 flex-1">
-          {run.title}
+          {visible(run.title)}
           {meta && <span className="ml-1 text-muted"> {meta}</span>}
         </span>
         {/* The icon says the status, so only words that add to it show, such as "Paused at a usage limit". */}
@@ -90,7 +90,7 @@ const WEEK_COLUMNS: Column<WorkflowWeek>[] = [
     fill: true,
     cell: (row) => (
       <Link to="/workflows/$name" params={{ name: row.workflow }} className="block py-2 font-medium text-fg no-underline hover:underline">
-        {row.workflow}
+        {visible(row.workflow)}
       </Link>
     ),
   },

@@ -38,9 +38,9 @@ const workflows: WorkflowRow[] = [{ name: "review", file: "/work/shop/.sous/work
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
 
 /** A stand-in for `sous serve` over a mocked fetch. It keeps each DELETE it gets. */
-function serve(needsYou = 1, questions: Question[] = [question]) {
+function serve(needsYou = 1, questions: Question[] = [question], runs: RunRow[] = RUNS) {
   const deletes: string[] = [];
-  const answers: Record<string, unknown> = { overview: overview(needsYou), runs: RUNS, questions, workflows, agents: [], skills: [], mcp: [] };
+  const answers: Record<string, unknown> = { overview: overview(needsYou), runs, questions, workflows, agents: [], skills: [], mcp: [] };
   vi.stubGlobal(
     "fetch",
     vi.fn(async (input: string, init?: RequestInit) => {
@@ -292,5 +292,15 @@ describe("the runs home", () => {
     open();
     const link = await screen.findByRole("link", { name: "Post \\u{202e}niam ot hsup\\u{200b}" });
     expect(link.textContent).not.toMatch(/[\u202e\u200b]/);
+  });
+
+  test("shows each hidden character of a run's title and workflow as its code, in the list and the home", async () => {
+    // A run's title is text the workflow writes, so it can turn its own words around too.
+    const turned = [{ ...RUNS[0]!, title: "Ship \u202etsat", workflow: "review\u200b" }, ...RUNS.slice(1)];
+    serve(1, [question], turned);
+    open();
+    expect(await screen.findAllByText("Ship \\u{202e}tsat")).not.toHaveLength(0);
+    expect(document.body.textContent).toContain("review\\u{200b}");
+    expect(document.body.textContent).not.toMatch(/[\u202e\u200b]/);
   });
 });

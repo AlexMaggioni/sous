@@ -7,6 +7,7 @@ import { IconButton } from "../ui/button.tsx";
 import { useWash } from "../ui/motion.ts";
 import { StatusIcon } from "../ui/status-icon.tsx";
 import { Tip } from "../ui/tooltip.tsx";
+import { visible } from "../visible.ts";
 import { hasEnded, needsPerson, runMeta } from "./run-groups.ts";
 
 // The rows of the list column, as DESIGN.md draws them: 28px, 40px under 700px, a hover fill,
@@ -29,11 +30,11 @@ export function RunLine({ run, index, selected, withProject, now, onRemove }: { 
   const wash = useWash(status);
   return (
     <div className={`${rowClass(selected)} ${wash}`}>
-      <Tip side="right" text={`${run.title}${run.workflow === run.title ? "" : `, ${run.workflow}`} in ${run.project.name}. Started ${formatFull(Date.parse(run.startedAt))}.`}>
+      <Tip side="right" text={`${visible(run.title)}${run.workflow === run.title ? "" : `, ${visible(run.workflow)}`} in ${run.project.name}. Started ${formatFull(Date.parse(run.startedAt))}.`}>
         <Link to="/runs/$runId" params={{ runId: run.id }} activeOptions={{ includeSearch: false }} data-row={index} className={`${LINK} pr-1.5`}>
           <StatusIcon status={status} label={run.statusText} />
           <span className="fade-end min-w-0 flex-1">
-            {run.title}
+            {visible(run.title)}
             {meta && <span className="ml-1 text-muted"> {meta}</span>}
           </span>
           <time dateTime={run.startedAt} className={`${ON_HOVER} text-xs text-muted tabular-nums`}>
@@ -44,7 +45,7 @@ export function RunLine({ run, index, selected, withProject, now, onRemove }: { 
       </Tip>
       {hasEnded(run) && (
         <span className={`${ON_HOVER} pr-0.5`}>
-          <IconButton icon={X} label={`Remove ${run.title}`} size="sm" onClick={onRemove} />
+          <IconButton icon={X} label={`Remove ${visible(run.title)}`} size="sm" onClick={onRemove} />
         </span>
       )}
     </div>

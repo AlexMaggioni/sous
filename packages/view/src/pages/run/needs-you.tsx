@@ -182,7 +182,7 @@ function BeforeAsking({ run, step }: { run: RunPage; step: Step }) {
   const detail = useStep(run.id, step.name, step.call, open);
   return (
     <div className="mt-2 max-w-[760px] text-xs">
-      <Fold title={<span className="font-normal text-muted">What {step.label} did before asking</span>} open={open} onOpenChange={setOpen}>
+      <Fold title={<span className="font-normal text-muted">What {visible(step.label)} did before asking</span>} open={open} onOpenChange={setOpen}>
         {detail.isPending ? <LoadingRows label="Loading the activity" rows={3} rowHeight={28} /> : detail.isError ? <Refusal error={detail.error} /> : <ActivityList activity={detail.data.activity.slice(-6)} live={false} />}
       </Fold>
     </div>
@@ -243,11 +243,11 @@ export function QuestionPanel({
           <span>
             from{" "}
             <button type="button" onClick={() => onOpenStep(step.key)} className="rounded-sm font-mono underline decoration-1 underline-offset-2">
-              {step.label}
+              {visible(step.label)}
             </button>
           </span>
         )}
-        {nested && <span>in {nested.label ?? nested.workflow}</span>}
+        {nested && <span>in {visible(nested.label ?? nested.workflow)}</span>}
         <span>
           {inPanel ? "Asked" : "asked"} <RelativeTime at={question.askedAt} />
         </span>

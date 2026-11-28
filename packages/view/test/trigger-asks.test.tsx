@@ -198,6 +198,12 @@ describe("a request whose terms hold hidden characters", () => {
     expect(terms()[0]).toBe("Watches github-pr: repo acme/api\\u{202e}\\u{200b}.");
     expect(screen.getByText("Turn on fix\\u{1b}[8m?")).toBeInTheDocument();
   });
+
+  test("shows the command to copy with each as its code too, since the agent chose the folder it names", () => {
+    show({ ...ASK, command: "sous trigger on /p/api\u202etset/fix.js --project /p/api\u202etset --terms 0123" });
+    expect(screen.getByText("sous trigger on /p/api\\u{202e}tset/fix.js --project /p/api\\u{202e}tset --terms 0123").tagName).toBe("CODE");
+    expect(document.body.textContent).not.toMatch(/\u202e/);
+  });
 });
 
 describe("the row's buttons", () => {

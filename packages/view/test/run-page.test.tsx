@@ -304,6 +304,29 @@ describe("what needs you", () => {
     await waitFor(() => expect(calls).toEqual([["answer", "q7", "main‮"]]));
   });
 
+  test("names the run, the asking step and its nested run with each hidden character as its code", async () => {
+    // A step label is text the workflow makes at run time, such as from an agent's result, so it
+    // can hold a right-to-left override that turns "to staging" around in the line above Approve.
+    const label = "deploy \u202egnigats ot";
+    const hidden = runPage({
+      title: "Ship \u202etsat",
+      status: "needs",
+      statusText: "Needs you",
+      pauseReason: undefined,
+      can: CAN,
+      nested: [{ id: "r2", parent: "r1", workflow: "ship", label: "ship \u202egnigats" }],
+      steps: [step(1, "build"), step(2, label, { scope: "r2", kind: "agent", status: "running", endedAt: undefined, durationMs: undefined })],
+      questions: [ask("q8", "Ship it?", "confirm", { scope: "r2", step: label, breakpoint: true, title: "Ship it?" })],
+    });
+    serve([hidden]);
+    open("/runs/r1");
+    const box = await panel("Ship it?");
+    expect(box).toHaveTextContent("from deploy \\u{202e}gnigats ot");
+    expect(box).toHaveTextContent("in ship \\u{202e}gnigats");
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Ship \\u{202e}tsat");
+    expect(document.body.textContent).not.toMatch(/\u202e/);
+  });
+
   test("an agent that asked in its turn shows the sous join line to copy, no answer box, and not its message", async () => {
     const joining = runPage({
       status: "needs",

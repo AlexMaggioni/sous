@@ -7,6 +7,7 @@ import { groupRuns } from "../lists/run-groups.ts";
 import { SECTIONS } from "../sections.ts";
 import { openStart } from "../start/start-store.ts";
 import { CommandMenu, type CommandEntry, type CommandSection } from "../ui/command-menu.tsx";
+import { visible } from "../visible.ts";
 
 // ⌘K: jump to any run, workflow, agent, skill or MCP server, or start a workflow. The shell
 // mounts it on the first ⌘K, so the page reads the catalog only once the person asks for it.
@@ -37,9 +38,9 @@ export function JumpMenu({ open, onOpenChange }: { open: boolean; onOpenChange: 
         label: "Runs",
         items: runRows.map((run) =>
           entry(`run:${run.id}`, () => void navigate({ to: "/runs/$runId", params: { runId: run.id } }), {
-            label: run.title,
+            label: visible(run.title),
             icon: icon("runs"),
-            meta: `${run.statusText}, ${run.workflow === run.title ? "" : `${run.workflow}, `}${run.project.name}`,
+            meta: `${run.statusText}, ${run.workflow === run.title ? "" : `${visible(run.workflow)}, `}${visible(run.project.name)}`,
             keywords: [run.id, run.workflow, run.project.name],
           }),
         ),

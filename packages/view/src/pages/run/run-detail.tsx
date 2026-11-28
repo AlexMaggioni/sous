@@ -32,6 +32,7 @@ import { RunActions } from "./run-actions.tsx";
 import { RoomCall } from "./room-call.tsx";
 import { StepCall } from "./step-call.tsx";
 import { useNow } from "./use-now.ts";
+import { visible } from "../../visible.ts";
 
 const VIEWS = [
   { value: "graph", label: "Graph" },
@@ -74,7 +75,7 @@ function runFacts(run: RunPage, now: number, readAt: number, search: ProjectSear
       label: "Workflow",
       value: (
         <Link to="/workflows/$name" params={{ name: run.workflow }} search={search} className="rounded-sm underline decoration-1 underline-offset-2">
-          {run.workflow}
+          {visible(run.workflow)}
         </Link>
       ),
     },
@@ -185,7 +186,7 @@ function Loaded({ run, readAt, search }: { run: RunPage; readAt: number; search:
   // step still waits. Until the run ends, the counter says how many are done so far.
   const ended = isEnded(run.status);
   return (
-    <Page crumbs={<Crumbs id={run.id} />} title={run.title} actions={<RunActions run={run} send={send} primaryHere={primaryHere} />}>
+    <Page crumbs={<Crumbs id={run.id} />} title={visible(run.title)} actions={<RunActions run={run} send={send} primaryHere={primaryHere} />}>
       <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1">
         <span className="inline-flex items-center gap-0.5 font-mono text-xs text-muted">
           {run.id}

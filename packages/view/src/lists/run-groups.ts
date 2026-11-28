@@ -1,6 +1,7 @@
 import type { RunRow } from "../api/contract.ts";
 import { isEnded } from "../status.ts";
 import { matches } from "./filter.ts";
+import { visible } from "../visible.ts";
 
 // How the runs list orders its rows: by status, with what needs the person first, or by project,
 // with the runs that need the person first in each project. Newest first everywhere else.
@@ -90,7 +91,7 @@ export function pickRuns(runs: readonly RunRow[], { query = "", project = "", hi
 
 /** The workflow, muted after the title, when it says something the title does not. */
 export function runMeta(run: RunRow, { withProject }: { withProject: boolean }): string {
-  const parts = run.workflow === run.title ? [] : [run.workflow];
-  if (withProject) parts.push(run.project.name);
+  const parts = run.workflow === run.title ? [] : [visible(run.workflow)];
+  if (withProject) parts.push(visible(run.project.name));
   return parts.join(", ");
 }
