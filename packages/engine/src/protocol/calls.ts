@@ -109,8 +109,8 @@ export interface ToolArgs {
  * - `bad_result`: a `done` report's `result` does not fit the step's schema, or a room member
  *   other than the decider sent a result.
  * - `ask_off`: a `question` report on a step with `ask: false`.
- * - `no_step`: a `say` when no step runs, as in a session `sous join` opened on a run with no
- *   worker. That session's `report` is accepted with a text that says no step runs now.
+ * - `no_step`: a `say` or a `start` when no step runs, as in a session `sous join` opened on a run
+ *   with no worker. That session's `report` is accepted with a text that says no step runs now.
  * - `session_ended`: a `say` to a session that has ended.
  * - `subagent`: a `report` or `start` from one of the program's own subagents. The text tells it to
  *   give its result to the agent that started it.
@@ -138,6 +138,58 @@ export type RefusalCode =
  * what did not fit.
  */
 export type CallReply = { accepted: true; text: string; name?: string } | { accepted: false; code: RefusalCode; text: string };
+
+/**
+ * The ids a program sends with a call, which tie it to a turn and tell a subagent's call apart.
+ * The endpoint reads them from the call's `_meta`.
+ */
+export interface CallIds {
+  /** Claude Code: `_meta["claudecode/toolUseId"]`, the id of the call's `tool_use` frame. Its `parent_tool_use_id` tells a subagent's call. */
+  toolUseId?: string;
+  /** Codex: the thread the call came from, which is a subagent's own thread when one made it. */
+  threadId?: string;
+  /** Codex: the program's own id of the turn the call came in, which the stop hook names too. */
+  turnId?: string;
+}
+
+/** A call the endpoint hands to the session's handler: a tool the session lists, with arguments that fit the tool's input schema. */
+export type ToolCall = { [Name in ToolName]: { tool: Name; args: ToolArgs[Name] } }[ToolName] & CallIds;
+
+/** A call the endpoint refused by itself, before any handler: its name and arguments as they came. */
+export type EndpointRefusal = { tool: string; args: unknown; reply: CallReply & { accepted: false } } & CallIds;
+
+/** What a session of the endpoint lists and who answers its calls. */
+export interface SessionTools {
+  /** The tools the session lists besides `report`, which every session lists. */
+  tools: readonly ToolName[];
+  /** Answers each call the endpoint does not refuse itself. A throw answers the call with a JSON-RPC error. */
+  onCall(call: ToolCall): CallReply | Promise<CallReply>;
+  /** Hears each call the endpoint refused itself, so the turn's row records it and counts it. */
+  onRefused?(refusal: EndpointRefusal): void;
+  /** Whether the program's turn with this id has an accepted `report`, for `sous/turnReported`. Without it, no turn has one. */
+  reported?(turnId: string): boolean;
+}
+
+/** One session's way in: its address, its token and the system words for the tools it lists. */
+export interface EndpointSession {
+  /** The session's own path on the endpoint, with no token in it. */
+  url: string;
+  /** Random, made for this session. The program sends it as a bearer header. */
+  token: string;
+  /** The system words for the tools this session lists, for the system prompt or the developer instructions. */
+  instructions: string;
+  /** Ends the session. Its token is dead from then on, and gets 404. */
+  close(): void;
+}
+
+/**
+ * The run's MCP endpoint as the steps module sees it. The worker opens it (protocol/endpoint.ts)
+ * and hands it to createSteps, since the workflow core never reaches the endpoint itself. Each
+ * session() is one program's session: a path and a token of its own until close().
+ */
+export interface StepEndpoint {
+  session(ref: SessionRef, tools: SessionTools): EndpointSession;
+}
 
 /**
  * One call as the engine records it, accepted or refused, in the journal row of the turn it came

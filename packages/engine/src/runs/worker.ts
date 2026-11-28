@@ -26,6 +26,7 @@ import { goLimits } from "./limits.js";
 import { judge } from "./rule.js";
 import { agentSlots, managerStore } from "./store.js";
 import { createSteps, type InnerRunner, type StepsNote } from "../steps/steps.js";
+import { laterEndpoint, openEndpoint } from "../protocol/endpoint.js";
 import { SteeringBoard } from "../steps/steering.js";
 import type { ActivityEntry, ActivityStep, OnActivity } from "../steps/activity.js";
 import { bootId, processAlive } from "../process-alive.js";
@@ -296,6 +297,9 @@ async function runOnAccounts(
   const runId = record.runId;
   const config = loadConfig(paths);
   const log = options.log ?? ((line: string) => process.stdout.write(`${line}\n`));
+  // The MCP endpoint that serves each session of the run its sous tools. It opens in the try,
+  // once the signal handlers hold. A dry run calls no program, so it opens none.
+  const endpoint = options.dryRun ? undefined : laterEndpoint(openEndpoint);
   updateRecord(paths, runId, { pid: process.pid, boot: bootId(), pauseFile: true, limit: undefined, refused: undefined });
   // A step stop the last worker never took names a step of that worker, not this one. A join names
   // a session, which outlives the worker, so one whose `sous join` still waits stays for this one.
@@ -317,6 +321,7 @@ async function runOnAccounts(
   const limits = goLimits(record, log);
   const runner = createSteps({
     cwd: record.cwd,
+    ...(endpoint ? { endpoint } : {}),
     ...(inner ? { inner } : {}),
     ...(options.dryRun ? {} : { slots }),
     agents,
@@ -461,6 +466,7 @@ async function runOnAccounts(
   // its step again, and while the login is still gone the step fails and the run pauses again.
   let why: string | undefined;
   try {
+    await endpoint?.open();
     if (mode === "start") {
       log(`${stamp()} run        ${record.workflow} in ${record.cwd}`);
       result = await manager.runSync(script!, record.args, {
@@ -485,6 +491,9 @@ async function runOnAccounts(
   } finally {
     limits.end();
     waits.abort();
+    // It closes while the signal handlers still hold, since the record names this process until
+    // the worker ends.
+    await endpoint?.close().catch(() => {});
     releaseSignals?.();
     releaseSteer?.();
     releasePause?.();

@@ -41,6 +41,7 @@ import { stepLimitError, WorkflowError, WorkflowErrorCode } from "../errors.js";
 import { CONTINUE_PROMPT, readStatus, statusSchema, type TurnStatus } from "../turns/status.js";
 import { hostStopError, type HostPause } from "../host-pause.js";
 import type { SlotPool } from "../runs/slots.js";
+import type { StepEndpoint } from "../protocol/calls.js";
 import type { Holder, SessionHolds } from "../runs/session-hold.js";
 import { checkImages, extractValidated, isSlash, REPORT_PROMPT, REPROMPT_TEXT, toMcpServer, validateValue, withNote } from "./answer.js";
 
@@ -91,6 +92,8 @@ export interface StepsOptions {
   holds?: SessionHolds;
   /** Called when a turn waits because a person holds its session, with who holds it. */
   onWait?: (event: { label?: string; sessionId: string; holder: Holder }) => void;
+  /** The run's MCP endpoint, which serves each session its sous tools. No step uses it yet. */
+  endpoint?: StepEndpoint;
 }
 
 /** The row of a turn the person stepped into: the agent is still working, so the step sends its

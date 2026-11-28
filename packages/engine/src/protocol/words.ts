@@ -7,13 +7,36 @@
 // mcp__sous__report, mcp__sous__say and mcp__sous__start, and the words name them that way. MCP
 // itself lists them by their short names, as TOOL_DEFINITIONS has them.
 
+import type { RefusalCode, ToolName } from "./calls.js";
+
+/**
+ * The reply text of each refused call, by its code. The first sentence says what sous refused and
+ * why, and the next ones what to do instead. The one who refuses may add a sentence that names
+ * what is allowed or what did not fit, after this text.
+ */
+const REFUSALS = {
+  outside_grant:
+    "sous refused this call because your grant does not allow it. Use only the tools sous lists for you, and send messages only to the agents you are allowed to reach.",
+  bad_arguments: "sous refused this call because its arguments do not fit the tool's input schema. Fix the arguments and call the tool again.",
+  bad_result:
+    "sous refused this report because its result does not fit the step's schema, or because only the room's decider sends a result. Call mcp__sous__report again with a result that fits the schema, or with no result if you are not the decider.",
+  ask_off:
+    'sous refused this question because this step runs with questions off, and nobody will answer it. Decide for yourself, finish the task, and call mcp__sous__report with status "done" and your result.',
+  no_step: "sous refused this call because no step runs now, so there is no agent to message or start. Work with the person in this session instead.",
+  session_ended: "sous refused this message because an agent you sent it to has ended. Send messages only to agents that still run.",
+  subagent:
+    "sous refused this call because only the agent that started you reports to sous and starts helpers. Do not call mcp__sous__report or mcp__sous__start. Give your result to the agent that started you, as your final answer.",
+  name_taken: "sous refused this start because another agent of the run has that name. Call mcp__sous__start again with a name no other agent has.",
+  limit:
+    "sous refused this start because it goes past your grant's limit on helpers that run at one time, or names a model the grant does not allow. Wait until a helper finishes, or leave out the model.",
+  unknown_tool: "sous refused this call because sous has no tool of that name. Use only the tools sous lists for you.",
+} as const satisfies Record<RefusalCode, string>;
+
 /**
  * The words sous says to an agent.
  *
- * - `system` goes in the system prompt on Claude Code and in the developer instructions on Codex,
- *   for the whole session. Its lines join with "\n", in order, with no line break after the last.
- *   A line with `tool` is there only when the session lists that tool. The first line names all
- *   three tools whatever the session lists.
+ * - `system` holds the lines of the system words after the first, which systemWords() makes. A
+ *   line with `tool` is there only when the session lists that tool.
  * - `stopHook` is the reason the stop hook gives when a turn tries to end with no accepted report.
  *   It refuses the stop once per turn, and the agent goes on in the same turn. It is one line.
  * - `statusQuestion` is the turn sous sends, once, when a turn ended with no report and the hook
@@ -23,12 +46,16 @@
  * - `newMessages` is the turn sous starts because the session's queue holds something. The
  *   messages go in the note block.
  * - `roomOpens` is a member's first room turn. The room's rules go in the note block.
+ * - `schemaNote` goes in the note block of each turn of a step with a schema, followed by the
+ *   schema's JSON. A room's decider gets the room's schema the same way.
+ * - `noStepReport` is the reply to a `report` in a session `sous join` opened on a run with no
+ *   worker. No step runs then, so sous takes the report and changes nothing.
+ * - `refusals` is the reply text of a refused call, one per refusal code.
  *
  * sous writes a turn's prompt only when nobody else gave that turn any text.
  */
 export const WORDS = {
   system: [
-    { text: "You work as one step of a sous run. sous gives you the tools mcp__sous__report, mcp__sous__say and mcp__sous__start." },
     { text: '- When the task is finished, call mcp__sous__report with status "done" and your result.' },
     { text: '- When you end a turn with work left, call mcp__sous__report with status "working" and say what is left.' },
     { text: '- When you need the person, call mcp__sous__report with status "question", or use your question tool.' },
@@ -42,7 +69,35 @@ export const WORDS = {
   continuation: "Continue the task.",
   newMessages: "You have new messages.",
   roomOpens: "The room opens.",
+  schemaNote: "The result of mcp__sous__report must fit this JSON schema:",
+  noStepReport: "sous took this report, but no step runs now, so it changes nothing. Work with the person in this session.",
+  refusals: REFUSALS,
 } as const;
+
+/** The tools a session lists, in the order sous lists them: `report` always, then those of `tools`. */
+export function listedTools(tools: readonly ToolName[]): ToolName[] {
+  return TOOL_DEFINITIONS.map((tool) => tool.name).filter((name) => name === "report" || tools.includes(name));
+}
+
+/** The tools by the names the model sees, joined as "A", "A and B" or "A, B and C". */
+export function toolNames(tools: readonly ToolName[]): string {
+  const names = tools.map((name) => `mcp__sous__${name}`);
+  return names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
+}
+
+/**
+ * The system words for a session that lists `report` and `tools`. They go in the system prompt on
+ * Claude Code and in the developer instructions on Codex, for the whole session. The first line
+ * names only the tools the session lists, "the tool" for `report` alone, and the say and start
+ * lines are there only when the session lists those tools. The lines join with "\n", with no line
+ * break after the last. With all three tools listed, the text is DESIGN.md's block byte for byte.
+ */
+export function systemWords(tools: readonly ToolName[]): string {
+  const listed = listedTools(tools);
+  const first = `You work as one step of a sous run. sous gives you the tool${listed.length > 1 ? "s" : ""} ${toolNames(listed)}.`;
+  const lines = WORDS.system.filter((line) => !("tool" in line) || listed.includes(line.tool)).map((line) => line.text);
+  return [first, ...lines].join("\n");
+}
 
 /**
  * The three tools as sous lists them to MCP in its answer to `tools/list`, in this order. Each
