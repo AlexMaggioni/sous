@@ -8,7 +8,7 @@ import { createRun, InputProblems, type Launcher } from "../../../src/runs/launc
 import { loadRecord, runItems, updateRecord } from "../../../src/runs/records.js";
 import { useAccount, waitingRuns } from "../../../src/runs/run-accounts.js";
 import { itemsFile, readState } from "../../../src/runs/store.js";
-import { listRuns, rerunRun, resumeRun } from "../../../src/runs/run.js";
+import { listRuns, rerunRun, resumeRun, startRun } from "../../../src/runs/run.js";
 import { claimItem } from "../../../src/runs/triggers/start.js";
 import { readClaim } from "../../../src/runs/triggers/items.js";
 import { runWorker } from "../../../src/runs/worker.js";
@@ -238,5 +238,18 @@ describe("a run that a later run replaced on its item", () => {
     const { h, first, again } = await replacedAtLimit();
     await assert.rejects(runWorker(first, "resume", { paths: h.paths, pollMs: 20, log: () => {} }), { code: "item_taken", message: new RegExp(again) });
     assert.equal(readState(h.paths, first)?.status, "paused");
+  });
+
+  it("is refused by its worker on a start too, before it runs a step", async () => {
+    const h = triggerHome();
+    await h.on();
+    h.w.touch(1, { open: true });
+    await h.round();
+    const first = readClaim(h.paths, "world/item/1")!.runId;
+    // The person starts the item again by hand while the first worker loads.
+    const mine = startRun(h.paths, h.launch, { who: PERSON, workflow: "fix", projectDir: h.projectDir, inputs: { event: readClaim(h.paths, "world/item/1")!.event } });
+    const before = JSON.stringify(readState(h.paths, first));
+    await assert.rejects(runWorker(first, "start", { paths: h.paths, pollMs: 20, log: () => {} }), { code: "item_taken", message: new RegExp(`${mine.runId}.*does not start`) });
+    assert.equal(JSON.stringify(readState(h.paths, first)), before, "the replaced run's state did not change");
   });
 });

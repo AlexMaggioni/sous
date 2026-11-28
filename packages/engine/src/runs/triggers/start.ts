@@ -58,12 +58,13 @@ export function waitsToLaunch(paths: HomePaths, claim: Claim): boolean {
   if (claim.state === "started") {
     if (claim.by.kind !== "trigger" || !claim.launchingAt) return false;
     const record = loadRecord(paths, claim.runId);
-    return !!record && diedWithMachine(paths, record);
+    return !!record && diedWithMachine(paths, record) && !laterRunOnItem(paths, record);
   }
   if (claim.state !== "claimed") return false;
   if (!claim.launchingAt) return true;
   const record = loadRecord(paths, claim.runId);
-  return !!record && !readState(paths, claim.runId) && !workerAlive(record);
+  // A run the person replaced by hand never launches again.
+  return !!record && !readState(paths, claim.runId) && !workerAlive(record) && !laterRunOnItem(paths, record);
 }
 
 /**
@@ -232,9 +233,9 @@ export function claimWaitsFor(paths: HomePaths, record: RunRecord): boolean {
 }
 
 /** Refuses to resume a run when a later run works on its item. */
-export function refuseLaterRun(paths: HomePaths, record: RunRecord): void {
+export function refuseLaterRun(paths: HomePaths, record: RunRecord, mode: "start" | "resume" = "resume"): void {
   const later = laterRunOnItem(paths, record);
   if (!later) return;
-  const message = `${record.runId} works on ${later.key}, and run ${later.runId} started on it since, so ${record.runId} does not resume. One run works on an item at a time.`;
+  const message = `${record.runId} works on ${later.key}, and run ${later.runId} started on it since, so ${record.runId} does not ${mode}. One run works on an item at a time.`;
   throw new Refusal("item_taken", message, `Look at run ${later.runId}, which works on the item now.`, `sous show ${later.runId} --json`);
 }

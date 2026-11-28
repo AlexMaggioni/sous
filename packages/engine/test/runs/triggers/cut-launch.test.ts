@@ -11,6 +11,7 @@ import { tick } from "../../../src/runs/service.js";
 import { readClaim } from "../../../src/runs/triggers/items.js";
 import { turnOff } from "../../../src/runs/triggers/registry.js";
 import { claimItem } from "../../../src/runs/triggers/start.js";
+import { approveWorkflow } from "../../../src/runs/approvals.js";
 import { PERSON, plantState } from "../../../src/testing.js";
 import { triggerHome, type TriggerHome } from "../../helpers/triggers.js";
 
@@ -283,5 +284,78 @@ describe("a launcher that writes a live worker's pid before it returns, as the r
     await h.round();
     assert.ok(h.told.some((line) => line.includes("did not start") && line.includes(`sous rerun ${runId}`)), JSON.stringify(h.told));
     assert.equal(h.launched.filter((line) => line.startsWith("start ")).length, 1, "a refused run is not launched again");
+  });
+});
+
+describe("a trigger run the person replaced by hand while its worker loaded", () => {
+  /** A launcher that writes a live worker's pid, as the real one does before it returns. */
+  const live = (h: TriggerHome): Launcher => (paths, runId, mode) => {
+    h.launched.push(`${mode} ${runId}`);
+    updateRecord(paths, runId, { pid: process.pid, boot: bootId() });
+  };
+  const byHand = (h: TriggerHome) => startRun(h.paths, h.launch, { who: PERSON, workflow: "fix", projectDir: h.projectDir, inputs: { event: readClaim(h.paths, key)!.event } }).runId;
+
+  it("never launches again after its worker died with the machine", async () => {
+    const h = triggerHome();
+    await h.on();
+    h.w.touch(1, { open: true });
+    await h.round({ launch: live(h) });
+    const first = readClaim(h.paths, key)!.runId;
+    assert.equal(readClaim(h.paths, key)!.state, "started");
+    const mine = byHand(h);
+    assert.deepEqual(readClaim(h.paths, key)!.again.map((entry) => entry.runId), [mine]);
+    // A power cut: the first worker died with an earlier boot, before its first state.
+    updateRecord(h.paths, first, { pid: 999_999, boot: "an-earlier-boot" });
+    h.wait(3_600_000);
+    await h.round();
+    await h.round();
+    assert.deepEqual(starts(h), [`start ${first}`, `start ${mine}`]);
+    assert.equal(readClaim(h.paths, key)!.state, "started");
+  });
+
+  it("never launches again when the round was cut after the launch and the worker then ended", async () => {
+    const h = triggerHome();
+    await h.on();
+    h.w.touch(1, { open: true });
+    await assert.rejects(h.round({ launch: live(h), cut: (at) => { if (at === "launched") throw new Error("cut"); } }));
+    const first = readClaim(h.paths, key)!.runId;
+    assert.equal(readClaim(h.paths, key)!.state, "claimed");
+    const mine = byHand(h);
+    // The first worker ends in this boot before its first state.
+    updateRecord(h.paths, first, { pid: 999_999, boot: bootId() });
+    h.wait(3_600_000);
+    await h.round();
+    await h.round();
+    assert.deepEqual(starts(h), [`start ${first}`, `start ${mine}`]);
+    assert.equal(readClaim(h.paths, key)!.state, "started", "the replaced run's claim stays started");
+  });
+});
+
+describe("a claim whose round was cut after its record and before its launch", () => {
+  it("waits for the person's approval of an edited nested workflow, then checks the item with get", async () => {
+    // fix calls the saved workflow helper by name, so its yes covers helper's text too.
+    const h = triggerHome({ meta: {} });
+    const helper = join(h.projectDir, ".sous", "workflows", "helper.js");
+    writeFileSync(helper, `export const meta = { name: "helper", description: "the helper" }\nreturn 'helped'\n`);
+    const file = join(h.projectDir, ".sous", "workflows", "fix.js");
+    writeFileSync(file, readFileSync(file, "utf8").replace("return 'ok'", 'return await workflow("helper", {})'));
+    await h.on();
+    h.w.touch(1, { open: true });
+    await assert.rejects(h.round({ cut: (at) => { if (at === "record") throw new Error("cut"); } }));
+    const claim = readClaim(h.paths, key)!;
+    assert.ok(loadRecord(h.paths, claim.runId), "the record was written");
+    assert.equal(claim.launchingAt, undefined, "the launch never began");
+    // Days later the item closed, and helper changed with no yes.
+    h.wait(3 * 86_400_000);
+    h.w.touch(1, { open: false });
+    writeFileSync(helper, readFileSync(helper, "utf8").replace("'helped'", "'edited'"));
+    await h.round();
+    assert.deepEqual(h.launched, []);
+    assert.equal(readClaim(h.paths, key)!.held, "not approved");
+    // The person approves helper. The next round asks the source, and the closed item is skipped.
+    approveWorkflow(h.paths, helper, readFileSync(helper, "utf8"), PERSON);
+    await h.round();
+    assert.deepEqual(h.launched, []);
+    assert.equal(readClaim(h.paths, key)!.state, "skipped");
   });
 });

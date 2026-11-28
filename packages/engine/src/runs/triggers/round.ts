@@ -19,7 +19,7 @@ import { readState } from "../store.js";
 import { backoffMs, burstHit, decideEvent, holdFor, LAUNCH_GRACE_MS, launchStep, nextPollMs, type TriggerLoad } from "./decide.js";
 import { checkEvent, type CheckedEvent } from "./event.js";
 import { createClaim, readClaim, readClaimByHash, updateClaim, withClaim, type Claim } from "./items.js";
-import { waitsToLaunch } from "./start.js";
+import { laterRunOnItem, waitsToLaunch } from "./start.js";
 import { onHash, readTriggers, writeTriggers, type TriggerEntry } from "./registry.js";
 import { findSource, getFromSource, pollSource, SourceError, sourceHash, type CallOptions, type SourceFile } from "./source.js";
 import { addMarker, appendTriggerLog, ClaimLockTimeout, keyHash, markers, readCursor, releaseTriggerLock, removeMarker, takeTriggerLock, writeCursor, type CursorFile, type TriggerLogLine } from "./store.js";
@@ -364,6 +364,10 @@ async function settleClaim(ctx: Context, claim: Claim, trigger: TriggerEntry | u
   // launchingAt is written only after the run's record is on disk. A claim that has it and no
   // record had its run launched, then removed by the person or by sous prune. It started once.
   if (!record && claim.launchingAt) return startedOnce(ctx, claim, trigger);
+  // The person started the item by hand since this run launched. Their run goes on, and this one
+  // never launches again, whatever cut its first launch.
+  const later = record && claim.launchingAt ? laterRunOnItem(paths, record) : undefined;
+  if (later) return replaced(ctx, claim, later.runId);
   // A launch a crash cut off, or a worker that died with the machine, goes back to the launch
   // with no worker in sight. Its claim may have waited days, so it is checked as a claim that
   // never launched is.
@@ -381,6 +385,9 @@ async function settleClaim(ctx: Context, claim: Claim, trigger: TriggerEntry | u
     const cursor = readCursor(paths, trigger.id);
     // A round that wrote claims was cut off before it checked them against burst. The next poll that answers does.
     if (!record && cursor?.claiming) return;
+    // With no record, createRun refuses an unapproved workflow. A record made before an edit would
+    // launch the run under texts the person has not approved, so the claim waits for them here.
+    if (record && !approvedNow(ctx, trigger)) return holdClaim(ctx, claim, "not approved");
     // A claim that waited, for any reason, is checked again, since the item may have closed
     // meanwhile. Its age says so, so no path that leaves a claim waiting skips the check. One get a poll
     // interval is enough, none goes to a source that failed its last poll or asked for a wait,
@@ -441,6 +448,8 @@ async function settleClaim(ctx: Context, claim: Claim, trigger: TriggerEntry | u
 function watchLaunch(ctx: Context, claim: Claim): void {
   const record = loadRecord(ctx.paths, claim.runId);
   if (!record || readState(ctx.paths, claim.runId)) return removeMarker(ctx.paths, keyHash(claim.key));
+  // A run the person replaced by hand stays started, and its item stays with their run.
+  if (laterRunOnItem(ctx.paths, record)) return removeMarker(ctx.paths, keyHash(claim.key));
   if (workerAlive(record)) return;
   const again = withClaim(ctx.paths, claim.key, () => {
     const current = readClaim(ctx.paths, claim.key);
@@ -550,6 +559,14 @@ function holdClaim(ctx: Context, claim: Claim, why: string): void {
   if (claim.held === why) return;
   updateClaim(ctx.paths, claim.key, (value) => ({ ...value, held: why, heldAt: value.heldAt ?? ctx.at }), ctx.deps.io);
   appendTriggerLog(ctx.paths, { at: ctx.at, decision: "held", ...(claim.by.kind === "trigger" ? { trigger: claim.by.trigger } : {}), key: claim.key, runId: claim.runId, why });
+}
+
+/** A claim whose run the person replaced with a run of their own by hand. It stays started, so no
+ *  round launches it again. */
+function replaced(ctx: Context, claim: Claim, by: string): void {
+  const done = withClaim(ctx.paths, claim.key, () => updateClaim(ctx.paths, claim.key, (value) => (value.state === "claimed" ? { ...value, state: "started", startedAt: value.launchingAt, held: undefined } : value), ctx.deps.io));
+  removeMarker(ctx.paths, keyHash(claim.key));
+  if (claim.state === "claimed" && done.state === "started") ctx.log(`claim ${claim.key}: run ${by} replaced run ${claim.runId} by hand, so ${claim.runId} does not launch again`);
 }
 
 /** A claim whose run was launched and then removed. It never starts again. */

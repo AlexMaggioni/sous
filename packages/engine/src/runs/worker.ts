@@ -207,9 +207,9 @@ export async function runWorker(runId: string, mode: "start" | "resume", options
   if (!record) throw new Error(`no run ${runId}`);
   // A resume's note goes to this go only, so it is taken before any check that ends the go.
   const note = mode === "resume" ? takeNote(paths, runId) : undefined;
-  // Each caller that resumes a run checks this too. The worker checks it last, so no path resumes
-  // a run beside the later run that works on its item.
-  if (mode === "resume") refuseLaterRun(paths, record);
+  // Each caller that resumes a run checks this too. The worker checks it last, also on a start, so
+  // no path starts or resumes a run beside the later run that works on its item.
+  refuseLaterRun(paths, record, mode);
   const script = checkedText(paths, record, mode);
   // The steps run on the run's recorded accounts, also when the service resumes it with its own
   // environment. A dry run talks to no agent.
