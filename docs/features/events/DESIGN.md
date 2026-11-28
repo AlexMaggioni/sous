@@ -531,10 +531,10 @@ A start that does not come from the trigger:
 
 | # | Path | Closed by |
 | --- | --- | --- |
-| 15 | The person starts the item by hand with `sous run bugfix --event <url or key>`. | Allowed. sous builds the event with the source's `get`, or takes the claim's. The run joins the claim's `again` list, or creates the claim, so a later event starts nothing. |
+| 15 | The person starts the item by hand with `sous run bugfix --event <url or key>`. | Allowed. sous builds the event with the source's `get`, or takes the claim's. The run joins the claim's `again` list, or creates the claim, so a later event starts nothing. A claim whose launch has not begun, record or not, turns `skipped`, so its run never launches. |
 | 16 | An agent or a step of a run starts a workflow with an event, by `--event` or by passing `event` as an input. | Refused with `needs_person`. Only a trigger or the person starts a run that carries an event. |
 | 17 | `sous rerun <run>` of an event run. | It goes through `createRun`, so rule 6 applies. The person's rerun joins `again`. An agent's is refused. |
-| 18 | `sous resume`, `sous rerun --reuse`, the service's resume after a crash or a usage limit. | A resume goes on with the same run, so no second run exists. `sous rerun --reuse` is a rerun, so 17 applies. |
+| 18 | `sous resume`, `sous rerun --reuse`, the service's resume after a crash or a usage limit. | A resume goes on with the same run, so no second run exists. A run whose item has a later run in `again` never resumes. The service skips it, and `sous resume` refuses it with `item_taken`. `sous rerun --reuse` is a rerun, so 17 applies. |
 | 19 | A workflow with `on` is started with no event. | `event` is a required input, so the start fails. |
 | 20 | A run calls a workflow with `on` through `workflow()`. | It runs inside the calling run, so it is that run's work. If the caller found the item by itself, see 21. |
 | 21 | Another workflow finds the same items by its own means. The example `factory` reads tickets on a schedule, or an agent types `sous run ticket --ticket "fix ENG-45"`. | sous cannot see that free text names an item. `sous item claim <key>` gives a workflow the same claim: exit 0 when the caller's run got the key or holds it already, exit 66 with `item_taken` otherwise. A workflow that works on outside items calls it first. A workflow that does neither leaves this path open. |
@@ -543,7 +543,7 @@ State that goes missing:
 
 | # | Path | Closed by |
 | --- | --- | --- |
-| 22 | The run is pruned, removed or discarded, and the item comes by again. | Claims are not run files. Nothing that removes a run touches `items/`. |
+| 22 | The run is pruned, removed or discarded, and the item comes by again. | Claims are not run files, so the claim stays and the item starts nothing. Removing a run whose claim has not launched it turns the claim `skipped`, so no round makes the run again. Prune leaves such a run alone. |
 | 23 | The workflow file is edited, renamed or moved, the project folder moves, or the trigger is turned off and on. | The claim's name is the key alone. |
 | 24 | A power cut leaves half a claim. | A claim appears complete, through the link, or not at all. |
 | 25 | A power cut loses a claim sous believed written. | sous acts on a claim only after its fsync returns, so a lost claim has no run. |

@@ -379,8 +379,8 @@ async function settleClaim(ctx: Context, claim: Claim, trigger: TriggerEntry | u
       if (!(await stillMatches(ctx, claim, trigger))) return;
     }
     if (!record) {
-      // The person's start by hand reads the claim under the same lock. It sees the claim before
-      // this run's record exists and skips it, or after and joins it, never in between.
+      // The person's start by hand reads the claim under the same lock. It skips a claim whose
+      // launch has not begun, record or not, and joins one whose launch has, never in between.
       const made = withClaim(paths, claim.key, () => {
         const now = readClaim(paths, claim.key);
         if (!now || now.state !== "claimed") return "gone";

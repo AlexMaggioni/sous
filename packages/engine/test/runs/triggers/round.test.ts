@@ -13,6 +13,7 @@ import type { Launcher } from "../../../src/runs/launch.js";
 import { listClaims, readClaim } from "../../../src/runs/triggers/items.js";
 import { readTriggers, releaseTrigger, turnOff, writeTriggers } from "../../../src/runs/triggers/registry.js";
 import { round, type CutPoint } from "../../../src/runs/triggers/round.js";
+import { tick } from "../../../src/runs/service.js";
 import { claimFileOf, keyHash, markers, readCursor, readTriggerLog, takeTriggerLock, releaseTriggerLock } from "../../../src/runs/triggers/store.js";
 import { PERSON, fakeRunner, inProcess, plantState } from "../../../src/testing.js";
 import { triggerHome, workflowText, type TriggerHome } from "../../helpers/triggers.js";
@@ -299,6 +300,50 @@ describe("a round cut off after its claims", () => {
     assert.deepEqual(h.launched, [], "no round launched the stopped run");
     assert.deepEqual(markers(h.paths), []);
     assert.deepEqual(stopRun(h.paths, first, PERSON), { outcome: "never-started" }, "a second stop changes nothing");
+  });
+
+  it("lets the person's start take an item whose run has a record but never launched, so no round launches that run too", async () => {
+    const h = triggerHome();
+    await h.on();
+    h.w.touch(1, { open: true });
+    await assert.rejects(h.round({ cut: (at) => { if (at === "record") throw new Error("cut"); } }));
+    const first = runOf(h, 1)!;
+    assert.ok(loadRecord(h.paths, first), "the cut left the run's record");
+    const event = readClaim(h.paths, key(1))!.event!;
+    const mine = startRun(h.paths, h.launch, { who: PERSON, workflow: "fix", projectDir: h.projectDir, inputs: { event } }).runId;
+    const claim = readClaim(h.paths, key(1))!;
+    assert.deepEqual([claim.state, claim.why], ["skipped", `the person started run ${mine} by hand`]);
+    for (let n = 0; n < 3; n++) await h.round();
+    assert.deepEqual(started(h), [mine], "only the person's run works on the item");
+  });
+
+  it("lets the person remove a run its claim has not launched, and no round makes it again", async () => {
+    const h = triggerHome();
+    await h.on();
+    h.w.touch(1, { open: true });
+    await assert.rejects(h.round({ cut: (at) => { if (at === "record") throw new Error("cut"); } }));
+    const first = runOf(h, 1)!;
+    removeRun(h.paths, first, PERSON);
+    assert.equal(loadRecord(h.paths, first), undefined);
+    const claim = readClaim(h.paths, key(1))!;
+    assert.deepEqual([claim.state, claim.why], ["skipped", `the person removed run ${first} before it started`]);
+    for (let n = 0; n < 3; n++) await h.round();
+    assert.deepEqual(h.launched, [], "the removed run never came back");
+  });
+
+  it("never resumes a run the person reran since, by the service or by sous resume", async () => {
+    const h = triggerHome();
+    await h.on();
+    h.w.touch(1, { open: true });
+    await h.round();
+    const first = runOf(h, 1)!;
+    const at = new Date().toISOString();
+    plantState(h.paths, { runId: first, status: "running", startedAt: at, updatedAt: at, agents: [], logs: [], phases: [], script: readFileSync(loadRecord(h.paths, first)!.file, "utf8") });
+    const again = rerunRun(h.paths, h.launch, first, { place: "none", who: PERSON }).runId;
+    tick(h.paths, h.launch, { now: new Date(), log: () => {}, notify: h.tell });
+    assert.deepEqual(h.launched, [`start ${first}`, `start ${again}`], "the service did not resume the cut-off run");
+    assert.throws(() => resumeRun(h.paths, h.launch, first, PERSON), (error: Error & { code?: string }) => error.code === "item_taken" && error.message.includes(`run ${again} started on it since`));
+    assert.deepEqual(h.launched, [`start ${first}`, `start ${again}`]);
   });
 
   it("asks the source before it launches a run whose record a cut left, and a run that never starts holds no place under maxActive", async () => {

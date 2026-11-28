@@ -9,6 +9,7 @@ import { recordAction, type Who } from "./actions.js";
 import { moveToTrash, type HomePaths } from "./home.js";
 import { Refusal } from "./refusal.js";
 import { forgetRun, readRun, startedAndUnfinished, workerRuns } from "./run.js";
+import { stopWaitingClaim } from "./triggers/start.js";
 
 /**
  * Remove one run that ended: its saved state, its record, its workflow snapshot, its logs and its
@@ -24,6 +25,9 @@ export function removeRun(paths: HomePaths, runId: string, who: Who): Removed {
   if (startedAndUnfinished(run)) {
     throw new Refusal("run_not_ended", `${id} is ${run.word}, and only a run that ended can be removed.`, "Stop the run, then remove it.", `sous stop ${id} --json`);
   }
+  // A trigger's claim that waits on this run would make it again. The claim is skipped first, as
+  // sous stop does, so the run stays gone and the item stays with it.
+  stopWaitingClaim(paths, run.record, new Date(), `the person removed run ${id} before it started`);
   if (!forgetRun(paths, run.record)) {
     throw new Refusal("run_is_running", `${id} is held by another process, which may run it now.`, "Look at the run again, then remove it once it has ended.", `sous show ${id} --json`);
   }

@@ -18,6 +18,7 @@ import { join } from "node:path";
 import { readJsonFile, writeJsonFile, writeJsonFileDurably } from "../json-file.js";
 import type { RunRecord } from "./records.js";
 import { round, type RoundDeps } from "./triggers/round.js";
+import { laterRunOnItem } from "./triggers/start.js";
 import { bootId, processAlive } from "../process-alive.js";
 import { openWorkflowDir } from "../workflows/dir.js";
 import { recordAction, SERVICE } from "./actions.js";
@@ -191,6 +192,8 @@ export function tick(paths: HomePaths, launch: Launcher, deps: TickDeps = {}): v
     // A run older code saved never goes on, so the service neither tells of it nor resumes it.
     // Nor does a dry run, which `sous check --dry-run` runs again.
     if (!run.resume.ok && (run.resume.why === "older" || run.resume.why === "dry-run")) continue;
+    // A run whose item the person started again since never goes on, and sous resume refuses it too.
+    if (laterRunOnItem(paths, record)) continue;
     if (pause.reason === "interrupted") {
       if (resumeTriggerRun(paths, run, state, config.triggers?.resumeInterrupted !== false, launch, log, now)) continue;
       // Any other run cut off by a crash or a restart never starts again on its own.

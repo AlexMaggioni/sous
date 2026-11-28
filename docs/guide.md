@@ -867,8 +867,11 @@ claim names its run before it exists, and sous never removes it. So two triggers
 or two projects that match one item start one run, and a trigger that is turned off and on again
 starts none for an item it claimed. To run two workflows on one item, write one workflow with
 `on` that calls both with `workflow()`. A run that fails or stops keeps its item, also one that
-`sous stop` stops before its trigger launched it. Start it again with `sous rerun <run>`. A step of a workflow that finds items by itself claims each with
-`sous item claim <key>`, and leaves the item when the claim exits with `item_taken`.
+`sous stop` stops or you remove before its trigger launched it. Start it again with
+`sous rerun <run>`. Once you rerun a run, the older one never goes on: the service does not
+resume it, and `sous resume` refuses it with `item_taken`. A step of a workflow that finds items
+by itself claims each with `sous item claim <key>`, and leaves the item when the claim exits with
+`item_taken`.
 
 A claim that waits longer than one poll interval, for a limit, the person's yes or anything else,
 is checked again with the source before it starts, and skipped when its item no longer matches.
