@@ -233,6 +233,7 @@ const RULE_MODULES = [
   "packages/engine/src/protocol/check.ts",
   "packages/engine/src/protocol/grants.ts",
   "packages/engine/src/protocol/queue.ts",
+  "packages/engine/src/protocol/reach.ts",
   "packages/engine/src/protocol/words.ts",
   "packages/engine/src/resume-matcher.ts",
   "packages/engine/src/resume-pairing.ts",
