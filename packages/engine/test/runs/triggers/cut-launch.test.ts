@@ -248,3 +248,40 @@ describe("a power cut after the claim said started, before the worker's first st
     assert.ok(h.told.some((line) => line.includes("did not start")), JSON.stringify(h.told));
   });
 });
+
+describe("a launcher that writes a live worker's pid before it returns, as the real one does", () => {
+  const key = "world/item/1";
+  async function launchedLive() {
+    const h = triggerHome();
+    await h.on();
+    h.w.touch(1, { open: true });
+    const live: Launcher = (paths, runId, mode) => {
+      h.launched.push(`${mode} ${runId}`);
+      updateRecord(paths, runId, { pid: process.pid, boot: bootId() });
+    };
+    await h.round({ launch: live });
+    const runId = readClaim(h.paths, key)!.runId;
+    assert.equal(readClaim(h.paths, key)!.state, "started");
+    return { h, runId };
+  }
+
+  it("still launches the run again after a power cut before the worker's first state", async () => {
+    const { h, runId } = await launchedLive();
+    // The worker died with the machine before its first state. The machine started again.
+    updateRecord(h.paths, runId, { pid: 999_999, boot: "an-earlier-boot" });
+    h.wait(3_600_000);
+    await h.round();
+    await h.round();
+    assert.deepEqual(h.launched.filter((line) => line.startsWith("start ")), [`start ${runId}`, `start ${runId}`]);
+  });
+
+  it("tells the person when the worker refuses the run after the round that launched it", async () => {
+    const { h, runId } = await launchedLive();
+    // As checkedText does: the record keeps why, and endWorker clears the pid.
+    updateRecord(h.paths, runId, { refused: "the file changed after sous checked it, so the run did not start", pid: undefined, boot: undefined });
+    h.wait(3_600_000);
+    await h.round();
+    assert.ok(h.told.some((line) => line.includes("did not start") && line.includes(`sous rerun ${runId}`)), JSON.stringify(h.told));
+    assert.equal(h.launched.filter((line) => line.startsWith("start ")).length, 1, "a refused run is not launched again");
+  });
+});

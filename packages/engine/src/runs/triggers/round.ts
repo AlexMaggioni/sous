@@ -430,15 +430,18 @@ async function settleClaim(ctx: Context, claim: Claim, trigger: TriggerEntry | u
 }
 
 /**
- * A started claim keeps its marker until its run shows a worker: a saved state, or a worker that
- * is alive. A worker that died with the machine before its first state goes back to claimed, as a
+ * A started claim keeps its marker until its run has a saved state. A live worker with no state
+ * yet keeps it too: the launcher writes the worker's pid before it returns, so the worker is alive
+ * in the round that launches it, and the machine may still go down before its first state. A
+ * worker that died with the machine before its first state goes back to claimed, as a
  * launch a crash cut off, and the next round launches it again. A worker that refused the run, or
  * ended in this boot before it wrote a thing, never starts it, and the run keeps its item, as a
  * failed run does. The person hears once, with the rerun command.
  */
 function watchLaunch(ctx: Context, claim: Claim): void {
   const record = loadRecord(ctx.paths, claim.runId);
-  if (!record || readState(ctx.paths, claim.runId) || workerAlive(record)) return removeMarker(ctx.paths, keyHash(claim.key));
+  if (!record || readState(ctx.paths, claim.runId)) return removeMarker(ctx.paths, keyHash(claim.key));
+  if (workerAlive(record)) return;
   const again = withClaim(ctx.paths, claim.key, () => {
     const current = readClaim(ctx.paths, claim.key);
     if (!current || current.broken || current.state !== "started" || current.runId !== claim.runId || !waitsToLaunch(ctx.paths, current)) return false;

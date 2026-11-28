@@ -418,8 +418,9 @@ poll and on each service tick.
    fsync, launch the run, and let go. The launcher writes the worker's pid in the run's record
    before it returns, so whoever takes the lock next sees a launched run or none.
 5. Write `state: "started"` and `startedAt` in the claim, with fsync. The claim's marker stays
-   until the run shows a worker, a saved engine state or a held lease. When the worker refused the
-   run, or 30 seconds after `launchingAt` the run shows neither, sous logs `failed`, tells the
+   until the run has a saved engine state. A live worker with no state yet keeps it too, since the
+   machine may still go down before the worker's first state. When the worker refused the run, or
+   30 seconds after `launchingAt` the run shows neither a state nor a live worker, sous logs `failed`, tells the
    person once with `sous rerun <run>`, and removes the marker. The run keeps its item, as a
    failed run does.
 
@@ -462,7 +463,7 @@ yet to launch.
 | `items/<xx>/<hash>.json` | one claim per key, forever | temporary file, fsync, link, fsync the folder. Later changes: temporary file, fsync, rename |
 | `triggers/triggers.json` | the triggers that are on, with what the person pinned | temporary file, fsync, rename, fsync the folder |
 | `triggers/cursors/<trigger>.json` | the source's cursor, the last good poll, failures in a row, the next poll time | same |
-| `triggers/open/<hash>` | an empty marker per claim that still needs a start, or whose run shows no worker yet | created before the claim, removed at `skipped`, or once a started run shows a worker or fails to start |
+| `triggers/open/<hash>` | an empty marker per claim that still needs a start, or whose run has no saved state yet | created before the claim, removed at `skipped`, or once a started run has a saved state or fails to start |
 | `triggers/log.jsonl` | one line per decision: polled, ignored, claimed, held, started, skipped, follow-up, failed, gap | appended, text redacted and cut to 1,000 bytes |
 | `triggers/requests/<trigger>.json` | an agent's request to turn a trigger on, until the person answers | temporary file, rename |
 | `triggers/lock` | who polls and settles now: pid, boot id, token | exclusive create |
