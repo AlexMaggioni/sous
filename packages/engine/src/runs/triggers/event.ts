@@ -101,10 +101,23 @@ const HIDDEN = /(?![\n\t])[\p{Cc}\p{Cf}\p{Default_Ignorable_Code_Point}]/gu;
 /** Text with the characters a reader cannot see removed, as an event's text loses them. */
 const withoutHidden = (value: string): string => value.replace(HIDDEN, "");
 
+/**
+ * The first `2 * max` units of a text, with its hidden characters removed. When that cut falls
+ * inside the text, the word it splits goes too. Hidden characters count toward the cut and then
+ * go, so padding can move the cut into the words a reader sees, and the part of a credential it
+ * leaves would no longer have the shape the redaction knows. A credential holds no space, so the
+ * whole split piece goes.
+ */
+function firstPart(value: string, max: number): string {
+  const kept = withoutHidden(cut(value, max * 2));
+  return value.length > max * 2 ? kept.replace(/\S*$/, "") : kept;
+}
+
 /** Hidden characters removed and credentials with a known shape hidden, then cut to TEXT_MAX. The
- *  cut comes last, so a cut never leaves part of a credential that the redaction no longer knows. */
+ *  last cut comes after the redaction, so it never leaves part of a credential the redaction no
+ *  longer knows. */
 function cleanText(value: string): string {
-  return cut(redactKnownCredentials(withoutHidden(cut(value, TEXT_MAX * 2))), TEXT_MAX);
+  return cut(redactKnownCredentials(firstPart(value, TEXT_MAX)), TEXT_MAX);
 }
 
 /** The most a source's own note may hold: the `why` of a get and the `gap` of a poll. */
@@ -115,7 +128,7 @@ const NOTE_MAX = 2_000;
  *  words. A note is one line: sous prints it inside its own lines, so a line break or a tab in it
  *  turns into a space, and a source cannot print a line that looks like one sous wrote. */
 export function cleanNote(value: string): string {
-  return cut(redactKnownCredentials(withoutHidden(cut(value, NOTE_MAX * 2)).replace(/[\n\t\u2028\u2029]+/g, " ")), NOTE_MAX);
+  return cut(redactKnownCredentials(firstPart(value, NOTE_MAX).replace(/[\n\t\u2028\u2029]+/g, " ")), NOTE_MAX);
 }
 
 /** The first `length` UTF-16 units of a string, one fewer when the cut would split a pair. */

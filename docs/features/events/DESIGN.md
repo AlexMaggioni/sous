@@ -276,7 +276,9 @@ sous builds `args.event` from the source's event with these checks.
   URL's query such as `?api_key=`. Version
   numbers, file names, domains and commit hashes stay. Then it cuts each to 20,000 characters, so
   a cut never leaves part of a credential. A private key whose END line the first cut took away
-  is hidden to the end of the text, so no part of its body stays.
+  is hidden to the end of the text, so no part of its body stays. When the first cut, at 40,000
+  characters and before the hidden characters go, falls inside the text, the word it splits goes
+  too, so padding with zero-width characters cannot leave half a credential.
 - The whole event stays under 100 KB. sous cuts `text` further to get there.
 
 So an author knows one rule. Other people wrote everything under `args.event.text`, and nothing

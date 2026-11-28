@@ -280,3 +280,26 @@ describe("a leading / in outside words", () => {
     }
   });
 });
+
+describe("zero-width padding in front of a credential", () => {
+  // The padding counts toward the first cut and then goes, so the cut falls inside the password.
+  const secret = "https://admin:hunter2supersecretpassword@db.example.com";
+  const zw = "​";
+
+  it("leaves no part of a URL password in an event's text", () => {
+    const whole = checkEvent({ key: "k", id: "1", kind: "pr", at: "2026-01-01T00:00:00Z", actor: { trust: "outside" }, text: { body: "x " + secret } });
+    assert.ok("event" in whole && !whole.event.text.body!.includes("hunter2"), "a whole one is redacted");
+    const body = zw.repeat(30_000) + "a".repeat(10_000 - 30) + " " + secret;
+    const result = checkEvent({ key: "k", id: "1", kind: "pr", at: "2026-01-01T00:00:00Z", actor: { trust: "outside" }, text: { body } });
+    assert.ok("event" in result);
+    assert.ok(!result.event.text.body!.includes("hunter2"), `the text keeps ${result.event.text.body!.slice(-40)}`);
+    assert.ok(result.event.text.body!.startsWith("a".repeat(100)), "the words before it stay");
+  });
+
+  it("leaves no part of a URL password in a note", () => {
+    assert.ok(!cleanNote("x " + secret).includes("hunter2"), "a whole one is redacted");
+    const out = cleanNote(zw.repeat(3_000) + "a".repeat(1_000 - 30) + " " + secret);
+    assert.ok(!out.includes("hunter2"), `the note keeps ${out.slice(-40)}`);
+    assert.ok(out.startsWith("a".repeat(100)), "the words before it stay");
+  });
+});
