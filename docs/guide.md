@@ -985,7 +985,8 @@ does not stop to ask. So:
 - Set `budget`, and `timeout` in the meta.
 
 `sous check` notes a step that breaks the first three. An event run never works in the project
-folder, and nobody may start or resume one with `--let-agent-answer`. `sous guide events` shows
+folder, and nobody may start or resume one with `--let-agent-answer`. Only the person answers its
+questions, even one whose author set `answeredBy: "anyone"`. `sous guide events` shows
 an agent the same rules.
 
 ## The page
@@ -1056,7 +1057,8 @@ breakpoints. Only the person gives that flag: from an agent without `--by person
 `needs_person`, and nothing starts. The record keeps it as `letAgentAnswer: { by, through, at }`,
 and `events.jsonl` gets a `let-agent-answer` line. `sous inbox --json`, `sous wait --json` and
 `sous status --json` show `answeredBy` as it stands for the run, so a question for people of such
-a run shows `"anyone"`. Their answer calls carry `--by person` only for an agent, and only where it
+a run shows `"anyone"`. A run a trigger started keeps every question for people, also one whose
+author set `"anyone"`, and shows `"people"` for it. Their answer calls carry `--by person` only for an agent, and only where it
 may not answer alone. These rules hold for `sous answer`, `sous approve` and `sous send-back`.
 Writing an answer file in the home yourself bypasses them, so agents always use `sous answer`.
 

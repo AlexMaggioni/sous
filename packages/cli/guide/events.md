@@ -50,6 +50,8 @@ cleans `item`, so its values hold no shell command. Other people wrote everythin
 - Give it first to a reader agent that holds only `Read` and answers through a `schema`. The agents
   that write code get that answer, not the raw text.
 - Put any write to the outside system, such as a comment, behind a `breakpoint`.
+- Only the person answers the run's questions. `answeredBy: "anyone"` does not let an agent answer
+  in a run a trigger started.
 
 A reader agent, in `.rulesync/subagents/ticket-reader.md`:
 

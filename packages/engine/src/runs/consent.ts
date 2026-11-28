@@ -53,19 +53,25 @@ export function authorAnsweredBy(question: { answeredBy?: unknown; breakpoint?: 
 }
 
 /** Who may answer a question as it stands for its run. A run started with --let-agent-answer
- *  opens its people questions to anyone, never its breakpoints. `record` is the root run's. */
-export function answeredByFor(question: Pick<Question, "breakpoint" | "answeredBy">, record?: Pick<RunRecord, "letAgentAnswer">): AnsweredBy {
+ *  opens its people questions to anyone, never its breakpoints. A run an outside event started
+ *  keeps every question for people, whatever its author said, since another person's text reaches
+ *  its agents. `record` is the root run's. */
+export function answeredByFor(question: Pick<Question, "breakpoint" | "answeredBy">, record?: AnswerRecord): AnsweredBy {
   const author = authorAnsweredBy(question);
   if (author === "join") return author;
+  if (record?.event) return "people";
   return author === "anyone" || (record?.letAgentAnswer && !question.breakpoint) ? "anyone" : "people";
 }
+
+/** What the answer rules read of the root run's record. */
+type AnswerRecord = Pick<RunRecord, "letAgentAnswer" | "event">;
 
 /**
  * How a caller's answer calls read: "plain" when it may answer, "by person" for an agent that
  * passes on the person's answer, and "none" for a step of a run, a schedule or the service, which
  * cannot reach the person. With no caller, the calls are the person's.
  */
-function callMode(question: Pick<Question, "breakpoint" | "answeredBy">, who: Who | undefined, record?: Pick<RunRecord, "letAgentAnswer">): "plain" | "by person" | "none" {
+function callMode(question: Pick<Question, "breakpoint" | "answeredBy">, who: Who | undefined, record?: AnswerRecord): "plain" | "by person" | "none" {
   if (question.answeredBy === "join") return "none";
   if (who === undefined || who.through.kind === "person" || answeredByFor(question, record) === "anyone") return "plain";
   return who.through.kind === "agent" ? "by person" : "none";
@@ -83,7 +89,7 @@ export function answerCommand(question: Pick<Question, "id">, verb: "answer" | "
  * one that runs as it is. An agent gets --by person on a question it may not answer alone, and a
  * step of a run gets none, since only the person answers it.
  */
-export function answerCalls(question: Pick<Question, "id" | "kind" | "choices" | "breakpoint" | "answeredBy">, who?: Who, record?: Pick<RunRecord, "letAgentAnswer">, values?: string[]): string[] {
+export function answerCalls(question: Pick<Question, "id" | "kind" | "choices" | "breakpoint" | "answeredBy">, who?: Who, record?: AnswerRecord, values?: string[]): string[] {
   const mode = callMode(question, who, record);
   if (mode === "none") return [];
   const by = mode === "by person";
@@ -120,7 +126,7 @@ export function joinName(question: Pick<Question, "join" | "step">): string {
  * the consent covers its nested runs. An agent's refusal calls pass on the person's decision,
  * `tried` at a breakpoint. A step of a run gets no call: only the person answers.
  */
-export function mayAnswer(question: Question, record: Pick<RunRecord, "letAgentAnswer">, who: Who, tried: Tried = { decision: "approve" }): void {
+export function mayAnswer(question: Question, record: AnswerRecord, who: Who, tried: Tried = { decision: "approve" }): void {
   if (question.answeredBy === "join") {
     const message = `${question.id} is a question from the agent of step "${question.step ?? "agent"}". The person answers it inside the agent's session, with sous join, not with sous answer or the page.`;
     throw new Refusal("question_for_people", message, `Step into the session: sous join ${question.runId} ${word(joinName(question))}. Answer the agent there, then leave.`, null);
