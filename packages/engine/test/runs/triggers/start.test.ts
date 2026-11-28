@@ -5,14 +5,15 @@ import { describe, it } from "node:test";
 import { readActions, type Who } from "../../../src/runs/actions.js";
 import { approveWorkflow } from "../../../src/runs/approvals.js";
 import { createRun, InputProblems, type Launcher } from "../../../src/runs/launch.js";
-import { loadRecord, runItems } from "../../../src/runs/records.js";
+import { loadRecord, runItems, updateRecord } from "../../../src/runs/records.js";
+import { useAccount, waitingRuns } from "../../../src/runs/run-accounts.js";
 import { itemsFile, readState } from "../../../src/runs/store.js";
 import { listRuns, rerunRun, resumeRun } from "../../../src/runs/run.js";
 import { claimItem } from "../../../src/runs/triggers/start.js";
 import { readClaim } from "../../../src/runs/triggers/items.js";
 import { runWorker } from "../../../src/runs/worker.js";
 import type { AgentRunner } from "../../../src/steps/agent-runner.js";
-import { PERSON, testHome } from "../../../src/testing.js";
+import { PERSON, plantState, testHome } from "../../../src/testing.js";
 import { triggerHome } from "../../helpers/triggers.js";
 
 // Every start of a workflow with meta.on carries an event, and goes through the claim of its item.
@@ -193,5 +194,36 @@ ${end}`;
     assert.equal(listRuns(paths).length, before);
     assert.deepEqual(readClaim(paths, key)!.again, []);
     assert.equal(loadRecord(paths, first.runId)?.runId, first.runId);
+  });
+});
+
+describe("a run that a later run replaced on its item", () => {
+  // A trigger's run hits the usage limit of account work, and the person reruns it meanwhile.
+  async function replacedAtLimit() {
+    const h = triggerHome();
+    await h.on();
+    h.w.touch(1, { open: true });
+    await h.round();
+    const first = readClaim(h.paths, "world/item/1")!.runId;
+    const at = new Date().toISOString();
+    plantState(h.paths, { runId: first, status: "paused", pauseReason: "usage_limit", resetHint: "Resets later", startedAt: at, updatedAt: at, agents: [], logs: [], phases: [], script: readFileSync(loadRecord(h.paths, first)!.file, "utf8") });
+    updateRecord(h.paths, first, { limit: { program: "claude", account: "work", at } });
+    const again = rerunRun(h.paths, h.launch, first, { place: "none", who: PERSON }).runId;
+    h.launched.length = 0;
+    return { h, first, again };
+  }
+
+  it("is not resumed or listed by sous account use", async () => {
+    const { h, first } = await replacedAtLimit();
+    assert.equal(waitingRuns(h.paths).some((run) => run.runId === first), false);
+    const used = useAccount(h.paths, "default", h.launch, PERSON);
+    assert.deepEqual(h.launched, []);
+    assert.deepEqual(used.moved, []);
+  });
+
+  it("is refused by its worker on a resume, whatever launched it, and stays paused", async () => {
+    const { h, first, again } = await replacedAtLimit();
+    await assert.rejects(runWorker(first, "resume", { paths: h.paths, pollMs: 20, log: () => {} }), { code: "item_taken", message: new RegExp(again) });
+    assert.equal(readState(h.paths, first)?.status, "paused");
   });
 });

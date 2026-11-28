@@ -9,6 +9,7 @@ import type { HomePaths } from "./home.js";
 import type { Launcher } from "./launch.js";
 import { workerAlive, type RunRecord } from "./records.js";
 import { listRuns } from "./run.js";
+import { laterRunOnItem } from "./triggers/start.js";
 
 /** A run that `sous account use` moved, or left waiting. */
 export interface Moved {
@@ -59,11 +60,12 @@ export interface WaitingRun {
 }
 
 /** The runs waiting at a usage limit, newest first: their worker is gone and they paused there.
- *  `sous account` lists them, and `sous account use` moves them. */
+ *  `sous account` lists them, and `sous account use` moves them. A run that a later run replaced
+ *  on its item never resumes, so it waits for nothing. */
 export function waitingRuns(paths: HomePaths): WaitingRun[] {
   const waiting: WaitingRun[] = [];
   for (const { record, pause } of listRuns(paths)) {
-    if (workerAlive(record) || pause?.reason !== "usage_limit") continue;
+    if (workerAlive(record) || pause?.reason !== "usage_limit" || laterRunOnItem(paths, record)) continue;
     // A run from before accounts, or one whose program is unknown, counts as waiting on Claude Code.
     const program = record.limit?.program ?? "claude";
     const account = record.limit?.account ?? record.accounts?.[program]?.name ?? DEFAULT;

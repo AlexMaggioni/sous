@@ -881,8 +881,8 @@ or two projects that match one item start one run, and a trigger that is turned 
 starts none for an item it claimed. To run two workflows on one item, write one workflow with
 `on` that calls both with `workflow()`. A run that fails or stops keeps its item, also one that
 `sous stop` stops or you remove before its trigger launched it. Start it again with
-`sous rerun <run>`. Once you rerun a run, the older one never goes on: the service does not
-resume it, and `sous resume` refuses it with `item_taken`, also after you remove the rerun. A step of a workflow that finds items
+`sous rerun <run>`. Once you rerun a run, the older one never goes on: the service and
+`sous account use` do not resume it, and `sous resume` refuses it with `item_taken`, also after you remove the rerun. A step of a workflow that finds items
 by itself claims each with `sous item claim <key>`, and leaves the item when the claim exits with
 `item_taken`. Such a run counts as a run on each item it claimed, so it does not resume either once
 a later run works on one of them. Your rerun of such a run takes over its items before it starts,

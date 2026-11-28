@@ -20,6 +20,7 @@ import { workflowHash } from "./approvals.js";
 import { authorAnsweredBy } from "./consent.js";
 import { Refusal } from "./refusal.js";
 import { activityWriter, endWorker, loadRecord, loadSnapshot, placeNotes, requestJoin, saveSnapshot, scopePrefix, takeJoins, takeNote, takePause, takeStepStops, takeTells, TELL_RECEIPTS, updateRecord, type NoteRequest, type RunRecord, type TellOutcome } from "./records.js";
+import { refuseLaterRun } from "./triggers/start.js";
 import { sessionHolds } from "./session-hold.js";
 import { goLimits } from "./limits.js";
 import { judge } from "./rule.js";
@@ -206,6 +207,9 @@ export async function runWorker(runId: string, mode: "start" | "resume", options
   if (!record) throw new Error(`no run ${runId}`);
   // A resume's note goes to this go only, so it is taken before any check that ends the go.
   const note = mode === "resume" ? takeNote(paths, runId) : undefined;
+  // Each caller that resumes a run checks this too. The worker checks it last, so no path resumes
+  // a run beside the later run that works on its item.
+  if (mode === "resume") refuseLaterRun(paths, record);
   const script = checkedText(paths, record, mode);
   // The steps run on the run's recorded accounts, also when the service resumes it with its own
   // environment. A dry run talks to no agent.
