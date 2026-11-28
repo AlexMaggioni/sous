@@ -68,5 +68,20 @@ export class Refusal extends Error {
   }
 }
 
-/** A word as one shell word, in single quotes when it needs them, for the calls sous gives. */
-export const word = (text: string) => (/^[\w./-]+$/.test(text) ? text : `'${text.replace(/'/g, "'\\''")}'`);
+/** A character a reader cannot see, or one that moves the cursor or the lines around it. */
+const HIDDEN = /[\p{Cc}\p{Cf}\p{Default_Ignorable_Code_Point}\p{Zl}\p{Zp}]/u;
+
+/** Each UTF-8 byte of a character as \xHH, which bash 3.2 and zsh read inside $'...'. */
+const bytes = (char: string) => [...Buffer.from(char)].map((byte) => `\\x${byte.toString(16).padStart(2, "0")}`).join("");
+
+/**
+ * A word as one shell word, in single quotes when it needs them, for the calls sous gives. A word
+ * with a hidden character, such as a carriage return or Ctrl-U in a folder's name, is quoted as
+ * $'...' with that character written as its bytes. A person who copies the call then pastes no
+ * character that edits or ends the line, and the shell still reads the word as it is.
+ */
+export const word = (text: string): string => {
+  if (/^[\w./-]+$/.test(text)) return text;
+  if (!HIDDEN.test(text)) return `'${text.replace(/'/g, "'\\''")}'`;
+  return `$'${[...text].map((char) => (char === "\\" || char === "'" ? `\\${char}` : HIDDEN.test(char) ? bytes(char) : char)).join("")}'`;
+};

@@ -81,6 +81,20 @@ describe("turning a trigger on", () => {
     assert.deepEqual(readTriggerRequests(h.paths), [], "the person's turn-on answers the request");
   });
 
+  it("writes a request whose command holds no raw hidden character of the file's name, so the person can paste it", async () => {
+    const h = triggerHome();
+    const file = join(h.projectDir, ".sous", "workflows", "fix\u0015touch PWNED\r.js");
+    copyFileSync(join(h.projectDir, ".sous", "workflows", "fix.js"), file);
+    await assert.rejects(h.on({ who: AGENT, workflow: file }), (error: Error & { code?: string; forPerson?: string }) => {
+      assert.equal(error.code, "trigger_for_people");
+      assert.doesNotMatch(error.forPerson ?? "", /[\u0000-\u001f\u007f]/);
+      return true;
+    });
+    const [request] = readTriggerRequests(h.paths);
+    assert.doesNotMatch(request?.command ?? "", /[\u0000-\u001f\u007f]/, "the page copies this command as it is");
+    assert.ok(request?.command?.includes("\\x15touch PWNED\\x0d.js"), request?.command);
+  });
+
   it("shows a request's terms as the file says now, and says when they changed since the agent asked", async () => {
     const h = triggerHome({ on: { maxActive: 1, inputs: { mode: "read-only" } }, meta: { inputs: { mode: { type: "string", default: "push to main" } } } });
     await assert.rejects(h.on({ who: AGENT }), { code: "trigger_for_people" });
