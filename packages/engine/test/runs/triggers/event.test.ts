@@ -96,6 +96,27 @@ describe("checkEvent", () => {
     assert.ok(Object.keys(event.item).length < 100);
   });
 
+  it("drops no more item fields than it must, as it counts the size while it cuts", () => {
+    const item = Object.fromEntries(Array.from({ length: 100 }, (_, index) => [`f${index}`, Array.from({ length: 100 }, () => "x".repeat(200))]));
+    const event = checked({ ...good, item: { number: 7, ...item }, text: { body: "y".repeat(20_000) } });
+    const size = Buffer.byteLength(JSON.stringify(event));
+    assert.ok(size <= 100_000 && size > 100_000 - 20_500, `${size} bytes: each field is about 20 KB, so one field less would do`);
+  });
+
+  it("checks an event of 6 MB in well under a second", () => {
+    const text: Record<string, string> = {};
+    const item: Record<string, string[]> = {};
+    for (let index = 0; index < 100; index++) {
+      text[`t${index}`] = "\u20ac".repeat(40_000);
+      item[`i${index}`] = Array(100).fill("a".repeat(200));
+    }
+    const started = Date.now();
+    const event = checked({ ...good, text, item });
+    const took = Date.now() - started;
+    assert.ok(Buffer.byteLength(JSON.stringify(event)) <= 100_000);
+    assert.ok(took < 1000, `one event took ${took} ms to check`);
+  });
+
   it("keeps a field named __proto__ out, so no event sets the prototype of its item or text", () => {
     const raw = JSON.parse('{"id":"a","key":"k/1","kind":"matched","at":"2026-11-26T10:00:00Z","item":{"__proto__":["x"],"ok":1},"text":{"__proto__":"y","body":"z"}}');
     const event = checked(raw);
@@ -163,12 +184,18 @@ describe("the words of an event", () => {
   it("turns a leading + of an item value into _, as it does a leading -", () => {
     assert.deepEqual(checked({ ...good, item: { a: "+x", b: "-y", c: "a+b" } }).item, { a: "_x", b: "_y", c: "a+b" });
   });
+
+  it("turns a leading # of an item value, a field name and an author's name into something no shell reads as a comment", () => {
+    const event = checked({ ...good, actor: { name: "#me", trust: "member" }, item: { branch: "#skip", "#name": 1, list: ["#a", "b#c"] } });
+    assert.deepEqual(event.item, { branch: "_skip", _name: 1, list: ["_a", "b#c"] });
+    assert.equal(event.actor.name, "%23me");
+  });
 });
 
 describe("isEventName", () => {
-  it("takes letters, digits and . _ - / : @ # +, 1 to 200 of them", () => {
+  it("takes letters, digits and . _ - / : @ # +, 1 to 200 of them, and no - + or # first", () => {
     assert.ok(isEventName("linear/ENG-12"));
     assert.ok(isEventName("github/acme/api/pr/7#c:1+@x"));
-    for (const bad of ["", "a b", "a;b", "a$b", "é", 7, undefined, "x".repeat(201)]) assert.equal(isEventName(bad), false, String(bad));
+    for (const bad of ["", "a b", "a;b", "a$b", "é", 7, undefined, "x".repeat(201), "-rf", "+x", "#skip"]) assert.equal(isEventName(bad), false, String(bad));
   });
 });

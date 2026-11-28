@@ -20,23 +20,26 @@ export interface CheckedEvent {
   text: Record<string, string>;
 }
 
-const NAME = /^[A-Za-z0-9._\-/:@#+]{1,200}$/;
+// A name starts with a letter, a digit or . _ / : @, so it never reads as an option or a comment.
+const NAME = /^[A-Za-z0-9._/:@][A-Za-z0-9._\-/:@#+]{0,199}$/;
 const URL = /^https:\/\/[A-Za-z0-9._\-/:@#+%=?]{1,1990}$/;
 const ISO = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:?\d{2})$/;
 const TRUST = new Set<Trust>(["self", "member", "outside", "bot", "unknown"]);
 const TEXT_MAX = 20_000;
 const EVENT_MAX = 100_000;
 
-/** A key, an id or a kind as sous takes it: letters, digits and . _ - / : @ # +, 200 at most. */
+/** A key, an id or a kind as sous takes it: letters, digits and . _ - / : @ # +, 200 at most,
+ *  and no "-", "+" or "#" first. */
 export function isEventName(value: unknown): value is string {
   return typeof value === "string" && NAME.test(value);
 }
 
-/** Every character outside the safe set, and a leading "-" or "+", becomes "_". Cut to 200. A
- *  leading "-" or "+" could read as an option to a command that gets the value. */
+/** Every character outside the safe set, and a leading "-", "+" or "#", becomes "_". Cut to 200.
+ *  A leading "-" or "+" could read as an option to a command that gets the value, and a shell
+ *  reads the rest of its line after a leading "#" as a comment. */
 function cleanWord(value: string, extra = ""): string {
   const allowed = new RegExp(`[^A-Za-z0-9._\\-/:@#+${extra}]`, "g");
-  return value.slice(0, 200).replace(allowed, "_").replace(/^[-+]/, "_");
+  return value.slice(0, 200).replace(allowed, "_").replace(/^[-+#]/, "_");
 }
 
 const NAME_CHAR = /^[A-Za-z0-9._\-/:@#+[\]]$/;
@@ -53,7 +56,7 @@ function escapeChar(char: string): string {
 /**
  * A name written with the safe characters alone, and no two names written the same. Every other
  * character, "%" too, becomes the %XX escapes of its UTF-8 bytes, and so does a leading "-" or
- * "+", which could read as an option. A name such as dependabot[bot] keeps its brackets. With a
+ * "+", which could read as an option, and a leading "#", which a shell reads as a comment. A name such as dependabot[bot] keeps its brackets. With a
  * `max`, a longer result is cut at a character and ends in "%%", which no whole name can hold, so a
  * cut name never equals a name in `from`.
  */
@@ -61,7 +64,7 @@ export function writeName(name: string, max = Infinity): string {
   let out = "";
   let fits = "";
   for (const char of name) {
-    out += NAME_CHAR.test(char) && !(out === "" && (char === "-" || char === "+")) ? char : escapeChar(char);
+    out += NAME_CHAR.test(char) && !(out === "" && (char === "-" || char === "+" || char === "#")) ? char : escapeChar(char);
     if (out.length > max) return `${fits}%%`;
     if (out.length <= max - 2) fits = out;
   }
@@ -116,7 +119,7 @@ const record = (value: unknown): Record<string, unknown> => (value && typeof val
 export function checkEvent(raw: unknown): { event: CheckedEvent } | { error: string } {
   const value = record(raw);
   for (const field of ["key", "id", "kind"] as const) {
-    if (!isEventName(value[field])) return { error: `the event's ${field} must be 1 to 200 letters, digits or . _ - / : @ # +, got ${JSON.stringify(value[field])?.slice(0, 80)}` };
+    if (!isEventName(value[field])) return { error: `the event's ${field} must be 1 to 200 letters, digits or . _ - / : @ # +, not starting with - + or #, got ${JSON.stringify(value[field])?.slice(0, 80)}` };
   }
   if (typeof value.at !== "string" || !ISO.test(value.at) || Number.isNaN(Date.parse(value.at))) {
     return { error: `the event's at must be an ISO time, got ${JSON.stringify(value.at)?.slice(0, 80)}` };
@@ -145,19 +148,32 @@ export function checkEvent(raw: unknown): { event: CheckedEvent } | { error: str
 
 /**
  * Cut the longest text in half until the whole event is under 100 KB. When the texts are empty and
- * the event is still too big, the largest item fields go, one at a time.
+ * the event is still too big, the largest item fields go, one at a time. The size is counted once
+ * and then kept up to date by each change, so a large event costs one pass over its fields, not
+ * one per cut.
  */
 function fitEvent(event: CheckedEvent): CheckedEvent {
-  const size = () => Buffer.byteLength(JSON.stringify(event));
-  while (size() > EVENT_MAX) {
-    const longest = Object.entries(event.text).sort((a, b) => b[1].length - a[1].length)[0];
-    if (longest && longest[1].length > 0) {
-      event.text[longest[0]] = cut(longest[1], Math.floor(longest[1].length / 2));
-      continue;
-    }
-    const largest = Object.entries(event.item).sort((a, b) => JSON.stringify(b[1]).length - JSON.stringify(a[1]).length)[0];
-    if (!largest) break;
-    delete event.item[largest[0]];
+  const bytes = (value: unknown) => Buffer.byteLength(JSON.stringify(value));
+  let size = bytes(event);
+  const textBytes = new Map(Object.entries(event.text).map(([name, value]) => [name, bytes(value)]));
+  while (size > EVENT_MAX) {
+    let longest: string | undefined;
+    for (const name of textBytes.keys()) if (event.text[name]!.length > (longest === undefined ? 0 : event.text[longest]!.length)) longest = name;
+    if (longest === undefined) break;
+    const half = cut(event.text[longest]!, Math.floor(event.text[longest]!.length / 2));
+    event.text[longest] = half;
+    const after = bytes(half);
+    size -= textBytes.get(longest)! - after;
+    textBytes.set(longest, after);
+  }
+  const itemLength = new Map(Object.entries(event.item).map(([name, value]) => [name, JSON.stringify(value).length]));
+  while (size > EVENT_MAX && itemLength.size) {
+    let largest: string | undefined;
+    for (const [name, length] of itemLength) if (largest === undefined || length > itemLength.get(largest)!) largest = name;
+    // The field's name, its colon, its value, and the comma beside it when another field stays.
+    size -= bytes(largest!) + 1 + bytes(event.item[largest!]) + (itemLength.size > 1 ? 1 : 0);
+    itemLength.delete(largest!);
+    delete event.item[largest!];
   }
   return event;
 }
