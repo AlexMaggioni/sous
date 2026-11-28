@@ -7,7 +7,9 @@ import { loadConfig, type HomePaths } from "./home.js";
 
 export function notify(title: string, message: string, enabled = true): void {
   if (!enabled || process.env.SOUS_NOTIFY === "0" || process.platform !== "darwin") return;
-  const quote = (text: string) => `"${text.replace(/\\/g, "\\\\").replace(/"/g, '\\"').slice(0, 240)}"`;
+  // Cut first, then escape, so the cut never leaves a lone backslash that ends the string early
+  // and runs the rest of the line as AppleScript.
+  const quote = (text: string) => `"${text.slice(0, 240).replace(/\\/g, "\\\\").replace(/"/g, '\\"')}"`;
   try {
     const child = spawn("osascript", ["-e", `display notification ${quote(message)} with title ${quote(title)}`], {
       stdio: "ignore",
