@@ -393,6 +393,21 @@ export function noteRunItem(paths: HomePaths, runId: string, key: string): void 
   appendJsonLineDurably(itemsFile(paths, runId), { key });
 }
 
+/**
+ * Note that the person reran `runId` as `rerunId`. createRun writes it before the rerun's record,
+ * in the file of the run's items, which runItems reads only for keys. The note counts only while
+ * the rerun's record is there, so a crash between the two leaves a note that counts for nothing.
+ */
+export function noteRerun(paths: HomePaths, runId: string, rerunId: string): void {
+  appendJsonLineDurably(itemsFile(paths, runId), { rerun: rerunId });
+}
+
+/** The runs the person started to rerun `runId`, as noteRerun wrote them, whose records are there. */
+export function personReruns(paths: HomePaths, runId: string): string[] {
+  const reruns = readJsonLines<{ rerun?: unknown }>(itemsFile(paths, runId)).flatMap((line) => (typeof line.rerun === "string" ? [line.rerun] : []));
+  return reruns.filter((rerun) => isRunId(rerun) && loadRecord(paths, rerun) !== undefined);
+}
+
 /** The item keys a run works on: the key of its event and the keys its steps claimed. */
 export function runItems(paths: HomePaths, record: Pick<RunRecord, "runId" | "event">): string[] {
   const claimed = readJsonLines<{ key?: unknown }>(itemsFile(paths, record.runId)).flatMap((line) => (typeof line.key === "string" ? [line.key] : []));

@@ -10,7 +10,7 @@ import { makePlace, preparePlace, type PreparedPlace } from "../places/places.js
 import { loadConfig, rememberProject, type HomePaths, type OrcConfig, type Place } from "./home.js";
 import { accountsForRun } from "../accounts.js";
 import { bootId } from "../process-alive.js";
-import { loadRecord, saveRecord, updateRecord, type RunRecord } from "./records.js";
+import { loadRecord, noteRerun, saveRecord, updateRecord, type RunRecord } from "./records.js";
 import { logFile } from "./store.js";
 import type { Priority } from "./slots.js";
 import { Refusal } from "./refusal.js";
@@ -114,6 +114,8 @@ export function createRun(paths: HomePaths, request: CreateRunRequest): RunRecor
   const accounts = accountsForRun(paths, process.env, { caller: request.caller, parentRunId: request.startedByRun });
   const event = eventStart ? joinClaim(paths, eventStart.event, request.who, runId, resolved.name) : undefined;
   if (held.length && person) joinHeldClaims(paths, held, request.rerunOf!, runId, request.who);
+  // The run the person reran may still resume. It no longer claims an item, since the rerun does.
+  if (request.rerunOf && person && request.origin !== "check") noteRerun(paths, request.rerunOf, runId);
   const record: RunRecord = {
     runId,
     workflow: resolved.name,

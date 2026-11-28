@@ -5,7 +5,7 @@
 import { bootId } from "../../process-alive.js";
 import { recordAction, type Who } from "../actions.js";
 import type { HomePaths } from "../home.js";
-import { isRunId, loadRecord, noteRunItem, runItems, workerAlive, type RunRecord } from "../records.js";
+import { isRunId, loadRecord, noteRunItem, personReruns, runItems, workerAlive, type RunRecord } from "../records.js";
 import { Refusal } from "../refusal.js";
 import { readState } from "../store.js";
 import { checkEvent, isEventName, urlOf, type CheckedEvent } from "./event.js";
@@ -128,6 +128,10 @@ export function claimItem(paths: HomePaths, key: string, who: Who, url?: string,
   if (through.kind === "run" && !isRunId(through.runId)) throw new Refusal("no_such_run", `SOUS_RUN_ID holds ${JSON.stringify(through.runId).slice(0, 80)}, which is not a run id`, "Claim the item from a step of the run that works on it.", null);
   // A dry run claims nothing. Its step gets the answer a real run would get, and no file changes.
   const dry = through.kind === "run" && loadRecord(paths, through.runId)?.origin === "check";
+  // A run the person reran claims nothing more: a usage limit could pause it before its claim
+  // step, and the rerun the person made meanwhile claims the item itself.
+  const rerun = through.kind === "run" && !dry ? personReruns(paths, through.runId)[0] : undefined;
+  if (through.kind === "run" && rerun) throw new Refusal("item_taken", `the person reran ${through.runId} as run ${rerun}, which claims ${key} instead, so this run leaves it`, `Look at run ${rerun}, which works on the item.`, `sous show ${rerun} --json`);
   if (through.kind === "run" && !dry) noteRunItem(paths, through.runId, key);
   const at = now.toISOString();
   const claim: Claim =

@@ -208,6 +208,40 @@ ${end}`;
     assert.deepEqual(readClaim(paths, key)!.again, []);
     assert.equal(loadRecord(paths, first.runId)?.runId, first.runId);
   });
+  it("paused at the usage limit before its claim step claims nothing after the person reruns it, so one item gets one run", async () => {
+    const { paths, projectDir } = testHome({ scan: scan("return 'ok'") }, { retries: 0 });
+    const holder = { runId: "" };
+    const runner = {
+      async run(prompt: string) {
+        if (prompt === "claim") claimItem(paths, key, { by: "agent", through: { kind: "run", runId: holder.runId } });
+        return `${prompt} done`;
+      },
+    } as unknown as AgentRunner;
+    const first = createRun(paths, { who: PERSON, workflow: "scan", projectDir, inputs: {} });
+    const at = new Date().toISOString();
+    plantState(paths, { runId: first.runId, status: "paused", pauseReason: "usage_limit", resetHint: "Resets later", startedAt: at, updatedAt: at, agents: [], logs: [], phases: [], script: readFileSync(loadRecord(paths, first.runId)!.file, "utf8") });
+    updateRecord(paths, first.runId, { limit: { program: "claude", account: "work", at } });
+    // The person reruns it while it waits. It holds no item yet, so the rerun joins no claim.
+    const rerun = rerunRun(paths, recordOnly, first.runId, { place: "none", who: PERSON });
+    // The old run may still resume, and its claim step reaches the item first.
+    holder.runId = first.runId;
+    await runWorker(first.runId, "resume", { paths, inner: runner, pollMs: 20, log: quiet });
+    assert.notEqual(readState(paths, first.runId)?.status, "completed", "the old run's claim step is refused");
+    assert.equal(readClaim(paths, key), undefined, "and it writes no claim");
+    holder.runId = rerun.runId;
+    await runWorker(rerun.runId, "start", { paths, inner: runner, pollMs: 20, log: quiet });
+    assert.equal(readState(paths, rerun.runId)?.status, "completed");
+    assert.equal(readClaim(paths, key)?.runId, rerun.runId, "the rerun holds the item alone");
+    assert.deepEqual(readClaim(paths, key)?.again, []);
+  });
+
+  it("an agent's rerun leaves the old run's claims as they were", async () => {
+    const { paths, projectDir } = testHome({ scan: scan("return 'ok'") }, { retries: 0 });
+    const first = createRun(paths, { who: PERSON, workflow: "scan", projectDir, inputs: {} });
+    const step: Who = { by: "agent", through: { kind: "run", runId: first.runId } };
+    rerunRun(paths, recordOnly, first.runId, { place: "none", who: AGENT });
+    assert.equal(claimItem(paths, key, step).runId, first.runId, "only the person's rerun takes the item from it");
+  });
 });
 
 describe("a run that a later run replaced on its item", () => {
