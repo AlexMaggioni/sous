@@ -394,6 +394,11 @@ async function getOne(watch, request, client, now) {
     const other = await fetchOne(named, client, now);
     throw new Error(`${request.url} is the ticket ${other.id}, not the item ${request.key}`);
   }
+  // A ticket of a team the watch leaves out fails it, and its event stays out of the answer: an
+  // agent's dry run may ask, and the key must not read it other teams' words.
+  if (watch.team.length && !watch.team.some((team) => same(team, issue.team?.key) || same(team, issue.team?.name))) {
+    return { matches: false, why: `it is in the team ${issue.team?.key}, not ${either(watch.team)}` };
+  }
   const found = await client.query(MATCHES, { filter: { and: [issueFilter(watch), { id: { eq: issue.id } }] } }, now);
   const matches = found.data.issues.nodes.length > 0 && !issue.archivedAt;
   const why = matches ? undefined : (matchFailure(issue, watch) ?? "it does not meet watch.filter");

@@ -249,9 +249,34 @@ describe("an event sous checked before", () => {
 });
 
 describe("isEventName", () => {
-  it("takes letters, digits and . _ - / : @ # +, 1 to 200 of them, and no - + or # first", () => {
+  it("takes letters, digits and . _ - / : @ # +, 1 to 200 of them, and no - + # or / first", () => {
     assert.ok(isEventName("linear/ENG-12"));
     assert.ok(isEventName("github/acme/api/pr/7#c:1+@x"));
-    for (const bad of ["", "a b", "a;b", "a$b", "é", 7, undefined, "x".repeat(201), "-rf", "+x", "#skip"]) assert.equal(isEventName(bad), false, String(bad));
+    for (const bad of ["", "a b", "a;b", "a$b", "é", 7, undefined, "x".repeat(201), "-rf", "+x", "#skip", "/compact"]) assert.equal(isEventName(bad), false, String(bad));
+  });
+});
+
+describe("a leading / in outside words", () => {
+  const raw = { id: "linear-1", key: "linear/issue/1", kind: "matched", at: "2026-11-26T10:00:00Z", actor: { name: "/compact", trust: "member" }, item: { labels: ["/review", "ok/x"], state: "/compact" }, text: { title: "/compact keeps its slash in text" } };
+
+  it("becomes _ in an item value and %2F in an author's name, so no prompt that starts with one runs a slash command", () => {
+    const result = checkEvent(raw);
+    assert.ok("event" in result);
+    assert.deepEqual(result.event.item, { labels: ["_review", "ok/x"], state: "_compact" });
+    assert.equal(result.event.actor.name, "%2Fcompact");
+    assert.equal(result.event.text.title, "/compact keeps its slash in text");
+    const again = checkEvent(result.event, "checked");
+    assert.ok("event" in again);
+    assert.deepEqual(again.event, result.event, "a second check changes nothing");
+    const kept = checkEvent({ ...raw, actor: { name: "/compact", trust: "member" } }, "checked");
+    assert.ok("event" in kept);
+    assert.equal(kept.event.actor.name, "%2Fcompact", "a claim's name that starts with / is written again");
+  });
+
+  it("makes a key, an id or a kind a source error", () => {
+    for (const field of ["key", "id", "kind"]) {
+      const result = checkEvent({ ...raw, [field]: "/compact" });
+      assert.ok("error" in result && result.error.includes("not starting with - + # or /"), field);
+    }
   });
 });

@@ -453,6 +453,16 @@ describe("linear-issue get", () => {
   });
 });
 
+describe("linear-issue get of a ticket in a team the watch leaves out", () => {
+  it("answers that it fails the watch, with no event, so an agent's dry run reads no other team's words", async () => {
+    const { linear, ask } = setup({ team: "ENG" });
+    const issue = linear.add({ team: { key: "OPS", name: "Operations" }, title: "a private plan" });
+    assert.deepEqual(await ask({ verb: "get", key: key(issue) }), { matches: false, why: 'it is in the team OPS, not "ENG"' });
+    const mine = linear.add();
+    assert.equal((await ask<GetAnswer>({ verb: "get", key: key(mine) })).event!.key, key(mine), "a ticket of the watched team still has its event");
+  });
+});
+
 describe("linear-issue errors", () => {
   it("needs the key, a key Linear takes, and right watch values", async () => {
     const linear = fakeLinear();

@@ -13,7 +13,8 @@ export function notify(title: string, message: string, enabled = true): void {
   // Hidden characters go first, so none can reorder or hide the words the person reads. Then the
   // cut, then the escape, so the cut never leaves a lone backslash that ends the string early and
   // runs the rest of the line as AppleScript.
-  const quote = (text: string) => `"${Array.from(text.replace(HIDDEN, "")).slice(0, 240).join("").replace(/\\/g, "\\\\").replace(/"/g, '\\"')}"`;
+  // A line or paragraph separator breaks the banner into lines, so it becomes a space.
+  const quote = (text: string) => `"${Array.from(text.replace(/[\u2028\u2029]/g, " ").replace(HIDDEN, "")).slice(0, 240).join("").replace(/\\/g, "\\\\").replace(/"/g, '\\"')}"`;
   try {
     const child = spawn("osascript", ["-e", `display notification ${quote(message)} with title ${quote(title)}`], {
       stdio: "ignore",

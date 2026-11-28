@@ -444,7 +444,9 @@ async function runOnAccounts(
     cwd: record.cwd,
     confirm: confirm as never,
     // Code steps also get the project folder, since a run may work elsewhere (a worktree, a scratch folder).
-    codeEnv: { env: { ...secrets, SOUS_PROJECT: record.projectDir }, base, onActivity, ...(options.dryRun ? { onDryRunCheck: dryRunCheck(log, options) } : {}) },
+    // They get the run's id too, which a dry run in the cli's own process does not have in its
+    // environment, so a sous command from a dry run's step is a step's, not the person's.
+    codeEnv: { env: { ...secrets, SOUS_PROJECT: record.projectDir, SOUS_RUN_ID: runId }, base, onActivity, ...(options.dryRun ? { onDryRunCheck: dryRunCheck(log, options) } : {}) },
     ...(record.concurrency ? { concurrency: record.concurrency } : {}),
     // A dry run keeps a cap on its calls, since it starts no program and a loop would never end.
     ...(options.dryRun ? { maxAgents: DRY_RUN_MAX_CALLS } : {}),

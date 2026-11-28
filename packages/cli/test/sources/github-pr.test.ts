@@ -506,7 +506,16 @@ describe("github-pr get", () => {
     const { gh, ask } = setup({ repo: "acme/web" });
     gh.add(1001);
     const answer = await ask<GetAnswer>({ verb: "get", url: "https://github.com/acme/api/pull/1" });
-    assert.deepEqual([answer.matches, answer.why], [false, "it is in acme/api, not acme/web"]);
+    // No event: an agent's dry run may ask, and the token must not read it another repository's words.
+    assert.deepEqual(answer, { matches: false, why: "it is in acme/api, not acme/web" });
+  });
+
+  it("refuses an owner or a name of . or .., which fetch would read as a step up the path", async () => {
+    const { gh, ask } = setup();
+    gh.add(1001);
+    for (const url of ["https://github.com/acme/../pull/12", "https://github.com/../api/pull/12", "https://github.com/acme/./pull/12"]) {
+      await assert.rejects(ask({ verb: "get", url }), /not a link to a GitHub pull request/, url);
+    }
   });
 });
 

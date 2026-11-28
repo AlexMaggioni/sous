@@ -20,13 +20,14 @@ export interface CheckedEvent {
   text: Record<string, string>;
 }
 
-// A name starts with a letter, a digit or . _ / : @, so it never reads as an option or a comment.
-const NAME = /^[A-Za-z0-9._/:@][A-Za-z0-9._\-/:@#+]{0,199}$/;
+// A name starts with a letter, a digit or . _ : @, so it never reads as an option, a comment or
+// an agent's slash command.
+const NAME = /^[A-Za-z0-9._:@][A-Za-z0-9._\-/:@#+]{0,199}$/;
 const URL = /^https:\/\/[A-Za-z0-9._\-/:@#+%=?]{1,1990}$/;
 /** An event's URL, when sous may show it and put it in a command. A URL with a name before an @
  *  in its host part reads as one host and opens another, and a URL that holds a credential, such as
  *  ?token=, would leak it into claims, logs and commands, so either is left out. */
-const urlOf = (value: unknown): string | undefined =>
+export const urlOf = (value: unknown): string | undefined =>
   typeof value === "string" && URL.test(value) && !/^https:\/\/[^/?#]*@/.test(value) && redactKnownCredentials(value) === value ? value : undefined;
 const ISO = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:?\d{2})$/;
 const TRUST = new Set<Trust>(["self", "member", "outside", "bot", "unknown"]);
@@ -34,17 +35,18 @@ const TEXT_MAX = 20_000;
 const EVENT_MAX = 100_000;
 
 /** A key, an id or a kind as sous takes it: letters, digits and . _ - / : @ # +, 200 at most,
- *  and no "-", "+" or "#" first. */
+ *  and no "-", "+", "#" or "/" first. */
 export function isEventName(value: unknown): value is string {
   return typeof value === "string" && NAME.test(value);
 }
 
-/** Every character outside the safe set, and a leading "-", "+" or "#", becomes "_". Cut to 200.
- *  A leading "-" or "+" could read as an option to a command that gets the value, and a shell
- *  reads the rest of its line after a leading "#" as a comment. */
+/** Every character outside the safe set, and a leading "-", "+", "#" or "/", becomes "_". Cut to
+ *  200. A leading "-" or "+" could read as an option to a command that gets the value, a shell
+ *  reads the rest of its line after a leading "#" as a comment, and an agent reads a prompt that
+ *  starts with "/" as a slash command. */
 function cleanWord(value: string, extra = ""): string {
   const allowed = new RegExp(`[^A-Za-z0-9._\\-/:@#+${extra}]`, "g");
-  return value.slice(0, 200).replace(allowed, "_").replace(/^[-+#]/, "_");
+  return value.slice(0, 200).replace(allowed, "_").replace(/^[-+#/]/, "_");
 }
 
 const NAME_CHAR = /^[A-Za-z0-9._\-/:@#+[\]]$/;
@@ -61,7 +63,9 @@ function escapeChar(char: string): string {
 /**
  * A name written with the safe characters alone, and no two names written the same. Every other
  * character, "%" too, becomes the %XX escapes of its UTF-8 bytes, and so does a leading "-" or
- * "+", which could read as an option, and a leading "#", which a shell reads as a comment. A name such as dependabot[bot] keeps its brackets. With a
+ * "+", which could read as an option, a leading "#", which a shell reads as a comment, and a
+ * leading "/", which an agent reads as a slash command. A name such as dependabot[bot] keeps its
+ * brackets. With a
  * `max`, a longer result is cut at a character and ends in "%%", which no whole name can hold, so a
  * cut name never equals a name in `from`.
  */
@@ -69,7 +73,7 @@ export function writeName(name: string, max = Infinity): string {
   let out = "";
   let fits = "";
   for (const char of name) {
-    out += NAME_CHAR.test(char) && !(out === "" && (char === "-" || char === "+" || char === "#")) ? char : escapeChar(char);
+    out += NAME_CHAR.test(char) && !(out === "" && "-+#/".includes(char)) ? char : escapeChar(char);
     if (out.length > max) return `${fits}%%`;
     if (out.length <= max - 2) fits = out;
   }
@@ -79,9 +83,9 @@ export function writeName(name: string, max = Infinity): string {
 /** An author's name as the event holds it: written by writeName and cut to 200. */
 const cleanName = (name: string) => writeName(name, NAME_MAX);
 
-/** A name as writeName writes it: safe characters and %XX escapes, no "-", "+" or "#" first, at
+/** A name as writeName writes it: safe characters and %XX escapes, no "-", "+", "#" or "/" first, at
  *  most 200 long, and "%%" at the end of a cut one. */
-const WRITTEN_NAME = /^(?![-+#])(?:[A-Za-z0-9._\-/:@#+[\]]|%[0-9A-F]{2})*(?:%%)?$/;
+const WRITTEN_NAME = /^(?![-+#/])(?:[A-Za-z0-9._\-/:@#+[\]]|%[0-9A-F]{2})*(?:%%)?$/;
 
 /** The name of an event sous checked before, as a claim keeps it. writeName escapes "%" too, so
  *  writing a written name again would change it. A name that is not in the written form is
@@ -151,7 +155,7 @@ const quoted = (value: unknown): string => cut(cleanNote(JSON.stringify(value) ?
 export function checkEvent(raw: unknown, from: "source" | "checked" = "source"): { event: CheckedEvent } | { error: string } {
   const value = record(raw);
   for (const field of ["key", "id", "kind"] as const) {
-    if (!isEventName(value[field])) return { error: `the event's ${field} must be 1 to 200 letters, digits or . _ - / : @ # +, not starting with - + or #, got ${quoted(value[field])}` };
+    if (!isEventName(value[field])) return { error: `the event's ${field} must be 1 to 200 letters, digits or . _ - / : @ # +, not starting with - + # or /, got ${quoted(value[field])}` };
   }
   if (typeof value.at !== "string" || !ISO.test(value.at) || Number.isNaN(Date.parse(value.at))) {
     return { error: `the event's at must be an ISO time, got ${quoted(value.at)}` };

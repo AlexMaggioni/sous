@@ -55,3 +55,10 @@ it("removes hidden characters before the cut, so none reorders or hides the word
   assert.equal(match[1], `ok[8m${"b".repeat(240 - 5)}`);
   assert.equal(match[2], "fix held");
 });
+
+it("turns a line or paragraph separator into a space, so an agent's answer cannot break the banner into lines", { skip: process.platform !== "darwin" }, async () => {
+  const script = await scriptFor("sous: an agent decided", "Claude Code answered no\u2028\u2028\u2029 to Deploy? in run r-1.");
+  const match = new RegExp(`^display notification ${STRING} with title ${STRING}$`).exec(script);
+  assert.ok(match, `two whole strings: ${script}`);
+  assert.equal(match[1], "Claude Code answered no    to Deploy? in run r-1.");
+});

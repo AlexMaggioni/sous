@@ -8,6 +8,7 @@ import { commandOf } from "../src/api/send.ts";
 import { StartDialog } from "../src/start/start-dialog.tsx";
 import { closeStart, openStart } from "../src/start/start-store.ts";
 import { checkValues, initialValues, startArgv } from "../src/start/start-words.ts";
+import { Path } from "../src/ui/facts.tsx";
 import { Overlays } from "../src/ui/overlays.tsx";
 
 const INPUTS: Input[] = [
@@ -229,4 +230,28 @@ test("the start dialog shows a workflow's description and an input's description
   const dialog = await startShip();
   expect.soft(within(dialog).getByText(/Build and test a branch/).textContent, "description").not.toContain(RLO);
   expect.soft(within(dialog).getByText(/The branch/).textContent, "input description").not.toContain(RLO);
+});
+
+// An agent can name a workflow file so it reads as another. The file name shows in the header of
+// the diff that the review step shows before Approve and start, and in the workflow page's File fact.
+const ODD = `ship${RLO}sj.ognid`;
+const ODD_FILE = `/tmp/shop/.sous/workflows/${ODD}.js`;
+
+test("the review step before Approve and start shows the file name with hidden characters as codes", async () => {
+  // The page names the workflow plainly here, so the stand-in's path matches. The file name holds the mark.
+  serve(workflow({ inputs: [], file: ODD_FILE, approved: { by: "person", at: "2026-11-20T10:00:00.000Z", changedSince: true } }));
+  open();
+  await screen.findByText("Every workflow");
+  act(() => openStart("ship"));
+  const dialog = await screen.findByRole("dialog", { name: "Start ship" });
+  await within(dialog).findByText("Changed since you approved it.");
+  await userEvent.click(within(dialog).getByRole("button", { name: "Start" }));
+  await within(dialog).findByRole("button", { name: "Approve and start" });
+  const header = await within(dialog).findByText(/^ship/, { selector: "span" });
+  expect(header.textContent).toBe("ship\\u{202e}sj.ognid.js");
+});
+
+test("the File fact shows the file name and its tooltip with hidden characters as codes, and copies the path as it is", () => {
+  render(<Path path={ODD_FILE} />);
+  expect(screen.getByRole("button", { name: /^ship/ }).textContent).toBe("ship\\u{202e}sj.ognid.js");
 });

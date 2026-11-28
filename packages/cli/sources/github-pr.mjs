@@ -409,6 +409,8 @@ async function getOne(watch, request, gh) {
     const host = parts?.[1].toLowerCase();
     if (!parts || (host !== "github.com" && host !== gh.webHost)) throw new Error(`${request.url} is not a link to a GitHub pull request, such as https://${gh.webHost}/acme/api/pull/12`);
     const [, , owner, name, number] = parts;
+    // fetch reads "." and ".." as path steps, so /repos/acme/../pulls/12 would ask for another path.
+    if ([owner, name].some((part) => part === "." || part === "..")) throw new Error(`${request.url} is not a link to a GitHub pull request, such as https://${gh.webHost}/acme/api/pull/12`);
     const path = `/repos/${owner}/${name}/pulls/${number}`;
     try {
       pr = objectIn(await gh.get(path), path);
@@ -419,9 +421,11 @@ async function getOne(watch, request, gh) {
       await gh.get(`/repos/${owner}/${name}`);
       return { matches: false, why: `GitHub has no pull request ${owner}/${name}#${number} now` };
     }
-    // A link to another repository is a pull request that fails the watch. A link to the watched
-    // one that comes back with another name means the repository was renamed.
+    // A link to the watched repository that comes back with another name means it was renamed. A
+    // pull request of another repository fails the watch, and its event stays out of the answer: an
+    // agent's dry run may ask, and the token must not read it other repositories' words.
     if (same(`${owner}/${name}`, watch.repo)) checkName(pr, watch);
+    else if (!same(pr.base?.repo?.full_name ?? "", watch.repo)) return { matches: false, why: `it is in ${owner}/${name}, not ${watch.repo}` };
     if (request.key && request.key !== `github/pull/${pr.id}`) throw new Error(`${request.url} is pull request ${pr.id}, not the item ${request.key}`);
   } else {
     const id = /^github\/pull\/(\d+)$/.exec(request.key ?? "")?.[1];

@@ -8,7 +8,7 @@ import type { HomePaths } from "../home.js";
 import { isRunId, loadRecord, noteRunItem, runItems, workerAlive, type RunRecord } from "../records.js";
 import { Refusal } from "../refusal.js";
 import { readState } from "../store.js";
-import { checkEvent, isEventName, type CheckedEvent } from "./event.js";
+import { checkEvent, isEventName, urlOf, type CheckedEvent } from "./event.js";
 import { claimHasRun, createClaim, readClaim, updateClaim, withClaim, type Claim } from "./items.js";
 import { appendTriggerLog, keyHash, removeMarker } from "./store.js";
 
@@ -122,16 +122,20 @@ export function claimItem(paths: HomePaths, key: string, who: Who, url?: string,
   if (through.kind !== "run" && through.kind !== "person") {
     throw new Refusal("needs_person", `only a step of a run or the person claims an item, not ${through.kind === "agent" ? "an agent outside a run" : `the ${through.kind}`}`, "Claim the item from a step of the run that works on it.", null);
   }
-  if (through.kind === "run") {
-    if (!isRunId(through.runId)) throw new Refusal("no_such_run", `SOUS_RUN_ID holds ${JSON.stringify(through.runId).slice(0, 80)}, which is not a run id`, "Claim the item from a step of the run that works on it.", null);
-    noteRunItem(paths, through.runId, key);
+  if (url !== undefined && urlOf(url) === undefined) {
+    throw new Refusal("workflow_invalid", `the item's URL must be an https:// address of letters, digits and . _ - / : @ # + % = ?, with no name and @ before its first / and no credential, got ${JSON.stringify(url).slice(0, 80)}`, "Give the item's own link, or leave --url out.", null);
   }
+  if (through.kind === "run" && !isRunId(through.runId)) throw new Refusal("no_such_run", `SOUS_RUN_ID holds ${JSON.stringify(through.runId).slice(0, 80)}, which is not a run id`, "Claim the item from a step of the run that works on it.", null);
+  // A dry run claims nothing. Its step gets the answer a real run would get, and no file changes.
+  const dry = through.kind === "run" && loadRecord(paths, through.runId)?.origin === "check";
+  if (through.kind === "run" && !dry) noteRunItem(paths, through.runId, key);
   const at = now.toISOString();
   const claim: Claim =
     through.kind === "run"
       ? { key, ...(url ? { url } : {}), claimedAt: at, by: { kind: "run", runId: through.runId }, runId: through.runId, state: "started", startedAt: at, again: [] }
       : { key, ...(url ? { url } : {}), claimedAt: at, by: { kind: "person" }, runId: "", state: "skipped", why: "the person claimed it by hand, with no run", again: [] };
-  if (createClaim(paths, claim)) {
+  if (dry && !readClaim(paths, key)) return claim;
+  if (!dry && createClaim(paths, claim)) {
     recordAction(paths, { act: "item-claim", ...who, key, ...(through.kind === "run" ? { runId: through.runId } : {}) }, now);
     return claim;
   }

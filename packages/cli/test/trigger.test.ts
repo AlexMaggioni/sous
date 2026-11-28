@@ -456,6 +456,16 @@ describe("sous item claim", () => {
     assert.match((await sous(h.paths, ["item", "claim"], { env: PERSON })).out, /^usage: sous item claim <key> \[url\]\n/);
   });
 
+  it("refuses a URL with a name and @ before its first /, a credential, or a character an event's URL may not hold", async () => {
+    const h = boardHome();
+    for (const url of ["https://github.com@evil.example/acme/api/pull/7", "https://x.example/p?token=ghp_abcdefghijklmnopqrstuvwxyz0123456789", "https://ok.example/\u202e done"]) {
+      const claim = await sous(h.paths, ["item", "claim", "board/item/7", url, "--json"], { env: PERSON });
+      assert.equal(claim.code, 66, claim.out);
+      assert.equal(json<{ error: { code: string } }>(claim).error.code, "workflow_invalid");
+    }
+    assert.deepEqual(listClaims(h.paths), []);
+  });
+
   it("a claimed item starts no run from the trigger", async () => {
     const h = boardHome([], { maxActive: 2 });
     const on = await h.run(["trigger", "on", "fix", ...h.terms()]);
@@ -466,6 +476,37 @@ describe("sous item claim", () => {
     h.save([{ id: 4, label: "bug" }]);
     await h.round();
     assert.deepEqual(h.launched, []);
+  });
+});
+
+describe("sous item claim from a dry run's step", () => {
+  const CLI = join(import.meta.dirname, "..", "dist", "cli.js");
+  /** A workflow whose code step claims an item with the built cli, as a workflow that finds items by itself does. */
+  function finder(h: ReturnType<typeof boardHome>, key: string) {
+    const command = `env -u CLAUDECODE -u CLAUDE_CODE_SESSION_ID -u CODEX_THREAD_ID SOUS_HOME='${h.paths.home}' '${process.execPath}' '${CLI}' item claim ${key} --json`;
+    const meta = { name: "finder", description: "finds items by itself", place: "none" };
+    writeFileSync(join(h.projectDir, ".sous", "workflows", "finder.js"), `export const meta = ${JSON.stringify(meta)}\nreturn await sh(${JSON.stringify(command)}, { label: "claim", allowFail: true })\n`);
+  }
+
+  it("claims nothing, and answers as the step of a run, not as the person", async () => {
+    const h = boardHome();
+    finder(h, "board/item/5");
+    const dry = await h.run(["check", "finder", "--dry-run", "--json"]);
+    assert.equal(dry.code, 0, dry.out);
+    assert.deepEqual(listClaims(h.paths), [], "a dry run claims nothing");
+    assert.match(dry.out, /\\"state\\": *\\"started\\"/, `the step's claim was its run's: ${dry.out}`);
+    assert.doesNotMatch(dry.out, /by hand/, dry.out);
+  });
+
+  it("gets item_taken for an item another holds, and changes nothing", async () => {
+    const h = boardHome();
+    finder(h, "board/item/6");
+    assert.equal((await sous(h.paths, ["item", "claim", "board/item/6"], { env: PERSON })).code, 0);
+    const before = listClaims(h.paths);
+    const dry = await h.run(["check", "finder", "--dry-run", "--json"]);
+    assert.equal(dry.code, 0, dry.out);
+    assert.match(dry.out, /item_taken/, dry.out);
+    assert.deepEqual(listClaims(h.paths), before);
   });
 });
 

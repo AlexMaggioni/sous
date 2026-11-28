@@ -4,7 +4,7 @@ import { lineCount, plural } from "../format.ts";
 import { CopyButton } from "./copy.tsx";
 import { langOf, useTokens, type Token } from "./highlight.ts";
 import { ScrollBox } from "./scroll-area.tsx";
-import { visibleLines } from "../visible.ts";
+import { visible, visibleLines } from "../visible.ts";
 
 /**
  * A line's tokens, or its plain text while they load. A file an agent edited can hold a character
@@ -64,7 +64,7 @@ export function CodeFrame({ path, meta, copy, copyLabel, children }: { path?: st
   return (
     <div className="max-w-full min-w-0 overflow-hidden rounded-lg border border-line bg-raised">
       <div className="flex min-h-8 items-center gap-2 border-b border-line pr-1 pl-3 text-xs text-muted">
-        <span className="min-w-0 flex-1 truncate font-mono">{path}</span>
+        <span className="min-w-0 flex-1 truncate font-mono">{path === undefined ? path : visible(path)}</span>
         <span className="flex-none">{meta}</span>
         {copy !== undefined && <CopyButton text={copy} label={copyLabel ?? (path ? "Copy the file" : "Copy")} />}
         {copy === undefined && <span className="h-6" />}

@@ -2,6 +2,7 @@
 import type { ReactNode } from "react";
 import { CopyButton } from "./copy.tsx";
 import { Tip } from "./tooltip.tsx";
+import { visible } from "../visible.ts";
 
 export type Fact = { label: string; value: ReactNode; sub?: ReactNode };
 
@@ -25,9 +26,10 @@ export function Facts({ items, layout = "column" }: { items: readonly Fact[]; la
   );
 }
 
-/** The last part of a path, such as "ticket.js" for ".sous/workflows/ticket.js". */
+/** The last part of a path, such as "ticket.js" for ".sous/workflows/ticket.js", to show. Each
+ *  hidden character shows as its code, since an agent can name a file so it reads as another. */
 export function fileName(path: string): string {
-  return path.replace(/\/+$/, "").split("/").pop() || path;
+  return visible(path.replace(/\/+$/, "").split("/").pop() || path);
 }
 
 /** A path shortened to its file name in mono, with the full path in a tooltip and a copy button. */
@@ -35,7 +37,7 @@ export function Path({ path }: { path: string }) {
   const name = fileName(path);
   return (
     <span className="inline-flex max-w-full items-center gap-0.5 align-middle">
-      <Tip text={path}>
+      <Tip text={visible(path)}>
         <button type="button" className="min-w-0 cursor-default truncate rounded-sm font-mono text-xs">
           {name}
         </button>

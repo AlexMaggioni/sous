@@ -889,7 +889,8 @@ starts none for an item it claimed. To run two workflows on one item, write one 
 `sous rerun <run>`. Once you rerun a run, the older one never goes on: the service and
 `sous account use` do not resume it, and `sous resume` refuses it with `item_taken`, also after you remove the rerun. A step of a workflow that finds items
 by itself claims each with `sous item claim <key>`, and leaves the item when the claim exits with
-`item_taken`. Such a run counts as a run on each item it claimed, so it does not resume either once
+`item_taken`. A dry run of such a workflow claims nothing: the step gets the answer a run would
+get, and no claim is written. Such a run counts as a run on each item it claimed, so it does not resume either once
 a later run works on one of them. Your rerun of such a run takes over its items before it starts,
 also with `--reuse`, which skips the claim step. A rerun with `--reuse` that an agent or a step
 asks for is refused with `item_taken`.
@@ -970,8 +971,8 @@ comes from an id that never changes. `trust` is `self`, `member`, `outside` or `
 ### The event in the run
 
 The run gets the event as `args.event`. sous checks it first: `key`, `url` and every value in
-`item` hold only plain characters, and none starts with `-`, `+` or `#`, so none of them carries
-a shell command, an option or a comment. The author's name
+`item` hold only plain characters, and none starts with `-`, `+`, `#` or `/`, so none of them
+carries a shell command, an option, a comment or an agent's slash command. The author's name
 keeps the plain characters and writes the rest as `%XX` escapes, so `Jane Doe` arrives as
 `Jane%20Doe` and two names never look the same. A name in `from` is compared the same way. `text` holds what other
 people wrote, cleaned of control characters, of characters a reader cannot see and of credentials
