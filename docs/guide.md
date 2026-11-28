@@ -854,11 +854,10 @@ said yes to. A `--terms` hash of other terms than the file shows is refused with
 before it asks, and so is an edit made while you read. The terms name the source, what it
 watches, whose items start a run, the limits, the inputs each run gets, the project, and the
 workflow texts the turn-on approves. A character in them that a terminal acts on or shows as
-nothing prints as its code, such as `\u{1b}`, so a file cannot redraw the lines you read. The
-list, `sous inbox` and `sous status` print a request's command the same way, and `sous status`,
-`sous trigger list`, `sous trigger items` and `sous trigger test` print every line so. So do the
-questions in `sous inbox`, which keep their line breaks, and every refusal sous prints as text. The
-approval covers the texts as you read them, and an edit made while the turn-on runs gets no yes
+nothing prints as its code, such as `\u{1b}`, so a file cannot redraw the lines you read. Every
+line sous prints as text does the same and keeps only its line breaks and tabs. That covers a
+run's questions and log in `sous wait`, `sous show` and `sous log`, the notes of `sous check`,
+and every refusal. The approval covers the texts as you read them, and an edit made while the turn-on runs gets no yes
 from it. Outside a terminal, and with `--json`, a call with no
 `--terms` refuses with `terms_needed`, the terms in its message and the command with their hash,
 so an edit you have not seen never turns on. A request whose entry or source is

@@ -4,7 +4,7 @@
 import { resolve } from "node:path";
 import { approveCall, approveWorkflows, checkOnEntries, checkWorkflow, dryRun, isRequired, listAgents, projectWorkflows, rememberProject, word, workflowDiff, workflowOutline, type Answers, type InputSpec, type OutlineApproval, type Who, type WorkflowOutline } from "@sous-run/engine";
 import { RESERVED, str, Usage, type Parsed } from "../args.js";
-import { reply, type Next, type Reply } from "../reply.js";
+import { printable, reply, type Next, type Reply } from "../reply.js";
 import { atProject, projectDir, withEvent } from "./common.js";
 import type { Ctx } from "./index.js";
 
@@ -252,7 +252,7 @@ function readAnswers(ctx: Ctx, file: string): Answers {
 export async function cmdCheck(args: Parsed, ctx: Ctx): Promise<Reply<object>> {
   const paths = ctx.paths;
   const dir = projectDir(args);
-  const out = ctx.machine.out;
+  const out = (line: string) => ctx.machine.out(printable(line));
   const name = args.positional[0];
   if (!name) throw new Usage("sous check <workflow> [--name value ...] [--dry-run [--answers file.json]]");
   const given = await withEvent(ctx, dir, name, args.inputs, true);

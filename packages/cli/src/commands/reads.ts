@@ -2,7 +2,7 @@
 
 import { describeAccount, HARNESSES, harnessName, hint, homeStatus, isHarness, limitNotice, listRecords, listRuns, logAfter, readLog, Refusal, runDetail, runQuestions, scopePath, shortRun, sinceWindow, statusLine, type HomeStatus, type RunDetail, type RunRecord } from "@sous-run/engine";
 import { str, Usage, type Parsed } from "../args.js";
-import { cut, reply, visible, type Next, type Reply } from "../reply.js";
+import { cut, printable, reply, visible, type Next, type Reply } from "../reply.js";
 import { age, needRun, runIdArg, waitFor, wholeFlag } from "./common.js";
 import type { Ctx } from "./index.js";
 import { nextCalls, promptLine, waitNext } from "./next.js";
@@ -250,12 +250,12 @@ export async function cmdLog(args: Parsed, ctx: Ctx): Promise<Reply<object>> {
   const { paths, machine } = ctx;
   let read = readLog(paths, runIdArg(args.positional[0]));
   if (ctx.json) return logPage(ctx, read.runId, read.running, args);
-  if (read.text) machine.write(read.text);
+  if (read.text) machine.write(printable(read.text));
   if (!args.flags.follow) return reply({});
   while (read.running) {
     await machine.sleep(400);
     read = followOn(paths, read);
-    if (read.text) machine.write(read.text);
+    if (read.text) machine.write(printable(read.text));
   }
   return reply({});
 }

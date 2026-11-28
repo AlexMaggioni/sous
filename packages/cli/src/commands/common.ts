@@ -3,7 +3,7 @@
 import { resolve } from "node:path";
 import { answerQuestion, findProjectDir, hint, itemEvent, logFile, readRun, resolveWorkflow, runPreview, stopRun, waitForRun, word, type HomePaths, type RunQuestion, type RunRecord, type RunView } from "@sous-run/engine";
 import { str, Usage, type Parsed } from "../args.js";
-import { reply, type Next, type Reply } from "../reply.js";
+import { printable, reply, type Next, type Reply } from "../reply.js";
 import type { Ctx } from "./index.js";
 import { nextCalls, waitNext } from "./next.js";
 import { offerJoin } from "./step-in.js";
@@ -88,7 +88,7 @@ export async function waitFor(ctx: Ctx, runId: string, json: boolean, timeout?: 
   const seconds = timeout ?? (ctx.who.through.kind === "agent" || ctx.who.through.kind === "run" ? AGENT_WAIT : undefined);
   const end = await waitForRun(paths, runId, {
     ...(seconds === undefined ? {} : { until: Date.now() + seconds * 1000 }),
-    ...(json ? {} : { log: (text: string) => machine.write(text) }),
+    ...(json ? {} : { log: (text: string) => machine.write(printable(text)) }),
     ...(interactive ? { asks: (questions: RunQuestion[]) => askHere(ctx, questions) } : {}),
   });
   if (end.timedOut) {
@@ -124,7 +124,7 @@ async function askHere(ctx: Ctx, questions: RunQuestion[]): Promise<"end" | void
       if (!(await offerJoin(ctx, question))) end = true;
       continue;
     }
-    const text = await ctx.machine.ask(`\n${question.prompt}\n(${hint(question, "prompt")}) > `);
+    const text = await ctx.machine.ask(`\n${printable(`${question.prompt}\n(${hint(question, "prompt")})`)} > `);
     answerQuestion(ctx.paths, question, { via: "prompt", text }, ctx.who);
   }
   if (end) return "end";
