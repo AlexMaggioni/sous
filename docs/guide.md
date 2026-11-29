@@ -269,12 +269,13 @@ A script has these steps (see also [the engine README](../packages/engine/README
   `"paused"` after its `rounds`. When more than one of these happens in the same round, the talk
   ends with the first in that order: `"decided"`, `"agreed"`, `"quiet"`, `"limit"`, `"paused"`.
   So a talk whose last round is also the room's `maxRounds` ends `"limit"`. A decider that has not
-  decided at the limit gets one more turn to decide, and none after a pause. When a member's agent
-  asked, or a person stepped into its session, the other members go on, and its answer joins the
-  room at the next round. A `"moderated"` room waits for it. `talk()` returns
-  `{ ended, decision, rounds, transcript, members }`. `rounds`, `transcript` and `members` cover
-  the whole room so far, and `decision` is this talk's: null unless the decider decided in it.
-  `transcript` lists each message as `{ round, from, to, text }`.
+  decided gets one more turn to decide when the talk ends `"quiet"` or `"limit"` after at least
+  one of its rounds ran. A talk that ends `"paused"`, or ends at once with no round run, gives it
+  none. When a member's agent asked, or a person stepped into its session, the other members go
+  on, and its answer joins the room at the next round. A `"moderated"` room waits for it.
+  `talk()` returns `{ ended, decision, rounds, transcript, members }`. `rounds`, `transcript` and
+  `members` cover the whole room so far, and `decision` is this talk's: null unless the decider
+  decided in it. `transcript` lists each message as `{ round, from, to, text }`.
 
   `<member>.send(prompt, { in: room })` gives a member text of its own, as typed. It is an
   ordinary step on the member's handle, and its turn gets the room's note and answers as a room

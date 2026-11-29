@@ -69,6 +69,16 @@ export function copyCalculator(name = "calculator"): string {
 }
 
 /**
+ * Copies the fixture into `dir`, a git repository already, and commits it, so the fixture's skills
+ * are project skills there and in each worktree a run makes from it.
+ */
+export function addCalculator(dir: string): void {
+  cpSync(CALCULATOR, dir, { recursive: true });
+  git(dir, "add", "--all");
+  git(dir, "commit", "--quiet", "-m", "The calculator");
+}
+
+/**
  * Puts one function's one-line fix in place in a copy, as an agent's edit would. The line is the
  * bug's line inside that function, since a bug's line can be another function's fixed line: add
  * returns a - b until it is fixed, and subtract once it is.
