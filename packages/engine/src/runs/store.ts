@@ -101,6 +101,19 @@ export function removeSessionTokens(paths: HomePaths, runId: string, which: stri
   }
 }
 
+/** Every file of a run in the requests folder: its requests, its answers, and their temporary
+ *  and taken files, all named after the root run id and a dot (runs/requests.ts). */
+export function requestFiles(paths: HomePaths, runId: string): string[] {
+  const prefix = `${rootRunId(runId)}.`;
+  try {
+    return readdirSync(paths.requests)
+      .filter((name) => name.startsWith(prefix))
+      .map((name) => join(paths.requests, name));
+  } catch {
+    return [];
+  }
+}
+
 /** Every hold file of a run, for its delete. */
 function holdFiles(paths: HomePaths, runId: string): string[] {
   return runFilesOf(paths, runId, "hold");
@@ -309,7 +322,7 @@ export function removeEngineRun(paths: HomePaths, runId: string): boolean {
 export function removeRunFiles(paths: HomePaths, record: RunRecord): void {
   // The engine keeps its own copy of the log, in a folder named after where the run worked.
   const engineLogs = workflowProjectPaths(record.cwd, { persistenceRoot: paths.runs });
-  const files = [recordFile(paths, record.runId), snapshotFile(paths, record.runId), stopRequestFile(paths, record.runId), pauseRequestFile(paths, record.runId), tellRequestFile(paths, record.runId), joinRequestFile(paths, record.runId), noteFile(paths, record.runId), itemsFile(paths, record.runId), activityFile(paths, record.runId), logFile(paths, record.runId), join(engineLogs.runsDir, `${record.runId}.log`), ...holdFiles(paths, record.runId), ...sessionTokenFiles(paths, record.runId)];
+  const files = [recordFile(paths, record.runId), snapshotFile(paths, record.runId), stopRequestFile(paths, record.runId), pauseRequestFile(paths, record.runId), tellRequestFile(paths, record.runId), joinRequestFile(paths, record.runId), noteFile(paths, record.runId), itemsFile(paths, record.runId), activityFile(paths, record.runId), logFile(paths, record.runId), join(engineLogs.runsDir, `${record.runId}.log`), ...holdFiles(paths, record.runId), ...sessionTokenFiles(paths, record.runId), ...requestFiles(paths, record.runId)];
   for (const file of files) {
     try {
       unlinkSync(file);

@@ -35,6 +35,7 @@ nearest folder up from where you run `sous` that has `.sous/` or `.git`, or the 
 | `events.jsonl` | one line per write: who did it (`by`: person, agent or sous), through what (`through`: the person's terminal, Claude Code, Codex, a step of a run, a schedule, or the service), and the run, question, schedule or value. Free text is redacted and cut to 1,000 bytes |
 | `calls.jsonl` | with `SOUS_TRACE_CALLS=1`, one line per call: its words, exit code, error code and where it came from |
 | `worktrees/`, `scratch/` | the places runs work in |
+| `requests/` | the sous commands a step hands to its run's worker, and their answers. Each request carries a hash of the step's session token and a signature by it, never the token. `sous forget` and prune remove a run's. |
 | `sources/` | sources of your own, for every project. A project's `.sous/sources/` comes first. See [Triggers](#triggers) |
 | `items/`, `triggers/` | one claim per outside item, forever, and the triggers that are on with their cursors and log |
 

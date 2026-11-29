@@ -7,20 +7,34 @@ import type { ActivityStep } from "../steps/activity.js";
 import type { StepRequest } from "../steps/agent-run.js";
 import type { Steps } from "../steps/steps.js";
 import type { HomePaths } from "./home.js";
-import { closeSessionToken, openSessionToken } from "./session-tokens.js";
+import { closeSessionToken, openSessionToken, tokenHash } from "./session-tokens.js";
 
-/** The steps of run `runId` with a token in each program's env, and `codeSession`, which opens the
- *  token of one script step's command. */
-export function withSessionTokens(paths: HomePaths, runId: string, steps: Steps): Steps & { codeSession(step?: ActivityStep): { env: Record<string, string>; close(): void } } {
+/** The steps of run `runId` with a token in each program's env, `codeSession`, which opens the
+ *  token of one script step's command, and `tokens`, each token open now by its SHA-256 in hex,
+ *  for the requests its programs send (runs/requests.ts). */
+export function withSessionTokens(
+  paths: HomePaths,
+  runId: string,
+  steps: Steps,
+): Steps & { codeSession(step?: ActivityStep): { env: Record<string, string>; close(): void }; tokens: ReadonlyMap<string, string> } {
+  const tokens = new Map<string, string>();
+  const shut = (token: string) => {
+    tokens.delete(tokenHash(token));
+    closeSessionToken(paths, token);
+  };
   // The token of each session whose program a held turn keeps open, by session id. A later turn
   // in that program has the env of the turn that started it, so it keeps the same token.
   const kept = new Map<string, string>();
   const close = (sessionId: string) => {
     const token = kept.get(sessionId);
     kept.delete(sessionId);
-    if (token) closeSessionToken(paths, token);
+    if (token) shut(token);
   };
-  const open = (scope: string, key: string, label: string) => openSessionToken(paths, runId, { scope, key, label });
+  const open = (scope: string, key: string, label: string) => {
+    const token = openSessionToken(paths, runId, { scope, key, label });
+    tokens.set(tokenHash(token), token);
+    return token;
+  };
 
   const run = async (prompt: string, call: StepRequest): Promise<unknown> => {
     const resumed = call.continueFromSession && !call.fork ? call.continueFromSession.sessionId : undefined;
@@ -41,13 +55,14 @@ export function withSessionTokens(paths: HomePaths, runId: string, steps: Steps)
       return result;
     } finally {
       if (keeps) kept.set(opened!, token);
-      else closeSessionToken(paths, token);
+      else shut(token);
     }
   };
 
   return {
     ...steps,
     run,
+    tokens,
     async release(sessionId) {
       try {
         await steps.release(sessionId);
@@ -73,7 +88,7 @@ export function withSessionTokens(paths: HomePaths, runId: string, steps: Steps)
     codeSession(step) {
       // A code step has no engine session, so its key is its call's, which no script can name.
       const token = open(step?.scope ?? runId, ` code ${step?.callIndex ?? 0}`, step?.label ?? "code");
-      return { env: { SOUS_SESSION_TOKEN: token }, close: () => closeSessionToken(paths, token) };
+      return { env: { SOUS_SESSION_TOKEN: token }, close: () => shut(token) };
     },
   };
 }

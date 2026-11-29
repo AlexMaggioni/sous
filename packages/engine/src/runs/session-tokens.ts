@@ -31,7 +31,8 @@ interface TokenFile {
   boot?: string;
 }
 
-const hashOf = (token: string) => createHash("sha256").update(token).digest("hex");
+/** The SHA-256 of a token in hex, which names its file and which a request carries. */
+export const tokenHash = (token: string) => createHash("sha256").update(token).digest("hex");
 
 /** The run id before the token's first dot, or undefined when the token has none. */
 const runOf = (token: string): string | undefined => {
@@ -48,14 +49,14 @@ export function openSessionToken(paths: HomePaths, runId: string, session: Sessi
   const token = `${runId}.${randomBytes(32).toString("hex")}`;
   const boot = bootId();
   const file: TokenFile = { session, grant: options.grant ?? defaultGrant(session), pid: options.pid ?? process.pid, ...(boot ? { boot } : {}) };
-  writeJsonFile(sessionTokenFile(paths, runId, hashOf(token)), file, 0o600);
+  writeJsonFile(sessionTokenFile(paths, runId, tokenHash(token)), file, 0o600);
   return token;
 }
 
 /** Remove the token's file, when its program closes. A token with no file is left as it is. */
 export function closeSessionToken(paths: HomePaths, token: string): void {
   const runId = runOf(token);
-  if (runId) removeSessionTokens(paths, runId, hashOf(token));
+  if (runId) removeSessionTokens(paths, runId, tokenHash(token));
 }
 
 /**
@@ -77,7 +78,7 @@ export function clearSessionTokens(paths: HomePaths, runId: string): void {
  */
 export function callerOf(paths: HomePaths, token: string): SessionCaller {
   const runId = runOf(token);
-  const file = runId ? readJsonFile<TokenFile>(sessionTokenFile(paths, runId, hashOf(token))) : undefined;
+  const file = runId ? readJsonFile<TokenFile>(sessionTokenFile(paths, runId, tokenHash(token))) : undefined;
   if (!runId || !file?.session || !file.grant) {
     throw new Refusal(
       "outside_grant",

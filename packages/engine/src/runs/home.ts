@@ -51,6 +51,9 @@ export function homePaths(home = sousHome()) {
     workflows: join(home, "workflows"),
     worktrees: join(home, "worktrees"),
     scratch: join(home, "scratch"),
+    /** The requests a sandboxed step's sous commands hand to their run's worker, and its answers
+     *  (runs/requests.ts). Not the triggers' requests, which live under triggers. */
+    requests: join(home, "requests"),
     config: join(home, "config.json"),
     secrets: join(home, "secrets.env"),
     accounts: join(home, "accounts.json"),
@@ -76,7 +79,7 @@ export function homePaths(home = sousHome()) {
 export type HomePaths = ReturnType<typeof homePaths>;
 
 export function ensureHome(paths: HomePaths = homePaths()): HomePaths {
-  for (const dir of [paths.runs, ...Object.values(runFolders(paths.home)), paths.worktrees, paths.scratch]) {
+  for (const dir of [paths.runs, ...Object.values(runFolders(paths.home)), paths.worktrees, paths.scratch, paths.requests]) {
     mkdirSync(dir, { recursive: true });
   }
   return paths;

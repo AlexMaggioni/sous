@@ -19,14 +19,17 @@ import { approvedLookup } from "./approval-check.js";
 import { workflowHash } from "./approvals.js";
 import { authorAnsweredBy } from "./consent.js";
 import { Refusal } from "./refusal.js";
-import { activityWriter, endWorker, loadRecord, loadSnapshot, placeNotes, requestJoin, saveSnapshot, scopePrefix, takeJoins, takeNote, takePause, takeStepStops, takeTells, TELL_RECEIPTS, updateRecord, type NoteRequest, type RunRecord, type TellOutcome } from "./records.js";
-import { refuseLaterRun } from "./triggers/start.js";
+import { activityWriter, endWorker, loadRecord, loadSnapshot, needRecord, placeNotes, requestJoin, saveSnapshot, scopePrefix, takeJoins, takeNote, takePause, takeStepStops, takeTells, TELL_RECEIPTS, runsUnder, updateRecord, workerAlive, type NoteRequest, type RunRecord, type TellOutcome } from "./records.js";
+import { markClaimStopped, refuseLaterRun, stopWaitingClaim } from "./triggers/start.js";
+import { readActions, recordAction, type Who } from "./actions.js";
+import type { StopOutcome, StopResult } from "./stop.js";
 import { sessionHolds } from "./session-hold.js";
 import { goLimits } from "./limits.js";
 import { judge } from "./rule.js";
 import { agentSlots, managerStore } from "./store.js";
 import { clearSessionTokens } from "./session-tokens.js";
 import { withSessionTokens } from "./step-tokens.js";
+import { clearRequests, cliProcess, serveRequests, type RunCli } from "./requests.js";
 import { createSteps, type InnerRunner, type Steps, type StepsNote } from "../steps/steps.js";
 import { laterEndpoint, openEndpoint } from "../protocol/endpoint.js";
 import type { StepEndpoint } from "../protocol/calls.js";
@@ -52,6 +55,9 @@ export interface WorkerOptions {
   dryRun?: boolean;
   /** In a dry run, each check command that ran, with its exit code. */
   onDryRunCheck?: (check: DryRunCheck) => void;
+  /** Runs a sous command that a sandboxed step hands to the worker through the requests folder.
+   *  workerMain passes the sous it runs from. Without it the worker serves no request. */
+  runCli?: RunCli;
 }
 
 /** A dry run notes each check command's exit code, and its step goes on as if the check passed. */
@@ -234,6 +240,49 @@ export function stopColdRun(paths: HomePaths, record: RunRecord): PersistedRunSt
   return managerFor(paths, record).stopPersistedRun(record.runId);
 }
 
+/** Stop each run under run `runId` that a step started, and the runs those started in turn, as
+ *  stopOneRun stops each, recorded with `who`. In the order stopped. */
+export function stopRunsUnder(paths: HomePaths, runId: string, who: Who): Array<{ runId: string; outcome: StopOutcome }> {
+  return runsUnder(paths, runId).map((child) => ({ runId: child.runId, outcome: stopOneRun(paths, child, who).outcome }));
+}
+
+/** Stop each run under run `runId` that has no stop recorded yet, recorded as sous's stop through
+ *  the run. A run that `sous stop` stopped keeps its one recorded stop. A child that fails to stop,
+ *  such as one whose process ended before its signal, leaves the others to stop. */
+function stopUnstopped(paths: HomePaths, runId: string): void {
+  const who: Who = { by: "sous", through: { kind: "run", runId } };
+  for (const child of runsUnder(paths, runId)) {
+    try {
+      if (!readActions(paths, { runId: child.runId, act: "stop" }).length) stopOneRun(paths, child, who);
+    } catch {
+      // It ended on its own, or its record went: it runs no more either way.
+    }
+  }
+}
+
+/** Stop one run. A running one gets SIGTERM. A paused one is marked stopped here. */
+export function stopOneRun(paths: HomePaths, found: RunRecord, who: Who): Omit<StopResult, "children"> {
+  const { runId } = found;
+  let record = found;
+  if (!workerAlive(record)) {
+    const result = stopColdRun(paths, record);
+    removeRunQuestions(paths, runId);
+    if (result.outcome === "already-terminal") return { outcome: "already-ended", ...(result.state?.status ? { status: result.state.status } : {}) };
+    if (result.outcome === "owned-elsewhere") return { outcome: "held-elsewhere" };
+    // A trigger's run that waits for its launch would start at the next round, so its claim stops it.
+    // A round that held the claim's lock may have launched it meanwhile, and then its worker gets the signal.
+    if (result.outcome !== "missing" || stopWaitingClaim(paths, record)) {
+      recordAction(paths, { act: "stop", ...who, runId });
+      return { outcome: "stopped" };
+    }
+    if (!workerAlive((record = needRecord(paths, runId)))) return { outcome: "never-started" };
+  }
+  markClaimStopped(paths, record);
+  process.kill(record.pid!, "SIGTERM");
+  recordAction(paths, { act: "stop", ...who, runId });
+  return { outcome: "stopping" };
+}
+
 /** Run or resume one run in this process. Resolves with the engine's result. */
 export async function runWorker(runId: string, mode: "start" | "resume", options: WorkerOptions): Promise<WorkflowRunResult | undefined> {
   const paths = ensureHome(options.paths ?? homePaths());
@@ -317,6 +366,32 @@ function questionOf(runId: string, workflow: string, prompt: string, checkpoint:
   };
 }
 
+/** Log each step's start and end, and the workflow's log lines and phases. A nested run's lines
+ *  start with its label, so parallel nested runs read apart in the log. Returns the prefix of a
+ *  scope's lines, which the questions use too. */
+function logSteps(manager: WorkflowManager, paths: HomePaths, runId: string, log: (line: string) => void): (scope: string | undefined) => string {
+  const prefixes = new Map<string, string>();
+  const from = (scope: string | undefined) => {
+    if (!scope || scope === runId) return "";
+    const known = prefixes.get(scope);
+    if (known !== undefined) return known;
+    const prefix = scopePrefix(runId, scope, loadRecord(paths, runId)?.nested);
+    prefixes.set(scope, prefix);
+    return prefix;
+  };
+  manager.on("agentStart", (event) => {
+    log(`${stamp()} start      ${from(event.scope)}${event.label}${event.model ? ` (${event.model})` : ""}`);
+  });
+  manager.on("agentEnd", (event) => {
+    const tokens = event.tokens ? `, ${event.tokens} tokens` : "";
+    if (event.error) log(`${stamp()} failed     ${from(event.scope)}${event.label}: ${oneLine(event.error)}${tokens}`);
+    else log(`${stamp()} done       ${from(event.scope)}${event.label}${tokens}`);
+  });
+  manager.on("log", (event) => log(`${stamp()} log        ${from(event.scope)}${oneLine(event.message, 400)}`));
+  manager.on("phase", (event) => log(`${stamp()} phase      ${from(event.scope)}${event.title}`));
+  return from;
+}
+
 async function runOnAccounts(
   paths: HomePaths,
   record: RunRecord,
@@ -339,6 +414,7 @@ async function runOnAccounts(
   takeStepStops(paths, runId);
   // A session token whose program a crash left open names no program now.
   clearSessionTokens(paths, runId);
+  clearRequests(paths, runId);
   for (const join of takeJoins(paths, runId)) if (processAlive(join.pid)) requestJoin(paths, runId, join);
   const goNote = noteForGo(note, log);
 
@@ -429,26 +505,7 @@ async function runOnAccounts(
     });
   };
 
-  // A nested run's lines start with its label, so parallel nested runs read apart in the log.
-  const prefixes = new Map<string, string>();
-  const from = (scope: string | undefined) => {
-    if (!scope || scope === runId) return "";
-    const known = prefixes.get(scope);
-    if (known !== undefined) return known;
-    const prefix = scopePrefix(runId, scope, loadRecord(paths, runId)?.nested);
-    prefixes.set(scope, prefix);
-    return prefix;
-  };
-  manager.on("agentStart", (event) => {
-    log(`${stamp()} start      ${from(event.scope)}${event.label}${event.model ? ` (${event.model})` : ""}`);
-  });
-  manager.on("agentEnd", (event) => {
-    const tokens = event.tokens ? `, ${event.tokens} tokens` : "";
-    if (event.error) log(`${stamp()} failed     ${from(event.scope)}${event.label}: ${oneLine(event.error)}${tokens}`);
-    else log(`${stamp()} done       ${from(event.scope)}${event.label}${tokens}`);
-  });
-  manager.on("log", (event) => log(`${stamp()} log        ${from(event.scope)}${oneLine(event.message, 400)}`));
-  manager.on("phase", (event) => log(`${stamp()} phase      ${from(event.scope)}${event.title}`));
+  const from = logSteps(manager, paths, runId, log);
 
   let stopping = false;
   // `sous stop --step` writes its request, with each call to stop, then sends SIGUSR2.
@@ -466,10 +523,16 @@ async function runOnAccounts(
     onStopSteps();
     joins.hand(runner);
   };
+  let served: ReturnType<typeof serveRequests> | undefined;
+  let stoppedUnder: Promise<void> | undefined;
   const onStop = () => {
+    const first = !stopping;
     stopping = true;
     log(`${stamp()} stopping`);
     manager.stop(runId);
+    // A request in flight may still start a run under this one, which no stop has found. Once each
+    // has its answer, those runs stop too. One taken after the stop starts no run.
+    if (first && served?.busy()) stoppedUnder = served.settled().then(() => stopUnstopped(paths, runId), () => {});
   };
   const releaseSteer = options.handleSignals ? holdSteerSignal() : undefined;
   const releasePause = options.handleSignals ? answerPause(paths, runId, manager, log) : undefined;
@@ -500,6 +563,8 @@ async function runOnAccounts(
   // its step again, and while the login is still gone the step fails and the run pauses again.
   let why: string | undefined;
   try {
+    // A sandboxed step's sous commands that write come through the requests folder.
+    if (options.runCli && !options.dryRun) served = serveRequests(paths, runId, { tokens: runner.tokens, isStopping: () => stopping, runCli: options.runCli, env: process.env });
     await endpoint?.open();
     if (releaseSignals) joins.open(runner);
     if (mode === "start") {
@@ -530,6 +595,10 @@ async function runOnAccounts(
     // the worker ends.
     await endpoint?.close().catch(() => {});
     releaseSignals?.();
+    // Each request in flight gets its answer, for 30 s at most, and then the runs those requests
+    // started after a stop began are stopped.
+    await served?.close();
+    await stoppedUnder;
     releaseSteer?.();
     releasePause?.();
     await runner.dispose().catch(() => {});
@@ -577,7 +646,7 @@ export async function workerMain(runId: string, mode: "start" | "resume"): Promi
   // it before the steps start or after they end. The handler stays until the pid clears.
   const release = holdSteerSignal();
   try {
-    const result = await runWorker(runId, mode, { handleSignals: true });
+    const result = await runWorker(runId, mode, { handleSignals: true, runCli: cliProcess(process.argv[1]!, process.execArgv) });
     return result?.status === "failed" ? 1 : 0;
   } catch (error) {
     // A refusal says why in one line, and the record keeps it for sous show.

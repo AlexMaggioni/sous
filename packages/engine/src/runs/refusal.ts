@@ -45,7 +45,9 @@ export type RefusalCode =
   | "terms_needed"
   /** A command from inside a step reached past its session's grant: another run, another session,
    *  or a token whose program closed. */
-  | "outside_grant";
+  | "outside_grant"
+  /** A step asked its run's worker to start a run while that run stops. */
+  | "run_stopping";
 
 /** The codes of a thing that is not there. */
 const MISSING: ReadonlySet<RefusalCode> = new Set(["no_such_run", "no_such_workflow", "no_such_question", "no_such_step", "no_such_schedule", "no_such_topic", "step_not_running"]);
