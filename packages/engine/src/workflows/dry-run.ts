@@ -2,7 +2,8 @@
 // its steps and how they connect before a real run. Code steps run for real, in the workflow's own
 // place, except that a worktree (or a scratch folder outside a git repo) stands in for the project
 // folder, so a dry run never changes the project.
-// Each question gets a stand-in answer, an agent's question too. A step that runs until done gets
+// Each question gets a stand-in answer, an agent's question too. Each stand-in agent answers through
+// report, as a program on the protocol does, with no endpoint. A step that runs until done gets
 // its turns from the stand-ins, and a check command runs once: the dry run notes its exit code, and
 // the step goes on as if it passed. At the end the run, its worktrees and its scratch folders are
 // deleted.
@@ -22,6 +23,7 @@ import { forgetRun } from "../runs/run.js";
 import { readState } from "../runs/store.js";
 import { runWorker } from "../runs/worker.js";
 import type { DryRunCheck } from "../code-steps.js";
+import type { CallReply, ReportArgs } from "../protocol/calls.js";
 import type { PlannedRequest } from "../steps/agent-run.js";
 import type { InnerRunner } from "../steps/steps.js";
 import { resolveWorkflow } from "./dir.js";
@@ -52,6 +54,19 @@ function resultSchema(status: Record<string, unknown> | undefined): Record<strin
   return own && !(Object.keys(own).length === 1 && own.type === "string") ? own : undefined;
 }
 
+/** One report a stand-in made, with sous's reply. */
+export interface StandInReport {
+  label: string;
+  args: ReportArgs;
+  reply: CallReply;
+}
+
+/** A turn's status as report's arguments. A null result or message is left out. */
+function reportOf(status: { status: unknown; result?: unknown; message?: unknown }): ReportArgs {
+  const { result, message } = status;
+  return { status: status.status as ReportArgs["status"], ...(result === null || result === undefined ? {} : { result }), ...(typeof message === "string" ? { message } : {}) };
+}
+
 /** What a stand-in gives with no answer: a value that fits the schema, else a line of text. */
 function madeUp(schema: Record<string, unknown> | undefined, label: string): unknown {
   return schema ? fabricateFromSchema(schema, label) : `stand-in answer from ${label}`;
@@ -77,12 +92,15 @@ function asStatus(answer: unknown, schema: Record<string, unknown> | undefined, 
   return { status, result, message };
 }
 
-/** Agents that answer at once: the answer given for the step, else a value that fits the step's
- *  schema, else a line of text. Booleans in a made-up value are true, so loops on them end. A step
- *  that runs until done gets its answer as a turn's status, and "done" when none is given or its
- *  answers ran out on a status other than done. */
-function standInAgents(answers: Answers = {}): InnerRunner & { calls: string[] } {
+/** Agents that answer at once, each with one call to report: "done" with the answer given for the
+ *  step, else a value that fits the step's schema, else a line of text. Booleans in a made-up
+ *  value are true, so loops on them end. A room's decider reports a decision made from the room's
+ *  schema, since its turn's schema holds it. A step that runs until done reports its answer as a
+ *  turn's status, and "done" when none is given or its answers ran out on a status other than
+ *  done. No stand-in calls start. */
+function standInAgents(answers: Answers = {}): InnerRunner & { calls: string[]; reports: StandInReport[] } {
   const calls: string[] = [];
+  const reports: StandInReport[] = [];
   const given = new Map<string, number>();
   /** The next answer for the step. `spent` is true once its list ran out, and the last answer repeats. */
   const answerFor = (label: string): { value: unknown; spent: boolean } | undefined => {
@@ -93,7 +111,8 @@ function standInAgents(answers: Answers = {}): InnerRunner & { calls: string[] }
     given.set(key, n + 1);
     return { value: list[Math.min(n, list.length - 1)], spent: n >= list.length };
   };
-  const run = async (_prompt: string, request: PlannedRequest): Promise<unknown> => {
+  const report = (request: PlannedRequest, label: string, args: ReportArgs) => reports.push({ label, args, reply: request.report!(args) });
+  const run = async (_prompt: string, request: PlannedRequest): Promise<undefined> => {
     const label = request.label ?? "agent";
     calls.push(label);
     // One session id per session, as with real agents: a kept turn goes on in its session, and a
@@ -104,14 +123,17 @@ function standInAgents(answers: Answers = {}): InnerRunner & { calls: string[] }
     request.onSessionOpen?.({ sessionId: kept ?? `dry-run-${calls.length}`, backendId, cwd: request.cwd!, reopen: { load: true, resume: true, list: true } });
     const answer = answerFor(label);
     const schema = request.schema as Record<string, unknown> | undefined;
-    if (!request.untilDone) return answer ? answer.value : madeUp(schema, label);
+    if (!request.untilDone) {
+      report(request, label, { status: "done", result: answer ? answer.value : madeUp(schema, label) });
+      return;
+    }
     const own = resultSchema(schema);
     const status = asStatus(answer ? answer.value : "done", own, label) as { status: unknown };
     // A status other than done plays once: once the answers run out, the step says done, so a
     // step answered "working" ends.
-    return answer?.spent && status.status !== "done" ? asStatus("done", own, label) : status;
+    report(request, label, reportOf((answer?.spent && status.status !== "done" ? asStatus("done", own, label) : status) as { status: unknown }));
   };
-  return { run, calls };
+  return { run, calls, reports };
 }
 
 export interface DryRunResult {
@@ -121,6 +143,8 @@ export interface DryRunResult {
   reason?: string;
   /** The agent steps the stand-ins answered. */
   agents: string[];
+  /** Each report the stand-ins made, in order, with sous's reply. */
+  reports: StandInReport[];
   /** The check commands that ran, each once, with their exit codes. Set when any ran. */
   checks?: DryRunCheck[];
 }
@@ -153,7 +177,7 @@ export async function dryRun(paths: HomePaths, request: DryRunRequest): Promise<
     const reason = given === agentLimitMessage(DRY_RUN_MAX_CALLS) ? DRY_RUN_CAP_REASON : given;
     // The result is plain JSON, made in the workflow's own sandbox; a copy belongs to this side.
     const value = status === "completed" && result?.result !== undefined ? { result: JSON.parse(JSON.stringify(result.result)) as unknown } : {};
-    return { runId: record.runId, status, ...value, ...(reason ? { reason: String(reason) } : {}), agents: agents.calls, ...(checks.length ? { checks } : {}) };
+    return { runId: record.runId, status, ...value, ...(reason ? { reason: String(reason) } : {}), agents: agents.calls, reports: agents.reports, ...(checks.length ? { checks } : {}) };
   } finally {
     const latest = loadRecord(paths, record.runId) ?? record;
     for (const tree of runWorktrees(latest)) {

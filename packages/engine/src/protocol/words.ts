@@ -48,6 +48,7 @@ const REFUSALS = {
  * - `roomOpens` is a member's first room turn. The room's rules go in the note block.
  * - `schemaNote` goes in the note block of each turn of a step with a schema, followed by the
  *   schema's JSON. A room's decider gets the room's schema the same way.
+ * - `reported` is the reply to a report sous took while a step runs.
  * - `noStepReport` is the reply to a `report` in a session `sous join` opened on a run with no
  *   worker. No step runs then, so sous takes the report and changes nothing.
  * - `refusals` is the reply text of a refused call, one per refusal code.
@@ -70,6 +71,7 @@ export const WORDS = {
   newMessages: "You have new messages.",
   roomOpens: "The room opens.",
   schemaNote: "The result of mcp__sous__report must fit this JSON schema:",
+  reported: "sous took this report. The last report of a turn is the one that counts.",
   noStepReport: "sous took this report, but no step runs now, so it changes nothing. Work with the person in this session.",
   refusals: REFUSALS,
 } as const;

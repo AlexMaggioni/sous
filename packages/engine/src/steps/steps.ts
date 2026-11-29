@@ -44,6 +44,7 @@ import type { SlotPool } from "../runs/slots.js";
 import type { StepEndpoint } from "../protocol/calls.js";
 import type { Holder, SessionHolds } from "../runs/session-hold.js";
 import { checkImages, extractValidated, isSlash, joinNotes, REPORT_PROMPT, REPROMPT_TEXT, toMcpServer, validateValue, withNote } from "./answer.js";
+import { runReporting } from "./report.js";
 
 /** The runner a test or the dry run gives instead of the programs. It gets the planned step. */
 export interface InnerRunner {
@@ -443,9 +444,9 @@ function pause(ms: number, signal: AbortSignal | undefined): Promise<void> {
   });
 }
 
-/** A test's or the dry run's runner gets the planned step with the engine's own fields, and the
- *  account. The note goes apart from the prompt, in the request. It gets one call, with
- *  the turn's schema: a runner keeps no session for a report turn. Its value comes back as is. */
+/** A test's or the dry run's runner gets the planned step with the engine's own fields, the account
+ *  and `report`. The note goes apart from the prompt, in the request. It gets one call, with the
+ *  turn's schema: a runner keeps no session for a report turn. runReporting reads its value. */
 async function runInner(
   inner: InnerRunner,
   { prompt, note }: { prompt: string; note?: string },
@@ -473,7 +474,7 @@ async function runInner(
     ...(account ? { account } : {}),
     ...(note === undefined ? {} : { note }),
   };
-  return inner.run(prompt, request);
+  return runReporting(call, (report) => inner.run(prompt, { ...request, report }));
 }
 
 /** One step on a harness, with its continuation, its schema repairs and what it reports. */

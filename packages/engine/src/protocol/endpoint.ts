@@ -11,9 +11,9 @@ import { randomBytes, timingSafeEqual } from "node:crypto";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { createRequire } from "node:module";
 import type { AddressInfo } from "node:net";
-import { Check, Errors } from "typebox/value";
-import type { CallIds, CallReply, EndpointSession, RefusalCode, SessionRef, SessionTools, StepEndpoint, ToolName } from "./calls.js";
-import { listedTools, reachLine, systemWords, TOOL_DEFINITIONS, WORDS } from "./words.js";
+import type { CallIds, CallReply, EndpointSession, SessionRef, SessionTools, StepEndpoint, ToolName } from "./calls.js";
+import { refusalOf } from "./check.js";
+import { listedTools, reachLine, systemWords, TOOL_DEFINITIONS } from "./words.js";
 
 /** The run's endpoint, open until close(). */
 export interface Endpoint extends StepEndpoint {
@@ -192,33 +192,13 @@ async function callTool(session: LiveSession, params: Record<string, unknown>): 
   const name = typeof params.name === "string" ? params.name : "";
   const args = params.arguments ?? {};
   const ids = idsOf(params._meta);
-  const refuse = (code: RefusalCode, detail?: string): CallReply => {
-    const text = [WORDS.refusals[code], detail, reachLine(session.tools.reach)].filter(Boolean).join(" ");
-    const reply = { accepted: false as const, code, text };
+  const refused = refusalOf(session.listed, name, args);
+  if (refused !== undefined) {
+    const reply = { ...refused, text: `${refused.text} ${reachLine(session.tools.reach)}` };
     session.tools.onRefused?.({ tool: name, args, reply, ...ids });
     return reply;
-  };
-  const definition = TOOL_DEFINITIONS.find((tool) => tool.name === name);
-  if (definition === undefined) return refuse("unknown_tool");
-  if (!session.listed.includes(definition.name)) return refuse("outside_grant");
-  if (!Check(definition.inputSchema, args)) return refuse("bad_arguments", misfit(definition.inputSchema, args));
-  return session.tools.onCall({ tool: definition.name, args, ...ids } as Parameters<SessionTools["onCall"]>[0]);
-}
-
-/** What did not fit the tool's input schema, in a sentence that names the argument or the values. */
-function misfit(schema: object, args: unknown): string {
-  const [first] = Errors(schema, args);
-  const params = (first?.params ?? {}) as { additionalProperties?: string[]; allowedValues?: unknown[]; requiredProperties?: string[] };
-  const where = first?.instancePath ? first.instancePath.slice(1).replaceAll("/", ".") : "The arguments";
-  if (params.additionalProperties) return `The tool does not take ${joined(params.additionalProperties, "or")}.`;
-  if (params.requiredProperties) return `The tool needs ${joined(params.requiredProperties, "and")}.`;
-  if (params.allowedValues) return `${where} must be ${joined(params.allowedValues.map((value) => JSON.stringify(value)), "or")}.`;
-  return `${where} ${first?.message ?? "do not fit"}.`;
-}
-
-/** "A", "A or B", "A, B or C", with `word` before the last. */
-function joined(items: readonly string[], word: string): string {
-  return items.length < 2 ? items.join("") : `${items.slice(0, -1).join(", ")} ${word} ${items.at(-1)}`;
+  }
+  return session.tools.onCall({ tool: name, args, ...ids } as Parameters<SessionTools["onCall"]>[0]);
 }
 
 /** An MCP tool result: the reply's text, marked as the tool's error when sous refused the call. */

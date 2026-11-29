@@ -5,6 +5,7 @@ import type { AgentHistoryEntry } from "./agent-history.js";
 import type { McpServerConfig } from "./mcp-config.js";
 import type { StepRoute } from "./agent-runner.js";
 import type { AgentSessionRef } from "../workflow-result.js";
+import type { CallReply, ReportArgs } from "../protocol/calls.js";
 
 /** Real token/cost usage for ONE subagent run. Delivered OUT-OF-BAND via
  *  EngineFields.onUsage — NEVER via run()'s return value. Fires on BOTH the success
@@ -237,6 +238,13 @@ export interface PlannedRequest extends Omit<EngineFields, "callIndex" | "callHa
   /** The note the turn is sent with: its own note and the resume's, joined. It goes apart from the
    *  prompt, which stays as written. */
   note?: string;
+  /** Calls `report` as a program calls mcp__sous__report, in memory, since a runner has no
+   *  endpoint. The steps module checks it as it checks a program's call and gives the same reply:
+   *  arguments that do not fit the tool are refused with bad_arguments, a question with `ask:
+   *  false` with ask_off, and a done result that does not fit the step's schema with bad_result.
+   *  The turn's last accepted report gives the step its value. The steps module always sets it.
+   *  It is optional so that a test's AgentRunner, which takes a StepRequest, can stand in. */
+  report?(args: ReportArgs): CallReply;
 }
 
 /** The result side of the seam: schema => the validated object, no schema => text.
