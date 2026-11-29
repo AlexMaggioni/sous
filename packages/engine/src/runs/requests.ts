@@ -399,8 +399,7 @@ function refusal(argv: string[], code: RefusalCode, message: string, change: str
 }
 
 // ── The cli's side ───────────────────────────────────────────────────────────────────────────────
-// A sandboxed step's sous writes a request and reads its answer with these. The cli takes them
-// through the engine's index once it calls them.
+// A sandboxed step's sous writes a request and reads its answer with these.
 
 /** A request the cli wrote: its run, its id and its words. */
 interface SentRequest {
@@ -409,14 +408,20 @@ interface SentRequest {
   argv: string[];
 }
 
-/**
- * Write a request for `body`, signed with `token`, under another name and renamed, readable by the
- * person alone. The run is the root run of the token's run id. Throws when the token has no run id
- * before its first dot.
- */
-function writeRequest(paths: HomePaths, token: string, body: RequestBody): SentRequest {
+/** The run whose worker serves the requests of `token`: the root run of the token's run id. Throws
+ *  when the token has no run id before its first dot. */
+export function requestRun(token: string): string {
   const runId = rootRunId(token.slice(0, token.indexOf(".")));
   if (!token.includes(".") || !isRunId(runId)) throw new Error("SOUS_SESSION_TOKEN holds no run id");
+  return runId;
+}
+
+/**
+ * Write a request for `body`, signed with `token`, under another name and renamed, readable by the
+ * person alone, for the worker of requestRun(token).
+ */
+export function writeRequest(paths: HomePaths, token: string, body: RequestBody): SentRequest {
+  const runId = requestRun(token);
   const id = randomBytes(12).toString("hex");
   const markers: CallerMarkers = {};
   for (const name of MARKERS) if (body.markers?.[name] !== undefined) markers[name] = body.markers[name];
@@ -426,17 +431,22 @@ function writeRequest(paths: HomePaths, token: string, body: RequestBody): SentR
   return { runId, id, argv: body.argv };
 }
 
-/** True once the worker took the request: its file is gone. */
-function requestTaken(paths: HomePaths, sent: SentRequest): boolean {
-  return !present(requestFile(paths, sent.runId, sent.id));
+/** Remove a request that no worker took, so a worker that starts later does not run it. True when
+ *  it removed the request, and false when the worker took it first or something else removed it. */
+export function dropRequest(paths: HomePaths, sent: SentRequest): boolean {
+  try {
+    unlinkSync(requestFile(paths, sent.runId, sent.id));
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 /**
  * The answer to a request, removed once read, or undefined while there is none. An answer whose mac
- * is not answerMac by `token` reads as a refusal with code `outside_grant`, so a forged answer can
- * only refuse.
+ * is not answerMac by `token` is "forged", and the cli takes it for a refusal.
  */
-function readAnswer(paths: HomePaths, token: string, sent: SentRequest): CliResult | undefined {
+export function readAnswer(paths: HomePaths, token: string, sent: SentRequest): CliResult | "forged" | undefined {
   const file = answerFile(paths, sent.runId, sent.id);
   if (!present(file)) return undefined;
   // Another step could plant a fifo or a link at the name: it reads as no answer of the worker's.
@@ -445,12 +455,5 @@ function readAnswer(paths: HomePaths, token: string, sent: SentRequest): CliResu
   const answer = (text === undefined ? undefined : parsed(text)) as (Partial<CliResult> & { mac?: unknown }) | undefined;
   const result = { stdout: String(answer?.stdout ?? ""), stderr: String(answer?.stderr ?? ""), exit: Number(answer?.exit) };
   const holds = typeof answer?.mac === "string" && Number.isInteger(result.exit) && sameMac(answer.mac, answerMac(token, sent.id, result));
-  return holds ? result : refusal(sent.argv, "outside_grant", FORGED, OUTSIDE_GRANT_CHANGE);
+  return holds ? result : "forged";
 }
-
-const FORGED = "The answer to the request does not carry the signature of this session, so sous takes it for a refusal.";
-
-// Kept for the cli's side until the engine's index exports them.
-void writeRequest;
-void requestTaken;
-void readAnswer;

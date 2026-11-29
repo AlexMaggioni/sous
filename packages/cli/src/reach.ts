@@ -29,17 +29,46 @@ const firstOf =
   (words: string) =>
   ({ positional: [word] }: Parsed): boolean =>
     word === undefined || words.split(" ").includes(word);
+const always = () => true;
+/**
+ * The commands that write nothing, each with the words it reads with. A sandboxed step's sous runs
+ * these in the step's shell, and sends every other command to its run's worker (DESIGN.md
+ * "Requests"). `sous schedule list` and `test` remember the project, and `sous trigger test` takes
+ * the triggers' lock, so they write.
+ */
+const WRITES_NOTHING: Readonly<Record<string, (args: Parsed) => boolean>> = {
+  show: always,
+  log: always,
+  step: always,
+  wait: always,
+  inbox: always,
+  status: always,
+  list: always,
+  agents: always,
+  guide: always,
+  version: always,
+  workflows: ({ positional: [word] }) => word !== "approve",
+  trigger: firstOf("list items"),
+  daemon: firstOf("status"),
+  account: firstOf("list"),
+  skill: firstOf("check path"),
+  update: ({ flags }) => flags.check === true,
+};
+
+/** Whether `command` with `args` writes nothing in sous's home. */
+export const writesNothing = (command: string, args: Parsed): boolean => (Object.hasOwn(WRITES_NOTHING, command) ? WRITES_NOTHING[command]!(args) : false);
+
 /** The commands that change what starts runs, or the machine for every run, with what only reads.
  *  A schedule or a trigger starts runs that no session started. The sous skill and hook serve every
  *  session of the machine, and `sous hook` has no read. */
 const READS_ONLY: Record<string, (args: Parsed) => boolean> = {
   schedule: firstOf("list test"),
   trigger: firstOf("list items test"),
-  daemon: firstOf("status"),
-  account: firstOf("list"),
-  skill: firstOf("check path"),
+  daemon: WRITES_NOTHING.daemon!,
+  account: WRITES_NOTHING.account!,
+  skill: WRITES_NOTHING.skill!,
   hook: ({ positional: [word] }) => word === undefined,
-  update: ({ flags }) => flags.check === true,
+  update: WRITES_NOTHING.update!,
 };
 
 /** The session the env's SOUS_SESSION_TOKEN names, or undefined when the env has none. A token

@@ -1,7 +1,7 @@
 // What the CLI lets a session reach from inside a step, as the pure rule decides it. A session may
 // read and use its own run and the child runs it started, and nothing else. On its own run, a
 // `sous tell` follows `say` and a `sous stop` follows `stop`, so by default a session may tell and
-// stop only its children, and tell its parent. A refusal names what the session may reach and
+// stop only its children, and tell its parent and itself. A refusal names what the session may reach and
 // what to do instead.
 
 import assert from "node:assert/strict";
@@ -49,7 +49,7 @@ describe("the CLI's reach from inside a step", () => {
     }
   });
 
-  it("refuses by default a tell to another session of its own run, and allows one to its child or its parent", () => {
+  it("refuses by default a tell to another session of its own run, and allows one to its child, its parent or itself", () => {
     const lead = { runId: RUN, grant: { ...defaultGrant(LEAD), children: [CHILD] } };
     const no = refused(cliReach(lead, { verb: "tell", runId: RUN, to: [{ label: "reviewer", scope: RUN }] }), "a tell to a peer");
     assert.ok(no.message.includes("reviewer"), no.message);
@@ -57,8 +57,13 @@ describe("the CLI's reach from inside a step", () => {
     assert.deepEqual(cliReach(lead, { verb: "tell", runId: RUN, to: [{ label: "helper", scope: RUN }] }), { ok: true });
     const child = { runId: RUN, grant: { ...defaultGrant(CHILD), parent: LEAD } };
     assert.deepEqual(cliReach(child, { verb: "tell", runId: RUN, to: [{ label: "lead" }] }), { ok: true });
-    // Its own session is no one it may tell.
-    refused(cliReach({ runId: RUN, grant: defaultGrant(LEAD) }, { verb: "tell", runId: RUN, to: [{ label: "lead", scope: RUN }] }), "a tell to itself");
+    // A tell to its own step is a message to itself, which a session may always send. A session
+    // of that label in another scope is not itself, and its own step is no step it may stop.
+    const self = { runId: RUN, grant: defaultGrant(LEAD) };
+    assert.deepEqual(cliReach(self, { verb: "tell", runId: RUN, to: [{ label: "lead", scope: RUN }] }), { ok: true }, "a tell to itself");
+    assert.deepEqual(cliReach(self, { verb: "tell", runId: RUN, to: [{ label: "lead" }] }), { ok: true }, "a tell to itself by its label");
+    refused(cliReach(self, { verb: "tell", runId: RUN, to: [{ label: "lead", scope: `${RUN}.inner` }] }), "a tell to a session of its label in a nested run");
+    refused(cliReach(self, { verb: "stop", runId: RUN, to: [{ label: "lead", scope: RUN }] }), "a stop of itself");
   });
 
   it("follows say for a tell, matching a session by its label and by its scope when the tell gives one", () => {

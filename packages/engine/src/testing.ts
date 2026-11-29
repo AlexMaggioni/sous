@@ -9,6 +9,7 @@ import { ensureHome, homePaths, type HomePaths } from "./runs/home.js";
 import type { Launcher } from "./runs/launch.js";
 import { endWorker } from "./runs/records.js";
 import { engineRunFiles, logFile } from "./runs/store.js";
+import type { RunCli } from "./runs/requests.js";
 import { runWorker } from "./runs/worker.js";
 import type { PersistedRunState } from "./runs/persistence/run-persistence.js";
 import type { InnerRunner } from "./steps/steps.js";
@@ -23,6 +24,7 @@ export { writeAnswer } from "./runs/inbox.js";
 export { createRun } from "./runs/launch.js";
 export { bootId, processAlive } from "./process-alive.js";
 export { requestStepStop, requestTell, saveRecord, updateRecord } from "./runs/records.js";
+export { cliProcess, type RunCli } from "./runs/requests.js";
 export { tick } from "./runs/service.js";
 export { CLI_VERBS } from "./runs/requests.js";
 export { closeSessionToken, openSessionToken } from "./runs/session-tokens.js";
@@ -86,8 +88,9 @@ export function fakeRunner(answer: (call: Call, calls: Call[]) => unknown): { ru
 }
 
 export interface InProcessOptions {
-  /** The runner that stands in for the programs. */
-  inner: InnerRunner;
+  /** The runner that stands in for the programs. Without one, the steps run on the programs that
+   *  config.json names, such as the fake programs in test/fakes. */
+  inner?: InnerRunner;
   /** How often the worker looks for an answer, in ms. Default 20. */
   pollMs?: number;
   /** Gets each line the worker logs. The run's log file gets them too. */
@@ -95,6 +98,9 @@ export interface InProcessOptions {
   /** Let `sous pause`, `sous stop` and `sous stop --step` reach the worker. They signal the
    *  record's pid, which is this process. Default false. */
   handleSignals?: boolean;
+  /** Runs the sous commands the run's steps send through the requests folder, as a worker process
+   *  runs its own cli. Without it, the worker serves no requests. */
+  runCli?: RunCli;
 }
 
 export interface InProcessWorkers {
@@ -107,13 +113,14 @@ export interface InProcessWorkers {
 }
 
 /**
- * A launcher that runs each worker in this process, with the given runner. The worker writes its
+ * A launcher that runs each worker in this process, with the given runner, or on the configured
+ * programs when there is none. The worker writes its
  * lines to the run's log file, as a worker process does, so `sous log` and `sous run --wait` read
  * them. A worker that throws writes the error to the log and clears its pid, as workerMain does.
  * Unlike a worker process, it leaves SOUS_SESSION_TOKEN and SOUS_RUN_ID in its environment as they are.
  */
 export function inProcess(options: InProcessOptions): InProcessWorkers {
-  const { inner, pollMs = 20, handleSignals = false } = options;
+  const { inner, runCli, pollMs = 20, handleSignals = false } = options;
   const launched: InProcessWorkers["launched"] = [];
   const workers = new Map<string, Promise<WorkflowRunResult | undefined>>();
   const launch: Launcher = (paths, runId, mode) => {
@@ -123,7 +130,7 @@ export function inProcess(options: InProcessOptions): InProcessWorkers {
       toFile(line);
       options.log?.(line);
     };
-    const worker = runWorker(runId, mode, { paths, inner, pollMs, log, handleSignals });
+    const worker = runWorker(runId, mode, { paths, ...(inner ? { inner } : {}), ...(runCli ? { runCli } : {}), pollMs, log, handleSignals });
     worker.catch((error: unknown) => {
       toFile(`${new Date().toISOString().slice(11, 19)} error      ${(error as Error).stack ?? String(error)}`);
       endWorker(paths, runId);

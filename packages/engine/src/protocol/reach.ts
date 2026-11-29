@@ -51,7 +51,8 @@ export function defaultGrant(session: SessionRef): SessionGrant {
  *   `grant.say`. A `stop` with aims needs each among its children or `grant.stop`. A stop of the
  *   whole run is refused, and so is a `whole` act, since it acts on the caller and every other
  *   session of the run.
- * - An aim matches a session by its label, and by its scope too when the aim gives one. The
+ * - An aim matches a session by its label, and by its scope too when the aim gives one. A `tell`
+ *   may always aim at the caller's own session, since that is a message to itself. Otherwise the
  *   caller's own session is never in reach.
  */
 export function cliReach(caller: { runId: string; grant: SessionGrant }, act: CliAct): Reach {
@@ -77,7 +78,8 @@ export function cliReach(caller: { runId: string; grant: SessionGrant }, act: Cl
   }
   const reach = act.verb === "tell" ? [...grant.children, ...(grant.parent ? [grant.parent] : []), ...grant.say] : [...grant.children, ...grant.stop];
   const own = (ref: SessionRef) => ref.scope === grant.session.scope && ref.key === grant.session.key;
-  const inReach = (aim: Aim) => reach.some((ref) => !own(ref) && ref.label === aim.label && (aim.scope === undefined || ref.scope === aim.scope));
+  const self = (aim: Aim) => act.verb === "tell" && aim.label === grant.session.label && (aim.scope === undefined || aim.scope === grant.session.scope);
+  const inReach = (aim: Aim) => self(aim) || reach.some((ref) => !own(ref) && ref.label === aim.label && (aim.scope === undefined || ref.scope === aim.scope));
   const out = (act.to ?? []).filter((aim) => !inReach(aim));
   if (!out.length) return { ok: true };
   const labels = [...new Set(reach.filter((ref) => !own(ref)).map((ref) => `"${ref.label}"`))];

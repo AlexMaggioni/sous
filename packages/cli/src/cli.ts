@@ -15,7 +15,8 @@ import { flagList, parseArgs, str, Usage, type Parsed } from "./args.js";
 import { atProject } from "./commands/common.js";
 import { ALIASES, COMMANDS, type CommandSpec, type Ctx, type Machine } from "./commands/index.js";
 import { errorCode, print, printError } from "./reply.js";
-import { checkReach, stepReach, type StepReach } from "./reach.js";
+import { checkReach, stepReach, writesNothing, type StepReach } from "./reach.js";
+import { markersOf, readsStdin, sandboxed, sandboxedToken, throughWorker } from "./sandboxed.js";
 import { personCommand, whoIsCalling } from "./through.js";
 
 /** The built command-line file, which also runs the worker. */
@@ -48,6 +49,9 @@ export interface MainOptions {
   machine?: Machine;
   /** How long sous tell waits for the worker's receipt, in ms. Default 5000. */
   tellWaitMs?: number;
+  /** How long a sandboxed step's sous waits for its run's worker to take a request, in ms, before
+   *  it checks that the worker runs. Default 10000. */
+  pickupMs?: number;
 }
 
 /** The version in sous's package.json, the same from src and dist. */
@@ -191,9 +195,10 @@ function contextOf(json: boolean, options: MainOptions, machine: Machine, who: W
     get paths() {
       if (paths) return paths;
       paths = ensureHome(homePaths());
-      // A broken approvals.json does not stop a read. The commands that need it refuse.
+      // A broken approvals.json does not stop a read. The commands that need it refuse. A
+      // sandboxed step's sous writes nothing, so it leaves the seed to the person's next command.
       try {
-        seedApprovals(paths);
+        if (!sandboxed(options.env ?? process.env)) seedApprovals(paths);
       } catch {}
       return paths;
     },
@@ -318,12 +323,14 @@ function commandNamed(name: string): CommandSpec | undefined {
 }
 
 /** Run one sous command and give its exit code. With SOUS_TRACE_CALLS=1 in the env, each call
- *  but a worker's adds a line to calls.jsonl, a refused one with its code. */
+ *  but a worker's and a sandboxed step's adds a line to calls.jsonl, a refused one with its code. */
 export async function main(argv: string[], options: MainOptions = {}): Promise<number> {
   const env = options.env ?? process.env;
-  let code: string | undefined;
-  const exit = await call(argv, options, (error) => (code = errorCode(error)));
-  if (env.SOUS_TRACE_CALLS === "1" && argv[0] !== "_worker") {
+  let failure: { error: unknown } | undefined;
+  const exit = await call(argv, options, (error) => (failure = { error }));
+  // A sandboxed step's sous writes nothing in the home. Its worker runs each command that writes.
+  if (env.SOUS_TRACE_CALLS === "1" && argv[0] !== "_worker" && !sandboxed(env)) {
+    const code = failure ? errorCode(failure.error) : undefined;
     traceCall(ensureHome(homePaths()), { argv, exit, ...(code ? { code } : {}), through: whoIsCalling(env).through });
   }
   return exit;
@@ -352,8 +359,19 @@ async function call(argv: string[], options: MainOptions, failed: (error: unknow
     const by = str(parsed.flags.by);
     const who = whoIsCalling(options.env ?? process.env, by);
     // A step's session reaches only what its grant names, checked before the command runs.
-    const reach = stepReach(options.env ?? process.env, homePaths());
-    if (reach) checkReach(Object.keys(COMMANDS).find((name) => COMMANDS[name] === spec) ?? command, parsed, reach, homePaths());
+    const env = options.env ?? process.env;
+    const reach = stepReach(env, homePaths());
+    const name = Object.keys(COMMANDS).find((key) => COMMANDS[key] === spec) ?? command;
+    if (reach) checkReach(name, parsed, reach, homePaths());
+    // A sandboxed step's command that writes runs in its run's worker, and sous prints the answer.
+    const token = sandboxedToken(env);
+    if (token && !writesNothing(name, parsed)) {
+      const body = { argv, cwd: process.cwd(), markers: markersOf(env), ...(readsStdin(name, parsed) ? { stdin: await stdinText() } : {}) };
+      const answer = await throughWorker(homePaths(), token, body, options.pickupMs);
+      if (answer.stdout) host.write(answer.stdout);
+      if (answer.stderr) host.err(answer.stderr.replace(/\n$/, ""));
+      return answer.exit;
+    }
     const result = await spec.run(parsed, contextOf(json, options, host, who, personCommand(argv), reach));
     // A read decides nothing, so --by person on it is only a note.
     if (by !== undefined && !spec.flags.some((flag) => flag.name === "by")) result.notes.push(READ_BY);
@@ -365,8 +383,16 @@ async function call(argv: string[], options: MainOptions, failed: (error: unknow
     failed(error);
     // A command line that does not parse is read again for --json, before any "--".
     const asJson = json ?? (rest.includes("--") ? rest.slice(0, rest.indexOf("--")) : rest).includes("--json");
-    return printError(error, asJson, (line) => (asJson ? host.out(line) : host.err(line)), withProject(str(parsed?.flags.project)));
+    const probe = !sandboxed(options.env ?? process.env);
+    return printError(error, asJson, (line) => (asJson ? host.out(line) : host.err(line)), withProject(str(parsed?.flags.project)), probe);
   }
+}
+
+/** All of stdin as text, for a command that reads it. */
+async function stdinText(): Promise<string> {
+  const chunks: Buffer[] = [];
+  for await (const chunk of process.stdin) chunks.push(Buffer.from(chunk as Uint8Array));
+  return Buffer.concat(chunks).toString("utf8");
 }
 
 /** The note of --by person on a read. */

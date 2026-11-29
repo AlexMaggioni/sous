@@ -1115,7 +1115,7 @@ sous hashes the token and reads that file at each command. What a step may do de
 
 - On its own run, it reads, claims an item with `sous item claim`, and answers, approves or sends
   back a question that an agent may answer. A `sous tell` or `sous stop --step` of another session
-  follows what its grant names. A stop, pause, resume, rerun or discard of the whole run is refused, since
+  follows what its grant names, and a `sous tell --step` of its own step is always allowed. A stop, pause, resume, rerun or discard of the whole run is refused, since
   it acts on every session of it.
 - On a run it started, it may run any command, as the person who started that run.
 - Any other run is refused with exit 66 and `outside_grant`, reading included, and so is a token

@@ -13,7 +13,8 @@ export {
   type HomePaths,
   type Place,
 } from "./runs/home.js";
-export { childRuns, listRecords, loadRecord, scopePath, scopePrefix, type RunRecord } from "./runs/records.js";
+export { childRuns, listRecords, loadRecord, scopePath, scopePrefix, workerAlive, type RunRecord } from "./runs/records.js";
+export { dropRequest, readAnswer, requestRun, writeRequest, type CallerMarkers, type CliResult, type RequestBody } from "./runs/requests.js";
 export { hint, questionView, type Reply } from "./runs/inbox.js";
 export { answerCalls, joinName, mayStart } from "./runs/consent.js";
 export { Refusal, word } from "./runs/refusal.js";

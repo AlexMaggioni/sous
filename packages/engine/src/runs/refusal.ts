@@ -47,7 +47,9 @@ export type RefusalCode =
    *  or a token whose program closed. */
   | "outside_grant"
   /** A step asked its run's worker to start a run while that run stops. */
-  | "run_stopping";
+  | "run_stopping"
+  /** A sandboxed step's sous sent a request, and its run's worker does not run to answer it. */
+  | "no_worker";
 
 /** The codes of a thing that is not there. */
 const MISSING: ReadonlySet<RefusalCode> = new Set(["no_such_run", "no_such_workflow", "no_such_question", "no_such_step", "no_such_schedule", "no_such_topic", "step_not_running"]);
