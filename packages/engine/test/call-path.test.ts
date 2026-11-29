@@ -5,6 +5,7 @@ import type { AgentRunner } from "../src/steps/agent-runner.js";
 import type { TSchema } from "typebox";
 import { CALL_PATH_FORMAT, CALL_PATH_RAW_FRAMES } from "../src/call-path.js";
 import { runWorkflow, sanitizeVmName } from "../src/workflow.js";
+import { reporting } from "./helpers/runners.js";
 
 async function pathsFor(body: string, meta = "{ name: 'path', description: 'call path' }"): Promise<Array<string | undefined>> {
   const paths: Array<string | undefined> = [];
@@ -17,7 +18,7 @@ async function pathsFor(body: string, meta = "{ name: 'path', description: 'call
       return "ok" as AgentResult<S>;
     },
   };
-  await runWorkflow(`export const meta = ${meta}\n${body}`, { agent: runner, persistLogs: false });
+  await runWorkflow(`export const meta = ${meta}\n${body}`, { agent: reporting(runner), persistLogs: false });
   return paths;
 }
 
@@ -91,7 +92,7 @@ return await parallel([1, 2, 3].map((value) => () => agent('map-' + value)))`);
     await runWorkflow(
       `export const meta = { name: 'path', description: 'call path' }\nreturn await agent('direct')`,
       {
-        agent: runner,
+        agent: reporting(runner),
         persistLogs: false,
         onAgentStart: (event) => startPaths.push(event.path),
       },
@@ -123,11 +124,11 @@ return { first, second }`);
       `export const meta = { name: '../unsafe/name', description: 'safe stack filename' }
 return new Error('marker').stack`,
       {
-        agent: {
+        agent: reporting({
           async run() {
             return "unused";
           },
-        },
+        }),
         persistLogs: false,
       },
     );

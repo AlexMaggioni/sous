@@ -69,6 +69,11 @@ const TWICE = `export const meta = { name: 'thrice', description: 'One label, th
 for (let i = 0; i < 3; i++) await agent('go ' + i, { label: 'go' })
 return 1`;
 
+/** One step that ends on its turn, so its result is the result it reported. */
+const ONCE = `export const meta = { name: 'once', description: 'One step that ends on its turn', place: 'none' }
+await agent('go', { label: 'go', until: 'turn' })
+return 1`;
+
 /** Run a workflow to its end, or to its pause, and give its id. */
 async function ran(paths: HomePaths, projectDir: string, workflow: string): Promise<{ runId: string; status: string | undefined }> {
   const record = createRun(paths, { who: PERSON, workflow, projectDir, inputs: {} });
@@ -120,7 +125,9 @@ describe("piece 5: stepView", () => {
     assert.equal(last.kind, "agent");
     assert.deepEqual([last.call, last.calls], [3, 3]);
     assert.match(last.prompt ?? "", /go 2/);
-    assert.equal(last.tokens, 3);
+    // The estimate counts the prompt and the status object the until-done step's turn gave.
+    const estimate = (value: unknown) => Math.ceil(JSON.stringify(value).length / 4);
+    assert.equal(last.tokens, estimate("go 2") + estimate({ status: "done", result: "ok", message: null }));
     const first = stepView(paths, runId, "go", { call: 1 });
     assert.deepEqual([first.call, first.calls], [1, 3]);
     assert.match(first.prompt ?? "", /go 0/);
@@ -248,12 +255,24 @@ describe("piece 5 review: stepView", () => {
 
   it("gives no result for a step whose result is null, never the string null", async () => {
     const { stepView } = await stepViewModule();
+    // A step that runs until done keeps the status object its turn gave, so the step here ends on
+    // its turn, and its result is the null it reported.
+    const { paths, projectDir } = setup({ once: ONCE });
+    const record = createRun(paths, { workflow: "once", projectDir, inputs: {}, who: PERSON });
+    await runWorker(record.runId, "start", { paths, inner: fakeRunner(() => null).runner, pollMs: 20, log: quiet });
+    const view = stepView(paths, record.runId, "go");
+    assert.equal(view.status, "done");
+    assert.equal("result" in view, false, `a step with a null result has no result key, got ${JSON.stringify(view.result)}`);
+  });
+
+  it("shows only the status for a step that runs until done and reports done with a null result", async () => {
+    const { stepView } = await stepViewModule();
     const { paths, projectDir } = setup({ thrice: TWICE });
     const record = createRun(paths, { workflow: "thrice", projectDir, inputs: {}, who: PERSON });
     await runWorker(record.runId, "start", { paths, inner: fakeRunner(() => null).runner, pollMs: 20, log: quiet });
     const view = stepView(paths, record.runId, "go");
     assert.equal(view.status, "done");
-    assert.equal("result" in view, false, `a step with a null result has no result key, got ${JSON.stringify(view.result)}`);
+    assert.equal(view.result, "done", `the view gives the status with no result words, never the string null, got ${JSON.stringify(view.result)}`);
   });
 
   it("counts the calls of a label in one nested run, the first that has it, and names the others", async () => {

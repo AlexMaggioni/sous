@@ -13,6 +13,8 @@ import type { RunCli } from "./runs/requests.js";
 import { runWorker } from "./runs/worker.js";
 import type { PersistedRunState } from "./runs/persistence/run-persistence.js";
 import type { InnerRunner } from "./steps/steps.js";
+import type { ReportArgs } from "./protocol/calls.js";
+import { readStatus as statusOf } from "./turns/status.js";
 import type { Who } from "./runs/actions.js";
 import type { WorkflowRunResult } from "./workflow-result.js";
 
@@ -71,8 +73,23 @@ export interface Call {
 }
 
 /**
+ * Reports `value` through the request's `report`, as a program on the protocol does, and gives it.
+ * On a step that runs until done, a status object is that status's report. Any other value is a
+ * done report with it as the result.
+ */
+function reported(value: unknown, request: { untilDone?: true; report?: (args: ReportArgs) => unknown }): unknown {
+  const status = request.untilDone ? statusOf(value) : undefined;
+  const args: ReportArgs = status ? { status: status.status, result: status.result } : { status: "done", result: value };
+  if (status?.message) args.message = status.message;
+  if (args.result === undefined) delete args.result;
+  request.report?.(args);
+  return value;
+}
+
+/**
  * A runner that stands in for the programs. Each call is noted, opens a session as a program
- * would, and gives what `answer` returns. An `answer` that throws fails the step.
+ * would, and reports what `answer` returns: done with it, or the status it is on a step that runs
+ * until done. An `answer` that throws fails the step.
  */
 export function fakeRunner(answer: (call: Call, calls: Call[]) => unknown): { runner: InnerRunner; calls: Call[] } {
   const calls: Call[] = [];
@@ -81,7 +98,7 @@ export function fakeRunner(answer: (call: Call, calls: Call[]) => unknown): { ru
       const call = { prompt, label: options.label as string | undefined, options };
       calls.push(call);
       (options.onSessionOpen as ((ref: unknown) => void) | undefined)?.({ sessionId: `s${calls.length}`, backendId: "claude", cwd: options.cwd, reopen: { load: true, resume: true, list: true } });
-      return answer(call, calls);
+      return reported(await answer(call, calls), options);
     },
   } as unknown as InnerRunner;
   return { runner, calls };

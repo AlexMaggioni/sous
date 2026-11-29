@@ -17,6 +17,7 @@ import { isStepFailedPause, runWorkflow, type JournalEntry, type WorkflowRunOpti
 import { fakePlace, onFakes, wentOn, type FakePlace } from "../helpers/fake-steps.js";
 import { journalResume } from "../helpers/journal-resume.js";
 import { boom, quiet, setup } from "../runs/fixture.js";
+import { reporting } from "../helpers/runners.js";
 
 for (const name of ["CLAUDE_CODE_OAUTH_TOKEN", "CLAUDE_CONFIG_DIR", "CODEX_HOME"]) delete process.env[name];
 
@@ -29,7 +30,7 @@ async function run(place: FakePlace, body: string, extra: Partial<WorkflowRunOpt
   const journal: JournalEntry[] = [];
   const agent = createSteps(onFakes(place));
   try {
-    const result = await runWorkflow(`${meta}\n${body}`, { agent, persistLogs: false, cwd: place.cwd, onAgentJournal: (entry) => journal.push(entry), ...extra });
+    const result = await runWorkflow(`${meta}\n${body}`, { agent: agent, persistLogs: false, cwd: place.cwd, onAgentJournal: (entry) => journal.push(entry), ...extra });
     return { result, journal };
   } finally {
     await agent.dispose();
@@ -241,7 +242,7 @@ describe("a question", () => {
       },
     };
     const record = createRun(paths, { who: PERSON, workflow: "loop", projectDir, inputs: {} });
-    const worker = runWorker(record.runId, "start", { paths, inner, pollMs: 20, log: quiet });
+    const worker = runWorker(record.runId, "start", { paths, inner: reporting(inner), pollMs: 20, log: quiet });
 
     let question: ReturnType<typeof runQuestions>[number] | undefined;
     for (let waited = 0; !question && waited < 15_000; waited += 20) {
@@ -284,7 +285,7 @@ describe("a question", () => {
       },
     };
     const record = createRun(paths, { who: PERSON, workflow: "loop", projectDir, inputs: {} });
-    const first = runWorker(record.runId, "start", { paths, inner, pollMs: 20, log: quiet });
+    const first = runWorker(record.runId, "start", { paths, inner: reporting(inner), pollMs: 20, log: quiet });
     let question: ReturnType<typeof runQuestions>[number] | undefined;
     for (let waited = 0; !question && waited < 15_000; waited += 20) {
       question = runQuestions(paths, record.runId)[0];
@@ -296,7 +297,7 @@ describe("a question", () => {
     assert.deepEqual(seen, ["Build the endpoint.", CONTINUE]);
 
     crash = false;
-    const resumed = await runWorker(record.runId, "resume", { paths, inner, pollMs: 20, log: quiet });
+    const resumed = await runWorker(record.runId, "resume", { paths, inner: reporting(inner), pollMs: 20, log: quiet });
     assert.equal(resumed?.status, "completed");
     assert.equal(resumed?.result, "404 it is.");
     assert.deepEqual(seen.slice(2), [CONTINUE], "the question's turn and the join row replay, and only the failed turn runs again");

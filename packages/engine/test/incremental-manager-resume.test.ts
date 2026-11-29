@@ -8,6 +8,7 @@ import { WorkflowError, WorkflowErrorCode } from "../src/errors.js";
 import type { PersistedRunState, RunLease, RunPersistence } from "../src/runs/persistence/run-persistence.js";
 import { WorkflowManager } from "../src/workflow-manager.js";
 import { tempDirs } from "./helpers/temp.js";
+import { reporting } from "./helpers/runners.js";
 
 const workflow = (body: string, name = "incremental-manager") =>
   `export const meta = { name: ${JSON.stringify(name)}, description: "manager resume" }\n${body}`;
@@ -112,12 +113,12 @@ async function assertDriftedCheckpointResume(
   const manager = new WorkflowManager({
     cwd: dirs.cwd,
     persistenceRoot: dirs.root,
-    agent: {
+    agent: reporting({
       async run(prompt) {
         livePrompts.push(prompt);
         return `live:${prompt}`;
       },
-    },
+    }),
   });
   try {
     const paused = await manager.runSync(DRIFT_CHECKPOINT_SCRIPT);
@@ -176,7 +177,7 @@ describe("WorkflowManager resumeFromRunId admission", () => {
       const manager = new WorkflowManager({
         cwd: dirs.cwd,
         persistence: store.persistence,
-        agent: { async run(prompt) { return `recorded:${prompt}`; } },
+        agent: reporting({ async run(prompt) { return `recorded:${prompt}`; } }),
       });
       const sourceRunId = await recordSafeSource(manager, ["one", "two"]);
       const held = store.persistence.acquireRunLease(sourceRunId);
@@ -231,7 +232,7 @@ describe("WorkflowManager resumeFromRunId admission", () => {
       const manager = new WorkflowManager({
         cwd: dirs.cwd,
         persistence: store.persistence,
-        agent: { async run(prompt) { return `recorded:${prompt}`; } },
+        agent: reporting({ async run(prompt) { return `recorded:${prompt}`; } }),
       });
       const sourceRunId = await recordSafeSource(manager, ["one", "two"]);
       const started = manager.startInBackground(safeCalls(["one", "two"]), undefined, {
@@ -267,7 +268,7 @@ describe("WorkflowManager resumeFromRunId admission", () => {
       const manager = new WorkflowManager({
         cwd: dirs.cwd,
         persistence: store.persistence,
-        agent: { async run(prompt) { return `source:${prompt}`; } },
+        agent: reporting({ async run(prompt) { return `source:${prompt}`; } }),
       });
       const sourceRunId = await recordSafeSource(manager, ["one"]);
       const paused = await manager.runSync(workflow(`
@@ -308,7 +309,7 @@ describe("WorkflowManager durable identity execution", () => {
       const sourceManager = new WorkflowManager({
         cwd: dirs.cwd,
         persistence: store.persistence,
-        agent: { async run(prompt) { return `source:${prompt}`; } },
+        agent: reporting({ async run(prompt) { return `source:${prompt}`; } }),
       });
       const sourceRunId = await recordSafeSource(sourceManager, sourceItems);
       const livePrompts: string[] = [];
@@ -318,7 +319,7 @@ describe("WorkflowManager durable identity execution", () => {
       const targetManager = new WorkflowManager({
         cwd: dirs.cwd,
         persistence: store.persistence,
-        agent: { async run(prompt) { livePrompts.push(prompt); return `live:${prompt}`; } },
+        agent: reporting({ async run(prompt) { livePrompts.push(prompt); return `live:${prompt}`; } }),
       });
       const result = await targetManager.runSync(safeCalls(targetItems), undefined, {
         runId: "fanout-target",
@@ -357,7 +358,7 @@ describe("WorkflowManager durable identity execution", () => {
       const manager = new WorkflowManager({
         cwd: dirs.cwd,
         persistence: store.persistence,
-        agent: { async run(prompt) { return `source:${prompt}`; } },
+        agent: reporting({ async run(prompt) { return `source:${prompt}`; } }),
       });
       const sourceRunId = await recordSafeSource(manager, ["one", "two"]);
       const failed = await manager.runSync(workflow(`
@@ -394,7 +395,7 @@ throw new Error("stop after one")`, "failed-hop"), undefined, {
       const manager = new WorkflowManager({
         cwd: dirs.cwd,
         persistence: store.persistence,
-        agent: { async run(prompt) { return `live:${prompt}`; } },
+        agent: reporting({ async run(prompt) { return `live:${prompt}`; } }),
       });
       const sourceRunId = await recordSafeSource(manager, ["one", "two"]);
       const failed = await manager.runSync(workflow(`
@@ -410,7 +411,7 @@ throw new Error("stop after unsafe work")`, "unsafe-barrier"), undefined, {
       const resumed = await new WorkflowManager({
         cwd: dirs.cwd,
         persistence: store.persistence,
-        agent: { async run(prompt) { live.push(prompt); return `next:${prompt}`; } },
+        agent: reporting({ async run(prompt) { live.push(prompt); return `next:${prompt}`; } }),
       }).runSync(workflow(`
 await agent("changed", { label: "changed" })
 return await agent("two", { label: "two" })`, "after-unsafe"), undefined, {
@@ -432,7 +433,7 @@ return await agent("two", { label: "two" })`, "after-unsafe"), undefined, {
       const sourceManager = new WorkflowManager({
         cwd: dirs.cwd,
         persistence: store.persistence,
-        agent: { async run(prompt) { return `source:${prompt}`; } },
+        agent: reporting({ async run(prompt) { return `source:${prompt}`; } }),
       });
       const sourceRunId = await recordSafeSource(sourceManager, ["one", "two"]);
 
@@ -440,7 +441,7 @@ return await agent("two", { label: "two" })`, "after-unsafe"), undefined, {
       const initialManager = new WorkflowManager({
         cwd: dirs.cwd,
         persistence: store.persistence,
-        agent: { async run() { assert.fail("initial failure must not execute"); } },
+        agent: reporting({ async run() { assert.fail("initial failure must not execute"); } }),
       });
       assert.throws(
         () => initialManager.startInBackground(safeCalls(["one", "two"]), undefined, {

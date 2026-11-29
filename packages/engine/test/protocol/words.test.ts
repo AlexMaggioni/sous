@@ -76,6 +76,11 @@ describe("the refusal texts", () => {
     }
   });
 
+  it("names no room in the bad_result text, and keeps the decider's rule in a sentence of its own", () => {
+    assert.doesNotMatch(WORDS.refusals.bad_result, /room|decider/);
+    assert.match(WORDS.deciderOnly, /^In this room only the decider's report carries a result\. [A-Z][^\n]+\.$/);
+  });
+
   it("tells a subagent to give its result to the agent that started it", () => {
     assert.match(WORDS.refusals.subagent, /Give your result to the agent that started you/);
   });

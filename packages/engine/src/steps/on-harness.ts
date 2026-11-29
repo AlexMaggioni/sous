@@ -241,7 +241,7 @@ export async function runOnHarness(
     const opened = reports.opened();
     if (opened && (failed || !call.hold)) await adapter.release(opened);
     if (ends) {
-      call.onRecord?.(rowRecord(prompt, ends.reports, seen));
+      call.onRecord?.(rowRecord(call.statusQuestion === true, ends.reports, seen));
       ends.end(opened, failed || !call.hold);
     }
     if (spent) {
@@ -341,8 +341,8 @@ function lastText(call: StepRequest, said: string): string {
 }
 
 /** What the call's turns add to its journal row: the sous calls, what it took to get a report, and the subagents. */
-function rowRecord(prompt: string, reports: CallReports, seen: { refusedStops: number; subagents: SubagentRecord[] }): RowRecord {
-  const recoveries = { refusedStops: seen.refusedStops, statusQuestions: prompt === WORDS.statusQuestion ? 1 : 0, refusedCalls: reports.calls.filter((made) => !made.reply.accepted).length };
+function rowRecord(asked: boolean, reports: CallReports, seen: { refusedStops: number; subagents: SubagentRecord[] }): RowRecord {
+  const recoveries = { refusedStops: seen.refusedStops, statusQuestions: asked ? 1 : 0, refusedCalls: reports.calls.filter((made) => !made.reply.accepted).length };
   const took = recoveries.refusedStops + recoveries.statusQuestions + recoveries.refusedCalls > 0;
   return { ...(reports.calls.length ? { toolCalls: [...reports.calls] } : {}), ...(took ? { recoveries } : {}), ...(seen.subagents.length ? { subagents: [...seen.subagents] } : {}) };
 }

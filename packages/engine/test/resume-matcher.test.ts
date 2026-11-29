@@ -21,6 +21,7 @@ import { CALL_INPUTS_FORMAT } from "../src/workflow.js";
 import { CALL_PATH_FORMAT } from "../src/call-path.js";
 import { CHECKPOINT_INPUTS_FORMAT } from "../src/checkpoint-call.js";
 import { WorkflowManager } from "../src/workflow-manager.js";
+import { reporting } from "./helpers/runners.js";
 
 const HASH_A = "a".repeat(64);
 const HASH_B = "b".repeat(64);
@@ -226,12 +227,12 @@ return { first, second };`;
     const manager = new WorkflowManager({
       cwd,
       persistenceRoot,
-      agent: {
+      agent: reporting({
         async run(prompt) {
           liveCalls++;
           return `recorded:${prompt}`;
         },
-      },
+      }),
     });
     try {
       const source = await manager.runSync(script, undefined, {

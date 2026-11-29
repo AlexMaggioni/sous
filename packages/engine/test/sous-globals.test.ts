@@ -16,6 +16,7 @@ import { lookupAgents, lookupMcpServers } from "../src/agents.js";
 import { WorkflowManager } from "../src/workflow-manager.js";
 import { createSousGlobals } from "../src/sous-globals.js";
 import { journalResume } from "./helpers/journal-resume.js";
+import { reporting } from "./helpers/runners.js";
 
 // Code steps, questions, breakpoints, choose(), and the per-step options.
 
@@ -66,7 +67,7 @@ const d = await run('scripts/check.sh', { args: ['x'], input: { y: 1 } })
 const e = await waitUntil('test -f done', { every: '30s', timeout: '1h' })
 return { a, b, c, d, e }`;
     const result = await runWorkflow<Record<string, { code: number; stdout: string; result: unknown }>>(script, {
-      agent: runner,
+      agent: reporting(runner),
       cwd,
       persistLogs: false,
       onAgentStart: (event) => started.push({ prompt: event.prompt, model: event.model }),
@@ -95,7 +96,7 @@ return { a, b, c, d, e }`;
     const empty = mkdtempSync(join(tmpdir(), "no-programs-"));
     const steps = createSteps({
       cwd: empty,
-      inner: { run: async () => "ok" } as never,
+      inner: reporting({ run: async () => "ok" } as never),
       programs: () => ({ env: { PATH: empty }, usualDirs: [] }),
     });
     const result = await runWorkflow<{ result: unknown }>(`export const meta = { name: 'plain', description: 'plain' }
@@ -109,13 +110,13 @@ return await js('return 1')`, { agent: steps, cwd: empty, persistLogs: false });
     const slowRows: WorkflowCallRecord[] = [];
     await assert.rejects(
       runWorkflow(`export const meta = { name: 'slow', description: 'slow' }
-return await sh('sleep 5', { timeout: 0.2 })`, { agent: runner, cwd, persistLogs: false, onCallRecord: (row) => slowRows.push(row) }),
+return await sh('sleep 5', { timeout: 0.2 })`, { agent: reporting(runner), cwd, persistLogs: false, onCallRecord: (row) => slowRows.push(row) }),
       (error: unknown) => isStepFailedPause(error as { code?: unknown; details?: unknown }),
       "a step that runs out of time pauses the run",
     );
     assert.match(String(slowRows[0]?.error?.message), /^timed out after 0s$/);
     const flaky = await runWorkflow<{ stdout: string }>(`export const meta = { name: 'flaky', description: 'flaky' }
-return await sh('echo x >> tries; test $(wc -l < tries) -ge 2 && echo second', { retries: 1 })`, { agent: runner, cwd, persistLogs: false });
+return await sh('echo x >> tries; test $(wc -l < tries) -ge 2 && echo second', { retries: 1 })`, { agent: reporting(runner), cwd, persistLogs: false });
     assert.equal(flaky.result.stdout, "second\n");
     assert.equal(readFileSync(join(cwd, "tries"), "utf8"), "x\nx\n");
   });
@@ -125,7 +126,7 @@ return await sh('echo x >> tries; test $(wc -l < tries) -ge 2 && echo second', {
     const cwd = codeFolder();
     const result = await runWorkflow<{ stdout: string }>(`export const meta = { name: 'envs', description: 'envs' }
 return await sh('echo "$FROM_BASE $SECRET"')`, {
-      agent: runner,
+      agent: reporting(runner),
       cwd,
       persistLogs: false,
       codeEnv: { env: { SECRET: "s3" }, base: { PATH: process.env.PATH, FROM_BASE: "b1" } },
@@ -140,10 +141,10 @@ return await sh('echo "$FROM_BASE $SECRET"')`, {
 const a = await sh('echo ran >> marker && wc -l < marker')
 return a.stdout.trim()`;
     const journal: JournalEntry[] = [];
-    const run1 = await runWorkflow<string>(script, { agent: runner, cwd, persistLogs: false, onAgentJournal: (e) => journal.push(e) });
+    const run1 = await runWorkflow<string>(script, { agent: reporting(runner), cwd, persistLogs: false, onAgentJournal: (e) => journal.push(e) });
     assert.equal(run1.result, "1");
     const run2 = await runWorkflow<string>(script, {
-      agent: runner,
+      agent: reporting(runner),
       cwd,
       persistLogs: false,
       ...journalResume(journal),
@@ -160,7 +161,7 @@ describe("ask and breakpoint", () => {
     const script = `export const meta = { name: 'ask', description: 'ask' }
 return await ask('Which one?', { choices: ['a', 'b'] })`;
     const result = await runWorkflow<string>(script, {
-      agent: runner,
+      agent: reporting(runner),
       persistLogs: false,
       confirm: async (prompt, options) => {
         asked.push({ prompt, options });
@@ -178,7 +179,7 @@ return await ask('Which one?', { choices: ['a', 'b'] })`;
     const script = `export const meta = { name: 'bp', description: 'bp' }
 return await breakpoint('Check the plan', (note) => agent('write a plan' + (note ? ' / note: ' + note : ''), { label: 'plan' }))`;
     const result = await runWorkflow<string>(script, {
-      agent: runner,
+      agent: reporting(runner),
       persistLogs: false,
       confirm: async () => replies.shift(),
     });
@@ -193,7 +194,7 @@ return await breakpoint('Check the plan', (note) => agent('write a plan' + (note
 await breakpoint('Check', { show: 'all good?' })
 return 'went on'`;
     await assert.rejects(
-      () => runWorkflow(script, { agent: runner, persistLogs: false, confirm: async () => "stop" }),
+      () => runWorkflow(script, { agent: reporting(runner), persistLogs: false, confirm: async () => "stop" }),
       /Stopped at breakpoint "Check"/,
     );
   });
@@ -286,7 +287,7 @@ const color = await ask('Which color?', { choices: ['red', 'blue'], answeredBy: 
 await breakpoint('Check', { show: color })
 return await agent('Build it', { label: 'builder' })`;
     await runWorkflow(script, {
-      agent: runner,
+      agent: reporting(runner),
       persistLogs: false,
       confirm: async (_prompt, _options, context) => {
         purposes.push(plain(context?.purpose));
@@ -316,12 +317,12 @@ describe("agent options", () => {
     const calls: Call[] = [];
     const steps = createSteps({
       cwd,
-      inner: {
+      inner: reporting({
         async run(prompt, options) {
           calls.push({ prompt, options: { ...options } as Record<string, unknown> });
           return "ok";
         },
-      },
+      }),
       agents: lookupAgents(settings),
       mcp: lookupMcpServers(settings, {}),
     });
@@ -342,7 +343,7 @@ await agent('review A', { label: 'a', agentType: 'reviewer' })
 await agent('review B', { label: 'b', agentType: 'reviewer', skills: ['security'], mcp: [], effort: 'low', timeout: 30 })
 return 1`;
     try {
-      await runWorkflow(script, { agent, cwd, persistLogs: false });
+      await runWorkflow(script, { agent: agent, cwd, persistLogs: false });
       const [a, b] = routes;
       assert.equal(a!.plan?.timeoutMs, 600_000);
       assert.equal(a!.plan?.effort, "high");
@@ -371,12 +372,12 @@ return 1`;
     const calls: Call[] = [];
     const steps = createSteps({
       cwd,
-      inner: {
+      inner: reporting({
         async run(prompt, options) {
           calls.push({ prompt, options: { ...options } as Record<string, unknown> });
           return "ok";
         },
-      },
+      }),
       agents: lookupAgents({ projectDir: cwd, rulesyncGlobal: join(cwd, "aiglobal"), defaultHarness: "claude", env }),
     });
     const asks: StepAsk[] = [];
@@ -391,7 +392,7 @@ return 1`;
 await agent('go', { label: 'g', agentType: 'nobody', model: 'codex' })
 return 1`;
     try {
-      await assert.rejects(runWorkflow(script, { agent, cwd, persistLogs: false }), /step "g": no agent "nobody"\./);
+      await assert.rejects(runWorkflow(script, { agent: agent, cwd, persistLogs: false }), /step "g": no agent "nobody"\./);
       assert.deepEqual([asks[0]!.agentType, asks[0]!.model], ["nobody", "codex"]);
       assert.equal(calls.length, 0, "the step never reaches the runner");
     } finally {
@@ -408,16 +409,16 @@ return 1`;
     const calls: Call[] = [];
     const agent = createSteps({
       cwd,
-      inner: {
+      inner: reporting({
         async run(prompt, options) {
           calls.push({ prompt, options: { ...options } as Record<string, unknown> });
           return "ok";
         },
-      },
+      }),
       agents: lookupAgents({ projectDir: cwd, rulesyncGlobal: join(cwd, "aiglobal"), defaultHarness: "claude", env }),
     });
     try {
-      const manager = new WorkflowManager({ cwd, persistenceRoot: join(cwd, "store"), agent });
+      const manager = new WorkflowManager({ cwd, persistenceRoot: join(cwd, "store"), agent: agent });
       const run = await manager.runSync(`export const meta = { name: "host-agents", description: "host agents" };
 return await agent("review", { agentType: "reviewer" });`);
       assert.equal(run.status, "completed");
@@ -435,7 +436,7 @@ const implementer = session({ label: 'implementer' })
 await implementer.send('implement')
 await implementer.send('fix the review', { label: 'implementer fix' })
 return 1`;
-    await runWorkflow(script, { agent: runner, persistLogs: false });
+    await runWorkflow(script, { agent: reporting(runner), persistLogs: false });
     assert.equal(calls[0]!.options.continueFromSession, undefined);
     const ref = calls[1]!.options.continueFromSession as { sessionId: string };
     assert.equal(ref.sessionId, "session-1");
@@ -450,7 +451,7 @@ return 1`;
 await agent('review', { label: 'reviewer', model: 'sonnet' })
 await agent('other', { label: 'other', model: 'sonnet' })
 return 1`;
-    await runWorkflow(script, { agent: runner, persistLogs: false, stepOverrides: { reviewer: { model: "haiku" } } });
+    await runWorkflow(script, { agent: reporting(runner), persistLogs: false, stepOverrides: { reviewer: { model: "haiku" } } });
     assert.equal(calls[0]!.options.model, "haiku");
     assert.equal(calls[1]!.options.model, "sonnet");
   });
@@ -467,7 +468,7 @@ return await choose('What next?', { steps: {
   fix: { description: 'Fix the bug', run: () => agent('fix it', { label: 'fixer' }) },
   skip: () => 'skipped',
 } })`;
-    const result = await runWorkflow<{ choice: string; result: string }>(script, { agent: runner, persistLogs: false });
+    const result = await runWorkflow<{ choice: string; result: string }>(script, { agent: reporting(runner), persistLogs: false });
     assert.equal(result.result.choice, "fix");
     assert.equal(result.result.result, "fixed");
     const schema = calls[0]!.options.schema as { properties: { choice: { enum: string[] } } };
@@ -483,7 +484,7 @@ return await agent('triage ' + args.id, { label: 't' })`;
     const script = `export const meta = { name: 'choose', description: 'choose' }
 return await choose('What next?', { any: true, input: { id: 7 } })`;
     const result = await runWorkflow<{ choice: string; result: string }>(script, {
-      agent: runner,
+      agent: reporting(runner),
       persistLogs: false,
       savedWorkflows: {
         load: (name) => (name === "triage" ? triage : undefined),
@@ -513,7 +514,7 @@ return await workflow('child', {}, { place: 'worktree', label: 'Child' })`;
       execFileSync("git", ["init", "-q"], { cwd: repo });
       execFileSync("git", ["-c", "user.email=t@t.t", "-c", "user.name=t", "commit", "-q", "--allow-empty", "-m", "init"], { cwd: repo });
       const result = await runWorkflow<string>(script, {
-        agent: runner,
+        agent: reporting(runner),
         persistLogs: false,
         onLog: (message) => logs.push(message),
         cwd: repo,
@@ -544,7 +545,7 @@ return 1`;
     const script = `export const meta = { name: 'parent', description: 'p' }
 return await workflow('child', {}, { place: 'cloud' })`;
     await assert.rejects(
-      runWorkflow(script, { agent: runner, persistLogs: false, savedWorkflows: { load: (name) => (name === "child" ? child : undefined) } }),
+      runWorkflow(script, { agent: reporting(runner), persistLogs: false, savedWorkflows: { load: (name) => (name === "child" ? child : undefined) } }),
       /place must be worktree, folder or none, got "cloud"/,
     );
   });
@@ -557,7 +558,7 @@ return cwd`;
     const run = (place: string) =>
       runWorkflow<string>(`export const meta = { name: 'parent', description: 'p' }
 return await workflow('child', {}, { place: '${place}' })`, {
-        agent: runner,
+        agent: reporting(runner),
         persistLogs: false,
         cwd: dir,
         savedWorkflows: { load: (name) => (name === "child" ? child : undefined) },
@@ -588,7 +589,7 @@ const unknown = await problem({ task: 'x', colour: 'red' })
 const plain = await workflow('child', 'as is')
 return { given, missing, wrong, unknown, plain }`;
     const result = await runWorkflow<Record<string, unknown>>(script, {
-      agent: runner,
+      agent: reporting(runner),
       persistLogs: false,
       savedWorkflows: { load: (name) => (name === "child" ? child : undefined) },
     });
@@ -623,7 +624,7 @@ describe("nested resume", () => {
     const cwd = mkdtempSync(join(tmpdir(), "nested-resume-cwd-"));
     const persistenceRoot = mkdtempSync(join(tmpdir(), "nested-resume-store-"));
     try {
-      const manager = new WorkflowManager({ cwd, persistenceRoot, agent: runner });
+      const manager = new WorkflowManager({ cwd, persistenceRoot, agent: reporting(runner) });
       const grand = `export const meta = { name: 'grand', description: 'g' }\nreturn await agent('grand ' + args)`;
       const child = `export const meta = { name: 'child', description: 'c' }
 const own = await agent('child ' + args)
@@ -672,7 +673,7 @@ return { first, kids, last }`;
     const cwd = mkdtempSync(join(tmpdir(), "nested-calls-cwd-"));
     const persistenceRoot = mkdtempSync(join(tmpdir(), "nested-calls-store-"));
     try {
-      const manager = new WorkflowManager({ cwd, persistenceRoot, agent: runner });
+      const manager = new WorkflowManager({ cwd, persistenceRoot, agent: reporting(runner) });
       const child = `export const meta = { name: 'child', description: 'c' }
 return [await agent('x'), await agent('y')]`;
       const script = `export const meta = { name: 'parent', description: 'p' }
@@ -735,7 +736,7 @@ describe("failed steps", () => {
     const cwd = mkdtempSync(join(tmpdir(), "failed-step-cwd-"));
     const persistenceRoot = mkdtempSync(join(tmpdir(), "failed-step-store-"));
     try {
-      const manager = new WorkflowManager({ cwd, persistenceRoot, agent: runner });
+      const manager = new WorkflowManager({ cwd, persistenceRoot, agent: reporting(runner) });
       const script = `export const meta = { name: 'steps', description: 's' }
 const first = await agent('first', { label: 'first' })
 let flaky
@@ -775,7 +776,7 @@ return { first, flaky, other }`;
     const cwd = mkdtempSync(join(tmpdir(), "failed-step-cwd-"));
     const persistenceRoot = mkdtempSync(join(tmpdir(), "failed-step-store-"));
     try {
-      const manager = new WorkflowManager({ cwd, persistenceRoot, agent: runner });
+      const manager = new WorkflowManager({ cwd, persistenceRoot, agent: reporting(runner) });
       const script = `export const meta = { name: 'steps', description: 's' }
 return await agent('old', { label: 'old', retries: 0 })`;
       const paused = await manager.runSync(script, undefined, { runId: "failed-period" });

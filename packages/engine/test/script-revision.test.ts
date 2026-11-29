@@ -5,6 +5,7 @@ import { WorkflowManager } from "../src/workflow-manager.js";
 import { lockOwnerPid } from "./helpers/run-files.js";
 import { waitUntil } from "./helpers/async.js";
 import { type TempDirs, withTempDirs } from "./helpers/temp.js";
+import { reporting } from "./helpers/runners.js";
 
 /** Every run() call gets its own deferred result, resolved by call order. */
 function perCallRunner() {
@@ -33,7 +34,7 @@ test(
   "a paused run continues with a revised script: unchanged calls replay, the edited call and later work run live",
   withDirs(async ({ cwd, root }) => {
     const agent = perCallRunner();
-    const manager = new WorkflowManager({ cwd, persistenceRoot: root, agent: agent.runner });
+    const manager = new WorkflowManager({ cwd, persistenceRoot: root, agent: reporting(agent.runner) });
     manager.on("error", () => {});
     const { runId, promise } = manager.startInBackground(threeCalls("second"));
     await waitUntil(() => agent.calls.length === 1, "a starts");
@@ -81,7 +82,7 @@ test(
   "a stopped run continues with an inserted call: earlier calls replay by identity, the interrupted one runs again",
   withDirs(async ({ cwd, root }) => {
     const agent = perCallRunner();
-    const manager = new WorkflowManager({ cwd, persistenceRoot: root, agent: agent.runner });
+    const manager = new WorkflowManager({ cwd, persistenceRoot: root, agent: reporting(agent.runner) });
     manager.on("error", () => {});
     const original = `export const meta = { name: 'insert', description: 'insert a call', model: 'claude' }
 const a = await agent('first', { label: 'a' })
@@ -125,7 +126,7 @@ test(
   "a revision that does not parse is refused and keeps the persisted script, and the same text is not a revision",
   withDirs(async ({ cwd, root }) => {
     const agent = perCallRunner();
-    const manager = new WorkflowManager({ cwd, persistenceRoot: root, agent: agent.runner });
+    const manager = new WorkflowManager({ cwd, persistenceRoot: root, agent: reporting(agent.runner) });
     manager.on("error", () => {});
     const { runId, promise } = manager.startInBackground(threeCalls("second"));
     await waitUntil(() => agent.calls.length === 1, "a starts");

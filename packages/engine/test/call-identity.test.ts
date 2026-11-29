@@ -9,6 +9,7 @@ import {
   type WorkflowRunOptions,
   runWorkflow,
 } from "../src/workflow.js";
+import { reporting } from "./helpers/runners.js";
 
 type CapturedIdentity = Pick<StepRequest, "callIndex" | "callHash" | "callPath" | "callInputsHash" | "runId">;
 
@@ -40,7 +41,7 @@ await Promise.resolve()
 return await agent('inspect', { label: 'inspect' })`,
       {
         runId: "identity-run",
-        agent: captureIdentity(calls),
+        agent: reporting(captureIdentity(calls)),
         persistLogs: false,
         onAgentJournal: (entry) => journal.push(entry),
       },
@@ -79,7 +80,7 @@ return await agent('inspect', { label: 'inspect' })`,
       `export const meta = { name: 'retry-identity', description: 'retry identity' }
 await Promise.resolve()
 return await agent('retry', { label: 'retry', retries: 1 })`,
-      { runId: "retry-run", agent: runner, persistLogs: false },
+      { runId: "retry-run", agent: reporting(runner), persistLogs: false },
     );
 
     assert.equal(result.result, "ok");
@@ -100,7 +101,7 @@ const b = await agent('after', { label: 'after' })
 return { a, approved, b }`,
       {
         runId: "checkpoint-run",
-        agent: captureIdentity(calls),
+        agent: reporting(captureIdentity(calls)),
         persistLogs: false,
         confirm: async (_prompt, _options, context) => {
           assert.ok(context);
@@ -136,7 +137,7 @@ return { a, approved, b }`,
       `export const meta = { name: 'legacy-confirm', description: 'legacy confirm' }
 return await ask('Choose')`,
       {
-        agent: captureIdentity([]),
+        agent: reporting(captureIdentity([])),
         confirm: legacyConfirm,
         persistLogs: false,
       },
@@ -159,7 +160,7 @@ cyclicChoices.push(cyclicChoices)
 try { await ask('bad-checkpoint', { choices: cyclicChoices }) } catch {}
 return await agent('good-agent', { label: 'good' })`,
       {
-        agent: captureIdentity(calls),
+        agent: reporting(captureIdentity(calls)),
         confirm: async (_prompt, _options, context) => {
           if (context) contexts.push(context);
           return true;
@@ -189,7 +190,7 @@ return 'done'`;
 
     const result = await runWorkflow(parent, {
       runId: "root-scope",
-      agent: captureIdentity(calls),
+      agent: reporting(captureIdentity(calls)),
       persistLogs: false,
       onNestedWorkflow: (ordinal, childRunId) => nested.push([ordinal, childRunId]),
     });
@@ -222,7 +223,7 @@ return 'empty'`;
 return await workflow(${JSON.stringify(child)})`,
       {
         runId: "zero-call",
-        agent: captureIdentity([]),
+        agent: reporting(captureIdentity([])),
         persistLogs: false,
         onNestedWorkflow: (ordinal, childRunId) => invocations.push([ordinal, childRunId]),
       },

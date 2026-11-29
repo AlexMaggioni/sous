@@ -8,6 +8,7 @@ import { runWorker } from "../../src/runs/worker.js";
 import type { AgentRunner } from "../../src/steps/agent-runner.js";
 import { boom, quiet, setup } from "./fixture.js";
 import { PERSON } from "../../src/testing.js";
+import { reporting } from "../helpers/runners.js";
 
 // A same-ID resume of a parallel run. The replays end in branch order, so a step that opens after
 // them can take another index than it had. A replayed row then lives at its new index, and a
@@ -20,6 +21,13 @@ const [p, q] = await parallel([
 ])
 const last = await agent('Z', { label: 'z again' })
 return [p, q, last]`;
+
+/** A journal row as its index, its status and its result. A step runs until done, so its row holds
+ *  the status object its turn gave. */
+const rowText = (row: { index: number; result?: unknown }) => {
+  const { status, result } = row.result as { status: string; result: unknown };
+  return `${row.index}:${status}:${String(result)}`;
+};
 
 it("runs a step live after two failed resumes moved an identical step's row", async () => {
   const { paths, projectDir } = setup({ two: twoBranches }, { retries: 0 });
@@ -39,12 +47,12 @@ it("runs a step live after two failed resumes moved an identical step's row", as
   const record = createRun(paths, { who: PERSON, workflow: "two", projectDir, inputs: {} });
   const saved = () => readState(paths, record.runId)!;
 
-  await runWorker(record.runId, "start", { paths, inner: runner, pollMs: 20, log: quiet });
+  await runWorker(record.runId, "start", { paths, inner: reporting(runner), pollMs: 20, log: quiet });
   assert.equal(saved().status, "paused");
   assert.deepEqual(prompts, ["X", "Y", "Z", "H"]);
   assert.deepEqual(
-    (saved().journal ?? []).map((row) => `${row.index}:${String(row.result)}`).sort(),
-    ["0:X done, call 3", "1:Y done, call 2", "2:Z done, call 3"],
+    (saved().journal ?? []).map(rowText).sort(),
+    ["0:done:X done, call 3", "1:done:Y done, call 2", "2:done:Z done, call 3"],
   );
 
   // X and Y replay and end in branch order, so H opens at 2 and Z at 3. Z's row moves to 3.
@@ -52,7 +60,7 @@ it("runs a step live after two failed resumes moved an identical step's row", as
   let release!: () => void;
   holdH = new Promise((resolve) => { release = resolve; });
   let mark = prompts.length;
-  const second = runWorker(record.runId, "resume", { paths, inner: runner, pollMs: 20, log: quiet });
+  const second = runWorker(record.runId, "resume", { paths, inner: reporting(runner), pollMs: 20, log: quiet });
   const deadline = Date.now() + 5_000;
   while (!(saved().calls ?? []).some((row) => row.index === 3 && row.replay?.recordedIndex === 2)) {
     assert.ok(Date.now() < deadline, "Z replays at index 3");
@@ -68,7 +76,7 @@ it("runs a step live after two failed resumes moved an identical step's row", as
   // H works now. The second Z never ran, so it runs live.
   failH = false;
   mark = prompts.length;
-  const done = await runWorker(record.runId, "resume", { paths, inner: runner, pollMs: 20, log: quiet });
+  const done = await runWorker(record.runId, "resume", { paths, inner: reporting(runner), pollMs: 20, log: quiet });
   assert.equal(done?.status, "completed");
   assert.deepEqual(prompts.slice(mark), ["H", "Z"]);
   // The array comes from the script's own realm, so copy it before a strict compare.
@@ -106,17 +114,17 @@ return await parallel([
   } as unknown as AgentRunner;
   const record = createRun(paths, { who: PERSON, workflow: "fan", projectDir, inputs: {} });
 
-  await runWorker(record.runId, "start", { paths, inner: runner, pollMs: 20, log: quiet });
+  await runWorker(record.runId, "start", { paths, inner: reporting(runner), pollMs: 20, log: quiet });
   assert.equal(readState(paths, record.runId)?.status, "paused");
   assert.deepEqual(live, ["Lint r1", "Prep r2", "Test r2", "Fix r1"]);
   let mark = live.length;
-  await runWorker(record.runId, "resume", { paths, inner: runner, pollMs: 20, log: quiet });
+  await runWorker(record.runId, "resume", { paths, inner: reporting(runner), pollMs: 20, log: quiet });
   assert.equal(readState(paths, record.runId)?.status, "paused");
   assert.deepEqual(live.slice(mark), ["Fix r1"]);
 
   failFix = false;
   mark = live.length;
-  const done = await runWorker(record.runId, "resume", { paths, inner: runner, pollMs: 20, log: quiet });
+  const done = await runWorker(record.runId, "resume", { paths, inner: reporting(runner), pollMs: 20, log: quiet });
   assert.equal(done?.status, "completed");
   assert.deepEqual(live.slice(mark), ["Fix r1", "Test r1"]);
   assert.deepEqual(done?.result, ["Test ran in r1", "Test ran in r2"]);

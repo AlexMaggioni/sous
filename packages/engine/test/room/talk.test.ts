@@ -11,6 +11,7 @@ import type { PlannedRequest } from "../../src/steps/agent-run.js";
 import { createSteps } from "../../src/steps/steps.js";
 import { fakePlace, plantSkill, said, type FakeLine, type FakePlace } from "../helpers/fake-steps.js";
 import { linesOf, plain, run, says, turn } from "../helpers/room-fakes.js";
+import { reporting } from "../helpers/runners.js";
 
 for (const name of ["CLAUDE_CODE_OAUTH_TOKEN", "CLAUDE_CONFIG_DIR", "CODEX_HOME"]) delete process.env[name];
 
@@ -135,12 +136,12 @@ describe("a room on a runner of its own", () => {
     const place = fakePlace();
     const agent = createSteps({
       cwd: place.cwd,
-      inner: {
+      inner: reporting({
         run: async (prompt, request) => {
           seen.push({ prompt, request });
           return { messages: [], done: true, ...(request.label === "b" ? { decision: { word: "PLUM-47" } } : {}) };
         },
-      },
+      }),
     });
     const { result } = await run(place, `${handles("claude", "claude")}\nawait a.send('/canary', { in: r })\nreturn await r.talk()`, {}, agent);
     assert.deepEqual((plain(result.result) as TalkResult).decision, { word: "PLUM-47" });

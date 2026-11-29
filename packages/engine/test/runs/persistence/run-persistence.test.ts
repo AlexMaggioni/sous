@@ -11,6 +11,7 @@ import { WorkflowManager } from "../../../src/workflow-manager.js";
 import { workflowProjectPaths } from "../../../src/runs/persistence/project-paths.js";
 import { memoryPersistence } from "../../helpers/memory-persistence.js";
 import { withTempCwd } from "../../helpers/temp.js";
+import { reporting } from "../../helpers/runners.js";
 
 const twoAgentScript = `export const meta = { name: 'persistence_demo', description: 'persistence demo' }
 const a = await agent('first', { label: 'first' })
@@ -125,11 +126,11 @@ test(
       const manager = new WorkflowManager({
         cwd,
         persistenceRoot,
-        agent: {
+        agent: reporting({
           async run(prompt: string) {
             return `ok:${prompt}`;
           },
-        },
+        }),
       });
 
       const result = await manager.runSync(loggingScript);
@@ -220,11 +221,11 @@ test(
     const manager = new WorkflowManager({
       cwd,
       persistence: store.persistence,
-      agent: {
+      agent: reporting({
         async run(prompt: string) {
           return `ok:${prompt}`;
         },
-      },
+      }),
     });
 
     const result = await manager.runSync(twoAgentScript);
@@ -249,11 +250,11 @@ test(
     const seen: Array<{ runId: string; index: number; result: unknown }> = [];
     const manager = new WorkflowManager({
       cwd,
-      agent: {
+      agent: reporting({
         async run(prompt: string) {
           return `ok:${prompt}`;
         },
-      },
+      }),
     });
     manager.on("journal", (event: { runId: string; entry: { index: number; result: unknown } }) => {
       seen.push({ runId: event.runId, index: event.entry.index, result: event.entry.result });
@@ -273,9 +274,10 @@ return { approved, a, b }`;
       "checkpoint and agent journal appends stream in deterministic order",
     );
     assert.ok(seen.every((event) => event.runId === result.runId), "every journal event is stamped with runId");
+    // The agent steps run until done, so their rows hold the status objects the runner gave.
     assert.deepEqual(
       seen.map((event) => event.result),
-      ["yes", "ok:first", "ok:second"],
+      ["yes", { status: "done", result: "ok:first", message: null }, { status: "done", result: "ok:second", message: null }],
     );
   }),
 );
@@ -285,11 +287,11 @@ test(
   withTempCwd(async (cwd) => {
     const manager = new WorkflowManager({
       cwd,
-      agent: {
+      agent: reporting({
         async run(prompt: string) {
           return `ok:${prompt}`;
         },
-      },
+      }),
     });
     let siblingCalled = false;
     manager.on("journal", () => {
@@ -460,13 +462,13 @@ test(
     let liveCalls = 0;
     const writer = new WorkflowManager({
       cwd,
-      agent: {
+      agent: reporting({
         async run(prompt: string, options: Record<string, any> = {}): Promise<string> {
           liveCalls += 1;
           options.onSessionOpen?.(ref);
           return `live:${prompt}`;
         },
-      },
+      }),
     });
 
     const original = await writer.runSync(persistedSessionScript);
@@ -476,12 +478,12 @@ test(
     let replayCalls = 0;
     const fresh = new WorkflowManager({
       cwd,
-      agent: {
+      agent: reporting({
         async run(): Promise<string> {
           replayCalls += 1;
           return "unexpected live replay";
         },
-      },
+      }),
     });
     const persisted = fresh.getPersistence().load(original.runId);
     assert.ok(persisted, "a fresh manager loads the completed run from persisted storage");
@@ -893,12 +895,12 @@ test(
       const seen: Array<string | undefined> = [];
       const manager = new WorkflowManager({
         cwd,
-        agent: {
+        agent: reporting({
           async run(_prompt: string, opts: { cwd?: string } = {}) {
             seen.push(opts.cwd);
             return "ok";
           },
-        },
+        }),
       });
       const result = await manager.runSync(perRunCwdScript, undefined, { cwd: runCwd });
       assert.equal(result.status, "completed");
@@ -922,7 +924,7 @@ test(
       const seen: Array<string | undefined> = [];
       const manager = new WorkflowManager({
         cwd,
-        agent: {
+        agent: reporting({
           async run(_prompt: string, opts: { cwd?: string } = {}) {
             seen.push(opts.cwd);
             if (failFirstPass) {
@@ -932,7 +934,7 @@ test(
             }
             return "ok";
           },
-        },
+        }),
       });
       manager.on("error", () => {});
 
@@ -1050,14 +1052,14 @@ test(
   withTempCwd(async (cwd) => {
     const manager1 = new WorkflowManager({
       cwd,
-      agent: {
+      agent: reporting({
         async run() {
           throw new WorkflowError("Authentication required for codex", WorkflowErrorCode.AUTH_REQUIRED, {
             recoverable: false,
             authContext: authPersistContext,
           });
         },
-      },
+      }),
     });
     const paused = await manager1.runSync(oneAgentAuthScript);
     assert.equal(paused.status, "paused");
@@ -1067,12 +1069,12 @@ test(
     let runCalls = 0;
     const manager2 = new WorkflowManager({
       cwd,
-      agent: {
+      agent: reporting({
         async run(prompt: string) {
           runCalls++;
           return `ok:${prompt}`;
         },
-      },
+      }),
     });
 
     const ok = (await manager2.resumeInBackground(paused.runId)).accepted;

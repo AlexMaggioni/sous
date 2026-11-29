@@ -21,6 +21,7 @@ import type {
 } from "./steps/agent-run.js";
 import { checkSessionFields } from "./turns/session-fields.js";
 import { untilFields, untilHash, type Until } from "./turns/until.js";
+import { readStatus } from "./turns/status.js";
 import type { AgentRunner, StepAsk, StepRoute } from "./steps/agent-runner.js";
 import type { RoomWords } from "./room/prompt.js";
 import type { RoomNote } from "./room/room.js";
@@ -838,7 +839,7 @@ async function runLevel<T>(
   };
 
   // A resume that pairs by occurrence: the n-th call with a key takes the n-th recorded row with
-  // it, from the scope's own rows first and then its seed's. An agent's empty text runs live. A
+  // it, from the scope's own rows first and then its seed's. An agent's blank answer runs live. A
   // live call that took a failed row of this run can go on in that row's session.
   const occurrenceSource = (scope: RecordedScope<ResumeRow> | undefined): SourceScope => {
     const pairNext = createPairing(scope ?? { rows: [], key: "hash" });
@@ -854,7 +855,7 @@ async function runLevel<T>(
           };
         }
         const { row } = paired;
-        if (call.kind === "agent" && isEmptyTextAgentResult(row.entry!.result, call.hasSchema)) {
+        if (call.kind === "agent" && isBlankRecordedAnswer(row.entry!.result, call.hasSchema)) {
           return { action: "live", reason: "empty-output" };
         }
         const sourceRow: SourceRow = {
@@ -2211,6 +2212,12 @@ function buildAgentInstructions(agentType: string | undefined, agentPrompt: stri
 
 function isEmptyTextAgentResult(result: unknown, hasSchema: boolean | undefined): boolean {
   return hasSchema !== true && typeof result === "string" && result.trim().length === 0;
+}
+
+/** A recorded answer with no text, on a step with no schema: blank text, or a done status whose result is blank. */
+function isBlankRecordedAnswer(result: unknown, hasSchema: boolean | undefined): boolean {
+  const status = readStatus(result);
+  return isEmptyTextAgentResult(status?.status === "done" ? status.result : result, hasSchema);
 }
 
 function estimateTokens(value: unknown): number {

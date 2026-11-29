@@ -7,6 +7,7 @@ import type { AgentResult, StepRequest } from "../src/steps/agent-run.js";
 import type { AgentRunner } from "../src/steps/agent-runner.js";
 import type { JournalEntry } from "../src/workflow-result.js";
 import { runWorkflow } from "../src/workflow.js";
+import { reporting } from "./helpers/runners.js";
 
 // The run's base cwd (WorkflowRunOptions.cwd) must reach EVERY subagent session, not just
 // worktree-isolated ones: the runner falls back to the HOST's process.cwd(), which is only
@@ -34,7 +35,7 @@ describe("agent session cwd threading", () => {
     const runCwd = tmpdir();
     let captured: string | undefined;
     await runWorkflow(ONE_AGENT, {
-      agent: capturingRunner((cwd) => (captured = cwd)),
+      agent: reporting(capturingRunner((cwd) => (captured = cwd))),
       persistLogs: false,
       cwd: runCwd,
     });
@@ -44,7 +45,7 @@ describe("agent session cwd threading", () => {
   it("defaults to the host process.cwd() when no run cwd is set (previous behavior preserved)", async () => {
     let captured: string | undefined;
     await runWorkflow(ONE_AGENT, {
-      agent: capturingRunner((cwd) => (captured = cwd)),
+      agent: reporting(capturingRunner((cwd) => (captured = cwd))),
       persistLogs: false,
     });
     assert.equal(captured, process.cwd());
@@ -56,7 +57,7 @@ describe("agent session cwd threading", () => {
     const script = `export const meta = { name: 'c', description: 'cwd' }
 return await agent('p', { label: 'a', cwd: ${JSON.stringify(agentCwd)} })`;
     await runWorkflow(script, {
-      agent: capturingRunner((cwd) => (captured = cwd)),
+      agent: reporting(capturingRunner((cwd) => (captured = cwd))),
       persistLogs: false,
       cwd: tmpdir(),
     });
@@ -69,7 +70,7 @@ return await agent('p', { label: 'a', cwd: ${JSON.stringify(agentCwd)} })`;
     const script = `export const meta = { name: 'c', description: 'cwd' }
 return await agent('p', { label: 'a', cwd: 'packages/sub' })`;
     await runWorkflow(script, {
-      agent: capturingRunner((cwd) => (captured = cwd)),
+      agent: reporting(capturingRunner((cwd) => (captured = cwd))),
       persistLogs: false,
       cwd: runCwd,
     });
@@ -80,7 +81,7 @@ return await agent('p', { label: 'a', cwd: 'packages/sub' })`;
     const script = `export const meta = { name: 'c', description: 'cwd' }
 return await agent('p', { label: 'a', cwd: 42 })`;
     await assert.rejects(
-      runWorkflow(script, { agent: capturingRunner(() => {}), persistLogs: false }),
+      runWorkflow(script, { agent: reporting(capturingRunner(() => {})), persistLogs: false }),
       /options\.cwd must be a string/,
     );
   });
@@ -106,7 +107,7 @@ describe("the resume identity hash", () => {
     const script = `export const meta = { name: 'c2', description: 'additive options' }
 return await agent('same', { label: 'a'${option === undefined ? "" : `, ${option}`} })`;
     await runWorkflow(script, {
-      agent: echo,
+      agent: reporting(echo),
       persistLogs: false,
       onAgentJournal: (e) => journal.push(e),
     });

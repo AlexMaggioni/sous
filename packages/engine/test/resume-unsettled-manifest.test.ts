@@ -6,6 +6,7 @@ import { WorkflowError, WorkflowErrorCode } from "../src/errors.js";
 import { WorkflowManager } from "../src/workflow-manager.js";
 import { deferred, waitUntil } from "./helpers/async.js";
 import { tempDirs } from "./helpers/temp.js";
+import { reporting } from "./helpers/runners.js";
 
 function abortablePending(options: StepRequest): Promise<never> {
   return new Promise((_resolve, reject) => {
@@ -47,7 +48,7 @@ describe("resume manifests for unsettled calls", () => {
       const source = new WorkflowManager({
         cwd: dirs.cwd,
         persistenceRoot: dirs.root,
-        agent: usageLimitRunner(new Set(["complete-0", "complete-1"]), release.promise),
+        agent: reporting(usageLimitRunner(new Set(["complete-0", "complete-1"]), release.promise)),
       });
       const started = source.startInBackground(script, undefined, { concurrency: 8 });
       await waitUntil(
@@ -67,7 +68,7 @@ describe("resume manifests for unsettled calls", () => {
       const continued = await new WorkflowManager({
         cwd: dirs.cwd,
         persistenceRoot: dirs.root,
-        agent: { async run(prompt) { live.push(prompt); return `live:${prompt}`; } },
+        agent: reporting({ async run(prompt) { live.push(prompt); return `live:${prompt}`; } }),
       }).resumeInBackground(started.runId, { concurrency: 8 });
       assert.ok(continued.accepted);
       const resumed = await continued.promise;
@@ -105,7 +106,7 @@ describe("resume manifests for unsettled calls", () => {
         const manager = new WorkflowManager({
           cwd: dirs.cwd,
           persistenceRoot: join(dirs.root, scenario.name),
-          agent: { run: (_prompt, options) => abortablePending(options) },
+          agent: reporting({ run: (_prompt, options) => abortablePending(options) }),
         });
         const started = manager.startInBackground(scenario.script, undefined, { concurrency: 8 });
         await waitUntil(
@@ -131,14 +132,14 @@ return await parallel([
         const manager = new WorkflowManager({
           cwd: dirs.cwd,
           persistenceRoot: root,
-          agent: {
+          agent: reporting({
             async run(prompt, options) {
               if (prompt === "halt") {
                 throw new WorkflowError("authentication required", code, { recoverable: false });
               }
               return abortablePending(options);
             },
-          },
+          }),
         });
         const result = await manager.runSync(script, undefined, { concurrency: 8 });
         assert.equal(result.status, "paused");

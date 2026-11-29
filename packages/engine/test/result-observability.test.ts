@@ -6,6 +6,7 @@ import test from "node:test";
 import type { AgentRunner } from "../src/steps/agent-runner.js";
 import type { StepRequest } from "../src/steps/agent-run.js";
 import { WorkflowManager } from "../src/workflow-manager.js";
+import { reporting } from "./helpers/runners.js";
 
 const SCRIPT = `export const meta = { name: 'fallbacks', description: 'fallbacks', phases: [{ title: 'Review' }] }
 const first = await agent('one', { label: 'whole', model: 'missing-model' })
@@ -34,7 +35,7 @@ test("manager persists checkpoint observability and replay-only executions omit 
   const persistenceRoot = mkdtempSync(join(tmpdir(), "sous-result-observability-"));
   const cwd = mkdtempSync(join(tmpdir(), "sous-result-observability-cwd-"));
   try {
-    const manager = new WorkflowManager({ cwd, persistenceRoot, agent: sessionRunner() });
+    const manager = new WorkflowManager({ cwd, persistenceRoot, agent: reporting(sessionRunner()) });
     const first = await manager.runSync(SCRIPT, undefined, { confirm: async () => false });
     assert.equal(first.status, "completed");
 
@@ -48,12 +49,12 @@ test("manager persists checkpoint observability and replay-only executions omit 
     const replay = new WorkflowManager({
       cwd,
       persistenceRoot,
-      agent: {
+      agent: reporting({
         async run() {
           replayCalls++;
           return "unexpected";
         },
-      },
+      }),
     });
     const replayed = await replay.runSync(SCRIPT, undefined, { resumeFromRunId: first.runId });
     assert.equal(replayed.status, "completed");
@@ -72,7 +73,7 @@ test("a reuse run that fails before its engine returns lists its root call rows 
   const persistenceRoot = mkdtempSync(join(tmpdir(), "sous-result-settled-"));
   const cwd = mkdtempSync(join(tmpdir(), "sous-result-settled-cwd-"));
   try {
-    const source = await new WorkflowManager({ cwd, persistenceRoot, agent: { run: async () => "source" } }).runSync(
+    const source = await new WorkflowManager({ cwd, persistenceRoot, agent: reporting({ run: async () => "source" }) }).runSync(
       `export const meta = { name: 'settled', description: 'settled' }\nreturn await agent('source')`,
     );
     assert.equal(source.status, "completed");
@@ -82,13 +83,13 @@ test("a reuse run that fails before its engine returns lists its root call rows 
     const manager = new WorkflowManager({
       cwd,
       persistenceRoot,
-      agent: {
+      agent: reporting({
         run: async (prompt: string) => {
           if (prompt === "slow") await fastSettled;
           else fastDone();
           return prompt;
         },
-      },
+      }),
     });
     const reuse = await manager.runSync(
       `export const meta = { name: 'settled', description: 'settled' }

@@ -7,7 +7,7 @@ import { WorkflowError, WorkflowErrorCode } from "../src/errors.js";
 import { isStepFailedPause, type JournalEntry, runWorkflow } from "../src/workflow.js";
 import type { WorkflowCallRecord } from "../src/workflow-result.js";
 import { journalResume } from "./helpers/journal-resume.js";
-import { fakeAgent } from "./helpers/runners.js";
+import { fakeAgent, reporting } from "./helpers/runners.js";
 
 /** Agent runner that counts real invocations and echoes a per-call result. */
 function countingAgent() {
@@ -55,7 +55,7 @@ test("runWorkflow concurrency caps parallel agents", async () => {
 const xs = await parallel(['a','b','c','d'].map((p) => () => agent(p, { label: p })))
 return xs`;
 
-  const run = runWorkflow(script, { agent: runner, concurrency: 2, persistLogs: false });
+  const run = runWorkflow(script, { agent: reporting(runner), concurrency: 2, persistLogs: false });
   while (started.length < 2) await new Promise((resolve) => setTimeout(resolve, 0));
   assert.equal(started.length, 2, "only the first two agents should start before the gate opens");
   release.resolve();
@@ -77,7 +77,7 @@ test("authored model/mode reach dispatch and actual call records unchanged", asy
 await agent('one', { label: 'one', model: 'claude/opus', mode: 'code' })
 return agent('two', { label: 'two', model: 'codex/gpt-5' })`,
     {
-      agent: {
+      agent: reporting({
         async run(
           _prompt: string,
           options: { model?: string; mode?: string; configOptions?: Record<string, string | boolean> },
@@ -85,7 +85,7 @@ return agent('two', { label: 'two', model: 'codex/gpt-5' })`,
           seen.push({ model: options.model, mode: options.mode, configOptions: options.configOptions });
           return "ok";
         },
-      },
+      }),
       persistLogs: false,
     },
   );
@@ -107,12 +107,12 @@ test("configOptions is refused before the runner can open a session", async () =
         `export const meta = { name: 'config_model', description: 'reserved config' }
 return agent('x', { label: 'reserved-call', configOptions: { model: 'shadow-model' } })`,
         {
-          agent: {
+          agent: reporting({
             async run() {
               calls++;
               return "must not run";
             },
-          },
+          }),
           persistLogs: false,
         },
       ),
@@ -136,12 +136,12 @@ test("agent() rejects unknown option keys before allocation or runner invocation
         `export const meta = { name: 'foreign_options', description: 'reject foreign option dialects' }
 return agent('x', { label: 'pi-call', backend: 'pi', model: 'openai/model', config: { thinkingLevel: 'high' } })`,
         {
-          agent: {
+          agent: reporting({
             async run() {
               calls++;
               return "must not run";
             },
-          },
+          }),
           persistLogs: false,
         },
       ),
@@ -166,12 +166,12 @@ test("runWorkflow retries recoverable empty output then succeeds", async () => {
 const a = await agent('work', { label: 'a' })
 return a`,
     {
-      agent: {
+      agent: reporting({
         async run() {
           calls++;
           return calls === 1 ? "" : "ok";
         },
-      },
+      }),
       agentRetries: 1,
       persistLogs: false,
       onAgentJournal: (entry) => journal.push(entry),
@@ -196,12 +196,12 @@ test("runWorkflow pauses the run when recoverable retries are exhausted", async 
 const a = await agent('work', { label: 'a' })
 return a`,
       {
-        agent: {
+        agent: reporting({
           async run() {
             calls++;
             return "";
           },
-        },
+        }),
         agentRetries: 1,
         persistLogs: false,
         onLog: (message) => logs.push(message),
@@ -239,12 +239,12 @@ test("runWorkflow does not retry nonrecoverable errors", async () => {
 const a = await agent('work', { label: 'a' })
 return a`,
       {
-        agent: {
+        agent: reporting({
           async run() {
             calls++;
             throw new WorkflowError("hard stop", WorkflowErrorCode.SCRIPT_VALIDATION_ERROR, { recoverable: false });
           },
-        },
+        }),
         agentRetries: 2,
         persistLogs: false,
       },
@@ -264,12 +264,12 @@ test("per-agent retries override run-level retries", async () => {
 const a = await agent('work', { label: 'a', retries: 1 })
 return a`,
     {
-      agent: {
+      agent: reporting({
         async run() {
           calls++;
           return calls === 1 ? "" : "ok";
         },
-      },
+      }),
       agentRetries: 0,
       persistLogs: false,
     },
@@ -305,7 +305,7 @@ test("meta.model is parsed and routes as the default model for agents", async ()
   const script = `export const meta = { name: 'm', description: 'd', model: 'meta/default-model' }
 await agent('x', { label: 'x' })
 return 1`;
-  await runWorkflow(script, { agent: recorder, persistLogs: false });
+  await runWorkflow(script, { agent: reporting(recorder), persistLogs: false });
   assert.equal(seenModel, "meta/default-model", "an agent with no model or phase route uses meta.model");
 });
 
@@ -353,7 +353,7 @@ const PHASE_ROWS: Array<[title: string, script: string, expected: Array<string |
 for (const [title, script, expected] of PHASE_ROWS) {
   test(title, async () => {
     const phases: Array<string | undefined> = [];
-    await runWorkflow(script, { agent: noopAgent, persistLogs: false, onAgentStart: (e) => phases.push(e.phase) });
+    await runWorkflow(script, { agent: reporting(noopAgent), persistLogs: false, onAgentStart: (e) => phases.push(e.phase) });
     assert.deepEqual(phases, expected);
   });
 }
@@ -379,7 +379,7 @@ test("runWorkflow routes models: explicit opts.model > phase model > host-pinned
   return {}`;
 
   await runWorkflow(script, {
-    agent: capturingAgent,
+    agent: reporting(capturingAgent),
     defaultModel: "host/default-backend",
     persistLogs: false,
   });
@@ -404,7 +404,7 @@ test("runWorkflow refuses opts.tier, with or without a model, and names model an
   await agent('tier step', ${options})
   return {}`;
     await assert.rejects(
-      runWorkflow(script, { agent: capturingAgent, defaultModel: "host/default-backend", persistLogs: false }),
+      runWorkflow(script, { agent: reporting(capturingAgent), defaultModel: "host/default-backend", persistLogs: false }),
       (error: unknown) => {
         assert.ok(error instanceof WorkflowError);
         assert.equal(error.code, WorkflowErrorCode.SCRIPT_VALIDATION_ERROR);
@@ -434,7 +434,7 @@ test("runWorkflow threads the engine runId into the agent run options (correlati
   await agent('two', { label: 'b' })
   return {}`;
 
-  await runWorkflow(script, { agent: capturingAgent, persistLogs: false, runId: "run-CORR-1" });
+  await runWorkflow(script, { agent: reporting(capturingAgent), persistLogs: false, runId: "run-CORR-1" });
 
   // Every subagent in the run sees the same engine runId.
   assert.deepEqual(seen, ["run-CORR-1", "run-CORR-1"]);
@@ -473,7 +473,7 @@ test("actual effective configuration controls replay identity, and only the chan
   const baselineAgent = markedAgent("baseline");
   const journal: JournalEntry[] = [];
   const baseline = await runWorkflow(configuredResumeScript(), {
-    agent: baselineAgent.runner,
+    agent: reporting(baselineAgent.runner),
     persistLogs: false,
     onAgentJournal: (entry) => journal.push(entry),
   });
@@ -486,7 +486,7 @@ test("actual effective configuration controls replay identity, and only the chan
   ] as const) {
     const replayAgent = markedAgent(`unexpected-${label}`);
     const replay = await runWorkflow(configuredResumeScript(selectedConfiguration), {
-      agent: replayAgent.runner,
+      agent: reporting(replayAgent.runner),
       persistLogs: false,
       ...journalResume(resumeJournal),
     });
@@ -542,7 +542,7 @@ test("actual effective configuration controls replay identity, and only the chan
   ] as const) {
     const liveAgent = markedAgent(`live-${label}`);
     const changed = await runWorkflow(configuredResumeScript(selectedConfiguration), {
-      agent: liveAgent.runner,
+      agent: reporting(liveAgent.runner),
       persistLogs: false,
       ...journalResume(resumeJournal),
     });
@@ -585,7 +585,7 @@ test("callSeq is deterministic under parallel()", async () => {
     },
   };
   const journal: JournalEntry[] = [];
-  const run = runWorkflow(script, { agent: runner, concurrency: 3, persistLogs: false, onAgentJournal: (e) => journal.push(e) });
+  const run = runWorkflow(script, { agent: reporting(runner), concurrency: 3, persistLogs: false, onAgentJournal: (e) => journal.push(e) });
   while (started.length < 3) await new Promise((resolve) => setTimeout(resolve, 0));
   for (const [done, label] of ["p2", "p1", "p0"].entries()) {
     gates[label]!.resolve();
@@ -607,7 +607,7 @@ const nested = await workflow('child', { foo: 1 })
 return { a, nested }`;
 
   const result = await runWorkflow<{ a: string; nested: { child: string } }>(parent, {
-    agent: countingAgent().runner,
+    agent: reporting(countingAgent().runner),
     persistLogs: false,
     savedWorkflows: { load: (name) => (name === "child" ? child : undefined) },
   });
@@ -630,7 +630,7 @@ try { deepest = await workflow('level', { n: 1, stop: ${stop} }) } catch (e) { e
 return { err, deepest }`;
 
   const five = await runWorkflow<{ err: string | null; deepest: number }>(parent(5), {
-    agent: countingAgent().runner,
+    agent: reporting(countingAgent().runner),
     persistLogs: false,
     savedWorkflows: { load: (name) => (name === "level" ? level : undefined) },
     maxNestingDepth: 5,
@@ -639,7 +639,7 @@ return { err, deepest }`;
   assert.equal(five.result.deepest, 5);
 
   const six = await runWorkflow<{ err: string }>(parent(6), {
-    agent: countingAgent().runner,
+    agent: reporting(countingAgent().runner),
     persistLogs: false,
     savedWorkflows: { load: (name) => (name === "level" ? level : undefined) },
     maxNestingDepth: 5,
@@ -712,7 +712,7 @@ return results`;
     },
   };
 
-  const result = await runWorkflow<string[]>(script, { agent, persistLogs: false });
+  const result = await runWorkflow<string[]>(script, { agent: reporting(agent), persistLogs: false });
   assert.ok(Array.isArray(result.result), "result.result should be an array");
   assert.equal(result.result.length, 2);
 });
@@ -725,7 +725,7 @@ return { a, b }`;
 
   const seenLabels: string[] = [];
   await runWorkflow(script, {
-    agent: countingAgent().runner,
+    agent: reporting(countingAgent().runner),
     persistLogs: false,
     onAgentStart: (e) => seenLabels.push(e.label),
   });
@@ -744,7 +744,7 @@ return { a, b }`;
   const phases: string[] = [];
   const agentPhases: string[] = [];
   await runWorkflow(script, {
-    agent: countingAgent().runner,
+    agent: reporting(countingAgent().runner),
     persistLogs: false,
     onPhase: (title) => phases.push(title),
     onAgentStart: (e) => {
@@ -761,7 +761,7 @@ test("runWorkflow can send args to the script", async () => {
 return { received: args && args.value }`;
 
   const result = await runWorkflow<{ received: unknown }>(script, {
-    agent: countingAgent().runner,
+    agent: reporting(countingAgent().runner),
     persistLogs: false,
     args: { value: 42 },
   });
@@ -776,7 +776,7 @@ log('hello from script')
 return true`;
 
   const result = await runWorkflow(script, {
-    agent: countingAgent().runner,
+    agent: reporting(countingAgent().runner),
     persistLogs: false,
   });
 
@@ -793,7 +793,7 @@ console.warn('console warn')
 return true`;
 
   const result = await runWorkflow(script, {
-    agent: countingAgent().runner,
+    agent: reporting(countingAgent().runner),
     persistLogs: false,
   });
 
@@ -812,7 +812,7 @@ test("runWorkflow process.cwd() works inside script", async () => {
 return { cwd: process.cwd() }`;
 
   const result = await runWorkflow<{ cwd: string }>(script, {
-    agent: countingAgent().runner,
+    agent: reporting(countingAgent().runner),
     persistLogs: false,
   });
 
@@ -876,12 +876,12 @@ for (let attempt = 0; attempt < 3; attempt++) {
 }
 return null`,
         {
-          agent: {
+          agent: reporting({
             async run() {
               validatorAgentCalls++;
               return true;
             },
-          },
+          }),
           persistLogs: false,
         },
       ),
@@ -909,13 +909,13 @@ for (let attempt = 0; attempt < 3; attempt++) {
 }
 return null`,
         {
-          agent: {
+          agent: reporting({
             async run(prompt: string) {
               runnerCalls++;
               if (prompt === "validator") throw validatorError;
               return { attempt: runnerCalls };
             },
-          },
+          }),
           persistLogs: false,
         },
       ),
@@ -938,12 +938,12 @@ while (attempts < 3) {
 return { ok: verdict.ok === true, value, verdict, attempts }`;
   const journal: JournalEntry[] = [];
   const first = await runWorkflow(script, {
-    agent: {
+    agent: reporting({
       async run(prompt: string) {
         if (prompt === "produce") return { branch: "issue-131", tests: 148 };
         return { ok: true, commitSha: "9f4c2e17d8a6", scores: { correctness: 1 } };
       },
-    },
+    }),
     persistLogs: false,
     onAgentJournal: (entry) => journal.push(entry),
   });
@@ -963,12 +963,12 @@ return { ok: verdict.ok === true, value, verdict, attempts }`;
 
   let liveCalls = 0;
   const replayed = await runWorkflow(script, {
-    agent: {
+    agent: reporting({
       async run() {
         liveCalls++;
         throw new Error("replay called the live runner");
       },
-    },
+    }),
     persistLogs: false,
     ...journalResume(journal),
   });
@@ -991,7 +991,7 @@ let err = null, val = null
 try { val = ${expr} } catch (e) { err = String((e && e.message) || e) }
 await agent('noop', { label: 'x' })
 return { err, val }`;
-  return runWorkflow(script, { agent: noopAgent, persistLogs: false });
+  return runWorkflow(script, { agent: reporting(noopAgent), persistLogs: false });
 }
 
 test("runtime guard catches computed access and aliases outside the direct AST check", async () => {
@@ -1024,7 +1024,7 @@ const s = [...new Set([1, 1, 2])]
 await agent('noop', { label: 'x' })
 return { escaped, arr, j, s }`;
   const r = await runWorkflow<{ escaped: string; arr: number[]; j: string; s: number[] }>(script, {
-    agent: noopAgent,
+    agent: reporting(noopAgent),
     persistLogs: false,
   });
   // Spread to a host array: vm-realm arrays don't deepStrictEqual host literals.

@@ -19,7 +19,7 @@ const REFUSALS = {
     "sous refused this call because your grant does not allow it. Use only the tools sous lists for you, and send messages only to the agents you are allowed to reach.",
   bad_arguments: "sous refused this call because its arguments do not fit the tool's input schema. Fix the arguments and call the tool again.",
   bad_result:
-    "sous refused this report because its result does not fit the step's schema, or because only the room's decider sends a result. Call mcp__sous__report again with a result that fits the schema, or with no result if you are not the decider.",
+    "sous refused this report because its result does not fit the step's schema. Call mcp__sous__report again with a result that fits the schema.",
   ask_off:
     'sous refused this question because this step runs with questions off, and nobody will answer it. Decide for yourself, finish the task, and call mcp__sous__report with status "done" and your result.',
   no_step: "sous refused this call because no step runs now, so there is no agent to message or start. Work with the person in this session instead.",
@@ -54,6 +54,8 @@ const REFUSALS = {
  *   changes nothing.
  * - `stepUnknown` is the reply to a `report` in a session `sous join` opened on a resumed run,
  *   before a turn of its step ran on the run's worker, so sous cannot check the report yet.
+ * - `deciderOnly` follows the bad_result text when a room member other than the decider sent a
+ *   result. Only a room's refusal says it, and nothing sends it before the rooms of stage 4.
  * - `joinedNoResult` refuses, with bad_result, a done report with no result from a session `sous
  *   join` opened, on a step with no schema. sous never sees the text of the person's turn.
  * - `refusals` is the reply text of a refused call, one per refusal code.
@@ -79,6 +81,7 @@ export const WORDS = {
   reported: "sous took this report. The last report of a turn is the one that counts.",
   noStepReport: "sous took this report, but no step runs now, so it changes nothing. Work with the person in this session.",
   stepUnknown: "sous refused this report because the run resumed and sous does not know this session's step yet. Work with the person. Once they leave, the step goes on, and its agent reports then.",
+  deciderOnly: "In this room only the decider's report carries a result. Call mcp__sous__report again with no result.",
   joinedNoResult: "sous refused this report because it says done with no result, and sous does not see the text of your turn. Call mcp__sous__report again with the answer in result.",
   refusals: REFUSALS,
 } as const;

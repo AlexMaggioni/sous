@@ -15,6 +15,7 @@ import { runWorker } from "../../../src/runs/worker.js";
 import type { AgentRunner } from "../../../src/steps/agent-runner.js";
 import { PERSON, plantState, testHome } from "../../../src/testing.js";
 import { triggerHome } from "../../helpers/triggers.js";
+import { reporting } from "../../helpers/runners.js";
 
 // Every start of a workflow with meta.on carries an event, and goes through the claim of its item.
 // A trigger starts only the run its claim names, the person's start makes the claim or joins it,
@@ -179,7 +180,7 @@ ${end}`;
     } as unknown as AgentRunner;
     const first = createRun(paths, { who: PERSON, workflow: "scan", projectDir, inputs: {} });
     holder.runId = first.runId;
-    await runWorker(first.runId, "start", { paths, inner: runner, pollMs: 20, log: quiet });
+    await runWorker(first.runId, "start", { paths, inner: reporting(runner), pollMs: 20, log: quiet });
     assert.equal(readState(paths, first.runId)?.status, "failed");
     assert.equal(readClaim(paths, key)?.runId, first.runId);
     const file = join(projectDir, ".sous", "workflows", "scan.js");
@@ -194,7 +195,7 @@ ${end}`;
     assert.deepEqual(readClaim(paths, key)!.again.map((entry) => entry.runId), [rerun.runId]);
     assert.deepEqual(runItems(paths, { runId: rerun.runId }), [key]);
     holder.runId = rerun.runId;
-    await runWorker(rerun.runId, "start", { paths, inner: runner, pollMs: 20, log: quiet });
+    await runWorker(rerun.runId, "start", { paths, inner: reporting(runner), pollMs: 20, log: quiet });
     assert.equal(readState(paths, rerun.runId)?.status, "completed");
     assert.throws(() => resumeRun(paths, recordOnly, first.runId, PERSON, { choice: "same" }), { code: "item_taken" });
   });
@@ -225,11 +226,11 @@ ${end}`;
     const rerun = rerunRun(paths, recordOnly, first.runId, { place: "none", who: PERSON });
     // The old run may still resume, and its claim step reaches the item first.
     holder.runId = first.runId;
-    await runWorker(first.runId, "resume", { paths, inner: runner, pollMs: 20, log: quiet });
+    await runWorker(first.runId, "resume", { paths, inner: reporting(runner), pollMs: 20, log: quiet });
     assert.notEqual(readState(paths, first.runId)?.status, "completed", "the old run's claim step is refused");
     assert.equal(readClaim(paths, key), undefined, "and it writes no claim");
     holder.runId = rerun.runId;
-    await runWorker(rerun.runId, "start", { paths, inner: runner, pollMs: 20, log: quiet });
+    await runWorker(rerun.runId, "start", { paths, inner: reporting(runner), pollMs: 20, log: quiet });
     assert.equal(readState(paths, rerun.runId)?.status, "completed");
     assert.equal(readClaim(paths, key)?.runId, rerun.runId, "the rerun holds the item alone");
     assert.deepEqual(readClaim(paths, key)?.again, []);

@@ -78,9 +78,9 @@ export function checkLoopOptions(options: Record<string, unknown>, where: string
 const STATUS_KEYS = new Set(["status", "result", "message", "turns", "refusedStops"]);
 
 /**
- * A turn's value as a status. The silent value of a turn with no report stays silent. Another value
- * that is not a status counts as "done" with that value as its result, as a plain answer in a dry
- * run's answers file does. `turns` is how many turns the call sent.
+ * A turn's value as a status. The silent value of a turn with no report stays silent, and so does
+ * any other value that is not a status, since nothing is read as done unless the turn reported it.
+ * `turns` is how many turns the call sent.
  */
 function statusOf(value: unknown): { status: string; result: unknown; message: string | null; turns: number } {
   const turns = (value as { turns?: unknown } | null)?.turns;
@@ -88,7 +88,7 @@ function statusOf(value: unknown): { status: string; result: unknown; message: s
   if (isSilent(value)) return { status: "silent", result: null, message: null, turns: counted };
   const status = readStatus(value);
   const keys = value !== null && typeof value === "object" ? Object.keys(value) : [];
-  if (!status || !keys.every((key) => STATUS_KEYS.has(key))) return { status: "done", result: value, message: null, turns: 1 };
+  if (!status || !keys.every((key) => STATUS_KEYS.has(key))) return { status: "silent", result: null, message: null, turns: 1 };
   return { ...status, turns: counted };
 }
 
@@ -109,6 +109,7 @@ async function turns(prompt: string, checks: Array<string | CheckFn>, options: L
   let next = prompt;
   const repaired = repairs(options.label, options.maxRepairs);
   let handed = false;
+  let asking = false;
   for (;;) {
     if (options.maxTurns !== undefined && sent >= options.maxTurns && !handed) throw stepLimitError(options.label, "maxTurns", options.maxTurns);
     const until: StepUntil = {
@@ -116,12 +117,14 @@ async function turns(prompt: string, checks: Array<string | CheckFn>, options: L
       ...(options.ask === undefined ? {} : { ask: options.ask }),
       ...(options.maxRepairs === undefined ? {} : { maxRepairs: options.maxRepairs, repairsLeft: repaired.left() }),
       ...(options.maxTurns === undefined ? {} : { maxTurns: options.maxTurns, turnsLeft: Math.max(0, options.maxTurns - sent) }),
+      ...(asking ? { statusQuestion: true as const } : {}),
     };
     const value = await deps.send(next, until);
     handed = handedOver(value);
     const turn = statusOf(value);
     sent += turn.turns;
-    const question = repaired.after(value);
+    const question = repaired.after(turn.status === "silent" && !isSilent(value) ? { status: "silent" } : value);
+    asking = question !== undefined;
     if (question !== undefined) {
       next = question;
       continue;

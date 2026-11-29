@@ -16,6 +16,7 @@ import { eventLog } from "./helpers/event-log.js";
 import { runsDir } from "./helpers/run-files.js";
 import { deferred } from "./helpers/async.js";
 import { withTempDirs } from "./helpers/temp.js";
+import { reporting } from "./helpers/runners.js";
 
 const script = (body: string, name = "manager-events") =>
   `export const meta = { name: ${JSON.stringify(name)}, description: 'manager event persistence' }\n${body}`;
@@ -40,7 +41,7 @@ test("manager appends dense events before delivery and public emit stays live-on
     const manager = new WorkflowManager({
       cwd,
       persistenceRoot: root,
-      agent: { async run() { return "done"; } },
+      agent: reporting({ async run() { return "done"; } }),
     });
     let appendObservedBeforeDelivery = false;
     let hostOnlyLogs = 0;
@@ -93,7 +94,7 @@ test("nested workflow observations use the parent stream and child callback scop
       cwd,
       persistenceRoot: root,
       loadSavedWorkflow: (name) => name === "child" ? child : undefined,
-      agent: { async run() { return "child-result"; } },
+      agent: reporting({ async run() { return "child-result"; } }),
     });
     const liveScopes: string[] = [];
     manager.on("phase", ({ scope }) => liveScopes.push(scope));
@@ -133,7 +134,7 @@ test("append failure marks the snapshot incomplete once without changing the out
       },
       { persistenceRoot: root },
     );
-    const manager = new WorkflowManager({ cwd, persistence, agent: { async run() { return "unused"; } } });
+    const manager = new WorkflowManager({ cwd, persistence, agent: reporting({ async run() { return "unused"; } }) });
     const originalWarn = console.warn;
     let warnings = 0;
     let result;
@@ -166,7 +167,7 @@ test("a requested pause settles after the executing call", async () => {
         return await finish.promise;
       },
     };
-    const manager = new WorkflowManager({ cwd, persistenceRoot: root, agent: runner });
+    const manager = new WorkflowManager({ cwd, persistenceRoot: root, agent: reporting(runner) });
     let liveErrors = 0;
     manager.on("error", () => liveErrors++);
     const livePaused: Array<{ runId: string; reason: string }> = [];
@@ -217,7 +218,7 @@ test("a failed step, a stopped step and a time limit pause with the same reason 
           });
         },
       };
-      const manager = new WorkflowManager({ cwd, persistenceRoot: root, agent: runner });
+      const manager = new WorkflowManager({ cwd, persistenceRoot: root, agent: reporting(runner) });
       const live: string[] = [];
       manager.on("paused", (payload) => live.push(payload.reason));
       const background = manager.startInBackground(script(`return await agent('held', { label: 'held', retries: 0 })`));
@@ -244,7 +245,7 @@ test("automatic error persists without a listener", async () => {
     const failedManager = new WorkflowManager({
       cwd,
       persistenceRoot: root,
-      agent: { async run() { return "unused"; } },
+      agent: reporting({ async run() { return "unused"; } }),
     });
     const failed = await failedManager.runSync(script(`throw new Error('boom')`, "failed-events"));
     const failureRecords = eventLog(failedManager).readEvents(failed.runId, { limit: 1_000 });
@@ -272,14 +273,14 @@ const decision = await ask('continue', { })
 return { value, decision }`,
       "replay-events",
     );
-    const first = new WorkflowManager({ cwd, persistenceRoot: root, agent: runner });
+    const first = new WorkflowManager({ cwd, persistenceRoot: root, agent: reporting(runner) });
     const paused = await first.runSync(source);
     assert.equal(paused.status, "paused");
     assert.ok(paused.checkpointContext);
     const before = first.getPersistence().load(paused.runId);
     assert.ok(before?.eventSeq);
 
-    const second = new WorkflowManager({ cwd, persistenceRoot: root, agent: runner });
+    const second = new WorkflowManager({ cwd, persistenceRoot: root, agent: reporting(runner) });
     const resumed = await second.resumeInBackground(paused.runId, {
       confirm: async () => "approved",
     });
@@ -319,7 +320,7 @@ test("legacy resume upgrades under lease and begins a new event stream at resume
     assert.throws(() => persistence.readEvents(runId), (error: unknown) =>
       error instanceof RunEventLogError && error.code === "EVENT_LOG_UNAVAILABLE");
 
-    const manager = new WorkflowManager({ cwd, persistenceRoot: root, agent: { async run() { return "unused"; } } });
+    const manager = new WorkflowManager({ cwd, persistenceRoot: root, agent: reporting({ async run() { return "unused"; } }) });
     const resumed = await manager.resumeInBackground(runId);
     assert.equal(resumed.accepted, true);
     if (!resumed.accepted) assert.fail("legacy resume should be accepted");
@@ -342,12 +343,12 @@ test("a running run whose lock another owner took and deleted never recreates it
     const manager = new WorkflowManager({
       cwd,
       persistenceRoot: root,
-      agent: {
+      agent: reporting({
         async run() {
           entered.resolve();
           return await outcome.promise as never;
         },
-      },
+      }),
     });
     const background = manager.startInBackground(script(`return await agent('hold', { label: 'hold' })`));
     await entered.promise;
@@ -427,7 +428,7 @@ test("each manager event carries exactly its §2.2 payload key set", async () =>
         return "work-result";
       },
     };
-    const okManager = new WorkflowManager({ cwd, persistenceRoot: root, agent: historyRunner });
+    const okManager = new WorkflowManager({ cwd, persistenceRoot: root, agent: reporting(historyRunner) });
     const execKeys = captureEventKeys(okManager, EXECUTION_EVENT_NAMES);
     const okResult = await okManager.runSync(
       script(`phase('Build')\nlog('note')\nreturn await agent('work', { label: 'work' })`, "exec-events"),
@@ -435,7 +436,7 @@ test("each manager event carries exactly its §2.2 payload key set", async () =>
     assert.equal(okResult.status, "completed");
 
     // Scenario 2 — a thrown fault drives the listener-gated error event.
-    const errorManager = new WorkflowManager({ cwd, persistenceRoot: root, agent: { async run() { return "unused"; } } });
+    const errorManager = new WorkflowManager({ cwd, persistenceRoot: root, agent: reporting({ async run() { return "unused"; } }) });
     const errorKeys = captureEventKeys(errorManager, ["error"]);
     const failed = await errorManager.runSync(script(`throw new Error('boom')`, "error-events"));
     assert.equal(failed.status, "failed");
@@ -446,12 +447,12 @@ test("each manager event carries exactly its §2.2 payload key set", async () =>
     const holdManager = new WorkflowManager({
       cwd,
       persistenceRoot: root,
-      agent: {
+      agent: reporting({
         async run() {
           entered.resolve();
           return await finish.promise;
         },
-      },
+      }),
     });
     const pauseStopKeys = captureEventKeys(holdManager, ["paused", "stopped"]);
     const background = holdManager.startInBackground(
@@ -468,17 +469,17 @@ return await agent('next', { label: 'next' })`, "hold-events"),
     const pausingManager = new WorkflowManager({
       cwd,
       persistenceRoot: root,
-      agent: {
+      agent: reporting({
         async run() {
           throw new WorkflowError("usage exhausted", WorkflowErrorCode.PROVIDER_USAGE_LIMIT, { recoverable: false });
         },
-      },
+      }),
     });
     const pausedRun = await pausingManager.runSync(
       script(`return await agent('resume-me', { label: 'resume-me' })`, "resume-events"),
     );
     assert.equal(pausedRun.status, "paused");
-    const resumeManager = new WorkflowManager({ cwd, persistenceRoot: root, agent: { async run() { return "recovered"; } } });
+    const resumeManager = new WorkflowManager({ cwd, persistenceRoot: root, agent: reporting({ async run() { return "recovered"; } }) });
     const resumeKeys = captureEventKeys(resumeManager, ["resumed"]);
     const resumed = await resumeManager.resumeInBackground(pausedRun.runId);
     assert.equal(resumed.accepted, true);
@@ -500,14 +501,14 @@ test("automatic usage_limit and auth_required settlements carry reason + errorRe
     const usageManager = new WorkflowManager({
       cwd,
       persistenceRoot: root,
-      agent: {
+      agent: reporting({
         async run() {
           throw new WorkflowError("quota exhausted", WorkflowErrorCode.PROVIDER_USAGE_LIMIT, {
             recoverable: false,
             resetHint: "retry after 17:00 UTC",
           });
         },
-      },
+      }),
     });
     let liveUsage: EngineRunEventPayloadMap["paused"] | undefined;
     usageManager.on("paused", (payload) => {
@@ -537,11 +538,11 @@ test("automatic usage_limit and auth_required settlements carry reason + errorRe
     const authManager = new WorkflowManager({
       cwd,
       persistenceRoot: root,
-      agent: {
+      agent: reporting({
         async run() {
           throw new WorkflowError("auth needed", WorkflowErrorCode.AUTH_REQUIRED, { recoverable: false, authContext });
         },
-      },
+      }),
     });
     let liveAuth: EngineRunEventPayloadMap["paused"] | undefined;
     authManager.on("paused", (payload) => {
@@ -573,12 +574,12 @@ test("a step's history report lands on that step, found by its scope and call in
     const manager = new WorkflowManager({
       cwd,
       persistenceRoot: root,
-      agent: {
+      agent: reporting({
         async run(prompt, options) {
           if (prompt === "b") options?.onHistory?.(history);
           return prompt;
         },
-      },
+      }),
     });
     const result = await manager.runSync(
       script(`await agent('a', { label: 'same' })\nreturn await agent('b', { label: 'same' })`, "history-step"),

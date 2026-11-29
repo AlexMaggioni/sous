@@ -12,6 +12,7 @@ import { placesIn, stepTree } from "./helpers/places.js";
 import { createSteps, type InnerRunner } from "../src/steps/steps.js";
 import type { PlannedRequest } from "../src/steps/agent-run.js";
 import { journalResume } from "./helpers/journal-resume.js";
+import { reporting } from "./helpers/runners.js";
 
 describe("agentDefinitionKey", () => {
   it("serializes the EXACT, UNCHANGED key shape (so an old journal's resume hash still matches)", () => {
@@ -78,7 +79,7 @@ describe("agentType with a runner that has no route of its own", () => {
     const script = `export const meta = { name: 'at', description: 'agentType' }
 await agent('do it', { label: 'a', agentType: 'nope' })
 return {}`;
-    await runWorkflow(script, { agent: runner, persistLogs: false });
+    await runWorkflow(script, { agent: reporting(runner), persistLogs: false });
     assert.equal(seen[0].model, undefined, "no model bound");
     assert.equal(seen[0].toolNames, undefined, "no tool allowlist bound");
     assert.ok(seen[0].instructions?.includes("nope"), "falls back to the prose hint");
@@ -99,7 +100,7 @@ function agentFiles(files: Record<string, string>) {
   const env = { CLAUDE_CONFIG_DIR: join(root, "claude"), CODEX_HOME: join(root, "codex"), XDG_CONFIG_HOME: join(root, "config") };
   /** The steps module as the worker builds it, with the agent files as they are now. */
   const steps = (inner: InnerRunner) =>
-    createSteps({ cwd: projectDir, inner, agents: lookupAgents({ projectDir, rulesyncGlobal: join(root, "aiglobal"), defaultHarness: "claude", env }) });
+    createSteps({ cwd: projectDir, inner: reporting(inner), agents: lookupAgents({ projectDir, rulesyncGlobal: join(root, "aiglobal"), defaultHarness: "claude", env }) });
   return { root, write, steps };
 }
 
@@ -109,7 +110,7 @@ describe("agentType binding through the steps module", () => {
     const script = `export const meta = { name: 'at', description: 'agentType' }
 const r = await agent('audit', { label: 'a', agentType: 'security-auditor' })
 return r`;
-    await runWorkflow(script, { agent: agentFiles({ "security-auditor": AUDITOR }).steps(runner), persistLogs: false });
+    await runWorkflow(script, { agent: agentFiles({ "security-auditor": AUDITOR }).steps(reporting(runner)), persistLogs: false });
 
     assert.equal(seen.length, 1);
     assert.equal(seen[0].model, "claude/auditor-model", "agentType model is applied");
@@ -123,7 +124,7 @@ return r`;
     const script = `export const meta = { name: 'at', description: 'agentType' }
 await agent('audit', { label: 'a', agentType: 'security-auditor', model: 'explicit/model' })
 return {}`;
-    await runWorkflow(script, { agent: agentFiles({ "security-auditor": AUDITOR }).steps(runner), persistLogs: false });
+    await runWorkflow(script, { agent: agentFiles({ "security-auditor": AUDITOR }).steps(reporting(runner)), persistLogs: false });
     assert.equal(seen[0].model, "explicit/model");
   });
 
@@ -132,7 +133,7 @@ return {}`;
     const script = `export const meta = { name: 'at', description: 'agentType' }
 await agent('audit', { label: 'a', agentType: 'security-auditor' })
 return {}`;
-    await runWorkflow(script, { agent: agentFiles({ "security-auditor": AUDITOR }).steps(runner), persistLogs: false, defaultModel: "codex/gpt-run" });
+    await runWorkflow(script, { agent: agentFiles({ "security-auditor": AUDITOR }).steps(reporting(runner)), persistLogs: false, defaultModel: "codex/gpt-run" });
     assert.equal(seen[0].model, "claude/auditor-model", "definition model wins over the run's model");
   });
 
@@ -141,7 +142,7 @@ return {}`;
     const script = `export const meta = { name: 'at', description: 'agentType' }
 await agent('audit', { label: 'a', agentType: 'security-auditor', tier: 'small' })
 return {}`;
-    await assert.rejects(runWorkflow(script, { agent: agentFiles({ "security-auditor": AUDITOR }).steps(runner), persistLogs: false }), { message: 'tier is gone. Set the model with model, such as "claude/haiku", or name an agent with agentType.' });
+    await assert.rejects(runWorkflow(script, { agent: agentFiles({ "security-auditor": AUDITOR }).steps(reporting(runner)), persistLogs: false }), { message: 'tier is gone. Set the model with model, such as "claude/haiku", or name an agent with agentType.' });
     assert.equal(seen.length, 0, "a step with a tier never reaches the runner");
   });
 
@@ -163,7 +164,7 @@ return {}`;
 await agent('audit', { label: 'a', agentType: 'isolated-auditor' })
 return {}`;
 
-      await runWorkflow(script, { cwd: repo, runId: "iso-test", agent: files.steps(runner), persistLogs: false, places: placesIn(home, "iso-test") });
+      await runWorkflow(script, { cwd: repo, runId: "iso-test", agent: files.steps(reporting(runner)), persistLogs: false, places: placesIn(home, "iso-test") });
 
       assert.equal(seen.length, 1);
       assert.ok(seen[0].cwd, "isolated agent should receive a cwd");
@@ -184,7 +185,7 @@ return {}`;
     const script = `export const meta = { name: 'at', description: 'agentType' }
 await agent('do it', { label: 'a', agentType: 'nope' })
 return {}`;
-    await assert.rejects(runWorkflow(script, { agent: agentFiles({ "security-auditor": AUDITOR }).steps(runner), persistLogs: false }), /step "a": no agent "nope"\./);
+    await assert.rejects(runWorkflow(script, { agent: agentFiles({ "security-auditor": AUDITOR }).steps(reporting(runner)), persistLogs: false }), /step "a": no agent "nope"\./);
     assert.equal(seen.length, 0, "the step never reaches the runner, so no model or tools are bound");
   });
 
@@ -196,14 +197,14 @@ return {}`;
     const script = `export const meta = { name: 'at', description: 'agentType' }
 const r = await agent('audit', { label: 'a', agentType: 'security-auditor' })
 return r`;
-    await runWorkflow(script, { agent: files.steps(first.runner), persistLogs: false, onAgentJournal: (e) => journal.push(e) });
+    await runWorkflow(script, { agent: files.steps(reporting(first.runner)), persistLogs: false, onAgentJournal: (e) => journal.push(e) });
     assert.equal(first.seen.length, 1);
 
     // Resume with an EDITED definition (different model) → cache must miss → re-run.
     files.write("security-auditor", AUDITOR.replace("model: auditor-model", "model: changed-model"));
     const second = capturingAgent();
     await runWorkflow(script, {
-      agent: files.steps(second.runner),
+      agent: files.steps(reporting(second.runner)),
       persistLogs: false,
       ...journalResume(journal),
     });
@@ -218,10 +219,10 @@ return r`;
     const script = `export const meta = { name: 'at', description: 'agentType' }
 const r = await agent('audit', { label: 'a', agentType: 'security-auditor' })
 return r`;
-    await runWorkflow(script, { agent: files.steps(first.runner), persistLogs: false, onAgentJournal: (e) => journal.push(e) });
+    await runWorkflow(script, { agent: files.steps(reporting(first.runner)), persistLogs: false, onAgentJournal: (e) => journal.push(e) });
     const second = capturingAgent();
     await runWorkflow(script, {
-      agent: files.steps(second.runner),
+      agent: files.steps(reporting(second.runner)),
       persistLogs: false,
       ...journalResume(journal),
     });

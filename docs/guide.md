@@ -90,8 +90,9 @@ only a note, since it must exist where the run works. With no inputs given, the 
 required ones.
 
 `sous check ticket --ticket x --dry-run` then runs the workflow once with stand-in agents, to catch
-mistakes in its steps and in how they connect. Each agent step answers at once: with a value that
-fits its schema, where booleans are true so loops end, or else with a line of text. Code steps
+mistakes in its steps and in how they connect. Each agent step's stand-in answers at once through
+`report`, as an agent does: `done` with a value that fits its schema, where booleans are true so
+loops end, or else with a line of text. Code steps
 run for real, in the workflow's own place, except that a worktree stands in for the project
 folder, or a scratch folder outside git. `SOUS_PROJECT` still names the real project folder, so a
 code step that writes there changes the project. Each question gets a stand-in answer, and a

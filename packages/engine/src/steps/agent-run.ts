@@ -95,6 +95,8 @@ export interface EngineFields<S extends TSchema | undefined = TSchema | undefine
    *  gets no stop hook. A call of a step with until "turn" whose refused stops go past it fails the
    *  step with NO_REPORT. NOT hashed. */
   limits?: StepLimits;
+  /** Set on the turn the step sends as its status question, so its row counts one. NOT hashed. */
+  statusQuestion?: true;
   /** The step's system text: its agent's prompt and its label. The engine builds it, the same for
    *  every turn of one session. NOT hashed. */
   instructions?: string;

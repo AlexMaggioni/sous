@@ -16,6 +16,7 @@ import type { RunPlaces } from "../src/places/places.js";
 import { stepTree, tempPlaces } from "./helpers/places.js";
 import { git, initGitRepo } from "./helpers/git.js";
 import { tempDirs } from "./helpers/temp.js";
+import { reporting } from "./helpers/runners.js";
 
 const source = (body: string, name = "incremental-engine-resume") =>
   `export const meta = { name: ${JSON.stringify(name)}, description: "engine resume integration" }\n${body}`;
@@ -64,7 +65,7 @@ async function record(
   const runId = options.runId ?? "resume-source";
   await runWorkflow(script, {
     runId,
-    agent: options.runner ?? { async run(prompt) { return prompt; } },
+    agent: reporting(options.runner ?? { async run(prompt) { return prompt; } }),
     confirm: options.confirm,
     cwd: options.cwd,
     concurrency: options.concurrency,
@@ -131,10 +132,11 @@ const values = await parallel([
 return { values }`), {
       runId: "resume-target",
       agent: {
+        // The step runs until done, so the runner gives the status object, as the steps module does.
         async run(prompt: string, options: StepRequest) {
           runnerPrompts.push(prompt);
           options.onUsage?.(usage(7));
-          return `live:${prompt}`;
+          return { status: "done", result: `live:${prompt}`, message: null };
         },
       },
       ...occurrence(seedFor(recording), "resume-target"),
@@ -208,13 +210,13 @@ describe("PreparedResume allocation-ordered barriers and fan-out", () => {
         cwd: dirs.cwd,
         concurrency: 2,
         places: home.places("worktree-success"),
-        agent: {
+        agent: reporting({
           async run(prompt, options) {
             assert.notEqual(options.cwd, dirs.cwd);
             runnerPrompts.push(prompt);
             return `live:${prompt}`;
           },
-        },
+        }),
         ...occurrence(seedFor(recording), "worktree-success"),
         persistLogs: false,
         onResumeDecision: (decision) => orderedDecisions.push(decision.index),
@@ -237,7 +239,7 @@ describe("PreparedResume allocation-ordered barriers and fan-out", () => {
         cwd: dirs.cwd,
         concurrency: 2,
         places: home.places("degrade"),
-        agent: { async run(prompt, options) { degradedPrompts.push(prompt); degradedCwds.push(options.cwd!); return `live:${prompt}`; } },
+        agent: reporting({ async run(prompt, options) { degradedPrompts.push(prompt); degradedCwds.push(options.cwd!); return `live:${prompt}`; } }),
         ...occurrence(seedFor(recording), "degrade"),
         persistLogs: false,
       });
@@ -263,7 +265,7 @@ describe("PreparedResume allocation-ordered barriers and fan-out", () => {
         cwd: dirs.cwd,
         concurrency: 2,
         places: home.places("unsafe-worktree-target"),
-        agent: { async run() { unsafeRunnerCalls += 1; return "live"; } },
+        agent: reporting({ async run() { unsafeRunnerCalls += 1; return "live"; } }),
         ...occurrence(seedFor(unsafeRecording), "unsafe-worktree-target"),
         persistLogs: false,
       });
@@ -285,12 +287,12 @@ return await agent("parent", { label: "parent" })`, "nested-parent"));
 await workflow(${JSON.stringify(child)})
 return await agent("parent", { label: "parent" })`, "nested-parent"), {
       runId: "before-nested-target",
-      agent: {
+      agent: reporting({
         async run(prompt) {
           beforePrompts.push(prompt);
           return `live:${prompt}`;
         },
-      },
+      }),
       ...occurrence(seedFor(beforeRecording), "before-nested-target"),
       persistLogs: false,
     });
@@ -308,7 +310,7 @@ await workflow(${JSON.stringify(child)})
 const second = await agent("second", { label: "second" })
 return { first, second }`, "nested-between"), {
       runId: "between-nested-target",
-      agent: { async run(prompt) { betweenPrompts.push(prompt); return `live:${prompt}`; } },
+      agent: reporting({ async run(prompt) { betweenPrompts.push(prompt); return `live:${prompt}`; } }),
       ...occurrence(seedFor(betweenRecording), "between-nested-target"),
       persistLogs: false,
     });
@@ -332,7 +334,7 @@ return await ask("approve")`), {
 await agent("inserted", { label: "inserted" })
 return await ask("approve")`), {
       runId: "checkpoint-target",
-      agent: { async run() { return "inserted"; } },
+      agent: reporting({ async run() { return "inserted"; } }),
       confirm: async () => { confirms += 1; return "refused"; },
       ...occurrence(seedFor(recording), "checkpoint-target"),
       persistLogs: false,
@@ -370,7 +372,7 @@ const decision = await ask("changed-decision")
 const later = await agent("later", { label: "later" })
 return { decision, later }`), {
       runId: "confirm-barrier-target",
-      agent: { async run(prompt) { return `live:${prompt}`; } },
+      agent: reporting({ async run(prompt) { return `live:${prompt}`; } }),
       confirm: async () => {
         return "no";
       },
@@ -387,7 +389,7 @@ const decision = await ask("changed-decision")
 const later = await agent("later", { label: "later" })
 return { decision, later }`), {
       runId: "waiting-target",
-      agent: { async run() { waitingRunnerCalls += 1; return "must-not-run"; } },
+      agent: reporting({ async run() { waitingRunnerCalls += 1; return "must-not-run"; } }),
       ...occurrence(waitingSeed, "waiting-target"),
       persistLogs: false,
     }), (error: unknown) => error instanceof WorkflowError && error.code === WorkflowErrorCode.CHECKPOINT_REQUIRED);
@@ -403,11 +405,13 @@ const plain = await agent("plain", { label: "plain" })
 const shaped = await agent("shaped", { label: "shaped", schema: { type: "string" } })
 return { plain, shaped }`);
     const recording = await record(script);
-    for (const entry of recording.journal) entry.result = "  \n";
+    // Each step runs until done, so its row holds the status object of a done report whose result
+    // is blank.
+    for (const entry of recording.journal) entry.result = { status: "done", result: "  \n", message: null };
     const prompts: string[] = [];
     const result = await runWorkflow(script, {
       runId: "blank-target",
-      agent: { async run(prompt) { prompts.push(prompt); return `live:${prompt}`; } },
+      agent: reporting({ async run(prompt) { prompts.push(prompt); return `live:${prompt}`; } }),
       ...occurrence(seedFor(recording), "blank-target"),
       persistLogs: false,
     });

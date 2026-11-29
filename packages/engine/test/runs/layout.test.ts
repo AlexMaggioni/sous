@@ -14,6 +14,7 @@ import { forgetRun } from "../../src/runs/run.js";
 import { runWorker } from "../../src/runs/worker.js";
 import { heldRunner, layout, projectKey, quiet, setup } from "./fixture.js";
 import { PERSON } from "../../src/testing.js";
+import { reporting } from "../helpers/runners.js";
 
 const top = `export const meta = { name: 'top', description: 'top' }
 // the top workflow
@@ -77,7 +78,7 @@ describe("where a run leaves its files", () => {
     const { paths, projectDir } = setup({ top, child });
     const { runner } = heldRunner(() => "ok");
     const record = createRun(paths, { who: PERSON, workflow: "top", projectDir, inputs: {} });
-    const result = await runWorker(record.runId, "start", { paths, inner: runner, pollMs: 20, log: quiet });
+    const result = await runWorker(record.runId, "start", { paths, inner: reporting(runner), pollMs: 20, log: quiet });
     assert.equal(result?.status, "completed");
     assert.equal(record.cwd, projectDir);
     assert.deepEqual(layout(paths, record.runId, record.cwd), [...home, ...approved(top, child), ...runFiles].sort());
@@ -118,7 +119,7 @@ describe("where a run leaves its files", () => {
     const { paths, projectDir } = setup({ top: single });
     const { runner } = heldRunner(() => new Error("boom"));
     const record = createRun(paths, { who: PERSON, workflow: "top", projectDir, inputs: {} });
-    const result = await runWorker(record.runId, "start", { paths, inner: runner, pollMs: 20, log: quiet });
+    const result = await runWorker(record.runId, "start", { paths, inner: reporting(runner), pollMs: 20, log: quiet });
     assert.equal(result?.status, "paused");
     assert.deepEqual(layout(paths, record.runId, record.cwd), [...home, ...approved(single), ...runFiles].sort());
   });
@@ -127,7 +128,7 @@ describe("where a run leaves its files", () => {
     const { paths, projectDir } = setup({ top, child });
     const { runner } = heldRunner(() => "ok");
     const record = createRun(paths, { who: PERSON, workflow: "top", projectDir, inputs: {} });
-    await runWorker(record.runId, "start", { paths, inner: runner, pollMs: 20, log: quiet });
+    await runWorker(record.runId, "start", { paths, inner: reporting(runner), pollMs: 20, log: quiet });
     forgetRun(paths, loadRecord(paths, record.runId)!);
     assert.deepEqual(layout(paths, record.runId, record.cwd), [...home, ...approved(top, child)].sort());
   });
@@ -136,7 +137,7 @@ describe("where a run leaves its files", () => {
     const { paths, projectDir } = setup({ top: single });
     const { runner } = heldRunner(() => "ok");
     const record = createRun(paths, { who: PERSON, workflow: "top", projectDir, inputs: {} });
-    await runWorker(record.runId, "start", { paths, inner: runner, pollMs: 20, log: quiet });
+    await runWorker(record.runId, "start", { paths, inner: reporting(runner), pollMs: 20, log: quiet });
     // An answer the cli never read, a request no worker took, one taken, and a temporary file.
     for (const name of ["a.answer.json", "b.json", "c.json.taken", "d.json.99.tmp"]) writeFileSync(join(paths.requests, `${record.runId}.${name}`), "{}");
     writeFileSync(join(paths.requests, "mwsvo56a-other1.e.json"), "{}");

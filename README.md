@@ -159,7 +159,7 @@ The steps a workflow can use:
 
 | Step | What it does |
 | --- | --- |
-| `agent(prompt, options)` | runs an agent in a fresh session, with its model, effort, skills, MCP servers, timeout and output schema |
+| `agent(prompt, options)` | runs an agent in a fresh session, with its model, effort, skills, MCP servers, timeout and the schema of its result |
 | `session(options)`, `.send(prompt, options)` | make one agent session that several steps share, then run a step on it |
 | `.fork(options)` | copy a session into a new one, which goes on apart from it |
 | `room(options)`, `.talk(options)` | make a room of several sessions, then let them talk in rounds until they agree or a decider decides |

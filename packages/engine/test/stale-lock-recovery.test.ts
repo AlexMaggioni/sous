@@ -8,6 +8,7 @@ import test from "node:test";
 import { createRunPersistence } from "../src/runs/persistence/run-persistence.js";
 import { WorkflowManager } from "../src/workflow-manager.js";
 import { workflowProjectPaths } from "../src/runs/persistence/project-paths.js";
+import { reporting } from "./helpers/runners.js";
 
 const SCRIPT = [
   'export const meta = { name: "crash-recovery", description: "crash recovery" };',
@@ -48,12 +49,12 @@ test("SIGKILL crash residue is lazily paused and resumes under its own id", asyn
   const manager = new WorkflowManager({
     cwd,
     persistenceRoot,
-    agent: {
+    agent: reporting({
       async run(prompt: string) {
         livePrompts.push(prompt);
         return `parent:${prompt}`;
       },
-    },
+    }),
   });
   const fixture = join(import.meta.dirname, "fixtures", "stale-lock-child.ts");
   const child = spawn(

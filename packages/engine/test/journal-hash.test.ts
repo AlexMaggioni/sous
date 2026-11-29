@@ -7,6 +7,7 @@ import type { StepRequest } from "../src/steps/agent-run.js";
 import type { JournalEntry } from "../src/workflow.js";
 import { runWorkflow } from "../src/workflow.js";
 import { WorkflowError, WorkflowErrorCode } from "../src/errors.js";
+import { reporting } from "./helpers/runners.js";
 
 // hashAgentCall() is module-private, but every live agent() emits its call hash on the
 // JournalEntry (workflow.ts: onAgentJournal({ index, hash, result })). The resume
@@ -26,7 +27,7 @@ const echo = {
 async function journalOf(script: string, args?: unknown): Promise<JournalEntry[]> {
   const journal: JournalEntry[] = [];
   await runWorkflow(script, {
-    agent: echo,
+    agent: reporting(echo),
     args,
     persistLogs: false,
     onAgentJournal: (e) => journal.push(e),
@@ -68,7 +69,7 @@ describe("journal hash (hashAgentCall byte-stability)", () => {
         },
       };
       const result = await runWorkflow(singleCall, {
-        agent: runner,
+        agent: reporting(runner),
         persistLogs: false,
         onAgentJournal: (entry) => journal.push(entry),
       });
@@ -165,7 +166,7 @@ return agent('same', { label: 'a' })`;
       const journal: JournalEntry[] = [];
       await assert.rejects(
         runWorkflow(`export const meta = { name: 'h-config', description: 'hash' }\n${body}`, {
-          agent: echo,
+          agent: reporting(echo),
           persistLogs: false,
           onAgentJournal: (e) => journal.push(e),
         }),

@@ -4,6 +4,7 @@ import type { TSchema } from "typebox";
 import type { AgentResult, PromptImage, StepRequest } from "../src/steps/agent-run.js";
 import type { AgentRunner } from "../src/steps/agent-runner.js";
 import { runWorkflow } from "../src/workflow.js";
+import { reporting } from "./helpers/runners.js";
 
 // agent({ images }) is an additive run input. The engine threads it through to the runner opts
 // verbatim, and the steps module hands each image to the harness. It stays out of the resume
@@ -28,7 +29,7 @@ const a = await agent('p', {
 })
 return a`;
 
-    await runWorkflow(script, { agent: capturing, persistLogs: false });
+    await runWorkflow(script, { agent: reporting(capturing), persistLogs: false });
 
     // Cross-realm objects have a different Object.prototype; normalize through JSON.
     assert.deepEqual(JSON.parse(JSON.stringify(images)), [
@@ -52,7 +53,7 @@ return a`;
     await runWorkflow(
       `export const meta = { name: 'm', description: 'images' }
 return await agent('p', { label: 'a' })`,
-      { agent: capturing, persistLogs: false },
+      { agent: reporting(capturing), persistLogs: false },
     );
     assert.ok(sawOptions);
     assert.equal(images, undefined);

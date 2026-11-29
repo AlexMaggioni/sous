@@ -24,17 +24,19 @@ says.
 ### How a step runs
 
 - A prompt goes to the program as written. A slash command, a skill or `/goal` runs as it does in
-  a session you opened. A report turn in the same session then asks for the status and the
-  schema's value. The step's label is in the system text, not in the prompt.
+  a session you opened. The step's label is in the system text, not in the prompt.
 - On Codex, sous sends `/goal`, `/review`, `/compact`, `/prompts:<name>` and the project's skills
   to what the Codex app server has for each. Any other command fails the step and names it.
-- A step runs until its agent reports `done`. Each turn answers with a status through the
-  program's own output schema: `done`, `working` or `question`. `until: "turn"` runs one turn.
+- A step runs until its agent reports `done`. The session calls `mcp__sous__report` with a
+  status, `done`, `working` or `question`, and on `done` its result. sous gives the program no
+  output schema of its own: a result that does not fit the step's `schema` is the call's error, in
+  the same turn. `until: "turn"` runs one turn.
 - `check` runs a command or a function when the agent reports `done`, and sends a failure back to
   the agent in the same session.
 - A step's turn ends on its last `mcp__sous__report` call. A turn with no report is never read as
-  done: sous refuses its first stop, then asks for the status once in a turn of its own, and a
-  step that stays silent fails with the new recoverable code `NO_REPORT`.
+  done. The stop hook refuses its first stop once and the agent goes on in the same turn. A turn
+  that still ends with no report gets the status question once, as a turn of its own. A step
+  that stays silent then fails with the new recoverable code `NO_REPORT`.
 - Every limit is off unless the workflow sets it. `maxTurns` and `maxRepairs` cap a step, and
   `maxRounds` caps a room. `maxRepairs: 0` is allowed, and a turn with no report then fails at
   once.

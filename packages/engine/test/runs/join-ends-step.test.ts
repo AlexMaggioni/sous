@@ -14,6 +14,7 @@ import type { InnerRunner } from "../../src/steps/steps.js";
 import { PERSON } from "../../src/testing.js";
 import { deferred, waitUntil } from "../helpers/async.js";
 import { call, inSession, JOINER, REF, sessionRunner, start, targetOf } from "../helpers/joined.js";
+import { reporting } from "../helpers/runners.js";
 import { setup } from "./fixture.js";
 
 const SIDE_BY_SIDE = `export const meta = { name: 'one', description: 'Two steps at once' }
@@ -30,7 +31,7 @@ return { first, second }`;
  *  of its own until `other` settles. `turns` has the label of each turn a program ran. */
 function sideBySide(other: Promise<string>) {
   const turns: string[] = [];
-  const inner: InnerRunner = {
+  const inner: InnerRunner = reporting({
     async run(_prompt, request) {
       turns.push(request.label ?? "");
       if (request.label === "other") {
@@ -42,7 +43,7 @@ function sideBySide(other: Promise<string>) {
       request.onSessionOpen?.(REF);
       return { status: "question", result: null, message: "Which API?" };
     },
-  };
+  });
   return { inner, turns };
 }
 

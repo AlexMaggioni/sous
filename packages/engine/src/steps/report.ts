@@ -7,7 +7,10 @@ import { WorkflowError, WorkflowErrorCode } from "../errors.js";
 import type { CallReply, ReportArgs } from "../protocol/calls.js";
 import { refusalOf } from "../protocol/check.js";
 import { WORDS } from "../protocol/words.js";
+import type { SilentTurn } from "../turns/recovery.js";
 import { fitSchema } from "./answer.js";
+
+const SILENT: SilentTurn = { status: "silent", result: null, message: null };
 
 /** What a report is checked against: the step's own schema, and whether it has questions off. */
 export interface ReportStep {
@@ -52,10 +55,12 @@ export function answerJoinedReport(args: ReportArgs, step: ReportStep): { reply:
  * Runs one turn of a test's or the dry run's runner, which gets `report` in place of an endpoint.
  * Each report is checked as the endpoint and the steps module check a program's, and gets the
  * same reply. The turn's last accepted report gives its value: the status object for a step that
- * runs until done, else the report's result. A turn whose reports were all refused fails the step
- * with the last refusal's text, as a recoverable SCHEMA_NONCOMPLIANCE. A turn with no report
- * gives the runner's own value, as before the protocol, until the steps module reads such a turn
- * as silent.
+ * runs until done, else the report's result. A question gives its status object on any step, as a
+ * program's does, so the step waits for the person. A turn whose reports were all refused fails
+ * the step with the last refusal's text, as a recoverable SCHEMA_NONCOMPLIANCE. A turn with no
+ * report is silent, as a program's is, so it gets the status question and never counts as done.
+ * Only a step with no schema that does not run until done needs no report, and gets the runner's
+ * own value, as such a step on a program gets its text.
  */
 export async function runReporting(step: ReportStep, run: (report: (args: ReportArgs) => CallReply) => Promise<unknown>): Promise<unknown> {
   let last: ReportArgs | undefined;
@@ -74,7 +79,8 @@ export async function runReporting(step: ReportStep, run: (report: (args: Report
   if (last === undefined && refusal !== undefined) {
     throw new WorkflowError(refusal, WorkflowErrorCode.SCHEMA_NONCOMPLIANCE, { recoverable: true, ...(step.label === undefined ? {} : { agentLabel: step.label }) });
   }
-  if (last === undefined) return value;
+  if (last === undefined) return !step.untilDone && step.schema === undefined ? value : { ...SILENT };
+  if (last.status === "question") return { status: "question", result: null, message: last.message ?? "The agent has a question." };
   // A done report with no result gives the runner's own value, as a program's gives its last text,
   // and so does a working report that ends a step with no schema.
   const ends = last.status === "done" || (last.status === "working" && !step.untilDone && step.schema === undefined);

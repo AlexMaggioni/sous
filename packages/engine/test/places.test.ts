@@ -14,6 +14,7 @@ import { placesIn, stepTree } from "./helpers/places.js";
 import { heldRunner, setup, until } from "./runs/fixture.js";
 import { git, initGitRepo } from "./helpers/git.js";
 import { PERSON } from "../src/testing.js";
+import { reporting } from "./helpers/runners.js";
 
 // A step with `place: "worktree"` gets its worktree from the places module, named like every
 // other worktree sous makes: a folder under the home's worktrees folder, on branch sous/<name>.
@@ -95,13 +96,13 @@ return {}`;
         places: placesIn(home, "iso-run"),
         persistLogs: false,
         onLog: (message) => logs.push(message),
-        agent: {
+        agent: reporting({
           async run(_prompt, options) {
             const cwd = String(options?.cwd);
             seen.push({ cwd, branch: git(cwd, "branch", "--show-current") });
             return "ok";
           },
-        },
+        }),
       });
       const name = stepTree("iso-run", "editor", "edit");
       const dir = join(home.worktrees, name);
@@ -129,12 +130,12 @@ return {}`, {
         places: placesIn(home, "iso-run"),
         persistLogs: false,
         onLog: (message) => logs.push(message),
-        agent: {
+        agent: reporting({
           async run(_prompt, options) {
             seen.push(String(options?.cwd));
             return "ok";
           },
-        },
+        }),
       });
       assert.deepEqual(seen, [dir]);
       assert.ok(logs.includes(`place ignored for "editor" (not a git repository)`), logs.join("\n"));
@@ -156,12 +157,12 @@ return {}`, {
         runId: "iso-run",
         persistLogs: false,
         onLog: (message) => logs.push(message),
-        agent: {
+        agent: reporting({
           async run(_prompt, options) {
             seen.push(String(options?.cwd));
             return "ok";
           },
-        },
+        }),
       });
       assert.deepEqual(seen, [repo]);
       assert.ok(logs.includes(`place ignored for "editor" (no home for worktrees)`), logs.join("\n"));
@@ -180,7 +181,7 @@ return await agent('edit', { label: 'editor', place: 'worktree' })`,
     git(projectDir, "-c", "user.email=t@t.t", "-c", "user.name=t", "commit", "-q", "--allow-empty", "-m", "init");
     const { runner, calls, release } = heldRunner(() => "wait");
     const record = createRun(paths, { who: PERSON, workflow: "iso", projectDir, inputs: {}, place: "folder" });
-    const worker = runWorker(record.runId, "start", { paths, inner: runner, pollMs: 20, log: () => {} });
+    const worker = runWorker(record.runId, "start", { paths, inner: reporting(runner), pollMs: 20, log: () => {} });
     await until(() => calls.length === 1);
     const name = stepTree(record.runId, "editor", "edit");
     const tree = { dir: join(paths.worktrees, name), branch: `sous/${name}` };
@@ -202,14 +203,14 @@ return await agent('edit', { label: 'editor', place: 'worktree' })`,
     git(projectDir, "-c", "user.email=t@t.t", "-c", "user.name=t", "commit", "-q", "--allow-empty", "-m", "init");
     const { runner, calls, release } = heldRunner(() => "wait");
     const record = createRun(paths, { who: PERSON, workflow: "iso", projectDir, inputs: {}, place: "folder" });
-    const paused = await runWorker(record.runId, "start", { paths, inner: runner, pollMs: 20, log: () => {} });
+    const paused = await runWorker(record.runId, "start", { paths, inner: reporting(runner), pollMs: 20, log: () => {} });
     assert.equal(paused?.status, "paused");
     const [question] = runQuestions(paths, record.runId);
     assert.ok(question);
     answerQuestion(paths, question, { via: "answer", text: "yes" }, PERSON);
     updateRecord(paths, record.runId, { timeout: undefined });
 
-    const worker = runWorker(record.runId, "resume", { paths, inner: runner, pollMs: 20, log: () => {} });
+    const worker = runWorker(record.runId, "resume", { paths, inner: reporting(runner), pollMs: 20, log: () => {} });
     await until(() => calls.length === 1);
     const name = stepTree(record.runId, "editor", "edit");
     const tree = { dir: join(paths.worktrees, name), branch: `sous/${name}` };
@@ -371,7 +372,7 @@ describe("the end of a run, and gc", () => {
     assert.ok(existsSync(tree.dir));
 
     const { runner } = heldRunner(() => "ok");
-    assert.equal((await runWorker(record.runId, "start", { paths, inner: runner, pollMs: 20, log: () => {} }))?.status, "completed");
+    assert.equal((await runWorker(record.runId, "start", { paths, inner: reporting(runner), pollMs: 20, log: () => {} }))?.status, "completed");
     assert.equal(existsSync(tree.dir), false, "the run's end removes the folder");
     assert.equal(git(projectDir, "log", "-1", "--format=%s", tree.branch), "fix", "and keeps the branch, with nothing left to commit");
 
@@ -399,7 +400,7 @@ describe("the end of a run, and gc", () => {
 
     assert.deepEqual(gc().kept, [{ dir: "", branch: made.tree.branch, reason: "its run has not finished" }]);
     const { runner } = heldRunner(() => "ok");
-    await runWorker(record.runId, "start", { paths, inner: runner, pollMs: 20, log: () => {} });
+    await runWorker(record.runId, "start", { paths, inner: reporting(runner), pollMs: 20, log: () => {} });
     assert.deepEqual(gc().kept, [{ dir: "", branch: made.tree.branch, reason: "not merged" }]);
     assert.notEqual(git(projectDir, "branch", "--list", made.tree.branch), "");
   });
@@ -420,7 +421,7 @@ describe("the end of a run, and gc", () => {
       writeFileSync(join(record.cwd, "look.txt"), "looked\n");
       return "ok";
     });
-    assert.equal((await runWorker(record.runId, "start", { paths, inner: runner, pollMs: 20, log: (line) => lines.push(line.slice(9)) }))?.status, "completed");
+    assert.equal((await runWorker(record.runId, "start", { paths, inner: reporting(runner), pollMs: 20, log: (line) => lines.push(line.slice(9)) }))?.status, "completed");
 
     const run = { dir: record.worktree!, branch: record.branch! };
     for (const [tree, label] of [[made.tree, "fixer"], [run, "look"]] as const) {
@@ -443,7 +444,7 @@ describe("the end of a run, and gc", () => {
     git(projectDir, "-c", "user.email=t@t.t", "-c", "user.name=t", "commit", "-q", "--allow-empty", "-m", "init");
     const record = createRun(paths, { who: PERSON, workflow: "broken", projectDir, inputs: {}, place: "worktree" });
     const { runner } = heldRunner(() => "ok");
-    assert.equal((await runWorker(record.runId, "start", { paths, inner: runner, pollMs: 20, log: () => {} }))?.status, "failed");
+    assert.equal((await runWorker(record.runId, "start", { paths, inner: reporting(runner), pollMs: 20, log: () => {} }))?.status, "failed");
     assert.ok(existsSync(record.worktree!));
   });
 
@@ -458,7 +459,7 @@ describe("the end of a run, and gc", () => {
     assert.ok("tree" in made);
     const lines: string[] = [];
     const { runner } = heldRunner(() => "ok");
-    await runWorker(record.runId, "start", { paths, inner: runner, pollMs: 20, log: (line) => lines.push(line.slice(9)) });
+    await runWorker(record.runId, "start", { paths, inner: reporting(runner), pollMs: 20, log: (line) => lines.push(line.slice(9)) });
     assert.equal(existsSync(made.tree.dir), false);
     assert.equal(git(projectDir, "branch", "--list", made.tree.branch), "");
     assert.ok(lines.includes(`removed    ${made.tree.dir} and ${made.tree.branch}, which changed no file`), lines.join("\n"));

@@ -6,6 +6,7 @@ import { WorkflowError, WorkflowErrorCode } from "../src/errors.js";
 import { WorkflowManager } from "../src/workflow-manager.js";
 import { memoryPersistence } from "./helpers/memory-persistence.js";
 import { withTempCwd } from "./helpers/temp.js";
+import { reporting } from "./helpers/runners.js";
 
 // PR4 (§2.12/§2.13): the engine generalizes the PROVIDER_USAGE_LIMIT pause branch so an
 // AUTH_REQUIRED fault CHECKPOINTS the run as paused (reason "auth_required") carrying the
@@ -54,7 +55,7 @@ test(
     const store = memoryPersistence();
     const secret = "sk-SECRET-abc123";
     const agent = authRequiredAgent({ authContext: AUTH_CONTEXT, secret });
-    const manager = new WorkflowManager({ cwd, persistence: store.persistence, agent: agent.runner });
+    const manager = new WorkflowManager({ cwd, persistence: store.persistence, agent: reporting(agent.runner) });
 
     const result = await manager.runSync(ONE_AGENT);
     const persisted = store.persistence.load(result.runId);
@@ -88,14 +89,14 @@ test(
     const manager = new WorkflowManager({
       cwd,
       persistence: store.persistence,
-      agent: {
+      agent: reporting({
         async run() {
           throw new WorkflowError("Codex usage limit reached. Resets in ~3h.", WorkflowErrorCode.PROVIDER_USAGE_LIMIT, {
             recoverable: false,
             resetHint: "Resets in ~3h",
           });
         },
-      },
+      }),
     });
 
     let paused: { reason?: string; resetHint?: unknown; authContext?: unknown } | undefined;
@@ -163,7 +164,7 @@ test(
     const runId = "cold-auth";
     seedAuthPausedRun(store, runId);
     const agent = resumableAgent();
-    const manager = new WorkflowManager({ cwd, persistence: store.persistence, agent: agent.runner });
+    const manager = new WorkflowManager({ cwd, persistence: store.persistence, agent: reporting(agent.runner) });
 
     let resumedEvent = false;
     manager.on("resumed", () => {

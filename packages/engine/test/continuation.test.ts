@@ -19,6 +19,7 @@ import { resumeRows } from "../src/resume-rows.js";
 import { runWorkflow } from "../src/workflow.js";
 import type { RunPlaces } from "../src/places/places.js";
 import { tempPlaces } from "./helpers/places.js";
+import { reporting } from "./helpers/runners.js";
 
 const workflow = (options = "", body = "return await agent('task', { label: 'worker' })") =>
   `export const meta = { name: "continuation", description: "continuation tests" }
@@ -59,7 +60,7 @@ async function recordInterrupted(
     cwd,
     places,
     persistLogs: false,
-    agent: {
+    agent: reporting({
       async run(_prompt, options) {
         options.onSessionOpen?.({
           sessionId: "paused-session",
@@ -70,7 +71,7 @@ async function recordInterrupted(
         });
         throw new WorkflowError("pause", code, { recoverable: false });
       },
-    },
+    }),
     onCallRecord: (call) => calls.push(call),
     onAgentEnd: (event) => {
       session = event.session;
@@ -133,7 +134,7 @@ describe("live-boundary continuation", () => {
         runId: TARGET,
         cwd: fixture.cwd,
         persistLogs: false,
-        agent: continuedRunner(source.candidate),
+        agent: reporting(continuedRunner(source.candidate)),
         resume: { continuation: prepared(source.candidate) },
         onFallback: (fallback) => {
           fallbacks.push(fallback);
@@ -206,13 +207,13 @@ describe("live-boundary continuation", () => {
           places: home.places("live"),
           persistLogs: false,
           resume: { continuation: prepared(item.candidate) },
-          agent: {
+          agent: reporting({
             async run(_prompt, options) {
               calls += 1;
               assert.equal(options.continueFromSession, undefined);
               return "fresh";
             },
-          },
+          }),
           onFallback: (fallback) => fallbacks.push(fallback),
         });
         assert.equal(result.result, "fresh");
@@ -250,12 +251,12 @@ describe("live-boundary continuation", () => {
           cwd: fixture.cwd,
           persistLogs: false,
           resume: { continuation: prepared(source.candidate) },
-          agent: {
+          agent: reporting({
             async run(_prompt, options) {
               assert.equal(options.continueFromSession, undefined, item.name);
               return "fresh";
             },
-          },
+          }),
           onFallback: (fallback) => fallbacks.push(fallback),
         });
         assert.deepEqual(
@@ -274,12 +275,12 @@ describe("live-boundary continuation", () => {
           cwd: fixture.cwd,
           persistLogs: false,
           resume: { continuation: prepared(source.candidate) },
-          agent: {
+          agent: reporting({
             async run() {
               runs += 1;
               return "fresh";
             },
-          },
+          }),
         }),
         (error: unknown) => {
           assert.ok(error instanceof WorkflowError);
@@ -304,7 +305,7 @@ describe("live-boundary continuation", () => {
           cwd: fixture.cwd,
           persistLogs: false,
           resume: { continuation: prepared(source.candidate) },
-          agent: continuedRunner(source.candidate),
+          agent: reporting(continuedRunner(source.candidate)),
         });
         assert.equal(result.result, "continued", item.name);
       }
@@ -325,7 +326,7 @@ describe("live-boundary continuation", () => {
           cwd: fixture.cwd,
           persistLogs: false,
           resume: { continuation: prepared(source.candidate) },
-          agent: continuedRunner(source.candidate, { reattached: false, reason }),
+          agent: reporting(continuedRunner(source.candidate, { reattached: false, reason })),
           onFallback: (fallback) => fallbacks.push(fallback),
         });
         assert.deepEqual(fallbacks[0]?.continuation, { outcome: "skipped", reason });
@@ -337,12 +338,12 @@ describe("live-boundary continuation", () => {
         cwd: fixture.cwd,
         persistLogs: false,
         resume: { continuation: prepared(source.candidate) },
-        agent: {
+        agent: reporting({
           async run(_prompt, options) {
             assert.ok(options.continueFromSession);
             return "fresh";
           },
-        },
+        }),
         onFallback: (fallback) => declined.push(fallback),
       });
       assert.deepEqual(declined[0]?.continuation, {
@@ -366,13 +367,13 @@ describe("live-boundary continuation", () => {
         persistLogs: false,
         signal: controller.signal,
         resume: { continuation: prepared(source.candidate) },
-        agent: {
+        agent: reporting({
           async run(_prompt, options) {
             assert.ok(options.continueFromSession);
             controller.abort();
             throw new Error("cancelled");
           },
-        },
+        }),
         onFallback: (fallback) => fallbacks.push(fallback),
       }));
       assert.deepEqual(fallbacks, []);
@@ -385,12 +386,12 @@ describe("live-boundary continuation", () => {
         persistLogs: false,
         signal: gateController.signal,
         resume: { continuation: prepared({ ...source.candidate, hash: "changed" }) },
-        agent: {
+        agent: reporting({
           async run() {
             gateController.abort();
             throw new Error("cancelled fresh call");
           },
-        },
+        }),
         onFallback: (fallback) => gateFallbacks.push(fallback),
       }));
       assert.deepEqual(gateFallbacks[0]?.continuation, {
@@ -416,7 +417,7 @@ describe("live-boundary continuation", () => {
         cwd: fixture.cwd,
         persistLogs: false,
         resume: { continuation: prepared(source.candidate) },
-        agent: {
+        agent: reporting({
           async run(_prompt, options) {
             attempt += 1;
             directives.push(options.continueFromSession as AgentSessionRecord | undefined);
@@ -429,7 +430,7 @@ describe("live-boundary continuation", () => {
             }
             return "fresh retry";
           },
-        },
+        }),
         onFallback: (fallback) => fallbacks.push(fallback),
         onAgentJournal: (entry) => journal.push(entry),
       });
@@ -462,13 +463,13 @@ return await agent('task', { label: 'worker' })\`)`;
           cwd: fixture.cwd,
           persistLogs: false,
           resume: { rows, continuation: prepared(source.candidate, scope) },
-          agent: {
+          agent: reporting({
             async run(_prompt, options) {
               sessions.push(options.continueFromSession?.sessionId);
               if (options.continueFromSession) options.onResultProvenance?.({ source: "live", continuation: { reattached: true, method: "resume" } });
               return options.continueFromSession ? "continued" : "fresh";
             },
-          },
+          }),
           onFallback: (fallback) => fallbacks.push(fallback),
         });
         return { result: result.result, sessions, continuations: fallbacks.map((fallback) => fallback.continuation) };
@@ -498,7 +499,7 @@ return [first, second]`);
       await assert.rejects(runWorkflow(script, {
         cwd: fixture.cwd,
         persistLogs: false,
-        agent: {
+        agent: reporting({
           async run(_prompt, options) {
             sourceCall += 1;
             options.onSessionOpen?.({
@@ -513,7 +514,7 @@ return [first, second]`);
             }
             return "first";
           },
-        },
+        }),
         onCallRecord: (call) => calls.push(call),
         onAgentEnd: (event) => {
           if (event.callIndex === 1) interruptedSession = event.session;
@@ -534,7 +535,7 @@ return [first, second]`);
         cwd: fixture.cwd,
         persistLogs: false,
         resume: { continuation: prepared(candidate) },
-        agent: {
+        agent: reporting({
           async run(_prompt, options) {
             directives.push([options.callIndex, options.continueFromSession !== undefined]);
             if (options.continueFromSession) {
@@ -545,7 +546,7 @@ return [first, second]`);
             }
             return options.continueFromSession ? "continued second" : "fresh first";
           },
-        },
+        }),
       });
       assert.deepEqual(directives, [[0, false], [1, true]]);
       assert.equal(JSON.stringify(result.result), JSON.stringify(["fresh first", "continued second"]));
@@ -565,7 +566,7 @@ return [first, second]`);
         cwd: fixture.cwd,
         persistLogs: false,
         resume: { continuation: prepared(source.candidate, "continued-source") },
-        agent: continuedRunner(source.candidate),
+        agent: reporting(continuedRunner(source.candidate)),
         onAgentJournal: (entry) => continuedJournal.push(entry),
         onCallRecord: (call) => continuedCalls.push(call),
       });
@@ -586,7 +587,7 @@ return [first, second]`);
         runId: "replay-target",
         cwd: fixture.cwd,
         persistLogs: false,
-        agent: { async run() { throw new Error("must replay"); } },
+        agent: reporting({ async run() { throw new Error("must replay"); } }),
         resume: {
           rows: resumeRows({ runId: "replay-target", journal: [], calls: [], seed, key: "inputs" }),
           plan: { strategy: "occurrence-v1", sourceRunId: "continued-source", requestedPolicy: "auto" },
@@ -612,7 +613,7 @@ return [first, second]`);
             disabledReason: "resume-metadata-missing",
           },
         },
-        agent: {
+        agent: reporting({
           async run(_prompt, options) {
             liveStrategyDirective = options.continueFromSession !== undefined;
             options.onResultProvenance?.({
@@ -621,7 +622,7 @@ return [first, second]`);
             });
             return "continued despite live strategy";
           },
-        },
+        }),
       });
       assert.equal(liveStrategyDirective, true);
     } finally {

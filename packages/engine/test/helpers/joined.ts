@@ -11,6 +11,7 @@ import type { InnerRunner } from "../../src/steps/steps.js";
 import { PERSON } from "../../src/testing.js";
 import type { AgentSessionRef } from "../../src/workflow-result.js";
 import { waitUntil } from "./async.js";
+import { reporting } from "./runners.js";
 
 /** The pid the person's `sous join` has: this test's parent, which outlives every run. */
 export const JOINER = process.ppid;
@@ -22,10 +23,10 @@ export const ADDRESS = /^http:\/\/127\.0\.0\.1:\d+\/mcp\/[0-9a-f]{32}$/;
 const quiet = () => {};
 
 /** A runner whose first turn opens `ref` and runs until it is stopped, or answers `first` when
- *  given. Each later turn answers `later`. */
+ *  given. Each later turn answers `later`. Each answer is reported as runnerFrom's are. */
 export function sessionRunner(first?: unknown, later: unknown = "built", ref: AgentSessionRef = REF): InnerRunner {
   let turns = 0;
-  return {
+  return reporting({
     async run(_prompt, request) {
       turns += 1;
       if (turns > 1) return later;
@@ -37,7 +38,7 @@ export function sessionRunner(first?: unknown, later: unknown = "built", ref: Ag
         else request.signal?.addEventListener("abort", () => fail(new Error("stopped")));
       });
     },
-  };
+  });
 }
 
 /** Start the run of workflow "one" on a worker in this process that hears the join signal. */
