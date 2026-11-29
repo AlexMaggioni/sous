@@ -11,9 +11,9 @@ import { recordAndTell, type Tell } from "./notify.js";
 import type { HomePaths, Place } from "./home.js";
 import { decisionOf, listQuestions, questionView, readQuestion, removeRunQuestions, reply, triedOf, type Misfit, type Question, type QuestionView, type Reply } from "./inbox.js";
 import { answerCalls, letAgentAnswerBy, mayAnswer } from "./consent.js";
-import { claimWaitsFor, markRemovedOnItem, refuseAgentAnswers, refuseLaterRun, markClaimStopped, stopWaitingClaim } from "./triggers/start.js";
+import { claimWaitsFor, markRemovedOnItem, refuseAgentAnswers, refuseLaterRun } from "./triggers/start.js";
 import { createRun, type CreateRunRequest, type Launcher } from "./launch.js";
-import { findRecord, isRunId, listRecords, loadRecord, loadSnapshot, requestNote, requestPause, requestStepStop, scopePrefix, updateRecord, workerAlive, type NoteRequest, type RunRecord } from "./records.js";
+import { findRecord, isRunId, listRecords, loadRecord, loadSnapshot, needRecord, requestNote, requestPause, requestStepStop, scopePrefix, updateRecord, workerAlive, type NoteRequest, type RunRecord } from "./records.js";
 import { liveSteps, withAsking, withTries, type RunningStep, type Step } from "./live-steps.js";
 import { olderSave } from "../older-save.js";
 import { readWorkflowScript } from "../workflows/script.js";
@@ -23,7 +23,10 @@ import { workflowHash } from "./approvals.js";
 import { Refusal } from "./refusal.js";
 import { judge, type ResumeRefusal, type ReuseRefusal, type Verdict } from "./rule.js";
 import { logFile, readState, readStates, removeEngineRun, removeRunFiles, type StoreFs } from "./store.js";
-import { currentWorkflows, stopColdRun } from "./worker.js";
+import { currentWorkflows } from "./worker.js";
+import { stopRun } from "./stop.js";
+
+export { stopRun, type StopOutcome } from "./stop.js";
 
 /** A question a run asks, as the inbox holds it. */
 export type RunQuestion = Question;
@@ -159,13 +162,6 @@ function viewOf(record: RunRecord, state: PersistedRunState | undefined, questio
   const verdict = judge({ state, alive, openQuestions: alive ? questions.length : 0, older: state !== undefined && olderSave(state) !== undefined, dryRun: record.origin === "check" });
   const shown = shownState(record, state, verdict);
   return { view: { runId: record.runId, record, ...verdict, questions, ...(shown ? { saved: savedFacts(shown), changedAt: shown.completedAt ?? shown.pausedAt ?? shown.updatedAt } : {}) }, shown };
-}
-
-/** The run with this id or a unique start of it. */
-function needRecord(paths: HomePaths, id: string): RunRecord {
-  const record = findRecord(paths, id);
-  if (!record) throw new Refusal("no_such_run", `no run "${id}". sous list shows the runs.`, "Give the id of a run, or a unique start of one.", "sous status --json");
-  return record;
 }
 
 /**
@@ -444,31 +440,6 @@ export function startRun(paths: HomePaths, launch: Launcher, request: CreateRunR
   const record = createRun(paths, request);
   launch(paths, record.runId, "start");
   return record;
-}
-
-/** How a stop went. */
-export type StopOutcome = "stopping" | "stopped" | "already-ended" | "never-started" | "held-elsewhere";
-
-/** Stop a run. A running one gets SIGTERM. A paused one is marked stopped here. */
-export function stopRun(paths: HomePaths, runId: string, who: Who): { outcome: StopOutcome; status?: RunStatus } {
-  let record = needRecord(paths, runId);
-  if (!workerAlive(record)) {
-    const result = stopColdRun(paths, record);
-    removeRunQuestions(paths, record.runId);
-    if (result.outcome === "already-terminal") return { outcome: "already-ended", ...(result.state?.status ? { status: result.state.status } : {}) };
-    if (result.outcome === "owned-elsewhere") return { outcome: "held-elsewhere" };
-    // A trigger's run that waits for its launch would start at the next round, so its claim stops it.
-    // A round that held the claim's lock may have launched it meanwhile, and then its worker gets the signal.
-    if (result.outcome !== "missing" || stopWaitingClaim(paths, record)) {
-      recordAction(paths, { act: "stop", ...who, runId });
-      return { outcome: "stopped" };
-    }
-    if (!workerAlive((record = needRecord(paths, runId)))) return { outcome: "never-started" };
-  }
-  markClaimStopped(paths, record);
-  process.kill(record.pid!, "SIGTERM");
-  recordAction(paths, { act: "stop", ...who, runId: record.runId });
-  return { outcome: "stopping" };
 }
 
 /** Stop one running step by its name in the log. The run pauses on it, and resume runs it again.

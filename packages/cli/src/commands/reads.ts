@@ -1,6 +1,6 @@
 // sous list, show, log and wait: the commands that read runs.
 
-import { describeAccount, HARNESSES, harnessName, hint, homeStatus, isHarness, limitNotice, listRecords, listRuns, logAfter, readLog, Refusal, runDetail, runQuestions, scopePath, shortRun, sinceWindow, statusLine, type HomeStatus, type RunDetail, type RunRecord } from "@sous-run/engine";
+import { childRuns, describeAccount, HARNESSES, harnessName, hint, homeStatus, isHarness, limitNotice, listRecords, listRuns, logAfter, readLog, Refusal, runDetail, runQuestions, scopePath, shortRun, sinceWindow, statusLine, type HomeStatus, type RunDetail, type RunRecord } from "@sous-run/engine";
 import { str, Usage, type Parsed } from "../args.js";
 import { cut, printable, reply, visible, type Next, type Reply } from "../reply.js";
 import { age, needRun, runIdArg, waitFor, wholeFlag } from "./common.js";
@@ -127,13 +127,15 @@ export function cmdShow(args: Parsed, ctx: Ctx): Reply<object> {
   const { paths } = ctx;
   const run = runDetail(paths, runIdArg(args.positional[0]));
   const { record, saved } = run;
+  const children = childRunsOf(ctx, record.runId);
   if (ctx.json) {
     const short = shortRun(run, ctx.now());
     const { next, notes } = nextCalls(short, "show", ctx.who);
-    if (args.flags.full) return reply({ ...short, questions: run.questions, record, state: run.engineState }, { next, notes });
+    const listed = children.length ? { childRuns: children } : {};
+    if (args.flags.full) return reply({ ...short, questions: run.questions, record, state: run.engineState, ...listed }, { next, notes });
     const earlier = short.steps.length - SHOW_STEPS;
     if (earlier > 0) notes.unshift(`${earlier} earlier step${earlier === 1 ? "" : "s"} not shown. This shows the last ${SHOW_STEPS}. Add --full to see them all.`);
-    return reply({ ...short, steps: short.steps.slice(-SHOW_STEPS) }, { notes, next });
+    return reply({ ...short, steps: short.steps.slice(-SHOW_STEPS), ...listed }, { notes, next });
   }
   const text: string[] = [];
   const out = (line: string) => text.push(line);
@@ -160,12 +162,25 @@ export function cmdShow(args: Parsed, ctx: Ctx): Reply<object> {
     out("steps");
     printSteps(out, record, run.steps, saved?.status !== "running" && saved?.status !== "pending");
   }
+  for (const child of children) out(`child run ${child.runId}  ${child.workflow}  ${child.word}${child.startedBySession ? `  started by ${child.startedBySession.label}` : ""}`);
   for (const question of run.questions) out(`asks      ${question.id}: ${question.prompt}\n          ${hint(question)}`);
   if (run.result !== undefined) {
     out("result");
     out(typeof run.result === "string" ? run.result : JSON.stringify(run.result, null, 2));
   }
   return reply({}, { text });
+}
+
+/** The runs that steps of the run started with `sous run`, oldest first, each with its status and
+ *  the session that started it when its record names one. */
+function childRunsOf(ctx: Ctx, runId: string) {
+  return listRuns(ctx.paths, { records: childRuns(ctx.paths, runId) }).map(({ record, status, word }) => ({
+    runId: record.runId,
+    workflow: record.workflow,
+    status,
+    word,
+    ...(record.startedBySession ? { startedBySession: record.startedBySession } : {}),
+  }));
 }
 
 /** How many steps the short sous show --json gives. */

@@ -592,7 +592,7 @@ the service resumes it. `sous show` prints it, and `sous doctor` checks the acco
 | `sous inbox`, `sous answer <q> <text>` | questions waiting for you, and answering one. `--value-json` reads the text as JSON, such as `'{"a": 1}'`. Without it the text is the answer, and text that starts with `{` or `[` gets a note. The answer file keeps `by` and `through`. |
 | `sous approve <q>`, `sous send-back <q> <note>` | answer a breakpoint. `sous answer <q> stop` stops the run. |
 | `sous pause <run>`, `sous resume <run> [--latest \| --same]` | finish the running steps and start nothing new; go on from there |
-| `sous stop <run>` | end the run. sous commits what is left in its worktrees and removes their folders. The branches stay, unless they never moved. |
+| `sous stop <run>` | end the run. sous commits what is left in its worktrees and removes their folders. The branches stay, unless they never moved. The stop also stops each child run, which is a run that a step of it started with `sous run`, and the runs those started. The reply's `childRuns` names them. `--step` stops no child run. |
 | `sous stop <run> --step <name>` | stop one running step, by the name `sous log` gives it, such as `"ticket A: implementer"`. The run pauses on it, and `sous resume` goes on with it in its session. |
 | `sous join <run> <step> [--call N]` | step into an agent step's session in this terminal, as in [Stepping into a session](#stepping-into-a-session) |
 | `sous tell <run> --step <name> "<message>" [--call N]` | give a running agent step a message, which it reads after its current tool call. The step goes on. The step is its label or its name in `sous log`, as `sous step` takes it. Each running call of the step gets it, and `--call N` tells only the Nth call, counted as `sous step --call` counts them. The reply's `calls` lists each call told with its `step` name, its `call` number and its `delivery`. The reply's `delivery` is `delivered`, or `pending` while the step has not read it within 5 seconds. A code step fails with `step_takes_no_message`, a step that does not run now with `step_not_running`, and a step in a turn that takes no message for a moment, such as a compact, or between two turns, with `turn_not_steerable`. |
@@ -635,7 +635,9 @@ object that holds it under `runs`, `questions`, `workflows`, `schedules` or `pro
 and tokens, the questions, and the failure when there is one. It keeps the last 30 steps, and a
 note says how many earlier steps `--full` shows. `--full` adds `record` and `state`, which
 `show --json` printed before, and gives each question with every field the inbox keeps. A run
-paused at a usage limit has `resumesAt`, the time the service resumes it.
+paused at a usage limit has `resumesAt`, the time the service resumes it. A run whose steps started
+runs with `sous run` has `childRuns`: each one's id, workflow, status and the session that started
+it, oldest first. The plain `sous show` lists them as `child run` lines.
 
 `sous wait --json` gives a run's status with three new words. `stopped` was `aborted`.
 `interrupted` is a run whose worker died. `not started` is a run with no state and no worker. A

@@ -148,15 +148,18 @@ function started(ctx: Ctx, record: RunRecord): Reply<object> {
 }
 
 /** What `sous stop` replies, and `sous answer` when a breakpoint's reply stops the run. A stop that
- *  changes nothing says why in a note. */
-export function stopReply<T extends object>(runId: string, stop: ReturnType<typeof stopRun>, data: T): Reply<T> {
-  if (stop.outcome === "stopping") return reply(data, { text: [`stopping ${runId}`] });
-  if (stop.outcome === "stopped") return reply(data, { text: [`stopped ${runId}`] });
+ *  changes nothing says why in a note. The runs under the run that the stop reached are listed
+ *  under childRuns, and the text names each one it stops. */
+export function stopReply<T extends object>(runId: string, stop: ReturnType<typeof stopRun>, given: T): Reply<T> {
+  const data = stop.children ? { ...given, childRuns: stop.children } : given;
+  const children = (stop.children ?? []).filter((child) => child.outcome === "stopping" || child.outcome === "stopped").map((child) => `${child.outcome} child run ${child.runId}`);
+  if (stop.outcome === "stopping") return reply(data, { text: [`stopping ${runId}`, ...children] });
+  if (stop.outcome === "stopped") return reply(data, { text: [`stopped ${runId}`, ...children] });
   const why =
     stop.outcome === "already-ended"
       ? `${runId} already ended (${stop.status ?? "done"}), so there is nothing to stop.`
       : stop.outcome === "never-started"
         ? `${runId} never started, so there is nothing to stop.`
         : `${runId} is held by another process, so this sous does not stop it.`;
-  return reply(data, { notes: [why] });
+  return reply(data, { text: children, notes: [why] });
 }

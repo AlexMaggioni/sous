@@ -440,6 +440,24 @@ export function listRecords(paths: HomePaths): RunRecord[] {
   return out.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
 }
 
+/** The runs that steps of this run started with `sous run`, oldest first: the records whose
+ *  startedByRun names it. Each that a session started names that session in startedBySession. */
+export function childRuns(paths: HomePaths, runId: string, records = listRecords(paths)): RunRecord[] {
+  return records.filter((record) => record.startedByRun === runId && record.runId !== runId).reverse();
+}
+
+/** Every run under this one: each of its child runs, followed by the runs under that one. The
+ *  records are read once, and a record that names a run above it is listed once and walked no further. */
+export function runsUnder(paths: HomePaths, runId: string): RunRecord[] {
+  const records = listRecords(paths);
+  const seen = new Set([runId]);
+  const under = (id: string): RunRecord[] =>
+    childRuns(paths, id, records)
+      .filter((child) => !seen.has(child.runId) && seen.add(child.runId))
+      .flatMap((child) => [child, ...under(child.runId)]);
+  return under(runId);
+}
+
 /** Find a run by its full id or a unique start of it. */
 export function findRecord(paths: HomePaths, idOrPrefix: string): RunRecord | undefined {
   if (!RUN_ID.test(idOrPrefix)) {
@@ -454,6 +472,13 @@ export function findRecord(paths: HomePaths, idOrPrefix: string): RunRecord | un
     throw new Refusal("no_such_run", `"${idOrPrefix}" matches ${matches.length} runs: ${ids}. Give more of the id.`, "Give the id of a run, or a unique start of one.", "sous list --json");
   }
   return matches[0];
+}
+
+/** The run with this id or a unique start of it. Refused with no_such_run when no run has it. */
+export function needRecord(paths: HomePaths, id: string): RunRecord {
+  const record = findRecord(paths, id);
+  if (!record) throw new Refusal("no_such_run", `no run "${id}". sous list shows the runs.`, "Give the id of a run, or a unique start of one.", "sous status --json");
+  return record;
 }
 
 /** True when the run's worker runs: its pid lives, and was saved in this boot. */
