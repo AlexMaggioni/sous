@@ -188,6 +188,8 @@ function engineOptions(options: Record<string, unknown>): Record<string, unknown
 export interface RoomEntry {
   /** The room's text for the member, the note of the send's turn. */
   note: string;
+  /** What the script wrote for the room. The send's hash takes it with the prompt. */
+  hashed: string;
   /** Takes the send's answer, or undefined when it failed. */
   end(answer: unknown): void;
 }
@@ -212,10 +214,15 @@ export interface RoomGate {
   outside(label: string, where: string): void;
 }
 
-/** The room turn a send runs in: the room's tag, which its steps record, the note of its first turn, and the room's mark. */
-interface RoomTurn {
+/**
+ * The room turn a send runs in: the room's tag, which its steps record, the note of its first
+ * turn, what the script wrote for the room, which each turn's hash takes in place of sous's
+ * prompt, and the room's mark.
+ */
+export interface RoomTurn {
   tag: RoomTag;
   note: string;
+  hashed: string;
   mark?: TurnMark;
 }
 
@@ -243,14 +250,17 @@ function readSend(sent: unknown, label: string, gate: RoomGate | undefined, turn
 
 /**
  * The room fields of each turn of a send: the room of the turn it runs in, the note, with its first
- * turn only, and the room's mark, which hears only of a turn that finished.
+ * turn only, the room's mark, which hears only of a turn that finished, and what the turn's hash
+ * takes. A room turn's prompt is sous's words, so its hash takes only what the script wrote for
+ * the room. A send with `in` hashes its own prompt with it.
  */
-function roomFields(turn: RoomTurn | undefined, entry: RoomEntry | undefined): () => Record<string, unknown> {
+function roomFields(turn: RoomTurn | undefined, entry: RoomEntry | undefined): (text: string) => Record<string, unknown> {
   let note = entry?.note ?? turn?.note;
   const mark = turn?.mark;
   const marked = mark ? { mark: { ended: (result: unknown) => (unfinished(result) ? undefined : mark.ended(result)), replayed: mark.replayed } } : {};
-  return () => {
-    const fields = { ...(turn ? { room: turn.tag } : {}), ...marked, ...(note === undefined ? {} : { note }) };
+  return (text) => {
+    const hashed = entry ? JSON.stringify({ prompt: text, room: entry.hashed }) : turn?.hashed;
+    const fields = { ...(turn ? { room: turn.tag } : {}), ...marked, ...(note === undefined ? {} : { note }), ...(hashed === undefined ? {} : { hashed }) };
     note = undefined;
     return fields;
   };
@@ -263,8 +273,8 @@ function roomTurns() {
   return {
     current: () => turn.getStore(),
     gate: () => gate,
-    /** Runs `fn` as a turn of the room `tag`: each step its sends start records the room and carries `mark`, and its first turn goes with `note`. */
-    inRoom: <T>(tag: RoomTag, note: string, fn: () => T, mark?: TurnMark): T => turn.run({ tag, note, ...(mark ? { mark } : {}) }, fn),
+    /** Runs `fn` as the room turn `given`: each step its sends start records the room, hashes what the script wrote and carries the mark, and its first turn goes with the note. */
+    inRoom: <T>(given: RoomTurn, fn: () => T): T => turn.run(given, fn),
     /** Gives the sends the rooms' gate, once room() is made. */
     useRooms: (given: RoomGate) => void (gate = given),
   };
@@ -421,7 +431,7 @@ export function createSessions(deps: SessionDeps) {
         answer = await runStep(prompt, options, stepLabel, label, tree ? cwd : held.cwd, label, (text, until) => {
           const start = turns === 0 ? state.first : "kept";
           turns++;
-          return deps.agent(text, { ...step, until, session: { key: label, start, ...placed, waits: () => away(label), ...fields() } });
+          return deps.agent(text, { ...step, until, session: { key: label, start, ...placed, waits: () => away(label), ...fields(text) } });
         });
         return answer;
       } finally {

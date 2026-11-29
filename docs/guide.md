@@ -175,9 +175,9 @@ A script has these steps (see also [the engine README](../packages/engine/README
   command. The command owns its turn's answer, so sous then sends `Report on the task you were
   given.` in the same session, and the report turn answers with the status and the schema's
   value. With `until: "turn"`, a slash step gets the report turn only when it has a `schema`. A
-  `--note` on a slash step goes before the command, as a text of its own. `sous check` notes a
-  prompt that starts with a value made at run time, since a value that starts with `/` would run
-  a command.
+  `--note` goes before the prompt as a text of its own, so a slash command still starts its own
+  text. `sous check` notes a prompt that starts with a value made at run time, since a value that
+  starts with `/` would run a command.
 
   Codex reads no slash command from text, so on Codex sous sends each one to what the Codex app
   server has:
@@ -255,7 +255,8 @@ A script has these steps (see also [the engine README](../packages/engine/README
   member speaks in round 1, and again once another member sent a message to it or to all. A later
   talk goes on from the transcript: each member with a message it has not read speaks, and with
   none the talk ends `"quiet"` at once. A new goal makes every member speak. `maxRounds` counts
-  the rounds of all the room's talks. A second `talk()` while one runs fails the script.
+  the rounds of all the room's talks. A second `talk()` while one runs fails the script, and so
+  does a `talk()` while a `send(prompt, { in: room })` of the room runs.
 
   sous gives each turn its own note, apart from the prompt: the room's rules in a member's first
   turn, the goal when it changed, and the messages the member has not read. The prompt is
@@ -265,13 +266,15 @@ A script has these steps (see also [the engine README](../packages/engine/README
 
   A talk ends `"decided"` when the decider decides, `"agreed"` when every member is done in a room
   with no decider, `"quiet"` when no member has anything new, `"limit"` at `maxRounds`, and
-  `"paused"` after its `rounds`. A decider that has not decided at the limit gets one more turn to
-  decide, and none after a pause. When a member's agent asked, or a person stepped into its
-  session, the other members go on, and its answer joins the room at the next round. A
-  `"moderated"` room waits for it. `talk()` returns `{ ended, decision, rounds, transcript,
-  members }`. `rounds`, `transcript` and `members` cover the whole room so far, and `decision` is
-  this talk's: null unless the decider decided in it. `transcript` lists each message as
-  `{ round, from, to, text }`.
+  `"paused"` after its `rounds`. When more than one of these happens in the same round, the talk
+  ends with the first in that order: `"decided"`, `"agreed"`, `"quiet"`, `"limit"`, `"paused"`.
+  So a talk whose last round is also the room's `maxRounds` ends `"limit"`. A decider that has not
+  decided at the limit gets one more turn to decide, and none after a pause. When a member's agent
+  asked, or a person stepped into its session, the other members go on, and its answer joins the
+  room at the next round. A `"moderated"` room waits for it. `talk()` returns
+  `{ ended, decision, rounds, transcript, members }`. `rounds`, `transcript` and `members` cover
+  the whole room so far, and `decision` is this talk's: null unless the decider decided in it.
+  `transcript` lists each message as `{ round, from, to, text }`.
 
   `<member>.send(prompt, { in: room })` gives a member text of its own, as typed. It is an
   ordinary step on the member's handle, and its turn gets the room's note and answers as a room
@@ -280,8 +283,17 @@ A script has these steps (see also [the engine README](../packages/engine/README
   refused while the room talks, or for a handle that is not a member. A send without `in` to a
   member is refused while its room talks. `agent()` takes no `in`.
 
-  The run page shows each talk as one box with a lane per member, with how that talk ended. Its
-  panel shows the messages by round and the talk's decision.
+  A room's note and prompts are sous's words, so they stay out of a turn's call hash. What the
+  script wrote for the room counts in the hash of each of its turns: the room's goal, a talk's
+  goal, each member's role and the opening text. A resume after you change one of them runs the
+  room's turns again. The room's name, `turns`, `maxRounds` and `hears` stay out of the hash, so a
+  resume after you change only those reuses the turns the run has.
+
+  The run page shows each talk as one box with a lane per member, with how that talk ended and the
+  goal it ran with. Its panel shows the messages by round and the talk's decision. A talk that has
+  not run shows the goal the text gives it: the last `goal` of a talk above it in the text, else
+  the room's. The graph reads the text in order, so the goal of a talk in a branch shows on the
+  talks after it, whether or not the branch runs.
 
   ```js
   const claude = session({ label: "claude", model: "claude/opus" })
@@ -584,7 +596,7 @@ the service resumes it. `sous show` prints it, and `sous doctor` checks the acco
 | `sous stop <run> --step <name>` | stop one running step, by the name `sous log` gives it, such as `"ticket A: implementer"`. The run pauses on it, and `sous resume` goes on with it in its session. |
 | `sous join <run> <step> [--call N]` | step into an agent step's session in this terminal, as in [Stepping into a session](#stepping-into-a-session) |
 | `sous tell <run> --step <name> "<message>" [--call N]` | give a running agent step a message, which it reads after its current tool call. The step goes on. The step is its label or its name in `sous log`, as `sous step` takes it. Each running call of the step gets it, and `--call N` tells only the Nth call, counted as `sous step --call` counts them. The reply's `calls` lists each call told with its `step` name, its `call` number and its `delivery`. The reply's `delivery` is `delivered`, or `pending` while the step has not read it within 5 seconds. A code step fails with `step_takes_no_message`, a step that does not run now with `step_not_running`, and a step in a turn that takes no message for a moment, such as a compact, or between two turns, with `turn_not_steerable`. |
-| `sous resume <run> --note "<message>" [--step <name>]` | resume, and add the message to the prompt of the first agent call that runs. `--step` gives it to that step's first call instead, by its label or its name in `sous log`, or by a label the workflow's text writes for a step the run has not reached yet, the new text with `--latest`. A name in neither exits 65 with `no_such_step`, a code step exits 66 with `step_takes_no_message`, and the run stays paused. When no agent call took the note, `sous log` says it reached no step. When the step already finished, a note says the message reaches it only if the workflow calls it again. The step's activity shows a `note` line, and the `resume` line in `events.jsonl` holds the message. A run that runs already does not resume, and the reply gives the `sous tell` call instead. |
+| `sous resume <run> --note "<message>" [--step <name>]` | resume, and send the message with the first agent call that runs, as a text of its own before the prompt. `--step` gives it to that step's first call instead, by its label or its name in `sous log`, or by a label the workflow's text writes for a step the run has not reached yet, the new text with `--latest`. A name in neither exits 65 with `no_such_step`, a code step exits 66 with `step_takes_no_message`, and the run stays paused. When no agent call took the note, `sous log` says it reached no step. When the step already finished, a note says the message reaches it only if the workflow calls it again. The step's activity shows a `note` line, and the `resume` line in `events.jsonl` holds the message. A run that runs already does not resume, and the reply gives the `sous tell` call instead. |
 | `sous rerun <run> [--reuse]` | the same workflow with the same inputs. `--reuse` keeps the results of the steps you did not edit and works in the same place. |
 | `sous run`, `rerun` or `resume` with `--let-agent-answer` | lets agents answer the run's questions for people, and its nested runs' questions. Never its breakpoints. A rerun does not carry it over. |
 | `sous wait <run> [--timeout N]` | wait until the run ends, pauses or asks. Exit 0 done, 1 failed, 2 paused, 3 stopped, 4 waits for an answer, 5 still running after `--timeout N` seconds. The run goes on after a timeout. An agent's wait, or a step's, has a timeout of 110 seconds when it gives none. A person's waits as long as it takes. In a terminal it asks the run's questions itself, and offers to step into the session of an agent that needs you, so 4 comes only off a terminal or with `--json`. |

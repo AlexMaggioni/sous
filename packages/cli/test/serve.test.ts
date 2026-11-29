@@ -402,7 +402,7 @@ return (await room({ name: 'plan', goal: 'Agree on a plan.', members: [a, b] }).
           { round: 1, from: "b", to: "all", text: "b agrees." },
         ],
         ended: "agreed",
-        talks: [{ rounds: 1, ended: "agreed" }],
+        talks: [{ rounds: 1, ended: "agreed", goal: "Agree on a plan." }],
       },
     ]);
   });

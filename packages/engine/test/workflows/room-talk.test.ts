@@ -166,6 +166,8 @@ const WRONG: Array<[string, string]> = [
   ["await c.send('Draw it.', { in: r })", 'send "c" (line 6): c is not a member of the room, so it can\'t send in it'],
   ["await a.send('Draw it.', { in: 'pick' })", 'send "a" (line 6): in is a room that room() made'],
   ["await a.send('Draw it.', { in: a })", 'send "a" (line 6): in is a room that room() made'],
+  // The run reads a send with the key in as a send into a room, whatever its value, so it refuses undefined.
+  ["await a.send('Draw it.', { in: undefined })", 'send "a" (line 6): in is a room that room() made'],
 ];
 
 describe("sous check reads talk() and in", () => {

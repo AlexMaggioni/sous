@@ -67,12 +67,12 @@ describe("a room's turns", () => {
         { round: 1, from: "b", to: "all", text: "b agrees." },
       ],
       ended: "agreed",
-      talks: [{ rounds: 1, ended: "agreed" }],
+      talks: [{ rounds: 1, ended: "agreed", goal }],
     });
     assert.deepEqual(saved.rooms, [room(1, "Agree on a plan."), room(2, "Agree on a name.")]);
   });
 
-  it("keep one record per room across its talks, with the rounds of all of them and how the last one ended", async () => {
+  it("keep one record per room across its talks, with the rounds of all of them, how the last one ended and each talk's goal", async () => {
     const { paths, projectDir } = setup({
       twice: `export const meta = { name: 'twice', description: 'one room, two talks' }
 const a = session({ label: 'a', model: 'claude/haiku' })
@@ -102,8 +102,8 @@ return [first.ended, second.ended, second.rounds]`,
         transcript: [said(1, "a"), said(1, "b"), said(2, "a"), said(2, "b")],
         ended: "paused",
         talks: [
-          { rounds: 1, ended: "paused" },
-          { rounds: 1, ended: "paused" },
+          { rounds: 1, ended: "paused", goal: "Agree on a plan." },
+          { rounds: 1, ended: "paused", goal: "Agree on a name." },
         ],
       },
     ]);

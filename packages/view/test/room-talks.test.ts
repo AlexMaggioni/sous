@@ -62,4 +62,44 @@ describe("the talks of one room", () => {
     ]);
     expect(talks[1]?.status).toBe("done");
   });
+
+  /** A room record of two talks that paused, whose second talk gave a goal of its own. */
+  const twoGoals = (talks: Room["talks"]): Room => ({
+    scope: "r1",
+    name: "plan",
+    call: 1,
+    goal: "Agree on a name.",
+    members: ["a", "b"],
+    turns: "together",
+    hears: "all",
+    rounds: 2,
+    transcript: [],
+    ended: "paused",
+    talks,
+  });
+
+  test("each talk's box shows the goal that talk ran with, as the record keeps it", () => {
+    // The text gives the second talk's goal in a branch that did not run, so the graph's guess is wrong.
+    const flow: Flow = { nodes: [{ ...talkNode(), prompt: "Agree on a plan." }, { ...talkNode(), prompt: "Agree on a colour." }], notes: [] };
+    const record = twoGoals([
+      { rounds: 1, ended: "paused", goal: "Agree on a plan." },
+      { rounds: 1, ended: "paused", goal: "Agree on a name." },
+    ]);
+    const steps = ran([["a", 1], ["b", 1], ["a", 2], ["b", 2]]);
+    for (const drawn of [runGraph({ flow, steps, rooms: [record], status: "done", now: NOW }), runGraph({ steps, rooms: [record], status: "done", now: NOW })]) {
+      const talks = boxes(drawn.graph).filter((b) => b.kind === "room");
+      expect(talks.map((b) => b.tip)).toEqual(["Room plan: Agree on a plan.", "Room plan: Agree on a name."]);
+    }
+  });
+
+  test("a record saved before talks kept their goals gives each box its goal from the text", () => {
+    const flow: Flow = { nodes: [{ ...talkNode(), prompt: "Agree on a plan." }, { ...talkNode(), prompt: "Agree on a name." }], notes: [] };
+    const record = twoGoals([
+      { rounds: 1, ended: "paused" },
+      { rounds: 1, ended: "paused" },
+    ]);
+    const { graph } = runGraph({ flow, steps: ran([["a", 1], ["b", 1], ["a", 2], ["b", 2]]), rooms: [record], status: "done", now: NOW });
+    const talks = boxes(graph).filter((b) => b.kind === "room");
+    expect(talks.map((b) => b.tip)).toEqual(["Room plan: Agree on a plan.", "Room plan: Agree on a name."]);
+  });
 });

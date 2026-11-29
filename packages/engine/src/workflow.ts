@@ -8,7 +8,7 @@ import {
   type CheckpointRun,
 } from "./checkpoint-call.js";
 import { existsSync } from "node:fs";
-import { isAbsolute, resolve as resolvePath } from "node:path";
+import { resolve as resolvePath } from "node:path";
 import vm from "node:vm";
 import type { TSchema } from "typebox";
 import type { AgentHistoryEntry } from "./steps/agent-history.js";
@@ -18,11 +18,12 @@ import type {
   AgentUsage,
   PromptImage,
 } from "./steps/agent-run.js";
-import { checkUntil, untilFields, untilHash, type Until } from "./turns/until.js";
+import { checkSessionFields } from "./turns/session-fields.js";
+import { untilFields, untilHash, type Until } from "./turns/until.js";
 import type { AgentRunner, StepAsk, StepRoute } from "./steps/agent-runner.js";
 import type { RoomWords } from "./room/prompt.js";
 import type { RoomNote } from "./room/room.js";
-import { isTurnMark, rewaited, waitedOf, type TurnMark } from "./room/turn-mark.js";
+import { rewaited, waitedOf, type TurnMark } from "./room/turn-mark.js";
 import type { RoomTag } from "./run-events.js";
 import type { SessionPlaces } from "./turns/session.js";
 import { endSession, forkSession, sessionCost, sessionRefOf, type SessionEntry } from "./turns/session-map.js";
@@ -492,6 +493,8 @@ export interface StepSession {
   note?: string;
   /** A room turn's hooks for where its answer joins the transcript, which its row records as `waited`. */
   mark?: TurnMark;
+  /** What a room turn or a send into a room hashes in place of its prompt (turns/session.ts). */
+  hashed?: string;
 }
 
 interface AttemptSlots {
@@ -1011,8 +1014,7 @@ async function runLevel<T>(
 
     // Every identity component is computed before the index is allocated. A hash
     // serialization failure therefore consumes no index and leaves no journal gap.
-    // A room turn's prompt is sous's words, as its note is, so the room's turns hash without it.
-    const callHash = hashAgentCall(agentOptions.session?.room ? "" : prompt, modelSpec, effectiveMode, assignedPhase, agentOptions, route.agentKey, kept?.lastHash, forking);
+    const callHash = hashAgentCall(agentOptions.session?.hashed ?? prompt, modelSpec, effectiveMode, assignedPhase, agentOptions, route.agentKey, kept?.lastHash, forking);
     const callPath = captureCallPath(vmFilename, preludeLines);
     const callInputs = {
       cwd: agentOptions.cwd ?? null,
@@ -1461,7 +1463,10 @@ async function runLevel<T>(
                 phase: assignedPhase,
                 model: slot.modelResolved ?? displayModel,
                 backendId: session?.backendId,
-                ...(slot.provenance?.source === "live" && slot.provenance.continuation?.reattached === true ? { continuation: { method: slot.provenance.continuation.method } } : {}),
+                ...(slot.provenance?.source === "live" &&
+                  slot.provenance.continuation?.reattached === true
+                  ? { continuation: { method: slot.provenance.continuation.method } }
+                  : {}),
               },
             });
             const terminalRecord = stepSlot.settle({
@@ -1604,6 +1609,7 @@ async function runLevel<T>(
         scope: runId,
         ...(cachedSession ? { session: cachedSession } : {}),
         ...(cachedUsage ? { usage: cachedUsage } : {}),
+        ...(row.entry.note === undefined ? {} : { note: row.entry.note }),
         ...rewaited(agentOptions.session?.mark, row.entry.waited),
         call: {
           kind: "agent" as const,
@@ -1611,7 +1617,9 @@ async function runLevel<T>(
           phase: assignedPhase,
           model: displayModel,
           backendId: cachedSession?.backendId,
-          ...(row.entry.call?.kind === "agent" && row.entry.call.continuation ? { continuation: row.entry.call.continuation } : {}),
+          ...(row.entry.call?.kind === "agent" && row.entry.call.continuation
+            ? { continuation: row.entry.call.continuation }
+            : {}),
         },
       });
       const terminalRecord = stepSlot.settle({
@@ -2177,30 +2185,6 @@ function hashAgentCall(
     ...untilHash(options.until),
   });
   return createHash("sha256").update(identity).digest("hex");
-}
-
-/** Checks a step's session and until fields, which session handles and agent() send. */
-function checkSessionFields(options: AgentOptions): void {
-  const refuse = (message: string): never => {
-    throw new WorkflowError(message, WorkflowErrorCode.SCRIPT_VALIDATION_ERROR, { recoverable: false });
-  };
-  checkUntil(options.until);
-  const session = options.session as unknown;
-  if (session === undefined) return;
-  if (session === null || typeof session !== "object" || Array.isArray(session)) refuse("session takes an object");
-  const { key, start, once, place, worktree, waits, room, note, mark, ...rest } = session as Record<string, unknown>;
-  if (Object.keys(rest).length > 0) refuse(`session takes key, start, once, place, worktree, waits, room, note and mark, not ${Object.keys(rest).join(", ")}`);
-  if (mark !== undefined && !isTurnMark(mark)) refuse("session.mark is a room turn's ended and replayed calls");
-  if (note !== undefined && typeof note !== "string") refuse("session.note is a text");
-  if (room !== undefined && (typeof room !== "object" || room === null || typeof (room as RoomTag).name !== "string" || !Number.isSafeInteger((room as RoomTag).call))) refuse("session.room is a room's name and call");
-  if (waits !== undefined && typeof waits !== "function") refuse("session.waits is a function");
-  if (once !== undefined && typeof once !== "boolean") refuse("session.once is true or false");
-  if (start !== "fresh" && start !== "kept" && start !== "fork") refuse('session.start is "fresh", "kept" or "fork"');
-  if (key !== undefined && (typeof key !== "string" || key.trim() === "")) refuse("session.key is a label");
-  if (start !== "fresh" && key === undefined) refuse(`a ${start === "fork" ? "forked" : "kept"} session needs a key`);
-  if (place !== undefined && place !== "worktree") refuse('session.place is "worktree"');
-  if (worktree !== undefined && (typeof worktree !== "string" || !isAbsolute(worktree))) refuse("session.worktree is a folder's full path");
-  if (worktree !== undefined && place === undefined) refuse("session.worktree needs place");
 }
 
 /**

@@ -391,7 +391,8 @@ function roomBox(entry: RoomEntry | null, scope: string, node: FlowStep | null, 
     return lane;
   });
   const sub = talk?.ended ? `${ENDED[talk.ended]}, ${plural(talk.rounds, "round")}` : record?.rounds ? `round ${record.rounds}` : undefined;
-  const goal = record?.goal ?? node?.prompt;
+  // The record keeps each talk's goal. A record saved before it did leaves it to the text, whose goal for a talk follows text order.
+  const goal = (entry?.room.talk === undefined ? undefined : record?.talks?.[entry.room.talk - 1]?.goal) ?? node?.prompt ?? record?.goal;
   const box: Box = {
     t: "box",
     key,

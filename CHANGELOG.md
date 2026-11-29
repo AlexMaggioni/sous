@@ -11,14 +11,15 @@ says.
 - `session(options)` makes a handle for one agent session. Each `send(prompt, options)` on it runs
   a step in that session, so the agent keeps what it saw. `agent()` is one send on a fresh session.
 - `fork(options)` on a handle copies its session into a new handle. The two go on apart.
-- `room(options)` lets the sessions of several handles talk in rounds until they agree or a
-  decider decides. By default the members speak at the same time and hear every message. `turns`
-  and `hears` change both. The run page shows a room as one box with a lane per member.
-- `room(options)` makes the room and starts nothing. `<room>.talk({ rounds, goal })` runs its
-  rounds, and can stop after `rounds` with `ended: "paused"` or set a new goal. A later talk goes
-  on from the transcript. `<member>.send(prompt, { in: room })` gives a member text of its own,
-  and its messages join the room. The room's words go in each turn's note, apart from the prompt,
-  and the journal row records the note. The run page shows each talk as a box of its own.
+- `room(options)` makes a room of several handles' sessions and starts nothing.
+  `<room>.talk({ rounds, goal })` lets them talk in rounds until they agree or a decider decides,
+  and can stop after `rounds` with `ended: "paused"` or set a new goal. By default the members
+  speak at the same time and hear every message. `turns` and `hears` change both. A later talk
+  goes on from the transcript. `<member>.send(prompt, { in: room })` gives a member text of its
+  own, and its messages join the room. The room's words go in each turn's note, apart from the
+  prompt, and the journal row records the note. What the script wrote for the room, such as its
+  goal, counts in each turn's call hash. The run page shows each talk as a box of its own, with a
+  lane per member and the goal it ran with.
 
 ### How a step runs
 

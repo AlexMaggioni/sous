@@ -207,6 +207,8 @@ export interface RoomTalk {
   ended?: RoomEnded;
   /** Its decision, when the decider gave one. */
   decision?: unknown;
+  /** The goal it ran with: the room's goal, or the last goal a talk gave. Absent on a record saved before talks kept it. */
+  goal?: string;
 }
 
 /** One message of a room. The opening messages have round 0. */

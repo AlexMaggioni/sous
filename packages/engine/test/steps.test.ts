@@ -757,9 +757,7 @@ describe("piece 14: budget", () => {
 // note"). The steps module adds it to the first agent call that runs in this go, or to the first
 // with that label when `step` is given: as a text of its own before the fresh prompt, or before
 // the continuation instruction. An activity line of kind note records its use. The note stays outside the call
-// hash. StepsOptions has no note yet, so the cast keeps the types right.
-type WithNote = Partial<StepsOptions> & { note: { text: string; step?: string }; onActivity?: (step: ActivityStep, entry: ActivityEntry) => void };
-const withNote = (extra: WithNote) => extra as Partial<StepsOptions>;
+// hash.
 
 const NOTE = "Use the v2 API this time.";
 /** The prompt each request the fakes logged got, in order. */
@@ -771,7 +769,7 @@ describe("piece 13: resume with a note", () => {
   it("with a note, the first agent call gets it as its first text and says so in its activity, and the second has none", async () => {
     const place = fakePlace();
     const seen: Array<{ step: ActivityStep; entry: ActivityEntry }> = [];
-    const steps = createSteps(onFakes(place, withNote({ note: { text: NOTE }, onActivity: (step, entry) => seen.push({ step, entry }) })));
+    const steps = createSteps(onFakes(place, { note: { text: NOTE }, onActivity: (step, entry) => seen.push({ step, entry }) }));
     try {
       await steps.run("Build part A.", routed(steps, { label: "a", model: "claude/haiku" }, { runId: "run-note", callIndex: 0 }));
       await steps.run("Build part B.", routed(steps, { label: "b", model: "claude/haiku" }, { runId: "run-note", callIndex: 1 }));
@@ -790,7 +788,7 @@ describe("piece 13: resume with a note", () => {
 
   it("with step b, only the first call labeled b gets the note", async () => {
     const place = fakePlace();
-    const steps = createSteps(onFakes(place, withNote({ note: { text: NOTE, step: "b" } })));
+    const steps = createSteps(onFakes(place, { note: { text: NOTE, step: "b" } }));
     try {
       await steps.run("Build part A.", routed(steps, { label: "a", model: "claude/haiku" }, { runId: "run-note", callIndex: 0 }));
       await steps.run("Build part B.", routed(steps, { label: "b", model: "claude/haiku" }, { runId: "run-note", callIndex: 1 }));
@@ -817,7 +815,7 @@ describe("piece 13: resume with a note", () => {
     }
     assert.ok(first);
     // The resumed go: the same call continues its recorded session, with the note.
-    const steps = createSteps(onFakes(place, withNote({ note: { text: NOTE } })));
+    const steps = createSteps(onFakes(place, { note: { text: NOTE } }));
     try {
       await steps.run("Build part A.", routed(steps, { label: "a", model: "claude/haiku" }, { continueFromSession: first }));
     } finally {
@@ -834,7 +832,7 @@ return await agent('Build it.', { label: 'impl', model: 'claude/haiku' })`;
     const hashes: string[][] = [];
     for (const note of [undefined, { text: NOTE }]) {
       const place = fakePlace();
-      const agent = createSteps(onFakes(place, note ? withNote({ note }) : {}));
+      const agent = createSteps(onFakes(place, note ? { note } : {}));
       try {
         const result = await runWorkflow(script, { agent, persistLogs: false });
         hashes.push((result.calls ?? []).map((call) => call.hash));

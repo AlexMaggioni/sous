@@ -23,10 +23,14 @@
 // records how many boundaries the room had passed when it ended, and the room takes the answer
 // by that count, live and in a replay alike, so a resumed room keeps the order of the run
 // (room/turn-mark.ts).
+//
+// The room's text is sous's words, so it stays out of each turn's hash. What the script wrote for
+// the room counts there instead: the room's goal, the last goal a talk gave, each member's role and
+// the opening text. A resume after the script changed one of them runs the room's turns again.
 
 import { WorkflowError, WorkflowErrorCode } from "../errors.js";
 import type { RoomTag } from "../run-events.js";
-import type { RoomDoor, RoomEntry, RoomGate } from "../turns/session.js";
+import type { RoomDoor, RoomEntry, RoomGate, RoomTurn } from "../turns/session.js";
 import type { Ended, MemberState, RoomMessage, Turns } from "./order.js";
 import { atTable, ending, lastTurn, together } from "./order.js";
 import { readRoomOptions, readTalkOptions, TALK_SAYS, type Describe, type RoomMember, type RoomSetup, type TalkOptions } from "./options.js";
@@ -45,8 +49,8 @@ export interface RoomDeps {
   describe: Describe;
   /** Calls `fn` each time a turn of the session `label` waits for the person. Gives the call that stops it. */
   watch: (label: string, fn: () => void) => () => void;
-  /** Runs `fn` as a turn of the room `tag` with `note` as its own note, so its step records both, and gives its steps `mark`. */
-  inRoom: <T>(tag: RoomTag, note: string, fn: () => T, mark?: TurnMark) => T;
+  /** Runs `fn` as the room turn `turn`: its step records the room's tag and its note, and hashes what the script wrote. */
+  inRoom: <T>(turn: RoomTurn, fn: () => T) => T;
   /** Gets the room as it stands: at room(), at each talk's start, after each answer and at each talk's end. */
   note?: (room: RoomNote) => void;
   /** Wraps a function the script calls, as the script's globals are wrapped. */
@@ -87,6 +91,8 @@ export interface TalkNote {
   ended?: Ended;
   /** Its decision, once the decider gave one. */
   decision?: unknown;
+  /** The goal it ran with: the room's, or the last goal a talk gave. */
+  goal: string;
 }
 
 /** What talk() returns. The rounds, transcript and members are the room's, over every talk. */
@@ -201,6 +207,10 @@ class Room {
   private next: string | null = null;
   /** sous's words for the room's prompts and notes. */
   private readonly words: RoomWords;
+  /** What the script wrote for the room, which each turn's hash takes: room()'s goal, each member's role and the opening. */
+  private readonly written: { goal: string; roles: Record<string, string | null>; opening: Array<{ from: string; to: string; text: string }> };
+  /** The last goal a talk gave. */
+  private talkGoal: string | null = null;
 
   constructor(
     setup: RoomSetup,
@@ -212,6 +222,8 @@ class Room {
     this.name = setup.name;
     this.tag = { name: setup.name, call };
     this.transcript = [...setup.opening];
+    const roles = Object.fromEntries(setup.members.map((member) => [member.label, member.role ?? null]));
+    this.written = { goal: setup.goal, roles, opening: setup.opening.map(({ from, to, text }) => ({ from, to, text })) };
     this.members = setup.members.map((member) => ({ ...member, done: false, busy: false, turns: 0 }));
     this.byLabel = new Map(this.members.map((member) => [member.label, member]));
     for (const message of this.transcript) this.say(`${message.from} to ${message.to}: ${firstLine(message.text)}`);
@@ -248,6 +260,7 @@ class Room {
     let open = true;
     return {
       note,
+      hashed: this.hashed(),
       end: (answer) => {
         if (!open) return;
         open = false;
@@ -278,7 +291,9 @@ class Room {
       ...(this.ended ? { ended: this.ended } : {}),
       ...(this.decided ? { decision: this.decision } : {}),
       talks: this.talkNotes.map((talk, index) =>
-        index < this.talkNotes.length - 1 ? { ...talk } : { rounds: this.rounds - this.start, ...(this.ended ? { ended: this.ended } : {}), ...(this.decided ? { decision: this.decision } : {}) },
+        index < this.talkNotes.length - 1
+          ? { ...talk }
+          : { rounds: this.rounds - this.start, ...(this.ended ? { ended: this.ended } : {}), ...(this.decided ? { decision: this.decision } : {}), goal: this.room.goal },
       ),
     });
   }
@@ -301,7 +316,13 @@ class Room {
     member.wake = false;
     member.turns++;
     const schema = turnSchema(this.room, member.label);
-    return this.deps.inRoom({ ...this.tag, talk: this.talks }, extra ? `${note}\n\n${extra}` : note, () => member.handle.send(prompt, { until: "turn", schema }), mark);
+    const turn = { tag: { ...this.tag, talk: this.talks }, note: extra ? `${note}\n\n${extra}` : note, hashed: this.hashed(), ...(mark ? { mark } : {}) };
+    return this.deps.inRoom(turn, () => member.handle.send(prompt, { until: "turn", schema }));
+  }
+
+  /** What the script wrote for the room as it stands, as each turn's hash takes it. */
+  private hashed(): string {
+    return JSON.stringify({ ...this.written, talkGoal: this.talkGoal });
   }
 
   /** A whole turn, run as parallel() runs one: null when it failed and the run goes on. */
@@ -484,8 +505,8 @@ class Room {
     this.decision = null;
     this.next = null;
     this.ended = undefined;
-    this.talkNotes.push({ rounds: 0 });
-    if (options.goal !== undefined) this.room.goal = options.goal;
+    if (options.goal !== undefined) this.room.goal = this.talkGoal = options.goal;
+    this.talkNotes.push({ rounds: 0, goal: this.room.goal });
     const wakes = this.talks === 1 || options.goal !== undefined;
     for (const member of this.members) member.wake = wakes;
     this.note();
@@ -508,7 +529,7 @@ class Room {
     }
     this.say(`ended ${ended} after ${this.rounds} round${this.rounds === 1 ? "" : "s"}`);
     this.ended = ended;
-    this.talkNotes[this.talkNotes.length - 1] = { rounds: this.rounds - this.start, ended, ...(this.decided ? { decision: this.decision } : {}) };
+    this.talkNotes[this.talkNotes.length - 1] = { rounds: this.rounds - this.start, ended, ...(this.decided ? { decision: this.decision } : {}), goal: this.room.goal };
     this.note();
     return {
       ended,

@@ -74,13 +74,14 @@ export interface TalkRef {
 }
 
 /** A send() or an agent() whose options write `in`: its line, its literal label, the handle a
- *  send runs on, and its options as the text shows them. */
+ *  send runs on, its options as the text shows them, and whether its `in` is the text's undefined. */
 export interface InRef {
   line: number;
   step: "send" | "agent";
   label?: string;
   handle?: Seen;
   options: Seen;
+  undefined?: true;
 }
 
 /**
@@ -623,7 +624,11 @@ function scriptRefs(ast: AnyNode): ScriptRefs {
   const into = (node: AnyNode, step: InRef["step"], label: string | undefined, options: Seen) => {
     if (options.t !== "object" || !options.props["in"]) return;
     const handle = step === "send" ? seen(node.callee.object, names) : undefined;
-    ins.push({ line: lineOf(node), step, ...(label === undefined ? {} : { label }), ...(handle ? { handle } : {}), options });
+    // The run reads the key in as a send into a room, whatever its value, so it refuses undefined too.
+    const written = node.arguments[1]?.type === "ObjectExpression" ? property(node.arguments[1], "in") : undefined;
+    const into = written?.type === "Identifier" && written.name !== "undefined" ? resolved(written, names) : written;
+    const none = into?.type === "Identifier" && into.name === "undefined" && !names.has("undefined");
+    ins.push({ line: lineOf(node), step, ...(label === undefined ? {} : { label }), ...(handle ? { handle } : {}), options, ...(none ? { undefined: true as const } : {}) });
   };
   const pending = [ast];
   while (pending.length > 0) {
