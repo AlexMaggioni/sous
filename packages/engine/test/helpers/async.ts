@@ -14,8 +14,8 @@ export function deferred<T = void>(): { promise: Promise<T>; resolve: (value: T)
 }
 
 /** Poll every 5 ms until `ready` holds. Fails the test with `message` after `timeoutMs`, which a
- *  slow machine does not reach. */
-export async function waitUntil(ready: () => boolean, message: string, timeoutMs = 5_000): Promise<void> {
+ *  slow machine does not reach. 5 s was reached while four suites ran at once. */
+export async function waitUntil(ready: () => boolean, message: string, timeoutMs = 20_000): Promise<void> {
   const end = Date.now() + timeoutMs;
   while (!ready()) {
     if (Date.now() > end) assert.fail(message);

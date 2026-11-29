@@ -55,10 +55,17 @@ it("keeps the transcript's first order when it resumes a room whose member the p
       if (message === "room join  host to all: Decided.") releaseHold(file, JOINER);
     },
   }, steps);
-  await waitUntil(() => journal.some((entry) => entry.call?.label === "a"), "a's first turn ends");
-  const session = linesOf(place, "a")[0]!.sessionId!;
-  file = holdFile(paths, RUN, session);
-  await steps.join(RUN, session, JOINER);
+  try {
+    await waitUntil(() => journal.some((entry) => entry.call?.label === "a"), "a's first turn ends");
+    const session = linesOf(place, "a")[0]!.sessionId!;
+    file = holdFile(paths, RUN, session);
+    await steps.join(RUN, session, JOINER);
+  } catch (error) {
+    // Let b's held turn go and the run end, so a failed wait does not keep the file alive.
+    place.gate("b-go");
+    await ran.catch(() => undefined);
+    throw error;
+  }
   place.gate("b-go");
   await assert.rejects(ran, /boom/);
   const first = said(logs);
