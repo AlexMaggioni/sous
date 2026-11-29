@@ -1,0 +1,164 @@
+// What a step's protocol adds to Claude Code's options: the sous server, sous's lines in the system
+// prompt, a PreToolUse hook that checks the step's tool lists in every permission mode, and a Stop
+// hook that refuses a stop once when the turn has no accepted report call. The program's hooks are
+// fixed when it starts, so a kept program's later turns reach them through its ProtocolTurn.
+
+import type { HookCallback, HookCallbackMatcher, HookEvent, HookJSONOutput, Options, SDKMessage } from "@anthropic-ai/claude-agent-sdk";
+import { refusal, toolName } from "../tools.js";
+import type { Step, StepResult } from "../types.js";
+
+type ToolCall = NonNullable<StepResult["toolCalls"]>[number];
+
+const ASK = "AskUserQuestion";
+const REPORT = "mcp__sous__report";
+/** The tools that start a subagent, hand its work back, or find a deferred tool. They pass whatever the lists say. */
+const ALWAYS = new Set(["Agent", "Task", "SubagentHandback", "ToolSearch"]);
+/** The sous tools only the step's own agent may call. */
+const OWN = new Set([REPORT, "mcp__sous__start"]);
+
+/** The text of a tool_result's content. */
+function textOf(content: unknown): string {
+  if (typeof content === "string") return content;
+  if (!Array.isArray(content)) return "";
+  return content.map((part: { type?: string; text?: string }) => (part.type === "text" ? (part.text ?? "") : "")).join("\n");
+}
+
+/**
+ * What the program's hooks read of the turn that runs now, and what the turn's result reports. A
+ * program keeps one for its life, and each turn calls begin(). A step with no protocol reports
+ * nothing.
+ */
+export class ProtocolTurn {
+  private calls = new Map<string, ToolCall>();
+  private errors = new Map<string, string | undefined>();
+  private hooked = new Set<string>();
+  private refused = false;
+  private stops = 0;
+
+  /** active is false for a step with no protocol. */
+  constructor(private readonly active = true) {}
+
+  /** A new turn: no calls, no refused stop. */
+  begin(): void {
+    this.calls.clear();
+    this.errors.clear();
+    this.hooked.clear();
+    this.refused = false;
+    this.stops = 0;
+  }
+
+  /** One frame of the turn. Only the step's own frames count (parent_tool_use_id null). */
+  frame(message: SDKMessage | { type: string }): void {
+    if (!this.active || (message.type !== "assistant" && message.type !== "user")) return;
+    const own = message as Extract<SDKMessage, { type: "assistant" | "user" }>;
+    if (own.parent_tool_use_id !== null || !Array.isArray(own.message.content)) return;
+    for (const block of own.message.content) {
+      // The SDK may send a message once per content block, so a call is kept by its id.
+      if (block.type === "tool_use" && !this.calls.has(block.id)) this.calls.set(block.id, { tool: block.name, id: block.id, args: block.input });
+      if (block.type === "tool_result") this.errors.set(block.tool_use_id, block.is_error ? textOf(block.content) : undefined);
+    }
+  }
+
+  /** The hook refused this call, so it never ran. */
+  hookRefused(id: string | undefined): void {
+    if (id) this.hooked.add(id);
+  }
+
+  /** The turn's own frames hold a report call whose result is not an error. */
+  reported(): boolean {
+    return [...this.calls.values()].some((call) => call.tool === REPORT && call.id !== undefined && this.errors.has(call.id) && this.errors.get(call.id) === undefined);
+  }
+
+  /** The Stop hook's answer: a refusal with reason, at most once per turn, unless the turn reported. */
+  async stop(active: boolean, reason: string): Promise<HookJSONOutput> {
+    // The hook's request can come before the loop has read the turn's last frames. They are queued
+    // by then, and the loop takes queued frames before a later macrotask runs. One setImmediate is
+    // enough only while runClaude's loop has no await between frames other than query.next().
+    await new Promise((resolve) => setImmediate(resolve));
+    if (active || this.refused || this.reported()) return {};
+    this.refused = true;
+    this.stops += 1;
+    return { decision: "block", reason };
+  }
+
+  /** The turn's own tool calls in order, and the stops the hook refused. Each field only when it holds something. */
+  result(): Pick<StepResult, "toolCalls" | "refusedStops"> {
+    if (!this.active) return {};
+    const toolCalls = [...this.calls.values()].map((call): ToolCall => {
+      const error = call.id === undefined ? undefined : this.errors.get(call.id);
+      return { ...call, ...(error !== undefined ? { error } : {}), ...(call.id !== undefined && this.hooked.has(call.id) ? { hook: true as const } : {}) };
+    });
+    return { ...(toolCalls.length ? { toolCalls } : {}), ...(this.stops ? { refusedStops: this.stops } : {}) };
+  }
+}
+
+/**
+ * Why the step refuses a tool, or undefined when it runs. With a protocol the sous tools run, but
+ * a subagent's (agent set) report and start get subagentRefusal. Agent, Task, SubagentHandback and
+ * ToolSearch run on every step whatever the lists say. AskUserQuestion runs only with ask. Any
+ * other tool runs when the lists let it.
+ */
+export function toolRefusal(step: Step, tool: string, agent?: string): string | undefined {
+  const protocol = step.protocol;
+  if (protocol && tool.startsWith("mcp__sous__")) return agent !== undefined && OWN.has(tool) ? protocol.subagentRefusal : undefined;
+  if (ALWAYS.has(tool)) return undefined;
+  if (tool === ASK) return step.ask ? undefined : "Ask the question in your answer instead.";
+  return refusal(step.tools, tool);
+}
+
+/**
+ * Adds to a step's options what its protocol and tool lists need. With a protocol:
+ * - mcpServers.sous is the endpoint, an http server with the token in a bearer header and
+ *   alwaysLoad, in place of any server of the step's named sous, delivered in initialize;
+ * - allowedTools names mcp__sous, and tools, when the step limits them, keeps Agent;
+ * - the system prompt's appended text is step.instructions, a blank line, then the protocol's
+ *   instructions;
+ * - a Stop hook, when the protocol has stopHook, passes a stop when the turn's own frames hold a
+ *   mcp__sous__report call whose result is not an error, or when stop_hook_active is set, and
+ *   otherwise refuses it with stopHook, at most once per turn.
+ * A PreToolUse hook runs when the step has a protocol or a tool list, in every permission mode. It
+ * passes mcp__sous__* (with a protocol), Agent, Task, SubagentHandback and ToolSearch whatever the
+ * lists say, refuses a subagent's mcp__sous__report and mcp__sous__start with subagentRefusal,
+ * refuses AskUserQuestion when the step has no ask, and refuses any other tool the lists refuse.
+ * Claude Code takes a disallowed tool away from the model, so a deny entry for a tool the hook
+ * passes leaves disallowedTools, with a note.
+ * A step with ask in permission mode dontAsk gets a note, since Claude Code refuses
+ * AskUserQuestion in that mode.
+ */
+export function addProtocol(options: Options, step: Step, turn: ProtocolTurn, notes: string[]): void {
+  const protocol = step.protocol;
+  const hooks: Partial<Record<HookEvent, HookCallbackMatcher[]>> = { ...options.hooks };
+  if (protocol) {
+    options.mcpServers = { ...options.mcpServers, sous: { type: "http", url: protocol.url, headers: { Authorization: `Bearer ${protocol.token}` }, alwaysLoad: true } };
+    options.mcpServersDelivery = "initialize";
+    options.allowedTools = [...new Set([...(options.allowedTools ?? []), "mcp__sous"])];
+    if (Array.isArray(options.tools) && !options.tools.includes("Agent")) options.tools = [...options.tools, "Agent"];
+    const append = [step.instructions, protocol.instructions].filter(Boolean).join("\n\n");
+    options.systemPrompt = append ? { type: "preset", preset: "claude_code", append } : { type: "preset", preset: "claude_code" };
+    const reason = protocol.stopHook;
+    if (reason !== undefined) {
+      const stop: HookCallback = async (input) => (input.hook_event_name === "Stop" ? turn.stop(input.stop_hook_active, reason) : {});
+      hooks.Stop = [...(hooks.Stop ?? []), { hooks: [stop] }];
+    }
+  }
+  if (protocol || step.tools?.allow || step.tools?.deny?.length) {
+    const check: HookCallback = async (input, toolUseId) => {
+      if (input.hook_event_name !== "PreToolUse") return {};
+      const why = toolRefusal(step, input.tool_name, input.agent_id);
+      if (why === undefined) return {};
+      turn.hookRefused(input.tool_use_id ?? toolUseId);
+      return { hookSpecificOutput: { hookEventName: "PreToolUse", permissionDecision: "deny", permissionDecisionReason: why } };
+    };
+    hooks.PreToolUse = [...(hooks.PreToolUse ?? []), { hooks: [check] }];
+  }
+  if (Object.keys(hooks).length) options.hooks = hooks;
+  options.disallowedTools = options.disallowedTools?.filter((entry) => {
+    const name = toolName(entry);
+    const sous = protocol !== undefined && (name === "mcp__sous" || name.startsWith("mcp__sous__"));
+    if (!sous && !ALWAYS.has(name)) return true;
+    const which = sous ? "sous's own tools run" : "Agent, Task, SubagentHandback and ToolSearch run";
+    notes.push(`${which} whatever the step's lists say, so the deny entry ${entry} turned nothing off.`);
+    return false;
+  });
+  if (step.ask && step.mode === "dontAsk") notes.push("Claude Code refuses AskUserQuestion in permission mode dontAsk, so the agent cannot ask the person in this step.");
+}

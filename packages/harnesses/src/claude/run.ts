@@ -20,10 +20,11 @@ import {
 import { addAsked, ASKED_REFUSAL, questionText } from "../ask.js";
 import { addUsage, checkStep, noUsage, StepFailure, usage } from "../failure.js";
 import { toAnthropicJsonSchema } from "../schema.js";
-import { refusal, toolName } from "../tools.js";
+import { toolName } from "../tools.js";
 import type { Failure, HistoryEntry, McpServer, Step, StepEvents, StepResult, Usage } from "../types.js";
 import type { Held, HeldProgram } from "../held.js";
 import { claudeEnv, spawnClaude } from "./program.js";
+import { addProtocol, ProtocolTurn, toolRefusal } from "./protocol.js";
 import { Tells } from "./tells.js";
 
 export const MODES: PermissionMode[] = ["default", "acceptEdits", "bypassPermissions", "plan", "dontAsk", "auto"];
@@ -37,7 +38,7 @@ interface Asking {
 }
 
 /** The SDK options for a step, and the notes on what it could not honor. */
-function claudeOptions(path: string, step: Step, sessionId: string, asking: Asking) {
+function claudeOptions(path: string, step: Step, sessionId: string, asking: Asking, turn: ProtocolTurn) {
   const notes: string[] = [];
   const allow = step.tools?.allow;
   const deny = step.tools?.deny ?? [];
@@ -54,7 +55,7 @@ function claudeOptions(path: string, step: Step, sessionId: string, asking: Aski
         asking.record?.(questionText(input));
         return { behavior: "deny", message: ASKED_REFUSAL, interrupt: true };
       }
-      const why = tool === ASK ? "Ask the question in your answer instead." : refusal(step.tools, tool);
+      const why = toolRefusal(step, tool);
       return why ? { behavior: "deny", message: why } : { behavior: "allow", updatedInput: input };
     },
   };
@@ -84,6 +85,7 @@ function claudeOptions(path: string, step: Step, sessionId: string, asking: Aski
       if (step.mode === "bypassPermissions") options.allowDangerouslySkipPermissions = true;
     } else notes.push(`Claude Code has no permission mode ${step.mode}, so the user's default stays.`);
   }
+  addProtocol(options, step, turn, notes);
   return { options, notes };
 }
 
@@ -152,6 +154,8 @@ export interface ClaudeProgram extends HeldProgram {
   readonly notes: string[];
   /** The running turn sets record, since a kept program's canUseTool outlives its first turn. */
   readonly asking: Asking;
+  /** What the program's hooks read of the running turn, for the same reason. */
+  readonly protocol: ProtocolTurn;
   model: string;
   /** The tail of the program's stderr. */
   stderr: string;
@@ -161,12 +165,12 @@ export interface ClaudeProgram extends HeldProgram {
 
 /** The settings a turn must share with a kept program to run in it. */
 function claudeFits(path: string, step: Step): string {
-  const { cwd, account, model, effort, instructions, schema, tools, skills, mcpServers, mode, ask } = step;
-  return JSON.stringify({ path, cwd, account, model, effort, instructions, schema, tools, skills, mcpServers, mode, ask: ask === true });
+  const { cwd, account, model, effort, instructions, schema, tools, skills, mcpServers, mode, ask, protocol } = step;
+  return JSON.stringify({ path, cwd, account, model, effort, instructions, schema, tools, skills, mcpServers, mode, ask: ask === true, protocol });
 }
 
 /** Starts Claude Code for a step's session. Its first turn still has to send. */
-function openProgram(step: Step, sessionId: string, options: Options, notes: string[], fits: string, asking: Asking): ClaudeProgram {
+function openProgram(step: Step, sessionId: string, options: Options, notes: string[], fits: string, asking: Asking, protocol: ProtocolTurn): ClaudeProgram {
   const abort = new AbortController();
   const turns: AsyncIterable<SDKUserMessage>[] = [];
   let wake: (() => void) | undefined;
@@ -216,6 +220,7 @@ function openProgram(step: Step, sessionId: string, options: Options, notes: str
     abort,
     notes,
     asking,
+    protocol,
     model: step.model ?? "",
     stderr: "",
     send(turn) {
@@ -243,12 +248,14 @@ export async function runClaude(path: string, step: Step, events: StepEvents, he
   const fits = claudeFits(path, step);
   const bare = step.schema === undefined ? undefined : claudeFits(path, { ...step, schema: undefined });
   const asking: Asking = {};
-  const { options, notes } = claudeOptions(path, step, step.resume && !step.fork ? step.resume : randomUUID(), asking);
+  const turn = new ProtocolTurn(step.protocol !== undefined);
+  const { options, notes } = claudeOptions(path, step, step.resume && !step.fork ? step.resume : randomUUID(), asking, turn);
   checkStep(step, notes);
   if (step.signal?.aborted) throw new StepFailure("The step was stopped before it started.", { kind: "stopped" }, { notes });
   // A fork always opens a program of its own, and the resumed session's kept program stays kept.
   const kept = step.fork ? undefined : await held.take(step.resume, bare === undefined ? fits : [fits, bare]);
-  const program = kept ?? openProgram(step, options.sessionId ?? step.resume!, options, notes, fits, asking);
+  const program = kept ?? openProgram(step, options.sessionId ?? step.resume!, options, notes, fits, asking, turn);
+  program.protocol.begin();
   // The kept program has no outputFormat, so the turn's value comes as JSON in its text.
   const inText = kept !== undefined && kept.fits !== fits;
   const valueOf = (message: { structured_output?: unknown }, said: string) => (inText ? jsonIn(said) : message.structured_output);
@@ -338,6 +345,7 @@ export async function runClaude(path: string, step: Step, events: StepEvents, he
       const next = await program.query.next();
       if (next.done) break;
       const message = next.value as SDKMessage | Lifecycle;
+      program.protocol.frame(message);
       if (message.type === "assistant" || message.type === "user" || message.type === "result") delivered();
       switch (message.type) {
         case "command_lifecycle":
@@ -443,10 +451,10 @@ export async function runClaude(path: string, step: Step, events: StepEvents, he
   }
 
   // A stop after the result keeps the answer.
-  if (answer) return answer;
+  if (answer) return { ...answer, ...program.protocol.result() };
   if (step.signal?.aborted) fail("The step was stopped.", { kind: "stopped" });
   // The question is in the session even when the program ended before its result.
-  if (asked !== undefined) return { sessionId, model: program.model, text, usage: total(), asked, ...(notes.length ? { notes } : {}) };
+  if (asked !== undefined) return { sessionId, model: program.model, text, usage: total(), asked, ...(notes.length ? { notes } : {}), ...program.protocol.result() };
   if (failure) fail(failureText, failure);
   if (/No conversation found/i.test(program.stderr)) {
     const missing = step.resume ?? sessionId;

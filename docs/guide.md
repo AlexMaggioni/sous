@@ -455,6 +455,10 @@ agent, which works around it or fails the step. With neither list, the agent may
 An allow list names whole tools: `Bash(npm test)` allows all of Bash. A name matches without case,
 and also when one name holds the other, so `Edit` also matches `NotebookEdit`.
 
+The tool that starts a subagent passes whatever the lists say, so an agent can always start one,
+and the subagent's calls run under the same lists. A deny entry for `Agent` or `Task` turns
+nothing off, and the step's notes say so.
+
 On Claude Code, a step that names no `mode` runs in auto mode when its model offers it.
 `mode: default` does not keep your own setting. It runs Claude Code's own default mode, whatever
 `defaultMode` your Claude Code settings name.
