@@ -342,7 +342,7 @@ export async function runCodex(path: string, step: Step, events: StepEvents, hel
       model = step.model || kept.model;
       kept.server.handlers = handlers;
     } else {
-      server = await openServer(path, codexEnv(step.account), step.cwd);
+      server = await openServer(path, codexEnv(step.account, undefined, step.env), step.cwd);
       server.handlers = handlers;
       const opened = await openThread(server, step, mode, (found) => (configNotes = found), fail);
       threadId = opened.thread.id;

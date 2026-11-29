@@ -1067,10 +1067,36 @@ A Claude Code session starts a workflow like a subagent, through its shell:
 sous run ticket --ticket "Fix the empty count" --wait --json
 ```
 
-Agents inside a run get `SOUS_RUN_ID` in their environment. A run they start records the run that
-started it.
+Each session inside a run gets `SOUS_SESSION_TOKEN` in its program's environment, and each script
+step's command gets one too. The token is the run's id, a dot, and a random part. While the session is
+open, a file in the run's records, named by the SHA-256 of the token, holds the session, what it
+may do, and the process id of the process that wrote it: the run's worker, or `sous join`. The
+file goes when that process closes the session. A worker that starts removes the files a crash
+left: those whose writer no longer runs. A run a
+step starts with `sous run` records the run and the session that started it, so the step reaches
+that run at once.
 
-sous knows who calls from the environment: `SOUS_RUN_ID` is a step of a run, `CODEX_THREAD_ID` is
+sous hashes the token and reads that file at each command. What a step may do depends on the run:
+
+- On its own run, it reads, claims an item with `sous item claim`, and answers, approves or sends
+  back a question that an agent may answer. A `sous tell` or `sous stop --step` of another session
+  follows what its grant names. A stop, pause, resume, rerun or discard of the whole run is refused, since
+  it acts on every session of it.
+- On a run it started, it may run any command, as the person who started that run.
+- Any other run is refused with exit 66 and `outside_grant`, reading included, and so is a token
+  with no file. A run or question id is read only among the runs in reach, so a refusal never
+  says whether another run exists.
+
+`sous list`, `sous inbox` and `sous status` show only the runs in reach, and the inbox shows no
+trigger request. `sous prune` and `sous gc` are refused. So are the commands that add, change,
+remove or release a schedule or a trigger, every `sous daemon` command but its status, a change of
+account, `sous update`, `sous skill install`, `sous hook install` and `sous hook remove`, since
+the skill and the hook serve every session of the machine. Their reads stay allowed: `sous schedule
+list`, `sous trigger list`, `sous daemon status`, `sous account list`, `sous update --check`,
+`sous skill check` and `sous skill path`. A step's `sous run` starts only the workflows its grant
+allows.
+
+sous knows who calls from the environment: `SOUS_SESSION_TOKEN` is a step of a run, `CODEX_THREAD_ID` is
 Codex, and `CLAUDECODE=1` is Claude Code, in that order. Anything else is the person. A write
 through an agent records `by: "agent"`. An agent that passes on the person's own decision adds
 `--by person`, and the line keeps both. A step of a run cannot give `--by person`: it exits 66 with

@@ -227,7 +227,8 @@ exit 0
           "costGauge": 0.0012,
           "callIndex": 0,
           "label": "researcher",
-          "keptOpen": true
+          "keptOpen": true,
+          "key": " agent 1"
         },
         "endedAt": "<endedAt>"
       },
@@ -278,7 +279,8 @@ exit 0
           ],
           "callIndex": 1,
           "label": "researcher on codex",
-          "keptOpen": true
+          "keptOpen": true,
+          "key": " agent 2"
         },
         "endedAt": "<endedAt>"
       },
@@ -327,7 +329,8 @@ exit 0
           "costGauge": 0.0012,
           "callIndex": 2,
           "label": "docs step",
-          "keptOpen": true
+          "keptOpen": true,
+          "key": " agent 3"
         },
         "endedAt": "<endedAt>"
       },
@@ -375,7 +378,8 @@ exit 0
           ],
           "callIndex": 3,
           "label": "docs step on codex",
-          "keptOpen": true
+          "keptOpen": true,
+          "key": " agent 4"
         },
         "endedAt": "<endedAt>"
       }

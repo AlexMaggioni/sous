@@ -3,6 +3,8 @@
 // through the steering board and writes a receipt in each call's activity, which tellResult waits for.
 
 import { randomUUID } from "node:crypto";
+import type { SessionGrant } from "../protocol/grants.js";
+import { cliReach } from "../protocol/reach.js";
 import { recordAction, type Who } from "./actions.js";
 import type { HomePaths } from "./home.js";
 import { readActivity, requestTell, TELL_RECEIPTS, type TellOutcome } from "./records.js";
@@ -56,11 +58,12 @@ const runs = (running: RunningStep[], call: { scope: string; label: string; call
  * step finds it, so a name several nested runs share covers the calls of each. Every running call
  * of it gets the message, or the `call`th of its calls, counted from 1 in start order as sous step
  * --call counts them. Refusals, in this order, write nothing: no_such_run, no_such_step for a step or
- * call the run never had, step_not_running when the call does not run now, and
+ * call the run never had, outside_grant when `caller`, a step's session, may not tell the step's
+ * sessions, step_not_running when the call does not run now, and
  * step_takes_no_message for a code step. Then the request goes to the worker, and events.jsonl
  * gets one line, whatever the number of calls.
  */
-export function tellStep(paths: HomePaths, runId: string, tell: { step: string; text: string; call?: number }, who: Who): TellSent {
+export function tellStep(paths: HomePaths, runId: string, tell: { step: string; text: string; call?: number; caller?: { runId: string; grant: SessionGrant } }, who: Who): TellSent {
   const { step, text } = tell;
   const detail = runDetail(paths, runId);
   const { record } = detail;
@@ -73,6 +76,11 @@ export function tellStep(paths: HomePaths, runId: string, tell: { step: string; 
   if (tell.call !== undefined) {
     numbered = numbered.filter(({ call }) => call === tell.call);
     if (!numbered.length) throw new Refusal("no_such_step", `step "${step}" of run ${id} made ${found.calls.length} calls, so it has no call ${tell.call}.`, `Give --call from 1 to ${found.calls.length}.`, show);
+  }
+  // A step's session tells only the sessions its grant names.
+  if (tell.caller) {
+    const reach = cliReach(tell.caller, { verb: "tell", runId: id, to: numbered.map(({ scope }) => ({ label, scope })) });
+    if (!reach.ok) throw new Refusal("outside_grant", reach.message, reach.change, reach.call);
   }
   // The calls that run now, as stopStep finds them, so a step between two turns or in a retry counts.
   const now = runningCalls(paths, id);

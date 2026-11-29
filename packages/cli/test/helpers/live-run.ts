@@ -17,7 +17,7 @@ import { git } from "./git.js";
 
 /** Variables of the caller's shell that would put the run in another home or inside another run.
  *  NODE_TEST_CONTEXT would make a `node --test` that a step runs think it is inside this test. */
-const DROPPED = ["NODE_TEST_CONTEXT", "SOUS_HOME", "SOUS_RUN_ID", "CLAUDECODE", "CLAUDE_CODE_SESSION_ID", "CODEX_THREAD_ID"];
+const DROPPED = ["NODE_TEST_CONTEXT", "SOUS_HOME", "SOUS_RUN_ID", "SOUS_SESSION_TOKEN", "CLAUDECODE", "CLAUDE_CODE_SESSION_ID", "CODEX_THREAD_ID"];
 
 const PACKAGE = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 /** The built sous command, the cli package's bin. */

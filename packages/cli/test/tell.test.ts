@@ -44,18 +44,21 @@ import { dirname, join, resolve } from "node:path";
 import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 import { loadRecord, logFile, type HomePaths } from "@sous-run/engine";
-import { readState, requestStepStop, stopRequestFile, testHome } from "@sous-run/engine/testing";
+import { openSessionToken, readState, requestStepStop, stopRequestFile, testHome, updateRecord } from "@sous-run/engine/testing";
 import type { MainOptions } from "../src/cli.js";
 import { sous } from "./sous.js";
 import { callProblem, words } from "./helpers/calls.js";
 
 const FAKES = resolve(dirname(fileURLToPath(import.meta.url)), "../../../test/fakes");
-for (const name of ["CLAUDECODE", "CLAUDE_CODE_SESSION_ID", "CODEX_THREAD_ID", "SOUS_RUN_ID", "CLAUDE_CODE_OAUTH_TOKEN", "CLAUDE_CODE_EXECUTABLE", "CODEX_PATH", "FAKE_VERSION"]) delete process.env[name];
+for (const name of ["CLAUDECODE", "CLAUDE_CODE_SESSION_ID", "CODEX_THREAD_ID", "SOUS_RUN_ID", "SOUS_SESSION_TOKEN", "CLAUDE_CODE_OAUTH_TOKEN", "CLAUDE_CODE_EXECUTABLE", "CODEX_PATH", "FAKE_VERSION"]) delete process.env[name];
 
 const PERSON: NodeJS.ProcessEnv = {};
 const CLAUDE: NodeJS.ProcessEnv = { CLAUDECODE: "1", CLAUDE_CODE_SESSION_ID: "s1" };
 const CODEX: NodeJS.ProcessEnv = { CODEX_THREAD_ID: "t1" };
-const RUN_STEP: NodeJS.ProcessEnv = { SOUS_RUN_ID: "r1", CLAUDECODE: "1", CLAUDE_CODE_SESSION_ID: "s1" };
+/** The session "lead" of run r1. */
+const R1_LEAD = { scope: "r1", key: "lead", label: "lead" };
+/** A step of run r1, with its session token's file in the home, as the worker writes it. */
+const runStep = (paths: HomePaths): NodeJS.ProcessEnv => ({ SOUS_SESSION_TOKEN: openSessionToken(paths, "r1", R1_LEAD), CLAUDECODE: "1", CLAUDE_CODE_SESSION_ID: "s1" });
 
 /** The keys the design gives a line of events.jsonl. */
 const ACTION_KEYS = new Set(["at", "act", "by", "through", "runId", "workflow", "question", "prompt", "schedule", "step", "value", "text", "hash"]);
@@ -449,6 +452,9 @@ describe("piece 12: sous tell", () => {
 describe("piece 12: who may tell", () => {
   it("an agent and a step of a run may tell, each recorded with by and through; --by person from a run fails with no_person_here", async () => {
     const { paths, runId, place } = await start("one");
+    // A step's session reaches the runs it started, so the told run says the session of r1 started it.
+    updateRecord(paths, runId, { startedByRun: "r1", startedBySession: R1_LEAD });
+    const RUN_STEP = runStep(paths);
     try {
       await inTool(paths, runId, "impl");
       const cases: Array<{ env: NodeJS.ProcessEnv; by?: string; who: { by: string; through: Record<string, unknown> } }> = [

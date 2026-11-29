@@ -730,6 +730,7 @@ function turnBase(call: StepRequest, step: RoutePlan, given: { cwd: string; serv
     ...(mcpServers.length ? { mcpServers } : {}),
     ...(call.mode ? { mode: call.mode } : {}),
     ...(given.signal ? { signal: given.signal } : {}),
+    ...(call.env ? { env: call.env } : {}),
     hold: true,
     // The agent may call its program's own question tool. That ends the turn as a question.
     ...(call.ask === false ? {} : { ask: true }),

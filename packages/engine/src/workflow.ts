@@ -1182,7 +1182,7 @@ async function runLevel<T>(
               phase: assignedPhase,
               keptOpen,
               // A handle's key is its label. agent()'s key starts with a space, so no script names it.
-              ...(sessionKey !== undefined && !sessionKey.startsWith(" ") ? { handle: sessionKey } : {}),
+              ...(sessionKey === undefined ? {} : { key: sessionKey, ...(sessionKey.startsWith(" ") ? {} : { handle: sessionKey }) }),
             })
           : undefined;
 
@@ -1346,7 +1346,7 @@ async function runLevel<T>(
                   cwd: runCwd,
                   mcpServers: agentOptions.mcpServers,
                   images: agentOptions.images,
-                  runId, ...(agentOptions.session?.waits ? { onWait: agentOptions.session.waits } : {}), ...(agentOptions.session?.note === undefined ? {} : { note: agentOptions.session.note }),
+                  runId, ...(sessionKey === undefined ? {} : { sessionKey }), ...(agentOptions.session?.waits ? { onWait: agentOptions.session.waits } : {}), ...(agentOptions.session?.note === undefined ? {} : { note: agentOptions.session.note }),
                   onNote: (sent: string) => void (slot.sealed || (slot.note = sent)),
                   ...(continueFromSession === undefined ? {} : { continueFromSession }),
                   // A kept turn sends this step's prompt into its session. Only a resumed, interrupted turn gets the

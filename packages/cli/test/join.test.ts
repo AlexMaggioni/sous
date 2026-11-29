@@ -12,7 +12,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, it } from "node:test";
 import { logFile, readRun } from "@sous-run/engine";
-import { readState } from "@sous-run/engine/testing";
+import { openSessionToken, readState } from "@sous-run/engine/testing";
 import type { Machine } from "../src/commands/index.js";
 import { runPage } from "../src/serve/runs.js";
 import { fakeWorld, type FakeLine, type FakeRule, type FakeWorld } from "./helpers/fake-world.js";
@@ -369,7 +369,7 @@ describe("sous join refuses", () => {
     assert.equal(noTerminal.change, `Ask the person to run sous join ${runId} impl in a terminal of their own.`);
 
     const step = terminal(world);
-    const fromStep = await sous(world.paths, ["join", runId, "impl", "--json"], { machine: step.machine, env: { ...process.env, SOUS_RUN_ID: "other-run" } });
+    const fromStep = await sous(world.paths, ["join", runId, "impl", "--json"], { machine: step.machine, env: { ...process.env, SOUS_SESSION_TOKEN: openSessionToken(world.paths, runId, { scope: runId, key: "lead", label: "lead" }) } });
     assert.equal(fromStep.code, 66);
     assert.equal(refused(step.out).code, "no_person_here");
 

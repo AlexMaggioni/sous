@@ -46,9 +46,12 @@ export function codexPlaces(env: Record<string, string | undefined> = process.en
   return { skills: join(env.HOME || homedir(), ".agents", "skills") };
 }
 
-/** The environment of one step: the caller's, with CODEX_HOME set to the account's folder or removed. */
-export function codexEnv(account: Account | undefined, base: Record<string, string | undefined> = process.env): Record<string, string | undefined> {
-  const env: Record<string, string | undefined> = { ...base };
+/**
+ * The environment of one step: the caller's, with the step's own variables over it, and CODEX_HOME
+ * set to the account's folder or removed.
+ */
+export function codexEnv(account: Account | undefined, base: Record<string, string | undefined> = process.env, stepEnv: Record<string, string> = {}): Record<string, string | undefined> {
+  const env: Record<string, string | undefined> = { ...base, ...stepEnv };
   if (!account) return env;
   if (account.folder) env.CODEX_HOME = account.folder;
   else delete env.CODEX_HOME;

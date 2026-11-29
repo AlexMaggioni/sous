@@ -24,6 +24,7 @@ export { createRun } from "./runs/launch.js";
 export { bootId, processAlive } from "./process-alive.js";
 export { requestStepStop, requestTell, saveRecord, updateRecord } from "./runs/records.js";
 export { tick } from "./runs/service.js";
+export { closeSessionToken, openSessionToken } from "./runs/session-tokens.js";
 export { checkEvent } from "./runs/triggers/event.js";
 export { round } from "./runs/triggers/round.js";
 export { enginePersistence, readState, stopRequestFile } from "./runs/store.js";
@@ -108,7 +109,7 @@ export interface InProcessWorkers {
  * A launcher that runs each worker in this process, with the given runner. The worker writes its
  * lines to the run's log file, as a worker process does, so `sous log` and `sous run --wait` read
  * them. A worker that throws writes the error to the log and clears its pid, as workerMain does.
- * Unlike a worker process, it leaves SOUS_RUN_ID unset.
+ * Unlike a worker process, it leaves SOUS_SESSION_TOKEN and SOUS_RUN_ID in its environment as they are.
  */
 export function inProcess(options: InProcessOptions): InProcessWorkers {
   const { inner, pollMs = 20, handleSignals = false } = options;

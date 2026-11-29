@@ -287,7 +287,8 @@ exit 0
           "callIndex": 0,
           "label": "left",
           "phase": "fan out",
-          "keptOpen": true
+          "keptOpen": true,
+          "key": " agent 1"
         },
         "endedAt": "<endedAt>"
       },
@@ -336,7 +337,8 @@ exit 0
           "callIndex": 1,
           "label": "right",
           "phase": "fan out",
-          "keptOpen": true
+          "keptOpen": true,
+          "key": " agent 2"
         },
         "endedAt": "<endedAt>"
       },
@@ -395,7 +397,8 @@ exit 0
           "costGauge": 0.0012,
           "callIndex": 0,
           "label": "child agent",
-          "keptOpen": true
+          "keptOpen": true,
+          "key": " agent 1"
         },
         "endedAt": "<endedAt>"
       },

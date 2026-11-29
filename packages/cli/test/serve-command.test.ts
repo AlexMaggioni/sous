@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, it } from "node:test";
 import { readTriggerRequests } from "@sous-run/engine";
-import { readActions, testHome } from "@sous-run/engine/testing";
+import { openSessionToken, readActions, testHome } from "@sous-run/engine/testing";
 import { main } from "../src/cli.js";
 import type { Machine } from "../src/commands/index.js";
 import { waitFor } from "./sous.js";
@@ -78,7 +78,7 @@ describe("sous serve", () => {
   it("is refused through a step of a run, which has no person to read the page", async () => {
     const { paths, projectDir } = testHome();
     const { machine, out } = terminal(false);
-    const env = { ...process.env, SOUS_RUN_ID: "r-1" };
+    const env = { ...process.env, SOUS_SESSION_TOKEN: openSessionToken(paths, "r-1", { scope: "r-1", key: "lead", label: "lead" }) };
     const code = await onHome(paths.home, () => main(["serve", "--project", projectDir, "--json"], { machine, env }));
     assert.equal(code, 66);
     const { error } = JSON.parse(out.join("\n")) as { error: { code: string; call: string | null } };

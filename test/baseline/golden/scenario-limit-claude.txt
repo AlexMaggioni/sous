@@ -274,7 +274,8 @@ exit 0
           "costGauge": 0.0024,
           "callIndex": 1,
           "label": "worker",
-          "keptOpen": true
+          "keptOpen": true,
+          "key": " agent 1"
         },
         "endedAt": "<endedAt>"
       }

@@ -25,6 +25,8 @@ import { sessionHolds } from "./session-hold.js";
 import { goLimits } from "./limits.js";
 import { judge } from "./rule.js";
 import { agentSlots, managerStore } from "./store.js";
+import { clearSessionTokens } from "./session-tokens.js";
+import { withSessionTokens } from "./step-tokens.js";
 import { createSteps, type InnerRunner, type StepsNote } from "../steps/steps.js";
 import { laterEndpoint, openEndpoint } from "../protocol/endpoint.js";
 import { SteeringBoard } from "../steps/steering.js";
@@ -304,6 +306,8 @@ async function runOnAccounts(
   // A step stop the last worker never took names a step of that worker, not this one. A join names
   // a session, which outlives the worker, so one whose `sous join` still waits stays for this one.
   takeStepStops(paths, runId);
+  // A session token whose program a crash left open names no program now.
+  clearSessionTokens(paths, runId);
   for (const join of takeJoins(paths, runId)) if (processAlive(join.pid)) requestJoin(paths, runId, join);
   const goNote = noteForGo(note, log);
 
@@ -319,7 +323,7 @@ async function runOnAccounts(
   const steering = new SteeringBoard();
   // The time limit and the budget of this go.
   const limits = goLimits(record, log);
-  const runner = createSteps({
+  const runner = withSessionTokens(paths, runId, createSteps({
     cwd: record.cwd,
     ...(endpoint ? { endpoint } : {}),
     ...(inner ? { inner } : {}),
@@ -354,7 +358,7 @@ async function runOnAccounts(
     // A dry run's sessions are stand-ins that no person can step into.
     ...(options.dryRun ? {} : { holds: sessionHolds(paths) }),
     onWait: ({ label }) => log(`${stamp()} waiting    ${label ?? "agent"} waits while the person works in its session`),
-  });
+  }));
   // A run keeps the workflows as they were when it started. A resume takes the edited ones only
   // after `sous resume --latest`.
   const takeLatest = mode === "resume" && record.resumeLatest === true;
@@ -449,9 +453,9 @@ async function runOnAccounts(
     cwd: record.cwd,
     confirm: confirm as never,
     // Code steps also get the project folder, since a run may work elsewhere (a worktree, a scratch folder).
-    // They get the run's id too, which a dry run in the cli's own process does not have in its
-    // environment, so a sous command from a dry run's step is a step's, not the person's.
-    codeEnv: { env: { ...secrets, SOUS_PROJECT: record.projectDir, SOUS_RUN_ID: runId }, base, onActivity, ...(options.dryRun ? { onDryRunCheck: dryRunCheck(log, options) } : {}) },
+    // Each command gets a session token of the run too, so a sous command from it is a step's,
+    // not the person's, also in a dry run in the cli's own process.
+    codeEnv: { env: { ...secrets, SOUS_PROJECT: record.projectDir }, base, onActivity, session: runner.codeSession, ...(options.dryRun ? { onDryRunCheck: dryRunCheck(log, options) } : {}) },
     ...(record.concurrency ? { concurrency: record.concurrency } : {}),
     // A dry run keeps a cap on its calls, since it starts no program and a loop would never end.
     ...(options.dryRun ? { maxAgents: DRY_RUN_MAX_CALLS } : {}),
@@ -535,8 +539,9 @@ async function runOnAccounts(
 
 /** The detached process: `sous _worker <runId> start|resume`. */
 export async function workerMain(runId: string, mode: "start" | "resume"): Promise<number> {
-  // The agents' shells inherit it, so `sous run` knows when an agent starts a workflow.
-  process.env.SOUS_RUN_ID = runId;
+  // A worker started from a step's shell has that step's token. Its own steps each get their own.
+  delete process.env.SOUS_SESSION_TOKEN;
+  delete process.env.SOUS_RUN_ID;
   // The record names this process from its launch, so `sous tell` and `sous stop --step` may signal
   // it before the steps start or after they end. The handler stays until the pid clears.
   const release = holdSteerSignal();

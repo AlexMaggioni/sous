@@ -13,6 +13,7 @@ import { deadPid } from "./helpers/process.js";
 // the engine leave it, so the test also shows that sous reads today's files.
 
 delete process.env.SOUS_RUN_ID;
+delete process.env.SOUS_SESSION_TOKEN;
 delete process.env.CLAUDECODE;
 
 function writeJson(file: string, value: unknown): void {

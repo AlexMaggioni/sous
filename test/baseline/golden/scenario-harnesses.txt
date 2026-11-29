@@ -232,7 +232,8 @@ exit 0
           "costGauge": 0.0012,
           "callIndex": 0,
           "label": "on claude",
-          "keptOpen": true
+          "keptOpen": true,
+          "key": " agent 1"
         },
         "endedAt": "<endedAt>"
       },
@@ -278,7 +279,8 @@ exit 0
           "instructions": "Task label: on codex",
           "callIndex": 1,
           "label": "on codex",
-          "keptOpen": true
+          "keptOpen": true,
+          "key": " agent 2"
         },
         "endedAt": "<endedAt>"
       },
@@ -324,7 +326,8 @@ exit 0
           "instructions": "You answer on Codex.\n\nTask label: codex agent",
           "callIndex": 2,
           "label": "codex agent",
-          "keptOpen": true
+          "keptOpen": true,
+          "key": " agent 3"
         },
         "endedAt": "<endedAt>"
       }

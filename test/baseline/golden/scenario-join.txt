@@ -262,7 +262,8 @@ exit 0
           "costGauge": 0.0012,
           "callIndex": 0,
           "label": "builder",
-          "keptOpen": true
+          "keptOpen": true,
+          "key": " agent 1"
         },
         "endedAt": "<endedAt>"
       },
@@ -314,7 +315,8 @@ exit 0
           "costGauge": 0.0024,
           "callIndex": 2,
           "label": "builder",
-          "keptOpen": true
+          "keptOpen": true,
+          "key": " agent 1"
         },
         "endedAt": "<endedAt>"
       }

@@ -125,7 +125,7 @@ export function claimItem(paths: HomePaths, key: string, who: Who, url?: string,
   if (url !== undefined && urlOf(url) === undefined) {
     throw new Refusal("workflow_invalid", `the item's URL must be an https:// address of letters, digits and . _ - / : @ # + % = ?, with no name and @ before its first / and no credential, got ${JSON.stringify(url).slice(0, 80)}`, "Give the item's own link, or leave --url out.", null);
   }
-  if (through.kind === "run" && !isRunId(through.runId)) throw new Refusal("no_such_run", `SOUS_RUN_ID holds ${JSON.stringify(through.runId).slice(0, 80)}, which is not a run id`, "Claim the item from a step of the run that works on it.", null);
+  if (through.kind === "run" && !isRunId(through.runId)) throw new Refusal("no_such_run", `the step's SOUS_SESSION_TOKEN names ${JSON.stringify(through.runId).slice(0, 80)}, which is not a run id`, "Claim the item from a step of the run that works on it.", null);
   // A dry run claims nothing. Its step gets the answer a real run would get, and no file changes.
   const dry = through.kind === "run" && loadRecord(paths, through.runId)?.origin === "check";
   // A run the person reran claims nothing more: a usage limit could pause it before its claim

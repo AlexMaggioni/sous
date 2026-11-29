@@ -172,6 +172,12 @@ export interface EngineFields<S extends TSchema | undefined = TSchema | undefine
    *  program forks the session into a new one, which the turn reports, and the original stays as
    *  it was. NOT hashed here: the engine puts `fork` in the call hash itself. */
   fork?: boolean;
+  /** The engine's key of the step's session, as turns/session.ts makes it: a handle's label, or an
+   *  agent() step's key. The worker names the session's token with it. NOT hashed. */
+  sessionKey?: string;
+  /** Environment the step's program gets over the person's own, such as its session's
+   *  SOUS_SESSION_TOKEN. A held program keeps the env of the turn that started it. NOT hashed. */
+  env?: Record<string, string>;
   /** This turn is one of a step's turns: its program stays open for the step's next turn, until
    *  the engine calls AgentRunner.release with the session. NOT hashed. */
   hold?: boolean;

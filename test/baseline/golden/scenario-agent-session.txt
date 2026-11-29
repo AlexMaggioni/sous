@@ -220,6 +220,7 @@ exit 0
           "callIndex": 0,
           "label": "planner",
           "keptOpen": true,
+          "key": "planner",
           "handle": "planner"
         },
         "endedAt": "<endedAt>"
@@ -273,6 +274,7 @@ exit 0
           "callIndex": 1,
           "label": "planner again",
           "keptOpen": true,
+          "key": "planner",
           "handle": "planner"
         },
         "endedAt": "<endedAt>"

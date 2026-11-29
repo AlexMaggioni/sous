@@ -54,10 +54,10 @@ export function claudePlaces(env: Record<string, string | undefined> = process.e
 
 /**
  * The environment of one step. It starts from the caller's, since it replaces the whole
- * environment, then puts the step on its account.
+ * environment, with the step's own variables over it, then puts the step on its account.
  */
-export function claudeEnv(account: Account | undefined, base: Record<string, string | undefined> = process.env): Record<string, string | undefined> {
-  const env: Record<string, string | undefined> = { ...base };
+export function claudeEnv(account: Account | undefined, base: Record<string, string | undefined> = process.env, stepEnv: Record<string, string> = {}): Record<string, string | undefined> {
+  const env: Record<string, string | undefined> = { ...base, ...stepEnv };
   if (!account) return env;
   put(env, "CLAUDE_CONFIG_DIR", account.folder);
   put(env, "CLAUDE_CODE_OAUTH_TOKEN", account.token);

@@ -30,6 +30,9 @@ export interface JoinTarget {
   /** That call's index in the run, as its activity names it. */
   callIndex?: number;
   session: AgentSessionRecord;
+  /** The engine's key of the step's session, as the worker names its token: a handle's label, or
+   *  the agent() step's key. A session saved before keys were saved gives its handle or label. */
+  key: string;
   /** The model the step ran on, such as claude/haiku. */
   model?: string;
   /** Whether a turn of the step runs now. */
@@ -88,6 +91,7 @@ export function joinTarget(paths: HomePaths, runId: string, step: string, option
     call,
     ...(agent.callIndex === undefined ? {} : { callIndex: agent.callIndex }),
     session: agent.session!,
+    key: agent.session!.key ?? agent.session!.handle ?? agent.label,
     ...(agent.model ? { model: agent.model } : {}),
     running,
     shown: found ? { step: name, call } : { step: logName, call: shownCall || call },

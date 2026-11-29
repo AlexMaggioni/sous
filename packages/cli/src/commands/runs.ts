@@ -1,6 +1,6 @@
 // sous run, rerun and resume: the commands that start a worker.
 
-import { isPlace, rerunRun, resumeRun, resumeWithNote, startRun, word, type Place, type Refusal } from "@sous-run/engine";
+import { isPlace, rerunRun, resumeRun, resumeWithNote, startRun, word, type Place, type Refusal, type SessionCaller } from "@sous-run/engine";
 import { parseSets, str, Usage, type Parsed } from "../args.js";
 import { reply, type Next, type Reply } from "../reply.js";
 import { atProject, needRun, projectDir, startedOrWait, wholeFlag, withEvent } from "./common.js";
@@ -9,6 +9,13 @@ import type { Ctx } from "./index.js";
 
 /** The run whose step calls, from who is calling. */
 const byRun = (ctx: Ctx): string | undefined => (ctx.who.through.kind === "run" ? ctx.who.through.runId : undefined);
+
+/** The run and the session that start a run from inside a step. A step's session token names
+ *  both, so the session reaches the new run at once. */
+function fromStep(ctx: Ctx): { startedByRun?: string; startedBySession?: SessionCaller["session"] } {
+  const runId = ctx.reach?.caller.runId ?? byRun(ctx);
+  return runId ? { startedByRun: runId, ...(ctx.reach ? { startedBySession: ctx.reach.caller.session } : {}) } : {};
+}
 
 /** A Claude Code session calls. A Codex session needs no flag: the run inherits the caller's
  *  environment, and with it Codex's own account folder. */
@@ -55,7 +62,7 @@ export async function cmdRun(args: Parsed, ctx: Ctx): Promise<Reply<object>> {
     ...(concurrency ? { concurrency: Number(concurrency) } : {}),
     ...budget,
     // An agent in a run starts workflows through this command too. Its shell carries the run's id.
-    ...(byRun(ctx) ? { startedByRun: byRun(ctx), origin: "agent" as const } : {}),
+    ...(fromStep(ctx).startedByRun ? { ...fromStep(ctx), origin: "agent" as const } : {}),
     // A run a Claude Code session starts uses its login.
     caller: byClaude(ctx),
     who: ctx.who,
@@ -140,7 +147,7 @@ export async function cmdRerun(args: Parsed, ctx: Ctx): Promise<Reply<object>> {
     inputs: args.inputs,
     ...(sets(args).length ? { overrides: parseSets(sets(args)) } : {}),
     ...(str(args.flags.model) !== undefined ? { defaultModel: str(args.flags.model)! } : {}),
-    ...(byRun(ctx) ? { startedByRun: byRun(ctx) } : {}),
+    ...fromStep(ctx),
     caller: byClaude(ctx),
     who: ctx.who,
     command: ctx.command,

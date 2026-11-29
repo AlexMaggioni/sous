@@ -1,0 +1,79 @@
+// The session tokens of a worker's steps. Each agent step's program gets SOUS_SESSION_TOKEN, the
+// token of its own session, and each script step's command gets one with the default grant. A
+// token's file goes when its program closes: at the end of a turn that keeps no program, when the
+// engine releases a kept one or a person steps into it, and when the worker ends.
+
+import type { ActivityStep } from "../steps/activity.js";
+import type { StepRequest } from "../steps/agent-run.js";
+import type { Steps } from "../steps/steps.js";
+import type { HomePaths } from "./home.js";
+import { closeSessionToken, openSessionToken } from "./session-tokens.js";
+
+/** The steps of run `runId` with a token in each program's env, and `codeSession`, which opens the
+ *  token of one script step's command. */
+export function withSessionTokens(paths: HomePaths, runId: string, steps: Steps): Steps & { codeSession(step?: ActivityStep): { env: Record<string, string>; close(): void } } {
+  // The token of each session whose program a held turn keeps open, by session id. A later turn
+  // in that program has the env of the turn that started it, so it keeps the same token.
+  const kept = new Map<string, string>();
+  const close = (sessionId: string) => {
+    const token = kept.get(sessionId);
+    kept.delete(sessionId);
+    if (token) closeSessionToken(paths, token);
+  };
+  const open = (scope: string, key: string, label: string) => openSessionToken(paths, runId, { scope, key, label });
+
+  const run = async (prompt: string, call: StepRequest): Promise<unknown> => {
+    const resumed = call.continueFromSession && !call.fork ? call.continueFromSession.sessionId : undefined;
+    const reused = resumed === undefined ? undefined : kept.get(resumed);
+    if (resumed !== undefined) kept.delete(resumed);
+    // The engine's key names the session: a handle's label, or an agent() step's own key.
+    const token = reused ?? open(call.runId ?? runId, call.sessionKey ?? call.label ?? "agent", call.label ?? "agent");
+    let opened = resumed;
+    let keeps = false;
+    try {
+      const onSessionOpen: StepRequest["onSessionOpen"] = (ref) => {
+        opened = ref.sessionId;
+        call.onSessionOpen?.(ref);
+      };
+      const result = await steps.run(prompt, { ...call, env: { ...call.env, SOUS_SESSION_TOKEN: token }, onSessionOpen });
+      // A held turn that ends well keeps its program open for the session's next turn.
+      keeps = call.hold === true && opened !== undefined;
+      return result;
+    } finally {
+      if (keeps) kept.set(opened!, token);
+      else closeSessionToken(paths, token);
+    }
+  };
+
+  return {
+    ...steps,
+    run,
+    async release(sessionId) {
+      try {
+        await steps.release(sessionId);
+      } finally {
+        close(sessionId);
+      }
+    },
+    async join(joinRunId, sessionId, pid) {
+      try {
+        await steps.join(joinRunId, sessionId, pid);
+      } finally {
+        // The kept program closed, and the person's program gets its own token from sous join.
+        close(sessionId);
+      }
+    },
+    async dispose() {
+      try {
+        await steps.dispose();
+      } finally {
+        for (const sessionId of [...kept.keys()]) close(sessionId);
+      }
+    },
+    codeSession(step) {
+      // A code step has no engine session, so its key is its call's, which no script can name.
+      const token = open(step?.scope ?? runId, ` code ${step?.callIndex ?? 0}`, step?.label ?? "code");
+      return { env: { SOUS_SESSION_TOKEN: token }, close: () => closeSessionToken(paths, token) };
+    },
+  };
+}

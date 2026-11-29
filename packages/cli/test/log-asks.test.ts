@@ -8,6 +8,7 @@ import { sous, waitFor } from "./sous.js";
 // asks event, then the answer as an answered event of the same call.
 
 delete process.env.SOUS_RUN_ID;
+delete process.env.SOUS_SESSION_TOKEN;
 delete process.env.CLAUDECODE;
 
 const ASKS = `export const meta = { name: 'asks', description: 'ask a person to pick a color', place: 'none' }

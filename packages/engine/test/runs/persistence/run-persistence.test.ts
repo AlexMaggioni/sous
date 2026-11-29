@@ -494,6 +494,8 @@ test(
       keptOpen: true,
       // The session() handle's label, which `sous join` names it by.
       handle: "recovery-agent",
+      // The engine's key of the session, which its token names: the handle's label.
+      key: "recovery-agent",
     };
     const persistedAgentSession: AgentSessionRecord | undefined = persisted.agents[0]?.session;
     const persistedJournalSession: AgentSessionRecord | undefined = persisted.journal?.[0]?.session;

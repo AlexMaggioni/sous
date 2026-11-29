@@ -7,6 +7,7 @@ import { generateRunId } from "./persistence/run-persistence.js";
 import { resolveWorkflow } from "../workflows/dir.js";
 import { checkInputs } from "../workflows/meta.js";
 import { makePlace, preparePlace, type PreparedPlace } from "../places/places.js";
+import type { SessionRef } from "../protocol/calls.js";
 import { loadConfig, rememberProject, type HomePaths, type OrcConfig, type Place } from "./home.js";
 import { accountsForRun } from "../accounts.js";
 import { bootId } from "../process-alive.js";
@@ -41,6 +42,8 @@ export interface CreateRunRequest {
   reuseFrom?: RunRecord;
   /** The run whose agent asks for this one, when an agent starts it. */
   startedByRun?: string;
+  /** The session of that run whose step starts this one, so the step reaches it at once. */
+  startedBySession?: SessionRef;
   /** Set when a Claude Code session starts the run. Its Claude Code steps then use that session's login. */
   caller?: boolean;
   /** Who starts the run. A start is recorded as run, or rerun with rerunOf. A dry run records nothing. */
@@ -138,6 +141,7 @@ export function createRun(paths: HomePaths, request: CreateRunRequest): RunRecor
     ...(request.rerunOf ? { rerunOf: request.rerunOf } : {}),
     ...(reuse ? { reuseFrom: reuse.runId } : {}),
     ...(request.startedByRun ? { startedByRun: request.startedByRun } : {}),
+    ...(request.startedBySession ? { startedBySession: request.startedBySession } : {}),
     through: request.who.through,
     ...(letAgentAnswer ? { letAgentAnswer } : {}),
     workflowHash: workflowHash(resolved.script),

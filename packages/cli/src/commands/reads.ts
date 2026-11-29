@@ -25,10 +25,10 @@ export function cmdStatus(args: Parsed, ctx: Ctx): Reply<object> {
   const since = str(args.flags.since);
   if (since !== undefined && sinceWindow(since) === undefined) throw new Usage(`--since takes a count and a unit, such as 30m, 12h or 3d, got "${since}"`);
   if (args.flags.line) {
-    const line = statusLine(ctx.paths, ctx.now());
+    const line = statusLine(ctx.paths, ctx.now(), ctx.reach?.runs);
     return ctx.json ? reply({ line }) : reply({}, { text: line ? [line] : [] });
   }
-  const { earlier, ...status } = homeStatus(ctx.paths, ctx.now(), { ...(since === undefined ? {} : { since }), who: ctx.who });
+  const { earlier, ...status } = homeStatus(ctx.paths, ctx.now(), { ...(since === undefined ? {} : { since }), who: ctx.who, ...(ctx.reach ? { runs: ctx.reach.runs } : {}) });
   const notes: string[] = [];
   const shown = <T>(items: T[], what: string): T[] => {
     if (args.flags.all) return items;
@@ -94,7 +94,8 @@ const LIST_MAX = 20;
 
 export function cmdList(args: Parsed, ctx: Ctx): Reply<object> {
   const { paths } = ctx;
-  const records = listRecords(paths);
+  // A step's session lists only the runs in its reach.
+  const records = listRecords(paths).filter((record) => !ctx.reach || ctx.reach.runs.includes(record.runId));
   // Only the shown runs' states are read, so the count reads the records alone.
   const shown = args.flags.all ? { items: records } : cut(records, LIST_MAX, "--all", "runs");
   const runs = listRuns(paths, { records: shown.items });

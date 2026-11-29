@@ -126,6 +126,12 @@ export interface Step {
   ask?: boolean;
   /** sous's endpoint for this session. Undefined runs the step without the sous tools, as before. */
   protocol?: StepProtocol;
+  /**
+   * Variables put in the program's environment over the person's own and the account's, such as
+   * the session's SOUS_SESSION_TOKEN. A program kept open for later turns keeps the env of the
+   * turn that started it.
+   */
+  env?: Record<string, string>;
   signal?: AbortSignal;
 }
 

@@ -15,6 +15,7 @@ import { flagList, parseArgs, str, Usage, type Parsed } from "./args.js";
 import { atProject } from "./commands/common.js";
 import { ALIASES, COMMANDS, type CommandSpec, type Ctx, type Machine } from "./commands/index.js";
 import { errorCode, print, printError } from "./reply.js";
+import { checkReach, stepReach, type StepReach } from "./reach.js";
 import { personCommand, whoIsCalling } from "./through.js";
 
 /** The built command-line file, which also runs the worker. */
@@ -181,10 +182,11 @@ function machine(): Machine {
 
 /** The context of one command. The home and the launcher are made when the command first uses them.
  *  The first use of the home also takes the workflows sous finds as approved, once per home. */
-function contextOf(json: boolean, options: MainOptions, machine: Machine, who: Who, command: string): Ctx {
+function contextOf(json: boolean, options: MainOptions, machine: Machine, who: Who, command: string, reach: StepReach | undefined): Ctx {
   let paths: HomePaths | undefined;
   return {
     who,
+    ...(reach ? { reach } : {}),
     command,
     get paths() {
       if (paths) return paths;
@@ -349,7 +351,10 @@ async function call(argv: string[], options: MainOptions, failed: (error: unknow
     if (!spec) throw new Usage(`unknown command "${command}". sous help lists them.`);
     const by = str(parsed.flags.by);
     const who = whoIsCalling(options.env ?? process.env, by);
-    const result = await spec.run(parsed, contextOf(json, options, host, who, personCommand(argv)));
+    // A step's session reaches only what its grant names, checked before the command runs.
+    const reach = stepReach(options.env ?? process.env, homePaths());
+    if (reach) checkReach(Object.keys(COMMANDS).find((name) => COMMANDS[name] === spec) ?? command, parsed, reach, homePaths());
+    const result = await spec.run(parsed, contextOf(json, options, host, who, personCommand(argv), reach));
     // A read decides nothing, so --by person on it is only a note.
     if (by !== undefined && !spec.flags.some((flag) => flag.name === "by")) result.notes.push(READ_BY);
     // A flag the command does not take changes nothing, and a note names it.

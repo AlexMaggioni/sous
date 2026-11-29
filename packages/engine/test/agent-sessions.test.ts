@@ -70,9 +70,11 @@ describe("agent session records (result.agentSessions)", () => {
       phase: "Plan",
       keptOpen: true,
       handle: "planner",
+      key: "planner",
     });
     assert.equal(second.sessionId, "sess-2");
     assert.equal(second.handle, undefined, "agent() has no handle");
+    assert.equal(second.key, " agent 1", "an agent() call's key is the engine's, which no handle can take");
     assert.equal(second.callIndex, 1);
     assert.equal(second.label, "helper");
     assert.equal(second.keptOpen, false);

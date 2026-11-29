@@ -274,6 +274,7 @@ return await agent('Build it.', { until: 'turn' })` });
       label: "impl",
       scope: runId,
       call: 1,
+      key: "impl",
       ...(callIndex === undefined ? {} : { callIndex }),
       session: { ...REF, callIndex: callIndex ?? 1, label: "impl", keptOpen: false },
       running: false,
@@ -391,7 +392,7 @@ return 1`;
     const other = { sessionId: "s-other", pid: process.pid };
     requestJoin(paths, record.runId, { sessionId: "s-impl", pid: JOINER });
     requestJoin(paths, record.runId, other);
-    const target: JoinTarget = { runId: record.runId, step: "impl", label: "impl", scope: record.runId, call: 1, session: { sessionId: "s-impl" } as JoinTarget["session"], running: false, shown: { step: "impl", call: 1 } };
+    const target: JoinTarget = { runId: record.runId, step: "impl", label: "impl", scope: record.runId, call: 1, key: "impl", session: { sessionId: "s-impl" } as JoinTarget["session"], running: false, shown: { step: "impl", call: 1 } };
     leaveSession(paths, target, PERSON, { pid: JOINER, answer: false });
     assert.deepEqual(takeJoins(paths, record.runId), [other]);
   });

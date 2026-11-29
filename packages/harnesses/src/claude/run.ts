@@ -44,7 +44,7 @@ function claudeOptions(path: string, step: Step, sessionId: string, asking: Aski
   const options: Options = {
     pathToClaudeCodeExecutable: path,
     cwd: step.cwd,
-    env: claudeEnv(step.account),
+    env: claudeEnv(step.account, undefined, step.env),
     settingSources: ["user", "project", "local"],
     systemPrompt: step.instructions ? { type: "preset", preset: "claude_code", append: step.instructions } : { type: "preset", preset: "claude_code" },
     disallowedTools: [...new Set(step.ask ? deny : [...deny, ASK])],

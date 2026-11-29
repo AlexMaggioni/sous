@@ -12,7 +12,7 @@ import { readState } from "@sous-run/engine/testing";
 import { heldHome, holdsSlot, inToolCall, json, stepView, until } from "./helpers/held.js";
 import { sous } from "./sous.js";
 
-for (const name of ["CLAUDECODE", "CLAUDE_CODE_SESSION_ID", "CODEX_THREAD_ID", "SOUS_RUN_ID", "CLAUDE_CODE_OAUTH_TOKEN", "CLAUDE_CODE_EXECUTABLE", "CODEX_PATH", "FAKE_VERSION"]) delete process.env[name];
+for (const name of ["CLAUDECODE", "CLAUDE_CODE_SESSION_ID", "CODEX_THREAD_ID", "SOUS_RUN_ID", "SOUS_SESSION_TOKEN", "CLAUDE_CODE_OAUTH_TOKEN", "CLAUDE_CODE_EXECUTABLE", "CODEX_PATH", "FAKE_VERSION"]) delete process.env[name];
 
 const TWO =
   "export const meta = { name: 'two', description: 'two steps at once', place: 'none' }\n" +

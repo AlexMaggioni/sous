@@ -79,7 +79,7 @@ const quote = (word: string) => `'${word.replaceAll("'", `'\\''`)}'`;
 /** A tmux server of the test's own, so the person's program gets this process's environment. */
 function tmux(socket: string) {
   const env = { ...process.env };
-  for (const name of ["CLAUDECODE", "CLAUDE_CODE_SESSION_ID", "CODEX_THREAD_ID", "SOUS_RUN_ID"]) delete env[name];
+  for (const name of ["CLAUDECODE", "CLAUDE_CODE_SESSION_ID", "CODEX_THREAD_ID", "SOUS_RUN_ID", "SOUS_SESSION_TOKEN"]) delete env[name];
   const run = (...args: string[]) => {
     const out = spawnSync("tmux", ["-L", socket, ...args], { env, encoding: "utf8" });
     if (out.status !== 0) throw new Error(`tmux ${args[0]} failed: ${out.stderr}`);

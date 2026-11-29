@@ -117,6 +117,9 @@ export interface AgentSessionRecord extends AgentSessionRef {
   /** The label of the session() handle whose turn this is. `sous join` finds a handle's session
    *  by it. ADDITIVE. */
   handle?: string;
+  /** The engine's key of the session: the handle's label, or the agent() step's key. `sous join`
+   *  names its token with it. ADDITIVE. */
+  key?: string;
 }
 
 /** A running agent call's identity: the hash, inputs hash, path and working folder its call row gets. */

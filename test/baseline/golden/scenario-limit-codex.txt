@@ -269,7 +269,8 @@ exit 0
           "instructions": "Task label: worker",
           "callIndex": 1,
           "label": "worker",
-          "keptOpen": true
+          "keptOpen": true,
+          "key": " agent 1"
         },
         "endedAt": "<endedAt>"
       }

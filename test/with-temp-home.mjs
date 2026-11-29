@@ -32,7 +32,7 @@ const env = {
   CODEX_HOME: join(home, ".codex"),
   XDG_CONFIG_HOME: join(home, ".config"),
 };
-for (const name of ["CLAUDE_CODE_OAUTH_TOKEN", "SOUS_HOME", "CLAUDECODE", "CLAUDE_CODE_SESSION_ID", "CODEX_THREAD_ID", "SOUS_RUN_ID"]) delete env[name];
+for (const name of ["CLAUDE_CODE_OAUTH_TOKEN", "SOUS_HOME", "CLAUDECODE", "CLAUDE_CODE_SESSION_ID", "CODEX_THREAD_ID", "SOUS_RUN_ID", "SOUS_SESSION_TOKEN"]) delete env[name];
 
 const child = spawn(command, args, { env, stdio: "inherit" });
 child.on("error", (error) => {

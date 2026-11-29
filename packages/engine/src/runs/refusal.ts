@@ -42,7 +42,10 @@ export type RefusalCode =
   /** sous trigger on --terms named terms the workflow file no longer has. */
   | "terms_changed"
   /** The person's sous trigger on named no terms, so sous cannot tell that they read them. */
-  | "terms_needed";
+  | "terms_needed"
+  /** A command from inside a step reached past its session's grant: another run, another session,
+   *  or a token whose program closed. */
+  | "outside_grant";
 
 /** The codes of a thing that is not there. */
 const MISSING: ReadonlySet<RefusalCode> = new Set(["no_such_run", "no_such_workflow", "no_such_question", "no_such_step", "no_such_schedule", "no_such_topic", "step_not_running"]);

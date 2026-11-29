@@ -15,6 +15,7 @@ import { sous } from "./sous.js";
 // there, in process.env and in the env main reads, so no test touches the real ~/.claude.
 
 delete process.env.SOUS_RUN_ID;
+delete process.env.SOUS_SESSION_TOKEN;
 delete process.env.CLAUDECODE;
 
 /** The one command the hook runs. It prints the status line, or nothing, and never fails. */

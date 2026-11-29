@@ -77,9 +77,38 @@ export function holdFile(paths: HomePaths, runId: string, sessionId: string): st
   return join(paths.records, `${rootRunId(runId)}.hold-${sessionId}`);
 }
 
+/** The file of a session's CLI token, in its run's records, named by the SHA-256 of the token in
+ *  hex, never by the token. It holds no `.json` ending, so no read takes it for a run record. */
+export function sessionTokenFile(paths: HomePaths, runId: string, hash: string): string {
+  if (!/^[0-9a-f]{64}$/.test(hash)) throw new Error(`not a SHA-256 hash: ${JSON.stringify(hash)}`);
+  return join(paths.records, `${rootRunId(runId)}.session-${hash}`);
+}
+
+/** Every session token file of a run. */
+function sessionTokenFiles(paths: HomePaths, runId: string): string[] {
+  return runFilesOf(paths, runId, "session");
+}
+
+/** Remove the session token file of `which`, a hash, in a run's records, or each of the run's
+ *  files that `which`, a test of the file's path, passes. A file already gone is left as it is. */
+export function removeSessionTokens(paths: HomePaths, runId: string, which: string | ((file: string) => boolean)): void {
+  for (const file of typeof which === "string" ? [sessionTokenFile(paths, runId, which)] : sessionTokenFiles(paths, runId).filter(which)) {
+    try {
+      unlinkSync(file);
+    } catch {
+      // already gone
+    }
+  }
+}
+
 /** Every hold file of a run, for its delete. */
 function holdFiles(paths: HomePaths, runId: string): string[] {
-  const prefix = `${rootRunId(runId)}.hold-`;
+  return runFilesOf(paths, runId, "hold");
+}
+
+/** The files of a run whose names go on with `.<kind>-`, such as its holds. */
+function runFilesOf(paths: HomePaths, runId: string, kind: string): string[] {
+  const prefix = `${rootRunId(runId)}.${kind}-`;
   try {
     return readdirSync(paths.records)
       .filter((name) => name.startsWith(prefix))
@@ -280,7 +309,7 @@ export function removeEngineRun(paths: HomePaths, runId: string): boolean {
 export function removeRunFiles(paths: HomePaths, record: RunRecord): void {
   // The engine keeps its own copy of the log, in a folder named after where the run worked.
   const engineLogs = workflowProjectPaths(record.cwd, { persistenceRoot: paths.runs });
-  const files = [recordFile(paths, record.runId), snapshotFile(paths, record.runId), stopRequestFile(paths, record.runId), pauseRequestFile(paths, record.runId), tellRequestFile(paths, record.runId), joinRequestFile(paths, record.runId), noteFile(paths, record.runId), itemsFile(paths, record.runId), activityFile(paths, record.runId), logFile(paths, record.runId), join(engineLogs.runsDir, `${record.runId}.log`), ...holdFiles(paths, record.runId)];
+  const files = [recordFile(paths, record.runId), snapshotFile(paths, record.runId), stopRequestFile(paths, record.runId), pauseRequestFile(paths, record.runId), tellRequestFile(paths, record.runId), joinRequestFile(paths, record.runId), noteFile(paths, record.runId), itemsFile(paths, record.runId), activityFile(paths, record.runId), logFile(paths, record.runId), join(engineLogs.runsDir, `${record.runId}.log`), ...holdFiles(paths, record.runId), ...sessionTokenFiles(paths, record.runId)];
   for (const file of files) {
     try {
       unlinkSync(file);

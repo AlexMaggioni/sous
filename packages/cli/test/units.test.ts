@@ -161,7 +161,7 @@ describe("refused flags", () => {
 });
 
 describe("test home", () => {
-  const MARKERS = ["CLAUDECODE", "CLAUDE_CODE_SESSION_ID", "CODEX_THREAD_ID", "SOUS_RUN_ID"];
+  const MARKERS = ["CLAUDECODE", "CLAUDE_CODE_SESSION_ID", "CODEX_THREAD_ID", "SOUS_RUN_ID", "SOUS_SESSION_TOKEN"];
 
   it("clears the session markers for the tests it runs", () => {
     for (const name of MARKERS) assert.equal(process.env[name], undefined, `${name} is set under the wrapper`);
@@ -169,7 +169,7 @@ describe("test home", () => {
 
   it("clears the session markers even when the shell that starts it has them", () => {
     const wrapper = fileURLToPath(new URL("../../../test/with-temp-home.mjs", import.meta.url));
-    const env = { ...process.env, CLAUDECODE: "1", CLAUDE_CODE_SESSION_ID: "s-1", CODEX_THREAD_ID: "t-1", SOUS_RUN_ID: "r-1" };
+    const env = { ...process.env, CLAUDECODE: "1", CLAUDE_CODE_SESSION_ID: "s-1", CODEX_THREAD_ID: "t-1", SOUS_RUN_ID: "r-1", SOUS_SESSION_TOKEN: "r-1.0123abcd" };
     const show = `process.stdout.write(JSON.stringify(${JSON.stringify(MARKERS)}.filter((name) => process.env[name] !== undefined)))`;
     const child = spawnSync(process.execPath, [wrapper, process.execPath, "-e", show], { env, encoding: "utf8" });
     assert.equal(child.status, 0, child.stderr);

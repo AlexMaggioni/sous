@@ -61,13 +61,15 @@ export function sinceWindow(text: string): number | undefined {
 }
 
 /** The home now. Runs that ended show while they ended within `since`, 24 hours by default. The
- *  answer calls are for `who`, the person when not given. */
-export function homeStatus(paths: HomePaths, now: Date, options: { since?: string; who?: Who } = {}): HomeStatus {
+ *  answer calls are for `who`, the person when not given. With `runs`, as a step's session reads
+ *  it, only those runs and their claims show, and no agent's request to turn a trigger on. */
+export function homeStatus(paths: HomePaths, now: Date, options: { since?: string; who?: Who; runs?: string[] } = {}): HomeStatus {
   const window = options.since === undefined ? DAY_MS : sinceWindow(options.since);
   if (window === undefined) throw new Error(`--since takes a count and a unit, such as 30m, 12h or 3d, not "${options.since}"`);
   const status: HomeStatus = { needsYou: [], running: [], waiting: [], finished: [], service: { running: daemonPid(paths) !== undefined } };
   let earlier = 0;
-  for (const run of listRuns(paths)) {
+  const inReach = (runId: string) => !options.runs || options.runs.includes(runId);
+  for (const run of listRuns(paths).filter(({ record }) => inReach(record.runId))) {
     const { record, word } = run;
     const base = { runId: record.runId, workflow: record.workflow };
     const at = run.changedAt ?? record.createdAt;
@@ -93,8 +95,9 @@ export function homeStatus(paths: HomePaths, now: Date, options: { since?: strin
       status.needsYou.push({ ...base, what: word, since: at, call: `sous show ${record.runId} --json` });
     }
   }
-  const triggers = triggerStatus(paths);
-  return { ...status, ...(earlier ? { earlier } : {}), ...triggers };
+  const { claims, requests, ...triggers } = triggerStatus(paths);
+  const held = claims?.filter((claim) => inReach(claim.runId));
+  return { ...status, ...(earlier ? { earlier } : {}), ...triggers, ...(held?.length ? { claims: held } : {}), ...(requests && !options.runs ? { requests } : {}) };
 }
 
 /** The triggers that are on, the claims a limit holds, and the agents' requests. */
@@ -132,10 +135,11 @@ export function triggerStatus(paths: HomePaths): TriggerParts {
   return { ...(triggers.length ? { triggers } : {}), ...(claims.length ? { claims } : {}), ...(requests.length ? { requests } : {}), ...(broken ? { broken } : {}) };
 }
 
-/** One line for an agent's session start, or "" when nothing needs the person. */
-export function statusLine(paths: HomePaths, now: Date): string {
+/** One line for an agent's session start, or "" when nothing needs the person. With `reach`, only
+ *  those runs count. */
+export function statusLine(paths: HomePaths, now: Date, reach?: string[]): string {
   const runs = new Map<string, string>();
-  const status = homeStatus(paths, now);
+  const status = homeStatus(paths, now, reach ? { runs: reach } : {});
   for (const entry of status.needsYou) runs.set(entry.runId, entry.what);
   // No trigger polls while its list does not read, so the person needs to hear of it.
   const broken = status.broken ? " The list of triggers does not read, so no trigger polls." : "";

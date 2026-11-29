@@ -19,7 +19,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, it } from "node:test";
 import { listRecords, loadRecord, readRun, rememberProject, type HomePaths, type Launcher } from "@sous-run/engine";
-import { fakeRunner, inProcess, testHome, tick, type InnerRunner, type InProcessWorkers } from "@sous-run/engine/testing";
+import { fakeRunner, inProcess, openSessionToken, testHome, tick, type InnerRunner, type InProcessWorkers } from "@sous-run/engine/testing";
 import { sous } from "./sous.js";
 
 type Through =
@@ -44,7 +44,8 @@ const ACTION_KEYS = new Set(["at", "act", "by", "through", "runId", "workflow", 
 const PERSON: NodeJS.ProcessEnv = {};
 const CLAUDE: NodeJS.ProcessEnv = { CLAUDECODE: "1", CLAUDE_CODE_SESSION_ID: "s1" };
 const CODEX: NodeJS.ProcessEnv = { CODEX_THREAD_ID: "t1" };
-const RUN_STEP: NodeJS.ProcessEnv = { SOUS_RUN_ID: "r1", CLAUDECODE: "1", CLAUDE_CODE_SESSION_ID: "s1" };
+/** A step of run r1, with its session token's file in the home, as the worker writes it. */
+const runStep = (paths: HomePaths): NodeJS.ProcessEnv => ({ SOUS_SESSION_TOKEN: openSessionToken(paths, "r1", { scope: "r1", key: "lead", label: "lead" }), CLAUDECODE: "1", CLAUDE_CODE_SESSION_ID: "s1" });
 
 const HELLO = readFileSync(join(import.meta.dirname, "fixtures", "workflows", "hello.js"), "utf8");
 const FAILS = readFileSync(join(import.meta.dirname, "fixtures", "workflows", "fails.js"), "utf8");
@@ -173,7 +174,7 @@ describe("piece 9: an agent runs a new workflow", () => {
         // The agent's word that the person agreed is no recorded yes: only `workflows approve` records one.
         [CLAUDE, ["--by", "person"]],
         // A step of a run needs the yes the same way.
-        [RUN_STEP, []],
+        [runStep(paths), []],
       ] as const) {
         const refused = await sous(paths, ["run", "greet", ...extra, "--json", "--project", projectDir], { env, launch: workers.launch });
         notApproved(refused, "greet", `${JSON.stringify(env)} run greet ${extra.join(" ")}`, projectDir);

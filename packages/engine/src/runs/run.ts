@@ -633,7 +633,7 @@ const REUSE_REFUSALS: Record<ReuseRefusal, (runId: string) => string> = {
   older: (runId) => `${runId} was saved by an older sous, and this sous cannot reuse its steps. sous rerun ${runId} without --reuse starts it again.`,
 };
 
-export interface RerunRequest {
+export interface RerunRequest extends Pick<CreateRunRequest, "startedBySession"> {
   place: Place;
   /** Reuse the earlier run's unchanged steps. */
   reuse?: boolean;
@@ -677,7 +677,7 @@ export function rerunRun(paths: HomePaths, launch: Launcher, runId: string, requ
     ...(defaultModel ? { defaultModel } : {}),
     ...(old.concurrency ? { concurrency: old.concurrency } : {}),
     ...(budget ? { budget } : {}),
-    ...(request.startedByRun ? { startedByRun: request.startedByRun } : {}),
+    ...(request.startedByRun ? { startedByRun: request.startedByRun, ...(request.startedBySession ? { startedBySession: request.startedBySession } : {}) } : {}),
     caller: request.caller === true,
     who: request.who,
     command: request.command ?? `sous rerun ${old.runId}${request.letAgentAnswer ? " --let-agent-answer" : ""}`,

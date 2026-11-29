@@ -10,7 +10,7 @@ import { sous } from "./sous.js";
 // process. They start their workers the way they do for a user, with a fake runner for the steps.
 
 // sous run asks the environment who starts it. These runs start as from a user's terminal.
-for (const name of ["CLAUDECODE", "SOUS_RUN_ID", "CLAUDE_CODE_OAUTH_TOKEN", "ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN"]) delete process.env[name];
+for (const name of ["CLAUDECODE", "SOUS_RUN_ID", "SOUS_SESSION_TOKEN", "CLAUDE_CODE_OAUTH_TOKEN", "ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN"]) delete process.env[name];
 
 const one = (prompt: string) => `export const meta = { name: 'one', description: 'one step' }
 return await agent('${prompt}', { label: 'go' })`;

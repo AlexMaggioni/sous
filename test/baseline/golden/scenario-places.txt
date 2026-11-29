@@ -343,7 +343,8 @@ exit 0
           "costGauge": 0.0012,
           "callIndex": 1,
           "label": "where agent",
-          "keptOpen": true
+          "keptOpen": true,
+          "key": " agent 1"
         },
         "endedAt": "<endedAt>"
       }
@@ -548,7 +549,8 @@ exit 0
           "costGauge": 0.0012,
           "callIndex": 1,
           "label": "where agent",
-          "keptOpen": true
+          "keptOpen": true,
+          "key": " agent 1"
         },
         "endedAt": "<endedAt>"
       }
@@ -759,7 +761,8 @@ exit 0
           "costGauge": 0.0012,
           "callIndex": 1,
           "label": "where agent",
-          "keptOpen": true
+          "keptOpen": true,
+          "key": " agent 1"
         },
         "endedAt": "<endedAt>"
       }

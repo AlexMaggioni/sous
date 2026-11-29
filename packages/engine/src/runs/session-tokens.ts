@@ -1,0 +1,92 @@
+// The per-session CLI token. When a session's program starts, the worker, or `sous join` on a run
+// with no worker, opens a token for it and puts it in the program's SOUS_SESSION_TOKEN. The token
+// is the run's id, a dot, and a random part. Its file in the run's records is named by the SHA-256
+// of the token, never by the token, and holds the session and its grant. The CLI hashes the token
+// and reads the file, since the shell of a Codex step has no network but can read.
+
+import { createHash, randomBytes } from "node:crypto";
+import { readJsonFile, writeJsonFile } from "../json-file.js";
+import { bootId, processAlive } from "../process-alive.js";
+import type { SessionRef } from "../protocol/calls.js";
+import type { SessionGrant } from "../protocol/grants.js";
+import { defaultGrant } from "../protocol/reach.js";
+import type { HomePaths } from "./home.js";
+import { isRunId, listRecords } from "./records.js";
+import { Refusal } from "./refusal.js";
+import { removeSessionTokens, sessionTokenFile } from "./store.js";
+
+/** Who calls the CLI from inside a step: the session, its run and its grant as of now. */
+export interface SessionCaller {
+  runId: string;
+  session: SessionRef;
+  grant: SessionGrant;
+}
+
+/** What a token's file holds: the session, its grant, and the process that opened it, with its
+ *  boot, so a worker that starts knows a file a crash left. */
+interface TokenFile {
+  session: SessionRef;
+  grant: SessionGrant;
+  pid: number;
+  boot?: string;
+}
+
+const hashOf = (token: string) => createHash("sha256").update(token).digest("hex");
+
+/** The run id before the token's first dot, or undefined when the token has none. */
+const runOf = (token: string): string | undefined => {
+  const runId = token.slice(0, token.indexOf("."));
+  return token.includes(".") && isRunId(runId) ? runId : undefined;
+};
+
+/**
+ * Open a token for `session` of run `runId` and write its file, readable by its owner only. Each
+ * call gives a new token. The grant is the session's default unless `options.grant` gives one. The
+ * file names the process that opens it, this one unless `options.pid` gives another.
+ */
+export function openSessionToken(paths: HomePaths, runId: string, session: SessionRef, options: { grant?: SessionGrant; pid?: number } = {}): string {
+  const token = `${runId}.${randomBytes(32).toString("hex")}`;
+  const boot = bootId();
+  const file: TokenFile = { session, grant: options.grant ?? defaultGrant(session), pid: options.pid ?? process.pid, ...(boot ? { boot } : {}) };
+  writeJsonFile(sessionTokenFile(paths, runId, hashOf(token)), file, 0o600);
+  return token;
+}
+
+/** Remove the token's file, when its program closes. A token with no file is left as it is. */
+export function closeSessionToken(paths: HomePaths, token: string): void {
+  const runId = runOf(token);
+  if (runId) removeSessionTokens(paths, runId, hashOf(token));
+}
+
+/**
+ * Remove the token files of run `runId` that a crash left, as a worker does when it starts: each
+ * whose opener ended. A program another process opened and that still runs, such as one `sous
+ * join` opened while no worker ran, keeps its token.
+ */
+export function clearSessionTokens(paths: HomePaths, runId: string): void {
+  removeSessionTokens(paths, runId, (file) => {
+    const opened = readJsonFile<Partial<TokenFile>>(file);
+    return !processAlive(opened?.pid, opened?.boot);
+  });
+}
+
+/**
+ * The caller a token names. The grant's `runs` are the runs whose record says this session
+ * started them, read now. A token with no file, whether never written, closed, or with no run id
+ * before its dot, is refused with outside_grant.
+ */
+export function callerOf(paths: HomePaths, token: string): SessionCaller {
+  const runId = runOf(token);
+  const file = runId ? readJsonFile<TokenFile>(sessionTokenFile(paths, runId, hashOf(token))) : undefined;
+  if (!runId || !file?.session || !file.grant) {
+    throw new Refusal(
+      "outside_grant",
+      "SOUS_SESSION_TOKEN names no session that runs now: its program closed, or the token is not one sous gave.",
+      "Run sous from the shell of a step that runs now, or ask the person to run the command.",
+      null,
+    );
+  }
+  const { session } = file;
+  const started = listRecords(paths).filter(({ startedBySession: by }) => by?.scope === session.scope && by.key === session.key);
+  return { runId, session, grant: { ...file.grant, runs: started.map((record) => record.runId) } };
+}

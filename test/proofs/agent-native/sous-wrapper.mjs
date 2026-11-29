@@ -14,7 +14,7 @@ const KEEP = 20000;
 
 // Names only, never values: which program's shell ran the call.
 const markers = Object.keys(process.env)
-  .filter((name) => /^(CLAUDECODE|CLAUDE_CODE_SESSION_ID|CODEX_THREAD_ID|CODEX_SESSION_ID|CODEX_SANDBOX|SOUS_RUN_ID)$/.test(name))
+  .filter((name) => /^(CLAUDECODE|CLAUDE_CODE_SESSION_ID|CODEX_THREAD_ID|CODEX_SESSION_ID|CODEX_SANDBOX|SOUS_RUN_ID|SOUS_SESSION_TOKEN)$/.test(name))
   .sort();
 
 function line(entry) {
