@@ -41,7 +41,8 @@ export function checkUntil(until: unknown): void {
   if (ask !== undefined && typeof ask !== "boolean") refuse("until.ask is true or false");
   for (const [name, value] of Object.entries(limits)) {
     if (!LIMITS.includes(name)) refuse(`until takes end, ask, ${LIMITS.join(", ")}, not ${name}`);
-    const least = name === "maxRepairs" || name === "repairsLeft" ? 0 : 1;
+    // A turn after the person had the session may go out with no turns left (loop.ts).
+    const least = name === "maxTurns" ? 1 : 0;
     if (!Number.isInteger(value) || (value as number) < least) refuse(`until.${name} is a whole number of ${least === 0 ? "0 or more" : "at least 1"}`);
   }
 }

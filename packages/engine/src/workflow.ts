@@ -2299,5 +2299,5 @@ async function withAgentCancellation<T>(promise: Promise<T>, signal: AbortSignal
   }
 }
 
-/** What a replayed row keeps of its turn's sous tool calls, recoveries and subagents. */
-const recordOf = ({ toolCalls, recoveries, subagents }: RowRecord): RowRecord => ({ ...(toolCalls ? { toolCalls } : {}), ...(recoveries ? { recoveries } : {}), ...(subagents ? { subagents } : {}) });
+/** What a replayed row keeps of its turn's sous tool calls, its joined session's, recoveries and subagents. */
+const recordOf = ({ toolCalls, joined, recoveries, subagents }: RowRecord): RowRecord => ({ ...(toolCalls ? { toolCalls } : {}), ...(joined ? { joined } : {}), ...(recoveries ? { recoveries } : {}), ...(subagents ? { subagents } : {}) });

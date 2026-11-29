@@ -7,13 +7,15 @@
 // the next prompt. "question" waits on a join row, then sends CONTINUE_PROMPT. A turn with no
 // report gets the status question, once, and a step that stays silent fails with NO_REPORT
 // (recovery.ts). maxTurns counts every turn sous sends, report, repair and status question turns
-// included, and is off unless the step sets it. maxRepairs counts the refused stops and the status
-// questions.
+// included, and is off unless the step sets it. A turn after one that handed the session to the
+// person goes out with no turns left, since it may end on their report and send nothing: the steps
+// module fails it only when it would run the program. maxRepairs counts the refused stops and the
+// status questions.
 // The step's turns share one open program. The loop ends it with deps.end when it returns or
 // throws, and before it waits on a join row, so no program runs while a person steps in.
 
 import { WorkflowError, WorkflowErrorCode, stepLimitError } from "../errors.js";
-import { CONTINUE_PROMPT, readStatus } from "./status.js";
+import { CONTINUE_PROMPT, handedOver, readStatus } from "./status.js";
 import { isSilent, repairs } from "./recovery.js";
 import type { StepUntil } from "./until.js";
 
@@ -107,15 +109,17 @@ async function turns(prompt: string, checks: Array<string | CheckFn>, options: L
   let rounds = 0;
   let next = prompt;
   const repaired = repairs(options.label, options.maxRepairs);
+  let handed = false;
   for (;;) {
-    if (options.maxTurns !== undefined && sent >= options.maxTurns) throw stepLimitError(options.label, "maxTurns", options.maxTurns);
+    if (options.maxTurns !== undefined && sent >= options.maxTurns && !handed) throw stepLimitError(options.label, "maxTurns", options.maxTurns);
     const until: StepUntil = {
       end: "done",
       ...(options.ask === undefined ? {} : { ask: options.ask }),
       ...(options.maxRepairs === undefined ? {} : { maxRepairs: options.maxRepairs }),
-      ...(options.maxTurns === undefined ? {} : { maxTurns: options.maxTurns, turnsLeft: options.maxTurns - sent }),
+      ...(options.maxTurns === undefined ? {} : { maxTurns: options.maxTurns, turnsLeft: Math.max(0, options.maxTurns - sent) }),
     };
     const value = await deps.send(next, until);
+    handed = handedOver(value);
     const turn = statusOf(value);
     sent += turn.turns;
     const question = repaired.after(value);

@@ -9,7 +9,10 @@
 // A turn holds its session (runs/session-hold.ts) while it runs, and waits while a person who
 // stepped in with `sous join` holds it. join() hands a session to the person: a turn that runs
 // in it stops once its program has the prompt, and ends as a "working" row, JOINED, so the step
-// goes on with its next turn once the person leaves. Nothing else in the run stops.
+// goes on with its next turn once the person leaves. Nothing else in the run stops. The calls the
+// person's program made are in the journal (joined.ts). When their last report gives the step's
+// value, that next turn ends with it and sends its program nothing, so it counts toward no limit.
+// A turn with no turns left fails with STEP_LIMIT only when it would run its program.
 
 import { createHarness, type FindOptions, type Found, type Harness as Adapter, type HarnessId, type Account } from "@sous-run/harnesses";
 import { activityStep, type ActivityEntry, type ActivityStep, type OnActivity } from "./activity.js";
@@ -19,15 +22,17 @@ import type { AgentRunner, StepAsk, StepRoute } from "./agent-runner.js";
 import type { AgentSessionRef } from "../workflow-result.js";
 import type { McpServerConfig } from "./mcp-config.js";
 import { harnessName, missingServer, routeStep, stepModel, withHarness, type AgentLookup, type McpLookup, type RoutePlan } from "../agents.js";
-import { WorkflowError, WorkflowErrorCode } from "../errors.js";
+import { stepLimitError, WorkflowError, WorkflowErrorCode } from "../errors.js";
 import { hostStopError, type HostPause } from "../host-pause.js";
 import type { SlotPool } from "../runs/slots.js";
-import type { StepEndpoint } from "../protocol/calls.js";
+import type { RecordedCall, StepEndpoint } from "../protocol/calls.js";
 import type { Holder, SessionHolds } from "../runs/session-hold.js";
 import { joinNotes, withNote } from "./answer.js";
 import { runReporting } from "./report.js";
 import { NO_USAGE, runOnHarness, turnSchemaOf } from "./on-harness.js";
 import { createStepSessions } from "./step-session.js";
+import { joinedValue } from "./joined.js";
+import { JOINED } from "../turns/status.js";
 
 /** The runner a test or the dry run gives instead of the programs. It gets the planned step. */
 export interface InnerRunner {
@@ -79,11 +84,10 @@ export interface StepsOptions {
   /** The run's MCP endpoint, which serves each session its sous tools. A step on a program then
    *  ends on its agent's report (on-harness.ts). A step on `inner` does not use it. */
   endpoint?: StepEndpoint;
+  /** Reads the journal's joined calls a turn of a scope and index reads in a session (RunJournal
+   *  joined). It ends without its program when their last report gives the value (joined.ts). */
+  joined?: (scope: string, index: number, sessionId: string) => readonly RecordedCall[] | undefined;
 }
-
-/** The row of a turn the person stepped into: the agent is still working, so the step sends its
- *  next turn once the person leaves the session. */
-const JOINED = { status: "working", result: null, message: "The person stepped in." } as const;
 
 /** A turn that runs now in a session: its stop, whether its program has the prompt, and the pid
  *  of a `sous join` waiting for it. */
@@ -148,23 +152,6 @@ export function createSteps(options: StepsOptions): Steps {
   const live = new Map<string, LiveTurn>();
   const handing = new Set<string>();
   const sessions = options.endpoint && !options.inner ? createStepSessions(options.endpoint) : undefined;
-
-  /** Wait until nobody holds the session and no hand-over to a person is under way. */
-  async function free(runId: string, sessionId: string, label: string | undefined, signal: AbortSignal | undefined, onWait?: () => void): Promise<void> {
-    let told = false;
-    for (;;) {
-      signal?.throwIfAborted();
-      const holder = holds?.held(runId, sessionId);
-      if (!holder && !handing.has(sessionId)) return;
-      // Another turn of this run may hold it too, such as a second send on one handle at once.
-      if (holder?.by === "join" && !told) {
-        options.onWait?.({ label, sessionId, holder });
-        onWait?.();
-        told = true;
-      }
-      await pause(holds?.pollMs ?? 250, signal);
-    }
-  }
 
   /** Find the harness's program and check its version, once per run. */
   async function prepare(harness: HarnessId, where: FindOptions): Promise<Adapter | { problem: string }> {
@@ -231,7 +218,7 @@ export function createSteps(options: StepsOptions): Steps {
     };
     let release: (() => void) | undefined;
     for (;;) {
-      if (resumes) await free(runKey, resumes, call.label, call.signal, call.onWait);
+      if (resumes) await free(options, handing, { runId: runKey, sessionId: resumes, label: call.label, signal: call.signal, onWait: call.onWait });
       if (options.slots) {
         options.onSlot?.({ label: call.label, state: "waiting" });
         release = await options.slots.acquire({ runId: call.runId, label: call.label }, call.signal);
@@ -245,6 +232,17 @@ export function createSteps(options: StepsOptions): Steps {
       }
       release?.();
       release = undefined;
+    }
+    // The person who stepped in has left, and their report may end the turn. A turn with no turns
+    // left fails unless it does, since it would run the program.
+    const value = resumes === undefined || call.callIndex === undefined ? undefined : joinedValue(call, options.joined?.(runKey, call.callIndex, resumes));
+    if (value !== undefined || call.limits?.turnsLeft === 0) {
+      if (held !== undefined) (live.delete(held), holds?.release(runKey, held));
+      release?.();
+      if (value === undefined) throw stepLimitError(call.label, "maxTurns", call.limits?.maxTurns);
+      report?.({ kind: "note", text: "The person's report in the session ended the turn, so sous sent its program nothing." });
+      call.onSessionOpen?.(call.continueFromSession!);
+      return value;
     }
     // The step's time limit counts from here, once it holds a slot, not while it waits for one.
     const timeout = step.timeoutMs ? AbortSignal.timeout(step.timeoutMs) : undefined;
@@ -396,6 +394,24 @@ function modelsOf(step: RoutePlan, call: StepRequest): { model?: string; named?:
   const model = stepModel(step.model);
   if (model) return { model, named: withHarness(step.harness, model) };
   return step.model && step.model !== call.route.requested ? { named: withHarness(step.harness, step.model) } : {};
+}
+
+/** Wait until nobody holds the session and no hand-over to a person is under way. */
+async function free(options: StepsOptions, handing: Set<string>, at: { runId: string; sessionId: string; label?: string; signal?: AbortSignal; onWait?: () => void }): Promise<void> {
+  const { runId, sessionId, label, signal } = at;
+  let told = false;
+  for (;;) {
+    signal?.throwIfAborted();
+    const holder = options.holds?.held(runId, sessionId);
+    if (!holder && !handing.has(sessionId)) return;
+    // Another turn of this run may hold it too, such as a second send on one handle at once.
+    if (holder?.by === "join" && !told) {
+      options.onWait?.({ label, sessionId, holder });
+      at.onWait?.();
+      told = true;
+    }
+    await pause(options.holds?.pollMs ?? 250, signal);
+  }
 }
 
 /** Wait `ms`, or until the signal aborts. */

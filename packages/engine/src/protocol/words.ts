@@ -50,7 +50,12 @@ const REFUSALS = {
  *   schema's JSON. A room's decider gets the room's schema the same way.
  * - `reported` is the reply to a report sous took while a step runs.
  * - `noStepReport` is the reply to a `report` in a session `sous join` opened on a run with no
- *   worker. No step runs then, so sous takes the report and changes nothing.
+ *   worker, or in a session whose step ended. No step runs then, so sous takes the report and
+ *   changes nothing.
+ * - `stepUnknown` is the reply to a `report` in a session `sous join` opened on a resumed run,
+ *   before a turn of its step ran on the run's worker, so sous cannot check the report yet.
+ * - `joinedNoResult` refuses, with bad_result, a done report with no result from a session `sous
+ *   join` opened, on a step with no schema. sous never sees the text of the person's turn.
  * - `refusals` is the reply text of a refused call, one per refusal code.
  *
  * sous writes a turn's prompt only when nobody else gave that turn any text.
@@ -73,6 +78,8 @@ export const WORDS = {
   schemaNote: "The result of mcp__sous__report must fit this JSON schema:",
   reported: "sous took this report. The last report of a turn is the one that counts.",
   noStepReport: "sous took this report, but no step runs now, so it changes nothing. Work with the person in this session.",
+  stepUnknown: "sous refused this report because the run resumed and sous does not know this session's step yet. Work with the person. Once they leave, the step goes on, and its agent reports then.",
+  joinedNoResult: "sous refused this report because it says done with no result, and sous does not see the text of your turn. Call mcp__sous__report again with the answer in result.",
   refusals: REFUSALS,
 } as const;
 

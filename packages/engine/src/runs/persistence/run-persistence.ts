@@ -35,6 +35,7 @@ import type {
 import type { AuthErrorContext, CheckpointContext } from "../../errors.js";
 import { WorkflowErrorCode } from "../../errors.js";
 import type { RoomRecord } from "../../display.js";
+import type { RecordedCall } from "../../protocol/calls.js";
 import type { RoomTag } from "../../run-events.js";
 import type { RunEnvironmentIdentity } from "../../run-environment.js";
 import { createRunEventLog, type RunEventPersistence } from "./run-event-persistence.js";
@@ -207,6 +208,8 @@ export interface PersistedRunState {
   journal?: JournalEntry[];
   /** Cached results of nested runs' calls, each under its child run id (scope). */
   nestedJournal?: JournalEntry[];
+  /** The joined calls whose call has no journal row yet, until the row is written. */
+  joining?: RecordedCall[];
   /** Additive terminal observability; absent on legacy runs and when no event occurred. */
   fallbacks?: WorkflowRunFallback[];
   checkpointsTaken?: WorkflowCheckpointTaken[];

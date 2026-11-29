@@ -21,6 +21,8 @@ export type RefusalCode =
   | "step_has_no_session"
   /** sous join named a session a person stepped into already. */
   | "session_joined"
+  /** sous join found the run's worker running, but the worker could not serve sous's tools to the person's program. */
+  | "join_unserved"
   /** sous join found no copy of the step's program to open. */
   | "no_program"
   | "run_is_running"

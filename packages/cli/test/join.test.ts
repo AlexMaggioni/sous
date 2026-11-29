@@ -7,12 +7,13 @@
 
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
+import { once } from "node:events";
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, it } from "node:test";
-import { logFile, readRun } from "@sous-run/engine";
-import { openSessionToken, readState } from "@sous-run/engine/testing";
+import { joinTarget, leaveSession, logFile, readRun, takeSession } from "@sous-run/engine";
+import { bootId, openSessionToken, PERSON, readState, updateRecord } from "@sous-run/engine/testing";
 import type { Machine } from "../src/commands/index.js";
 import { runPage } from "../src/serve/runs.js";
 import { fakeWorld, type FakeLine, type FakeRule, type FakeWorld } from "./helpers/fake-world.js";
@@ -395,5 +396,28 @@ describe("sous join refuses", () => {
     assert.equal(end.reply.result, "Done.", "the held turn ran to its end");
     assert.deepEqual(turns(world.log()).map((line) => line.prompt), [PROMPT], "no turn stopped, and none went on");
     assert.deepEqual(world.log().filter((line) => line.byHand), []);
+  });
+
+  it("a step whose run's worker runs but could not serve sous's tools, with join_unserved", async (t) => {
+    const world = fakeWorld(t, { rules: [{ match: "^Build it", answer: "Done." }] });
+    world.workflow("joined", script("claude/haiku"));
+    const runId = await started(world, (id) => readRun(world.paths, id).status === "completed");
+    // This process holds the session with no address, as when the worker could not serve it, and a
+    // stand-in that shrugs off the join signal is the run's worker.
+    const target = joinTarget(world.paths, runId, "impl");
+    await takeSession(world.paths, target, PERSON, { pollMs: 10 });
+    const worker = spawn(process.execPath, ["-e", "process.on('SIGUSR2', () => {}); setInterval(() => {}, 1000); console.log('ready')"], { stdio: ["ignore", "pipe", "ignore"] });
+    try {
+      await once(worker.stdout!, "data");
+      updateRecord(world.paths, runId, { pid: worker.pid, boot: bootId() });
+      const here = terminal(world);
+      const joined = await sous(world.paths, ["join", runId, "impl", "--json"], { machine: here.machine });
+      assert.equal(joined.code, 66, here.out.join("\n"));
+      assert.equal(json<{ error: { code: string } }>(here.out).error.code, "join_unserved");
+      assert.equal(here.opened.length, 0, "no program opened");
+    } finally {
+      worker.kill("SIGKILL");
+      leaveSession(world.paths, target, PERSON);
+    }
   });
 });

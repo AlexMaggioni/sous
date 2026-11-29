@@ -169,9 +169,10 @@ A script has these steps (see also [the engine README](../packages/engine/README
     `false` or `{ ok, feedback }`. A failed check sends its output or its feedback as the next
     turn, in the same session. The step returns the result once every check passes.
   - `maxTurns` and `maxRepairs`, off unless set. `maxTurns` counts every turn sous sends in the
-    step, report, repair and status question turns too. `maxRepairs` counts the turns that ask
-    again for an answer that did not fit, the stops sous refused for want of a report, and the
-    status question. It may be 0. Reaching `maxTurns` fails the step with the code
+    step, report, repair and status question turns too. A turn that a done report from a
+    `sous join` session ends sends nothing, so it does not count. `maxRepairs` counts the turns
+    that ask again for an answer that did not fit, the stops sous refused for want of a report,
+    and the status question. It may be 0. Reaching `maxTurns` fails the step with the code
     `STEP_LIMIT`. A step whose refused stops and status questions go past `maxRepairs` fails with
     the code `NO_REPORT`, and the message names `maxRepairs`. The script can catch either.
     Uncaught, it fails the run.
@@ -825,7 +826,8 @@ out, and a note says so.
 
 `sous join` needs a terminal. Without one, or from a step of a run, it exits 66 with
 `no_person_here`. It also exits 66 with `step_has_no_session` for a code step or a step that has
-not opened its session yet, `session_joined` when someone is in the session already, and
+not opened its session yet, `session_joined` when someone is in the session already,
+`join_unserved` when the run's worker runs but could not serve sous's tools to the program, and
 `no_program` when sous cannot find or start the step's program. A step the run never had exits 65
 with `no_such_step`.
 

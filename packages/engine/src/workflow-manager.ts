@@ -35,7 +35,7 @@ import {
 import { foldStep, fullTokens, holdTurnSession, noteRoom, preview, type WorkflowSnapshot } from "./display.js";
 import { errorMessage, WorkflowError, WorkflowErrorCode } from "./errors.js";
 import { captureRunEnvironment, type RunEnvironmentIdentity } from "./run-environment.js";
-import { continueRows, newRows, reuseRows, reviseRows, type RunRows } from "./run-rows.js";
+import { continueRows, newRows, reuseRows, reviseRows, type RunJournal, type RunRows } from "./run-rows.js";
 import {
   createRunPersistence,
   generateRunId,
@@ -232,6 +232,8 @@ export interface ExecOptions {
   stepOverrides?: Record<string, Record<string, unknown>>;
   /** The environment code steps run with. Pass it again on resume. */
   codeEnv?: CodeStepEnv;
+  /** Handed the run's rows for its joined sessions before it runs, on each execution: a joined call it takes is saved at once. */
+  onJournal?: (journal: RunJournal) => void;
 }
 
 /** Options every run of a manager gets. */
@@ -1010,6 +1012,7 @@ export class WorkflowManager extends EventEmitter {
       const vmArgsSnapshot = managed.argsSnapshotOk ? snapshotArgs(managed.args) : { ok: false as const };
       const argsForVm = vmArgsSnapshot.ok ? vmArgsSnapshot.clone : managed.args;
       const { places, listSavedWorkflows, ...sous } = this.sousOptions;
+      exec.onJournal?.({ row: (scope, index) => managed.rows.row(scope, index), joined: (scope, index, sessionId) => managed.rows.joined(scope, index, sessionId), join: (call) => void (this.dropPostTerminal(managed, "join") || (managed.rows.join(call), this.persistRunOrThrow(managed))) });
       const engineResult = await runWorkflow(script, {
         cwd: managed.effectiveCwd,
         args: argsForVm,
@@ -1413,6 +1416,7 @@ export class WorkflowManager extends EventEmitter {
       nestedWorkflows: managed.nestedWorkflows,
       journal: rows.journal,
       ...(rows.nestedJournal.length ? { nestedJournal: rows.nestedJournal } : {}),
+      ...(rows.joining ? { joining: rows.joining } : {}),
       ...(managed.fallbacks.length === 0 ? {} : { fallbacks: managed.fallbacks }),
       ...(managed.checkpointsTaken.length === 0 ? {} : { checkpointsTaken: managed.checkpointsTaken }),
       calls: rows.calls,
@@ -1727,6 +1731,7 @@ export class WorkflowManager extends EventEmitter {
       onNestedWorkflow: exec.onNestedWorkflow,
       ...(exec.stepOverrides ? { stepOverrides: exec.stepOverrides } : {}),
       ...(exec.codeEnv ? { codeEnv: exec.codeEnv } : {}),
+      ...(exec.onJournal ? { onJournal: exec.onJournal } : {}),
     }, {
       rows: started.resume,
       ...(occurrenceResume ? { plan: occurrenceResume } : {}),

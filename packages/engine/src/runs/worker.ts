@@ -33,7 +33,9 @@ import { clearRequests, cliProcess, serveRequests, type RunCli } from "./request
 import { createSteps, type InnerRunner, type Steps, type StepsNote } from "../steps/steps.js";
 import { laterEndpoint, openEndpoint } from "../protocol/endpoint.js";
 import type { StepEndpoint } from "../protocol/calls.js";
-import { joinServer, type JoinedReport } from "./join-endpoint.js";
+import { joinServer } from "./join-endpoint.js";
+import type { JoinedCall } from "../steps/joined.js";
+import type { RunJournal } from "../run-rows.js";
 import { SteeringBoard } from "../steps/steering.js";
 import type { ActivityEntry, ActivityStep, OnActivity } from "../steps/activity.js";
 import { bootId, processAlive } from "../process-alive.js";
@@ -118,9 +120,10 @@ export function currentWorkflows(paths: HomePaths, projectDir: string): Record<s
 function runJoins(paths: HomePaths, runId: string, endpoint: StepEndpoint | undefined, onActivity: OnActivity, log: (line: string) => void) {
   let ready = false;
   const holds = sessionHolds(paths, { urlOf: (sessionId, pid) => served?.urlOf(sessionId, pid) });
-  // The step's end on a joined done report comes with stage 2's step end. Until then the log says it.
-  const onReport = ({ sessionId, report }: JoinedReport) => log(`${stamp()} report     the person's program in session ${sessionId} reported ${report.status}`);
-  const served = endpoint && joinServer(runId, endpoint, holds, { onActivity, onReport });
+  const onCall = ({ sessionId, taken }: JoinedCall) => taken && log(`${stamp()} report     the person's program in session ${sessionId} reported ${taken.status}`);
+  // The run's rows, which the manager hands over before each execution runs.
+  let journal: RunJournal | undefined;
+  const served = endpoint && joinServer(runId, endpoint, holds, { onActivity, onCall, journal: () => journal });
   const hand = (runner: Pick<ReturnType<typeof createSteps>, "join">) => {
     if (!ready) return;
     for (const join of takeJoins(paths, runId)) {
@@ -138,6 +141,10 @@ function runJoins(paths: HomePaths, runId: string, endpoint: StepEndpoint | unde
     hand,
     /** The runner with each turn's step kept, to check a joined report against. */
     track: <S extends Pick<Steps, "run">>(runner: S): S => served?.track(runner) ?? runner,
+    /** The journal's joined calls of a call's row (StepsOptions.joined). */
+    joined: (scope: string, index: number, sessionId: string) => journal?.joined(scope, index, sessionId),
+    /** Take the run's rows for the joined calls (ExecOptions.onJournal). */
+    bind: (rows: RunJournal) => void (journal = rows),
     open: (runner: Pick<ReturnType<typeof createSteps>, "join">) => {
       ready = true;
       hand(runner);
@@ -464,7 +471,7 @@ async function runOnAccounts(
     onUsage: limits.onUsage,
     ...(goNote.steps ? { note: goNote.steps } : {}),
     // A dry run's sessions are stand-ins that no person can step into.
-    ...(options.dryRun ? {} : { holds: joins.holds }),
+    ...(options.dryRun ? {} : { holds: joins.holds, joined: joins.joined }),
     onWait: ({ label }) => log(`${stamp()} waiting    ${label ?? "agent"} waits while the person works in its session`),
   }), { cwd: record.cwd, env: process.env }));
   // A run keeps the workflows as they were when it started. A resume takes the edited ones only
@@ -554,6 +561,7 @@ async function runOnAccounts(
     ...(options.dryRun ? { maxAgents: DRY_RUN_MAX_CALLS } : {}),
     ...(record.overrides ? { stepOverrides: record.overrides } : {}),
     ...(record.defaultModel ?? config.defaultModel ? { defaultModel: record.defaultModel ?? config.defaultModel } : {}),
+    onJournal: joins.bind,
   };
 
   limits.watch(manager);

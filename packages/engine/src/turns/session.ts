@@ -338,7 +338,7 @@ export function createSessions(deps: SessionDeps) {
       const until = Object.keys(limits).length > 1 ? limits : "turn";
       try {
         const goOn = (value: unknown) => continueAfter(value, { away: () => key !== undefined && away(key), join: async (message) => (await end?.(), await deps.join(message, asker())) });
-        const ask = (next: string, sent: number, repairsLeft: number | undefined) => turn(next, maxTurns === undefined && repairsLeft === undefined ? until : { ...limits, ...(maxTurns === undefined ? {} : { turnsLeft: maxTurns - sent }), ...(repairsLeft === undefined ? {} : { repairsLeft }) });
+        const ask = (next: string, sent: number, repairsLeft: number | undefined) => turn(next, maxTurns === undefined && repairsLeft === undefined ? until : { ...limits, ...(maxTurns === undefined ? {} : { turnsLeft: Math.max(0, maxTurns - sent) }), ...(repairsLeft === undefined ? {} : { repairsLeft }) });
         return await untilReported(await turn(prompt, until), { label, maxRepairs, maxTurns }, ask, goOn);
       } finally {
         await end?.();

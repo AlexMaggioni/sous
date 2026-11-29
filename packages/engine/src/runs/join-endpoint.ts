@@ -4,15 +4,18 @@
 // serves the session itself on an endpoint of its own, and no step runs then.
 
 import { randomBytes } from "node:crypto";
-import type { CallReply, EndpointSession, RecordedCall, ReportArgs, SessionRef, StepEndpoint, ToolCall } from "../protocol/calls.js";
+import type { RunJournal } from "../run-rows.js";
+import type { CallReply, EndpointRefusal, EndpointSession, ReportArgs, SessionRef, StepEndpoint, ToolCall } from "../protocol/calls.js";
 import { openEndpoint } from "../protocol/endpoint.js";
 import { systemWords, WORDS } from "../protocol/words.js";
 import type { OnActivity } from "../steps/activity.js";
-import { answerReport, type ReportStep } from "../steps/report.js";
+import { goesOn, stepOf, type JoinedCall } from "../steps/joined.js";
+import { answerJoinedReport, type ReportStep } from "../steps/report.js";
 import type { Steps } from "../steps/steps.js";
 import type { HomePaths } from "./home.js";
 import type { JoinTarget } from "./join.js";
 import { loadRecord, workerAlive, type JoinRequest } from "./records.js";
+import { Refusal } from "./refusal.js";
 import { readHolder, type SessionHolds } from "./session-hold.js";
 import { holdFile } from "./store.js";
 
@@ -43,7 +46,7 @@ export async function joinEndpoint(paths: HomePaths, target: JoinTarget, token: 
     return { protocol: { url: holder.url, token, instructions: systemWords([]) }, close: async () => {} };
   }
   if (workerAlive(loadRecord(paths, target.runId))) {
-    throw new Error("The run's worker could not serve sous's tools to your program, so sous does not open it. Run sous join again.");
+    throw new Refusal("join_unserved", "The run's worker could not serve sous's tools to your program, so sous does not open it.", "Run sous join again.", null);
   }
   const endpoint = await openEndpoint();
   const noStep: CallReply = { accepted: false, code: "no_step", text: WORDS.refusals.no_step };
@@ -55,36 +58,39 @@ export async function joinEndpoint(paths: HomePaths, target: JoinTarget, token: 
   return { protocol: { url: session.url, token, instructions: session.instructions }, close: () => endpoint.close() };
 }
 
-/**
- * A report the joined session's program made that the worker took. `report` is as the step's
- * schema converted it. `call` is the call as the turn's journal row records it, with the turn the
- * person stepped into. A row an older sous saved with no call index gives no turn.
- */
-export interface JoinedReport {
-  sessionId: string;
-  report: ReportArgs;
-  call: Omit<RecordedCall, "turn"> & { turn?: number };
-}
+/** Hears each call the joined session's program made, refused or taken, with its reply. */
+export type OnJoinedCall = (made: JoinedCall) => void;
 
-/** Hears each report the worker takes from a joined session. Stage 2's step end listens here. */
-export type OnJoinedReport = (report: JoinedReport) => void;
+/** A step as track() saw its last turn start: its call's index, and `ended` once that turn gave the step's value. */
+interface Tracked {
+  step: ReportStep;
+  sessionId?: string;
+  index?: number;
+  ended: boolean;
+}
 
 /**
  * The worker's side: it serves each joined session on the run's endpoint with the token its join
  * request carries, and lists report alone. A report is checked as a driven step's: against the
- * step whose turn last ran in the session, as track() saw it, so a done result that does not fit
- * the step's schema is refused with bad_result and a question from a step with `ask: false` with
- * ask_off. A session no turn of this worker ran in has no step to check against, so its reports
- * are taken as they come. Each call and its reply go in the activity of the turn stepped into, and
- * each report taken goes to onReport. A session joined again closes the one before. The session
- * closes, so its token is dead, once the hold that named the person's process names it no more:
- * a look every holds.pollMs sees it, and so does a call that comes first, which gets an error.
+ * step whose turn last ran in the session, as track() saw it, or else the turn the person stepped
+ * into, so a done result that does not fit the step's schema is refused with bad_result and a
+ * question from a step with `ask: false` with ask_off. A done report with no result, on a step
+ * with no schema, is refused with bad_result too (answerJoinedReport). A session no turn of this
+ * worker ran in, as after a resume, has no step to check against, so its reports are refused with
+ * no_step until one runs, unless the journal has the row of the turn stepped into: its step ended.
+ * A report in a session whose step ended is taken and changes nothing. Each call and its reply,
+ * refused here or by the endpoint, go in the activity of the turn stepped into and to onCall, and
+ * while the step goes on to the journal, under that turn, before the reply goes back (RunJournal
+ * join). The step's next turn in the session reads them there. A session joined again closes the
+ * one before. The session closes, so its token is dead, once the hold that named the person's process names it no
+ * more: a look every holds.pollMs sees it, and so does a call that comes first, which gets an error.
  */
-export function joinServer(runId: string, endpoint: StepEndpoint, holds: Pick<SessionHolds, "held" | "pollMs">, options: { onActivity: OnActivity; onReport?: OnJoinedReport }) {
+export function joinServer(runId: string, endpoint: StepEndpoint, holds: Pick<SessionHolds, "held" | "pollMs">, options: { onActivity: OnActivity; onCall?: OnJoinedCall; journal?: () => RunJournal | undefined }) {
   // given: the hold named the person's process once, so a hold that names it no more means they left.
   const served = new Map<string, { pid: number; session: EndpointSession; given: boolean }>();
-  // The step of the turn that last ran in each session, by session id.
-  const steps = new Map<string, ReportStep>();
+  // The step of the turn that last ran in each session, by session id, and of each turn, by scope and call index.
+  const steps = new Map<string, Tracked>();
+  const turns = new Map<string, Tracked>();
   let timer: NodeJS.Timeout | undefined;
   const drop = (sessionId: string) => {
     served.get(sessionId)?.session.close();
@@ -106,24 +112,39 @@ export function joinServer(runId: string, endpoint: StepEndpoint, holds: Pick<Se
       if (!join.token) return;
       const ref: SessionRef = join.session ?? { scope: runId, key: join.sessionId, label: join.sessionId };
       const step = join.turn === undefined ? undefined : { scope: ref.scope, callIndex: join.turn, label: ref.label };
+      // The step the session's turn checks against, and whether it ended: as this worker saw its
+      // last turn, or else as the journal row of the turn stepped into has it, after a resume.
+      const known = (): { tracked?: Tracked; ended: boolean } => {
+        const tracked = steps.get(join.sessionId) ?? (join.turn === undefined ? undefined : turns.get(`${ref.scope}#${join.turn}`));
+        if (tracked) return { tracked, ended: tracked.ended };
+        const row = step && options.journal?.()?.row(ref.scope, step.callIndex);
+        return { ended: row !== undefined && !goesOn(row.result) };
+      };
+      const answer = (call: { tool: string; args: unknown; id?: string }, reply: CallReply, now = known(), taken?: ReportArgs): CallReply => {
+        if (step) {
+          options.onActivity(step, { kind: "tool", tool: `mcp__sous__${call.tool}`, text: JSON.stringify(call.args) });
+          options.onActivity(step, { kind: "tool-result", tool: `mcp__sous__${call.tool}`, text: reply.text });
+        }
+        const index = now.tracked?.index ?? join.turn;
+        const turn = index === undefined ? {} : { turn: index };
+        const made: JoinedCall = { sessionId: join.sessionId, call: { tool: call.tool, args: call.args, session: ref, ...turn, ...(call.id ? { id: call.id } : {}), reply }, ...(taken ? { taken } : {}) };
+        if (!now.ended && index !== undefined) options.journal?.()?.join({ ...made.call, turn: index });
+        options.onCall?.(made);
+        return reply;
+      };
       const onCall = (call: ToolCall): CallReply => {
         if (holds.held(runId, join.sessionId)?.pid !== join.pid) {
           drop(join.sessionId);
           throw new Error("The person left this session, so its token is dead.");
         }
-        const args = call.args as ReportArgs;
-        const { reply, taken } = answerReport(args, steps.get(join.sessionId) ?? {});
-        if (step) {
-          options.onActivity(step, { kind: "tool", tool: "mcp__sous__report", text: JSON.stringify(call.args) });
-          options.onActivity(step, { kind: "tool-result", tool: "mcp__sous__report", text: reply.text });
-        }
-        if (taken) {
-          const turn = join.turn === undefined ? {} : { turn: join.turn };
-          options.onReport?.({ sessionId: join.sessionId, report: taken, call: { tool: "report", args: call.args, session: ref, ...turn, ...(call.id ? { id: call.id } : {}), reply } });
-        }
-        return reply;
+        const now = known();
+        if (now.ended) return answer(call, { accepted: true, text: WORDS.noStepReport }, now);
+        if (!now.tracked) return answer(call, { accepted: false, code: "no_step", text: WORDS.stepUnknown }, now);
+        const { reply, taken } = answerJoinedReport(call.args as ReportArgs, now.tracked.step);
+        return answer(call, reply, now, taken);
       };
-      served.set(join.sessionId, { pid: join.pid, session: endpoint.session(ref, { tools: [], reach: [], onCall }, join.token), given: false });
+      const onRefused = ({ reply, ...call }: EndpointRefusal) => void answer(call, reply);
+      served.set(join.sessionId, { pid: join.pid, session: endpoint.session(ref, { tools: [], reach: [], onCall, onRefused }, join.token), given: false });
       timer ??= setInterval(look, holds.pollMs);
       timer.unref();
     },
@@ -134,12 +155,20 @@ export function joinServer(runId: string, endpoint: StepEndpoint, holds: Pick<Se
       entry.given = true;
       return entry.session.url;
     },
-    /** `runner` with each turn's step kept by the session it runs in, to check a joined report against. */
+    /** `runner` with each turn's step kept by the session it runs in and by its call, to check a joined report against. */
     track<S extends Pick<Steps, "run">>(runner: S): S {
-      const run: Steps["run"] = (prompt, call) => {
-        const step: ReportStep = { ...(call.label === undefined ? {} : { label: call.label }), ...(call.schema === undefined ? {} : { schema: call.schema }), ...(call.ask === false ? { ask: false } : {}), ...(call.untilDone ? { untilDone: true } : {}) };
-        if (call.continueFromSession && !call.fork) steps.set(call.continueFromSession.sessionId, step);
-        return runner.run(prompt, { ...call, onSessionOpen: (ref) => (steps.set(ref.sessionId, step), call.onSessionOpen?.(ref)) });
+      const run: Steps["run"] = async (prompt, call) => {
+        const tracked: Tracked = { step: stepOf(call), ...(call.callIndex === undefined ? {} : { index: call.callIndex }), ended: false };
+        const keep = (sessionId: string) => (steps.set(sessionId, tracked), (tracked.sessionId = sessionId));
+        if (call.callIndex !== undefined) turns.set(`${call.runId ?? runId}#${call.callIndex}`, tracked);
+        if (call.continueFromSession && !call.fork) keep(call.continueFromSession.sessionId);
+        let value: unknown;
+        try {
+          value = await runner.run(prompt, { ...call, onSessionOpen: (ref) => (keep(ref.sessionId), call.onSessionOpen?.(ref)) });
+          return value;
+        } finally {
+          tracked.ended = !goesOn(value);
+        }
       };
       return { ...runner, run };
     },

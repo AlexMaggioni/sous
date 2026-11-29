@@ -73,7 +73,7 @@ export interface RunDetail extends RunView {
   durationMs?: number;
   /** The saved state with the steps above, without the script and the journals. sous show
    *  --full --json prints it. */
-  engineState?: Omit<PersistedRunState, "script" | "journal" | "nestedJournal" | "calls">;
+  engineState?: Omit<PersistedRunState, "script" | "journal" | "nestedJournal" | "joining" | "calls">;
   failure?: Failure;
 }
 
@@ -200,7 +200,7 @@ export function runDetail(paths: HomePaths, id: string): RunDetail {
   const steps = withAsking(tried, view.questions, record.runId);
   let engineState: RunDetail["engineState"];
   if (shown) {
-    const { script: _script, journal: _journal, nestedJournal: _nested, calls: _calls, ...rest } = shown;
+    const { script: _script, journal: _journal, nestedJournal: _nested, joining: _joining, calls: _calls, ...rest } = shown;
     // The engine's state keeps the statuses the engine saves, so there a step that asked is done.
     engineState = { ...rest, agents: tried };
   }

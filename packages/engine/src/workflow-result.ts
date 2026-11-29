@@ -234,6 +234,10 @@ export interface JournalEntry {
   /** Every sous tool call made in this turn, accepted or refused, in the order it came. Replay
    *  applies the accepted ones' effects in that order and calls no program. Not part of the hash. */
   toolCalls?: RecordedCall[];
+  /** The calls of a person's program in this call's session, which they stepped into with `sous
+   *  join`, accepted or refused, in the order they came. Each was written as it came, before its
+   *  reply went back, and a turn of the call reads them back. Not part of the hash. */
+  joined?: RecordedCall[];
   /** What the queue delivered in this turn's note block, in order. Replay reads it back. Not part
    *  of the hash, since only what the script wrote counts there. */
   deliveries?: Delivery[];

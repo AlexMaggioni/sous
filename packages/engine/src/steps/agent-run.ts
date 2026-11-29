@@ -223,6 +223,8 @@ export interface EngineFields<S extends TSchema | undefined = TSchema | undefine
 /** What a turn adds to its journal row through EngineFields.onRecord. */
 export interface RowRecord {
   toolCalls?: RecordedCall[];
+  /** The calls of the person's program in the session they stepped into, as the run's rows keep them. */
+  joined?: RecordedCall[];
   recoveries?: Recoveries;
   subagents?: SubagentRecord[];
 }

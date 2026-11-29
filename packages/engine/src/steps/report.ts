@@ -38,6 +38,17 @@ export function answerReport(args: ReportArgs, step: ReportStep): { reply: CallR
 }
 
 /**
+ * answerReport for a report from a session the person stepped into with `sous join`. sous never
+ * sees the text of that turn, so on a step with no schema a done report with no result is refused
+ * with bad_result, and the reply asks for the answer in result. A working report with no result
+ * is taken, and gives the step no value, so its next turn runs on its program.
+ */
+export function answerJoinedReport(args: ReportArgs, step: ReportStep): { reply: CallReply; taken?: ReportArgs } {
+  if (args.status === "done" && step.schema === undefined && args.result === undefined) return { reply: { accepted: false, code: "bad_result", text: WORDS.joinedNoResult } };
+  return answerReport(args, step);
+}
+
+/**
  * Runs one turn of a test's or the dry run's runner, which gets `report` in place of an endpoint.
  * Each report is checked as the endpoint and the steps module check a program's, and gets the
  * same reply. The turn's last accepted report gives its value: the status object for a step that

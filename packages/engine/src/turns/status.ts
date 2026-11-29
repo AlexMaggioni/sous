@@ -7,6 +7,17 @@ export { REPORT_PROMPT } from "../steps/answer.js";
 /** The turn sous sends after "working", and after the person leaves a session they stepped into. */
 export const CONTINUE_PROMPT = "Continue the task.";
 
+/** The row of a turn the person stepped into with `sous join`: the agent is still working, so the
+ *  step sends its next turn once the person leaves the session. */
+export const JOINED = { status: "working", result: null, message: "The person stepped in." } as const;
+
+/** True for a turn after which the session was the person's: one that asked, or that the person
+ *  stepped into. The next turn may then end on the person's report and send nothing. */
+export function handedOver(value: unknown): boolean {
+  const { status, message } = (value ?? {}) as { status?: unknown; message?: unknown };
+  return status === "question" || (status === JOINED.status && message === JOINED.message);
+}
+
 /** What a turn says of its task. */
 export type TurnStatusName = "done" | "working" | "question";
 

@@ -7,6 +7,7 @@
 
 import { noReportError, stepLimitError } from "../errors.js";
 import { WORDS } from "../protocol/words.js";
+import { handedOver } from "./status.js";
 
 /** The value of a turn that ended with no report. `refusedStops` and `turns` are set only above 0 and 1. */
 export interface SilentTurn {
@@ -59,11 +60,13 @@ export function repairs(label: string, maxRepairs: number | undefined): { after(
 /**
  * A step with until "turn" after its first turn, whose value is `value`. Each later turn goes
  * through `ask`, with the count of turns sent so far and the refused stops maxRepairs leaves for
- * it, and counts toward maxTurns. A turn that reports a question carries its refused stops, and
- * the steps module gives a turn past them as silent with its count. A silent turn gets the status
- * question as a turn of its own. A turn that reported goes to `next`, which gives the prompt of a
- * turn to go on with, after a question the person answered, or undefined to end. One count of
- * repairs covers every turn of the step. Gives the value of the last turn.
+ * it, and counts toward maxTurns. A turn after one that handed the session to the person goes out
+ * with no turns left, and the steps module fails it only when it would run the program. A turn
+ * that reports a question carries its refused stops, and the steps module gives a turn past them
+ * as silent with its count. A silent turn gets the status question as a turn of its own. A turn
+ * that reported goes to `next`, which gives the prompt of a turn to go on with, after a question
+ * the person answered, or undefined to end. One count of repairs covers every turn of the step.
+ * Gives the value of the last turn.
  */
 export async function untilReported(
   value: unknown,
@@ -74,7 +77,7 @@ export async function untilReported(
   const repaired = repairs(step.label, step.maxRepairs);
   let sent = 1;
   for (let prompt = repaired.after(value) ?? (await next(value)); prompt !== undefined; prompt = repaired.after(value) ?? (await next(value))) {
-    if (step.maxTurns !== undefined && sent >= step.maxTurns) throw stepLimitError(step.label, "maxTurns", step.maxTurns);
+    if (step.maxTurns !== undefined && sent >= step.maxTurns && !handedOver(value)) throw stepLimitError(step.label, "maxTurns", step.maxTurns);
     value = await ask(prompt, sent, repaired.left());
     sent++;
   }
