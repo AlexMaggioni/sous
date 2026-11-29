@@ -165,6 +165,24 @@ function jsonLines(file: string): Array<Record<string, unknown>> {
 }
 
 /**
+ * Every line of the file a program keeps for a session, oldest first: Claude Code's session file
+ * under CLAUDE_CONFIG_DIR, or ~/.claude, and Codex's rollout of the thread under CODEX_HOME, or
+ * ~/.codex.
+ */
+export function programLines(program: "claude" | "codex", sessionId: string): Array<Record<string, unknown>> {
+  if (program === "claude") {
+    const folder = join(process.env.CLAUDE_CONFIG_DIR ?? join(homedir(), ".claude"), "projects");
+    const [file] = filesUnder(folder, (name) => name === `${sessionId}.jsonl`);
+    if (!file) throw new Error(`no Claude Code session file for ${sessionId} under ${folder}`);
+    return jsonLines(file);
+  }
+  const folder = join(process.env.CODEX_HOME ?? join(homedir(), ".codex"), "sessions");
+  const [file] = filesUnder(folder, (name) => name.startsWith("rollout-") && name.endsWith(`${sessionId}.jsonl`));
+  if (!file) throw new Error(`no Codex rollout for thread ${sessionId} under ${folder}`);
+  return jsonLines(file);
+}
+
+/**
  * The user messages a program kept in its session file, oldest first, as the text the program got.
  * Claude Code: the session's `user` lines under CLAUDE_CONFIG_DIR, or ~/.claude, past tool results
  * and the lines Claude Code adds itself (isMeta). Codex: the user messages of the thread's rollout
