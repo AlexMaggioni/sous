@@ -16,13 +16,14 @@ import { closeSessionToken, openSessionToken, tokenHash } from "./session-tokens
 /** The steps of run `runId` with a token in each program's env, `codeSession`, which opens the
  *  token of one script step's command, and `tokens`, each token open now by its SHA-256 in hex,
  *  for the requests its programs send (runs/requests.ts). `given.cwd` is the folder of a step that
- *  names none, and `given.env` the environment git runs in to find a step's repository (the
- *  worker's own, since this module reads no environment). */
+ *  names none, so every agent step gets both the kept-out list and the marker. `given.env` is the
+ *  environment git runs in to find a step's repository (the worker's own, since this module reads
+ *  no environment), and `given.dryRun` runs no git, since a dry run starts no program. */
 export function withSessionTokens(
   paths: HomePaths,
   runId: string,
   steps: Steps,
-  given: { cwd?: string; env?: NodeJS.ProcessEnv } = {},
+  given: { cwd: string; env?: NodeJS.ProcessEnv; dryRun?: boolean },
 ): Steps & { codeSession(step?: ActivityStep): { env: Record<string, string>; close(): void }; tokens: ReadonlyMap<string, string> } {
   const tokens = new Map<string, string>();
   const shut = (token: string) => {
@@ -56,10 +57,9 @@ export function withSessionTokens(
         opened = ref.sessionId;
         call.onSessionOpen?.(ref);
       };
-      const cwd = call.cwd ?? given.cwd;
-      const sandbox = cwd === undefined ? {} : { sandbox: keepOut(paths, cwd, given.env) };
+      const sandbox = keepOut(paths, call.cwd ?? given.cwd, given.env, { git: given.dryRun !== true });
       const env = { ...call.env, SOUS_SESSION_TOKEN: token, SOUS_SANDBOXED: "1" };
-      const result = await steps.run(prompt, { ...call, env, ...sandbox, onSessionOpen });
+      const result = await steps.run(prompt, { ...call, env, sandbox, onSessionOpen });
       // A held turn that ends well keeps its program open for the session's next turn.
       keeps = call.hold === true && opened !== undefined;
       return result;

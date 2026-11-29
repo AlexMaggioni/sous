@@ -234,6 +234,9 @@ export interface ExecOptions {
   codeEnv?: CodeStepEnv;
   /** Handed the run's rows for its joined sessions before it runs, on each execution: a joined call it takes is saved at once. */
   onJournal?: (journal: RunJournal) => void;
+  /** A stop the host asks for, also before the run is taken: once it aborts, the run stops as
+   *  stop() stops it, before its first step when it aborted first. Pass it again on resume. */
+  stopSignal?: AbortSignal;
 }
 
 /** Options every run of a manager gets. */
@@ -1000,7 +1003,9 @@ export class WorkflowManager extends EventEmitter {
     exec: ExecOptions = {},
     resume?: WorkflowResume,
   ): Promise<WorkflowRunResult> {
-    const { maxAgents, concurrency, agentRetries, confirm, onNestedWorkflow } = exec;
+    const { maxAgents, concurrency, agentRetries, confirm, onNestedWorkflow, stopSignal } = exec;
+    if (stopSignal?.aborted) this.stop(managed.runId);
+    else stopSignal?.addEventListener("abort", () => this.stop(managed.runId), { once: true });
     const resolvedConcurrency = concurrency ?? this.concurrency;
     const resolvedAgentRetries = agentRetries ?? this.defaultAgentRetries;
     const publish = (event: EngineRunEvent, actions?: RunEventPublicationActions) =>
@@ -1732,6 +1737,7 @@ export class WorkflowManager extends EventEmitter {
       ...(exec.stepOverrides ? { stepOverrides: exec.stepOverrides } : {}),
       ...(exec.codeEnv ? { codeEnv: exec.codeEnv } : {}),
       ...(exec.onJournal ? { onJournal: exec.onJournal } : {}),
+      ...(exec.stopSignal ? { stopSignal: exec.stopSignal } : {}),
     }, {
       rows: started.resume,
       ...(occurrenceResume ? { plan: occurrenceResume } : {}),

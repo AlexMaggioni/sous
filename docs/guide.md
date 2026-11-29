@@ -608,7 +608,7 @@ the service resumes it. `sous show` prints it, and `sous doctor` checks the acco
 | `sous inbox`, `sous answer <q> <text>` | questions waiting for you, and answering one. `--value-json` reads the text as JSON, such as `'{"a": 1}'`. Without it the text is the answer, and text that starts with `{` or `[` gets a note. The answer file keeps `by` and `through`. |
 | `sous approve <q>`, `sous send-back <q> <note>` | answer a breakpoint. `sous answer <q> stop` stops the run. |
 | `sous pause <run>`, `sous resume <run> [--latest \| --same]` | finish the running steps and start nothing new; go on from there |
-| `sous stop <run>` | end the run. sous commits what is left in its worktrees and removes their folders. The branches stay, unless they never moved. The stop also stops each child run, which is a run that a step of it started with `sous run`, and the runs those started. The reply's `childRuns` names them. `--step` stops no child run. |
+| `sous stop <run>` | end the run. sous commits what is left in its worktrees and removes their folders. The branches stay, unless they never moved. The stop also stops each child run, which is a run that a step of it started with `sous run`, and the runs those started. The reply's `childRuns` names them. A run whose worker still starts stops once the worker is ready, before its first step. `--step` stops no child run. |
 | `sous stop <run> --step <name>` | stop one running step, by the name `sous log` gives it, such as `"ticket A: implementer"`. The run pauses on it, and `sous resume` goes on with it in its session. |
 | `sous join <run> <step> [--call N]` | step into an agent step's session in this terminal, as in [Stepping into a session](#stepping-into-a-session) |
 | `sous tell <run> --step <name> "<message>" [--call N]` | give a running agent step a message, which it reads after its current tool call. The step goes on. The step is its label or its name in `sous log`, as `sous step` takes it. Each running call of the step gets it, and `--call N` tells only the Nth call, counted as `sous step --call` counts them. The reply's `calls` lists each call told with its `step` name, its `call` number and its `delivery`. The reply's `delivery` is `delivered`, or `pending` while the step has not read it within 5 seconds. A code step fails with `step_takes_no_message`, a step that does not run now with `step_not_running`, and a step in a turn that takes no message for a moment, such as a compact, or between two turns, with `turn_not_steerable`. |
@@ -1128,8 +1128,8 @@ remove or release a schedule or a trigger, every `sous daemon` command but its s
 account, `sous update`, `sous skill install`, `sous hook install` and `sous hook remove`, since
 the skill and the hook serve every session of the machine. Their reads stay allowed: `sous schedule
 list`, `sous trigger list`, `sous daemon status`, `sous account list`, `sous update --check`,
-`sous skill check` and `sous skill path`. A step's `sous run` starts only the workflows its grant
-allows.
+`sous skill check` and `sous skill path`. `sous serve` is refused too, since it starts a server
+that never returns to the step. A step's `sous run` starts only the workflows its grant allows.
 
 sous knows who calls from the environment: `SOUS_SESSION_TOKEN` is a step of a run, `CODEX_THREAD_ID` is
 Codex, and `CLAUDECODE=1` is Claude Code, in that order. Anything else is the person. A write

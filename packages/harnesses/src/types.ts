@@ -128,7 +128,7 @@ export interface Step {
    * The paths the program's sandbox keeps the step from writing, and the paths it must still let
    * the step write beyond the program's own writable roots, all absolute. denyWrite holds sous's
    * data folders and top-level file patterns, such as /home/.sous/runs or /home/.sous/*.json.
-   * allowWrite holds the step's folder, SOUS_HOME/requests and the step's git common dir. Claude
+   * allowWrite holds the step's folder, SOUS_HOME/requests and the step's git dirs. Claude
    * Code turns its sandbox on with the shell writable everywhere but denyWrite, and an Edit deny
    * rule for each path. Codex runs under a permission profile with SOUS_HOME read and allowWrite
    * write, and leaves read-only as it is. Undefined runs the step with no sandbox, as before.

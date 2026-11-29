@@ -28,19 +28,22 @@ const FILES = ["*.json", "*.jsonl", "*.env", "*.pid", "*.tmp", ".write-check-*"]
  * file that is a link keeps its name on the list and adds its target, unless the target is a path
  * of allowWrite or a folder above one. allowWrite holds the step's folder, the home's requests
  * folder (and its target when it is a link), and the git common dir of `cwd` when `cwd` is in a
- * repository, so a step's commits work. A scratch step gets none: its folder is no checkout of
- * its own, even when the home sits inside a repository or the scratch folder is a link into one. `env` is the environment git runs in,
- * which the caller passes (the worker's own); git's repository variables in it are dropped, so a
- * worker started from a git hook finds `cwd`'s repository and not the hook's. Without it, git runs
- * in the process's environment as it is.
+ * repository, so a step's commits work. A worktree also has its own git dir, inside the common
+ * dir: Codex keeps it read-only unless its profile names it. A scratch step gets none: its folder
+ * is no checkout of its own, even when the home sits inside a repository or the scratch folder is
+ * a link into one.
+ * `env` is the environment git runs in, which the caller passes (the worker's own); git's
+ * repository variables in it are dropped, so a worker started from a git hook finds `cwd`'s
+ * repository and not the hook's. Without it, git runs in the process's environment as it is.
+ * `git: false` runs no git and leaves the git dirs out, for a dry run, which starts no program.
  */
-export function keepOut(paths: HomePaths, cwd: string, env?: NodeJS.ProcessEnv): KeepOut {
+export function keepOut(paths: HomePaths, cwd: string, env?: NodeJS.ProcessEnv, { git = true }: { git?: boolean } = {}): KeepOut {
   const home = homePaths(realPath(paths.home));
   const step = realPath(cwd);
   // The requests folder the worker reads (runs/requests.ts), named under the real home and followed.
   const requests = [home.requests, realPath(paths.requests)];
-  const common = under(realPath(home.scratch), step) ? undefined : gitCommonDir(cwd, step, env);
-  const allowWrite = unique([step, ...requests, ...(common ? [realPath(common)] : [])]);
+  const repository = !git || under(realPath(home.scratch), step) ? [] : gitDirs(cwd, step, env);
+  const allowWrite = unique([step, ...requests, ...repository.map((dir) => realPath(dir))]);
   const folders = [home.runs, ...Object.values(runFolders(home.home)), home.workflows, home.approved, home.trash, ...triggerFolders(home), homeSources(home)];
   const files = FILES.map((pattern) => join(home.home, pattern));
   const targets = [...folders, ...linkedFiles(home.home)].map((path) => realPath(path));
@@ -88,15 +91,16 @@ function realPath(path: string, links = 0): string {
   return parent === full ? full : join(realPath(parent, links), basename(full));
 }
 
-/** The repository folder that every worktree of `cwd`'s repository shares, or undefined when
- *  `cwd` is in no repository or git is missing. git names it from a subfolder by a path relative
- *  to the real folder, `real`, so a link in `cwd` does not move it. */
-function gitCommonDir(cwd: string, real: string, env: NodeJS.ProcessEnv | undefined): string | undefined {
+/** The repository folder that every worktree of `cwd`'s repository shares, then `cwd`'s own git
+ *  dir when it is another (a worktree's), or none when `cwd` is in no repository or git is
+ *  missing. git names them from a subfolder by a path relative to the real folder, `real`, so a
+ *  link in `cwd` does not move them. */
+function gitDirs(cwd: string, real: string, env: NodeJS.ProcessEnv | undefined): string[] {
   const own = env && Object.fromEntries(Object.entries(env).filter(([name]) => !GIT_REPOSITORY.includes(name)));
   try {
-    const out = execFileSync("git", ["rev-parse", "--git-common-dir"], { cwd, env: own, encoding: "utf8", timeout: 5000, stdio: ["ignore", "pipe", "ignore"] }).trim();
-    return out ? resolve(real, out) : undefined;
+    const out = execFileSync("git", ["rev-parse", "--git-common-dir", "--git-dir"], { cwd, env: own, encoding: "utf8", timeout: 5000, stdio: ["ignore", "pipe", "ignore"] });
+    return unique(out.split("\n").filter(Boolean).map((line) => resolve(real, line)));
   } catch {
-    return undefined;
+    return [];
   }
 }

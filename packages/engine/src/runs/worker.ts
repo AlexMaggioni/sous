@@ -19,7 +19,7 @@ import { approvedLookup } from "./approval-check.js";
 import { workflowHash } from "./approvals.js";
 import { authorAnsweredBy } from "./consent.js";
 import { Refusal } from "./refusal.js";
-import { activityWriter, endWorker, loadRecord, loadSnapshot, needRecord, placeNotes, requestJoin, saveSnapshot, scopePrefix, takeJoins, takeNote, takePause, takeStepStops, takeTells, TELL_RECEIPTS, runsUnder, updateRecord, workerAlive, type NoteRequest, type RunRecord, type TellOutcome } from "./records.js";
+import { activityWriter, endWorker, loadRecord, loadSnapshot, needRecord, placeNotes, requestJoin, requestStop, saveSnapshot, scopePrefix, takeJoins, takeNote, takePause, takeStepStops, takeStop, takeTells, TELL_RECEIPTS, runsUnder, updateRecord, workerAlive, type NoteRequest, type RunRecord, type TellOutcome } from "./records.js";
 import { markClaimStopped, refuseLaterRun, stopWaitingClaim } from "./triggers/start.js";
 import { readActions, recordAction, type Who } from "./actions.js";
 import type { StopOutcome, StopResult } from "./stop.js";
@@ -71,16 +71,46 @@ function dryRunCheck(log: (line: string) => void, options: WorkerOptions) {
   };
 }
 
-/** Takes the steer signal and the stop signals for this go, and returns what lets them go. */
-function listenForSignals(onSteer: () => void, onStop: () => void): () => void {
+/** Holds the stop signals while a worker starts, so one that lands before the go listens waits for
+ *  the go's own handler, which Node hands it on a later turn, and does not end the process. */
+const onEarlyStop = () => {};
+
+function holdStopSignal(): () => void {
+  process.on("SIGTERM", onEarlyStop);
+  process.on("SIGINT", onEarlyStop);
+  return () => {
+    process.off("SIGTERM", onEarlyStop);
+    process.off("SIGINT", onEarlyStop);
+  };
+}
+
+/** Takes the steer signal and the stop signals for this go, and returns what lets them go. The
+ *  hold of the start lets go once the go listens. A stop asked before, which `stopped` takes,
+ *  stops the go at once. */
+function listenForSignals(onSteer: () => void, onStop: () => void, stopped: () => boolean): () => void {
   steerHandlers.add(onSteer);
   process.on("SIGTERM", onStop);
   process.on("SIGINT", onStop);
+  process.off("SIGTERM", onEarlyStop);
+  process.off("SIGINT", onEarlyStop);
+  if (stopped()) onStop();
   return () => {
     steerHandlers.delete(onSteer);
     process.off("SIGTERM", onStop);
     process.off("SIGINT", onStop);
   };
+}
+
+/** A worker that takes no signal, as a dry run in the cli's own process, looks for the stop file
+ *  instead. The record never says such a worker listens, so `sous stop` leaves the file and sends
+ *  no signal. */
+function watchStopFile(paths: HomePaths, runId: string, onStop: () => void, pollMs: number): () => void {
+  const look = () => {
+    if (takeStop(paths, runId)) onStop();
+  };
+  look();
+  const timer = setInterval(look, pollMs);
+  return () => clearInterval(timer);
 }
 
 /**
@@ -286,7 +316,16 @@ function stopUnstopped(paths: HomePaths, runId: string): void {
   }
 }
 
-/** Stop one run. A running one gets SIGTERM. A paused one is marked stopped here. */
+/** `sous stop --step` writes its request, with each call to stop, then sends SIGUSR2. */
+function stopSteps(paths: HomePaths, runId: string, manager: WorkflowManager, log: (line: string) => void): void {
+  for (const { step, calls } of takeStepStops(paths, runId)) {
+    let stopped = 0;
+    for (const call of calls) stopped += manager.cancelAgentSteps(runId, call);
+    log(`${stamp()} ${stopped ? `stopping   ${step}` : `no step    ${step} runs; nothing stopped`}`);
+  }
+}
+
+/** Stop one run. A running one gets SIGTERM, once it listens. A paused one is marked stopped here. */
 export function stopOneRun(paths: HomePaths, found: RunRecord, who: Who): Omit<StopResult, "children"> {
   const { runId } = found;
   let record = found;
@@ -304,7 +343,7 @@ export function stopOneRun(paths: HomePaths, found: RunRecord, who: Who): Omit<S
     if (!workerAlive((record = needRecord(paths, runId)))) return { outcome: "never-started" };
   }
   markClaimStopped(paths, record);
-  process.kill(record.pid!, "SIGTERM");
+  requestStop(paths, record);
   recordAction(paths, { act: "stop", ...who, runId });
   return { outcome: "stopping" };
 }
@@ -498,7 +537,7 @@ async function runOnAccounts(
     // A dry run's sessions are stand-ins that no person can step into.
     ...(options.dryRun ? {} : { holds: joins.holds, joined: joins.joined }),
     onWait: ({ label }) => log(`${stamp()} waiting    ${label ?? "agent"} waits while the person works in its session`),
-  }), { cwd: record.cwd, env: process.env }));
+  }), { cwd: record.cwd, env: process.env, dryRun: options.dryRun === true }));
   // A run keeps the workflows as they were when it started. A resume takes the edited ones only
   // after `sous resume --latest`.
   const takeLatest = mode === "resume" && record.resumeLatest === true;
@@ -540,19 +579,13 @@ async function runOnAccounts(
   const from = logSteps(manager, paths, runId, log);
 
   let stopping = false;
-  // `sous stop --step` writes its request, with each call to stop, then sends SIGUSR2.
-  const onStopSteps = () => {
-    for (const { step, calls } of takeStepStops(paths, runId)) {
-      let stopped = 0;
-      for (const call of calls) stopped += manager.cancelAgentSteps(runId, call);
-      log(`${stamp()} ${stopped ? `stopping   ${step}` : `no step    ${step} runs; nothing stopped`}`);
-    }
-  };
+  // The run stops on it also when the stop came before the engine took the run.
+  const stops = new AbortController();
   // The tells go first. sendTells hands each message to its call's seam at once, so a call told and
   // stopped by the same signal is handed the message before the stop aborts it.
   const onSteer = () => {
     sendTells(paths, runId, steering, onActivity, log);
-    onStopSteps();
+    stopSteps(paths, runId, manager, log);
     joins.hand(runner);
   };
   let served: ReturnType<typeof serveRequests> | undefined;
@@ -561,14 +594,15 @@ async function runOnAccounts(
     const first = !stopping;
     stopping = true;
     log(`${stamp()} stopping`);
-    manager.stop(runId);
+    stops.abort();
     // A request in flight may still start a run under this one, which no stop has found. Once each
     // has its answer, those runs stop too. One taken after the stop starts no run.
     if (first && served?.busy()) stoppedUnder = served.settled().then(() => stopUnstopped(paths, runId), () => {});
   };
   const releaseSteer = options.handleSignals ? holdSteerSignal() : undefined;
   const releasePause = options.handleSignals ? answerPause(paths, runId, manager, log) : undefined;
-  const releaseSignals = options.handleSignals ? listenForSignals(onSteer, onStop) : undefined;
+  const releaseSignals = options.handleSignals ? listenForSignals(onSteer, onStop, () => takeStop(paths, runId)) : undefined;
+  let releaseStopFile: (() => void) | undefined;
   // A tell sent before the steps start gets its receipt now. No call is open yet, so it is no_turn,
   // and the cli tells from the run's steps whether its call runs.
   sendTells(paths, runId, steering, onActivity, log);
@@ -577,6 +611,7 @@ async function runOnAccounts(
     agent: runner,
     cwd: record.cwd,
     confirm: confirm as never,
+    stopSignal: stops.signal,
     // Code steps also get the project folder, since a run may work elsewhere (a worktree, a scratch folder).
     // Each command gets a session token of the run too, so a sous command from it is a step's,
     // not the person's, also in a dry run in the cli's own process.
@@ -596,6 +631,9 @@ async function runOnAccounts(
   // its step again, and while the login is still gone the step fails and the run pauses again.
   let why: string | undefined;
   try {
+    // It starts inside the try, so the finally clears its timer also when the start throws. Its first
+    // look takes a stop sent before it started.
+    if (!options.handleSignals) releaseStopFile = watchStopFile(paths, runId, onStop, pollMs);
     // A sandboxed step's sous commands that write come through the requests folder.
     if (options.runCli && !options.dryRun) served = serveRequests(paths, runId, { tokens: runner.tokens, isStopping: () => stopping, runCli: options.runCli, env: process.env });
     await endpoint?.open();
@@ -629,6 +667,7 @@ async function runOnAccounts(
     await endpoint?.close().catch(() => {});
     tail.hold();
     releaseSignals?.();
+    releaseStopFile?.();
     // Each request in flight gets its answer, for 30 s at most, and then the runs those requests
     // started after a stop began are stopped.
     await served?.close();
@@ -681,6 +720,8 @@ export async function workerMain(runId: string, mode: "start" | "resume"): Promi
   // The record names this process from its launch, so `sous tell` and `sous stop --step` may signal
   // it before the steps start or after they end. The handler stays until the pid clears.
   const release = holdSteerSignal();
+  // A stop may come as soon as the record names this process, too.
+  const releaseStop = holdStopSignal();
   try {
     const result = await runWorker(runId, mode, { handleSignals: true, runCli: cliProcess(process.argv[1]!, process.execArgv) });
     return result?.status === "failed" ? 1 : 0;
@@ -691,6 +732,7 @@ export async function workerMain(runId: string, mode: "start" | "resume"): Promi
     endWorker(homePaths(), runId);
     return 1;
   } finally {
+    releaseStop();
     release();
   }
 }

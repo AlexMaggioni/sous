@@ -135,7 +135,7 @@ describe("the worker's session tokens", () => {
   it("gives a code step's command a key of its call that no script can name", () => {
     const { paths } = setup({});
     const runId = "mx1aaaaa-runa01";
-    const steps = withSessionTokens(paths, runId, {} as Steps);
+    const steps = withSessionTokens(paths, runId, {} as Steps, { cwd: paths.scratch });
     const first = steps.codeSession({ scope: runId, callIndex: 4, label: "code" });
     const second = steps.codeSession({ scope: `${runId}/c`, callIndex: 5, label: "code" });
     assert.deepEqual(callerOf(paths, first.env.SOUS_SESSION_TOKEN!).session, { scope: runId, key: " code 4", label: "code" });

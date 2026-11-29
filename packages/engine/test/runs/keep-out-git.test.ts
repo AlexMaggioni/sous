@@ -40,3 +40,16 @@ it("a worker started with git's repository variables set, that passes its enviro
     }
   }
 });
+
+it("a worktree step gets its own git dir with the common dir, which Codex keeps read-only unless its profile names it", () => {
+  const project = repo("project");
+  const paths = ensureHome(homePaths(join(realpathSync(mkdtempSync(join(tmpdir(), "sous-keepout-home-"))), "home")));
+  const worktree = join(paths.worktrees, "run-step");
+  git(project, "worktree", "add", "-q", "-b", "sous/run-step", worktree);
+  const own = git(worktree, "rev-parse", "--absolute-git-dir");
+  assert.equal(own, join(project, ".git", "worktrees", "run-step"), "git keeps the worktree's own files in a folder of the common dir");
+  assert.deepEqual(keepOut(paths, worktree).allowWrite.slice(2), [join(project, ".git"), own]);
+  mkdirSync(join(worktree, "sub"));
+  assert.deepEqual(keepOut(paths, join(worktree, "sub")).allowWrite.slice(2), [join(project, ".git"), own], "the same from a folder in the worktree");
+  assert.deepEqual(keepOut(paths, project).allowWrite.slice(2), [join(project, ".git")], "a checkout that is no worktree has one git dir");
+});

@@ -51,9 +51,12 @@ export interface LiveWorld {
   state(): RunState;
 }
 
-/** A new world. Its runs' workers and the service stop when the test `t` ends. */
-export function liveWorld(t: { after(fn: () => void): void }, name: string): LiveWorld {
-  const dir = realpathSync(mkdtempSync(join(tmpdir(), `sous-live-${name}-`)));
+/** A new world. Its runs' workers and the service stop when the test `t` ends. Its folders are
+ *  named by their real path, unless `real` is false: then they keep the temp folder's name as the
+ *  system gives it, such as /var/folders on macOS, where the real path is /private/var/folders. */
+export function liveWorld(t: { after(fn: () => void): void }, name: string, { real = true }: { real?: boolean } = {}): LiveWorld {
+  const made = mkdtempSync(join(tmpdir(), `sous-live-${name}-`));
+  const dir = real ? realpathSync(made) : made;
   const home = join(dir, "home");
   mkdirSync(home);
   writeFileSync(join(home, "config.json"), JSON.stringify({ notify: false }));

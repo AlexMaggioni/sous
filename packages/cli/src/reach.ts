@@ -4,7 +4,7 @@
 // is refused with outside_grant, reading included. On its own run a step reads, claims an item and
 // answers, and a pause, resume, rerun or discard of the whole run is refused. The commands that
 // change a schedule, a trigger, the daemon, the account or sous itself are refused, and their reads
-// stay. A prefix of a run or question id is read only among the runs in reach, so a refusal never
+// stay. sous serve is refused, since it starts a server that never returns to the step. A prefix of a run or question id is read only among the runs in reach, so a refusal never
 // names a run out of reach.
 
 import { callerOf, cliReach, Refusal, runQuestions, type CliAct, type HomePaths, type SessionCaller, type WholeRunCommand } from "@sous-run/engine";
@@ -114,6 +114,7 @@ function refuse(command: string, why: string, caller: SessionCaller): Refusal {
  */
 export function checkReach(command: string, args: Parsed, reach: StepReach, paths: HomePaths): void {
   const { caller, runs } = reach;
+  if (command === "serve") throw refuse(command, "it starts a server that never returns to the step", caller);
   if (ON_HOME.has(command)) throw refuse(command, `it changes every run of the home, and the session may reach only ${runs.join(", ")}`, caller);
   const reads = READS_ONLY[command];
   if (reads && !reads(args)) throw refuse([command, ...args.positional.slice(0, 1)].join(" "), "it changes what starts runs, or the machine for every run. Its reads stay allowed", caller);

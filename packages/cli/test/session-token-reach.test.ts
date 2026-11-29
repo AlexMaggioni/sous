@@ -4,10 +4,11 @@
 // run at once, and its grant's `run` decides which workflows it may start. `sous status` and
 // `sous inbox` show only the runs in reach, and the inbox no trigger request. The commands that
 // change a schedule, a trigger, the daemon, the account or sous itself are refused, and their
-// reads stay. A question id is read only among the runs in reach.
+// reads stay. sous serve is refused, since it starts a server that never returns to the step. A
+// question id is read only among the runs in reach.
 
 import assert from "node:assert/strict";
-import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, it } from "node:test";
 import { listRecords, loadRecord, type HomePaths } from "@sous-run/engine";
@@ -169,6 +170,16 @@ describe("what a command from a step may do, by run", () => {
       const got = await sous(paths, [...argv, "--json"], { env, machine });
       assert.equal(got.code, 0, `sous ${argv.join(" ")} reads:\n${got.out}`);
     }
+  });
+
+  it("refuses sous serve, which never returns to the step, sandboxed or not, and sends no request", async () => {
+    const { paths, env } = world();
+    const machine = stillMachine();
+    for (const shell of [env, { ...env, SOUS_SANDBOXED: "1" }]) {
+      const error = refused(await sous(paths, ["serve", "--no-open", "--json"], { env: shell, machine, pickupMs: 200 }), "sous serve");
+      assert.match(error.message, /server/, error.message);
+    }
+    assert.deepEqual(readdirSync(paths.requests), [], "no request reaches a worker");
   });
 
   it("reaches at once the run it starts with sous run, and the run it reruns from that one", async () => {

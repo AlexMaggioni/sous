@@ -16,7 +16,7 @@ import type { SessionRef } from "../protocol/calls.js";
 import type { By, Through } from "./actions.js";
 import type { HomePaths, Place } from "./home.js";
 import type { Priority } from "./slots.js";
-import { activityFile, itemsFile, joinRequestFile, noteFile, pauseRequestFile, recordFile, recordFiles, snapshotFile, stopRequestFile, tellRequestFile } from "./store.js";
+import { activityFile, itemsFile, joinRequestFile, noteFile, pauseRequestFile, recordFile, recordFiles, runStopFile, snapshotFile, stopRequestFile, tellRequestFile } from "./store.js";
 import { Refusal } from "./refusal.js";
 
 export interface RunRecord {
@@ -239,18 +239,45 @@ function pauseSignal(pid: number): void {
   }
 }
 
-/** The worker of the run is gone: clear its pid, and drop a pause asked of it, so the next worker
- *  does not pause on it. The pid clears first, so a pause after the take finds no worker. */
+/** Ask the run's worker to stop, as requestPause asks it to pause: the file first, then SIGTERM, and
+ *  only to a worker that listens. The record names the worker from its launch, and a worker that
+ *  Node still loads has no handler, so SIGTERM would end it with no state saved. A worker that takes
+ *  no signal, as a dry run in the cli's process, reads the file. A worker an older sous started never
+ *  reads the file, so it gets SIGTERM alone. A signal that fails throws. */
+export function requestStop(paths: HomePaths, found: RunRecord): void {
+  if (found.pid && found.pauseFile !== true && found.listening === undefined) {
+    process.kill(found.pid, "SIGTERM");
+    return;
+  }
+  writeFileSync(runStopFile(paths, found.runId), "");
+  const record = loadRecord(paths, found.runId);
+  // A worker that ended since the first read took no file, so the stop goes with it.
+  if (!record?.pid) takeStop(paths, found.runId);
+  else if (record.listening === record.pid) process.kill(record.pid, "SIGTERM");
+}
+
+/** The worker of the run is gone: clear its pid, and drop a pause or a stop asked of it, so the next
+ *  worker does not take it. The pid clears first, so a pause after the take finds no worker. */
 export function endWorker(paths: HomePaths, runId: string): void {
   if (!loadRecord(paths, runId)) return;
   updateRecord(paths, runId, { pid: undefined, boot: undefined, listening: undefined, pauseFile: undefined });
   takePause(paths, runId);
+  takeStop(paths, runId);
 }
 
 /** True when a pause was asked since the last take. */
 export function takePause(paths: HomePaths, runId: string): boolean {
+  return take(pauseRequestFile(paths, runId));
+}
+
+/** True when a stop was asked since the last take. */
+export function takeStop(paths: HomePaths, runId: string): boolean {
+  return take(runStopFile(paths, runId));
+}
+
+function take(file: string): boolean {
   try {
-    unlinkSync(pauseRequestFile(paths, runId));
+    unlinkSync(file);
     return true;
   } catch {
     return false;

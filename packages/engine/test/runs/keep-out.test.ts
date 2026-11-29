@@ -150,7 +150,7 @@ describe("the kept-out list", () => {
     }
   });
 
-  it("a worktree step's git common dir is writable", () => {
+  it("a worktree step's git common dir and its own git dir are writable", () => {
     const { paths } = home;
     const repo = initGitRepo(mkdtempSync(join(tmpdir(), "sous-keepout-repo-")));
     const worktree = join(paths.worktrees, "repo-step");
@@ -160,7 +160,8 @@ describe("the kept-out list", () => {
       const { allowWrite, denyWrite } = keepOut(paths, cwd);
       assert.ok(allowWrite.every((path) => isAbsolute(path)), `every path is absolute: ${allowWrite.join(", ")}`);
       assert.equal(allowWrite[0], real(cwd));
-      assert.deepEqual(allowWrite.slice(2).map(real), [real(join(repo, ".git"))], `the git common dir of ${cwd}`);
+      const own = cwd === worktree ? [real(join(repo, ".git", "worktrees", "repo-step"))] : [];
+      assert.deepEqual(allowWrite.slice(2).map(real), [real(join(repo, ".git")), ...own], `the git common dir of ${cwd}, and a worktree's own git dir`);
       assert.ok(!denyWrite.some((entry) => names(entry, allowWrite[2]!)));
     }
   });
