@@ -55,6 +55,8 @@ export class Subagents {
   private stopped = false;
   /** One of the program's turns ended while a subagent ran, so the step's turn was held past a result. */
   private held = false;
+  /** A subagent ran in the background during the step's turn. */
+  private background = false;
 
   /** notify gets each subagent's start and its end. */
   constructor(private readonly notify: (event: SubagentEvent) => void = () => {}) {}
@@ -74,7 +76,7 @@ export class Subagents {
         return;
       case "task_updated":
         if (!id) return;
-        if (this.agents.has(id) && task.patch?.is_backgrounded) this.agents.set(id, true);
+        if (this.agents.has(id) && task.patch?.is_backgrounded) this.run(id, true);
         if (endOf(task.patch?.status)) this.end(id, endOf(task.patch?.status)!);
         return;
       case "task_notification":
@@ -126,6 +128,15 @@ export class Subagents {
     return this.due() ? "grace" : "end";
   }
 
+  /**
+   * A result from a program that never names a uuid names no message sous sent: it answers the
+   * prompt only when no turn the program starts by itself can exist, as no background subagent ran
+   * since the prompt went in.
+   */
+  unnamed(): boolean {
+    return !this.background;
+  }
+
   /** A subagent runs, so the step's turn goes on. */
   holds(): boolean {
     return this.agents.size > 0;
@@ -154,13 +165,18 @@ export class Subagents {
   private start(id: string, type: string | undefined, description: string | undefined, background: boolean): void {
     const known = this.seen.get(id);
     if (known) {
-      if (known.ended === undefined && this.agents.has(id) && background) this.agents.set(id, true);
+      if (known.ended === undefined && this.agents.has(id) && background) this.run(id, true);
       return;
     }
     const record: SubagentEvent = { id, ...(type !== undefined ? { type } : {}), ...(description !== undefined ? { description } : {}) };
     this.seen.set(id, record);
-    this.agents.set(id, background);
+    this.run(id, background);
     this.notify({ ...record });
+  }
+
+  private run(id: string, background: boolean): void {
+    this.agents.set(id, background);
+    this.background ||= background;
   }
 
   private end(id: string, ended: Ended): void {

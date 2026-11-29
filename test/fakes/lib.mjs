@@ -126,6 +126,10 @@
 //               compacts   true: a Codex turn ends with a contextCompaction item after the
 //                          agent's last message, as Codex compacts on its own when the
 //                          context is full
+//               uuids      Claude only: "older" names the turn's prompt in user_message_uuid
+//                          alone, as a producer older than user_message_uuids does, and "none"
+//                          names it in neither field. Either way the turn's init lists no
+//                          uuids. Left out, both fields name it, as Claude Code 2.1.332 does.
 //               mark       Claude writes a file of this name next to FAKE_LOG once the turn
 //                          has sent its result, so a test can tell the turn ran to its end
 //               noSteer    Codex fails turn/steer during the turn as a Codex before 0.169.0
@@ -209,7 +213,13 @@
 //                          "local_bash". The turn's Stop hooks list it with type "shell". The
 //                          command never runs and its task never ends. With ambient true its
 //                          task frames carry ambient, and task_started skip_transcript too, as
-//                          Claude Code marks a housekeeping task.
+//                          Claude Code marks a housekeeping task. With ownTurn { delayMs, calls,
+//                          answer } the task ends at once (task_notification completed, then
+//                          background_tasks_changed with no tasks), and after the turn's result
+//                          the program starts a turn by itself for the finished command, as a
+//                          subagent's ownTurn does: init, calls, the answer (or "The command
+//                          finished."), the Stop hooks, and a result with neither uuid field.
+//                          The session stays running until that turn ends.
 //               subagent   the model starts one of the program's own subagents after the turn's
 //                          calls and before its answer, and the program plays it in the frame
 //                          order the engine-protocol probes recorded: { type, description,
@@ -597,7 +607,7 @@ function decideRule(program, prompt, schema, context) {
     break;
   }
   const rule = picked?.rule ?? {};
-  const out = { rule: picked?.index ?? null, noHooks: rule.hooks === false, delayMs: rule.delayMs ?? 0, initDelayMs: rule.initDelayMs ?? 0, hold: rule.hold, usage: rule.usage, approval: rule.approval, listTools: rule.listTools === true, tool: rule.tool, notSteerable: rule.notSteerable, noSteer: rule.noSteer === true, mark: rule.mark, stop: rule.stop, errorInfo: rule.errorInfo, goal: rule.goal, turnCalls: rule.turnCalls, goalGap: rule.goalGap, turnDelayMs: rule.turnDelayMs, startDelayMs: rule.startDelayMs, pauseFails: rule.pauseFails === true, lateInterrupt: rule.lateInterrupt === true, ask: rule.ask, files: rule.files, run: rule.run, calls: Array.isArray(rule.calls) ? rule.calls : undefined, subagent: rule.subagent && typeof rule.subagent === "object" ? rule.subagent : undefined, backgroundShell: rule.backgroundShell && typeof rule.backgroundShell === "object" ? rule.backgroundShell : undefined, compacts: rule.compacts === true };
+  const out = { rule: picked?.index ?? null, noHooks: rule.hooks === false, delayMs: rule.delayMs ?? 0, initDelayMs: rule.initDelayMs ?? 0, hold: rule.hold, usage: rule.usage, approval: rule.approval, listTools: rule.listTools === true, tool: rule.tool, notSteerable: rule.notSteerable, noSteer: rule.noSteer === true, mark: rule.mark, stop: rule.stop, errorInfo: rule.errorInfo, goal: rule.goal, turnCalls: rule.turnCalls, goalGap: rule.goalGap, turnDelayMs: rule.turnDelayMs, startDelayMs: rule.startDelayMs, pauseFails: rule.pauseFails === true, lateInterrupt: rule.lateInterrupt === true, ask: rule.ask, files: rule.files, run: rule.run, calls: Array.isArray(rule.calls) ? rule.calls : undefined, subagent: rule.subagent && typeof rule.subagent === "object" ? rule.subagent : undefined, backgroundShell: rule.backgroundShell && typeof rule.backgroundShell === "object" ? rule.backgroundShell : undefined, compacts: rule.compacts === true, uuids: rule.uuids };
   if (rule.exit !== undefined) return { ...out, kind: "exit", code: rule.exit };
   if (rule.limit) return { ...out, kind: "limit", resetsAt: rule.limit.resetsAt, first: rule.limit.first === true, silent: rule.limit.silent === true };
   if (rule.auth) return { ...out, kind: "auth" };

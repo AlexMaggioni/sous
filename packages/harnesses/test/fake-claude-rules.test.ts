@@ -1,5 +1,5 @@
 // The fake claude's rules for the scenario tests: recall, fork, slash, status, system, session,
-// goal, a person who steps in by hand, the native question tool, and the program's own subagent. Each test drives the fake
+// goal, a person who steps in by hand, the native question tool, the program's own subagent, and the uuid fields of a result. Each test drives the fake
 // through the Claude adapter where the adapter can, and through the SDK or a plain spawn where it
 // cannot yet (fork, ask, by hand). test/fakes/lib.mjs documents each rule.
 
@@ -528,6 +528,19 @@ describe("the fake claude's rules", () => {
       c.lines().filter((line) => line.ask).map((line) => line.ask),
       [{ skipped: "disallowed" }],
     );
+  });
+
+  test("uuids names the prompt in user_message_uuid alone, or in neither field, and the init lists no uuids", async () => {
+    for (const uuids of ["older", "none"]) {
+      const c = newCase();
+      c.rules([{ answer: "Done.", uuids }]);
+      const uuid = randomUUID();
+      const seen = await hookedTurn(c.cwd, "Do the task.", { results: 1, uuid });
+      const [result] = resultFrames(seen);
+      const [init] = systemFrames(seen, "init");
+      assert.ok(result?.type === "result" && result.subtype === "success" && result.result === "Done.", `${uuids}: the turn did not answer`);
+      assert.deepEqual([result.user_message_uuid, "user_message_uuids" in result, init && "user_message_uuids" in init], [uuids === "older" ? uuid : undefined, false, false], uuids);
+    }
   });
 });
 

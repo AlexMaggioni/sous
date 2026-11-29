@@ -153,6 +153,14 @@ export interface ClaudeProgram extends HeldProgram {
   send(turn: AsyncIterable<SDKUserMessage>): void;
   /** A read of the next frame that a turn stopped waiting for. The next read takes it, so no frame is lost. */
   late?: Promise<IteratorResult<SDKMessage, void>>;
+  /** Some frame of the program named a uuid in user_message_uuids or user_message_uuid, so it names its prompts. */
+  named?: boolean;
+}
+
+/** A frame names a uuid in user_message_uuids or, as an older producer does, in user_message_uuid. */
+function namesUuid(message: object): boolean {
+  const fields = message as { user_message_uuids?: unknown; user_message_uuid?: unknown };
+  return (Array.isArray(fields.user_message_uuids) && fields.user_message_uuids.length > 0) || (typeof fields.user_message_uuid === "string" && fields.user_message_uuid !== "");
 }
 
 /** The program's next frame, or undefined when `wait` ms pass first. A frame that comes later stays for the next read. */
@@ -367,6 +375,7 @@ export async function runClaude(path: string, step: Step, events: StepEvents, he
       if (next === undefined || next.done) break;
       const message = next.value as SDKMessage | Lifecycle;
       subagents.frame(message);
+      program.named ||= namesUuid(message);
       const parent = "parent_tool_use_id" in message ? message.parent_tool_use_id : null;
       // A subagent's frames go in the history with its task id, and never give the step's text.
       const from = parent ? { subagent: subagents.taskOf(parent) } : {};
@@ -428,11 +437,12 @@ export async function runClaude(path: string, step: Step, events: StepEvents, he
           const sum = addUsage(finalUsage ?? noUsage(), usage(u.input_tokens ?? 0, u.output_tokens ?? 0, u.cache_read_input_tokens ?? 0, u.cache_creation_input_tokens ?? 0));
           finalUsage = usage(sum.input, sum.output, sum.cacheRead, sum.cacheWrite, message.total_cost_usd);
           events.usage?.(finalUsage);
-          // Only a result that names the prompt answers it. A turn the program started by itself
-          // names no uuid, and one that read no tell is counted. Before the prompt's answer, such a
-          // turn answers nothing. From it on, the last of the program's turns gives the answer.
-          const uuids = message.user_message_uuids;
-          const prompt = uuids?.includes(promptId) === true;
+          // A result naming the prompt, in either uuid field, answers it. One naming none answers as
+          // Subagents.unnamed says on a program that never named a uuid, and is otherwise the program's
+          // own turn, counted if it read no tell. Before the prompt's answer such a turn answers
+          // nothing. From it on, the last of the program's turns gives the answer.
+          const uuids = message.user_message_uuids ?? (message.user_message_uuid ? [message.user_message_uuid] : undefined);
+          const prompt = uuids ? uuids.includes(promptId) : !program.named && subagents.unnamed();
           if (!tells.consumed(uuids) && !prompt) ownTurns += 1;
           answered ||= prompt;
           if (answered) {

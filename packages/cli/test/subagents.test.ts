@@ -150,6 +150,7 @@ return { first, second }`,
     const state = await ran(world, "same");
 
     const result = state.result as { first?: unknown; second?: unknown };
+    assert.equal(result.first, "First, after the helper.", JSON.stringify(world.log(), null, 2));
     assert.equal(result.second, "READY", JSON.stringify(world.log(), null, 2));
     assert.doesNotMatch(JSON.stringify(result.second), /LATE/);
     assert.ok(

@@ -310,8 +310,9 @@ function result(fields) {
       [modelName(state.model)]: { inputTokens: 120, outputTokens: 30, cacheReadInputTokens: 0, cacheCreationInputTokens: 0, webSearchRequests: 0, costUSD: cost, contextWindow: 200000, maxOutputTokens: 64000 },
     },
     permission_denials: turn?.denials ?? [],
-    ...(turn?.uuid ? { user_message_uuid: turn.uuid } : {}),
-    ...(read.length ? { user_message_uuids: read } : {}),
+    // A rule's uuids plays a producer that names the prompt in the older field alone, or in neither.
+    ...(turn?.uuid && turn.uuids !== "none" ? { user_message_uuid: turn.uuid } : {}),
+    ...(read.length && !turn.uuids ? { user_message_uuids: read } : {}),
     ...fields,
     ...base(),
   });
@@ -351,7 +352,7 @@ async function runTurn(message, fromTell = false) {
   // queue holds the messages sent into the turn, read the uuids of those it has read.
   // prompt goes in the turn's report, preToolUse and stopHook lines, so lines of sessions that run
   // at once differ by their turn and the baseline sorts them the same way each time.
-  const turn = { interrupted: false, uuid: message.uuid, prompt, queue: [], read: [], fromTell, denials: [], context: { session: sessionId, system: typeof system === "string" ? system : "", sous }, schema: decision.schema, noHooks: decision.noHooks };
+  const turn = { interrupted: false, uuid: message.uuid, prompt, queue: [], read: [], fromTell, denials: [], context: { session: sessionId, system: typeof system === "string" ? system : "", sous }, schema: decision.schema, noHooks: decision.noHooks, uuids: decision.uuids };
   state.turn = turn;
   if (message.uuid) lifecycle(message.uuid, "started");
   // A turn with calls logs its line after them, with their replies. A report the turn makes by
@@ -392,7 +393,7 @@ async function runTurn(message, fromTell = false) {
   sessionState("running");
   // Claude Code 2.1.332 took 4.7 to 5.8 seconds from command_lifecycle started to init.
   await waitFor({ delayMs: decision.initDelayMs }, () => turn.interrupted);
-  writeInit(message.uuid);
+  writeInit(decision.uuids ? undefined : message.uuid);
 
   const model = modelName(state.model);
   const toolId = `toolu_fake_${randomUUID().slice(0, 8)}`;
@@ -462,7 +463,7 @@ async function runTurn(message, fromTell = false) {
   } else {
     // A rule's words go as written. A value the schema made goes as JSON.
     const saidFor = (picked) => picked.text;
-    if (decision.backgroundShell) await startShell(model, decision.backgroundShell, turn);
+    if (decision.backgroundShell) later = await startShell(model, decision, turn);
     if (decision.subagent) later = await startSubagent(model, decision, turn);
     let last = decision;
     let said = saidFor(last);
@@ -594,7 +595,7 @@ async function startSubagent(model, decision, turn) {
       const killed = own.interrupted;
       await finish(killed);
       taskFrame(agent, "background_tasks_changed", { tasks: [] });
-      if (!killed && spec.ownTurn) return ownTurn(model, decision, own);
+      if (!killed && spec.ownTurn) return ownTurn(model, spec.ownTurn, decision.rule, own, "The subagent finished.");
       sessionState("idle");
       state.turn = undefined;
       return own.queue.splice(0);
@@ -610,9 +611,12 @@ async function startSubagent(model, decision, turn) {
  * status "running", description, command }. The command never runs, its task never ends, and no
  * turn follows it. The frame order is a guess, since no probe recorded a background command. With
  * ambient true both task frames carry ambient and skip_transcript, as Claude Code marks a
- * housekeeping task.
+ * housekeeping task. With ownTurn the task ends at once instead (task_notification completed, then
+ * background_tasks_changed with no tasks), and this resolves with what runs once the turn's result
+ * is out: the turn the program starts by itself for the finished command, as ownTurn says.
  */
-async function startShell(model, spec, turn) {
+async function startShell(model, decision, turn) {
+  const spec = decision.backgroundShell;
   const toolUseId = `toolu_fake_${randomUUID().slice(0, 8)}`;
   const task = { id: `b${randomUUID().replaceAll("-", "").slice(0, 8)}` };
   const command = typeof spec.command === "string" ? spec.command : "sleep 600";
@@ -622,25 +626,35 @@ async function startShell(model, spec, turn) {
   const refused = await preToolUse("Bash", input, toolUseId, turn);
   const content = refused ?? `Command running in background with ID: ${task.id}.`;
   write({ type: "user", message: { role: "user", content: [{ type: "tool_result", tool_use_id: toolUseId, content, is_error: refused !== undefined }] }, parent_tool_use_id: null, ...base() });
-  if (refused !== undefined) return;
+  if (refused !== undefined) return undefined;
   const ambient = spec.ambient === true ? { ambient: true } : {};
   taskFrame(task, "background_tasks_changed", { tasks: [{ task_id: task.id, task_type: "local_bash", description, ...ambient }] });
   taskFrame(task, "task_started", { tool_use_id: toolUseId, description, task_type: "local_bash", is_backgrounded: true, ...(spec.ambient === true ? { skip_transcript: true, ambient: true } : {}) });
+  if (spec.ownTurn) {
+    taskFrame(task, "task_notification", { tool_use_id: toolUseId, status: "completed", summary: `Background command "${description}" completed.` });
+    taskFrame(task, "background_tasks_changed", { tasks: [] });
+    return () => {
+      const own = { interrupted: false, held: true, queue: [], read: [], fromTell: false, denials: [], context: turn.context, schema: undefined };
+      state.turn = own;
+      return ownTurn(model, spec.ownTurn, decision.rule, own, "The command finished.");
+    };
+  }
   turn.background = [...(turn.background ?? []), { id: task.id, type: "shell", status: "running", description, command }];
+  return undefined;
 }
 
 /**
  * The turn Claude Code starts by itself once a background task ends: init, the ownTurn's calls and
- * answer, the Stop hooks, and a result with neither user_message_uuid nor user_message_uuids. Resolves with the messages it
- * never read.
+ * answer (fallback when it names none), the Stop hooks, and a result with neither user_message_uuid
+ * nor user_message_uuids. Resolves with the messages it never read.
  */
-async function ownTurn(model, decision, turn) {
-  const own = typeof decision.subagent.ownTurn === "object" ? decision.subagent.ownTurn : {};
+async function ownTurn(model, spec, rule, turn, fallback) {
+  const own = typeof spec === "object" ? spec : {};
   // A message sent during the delay waits in the queue and runs after this turn.
   if (own.delayMs) await new Promise((resolve) => setTimeout(resolve, own.delayMs));
   writeInit();
   const calls = own.calls?.length ? await runCalls(model, own.calls, turn) : [];
-  let said = typeof own.answer === "string" ? own.answer : "The subagent finished.";
+  let said = typeof own.answer === "string" ? own.answer : fallback;
   streamText(model, said);
   write(assistant(model, said));
   let capped;
@@ -657,7 +671,7 @@ async function ownTurn(model, decision, turn) {
   }
   if (capped) result({ subtype: "error_during_execution", is_error: true, errors: [capped], stop_reason: null });
   else result({ subtype: "success", is_error: false, result: said });
-  appendLog({ program: "claude", sessionId, own: true, rule: decision.rule, outcome: capped ? "capped" : "answer", calls });
+  appendLog({ program: "claude", sessionId, own: true, rule, outcome: capped ? "capped" : "answer", calls });
   sessionState("idle");
   state.turn = undefined;
   return turn.queue.splice(0);
