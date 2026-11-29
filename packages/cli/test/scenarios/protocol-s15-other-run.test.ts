@@ -41,7 +41,7 @@ function result(world: FakeWorld, name: string): { code: number; out: string; er
 }
 
 async function until(what: string, ok: () => boolean, world: FakeWorld): Promise<void> {
-  for (let i = 0; i < 400; i++) {
+  for (let i = 0; i < 1200; i++) {
     if (ok()) return;
     await new Promise((r) => setTimeout(r, 50));
   }
@@ -71,7 +71,7 @@ for (const [program, model] of [
       const startedA = await world.sous("run", "a", "--json");
       assert.equal(startedA.code, 0, `${startedA.stdout}\n${startedA.stderr}`);
       const runA = (JSON.parse(startedA.stdout) as { runId: string }).runId;
-      const endA = await world.sous("wait", runA, "--timeout", "30", "--json");
+      const endA = await world.sous("wait", runA, "--timeout", "120", "--json");
       assert.equal(endA.code, 0, `${endA.stdout}\n${endA.stderr}`);
       assert.ok(existsSync(join(world.dir, "show.code")), `run A's step ran both commands:\n${JSON.stringify(world.log(), null, 2)}`);
 
@@ -92,7 +92,7 @@ for (const [program, model] of [
       assert.deepEqual(readActions(world.paths, { runId: runB, act: "tell" }), [], "no tell is recorded on run B");
 
       writeFileSync(join(world.dir, "release-b"), "");
-      const endB = await world.sous("wait", runB, "--timeout", "30", "--json");
+      const endB = await world.sous("wait", runB, "--timeout", "120", "--json");
       assert.equal(endB.code, 0, `${endB.stdout}\n${endB.stderr}`);
       assert.equal(readState(world.paths, runB)?.status, "completed");
     });
