@@ -127,6 +127,16 @@ export interface Step {
   /** sous's endpoint for this session. Undefined runs the step without the sous tools, as before. */
   protocol?: StepProtocol;
   /**
+   * The paths the program's sandbox keeps the step from writing, and the paths it must still let
+   * the step write beyond the program's own writable roots, all absolute. denyWrite holds sous's
+   * data folders and top-level file patterns, such as /home/.sous/runs or /home/.sous/*.json.
+   * allowWrite holds the step's folder, SOUS_HOME/requests and the step's git common dir. Claude
+   * Code turns its sandbox on with the shell writable everywhere but denyWrite, and an Edit deny
+   * rule for each path. Codex runs under a permission profile with SOUS_HOME read and allowWrite
+   * write, and leaves read-only as it is. Undefined runs the step with no sandbox, as before.
+   */
+  sandbox?: { denyWrite: string[]; allowWrite: string[] };
+  /**
    * Variables put in the program's environment over the person's own and the account's, such as
    * the session's SOUS_SESSION_TOKEN. A program kept open for later turns keeps the env of the
    * turn that started it.
