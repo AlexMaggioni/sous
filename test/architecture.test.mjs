@@ -529,7 +529,6 @@ const BREAKS = {
     "packages/engine/src/runs/persistence/run-persistence.ts: inlineScriptFile",
     "packages/engine/src/runs/rule.ts: parseResetHint",
     "packages/engine/src/runs/run.ts: busyWorktrees",
-    "packages/engine/src/steps/answer.ts: findJsonBlock",
     "packages/engine/src/workflow-paths.ts: WORKFLOW_HOME_RELATIVE_DIR",
     "packages/engine/src/workflow.ts: sanitizeVmName",
     "packages/harnesses/src/tools.ts: matches",
