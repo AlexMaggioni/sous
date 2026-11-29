@@ -11,6 +11,7 @@ import { programLookup } from "../programs.js";
 import { toMcpServer } from "../steps/answer.js";
 import { configName, loadConfig, loadSecrets, type HomePaths } from "./home.js";
 import type { JoinTarget } from "./join.js";
+import type { JoinProtocol } from "./join-endpoint.js";
 import { loadRecord } from "./records.js";
 import { Refusal } from "./refusal.js";
 
@@ -27,15 +28,19 @@ export interface JoinProgram {
   /** Whether the program shows the question its agent asked with its own tool when it opens the
    *  session. Codex shows only the prompt, then the turn interrupted. */
   showsAsked: boolean;
+  /** The notes on what the person's own program config does to the session, which only the
+   *  program can read, such as a configured MCP server named sous on Codex. A failed read is a note. */
+  check(): Promise<string[]>;
 }
 
 /**
  * The program and its arguments for the person to step into `target`'s session. `write` saves a
  * text in a private file and gives its path, for an MCP config that holds secrets. `env` is the
  * person's environment, which the program opens with, on the run's account. A program sous cannot
- * find is refused with no_program.
+ * find is refused with no_program. With `protocol`, the program gets sous's server at the
+ * session's address and sous's lines, and the token goes in its environment alone.
  */
-export function joinProgram(paths: HomePaths, target: JoinTarget, write: (name: string, text: string) => string, env: NodeJS.ProcessEnv): JoinProgram {
+export function joinProgram(paths: HomePaths, target: JoinTarget, write: (name: string, text: string) => string, env: NodeJS.ProcessEnv, protocol?: JoinProtocol): JoinProgram {
   const { session } = target;
   const harness = session.backendId;
   if (!isHarness(harness)) {
@@ -70,6 +75,7 @@ export function joinProgram(paths: HomePaths, target: JoinTarget, write: (name: 
     ...(session.mode ? { mode: session.mode } : {}),
     ...(session.instructions ? { instructions: session.instructions } : {}),
     ...(mcpServers.length ? { mcpServers } : {}),
+    ...(protocol ? { protocol } : {}),
   };
   const args = program.joinArgs(join, write);
   // Each program asks whether to trust a folder it has not opened by hand. Claude Code's No closes
@@ -81,5 +87,13 @@ export function joinProgram(paths: HomePaths, target: JoinTarget, write: (name: 
         : "Codex may ask whether you trust this folder. sous made it for the run, so trust it.",
     );
   }
-  return { name: harnessName(harness), path: found.path, args: args.args, env: opened, cwd: session.cwd, notes: [...notes, ...args.notes], showsAsked: harness === "claude" };
+  const programEnv = { ...opened, ...args.env };
+  const check = async () => {
+    try {
+      return (await program.joinNotes?.(join, programEnv)) ?? [];
+    } catch (error) {
+      return [`sous could not read your ${harnessName(harness)} config to check it for a server named sous: ${error instanceof Error ? error.message : String(error)}`];
+    }
+  };
+  return { name: harnessName(harness), path: found.path, args: args.args, env: programEnv, cwd: session.cwd, notes: [...notes, ...args.notes], showsAsked: harness === "claude", check };
 }

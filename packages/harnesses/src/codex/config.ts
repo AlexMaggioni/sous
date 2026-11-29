@@ -100,8 +100,8 @@ export function threadConfig(step: Step, configured: Map<string, Set<string>>): 
   }
   for (const name of configured.keys()) if (!runsAs.has(name)) runsAs.set(name, name);
   if (protocol) {
-    servers[SOUS] = { url: protocol.url, bearer_token_env_var: "SOUS_TOKEN", default_tools_approval_mode: "approve" };
-    const extra = [...(configured.get(SOUS) ?? [])].filter((key) => !(key in servers[SOUS]!));
+    servers[SOUS] = sousServer(protocol.url);
+    const extra = sousClash(configured, protocol.url);
     if (extra.length) {
       const keys = extra.map((key) => `"${key}"`).join(", ");
       const problem = `Your Codex config has an MCP server named sous that sets ${keys}, which sous's own server sous does not set. Codex would merge the two, so the step cannot run. Rename your server sous in your Codex config.`;
@@ -145,6 +145,17 @@ export function threadConfig(step: Step, configured: Map<string, Set<string>>): 
 }
 
 const SOUS = "sous";
+
+/** The keys a configured MCP server named sous sets that sous's own server at `url` does not. Codex merges the two into one. */
+export function sousClash(configured: Map<string, Set<string>>, url: string): string[] {
+  const own = sousServer(url);
+  return [...(configured.get(SOUS) ?? [])].filter((key) => !(key in own));
+}
+
+/** sous's server at `url`, with its tools approved ahead of time and the token read from SOUS_TOKEN. */
+export function sousServer(url: string): Record<string, JsonValue> {
+  return { url, bearer_token_env_var: "SOUS_TOKEN", default_tools_approval_mode: "approve" };
+}
 
 /** The built hook script. From src under tsx and from dist alike, it is the one in dist. */
 const STOP_HOOK = fileURLToPath(new URL("../../dist/codex/stop-hook.js", import.meta.url));

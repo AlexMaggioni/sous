@@ -61,6 +61,7 @@ export { callerOf, closeSessionToken, openSessionToken, type SessionCaller } fro
 export { cliReach, type CliAct, type WholeRunCommand } from "./protocol/reach.js";
 export { askedWords, joinQuestion, joinTarget, leaveSession, takeSession, type JoinTarget } from "./runs/join.js";
 export { joinProgram } from "./runs/join-program.js";
+export { joinEndpoint, joinToken } from "./runs/join-endpoint.js";
 export { resumeWithNote } from "./runs/resume-note.js";
 export { homeStatus, sinceWindow, statusLine, triggerStatus, type HomeStatus } from "./runs/status.js";
 export { isPlace } from "./places/places.js";

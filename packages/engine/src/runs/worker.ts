@@ -27,8 +27,10 @@ import { judge } from "./rule.js";
 import { agentSlots, managerStore } from "./store.js";
 import { clearSessionTokens } from "./session-tokens.js";
 import { withSessionTokens } from "./step-tokens.js";
-import { createSteps, type InnerRunner, type StepsNote } from "../steps/steps.js";
+import { createSteps, type InnerRunner, type Steps, type StepsNote } from "../steps/steps.js";
 import { laterEndpoint, openEndpoint } from "../protocol/endpoint.js";
+import type { StepEndpoint } from "../protocol/calls.js";
+import { joinServer, type JoinedReport } from "./join-endpoint.js";
 import { SteeringBoard } from "../steps/steering.js";
 import type { ActivityEntry, ActivityStep, OnActivity } from "../steps/activity.js";
 import { bootId, processAlive } from "../process-alive.js";
@@ -99,13 +101,42 @@ export function currentWorkflows(paths: HomePaths, projectDir: string): Record<s
  * open gets no_turn, and the cli tells from the run's steps whether the call still runs. A call an
  * older state saved with no call index gets the first open call of its label not told yet.
  */
-/** `sous join` writes the session it wants, with its own pid, then sends SIGUSR2. The steps module
- *  hands each session over once its turn lets go of it, and every other step goes on. */
-function handJoins(paths: HomePaths, runId: string, runner: Pick<ReturnType<typeof createSteps>, "join">, log: (line: string) => void): void {
-  for (const { sessionId, pid } of takeJoins(paths, runId)) {
-    log(`${stamp()} joining    the person steps into session ${sessionId}`);
-    runner.join(runId, sessionId, pid).catch((error: unknown) => log(`${stamp()} join failed: ${oneLine(String(error))}`));
-  }
+/**
+ * `sous join` writes the session it wants, with its own pid and its program's token, then sends
+ * SIGUSR2. The worker serves the person's program on the run's endpoint with that token, and the
+ * hold it hands over names the address. The steps module hands each session over once its turn
+ * lets go of it, and every other step goes on. No join is handed before the endpoint opens, since
+ * the program's session is served on it. open() hands the ones asked before, also those whose
+ * signal came before the worker listened.
+ */
+function runJoins(paths: HomePaths, runId: string, endpoint: StepEndpoint | undefined, onActivity: OnActivity, log: (line: string) => void) {
+  let ready = false;
+  const holds = sessionHolds(paths, { urlOf: (sessionId, pid) => served?.urlOf(sessionId, pid) });
+  // The step's end on a joined done report comes with stage 2's step end. Until then the log says it.
+  const onReport = ({ sessionId, report }: JoinedReport) => log(`${stamp()} report     the person's program in session ${sessionId} reported ${report.status}`);
+  const served = endpoint && joinServer(runId, endpoint, holds, { onActivity, onReport });
+  const hand = (runner: Pick<ReturnType<typeof createSteps>, "join">) => {
+    if (!ready) return;
+    for (const join of takeJoins(paths, runId)) {
+      log(`${stamp()} joining    the person steps into session ${join.sessionId}`);
+      try {
+        served?.open(join);
+      } catch (error) {
+        log(`${stamp()} join       sous cannot serve the person's program in ${join.sessionId}: ${oneLine(String(error))}`);
+      }
+      runner.join(runId, join.sessionId, join.pid).catch((error: unknown) => log(`${stamp()} join failed: ${oneLine(String(error))}`));
+    }
+  };
+  return {
+    holds,
+    hand,
+    /** The runner with each turn's step kept, to check a joined report against. */
+    track: <S extends Pick<Steps, "run">>(runner: S): S => served?.track(runner) ?? runner,
+    open: (runner: Pick<ReturnType<typeof createSteps>, "join">) => {
+      ready = true;
+      hand(runner);
+    },
+  };
 }
 
 function sendTells(paths: HomePaths, runId: string, steering: SteeringBoard, onActivity: OnActivity, log: (line: string) => void): void {
@@ -321,9 +352,10 @@ async function runOnAccounts(
   // It reads the file at its first write, once the run manager holds the run's lease.
   const onActivity = activityWriter(paths, runId, Object.values(secrets));
   const steering = new SteeringBoard();
+  const joins = runJoins(paths, runId, endpoint, onActivity, log);
   // The time limit and the budget of this go.
   const limits = goLimits(record, log);
-  const runner = withSessionTokens(paths, runId, createSteps({
+  const runner = joins.track(withSessionTokens(paths, runId, createSteps({
     cwd: record.cwd,
     ...(endpoint ? { endpoint } : {}),
     ...(inner ? { inner } : {}),
@@ -356,9 +388,9 @@ async function runOnAccounts(
     onUsage: limits.onUsage,
     ...(goNote.steps ? { note: goNote.steps } : {}),
     // A dry run's sessions are stand-ins that no person can step into.
-    ...(options.dryRun ? {} : { holds: sessionHolds(paths) }),
+    ...(options.dryRun ? {} : { holds: joins.holds }),
     onWait: ({ label }) => log(`${stamp()} waiting    ${label ?? "agent"} waits while the person works in its session`),
-  }));
+  })));
   // A run keeps the workflows as they were when it started. A resume takes the edited ones only
   // after `sous resume --latest`.
   const takeLatest = mode === "resume" && record.resumeLatest === true;
@@ -432,7 +464,7 @@ async function runOnAccounts(
   const onSteer = () => {
     sendTells(paths, runId, steering, onActivity, log);
     onStopSteps();
-    handJoins(paths, runId, runner, log);
+    joins.hand(runner);
   };
   const onStop = () => {
     stopping = true;
@@ -445,8 +477,6 @@ async function runOnAccounts(
   // A tell sent before the steps start gets its receipt now. No call is open yet, so it is no_turn,
   // and the cli tells from the run's steps whether its call runs.
   sendTells(paths, runId, steering, onActivity, log);
-  // A join asked before the worker listened, whose signal came too early, gets its session now.
-  if (releaseSignals) handJoins(paths, runId, runner, log);
 
   const exec = {
     agent: runner,
@@ -471,6 +501,7 @@ async function runOnAccounts(
   let why: string | undefined;
   try {
     await endpoint?.open();
+    if (releaseSignals) joins.open(runner);
     if (mode === "start") {
       log(`${stamp()} run        ${record.workflow} in ${record.cwd}`);
       result = await manager.runSync(script!, record.args, {

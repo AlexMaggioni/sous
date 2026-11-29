@@ -133,6 +133,8 @@ export interface TakeOptions {
   /** Called once when the session's turn has to hand it over first, and again for a step of
    *  another process that holds it. */
   onWait?: (holder: Holder | undefined) => void;
+  /** The endpoint token the person's program sends. It goes to the worker in the join request. */
+  token?: string;
 }
 
 /**
@@ -163,7 +165,9 @@ export async function takeSession(paths: HomePaths, target: JoinTarget, who: Who
     await pause(pollMs, options.signal);
   };
   if (record && workerAlive(record)) {
-    requestJoin(paths, target.runId, { sessionId: target.session.sessionId, pid: me });
+    const session = { scope: target.scope, key: target.key, label: target.label };
+    const turn = target.callIndex === undefined ? {} : { turn: target.callIndex };
+    requestJoin(paths, target.runId, { sessionId: target.session.sessionId, pid: me, ...(options.token ? { token: options.token, session, ...turn } : {}) });
     try {
       process.kill(record.pid!, "SIGUSR2");
     } catch {

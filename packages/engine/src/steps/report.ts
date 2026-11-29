@@ -25,7 +25,7 @@ export interface ReportStep {
  * with `bad_result`, and the reply names what did not fit and gives the schema again. An accepted
  * report keeps its result as the schema converted it.
  */
-function answerReport(args: ReportArgs, step: ReportStep): { reply: CallReply; taken?: ReportArgs } {
+export function answerReport(args: ReportArgs, step: ReportStep): { reply: CallReply; taken?: ReportArgs } {
   if (args.status === "question" && step.ask === false) return { reply: { accepted: false, code: "ask_off", text: WORDS.refusals.ask_off } };
   if (args.status !== "done" || step.schema === undefined) return { reply: { accepted: true, text: WORDS.reported }, taken: args };
   const fit = fitSchema(args.result, step.schema);

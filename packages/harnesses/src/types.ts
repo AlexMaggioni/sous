@@ -283,6 +283,12 @@ export interface Harness {
    */
   joinArgs(join: JoinStep, write: (name: string, text: string) => string): { args: string[]; notes: string[]; env?: Record<string, string> };
   /**
+   * The notes on what the person's own config does to a session opened by hand with sous's
+   * server, which only the program can read. Codex: a configured MCP server named sous that sets a
+   * key sous's does not, which Codex would merge into sous's. env is the env the program opens with.
+   */
+  joinNotes?(join: JoinStep, env: Record<string, string | undefined>): Promise<string[]>;
+  /**
    * The program's login in env, for callers that start no step, such as an account list.
    * variable moves the program's folder, value is what env sets it to, folder is the folder the
    * program uses, and token is a Claude Code login token.

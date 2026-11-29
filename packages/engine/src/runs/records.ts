@@ -5,7 +5,7 @@
 // notes as the worker starts. A command writes a record only when no worker runs it. A save
 // replaces the whole file, so two writers at once would lose one's change.
 
-import { appendFileSync, existsSync, readFileSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
+import { appendFileSync, chmodSync, closeSync, existsSync, openSync, readFileSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
 import type { HarnessId, SteerOutcome } from "@sous-run/harnesses";
 import { appendJsonLine, appendJsonLineDurably, readJsonFile, readJsonLines, writeJsonFile, writeJsonFileDurably } from "../json-file.js";
 import { processAlive } from "../process-alive.js";
@@ -315,11 +315,22 @@ export function takeTells(paths: HomePaths, runId: string): TellRequest[] {
 export interface JoinRequest {
   sessionId: string;
   pid: number;
+  /** The endpoint token the person's program sends, which the join process made. The request file
+   *  is the one place it is written, readable by the person alone, until the worker takes it. */
+  token?: string;
+  /** The session as the endpoint names it in each call it records. */
+  session?: SessionRef;
+  /** The index of the turn stepped into, whose row the joined session's calls go in. */
+  turn?: number;
 }
 
-/** Ask the worker to hand a session to a `sous join`. Each request is one appended line, as a step stop is. */
+/** Ask the worker to hand a session to a `sous join`. Each request is one appended line, as a step
+ *  stop is. The file is the person's alone before a line goes in, since a line may hold a token. */
 export function requestJoin(paths: HomePaths, runId: string, join: JoinRequest): void {
-  appendFileSync(joinRequestFile(paths, runId), `${JSON.stringify(join)}\n`);
+  const file = joinRequestFile(paths, runId);
+  closeSync(openSync(file, "a", 0o600));
+  chmodSync(file, 0o600);
+  appendFileSync(file, `${JSON.stringify(join)}\n`);
 }
 
 /** The joins asked since the last take, as takeStepStops takes the stops. */
