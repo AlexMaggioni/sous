@@ -18,15 +18,15 @@ import { dryRun } from "../../src/workflows/dry-run.js";
 import { waitUntil } from "../helpers/async.js";
 import { fakePlace, onFakes, wentOn, type FakeLine } from "../helpers/fake-steps.js";
 import { journalResume } from "../helpers/journal-resume.js";
-import { linesOf, plain, run, says, turn } from "../helpers/room-fakes.js";
+import { linesOf, plain, run, says, turn, withoutSchema, wordsOf } from "../helpers/room-fakes.js";
 
 for (const name of ["CLAUDE_CODE_OAUTH_TOKEN", "CLAUDE_CONFIG_DIR", "CODEX_HOME"]) delete process.env[name];
 
 const OPENS = "The room opens.";
 const NEW_MESSAGES = "You have new messages.";
 
-/** The note of a room turn: the first of its two texts. */
-const noteOf = (line: FakeLine | undefined): string | undefined => (line?.texts?.length === 2 ? line.texts[0] : undefined);
+/** The note of a room turn, the first of its two texts, without the schema line sous adds. */
+const noteOf = (line: FakeLine | undefined): string | undefined => (line?.texts?.length === 2 ? withoutSchema(line.texts[0]!) : undefined);
 
 /** The design's example on the fakes: two proposers alone, then a room with a mediator who decides. */
 const EXAMPLE = `const claude = session({ label: 'claude', model: 'claude/haiku' })
@@ -88,7 +88,7 @@ describe("a room's talk", () => {
     assert.deepEqual(linesOf(place, "gpt").map((line) => line.program), ["codex", "codex", "codex"], "a Codex member runs on Codex");
     assert.deepEqual(linesOf(place, "mediator").map((line) => line.prompt.split("\n")[0]), ['Round 1. You are "mediator", a member of the room "design".', "Round 2. New messages since your last turn:", "Write the design down."]);
     assert.deepEqual(
-      linesOf(place, "mediator")[1]!.texts,
+      wordsOf(linesOf(place, "mediator")[1]),
       ["Round 2. New messages since your last turn:\n[claude to gpt] Can the queue replay?\n[gpt to all] The log can replace the queue.", NEW_MESSAGES],
       "a later turn's note holds only what is new, and every message, since every member hears all",
     );
@@ -196,7 +196,7 @@ const host = session({ label: 'host', model: 'claude/haiku' })
 return await room({ goal: 'Review it.', members: [left, right, host], decider: host${more} }).talk()`;
     const first = plain((await run(quiet, body(""))).result.result) as { ended: string; decision: unknown; rounds: number };
     assert.deepEqual([first.ended, first.decision, first.rounds], ["decided", "nothing to change", 1]);
-    assert.deepEqual(linesOf(quiet, "host").at(-1)!.texts, [
+    assert.deepEqual(wordsOf(linesOf(quiet, "host").at(-1)), [
       "Round 1. No new messages since your last turn.\n\nThe room ends now, because no member has anything new to say. Give your decision in decision now.",
       NEW_MESSAGES,
     ]);
@@ -257,7 +257,7 @@ return await room({ name: 'pick', goal: 'Pick a store.', members: [claude, gpt, 
       "room pick  ended decided after 2 rounds",
     ]);
     const claude = linesOf(place, "claude");
-    assert.deepEqual(claude.map((line) => line.prompt.split("\n")[0]), ['Round 1. You are "claude", a member of the room "pick".', "Continue the task."]);
+    assert.deepEqual(claude.map((line) => withoutSchema(line.prompt).trim().split("\n")[0]), ['Round 1. You are "claude", a member of the room "pick".', "Continue the task."]);
     assert.equal(claude[1]!.sessionId, claude[0]!.sessionId, "the turn after the person goes on in the member's session");
   });
 

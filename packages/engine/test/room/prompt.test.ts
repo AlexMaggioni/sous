@@ -44,7 +44,7 @@ describe("a member's first note", () => {
         [
           "How the room works:",
           "- The members talk in rounds. In each round, every member with a new message to it or to all speaks at the same time.",
-          "- Each turn, answer with your messages and whether you are done. A message goes to one member by its label, or to all. A message to a member asks that member to answer.",
+          "- Each turn, end with a report whose result gives your messages and whether you are done. A message goes to one member by its label, or to all. A message to a member asks that member to answer.",
           "- Every member reads every message.",
           "- Set done to true when you have nothing more to add and accept where the room stands. A new message to you asks you to speak again.",
           "- Before you answer, you may read files and run tools, as in any task.",

@@ -1,36 +1,19 @@
-// Reading a schema step's answer, and checking a step's images before it runs.
+// Checking a value against a step's schema, and a step's images before it runs.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { Type } from "typebox";
 import { isWorkflowError, WorkflowErrorCode } from "../src/errors.js";
-import { checkImages, extractValidated, findJsonBlock, validateValue } from "../src/steps/answer.js";
+import { checkImages, fitSchema } from "../src/steps/answer.js";
 
 const SCHEMA = Type.Object({ city: Type.String(), hot: Type.Boolean() });
 
 describe("a schema answer", () => {
-  it("findJsonBlock prefers a fenced json block", () => {
-    assert.equal(findJsonBlock('prose\n```json\n{"a":1}\n```\nmore'), '{"a":1}');
-    assert.equal(findJsonBlock("```\n[1,2,3]\n```"), "[1,2,3]");
-  });
-
-  it("findJsonBlock falls back to the first balanced object or array", () => {
-    assert.equal(findJsonBlock('here {"a":{"b":2}} tail'), '{"a":{"b":2}}');
-    assert.equal(findJsonBlock("x [1,[2],3] y"), "[1,[2],3]");
-    assert.equal(findJsonBlock("no json here"), undefined);
-  });
-
-  it("validateValue converts toward the schema, then checks", () => {
-    assert.deepEqual(validateValue({ city: "NYC", hot: "true" }, SCHEMA), { city: "NYC", hot: true });
-    // A wrong shape gives nothing. It never makes a value up.
-    assert.equal(validateValue({ city: "NYC" }, SCHEMA), undefined);
-    assert.equal(validateValue("not an object", SCHEMA), undefined);
-  });
-
-  it("extractValidated takes JSON from prose only when it fits", () => {
-    assert.deepEqual(extractValidated('Result:\n```json\n{"city":"LA","hot":false}\n```', SCHEMA), { city: "LA", hot: false });
-    assert.equal(extractValidated('{"city":"LA"}', SCHEMA), undefined);
-    assert.equal(extractValidated("totally freeform text", SCHEMA), undefined);
+  it("fitSchema converts toward the schema, then checks", () => {
+    assert.deepEqual(fitSchema({ city: "NYC", hot: "true" }, SCHEMA), { ok: true, value: { city: "NYC", hot: true } });
+    // A wrong shape gives no value. It never makes a value up.
+    assert.equal(fitSchema({ city: "NYC" }, SCHEMA).ok, false);
+    assert.equal(fitSchema("not an object", SCHEMA).ok, false);
   });
 });
 

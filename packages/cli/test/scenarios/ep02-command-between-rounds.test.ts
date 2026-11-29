@@ -3,8 +3,8 @@
 // goes on from the transcript as it stands. b, who decides, returns the second code word. The
 // second talk's result covers the whole room: its transcript holds the first talk's messages and
 // its rounds count both talks. The project is the calculator fixture, so the canaries are project
-// skills. The fakes stand in for the programs: a's report turns tell b the first word and then the
-// second, and b decides only when its turn's text holds a's message with the second word.
+// skills. The fakes stand in for the programs: a's commands report the first word to b and then
+// the second, and b decides only when its turn's text holds a's message with the second word.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -34,14 +34,12 @@ return { first, second }`;
 const of = (label: string, rule: FakeRule): FakeRule => ({ system: `Task label: ${label}\\b`, ...rule });
 const says = (to: string, text: string) => ({ messages: [{ to, text }], done: false });
 
-/** Each command gets its word only as the command. a's first report turn tells b the first word
- *  and its second the second. a speaks in round 1 and is then done. b decides once its text holds
- *  a's message with the second word, and until then decides nothing. */
+/** Each command gets its word only as the command, and its report tells b the word. a speaks in
+ *  round 1 and is then done. b decides once its text holds a's message with the second word, and
+ *  until then decides nothing. */
 const RULES: FakeRule[] = [
-  of("a", { match: "\\n/canary$", slash: true, answer: FIRST }),
-  of("a", { match: "\\n/canary2$", slash: true, answer: SECOND }),
-  of("a", { match: "^Report on the task", times: 1, answer: says("b", FIRST) }),
-  of("a", { match: "^Report on the task", answer: says("b", SECOND) }),
+  of("a", { match: "\\n/canary$", slash: true, answer: says("b", FIRST) }),
+  of("a", { match: "\\n/canary2$", slash: true, answer: says("b", SECOND) }),
   of("a", { match: "^Round 1\\.", answer: says("b", ROUND_1) }),
   of("a", { answer: { messages: [], done: true } }),
   of("b", { match: `\\[a to b\\] ${SECOND}`, answer: { messages: [], done: true, decision: { word: SECOND } } }),

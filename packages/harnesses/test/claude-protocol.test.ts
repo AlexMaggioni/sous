@@ -159,6 +159,19 @@ describe("a Claude Code step with sous's protocol", () => {
     });
   });
 
+  test("sends no outputFormat", async () => {
+    await withServer({}, async (server) => {
+      const schema = { type: "object", properties: { fixed: { type: "boolean" } }, required: ["fixed"] };
+      const c = fakeCase(ROOT, "claude", [{ match: "^Fix", answer: { fixed: true }, calls: [REPORT] }]);
+      const harness = createHarness("claude", c.options);
+      // The Step type has no schema field once the native schema goes, so it comes in as a plain object.
+      await harness.run(c.step({ prompt: "Fix the sign.", ...({ schema } as object), protocol: protocol(server) })).catch(() => undefined);
+      const [line] = turnLines(c);
+      assert.equal(line?.schema, null);
+      assert.equal(line?.argv?.some((arg) => arg.startsWith("--json-schema")), false);
+    });
+  });
+
   test("refuses a stop with no report once, then passes the second stop", async () => {
     await withServer({}, async (server) => {
       const c = fakeCase(ROOT, "claude", [

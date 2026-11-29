@@ -9,19 +9,18 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
-import { Type } from "typebox";
 import type { Account } from "@sous-run/harnesses";
 import type { AgentResultProvenance, AgentUsage, StepRequest } from "../src/steps/agent-run.js";
 import type { StepAsk } from "../src/steps/agent-runner.js";
 import type { AgentSessionRef } from "../src/workflow-result.js";
 import { lookupAgents, lookupMcpServers } from "../src/agents.js";
 import { WorkflowError, WorkflowErrorCode } from "../src/errors.js";
+import { openEndpoint } from "../src/protocol/endpoint.js";
 import { createSteps, type StepsOptions } from "../src/steps/steps.js";
 import { CONTINUE_PROMPT } from "../src/turns/status.js";
 import { runWorkflow } from "../src/workflow.js";
 import { waitUntil } from "./helpers/async.js";
 import { write } from "./helpers/files.js";
-import { wentOn } from "./helpers/fake-steps.js";
 
 const FAKES = resolve(dirname(fileURLToPath(import.meta.url)), "../../../test/fakes");
 const temp = (name: string) => mkdtempSync(join(tmpdir(), `engine-${name}-`));
@@ -172,7 +171,7 @@ describe("steps on the fake programs", () => {
   it("counts only what a resumed Claude Code session adds to its cost", async () => {
     // Each fake turn costs 0.0012, and a resumed session reports its whole total so far: 0.0024 on
     // the first resume, 0.0036 on the second and 0.0048 on the third.
-    const place = fakePlace([{ match: "city", times: 1, answer: { town: 1 } }]);
+    const place = fakePlace();
     const steps = createSteps(onFakes(place));
     const costs: number[] = [];
     const gauges: number[] = [];
@@ -184,14 +183,11 @@ describe("steps on the fake programs", () => {
       // A recorded total equal to the reading, a lower one, and a higher one, which means Claude Code
       // started the total over.
       for (const gauge of [0.0024, 0.0029, 0.005]) await steps.run("next", routed(steps, { label: "a", model: "claude/haiku" }, { continueFromSession: recorded(gauge), ...counted }));
-      // A schema repair resumes the step's own session, so its reading holds the first turn's cost,
-      // and the step counts each of its two turns once.
-      await steps.run("name a city", routed(steps, { label: "b", model: "claude/haiku" }, { schema: Type.Object({ city: Type.String() }, { additionalProperties: false }), ...counted }));
     } finally {
       await steps.dispose();
     }
-    assert.deepEqual(costs.map((cost) => Number(cost.toFixed(6))), [0.0012, 0, 0.0007, 0.0048, 0.0024]);
-    assert.deepEqual(gauges.map((gauge) => Number(gauge.toFixed(6))), [0.0012, 0.0024, 0.0036, 0.0048, 0.0024]);
+    assert.deepEqual(costs.map((cost) => Number(cost.toFixed(6))), [0.0012, 0, 0.0007, 0.0048]);
+    assert.deepEqual(gauges.map((gauge) => Number(gauge.toFixed(6))), [0.0012, 0.0024, 0.0036, 0.0048]);
   });
 
   it("gives the program the model of an agent file that names its harness, without the harness", async () => {
@@ -231,22 +227,23 @@ describe("steps on the fake programs", () => {
   });
 
   it("reports once per step what its program could not do as asked, also when the step fails", async () => {
-    const place = fakePlace([
-      { match: "city", times: 1, answer: { town: 1 } },
-      { match: "broken", fail: "server fell over" },
-    ]);
+    const place = fakePlace([{ match: "broken", fail: "server fell over" }]);
     const reported: Array<{ label?: string; notes: string[] }> = [];
     const steps = createSteps(onFakes(place, { onNotes: (event) => reported.push(event) }));
-    const schema = Type.Object({ city: Type.String() }, { additionalProperties: false });
+    const gone = { sessionId: "00000000-0000-4000-8000-000000000000", backendId: "codex", cwd: place.cwd } as AgentSessionRef;
+    const provenance: AgentResultProvenance[] = [];
     try {
-      await steps.run("name a city", routed(steps, { label: "codex", model: "codex/gpt-6.1-sol", skills: ["review"] }, { schema }));
+      const tried = { continueFromSession: gone, onResultProvenance: (p: AgentResultProvenance) => provenance.push(p) };
+      await steps.run("name a city", routed(steps, { label: "codex", model: "codex/gpt-6.1-sol", skills: ["review"] }, tried));
       await assert.rejects(steps.run("broken", routed(steps, { label: "claude", model: "claude/haiku" }, { mode: "careful" })));
       await steps.run("hello", routed(steps, { label: "plain", model: "claude/haiku" }));
     } finally {
       await steps.dispose();
     }
-    // The Codex step took a repair turn, and both its turns said the same.
-    assert.equal(place.lines().filter((line) => line.program === "codex").length, 2);
+    // The Codex step's recorded session is gone, so its resume failed and it ran fresh. Both tries
+    // said the same.
+    assert.deepEqual(provenance, [{ source: "live", continuation: { reattached: false, reason: "reattach-failed" } }]);
+    assert.equal(place.lines().filter((line) => line.program === "codex").length, 1);
     assert.deepEqual(reported, [
       { label: "codex", notes: ["Codex gets no skills from a step, so review did not reach it."] },
       { label: "claude", notes: ["Claude Code has no permission mode careful, so the user's default stays."] },
@@ -255,49 +252,6 @@ describe("steps on the fake programs", () => {
 
   for (const harness of ["claude", "codex"] as const) {
     const model = harness === "claude" ? "claude/haiku" : "codex/gpt-6.1-sol";
-
-    it(`repairs a ${harness} schema answer that does not fit, in the same session`, async () => {
-      const place = fakePlace([{ match: "city", times: 1, answer: { town: 1 } }]);
-      const steps = createSteps(onFakes(place));
-      const schema = Type.Object({ city: Type.String() }, { additionalProperties: false });
-      let value: unknown;
-      try {
-        value = await steps.run("name a city", routed(steps, { label: "a", model }, { schema }));
-      } finally {
-        await steps.dispose();
-      }
-      assert.equal(typeof (value as { city?: unknown }).city, "string");
-      const [first, repair] = place.lines();
-      assert.equal(place.lines().length, 2);
-      // The repair turn goes on in the step's open program.
-      assert.equal(wentOn(first, repair), "held");
-      assert.equal(repair?.sessionId, first?.sessionId);
-      // The repair turn asks with the report turn's words, and the schema again.
-      assert.equal(repair?.prompt, "Report on the task you were given.");
-      assert.ok(repair?.schema, "the repair turn carries the schema");
-    });
-
-    // Repair turns have no cap unless the step sets maxRepairs. This step sets 2.
-    it(`gives up on a ${harness} schema answer that never fits after its maxRepairs repair turns`, async () => {
-      const schema = Type.Object({ city: Type.String() }, { additionalProperties: false });
-      const place = fakePlace([{ answer: { town: 1 } }]);
-      const steps = createSteps(onFakes(place));
-      try {
-        await assert.rejects(steps.run("name a city", routed(steps, { label: "lbl", model }, { schema, limits: { maxRepairs: 2 } })), (error: unknown) => {
-          assert.ok(error instanceof WorkflowError);
-          assert.equal(error.code, WorkflowErrorCode.STEP_LIMIT);
-          assert.match(error.message, /maxRepairs/);
-          assert.equal(error.recoverable, false);
-          assert.equal(error.agentLabel, "lbl");
-          return true;
-        });
-      } finally {
-        await steps.dispose();
-      }
-      // The first answer, then two repair turns, all in one session.
-      assert.equal(place.lines().length, 3);
-      assert.ok(place.lines().every((line) => line.sessionId === place.lines()[0]?.sessionId));
-    });
 
     it(`sends a ${harness} step's images with its prompt, and refuses a bad one before it starts`, async () => {
       const place = fakePlace();
@@ -830,9 +784,11 @@ describe("piece 13: resume with a note", () => {
     const script = `export const meta = { name: 'hash', description: 'one step' }
 return await agent('Build it.', { label: 'impl', model: 'claude/haiku' })`;
     const hashes: string[][] = [];
+    // A plain agent() runs until done, so it ends on its session's report, on the endpoint.
+    const endpoint = await openEndpoint();
     for (const note of [undefined, { text: NOTE }]) {
       const place = fakePlace();
-      const agent = createSteps(onFakes(place, note ? { note } : {}));
+      const agent = createSteps(onFakes(place, { endpoint, ...(note ? { note } : {}) }));
       try {
         const result = await runWorkflow(script, { agent, persistLogs: false });
         hashes.push((result.calls ?? []).map((call) => call.hash));
@@ -845,5 +801,6 @@ return await agent('Build it.', { label: 'impl', model: 'claude/haiku' })`;
     }
     assert.equal(hashes[0]?.length, 1, `one call: ${JSON.stringify(hashes)}`);
     assert.deepEqual(hashes[1], hashes[0], "the note stays outside the call hash");
+    await endpoint.close();
   });
 });

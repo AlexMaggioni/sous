@@ -1,8 +1,8 @@
 // A step's prompt reaches the program as the same bytes a person types in a session opened by
 // hand. The step's label goes in the system text, which stays the same on every turn of one
-// session. A resume's note goes apart from every prompt, plain or slash, as a text of its own
-// before it. Codex reads no slash command from text, so there a skill's command goes as the
-// skill's $ name.
+// session, after sous's own system words. A resume's note, and a schema step's schema line, go
+// apart from every prompt, plain or slash, as a text of its own before it. Codex reads no slash command from text, so
+// there a skill's command goes as the skill's $ name.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -16,6 +16,17 @@ for (const name of ["CLAUDE_CODE_OAUTH_TOKEN", "CLAUDE_CONFIG_DIR", "CODEX_HOME"
 
 const NOTE = "Use the v2 API this time.";
 const SCHEMA = Type.Object({ ok: Type.Boolean() });
+const SCHEMA_LINE = 'The result of mcp__sous__report must fit this JSON schema: {"type":"object","required":["ok"],"properties":{"ok":{"type":"boolean"}}}';
+/** The system text of a step labeled impl that lists only the report tool. */
+const IMPL_SYSTEM = [
+  "Task label: impl",
+  "",
+  "You work as one step of a sous run. sous gives you the tool mcp__sous__report.",
+  '- When the task is finished, call mcp__sous__report with status "done" and your result.',
+  '- When you end a turn with work left, call mcp__sous__report with status "working" and say what is left.',
+  '- When you need the person, call mcp__sous__report with status "question", or use your question tool.',
+  "The last report of a turn is the one that counts. What you write as text is for the log.",
+].join("\n");
 
 for (const [harness, model] of [
   ["claude", "claude/haiku"],
@@ -35,7 +46,11 @@ for (const [harness, model] of [
       } finally {
         await steps.dispose();
       }
-      const prompts = place.lines().map((line) => line.prompt);
+      const lines = place.lines();
+      // A schema step's schema line is a text of its own before the prompt, which is the last text.
+      const prompts = lines.map((line) => line.texts?.at(-1) ?? line.prompt);
+      assert.equal(lines[0]?.texts, undefined);
+      assert.deepEqual(lines[1]?.texts?.slice(0, -1), [SCHEMA_LINE]);
       assert.equal(prompts[0], plain);
       assert.equal(prompts[1], said(harness, shaped));
       assert.equal(prompts.at(-1), "Say ok.");
@@ -60,7 +75,7 @@ return 'done'`;
       const [first, second] = place.lines();
       assert.equal(second?.sessionId, first?.sessionId, "the second step goes on in the first one's session");
       assert.equal(second?.resume, true);
-      assert.equal(systemOf(first), "Task label: impl");
+      assert.equal(systemOf(first), IMPL_SYSTEM);
       assert.equal(systemOf(second), systemOf(first));
       assert.deepEqual([first?.prompt, second?.prompt], ["Build it.", "Address the review."]);
     });
@@ -75,7 +90,7 @@ return 'done'`;
       }
       const lines = place.lines();
       assert.equal(lines.length, 1, "the note is no turn of its own");
-      assert.deepEqual(lines[0]?.texts, [NOTE, "Build part A."]);
+      assert.deepEqual(lines[0]?.texts, [`${NOTE}\n\n${SCHEMA_LINE}`, "Build part A."]);
     });
 
     it("sends a note on a slash prompt as a text before it, in the same message", async () => {

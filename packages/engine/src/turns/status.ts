@@ -1,8 +1,5 @@
-// What a turn's status is. A turn that runs until "done" answers with one flat object, through the
-// program's native schema. The object's field descriptions carry the contract, since no prompt or
-// system text does. Nothing here does I/O.
-
-export { REPORT_PROMPT } from "../steps/answer.js";
+// What a turn's status is. A step that runs until "done" gets one flat object per turn, from the
+// session's report to sous: its status, its result and its message. Nothing here does I/O.
 
 /** The turn sous sends after "working", and after the person leaves a session they stepped into. */
 export const CONTINUE_PROMPT = "Continue the task.";
@@ -30,52 +27,6 @@ export interface TurnStatus {
   message: string | null;
 }
 
-export interface StatusSchemaOptions {
-  /** The step's own schema. With none, `result` is a string. */
-  schema?: object;
-  /** Whether the agent may ask the person. On unless the step says `ask: false`. */
-  ask?: boolean;
-}
-
-/**
- * The JSON schema of a turn's answer: one flat object with `status`, `result` and `message`.
- * Every field is required and allows null, and the object allows no other field. `status` is
- * "done", "working" or "question", with no "question" when `ask` is false. `result` is the step's
- * schema, or a string when it has none. Each field has a description that tells the model what to
- * put there. Nullable fields use `anyOf` with `{ type: "null" }`, which both programs' schema
- * copies keep as written.
- */
-export function statusSchema(options: StatusSchemaOptions = {}): Record<string, unknown> {
-  const ask = options.ask !== false;
-  const statuses: TurnStatusName[] = ask ? ["done", "working", "question"] : ["done", "working"];
-  const status = [
-    '"done": every part of the task is finished, parts it leaves for a later turn included, and result holds the answer.',
-    '"working": there is more to do, and message says what is left. When you end this turn with any part left, even because the task said to stop here, the status is "working". Asking whether to go on, or asking for leave to continue, is "working".',
-    ...(ask ? ['"question": only for what you cannot decide or do without the person. message holds the question, and the person steps into this session to answer.'] : []),
-  ];
-  const message = ask
-    ? 'With "working", what is left to do. With "question", the question for the person. null with "done".'
-    : 'With "working", what is left to do. null with "done".';
-  const result = options.schema
-    ? 'With "done", the answer, as a value that fits this schema. null otherwise.'
-    : 'With "done", the answer, as text. null otherwise.';
-  return {
-    type: "object",
-    properties: {
-      status: nullable({ type: "string", enum: statuses }, `Where the task stands. ${status.join(" ")}`),
-      result: nullable(options.schema ?? { type: "string" }, result),
-      message: nullable({ type: "string" }, message),
-    },
-    required: ["status", "result", "message"],
-    additionalProperties: false,
-  };
-}
-
-/** A field that allows the schema or null, with its description. */
-function nullable(schema: object, description: string): Record<string, unknown> {
-  return { anyOf: [schema, { type: "null" }], description };
-}
-
 /**
  * A turn's value as `{ status, result, message }`, or undefined when it is not one: not an
  * object, a field missing, a status not one of the three, or a message neither a string nor null.
@@ -97,8 +48,8 @@ const STATUSES = new Set<unknown>(["done", "working", "question"]);
  * A turn's answer as a person reads it, or undefined for any other value. A status answer gives
  * its status, then its result when done or its message otherwise: "done: 42", "working: the
  * tests are left". A room turn, whose fields room/prompt.ts names, gives one line per message, then
- * "done", its decision and who speaks next when it has them. A JSON text is read first, since
- * Codex answers with the schema's value as its text.
+ * "done", its decision and who speaks next when it has them. A JSON text is read first, as a
+ * saved run's turn may have given the answer as its text.
  */
 export function answerWords(value: unknown): string | undefined {
   const answer = typeof value === "string" ? parsed(value) : value;

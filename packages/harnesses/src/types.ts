@@ -93,8 +93,6 @@ export interface Step {
   effort?: string;
   /** Added after the program's own system prompt. */
   instructions?: string;
-  /** A JSON Schema the answer must match. */
-  schema?: Record<string, unknown>;
   /** Tool names, such as Bash, Bash(git *) or mcp__server__tool. */
   tools?: { allow?: string[]; deny?: string[] };
   /** Undefined leaves the program's own default. */
@@ -161,16 +159,13 @@ export interface StepResult {
   model: string;
   /** The last answer text. */
   text: string;
-  /** The schema's value, when the step gave a schema. */
-  value?: unknown;
   usage: Usage;
   /** What the adapter could not honor and did not refuse, such as a deny entry Codex has no form for. */
   notes?: string[];
   /**
    * The question the agent asked through the program's own question tool in this turn, with ask
    * on. sous refused the tool and ended the turn. Each question is a line, and a line that starts
-   * "Options:" follows a question that offered options. value is set only when a valid value for
-   * the schema came before the turn ended.
+   * "Options:" follows a question that offered options.
    */
   asked?: string;
   /**
@@ -223,7 +218,6 @@ export type Failure =
   | { kind: "auth" }
   | { kind: "stopped" }
   | { kind: "no_session"; sessionId: string }
-  | { kind: "schema"; text: string }
   | { kind: "program"; problem: string }
   | { kind: "failed"; retry: boolean };
 

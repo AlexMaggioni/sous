@@ -1,5 +1,5 @@
 // Live tests 1, 4, 5, 6 and 8 of the workflow shape: slash prompts on Claude Code. A slash prompt
-// with a note still runs its command, a /goal turn and a report turn after it, a goal stopped in
+// with a note still runs its command, a /goal turn and a later turn after it, a goal stopped in
 // the middle of its loop, whether the goal evaluator's tokens reach the usage sous reports, and
 // whether skills load as they do by hand.
 //
@@ -27,12 +27,6 @@ const EFFORT = "low";
 const WORD = "PELICAN-4417";
 const GOAL = "/goal The file done.txt in the current folder holds exactly the text OK";
 const REPORT = "Report your status: done or working, and the result in one line.";
-const STATUS_SCHEMA = {
-  type: "object",
-  properties: { status: { type: "string", enum: ["done", "working"] }, result: { type: "string" } },
-  required: ["status", "result"],
-  additionalProperties: false,
-};
 
 const harness = createHarness("claude");
 const programFolder = () => process.env.CLAUDE_CONFIG_DIR ?? join(homedir(), ".claude");
@@ -74,14 +68,6 @@ async function goalLeftSet(t: TestContext, cwd: string): Promise<string> {
   );
   t.diagnostic(`goal stopped before it was met, done.txt exists: ${existsSync(join(cwd, "done.txt"))}`);
   return sessionId;
-}
-
-function assertStatus(value: unknown) {
-  assert.ok(value && typeof value === "object", `no status object: ${JSON.stringify(value)}`);
-  const object = value as Record<string, unknown>;
-  assert.deepEqual(Object.keys(object).sort(), ["result", "status"]);
-  assert.ok(object.status === "done" || object.status === "working", `status ${JSON.stringify(object.status)}`);
-  assert.equal(typeof object.result, "string");
 }
 
 /** The session file Claude Code wrote, searched depth first under its projects folder. */
@@ -232,14 +218,12 @@ describe("slash prompts on Claude Code", { skip: !ON && "set SOUS_LIVE_SLASH=1 t
     assert.match(result.text, new RegExp(WORD), "Claude Code did not run /canary when the note came with it");
   });
 
-  test("4. /goal runs with no schema, then a report turn with resume returns the status object", { timeout: 300_000 }, async (t) => {
+  test("4. /goal runs, then a later turn with resume stays in its session", { timeout: 300_000 }, async (t) => {
     const cwd = project("goal");
     const goal = await step(t, "/goal", { prompt: GOAL, cwd });
     assert.equal(readFileSync(join(cwd, "done.txt"), "utf8").trim(), "OK");
-    const report = await step(t, "report", { prompt: REPORT, cwd, resume: goal.sessionId, schema: STATUS_SCHEMA });
+    const report = await step(t, "report", { prompt: REPORT, cwd, resume: goal.sessionId });
     assert.equal(report.sessionId, goal.sessionId);
-    assertStatus(report.value);
-    t.diagnostic(`report value: ${JSON.stringify(report.value)}`);
     // A met goal clears itself. /goal with no condition reports it and calls no model.
     const after = await step(t, "/goal after it was met", { prompt: "/goal", cwd, resume: goal.sessionId });
     assert.match(after.text, /No goal set/);
@@ -251,13 +235,11 @@ describe("slash prompts on Claude Code", { skip: !ON && "set SOUS_LIVE_SLASH=1 t
     const before = await step(t, "/goal after the stop", { prompt: "/goal", cwd, resume: sessionId });
     assert.match(before.text, /Goal active/);
 
-    const report = await step(t, "report on the set goal", { prompt: REPORT, cwd, resume: sessionId, schema: STATUS_SCHEMA }, (entry) => {
+    await step(t, "report on the set goal", { prompt: REPORT, cwd, resume: sessionId }, (entry) => {
       if (entry.kind !== "text") t.diagnostic(`  ${entry.role} ${entry.kind} ${entry.text.slice(0, 120).replaceAll("\n", " ")}`);
     });
-    assertStatus(report.value);
     const file = sessionFile(sessionId);
     const feedback = file ? readFileSync(file, "utf8").split("\n").filter((line) => line.includes("Stop hook feedback")).length : -1;
-    t.diagnostic(`report value: ${JSON.stringify(report.value)}`);
     t.diagnostic(`done.txt after the report turn: ${existsSync(join(cwd, "done.txt"))}, Stop hook feedback lines in the session file: ${feedback}`);
 
     const after = await step(t, "/goal after the report", { prompt: "/goal", cwd, resume: sessionId });

@@ -343,10 +343,15 @@ describe("the fake claude's rules", () => {
   test("status answers the status schema with the given statuses in turn", async () => {
     const c = newCase();
     c.rules([{ status: ["working", "working", { status: "done", result: "ok", message: "All tests pass." }] }]);
-    const first = await c.run({ prompt: "Do the task.", schema: STATUS_SCHEMA });
-    const second = await c.run({ prompt: "Continue the task.", schema: STATUS_SCHEMA, resume: first.sessionId });
-    const third = await c.run({ prompt: "Continue the task.", schema: STATUS_SCHEMA, resume: first.sessionId });
-    const values = [first, second, third].map((answer) => answer.value as { status: string; result: unknown; message: unknown });
+    // The adapter sends no output schema, so the SDK sends the turns with one, as Claude Code takes it.
+    const outputFormat = { type: "json_schema", schema: STATUS_SCHEMA } as const;
+    const values: { status: string; result: unknown; message: unknown }[] = [];
+    let resume: string | undefined;
+    for (const prompt of ["Do the task.", "Continue the task.", "Continue the task."]) {
+      const end = (await sdkTurn(c.cwd, prompt, { outputFormat, ...(resume ? { resume } : {}) })).find((message) => message.type === "result");
+      resume = end?.session_id;
+      values.push((end as { structured_output?: unknown } | undefined)?.structured_output as { status: string; result: unknown; message: unknown });
+    }
     assert.deepEqual(
       values.map((value) => value.status),
       ["working", "working", "done"],
@@ -414,8 +419,9 @@ describe("the fake claude's rules", () => {
   test("goal with a schema ends after one model turn and answers working", async () => {
     const c = newCase();
     c.rules([{ goal: 3, answer: "The goal is met." }]);
-    const answer = await c.run({ prompt: "/goal the tests pass", schema: STATUS_SCHEMA });
-    assert.equal((answer.value as { status: string }).status, "working");
+    const outputFormat = { type: "json_schema", schema: STATUS_SCHEMA } as const;
+    const end = (await sdkTurn(c.cwd, "/goal the tests pass", { outputFormat })).find((message) => message.type === "result");
+    assert.equal(((end as { structured_output?: unknown } | undefined)?.structured_output as { status: string } | undefined)?.status, "working");
     assert.deepEqual(
       c.lines().filter((line) => line.goal).map((line) => line.goal),
       [{ turn: 1, of: 3 }],

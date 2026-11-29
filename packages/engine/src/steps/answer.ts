@@ -1,6 +1,6 @@
-// The prompts sous sends besides a step's own, and reading a schema step's answer.
-// A step's own prompt goes as written, so a slash command or a skill runs as it does in a session
-// opened by hand.
+// A step's prompt and note, checking a value against a schema, a person's answer to a question,
+// and a step's images and MCP servers as the harness takes them. A step's own prompt goes as
+// written, so a slash command or a skill runs as it does in a session opened by hand.
 
 import type { TSchema } from "typebox";
 import { Check, Convert, Errors } from "typebox/value";
@@ -8,12 +8,6 @@ import type { Image, McpServer } from "@sous-run/harnesses";
 import type { McpServerConfig } from "./mcp-config.js";
 import type { PromptImage } from "./agent-run.js";
 import { WorkflowError, WorkflowErrorCode } from "../errors.js";
-
-/** The report turn, which asks a slash step with a schema for its value, in the same session. */
-export const REPORT_PROMPT = "Report on the task you were given.";
-
-/** The repair turn for a schema step whose answer did not fit. It uses the report turn's words. */
-export const REPROMPT_TEXT = REPORT_PROMPT;
 
 /** True for a prompt that starts with "/", which the program reads as a command or a skill. */
 export const isSlash = (prompt: string) => prompt.startsWith("/");
@@ -28,24 +22,8 @@ export function joinNotes(own: string | undefined, resume: string | undefined): 
   return own === undefined ? resume : resume === undefined ? own : `${own}\n\n${resume}`;
 }
 
-/** A fenced json block, else the first balanced {...} or [...]. */
-export function findJsonBlock(text: string): string | undefined {
-  const fence = text.match(/```(?:json)?\s*([\s\S]*?)```/i);
-  if (fence?.[1]) return fence[1].trim();
-  const start = text.search(/[{[]/);
-  if (start === -1) return undefined;
-  const open = text[start];
-  const close = open === "{" ? "}" : "]";
-  let depth = 0;
-  for (let i = start; i < text.length; i++) {
-    if (text[i] === open) depth++;
-    else if (text[i] === close && --depth === 0) return text.slice(start, i + 1);
-  }
-  return undefined;
-}
-
 /** The value converted toward the schema, when it then fits. */
-export function validateValue(value: unknown, schema: TSchema): unknown {
+function validateValue(value: unknown, schema: TSchema): unknown {
   try {
     const converted = Convert(schema, value);
     if (Check(schema, converted)) return converted;
@@ -124,19 +102,6 @@ export function fitAnswer(
     return { ok: true, value: answer };
   }
   return approved(answer);
-}
-
-/** The JSON in the text, when it fits the schema. */
-export function extractValidated(text: string, schema: TSchema): unknown {
-  const json = findJsonBlock(text);
-  if (json === undefined) return undefined;
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(json);
-  } catch {
-    return undefined;
-  }
-  return validateValue(parsed, schema);
 }
 
 /** A step's images as the harness takes them. A bad one stops the step before it starts. */

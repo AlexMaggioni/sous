@@ -14,12 +14,11 @@ import type { AgentUsage } from "../../src/steps/agent-run.js";
 import { WorkflowError, WorkflowErrorCode } from "../../src/errors.js";
 import { runWorkflow, type WorkflowRunOptions } from "../../src/workflow.js";
 import { waitUntil } from "../helpers/async.js";
-import { askedSchema, fakePlace, onFakes, plantSkill, promptOf, routed, said, type FakeLine, type FakePlace } from "../helpers/fake-steps.js";
+import { fakePlace, onFakes, routed, type FakeLine, type FakePlace } from "../helpers/fake-steps.js";
 
 for (const name of ["CLAUDE_CODE_OAUTH_TOKEN", "CLAUDE_CONFIG_DIR", "CODEX_HOME"]) delete process.env[name];
 
 const CONTINUE = "Continue the task.";
-const REPORT = "Report on the task you were given.";
 const meta = "export const meta = { name: 'one-program', description: 'one program per step' }";
 
 /** True while the process runs. */
@@ -124,24 +123,6 @@ for (const [harness, model] of [
       assert.equal(lines.length, 2);
       assert.match(lines[1]!.prompt, /2 tests fail/);
       assert.equal(lines[1]!.pid, lines[0]!.pid);
-    });
-
-    it("runs a slash step's slash turn and report turn in one program", async () => {
-      const place = fakePlace();
-      plantSkill(place, "canary");
-      await run(place, `return await agent('/canary', { label: 'impl', model: '${model}' })`);
-      const lines = place.lines();
-      assert.deepEqual(
-        lines.map((line) => [promptOf(line), askedSchema(line) === null]),
-        [
-          [said(harness, "/canary"), true],
-          [REPORT, false],
-        ],
-      );
-      assert.equal(lines[1]!.sessionId, lines[0]!.sessionId);
-      assert.equal(lines[1]!.pid, lines[0]!.pid);
-      // Claude Code takes a schema once per program, so its report turn asks for the value in its text.
-      assert.equal(lines[1]!.schema === null, harness === "claude");
     });
 
     it("closes the program before a question waits on its join row, and resumes in a new one after", async () => {

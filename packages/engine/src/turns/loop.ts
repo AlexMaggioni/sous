@@ -6,11 +6,11 @@
 // "working" sends CONTINUE_PROMPT. "done" runs the checks, and a failed one sends its feedback as
 // the next prompt. "question" waits on a join row, then sends CONTINUE_PROMPT. A turn with no
 // report gets the status question, once, and a step that stays silent fails with NO_REPORT
-// (recovery.ts). maxTurns counts every turn sous sends, report, repair and status question turns
-// included, and is off unless the step sets it. A turn after one that handed the session to the
-// person goes out with no turns left, since it may end on their report and send nothing: the steps
-// module fails it only when it would run the program. maxRepairs counts the refused stops and the
-// status questions.
+// (recovery.ts). maxTurns counts every turn sous sends, status question turns included, and is off
+// unless the step sets it. A turn after one that handed the session to the person goes out with no
+// turns left, since it may end on their report and send nothing: the steps module fails it only
+// when it would run the program. maxRepairs counts the refused stops and the status questions, and
+// each turn gets what it leaves, so a turn at 0 gets no stop hook.
 // The step's turns share one open program. The loop ends it with deps.end when it returns or
 // throws, and before it waits on a join row, so no program runs while a person steps in.
 
@@ -80,8 +80,7 @@ const STATUS_KEYS = new Set(["status", "result", "message", "turns", "refusedSto
 /**
  * A turn's value as a status. The silent value of a turn with no report stays silent. Another value
  * that is not a status counts as "done" with that value as its result, as a plain answer in a dry
- * run's answers file does. `turns` is how many turns the call sent, report and repair turns
- * included.
+ * run's answers file does. `turns` is how many turns the call sent.
  */
 function statusOf(value: unknown): { status: string; result: unknown; message: string | null; turns: number } {
   const turns = (value as { turns?: unknown } | null)?.turns;
@@ -115,7 +114,7 @@ async function turns(prompt: string, checks: Array<string | CheckFn>, options: L
     const until: StepUntil = {
       end: "done",
       ...(options.ask === undefined ? {} : { ask: options.ask }),
-      ...(options.maxRepairs === undefined ? {} : { maxRepairs: options.maxRepairs }),
+      ...(options.maxRepairs === undefined ? {} : { maxRepairs: options.maxRepairs, repairsLeft: repaired.left() }),
       ...(options.maxTurns === undefined ? {} : { maxTurns: options.maxTurns, turnsLeft: Math.max(0, options.maxTurns - sent) }),
     };
     const value = await deps.send(next, until);

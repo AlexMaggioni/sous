@@ -182,17 +182,22 @@ ${caught ? "try {\n  await s.send('Build it.', { maxTurns: 2 })\n  return 'no li
 });
 
 describe("ask false", () => {
-  it("drops question from the schema, and hashes apart from a step that may ask", async () => {
+  it("refuses a question report and the program's question tool, and hashes apart from a step that may ask", async () => {
     const body = (options: string) => `const s = session({ label: 'impl', model: '${MODEL}' })\nreturn await s.send('Build it.'${options})`;
+    // Each turn reports a question, then done. A step that may ask stops at the question.
+    const rules = [{ calls: [{ tool: "report", args: { status: "question", message: "Which API?" } }, { tool: "report", args: { status: "done", result: "Built." } }] }];
     // The fakes log where the last fakePlace() points them, so each place is made right before its run.
     const asking = fakePlace();
     const first = await run(asking, body(""));
-    const silent = fakePlace();
+    const silent = fakePlace(rules);
     const second = await run(silent, body(", { ask: false }"));
     const third = await run(fakePlace(), body(", { ask: true }"));
-    const statuses = (place: FakePlace) => (place.lines()[0]?.schema as { properties: { status: { anyOf: Array<{ enum?: string[] }> } } }).properties.status.anyOf[0]?.enum;
-    assert.deepEqual(statuses(asking), ["done", "working", "question"]);
-    assert.deepEqual(statuses(silent), ["done", "working"]);
+    const replies = (journal: JournalEntry[]) => agentRows(journal)[0]?.toolCalls?.map((call) => (call.reply.accepted ? "accepted" : call.reply.code));
+    assert.deepEqual(replies(second.journal), ["ask_off", "accepted"]);
+    assert.equal(second.result.result, "Built.");
+    const deniesAsk = (place: FakePlace) => place.lines()[0]?.disallowedTools?.includes("AskUserQuestion");
+    assert.equal(deniesAsk(asking), false);
+    assert.equal(deniesAsk(silent), true);
     assert.notEqual(agentRows(second.journal)[0]?.hash, agentRows(first.journal)[0]?.hash);
     assert.equal(agentRows(third.journal)[0]?.hash, agentRows(first.journal)[0]?.hash, "ask true is the default");
   });

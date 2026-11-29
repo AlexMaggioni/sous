@@ -314,13 +314,6 @@ function result(fields) {
   if (turn?.uuid) lifecycle(turn.uuid, "completed");
 }
 
-/** The JSON schema a prompt asks its answer to fit, as the claude adapter writes the ask. */
-const IN_TEXT = "\n\nAnswer with one JSON object that fits this JSON schema, and nothing else:\n";
-function schemaInText(prompt) {
-  const at = prompt.lastIndexOf(IN_TEXT);
-  return at === -1 ? undefined : parseJson(prompt.slice(at + IN_TEXT.length));
-}
-
 /** Claude Code sends init at the start of every turn, also on a later turn in the same process. */
 function writeInit() {
   write({
@@ -347,15 +340,12 @@ async function runTurn(message, fromTell = false) {
   const texts = promptTexts(message);
   const images = promptImages(message);
   const system = state.init.appendSystemPrompt ?? flags["append-system-prompt"];
-  // A turn in a program with no schema may ask for its value as JSON in its text, after its prompt.
-  // The rules match the prompt without that ask.
-  const textSchema = schema ? undefined : schemaInText(prompt);
   const sous = Boolean(mcpServers().sous);
-  const decision = decide("claude", textSchema ? prompt.slice(0, prompt.lastIndexOf(IN_TEXT)) : prompt, schema ?? textSchema, { session: sessionId, system: typeof system === "string" ? system : "", earlier: sessionMessages(join(sessionsDir, sessionId)), last: texts.at(-1) ?? "", sous });
+  const decision = decide("claude", prompt, schema, { session: sessionId, system: typeof system === "string" ? system : "", earlier: sessionMessages(join(sessionsDir, sessionId)), last: texts.at(-1) ?? "", sous });
   // queue holds the messages sent into the turn, read the uuids of those it has read.
   // prompt goes in the turn's report, preToolUse and stopHook lines, so lines of sessions that run
   // at once differ by their turn and the baseline sorts them the same way each time.
-  const turn = { interrupted: false, uuid: message.uuid, prompt, queue: [], read: [], fromTell, denials: [], context: { session: sessionId, system: typeof system === "string" ? system : "", sous }, schema: schema ?? textSchema, noHooks: decision.noHooks };
+  const turn = { interrupted: false, uuid: message.uuid, prompt, queue: [], read: [], fromTell, denials: [], context: { session: sessionId, system: typeof system === "string" ? system : "", sous }, schema: decision.schema, noHooks: decision.noHooks };
   state.turn = turn;
   if (message.uuid) lifecycle(message.uuid, "started");
   // A turn with calls logs its line after them, with their replies. A report the turn makes by
@@ -373,7 +363,6 @@ async function runTurn(message, fromTell = false) {
     resume: Boolean(resumeId),
     ...(forking ? { fork: true } : {}),
     schema: schema ?? null,
-    ...(textSchema ? { textSchema } : {}),
     mcpServers: mcpSummary(mcpServers()),
     allowedTools: list(flags.allowedTools) ?? [],
     disallowedTools: list(flags.disallowedTools) ?? [],
@@ -464,7 +453,7 @@ async function runTurn(message, fromTell = false) {
     result({ subtype: "success", is_error: false, result: text });
   } else {
     // A rule's words go as written. A value the schema made goes as JSON.
-    const saidFor = (picked) => (!textSchema ? picked.text : typeof picked.value === "string" ? picked.value : JSON.stringify(picked.value));
+    const saidFor = (picked) => picked.text;
     if (decision.subagent) later = await startSubagent(model, decision, turn);
     let last = decision;
     let said = saidFor(last);
@@ -856,7 +845,8 @@ async function askQuestion(model, wanted) {
 
 /**
  * A /goal turn: N model turns, with the Stop hook's feedback between them, then one result. With
- * a schema the structured output rule ends it after the first model turn, as working.
+ * a schema the structured output rule ends it after the first model turn, as working. The rule's
+ * calls play in the last model turn, which logs them in a line of its own.
  */
 async function playGoal(model, decision, turn) {
   const turns = schema ? 1 : Math.max(1, Number(decision.goal) || 1);
@@ -869,6 +859,8 @@ async function playGoal(model, decision, turn) {
     appendLog({ program: "claude", sessionId, goal: { turn: at, of: decision.goal } });
     const met = at === turns && !schema;
     if (met) makeEdits(decision, process.cwd());
+    // A goal rule's calls play in the model turn that meets the goal, before its words.
+    if (met && decision.calls?.length) appendLog({ program: "claude", sessionId, turnPrompt: turn.prompt, calls: await runCalls(model, decision.calls, turn) });
     const said = met ? decision.text : `Working on the goal, model turn ${at}.`;
     streamText(model, said);
     write(assistant(model, said));

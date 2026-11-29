@@ -46,14 +46,6 @@ const STATUSES = ["done", "working", "question"];
 const DRY_RUN_CAP_REASON = `The dry run stopped after ${DRY_RUN_MAX_CALLS} agent, code and checkpoint calls. A dry run starts no program, so it keeps this cap to end a loop in the script. A real run has no cap unless the script sets meta.maxAgents.`;
 const STATUS_KEYS = ["status", "result", "message"];
 
-/** The step's own schema inside a status schema: the first choice of its result. A step with no
- *  schema of its own has a string there. */
-function resultSchema(status: Record<string, unknown> | undefined): Record<string, unknown> | undefined {
-  const result = (status?.properties as Record<string, { anyOf?: Array<Record<string, unknown>> }> | undefined)?.result;
-  const own = result?.anyOf?.[0];
-  return own && !(Object.keys(own).length === 1 && own.type === "string") ? own : undefined;
-}
-
 /** One report a stand-in made, with sous's reply. */
 export interface StandInReport {
   label: string;
@@ -127,11 +119,10 @@ function standInAgents(answers: Answers = {}): InnerRunner & { calls: string[]; 
       report(request, label, { status: "done", result: answer ? answer.value : madeUp(schema, label) });
       return;
     }
-    const own = resultSchema(schema);
-    const status = asStatus(answer ? answer.value : "done", own, label) as { status: unknown };
+    const status = asStatus(answer ? answer.value : "done", schema, label) as { status: unknown };
     // A status other than done plays once: once the answers run out, the step says done, so a
     // step answered "working" ends.
-    report(request, label, reportOf((answer?.spent && status.status !== "done" ? asStatus("done", own, label) : status) as { status: unknown }));
+    report(request, label, reportOf((answer?.spent && status.status !== "done" ? asStatus("done", schema, label) : status) as { status: unknown }));
   };
   return { run, calls, reports };
 }

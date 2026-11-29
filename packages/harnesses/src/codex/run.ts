@@ -8,7 +8,6 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { ASKED_REFUSAL, addAsked, questionText } from "../ask.js";
 import { checkStep, StepFailure } from "../failure.js";
-import { toStrictJsonSchema } from "../schema.js";
 import { refusal } from "../tools.js";
 import type { Held, HeldProgram } from "../held.js";
 import type { Failure, HistoryEntry, Step, StepEvents, StepResult } from "../types.js";
@@ -297,7 +296,7 @@ export async function runCodex(path: string, step: Step, events: StepEvents, hel
     if (!step.signal?.aborted || turn.status === "completed") {
       const counted = { ...(asked !== undefined ? { asked } : {}), ...(tally.refusedStops ? { refusedStops: tally.refusedStops } : {}), ...(notes.length ? { notes } : {}) };
       const base = { sessionId: threadId, model, text: tally.text, usage: tally.spent, ...counted };
-      answer = answerOf(base, turn, Boolean(step.schema));
+      answer = turn.status === "completed" || asked !== undefined ? base : undefined;
     }
   } catch (error) {
     if (error instanceof StepFailure) throw error;
@@ -310,9 +309,9 @@ export async function runCodex(path: string, step: Step, events: StepEvents, hel
     closeSeam();
     clearTimeout(stopTimer);
     step.signal?.removeEventListener("abort", stop);
-    // A turn that completed keeps its program when it asked to, also when its answer missed the
-    // schema, since the repair turn goes on in it. Any other turn closes it. A turn that asked
-    // closes it too, since the person answers in the session by hand, in a program of their own.
+    // A turn that completed keeps its program when it asked to. Any other turn closes it. A turn
+    // that asked closes it too, since the person answers in the session by hand, in a program of
+    // their own.
     const completed = turn?.status === "completed" && !step.signal?.aborted && asked === undefined;
     if (server && threadId && completed && step.hold) {
       await held.keep(threadId, codexProgram(server, threadId, model, configNotes, codexFits(path, step)));
@@ -327,7 +326,6 @@ export async function runCodex(path: string, step: Step, events: StepEvents, hel
   if (turn.status === "interrupted" || step.signal?.aborted) {
     return fail("The step was stopped.", step.signal?.aborted ? { kind: "stopped" } : { kind: "failed", retry: true });
   }
-  if (turn.status === "completed") return fail("Codex gave an answer that is not JSON, so it has no value for the schema.", { kind: "schema", text: tally.text });
   const error = turn.error ?? tally.lastError;
   const info = error?.codexErrorInfo;
   const message = error?.message ?? "Codex ended the turn without an answer.";
@@ -337,23 +335,6 @@ export async function runCodex(path: string, step: Step, events: StepEvents, hel
   }
   if (info === "unauthorized") return fail(message, { kind: "auth" });
   return fail(message, { kind: "failed", retry: !(typeof info === "string" && FINAL_ERRORS.has(info)) });
-}
-
-/**
- * The step's answer once its turn ended, or none. A turn that asked answers with its question,
- * since sous ended the turn on it, and with a value only when the turn completed with JSON. Any
- * other turn answers only when it completed, and with a schema only when its text is JSON, so a
- * step whose answer is not JSON goes on to the repair.
- */
-function answerOf(base: StepResult, turn: Pick<Turn, "status">, schema: boolean): StepResult | undefined {
-  const fallback = base.asked !== undefined ? base : undefined;
-  if (turn.status !== "completed") return fallback;
-  if (!schema) return base;
-  try {
-    return { ...base, value: JSON.parse(base.text) };
-  } catch {
-    return fallback;
-  }
 }
 
 /**
@@ -393,8 +374,7 @@ async function startWork(server: AppServer, step: Step, threadId: string, mode: 
     }
     default: {
       const input = await commandInput(server, step, slash, fail);
-      const outputSchema = step.schema ? { outputSchema: toStrictJsonSchema(step.schema) as Record<string, never> } : {};
-      return { turnId: (await server.request("turn/start", { threadId, input, ...settings, ...outputSchema })).turn.id };
+      return { turnId: (await server.request("turn/start", { threadId, input, ...settings })).turn.id };
     }
   }
 }
@@ -436,7 +416,7 @@ export interface CodexProgram extends HeldProgram {
 
 /**
  * The settings a turn must share with a kept program to run in it. Each turn/start carries its own
- * model, effort and schema, so those stay out. The sandbox gives the app-server its flags.
+ * model and effort, so those stay out. The sandbox gives the app-server its flags.
  */
 function codexFits(path: string, step: Step): string {
   return JSON.stringify([path, step.cwd, step.account ?? null, step.instructions ?? null, step.tools ?? null, step.skills ?? null, step.mcpServers ?? null, step.mode ?? null, step.ask === true, step.protocol ?? null, step.sandbox ?? null]);

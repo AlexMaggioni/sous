@@ -77,24 +77,23 @@ export interface EngineFields<S extends TSchema | undefined = TSchema | undefine
   /** Human label for logs/telemetry. NOT part of the resume identity hash. */
   label?: string;
   /** typebox schema. Present => result is Static<schema>; absent => result is text.
-   *  KEPT as typebox: it is JSON.stringify'd into the resume hash (hashAgentCall,
-   *  workflow.ts:1062), so its exact serialization is part of journal identity AND it
-   *  already IS a JSON Schema object that feeds Claude outputFormat / Codex outputSchema
-   *  downstream. Freeze the exact object handed to hashAgentCall; normalize for Codex on
-   *  a COPY, never mutate the hashed value. */
+   *  KEPT as typebox: it is JSON.stringify'd into the resume hash (hashAgentCall), so its exact
+   *  serialization is part of journal identity. The agent gets it in its turn's note, and its
+   *  report's result must fit it. Never mutate the hashed value. */
   schema?: S;
-  /** Set when the step runs until the agent says done. Each turn then answers with the status
+  /** Set when the step runs until the agent says done. Each turn's report then gives the status
    *  object, and the steps module returns that object. */
   untilDone?: true;
   /** False keeps the agent from asking the person: no "question" status, and the program's own
    *  question tool stays off. Otherwise a turn whose agent calls that tool ends as a question.
    *  The engine hashes it. */
   ask?: false;
-  /** The step's limits on the turns the steps module sends. `maxRepairs` caps the repair turns,
-   *  with no cap when unset. `turnsLeft` is how many turns the step's maxTurns leaves for this
-   *  call. Reaching either fails the step with STEP_LIMIT. `repairsLeft` is how many refused stops
-   *  the step's maxRepairs leaves for this call of a step with until "turn". A call whose refused
-   *  stops go past it fails the step with NO_REPORT. NOT hashed. */
+  /** The step's limits on the turns the steps module sends. `maxRepairs` caps the refused stops
+   *  and status questions, with no cap when unset. `turnsLeft` is how many turns the step's
+   *  maxTurns leaves for this call, and reaching it fails the step with STEP_LIMIT. `repairsLeft`
+   *  is how many refused stops the step's maxRepairs leaves for this call: at 0 the call's program
+   *  gets no stop hook. A call of a step with until "turn" whose refused stops go past it fails the
+   *  step with NO_REPORT. NOT hashed. */
   limits?: StepLimits;
   /** The step's system text: its agent's prompt and its label. The engine builds it, the same for
    *  every turn of one session. NOT hashed. */

@@ -35,9 +35,11 @@ export enum WorkflowErrorCode {
    *  run) and SCRIPT_VALIDATION_ERROR (invalid syntax or agent configuration). Non-recoverable: rerunning
    *  the same deterministic script crashes the same way. */
   SCRIPT_ERROR = "SCRIPT_ERROR",
-  /** A schema agent never produced valid structured output (after repair + extraction). Non-recoverable. */
+  /** A test's or the dry run's runner made only reports sous refused, such as a result that does
+   *  not fit the step's schema. A step on a program fails with NO_REPORT instead. Old journals
+   *  keep this code from the turns that repaired an answer. */
   SCHEMA_NONCOMPLIANCE = "SCHEMA_NONCOMPLIANCE",
-  /** A step reached its maxTurns or maxRepairs. Non-recoverable: the engine fails the step at
+  /** A step reached its maxTurns. Non-recoverable: the engine fails the step at
    *  once, with no retry and no pause. The script may catch it. Uncaught, it fails the run. The
    *  message names the limit and the step's label. */
   STEP_LIMIT = "STEP_LIMIT",
@@ -174,11 +176,10 @@ export function isStepLimit(error: unknown): error is WorkflowError {
   return isWorkflowError(error) && error.code === WorkflowErrorCode.STEP_LIMIT;
 }
 
-/** The error of a step that reached its maxTurns or its maxRepairs. `value` is the limit, when known. */
-export function stepLimitError(label: string | undefined, limit: "maxTurns" | "maxRepairs", value?: number): WorkflowError {
+/** The error of a step that reached its maxTurns. `value` is the limit, when known. */
+export function stepLimitError(label: string | undefined, limit: "maxTurns", value?: number): WorkflowError {
   const named = value === undefined ? limit : `${limit} (${value})`;
-  const why = limit === "maxTurns" ? "before it ended" : "and its answer still does not fit";
-  return new WorkflowError(`step "${label ?? "agent"}" reached its ${named} ${why}.`, WorkflowErrorCode.STEP_LIMIT, { recoverable: false, agentLabel: label });
+  return new WorkflowError(`step "${label ?? "agent"}" reached its ${named} before it ended.`, WorkflowErrorCode.STEP_LIMIT, { recoverable: false, agentLabel: label });
 }
 
 /**

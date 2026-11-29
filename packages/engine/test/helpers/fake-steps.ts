@@ -1,5 +1,6 @@
 // The steps module on the fake programs in test/fakes: a folder with the fakes' log and rules,
-// the options that point the module at the fakes, and a routed request.
+// the options that point the module at the fakes, and a routed request. The steps get an MCP
+// endpoint, as the worker gives them, so a step ends on its session's report.
 
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -8,6 +9,7 @@ import { fileURLToPath } from "node:url";
 import type { Account } from "@sous-run/harnesses";
 import type { StepRequest } from "../../src/steps/agent-run.js";
 import type { StepAsk } from "../../src/steps/agent-runner.js";
+import { openEndpoint } from "../../src/protocol/endpoint.js";
 import type { createSteps, StepsOptions } from "../../src/steps/steps.js";
 
 const FAKES = resolve(dirname(fileURLToPath(import.meta.url)), "../../../../test/fakes");
@@ -20,25 +22,16 @@ export interface FakeLine {
   sessionId: string;
   resume: boolean;
   schema: unknown;
-  /** The schema the prompt asked the answer to fit in its text, in a Claude Code program with none. */
-  textSchema?: unknown;
   prompt: string;
   /** The text blocks or items of the user message, when it had more than one. */
   texts?: string[];
   appendSystemPrompt?: string | null;
   developerInstructions?: string | null;
+  /** The tools Claude Code's --disallowedTools named. */
+  disallowedTools?: string[];
 }
 
 export type FakePlace = ReturnType<typeof fakePlace>;
-
-/** The ask the claude adapter puts after a prompt whose value comes as JSON in its text. */
-const IN_TEXT = "\n\nAnswer with one JSON object that fits this JSON schema, and nothing else:\n";
-
-/** The schema a turn answered to: its program's, or the one its prompt asked for in its text. */
-export const askedSchema = (line: FakeLine | undefined): unknown => line?.schema ?? line?.textSchema ?? null;
-
-/** A turn's prompt without the ask for JSON in its text. */
-export const promptOf = (line: FakeLine | undefined): string | undefined => (line?.textSchema ? line.prompt.slice(0, line.prompt.lastIndexOf(IN_TEXT)) : line?.prompt);
 
 /**
  * How a later turn went on in an earlier turn's session: "held" in the earlier turn's program,
@@ -92,11 +85,17 @@ export function plantSkill(place: Pick<FakePlace, "cwd">, name: string): void {
  */
 export const said = (program: "claude" | "codex", prompt: string): string => (program === "codex" && prompt.startsWith("/") ? `$${prompt.slice(1)}` : prompt);
 
-/** The steps options that run each harness on its fake program. */
+/** The endpoint the steps of a test file share. Each session has its own path and token, and the
+ *  server does not keep the process alive. */
+const ENDPOINT = await openEndpoint();
+
+/** The steps options that run each harness on its fake program, with the shared endpoint. `extra`
+ *  may name another endpoint, or `endpoint: undefined` for a step with none. */
 export const onFakes = (place: FakePlace, extra: Partial<StepsOptions> = {}): StepsOptions => ({
   cwd: place.cwd,
   programs: (harness) => ({ path: join(FAKES, harness), env: {} }),
   accounts: place.accounts,
+  endpoint: ENDPOINT,
   ...extra,
 });
 

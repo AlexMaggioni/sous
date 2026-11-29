@@ -447,6 +447,8 @@ async function runTurn(thread, turnId, params) {
   const skills = (params.input ?? []).filter((item) => item?.type === "skill").map((item) => ({ name: item.name, path: item.path }));
   const schema = params.outputSchema ?? null;
   const decision = decide("codex", prompt, schema, { ...context(thread), last: texts.at(-1) ?? "" });
+  // A later turn of the hook's continuation has no note block, so it keeps the schema this one read.
+  const noted = decision.schema ?? null;
   const turn = { id: turnId, interrupted: false, notSteerable: decision.notSteerable, noSteer: decision.noSteer };
   thread.turn = turn;
   const model = params.model ?? thread.model;
@@ -599,7 +601,7 @@ async function runTurn(thread, turnId, params) {
       return;
     }
     transcript(thread, reason);
-    const picked = decide("codex", reason, schema, { ...context(thread), last: reason });
+    const picked = decide("codex", reason, noted, { ...context(thread), last: reason });
     const calls = picked.calls?.length ? await runCalls(thread, picked.calls, base, params, turn) : undefined;
     appendLog({ program: "codex", sessionId: thread.id, prompt: reason, rule: picked.rule, outcome: picked.kind, continued: true, ...(calls ? { calls } : {}) });
     said.push(say(picked));
@@ -910,6 +912,7 @@ function setGoal(thread, status) {
  * thread/goal/set: the goal's turns, played with no turn/start. A goal rule gives the number of
  * turns, else one. The rule sees the prompt "/goal <objective>", which the log and transcript keep.
  * A failed turn ends the goal blocked, or usageLimited on a limit, and an interrupt pauses it.
+ * The rule's calls play in the last turn, which logs them in a line of its own.
  */
 async function playGoal(thread, objective) {
   const prompt = `/goal ${objective}`;
@@ -975,6 +978,8 @@ async function playGoal(thread, objective) {
       return;
     }
     if (at === turns) makeEdits(decision, thread.cwd);
+    // A goal rule's calls play in its last turn, before its words.
+    if (at === turns && decision.calls?.length) appendLog({ program: "codex", sessionId: thread.id, turnPrompt: prompt, calls: await runCalls(thread, decision.calls, base, {}, turn) });
     const said = at === turns ? decision.text : `Working on the goal, model turn ${at}.`;
     const itemId = `msg_${randomUUID().slice(0, 8)}`;
     const item = { type: "agentMessage", id: itemId, text: "", phase: null, memoryCitation: null, delivery: null, questions: null };

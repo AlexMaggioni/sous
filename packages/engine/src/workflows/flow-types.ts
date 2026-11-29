@@ -82,7 +82,7 @@ export interface StepOptions {
   check?: string[];
   /** The most turns sous sends in the step. */
   maxTurns?: number;
-  /** The most repair turns after an answer that does not fit. */
+  /** The most refused stops and status questions sous allows the step. */
   maxRepairs?: number;
   /** Who may answer an ask(). */
   answeredBy?: "people" | "anyone";

@@ -28,8 +28,8 @@ const handles = (first: Program, second: Program) => `const a = session({ label:
 const b = session({ label: 'b', model: '${MODELS[second]}' })
 const r = room({ name: 'word', goal: ${JSON.stringify(GOAL)}, members: [a, b], decider: b, schema: ${WORD_SCHEMA} })`;
 
-/** A rule for a member's report turn, the turn that gives the answer of a send with a command. */
-const report = (label: string, fields: object) => turn(label, null, { match: "^Report on the task", ...fields });
+/** A rule for a member's turn of a send with a canary command, as Claude Code or Codex reads it, whose report gives its answer. */
+const commandTurn = (label: string, fields: object) => turn(label, null, { match: "^[/$]canary", ...fields });
 
 /** The note and the prompt of a turn line: its first text and its last. */
 const noteOf = (line: FakeLine | undefined) => (line?.texts?.length === 2 ? line.texts[0] : undefined);
@@ -47,7 +47,7 @@ for (const [first, second] of [
   describe(`a room with a on ${first} and b on ${second}`, () => {
     it("runs a's command as typed, with the room's text only in its note, and b returns the word", async () => {
       const place = fakePlace([
-        report("a", says([], false)),
+        commandTurn("a", says([], false)),
         turn("a", 1, says([["b", "PLUM-47"]], false)),
         turn("b", 1, says([], false, { decision: null })),
         turn("b", 2, says([], true, { decision: { word: "PLUM-47" } })),
@@ -82,8 +82,8 @@ for (const [first, second] of [
 describe("a talk between two rounds", () => {
   it("pauses after its rounds, takes a command whose message joins the transcript, and goes on with a new goal", async () => {
     const place = fakePlace([
-      report("a", { times: 1, ...says([], false) }),
-      report("a", says([["b", "KIWI-82"]], false)),
+      commandTurn("a", { times: 1, ...says([], false) }),
+      commandTurn("a", says([["b", "KIWI-82"]], false)),
       turn("a", 1, says([["b", "PLUM-47"]], false)),
       turn("b", 1, says([], false, { decision: null })),
       turn("a", 2, says([], true)),

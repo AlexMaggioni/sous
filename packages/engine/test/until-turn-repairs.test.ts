@@ -1,6 +1,6 @@
-// maxRepairs keeps one count per step over every turn of a step with until "turn" too: the refused
-// stops of a turn that reports a question and of a turn that reports its result count with those
-// of the turns after them (DESIGN.md, the maxRepairs row).
+// maxRepairs keeps one count per step over every turn of a step with until "turn" too: the stop
+// refused in a turn that reports a question counts with the repairs of the turns after it
+// (DESIGN.md, the maxRepairs row). A turn gets the stop hook only while a repair is left for it.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -28,12 +28,12 @@ const plain = (value: unknown) => JSON.parse(JSON.stringify(value)) as { value?:
 
 for (const [program, model] of PROGRAMS) {
   describe(`until "turn" with maxRepairs, on ${program}`, () => {
-    it("fails with NO_REPORT when the refused stops of the question's turn and of the continuation go past it", async () => {
+    it("fails with NO_REPORT when the question's refused stop leaves no room for the status question of the silent continuation", async () => {
       const { run, lines } = await runOnEndpoint(RULES, script(model, 1), { confirm: async () => "Use calc.js." });
 
       const result = plain(run.result);
       assert.equal(result.code, WorkflowErrorCode.NO_REPORT, run.logs.join("\n"));
-      assert.match(result.message ?? "", /maxRepairs \(1\)/);
+      assert.equal(result.message, 'step "check" ended its turn with no report and its maxRepairs (1) leaves no room for the status question.');
       assert.deepEqual(
         lines.filter((line) => !line.prompt.includes("You have not reported")).map((line) => line.prompt.split("\n").at(-1)),
         ["Check add.", CONTINUE_PROMPT],
@@ -41,7 +41,7 @@ for (const [program, model] of PROGRAMS) {
       );
     });
 
-    it("returns the result when the same refused stops stay within it", async () => {
+    it("returns the result when the continuation's refused stop stays within it", async () => {
       const { run } = await runOnEndpoint(RULES, script(model, 2), { confirm: async () => "Use calc.js." });
 
       assert.deepEqual(plain(run.result), { value: { ok: true } }, run.logs.join("\n"));

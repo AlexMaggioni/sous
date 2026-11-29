@@ -8,7 +8,7 @@ import { OPENS } from "../../src/room/prompt.js";
 import type { JournalEntry } from "../../src/workflow.js";
 import { fakePlace } from "../helpers/fake-steps.js";
 import { journalResume } from "../helpers/journal-resume.js";
-import { linesOf, plain, run, says } from "../helpers/room-fakes.js";
+import { linesOf, plain, run, says, wordsOf } from "../helpers/room-fakes.js";
 
 for (const name of ["CLAUDE_CODE_OAUTH_TOKEN", "CLAUDE_CONFIG_DIR", "CODEX_HOME"]) delete process.env[name];
 
@@ -54,12 +54,12 @@ describe("a room's words", () => {
     await run(fresh, BODY, { rooms: { words: OTHER } });
     // The members of a round speak at once, so each member's turns are read on their own.
     const [a, b] = [linesOf(fresh, "a"), linesOf(fresh, "b")];
-    assert.deepEqual(a.map((line) => line.texts), [
+    assert.deepEqual(a.map((line) => wordsOf(line)), [
       ["Other rules for a.", "Read the brief first."],
       ["Other messages for a.", OTHER.opens],
       ["Other messages for a.\n\nAnother goal: Agree on a colour too.", OTHER.newMessages],
     ]);
-    assert.deepEqual(b.map((line) => line.texts), [
+    assert.deepEqual(b.map((line) => wordsOf(line)), [
       ["Other rules for b.", OTHER.opens],
       ["Other messages for b.\n\nAnother goal: Agree on a colour too.", OTHER.newMessages],
     ]);

@@ -8,8 +8,9 @@
 // Each room turn is one send() on a member's handle, with until "turn" and the room's schema, so
 // each member goes on in its own session and every turn is an ordinary agent step: the journal, a
 // resume, retries, --set, sous tell and sous join hold for it. The room's text goes in the turn's
-// note, apart from its prompt. room/order.ts names who speaks and when the room ends, and
-// room/prompt.ts writes each turn's note, prompt and schema.
+// note, apart from its prompt. The member's answer is the result of its report, and the note
+// gives the schema it must fit, as for any step with a schema. room/order.ts names who speaks and
+// when the room ends, and room/prompt.ts writes each turn's note, prompt and schema.
 //
 // The answers of a round join the transcript in member order, never in the order the turns
 // finished, so a resumed room sends the same notes and replays its turns. A turn runs inside the

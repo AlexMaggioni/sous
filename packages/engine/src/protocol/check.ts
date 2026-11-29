@@ -25,7 +25,7 @@ export function refusalOf(listed: readonly ToolName[], name: string, args: unkno
 function misfit(schema: object, args: unknown): string {
   const [first] = Errors(schema, args);
   const params = (first?.params ?? {}) as { additionalProperties?: string[]; allowedValues?: unknown[]; requiredProperties?: string[] };
-  const where = first?.instancePath ? first.instancePath.slice(1).replaceAll("/", ".") : "The arguments";
+  const where = first?.instancePath ? `The argument "${first.instancePath.slice(1).replaceAll("/", ".")}"` : "The arguments";
   if (params.additionalProperties) return `The tool does not take ${joined(params.additionalProperties, "or")}.`;
   if (params.requiredProperties) return `The tool needs ${joined(params.requiredProperties, "and")}.`;
   if (params.allowedValues) return `${where} must be ${joined(params.allowedValues.map((value) => JSON.stringify(value)), "or")}.`;

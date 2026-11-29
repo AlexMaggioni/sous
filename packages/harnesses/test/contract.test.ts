@@ -145,15 +145,6 @@ for (const kit of KITS) {
       assert.deepEqual(failed.failure, { kind: "no_session", sessionId: unknown });
     });
 
-    test("returns the value for a schema", async () => {
-      const c = newCase(kit);
-      const schema = { type: "object", properties: { answer: { type: "string" } }, required: ["answer"], additionalProperties: false };
-      c.rules([{ answer: { answer: "forty-two" } }]);
-      const result = await c.harness.run(c.step({ prompt: "what is it?", schema }));
-      assert.deepEqual(result.value, { answer: "forty-two" });
-      assert.deepEqual(c.lines()[0]?.schema, schema);
-    });
-
     test("gives the reset time of a usage limit, also before the first answer", async () => {
       const c = newCase(kit);
       c.rules([{ match: "late", limit: { resetsAt: RESETS_AT } }, { match: "early", limit: { resetsAt: RESETS_AT, first: true, silent: true } }]);

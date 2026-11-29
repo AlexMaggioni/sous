@@ -29,7 +29,7 @@ import type { RecordedCall, StepEndpoint } from "../protocol/calls.js";
 import type { Holder, SessionHolds } from "../runs/session-hold.js";
 import { joinNotes, withNote } from "./answer.js";
 import { runReporting } from "./report.js";
-import { NO_USAGE, runOnHarness, turnSchemaOf } from "./on-harness.js";
+import { NO_USAGE, runOnHarness } from "./on-harness.js";
 import { createStepSessions } from "./step-session.js";
 import { joinedValue } from "./joined.js";
 import { JOINED } from "../turns/status.js";
@@ -431,7 +431,7 @@ function pause(ms: number, signal: AbortSignal | undefined): Promise<void> {
 
 /** A test's or the dry run's runner gets the planned step with the engine's own fields, the account
  *  and `report`. The note goes apart from the prompt, in the request. It gets one call, with the
- *  turn's schema: a runner keeps no session for a report turn. runReporting reads its value. */
+ *  step's schema, and its `report` ends the step. runReporting reads its value. */
 async function runInner(
   inner: InnerRunner,
   { prompt, note }: { prompt: string; note?: string },
@@ -444,10 +444,8 @@ async function runInner(
   const resolved = call.onModelResolved;
   const onModelResolved = resolved && ((id: string) => resolved(withHarness(step.harness, id)));
   if (step.model && step.model !== route.requested) onModelResolved?.(step.model);
-  const turnSchema = turnSchemaOf(call);
   const request: PlannedRequest = {
     ...rest,
-    ...(turnSchema ? { schema: turnSchema } : {}),
     ...(onModelResolved ? { onModelResolved } : {}),
     ...(step.model ? { model: step.model } : {}),
     ...(step.effort ? { effort: step.effort } : {}),

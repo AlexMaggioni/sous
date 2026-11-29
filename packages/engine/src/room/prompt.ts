@@ -62,7 +62,7 @@ function rules(room: PromptRoom, label: string): string[] {
   const decides = room.decider === label;
   return [
     ORDERS[room.turns],
-    "Each turn, answer with your messages and whether you are done. A message goes to one member by its label, or to all. A message to a member asks that member to answer.",
+    "Each turn, end with a report whose result gives your messages and whether you are done. A message goes to one member by its label, or to all. A message to a member asks that member to answer.",
     room.hears === "all" ? "Every member reads every message." : "Each member reads only the messages sent to it or to all.",
     "Set done to true when you have nothing more to add and accept where the room stands. A new message to you asks you to speak again.",
     "Before you answer, you may read files and run tools, as in any task.",

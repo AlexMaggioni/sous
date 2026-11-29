@@ -13,7 +13,6 @@ import { sentCalls } from "../helpers/sent.js";
 
 const PROMPT = "Add the two numbers in calc.js.";
 const NOTE = "Keep it short.";
-const REPORT = "Report on the task you were given.";
 
 const workflow = (model: string) => `export const meta = { name: 'plain', description: 'A plain step' }
 return await agent(${JSON.stringify(PROMPT)}, { label: 'adder', model: '${model}' })`;
@@ -39,7 +38,6 @@ for (const [program, model] of [
         config: { retries: 0 },
         rules: [
           { match: PROMPT.replaceAll(".", "\\."), times: 1, fail: "broken" },
-          { match: `^${REPORT}`, answer: "Added." },
           { answer: "Done." },
         ],
       });

@@ -1,9 +1,8 @@
 // One turn on Claude Code. A program is one query() of the Claude Agent SDK, whose prompt stream
 // stays open between turns. A turn with hold keeps it for the session's next turn, which sends its
-// prompt into the same stream. The SDK takes outputFormat once per query, so a turn whose settings
-// differ from the kept program's closes it and resumes the session in a new one. One turn is the
-// exception: a turn with a schema, such as a slash step's report turn, runs in a kept program that
-// has none, and asks for its value as JSON in its text.
+// prompt into the same stream. The SDK takes its options once per query, so a turn whose settings
+// differ from the kept program's closes it and resumes the session in a new one. A turn asks for
+// no output schema: a step's result comes back through sous's report tool.
 
 import { randomUUID } from "node:crypto";
 import {
@@ -19,7 +18,6 @@ import {
 } from "@anthropic-ai/claude-agent-sdk";
 import { addAsked, ASKED_REFUSAL, questionText } from "../ask.js";
 import { addUsage, checkStep, noUsage, StepFailure, usage } from "../failure.js";
-import { toAnthropicJsonSchema } from "../schema.js";
 import { toolName } from "../tools.js";
 import type { Failure, HistoryEntry, McpServer, Step, StepEvents, StepResult, Usage } from "../types.js";
 import type { Held, HeldProgram } from "../held.js";
@@ -73,7 +71,6 @@ function claudeOptions(path: string, step: Step, sessionId: string, asking: Aski
     else notes.push(`Claude Code has no effort ${step.effort}, so the model's default stays.`);
   }
   if (step.skills) options.skills = [...step.skills];
-  if (step.schema) options.outputFormat = { type: "json_schema", schema: toAnthropicJsonSchema(step.schema) };
   if (step.mcpServers?.length) {
     options.mcpServers = Object.fromEntries(step.mcpServers.map((server) => [server.name, mcpConfig(server)]));
     options.mcpServersDelivery = "initialize";
@@ -103,24 +100,6 @@ function offersAuto(models: ModelInfo[], model: string | undefined): boolean {
   const wanted = model ?? "default";
   const row = models.find((info) => info.value === wanted || info.resolvedModel === wanted);
   return row === undefined || row.supportsAutoMode === true;
-}
-
-/** What a turn asks for when its value comes as JSON in its text. */
-function inTextAsk(schema: Step["schema"]): string {
-  return `Answer with one JSON object that fits this JSON schema, and nothing else:\n${JSON.stringify(schema)}`;
-}
-
-/** The JSON object in a turn's text: the whole text, or from its first "{" to its last "}". */
-function jsonIn(text: string): unknown {
-  for (const candidate of [text.trim(), text.slice(text.indexOf("{"), text.lastIndexOf("}") + 1)]) {
-    try {
-      const value: unknown = JSON.parse(candidate);
-      if (value !== null && typeof value === "object") return value;
-    } catch {
-      // not JSON
-    }
-  }
-  return undefined;
 }
 
 function userMessage(step: Step): SDKUserMessage {
@@ -167,10 +146,11 @@ export interface ClaudeProgram extends HeldProgram {
   send(turn: AsyncIterable<SDKUserMessage>): void;
 }
 
-/** The settings a turn must share with a kept program to run in it. */
+/** The settings a turn must share with a kept program to run in it. The stop reason is the running turn's, so it stays out. */
 function claudeFits(path: string, step: Step): string {
-  const { cwd, account, model, effort, instructions, schema, tools, skills, mcpServers, mode, ask, protocol, sandbox } = step;
-  return JSON.stringify({ path, cwd, account, model, effort, instructions, schema, tools, skills, mcpServers, mode, ask: ask === true, protocol, sandbox });
+  const { cwd, account, model, effort, instructions, tools, skills, mcpServers, mode, ask, sandbox } = step;
+  const protocol = step.protocol && { ...step.protocol, stopHook: undefined };
+  return JSON.stringify({ path, cwd, account, model, effort, instructions, tools, skills, mcpServers, mode, ask: ask === true, protocol, sandbox });
 }
 
 /** Starts Claude Code for a step's session. Its first turn still has to send. */
@@ -250,19 +230,15 @@ function openProgram(step: Step, sessionId: string, options: Options, notes: str
 
 export async function runClaude(path: string, step: Step, events: StepEvents, held: Held<ClaudeProgram>): Promise<StepResult> {
   const fits = claudeFits(path, step);
-  const bare = step.schema === undefined ? undefined : claudeFits(path, { ...step, schema: undefined });
   const asking: Asking = {};
   const turn = new ProtocolTurn(step.protocol !== undefined);
   const { options, notes } = claudeOptions(path, step, step.resume && !step.fork ? step.resume : randomUUID(), asking, turn);
   checkStep(step, notes);
   if (step.signal?.aborted) throw new StepFailure("The step was stopped before it started.", { kind: "stopped" }, { notes });
   // A fork always opens a program of its own, and the resumed session's kept program stays kept.
-  const kept = step.fork ? undefined : await held.take(step.resume, bare === undefined ? fits : [fits, bare]);
+  const kept = step.fork ? undefined : await held.take(step.resume, fits);
   const program = kept ?? openProgram(step, options.sessionId ?? step.resume!, options, notes, fits, asking, turn);
-  program.protocol.begin();
-  // The kept program has no outputFormat, so the turn's value comes as JSON in its text.
-  const inText = kept !== undefined && kept.fits !== fits;
-  const valueOf = (message: { structured_output?: unknown }, said: string) => (inText ? jsonIn(said) : message.structured_output);
+  program.protocol.begin(step.protocol?.stopHook);
   const { sessionId, abort } = program;
   program.stderr = "";
   let asked: string | undefined;
@@ -309,7 +285,7 @@ export async function runClaude(path: string, step: Step, events: StepEvents, he
   };
   program.send(
     (async function* turn(): AsyncGenerator<SDKUserMessage> {
-      yield userMessage(inText ? { ...step, prompt: `${step.prompt}\n\n${inTextAsk(step.schema)}` } : step);
+      yield userMessage(step);
       yield* tells.messages();
     })(),
   );
@@ -407,8 +383,7 @@ export async function runClaude(path: string, step: Step, events: StepEvents, he
             // sous ended the turn on the question, so the turn answers whatever the subtype says.
             const ok = message.subtype === "success" && !message.is_error;
             const said = (ok && message.result) || text;
-            const value = ok && step.schema ? valueOf(message, said) : undefined;
-            answer = { sessionId, model: program.model, text: said, usage: total(), asked, ...(value !== undefined ? { value } : {}), ...(notes.length ? { notes } : {}) };
+            answer = { sessionId, model: program.model, text: said, usage: total(), asked, ...(notes.length ? { notes } : {}) };
           } else if (message.subtype === "success" && !message.is_error) {
             const said = message.result || text;
             const cut = message.stop_reason ? STOPS[message.stop_reason] : undefined;
@@ -416,15 +391,9 @@ export async function runClaude(path: string, step: Step, events: StepEvents, he
               // A refused or cut-off answer fails the same way on every try.
               failure = { kind: "failed", retry: false };
               failureText = cut;
-            } else if (step.schema && valueOf(message, said) === undefined) {
-              failure = { kind: "schema", text: said };
-              failureText = "Claude Code gave no value for the schema.";
             } else {
-              answer = { sessionId, model: program.model, text: said, usage: finalUsage, ...(step.schema ? { value: valueOf(message, said) } : {}), ...(notes.length ? { notes } : {}) };
+              answer = { sessionId, model: program.model, text: said, usage: finalUsage, ...(notes.length ? { notes } : {}) };
             }
-          } else if (message.subtype === "error_max_structured_output_retries") {
-            failure = { kind: "schema", text };
-            failureText = "Claude Code could not give a value that fits the schema.";
           } else if (message.subtype === "success") {
             failureText = message.result;
             if (message.api_error_status === 401) authFailed = true;
@@ -446,10 +415,9 @@ export async function runClaude(path: string, step: Step, events: StepEvents, he
     release();
     step.signal?.removeEventListener("abort", stop);
     program.asking.record = undefined;
-    // A held turn that answered, or gave no value for its schema, keeps the program for the
-    // step's next turn. Any other end closes it. A turn that asked closes it too, since the person
+    // A held turn that answered keeps the program for the step's next turn. Any other end closes it. A turn that asked closes it too, since the person
     // answers in the session by hand, in a program of their own.
-    const keep = step.hold && resulted && !unreadTell && !abort.signal.aborted && asked === undefined && (answer !== undefined || failure?.kind === "schema");
+    const keep = step.hold && resulted && !unreadTell && !abort.signal.aborted && asked === undefined && answer !== undefined;
     if (keep) await held.keep(sessionId, program);
     else await program.close();
   }

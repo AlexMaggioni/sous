@@ -151,14 +151,14 @@ A script has these steps (see also [the engine README](../packages/engine/README
   - `schema`, `timeout` ("10m"), `retries`, `images` and `phase`.
   - `model`, which must name a model on the handle's program.
   - `until`, `"done"` by default or `"turn"`. A step runs turns in its session until the agent
-    reports `done`. Each turn answers with a status: `done` with its result, `working` when there
+    reports `done`. Each turn reports a status: `done` with its result, `working` when there
     is more to do (sous sends `Continue the task.`), or `question` when the agent needs the
     person. A turn that calls its program's own question tool, such as Claude Code's
     `AskUserQuestion`, ends as a question too. The step then waits for the person, who steps into
     its session with `sous join` and answers there, as in
     [Stepping into a session](#stepping-into-a-session). `sous answer` and the page refuse such a
-    question. With `until: "turn"` the step ends with its one turn and returns its text or its
-    schema's value. A `working` report ends such a step too, so with a schema its result must
+    question. With `until: "turn"` the step ends with its one turn and returns its text, or with a
+    schema the result of its report. A `working` report ends such a step too, so with a schema its result must
     fit. After a question, the step goes on in its session with `Continue the task.` and ends
     with that turn's report.
   - `ask`, `true` by default. `ask: false` takes `question` out of the status and the question
@@ -169,15 +169,17 @@ A script has these steps (see also [the engine README](../packages/engine/README
     `false` or `{ ok, feedback }`. A failed check sends its output or its feedback as the next
     turn, in the same session. The step returns the result once every check passes.
   - `maxTurns` and `maxRepairs`, off unless set. `maxTurns` counts every turn sous sends in the
-    step, report, repair and status question turns too. A turn that a done report from a
-    `sous join` session ends sends nothing, so it does not count. `maxRepairs` counts the turns
-    that ask again for an answer that did not fit, the stops sous refused for want of a report,
-    and the status question. It may be 0. Reaching `maxTurns` fails the step with the code
+    step, status question turns too. A turn that a done report from a `sous join` session ends
+    sends nothing, so it does not count. `maxRepairs` counts the stops sous refused for want of a
+    report, and the status question. It may be 0. Reaching `maxTurns` fails the step with the code
     `STEP_LIMIT`. A step whose refused stops and status questions go past `maxRepairs` fails with
     the code `NO_REPORT`, and the message names `maxRepairs`. The script can catch either.
     Uncaught, it fails the run.
 
-  A step's turn ends on its last report to sous, a call of `mcp__sous__report`. A turn that ends
+  A step's turn ends on its last report to sous, a call of `mcp__sous__report`. The programs get
+  no output schema of their own. A step's `schema` goes in the turn's note, on the line `The
+  result of mcp__sous__report must fit this JSON schema:`, and a report whose result does not fit
+  comes back as the tool's error, so the agent can call it again. A turn that ends
   with no report is never read as done. sous refuses its first stop, and the agent goes on in the
   same turn. A turn that still ends with no report gets the status question, `Call
   mcp__sous__report with your status: "done" with your result, "working", or "question".`, once,
@@ -189,10 +191,7 @@ A script has these steps (see also [the engine README](../packages/engine/README
 
   A prompt goes to the agent as written, the same text you would type in the session. A prompt
   that starts with a slash command, such as `/goal every test passes` or `/code-review`, runs that
-  command. The command owns its turn's answer, so sous then sends `Report on the task you were
-  given.` in the same session, and the report turn answers with the status and the schema's
-  value. With `until: "turn"`, a slash step gets the report turn only when it has a `schema`. A
-  `--note` goes before the prompt as a text of its own, so a slash command still starts its own
+  command, and the step ends on the agent's report, as any step does. A `--note` goes before the prompt as a text of its own, so a slash command still starts its own
   text. `sous check` notes a prompt that starts with a value made at run time, since a value that
   starts with `/` would run a command.
 
@@ -202,7 +201,7 @@ A script has these steps (see also [the engine README](../packages/engine/README
   - `/goal <objective>` sets the session's goal. Codex runs its own turns until the goal is met
     or blocked, and a stop pauses the goal. A note goes after the objective.
   - `/goal` alone answers with the goal and its status, and `/goal clear` clears it. Neither
-    command calls the model. The report turn still follows.
+    command calls the model.
   - `/review` reviews the changes not committed, and `/review <instructions>` follows its own
     instructions, with a note after them. The answer is the review.
   - `/compact` compacts the session. `/review` alone and `/compact` take no note, and the step's
@@ -225,9 +224,7 @@ A script has these steps (see also [the engine README](../packages/engine/README
   still runs in the next. The program closes when the step ends, before a question waits, when
   the run pauses or stops, and after a failed turn, whose retry resumes the session in a new
   program. The next send starts the program again and resumes the session, so an idle session
-  holds no process. Claude Code takes a schema once per program, so after a slash turn, which runs
-  with none, the report turn and the later turns of the step ask for their value as JSON in their
-  text, in the same program.
+  holds no process.
 
   `<handle>.fork(options)` makes a new handle whose session starts as a copy of this one, as its
   last finished turn left it. It takes a handle's options and keeps its parent's for those it

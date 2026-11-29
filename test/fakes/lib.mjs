@@ -8,7 +8,10 @@
 // FAKE_RULES  a JSON file with a list of rules. The first rule whose `match` regex matches the
 //             prompt decides the answer. The prompt is every text of the message, joined with a
 //             newline. A rule may also name a `program` (claude or codex).
-//               answer     the text, or the value when the request has a schema
+//               answer     the text, or the value when the request has a schema. A turn on
+//                          sous's server takes its schema from the note block's line "The result
+//                          of mcp__sous__report must fit this JSON schema: <schema>" when the
+//                          request has none of its own, and its text stays the rule's words.
 //               delayMs    wait this long before answering
 //               hold       wait until a file of this name exists next to FAKE_LOG, or until
 //                          the request is interrupted
@@ -155,12 +158,10 @@
 //                          the entry gives, null included, stays as given. Left out, "done" has
 //                          message null and the result the schema makes, and "working" and
 //                          "question" have result null and a made-up message. With a schema the
-//                          object goes over the value the schema makes.
-//                          Without a status rule, a request whose schema is sous's status schema
-//                          gets "done", as a model that did the job answers. Its result is the
-//                          rule's answer (the text, or the value for the step's own schema), or
-//                          the value the schema makes. An answer that is a status object already
-//                          goes as it is.
+//                          object goes over the value the schema makes. On sous's server the
+//                          turn reports the entry (see Reports).
+//                          Without a status rule, an answer that is a status object goes as it
+//                          is, and on sous's server it is reported as a status entry.
 //               goal       Claude: N. The rule matches only a prompt that starts with "/goal".
 //                          The turn plays N model turns. Between two of them the session gets a
 //                          user message that starts "Stop hook feedback:", as the goal's Stop
@@ -171,6 +172,7 @@
 //                          Codex: N turns that thread/goal/set plays by itself, each with its own
 //                          turn/started and turn/completed. The rule sees "/goal <objective>".
 //                          Without a goal rule the goal plays one turn. test/fakes/codex says more.
+//                          On both, the rule's calls play in the last model turn, before its words.
 //               ask        the model asks the person through the program's own question tool
 //                          before it answers. A string is the question, true asks a made-up one.
 //                          Claude: the fake sends a can_use_tool control request for
@@ -277,10 +279,11 @@
 //
 // Reports. A turn in a session that has a server named sous, whose rule answers and gives no calls,
 // no goal, no listTools and no subagent, calls report once before its answer, as a model on sous's protocol
-// does. With sous's status schema the report takes the status object's status, its result when
-// the status is done and the result is set, and its message when it is a string. With another
-// schema it is { status: "done", result: <the value> }. With none it is { status: "done" }, so
-// the step's result is the turn's text. The turn logs its line when it starts, as a turn with no
+// does. A status rule's entry, or an answer that is a status object, gives the report its status,
+// its result when the status is done (the entry's result when set, else the value the schema
+// makes) and its message when it is a string. Otherwise, with a schema, of the request or of the
+// note block, it is { status: "done", result: <the value> }. With none it is { status: "done" },
+// so the step's result is the turn's text. The turn logs its line when it starts, as a turn with no
 // calls does, and the report in a line of its own after it: { sessionId, calls, autoReport: true }.
 //
 // Steering. A message sent into a running turn (Claude: a user message with priority next,
@@ -450,14 +453,6 @@ export function statusObject(entry) {
   return { status, ...result, message: "message" in fields ? fields.message : done ? null : `Fake status ${status}.` };
 }
 
-/** True when a request's schema is sous's status schema: status, result and message, with "done". */
-export function isStatusSchema(schema) {
-  const properties = schema?.properties;
-  if (!properties || typeof properties !== "object") return false;
-  const names = Object.keys(properties).sort().join(",");
-  return names === "message,result,status" && JSON.stringify(properties.status).includes('"done"');
-}
-
 /** True when a request's schema is a room turn's: its messages and whether it is done. */
 function isRoomSchema(schema) {
   const properties = schema?.properties;
@@ -509,24 +504,39 @@ function sameSession(wanted, session) {
  * leaves it out gets no match from a rule with session or system, and recalls nothing.
  */
 export function decide(program, prompt, schema, context = {}) {
-  const decision = decideRule(program, prompt, schema, context);
+  const asked = schema ?? (context.sous ? noteSchema(prompt) : undefined) ?? undefined;
+  const decision = { ...decideRule(program, prompt, asked, { ...context, noted: !schema && asked !== undefined }), schema: asked };
   if (!context.sous || decision.kind !== "answer" || decision.calls !== undefined || decision.goal !== undefined || decision.listTools || decision.subagent) return decision;
-  return { ...decision, calls: [{ tool: "report", args: reportOf(schema, decision.value) }], autoReport: true };
+  return { ...decision, calls: [{ tool: "report", args: reportOf(asked, decision) }], autoReport: true };
+}
+
+/** The schema a turn's note block gives the result of report, or undefined when it gives none. */
+function noteSchema(prompt) {
+  const line = /^The result of mcp__sous__report must fit this JSON schema: (.*)$/m.exec(prompt);
+  return line ? parseJson(line[1]) : undefined;
+}
+
+function parseJson(text) {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return undefined;
+  }
 }
 
 /**
- * The report a turn on sous's server makes by itself when its rule has no calls: the status
- * object's fields for sous's status schema, done with the value for another schema, and done
- * with no result with none, so the step's result is the turn's text.
+ * The report a turn on sous's server makes by itself when its rule has no calls. A status rule's
+ * entry, or an answer that is a status object, gives its status, its result when the status is
+ * done and the result is set (else the value the schema makes), and its message when it is a
+ * string. Otherwise it is done with the value for a schema, and done with no result with none, so
+ * the step's result is the turn's text.
  */
-function reportOf(schema, value) {
-  if (!schema) return { status: "done" };
-  if (!isStatusSchema(schema) || !isStatus(value)) return { status: "done", result: value };
-  return {
-    status: value.status,
-    ...(value.status === "done" && value.result !== undefined && value.result !== null ? { result: value.result } : {}),
-    ...(typeof value.message === "string" ? { message: value.message } : {}),
-  };
+function reportOf(schema, decision) {
+  const fields = decision.fields ?? (isStatus(decision.value) ? decision.value : undefined);
+  if (!fields) return schema ? { status: "done", result: decision.value } : { status: "done" };
+  const set = fields.result !== undefined && fields.result !== null;
+  const result = fields.status !== "done" ? {} : set ? { result: fields.result } : schema ? { result: fabricate(schema) } : {};
+  return { status: fields.status, ...result, ...(typeof fields.message === "string" ? { message: fields.message } : {}) };
 }
 
 function decideRule(program, prompt, schema, context) {
@@ -571,14 +581,13 @@ function decideRule(program, prompt, schema, context) {
   }
   if (fields) {
     const value = valueWith(schema, fields);
-    return { ...out, kind: "answer", text: JSON.stringify(value), value };
+    return { ...out, kind: "answer", text: JSON.stringify(value), value, fields };
   }
   let value;
   if (schema) {
     value = rule.answer === undefined ? fabricate(schema) : typeof rule.answer === "string" ? parseOr(rule.answer) : rule.answer;
-    if (rule.answer !== undefined && isStatusSchema(schema) && !isStatus(value)) value = { status: "done", result: value, message: null };
-  }
-  const text = schema ? JSON.stringify(value) : typeof rule.answer === "string" ? rule.answer : rule.answer === undefined ? `Fake ${program} answer.` : JSON.stringify(rule.answer);
+  } else if (isStatus(rule.answer)) value = rule.answer;
+  const text = schema && !context.noted ? JSON.stringify(value) : typeof rule.answer === "string" ? rule.answer : rule.answer === undefined ? `Fake ${program} answer.` : JSON.stringify(rule.answer);
   return { ...out, kind: "answer", text, value };
 }
 

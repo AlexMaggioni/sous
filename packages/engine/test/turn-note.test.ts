@@ -7,21 +7,19 @@
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { Type } from "typebox";
 import type { ResumeRow } from "../src/resume-rows.js";
 import type { PlannedRequest } from "../src/steps/agent-run.js";
-import { REPORT_PROMPT } from "../src/steps/answer.js";
 import { createSteps } from "../src/steps/steps.js";
 import { CONTINUE_PROMPT } from "../src/turns/status.js";
 import { runWorkflow, type JournalEntry, type WorkflowRunOptions } from "../src/workflow.js";
 import type { AgentSessionRef } from "../src/workflow-result.js";
-import { fakePlace, onFakes, plantSkill, routed, said } from "./helpers/fake-steps.js";
+import { fakePlace, onFakes, routed } from "./helpers/fake-steps.js";
+import { withoutSchema } from "./helpers/room-fakes.js";
 
 for (const name of ["CLAUDE_CODE_OAUTH_TOKEN", "CLAUDE_CONFIG_DIR", "CODEX_HOME"]) delete process.env[name];
 
 const OWN = "Room text.";
 const RESUME = "Use the v2 API this time.";
-const SCHEMA = Type.Object({ ok: Type.Boolean() });
 
 for (const [harness, model] of [
   ["claude", "claude/haiku"],
@@ -69,23 +67,6 @@ for (const [harness, model] of [
       const lines = place.lines();
       assert.deepEqual([lines[1]?.resume, lines[1]?.sessionId], [true, first!.sessionId], "the second request continues the session");
       assert.deepEqual(lines[1]?.texts, [OWN, CONTINUE_PROMPT]);
-    });
-
-    it("goes with the work turn of a slash step, and the report turn gets one text", async () => {
-      const place = fakePlace();
-      plantSkill(place, "x");
-      const steps = createSteps(onFakes(place));
-      try {
-        await steps.run("/x run the check", routed(steps, { label: "a", model }, { note: OWN, schema: SCHEMA }));
-      } finally {
-        await steps.dispose();
-      }
-      const lines = place.lines();
-      assert.equal(lines.length, 2, `a work turn and a report turn: ${JSON.stringify(lines.map((line) => line.prompt))}`);
-      assert.deepEqual(lines[0]?.texts, [OWN, said(harness, "/x run the check")]);
-      assert.equal(lines[1]?.texts, undefined, "the report turn is one text");
-      assert.ok(lines[1]?.prompt.startsWith(REPORT_PROMPT), `the report turn asks for the report:\n${lines[1]?.prompt}`);
-      assert.ok(!lines[1]?.prompt.includes(OWN), "the report turn has no note");
     });
   });
 }
@@ -148,7 +129,8 @@ return 'sent'`;
     const goal = "Agree on a plan.";
     const today = await sent(goal);
     const other = await sent(goal, { rooms: { words: { firstNote: (_room: unknown, label: string) => `Other rules for ${label}.` } } });
-    assert.equal(other.note, "Other rules for a.");
+    // A room's send has a schema, so its note ends with the report's schema line.
+    assert.equal(withoutSchema(other.note), "Other rules for a.");
     assert.notEqual(today.note, other.note, "the notes differ");
     assert.equal(today.row.hash, other.row.hash, "the same call has the same hash, whatever sous's words in its note");
   });
