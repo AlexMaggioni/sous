@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, it, type TestContext } from "node:test";
 import { listRuns, runQuestions, startRun, type HomePaths } from "@sous-run/engine";
-import { PERSON, WorkflowError, WorkflowErrorCode, fakeRunner, inProcess, readActions, testHome, type InProcessWorkers } from "@sous-run/engine/testing";
+import { PERSON, WorkflowError, WorkflowErrorCode, createRun, fakeRunner, inProcess, readActions, testHome, type InProcessWorkers } from "@sous-run/engine/testing";
 import type { ApiError, CallReply, LiveEvent, RunPage, RunRow, StepDetail, TriggerAsk, WorkflowDiff, WorkflowPage, WorkflowRow } from "@sous-run/view";
 import { COMMANDS } from "../src/commands/index.js";
 import { LiveFeed } from "../src/serve/live.js";
@@ -472,13 +472,16 @@ describe("the live stream of sous serve", () => {
     await new Promise((done) => setTimeout(done, 1200));
     assert.equal(live.events.length, 1, "nothing changed, so nothing came");
 
+    const { runId } = createRun(paths, { who: PERSON, workflow: "greet", projectDir, inputs: { who: "Ada" } });
+    // The worker runs in this process in this test and shares the server's loop, which a real worker
+    // never does. So the test times the record write to the event, and starts the worker after it.
     const started = Date.now();
-    const { runId } = startRun(paths, workers.launch, { who: PERSON, workflow: "greet", projectDir, inputs: { who: "Ada" } });
     const named = () => live.events.find((event) => event.type === "changed" && event.runs.includes(runId));
     await waitFor(() => named() !== undefined, "a changed event that names the run");
-    assert.ok(Date.now() - started < 1500, `the event came ${Date.now() - started} ms after the start`);
+    assert.ok(Date.now() - started < 1500, `the event came ${Date.now() - started} ms after the record was written`);
     const changed = named() as Extract<LiveEvent, { type: "changed" }>;
     assert.equal(changed.workflows, true, "a new run changes its workflow's row");
+    workers.launch(paths, runId, "start");
     await workers.ended(runId);
   });
 });
