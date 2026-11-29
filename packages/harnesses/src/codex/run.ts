@@ -12,7 +12,7 @@ import { toStrictJsonSchema } from "../schema.js";
 import { refusal } from "../tools.js";
 import type { Held, HeldProgram } from "../held.js";
 import type { Failure, HistoryEntry, Step, StepEvents, StepResult } from "../types.js";
-import { configuredServers, DEFAULT_MODE, MODES, type Mode, protocolEnv, resetAt, threadConfig, toolNotes } from "./config.js";
+import { configuredServers, type Mode, protocolEnv, resetAt, threadConfig, toolNotes } from "./config.js";
 import type { CommandExecutionRequestApprovalResponse } from "./generated/v2/CommandExecutionRequestApprovalResponse.js";
 import type { FileChangeRequestApprovalResponse } from "./generated/v2/FileChangeRequestApprovalResponse.js";
 import type { McpServerElicitationRequestParams } from "./generated/v2/McpServerElicitationRequestParams.js";
@@ -24,6 +24,7 @@ import type { Turn } from "./generated/v2/Turn.js";
 import type { TurnCompletedNotification } from "./generated/v2/TurnCompletedNotification.js";
 import type { UserInput } from "./generated/v2/UserInput.js";
 import { codexEnv, codexLogin } from "./program.js";
+import { stepPermissions } from "./permissions.js";
 import { newTally, tallyNotification } from "./protocol.js";
 import { AppServer, RpcError, type ThreadOpened } from "./rpc.js";
 import { expandPrompt, goalReport, readSlash, type Slash } from "./slash.js";
@@ -31,9 +32,9 @@ import { steerTurn } from "./steer.js";
 
 const pkg = JSON.parse(readFileSync(new URL("../../package.json", import.meta.url), "utf8")) as { version: string };
 
-/** Starts an app-server and does the handshake. */
-export async function openServer(path: string, env: Record<string, string | undefined>, cwd?: string): Promise<AppServer> {
-  const server = new AppServer(path, env, cwd);
+/** Starts an app-server, with args after app-server, and does the handshake. */
+export async function openServer(path: string, env: Record<string, string | undefined>, cwd?: string, args: string[] = []): Promise<AppServer> {
+  const server = new AppServer(path, env, cwd, args);
   try {
     await server.request("initialize", {
       clientInfo: { name: "sous", title: "sous", version: pkg.version },
@@ -77,9 +78,10 @@ interface UserInputRequest {
  * Answers what the server asks during a turn: approvals by the step's tool lists, and questions to
  * a person. A step without ask answers a question with an error. A step with ask hands it to ask,
  * which ends the turn, and refuses it. running holds the tool each MCP server runs now, since an
- * MCP approval names only the server.
+ * MCP approval names only the server. A step under a permission profile gets no extra sandbox
+ * rights, since they would reach past the profile.
  */
-function requestHandler(step: Step, history: (entry: Omit<HistoryEntry, "at">) => void, running: Map<string, string>, ask: (request: UserInputRequest) => void) {
+function requestHandler(step: Step, history: (entry: Omit<HistoryEntry, "at">) => void, running: Map<string, string>, ask: (request: UserInputRequest) => void, profiled: boolean) {
   function decline(tool: string, why: string) {
     history({ role: "tool", kind: "toolResult", text: `Declined: ${why}`, toolName: tool, isError: true });
   }
@@ -99,6 +101,7 @@ function requestHandler(step: Step, history: (entry: Omit<HistoryEntry, "at">) =
       case "item/permissions/requestApproval": {
         // Extra sandbox rights for this turn only. The deny list acts on the actions themselves.
         const { permissions } = params as PermissionsRequestApprovalParams;
+        if (profiled) return { permissions: {}, scope: "turn" } satisfies PermissionsRequestApprovalResponse;
         return {
           permissions: { ...(permissions.network ? { network: permissions.network } : {}), ...(permissions.fileSystem ? { fileSystem: permissions.fileSystem } : {}) },
           scope: "turn",
@@ -133,11 +136,7 @@ function requestHandler(step: Step, history: (entry: Omit<HistoryEntry, "at">) =
 export async function runCodex(path: string, step: Step, events: StepEvents, held: Held<CodexProgram>): Promise<StepResult> {
   const notes: string[] = [...toolNotes(step)];
   if (step.skills?.length) notes.push(`Codex gets no skills from a step, so ${step.skills.join(", ")} did not reach it.`);
-  let mode = MODES[DEFAULT_MODE]!;
-  if (step.mode) {
-    if (MODES[step.mode]) mode = MODES[step.mode]!;
-    else notes.push(`Codex has no mode ${step.mode}, so the step runs in ${DEFAULT_MODE} mode.`);
-  }
+  const { mode, args } = stepPermissions(step, notes);
   checkStep(step, notes);
   if (step.signal?.aborted) throw new StepFailure("The step was stopped before it started.", { kind: "stopped" }, { notes });
 
@@ -260,13 +259,13 @@ export async function runCodex(path: string, step: Step, events: StepEvents, hel
   // What config/read gave that the step could not honor. A kept program brings its own.
   let configNotes: string[] = kept?.notes ?? [];
   try {
-    const handlers = { notification: onNotification, request: requestHandler(step, history, tally.running, ask) };
+    const handlers = { notification: onNotification, request: requestHandler(step, history, tally.running, ask, args.length > 0) };
     if (kept) {
       threadId = kept.threadId;
       model = step.model || kept.model;
       kept.server.handlers = handlers;
     } else {
-      server = await openServer(path, { ...codexEnv(step.account, undefined, step.env), ...protocolEnv(step) }, step.cwd);
+      server = await openServer(path, { ...codexEnv(step.account, undefined, step.env), ...protocolEnv(step) }, step.cwd, args);
       server.handlers = handlers;
       const opened = await openThread(server, step, mode, (found) => (configNotes = found), fail);
       threadId = opened.thread.id;
@@ -367,7 +366,7 @@ async function startWork(server: AppServer, step: Step, threadId: string, mode: 
   const settings = {
     approvalPolicy: mode.approvalPolicy,
     approvalsReviewer: mode.approvalsReviewer,
-    sandboxPolicy: mode.sandboxPolicy,
+    ...(mode.sandboxPolicy ? { sandboxPolicy: mode.sandboxPolicy } : {}),
     ...(step.model ? { model: step.model } : {}),
     ...(step.effort ? { effort: step.effort } : {}),
   };
@@ -437,10 +436,10 @@ export interface CodexProgram extends HeldProgram {
 
 /**
  * The settings a turn must share with a kept program to run in it. Each turn/start carries its own
- * model, effort and schema, so those stay out.
+ * model, effort and schema, so those stay out. The sandbox gives the app-server its flags.
  */
 function codexFits(path: string, step: Step): string {
-  return JSON.stringify([path, step.cwd, step.account ?? null, step.instructions ?? null, step.tools ?? null, step.skills ?? null, step.mcpServers ?? null, step.mode ?? null, step.ask === true, step.protocol ?? null]);
+  return JSON.stringify([path, step.cwd, step.account ?? null, step.instructions ?? null, step.tools ?? null, step.skills ?? null, step.mcpServers ?? null, step.mode ?? null, step.ask === true, step.protocol ?? null, step.sandbox ?? null]);
 }
 
 function codexProgram(server: AppServer, threadId: string, model: string, notes: string[], fits: string): CodexProgram {
@@ -471,7 +470,7 @@ async function openThread(
     cwd: step.cwd,
     approvalPolicy: mode.approvalPolicy,
     approvalsReviewer: mode.approvalsReviewer,
-    sandbox: mode.sandbox,
+    ...(mode.sandbox ? { sandbox: mode.sandbox } : {}),
     config,
     ...(step.model ? { model: step.model } : {}),
     ...(instructions ? { developerInstructions: instructions } : {}),

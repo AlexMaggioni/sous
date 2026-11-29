@@ -92,8 +92,9 @@ export class AppServer {
   stderr = "";
   handlers: Handlers = {};
 
-  constructor(path: string, env: Record<string, string | undefined>, cwd?: string) {
-    this.child = spawn(path, ["app-server"], { env, cwd, stdio: ["pipe", "pipe", "pipe"] });
+  /** args go after app-server, such as the -c flags of a step's permission profile. */
+  constructor(path: string, env: Record<string, string | undefined>, cwd?: string, args: string[] = []) {
+    this.child = spawn(path, ["app-server", ...args], { env, cwd, stdio: ["pipe", "pipe", "pipe"] });
     this.child.stdout.setEncoding("utf8");
     this.child.stdout.on("data", (chunk: string) => this.read(chunk));
     this.child.stderr.setEncoding("utf8");

@@ -15,11 +15,12 @@ import type { SandboxMode } from "./generated/v2/SandboxMode.js";
 import type { SandboxPolicy } from "./generated/v2/SandboxPolicy.js";
 import type { TokenUsageBreakdown } from "./generated/v2/TokenUsageBreakdown.js";
 
+/** A step's approvals, and its sandbox. A step under a permission profile has no sandbox, since one would override the profile. */
 export interface Mode {
   approvalPolicy: AskForApproval;
   approvalsReviewer: ApprovalsReviewer;
-  sandbox: SandboxMode;
-  sandboxPolicy: SandboxPolicy;
+  sandbox?: SandboxMode;
+  sandboxPolicy?: SandboxPolicy;
 }
 
 const workspaceWrite: SandboxPolicy = { type: "workspaceWrite", writableRoots: [], networkAccess: false, excludeTmpdirEnvVar: false, excludeSlashTmp: false };
