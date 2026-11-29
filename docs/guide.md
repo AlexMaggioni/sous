@@ -252,6 +252,22 @@ A script has these steps (see also [the engine README](../packages/engine/README
   const b = plan.fork({ label: "plan b", place: "worktree" })
   await parallel([() => a.send("Build it with a new table."), () => b.send("Build it with a new column.")])
   ```
+
+  `can` is a session's grant: what its agent may do with the sous tools. It takes `start` (`true`,
+  or limits `{ max, model, children }`), `say` and `stop` (lists of handles, never labels), and
+  `run` (`false`, or the names of the saved workflows it may start). Without `can`, a session
+  lists `mcp__sous__report` alone, and outside a room it reaches no other session. `say` lets it
+  message those sessions, one way: they cannot answer unless their own `can` names it. `start`
+  lists `mcp__sous__start`. A fork without its own `can` has none of its parent's. A `say` or a
+  `start` the grant does not allow is refused with `outside_grant`, and the reply names the
+  sessions the agent can reach. `can` stays out of a step's hash, so a resume with another `can`
+  replays the turns it has. `--set` never changes it, and `sous check` refuses a key it does not
+  know.
+
+  ```js
+  const lead = session({ label: "lead", can: { start: { max: 2 } } })
+  const reviewer = session({ label: "reviewer", can: { say: [lead] } })
+  ```
 - `agent(prompt, options)` is one send on a fresh session that no later step uses. It takes a
   handle's options and a send's options, and `place: "worktree"` (see [Places](#places)). Its
   `label` may repeat.

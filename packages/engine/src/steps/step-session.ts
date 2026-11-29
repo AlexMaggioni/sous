@@ -16,7 +16,8 @@
 
 import type { StepResult } from "@sous-run/harnesses";
 import type { CallIds, EndpointSession, RecordedCall, RefusalCode, ReportArgs, SessionRef, StepEndpoint, ToolCall } from "../protocol/calls.js";
-import { WORDS } from "../protocol/words.js";
+import { checkSay, checkStart, listedTools, reach, resolveGrant, type SessionGrant, type TurnGrant } from "../protocol/grants.js";
+import { reachLine, WORDS } from "../protocol/words.js";
 import type { StepRequest } from "./agent-run.js";
 import { answerReport } from "./report.js";
 
@@ -88,6 +89,15 @@ const refOf = (call: StepRequest): SessionRef => {
   return { scope: call.runId ?? "run", key: call.sessionKey ?? label, label };
 };
 
+/** A call's grant, from the `can` of its session, and its turn. Stage 4d adds the turn's room. */
+const grantOf = (call: StepRequest): { grant: SessionGrant; turn: TurnGrant } => ({ grant: resolveGrant(call.can, refOf(call)), turn: { ask: call.ask !== false, step: true } });
+
+/** The labels a call's turn reaches, which end each refusal's text. */
+const reachOf = (call: StepRequest): string[] => {
+  const { grant, turn } = grantOf(call);
+  return reach(grant, turn).map((ref) => ref.label);
+};
+
 export function createStepSessions(endpoint: StepEndpoint): StepSessions {
   const kept = new Map<string, Entry>();
 
@@ -110,7 +120,12 @@ export function createStepSessions(endpoint: StepEndpoint): StepSessions {
     const current = entry.current;
     if (!current) return { accepted: false as const, code: "no_step" as const, text: WORDS.refusals.no_step };
     if (call.tool !== "report") {
-      const reply = { accepted: false as const, code: "outside_grant" as const, text: WORDS.refusals.outside_grant };
+      // A say or start goes through the grant. One the grant allows is not carried yet (say until
+      // 4c, start until stage 5), and its reply says so, with the labels in reach.
+      const { grant, turn } = grantOf(current.call);
+      const checked = call.tool === "say" ? checkSay(grant, turn, call.args) : checkStart(grant, turn);
+      const allowed = `${WORDS.grant.notCarried[call.tool]} ${reachLine(reach(grant, turn).map((ref) => ref.label))}`;
+      const reply = checked.ok ? { accepted: false as const, code: "outside_grant" as const, text: allowed } : checked.reply;
       record(entry, call, reply);
       return reply;
     }
@@ -126,9 +141,11 @@ export function createStepSessions(endpoint: StepEndpoint): StepSessions {
 
   const start = (call: StepRequest): Entry => {
     let entry: Entry | undefined;
+    // The tools are fixed when the program starts, so a held session keeps its first turn's.
+    const { grant, turn } = grantOf(call);
     const session = endpoint.session(refOf(call), {
-      tools: [],
-      reach: [],
+      tools: listedTools(grant, turn).filter((tool) => tool !== "report"),
+      reach: reachOf(call),
       screen: (call) => screen(entry!, call),
       onCall: (toolCall) => answer(entry!, toolCall),
       onRefused: (refusal) => record(entry!, refusal, refusal.reply),

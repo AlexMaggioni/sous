@@ -84,6 +84,17 @@ export const WORDS = {
   deciderOnly: "In this room only the decider's report carries a result. Call mcp__sous__report again with no result.",
   joinedNoResult: "sous refused this report because it says done with no result, and sous does not see the text of your turn. Call mcp__sous__report again with the answer in result.",
   refusals: REFUSALS,
+  /** The sentences a refused say or start adds after the refusal, before the labels in reach. */
+  grant: {
+    outOfReach: (labels: readonly string[]) => `You cannot reach ${labels.length < 2 ? labels.join("") : `${labels.slice(0, -1).join(", ")} or ${labels.at(-1)}`}.`,
+    allOutsideRoom: '"all" names the members of a room, and this turn is in no room.',
+    noStart: "Your grant does not let you start helpers.",
+    /** The reply to a say or start the grant allows that this build does not carry yet: say until 4c, start until stage 5. */
+    notCarried: {
+      say: "sous refused this message because this build of sous does not deliver messages between agents yet, though your grant allows this one. Finish your task without it, and put what you meant to say in your report.",
+      start: "sous refused this start because this build of sous does not start helpers yet, though your grant allows it. Do the work yourself, and report when it is done.",
+    },
+  },
 } as const;
 
 /** The tools a session lists, in the order sous lists them: `report` always, then those of `tools`. */

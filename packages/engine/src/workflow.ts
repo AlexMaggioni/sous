@@ -19,14 +19,14 @@ import type {
   PromptImage,
   RowRecord,
 } from "./steps/agent-run.js";
-import { checkSessionFields } from "./turns/session-fields.js";
+import { checkSessionFields, type StepSession } from "./turns/session-fields.js";
 import { untilFields, untilHash, type Until } from "./turns/until.js";
 import { turnEnd } from "./turns/turn-end.js";
 import { readStatus } from "./turns/status.js";
 import type { AgentRunner, StepAsk, StepRoute } from "./steps/agent-runner.js";
 import type { RoomWords } from "./room/prompt.js";
 import type { RoomNote } from "./room/room.js";
-import { rewaited, waitedOf, type TurnMark } from "./room/turn-mark.js";
+import { rewaited, waitedOf } from "./room/turn-mark.js";
 import type { RoomTag, RunAgentEndPayload } from "./run-events.js";
 import type { SessionPlaces } from "./turns/session.js";
 import { endSession, forkSession, sessionCost, sessionRefOf, type SessionEntry } from "./turns/session-map.js";
@@ -457,29 +457,6 @@ export interface AgentOptions<TSchemaDef extends TSchema | undefined = TSchema |
    *  the object form, which also carries ask and the step's limits for the steps module. "done"
    *  goes into the call hash, and so does ask when it is false. */
   until?: Until;
-}
-
-/** A step's session. A step without a key runs one turn on a session no later step uses. */
-export interface StepSession {
-  key?: string;
-  start: "fresh" | "kept" | "fork";
-  /** True for the key of a one-turn step with no schema. Its turns go on in its session only after
-   *  the person stepped in or the agent asked, so the program is not kept open between them. */
-  once?: boolean;
-  /** The place the step asked for. Its inputs record it, whether or not sous could make it. */
-  place?: "worktree";
-  /** The folder of the worktree the step works in, which turns/session.ts made. */
-  worktree?: string;
-  /** Called when the turn waits because the person holds its session. A room goes on without the member then. */
-  waits?: () => void;
-  /** The room this turn belongs to. The step records it, and it stays out of the call hash. */
-  room?: RoomTag;
-  /** The step's own note, such as a room's text, sent apart from the prompt. The row records it, and it stays out of the call hash. */
-  note?: string;
-  /** A room turn's hooks for where its answer joins the transcript, which its row records as `waited`. */
-  mark?: TurnMark;
-  /** What a room turn or a send into a room hashes in place of its prompt (turns/session.ts). */
-  hashed?: string;
 }
 
 interface AttemptSlots {
@@ -1334,7 +1311,7 @@ async function runLevel<T>(
                   cwd: runCwd,
                   mcpServers: agentOptions.mcpServers,
                   images: agentOptions.images,
-                  runId, ...(sessionKey === undefined ? {} : { sessionKey }), ...(agentOptions.session?.waits ? { onWait: agentOptions.session.waits } : {}), ...(agentOptions.session?.note === undefined ? {} : { note: agentOptions.session.note }),
+                  runId, ...(sessionKey === undefined ? {} : { sessionKey }), ...(agentOptions.session?.waits ? { onWait: agentOptions.session.waits } : {}), ...(agentOptions.session?.note === undefined ? {} : { note: agentOptions.session.note }), ...(agentOptions.session?.can === undefined ? {} : { can: agentOptions.session.can }),
                   onNote: (sent: string) => void (slot.sealed || (slot.note = sent)),
                   onRecord: (patch: RowRecord) => void (slot.sealed || (slot.record = { ...slot.record, ...cloneTelemetry(patch) })),
                   ...(continueFromSession === undefined ? {} : { continueFromSession }),

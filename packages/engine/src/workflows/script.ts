@@ -55,6 +55,17 @@ export interface ScriptRefs {
   talks: TalkRef[];
   /** The send() and agent() calls whose options write `in`. */
   ins: InRef[];
+  /** The session(), fork() and agent() calls whose options write `can`. */
+  cans: CanRef[];
+}
+
+/** A session(), fork() or agent() whose options write `can`: its line, the call, its literal
+ *  label, and its `can` as the text shows it. */
+export interface CanRef {
+  line: number;
+  step: "session" | "fork" | "agent";
+  label?: string;
+  can: Seen;
 }
 
 /** A room() call: where it starts in the text, the line it starts on, and its options as the text
@@ -618,6 +629,7 @@ function scriptRefs(ast: AnyNode): ScriptRefs {
   const rooms: RoomRef[] = [];
   const talks: TalkRef[] = [];
   const ins: InRef[] = [];
+  const cans: CanRef[] = [];
   const names = declaredNames(ast);
   const lineOf = (node: AnyNode) => node.loc?.start.line ?? 0;
   /** Notes a call whose options write `in`. */
@@ -630,9 +642,18 @@ function scriptRefs(ast: AnyNode): ScriptRefs {
     const none = into?.type === "Identifier" && into.name === "undefined" && !names.has("undefined");
     ins.push({ line: lineOf(node), step, ...(label === undefined ? {} : { label }), ...(handle ? { handle } : {}), options, ...(none ? { undefined: true as const } : {}) });
   };
+  /** Notes a session(), fork() or agent() whose options write `can`. */
+  const grant = (node: AnyNode, step: CanRef["step"], options: Seen) => {
+    const can = options.t === "object" ? options.props["can"] : undefined;
+    if (!can || options.t !== "object") return;
+    const label = options.props["label"];
+    const literal = label?.t === "literal" && typeof label.value === "string" && label.value.trim() ? label.value.trim() : undefined;
+    cans.push({ line: lineOf(node), step, ...(literal === undefined ? {} : { label: literal }), can });
+  };
   const pending = [ast];
   while (pending.length > 0) {
     const node = pending.pop()!;
+    if (isMethod(node, "fork") && handleCall(node.callee.object, names) !== "none") grant(node, "fork", seen(node.arguments[0], names));
     // A send() on something the script shows is no session handle is no step.
     if (isMethod(node, "send") && handleCall(node.callee.object, names) !== "none") {
       const { call, refs } = sendCall(node, names);
@@ -656,6 +677,7 @@ function scriptRefs(ast: AnyNode): ScriptRefs {
         runTimePrompts.push({ ...(call.label === undefined ? {} : { label: call.label }), line: node.loc?.start.line ?? 0 });
       }
       if (call?.kind === "agent") into(node, "agent", call.label, seen(node.arguments[1], names));
+      if (callee === "agent" || callee === "session") grant(node, callee, seen(node.arguments[callee === "agent" ? 1 : 0], names));
       if (callee === "workflow" && first && SAVED_WORKFLOW_NAME.test(first)) workflows.add(first);
       if (callee === "run" && first) scripts.add(first);
       if (callee === "ask" || callee === "breakpoint") asks++;
@@ -692,5 +714,5 @@ function scriptRefs(ast: AnyNode): ScriptRefs {
     }
     pushAstChildren(node, pending);
   }
-  return { workflows: [...workflows], models: [...models], steps, scripts: [...scripts], choosesAnyWorkflow, asks, calls, runTimePrompts, rooms, talks, ins };
+  return { workflows: [...workflows], models: [...models], steps, scripts: [...scripts], choosesAnyWorkflow, asks, calls, runTimePrompts, rooms, talks, ins, cans: cans.sort((a, b) => a.line - b.line) };
 }

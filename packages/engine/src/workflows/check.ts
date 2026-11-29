@@ -28,7 +28,8 @@ import { loadConfig, loadSecrets, type HomePaths } from "../runs/home.js";
 import { projectWorkflows, resolveWorkflow } from "./dir.js";
 import { checkInputs } from "./meta.js";
 import { ROOM_KEYS, ROOM_TURNS, SAYS, TALK_SAYS } from "../room/options.js";
-import { readWorkflowScript, type InRef, type RoomRef, type ScriptCall, type ScriptRefs, type Seen, type TalkRef } from "./script.js";
+import { CAN_KEYS, CAN_SAYS, START_KEYS, startLimitProblem } from "../protocol/grants.js";
+import { readWorkflowScript, type CanRef, type InRef, type RoomRef, type ScriptCall, type ScriptRefs, type Seen, type TalkRef } from "./script.js";
 
 export interface CheckResult {
   workflow: string;
@@ -152,6 +153,7 @@ export function checkWorkflow(paths: HomePaths, projectDir: string, nameOrPath: 
     for (const room of refs.rooms) problems.push(...roomProblems(room).map((problem) => `${within}${problem}`));
     for (const talk of refs.talks) problems.push(...talkProblems(talk, refs.rooms).map((problem) => `${within}${problem}`));
     for (const into of refs.ins) problems.push(...inProblems(into, refs.rooms).map((problem) => `${within}${problem}`));
+    for (const can of refs.cans) problems.push(...canProblems(can).map((problem) => `${within}${problem}`));
   };
   visit(resolved.name, resolved.refs, 1);
 
@@ -260,6 +262,45 @@ function inProblems(into: InRef, rooms: RoomRef[]): string[] {
   const known = options && members(options["members"], () => {});
   const handle = into.handle;
   if (known && handle?.t === "handle" && !known.some((member) => member.at === handle.at)) say(TALK_SAYS.member(handle.label ?? "this session"));
+  return found;
+}
+
+/** What a `can` the text writes shows is wrong, in the words the run uses (protocol/grants.ts).
+ *  A value made at run time is left to the run. */
+function canProblems(ref: CanRef): string[] {
+  const found: string[] = [];
+  const say = (problem: string) => found.push(`${ref.step}${ref.label === undefined ? "" : ` "${ref.label}"`} (line ${ref.line}): ${problem}`);
+  const { can } = ref;
+  if (can.t === "unknown") return found;
+  if (can.t !== "object") {
+    say(CAN_SAYS.options);
+    return found;
+  }
+  for (const key of Object.keys(can.props)) if (!(CAN_KEYS as readonly string[]).includes(key)) say(CAN_SAYS.key(key));
+  const { start, run } = can.props;
+  if (start?.t === "object") {
+    for (const [key, limit] of Object.entries(start.props)) {
+      if (!START_KEYS.includes(key)) say(CAN_SAYS.startKey(key));
+      else if (limit.t !== "unknown") {
+        // A value the text shows that is no literal, such as a list, fits no limit.
+        const problem = startLimitProblem(key, limit.t === "literal" ? limit.value : null);
+        if (problem) say(problem);
+      }
+    }
+  } else if (start && start.t !== "unknown" && !(start.t === "literal" && start.value === true)) say(CAN_SAYS.start);
+  for (const key of ["say", "stop"] as const) {
+    const handles = can.props[key];
+    if (!handles || handles.t === "unknown") continue;
+    if (handles.t !== "list") {
+      say(CAN_SAYS.handles(key));
+      continue;
+    }
+    const item = handles.items.find((one) => one.t !== "handle" && one.t !== "unknown");
+    if (item?.t === "literal" && typeof item.value === "string") say(CAN_SAYS.label(key, item.value));
+    else if (item) say(CAN_SAYS.handles(key));
+  }
+  const names = run?.t === "list" && run.items.every((name) => name.t === "unknown" || (name.t === "literal" && typeof name.value === "string" && name.value.trim() !== ""));
+  if (run && run.t !== "unknown" && !names && !(run.t === "literal" && run.value === false)) say(CAN_SAYS.run);
   return found;
 }
 

@@ -6,6 +6,7 @@ import type { McpServerConfig } from "./mcp-config.js";
 import type { StepRoute } from "./agent-runner.js";
 import type { AgentSessionRef } from "../workflow-result.js";
 import type { CallReply, RecordedCall, Recoveries, ReportArgs, SubagentRecord } from "../protocol/calls.js";
+import type { Can } from "../protocol/grants.js";
 
 /** Real token/cost usage for ONE subagent run. Delivered OUT-OF-BAND via
  *  EngineFields.onUsage — NEVER via run()'s return value. Fires on BOTH the success
@@ -187,6 +188,10 @@ export interface EngineFields<S extends TSchema | undefined = TSchema | undefine
    *  program forks the session into a new one, which the turn reports, and the original stays as
    *  it was. NOT hashed here: the engine puts `fork` in the call hash itself. */
   fork?: boolean;
+  /** The `can` of the session() or agent() the step runs on (StepSession.can). The steps module
+   *  resolves it into the session's grant, which decides the tools the session lists and what it
+   *  reaches. A held program keeps the tools of the turn that started it. NOT hashed. */
+  can?: Can;
   /** The engine's key of the step's session, as turns/session.ts makes it: a handle's label, or an
    *  agent() step's key. The worker names the session's token with it. NOT hashed. */
   sessionKey?: string;

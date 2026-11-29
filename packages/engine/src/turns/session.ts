@@ -23,6 +23,10 @@
 // turn carries the room's mark, and the row of its finished turn records where the room took its
 // answer (room/turn-mark.ts).
 //
+// A handle's `can` and an agent()'s decide the grant of its session (protocol/grants.ts). Each of
+// its turns carries it as `session.can`, out of the call's hash. A fork's grant is its own `can`,
+// never its parent's, and --set never changes one.
+//
 // A send with `in: room` is a member's text in a room between talks, an ordinary step on its
 // handle. The rooms' gate gives its turn the room's text as its note, the room's schema and one
 // turn, and takes the messages of its answer. While a room talks, a member's only sends are the room's turns.
@@ -36,6 +40,7 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import { resolve } from "node:path";
 import { WorkflowError, WorkflowErrorCode } from "../errors.js";
+import { readCan, type Can } from "../protocol/grants.js";
 import type { RoomTag } from "../run-events.js";
 import type { Worktree } from "../places/places.js";
 import { TALK_SAYS } from "../room/options.js";
@@ -98,7 +103,7 @@ export interface SessionDeps {
 }
 
 /** What a handle holds for every turn. */
-const SESSION_KEYS = ["label", "agentType", "model", "effort", "mode", "skills", "mcp", "mcpServers", "cwd", "place"] as const;
+const SESSION_KEYS = ["label", "agentType", "model", "effort", "mode", "skills", "mcp", "mcpServers", "cwd", "place", "can"] as const;
 /** What one turn may set. A model must stay on the handle's program. */
 const SEND_KEYS = ["label", "schema", "until", "check", "maxTurns", "maxRepairs", "ask", "timeout", "retries", "images", "phase", "model"] as const;
 const SESSION_KEY_SET = new Set<string>(SESSION_KEYS);
@@ -128,6 +133,8 @@ interface HandleState {
   changed?: string;
   /** The start of the handle's first turn: "fresh", or "fork" for a fork. */
   first: "fresh" | "fork";
+  /** The handle's own `can`, as readCan read it. */
+  can?: Can;
 }
 
 function fail(message: string): never {
@@ -301,7 +308,33 @@ export interface HandleInfo {
   model?: string;
 }
 
+/**
+ * The model a --set change gives the steps of a session's label. It may change only the model,
+ * and only to one on the session's program, so never the session's grant.
+ */
+function changedModelOf(overrides: SessionDeps["stepOverrides"], label: string, sessionLabel: string, model: unknown): string | undefined {
+  const change = overrides?.[label];
+  if (!change) return undefined;
+  for (const key of Object.keys(change)) {
+    if (key !== "model") fail(`--set ${label}.${key}: a turn of session "${sessionLabel}" may change only its model. Set ${key} in session() instead.`);
+  }
+  if (change.model === undefined) return undefined;
+  if (typeof change.model !== "string") fail(`--set ${label}.model takes a model name`);
+  if (!sameProgram(change.model, model)) {
+    fail(`--set ${label}.model: ${change.model} is on another program than session "${sessionLabel}" (${String(model)}). A session stays on one program.`);
+  }
+  return change.model;
+}
+
+/** The options a handle holds for every turn: its session options without its label, place and can. */
+function heldOf(options: Record<string, unknown>): Record<string, unknown> {
+  const held: Record<string, unknown> = {};
+  for (const key of SESSION_KEYS) if (options[key] !== undefined && key !== "label" && key !== "place" && key !== "can") held[key] = options[key];
+  return held;
+}
+
 export function createSessions(deps: SessionDeps) {
+  const changedModel = (label: string, sessionLabel: string, model: unknown) => changedModelOf(deps.stepOverrides, label, sessionLabel, model);
   const labels = new Set<string>();
   /** The labels of this workflow's agent() steps. A handle may not share one, so sous join, which
    *  takes either, never has to guess which session a name means. */
@@ -362,24 +395,6 @@ export function createSessions(deps: SessionDeps) {
     );
   };
 
-  /**
-   * The model a --set change gives the steps of a session's label. It may change only the model,
-   * and only to one on the session's program.
-   */
-  const changedModel = (label: string, sessionLabel: string, model: unknown): string | undefined => {
-    const change = deps.stepOverrides?.[label];
-    if (!change) return undefined;
-    for (const key of Object.keys(change)) {
-      if (key !== "model") fail(`--set ${label}.${key}: a turn of session "${sessionLabel}" may change only its model. Set ${key} in session() instead.`);
-    }
-    if (change.model === undefined) return undefined;
-    if (typeof change.model !== "string") fail(`--set ${label}.model takes a model name`);
-    if (!sameProgram(change.model, model)) {
-      fail(`--set ${label}.model: ${change.model} is on another program than session "${sessionLabel}" (${String(model)}). A session stays on one program.`);
-    }
-    return change.model;
-  };
-
   /** Checks a handle's options: only session options, and a label no handle of this workflow has. */
   const checkHandle = (options: Record<string, unknown>, where: string): string => {
     for (const key of Object.keys(options)) {
@@ -393,11 +408,11 @@ export function createSessions(deps: SessionDeps) {
     return label;
   };
 
-  /** The options a handle holds for every turn: its session options without its label and place. */
-  const heldOf = (options: Record<string, unknown>): Record<string, unknown> => {
-    const held: Record<string, unknown> = {};
-    for (const key of SESSION_KEYS) if (options[key] !== undefined && key !== "label" && key !== "place") held[key] = options[key];
-    return held;
+  /** The `can` of a handle or an agent() step: its own, read with this workflow's handles. */
+  const canOf = (value: unknown, where: string): { can?: Can } => {
+    const read = readCan(value, (item) => describe(item) !== undefined);
+    if ("problem" in read) fail(`${where}: ${read.problem}`);
+    return read.can === undefined ? {} : { can: read.can };
   };
 
   /** Makes a handle. Its label is unique among this workflow's handles. */
@@ -406,16 +421,17 @@ export function createSessions(deps: SessionDeps) {
     const label = checkHandle(options, "session()");
     const place = placeOf(options, `session "${label}"`, deps.places);
     const held = heldOf(options);
+    const can = canOf(options.can, `session "${label}"`);
     const changed = changedModel(label, label, held.model);
     labels.add(label);
     const tree = place === undefined ? undefined : deps.places?.open(label);
     const cwd = tree ? cwdIn(tree, options.cwd) : deps.resolveCwd(options.cwd as string | undefined);
-    return handle({ label, held, cwdOption: options.cwd, ...(tree ? { tree } : {}), cwd, placed: placeFields(place, tree), ...(changed ? { changed } : {}), first: "fresh" });
+    return handle({ label, held, cwdOption: options.cwd, ...(tree ? { tree } : {}), cwd, placed: placeFields(place, tree), ...(changed ? { changed } : {}), first: "fresh", ...can });
   };
 
   /** A handle on its state. Its first send starts the session, fresh or as a fork. */
   const handle = (state: HandleState): SessionHandle => {
-    const { label, held, tree, cwd, placed, changed } = state;
+    const { label, held, tree, cwd, placed, changed, can } = state;
     let turns = 0;
     let running = false;
 
@@ -442,7 +458,7 @@ export function createSessions(deps: SessionDeps) {
         answer = await runStep(prompt, options, stepLabel, label, tree ? cwd : held.cwd, label, (text, until) => {
           const start = turns === 0 ? state.first : "kept";
           turns++;
-          return deps.agent(text, { ...step, until, session: { key: label, start, ...placed, waits: () => away(label), ...fields(text) } });
+          return deps.agent(text, { ...step, until, session: { key: label, start, ...placed, waits: () => away(label), ...fields(text), ...(can ? { can } : {}) } });
         });
         return answer;
       } finally {
@@ -466,6 +482,7 @@ export function createSessions(deps: SessionDeps) {
       if (running) fail(`${where}: the session runs a turn. Fork it once its send() finishes, so the fork starts from a finished turn.`);
       const place = placeOf(options, `session "${forkLabel}"`, deps.places);
       const forkHeld = { ...held, ...heldOf(options) };
+      const forkCan = canOf(options.can, `session "${forkLabel}"`);
       const forkChanged = changedModel(forkLabel, forkLabel, forkHeld.model);
       if (!deps.fork || turns === 0 || !deps.fork(label, forkLabel)) fail(`${where}: the session has no finished turn yet, so there is nothing to fork`);
       labels.add(forkLabel);
@@ -476,7 +493,7 @@ export function createSessions(deps: SessionDeps) {
       const cwdOption = options.cwd ?? state.cwdOption;
       const forkCwd = forkTree ? cwdIn(forkTree, cwdOption) : options.cwd === undefined ? cwd : deps.resolveCwd(options.cwd as string);
       const forkPlaced = place === undefined ? placed : placeFields(place, ownTree);
-      return handle({ label: forkLabel, held: forkHeld, cwdOption, ...(forkTree ? { tree: forkTree } : {}), cwd: forkCwd, placed: forkPlaced, ...(forkChanged ? { changed: forkChanged } : {}), first: "fork" });
+      return handle({ label: forkLabel, held: forkHeld, cwdOption, ...(forkTree ? { tree: forkTree } : {}), cwd: forkCwd, placed: forkPlaced, ...(forkChanged ? { changed: forkChanged } : {}), first: "fork", ...forkCan });
     };
 
     const made = Object.freeze({ label, cwd, ...(tree ? { branch: tree.branch } : {}), send: track(send), fork: track(fork) });
@@ -498,10 +515,12 @@ export function createSessions(deps: SessionDeps) {
     const change = label ? deps.stepOverrides?.[label] : undefined;
     // The label names the step in sous log and sous join, so --set may not change it.
     if (change?.label !== undefined) fail(`--set ${label}.label: a step's label cannot be changed. Change it in the workflow.`);
+    if (change?.can !== undefined) fail(`--set ${label}.can: --set never changes a grant. Change can in the workflow.`);
     const options: Record<string, unknown> = change ? { ...written, ...change } : written;
     checkLoopOptions(options, "agent()");
     const place = placeOf(options, "agent()", deps.places);
-    const { place: _place, ...rest } = options;
+    const { place: _place, can: writtenCan, ...rest } = options;
+    const { can } = canOf(writtenCan, label === undefined ? "agent()" : `agent "${label}"`);
     const step = engineOptions(rest);
     const name = label ?? "agent";
     let tree: Worktree | undefined;
@@ -525,7 +544,7 @@ export function createSessions(deps: SessionDeps) {
       const asker = label ?? (() => deps.labelOf?.(key) ?? name);
       return await runStep(prompt, options, name, asker, tree ? cwdIn(tree, rest.cwd) : rest.cwd, key, (text, until) => {
         const start = turns++ === 0 ? "fresh" : "kept";
-        return deps.agent(text, { ...step, until, session: { key, start, ...(once ? { once: true } : {}), ...placed } });
+        return deps.agent(text, { ...step, until, session: { key, start, ...(once ? { once: true } : {}), ...placed, ...(can ? { can } : {}) } });
       });
     } finally {
       // The step's worktree ends with the step, unless the run stops or pauses.

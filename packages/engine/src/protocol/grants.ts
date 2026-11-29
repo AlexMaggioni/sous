@@ -4,7 +4,9 @@
 // Nothing here does I/O.
 
 import type { SessionHandle } from "../turns/session.js";
-import type { SessionRef, ToolName } from "./calls.js";
+import type { CallReply, SayArgs, SessionRef, ToolName } from "./calls.js";
+import { defaultGrant } from "./reach.js";
+import { reachLine, WORDS } from "./words.js";
 
 /**
  * The limits of `can.start`. `max` is the number of this session's children that run at one time.
@@ -113,3 +115,151 @@ export interface TurnGrant {
  * `say` when it can reach at least one session, and `start` when its grant has it.
  */
 export type ListedTools = ToolName[];
+
+/** A refused say or start: the reply the call gets. */
+export type GrantRefusal = Extract<CallReply, { accepted: false }>;
+
+/** The keys `can` takes, in the order its words name them. */
+export const CAN_KEYS = ["start", "say", "stop", "run"] as const;
+
+/** The limits `can.start` takes. */
+export const START_KEYS = ["max", "model", "children"];
+
+/** What `can` refuses, in the words of the run and of `sous check`. Each fails the script with SCRIPT_VALIDATION_ERROR. */
+export const CAN_SAYS = {
+  options: "can takes an object with start, say, stop and run.",
+  key: (key: string) => `${key} is not a can key. can takes start, say, stop and run.`,
+  start: "can.start takes true, or limits: { max, model, children }.",
+  startKey: (key: string) => `${key} is not a can.start limit. can.start takes max, model and children.`,
+  max: "can.start.max takes a whole number of 1 or more.",
+  model: "can.start.model takes a model name.",
+  children: "can.start.children takes true or false.",
+  handles: (key: "say" | "stop") => `can.${key} takes a list of session handles.`,
+  label: (key: "say" | "stop", label: string) => `can.${key} takes session handles, not labels. Pass the handle session() gave for "${label}".`,
+  run: "can.run takes false, or a list of saved workflow names.",
+} as const;
+
+const isRecord = (value: unknown): value is Record<string, unknown> => value !== null && typeof value === "object" && !Array.isArray(value);
+
+/** The problem of a `can.start` limit's value, else undefined. */
+export function startLimitProblem(key: string, value: unknown): string | undefined {
+  if (key === "max") return typeof value === "number" && Number.isInteger(value) && value >= 1 ? undefined : CAN_SAYS.max;
+  if (key === "model") return typeof value === "string" && value.trim() !== "" ? undefined : CAN_SAYS.model;
+  return typeof value === "boolean" ? undefined : CAN_SAYS.children;
+}
+
+/**
+ * Reads the script's `can` as session(), fork() and agent() take it. Undefined reads as no `can`.
+ * It refuses what is not an object, a key `can` does not take, a `start` that is not true or
+ * limits, a `say` or `stop` item that is not a handle (a label is refused by name), and a `run`
+ * that is not false or a list of names. `isHandle` says whether a value is a handle of the
+ * workflow. The problem is one of CAN_SAYS. The `can` given back is a copy, so the script changing
+ * its object later changes nothing.
+ */
+export function readCan(value: unknown, isHandle: (value: unknown) => boolean): { can: Can | undefined } | { problem: string } {
+  if (value === undefined) return { can: undefined };
+  if (!isRecord(value)) return { problem: CAN_SAYS.options };
+  const can: Can = {};
+  for (const key of Object.keys(value)) if (!(CAN_KEYS as readonly string[]).includes(key)) return { problem: CAN_SAYS.key(key) };
+  const { start, run } = value;
+  if (start === true) can.start = true;
+  else if (isRecord(start)) {
+    const limits: StartLimits = {};
+    for (const [key, limit] of Object.entries(start)) {
+      if (!START_KEYS.includes(key)) return { problem: CAN_SAYS.startKey(key) };
+      if (limit === undefined) continue;
+      const problem = startLimitProblem(key, limit);
+      if (problem) return { problem };
+      Object.assign(limits, { [key]: limit });
+    }
+    can.start = limits;
+  } else if (start !== undefined) return { problem: CAN_SAYS.start };
+  for (const key of ["say", "stop"] as const) {
+    const handles = value[key];
+    if (handles === undefined) continue;
+    if (!Array.isArray(handles)) return { problem: CAN_SAYS.handles(key) };
+    for (const item of handles) {
+      if (typeof item === "string") return { problem: CAN_SAYS.label(key, item) };
+      if (!isHandle(item)) return { problem: CAN_SAYS.handles(key) };
+    }
+    can[key] = [...(handles as SessionHandle[])];
+  }
+  if (run === false) can.run = false;
+  else if (Array.isArray(run) && run.every((name) => typeof name === "string" && name.trim() !== "")) can.run = [...(run as string[])];
+  else if (run !== undefined) return { problem: CAN_SAYS.run };
+  return { can };
+}
+
+/**
+ * The grant of the session `self` from its `can`. A handle in `say` or `stop` names a session of
+ * the same workflow, so it has `self`'s scope, and its key and label are the handle's label. A key
+ * left out keeps its default: no `say` or `stop` beyond the defaults, no `start`, and `run` "any".
+ * No `can` gives the default grant (reach.ts). A fork's `can` is its own, never its parent's.
+ */
+export function resolveGrant(can: Can | undefined, self: SessionRef): SessionGrant {
+  const grant = defaultGrant(self);
+  if (!can) return grant;
+  const refs = (handles: SessionHandle[] | undefined) => (handles ?? []).map((handle): SessionRef => ({ scope: self.scope, key: handle.label, label: handle.label }));
+  const start = can.start === undefined ? false : can.start === true ? { children: false } : { ...can.start, children: can.start.children === true };
+  return { ...grant, say: refs(can.say), stop: refs(can.stop), start, ...(can.run === undefined ? {} : { run: can.run === false ? false : [...can.run] }) };
+}
+
+const same = (a: SessionRef, b: SessionRef) => a.scope === b.scope && a.key === b.key;
+
+/**
+ * The sessions a turn may `say` to: the room's members in a room turn, then the parent, the
+ * children and `can.say`, each once, and never the session itself. A room member is named by its
+ * label, which is its key, in the session's scope.
+ */
+export function reach(grant: SessionGrant, turn: TurnGrant): SessionRef[] {
+  const scope = grant.session.scope;
+  const members = (turn.room?.members ?? []).map((label): SessionRef => ({ scope, key: label, label }));
+  const found: SessionRef[] = [];
+  for (const ref of [...members, ...(grant.parent ? [grant.parent] : []), ...grant.children, ...grant.say]) {
+    if (!same(ref, grant.session) && !found.some((one) => same(one, ref))) found.push(ref);
+  }
+  return found;
+}
+
+/** The tools a session lists for a turn: `report`, `say` when it reaches a session or its grant has `start`, and `start` when its grant has it. */
+export function listedTools(grant: SessionGrant, turn: TurnGrant): ListedTools {
+  const tools: ListedTools = ["report"];
+  if (grant.start !== false || reach(grant, turn).length > 0) tools.push("say");
+  if (grant.start !== false) tools.push("start");
+  return tools;
+}
+
+/** A refusal with `code`, its added sentence, and the labels in reach. */
+const refusal = (code: "outside_grant" | "no_step", added: string, grant: SessionGrant, turn: TurnGrant): { ok: false; reply: GrantRefusal } => ({
+  ok: false,
+  reply: { accepted: false, code, text: [WORDS.refusals[code], added, reachLine(reach(grant, turn).map((ref) => ref.label))].filter(Boolean).join(" ") },
+});
+
+/**
+ * Checks a `say` against the grant and the turn. Each label in `to` must be among the labels in
+ * reach, and `"all"` means the room's members, so it is refused outside a room turn. In a session
+ * where no step runs it is refused with `no_step`. A refusal is `outside_grant`, and its text names
+ * what was out of reach and ends with the labels in reach (reachLine). An accepted call gives the
+ * sessions it goes to, each once.
+ */
+export function checkSay(grant: SessionGrant, turn: TurnGrant, args: SayArgs): { ok: true; to: SessionRef[] } | { ok: false; reply: GrantRefusal } {
+  if (!turn.step) return refusal("no_step", "", grant, turn);
+  const reached = reach(grant, turn);
+  if (args.to === "all") {
+    if (!turn.room) return refusal("outside_grant", WORDS.grant.allOutsideRoom, grant, turn);
+    return { ok: true, to: reached.filter((ref) => turn.room!.members.includes(ref.label)) };
+  }
+  const out = args.to.filter((label) => !reached.some((ref) => ref.label === label));
+  if (out.length > 0) return refusal("outside_grant", WORDS.grant.outOfReach([...new Set(out)]), grant, turn);
+  return { ok: true, to: reached.filter((ref) => args.to.includes(ref.label)) };
+}
+
+/**
+ * Checks a `start` against the grant: with no `start` in it the call is refused with
+ * `outside_grant`, and its text ends with the labels in reach (reachLine). In a session where no
+ * step runs it is refused with `no_step`. The limits wait for stage 5.
+ */
+export function checkStart(grant: SessionGrant, turn: TurnGrant): { ok: true } | { ok: false; reply: GrantRefusal } {
+  if (!turn.step) return refusal("no_step", "", grant, turn);
+  return grant.start === false ? refusal("outside_grant", WORDS.grant.noStart, grant, turn) : { ok: true };
+}
