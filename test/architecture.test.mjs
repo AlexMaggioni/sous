@@ -192,6 +192,7 @@ const TOUCHES_MACHINE = [
   "packages/engine/src/run-environment.ts",
   "packages/engine/src/runs/home.ts",
   "packages/engine/src/runs/inbox.ts",
+  "packages/engine/src/runs/keep-out.ts",
   "packages/engine/src/runs/launch.ts",
   "packages/engine/src/runs/notify.ts",
   "packages/engine/src/runs/persistence/logger.ts",
