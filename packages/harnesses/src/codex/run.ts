@@ -203,10 +203,12 @@ export async function runCodex(path: string, step: Step, events: StepEvents, hel
   const goalEnd = (turn: Pick<Turn, "status" | "error">): Pick<Turn, "status" | "error"> =>
     goal && stopped && goalStatus !== "complete" && turn.status === "completed" ? { status: "interrupted", error: null } : turn;
   const turnDone = new Promise<Pick<Turn, "status" | "error">>((resolve) => (finish = resolve));
-  // A turn that completed while a child runs ends the step once the last child has ended.
+  // A turn that completed while a child runs ends the step once the last child has ended. After a
+  // stop, which may reach sous before the turn/completed does, it ends the step as stopped at once.
   const end = (turn: Pick<Turn, "status" | "error">) => {
-    if (children.holds() && !stopped && turn.status === "completed") ending = turn;
-    else finish(turn);
+    if (!children.holds() || turn.status !== "completed") finish(turn);
+    else if (stopped) finish({ status: "interrupted", error: null });
+    else ending = turn;
   };
 
   const fail = (message: string, failure: Failure): never => {
@@ -355,9 +357,7 @@ export async function runCodex(path: string, step: Step, events: StepEvents, hel
       if (!turnEnded) openSeam(turnId);
     }
     if (step.signal?.aborted) stop();
-    const exited = server!.exited.then((why): never => {
-      throw new RpcError(server?.stderr.trim() || why, -32000);
-    });
+    const exited = server!.exited.then((why): never => { throw new RpcError(server?.stderr.trim() || why, -32000); });
     turn = await Promise.race([turnDone, exited]);
     // A stop after the turn completed keeps the answer, as on Claude Code.
     if (!step.signal?.aborted || turn.status === "completed") {

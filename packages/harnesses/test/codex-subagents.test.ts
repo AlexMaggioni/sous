@@ -253,4 +253,23 @@ describe("a Codex step whose model starts a subagent", () => {
     assert.ok(Date.now() - stoppedAt < 3000, "the step ended soon after the stop, not when the child ended");
     assert.deepEqual(c.children(), []);
   });
+
+  test("a stop that comes before the parent's turn/completed ends the step as stopped while a child runs", async () => {
+    // The parent's answer and turn/completed wait for the turn/interrupt, which stops nothing, as
+    // when it reaches Codex just after the turn has ended. The child works on for 5 seconds.
+    const c = codexCase([{ answer: "I started it.", lateInterrupt: true, subagent: { ...CHILD, background: true, delayMs: 5000 } }]);
+    const controller = new AbortController();
+    let stoppedAt: number | undefined;
+    const stop = () => {
+      stoppedAt = Date.now();
+      controller.abort();
+    };
+    const run = c.harness.run(c.step({ prompt: "Start a subagent.", signal: controller.signal }), { subagent: (event) => void (event.ended || setImmediate(stop)) });
+    const failure = await failureOf(run);
+    assert.equal(failure.failure.kind, "stopped");
+    const parent = c.sent().find((message) => message.method === "turn/completed" && message.params?.threadId === failure.sessionId);
+    assert.equal(parent?.params?.turn?.status, "completed", "the parent's turn completed after the stop");
+    assert.ok(stoppedAt !== undefined && Date.now() - stoppedAt < 3000, "the step ended soon after the stop, not when the child ended");
+    assert.deepEqual(c.children(), []);
+  });
 });

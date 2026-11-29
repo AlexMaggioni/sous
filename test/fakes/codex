@@ -46,6 +46,8 @@
 // does. Its flags are accepted and ignored, and the log keeps them. lib.mjs says more.
 // An ask rule sends item/tool/requestUserInput during the turn and logs the answer. A turn/interrupt
 // then ends the turn as interrupted, as 0.169.0 does after a refused question. lib.mjs says more.
+// A plain turn's rule with lateInterrupt true and a background subagent holds its answer and
+// turn/completed until a turn/interrupt comes, then completes the turn, and the child works on.
 // A rule's calls go to the thread's MCP servers, asking the client first unless the config
 // approves them, and a thread's Stop hook commands run under bypass_hook_trust. lib.mjs says how.
 // `codex --version` prints a version like the real one, or FAKE_VERSION.
@@ -461,7 +463,9 @@ async function runTurn(thread, turnId, params) {
   const decision = decide("codex", prompt, schema, { ...context(thread), last: texts.at(-1) ?? "" });
   // A later turn of the hook's continuation has no note block, so it keeps the schema this one read.
   const noted = decision.schema ?? null;
-  const turn = { id: turnId, interrupted: false, notSteerable: decision.notSteerable, noSteer: decision.noSteer };
+  // A lateInterrupt rule's turn with a background subagent hears a turn/interrupt without stopping.
+  const late = decision.lateInterrupt && decision.subagent?.background === true;
+  const turn = { id: turnId, interrupted: false, late, heard: false, notSteerable: decision.notSteerable, noSteer: decision.noSteer };
   thread.turn = turn;
   const model = params.model ?? thread.model;
   const base = { threadId: thread.id, turnId };
@@ -593,6 +597,9 @@ async function runTurn(thread, turnId, params) {
     return done;
   };
   const later = decision.subagent ? await startChild(thread, base, params, decision.subagent, turn, release) : undefined;
+  // Its answer and turn/completed wait for the turn/interrupt, which stops nothing, as when the
+  // interrupt reaches Codex just after the turn has ended while the child works on.
+  while (late && !turn.heard) await new Promise((resolve) => setTimeout(resolve, 20));
   if (turn.interrupted) {
     spent();
     release();
@@ -1233,7 +1240,8 @@ function onRequest(message) {
     }
     case "turn/interrupt": {
       const thread = threads.get(params.threadId);
-      if (thread?.turn) thread.turn.interrupted = true;
+      if (thread?.turn?.late) thread.turn.heard = true;
+      else if (thread?.turn) thread.turn.interrupted = true;
       return reply({});
     }
     case "thread/unsubscribe":

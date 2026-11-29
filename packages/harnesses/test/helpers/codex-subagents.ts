@@ -37,7 +37,7 @@ export interface FakeLine {
 /** One message the fake wrote, as its FAKE_DEBUG file logs it. */
 export interface Sent {
   method?: string;
-  params?: { threadId?: string; turn?: { id: string }; tokenUsage?: { last: Record<string, number>; total: { totalTokens: number } } };
+  params?: { threadId?: string; turn?: { id: string; status?: string }; tokenUsage?: { last: Record<string, number>; total: { totalTokens: number } } };
 }
 
 /** A fake codex case that logs what the fake reads and writes to its own FAKE_DEBUG file. */
