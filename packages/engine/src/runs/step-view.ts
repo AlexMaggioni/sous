@@ -21,6 +21,8 @@ export interface StepView {
   /** Which call of the label this is, from 1, and how many calls it made. */
   call: number;
   calls: number;
+  /** The index of the call's journal row in its run, when the run saved one. */
+  callIndex?: number;
   status: string;
   kind: "agent" | "exec";
   model?: string;
@@ -169,6 +171,7 @@ export function stepView(paths: HomePaths, runId: string, name: string, options:
     scope,
     call: number,
     calls: calls.length,
+    ...(step.callIndex === undefined ? {} : { callIndex: step.callIndex }),
     status: step.status,
     kind: exec ? "exec" : "agent",
     ...(exec || !step.model ? {} : { model: step.model }),

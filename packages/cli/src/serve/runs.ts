@@ -4,6 +4,8 @@
 
 import { basename } from "node:path";
 import {
+  callRecords,
+  childRuns,
   innerFlows,
   isAgentCall,
   listRuns,
@@ -18,13 +20,14 @@ import {
   stepView,
   workerRuns,
   workflowFlow,
+  type CallRecord,
   type HomePaths,
   type RunDetail,
   type RunQuestion,
   type RunRecord,
   type RunView,
 } from "@sous-run/engine";
-import type { Activity, Flow, Harness, NestedRun, Project, Question, RunPage, RunRow, Status, Step, StepDetail } from "@sous-run/view";
+import type { Activity, ChildRun, Flow, Harness, NestedRun, Project, Question, RunPage, RunRow, SousCall, Status, Step, StepDetail } from "@sous-run/view";
 
 /** The contract's status for each of the pause rule's. */
 const STATUS: Record<RunView["status"], Status> = {
@@ -193,10 +196,15 @@ function previewOf(step: EngineStep): string | undefined {
   return text.length > PREVIEW ? `${text.slice(0, PREVIEW - 3)}...` : text;
 }
 
-/** The run's step calls, in start order, each with the name and the call number `sous step` takes. */
-function stepsOf(detail: RunDetail, state: RunState): Step[] {
+/** A call's record, by its scope and call index. */
+const recordKey = (scope: string, callIndex: number | undefined) => `${scope}#${callIndex}`;
+
+/** The run's step calls, in start order, each with the name and the call number `sous step` takes,
+ *  and the recoveries its journal row counts. */
+function stepsOf(detail: RunDetail, state: RunState, records: CallRecord[]): Step[] {
   const id = detail.record.runId;
   const calls = new Map<string, number>();
+  const recoveries = new Map(records.flatMap((record) => (record.recoveries ? [[recordKey(record.scope, record.callIndex), record.recoveries] as const] : [])));
   return detail.steps.map((step) => {
     const scope = typeof step.scope === "string" ? step.scope : id;
     const name = `${scopePrefix(id, scope, detail.record.nested)}${step.label}`;
@@ -206,6 +214,7 @@ function stepsOf(detail: RunDetail, state: RunState): Step[] {
     const tokens = step.tokens ?? step.usage?.total;
     const durationMs = durationOf(step.startedAt, step.endedAt);
     const preview = previewOf(step);
+    const took = step.callIndex === undefined ? undefined : recoveries.get(recordKey(scope, step.callIndex));
     return {
       key: `${scope}:${step.id}`,
       label: step.label,
@@ -225,6 +234,7 @@ function stepsOf(detail: RunDetail, state: RunState): Step[] {
       ...(preview === undefined ? {} : { preview }),
       ...(step.tries ? { tries: step.tries } : {}),
       ...(step.room ? { room: step.room } : {}),
+      ...(took ? { recoveries: { refusedStops: took.refusedStops, statusQuestions: took.statusQuestions, refusedCalls: took.refusedCalls } } : {}),
     };
   });
 }
@@ -264,8 +274,18 @@ function programsOf(record: RunRecord): RunPage["programs"] {
   return Object.keys(out).length ? out : undefined;
 }
 
-/** One run whole: its row, where it works, its steps, questions, nested runs and graphs, and the
- *  actions that fit its state. */
+/** The runs that steps of the run started, oldest first, each with the label of the session that
+ *  started it when its record names one. */
+function childRunsOf(paths: HomePaths, id: string): ChildRun[] {
+  return listRuns(paths, { records: childRuns(paths, id) }).map((view) => {
+    const { workflow, status, statusText } = runRow(view);
+    const session = view.record.startedBySession?.label;
+    return { id: view.record.runId, workflow, status, statusText, ...(session === undefined ? {} : { startedBy: session }) };
+  });
+}
+
+/** One run whole: its row, where it works, its steps, questions, nested runs, child runs and
+ *  graphs, the run that started it, and the actions that fit its state. */
 export function runPage(paths: HomePaths, id: string): RunPage {
   const detail = runDetail(paths, id);
   const { record } = detail;
@@ -281,6 +301,8 @@ export function runPage(paths: HomePaths, id: string): RunPage {
   const pauseReason = pauseReasonOf(detail);
   const programs = programsOf(record);
   const can = runActions(detail);
+  const children = childRunsOf(paths, id);
+  const session = record.startedBySession?.label;
   return {
     ...row,
     cwd: record.cwd,
@@ -295,9 +317,11 @@ export function runPage(paths: HomePaths, id: string): RunPage {
     ...(detail.failure ? { failure: detail.failure } : {}),
     ...(detail.result === undefined ? {} : { result: detail.result }),
     questions: detail.questions.map((question) => questionOf(question, record)),
-    steps: stepsOf(detail, runState(detail)),
+    steps: stepsOf(detail, runState(detail), callRecords(paths, record.runId)),
     ...(detail.engineState?.rooms?.length ? { rooms: detail.engineState.rooms } : {}),
     nested,
+    ...(children.length ? { childRuns: children } : {}),
+    ...(record.startedByRun ? { startedBy: { run: record.startedByRun, ...(session === undefined ? {} : { session }) } } : {}),
     ...flowsOf(texts.script, texts.workflows, record),
     can: { ...can, resumeChoice: can.resume && texts.changed.length > 0, rerun: true },
     ...(record.rerunOf ? { rerunOf: record.rerunOf } : {}),
@@ -311,6 +335,29 @@ function activityOf(line: { seq: number; at: string; kind: string; text: string;
   return { seq: line.seq, at: line.at, kind, text: line.text, ...(line.tool ? { tool: line.tool } : {}) };
 }
 
+/** A call to sous's tools in the page's words. A call of the person's joined session is marked. */
+function sousCallOf(made: NonNullable<CallRecord["toolCalls"]>[number], joined: boolean): SousCall {
+  const { reply } = made;
+  return {
+    tool: made.tool,
+    args: made.args,
+    turn: made.turn,
+    accepted: reply.accepted,
+    ...(reply.accepted ? {} : { code: reply.code }),
+    text: reply.text,
+    ...(joined ? { joined: true as const } : {}),
+    ...(made.subagent === undefined ? {} : { subagent: made.subagent }),
+  };
+}
+
+/** The calls to sous's tools of a step call's journal row: the agent's own, then those of the
+ *  session the person stepped into. None for a call with no row or no call. */
+function sousCallsOf(paths: HomePaths, runId: string, scope: string, callIndex: number | undefined): SousCall[] {
+  if (callIndex === undefined) return [];
+  const record = callRecords(paths, runId).find((one) => one.scope === scope && one.callIndex === callIndex);
+  return [...(record?.toolCalls ?? []).map((made) => sousCallOf(made, false)), ...(record?.joined ?? []).map((made) => sousCallOf(made, true))];
+}
+
 /** One call of a step whole, by its name in the log, the last call unless `call` names one. */
 export function stepDetail(paths: HomePaths, runId: string, name: string, call?: number): StepDetail {
   const view = stepView(paths, runId, name, { full: true, ...(call === undefined ? {} : { call }) });
@@ -318,6 +365,7 @@ export function stepDetail(paths: HomePaths, runId: string, name: string, call?:
   const label = view.step.slice(scopePrefix(run.record.runId, view.scope, run.record.nested).length);
   const status = stepStatus(view.status, view.scope, label, runState(run));
   const durationMs = durationOf(view.startedAt, view.endedAt);
+  const sousCalls = sousCallsOf(paths, run.record.runId, view.scope, view.callIndex);
   return {
     name: view.step,
     scope: view.scope,
@@ -336,5 +384,6 @@ export function stepDetail(paths: HomePaths, runId: string, name: string, call?:
     ...(view.failure === undefined ? {} : { failure: view.failure }),
     ...(view.session ? { session: view.session } : {}),
     activity: view.activity.map(activityOf),
+    ...(sousCalls.length ? { sousCalls } : {}),
   };
 }

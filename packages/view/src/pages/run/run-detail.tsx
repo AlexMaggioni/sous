@@ -29,7 +29,9 @@ import { Page } from "../page.tsx";
 import { NeedsYou } from "./needs-you.tsx";
 import { Notices } from "./notices.tsx";
 import { RunActions } from "./run-actions.tsx";
+import { ChildRuns } from "./child-runs.tsx";
 import { RoomCall } from "./room-call.tsx";
+import { recoveryTotal } from "./sous-calls.tsx";
 import { StepCall } from "./step-call.tsx";
 import { useNow } from "./use-now.ts";
 import { visible } from "../../visible.ts";
@@ -66,9 +68,23 @@ function placeFact(run: RunPage): Fact {
   return { label: "Place", value: run.place === "folder" ? "The project folder" : run.place === "worktree" ? "A worktree" : "A scratch folder" };
 }
 
+/** The run a child run's step started it from, as a link, and that step's session. */
+function StartedBy({ run, session }: { run: string; session?: string }) {
+  return (
+    <>
+      from{" "}
+      <Link to="/runs/$runId" params={{ runId: run }} className="rounded-sm font-mono underline decoration-1 underline-offset-2 hover:text-fg">
+        {run}
+      </Link>
+      {session !== undefined && `, session ${visible(session)}`}
+    </>
+  );
+}
+
 /** `search` opens the workflow as seen from the run's project. */
 function runFacts(run: RunPage, now: number, readAt: number, search: ProjectSearch): Fact[] {
   const duration = runDuration(run, now, readAt);
+  const recoveries = run.steps.reduce((sum, step) => sum + recoveryTotal(step.recoveries), 0);
   const facts: (Fact | false)[] = [
     // The title is the workflow's name unless the run was given its own.
     run.title !== run.workflow && {
@@ -90,13 +106,14 @@ function runFacts(run: RunPage, now: number, readAt: number, search: ProjectSear
       ),
     },
     placeFact(run),
-    { label: "Started by", value: <OriginChip origin={run.origin} /> },
+    { label: "Started by", value: <OriginChip origin={run.origin} />, sub: run.startedBy && <StartedBy {...run.startedBy} /> },
     { label: "Started", value: <RelativeTime at={run.startedAt} /> },
     !!run.endedAt && { label: "Finished", value: <RelativeTime at={run.endedAt} /> },
     duration !== undefined && { label: "Duration", value: formatDuration(duration) },
     // A run of code steps only, or one whose agents have not reported yet, has no tokens to show.
     run.tokens > 0 && { label: "Tokens", value: formatTokens(run.tokens) },
     run.cost !== undefined && { label: "Cost", value: formatCost(run.cost) },
+    recoveries > 0 && { label: "Recoveries", value: String(recoveries) },
   ];
   return facts.filter((f): f is Fact => f !== false);
 }
@@ -240,6 +257,7 @@ function Loaded({ run, readAt, search }: { run: RunPage; readAt: number; search:
             empty={<p className="mt-4 text-muted">{isLive(run.status) ? "No step has started yet. Steps show here as they start." : "This run ran no steps."}</p>}
           />
         </div>
+        <ChildRuns runs={run.childRuns ?? []} />
       </div>
     </Page>
   );

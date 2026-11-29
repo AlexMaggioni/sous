@@ -74,7 +74,8 @@ export function cmdStep(args: Parsed, ctx: Ctx): Reply<object> {
   const call = wholeFlag(args, "call", 1);
   const tail = wholeFlag(args, "tail", 0);
   const full = args.flags.full === true;
-  const { earlier = 0, promptCut, alsoIn, ...view } = stepView(ctx.paths, id, label, { ...(call === undefined ? {} : { call }), ...(tail === undefined ? {} : { tail }), full });
+  // callIndex is for the page sous serve opens, not for this reply.
+  const { earlier = 0, promptCut, alsoIn, callIndex: _row, ...view } = stepView(ctx.paths, id, label, { ...(call === undefined ? {} : { call }), ...(tail === undefined ? {} : { tail }), full });
   const notes: string[] = [];
   if (promptCut) notes.push("The prompt is cut to 2,000 characters. Add --full to see all of it.");
   if (view.calls > 1 && call === undefined) notes.push(`This is the last of ${view.calls} calls. Add --call n to see another.`);

@@ -2,9 +2,11 @@
 // listens, the feed reads stamps of the home every half second: each run's files, the question
 // files, the saved workflow folders, and less often the agents, skills and MCP servers. A stamp
 // that differs from the last read sends one "changed" event, and a read that finds nothing
-// changed sends nothing.
+// changed sends nothing. A child run that changes changes the run that started it too, whose page
+// lists it. The feed reads each run's record once, in the read it first appears in, so it knows the
+// parent of a run that is removed before it ever changed.
 
-import { readRun, runStamps, type HomePaths } from "@sous-run/engine";
+import { loadRecord, readRun, runStamps, type HomePaths } from "@sous-run/engine";
 import type { LiveEvent } from "@sous-run/view";
 
 /** One read of the home's stamps. */
@@ -69,6 +71,9 @@ function changesBetween(before: HomeStamps, after: HomeStamps, word: (runId: str
 export class LiveFeed {
   private readonly listeners = new Set<Listener>();
   private readonly words = new Map<string, string>();
+  /** The run that started each run, by the child's id, and each run whose record was read. */
+  private readonly parents = new Map<string, string>();
+  private readonly known = new Set<string>();
   private readonly times: LiveTimes;
   private last: HomeStamps | undefined;
   private catalogAt = 0;
@@ -109,6 +114,7 @@ export class LiveFeed {
 
   private start(): void {
     this.last = this.read(this.last);
+    this.learn(this.last);
     this.poll = setInterval(() => this.tick(), this.times.pollMs);
     this.pings = setInterval(() => {
       for (const listener of this.listeners) listener.ping();
@@ -139,9 +145,29 @@ export class LiveFeed {
       // A read that fails, such as a folder that moves, waits for the next tick.
       return;
     }
+    this.learn(next);
     const event = changesBetween(this.last, next, (runId) => this.word(runId), this.words);
     this.last = next;
-    if (event) for (const listener of this.listeners) listener.send(event);
+    if (!event) return;
+    const parents = event.runs.flatMap((runId) => this.parents.get(runId) ?? []);
+    event.runs = [...new Set([...event.runs, ...parents])];
+    for (const listener of this.listeners) listener.send(event);
+  }
+
+  /** Note the parent of each run whose record was not read yet. A record being written is read
+   *  again at the next read. */
+  private learn(stamps: HomeStamps): void {
+    for (const runId of stamps.runs.keys()) {
+      if (this.known.has(runId)) continue;
+      try {
+        const record = loadRecord(this.paths, runId);
+        if (!record) continue;
+        if (record.startedByRun) this.parents.set(runId, record.startedByRun);
+        this.known.add(runId);
+      } catch {
+        // a record being written
+      }
+    }
   }
 
   private word(runId: string): string | undefined {

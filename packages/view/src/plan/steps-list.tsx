@@ -2,12 +2,13 @@
 // steps indented under it. On a workflow, the right column shows what each step does. On a run,
 // it shows each step's time on one axis, with a bar for each time it ran. Under 900px the axis
 // hides. A row selects its part, and the panel under the view shows it.
-import { ChevronRight, CircleStop, GitBranch, GitFork, Repeat, type LucideIcon } from "lucide-react";
+import { ChevronRight, CircleStop, GitBranch, GitFork, Repeat, RotateCcw, type LucideIcon } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import type { Flow, FlowStep, RunPage, Step } from "../api/contract.ts";
-import { formatDuration, tickLabel } from "../format.ts";
+import { formatDuration, plural, tickLabel } from "../format.ts";
 import { kindOf } from "../graph/graph-node.tsx";
 import { boxIcon, kidsOf, type Leaf, type Part } from "../graph/tree.ts";
+import { recoveryTotal } from "../pages/run/sous-calls.tsx";
 import { barOf, lastMoment, runAxis, stepDuration, ticksOf, type Axis } from "../pages/run/time-axis.ts";
 import { isLive } from "../status.ts";
 import { useListMotion, useWash } from "../ui/motion.ts";
@@ -158,6 +159,17 @@ function durationText(part: Part, steps: Step[], until: number): string {
   return formatDuration(Math.max(...steps.map((s) => endOf(s, until))) - Math.min(...starts));
 }
 
+/** A step's mark of the recoveries it took, such as a refused stop, in gray. */
+function Recoveries({ count }: { count: number }) {
+  const words = `Took ${plural(count, "recovery", "recoveries")}`;
+  return (
+    <span role="img" aria-label={words} title={words} className="inline-flex flex-none items-center gap-0.5 text-xs text-muted tabular-nums">
+      <RotateCcw size={12} strokeWidth={1.5} aria-hidden="true" className="text-icon" />
+      {count}
+    </span>
+  );
+}
+
 type RowProps = {
   row: PlanRow;
   selected: boolean;
@@ -280,7 +292,13 @@ export function StepsList({ plan, flow, flows, run, now, selected, onSelect }: S
           const steps = run ? stepsOfPart(row.part, byKey) : [];
           let right: ReactNode = null;
           if (run) {
-            right = <span className="min-w-[54px] flex-none text-right font-mono text-xs text-muted tabular-nums">{durationText(row.part, steps, until)}</span>;
+            const took = row.part.t === "leaf" ? steps.reduce((sum, step) => sum + recoveryTotal(step.recoveries), 0) : 0;
+            right = (
+              <>
+                {took > 0 && <Recoveries count={took} />}
+                <span className="min-w-[54px] flex-none text-right font-mono text-xs text-muted tabular-nums">{durationText(row.part, steps, until)}</span>
+              </>
+            );
           } else {
             const setting = settingOf(row.part, nodeOf(row.part, flow, flows));
             if (setting?.text)

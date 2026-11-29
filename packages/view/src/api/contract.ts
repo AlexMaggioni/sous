@@ -116,6 +116,21 @@ export interface RunPage extends RunRow {
   rerunOf?: string;
   /** The Claude Code and Codex versions its steps ran on. */
   programs?: Partial<Record<Harness, { version?: string }>>;
+  /** The runs that its steps started with `sous run`, oldest first. */
+  childRuns?: ChildRun[];
+  /** Set on a run a step of another run started: that run, and the label of the session whose step started it, when its record names one. */
+  startedBy?: { run: string; session?: string };
+}
+
+/** A run that a step of this run started with `sous run`. */
+export interface ChildRun {
+  id: string;
+  workflow: string;
+  status: Status;
+  /** The status in words, as the run's row has it. */
+  statusText: string;
+  /** The label of the session whose step started it. Unset when its record names none. */
+  startedBy?: string;
 }
 
 export interface RunActions {
@@ -165,6 +180,15 @@ export interface Step {
   tries?: number;
   /** The room whose turn this step is. */
   room?: RoomTag;
+  /** What the call's turn did to get a report, once its call ended. Unset when it took nothing. */
+  recoveries?: StepRecoveries;
+}
+
+/** What a call's turn did to get a report: each stop sous refused, each status question it sent, and each call to sous it refused. */
+export interface StepRecoveries {
+  refusedStops: number;
+  statusQuestions: number;
+  refusedCalls: number;
 }
 
 /** Which room a step is a turn of: its name, which room() call of that name, from 1, in its run, and which talk() of the room. */
@@ -254,6 +278,28 @@ export interface StepDetail {
   session?: StepSession;
   /** Everything the step did, oldest first, with secrets hidden. */
   activity: Activity[];
+  /** Each call its agent made to sous's tools, accepted or refused, in the order it came, then
+   *  each call of a session the person stepped into. Unset when it made none. */
+  sousCalls?: SousCall[];
+}
+
+/** One call to sous's tools, report, say or start, as the engine recorded it with its reply. */
+export interface SousCall {
+  /** The tool's name, or the unknown name a refused call gave. */
+  tool: string;
+  /** The arguments as the call sent them. */
+  args: unknown;
+  /** The index of the turn the call came in. */
+  turn: number;
+  accepted: boolean;
+  /** Why sous refused it, such as "outside_grant". Set on a refused call. */
+  code?: string;
+  /** sous's reply. */
+  text: string;
+  /** Set on a call of a session the person stepped into with `sous join`. */
+  joined?: true;
+  /** The id of the program's own subagent that made the call. */
+  subagent?: string;
 }
 
 export interface StepSession {

@@ -22,6 +22,7 @@ import { LoadingRows } from "../../ui/skeleton.tsx";
 import { STATUS_LABEL, StatusIcon } from "../../ui/status-icon.tsx";
 import { ActivityList } from "./activity.tsx";
 import { QuestionPanel } from "./needs-you.tsx";
+import { recoveryTotal, SousCalls } from "./sous-calls.tsx";
 import { FLAG_TEXT, readsAsFlag, resumeFor, words } from "./run-words.ts";
 import { stepDuration } from "./time-axis.ts";
 import { visible } from "../../visible.ts";
@@ -131,6 +132,8 @@ function CallSwitch({ index, count, onPick }: { index: number; count: number; on
 function CallFacts({ step, detail, now }: { step: Step; detail?: StepDetail; now: number }) {
   const duration = stepDuration(step, now);
   const usage = step.usage;
+  // The counts show, zeros too, only for a call that took a recovery.
+  const took = recoveryTotal(step.recoveries) > 0 ? step.recoveries : undefined;
   return (
     <Pairs
       pairs={[
@@ -144,6 +147,9 @@ function CallFacts({ step, detail, now }: { step: Step; detail?: StepDetail; now
         ["Cache read", usage?.cacheRead ? formatTokens(usage.cacheRead) : undefined],
         ["Tokens", !usage && step.tokens ? formatTokens(step.tokens) : undefined],
         ["Cost", usage ? formatCost(usage.cost) : undefined],
+        !!took && ["Refused stops", String(took.refusedStops)],
+        !!took && ["Status questions", String(took.statusQuestions)],
+        !!took && ["Refused calls", String(took.refusedCalls)],
       ]}
     />
   );
@@ -180,6 +186,11 @@ function CallDetail({ step, detail, source }: { step: Step; detail: StepDetail; 
       {detail.kind === "agent" && (
         <PanelPart title="Activity">
           <ActivityList key={`${step.key} ${step.call}`} activity={detail.activity} live={live} empty={live ? "No activity yet. Lines show here as the agent works." : "No activity."} />
+        </PanelPart>
+      )}
+      {!!detail.sousCalls?.length && (
+        <PanelPart title="Sous calls">
+          <SousCalls calls={detail.sousCalls} />
         </PanelPart>
       )}
       {detail.session && (
