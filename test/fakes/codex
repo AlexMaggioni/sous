@@ -615,6 +615,13 @@ async function runTurn(thread, turnId, params) {
     appendLog({ program: "codex", sessionId: thread.id, prompt: reason, rule: picked.rule, outcome: picked.kind, continued: true, ...(calls ? { calls } : {}) });
     said.push(say(picked));
   }
+  // A compacts rule: Codex compacts on its own at the end of the turn.
+  if (decision.compacts) {
+    const item = { type: "contextCompaction", id: `compact_${randomUUID().slice(0, 8)}` };
+    notify("item/started", { ...base, item, startedAtMs: 1700000000000 });
+    notify("item/completed", { ...base, item, completedAtMs: 1700000001000 });
+    said.push(item);
+  }
   notify("thread/tokenUsage/updated", { ...base, tokenUsage: tokenUsage(thread, USAGE) });
   release();
   notify("turn/completed", { threadId: thread.id, turn: turnView("completed", said) });

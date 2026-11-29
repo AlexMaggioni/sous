@@ -480,8 +480,8 @@ export interface AgentOptions<TSchemaDef extends TSchema | undefined = TSchema |
 export interface StepSession {
   key?: string;
   start: "fresh" | "kept" | "fork";
-  /** True for a one-turn step's key. Its turns go on in its session only within the step, after
-   *  the person stepped in or the agent asked, so the session is not kept open for a later step. */
+  /** True for the key of a one-turn step with no schema. Its turns go on in its session only after
+   *  the person stepped in or the agent asked, so the program is not kept open between them. */
   once?: boolean;
   /** The place the step asked for. Its inputs record it, whether or not sous could make it. */
   place?: "worktree";

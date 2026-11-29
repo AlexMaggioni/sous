@@ -57,6 +57,9 @@ const FINAL_ERRORS = new Set(["contextWindowExceeded", "sessionBudgetExceeded", 
 // How long a stop waits for Codex to end the turn before it closes the server.
 const STOP_WAIT_MS = 10_000;
 
+/** What a /compact step answers, as Codex's own view says it, since a compact turn has no agent message. */
+const COMPACTED = "Context compacted";
+
 /** The turn's input: the note as its own text item, then the prompt, then the images. */
 function turnInput(step: Step): UserInput[] {
   return [
@@ -329,7 +332,10 @@ export async function runCodex(path: string, step: Step, events: StepEvents, hel
     // A stop after the turn completed keeps the answer, as on Claude Code.
     if (!step.signal?.aborted || turn.status === "completed") {
       const counted = { ...(asked !== undefined ? { asked } : {}), ...(tally.refusedStops ? { refusedStops: tally.refusedStops } : {}), ...(notes.length ? { notes } : {}) };
-      const base = { sessionId: threadId, model, text: tally.text, usage: tally.spent, ...counted };
+      // A compact turn has no agent message, so its answer is the words Codex's own view shows.
+      // A compaction Codex makes on its own in another turn gives that turn no text.
+      const text = slash.kind === "compact" && tally.text === "" ? COMPACTED : tally.text;
+      const base = { sessionId: threadId, model, text, usage: tally.spent, ...counted };
       answer = turn.status === "completed" || asked !== undefined ? base : undefined;
     }
   } catch (error) {

@@ -513,15 +513,19 @@ export function createSessions(deps: SessionDeps) {
     }
     const placed = placeFields(place, tree);
     // A key no script can name: a session label is trimmed, and this one starts with a space. A
-    // one-turn step has one too, for the turn after a person steps in.
+    // one-turn step has one too, for the turn after a person steps in. A one-turn step with a
+    // schema keeps its program until it ends, so the status question after a silent turn goes on
+    // in the same program. A Codex thread whose command ran no turn, such as /goal alone, has no
+    // rollout that a new program could resume.
     const key = ` agent ${++agents}`;
+    const once = options.until === "turn" && options.schema === undefined;
     let turns = 0;
     try {
       // An unlabeled step asks as the log names it, such as "agent 3", which the engine picks.
       const asker = label ?? (() => deps.labelOf?.(key) ?? name);
       return await runStep(prompt, options, name, asker, tree ? cwdIn(tree, rest.cwd) : rest.cwd, key, (text, until) => {
         const start = turns++ === 0 ? "fresh" : "kept";
-        return deps.agent(text, { ...step, until, session: { key, start, ...(options.until === "turn" ? { once: true } : {}), ...placed } });
+        return deps.agent(text, { ...step, until, session: { key, start, ...(once ? { once: true } : {}), ...placed } });
       });
     } finally {
       // The step's worktree ends with the step, unless the run stops or pauses.

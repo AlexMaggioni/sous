@@ -206,13 +206,18 @@ A script has these steps (see also [the engine README](../packages/engine/README
     command calls the model.
   - `/review` reviews the changes not committed, and `/review <instructions>` follows its own
     instructions, with a note after them. The answer is the review.
-  - `/compact` compacts the session. `/review` alone and `/compact` take no note, and the step's
-    notes say so.
+  - `/compact` compacts the session. The answer is `Context compacted`. `/review` alone and
+    `/compact` take no note, and the step's notes say so.
   - `/prompts:<name> <arguments>` sends the file `<name>.md` from the `prompts` folder of Codex's
     home, with `$1` to `$9`, `$ARGUMENTS` and `KEY=value` arguments filled in.
   - `/<name>` runs the skill of that name, from the skills Codex finds for the step's folder.
   - Any other command fails the step, and the message names it. A path such as `/tmp/notes.txt`
     at the start of a prompt goes as text.
+
+  `/goal` alone, `/goal clear`, `/compact` and any `/review` run no turn of the session's own
+  agent, so none of them reports. A review runs in a thread that Codex starts for it. A step that
+  needs no report ends with the command's answer. A step with a schema or `until: "done"` gets the
+  status question after it, in the same session, and never the command again.
 
   A handle runs one step at a time, and a second send while one runs fails the script. The
   handle's `label` and `cwd` are plain strings, for code steps: `sh("npm test", { cwd: impl.cwd })`.
