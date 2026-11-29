@@ -25,6 +25,7 @@ import type { Failure, HistoryEntry, McpServer, Step, StepEvents, StepResult, Us
 import type { Held, HeldProgram } from "../held.js";
 import { claudeEnv, spawnClaude } from "./program.js";
 import { addProtocol, ProtocolTurn, toolRefusal } from "./protocol.js";
+import { claudeSandbox } from "./sandbox.js";
 import { Tells } from "./tells.js";
 
 export const MODES: PermissionMode[] = ["default", "acceptEdits", "bypassPermissions", "plan", "dontAsk", "auto"];
@@ -42,13 +43,15 @@ function claudeOptions(path: string, step: Step, sessionId: string, asking: Aski
   const notes: string[] = [];
   const allow = step.tools?.allow;
   const deny = step.tools?.deny ?? [];
+  // A kept-out list turns the sandbox on, with its Edit rules after the step's own deny entries.
+  const kept = claudeSandbox(step.sandbox);
   const options: Options = {
     pathToClaudeCodeExecutable: path,
     cwd: step.cwd,
     env: claudeEnv(step.account, undefined, step.env),
     settingSources: ["user", "project", "local"],
     systemPrompt: step.instructions ? { type: "preset", preset: "claude_code", append: step.instructions } : { type: "preset", preset: "claude_code" },
-    disallowedTools: [...new Set(step.ask ? deny : [...deny, ASK])],
+    disallowedTools: [...new Set([...(step.ask ? deny : [...deny, ASK]), ...(kept?.deny ?? [])])],
     canUseTool: async (tool, input) => {
       // The deny with interrupt ends the turn. The person answers in the session later.
       if (tool === ASK && step.ask) {
@@ -60,6 +63,10 @@ function claudeOptions(path: string, step: Step, sessionId: string, asking: Aski
     },
   };
   // A fork resumes the session into a new one, which sessionId names.
+  if (kept) {
+    options.sandbox = kept.sandbox;
+    notes.push(...kept.notes);
+  }
   if (step.resume) options.resume = step.resume;
   if (step.resume && step.fork) options.forkSession = true;
   if (!step.resume || step.fork) options.sessionId = sessionId;
@@ -165,8 +172,8 @@ export interface ClaudeProgram extends HeldProgram {
 
 /** The settings a turn must share with a kept program to run in it. */
 function claudeFits(path: string, step: Step): string {
-  const { cwd, account, model, effort, instructions, schema, tools, skills, mcpServers, mode, ask, protocol } = step;
-  return JSON.stringify({ path, cwd, account, model, effort, instructions, schema, tools, skills, mcpServers, mode, ask: ask === true, protocol });
+  const { cwd, account, model, effort, instructions, schema, tools, skills, mcpServers, mode, ask, protocol, sandbox } = step;
+  return JSON.stringify({ path, cwd, account, model, effort, instructions, schema, tools, skills, mcpServers, mode, ask: ask === true, protocol, sandbox });
 }
 
 /** Starts Claude Code for a step's session. Its first turn still has to send. */
