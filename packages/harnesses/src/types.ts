@@ -190,12 +190,16 @@ export interface StepResult {
    * turn's program closed.
    */
   subagents?: Array<{ id: string; type?: string; description?: string; ended?: "completed" | "failed" | "stopped" }>;
-  /** How many stops the stop hook refused: at most one per turn the program ran, so at most 1 + ownTurns. */
+  /**
+   * How many stops the stop hook refused: at most one per turn the program ran in this step, so at
+   * most 1 + ownTurns + the turns that tells sent during a hold started.
+   */
   refusedStops?: number;
   /**
    * How many turns the program started by itself, when a background subagent finished. run()
-   * folds them into this result, since they belong to this step, and never reads their frames as
-   * the answer to a later prompt.
+   * folds them into this result and never reads their frames as the answer to a prompt. An own
+   * turn that comes after its step ended lands in a later step of the same kept program, so this
+   * count may hold it there.
    */
   ownTurns?: number;
 }

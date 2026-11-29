@@ -2,9 +2,11 @@
 // stays open between turns. A turn with hold keeps it for the session's next turn, which sends its
 // prompt into the same stream. The SDK takes its options once per query, so a turn whose settings
 // differ from the kept program's closes it and resumes the session in a new one. A turn asks for
-// no output schema: a step's result comes back through sous's report tool.
+// no output schema: a step's result comes back through sous's report tool. A step's turn goes on
+// while a subagent the program started runs, and folds in the turns the program starts by itself
+// when a background one ends.
 
-import { randomUUID } from "node:crypto";
+import { randomUUID, type UUID } from "node:crypto";
 import {
   query,
   type EffortLevel,
@@ -24,12 +26,15 @@ import type { Held, HeldProgram } from "../held.js";
 import { claudeEnv, spawnClaude } from "./program.js";
 import { addProtocol, ProtocolTurn, toolRefusal } from "./protocol.js";
 import { claudeSandbox } from "./sandbox.js";
+import { Subagents } from "./subagents.js";
 import { Tells } from "./tells.js";
 
 export const MODES: PermissionMode[] = ["default", "acceptEdits", "bypassPermissions", "plan", "dontAsk", "auto"];
 export const EFFORTS: EffortLevel[] = ["low", "medium", "high", "xhigh", "max"];
 // The program's own question tool. Only a step with ask has it.
 const ASK = "AskUserQuestion";
+/** How long a step reads on with nothing running: for the turn the program may start by itself once a background subagent ends, for a tell's turn, or for its prompt's turn after another. */
+const GRACE_MS = 5000;
 
 /** Where the program's question tool reports to the turn that runs now. */
 interface Asking {
@@ -75,9 +80,9 @@ function claudeOptions(path: string, step: Step, sessionId: string, asking: Aski
     options.mcpServers = Object.fromEntries(step.mcpServers.map((server) => [server.name, mcpConfig(server)]));
     options.mcpServersDelivery = "initialize";
   }
-  // An allow list names the only built-in tools the step has.
+  // An allow list names the only built-in tools the step has, and Agent, which runs on every step.
   if (allow) {
-    options.tools = [...new Set([...allow.filter((entry) => !entry.startsWith("mcp__")).map(toolName), ...(step.ask ? [ASK] : [])])];
+    options.tools = [...new Set([...allow.filter((entry) => !entry.startsWith("mcp__")).map(toolName), ...(step.ask ? [ASK] : []), "Agent"])];
     options.allowedTools = [...allow];
   }
   if (step.mode) {
@@ -102,7 +107,8 @@ function offersAuto(models: ModelInfo[], model: string | undefined): boolean {
   return row === undefined || row.supportsAutoMode === true;
 }
 
-function userMessage(step: Step): SDKUserMessage {
+/** The prompt's message. Its uuid tells the turn the program starts for it from one it starts by itself. */
+function userMessage(step: Step, uuid: string): SDKUserMessage {
   const images = (step.images ?? []).map((image) => ({
     type: "image" as const,
     source: { type: "base64" as const, media_type: image.mimeType as "image/png", data: image.data },
@@ -111,6 +117,7 @@ function userMessage(step: Step): SDKUserMessage {
     type: "user",
     message: { role: "user", content: [...(step.note === undefined ? [] : [{ type: "text" as const, text: step.note }]), { type: "text", text: step.prompt }, ...images] },
     parent_tool_use_id: null,
+    uuid: uuid as UUID,
   };
 }
 
@@ -144,6 +151,23 @@ export interface ClaudeProgram extends HeldProgram {
   stderr: string;
   /** Sends a turn's messages into the prompt stream, after the turns before it. */
   send(turn: AsyncIterable<SDKUserMessage>): void;
+  /** A read of the next frame that a turn stopped waiting for. The next read takes it, so no frame is lost. */
+  late?: Promise<IteratorResult<SDKMessage, void>>;
+}
+
+/** The program's next frame, or undefined when `wait` ms pass first. A frame that comes later stays for the next read. */
+async function nextFrame(program: ClaudeProgram, wait?: number): Promise<IteratorResult<SDKMessage, void> | undefined> {
+  const next = program.late ?? program.query.next();
+  program.late = undefined;
+  if (wait === undefined) return next;
+  let timer: NodeJS.Timeout | undefined;
+  const timeout = new Promise<undefined>((resolve) => (timer = setTimeout(() => resolve(undefined), wait)));
+  const first = await Promise.race([next, timeout]).finally(() => clearTimeout(timer));
+  if (first !== undefined) return first;
+  program.late = next;
+  // A program that closes before the next read rejects it, with no one waiting.
+  next.catch(() => undefined);
+  return undefined;
 }
 
 /** The settings a turn must share with a kept program to run in it. The stop reason is the running turn's, so it stays out. */
@@ -188,7 +212,8 @@ function openProgram(step: Step, sessionId: string, options: Options, notes: str
         const spawned = spawnClaude(spawnOptions, (text) => (program.stderr = (program.stderr + text).slice(-8000)));
         exited = new Promise<void>((resolve) => {
           spawned.once("exit", () => resolve());
-          spawned.once("error", () => resolve());
+          // A stop aborts the spawn's signal, which emits error at once, before the program exits.
+          spawned.once("error", () => spawned.pid === undefined && resolve());
         });
         child = spawned;
         return spawned;
@@ -246,9 +271,11 @@ export async function runClaude(path: string, step: Step, events: StepEvents, he
 
   const history = (entry: Omit<HistoryEntry, "at">) => events.history?.({ ...entry, at: Date.now() });
   history({ role: "user", kind: "text", text: step.prompt });
+  const subagents = new Subagents((event) => events.subagent?.(event));
+  const promptId = randomUUID();
 
-  // The turn's messages stay open until its result, so the SDK keeps answering permission requests
-  // and the step's tells reach the turn. The result closes them.
+  // The turn's messages stay open until it ends, so the SDK keeps answering permission requests
+  // and the step's tells reach the turn. The end closes them.
   const tells = new Tells((told) => history({ role: "user", kind: "text", text: told }));
   /** Closes the seam. True when a tell was still unread, so the query must end now. */
   const release = () => {
@@ -285,7 +312,7 @@ export async function runClaude(path: string, step: Step, events: StepEvents, he
   };
   program.send(
     (async function* turn(): AsyncGenerator<SDKUserMessage> {
-      yield userMessage(step);
+      yield userMessage(step, promptId);
       yield* tells.messages();
     })(),
   );
@@ -293,6 +320,7 @@ export async function runClaude(path: string, step: Step, events: StepEvents, he
   // Usage per assistant message, since the SDK repeats a message once per content block.
   const perMessage = new Map<string, Usage>();
   let spent = noUsage();
+  // The sum of the usage of each of the program's turns the step's turn took, with the last one's cost.
   let finalUsage: Usage | undefined;
   // A turn that sous ends on a question gets a result that counts nothing, though its messages
   // spent tokens. The larger count wins, with the result's cost.
@@ -300,6 +328,10 @@ export async function runClaude(path: string, step: Step, events: StepEvents, he
     if (finalUsage === undefined || finalUsage.total >= spent.total) return finalUsage ?? spent;
     return finalUsage.costUsd === undefined ? spent : { ...spent, costUsd: finalUsage.costUsd };
   };
+  // A turn the program started by itself has a result that names no message sous sent.
+  let ownTurns = 0;
+  /** What the result adds to the answer, each field only when it holds something. */
+  const extras = () => ({ ...program.protocol.result(), ...(subagents.records() ? { subagents: subagents.records() } : {}), ...(ownTurns ? { ownTurns } : {}) });
   let opened = false;
   let heard = false;
   let marked = false;
@@ -310,7 +342,13 @@ export async function runClaude(path: string, step: Step, events: StepEvents, he
   let answer: StepResult | undefined;
   let failure: Failure | undefined;
   let failureText = "";
-  let resulted = false;
+  // One of the program's turns runs: the prompt's, a tell's, or one it started by itself.
+  let inTurn = true;
+  // A result named the prompt. A turn the program started by itself in a kept program, after the
+  // step before it ended, can come first: the step folds it in and reads on until one does.
+  let answered = false;
+  // The step's turn ended by itself, as Subagents.settled says.
+  let settled = false;
   let unreadTell = false;
 
   const fail = (message: string, failure: Failure): never => {
@@ -320,19 +358,29 @@ export async function runClaude(path: string, step: Step, events: StepEvents, he
   // A kept program sends its init again, but the turn starts as its prompt goes in.
   if (kept) opening();
   try {
-    // Frames come by hand, since leaving a for await loop would end the query.
-    while (!resulted) {
-      const next = await program.query.next();
-      if (next.done) break;
+    // Frames come by hand, since leaving a for await loop would end the query. Subagents.next says
+    // how long to read on past a result.
+    for (;;) {
+      const read = subagents.next(inTurn, answered, tells.pending());
+      if (read === "end") break;
+      const next = await nextFrame(program, read === "wait" ? undefined : GRACE_MS);
+      if (next === undefined || next.done) break;
       const message = next.value as SDKMessage | Lifecycle;
-      program.protocol.frame(message);
+      subagents.frame(message);
+      const parent = "parent_tool_use_id" in message ? message.parent_tool_use_id : null;
+      // A subagent's frames go in the history with its task id, and never give the step's text.
+      const from = parent ? { subagent: subagents.taskOf(parent) } : {};
+      program.protocol.frame(message, from.subagent);
       if (message.type === "assistant" || message.type === "user" || message.type === "result") delivered();
       switch (message.type) {
         case "command_lifecycle":
           tells.lifecycle(message.command_uuid, message.state);
           break;
         case "system":
-          if (message.subtype === "init" && !opened) {
+          if (message.subtype !== "init") break;
+          inTurn = true;
+          subagents.turnBegan();
+          if (!opened) {
             program.model = message.model;
             opening();
           }
@@ -355,10 +403,10 @@ export async function runClaude(path: string, step: Step, events: StepEvents, he
           }
           for (const block of body.content ?? []) {
             if (block.type === "text") {
-              if (!message.error) text = block.text;
-              history({ role: "assistant", kind: message.error ? "error" : "text", text: block.text, ...(message.error ? { isError: true } : {}) });
+              if (!message.error && !parent) text = block.text;
+              history({ role: "assistant", kind: message.error ? "error" : "text", text: block.text, ...(message.error ? { isError: true } : {}), ...from });
             } else if (block.type === "tool_use") {
-              history({ role: "assistant", kind: "toolCall", text: JSON.stringify(block.input ?? {}), toolName: block.name });
+              history({ role: "assistant", kind: "toolCall", text: JSON.stringify(block.input ?? {}), toolName: block.name, ...from });
             }
           }
           break;
@@ -369,64 +417,80 @@ export async function runClaude(path: string, step: Step, events: StepEvents, he
           for (const block of content) {
             if (block.type !== "tool_result") continue;
             const body = typeof block.content === "string" ? block.content : (block.content ?? []).map((part) => (part.type === "text" ? part.text : "")).join("\n");
-            history({ role: "tool", kind: "toolResult", text: body, ...(block.is_error ? { isError: true } : {}) });
+            history({ role: "tool", kind: "toolResult", text: body, ...(block.is_error ? { isError: true } : {}), ...from });
           }
           break;
         }
         case "result": {
-          // usage is this turn's own. total_cost_usd runs on across the program's turns, from the
-          // cost a resume restored, as it did when each turn resumed in a program of its own.
+          // usage is this program turn's own. total_cost_usd runs on across the program's turns,
+          // from the cost a resume restored, as it did when each turn resumed in a program of its own.
           const u = message.usage;
-          finalUsage = usage(u.input_tokens ?? 0, u.output_tokens ?? 0, u.cache_read_input_tokens ?? 0, u.cache_creation_input_tokens ?? 0, message.total_cost_usd);
+          const sum = addUsage(finalUsage ?? noUsage(), usage(u.input_tokens ?? 0, u.output_tokens ?? 0, u.cache_read_input_tokens ?? 0, u.cache_creation_input_tokens ?? 0));
+          finalUsage = usage(sum.input, sum.output, sum.cacheRead, sum.cacheWrite, message.total_cost_usd);
           events.usage?.(finalUsage);
-          if (asked !== undefined) {
-            // sous ended the turn on the question, so the turn answers whatever the subtype says.
-            const ok = message.subtype === "success" && !message.is_error;
-            const said = (ok && message.result) || text;
-            answer = { sessionId, model: program.model, text: said, usage: total(), asked, ...(notes.length ? { notes } : {}) };
-          } else if (message.subtype === "success" && !message.is_error) {
-            const said = message.result || text;
-            const cut = message.stop_reason ? STOPS[message.stop_reason] : undefined;
-            if (cut) {
-              // A refused or cut-off answer fails the same way on every try.
-              failure = { kind: "failed", retry: false };
-              failureText = cut;
+          // Only a result that names the prompt answers it. A turn the program started by itself
+          // names no uuid, and one that read no tell is counted. Before the prompt's answer, such a
+          // turn answers nothing. From it on, the last of the program's turns gives the answer.
+          const uuids = message.user_message_uuids;
+          const prompt = uuids?.includes(promptId) === true;
+          if (!tells.consumed(uuids) && !prompt) ownTurns += 1;
+          answered ||= prompt;
+          if (answered) {
+            answer = undefined;
+            failure = undefined;
+            failureText = "";
+            if (asked !== undefined) {
+              // sous ended the turn on the question, so the turn answers whatever the subtype says.
+              const ok = message.subtype === "success" && !message.is_error;
+              const said = (ok && message.result) || text;
+              answer = { sessionId, model: program.model, text: said, usage: total(), asked, ...(notes.length ? { notes } : {}) };
+            } else if (message.subtype === "success" && !message.is_error) {
+              const said = message.result || text;
+              const cut = message.stop_reason ? STOPS[message.stop_reason] : undefined;
+              if (cut) {
+                // A refused or cut-off answer fails the same way on every try.
+                failure = { kind: "failed", retry: false };
+                failureText = cut;
+              } else {
+                answer = { sessionId, model: program.model, text: said, usage: finalUsage, ...(notes.length ? { notes } : {}) };
+              }
+            } else if (message.subtype === "success") {
+              failureText = message.result;
+              if (message.api_error_status === 401) authFailed = true;
             } else {
-              answer = { sessionId, model: program.model, text: said, usage: finalUsage, ...(notes.length ? { notes } : {}) };
+              failureText = message.errors.join("\n");
             }
-          } else if (message.subtype === "success") {
-            failureText = message.result;
-            if (message.api_error_status === 401) authFailed = true;
-          } else {
-            failureText = message.errors.join("\n");
           }
-          tells.consumed(message.user_message_uuids);
-          resulted = true;
-          // Claude Code would run a tell it never read as a turn of its own, unseen and unpaid
-          // for here. Closing the program stops it.
-          unreadTell = release();
+          subagents.turnEnded();
+          program.protocol.programTurnEnded();
+          inTurn = false;
           break;
         }
       }
     }
+    settled = subagents.settled(inTurn, answered, tells.pending());
+    // Claude Code would run a tell it never read as a turn of its own, unseen and unpaid for here.
+    // Closing the program stops it.
+    if (settled) unreadTell = release();
   } catch (error) {
     if (!abort.signal.aborted) failureText ||= program.stderr.trim() || (error instanceof Error ? error.message : String(error));
   } finally {
     release();
     step.signal?.removeEventListener("abort", stop);
     program.asking.record = undefined;
-    // A held turn that answered keeps the program for the step's next turn. Any other end closes it. A turn that asked closes it too, since the person
+    // A held turn that answered keeps the program for the step's next turn, unless a background task
+    // still runs in it. Any other end closes it. A turn that asked closes it too, since the person
     // answers in the session by hand, in a program of their own.
-    const keep = step.hold && resulted && !unreadTell && !abort.signal.aborted && asked === undefined && answer !== undefined;
+    const keep = step.hold && settled && !unreadTell && !abort.signal.aborted && asked === undefined && answer !== undefined && !subagents.busy();
     if (keep) await held.keep(sessionId, program);
     else await program.close();
   }
 
-  // A stop after the result keeps the answer.
-  if (answer) return { ...answer, ...program.protocol.result() };
+  // A stop after the turn ended keeps the answer. A stop while a subagent ran stops the step.
+  if (answer && (settled || !abort.signal.aborted)) return { ...answer, ...extras() };
   if (step.signal?.aborted) fail("The step was stopped.", { kind: "stopped" });
   // The question is in the session even when the program ended before its result.
-  if (asked !== undefined) return { sessionId, model: program.model, text, usage: total(), asked, ...(notes.length ? { notes } : {}), ...program.protocol.result() };
+  if (asked !== undefined) return { sessionId, model: program.model, text, usage: total(), asked, ...(notes.length ? { notes } : {}), ...extras() };
   if (failure) fail(failureText, failure);
   if (/No conversation found/i.test(program.stderr)) {
     const missing = step.resume ?? sessionId;

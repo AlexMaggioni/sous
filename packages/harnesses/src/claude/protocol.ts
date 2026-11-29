@@ -1,12 +1,14 @@
 // What a step's protocol adds to Claude Code's options: the sous server, sous's lines in the system
 // prompt, a PreToolUse hook that checks the step's tool lists in every permission mode, and a Stop
-// hook that refuses a stop once when the turn has no accepted report call. The program's hooks are
-// fixed when it starts, so a kept program's later turns reach them through its ProtocolTurn, which
-// also holds the running turn's stop reason: turns of one program may differ in it.
+// hook that refuses a stop once per turn of the program when the step has no accepted report call.
+// The program's hooks are fixed when it starts, so a kept program's later steps reach them through
+// its ProtocolTurn, which also holds the running step's stop reason: steps of one program may
+// differ in it.
 
 import type { HookCallback, HookCallbackMatcher, HookEvent, HookJSONOutput, Options, SDKMessage } from "@anthropic-ai/claude-agent-sdk";
 import { refusal, toolName } from "../tools.js";
 import type { Step, StepResult } from "../types.js";
+import { subagentRuns } from "./subagents.js";
 
 type ToolCall = NonNullable<StepResult["toolCalls"]>[number];
 
@@ -25,9 +27,10 @@ function textOf(content: unknown): string {
 }
 
 /**
- * What the program's hooks read of the turn that runs now, and what the turn's result reports. A
- * program keeps one for its life, and each turn calls begin(). A step with no protocol reports
- * nothing.
+ * What the program's hooks read of the step that runs now, and what the step's result reports. A
+ * program keeps one for its life, and each step calls begin(). A step's turn may span several
+ * turns of the program: its own turn for the prompt, and the turns the program starts by itself
+ * when a background subagent ends. A step with no protocol reports nothing.
  */
 export class ProtocolTurn {
   private calls = new Map<string, ToolCall>();
@@ -40,7 +43,7 @@ export class ProtocolTurn {
   /** active is false for a step with no protocol. */
   constructor(private readonly active = true) {}
 
-  /** A new turn: no calls, no refused stop, and `reason` for the Stop hook, which passes every stop when it is undefined. */
+  /** A new step: no calls, no refused stop, and `reason` for the Stop hook, which passes every stop when it is undefined. */
   begin(reason?: string): void {
     this.reason = reason;
     this.calls.clear();
@@ -50,14 +53,18 @@ export class ProtocolTurn {
     this.stops = 0;
   }
 
-  /** One frame of the turn. Only the step's own frames count (parent_tool_use_id null). */
-  frame(message: SDKMessage | { type: string }): void {
+  /**
+   * One frame of the step. The step's own frames have parent_tool_use_id null. A subagent's frames
+   * count when `subagent` names its task, and its calls carry that id.
+   */
+  frame(message: SDKMessage | { type: string }, subagent?: string): void {
     if (!this.active || (message.type !== "assistant" && message.type !== "user")) return;
     const own = message as Extract<SDKMessage, { type: "assistant" | "user" }>;
-    if (own.parent_tool_use_id !== null || !Array.isArray(own.message.content)) return;
+    if ((own.parent_tool_use_id !== null && subagent === undefined) || !Array.isArray(own.message.content)) return;
+    const by = own.parent_tool_use_id === null ? {} : { subagent };
     for (const block of own.message.content) {
       // The SDK may send a message once per content block, so a call is kept by its id.
-      if (block.type === "tool_use" && !this.calls.has(block.id)) this.calls.set(block.id, { tool: block.name, id: block.id, args: block.input });
+      if (block.type === "tool_use" && !this.calls.has(block.id)) this.calls.set(block.id, { tool: block.name, id: block.id, args: block.input, ...by });
       if (block.type === "tool_result") this.errors.set(block.tool_use_id, block.is_error ? textOf(block.content) : undefined);
     }
   }
@@ -67,24 +74,34 @@ export class ProtocolTurn {
     if (id) this.hooked.add(id);
   }
 
-  /** The turn's own frames hold a report call whose result is not an error. */
+  /** The step's own frames hold a report call whose result is not an error. A subagent's call never counts. */
   reported(): boolean {
-    return [...this.calls.values()].some((call) => call.tool === REPORT && call.id !== undefined && this.errors.has(call.id) && this.errors.get(call.id) === undefined);
+    return [...this.calls.values()].some((call) => call.tool === REPORT && call.subagent === undefined && call.id !== undefined && this.errors.has(call.id) && this.errors.get(call.id) === undefined);
   }
 
-  /** The Stop hook's answer: a refusal with the turn's reason, at most once per turn, unless the turn reported or has no reason. */
-  async stop(active: boolean): Promise<HookJSONOutput> {
+  /** One of the program's turns ended with its result, so the next may refuse a stop again. */
+  programTurnEnded(): void {
+    this.refused = false;
+  }
+
+  /**
+   * The Stop hook's answer: a refusal with the step's reason, at most once per turn of the program,
+   * unless the step reported or has no reason. A stop while one of the program's subagents runs or
+   * waits to (`tasks`, the hook's background_tasks) passes, since the turn the program starts when
+   * that subagent ends may still report.
+   */
+  async stop(active: boolean, tasks?: Parameters<typeof subagentRuns>[0]): Promise<HookJSONOutput> {
     // The hook's request can come before the loop has read the turn's last frames. They are queued
     // by then, and the loop takes queued frames before a later macrotask runs. One setImmediate is
-    // enough only while runClaude's loop has no await between frames other than query.next().
+    // enough only while runClaude's loop waits on nothing between frames other than its read of the next one.
     await new Promise((resolve) => setImmediate(resolve));
-    if (active || this.refused || this.reason === undefined || this.reported()) return {};
+    if (active || this.refused || this.reason === undefined || this.reported() || subagentRuns(tasks)) return {};
     this.refused = true;
     this.stops += 1;
     return { decision: "block", reason: this.reason };
   }
 
-  /** The turn's own tool calls in order, and the stops the hook refused. Each field only when it holds something. */
+  /** The step's tool calls in order, its subagents' among them, and the stops the hook refused. Each field only when it holds something. */
   result(): Pick<StepResult, "toolCalls" | "refusedStops"> {
     if (!this.active) return {};
     const toolCalls = [...this.calls.values()].map((call): ToolCall => {
@@ -113,12 +130,13 @@ export function toolRefusal(step: Step, tool: string, agent?: string): string | 
  * Adds to a step's options what its protocol and tool lists need. With a protocol:
  * - mcpServers.sous is the endpoint, an http server with the token in a bearer header and
  *   alwaysLoad, in place of any server of the step's named sous, delivered in initialize;
- * - allowedTools names mcp__sous, and tools, when the step limits them, keeps Agent;
+ * - allowedTools names mcp__sous (tools, when the step limits them, keeps Agent on every step);
  * - the system prompt's appended text is step.instructions, a blank line, then the protocol's
  *   instructions;
  * - a Stop hook passes a stop when the running turn's protocol has no stopHook, when the turn's
- *   own frames hold a mcp__sous__report call whose result is not an error, or when
- *   stop_hook_active is set, and otherwise refuses it with stopHook, at most once per turn.
+ *   own frames hold a mcp__sous__report call whose result is not an error, when
+ *   stop_hook_active is set, or while one of the program's subagents runs, and otherwise refuses
+ *   it with stopHook, at most once per turn of the program.
  * A PreToolUse hook runs when the step has a protocol or a tool list, in every permission mode. It
  * passes mcp__sous__* (with a protocol), Agent, Task, SubagentHandback and ToolSearch whatever the
  * lists say, refuses a subagent's mcp__sous__report and mcp__sous__start with subagentRefusal,
@@ -135,10 +153,9 @@ export function addProtocol(options: Options, step: Step, turn: ProtocolTurn, no
     options.mcpServers = { ...options.mcpServers, sous: { type: "http", url: protocol.url, headers: { Authorization: `Bearer ${protocol.token}` }, alwaysLoad: true } };
     options.mcpServersDelivery = "initialize";
     options.allowedTools = [...new Set([...(options.allowedTools ?? []), "mcp__sous"])];
-    if (Array.isArray(options.tools) && !options.tools.includes("Agent")) options.tools = [...options.tools, "Agent"];
     const append = [step.instructions, protocol.instructions].filter(Boolean).join("\n\n");
     options.systemPrompt = append ? { type: "preset", preset: "claude_code", append } : { type: "preset", preset: "claude_code" };
-    const stop: HookCallback = async (input) => (input.hook_event_name === "Stop" ? turn.stop(input.stop_hook_active) : {});
+    const stop: HookCallback = async (input) => (input.hook_event_name === "Stop" ? turn.stop(input.stop_hook_active, input.background_tasks) : {});
     hooks.Stop = [...(hooks.Stop ?? []), { hooks: [stop] }];
   }
   if (protocol || step.tools?.allow || step.tools?.deny?.length) {

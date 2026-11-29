@@ -295,6 +295,9 @@ function result(fields) {
   const turn = state.turn;
   for (const uuid of turn?.read ?? []) lifecycle(uuid, "completed");
   const cost = sessionCost(fields);
+  // As in Claude Code 2.1.332, a turn that read no user message, such as one the program starts
+  // by itself, sends neither user_message_uuid nor user_message_uuids.
+  const read = [...(turn?.uuid ? [turn.uuid] : []), ...(turn?.read ?? [])];
   write({
     type: "result",
     duration_ms: 1000,
@@ -307,7 +310,8 @@ function result(fields) {
       [modelName(state.model)]: { inputTokens: 120, outputTokens: 30, cacheReadInputTokens: 0, cacheCreationInputTokens: 0, webSearchRequests: 0, costUSD: cost, contextWindow: 200000, maxOutputTokens: 64000 },
     },
     permission_denials: turn?.denials ?? [],
-    user_message_uuids: [...(turn?.uuid ? [turn.uuid] : []), ...(turn?.read ?? [])],
+    ...(turn?.uuid ? { user_message_uuid: turn.uuid } : {}),
+    ...(read.length ? { user_message_uuids: read } : {}),
     ...fields,
     ...base(),
   });
@@ -315,10 +319,12 @@ function result(fields) {
 }
 
 /** Claude Code sends init at the start of every turn, also on a later turn in the same process. */
-function writeInit() {
+function writeInit(uuid) {
   write({
     type: "system",
     subtype: "init",
+    // Claude Code lists the prompt the turn started with, and nothing on a turn of its own.
+    ...(uuid ? { user_message_uuids: [uuid] } : {}),
     cwd: process.cwd(),
     tools: sessionTools(),
     mcp_servers: mcpSummary(mcpServers()).map((server) => ({ name: server.name, status: "connected" })),
@@ -384,7 +390,9 @@ async function runTurn(message, fromTell = false) {
   // The replay of the user message tells the SDK client which turn is now running.
   write({ ...message, session_id: sessionId, isReplay: true });
   sessionState("running");
-  writeInit();
+  // Claude Code 2.1.332 took 4.7 to 5.8 seconds from command_lifecycle started to init.
+  await waitFor({ delayMs: decision.initDelayMs }, () => turn.interrupted);
+  writeInit(message.uuid);
 
   const model = modelName(state.model);
   const toolId = `toolu_fake_${randomUUID().slice(0, 8)}`;
@@ -454,6 +462,7 @@ async function runTurn(message, fromTell = false) {
   } else {
     // A rule's words go as written. A value the schema made goes as JSON.
     const saidFor = (picked) => picked.text;
+    if (decision.backgroundShell) await startShell(model, decision.backgroundShell, turn);
     if (decision.subagent) later = await startSubagent(model, decision, turn);
     let last = decision;
     let said = saidFor(last);
@@ -470,6 +479,8 @@ async function runTurn(message, fromTell = false) {
         break;
       }
       last = await goOn(model, reason.text, turn);
+      // A rule picked after a block may start a subagent too, after its calls, as the first rule does.
+      if (last.subagent && !later) later = await startSubagent(model, last, turn);
       said = saidFor(last);
       makeEdits(last, process.cwd());
       streamText(model, said);
@@ -592,12 +603,41 @@ async function startSubagent(model, decision, turn) {
 }
 
 /**
+ * The model starts a Bash command in the background, as a backgroundShell rule says: a Bash
+ * tool_use { command, description, run_in_background true } with its PreToolUse hooks and a
+ * tool_result that names the task, then background_tasks_changed and task_started (task_type
+ * "local_bash", is_backgrounded true). The turn's Stop hooks list it as { id, type "shell",
+ * status "running", description, command }. The command never runs, its task never ends, and no
+ * turn follows it. The frame order is a guess, since no probe recorded a background command. With
+ * ambient true both task frames carry ambient and skip_transcript, as Claude Code marks a
+ * housekeeping task.
+ */
+async function startShell(model, spec, turn) {
+  const toolUseId = `toolu_fake_${randomUUID().slice(0, 8)}`;
+  const task = { id: `b${randomUUID().replaceAll("-", "").slice(0, 8)}` };
+  const command = typeof spec.command === "string" ? spec.command : "sleep 600";
+  const description = typeof spec.description === "string" ? spec.description : "Run a command in the background.";
+  const input = { command, description, run_in_background: true };
+  write(toolUse(model, toolUseId, undefined, "Bash", input));
+  const refused = await preToolUse("Bash", input, toolUseId, turn);
+  const content = refused ?? `Command running in background with ID: ${task.id}.`;
+  write({ type: "user", message: { role: "user", content: [{ type: "tool_result", tool_use_id: toolUseId, content, is_error: refused !== undefined }] }, parent_tool_use_id: null, ...base() });
+  if (refused !== undefined) return;
+  const ambient = spec.ambient === true ? { ambient: true } : {};
+  taskFrame(task, "background_tasks_changed", { tasks: [{ task_id: task.id, task_type: "local_bash", description, ...ambient }] });
+  taskFrame(task, "task_started", { tool_use_id: toolUseId, description, task_type: "local_bash", is_backgrounded: true, ...(spec.ambient === true ? { skip_transcript: true, ambient: true } : {}) });
+  turn.background = [...(turn.background ?? []), { id: task.id, type: "shell", status: "running", description, command }];
+}
+
+/**
  * The turn Claude Code starts by itself once a background task ends: init, the ownTurn's calls and
- * answer, the Stop hooks, and a result with no user message's uuid. Resolves with the messages it
+ * answer, the Stop hooks, and a result with neither user_message_uuid nor user_message_uuids. Resolves with the messages it
  * never read.
  */
 async function ownTurn(model, decision, turn) {
   const own = typeof decision.subagent.ownTurn === "object" ? decision.subagent.ownTurn : {};
+  // A message sent during the delay waits in the queue and runs after this turn.
+  if (own.delayMs) await new Promise((resolve) => setTimeout(resolve, own.delayMs));
   writeInit();
   const calls = own.calls?.length ? await runCalls(model, own.calls, turn) : [];
   let said = typeof own.answer === "string" ? own.answer : "The subagent finished.";

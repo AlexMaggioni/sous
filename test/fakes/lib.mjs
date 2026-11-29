@@ -13,6 +13,8 @@
 //                          of mcp__sous__report must fit this JSON schema: <schema>" when the
 //                          request has none of its own, and its text stays the rule's words.
 //               delayMs    wait this long before answering
+//               initDelayMs  Claude only: wait this long between command_lifecycle started and
+//                          the turn's init. Claude Code 2.1.332 took about five seconds.
 //               hold       wait until a file of this name exists next to FAKE_LOG, or until
 //                          the request is interrupted
 //               fail       fail with this message
@@ -197,6 +199,14 @@
 //                          interrupted with no agent message, as 0.169.0 does when the client
 //                          refuses the question and interrupts. A turn/interrupt that never comes
 //                          leaves the turn waiting, so the client must send it.
+//      backgroundShell     Claude only: { command, description, ambient }. The model starts a Bash
+//                          command in the background after the turn's calls and before its
+//                          answer: a Bash tool_use with run_in_background true, then
+//                          background_tasks_changed and task_started with task_type
+//                          "local_bash". The turn's Stop hooks list it with type "shell". The
+//                          command never runs and its task never ends. With ambient true its
+//                          task frames carry ambient, and task_started skip_transcript too, as
+//                          Claude Code marks a housekeeping task.
 //               subagent   the model starts one of the program's own subagents after the turn's
 //                          calls and before its answer, and the program plays it in the frame
 //                          order the engine-protocol probes recorded: { type, description,
@@ -235,8 +245,12 @@
 //                          idle, until then. With ownTurn the program then starts a turn by
 //                          itself, as Claude Code does when a background task ends: init,
 //                          ownTurn's calls, its answer (or "The subagent finished."), the Stop
-//                          hooks, and a result whose user_message_uuids is empty. It logs
+//                          hooks, and a result with neither user_message_uuid nor
+//                          user_message_uuids. ownTurn's delayMs holds that turn back, and a
+//                          message sent meanwhile waits for it. It logs
 //                          { own: true, rule, outcome, calls }. Without ownTurn no turn follows.
+//                          On Claude a rule the turn picks after a Stop hook's block may start
+//                          a subagent too, after its calls.
 //                          Each subagent logs { subagent: { id, type, calls, ended } }. A
 //                          message sent during the wait runs after the turn the program starts.
 //                          An interrupt during the wait stops the subagent at once: no text and
@@ -561,7 +575,7 @@ function decideRule(program, prompt, schema, context) {
     break;
   }
   const rule = picked?.rule ?? {};
-  const out = { rule: picked?.index ?? null, noHooks: rule.hooks === false, delayMs: rule.delayMs ?? 0, hold: rule.hold, usage: rule.usage, approval: rule.approval, listTools: rule.listTools === true, tool: rule.tool, notSteerable: rule.notSteerable, noSteer: rule.noSteer === true, mark: rule.mark, stop: rule.stop, errorInfo: rule.errorInfo, goal: rule.goal, turnCalls: rule.turnCalls, goalGap: rule.goalGap, turnDelayMs: rule.turnDelayMs, startDelayMs: rule.startDelayMs, pauseFails: rule.pauseFails === true, lateInterrupt: rule.lateInterrupt === true, ask: rule.ask, files: rule.files, run: rule.run, calls: Array.isArray(rule.calls) ? rule.calls : undefined, subagent: rule.subagent && typeof rule.subagent === "object" ? rule.subagent : undefined };
+  const out = { rule: picked?.index ?? null, noHooks: rule.hooks === false, delayMs: rule.delayMs ?? 0, initDelayMs: rule.initDelayMs ?? 0, hold: rule.hold, usage: rule.usage, approval: rule.approval, listTools: rule.listTools === true, tool: rule.tool, notSteerable: rule.notSteerable, noSteer: rule.noSteer === true, mark: rule.mark, stop: rule.stop, errorInfo: rule.errorInfo, goal: rule.goal, turnCalls: rule.turnCalls, goalGap: rule.goalGap, turnDelayMs: rule.turnDelayMs, startDelayMs: rule.startDelayMs, pauseFails: rule.pauseFails === true, lateInterrupt: rule.lateInterrupt === true, ask: rule.ask, files: rule.files, run: rule.run, calls: Array.isArray(rule.calls) ? rule.calls : undefined, subagent: rule.subagent && typeof rule.subagent === "object" ? rule.subagent : undefined, backgroundShell: rule.backgroundShell && typeof rule.backgroundShell === "object" ? rule.backgroundShell : undefined };
   if (rule.exit !== undefined) return { ...out, kind: "exit", code: rule.exit };
   if (rule.limit) return { ...out, kind: "limit", resetsAt: rule.limit.resetsAt, first: rule.limit.first === true, silent: rule.limit.silent === true };
   if (rule.auth) return { ...out, kind: "auth" };

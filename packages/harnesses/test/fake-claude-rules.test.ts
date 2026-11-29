@@ -661,8 +661,12 @@ describe("the fake claude's subagents", () => {
     assert.deepEqual(first?.background_tasks, [{ id: taskId, type: "subagent", status: "running", description: "Run sub-hello", agent_type: "general-purpose" }]);
     assert.deepEqual(second?.background_tasks, []);
     const [prompted, own] = resultFrames(seen);
-    assert.ok(prompted?.user_message_uuids?.includes(uuid));
-    assert.deepEqual(own?.user_message_uuids, []);
+    // As Claude Code 2.1.332 sends them: the prompt's turn names its uuid in init and in the
+    // result, and the turn the program starts by itself names none.
+    assert.deepEqual([prompted?.user_message_uuid, prompted?.user_message_uuids], [uuid, [uuid]]);
+    assert.deepEqual([own && "user_message_uuid" in own, own && "user_message_uuids" in own], [false, false]);
+    const [promptInit, ownInit] = systemFrames(seen, "init");
+    assert.deepEqual([promptInit?.user_message_uuids, ownInit && "user_message_uuids" in ownInit], [[uuid], false]);
     assert.ok(own?.type === "result" && own.subtype === "success" && own.result === "The subagent finished.");
     const owned = c.lines().filter((line) => (line as { own?: boolean }).own);
     assert.equal(owned.length, 1);
