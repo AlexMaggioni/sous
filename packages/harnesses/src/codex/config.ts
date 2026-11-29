@@ -169,12 +169,13 @@ const stopHookCommand = () => `${quoted(process.execPath)} ${quoted(STOP_HOOK)}`
 
 /**
  * The variables a step with sous's endpoint adds to Codex's environment: the token sous's server
- * sends as its bearer, and the address and reason sous's Stop hook reads. A step without them
- * clears them, so a caller's own values never reach the step.
+ * sends as its bearer, and the address, reason and gate file sous's Stop hook reads. A step
+ * without them clears them, so a caller's own values never reach the step.
  */
-export function protocolEnv(step: Step): Record<string, string | undefined> {
+export function protocolEnv(step: Step, gate?: string): Record<string, string | undefined> {
   const protocol = step.protocol;
-  return { SOUS_TOKEN: protocol?.token, SOUS_STOP_URL: protocol?.stopHook ? protocol.url : undefined, SOUS_STOP_REASON: protocol?.stopHook };
+  const hook = protocol?.stopHook;
+  return { SOUS_TOKEN: protocol?.token, SOUS_STOP_URL: hook ? protocol?.url : undefined, SOUS_STOP_REASON: hook, SOUS_STOP_GATE: hook ? gate : undefined };
 }
 
 /** Notes for the parts of a step's tool lists that Codex has no switch for. */

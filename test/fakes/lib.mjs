@@ -293,7 +293,26 @@
 //                          "subagent", and no user_input_requested_during_turn. A child's
 //                          approval request carries the child's threadId and turnId, after its
 //                          status active with activeFlags ["waitingOnApproval"]. The child runs
-//                          no Stop hooks.
+//                          no Stop hooks, unless stopHooks is true: then it runs the thread's
+//                          Stop hooks once after its agentMessage, on its own thread and turn,
+//                          with the parent's thread id as session_id and the child's rollout as
+//                          transcript_path. A block does not send the child on. Every Stop
+//                          hook's input names its thread's rollout in transcript_path. With
+//                          stopHooks "asParent" the child's hook input names the parent's
+//                          thread, turn and rollout instead, a guess at what Codex may send.
+//                          Codex only: approval (a string or object, as a rule's approval) is
+//                          asked on the child's thread and turn before its calls. followUp
+//                          ({ text, delayMs }) sends a foreground child a second task once it
+//                          ends, still in the parent's turn: a subAgentActivity "interacted",
+//                          then the child's next turn/started with the parent's turn as
+//                          rootTurnId. After the parent's turn/completed that turn waits
+//                          delayMs, says followUp.text and completes. With interactedLate a
+//                          foreground child's parent turn has a subAgentActivity "interacted"
+//                          that starts before the child's turn/completed and completes after
+//                          every other frame of the child's, with no next turn of the child's.
+//                          These four are guesses, since spike S5 recorded none of them. Each
+//                          Codex Stop hook run writes "codex <pid> gate <thread> <path>" to
+//                          FAKE_DEBUG, with the SOUS_STOP_GATE the hook got, when it is set.
 // FAKE_DEBUG  a file. Each program appends what it reads and writes, for debugging.
 //
 // Reports. A turn in a session that has a server named sous, whose rule answers and gives no calls,

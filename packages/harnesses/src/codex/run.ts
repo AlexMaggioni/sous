@@ -22,12 +22,13 @@ import type { ThreadGoalUpdatedNotification } from "./generated/v2/ThreadGoalUpd
 import type { Turn } from "./generated/v2/Turn.js";
 import type { TurnCompletedNotification } from "./generated/v2/TurnCompletedNotification.js";
 import type { UserInput } from "./generated/v2/UserInput.js";
-import { codexEnv, codexLogin } from "./program.js";
+import { codexEnv, codexLogin, StopGate } from "./program.js";
 import { stepPermissions } from "./permissions.js";
-import { newTally, tallyNotification } from "./protocol.js";
+import { newTally, type Tally, tallyNotification, toolCallsOf } from "./protocol.js";
 import { AppServer, RpcError, type ThreadOpened } from "./rpc.js";
 import { expandPrompt, goalReport, readSlash, type Slash } from "./slash.js";
 import { steerTurn } from "./steer.js";
+import { Children } from "./subagents.js";
 
 const pkg = JSON.parse(readFileSync(new URL("../../package.json", import.meta.url), "utf8")) as { version: string };
 
@@ -57,7 +58,10 @@ const FINAL_ERRORS = new Set(["contextWindowExceeded", "sessionBudgetExceeded", 
 // How long a stop waits for Codex to end the turn before it closes the server.
 const STOP_WAIT_MS = 10_000;
 
-/** What a /compact step answers, as Codex's own view says it, since a compact turn has no agent message. */
+/**
+ * What a /compact step answers, as Codex's own view says it, since a compact turn has no agent
+ * message. A compaction Codex makes on its own in another turn gives that turn no text.
+ */
 const COMPACTED = "Context compacted";
 
 /** The turn's input: the note as its own text item, then the prompt, then the images. */
@@ -66,6 +70,18 @@ function turnInput(step: Step): UserInput[] {
     ...(step.note === undefined ? [] : [{ type: "text", text: step.note, text_elements: [] } satisfies UserInput]),
     { type: "text", text: step.prompt, text_elements: [] },
     ...(step.images ?? []).map((image): UserInput => ({ type: "image", url: `data:${image.mimeType};base64,${image.data}` })),
+  ];
+}
+
+/** What a slash prompt's command drops of the step: a note or images it has no place for. */
+function slashNotes(step: Step, slash: Slash): string[] {
+  // The command each kind of slash prompt is, as the person typed it.
+  const command = slash.kind === "goal-show" ? "/goal" : slash.kind === "goal-clear" ? "/goal clear" : `/${slash.kind}`;
+  const noNote = slash.kind === "compact" || slash.kind === "goal-show" || slash.kind === "goal-clear" || (slash.kind === "review" && slash.instructions === undefined);
+  const noImages = slash.kind === "goal" || slash.kind === "goal-show" || slash.kind === "goal-clear" || slash.kind === "compact" || slash.kind === "review";
+  return [
+    ...(step.note !== undefined && noNote ? [`Codex's ${command} takes no note, so the note did not reach it.`] : []),
+    ...(step.images?.length && noImages ? [`Codex's ${command} takes no images, so the images did not reach it.`] : []),
   ];
 }
 
@@ -79,25 +95,27 @@ interface UserInputRequest {
 /**
  * Answers what the server asks during a turn: approvals by the step's tool lists, and questions to
  * a person. A step without ask answers a question with an error. A step with ask hands it to ask,
- * which ends the turn, and refuses it. running holds the tool each MCP server runs now, since an
- * MCP approval names only the server. A step under a permission profile gets no extra sandbox
- * rights, since they would reach past the profile.
+ * which ends the turn, and refuses it. An MCP approval names its tool in _meta.tool_name, or else
+ * the tally's call that its server runs on the asking thread, which may be a child's. A step under
+ * a permission profile gets no extra sandbox rights, since they would reach past the profile.
  */
-function requestHandler(step: Step, history: (entry: Omit<HistoryEntry, "at">) => void, running: Map<string, string>, ask: (request: UserInputRequest) => void, profiled: boolean) {
-  function decline(tool: string, why: string) {
-    history({ role: "tool", kind: "toolResult", text: `Declined: ${why}`, toolName: tool, isError: true });
+function requestHandler(step: Step, history: (entry: Omit<HistoryEntry, "at">) => void, tally: Tally, children: Children, ask: (request: UserInputRequest) => void, profiled: boolean) {
+  function decline(tool: string, why: string, thread?: string) {
+    history({ role: "tool", kind: "toolResult", text: `Declined: ${why}`, toolName: tool, isError: true, ...(children.has(thread) ? { subagent: thread } : {}) });
   }
 
   return function onRequest(method: string, params: unknown): unknown {
+    // Each approval names the thread that asks, which may be a child's.
+    const { threadId: thread } = (params ?? {}) as { threadId?: string };
     switch (method) {
       case "item/commandExecution/requestApproval": {
         const why = refusal(step.tools, "Bash");
-        if (why) decline("Bash", why);
+        if (why) decline("Bash", why, thread);
         return { decision: why ? "decline" : "accept" } satisfies CommandExecutionRequestApprovalResponse;
       }
       case "item/fileChange/requestApproval": {
         const why = refusal(step.tools, "Edit") ?? refusal(step.tools, "Write");
-        if (why) decline("Edit", why);
+        if (why) decline("Edit", why, thread);
         return { decision: why ? "decline" : "accept" } satisfies FileChangeRequestApprovalResponse;
       }
       case "item/permissions/requestApproval": {
@@ -111,14 +129,17 @@ function requestHandler(step: Step, history: (entry: Omit<HistoryEntry, "at">) =
       }
       case "mcpServer/elicitation/request": {
         const p = params as McpServerElicitationRequestParams;
-        const meta = p._meta as { codex_approval_kind?: string } | null;
+        const meta = p._meta as { codex_approval_kind?: string; tool_name?: string } | null;
         // A tool approval runs unless the lists refuse it. A form wants a person, so it is declined.
         if (meta?.codex_approval_kind !== "mcp_tool_call") return { action: "decline", content: null, _meta: null } satisfies McpServerElicitationRequestResponse;
         // sous's own tools run whatever the step's lists say.
         if (step.protocol && p.serverName === "sous") return { action: "accept", content: null, _meta: null } satisfies McpServerElicitationRequestResponse;
-        const tool = `mcp__${p.serverName}__${running.get(p.serverName) ?? ""}`;
+        const call = tally.calls.get(tally.running.get(`${p.threadId}:${p.serverName}`) ?? "");
+        const tool = meta.tool_name ? `mcp__${p.serverName}__${meta.tool_name}` : (call?.tool ?? `mcp__${p.serverName}__`);
         const why = refusal(step.tools, tool);
-        if (why) decline(tool, why);
+        if (why) decline(tool, why, p.threadId);
+        // The call sous declined never reaches its server.
+        if (why && call?.tool === tool) call.hook = true;
         return { action: why ? "decline" : "accept", content: null, _meta: null } satisfies McpServerElicitationRequestResponse;
       }
       case "item/tool/requestUserInput": {
@@ -149,14 +170,11 @@ export async function runCodex(path: string, step: Step, events: StepEvents, hel
   const tally = newTally();
 
   const slash = readSlash(step.prompt);
-  // The command each kind of slash prompt is, as the person typed it.
-  const command = slash.kind === "goal-show" ? "/goal" : slash.kind === "goal-clear" ? "/goal clear" : `/${slash.kind}`;
-  if (step.note !== undefined && (slash.kind === "compact" || slash.kind === "goal-show" || slash.kind === "goal-clear" || (slash.kind === "review" && slash.instructions === undefined))) {
-    notes.push(`Codex's ${command} takes no note, so the note did not reach it.`);
-  }
-  if (step.images?.length && (slash.kind === "goal" || slash.kind === "goal-show" || slash.kind === "goal-clear" || slash.kind === "compact" || slash.kind === "review")) {
-    notes.push(`Codex's ${command} takes no images, so the images did not reach it.`);
-  }
+  notes.push(...slashNotes(step, slash));
+  // The step's thread's own subagents. A child that runs holds the step's turn: its end waits in
+  // ending until the last child ends.
+  const children = new Children((event) => events.subagent?.(event));
+  let ending: Pick<Turn, "status" | "error"> | undefined;
   // A goal runs turns until its status leaves active. goalTurn is true while one of them runs.
   const goal = slash.kind === "goal";
   let goalStatus = "active";
@@ -185,12 +203,18 @@ export async function runCodex(path: string, step: Step, events: StepEvents, hel
   const goalEnd = (turn: Pick<Turn, "status" | "error">): Pick<Turn, "status" | "error"> =>
     goal && stopped && goalStatus !== "complete" && turn.status === "completed" ? { status: "interrupted", error: null } : turn;
   const turnDone = new Promise<Pick<Turn, "status" | "error">>((resolve) => (finish = resolve));
+  // A turn that completed while a child runs ends the step once the last child has ended.
+  const end = (turn: Pick<Turn, "status" | "error">) => {
+    if (children.holds() && !stopped && turn.status === "completed") ending = turn;
+    else finish(turn);
+  };
 
   const fail = (message: string, failure: Failure): never => {
     throw new StepFailure(message, failure, { usage: tally.spent, ...(threadId ? { sessionId: threadId } : {}), notes });
   };
 
   function onNotification(method: string, params: unknown) {
+    if (children.read(method, params, threadId, turnId) && ending && !children.holds()) finish(ending);
     switch (method) {
       case "turn/started": {
         const p = params as { threadId: string; turn: Turn };
@@ -213,7 +237,7 @@ export async function runCodex(path: string, step: Step, events: StepEvents, hel
         goalStatus = p.goal?.status ?? "cleared";
         // A goal that stops between its turns ends the step with the last turn's answer. sous's own
         // pause ends it once no goal turn runs.
-        if (goalStatus !== "active" && !goalTurn && paused === undefined) finish(goalEnd({ status: "completed", error: null }));
+        if (goalStatus !== "active" && !goalTurn && paused === undefined) end(goalEnd({ status: "completed", error: null }));
         break;
       }
       case "turn/completed": {
@@ -226,7 +250,7 @@ export async function runCodex(path: string, step: Step, events: StepEvents, hel
         if (paused !== undefined) {
           if (step.protocol?.reportedDone?.(p.turn.id)) paused = tally.text;
           tally.text = paused;
-          if (settled) finish({ status: "completed", error: null });
+          if (settled) end({ status: "completed", error: null });
           break;
         }
         // An active goal goes on to its next turn, unless this turn reported done: then sous pauses
@@ -236,17 +260,21 @@ export async function runCodex(path: string, step: Step, events: StepEvents, hel
           break;
         }
         turnEnded = true;
-        finish(goalEnd(p.turn));
+        end(goalEnd(p.turn));
         break;
       }
       default:
-        tallyNotification(method, params, tally, { threadId, turnId }, history, events);
+        tallyNotification(method, params, tally, { threadId, turnId, child: (id) => children.has(id) }, history, events);
     }
+    // Each notification may start or end a child, or start a turn: the gate names the stop to refuse.
+    gate?.set(threadId, children.holds() ? undefined : turnId);
   }
 
   // A fork always opens a server of its own, and the resumed thread's kept server stays kept.
   const kept = step.fork ? undefined : await held.take(step.resume, codexFits(path, step));
   let server: AppServer | undefined = kept?.server;
+  // The file that tells sous's Stop hook which stop it may refuse. It lives as long as the program.
+  const gate = kept ? kept.gate : step.protocol?.stopHook ? new StopGate() : undefined;
   let stopTimer: NodeJS.Timeout | undefined;
   // Pauses the goal after a turn that reported done. A pause Codex refuses is handled as a stop
   // handles one: the goal's next turn is interrupted, which pauses the goal, and a note says so.
@@ -262,7 +290,7 @@ export async function runCodex(path: string, step: Step, events: StepEvents, hel
       }
       await threadIdle(server!, thread);
       settled = true;
-      if (!goalTurn) finish({ status: "completed", error: null });
+      if (!goalTurn) end({ status: "completed", error: null });
     })();
   };
   const stop = () => {
@@ -274,6 +302,8 @@ export async function runCodex(path: string, step: Step, events: StepEvents, hel
       server?.request("thread/goal/set", { threadId, status: "paused" }).catch(() => undefined);
       if (!goalTurn) finish({ status: "interrupted", error: null });
     }
+    // A turn that waits for its children ends now. Closing the server stops them.
+    if (ending) finish({ status: "interrupted", error: null });
     // A stop before turn/start answered runs again after it, with the same deadline.
     stopTimer ??= setTimeout(() => finish({ status: "interrupted", error: null }), STOP_WAIT_MS);
   };
@@ -295,13 +325,13 @@ export async function runCodex(path: string, step: Step, events: StepEvents, hel
   // What config/read gave that the step could not honor. A kept program brings its own.
   let configNotes: string[] = kept?.notes ?? [];
   try {
-    const handlers = { notification: onNotification, request: requestHandler(step, history, tally.running, ask, args.length > 0) };
+    const handlers = { notification: onNotification, request: requestHandler(step, history, tally, children, ask, args.length > 0) };
     if (kept) {
       threadId = kept.threadId;
       model = step.model || kept.model;
       kept.server.handlers = handlers;
     } else {
-      server = await openServer(path, { ...codexEnv(step.account, undefined, step.env), ...protocolEnv(step) }, step.cwd, args);
+      server = await openServer(path, { ...codexEnv(step.account, undefined, step.env), ...protocolEnv(step, gate?.path) }, step.cwd, args);
       server.handlers = handlers;
       const opened = await openThread(server, step, mode, (found) => (configNotes = found), fail);
       threadId = opened.thread.id;
@@ -331,11 +361,10 @@ export async function runCodex(path: string, step: Step, events: StepEvents, hel
     turn = await Promise.race([turnDone, exited]);
     // A stop after the turn completed keeps the answer, as on Claude Code.
     if (!step.signal?.aborted || turn.status === "completed") {
-      const counted = { ...(asked !== undefined ? { asked } : {}), ...(tally.refusedStops ? { refusedStops: tally.refusedStops } : {}), ...(notes.length ? { notes } : {}) };
-      // A compact turn has no agent message, so its answer is the words Codex's own view shows.
-      // A compaction Codex makes on its own in another turn gives that turn no text.
-      const text = slash.kind === "compact" && tally.text === "" ? COMPACTED : tally.text;
-      const base = { sessionId: threadId, model, text, usage: tally.spent, ...counted };
+      const subagents = children.records();
+      const own = { ...(subagents.length ? { subagents } : {}), ...(step.protocol && tally.calls.size ? { toolCalls: toolCallsOf(tally) } : {}) };
+      const counted = { ...own, ...(asked !== undefined ? { asked } : {}), ...(tally.refusedStops ? { refusedStops: tally.refusedStops } : {}), ...(notes.length ? { notes } : {}) };
+      const base = { sessionId: threadId, model, text: slash.kind === "compact" && tally.text === "" ? COMPACTED : tally.text, usage: tally.spent, ...counted };
       answer = turn.status === "completed" || asked !== undefined ? base : undefined;
     }
   } catch (error) {
@@ -349,14 +378,15 @@ export async function runCodex(path: string, step: Step, events: StepEvents, hel
     closeSeam();
     clearTimeout(stopTimer);
     step.signal?.removeEventListener("abort", stop);
-    // A turn that completed keeps its program when it asked to. Any other turn closes it. A turn
-    // that asked closes it too, since the person answers in the session by hand, in a program of
-    // their own.
+    // A turn that completed keeps its program when it asked to and no child runs. Any other turn
+    // closes it. A turn that asked closes it too, since the person answers in the session by hand,
+    // in a program of their own.
     const completed = turn?.status === "completed" && !step.signal?.aborted && asked === undefined;
-    if (server && threadId && completed && step.hold) {
-      await held.keep(threadId, codexProgram(server, threadId, model, configNotes, codexFits(path, step)));
-    } else if (server) {
-      await shut(server, threadId);
+    if (server && threadId && completed && step.hold && !children.holds()) {
+      await held.keep(threadId, codexProgram(server, threadId, model, configNotes, codexFits(path, step), gate));
+    } else {
+      gate?.close();
+      if (server) await shut(server, threadId);
     }
   }
 
@@ -452,6 +482,8 @@ export interface CodexProgram extends HeldProgram {
   model: string;
   /** What config/read gave that the step could not honor, for each later turn's notes. */
   notes: string[];
+  /** The Stop hook's gate file, for a step with sous's Stop hook. */
+  gate?: StopGate;
 }
 
 /**
@@ -462,8 +494,11 @@ function codexFits(path: string, step: Step): string {
   return JSON.stringify([path, step.cwd, step.account ?? null, step.instructions ?? null, step.tools ?? null, step.skills ?? null, step.mcpServers ?? null, step.mode ?? null, step.ask === true, step.protocol ?? null, step.sandbox ?? null]);
 }
 
-function codexProgram(server: AppServer, threadId: string, model: string, notes: string[], fits: string): CodexProgram {
-  return { fits, server, threadId, model, notes, alive: () => server.running, close: () => shut(server, threadId) };
+function codexProgram(server: AppServer, threadId: string, model: string, notes: string[], fits: string, gate: StopGate | undefined): CodexProgram {
+  // The gate goes when the server ends any way, not only by close().
+  void server.exited.then(() => gate?.close());
+  const close = () => shut(server, threadId).finally(() => gate?.close());
+  return { fits, server, threadId, model, notes, gate, alive: () => server.running, close };
 }
 
 /** Waits until the thread runs no turn, polling thread/read, for at most STOP_WAIT_MS. */

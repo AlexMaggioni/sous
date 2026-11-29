@@ -6,8 +6,13 @@
 // stop that a refusal already sent back has stop_hook_active set, and passes. Any other answer, a
 // missing variable, an error or a malformed result lets the stop pass, and the engine's status
 // question covers a turn with no report.
+//
+// A subagent's thread runs the same hooks. The file at SOUS_STOP_GATE, which sous's process
+// writes (StopGate in program.ts), names the one stop the hook may refuse: the step's thread and
+// current turn while no child runs. Any other stop passes without asking. Without SOUS_STOP_GATE
+// the hook asks for every stop.
 
-import { stopHookPlace } from "./program.js";
+import { refusable, stopHookPlace } from "./program.js";
 
 /** How long the hook waits for the endpoint. Codex gives the hook 30 seconds. */
 const ASK_MS = 10_000;
@@ -47,7 +52,8 @@ async function unreported(url: string, token: string, turnId: string): Promise<b
 }
 
 const input = await readInput();
-const { url, token, reason } = stopHookPlace();
-if (input.stop_hook_active !== true && url && token && reason && typeof input.turn_id === "string") {
+const { url, token, reason, gate } = stopHookPlace();
+const gated = gate === undefined || refusable(gate, input.session_id, input.turn_id);
+if (input.stop_hook_active !== true && gated && url && token && reason && typeof input.turn_id === "string") {
   if (await unreported(url, token, input.turn_id)) process.stdout.write(JSON.stringify({ decision: "block", reason }));
 }

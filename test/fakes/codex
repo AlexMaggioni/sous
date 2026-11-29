@@ -306,6 +306,9 @@ function openThread(params, resumed) {
   return thread;
 }
 
+/** Where Codex keeps a thread's rollout: a file named for its start time and its id. */
+const rolloutPath = (id) => join(threadsDir, `rollout-2026-01-01T00-00-00-${id}.jsonl`);
+
 /** Adds a user message the thread read to its transcript. */
 function transcript(thread, text) {
   mkdirSync(threadsDir, { recursive: true });
@@ -669,6 +672,13 @@ async function startChild(thread, base, params, spec, turn, release) {
     const until = Date.now() + (spec.delayMs ?? 0);
     while (!turn.interrupted && Date.now() < until) await new Promise((resolve) => setTimeout(resolve, Math.min(20, until - Date.now())));
     if (!turn.interrupted) notify("thread/tokenUsage/updated", { ...childBase, tokenUsage: tokenUsage(child, USAGE) });
+    // A subagent rule's approval is asked on the child's thread and turn, before its calls.
+    if (spec.approval && !turn.interrupted) {
+      const request = approvalRequest(spec.approval, child, childBase);
+      if (request.item) notify("item/started", { ...childBase, item: request.item(undefined), startedAtMs: 1700000000000 });
+      const answer = await ask(request.method, request.params);
+      if (request.item) notify("item/completed", { ...childBase, item: request.item(Boolean(answer.result && request.accepts(answer.result))), completedAtMs: 1700000001000 });
+    }
     const calls = spec.calls?.length ? await runCalls(child, spec.calls, childBase, params, childTurnState) : [];
     // An interrupted child sends no last message.
     const ended = turn.interrupted ? "stopped" : spec.ends === "failed" || spec.ends === "stopped" ? spec.ends : "completed";
@@ -682,6 +692,9 @@ async function startChild(thread, base, params, spec, turn, release) {
       said = { ...item, text, phase: "final_answer" };
       notify("item/completed", { ...childBase, item: said, completedAtMs: 1700000001000 });
       notify("thread/tokenUsage/updated", { ...childBase, tokenUsage: tokenUsage(child, USAGE) });
+      // With stopHooks the child runs the thread's Stop hooks once. A block does not send it on.
+      // With "asParent" the hook's input names the parent's thread, turn and rollout.
+      if (spec.stopHooks) await stopHooks(child, childBase, text, 0, undefined, spec.stopHooks === "asParent" ? { thread, base } : undefined);
     }
     appendLog({ program: "codex", sessionId: thread.id, subagent: { id: child.id, type: spec.type ?? null, calls, ended } });
     const endedAt = Date.now();
@@ -697,21 +710,45 @@ async function startChild(thread, base, params, spec, turn, release) {
       notify("turn/completed", { threadId: child.id, turn: childTurn(ended === "stopped" ? "interrupted" : ended, said ? [said] : [], error) });
       release();
     };
+    // With interactedLate the parent's "interacted" item starts before the child's turn/completed
+    // and completes after every other frame of the child's, and no next turn of the child's follows.
+    const interacted = spec.interactedLate ? activity("interacted", callId(), endedAt, null) : undefined;
     if (!background) {
+      if (interacted) notify("item/started", { ...base, item: interacted, startedAtMs: endedAt });
       notify(...late[0]);
       end();
       notify(...late[1]);
       notify("item/completed", { ...base, item: { ...wait, status: "completed", completedAtMs: endedAt }, contentTokenCount: null, completedAtMs: endedAt });
-      return;
+      if (interacted) notify("item/completed", { ...base, item: { ...interacted, completedAtMs: endedAt }, contentTokenCount: null, completedAtMs: endedAt });
+      return spec.followUp && !turn.interrupted ? followUp(spec.followUp) : undefined;
     }
     end();
     if (spec.lateInNextTurn) (thread.lateFrames ??= []).push(...late);
     else for (const frame of late) notify(...frame);
   };
-  if (!background) {
-    await rest();
-    return undefined;
-  }
+  // A followUp sends the finished child a second task in the parent's turn: an "interacted"
+  // activity, then the child's next turn/started with the parent's turn as rootTurnId. That turn
+  // works on after the parent's turn has ended, delayMs, says followUp.text and completes.
+  const followUp = (again) => {
+    const at = Date.now();
+    const interactedId = callId();
+    notify("item/started", { ...base, item: activity("interacted", interactedId, at, null), startedAtMs: at });
+    notify("item/completed", { ...base, item: activity("interacted", interactedId, at, at), contentTokenCount: null, completedAtMs: at });
+    const next = { threadId: child.id, turnId: randomUUID() };
+    const nextTurn = (state, items = []) => ({ ...childTurn(state, items), id: next.turnId });
+    notify("turn/started", { threadId: child.id, turn: nextTurn("inProgress") });
+    return async () => {
+      await new Promise((resolve) => setTimeout(resolve, again.delayMs ?? 0));
+      const itemId = `msg_${randomUUID().slice(0, 8)}`;
+      const said = { type: "agentMessage", id: itemId, text: again.text ?? "The follow-up is done.", phase: "final_answer", memoryCitation: null, delivery: null, questions: null };
+      notify("item/started", { ...next, item: { ...said, text: "" }, startedAtMs: 1700000000000 });
+      notify("item/completed", { ...next, item: said, completedAtMs: 1700000001000 });
+      notify("thread/tokenUsage/updated", { ...next, tokenUsage: tokenUsage(child, USAGE) });
+      status("idle");
+      notify("turn/completed", { threadId: child.id, turn: nextTurn("completed", [said]) });
+    };
+  };
+  if (!background) return await rest();
   return rest;
 }
 
@@ -875,7 +912,7 @@ function runHookCommand(command, cwd, input, timeoutSeconds) {
  * config trusts them with bypass_hook_trust. Returns the reason when a hook sends the turn on,
  * { capped } with the error when the hooks block past STOP_BLOCKS, or undefined.
  */
-async function stopHooks(thread, base, said, blocks, prompt) {
+async function stopHooks(thread, base, said, blocks, prompt, named = { thread, base }) {
   if (thread.config.bypass_hook_trust !== true) return undefined;
   const commands = (thread.config.hooks?.Stop ?? []).flatMap((group) => group?.hooks ?? []).filter((hook) => hook?.type === "command" && typeof hook.command === "string");
   if (!commands.length) return undefined;
@@ -884,7 +921,9 @@ async function stopHooks(thread, base, said, blocks, prompt) {
   for (const [index, hook] of commands.entries()) {
     const run = { id: `stop:${index}:${HOOK_SOURCE}`, eventName: "stop", handlerType: "command", executionMode: "sync", scope: "turn", sourcePath: HOOK_SOURCE, source: "sessionFlags", displayOrder: index, status: "running", statusMessage: null, startedAt: 1700000000, completedAt: null, durationMs: null, entries: [] };
     notify("hook/started", { ...base, run });
-    const input = { session_id: thread.id, turn_id: base.turnId, cwd: thread.cwd, hook_event_name: "Stop", stop_hook_active: blocks > 0, last_assistant_message: said };
+    // A child's hook gets its parent's thread as session_id and its own rollout as transcript_path,
+    // as the child's SubagentStart hook did in spike S5. named gives other ids to the input.
+    const input = { session_id: named.thread.parentId ?? named.thread.id, turn_id: named.base.turnId, transcript_path: rolloutPath(named.thread.id), cwd: thread.cwd, hook_event_name: "Stop", stop_hook_active: blocks > 0, last_assistant_message: said };
     const ran = await runHookCommand(hook.command, thread.cwd, input, hook.timeout);
     let answer = null;
     let error = ran.error;
@@ -904,6 +943,9 @@ async function stopHooks(thread, base, said, blocks, prompt) {
   const ignored = reasons.length > 0 && blocks >= STOP_BLOCKS;
   const one = answers.length === 1 ? answers[0] : { answer: answers.map((entry) => entry.answer), exit: answers.map((entry) => entry.exit) };
   appendLog({ program: "codex", sessionId: thread.id, turnPrompt: prompt, stopHook: { active: blocks > 0, blocked: reasons.length > 0, ...one, ...(ignored ? { ignored: true } : {}) } });
+  // The debug file names the gate file sous gave the hooks in SOUS_STOP_GATE, so a test can find
+  // it. The log leaves it out, since its path differs on each run.
+  if (process.env.SOUS_STOP_GATE) debug("codex", "gate", thread.id, process.env.SOUS_STOP_GATE);
   if (!reasons.length) return undefined;
   if (ignored) return { capped: `fake codex: the Stop hook blocked the stop ${blocks + 1} times in one turn, past the fake's cap of ${STOP_BLOCKS}. A hook that always blocks would keep the turn going forever.` };
   const id = `hook_prompt_${randomUUID().slice(0, 8)}`;
