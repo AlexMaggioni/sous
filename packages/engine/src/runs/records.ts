@@ -406,12 +406,12 @@ export function activityWriter(paths: HomePaths, runId: string, secrets: readonl
   const hidden = secrets.filter((value) => value.length >= SECRET_MIN);
   let seq: number | undefined;
   return (step, entry) => {
-    const { kind, tool, id } = entry;
+    const { kind, tool, id, subagent } = entry;
     const text = hidden.reduce((out, value) => out.split(value).join("[REDACTED]"), redactText(entry.text).value);
     const cut = text.length <= ACTIVITY_TEXT ? text : kind === "output" ? text.slice(-ACTIVITY_TEXT) : text.slice(0, ACTIVITY_TEXT);
     try {
       seq ??= readActivity(paths, runId).reduce((last, line) => Math.max(last, line.seq), 0);
-      appendJsonLine(file, { seq: seq + 1, at: new Date().toISOString(), ...step, kind, ...(tool === undefined ? {} : { tool }), text: cut, ...(id === undefined ? {} : { id }) });
+      appendJsonLine(file, { seq: seq + 1, at: new Date().toISOString(), ...step, kind, ...(tool === undefined ? {} : { tool }), text: cut, ...(id === undefined ? {} : { id }), ...(subagent === undefined ? {} : { subagent }) });
       seq += 1;
     } catch {
       // The activity is for people to read. The step goes on.

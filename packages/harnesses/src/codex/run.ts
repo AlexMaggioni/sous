@@ -212,7 +212,7 @@ export async function runCodex(path: string, step: Step, events: StepEvents, hel
   };
 
   const fail = (message: string, failure: Failure): never => {
-    throw new StepFailure(message, failure, { usage: tally.spent, ...(threadId ? { sessionId: threadId } : {}), notes });
+    throw new StepFailure(message, failure, { usage: tally.spent, ...(threadId ? { sessionId: threadId } : {}), notes, refusedStops: tally.refusedStops, subagents: children.records(), ...(step.protocol ? { toolCalls: toolCallsOf(tally) } : {}) });
   };
 
   function onNotification(method: string, params: unknown) {

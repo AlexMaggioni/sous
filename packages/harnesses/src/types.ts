@@ -238,6 +238,10 @@ export interface HarnessFailure extends Error {
   usage?: Usage;
   sessionId?: string;
   notes?: string[];
+  /** The stops the stop hook refused, the subagents seen and the tool calls made in the turn that failed. */
+  refusedStops?: number;
+  subagents?: StepResult["subagents"];
+  toolCalls?: StepResult["toolCalls"];
 }
 
 export interface HistoryEntry {

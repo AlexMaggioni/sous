@@ -51,7 +51,14 @@ export interface RoomTag {
   talk?: number;
 }
 
-export interface RunAgentEndPayload extends RunEventOrigin {
+/**
+ * What a call that failed did before it failed, from its row's record: its sous calls, its joined
+ * session's calls, its recoveries and its subagents. The end of a call that failed carries them,
+ * and so does its step, since a call that throws writes no journal row.
+ */
+export type FailedCallRecord = Pick<JournalEntry, "toolCalls" | "joined" | "recoveries" | "subagents">;
+
+export interface RunAgentEndPayload extends RunEventOrigin, FailedCallRecord {
   label: string;
   phase?: string;
   result: unknown;

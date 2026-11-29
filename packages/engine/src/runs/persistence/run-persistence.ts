@@ -36,14 +36,15 @@ import type { AuthErrorContext, CheckpointContext } from "../../errors.js";
 import { WorkflowErrorCode } from "../../errors.js";
 import type { RoomRecord } from "../../display.js";
 import type { RecordedCall } from "../../protocol/calls.js";
-import type { RoomTag } from "../../run-events.js";
+import type { FailedCallRecord, RoomTag } from "../../run-events.js";
 import type { RunEnvironmentIdentity } from "../../run-environment.js";
 import { createRunEventLog, type RunEventPersistence } from "./run-event-persistence.js";
 import { workflowProjectPaths } from "./project-paths.js";
 
 export type { RunStatus } from "../../workflow-result.js";
 
-export interface PersistedAgentState {
+/** A step that failed keeps what its call did before it failed (FailedCallRecord). */
+export interface PersistedAgentState extends FailedCallRecord {
   id: number;
   label: string;
   phase?: string;

@@ -23,6 +23,7 @@ import { STATUS_LABEL, StatusIcon } from "../../ui/status-icon.tsx";
 import { ActivityList } from "./activity.tsx";
 import { QuestionPanel } from "./needs-you.tsx";
 import { recoveryTotal, SousCalls } from "./sous-calls.tsx";
+import { Subagents } from "./subagents.tsx";
 import { FLAG_TEXT, readsAsFlag, resumeFor, words } from "./run-words.ts";
 import { stepDuration } from "./time-axis.ts";
 import { visible } from "../../visible.ts";
@@ -185,12 +186,17 @@ function CallDetail({ step, detail, source }: { step: Step; detail: StepDetail; 
     <>
       {detail.kind === "agent" && (
         <PanelPart title="Activity">
-          <ActivityList key={`${step.key} ${step.call}`} activity={detail.activity} live={live} empty={live ? "No activity yet. Lines show here as the agent works." : "No activity."} />
+          <ActivityList key={`${step.key} ${step.call}`} activity={detail.activity} live={live} subagents={detail.subagents} empty={live ? "No activity yet. Lines show here as the agent works." : "No activity."} />
+        </PanelPart>
+      )}
+      {!!detail.subagents?.length && (
+        <PanelPart title="Subagents">
+          <Subagents subagents={detail.subagents} live={live} />
         </PanelPart>
       )}
       {!!detail.sousCalls?.length && (
         <PanelPart title="Sous calls">
-          <SousCalls calls={detail.sousCalls} />
+          <SousCalls calls={detail.sousCalls} subagents={detail.subagents} />
         </PanelPart>
       )}
       {detail.session && (

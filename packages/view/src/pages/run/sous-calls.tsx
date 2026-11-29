@@ -3,14 +3,15 @@
 // sous took it or the code it refused it with, its arguments and sous's reply. A call of the
 // session the person stepped into, or of a subagent of the agent's program, says so. Arguments
 // and replies are words an agent wrote, so each hidden character shows as its code.
-import type { SousCall, StepRecoveries } from "../../api/contract.ts";
+import type { SousCall, StepRecoveries, Subagent } from "../../api/contract.ts";
 import { visible, visibleLines } from "../../visible.ts";
+import { subagentName } from "./subagents.tsx";
 
 /** How many recoveries a step took: its refused stops, status questions and refused calls. */
 export const recoveryTotal = (took: StepRecoveries | undefined): number => (took ? took.refusedStops + took.statusQuestions + took.refusedCalls : 0);
 
-/** The list of a step call's sous calls. */
-export function SousCalls({ calls }: { calls: readonly SousCall[] }) {
+/** The list of a step call's sous calls. `subagents` names the subagents that made some. */
+export function SousCalls({ calls, subagents }: { calls: readonly SousCall[]; subagents?: readonly Subagent[] }) {
   return (
     <ol aria-label="Sous calls" className="m-0 flex list-none flex-col gap-3 p-0 text-xs">
       {calls.map((call, i) => (
@@ -19,7 +20,7 @@ export function SousCalls({ calls }: { calls: readonly SousCall[] }) {
             <span className="font-mono">{visible(call.tool)}</span>
             <span className="text-muted">{call.accepted ? "Accepted" : call.code ? `Refused, ${visible(call.code)}` : "Refused"}</span>
             {call.joined && <span className="text-muted">From your joined session</span>}
-            {call.subagent !== undefined && <span className="text-muted">From subagent {visible(call.subagent)}</span>}
+            {call.subagent !== undefined && <span className="text-muted">From subagent {visible(subagentName(call.subagent, subagents))}</span>}
           </div>
           {call.args !== undefined && <code className="mt-1 block font-mono [overflow-wrap:anywhere]">{visible(JSON.stringify(call.args))}</code>}
           <p className="mt-1 whitespace-pre-wrap text-muted [overflow-wrap:anywhere]">{visibleLines(call.text)}</p>

@@ -360,7 +360,7 @@ export async function runClaude(path: string, step: Step, events: StepEvents, he
   let unreadTell = false;
 
   const fail = (message: string, failure: Failure): never => {
-    throw new StepFailure(message, failure, { usage: total(), ...(opened ? { sessionId } : {}), notes });
+    throw new StepFailure(message, failure, { usage: total(), ...(opened ? { sessionId } : {}), notes, ...extras() });
   };
 
   // A kept program sends its init again, but the turn starts as its prompt goes in.

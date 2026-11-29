@@ -191,7 +191,8 @@ A script has these steps (see also [the engine README](../packages/engine/README
   refused stops, status questions and refused calls. Each turn is one call of the step. A call
   whose turn ended with no report has the status `silent`, never `done`. The call after which the
   step fails, with `NO_REPORT` or with `STEP_LIMIT` right after a silent turn, has the status
-  `error` and that code.
+  `error` and that code. A call whose program fails writes no journal row, and its step in the run
+  state keeps the sous calls and counts of its turn instead.
 
   A prompt goes to the agent as written, the same text you would type in the session. A prompt
   that starts with a slash command, such as `/goal every test passes` or `/code-review`, runs that
@@ -711,7 +712,7 @@ run's. An agent step adds `model` and `prompt`, and a code step adds `command` a
 end of what it printed. Both add `failure` when the step failed, `result`, which for an agent step
 is the start of its result, and `activity`, the step's entries oldest first. Each entry has `seq`,
 `at`, `kind` and `text`. The kinds are `prompt`, `text`, `tool`, `tool-result`, `command`, `output`
-and `error`. An entry's text keeps at most 2,000 characters, with passwords, tokens and the values
+and `error`. An entry from a subagent the program started by itself adds `subagent`, its id. An entry's text keeps at most 2,000 characters, with passwords, tokens and the values
 of your secrets hidden. The reply shows the last 20 entries and stays under 8,000 characters, so the
 oldest entries go first, and one note says how many. `--full` keeps every entry and drops the
 8,000 character limit.
@@ -1103,6 +1104,13 @@ what changed. An answer, a stop or any other action on the page runs the `sous` 
 server, as the person through the page, unless an agent started `sous serve`. It follows the same rules as at the terminal, and the
 action's line records `through: { kind: "person", via: "view" }`. The workflows, agents, skills
 and MCP servers are those of the project `sous serve` started in, and `--project` names another.
+
+A step's panel shows the activity of the call, the sous calls its agent made and the recoveries it
+took, for a call that failed too. It lists the subagents the program started by itself in the
+turn: each one's type, what it was asked and how it ended. One with no end shows as running
+while its call runs, and as `No end seen` once the call has ended, since its program may have
+closed first. Codex gives a subagent's thread id alone. A subagent's lines show together under
+it, and a sous call it made names it.
 
 An agent's request to turn a trigger on waits on the runs page with the questions. It names the
 source, what it watches, whose items start a run, the limits, the inputs, the project and the

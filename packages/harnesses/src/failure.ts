@@ -1,21 +1,27 @@
 // The error run() throws, the check a step passes before it runs, and the usage sums both
 // adapters keep.
 
-import type { Failure, HarnessFailure, Step, Usage } from "./types.js";
+import type { Failure, HarnessFailure, Step, StepResult, Usage } from "./types.js";
 
 export class StepFailure extends Error implements HarnessFailure {
   failure: Failure;
   usage?: Usage;
   sessionId?: string;
   notes?: string[];
+  refusedStops?: number;
+  subagents?: StepResult["subagents"];
+  toolCalls?: StepResult["toolCalls"];
 
-  constructor(message: string, failure: Failure, extra: { usage?: Usage; sessionId?: string; notes?: string[] } = {}) {
+  constructor(message: string, failure: Failure, extra: { usage?: Usage; sessionId?: string; notes?: string[] } & Pick<StepResult, "refusedStops" | "subagents" | "toolCalls"> = {}) {
     super(message);
     this.name = "HarnessFailure";
     this.failure = failure;
     if (extra.usage) this.usage = extra.usage;
     if (extra.sessionId) this.sessionId = extra.sessionId;
     if (extra.notes?.length) this.notes = extra.notes;
+    if (extra.refusedStops) this.refusedStops = extra.refusedStops;
+    if (extra.subagents?.length) this.subagents = extra.subagents;
+    if (extra.toolCalls?.length) this.toolCalls = extra.toolCalls;
   }
 }
 

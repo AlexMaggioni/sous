@@ -6,7 +6,7 @@ import { CAN, detail, loaded, open, runPage, serve, step } from "./helpers/run-p
 
 // What the protocol recorded of each step, on the run's page: the recovery counts in the step's
 // facts, on its Steps row and as the run's total in the header, and the calls its agent made to
-// sous's tools in the step's panel.
+// sous's tools in the step's panel. A step that failed shows them as a step that ended does.
 
 const took = { refusedStops: 1, statusQuestions: 0, refusedCalls: 2 };
 const asked = { refusedStops: 0, statusQuestions: 1, refusedCalls: 0 };
@@ -116,5 +116,23 @@ describe("a step's sous calls", () => {
     open("/runs/r1?step=%2Fa");
     const drop = await panel();
     expect(within(drop).queryByText("Sous calls")).toBeNull();
+  });
+});
+
+describe("the records of a step that failed", () => {
+  const failing = { status: "failed" as const, error: "The model refused to answer." };
+  const bogus: SousCall = { tool: "report", args: { status: "bogus" }, turn: 0, accepted: false, code: "bad_arguments", text: "Your report does not fit the tool." };
+
+  test("a failed step's panel shows its counts and its refused sous call", async () => {
+    const paused = runPage({ status: "paused", statusText: "Paused, a step failed", can: CAN, steps: [step(1, "build", { kind: "agent", ...failing, recoveries: { refusedStops: 1, statusQuestions: 0, refusedCalls: 1 } })] });
+    serve([paused], [agentDetail({ ...failing, sousCalls: [bogus] })]);
+    open("/runs/r1?step=%2Fa");
+    const drop = await panel();
+    expect(valueOf(drop, "Refused stops")).toHaveTextContent(/^1$/);
+    expect(valueOf(drop, "Status questions")).toHaveTextContent(/^0$/);
+    expect(valueOf(drop, "Refused calls")).toHaveTextContent(/^1$/);
+    const [item] = within(within(drop).getByRole("list", { name: "Sous calls" })).getAllByRole("listitem");
+    expect(item).toHaveTextContent("Refused, bad_arguments");
+    expect(item).toHaveTextContent('{"status":"bogus"}');
   });
 });

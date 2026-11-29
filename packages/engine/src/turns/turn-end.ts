@@ -5,7 +5,7 @@
 
 import { stepLimitError } from "../errors.js";
 import { projectRecordedError } from "../recorded-error.js";
-import type { RunAgentEndPayload } from "../run-events.js";
+import type { FailedCallRecord, RunAgentEndPayload } from "../run-events.js";
 import { readsSilent } from "./loop.js";
 import { isSilent, noReportAfter } from "./recovery.js";
 import { handedOver } from "./status.js";
@@ -31,6 +31,17 @@ export function turnEnd<E extends End>(event: E, until: Until | undefined): E {
   const error = noReportAfter(event.label, read, limits) ?? (silent ? limitAfter(event.label, event.result, limits, untilDone) : undefined);
   if (error) return { ...event, error: error.message, errorCode: error.code, recoverable: error.recoverable, errorRecord: projectRecordedError(error) };
   return silent ? { ...event, silent: true } : event;
+}
+
+/**
+ * A call's end with what the call did, when the end has an error: the record's sous calls, joined
+ * calls, recoveries and subagents, copied. An end with no error stays as it is, since its journal
+ * row keeps them.
+ */
+export function failedEnd<E extends End>(event: E, record: FailedCallRecord | undefined): E {
+  if (event.error === undefined || record === undefined) return event;
+  const { toolCalls, joined, recoveries, subagents } = structuredClone(record);
+  return { ...event, ...(toolCalls ? { toolCalls } : {}), ...(joined ? { joined } : {}), ...(recoveries ? { recoveries } : {}), ...(subagents ? { subagents } : {}) };
 }
 
 /**

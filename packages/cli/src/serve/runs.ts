@@ -333,10 +333,10 @@ export function runPage(paths: HomePaths, id: string): RunPage {
   };
 }
 
-/** An activity entry in the page's words. A message sous tell sent is a note. */
-function activityOf(line: { seq: number; at: string; kind: string; text: string; tool?: string }): Activity {
+/** An activity entry in the page's words. A message sous tell sent is a note. A subagent's line keeps its id. */
+function activityOf(line: { seq: number; at: string; kind: string; text: string; tool?: string; subagent?: string }): Activity {
   const kind = line.kind === "tell" ? "note" : (line.kind as Activity["kind"]);
-  return { seq: line.seq, at: line.at, kind, text: line.text, ...(line.tool ? { tool: line.tool } : {}) };
+  return { seq: line.seq, at: line.at, kind, text: line.text, ...(line.tool ? { tool: line.tool } : {}), ...(line.subagent === undefined ? {} : { subagent: line.subagent }) };
 }
 
 /** A call to sous's tools in the page's words. A call of the person's joined session is marked. */
@@ -354,13 +354,14 @@ function sousCallOf(made: NonNullable<CallRecord["toolCalls"]>[number], joined: 
   };
 }
 
-/** The calls to sous's tools of a step call's journal row: the agent's own, then those of the
- *  session the person stepped into. None for a call with no row or no call. */
-function sousCallsOf(paths: HomePaths, runId: string, scope: string, callIndex: number | undefined): SousCall[] {
-  if (callIndex === undefined) return [];
-  const record = callRecords(paths, runId).find((one) => one.scope === scope && one.callIndex === callIndex);
-  return [...(record?.toolCalls ?? []).map((made) => sousCallOf(made, false)), ...(record?.joined ?? []).map((made) => sousCallOf(made, true))];
+/** What the protocol recorded of a step call, by its run and its index. None for a call with no record or no index. */
+function recordOf(paths: HomePaths, runId: string, scope: string, callIndex: number | undefined): CallRecord | undefined {
+  if (callIndex === undefined) return undefined;
+  return callRecords(paths, runId).find((one) => one.scope === scope && one.callIndex === callIndex);
 }
+
+/** The calls to sous's tools of a step call's record: the agent's own, then those of the session the person stepped into. */
+const sousCallsOf = (record: CallRecord | undefined): SousCall[] => [...(record?.toolCalls ?? []).map((made) => sousCallOf(made, false)), ...(record?.joined ?? []).map((made) => sousCallOf(made, true))];
 
 /** One call of a step whole, by its name in the log, the last call unless `call` names one. */
 export function stepDetail(paths: HomePaths, runId: string, name: string, call?: number): StepDetail {
@@ -369,7 +370,8 @@ export function stepDetail(paths: HomePaths, runId: string, name: string, call?:
   const label = view.step.slice(scopePrefix(run.record.runId, view.scope, run.record.nested).length);
   const status = stepStatus(view.status, view.scope, label, runState(run));
   const durationMs = durationOf(view.startedAt, view.endedAt);
-  const sousCalls = sousCallsOf(paths, run.record.runId, view.scope, view.callIndex);
+  const record = recordOf(paths, run.record.runId, view.scope, view.callIndex);
+  const sousCalls = sousCallsOf(record);
   return {
     name: view.step,
     scope: view.scope,
@@ -389,5 +391,6 @@ export function stepDetail(paths: HomePaths, runId: string, name: string, call?:
     ...(view.session ? { session: view.session } : {}),
     activity: view.activity.map(activityOf),
     ...(sousCalls.length ? { sousCalls } : {}),
+    ...(record?.subagents?.length ? { subagents: record.subagents.map((one) => ({ ...one })) } : {}),
   };
 }

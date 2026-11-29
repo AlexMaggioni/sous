@@ -86,7 +86,7 @@ export async function runOnHarness(
   const note = ends && schema ? joinNotes(given.note, `${WORDS.schemaNote} ${JSON.stringify(schema)}`) : given.note;
   if (note !== given.note && note !== undefined) call.onNote?.(note);
   const base = turnBase(call, step, { cwd, servers, stop, model, ...(account ? { account } : {}), ...(signal ? { signal } : {}), ...(ends ? { protocol: protocolOf(call, ends) } : {}) });
-  // What the program's results say beyond the endpoint: the stops its hook refused and its subagents.
+  // What the program's results and failures say beyond the endpoint: the stops its hook refused and its subagents.
   const seen = { refusedStops: 0, subagents: [] as SubagentRecord[] };
 
   // What the attempt reports once, at the end.
@@ -152,7 +152,7 @@ export async function runOnHarness(
         return;
       }
       history.push(toHistory(entry));
-      activity?.({ kind: ACTIVITY_KINDS[entry.kind], ...(entry.toolName === undefined ? {} : { tool: entry.toolName }), text: entry.text });
+      activity?.({ kind: ACTIVITY_KINDS[entry.kind], ...(entry.toolName === undefined ? {} : { tool: entry.toolName }), text: entry.text, ...(entry.subagent === undefined ? {} : { subagent: entry.subagent }) });
     },
     ...(seam ? { steer: seam.steer } : {}),
     // The turn's running total, on top of the turns of this attempt before it.
@@ -177,6 +177,9 @@ export async function runOnHarness(
       if (isFailure(error)) {
         if (error.usage) count(error.usage, turn.resume !== undefined);
         for (const note of error.notes ?? []) notes.add(note);
+        seen.refusedStops += error.refusedStops ?? 0;
+        seen.subagents.push(...(error.subagents ?? []));
+        ends?.hookRefused(error);
         if (error.sessionId) reports.open(error.sessionId);
       }
       throw error;

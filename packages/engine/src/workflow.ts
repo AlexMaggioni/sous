@@ -21,7 +21,7 @@ import type {
 } from "./steps/agent-run.js";
 import { checkSessionFields, type StepSession } from "./turns/session-fields.js";
 import { untilFields, untilHash, type Until } from "./turns/until.js";
-import { turnEnd } from "./turns/turn-end.js";
+import { failedEnd, turnEnd } from "./turns/turn-end.js";
 import { readStatus } from "./turns/status.js";
 import type { AgentRunner, StepAsk, StepRoute } from "./steps/agent-runner.js";
 import type { RoomWords } from "./room/prompt.js";
@@ -1013,9 +1013,10 @@ async function runLevel<T>(
     });
     const callIndex = stepSlot.index;
 
-    // A silent turn's end says so, and the turn that ends its step with NO_REPORT ends failed.
-    const emitAgentEnd = (event: Omit<RunAgentEndPayload, "runId" | "callIndex" | "scope">) => {
-      const terminalEvent = deepFreeze({ ...turnEnd(event, agentOptions.until), callIndex, scope: runId });
+    // A silent turn's end says so, the turn that ends its step with NO_REPORT ends failed, and a
+    // failed end carries what its call did.
+    const emitAgentEnd = (event: Omit<RunAgentEndPayload, "runId" | "callIndex" | "scope">, record?: RowRecord) => {
+      const terminalEvent = deepFreeze({ ...failedEnd(turnEnd(event, agentOptions.until), record), callIndex, scope: runId });
       guardTerminal("onAgentEnd", () => options.onAgentEnd?.(terminalEvent));
     };
 
@@ -1231,7 +1232,7 @@ async function runLevel<T>(
           backendId: slot?.sessionRef?.backendId,
           provenance: slot?.provenance,
           errorRecord,
-        });
+        }, slot?.record);
       };
 
       try {
@@ -1453,7 +1454,7 @@ async function runLevel<T>(
               modelResolved: slot.modelResolved,
               backendId: slot.sessionRef?.backendId,
               provenance: slot.provenance,
-            });
+            }, slot.record);
             return result;
           } catch (error) {
             if (!slot.sealed) sealAttempt(slot);

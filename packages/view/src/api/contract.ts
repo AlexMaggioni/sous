@@ -282,6 +282,21 @@ export interface StepDetail {
   /** Each call its agent made to sous's tools, accepted or refused, in the order it came, then
    *  each call of a session the person stepped into. Unset when it made none. */
   sousCalls?: SousCall[];
+  /** The program's own subagents seen in the call's turn, in the order they started. Unset when it
+   *  started none. */
+  subagents?: Subagent[];
+}
+
+/** A subagent the agent's program started by itself in a turn. */
+export interface Subagent {
+  /** The task id on Claude Code, the thread id on Codex. */
+  id: string;
+  /** Its kind, such as "Explore" or "general-purpose", when the program named one. */
+  type?: string;
+  /** What it was asked. */
+  description?: string;
+  /** How it ended. Unset while it runs, or when the turn's program closed before it ended. */
+  ended?: "completed" | "failed" | "stopped";
 }
 
 /** One call to sous's tools, report, say or start, as the engine recorded it with its reply. */
@@ -320,6 +335,8 @@ export interface Activity {
   text: string;
   /** The tool's name, for a tool entry, such as "Read" or "Bash". */
   tool?: string;
+  /** The id of the program's own subagent the line came from. Unset on the step's own lines. */
+  subagent?: string;
 }
 
 // ── GET /api/questions: every open question, oldest first ──
