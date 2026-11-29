@@ -4,6 +4,7 @@
 // types every field the engine sends, so a renamed field fails the build.
 import type { StepRequest } from "./agent-run.js";
 import type { RoutePlan } from "../agents.js";
+import type { Delivery } from "../protocol/queue.js";
 
 /** What the engine knows about an agent step before it routes it. */
 export interface StepAsk {
@@ -89,4 +90,11 @@ export interface AgentRunner {
    * run ends. It never throws. A runner without it keeps no program.
    */
   release?(sessionId: string): Promise<void>;
+
+  /**
+   * The call `index` of run `scope` settled. `row` is its journal row when the call kept or
+   * replayed one, and absent when it kept none, such as an attempt the engine refused or a failed
+   * call. The engine calls it once per call, for a replay too. It never throws.
+   */
+  settled?(scope: string, index: number, row?: { deliveries?: readonly Delivery[] }): void;
 }

@@ -69,7 +69,7 @@ import { continuationKey, type LiveResume, type OccurrenceResume, type PreparedC
 import { buildResumeReport } from "./resume-report.js";
 import { nestedRunId } from "./resume-identity.js";
 import { createPairing, type RecordedScope } from "./resume-pairing.js";
-import type { ResumeRow, ResumeRows } from "./resume-rows.js";
+import { recordOf, type ResumeRow, type ResumeRows } from "./resume-rows.js";
 import {
   createDecisionLog,
   createStepLedger,
@@ -847,6 +847,7 @@ async function runLevel<T>(
     sink: {
       call: appendCallRecord,
       journal: (entry) => guardTerminal("onAgentJournal", () => options.onAgentJournal?.(entry)),
+      settled: (index, entry) => agentRunner.settled?.(runId, index, entry),
     },
     unsettled: { armed: noteCallUnsettled, settled: noteCallSettled },
   });
@@ -2266,6 +2267,3 @@ async function withAgentCancellation<T>(promise: Promise<T>, signal: AbortSignal
     if (onAbort) signal.removeEventListener("abort", onAbort);
   }
 }
-
-/** What a replayed row keeps of its turn's sous tool calls, its joined session's, recoveries and subagents. */
-const recordOf = ({ toolCalls, joined, recoveries, subagents, sent }: RowRecord): RowRecord => ({ ...(toolCalls ? { toolCalls } : {}), ...(joined ? { joined } : {}), ...(recoveries ? { recoveries } : {}), ...(subagents ? { subagents } : {}), ...(sent === false ? { sent } : {}) });

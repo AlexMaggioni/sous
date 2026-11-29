@@ -26,7 +26,7 @@ import { codexEnv, codexLogin, StopGate } from "./program.js";
 import { stepPermissions } from "./permissions.js";
 import { newTally, type Tally, tallyNotification, toolCallsOf } from "./protocol.js";
 import { AppServer, RpcError, type ThreadOpened } from "./rpc.js";
-import { expandPrompt, goalReport, readSlash, type Slash } from "./slash.js";
+import { dropsNote, expandPrompt, goalReport, readSlash, type Slash } from "./slash.js";
 import { steerTurn } from "./steer.js";
 import { Children } from "./subagents.js";
 
@@ -77,7 +77,7 @@ function turnInput(step: Step): UserInput[] {
 function slashNotes(step: Step, slash: Slash): string[] {
   // The command each kind of slash prompt is, as the person typed it.
   const command = slash.kind === "goal-show" ? "/goal" : slash.kind === "goal-clear" ? "/goal clear" : `/${slash.kind}`;
-  const noNote = slash.kind === "compact" || slash.kind === "goal-show" || slash.kind === "goal-clear" || (slash.kind === "review" && slash.instructions === undefined);
+  const noNote = dropsNote(slash);
   const noImages = slash.kind === "goal" || slash.kind === "goal-show" || slash.kind === "goal-clear" || slash.kind === "compact" || slash.kind === "review";
   return [
     ...(step.note !== undefined && noNote ? [`Codex's ${command} takes no note, so the note did not reach it.`] : []),

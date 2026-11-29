@@ -21,16 +21,18 @@ import type { AgentUsage, PlannedRequest, StepRequest } from "./agent-run.js";
 import type { AgentRunner, StepAsk, StepRoute } from "./agent-runner.js";
 import type { AgentSessionRef } from "../workflow-result.js";
 import type { McpServerConfig } from "./mcp-config.js";
-import { harnessName, missingServer, routeStep, stepModel, withHarness, type AgentLookup, type McpLookup, type RoutePlan } from "../agents.js";
+import { harnessName, routeStep, serversOf, stepModel, withHarness, type AgentLookup, type McpLookup, type RoutePlan } from "../agents.js";
 import { stepLimitError, WorkflowError, WorkflowErrorCode } from "../errors.js";
 import { hostStopError, type HostPause } from "../host-pause.js";
 import type { SlotPool } from "../runs/slots.js";
 import type { RecordedCall, StepEndpoint } from "../protocol/calls.js";
+import type { QueueStore } from "../protocol/queue.js";
 import type { Holder, SessionHolds } from "../runs/session-hold.js";
 import { joinNotes, withNote } from "./answer.js";
 import { runReporting } from "./report.js";
 import { NO_USAGE, runOnHarness } from "./on-harness.js";
 import { createStepSessions } from "./step-session.js";
+import { createDeliveries } from "./deliveries.js";
 import { joinedValue } from "./joined.js";
 import { JOINED } from "../turns/status.js";
 
@@ -87,6 +89,9 @@ export interface StepsOptions {
   /** Reads the journal's joined calls a turn of a scope and index reads in a session (RunJournal
    *  joined). It ends without its program when their last report gives the value (joined.ts). */
   joined?: (scope: string, index: number, sessionId: string) => readonly RecordedCall[] | undefined;
+  /** The run's queue. A turn delivers its session's messages in its note block (deliveries.ts).
+   *  Without it a turn delivers none. */
+  queue?: QueueStore;
 }
 
 /** A turn that runs now in a session: its stop, whether its program has the prompt, and the pid
@@ -147,6 +152,7 @@ export function createSteps(options: StepsOptions): Steps {
   const lookup = options.programs ?? (options.inner ? undefined : () => ({}));
   const programs = new Map<HarnessId, Promise<Adapter | { problem: string }>>();
   const noteFor = noteTaker(options.note);
+  const deliveries = createDeliveries(options.queue);
   const holds = options.holds;
   // The turns that run now, by session, and the sessions join() hands over between turns.
   const live = new Map<string, LiveTurn>();
@@ -194,12 +200,7 @@ export function createSteps(options: StepsOptions): Steps {
     const program = await programFor(step.harness);
     if (program && "problem" in program) throw stop(program.problem);
 
-    const servers: McpServerConfig[] = [...(call.mcpServers ?? [])];
-    for (const name of step.mcp ?? []) {
-      const found = options.mcp?.find(name, step.harness);
-      if (!found) throw stop(options.mcp ? missingServer(name, step.harness, options.mcp) : `no MCP server "${name}". Add it to .rulesync/mcp.jsonc.`);
-      if (!servers.some((existing) => existing.name === found.server.name)) servers.push(found.server);
-    }
+    const servers = serversOf(call, step, options.mcp, stop);
 
     // A turn that goes on in a session holds it from before its program starts. A fresh session,
     // or a fork's new one, is held once the program names it.
@@ -275,10 +276,12 @@ export function createSteps(options: StepsOptions): Steps {
       },
     };
     // The resume's note goes to the first call that holds a slot, once the checks above let it run.
-    // It joins the turn's own note, and the engine records the note the turn is sent with.
+    // The turn's own note, then its session's messages, then the resume's note make one note, and
+    // the engine records the note the turn is sent with (deliveries.ts).
     const resumeNote = noteFor(call);
     if (resumeNote !== undefined) report?.({ kind: "note", text: resumeNote });
-    const note = joinNotes(call.note, resumeNote);
+    const queued = deliveries.take(call, !program || program.takesNote?.(prompt) !== false);
+    const note = joinNotes(joinNotes(call.note, queued?.note), resumeNote);
     if (note !== undefined) call.onNote?.(note);
 
     const signals = [call.signal, timeout, turn.stop.signal].filter((signal): signal is AbortSignal => signal !== undefined);
@@ -314,6 +317,7 @@ export function createSteps(options: StepsOptions): Steps {
         report?.({ kind: "note", text: "The person stepped into the session. The step goes on once they leave." });
         return { ...JOINED };
       }
+      queued?.giveBack();
       if ((error as { code?: unknown } | undefined)?.code === WorkflowErrorCode.PROVIDER_USAGE_LIMIT) {
         options.onLimit?.({ program: step.harness, label: call.label });
       }
@@ -325,6 +329,7 @@ export function createSteps(options: StepsOptions): Steps {
       }
       throw error;
     } finally {
+      queued?.end();
       for (const end of ends) end.removeEventListener("abort", letGo);
       if (usageStep) usageTo!(usageStep, spent ?? NO_USAGE, true);
       if (held !== undefined) {
@@ -381,6 +386,7 @@ export function createSteps(options: StepsOptions): Steps {
     route: (ask) => routeStep(options.agents, ask),
     placeOf: (agentType) => options.agents?.agents.get(agentType)?.place,
     run,
+    settled: deliveries.settled,
     release: (sessionId) => closeKept(sessionId),
     join,
     async dispose() {

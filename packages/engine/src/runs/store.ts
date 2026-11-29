@@ -146,6 +146,12 @@ export function activityFile(paths: HomePaths, runId: string): string {
   return join(paths.records, `${runId}.activity.jsonl`);
 }
 
+/** The messages sent to the sessions of a run and of its nested runs, one JSON line per message,
+ *  named after the root run, so its nested runs share the file (runs/persistence/message-store.ts). */
+export function messageFile(paths: HomePaths, runId: string): string {
+  return join(paths.records, `${rootRunId(runId)}.messages.jsonl`);
+}
+
 /** Every record file, in the order the folder lists them. */
 export function recordFiles(paths: HomePaths): string[] {
   if (!existsSync(paths.records)) return [];
@@ -323,11 +329,11 @@ export function removeEngineRun(paths: HomePaths, runId: string): boolean {
 }
 
 /** Delete a run's record, workflow snapshot, step stop, tell, join and note requests, claimed
- *  item keys, session holds and logs. removeEngineRun deletes the engine's files. */
+ *  item keys, messages, session holds and logs. removeEngineRun deletes the engine's files. */
 export function removeRunFiles(paths: HomePaths, record: RunRecord): void {
   // The engine keeps its own copy of the log, in a folder named after where the run worked.
   const engineLogs = workflowProjectPaths(record.cwd, { persistenceRoot: paths.runs });
-  const files = [recordFile(paths, record.runId), snapshotFile(paths, record.runId), stopRequestFile(paths, record.runId), runStopFile(paths, record.runId), pauseRequestFile(paths, record.runId), tellRequestFile(paths, record.runId), joinRequestFile(paths, record.runId), noteFile(paths, record.runId), itemsFile(paths, record.runId), activityFile(paths, record.runId), logFile(paths, record.runId), join(engineLogs.runsDir, `${record.runId}.log`), ...holdFiles(paths, record.runId), ...sessionTokenFiles(paths, record.runId), ...requestFiles(paths, record.runId)];
+  const files = [recordFile(paths, record.runId), snapshotFile(paths, record.runId), stopRequestFile(paths, record.runId), runStopFile(paths, record.runId), pauseRequestFile(paths, record.runId), tellRequestFile(paths, record.runId), joinRequestFile(paths, record.runId), noteFile(paths, record.runId), itemsFile(paths, record.runId), activityFile(paths, record.runId), messageFile(paths, record.runId), logFile(paths, record.runId), join(engineLogs.runsDir, `${record.runId}.log`), ...holdFiles(paths, record.runId), ...sessionTokenFiles(paths, record.runId), ...requestFiles(paths, record.runId)];
   for (const file of files) {
     try {
       unlinkSync(file);

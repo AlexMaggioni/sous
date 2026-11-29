@@ -84,7 +84,7 @@ const subagentOf = (call: CallIds, own: string | undefined): string | undefined 
 const idOf = (ids: { id?: string }) => (ids.id === undefined ? {} : { id: ids.id });
 
 /** The session a call's turns run in, as its recorded calls name it. */
-const refOf = (call: StepRequest): SessionRef => {
+export const refOf = (call: StepRequest): SessionRef => {
   const label = call.label ?? "agent";
   return { scope: call.runId ?? "run", key: call.sessionKey ?? label, label };
 };

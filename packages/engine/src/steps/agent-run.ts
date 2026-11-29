@@ -7,6 +7,7 @@ import type { StepRoute } from "./agent-runner.js";
 import type { AgentSessionRef } from "../workflow-result.js";
 import type { CallReply, RecordedCall, Recoveries, ReportArgs, SubagentRecord } from "../protocol/calls.js";
 import type { Can } from "../protocol/grants.js";
+import type { Delivery } from "../protocol/queue.js";
 
 /** Real token/cost usage for ONE subagent run. Delivered OUT-OF-BAND via
  *  EngineFields.onUsage — NEVER via run()'s return value. Fires on BOTH the success
@@ -245,6 +246,8 @@ export interface RowRecord {
   /** false when the turn sent its program nothing, since a person's report in the session they
    *  stepped into gave its value. A replay of the row then records no prompt either. */
   sent?: false;
+  /** The messages the turn's note block delivered, in the order it delivered them. */
+  deliveries?: Delivery[];
 }
 
 /** The limits of one call. EngineFields.limits says more. */

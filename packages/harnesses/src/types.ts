@@ -285,6 +285,8 @@ export interface Harness {
    * the program again with a resume.
    */
   run(step: Step, events?: StepEvents): Promise<StepResult>;
+  /** False when the program drops the note of a turn with this prompt, such as Codex's /compact. True when absent. */
+  takesNote?(prompt: string): boolean;
   /**
    * Closes the program a turn with hold kept open for the session, or every kept program when no
    * session is given, and waits until each has exited. After a call with no session, a turn with

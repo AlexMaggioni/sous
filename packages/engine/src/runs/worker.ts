@@ -26,7 +26,8 @@ import type { StopOutcome, StopResult } from "./stop.js";
 import { sessionHolds } from "./session-hold.js";
 import { goLimits } from "./limits.js";
 import { judge } from "./rule.js";
-import { agentSlots, managerStore } from "./store.js";
+import { agentSlots, managerStore, messageFile } from "./store.js";
+import { openMessageStore } from "./persistence/message-store.js";
 import { clearSessionTokens } from "./session-tokens.js";
 import { withSessionTokens } from "./step-tokens.js";
 import { clearRequests, cliProcess, serveRequests, type RunCli } from "./requests.js";
@@ -534,8 +535,8 @@ async function runOnAccounts(
     gate: limits.gate,
     onUsage: limits.onUsage,
     ...(goNote.steps ? { note: goNote.steps } : {}),
-    // A dry run's sessions are stand-ins that no person can step into.
-    ...(options.dryRun ? {} : { holds: joins.holds, joined: joins.joined }),
+    // A dry run's sessions are stand-ins that no person can step into, and no message waits for them.
+    ...(options.dryRun ? {} : { holds: joins.holds, joined: joins.joined, queue: openMessageStore(messageFile(paths, runId)) }),
     onWait: ({ label }) => log(`${stamp()} waiting    ${label ?? "agent"} waits while the person works in its session`),
   }), { cwd: record.cwd, env: process.env, dryRun: options.dryRun === true }));
   // A run keeps the workflows as they were when it started. A resume takes the edited ones only

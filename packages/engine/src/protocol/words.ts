@@ -45,6 +45,9 @@ const REFUSALS = {
  *   they stepped into.
  * - `newMessages` is the turn sous starts because the session's queue holds something. The
  *   messages go in the note block.
+ * - `messages` opens the note block's part that delivers the session's messages. Each message
+ *   follows on its own lines: "From <label>:" with the sender's label, or with `person` for the
+ *   person's, then the text as the sender wrote it. A blank line comes before each message.
  * - `roomOpens` is a member's first room turn. The room's rules go in the note block.
  * - `schemaNote` goes in the note block of each turn of a step with a schema, followed by the
  *   schema's JSON. A room's decider gets the room's schema the same way.
@@ -76,6 +79,8 @@ export const WORDS = {
   statusQuestion: 'Call mcp__sous__report with your status: "done" with your result, "working", or "question".',
   continuation: "Continue the task.",
   newMessages: "You have new messages.",
+  messages: "Messages sent to you since your last turn:",
+  person: "the person",
   roomOpens: "The room opens.",
   schemaNote: "The result of mcp__sous__report must fit this JSON schema:",
   reported: "sous took this report. The last report of a turn is the one that counts.",

@@ -13,6 +13,7 @@ import type {
   PersistedResumeSeed,
 } from "./runs/persistence/run-persistence.js";
 import type { JournalEntry, WorkflowCallRecord } from "./workflow-result.js";
+import type { RowRecord } from "./steps/agent-run.js";
 
 /** A recorded call, with what a replay needs. */
 export interface ResumeRow extends RecordedCall {
@@ -236,3 +237,6 @@ export function resumeRows(input: {
   }
   return scopes;
 }
+
+/** What a replayed row keeps of its turn's sous tool calls, its joined session's, recoveries, subagents and deliveries. */
+export const recordOf = ({ toolCalls, joined, recoveries, subagents, sent, deliveries }: RowRecord): RowRecord => ({ ...(toolCalls ? { toolCalls } : {}), ...(joined ? { joined } : {}), ...(recoveries ? { recoveries } : {}), ...(subagents ? { subagents } : {}), ...(sent === false ? { sent } : {}), ...(deliveries ? { deliveries } : {}) });

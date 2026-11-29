@@ -36,6 +36,11 @@ export function readSlash(prompt: string): Slash {
   return { kind: "command", name, rest };
 }
 
+/** The commands that take no note: /compact, /goal alone, /goal clear and /review with no instructions. */
+export function dropsNote(slash: Slash): boolean {
+  return slash.kind === "compact" || slash.kind === "goal-show" || slash.kind === "goal-clear" || (slash.kind === "review" && slash.instructions === undefined);
+}
+
 /**
  * A prompt file's text for its arguments, as the full-screen view expands it. The front matter
  * goes. $ARGUMENTS is every argument, $1 to $9 each one by position, KEY=value arguments fill

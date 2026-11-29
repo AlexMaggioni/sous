@@ -11,6 +11,7 @@ import { createHarness, type Account, type HarnessId } from "@sous-run/harnesses
 import type { McpServerConfig } from "./steps/mcp-config.js";
 import { parseDurationSeconds } from "./duration.js";
 import type { StepAsk, StepRoute } from "./steps/agent-runner.js";
+import type { StepRequest } from "./steps/agent-run.js";
 import { configName, loadConfig, type HomePaths, type OrcConfig } from "./runs/home.js";
 import { parse as parseToml } from "smol-toml";
 import { parse as parseYaml } from "yaml";
@@ -794,4 +795,15 @@ export function lookupMcpServers(settings: LookupSettings, vars: Record<string, 
 
 export function missingServer(name: string, harness: HarnessId, mcp: McpLookup): string {
   return `no MCP server "${name}" for ${HARNESS_NAME[harness]}. sous looks in ${mcp.places(harness).join(", ")}. Add it to .rulesync/mcp.jsonc.`;
+}
+
+/** The call's MCP servers, then each one the step names, once. A name with no server fails the step. */
+export function serversOf(call: StepRequest, step: RoutePlan, mcp: McpLookup | undefined, stop: (message: string) => Error): McpServerConfig[] {
+  const servers: McpServerConfig[] = [...(call.mcpServers ?? [])];
+  for (const name of step.mcp ?? []) {
+    const found = mcp?.find(name, step.harness);
+    if (!found) throw stop(mcp ? missingServer(name, step.harness, mcp) : `no MCP server "${name}". Add it to .rulesync/mcp.jsonc.`);
+    if (!servers.some((existing) => existing.name === found.server.name)) servers.push(found.server);
+  }
+  return servers;
 }

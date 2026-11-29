@@ -147,6 +147,8 @@ export function createStepLedger(input: {
     /** Adds the scope and settlement ordinal, keeps the row and reports it. */
     call(record: Omit<WorkflowCallRecord, "scope" | "settlementOrdinal">): WorkflowCallRecord;
     journal(entry: JournalEntry): void;
+    /** Told once a call settles, with its journal row when it kept or replayed one. */
+    settled?(index: number, entry?: JournalEntry): void;
   };
   /** Told when a call arms and when an armed call settles, such as a count a pause drains. */
   unsettled?: { armed(): void; settled(): void };
@@ -167,6 +169,8 @@ export function createStepLedger(input: {
       const opened: OpenedCall = { ...call, index };
       let settled: WorkflowCallRecord | undefined;
       let interrupt: (() => void) | undefined;
+      // The recorded row a replay returns, which a resume of the same run does not journal again.
+      let replayed: JournalEntry | undefined;
       const slotInterrupt = () => {
         if (!settled) interrupt?.();
       };
@@ -187,6 +191,7 @@ export function createStepLedger(input: {
           if (!source) return { action: "live" };
           const pairing = source.pair(opened, accept);
           if (pairing.action === "replay") {
+            replayed = pairing.row.entry;
             log.decide({
               index,
               kind: call.kind,
@@ -215,6 +220,7 @@ export function createStepLedger(input: {
             ...terminal,
           });
           if (entry && settled.outcome === "result") sink.journal(entry);
+          sink.settled?.(index, settled.outcome === "result" ? entry ?? replayed : undefined);
           return settled;
         },
       };
