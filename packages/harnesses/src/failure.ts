@@ -19,9 +19,30 @@ export class StepFailure extends Error implements HarnessFailure {
   }
 }
 
-/** Throws when a step asks for what no adapter can do: a fork with no session to fork. */
+/** One segment of a kept-out entry as a regular expression, "*" and "?" matching within the segment. */
+function segment(part: string): RegExp {
+  return new RegExp(`^${part.replace(/[.+^${}()|[\]\\]/g, "\\$&").replace(/\*/g, "[^/]*").replace(/\?/g, "[^/]")}$`);
+}
+
+/** Whether the kept-out entry, a path or a pattern, matches the path or a folder above it. */
+function covers(entry: string, path: string): boolean {
+  const parts = entry.split("/").filter(Boolean);
+  const under = path.split("/").filter(Boolean);
+  return parts.length <= under.length && parts.every((part, at) => segment(part).test(under[at]!));
+}
+
+/**
+ * Throws when a step asks for what no adapter can do: a fork with no session to fork, or a
+ * kept-out entry that covers a path the step must write. Each program's sandbox lets the deny win,
+ * so the step would lose a path it needs, and dropping the entry would let it write sous's data.
+ */
 export function checkStep(step: Step, notes: string[] = []): void {
-  if (step.fork && !step.resume) throw new StepFailure("A step with fork needs resume, the session to fork.", { kind: "failed", retry: false }, { notes });
+  const fail = (message: string) => new StepFailure(message, { kind: "failed", retry: false }, { notes });
+  if (step.fork && !step.resume) throw fail("A step with fork needs resume, the session to fork.");
+  for (const entry of step.sandbox?.denyWrite ?? []) {
+    const path = step.sandbox!.allowWrite.find((path) => covers(entry, path));
+    if (path !== undefined) throw fail(`The kept-out entry ${entry} covers ${path}, which the step must write, so the step does not run.`);
+  }
 }
 
 export const noUsage = (): Usage => ({ input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 });

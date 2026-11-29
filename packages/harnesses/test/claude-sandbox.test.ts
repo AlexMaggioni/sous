@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { join } from "node:path";
 import { test } from "node:test";
 import { createHarness } from "../src/index.js";
-import type { Step } from "../src/index.js";
+import type { HarnessFailure, Step } from "../src/index.js";
 import { caseRoot, fakeCase } from "./helpers/fake-case.js";
 
 const ROOT = caseRoot("claude-sandbox");
@@ -63,27 +63,27 @@ test("each kept-out path gets an Edit deny rule after the step's own deny entrie
   const home = join(c.dir, "sous-home");
   await createHarness("claude", c.options).run(c.step({ prompt: "Look around.", sandbox: keptOut(home), tools: { deny: ["WebFetch"] } }));
   const [program] = programs(c);
-  // An absolute path in a rule takes a second slash: Edit(//abs/path).
-  const rules = [...FOLDERS.map((name) => `Edit(/${home}/${name}/**)`), ...FILES.map((name) => `Edit(/${home}/${name})`)];
+  // An absolute path in a rule takes a second slash: Edit(//abs/path). A path with no pattern may
+  // name a file or a folder, so it gets a rule for itself and one for what is under it.
+  const rules = [...FOLDERS.flatMap((name) => [`Edit(/${home}/${name})`, `Edit(/${home}/${name}/**)`]), ...FILES.map((name) => `Edit(/${home}/${name})`)];
   assert.deepEqual(program?.disallowedTools, ["WebFetch", "AskUserQuestion", ...rules]);
   for (const rule of [`Edit(/${home})`, `Edit(/${home}/**)`, `Edit(/${home}/*)`]) assert.ok(!program?.disallowedTools?.includes(rule), rule);
 });
 
-test("a kept-out entry that holds a path the step must write gets no Edit rule and stays writable, with a note", async () => {
+test("a kept-out entry that holds a path the step must write fails the turn before the program starts, naming both", async () => {
   const c = fakeCase(ROOT, "claude", [{ match: "^Look", answer: "Looked." }]);
   const home = join(c.dir, "sous-home");
   const own = join(home, "worktrees", "w");
-  const sandbox = { denyWrite: [home, join(home, "*"), join(home, "runs")], allowWrite: [own, join(home, "requests")] };
-  const result = await createHarness("claude", c.options).run(c.step({ prompt: "Look around.", sandbox }));
-  const [program] = programs(c);
-  assert.deepEqual(program?.disallowedTools, ["AskUserQuestion", `Edit(/${home}/runs/**)`]);
-  assert.deepEqual((program?.settings?.sandbox as { filesystem?: unknown } | undefined)?.filesystem, { denyWrite: [join(home, "runs")], allowWrite: ["/"] });
-  for (const entry of [home, join(home, "*")]) {
-    assert.ok(
-      result.notes?.some((note) => note.includes(entry) && note.includes(own)),
-      `notes: ${JSON.stringify(result.notes)}`,
-    );
+  // The entry is the path itself, a folder above it, or a pattern that matches a folder above it.
+  for (const entry of [own, home, join(home, "*")]) {
+    const sandbox = { denyWrite: [join(home, "runs"), entry], allowWrite: [own, join(home, "requests")] };
+    await assert.rejects(createHarness("claude", c.options).run(c.step({ prompt: "Look around.", sandbox })), (error: HarnessFailure) => {
+      assert.deepEqual(error.failure, { kind: "failed", retry: false });
+      assert.equal(error.message, `The kept-out entry ${entry} covers ${own}, which the step must write, so the step does not run.`);
+      return true;
+    });
   }
+  assert.deepEqual(c.lines(), [], "no program started");
 });
 
 test("a step without a kept-out list gets no sandbox and no Edit rule, as today", async () => {

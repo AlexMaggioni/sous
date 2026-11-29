@@ -62,11 +62,8 @@ function claudeOptions(path: string, step: Step, sessionId: string, asking: Aski
       return why ? { behavior: "deny", message: why } : { behavior: "allow", updatedInput: input };
     },
   };
+  if (kept) options.sandbox = kept.sandbox;
   // A fork resumes the session into a new one, which sessionId names.
-  if (kept) {
-    options.sandbox = kept.sandbox;
-    notes.push(...kept.notes);
-  }
   if (step.resume) options.resume = step.resume;
   if (step.resume && step.fork) options.forkSession = true;
   if (!step.resume || step.fork) options.sessionId = sessionId;

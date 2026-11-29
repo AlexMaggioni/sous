@@ -9,7 +9,7 @@ import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, test } from "node:test";
 import { createHarness } from "../src/index.js";
-import type { Step } from "../src/index.js";
+import type { HarnessFailure, Step } from "../src/index.js";
 import { caseRoot, fakeCase } from "./helpers/fake-case.js";
 
 const ROOT = caseRoot("codex-permissions");
@@ -178,6 +178,21 @@ describe("a Codex step with a sandbox", () => {
     } finally {
       await c.harness.release();
     }
+  });
+
+  test("a kept-out entry that holds a path the step must write fails the turn before app-server starts, naming both", async () => {
+    const c = sandboxCase();
+    // The entry is the path itself, a folder above it, or a pattern that matches a folder above it.
+    for (const entry of [c.cwd, c.home, join(c.home, "*")]) {
+      const sandbox = { ...c.sandbox, denyWrite: [...c.sandbox.denyWrite, entry] };
+      await assert.rejects(c.harness.run(c.step({ prompt: "Fix the sign.", mode: "workspace-write", sandbox })), (error: HarnessFailure) => {
+        assert.deepEqual(error.failure, { kind: "failed", retry: false });
+        assert.equal(error.message, `The kept-out entry ${entry} covers ${c.cwd}, which the step must write, so the step does not run.`);
+        return true;
+      });
+    }
+    assert.deepEqual(c.argv(), [], "no app-server started");
+    assert.deepEqual(c.lines(), [], "no turn ran");
   });
 
   test("a step under a profile grants no extra rights Codex asks for", async () => {
