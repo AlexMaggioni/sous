@@ -7,30 +7,24 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { ASKED_REFUSAL, addAsked, questionText } from "../ask.js";
-import { addUsage, checkStep, noUsage, StepFailure } from "../failure.js";
+import { checkStep, StepFailure } from "../failure.js";
 import { toStrictJsonSchema } from "../schema.js";
 import { refusal } from "../tools.js";
 import type { Held, HeldProgram } from "../held.js";
 import type { Failure, HistoryEntry, Step, StepEvents, StepResult } from "../types.js";
-import { configuredServers, DEFAULT_MODE, MODES, type Mode, mergeLimits, resetAt, threadConfig, toolNotes, turnUsage } from "./config.js";
-import type { AccountRateLimitsUpdatedNotification } from "./generated/v2/AccountRateLimitsUpdatedNotification.js";
+import { configuredServers, DEFAULT_MODE, MODES, type Mode, protocolEnv, resetAt, threadConfig, toolNotes } from "./config.js";
 import type { CommandExecutionRequestApprovalResponse } from "./generated/v2/CommandExecutionRequestApprovalResponse.js";
-import type { ErrorNotification } from "./generated/v2/ErrorNotification.js";
 import type { FileChangeRequestApprovalResponse } from "./generated/v2/FileChangeRequestApprovalResponse.js";
-import type { ItemCompletedNotification } from "./generated/v2/ItemCompletedNotification.js";
-import type { ItemStartedNotification } from "./generated/v2/ItemStartedNotification.js";
 import type { McpServerElicitationRequestParams } from "./generated/v2/McpServerElicitationRequestParams.js";
 import type { McpServerElicitationRequestResponse } from "./generated/v2/McpServerElicitationRequestResponse.js";
 import type { PermissionsRequestApprovalParams } from "./generated/v2/PermissionsRequestApprovalParams.js";
 import type { PermissionsRequestApprovalResponse } from "./generated/v2/PermissionsRequestApprovalResponse.js";
-import type { RateLimitSnapshot } from "./generated/v2/RateLimitSnapshot.js";
 import type { ThreadGoalUpdatedNotification } from "./generated/v2/ThreadGoalUpdatedNotification.js";
-import type { ThreadTokenUsageUpdatedNotification } from "./generated/v2/ThreadTokenUsageUpdatedNotification.js";
 import type { Turn } from "./generated/v2/Turn.js";
 import type { TurnCompletedNotification } from "./generated/v2/TurnCompletedNotification.js";
-import type { TurnError } from "./generated/v2/TurnError.js";
 import type { UserInput } from "./generated/v2/UserInput.js";
 import { codexEnv, codexLogin } from "./program.js";
+import { newTally, tallyNotification } from "./protocol.js";
 import { AppServer, RpcError, type ThreadOpened } from "./rpc.js";
 import { expandPrompt, goalReport, readSlash, type Slash } from "./slash.js";
 import { steerTurn } from "./steer.js";
@@ -115,6 +109,8 @@ function requestHandler(step: Step, history: (entry: Omit<HistoryEntry, "at">) =
         const meta = p._meta as { codex_approval_kind?: string } | null;
         // A tool approval runs unless the lists refuse it. A form wants a person, so it is declined.
         if (meta?.codex_approval_kind !== "mcp_tool_call") return { action: "decline", content: null, _meta: null } satisfies McpServerElicitationRequestResponse;
+        // sous's own tools run whatever the step's lists say.
+        if (step.protocol && p.serverName === "sous") return { action: "accept", content: null, _meta: null } satisfies McpServerElicitationRequestResponse;
         const tool = `mcp__${p.serverName}__${running.get(p.serverName) ?? ""}`;
         const why = refusal(step.tools, tool);
         if (why) decline(tool, why);
@@ -134,42 +130,6 @@ function requestHandler(step: Step, history: (entry: Omit<HistoryEntry, "at">) =
   };
 }
 
-type Item = ItemStartedNotification["item"];
-type Log = (entry: Omit<HistoryEntry, "at">) => void;
-
-/** Records a tool call when its item starts. An MCP call also notes the tool its server runs now. */
-function itemStarted(item: Item, history: Log, running: Map<string, string>): void {
-  if (item.type === "commandExecution") history({ role: "assistant", kind: "toolCall", text: item.command, toolName: "Bash" });
-  else if (item.type === "fileChange") history({ role: "assistant", kind: "toolCall", text: item.changes.map((change) => change.path).join("\n"), toolName: "Edit" });
-  else if (item.type === "mcpToolCall") {
-    running.set(item.server, item.tool);
-    history({ role: "assistant", kind: "toolCall", text: JSON.stringify(item.arguments ?? {}), toolName: `mcp__${item.server}__${item.tool}` });
-  }
-}
-
-/** Records an item that completed, and gives the text of the answer or the review it carries. */
-function itemCompleted(item: Item, history: Log, running: Map<string, string>): string | undefined {
-  if (item.type === "agentMessage") {
-    history({ role: "assistant", kind: "text", text: item.text });
-    return item.text;
-  }
-  if (item.type === "exitedReviewMode") {
-    history({ role: "assistant", kind: "text", text: item.review });
-    return item.review;
-  }
-  if (item.type === "commandExecution") {
-    const failed = item.status !== "completed" || (item.exitCode !== null && item.exitCode !== 0);
-    history({ role: "tool", kind: "toolResult", text: item.aggregatedOutput ?? "", ...(failed ? { isError: true } : {}) });
-  } else if (item.type === "fileChange") {
-    history({ role: "tool", kind: "toolResult", text: item.status, ...(item.status !== "completed" ? { isError: true } : {}) });
-  } else if (item.type === "mcpToolCall") {
-    running.delete(item.server);
-    const failed = item.error !== null || item.status !== "completed";
-    history({ role: "tool", kind: "toolResult", text: JSON.stringify(item.error ?? item.result ?? null), ...(failed ? { isError: true } : {}) });
-  }
-  return undefined;
-}
-
 export async function runCodex(path: string, step: Step, events: StepEvents, held: Held<CodexProgram>): Promise<StepResult> {
   const notes: string[] = [...toolNotes(step)];
   if (step.skills?.length) notes.push(`Codex gets no skills from a step, so ${step.skills.join(", ")} did not reach it.`);
@@ -185,13 +145,7 @@ export async function runCodex(path: string, step: Step, events: StepEvents, hel
   let threadId: string | undefined;
   let turnId: string | undefined;
   let model = step.model ?? "";
-  let text = "";
-  let spent = noUsage();
-  let lastTotal: number | undefined;
-  let lastError: TurnError | undefined;
-  const limits = new Map<string, RateLimitSnapshot>();
-  // The tool each MCP server runs now, since an MCP approval names only the server.
-  const running = new Map<string, string>();
+  const tally = newTally();
 
   const slash = readSlash(step.prompt);
   // The command each kind of slash prompt is, as the person typed it.
@@ -228,7 +182,7 @@ export async function runCodex(path: string, step: Step, events: StepEvents, hel
   const turnDone = new Promise<Pick<Turn, "status" | "error">>((resolve) => (finish = resolve));
 
   const fail = (message: string, failure: Failure): never => {
-    throw new StepFailure(message, failure, { usage: spent, ...(threadId ? { sessionId: threadId } : {}), notes });
+    throw new StepFailure(message, failure, { usage: tally.spent, ...(threadId ? { sessionId: threadId } : {}), notes });
   };
 
   function onNotification(method: string, params: unknown) {
@@ -256,38 +210,6 @@ export async function runCodex(path: string, step: Step, events: StepEvents, hel
         if (goalStatus !== "active" && !goalTurn) finish(goalEnd({ status: "completed", error: null }));
         break;
       }
-      case "thread/tokenUsage/updated": {
-        const p = params as ThreadTokenUsageUpdatedNotification;
-        // A repeat with the same total carries the same response's usage.
-        if (p.threadId !== threadId || p.turnId !== turnId || p.tokenUsage.total.totalTokens === lastTotal) break;
-        lastTotal = p.tokenUsage.total.totalTokens;
-        spent = addUsage(spent, turnUsage(p.tokenUsage.last));
-        events.usage?.(spent);
-        break;
-      }
-      case "account/rateLimits/updated": {
-        const { rateLimits } = params as AccountRateLimitsUpdatedNotification;
-        const id = rateLimits.limitId ?? "codex";
-        limits.set(id, mergeLimits(limits.get(id), rateLimits));
-        break;
-      }
-      case "item/started": {
-        const { item, threadId: thread } = params as ItemStartedNotification;
-        if (thread === threadId) itemStarted(item, history, running);
-        break;
-      }
-      case "item/completed": {
-        const { item, threadId: thread } = params as ItemCompletedNotification;
-        if (thread === threadId) text = itemCompleted(item, history, running) ?? text;
-        break;
-      }
-      case "error": {
-        const p = params as ErrorNotification;
-        if (p.threadId !== threadId) break;
-        if (!p.willRetry) lastError = p.error;
-        history({ role: "assistant", kind: "error", text: p.error.message, isError: true });
-        break;
-      }
       case "turn/completed": {
         const p = params as TurnCompletedNotification;
         if (p.threadId !== threadId || (turnId && p.turn.id !== turnId)) break;
@@ -299,6 +221,8 @@ export async function runCodex(path: string, step: Step, events: StepEvents, hel
         finish(goalEnd(p.turn));
         break;
       }
+      default:
+        tallyNotification(method, params, tally, { threadId, turnId }, history, events);
     }
   }
 
@@ -336,13 +260,13 @@ export async function runCodex(path: string, step: Step, events: StepEvents, hel
   // What config/read gave that the step could not honor. A kept program brings its own.
   let configNotes: string[] = kept?.notes ?? [];
   try {
-    const handlers = { notification: onNotification, request: requestHandler(step, history, running, ask) };
+    const handlers = { notification: onNotification, request: requestHandler(step, history, tally.running, ask) };
     if (kept) {
       threadId = kept.threadId;
       model = step.model || kept.model;
       kept.server.handlers = handlers;
     } else {
-      server = await openServer(path, codexEnv(step.account, undefined, step.env), step.cwd);
+      server = await openServer(path, { ...codexEnv(step.account, undefined, step.env), ...protocolEnv(step) }, step.cwd);
       server.handlers = handlers;
       const opened = await openThread(server, step, mode, (found) => (configNotes = found), fail);
       threadId = opened.thread.id;
@@ -358,8 +282,8 @@ export async function runCodex(path: string, step: Step, events: StepEvents, hel
     events.delivered?.();
     if (started.text !== undefined) {
       // A goal's report or clear runs no turn.
-      text = started.text;
-      history({ role: "assistant", kind: "text", text });
+      tally.text = started.text;
+      history({ role: "assistant", kind: "text", text: tally.text });
       finish({ status: "completed", error: null });
     } else if (started.turnId) {
       turnId ??= started.turnId;
@@ -372,7 +296,8 @@ export async function runCodex(path: string, step: Step, events: StepEvents, hel
     turn = await Promise.race([turnDone, exited]);
     // A stop after the turn completed keeps the answer, as on Claude Code.
     if (!step.signal?.aborted || turn.status === "completed") {
-      const base = { sessionId: threadId, model, text, usage: spent, ...(asked !== undefined ? { asked } : {}), ...(notes.length ? { notes } : {}) };
+      const counted = { ...(asked !== undefined ? { asked } : {}), ...(tally.refusedStops ? { refusedStops: tally.refusedStops } : {}), ...(notes.length ? { notes } : {}) };
+      const base = { sessionId: threadId, model, text: tally.text, usage: tally.spent, ...counted };
       answer = answerOf(base, turn, Boolean(step.schema));
     }
   } catch (error) {
@@ -403,12 +328,12 @@ export async function runCodex(path: string, step: Step, events: StepEvents, hel
   if (turn.status === "interrupted" || step.signal?.aborted) {
     return fail("The step was stopped.", step.signal?.aborted ? { kind: "stopped" } : { kind: "failed", retry: true });
   }
-  if (turn.status === "completed") return fail("Codex gave an answer that is not JSON, so it has no value for the schema.", { kind: "schema", text });
-  const error = turn.error ?? lastError;
+  if (turn.status === "completed") return fail("Codex gave an answer that is not JSON, so it has no value for the schema.", { kind: "schema", text: tally.text });
+  const error = turn.error ?? tally.lastError;
   const info = error?.codexErrorInfo;
   const message = error?.message ?? "Codex ended the turn without an answer.";
   if (info === "usageLimitExceeded") {
-    const at = resetAt(limits.values()) ?? (await readReset(path, step));
+    const at = resetAt(tally.limits.values()) ?? (await readReset(path, step));
     return fail(message, { kind: "usage_limit", ...(at ? { resetAt: at } : {}) });
   }
   if (info === "unauthorized") return fail(message, { kind: "auth" });
@@ -515,7 +440,7 @@ export interface CodexProgram extends HeldProgram {
  * model, effort and schema, so those stay out.
  */
 function codexFits(path: string, step: Step): string {
-  return JSON.stringify([path, step.cwd, step.account ?? null, step.instructions ?? null, step.tools ?? null, step.skills ?? null, step.mcpServers ?? null, step.mode ?? null, step.ask === true]);
+  return JSON.stringify([path, step.cwd, step.account ?? null, step.instructions ?? null, step.tools ?? null, step.skills ?? null, step.mcpServers ?? null, step.mode ?? null, step.ask === true, step.protocol ?? null]);
 }
 
 function codexProgram(server: AppServer, threadId: string, model: string, notes: string[], fits: string): CodexProgram {
@@ -537,8 +462,11 @@ async function openThread(
   fail: (message: string, failure: Failure) => never,
 ): Promise<ThreadOpened> {
   const read = await server.request("config/read", { includeLayers: true, cwd: step.cwd });
-  const { config, notes } = threadConfig(step, configuredServers(read));
+  const { config, notes, problem } = threadConfig(step, configuredServers(read));
   found(notes);
+  if (problem) fail(problem, { kind: "failed", retry: false });
+  // sous's words go after the step's own instructions.
+  const instructions = [step.instructions, step.protocol?.instructions].filter(Boolean).join("\n\n");
   const thread = {
     cwd: step.cwd,
     approvalPolicy: mode.approvalPolicy,
@@ -546,7 +474,7 @@ async function openThread(
     sandbox: mode.sandbox,
     config,
     ...(step.model ? { model: step.model } : {}),
-    ...(step.instructions ? { developerInstructions: step.instructions } : {}),
+    ...(instructions ? { developerInstructions: instructions } : {}),
   };
   if (!step.resume) return server.request("thread/start", thread);
   try {

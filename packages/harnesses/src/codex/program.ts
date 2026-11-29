@@ -57,3 +57,8 @@ export function codexEnv(account: Account | undefined, base: Record<string, stri
   else delete env.CODEX_HOME;
   return env;
 }
+
+/** What sous's Stop hook reads from the environment Codex gives it: the endpoint, the session's token and the reason to refuse with. */
+export function stopHookPlace(env: Record<string, string | undefined> = process.env) {
+  return { url: env.SOUS_STOP_URL || undefined, token: env.SOUS_TOKEN || undefined, reason: env.SOUS_STOP_REASON || undefined };
+}

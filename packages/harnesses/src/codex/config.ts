@@ -1,6 +1,7 @@
 // What a step sends Codex: the mode preset, the thread config with its MCP servers and deny
-// list, and how the adapter reads token usage and rate limits back.
+// list, sous's own server and Stop hook, and how the adapter reads token usage and rate limits back.
 
+import { fileURLToPath } from "node:url";
 import { mcpTool, toolName } from "../tools.js";
 import type { McpServer, Step, Usage } from "../types.js";
 import { usage } from "../failure.js";
@@ -35,12 +36,18 @@ export const DEFAULT_MODE = "agent";
 /** Codex config keys cannot hold whitespace, so a server name's whitespace becomes underscores. */
 export const serverName = (name: string) => name.replace(/\p{White_Space}/gu, "_");
 
-/** The MCP server names the user's config files give, from config/read with its layers. */
-export function configuredServers(read: ConfigReadResponse): Set<string> {
-  const names = new Set<string>();
+/** The MCP servers the user's config files give, from config/read with its layers, each with the keys its tables set. */
+export function configuredServers(read: ConfigReadResponse): Map<string, Set<string>> {
+  const servers = new Map<string, Set<string>>();
   const tables = [read.config.mcp_servers, ...(read.layers ?? []).map((layer) => asObject(layer.config)?.mcp_servers)];
-  for (const table of tables) for (const name of Object.keys(asObject(table) ?? {})) names.add(name);
-  return names;
+  for (const table of tables) {
+    for (const [name, server] of Object.entries(asObject(table) ?? {})) {
+      const keys = servers.get(name) ?? new Set<string>();
+      for (const key of Object.keys(asObject(server) ?? {})) keys.add(key);
+      servers.set(name, keys);
+    }
+  }
+  return servers;
 }
 
 function asObject(value: unknown): Record<string, JsonValue | undefined> | undefined {
@@ -59,15 +66,27 @@ export function serverConfig(server: McpServer): Record<string, JsonValue> {
  * configured name would keep the configured keys, and a clash of transports fails the thread.
  * The step turns the configured server off and runs its own under a new name instead.
  * Deny entries for MCP tools become disabled_tools on the server that runs.
+ *
+ * A step with sous's endpoint runs sous's server under the name sous, with its tools approved
+ * ahead of time and the token read from SOUS_TOKEN, so the token is in no argument. Its tools run
+ * whatever the step's lists say, and a step server named sous does not run. A configured sous
+ * merges with it, so a configured sous table that sets a key sous's does not is a problem that
+ * fails the step at its start. With a stop hook, the config sets sous's Stop hook command and
+ * bypass_hook_trust, since Codex runs an untrusted hook only with it.
  */
-export function threadConfig(step: Step, configured: Set<string>): { config: Record<string, JsonValue>; notes: string[] } {
+export function threadConfig(step: Step, configured: Map<string, Set<string>>): { config: Record<string, JsonValue>; notes: string[]; problem?: string } {
   const notes: string[] = [];
   const servers: Record<string, Record<string, JsonValue>> = {};
+  const protocol = step.protocol;
   // A step server's name, or a configured name, to the name it runs under.
   const runsAs = new Map<string, string>();
-  const taken = new Set(configured);
+  const taken = new Set(configured.keys());
   for (const server of step.mcpServers ?? []) {
     const name = serverName(server.name);
+    if (protocol && name === SOUS) {
+      notes.push("sous runs its own MCP server named sous in this step, so the step's server sous did not run.");
+      continue;
+    }
     let as = name;
     if (configured.has(name)) {
       servers[name] = { enabled: false };
@@ -79,7 +98,16 @@ export function threadConfig(step: Step, configured: Set<string>): { config: Rec
     runsAs.set(name, as);
     servers[as] = serverConfig(server);
   }
-  for (const name of configured) if (!runsAs.has(name)) runsAs.set(name, name);
+  for (const name of configured.keys()) if (!runsAs.has(name)) runsAs.set(name, name);
+  if (protocol) {
+    servers[SOUS] = { url: protocol.url, bearer_token_env_var: "SOUS_TOKEN", default_tools_approval_mode: "approve" };
+    const extra = [...(configured.get(SOUS) ?? [])].filter((key) => !(key in servers[SOUS]!));
+    if (extra.length) {
+      const keys = extra.map((key) => `"${key}"`).join(", ");
+      const problem = `Your Codex config has an MCP server named sous that sets ${keys}, which sous's own server sous does not set. Codex would merge the two, so the step cannot run. Rename your server sous in your Codex config.`;
+      return { config: {}, notes, problem };
+    }
+  }
 
   for (const entry of step.tools?.deny ?? []) {
     const name = toolName(entry);
@@ -87,6 +115,10 @@ export function threadConfig(step: Step, configured: Set<string>): { config: Rec
     if (!whole) continue;
     const parsed = mcpTool(entry);
     const server = serverName(parsed?.server ?? whole[1]!);
+    if (protocol && server === SOUS) {
+      notes.push(`sous's own tools run whatever the step's lists say, so the deny entry ${entry} turned nothing off.`);
+      continue;
+    }
     const as = runsAs.get(server);
     if (!as) {
       notes.push(`No MCP server ${server} runs in this step, so the deny entry ${entry} has nothing to turn off.`);
@@ -105,7 +137,32 @@ export function threadConfig(step: Step, configured: Set<string>): { config: Rec
   if (Object.keys(servers).length) config.mcp_servers = servers;
   // Codex offers request_user_input outside plan mode only with this feature on.
   if (step.ask) config.features = { default_mode_request_user_input: true };
+  if (protocol?.stopHook) {
+    config.hooks = { Stop: [{ hooks: [{ type: "command", command: stopHookCommand(), timeout: 30 }] }] };
+    config.bypass_hook_trust = true;
+  }
   return { config, notes };
+}
+
+const SOUS = "sous";
+
+/** The built hook script. From src under tsx and from dist alike, it is the one in dist. */
+const STOP_HOOK = fileURLToPath(new URL("../../dist/codex/stop-hook.js", import.meta.url));
+
+/** The text in POSIX double quotes, which Codex's shell reads as one word. */
+const quoted = (text: string) => `"${text.replace(/[\\"$`]/g, (char) => `\\${char}`)}"`;
+
+/** The Stop hook's command: this node running the built stop-hook.js. Its address, token and reason come from the environment. */
+const stopHookCommand = () => `${quoted(process.execPath)} ${quoted(STOP_HOOK)}`;
+
+/**
+ * The variables a step with sous's endpoint adds to Codex's environment: the token sous's server
+ * sends as its bearer, and the address and reason sous's Stop hook reads. A step without them
+ * clears them, so a caller's own values never reach the step.
+ */
+export function protocolEnv(step: Step): Record<string, string | undefined> {
+  const protocol = step.protocol;
+  return { SOUS_TOKEN: protocol?.token, SOUS_STOP_URL: protocol?.stopHook ? protocol.url : undefined, SOUS_STOP_REASON: protocol?.stopHook };
 }
 
 /** Notes for the parts of a step's tool lists that Codex has no switch for. */
