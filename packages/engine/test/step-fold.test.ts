@@ -51,6 +51,15 @@ describe("foldStep", () => {
     ]);
   });
 
+  it("settles a running step as silent when its turn ended with no report, and as done for an end with no such field", () => {
+    const steps: WorkflowAgentSnapshot[] = [];
+    foldStep(steps, start(0, "a"), "t1");
+    foldStep(steps, start(1, "b"), "t1");
+    foldStep(steps, { type: "agentEnd", scope: "run", callIndex: 0, silent: true }, "t2");
+    foldStep(steps, { type: "agentEnd", scope: "run", callIndex: 1 }, "t2");
+    assert.deepEqual(steps.map(({ status }) => status), ["silent", "done"]);
+  });
+
   it("changes nothing for an end with no running step", () => {
     const steps: WorkflowAgentSnapshot[] = [];
     assert.equal(foldStep(steps, { type: "agentEnd", scope: "run", callIndex: 0 }, "t1"), undefined);

@@ -9,8 +9,9 @@
 // ── Shared ──
 
 /** The status every page shows, each with one icon (DESIGN.md, "Status icons"). "needs" is a
- *  run or step that waits on the person: a question, an approval or a breakpoint. */
-export type Status = "queued" | "running" | "done" | "paused" | "stopped" | "skipped" | "failed" | "needs";
+ *  run or step that waits on the person: a question, an approval or a breakpoint. "silent" is a
+ *  step call whose turn ended with no report to sous, which is never done. */
+export type Status = "queued" | "running" | "done" | "silent" | "paused" | "stopped" | "skipped" | "failed" | "needs";
 
 export type Harness = "claude" | "codex";
 

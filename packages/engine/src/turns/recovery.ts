@@ -5,7 +5,7 @@
 // loop (loop.ts) and a step with until "turn" (session.ts) read each turn's value through here.
 // Nothing here does I/O.
 
-import { noReportError, stepLimitError } from "../errors.js";
+import { noReportError, stepLimitError, type WorkflowError } from "../errors.js";
 import { WORDS } from "../protocol/words.js";
 import { handedOver } from "./status.js";
 
@@ -30,6 +30,24 @@ function refusedStopsOf(value: unknown): number {
 }
 
 /**
+ * The NO_REPORT error the step fails with after one turn, or undefined when the step goes on.
+ * `value` is the turn's value as the step reads it. `turn` is what the step had when it sent the
+ * turn: its maxRepairs, the repairs left for the turn, and whether the turn was the status
+ * question, as the turn's until carries them. repairs() decides each turn by this rule, and the
+ * call's end (turn-end.ts) shows the same.
+ */
+export function noReportAfter(label: string, value: unknown, turn: { maxRepairs?: number; repairsLeft?: number; statusQuestion?: boolean }): WorkflowError | undefined {
+  const { maxRepairs, statusQuestion } = turn;
+  const left = turn.repairsLeft ?? maxRepairs ?? 0;
+  const stops = refusedStopsOf(value);
+  if (maxRepairs !== undefined && stops > left) return noReportError(label, maxRepairs, maxRepairs - left + stops);
+  if (!isSilent(value)) return undefined;
+  if (statusQuestion) return noReportError(label);
+  if (maxRepairs !== undefined && stops >= left) return noReportError(label, maxRepairs);
+  return undefined;
+}
+
+/**
  * The step's count of refused stops and status questions. `after(value)` reads one turn's value
  * and gives the status question to send next, or undefined when the turn reported. It throws
  * NO_REPORT when the count goes past maxRepairs, even on a turn that reported, when the turn that
@@ -41,14 +59,13 @@ export function repairs(label: string, maxRepairs: number | undefined): { after(
   let asked = false;
   return {
     after(value) {
+      const error = noReportAfter(label, value, { ...(maxRepairs === undefined ? {} : { maxRepairs, repairsLeft: maxRepairs - used }), statusQuestion: asked });
+      if (error) throw error;
       used += refusedStopsOf(value);
-      if (maxRepairs !== undefined && used > maxRepairs) throw noReportError(label, maxRepairs, used);
       if (!isSilent(value)) {
         asked = false;
         return undefined;
       }
-      if (asked) throw noReportError(label);
-      if (maxRepairs !== undefined && used >= maxRepairs) throw noReportError(label, maxRepairs);
       used++;
       asked = true;
       return WORDS.statusQuestion;

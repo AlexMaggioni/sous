@@ -373,6 +373,7 @@ export function projectRunEventForPersistence(
         ...(event.errorRecord === undefined
           ? {}
           : { errorRecord: projectRecordedError(event.errorRecord, state) }),
+        ...(event.silent ? { silent: true as const } : {}),
       };
       break;
     }

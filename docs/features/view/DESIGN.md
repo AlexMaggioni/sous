@@ -62,10 +62,11 @@ Line icons, 14px, drawn with a 1.5px stroke. Only the needs-you dot is filled, s
 | paused | two bars | gray |
 | stopped | small square | gray |
 | skipped | dash | gray |
+| silent | three dots | gray |
 | failed | × | red |
 | needs you | filled dot | copper |
 
-The same icon appears in the list row, the run header, the step row and the graph node. A reader tells every status apart by shape alone.
+The same icon appears in the list row, the run header, the step row and the graph node. A reader tells every status apart by shape alone. Silent is a step call whose turn ended with no report to sous. It is never done, and a later call of the step may still report.
 
 ## Type
 

@@ -455,7 +455,7 @@ function logSteps(manager: WorkflowManager, paths: HomePaths, runId: string, log
   manager.on("agentEnd", (event) => {
     const tokens = event.tokens ? `, ${event.tokens} tokens` : "";
     if (event.error) log(`${stamp()} failed     ${from(event.scope)}${event.label}: ${oneLine(event.error)}${tokens}`);
-    else log(`${stamp()} done       ${from(event.scope)}${event.label}${tokens}`);
+    else log(`${stamp()} ${event.silent ? "silent " : "done   "}    ${from(event.scope)}${event.label}${tokens}`);
   });
   manager.on("log", (event) => log(`${stamp()} log        ${from(event.scope)}${oneLine(event.message, 400)}`));
   manager.on("phase", (event) => log(`${stamp()} phase      ${from(event.scope)}${event.title}`));

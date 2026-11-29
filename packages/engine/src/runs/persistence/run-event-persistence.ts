@@ -444,6 +444,7 @@ function isPersistedEvent(value: unknown): boolean {
         hasOptional(value, "backendId", isProjectedText) &&
         hasOptional(value, "provenance", isProvenance) &&
         hasOptional(value, "errorRecord", isRecordedError) &&
+        hasOptional(value, "silent", (candidate) => candidate === true) &&
         !hasOwn(value, "session")
       );
     case "tokenUsage":

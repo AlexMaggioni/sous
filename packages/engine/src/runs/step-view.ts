@@ -226,7 +226,7 @@ function logEvent(runId: string, event: PersistedRunEvent): Omit<LogEvent, "seq"
     case "agentStart":
       return { kind: "step-start", step: event.label, call: event.callIndex, ...(event.model ? { model: event.model } : {}), ...where };
     case "agentEnd":
-      return { kind: "step-end", step: event.label, call: event.callIndex, status: event.error === undefined ? "done" : "error", ...(event.tokens ? { tokens: event.tokens } : {}), ...(event.error === undefined ? {} : { failure: brief(event.error) }), ...where };
+      return { kind: "step-end", step: event.label, call: event.callIndex, status: event.error !== undefined ? "error" : event.silent ? "silent" : "done", ...(event.tokens ? { tokens: event.tokens } : {}), ...(event.error === undefined ? {} : { failure: brief(event.error) }), ...where };
     case "paused":
       if (event.reason === "checkpoint_required") return { kind: "asks", ...(event.checkpointContext ? { call: event.checkpointContext.callIndex, prompt: brief(event.checkpointContext.prompt) } : {}), ...where };
       return { kind: "paused", ...(event.reason ? { reason: event.reason } : {}), ...where };

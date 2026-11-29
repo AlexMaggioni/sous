@@ -68,6 +68,9 @@ export interface RunAgentEndPayload extends RunEventOrigin {
   backendId?: string;
   provenance?: AgentResultProvenance;
   errorRecord?: WorkflowRecordedError;
+  /** The call's turn ended with no report to sous, so it is silent, never done. Absent on an old
+   *  event, which reads as before. */
+  silent?: true;
 }
 
 export interface RunAgentHistoryPayload extends RunEventOrigin {

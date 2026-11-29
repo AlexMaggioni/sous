@@ -59,6 +59,7 @@ const WORDS: Record<Status, string> = {
   queued: "Starting",
   running: "Running",
   done: "Done",
+  silent: "Silent",
   paused: "Paused",
   stopped: "Stopped",
   skipped: "Skipped",
@@ -167,6 +168,9 @@ function stepStatus(status: string, scope: string, label: string, state: RunStat
       return "queued";
     case "done":
       return "done";
+    // The call's turn ended with no report to sous.
+    case "silent":
+      return "silent";
     case "error":
       return "failed";
     case "skipped":

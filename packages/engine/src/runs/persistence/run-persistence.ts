@@ -49,7 +49,8 @@ export interface PersistedAgentState {
   phase?: string;
   /** Absent on a turn that sent its program nothing. */
   prompt?: string;
-  status: "queued" | "running" | "done" | "error" | "skipped";
+  /** "silent" is a call whose turn ended with no report. */
+  status: "queued" | "running" | "done" | "silent" | "error" | "skipped";
   result?: unknown;
   /** Persisted display projection of the result. */
   resultPreview?: string;

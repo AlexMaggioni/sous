@@ -188,7 +188,10 @@ A script has these steps (see also [the engine README](../packages/engine/README
   the script can catch. With `maxRepairs: 0`, sous refuses no stop and asks no question, and a
   turn with no report fails the step with `NO_REPORT` at once. A step with `until: "turn"` and no
   schema needs no report. The journal row of each turn keeps its sous calls, and counts the
-  refused stops, status questions and refused calls.
+  refused stops, status questions and refused calls. Each turn is one call of the step. A call
+  whose turn ended with no report has the status `silent`, never `done`. The call after which the
+  step fails, with `NO_REPORT` or with `STEP_LIMIT` right after a silent turn, has the status
+  `error` and that code.
 
   A prompt goes to the agent as written, the same text you would type in the session. A prompt
   that starts with a slash command, such as `/goal every test passes` or `/code-review`, runs that
@@ -654,8 +657,10 @@ object that holds it under `runs`, `questions`, `workflows`, `schedules` or `pro
 --json` shows 20 runs like `sous list`, and a note says how many more `--all` shows.
 
 `sous show <run> --json` is short: the status, the time and tokens, each step's label, status, time
-and tokens, the questions, and the failure when there is one. It keeps the last 30 steps, and a
-note says how many earlier steps `--full` shows. `--full` adds `record` and `state`, which
+and tokens, the questions, and the failure when there is one. A step's status is `silent` when its
+turn ended with no report to sous, so it is not done. Its next call shows how the step went on.
+The plain `sous show` and `sous step` print the same word. It keeps the last 30 steps, and a note
+says how many earlier steps `--full` shows. `--full` adds `record` and `state`, which
 `show --json` printed before, and gives each question with every field the inbox keeps. A run
 paused at a usage limit has `resumesAt`, the time the service resumes it. A run whose steps started
 runs with `sous run` has `childRuns`: each one's id, workflow, status and the session that started
@@ -674,7 +679,8 @@ each command to run instead. A reply without
 command, and `--value-json` reads the text as JSON. Text that does not parse goes as text, and a
 note says so. `sous log --json` gives `runId`, `events`, `after` and `more`. Each event has `seq`,
 `at` and `kind`, which is one of `step-start`, `step-end`, `asks`, `answered`, `paused`, `resumed`
-and `ended`. An event of a nested run also has `scope`. `after` is the seq of the last event given.
+and `ended`. A `step-end` event's `status` is `done`, `error`, or `silent` for a turn that ended
+with no report. An event of a nested run also has `scope`. `after` is the seq of the last event given.
 `--after <seq>` reads the events after that seq, so `sous log <run> --json --after <after>` gives
 the next page. A page holds at most 100 events and stays under 8,000 characters. `more` is true
 when more events wait, and `next` then holds the call for the next page. An `--after` past the last event gives

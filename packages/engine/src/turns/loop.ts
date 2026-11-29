@@ -92,6 +92,9 @@ function statusOf(value: unknown): { status: string; result: unknown; message: s
   return { ...status, turns: counted };
 }
 
+/** True when a turn of a step that runs until done reads as silent: no status, so never done. */
+export const readsSilent = (value: unknown): boolean => statusOf(value).status === "silent";
+
 /** Runs the step's turns until "done" and its checks pass, and gives the done result. */
 export async function runUntilDone(prompt: string, options: LoopOptions, deps: LoopDeps): Promise<unknown> {
   const checks = options.check === undefined ? [] : Array.isArray(options.check) ? options.check : [options.check];

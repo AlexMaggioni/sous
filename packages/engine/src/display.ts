@@ -8,7 +8,8 @@ import type { RoomNote } from "./room/room.js";
 import { answerWords } from "./turns/status.js";
 import type { RoomTag, RunAgentEndPayload, RunAgentStartPayload } from "./run-events.js";
 
-export type WorkflowAgentStatus = "queued" | "running" | "done" | "error" | "skipped";
+/** "silent" is a call whose turn ended with no report to sous: never done. */
+export type WorkflowAgentStatus = "queued" | "running" | "done" | "silent" | "error" | "skipped";
 
 export interface WorkflowAgentSnapshot {
   id: number;
@@ -83,7 +84,7 @@ export function preview(value: unknown, max = 80): string {
  *  session. */
 export type StepEvent =
   | ({ type: "agentStart" } & Pick<RunAgentStartPayload, "scope" | "callIndex" | "label" | "phase" | "prompt" | "model" | "room">)
-  | ({ type: "agentEnd" } & Pick<RunAgentEndPayload, "scope" | "callIndex" | "error" | "errorCode" | "recoverable" | "tokens" | "model" | "usage" | "provenance" | "session"> & { errorRecord?: object; resultPreview?: string });
+  | ({ type: "agentEnd" } & Pick<RunAgentEndPayload, "scope" | "callIndex" | "error" | "errorCode" | "recoverable" | "tokens" | "model" | "usage" | "provenance" | "session" | "silent"> & { errorRecord?: object; resultPreview?: string });
 
 /**
  * Fold one step event into the step list, at the time `at`, and return the step it touched. The
@@ -91,8 +92,9 @@ export type StepEvent =
  * live, for the steps the saved state does not have yet.
  *
  * A step is its scope and its call index. A start adds the step, or starts the listed one again
- * in its place. An end settles the running step: "error" when it carries an error record, "done"
- * otherwise. An end with no running step changes nothing.
+ * in its place. An end settles the running step: "error" when it carries an error record, "silent"
+ * when its turn ended with no report, "done" otherwise. An end with no running step changes
+ * nothing.
  *
  * The keys go in the order the saved state has always had, since `sous show --json` prints them
  * in that order. So the start sets phase and model even when they are undefined.
@@ -118,7 +120,7 @@ export function foldStep(steps: WorkflowAgentSnapshot[], event: StepEvent, at: s
   }
   const step = index === -1 ? undefined : steps[index]!;
   if (step?.status !== "running") return undefined;
-  step.status = event.errorRecord ? "error" : "done";
+  step.status = event.errorRecord ? "error" : event.silent ? "silent" : "done";
   if (event.resultPreview !== undefined) step.resultPreview = event.resultPreview;
   if (event.error !== undefined) step.error = event.error;
   if (event.errorCode !== undefined) step.errorCode = event.errorCode;

@@ -21,12 +21,13 @@ import type {
 } from "./steps/agent-run.js";
 import { checkSessionFields } from "./turns/session-fields.js";
 import { untilFields, untilHash, type Until } from "./turns/until.js";
+import { turnEnd } from "./turns/turn-end.js";
 import { readStatus } from "./turns/status.js";
 import type { AgentRunner, StepAsk, StepRoute } from "./steps/agent-runner.js";
 import type { RoomWords } from "./room/prompt.js";
 import type { RoomNote } from "./room/room.js";
 import { rewaited, waitedOf, type TurnMark } from "./room/turn-mark.js";
-import type { RoomTag } from "./run-events.js";
+import type { RoomTag, RunAgentEndPayload } from "./run-events.js";
 import type { SessionPlaces } from "./turns/session.js";
 import { endSession, forkSession, sessionCost, sessionRefOf, type SessionEntry } from "./turns/session-map.js";
 import type {
@@ -328,26 +329,8 @@ export interface WorkflowRunOptions extends WorkflowAgentOptions {
    * hash. Tests give them.
    */
   rooms?: { onRoom?: (room: RoomNote, context: WorkflowCallbackContext) => void; words?: Partial<RoomWords> };
-  onAgentEnd?: (event: {
-    label: string;
-    phase?: string;
-    result: unknown;
-    tokens?: number;
-    worktree?: string;
-    model?: string;
-    error?: string;
-    errorCode?: WorkflowErrorCode;
-    recoverable?: boolean;
-    /** The call's session record (live or journal-replayed), when one exists. */
-    session?: AgentSessionRecord;
-    callIndex: number;
-    scope: string;
-    usage?: AgentUsage;
-    modelResolved?: string;
-    backendId?: string;
-    provenance?: AgentResultProvenance;
-    errorRecord?: WorkflowRecordedError;
-  }) => void;
+  /** A call's end. `session` is its session record (live or journal-replayed), when one exists. */
+  onAgentEnd?: (event: Omit<RunAgentEndPayload, "runId">) => void;
   onAgentHistory?: (event: {
     label: string;
     phase?: string;
@@ -1052,10 +1035,9 @@ async function runLevel<T>(
     });
     const callIndex = stepSlot.index;
 
-    const emitAgentEnd = (
-      event: Omit<NonNullable<WorkflowRunOptions["onAgentEnd"]> extends (event: infer E) => void ? E : never, "callIndex" | "scope">,
-    ) => {
-      const terminalEvent = deepFreeze({ ...event, callIndex, scope: runId });
+    // A silent turn's end says so, and the turn that ends its step with NO_REPORT ends failed.
+    const emitAgentEnd = (event: Omit<RunAgentEndPayload, "runId" | "callIndex" | "scope">) => {
+      const terminalEvent = deepFreeze({ ...turnEnd(event, agentOptions.until), callIndex, scope: runId });
       guardTerminal("onAgentEnd", () => options.onAgentEnd?.(terminalEvent));
     };
 

@@ -444,7 +444,16 @@ function rollup(list: Status[], ctx: Ctx): Status {
   for (const s of ["needs", "failed", "running", "paused", "stopped"] as const) if (list.includes(s)) return s;
   if (list.every((s) => !ran(s))) return list.includes("queued") ? "queued" : "skipped";
   if (list.every((s) => s === "done" || s === "skipped")) return "done";
+  // A silent call no later call of its step followed never makes the box done.
+  if (list.includes("silent")) return ctx.ended ? "stopped" : "running";
   return ctx.ended ? "done" : "running";
+}
+
+/** The leaves' statuses for rollup. A silent call counts as done once a later call of its step, by label and run, follows it. */
+function boxStatuses(leaves: Leaf[]): Status[] {
+  const scope = (l: Leaf) => l.step?.slice(0, l.step.lastIndexOf(":"));
+  const followed = (l: Leaf, i: number) => leaves.slice(i + 1).some((k) => k.label === l.label && scope(k) === scope(l));
+  return leaves.map((l, i) => (l.status === "silent" && followed(l, i) ? "done" : (l.status ?? "queued")));
 }
 
 /** Fills each workflow and pipeline box from what is inside it: its status, its time, and whether it waits on the person. */
@@ -452,7 +461,7 @@ function fillBoxes(part: Part, ctx: Ctx): Leaf[] {
   if (part.t === "leaf") return [part];
   const leaves = kidsOf(part).flatMap((k) => fillBoxes(k, ctx));
   if (part.t !== "box" || part.kind === "loop") return leaves;
-  const statuses = leaves.map((l) => l.status ?? "queued");
+  const statuses = boxStatuses(leaves);
   part.status = part.body ? rollup(statuses, ctx) : ctx.ended ? "skipped" : "queued";
   const talk = ctx.talks.get(part);
   if (part.status === "done" && talk === "talking") part.status = "running";
