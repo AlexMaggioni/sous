@@ -238,7 +238,9 @@ export interface RecordedCall {
   /**
    * The message an accepted `say` sent: its id, unique across runs, and the sessions it goes to.
    * The engine stores it in the run's queue once the row that records the call is kept, and a
-   * replay stores it under the same id, so it is stored once. A refused call has none.
+   * replay stores it under the same id, so it is stored once. A refused call has none. In a room
+   * turn, a say to the room's members goes to the room's transcript only, so `to` lists only the
+   * recipients outside the room, and a say that names only members has no message.
    */
   message?: { id: string; to: readonly SessionRef[] };
   reply: CallReply;

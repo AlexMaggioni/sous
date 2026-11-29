@@ -29,7 +29,7 @@ import type { RecordedCall, StepEndpoint } from "../protocol/calls.js";
 import type { QueueStore } from "../protocol/queue.js";
 import type { Holder, SessionHolds } from "../runs/session-hold.js";
 import { joinNotes, withNote } from "./answer.js";
-import { runReporting } from "./report.js";
+import { runReporting } from "./run-reporting.js";
 import { NO_USAGE, runOnHarness } from "./on-harness.js";
 import { createStepSessions } from "./step-session.js";
 import { createDeliveries } from "./deliveries.js";
@@ -437,8 +437,8 @@ function pause(ms: number, signal: AbortSignal | undefined): Promise<void> {
   });
 }
 
-/** A test's or the dry run's runner gets the planned step with the engine's own fields, the account
- *  and `report`. The note goes apart from the prompt, in the request. It gets one call, with the
+/** A test's or the dry run's runner gets the planned step with the engine's own fields, the account,
+ *  `report` and `say`. The note goes apart from the prompt, in the request. It gets one call, with the
  *  step's schema, and its `report` ends the step. runReporting reads its value. */
 async function runInner(
   inner: InnerRunner,
@@ -465,6 +465,6 @@ async function runInner(
     ...(account ? { account } : {}),
     ...(note === undefined ? {} : { note }),
   };
-  return runReporting(call, (report) => inner.run(prompt, { ...request, report }));
+  return runReporting(call, (tools) => inner.run(prompt, { ...request, ...tools }));
 }
 

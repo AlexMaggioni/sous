@@ -10,7 +10,7 @@ import { WorkflowError, WorkflowErrorCode } from "../../src/errors.js";
 import type { PlannedRequest } from "../../src/steps/agent-run.js";
 import { createSteps } from "../../src/steps/steps.js";
 import { fakePlace, plantSkill, said, type FakeLine, type FakePlace } from "../helpers/fake-steps.js";
-import { linesOf, plain, run, says, turn } from "../helpers/room-fakes.js";
+import { hasSchema, linesOf, plain, run, says, turn } from "../helpers/room-fakes.js";
 import { reporting } from "../helpers/runners.js";
 
 for (const name of ["CLAUDE_CODE_OAUTH_TOKEN", "CLAUDE_CONFIG_DIR", "CODEX_HOME"]) delete process.env[name];
@@ -137,9 +137,13 @@ describe("a room on a runner of its own", () => {
     const agent = createSteps({
       cwd: place.cwd,
       inner: reporting({
-        run: async (prompt, request) => {
+        run: async (prompt: string, request: PlannedRequest) => {
           seen.push({ prompt, request });
-          return { messages: [], done: true, ...(request.label === "b" ? { decision: { word: "PLUM-47" } } : {}) };
+          // The runner reports itself, and its blank text leaves the report to it. The send with in
+          // is an ordinary step, so its report gives the answer.
+          if (prompt === "/canary") request.report?.({ status: "done", result: "Canary." });
+          else request.report?.(request.label === "b" ? { status: "done", result: { decision: { word: "PLUM-47" }, next: null } } : { status: "done" });
+          return "";
         },
       }),
     });
@@ -222,8 +226,30 @@ const r = room({ name: 'word', goal: 'Agree.', members: [a, b] })`;
     ["a talk with an empty goal", "await r.talk({ goal: ' ' })", /^talk\(\): goal is a text/],
     ["a send outside the room to a member while the room talks", "const t = r.talk()\nt.catch(() => {})\nawait a.send('Hi.')\nawait t", /^session "a": a send\(\) outside the room "word" is refused while the room talks/],
     ["agent() in a room", "await agent('Hi.', { in: r })", /^agent\(\) takes no in\. Only a member's send\(\) goes into a room\./],
-    ["a schema beside in", "await a.send('Hi.', { in: r, schema: { type: 'object' } })", /^session "a": a send with in takes no schema\. It answers as a room turn does\./],
   ];
+  it("takes a schema beside in, which the send's report must fit", async () => {
+    const place = fakePlace([turn("a", null, { match: "Name a word\\.$", calls: [{ tool: "report", args: { status: "done", result: { word: "plum" } } }] })]);
+    const { result } = await run(place, `${HANDLES}\nreturn await a.send('Name a word.', { in: r, schema: ${WORD_SCHEMA} })`);
+    assert.deepEqual(plain(result.result), { word: "plum" });
+    assert.ok(hasSchema(linesOf(place, "a")[0]?.texts?.[0] ?? ""), "the note gives the send's schema");
+  });
+
+  it("treats schema: null beside in as a send without in treats it: no report fits it, so the step ends with no report", async () => {
+    const failure = async (options: string) => {
+      const place = fakePlace([turn("a", null, { calls: [{ tool: "report", args: { status: "done", result: "Plum." } }] })]);
+      let failed: unknown;
+      await assert.rejects(run(place, `${HANDLES}\nreturn await a.send('Name a word.', ${options})`), (error: unknown) => {
+        failed = error;
+        return error instanceof WorkflowError;
+      });
+      const error = failed as WorkflowError;
+      return [error.code, error.message];
+    };
+    const inRoom = await failure("{ in: r, schema: null }");
+    assert.equal(inRoom[0], WorkflowErrorCode.NO_REPORT, String(inRoom[1]));
+    assert.deepEqual(inRoom, await failure("{ schema: null }"));
+  });
+
   // A talk the script leaves running fails once the run stops it, as any step left running does,
   // so the script catches it.
   for (const [what, body, message] of cases) {

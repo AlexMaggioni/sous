@@ -5,7 +5,7 @@
 import { harnessName, isHarness } from "../agents.js";
 import { EXEC_MODEL } from "../code-steps.js";
 import type { PersistedRunEvent } from "../run-events.js";
-import { answerWords } from "../turns/status.js";
+import { answerWords, sayWords } from "../turns/status.js";
 import type { HomePaths } from "./home.js";
 import { readActivity, scopePrefix, type ActivityLine } from "./records.js";
 import { Refusal, word } from "./refusal.js";
@@ -196,10 +196,12 @@ export function stepView(paths: HomePaths, runId: string, name: string, options:
 /**
  * An activity line with a turn's answer in words. Codex gives the answer as its text, and Claude
  * Code may give it as a StructuredOutput call. Either reads as text, as answerWords gives it. A
- * report to sous stays a tool call, with its status and result in words.
+ * report or a say to sous stays a tool call, with its status and result, or whom it is to and its
+ * text, in words.
  */
 function inWords(line: ActivityLine): ActivityLine {
   if (line.kind === "tool" && line.tool === "mcp__sous__report") return { ...line, text: reportWords(line.text) ?? line.text };
+  if (line.kind === "tool" && line.tool === "mcp__sous__say") return { ...line, text: sayWords(line.text) ?? line.text };
   if (line.kind !== "text" && !(line.kind === "tool" && line.tool === "StructuredOutput")) return line;
   const words = answerWords(line.text);
   if (words === undefined) return line;

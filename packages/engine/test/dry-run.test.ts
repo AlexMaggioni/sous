@@ -1,7 +1,8 @@
 // The dry run's stand-in agents answer through report, as a program on the protocol does. Each
 // step's stand-in calls report once with "done" and a value made from the step's schema, and the
-// step's result is that report's result. A room's decider reports a decision made from the room's
-// schema. No program starts and no endpoint opens.
+// step's result is that report's result. A room member's stand-in says once to all and reports
+// done, and the decider reports a decision made from the room's schema. No program starts and no
+// endpoint opens.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -75,5 +76,29 @@ return { ended: r.ended, decision: r.decision }`,
     assert.ok(Check(DESIGN, decision), "the decision fits the room's schema");
     assert.deepEqual(decision, fabricateFromSchema(DESIGN, "b"), "the decision is made from the room's schema");
     assert.deepEqual(dry.result, { ended: "decided", decision });
+  });
+
+  it("a room member's stand-in says once to all and reports done", async () => {
+    const { paths, projectDir } = testHome({
+      members: `export const meta = { name: 'members', description: 'a dry room with no decider' }
+const a = session({ label: 'a', model: 'claude/haiku' })
+const b = session({ label: 'b', model: 'codex/gpt-fake' })
+return await room({ goal: 'Agree on one design.', members: [a, b] }).talk()`,
+    });
+    const dry = await dryRun(paths, { who: PERSON, workflow: "members", projectDir, inputs: {} });
+    assert.equal(dry.status, "completed", dry.reason);
+    const talk = dry.result as { ended: string; rounds: number; transcript: Array<{ round: number; from: string; to: string; text: unknown }> };
+    assert.deepEqual([talk.ended, talk.rounds], ["agreed", 1], "every member reported done in round 1");
+    for (const label of ["a", "b"]) {
+      const said = talk.transcript.filter((message) => message.from === label);
+      assert.equal(said.length, 1, `${label} said once`);
+      assert.deepEqual([said[0]!.round, said[0]!.to, typeof said[0]!.text], [1, "all", "string"], `${label} said to all`);
+      const reports = (dry.reports ?? []).filter((call) => call.label === label);
+      assert.deepEqual(
+        reports.map((call) => [call.args, call.reply.accepted]),
+        [[{ status: "done" }, true]],
+        `${label} reported done once, with no result`,
+      );
+    }
   });
 });

@@ -23,6 +23,7 @@ import type { CallReports, CallSession, StepSessions } from "./step-session.js";
 import type { RowRecord } from "./agent-run.js";
 import type { SubagentRecord } from "../protocol/calls.js";
 import { WORDS } from "../protocol/words.js";
+import { stepOf, turnEnd } from "./report.js";
 
 const isFailure = (error: unknown): error is HarnessFailure => error instanceof Error && "failure" in error;
 const failureOf = (error: unknown): Failure | undefined => (isFailure(error) ? error.failure : undefined);
@@ -295,12 +296,12 @@ function turnBase(
 
 /**
  * What the step's program gets of its endpoint session. A step that needs a report, since it runs
- * until done or has a schema, gets the stop hook, unless the repairs its maxRepairs leaves for this
- * turn are 0, which allow no refused stop. The hook stays the same while repairs are left, so a
- * kept program goes on.
+ * until done, has a schema or is a turn of a room's talk, gets the stop hook, unless the repairs
+ * its maxRepairs leaves for this turn are 0, which allow no refused stop. The hook stays the same
+ * while repairs are left, so a kept program goes on.
  */
 function protocolOf(call: StepRequest, ends: CallSession): NonNullable<Step["protocol"]> {
-  const needsReport = call.untilDone === true || call.schema !== undefined;
+  const needsReport = call.untilDone === true || call.schema !== undefined || call.room?.talk === true;
   const left = call.limits?.repairsLeft ?? call.limits?.maxRepairs;
   return { ...ends.protocol, ...(needsReport && left !== 0 ? { stopHook: WORDS.stopHook } : {}) };
 }
@@ -314,7 +315,9 @@ function protocolOf(call: StepRequest, ends: CallSession): NonNullable<Step["pro
  *   "turn", a working report ends the step with its result, which fits the schema when there is
  *   one, or with no schema the text, and a question waits for the person.
  * - With no report the turn is silent, which is never read as done. A step with no schema that
- *   does not run until done needs no report and gives its text.
+ *   does not run until done needs no report and gives its text, unless it is a turn of a room's
+ *   talk.
+ * - In a turn of a room's talk a done or working report gives the turn's end (report.ts turnEnd).
  *
  * A step that runs until done gets the status object, with `turns` when the call sent more than
  * one and `refusedStops` when the stop hook refused any, so the loop counts them on a resume. A
@@ -331,10 +334,11 @@ function protocolEnd(call: StepRequest, answer: Answer, last: CallReports["last"
   if (left !== undefined && marks.refusedStops > left) return { status: "silent", result: null, message: null, ...counted };
   const text = () => lastText(call, answer.text);
   if (!last) {
-    if (!call.untilDone && call.schema === undefined) return text();
+    if (!call.untilDone && call.schema === undefined && !call.room?.talk) return text();
     return { status: "silent", result: null, message: null, ...counted };
   }
   if (last.status === "question") return { status: "question", result: null, message: last.message ?? "The agent has a question.", ...counted };
+  if (call.room?.talk) return turnEnd(stepOf(call), last);
   const result = last.result === undefined && call.schema === undefined ? text() : last.result;
   if (!call.untilDone) return result;
   return { status: last.status, result: last.status === "done" ? result : null, message: last.message ?? null, ...counted };

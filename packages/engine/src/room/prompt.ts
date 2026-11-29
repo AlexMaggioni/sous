@@ -1,4 +1,5 @@
-// What a room member reads and how it answers: each turn's note and schema. It does no I/O.
+// What a room member reads and how it answers: each turn's note and the decider's schema. It
+// does no I/O.
 //
 // The room's text goes in a turn's note block, apart from the prompt, and stays out of the call's
 // hash, with the prompts. RoomWords names them all, and a room takes others from its
@@ -62,11 +63,13 @@ function rules(room: PromptRoom, label: string): string[] {
   const decides = room.decider === label;
   return [
     ORDERS[room.turns],
-    "Each turn, end with a report whose result gives your messages and whether you are done. A message goes to one member by its label, or to all. A message to a member asks that member to answer.",
+    "Speak with mcp__sous__say, to one member by its label or to all. A message to a member asks that member to answer.",
     room.hears === "all" ? "Every member reads every message." : "Each member reads only the messages sent to it or to all.",
-    "Set done to true when you have nothing more to add and accept where the room stands. A new message to you asks you to speak again.",
+    'End each turn with mcp__sous__report: status "done" when you have nothing more to add and accept where the room stands, or "working" when you want to speak again. A new message to you asks you to speak again.',
     "Before you answer, you may read files and run tools, as in any task.",
-    ...(decides ? ["You decide for the room. Put your decision in decision once the room has reached one, else null. The room ends when you decide."] : []),
+    decides
+      ? "You decide for the room. Put your decision in decision once the room has reached one, else null, in your report's result { decision, next }. The room ends when you decide."
+      : "Your report carries no result. Only the decider's does.",
     ...(decides && room.turns === "moderated" ? ["In next, name the member who speaks next, or null when nobody needs to."] : []),
   ];
 }
@@ -130,28 +133,24 @@ export interface RoomWords {
 const nullable = (schema: Record<string, unknown>, description: string) => ({ anyOf: [schema, { type: "null" }], description });
 
 /**
- * The schema of a member's answer: its messages and whether it is done. `to` is "all" or another
- * member's label. The decider's answer adds `decision`, the room's schema or null, and in
- * "moderated" `next`, another member's label or null. Each anyOf puts its value first and null
- * second, so the dry run's stand-in decides and names a member.
+ * The schema of the decider's report result: `decision`, the room's schema (text without one) or
+ * null, and `next`, in "moderated" another member's label or null, in any other room only null.
+ * Each anyOf puts its value first and null second, so the dry run's stand-in decides and names a
+ * member. A member that is not the decider reports no result.
  */
-export function turnSchema(room: PromptRoom, label: string): Record<string, unknown> {
-  const others = room.members.map((member) => member.label).filter((other) => other !== label);
-  const message = {
+export function deciderSchema(room: PromptRoom): Record<string, unknown> {
+  const others = room.members.map((member) => member.label).filter((other) => other !== room.decider);
+  const next =
+    room.turns === "moderated"
+      ? nullable({ type: "string", enum: others }, "The member who speaks next, or null when nobody needs to.")
+      : { type: "null", description: "Always null: only a moderated room names who speaks next." };
+  return {
     type: "object",
     properties: {
-      to: { type: "string", enum: ["all", ...others], description: "A member's label, or all." },
-      text: { type: "string", description: "What you say." },
+      decision: nullable(room.schema ?? { type: "string" }, "Your decision for the room once it has reached one, else null. The room ends when you decide."),
+      next,
     },
-    required: ["to", "text"],
+    required: ["decision", "next"],
     additionalProperties: false,
   };
-  const decides = room.decider === label;
-  const properties: Record<string, unknown> = {
-    messages: { type: "array", items: message, description: "Your messages this turn. An empty list says nothing." },
-    done: { type: "boolean", description: "True when you have nothing more to add and accept where the room stands." },
-    ...(decides ? { decision: nullable(room.schema ?? { type: "string" }, "Your decision for the room once it has reached one, else null. The room ends when you decide.") } : {}),
-    ...(decides && room.turns === "moderated" ? { next: nullable({ type: "string", enum: others }, "The member who speaks next, or null when nobody needs to.") } : {}),
-  };
-  return { type: "object", properties, required: Object.keys(properties), additionalProperties: false };
 }

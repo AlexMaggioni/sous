@@ -89,7 +89,8 @@ function reported(value: unknown, request: { untilDone?: true; report?: (args: R
 /**
  * A runner that stands in for the programs. Each call is noted, opens a session as a program
  * would, and reports what `answer` returns: done with it, or the status it is on a step that runs
- * until done. An `answer` that throws fails the step.
+ * until done. An `answer` that reports through the call's options itself, as a room member's turn
+ * does, gets no report of the runner's own. An `answer` that throws fails the step.
  */
 export function fakeRunner(answer: (call: Call, calls: Call[]) => unknown): { runner: InnerRunner; calls: Call[] } {
   const calls: Call[] = [];
@@ -98,7 +99,11 @@ export function fakeRunner(answer: (call: Call, calls: Call[]) => unknown): { ru
       const call = { prompt, label: options.label as string | undefined, options };
       calls.push(call);
       (options.onSessionOpen as ((ref: unknown) => void) | undefined)?.({ sessionId: `s${calls.length}`, backendId: "claude", cwd: options.cwd, reopen: { load: true, resume: true, list: true } });
-      return reported(await answer(call, calls), options);
+      const report = options.report as ((args: ReportArgs) => unknown) | undefined;
+      let own = false;
+      if (report) options.report = (args: ReportArgs) => ((own = true), report(args));
+      const value = await answer(call, calls);
+      return own ? value : reported(value, { ...options, report });
     },
   } as unknown as InnerRunner;
   return { runner, calls };

@@ -10,6 +10,7 @@ import type { ApiError, CallReply, LiveEvent, RunPage, RunRow, StepDetail, Trigg
 import { COMMANDS } from "../src/commands/index.js";
 import { LiveFeed } from "../src/serve/live.js";
 import { startServer, type Served, type ServeOptions } from "../src/serve/server.js";
+import { speak } from "./helpers/room-calls.js";
 import { sous, waitFor } from "./sous.js";
 
 // sous serve's server: who it lets in, what each route answers, the calls the page makes, and
@@ -371,7 +372,7 @@ const b = session({ label: 'b' })
 await a.send('Before the room.')
 return (await room({ name: 'plan', goal: 'Agree on a plan.', members: [a, b] }).talk()).ended`;
     const { paths, projectDir } = testHome({ talk });
-    const { runner } = fakeRunner((step) => (String(step.options.note ?? "").startsWith("Round ") ? { messages: [{ to: "all", text: `${step.label} agrees.` }], done: true } : "Sent."));
+    const { runner } = fakeRunner((step) => (String(step.options.note ?? "").startsWith("Round ") ? speak(step.options, [["all", `${step.label} agrees.`]], true) : "Sent."));
     const workers = inProcess({ inner: runner });
     const server = await startServer({ paths, project: projectDir, port: 0, host: "127.0.0.1", launch: workers.launch, commands: COMMANDS });
     t.after(() => server.close());

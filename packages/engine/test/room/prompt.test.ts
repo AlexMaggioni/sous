@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { fabricateFromSchema } from "../../src/fabricate.js";
 import type { RoomMessage } from "../../src/room/order.js";
-import { decideNow, firstNote, laterNote, newGoal, turnSchema, type PromptRoom } from "../../src/room/prompt.js";
+import { decideNow, deciderSchema, firstNote, laterNote, newGoal, type PromptRoom } from "../../src/room/prompt.js";
 
 const ROOM: PromptRoom = {
   name: "design",
@@ -44,10 +44,11 @@ describe("a member's first note", () => {
         [
           "How the room works:",
           "- The members talk in rounds. In each round, every member with a new message to it or to all speaks at the same time.",
-          "- Each turn, end with a report whose result gives your messages and whether you are done. A message goes to one member by its label, or to all. A message to a member asks that member to answer.",
+          "- Speak with mcp__sous__say, to one member by its label or to all. A message to a member asks that member to answer.",
           "- Every member reads every message.",
-          "- Set done to true when you have nothing more to add and accept where the room stands. A new message to you asks you to speak again.",
+          '- End each turn with mcp__sous__report: status "done" when you have nothing more to add and accept where the room stands, or "working" when you want to speak again. A new message to you asks you to speak again.',
           "- Before you answer, you may read files and run tools, as in any task.",
+          "- Your report carries no result. Only the decider's does.",
         ].join("\n"),
         "Messages so far:\n[gpt to all] Proposal: a queue.\n[mediator to claude] Can your design drop the queue?\n[gpt to mediator] The queue keeps order.",
       ].join("\n\n"),
@@ -57,6 +58,8 @@ describe("a member's first note", () => {
   it("tells the decider it decides, and in a moderated room that it names the next member", () => {
     const together = firstNote(ROOM, "mediator", [], 1);
     assert.match(together, /You decide for the room\. Put your decision in decision/);
+    assert.match(together, /your report's result \{ decision, next \}/);
+    assert.doesNotMatch(together, /carries no result/);
     assert.doesNotMatch(together, /In next, name/);
     assert.match(together, /No messages yet\.$/);
     const moderated = firstNote({ ...ROOM, turns: "moderated" }, "mediator", [], 1);
@@ -112,34 +115,28 @@ describe("the decider's last turn", () => {
   });
 });
 
-describe("the turn schemas", () => {
-  it("gives a member its messages, to all or another member, and done", () => {
-    const schema = turnSchema(ROOM, "claude");
-    assert.deepEqual(schema["required"], ["messages", "done"]);
+describe("the decider's report schema", () => {
+  it("gives the decider's result its decision and next, both required", () => {
+    const schema = deciderSchema(ROOM);
+    assert.deepEqual(schema["required"], ["decision", "next"]);
     assert.equal(schema["additionalProperties"], false);
-    const items = props(schema)["messages"]!["items"] as Node;
-    assert.deepEqual(props(items)["to"]!["enum"], ["all", "gpt", "mediator"], "all first, then the other members");
   });
 
-  it("adds the decision to the decider's, with the room's schema first and null second", () => {
+  it("gives the decision the room's schema first and null second", () => {
     const decision = { type: "object", properties: { design: { type: "string" } }, required: ["design"] };
-    const schema = turnSchema({ ...ROOM, schema: decision }, "mediator");
-    assert.deepEqual(schema["required"], ["messages", "done", "decision"]);
+    const schema = deciderSchema({ ...ROOM, schema: decision });
     assert.deepEqual((props(schema)["decision"]!["anyOf"] as Node[]), [decision, { type: "null" }]);
-    assert.deepEqual((props(turnSchema(ROOM, "mediator"))["decision"]!["anyOf"] as Node[])[0], { type: "string" }, "a decision is text without a room schema");
+    assert.deepEqual((props(deciderSchema(ROOM))["decision"]!["anyOf"] as Node[])[0], { type: "string" }, "a decision is text without a room schema");
   });
 
-  it("adds next to the decider's in a moderated room", () => {
-    const schema = turnSchema({ ...ROOM, turns: "moderated" }, "mediator");
-    assert.deepEqual(schema["required"], ["messages", "done", "decision", "next"]);
-    assert.deepEqual(props(schema)["next"]!["anyOf"], [{ type: "string", enum: ["claude", "gpt"] }, { type: "null" }]);
+  it("lets next name another member in a moderated room, and only null in any other", () => {
+    assert.deepEqual(props(deciderSchema({ ...ROOM, turns: "moderated" }))["next"]!["anyOf"], [{ type: "string", enum: ["claude", "gpt"] }, { type: "null" }]);
+    assert.equal(props(deciderSchema(ROOM))["next"]!["type"], "null");
   });
 
-  it("gives a dry-run stand-in that says one thing to all, is done, decides and names a member", () => {
+  it("gives a dry-run stand-in that decides and names a member", () => {
     const decision = { type: "object", properties: { design: { type: "string" } }, required: ["design"] };
-    const member = fabricateFromSchema(turnSchema(ROOM, "gpt")) as Node;
-    assert.deepEqual([(member["messages"] as Node[]).length, (member["messages"] as Node[])[0]!["to"], member["done"]], [1, "all", true]);
-    const decider = fabricateFromSchema(turnSchema({ ...ROOM, turns: "moderated", schema: decision }, "mediator")) as Node;
+    const decider = fabricateFromSchema(deciderSchema({ ...ROOM, turns: "moderated", schema: decision })) as Node;
     assert.equal(typeof (decider["decision"] as Node)["design"], "string");
     assert.equal(decider["next"], "claude");
   });

@@ -3,8 +3,8 @@
 // place, except that a worktree (or a scratch folder outside a git repo) stands in for the project
 // folder, so a dry run never changes the project.
 // Each question gets a stand-in answer, an agent's question too. Each stand-in agent answers through
-// report, as a program on the protocol does, with no endpoint. A step that runs until done gets
-// its turns from the stand-ins, and a check command runs once: the dry run notes its exit code, and
+// report, as a program on the protocol does, with no endpoint. A room member's stand-in says once
+// to all first. A step that runs until done gets its turns from the stand-ins, and a check command runs once: the dry run notes its exit code, and
 // the step goes on as if it passed. At the end the run, its worktrees and its scratch folders are
 // deleted.
 
@@ -67,10 +67,10 @@ function madeUp(schema: Record<string, unknown> | undefined, label: string): unk
 /**
  * An answer to a step that runs until done, as a turn's status. A status name, or an object with
  * a status and no key but status, result and message, is a status. The fields it leaves out are
- * filled: a made-up result with "done", a stand-in question with "question", null otherwise. Any
- * other answer is "done" with that answer as the result.
+ * filled: a made-up result with "done" unless `fill` is false, a stand-in question with
+ * "question", null otherwise. Any other answer is "done" with that answer as the result.
  */
-function asStatus(answer: unknown, schema: Record<string, unknown> | undefined, label: string): unknown {
+function asStatus(answer: unknown, schema: Record<string, unknown> | undefined, label: string, fill = true): unknown {
   const fields: Record<string, unknown> | undefined =
     typeof answer === "string" && STATUSES.includes(answer)
       ? { status: answer }
@@ -79,17 +79,20 @@ function asStatus(answer: unknown, schema: Record<string, unknown> | undefined, 
         : undefined;
   if (!fields) return { status: "done", result: answer, message: null };
   const status = fields.status;
-  const result = "result" in fields ? fields.result : status === "done" ? madeUp(schema, label) : null;
+  const result = "result" in fields ? fields.result : status === "done" && fill ? madeUp(schema, label) : null;
   const message = "message" in fields ? fields.message : status === "question" ? `stand-in question from ${label}` : null;
   return { status, result, message };
 }
 
 /** Agents that answer at once, each with one call to report: "done" with the answer given for the
  *  step, else a value that fits the step's schema, else a line of text. Booleans in a made-up
- *  value are true, so loops on them end. A room's decider reports a decision made from the room's
- *  schema, since its turn's schema holds it. A step that runs until done reports its answer as a
+ *  value are true, so loops on them end. A step that runs until done reports its answer as a
  *  turn's status, and "done" when none is given or its answers ran out on a status other than
- *  done. No stand-in calls start. */
+ *  done. In a turn of a room's talk, each member, the decider too, says once to all, so every
+ *  other member has a message to read. A member other than the decider then reports its answer as
+ *  a status with no result unless the answer gives one, and "done" when none is given. The decider
+ *  reports its answer as a status too, and with none a decision made from the room's schema, since
+ *  the decider's schema holds it. No stand-in calls start. */
 function standInAgents(answers: Answers = {}): InnerRunner & { calls: string[]; reports: StandInReport[] } {
   const calls: string[] = [];
   const reports: StandInReport[] = [];
@@ -115,14 +118,18 @@ function standInAgents(answers: Answers = {}): InnerRunner & { calls: string[]; 
     request.onSessionOpen?.({ sessionId: kept ?? `dry-run-${calls.length}`, backendId, cwd: request.cwd!, reopen: { load: true, resume: true, list: true } });
     const answer = answerFor(label);
     const schema = request.schema as Record<string, unknown> | undefined;
-    if (!request.untilDone) {
+    const talk = request.room?.talk === true;
+    // A member's report carries no result, so its stand-in makes none up.
+    const fill = !talk || request.room?.decider === (request.sessionKey ?? label);
+    if (talk) request.say?.({ to: "all", text: `stand-in message from ${label}` });
+    if (!request.untilDone && !talk) {
       report(request, label, { status: "done", result: answer ? answer.value : madeUp(schema, label) });
       return;
     }
-    const status = asStatus(answer ? answer.value : "done", schema, label) as { status: unknown };
+    const status = asStatus(answer ? answer.value : "done", schema, label, fill) as { status: unknown };
     // A status other than done plays once: once the answers run out, the step says done, so a
     // step answered "working" ends.
-    report(request, label, reportOf((answer?.spent && status.status !== "done" ? asStatus("done", schema, label) : status) as { status: unknown }));
+    report(request, label, reportOf((answer?.spent && status.status !== "done" ? asStatus("done", schema, label, fill) : status) as { status: unknown }));
   };
   return { run, calls, reports };
 }

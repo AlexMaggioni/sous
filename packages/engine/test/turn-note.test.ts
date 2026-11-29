@@ -96,7 +96,7 @@ return 'sent'`;
 
   /** Runs the script with `goal` and gives the send's journal row and the fake's line. */
   async function sent(goal: string, extra: Partial<WorkflowRunOptions> = {}) {
-    const place = fakePlace([{ match: "Build part A", answer: { messages: [], done: true } }]);
+    const place = fakePlace([{ match: "Build part A", answer: "Part A built." }]);
     const journal: JournalEntry[] = [];
     const agent = createSteps(onFakes(place));
     try {

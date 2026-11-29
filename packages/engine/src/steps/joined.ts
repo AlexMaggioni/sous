@@ -7,7 +7,7 @@
 
 import type { RecordedCall, ReportArgs } from "../protocol/calls.js";
 import type { StepRequest } from "./agent-run.js";
-import { answerJoinedReport, type ReportStep } from "./report.js";
+import { answerJoinedReport, stepOf, turnEnd } from "./report.js";
 
 /** One call from a joined session, as the worker hears it. `call.turn` is the turn the person
  *  stepped into, absent for a session an older sous saved with no call index. `taken` is the
@@ -25,16 +25,12 @@ export function goesOn(value: unknown): boolean {
   return (status === "working" || status === "question" || status === "silent") && result === null;
 }
 
-/** What a joined report is checked against: the step of the turn `call`. */
-export function stepOf(call: Pick<StepRequest, "label" | "schema" | "ask" | "untilDone">): ReportStep {
-  return { ...(call.label === undefined ? {} : { label: call.label }), ...(call.schema === undefined ? {} : { schema: call.schema }), ...(call.ask === false ? { ask: false } : {}), ...(call.untilDone ? { untilDone: true } : {}) };
-}
-
 /**
  * The value a turn takes from the joined calls it reads (RunJournal joined). The value is the
  * step's when the last report taken gives one: a question, a done report of a step that runs until
  * done, or a report's result for a one-turn step. A working report of a step that runs until done
- * gives none, and neither do refused calls. The turn then runs on its program.
+ * gives none, and neither do refused calls. The turn then runs on its program. In a turn of a
+ * room's talk, a done or working report gives the turn's end (report.ts turnEnd).
  */
 export function joinedValue(call: StepRequest, calls: readonly RecordedCall[] | undefined): unknown {
   let last: ReportArgs | undefined;
@@ -45,6 +41,7 @@ export function joinedValue(call: StepRequest, calls: readonly RecordedCall[] | 
 function valueOf(call: StepRequest, last: ReportArgs | undefined): unknown {
   if (!last) return undefined;
   if (last.status === "question") return { status: "question", result: null, message: last.message ?? "The agent has a question." };
+  if (call.room?.talk) return turnEnd(stepOf(call), last);
   if (last.result === undefined) return undefined;
   if (!call.untilDone) return last.result;
   return last.status === "done" ? { status: "done", result: last.result, message: last.message ?? null } : undefined;

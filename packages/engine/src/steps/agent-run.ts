@@ -5,7 +5,7 @@ import type { AgentHistoryEntry } from "./agent-history.js";
 import type { McpServerConfig } from "./mcp-config.js";
 import type { StepRoute } from "./agent-runner.js";
 import type { AgentSessionRef } from "../workflow-result.js";
-import type { CallReply, RecordedCall, Recoveries, ReportArgs, SubagentRecord } from "../protocol/calls.js";
+import type { CallReply, RecordedCall, Recoveries, ReportArgs, SayArgs, SubagentRecord } from "../protocol/calls.js";
 import type { Can } from "../protocol/grants.js";
 import type { Delivery } from "../protocol/queue.js";
 
@@ -193,6 +193,11 @@ export interface EngineFields<S extends TSchema | undefined = TSchema | undefine
    *  resolves it into the session's grant, which decides the tools the session lists and what it
    *  reaches. A held program keeps the tools of the turn that started it. NOT hashed. */
   can?: Can;
+  /** The room the step's turn is in: a turn of the room's talk (`talk`), or a send with `in`. Its
+   *  members and decider are labels. A say to the members goes to the room's transcript only, and
+   *  `"all"` means them. A turn of the talk ends with a done or working report, and only the
+   *  decider's report carries a result, which `schema` checks. NOT hashed. */
+  room?: { name: string; members: string[]; decider?: string; talk?: true };
   /** The engine's key of the step's session, as turns/session.ts makes it: a handle's label, or an
    *  agent() step's key. The worker names the session's token with it. NOT hashed. */
   sessionKey?: string;
@@ -291,6 +296,9 @@ export interface PlannedRequest extends Omit<EngineFields, "callIndex" | "callHa
    *  The turn's last accepted report gives the step its value. The steps module always sets it.
    *  It is optional so that a test's AgentRunner, which takes a StepRequest, can stand in. */
   report?(args: ReportArgs): CallReply;
+  /** Calls `say` as a program calls mcp__sous__say, in memory. The steps module answers it against
+   *  the step's grant, as it answers a program's call, and records it with the turn's reports. */
+  say?(args: SayArgs): CallReply;
 }
 
 /** The result side of the seam: schema => the validated object, no schema => text.

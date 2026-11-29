@@ -2,7 +2,7 @@
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { answerWords, readStatus } from "../../src/turns/status.js";
+import { answerWords, readStatus, sayWords } from "../../src/turns/status.js";
 
 describe("readStatus", () => {
   it("reads each status", () => {
@@ -55,7 +55,22 @@ describe("a turn's answer in words", () => {
     assert.equal(answerWords(' {"status":"done","result":{"n":1},"message":"fake-message"}\n'), 'done: {"n":1}');
   });
 
-  it("gives a room turn's messages, then done, its decision and who speaks next", () => {
+  it("gives a room turn's report: its status, then the decider's decision and who speaks next when it has them", () => {
+    assert.equal(answerWords({ status: "done" }), "done");
+    assert.equal(answerWords({ status: "working" }), "working");
+    assert.equal(answerWords({ status: "done", result: { decision: "PELICAN HERON", next: "gpt" } }), "done\ndecision: PELICAN HERON\nnext: gpt");
+    assert.equal(answerWords({ status: "done", result: { decision: { pick: 2 }, next: null } }), 'done\ndecision: {"pick":2}');
+    assert.equal(answerWords(JSON.stringify({ status: "working", result: { decision: null, next: null } })), "working");
+  });
+
+  it("gives a say's message: whom it goes to, then its text", () => {
+    assert.equal(sayWords({ to: "all", text: "PELICAN" }), "to all: PELICAN");
+    assert.equal(sayWords(JSON.stringify({ to: ["gpt", "mediator"], text: "And you?" })), "to gpt, mediator: And you?");
+    assert.equal(sayWords({ to: "all" }), undefined);
+    assert.equal(sayWords("{not json"), undefined);
+  });
+
+  it("gives an older sous's room turn: its messages, then done, its decision and who speaks next", () => {
     const turn = { messages: [{ to: "all", text: "PELICAN" }, { to: "gpt", text: "And you?" }], done: true, decision: "PELICAN HERON", next: "gpt" };
     assert.equal(answerWords(turn), "to all: PELICAN\nto gpt: And you?\ndone\ndecision: PELICAN HERON\nnext: gpt");
     assert.equal(answerWords(JSON.stringify({ messages: [], done: false, decision: null })), "says nothing");

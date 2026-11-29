@@ -58,7 +58,9 @@ const REFUSALS = {
  * - `stepUnknown` is the reply to a `report` in a session `sous join` opened on a resumed run,
  *   before a turn of its step ran on the run's worker, so sous cannot check the report yet.
  * - `deciderOnly` follows the bad_result text when a room member other than the decider sent a
- *   result. Only a room's refusal says it, and nothing sends it before the rooms of stage 4.
+ *   result in a turn of the room's talk.
+ * - `noDecider` follows the bad_result text when a member of a room with no decider sent a result
+ *   in a turn of the room's talk.
  * - `joinedNoResult` refuses, with bad_result, a done report with no result from a session `sous
  *   join` opened, on a step with no schema. sous never sees the text of the person's turn.
  * - `refusals` is the reply text of a refused call, one per refusal code.
@@ -87,6 +89,7 @@ export const WORDS = {
   noStepReport: "sous took this report, but no step runs now, so it changes nothing. Work with the person in this session.",
   stepUnknown: "sous refused this report because the run resumed and sous does not know this session's step yet. Work with the person. Once they leave, the step goes on, and its agent reports then.",
   deciderOnly: "In this room only the decider's report carries a result. Call mcp__sous__report again with no result.",
+  noDecider: "This room has no decider, so no member's report carries a result. Call mcp__sous__report again with no result.",
   joinedNoResult: "sous refused this report because it says done with no result, and sous does not see the text of your turn. Call mcp__sous__report again with the answer in result.",
   refusals: REFUSALS,
   /** The reply to an accepted say, with the recipients' labels in the order the call named them. */

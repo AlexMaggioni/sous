@@ -95,9 +95,10 @@ export interface SessionGrant {
  */
 export interface TurnGrant {
   /**
-   * The room this turn is in. `members` and `decider` are labels, unique within the room. Only the
-   * decider's report carries a result, so another member's result is refused with `bad_result`. A
-   * room with no decider takes a result from no member.
+   * The room this turn is in. `members` and `decider` are labels, unique within the room. In a turn
+   * of the room's talk only the decider's report carries a result, so another member's result is
+   * refused with `bad_result`, and a room with no decider takes a result from no member. A send
+   * with `in` is in the room too, and its report is an ordinary step's.
    */
   room?: { name: string; members: string[]; decider?: string };
   /** The send's `ask`. False refuses a `question` report with `ask_off`. */

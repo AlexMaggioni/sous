@@ -27,6 +27,10 @@ export interface StepSession {
   note?: string;
   /** A room turn's hooks for where its answer joins the transcript, which its row records as `waited`. */
   mark?: TurnMark;
+  /** The room a room turn or a send into a room is in: its name, its members' labels, its decider,
+   *  and `talk` for a turn of the room's talk. The steps module puts it in the turn's grant and
+   *  checks the turn's reports against it. It stays out of the call hash. */
+  inRoom?: { name: string; members: string[]; decider?: string; talk?: true };
   /** What a room turn or a send into a room hashes in place of its prompt (turns/session.ts). */
   hashed?: string;
   /** The `can` of the session() or agent() the step runs on, as readCan read it. The steps module
@@ -35,7 +39,7 @@ export interface StepSession {
   can?: Can;
 }
 
-const KEYS = "key, start, once, place, worktree, waits, room, note, mark, hashed and can";
+const KEYS = "key, start, once, place, worktree, waits, room, inRoom, note, mark, hashed and can";
 
 /** Checks a step's session and until fields. Fails with what the first wrong field takes. */
 export function checkSessionFields(options: { until?: unknown; session?: unknown }): void {
@@ -46,13 +50,14 @@ export function checkSessionFields(options: { until?: unknown; session?: unknown
   const session = options.session;
   if (session === undefined) return;
   if (session === null || typeof session !== "object" || Array.isArray(session)) refuse("session takes an object");
-  const { key, start, once, place, worktree, waits, room, note, mark, hashed, can, ...rest } = session as Record<string, unknown>;
+  const { key, start, once, place, worktree, waits, room, inRoom, note, mark, hashed, can, ...rest } = session as Record<string, unknown>;
   if (Object.keys(rest).length > 0) refuse(`session takes ${KEYS}, not ${Object.keys(rest).join(", ")}`);
   if (hashed !== undefined && typeof hashed !== "string") refuse("session.hashed is a text");
   if (can !== undefined && (typeof can !== "object" || can === null || Array.isArray(can))) refuse("session.can is the can of session() or agent()");
   if (mark !== undefined && !isTurnMark(mark)) refuse("session.mark is a room turn's ended and replayed calls");
   if (note !== undefined && typeof note !== "string") refuse("session.note is a text");
   if (room !== undefined && (typeof room !== "object" || room === null || typeof (room as RoomTag).name !== "string" || !Number.isSafeInteger((room as RoomTag).call))) refuse("session.room is a room's name and call");
+  if (inRoom !== undefined && !isInRoom(inRoom)) refuse("session.inRoom is a room's name, members and decider");
   if (waits !== undefined && typeof waits !== "function") refuse("session.waits is a function");
   if (once !== undefined && typeof once !== "boolean") refuse("session.once is true or false");
   if (start !== "fresh" && start !== "kept" && start !== "fork") refuse('session.start is "fresh", "kept" or "fork"');
@@ -61,4 +66,11 @@ export function checkSessionFields(options: { until?: unknown; session?: unknown
   if (place !== undefined && place !== "worktree") refuse('session.place is "worktree"');
   if (worktree !== undefined && (typeof worktree !== "string" || !isAbsolute(worktree))) refuse("session.worktree is a folder's full path");
   if (worktree !== undefined && place === undefined) refuse("session.worktree needs place");
+}
+
+/** Whether a session's `inRoom` field is a room's name, its members' labels, its decider and whether the turn is of its talk. */
+function isInRoom(value: unknown): boolean {
+  if (value === null || typeof value !== "object" || Array.isArray(value)) return false;
+  const { name, members, decider, talk } = value as Record<string, unknown>;
+  return typeof name === "string" && Array.isArray(members) && members.every((label) => typeof label === "string") && (decider === undefined || typeof decider === "string") && (talk === undefined || talk === true);
 }

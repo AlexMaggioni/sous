@@ -161,7 +161,6 @@ const WRONG: Array<[string, string]> = [
   ["await r.talk('go')", 'talk of room "pick" (line 6): takes an options object with rounds and goal'],
   ["await r.talk([1])", 'talk of room "pick" (line 6): takes an options object with rounds and goal'],
   ["await r.talk(null)", 'talk of room "pick" (line 6): takes an options object with rounds and goal'],
-  ["await a.send('Draw it.', { in: r, schema: { type: 'object' } })", 'send "a" (line 6): a send with in takes no schema. It answers as a room turn does.'],
   ["await agent('Draw it.', { in: r })", "agent (line 6): agent() takes no in. Only a member's send() goes into a room."],
   ["await c.send('Draw it.', { in: r })", 'send "c" (line 6): c is not a member of the room, so it can\'t send in it'],
   ["await a.send('Draw it.', { in: 'pick' })", 'send "a" (line 6): in is a room that room() made'],
@@ -189,6 +188,7 @@ describe("sous check reads talk() and in", () => {
       "await r.talk({ ...args.talk, goal: 'y' })",
       "await a.send('Draw it.', { in: args.room })",
       "await a.send('Draw it.', { in: r, ...args.more })",
+      "await a.send('Draw it.', { in: r, schema: { type: 'object' } })",
       "const wide = room({ goal: 'x', members: [a, b, ...args.more] })",
       "await c.send('Draw it.', { in: wide })",
     ];

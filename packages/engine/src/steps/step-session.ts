@@ -22,7 +22,7 @@ import type { CallIds, EndpointSession, RecordedCall, RefusalCode, ReportArgs, S
 import { checkStart, listedTools, reach, resolveGrant, type SessionGrant, type TurnGrant } from "../protocol/grants.js";
 import { reachLine, WORDS } from "../protocol/words.js";
 import type { StepRequest } from "./agent-run.js";
-import { answerReport } from "./report.js";
+import { answerReport, stepOf } from "./report.js";
 import { answerSay } from "./say.js";
 import type { SteeringBoard } from "./steering.js";
 
@@ -92,13 +92,16 @@ const subagentOf = (call: CallIds, own: string | undefined): string | undefined 
 const idOf = (ids: { id?: string }) => (ids.id === undefined ? {} : { id: ids.id });
 
 /** The session a call's turns run in, as its recorded calls name it. */
-export const refOf = (call: StepRequest): SessionRef => {
+export const refOf = (call: Pick<StepRequest, "label" | "runId" | "sessionKey">): SessionRef => {
   const label = call.label ?? "agent";
   return { scope: call.runId ?? "run", key: call.sessionKey ?? label, label };
 };
 
-/** A call's grant, from the `can` of its session, and its turn. Stage 4d adds the turn's room. */
-const grantOf = (call: StepRequest): { grant: SessionGrant; turn: TurnGrant } => ({ grant: resolveGrant(call.can, refOf(call)), turn: { ask: call.ask !== false, step: true } });
+/** A call's grant, from the `can` of its session, and its turn, with the room the turn is in. */
+export const grantOf = (call: Pick<StepRequest, "can" | "ask" | "room" | "label" | "runId" | "sessionKey">): { grant: SessionGrant; turn: TurnGrant } => {
+  const room = call.room && { name: call.room.name, members: call.room.members, ...(call.room.decider === undefined ? {} : { decider: call.room.decider }) };
+  return { grant: resolveGrant(call.can, refOf(call)), turn: { ask: call.ask !== false, step: true, ...(room ? { room } : {}) } };
+};
 
 /** The labels a call's turn reaches, which end each refusal's text. */
 const reachOf = (call: StepRequest): string[] => {
@@ -147,7 +150,7 @@ export function createStepSessions(endpoint: StepEndpoint, board?: Pick<Steering
       return reply;
     }
     const step = current.call;
-    const { reply, taken } = answerReport(call.args, { ...(step.label === undefined ? {} : { label: step.label }), ...(step.schema === undefined ? {} : { schema: step.schema }), ...(step.ask === false ? { ask: false } : {}), ...(step.untilDone ? { untilDone: true } : {}) });
+    const { reply, taken } = answerReport(call.args, stepOf(step));
     record(entry, call, reply);
     if (taken !== undefined) {
       current.reports.last = taken;

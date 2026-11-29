@@ -120,7 +120,6 @@ export const TALK_SAYS = {
   rounds: (value: unknown) => `rounds is a whole number of 1 or more, got ${got(value)}`,
   goal: "goal is a text, the room's new goal",
   agent: "agent() takes no in. Only a member's send() goes into a room.",
-  schema: "a send with in takes no schema. It answers as a room turn does.",
   until: "a send with in takes no until. It runs one turn, as a room turn does.",
   room: "in is a room that room() made",
   /** The run names the room. sous check names only the handle. */

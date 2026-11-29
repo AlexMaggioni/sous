@@ -11,6 +11,7 @@ import { loadRecord } from "../../src/runs/records.js";
 import { readEventsAfter, readState } from "../../src/runs/store.js";
 import { runWorker } from "../../src/runs/worker.js";
 import { createRun, fakeRunner, PERSON } from "../../src/testing.js";
+import { speak } from "../helpers/room-fakes.js";
 import { quiet, setup } from "../runs/fixture.js";
 
 const WORKFLOW = `export const meta = { name: 'talk', description: 'two members agree, twice' }
@@ -28,7 +29,7 @@ return ends`;
 describe("a room's turns", () => {
   it("name their room and its call in the saved state and the event log, and the sends around it name none", async () => {
     const { paths, projectDir } = setup({ talk: WORKFLOW });
-    const { runner } = fakeRunner((call) => (String(call.options.note ?? "").startsWith("Round ") ? { messages: [{ to: "all", text: `${call.label} agrees.` }], done: true } : "Sent."));
+    const { runner } = fakeRunner((call) => (String(call.options.note ?? "").startsWith("Round ") ? speak(call.options, [["all", `${call.label} agrees.`]], true) : "Sent."));
     const record = createRun(paths, { who: PERSON, workflow: "talk", projectDir, inputs: {} });
     const result = await runWorker(record.runId, "start", { paths, inner: runner, pollMs: 20, log: quiet });
     assert.equal(result?.status, "completed", JSON.stringify(result));
@@ -82,7 +83,7 @@ const first = await r.talk({ rounds: 1 })
 const second = await r.talk({ rounds: 1, goal: 'Agree on a name.' })
 return [first.ended, second.ended, second.rounds]`,
     });
-    const { runner } = fakeRunner((call) => ({ messages: [{ to: "all", text: `${call.label} goes on.` }], done: false }));
+    const { runner } = fakeRunner((call) => speak(call.options, [["all", `${call.label} goes on.`]], false));
     const record = createRun(paths, { who: PERSON, workflow: "twice", projectDir, inputs: {} });
     const result = await runWorker(record.runId, "start", { paths, inner: runner, pollMs: 20, log: quiet });
     assert.equal(result?.status, "completed", JSON.stringify(result));

@@ -3,19 +3,25 @@
 // goes on from the transcript as it stands: its rounds go on from the room's count, maxRounds
 // counts the rounds of every talk, and a new goal wakes every member. A send with `in` gives a
 // member text of its own between talks: the prompt goes as written, the room's text goes in its
-// note, and the messages of its answer join the transcript at the last round run.
+// note, it may take a schema of its own, and the messages it says join the transcript at the last
+// round run.
 //
-// Each room turn is one send() on a member's handle, with until "turn" and the room's schema, so
-// each member goes on in its own session and every turn is an ordinary agent step: the journal, a
-// resume, retries, --set, sous tell and sous join hold for it. The room's text goes in the turn's
-// note, apart from its prompt. The member's answer is the result of its report, and the note
-// gives the schema it must fit, as for any step with a schema. room/order.ts names who speaks and
-// when the room ends, and room/prompt.ts writes each turn's note, prompt and schema.
+// Each room turn is one send() on a member's handle, with until "turn", so each member goes on in
+// its own session and every turn is an ordinary agent step: the journal, a resume, retries, --set,
+// sous tell and sous join hold for it. The room's text goes in the turn's note, apart from its
+// prompt. A member speaks with mcp__sous__say, to a member or to all, and ends its turn with
+// mcp__sous__report, done or working. A say to the room's members goes to the transcript only,
+// never to the run's message store (steps/say.ts). Only the decider's report carries a result,
+// `{ decision, next }`, which must fit the decider's schema, and the note gives that schema, as
+// for any step with one. room/order.ts names who speaks and when the room ends, and room/prompt.ts
+// writes each turn's note, prompt and the decider's schema.
 //
-// The answers of a round join the transcript in member order, never in the order the turns
-// finished, so a resumed room sends the same notes and replays its turns. A turn runs inside the
-// script's parallel(), so a failure that ends the run ends it here too, and any other failure
-// counts as a member that said nothing and is done.
+// The room hears what a turn said from the say calls its rows record (room/turn-mark.ts), so a
+// resume rebuilds the transcript from the replayed rows and calls no program or stand-in. The
+// messages of a round join the transcript in member order, never in the order the turns finished,
+// so a resumed room sends the same notes and replays its turns. A turn runs inside the script's
+// parallel(), so a failure that ends the run ends it here too, and any other failure, or a turn
+// that ends with no done or working report, counts as a member that said nothing and is done.
 //
 // A member whose turn waits for the person, because its agent asked or the person stepped in,
 // gives way: in "together" and "in order" the other members go on, and its answer joins the
@@ -25,17 +31,19 @@
 // by that count, live and in a replay alike, so a resumed room keeps the order of the run
 // (room/turn-mark.ts).
 //
-// The room's text is sous's words, so it stays out of each turn's hash. What the script wrote for
-// the room counts there instead: the room's goal, the last goal a talk gave, each member's role and
-// the opening text. A resume after the script changed one of them runs the room's turns again.
+// The room's text is sous's words (RoomDeps.words), so it stays out of each turn's hash: the
+// rules, the opening prompt and the prompt of a later turn. What the script wrote for the room
+// counts there instead: the room's goal, the last goal a talk gave, each member's role and the
+// opening text. A resume after the script changed one of them runs the room's turns again.
 
 import { WorkflowError, WorkflowErrorCode } from "../errors.js";
+import type { RecordedCall } from "../protocol/calls.js";
 import type { RoomTag } from "../run-events.js";
-import type { RoomDoor, RoomEntry, RoomGate, RoomTurn } from "../turns/session.js";
+import type { InRoom, RoomDoor, RoomEntry, RoomGate, RoomTurn } from "../turns/session.js";
 import type { Ended, MemberState, RoomMessage, Turns } from "./order.js";
 import { atTable, ending, lastTurn, together } from "./order.js";
 import { readRoomOptions, readTalkOptions, TALK_SAYS, type Describe, type RoomMember, type RoomSetup, type TalkOptions } from "./options.js";
-import { decideNow, firstNote, laterNote, NEW_MESSAGES, newGoal, OPENS, turnSchema, type Hears, type RoomWords } from "./prompt.js";
+import { decideNow, deciderSchema, firstNote, laterNote, NEW_MESSAGES, newGoal, OPENS, type Hears, type RoomWords } from "./prompt.js";
 import type { TurnMark } from "./turn-mark.js";
 
 /** Today's words for a room's prompts and notes. */
@@ -137,6 +145,12 @@ interface Way {
 
 /** What a turn that may give way gave: its answer, or its turn that waits for the person. */
 type Outcome = { answer: unknown } | { waits: Waiting };
+
+/** What a room turn gave: the send's value, and the say calls of its rows, in the order it made them. */
+interface Heard {
+  end: unknown;
+  said: RecordedCall[];
+}
 
 const isObject = (value: unknown): value is Record<string, unknown> => value !== null && typeof value === "object" && !Array.isArray(value);
 
@@ -246,27 +260,37 @@ class Room {
     });
   }
 
-  /** Checks a send with `in` from the member `label`. Its call gives the note and schema of its turn, and where its answer goes. */
+  /** Checks a send with `in` from the member `label`. Its call gives the note of its turn, and hears what it says. */
   enter(label: string, where: string): RoomDoor {
     const member = this.byLabel.get(label);
     if (!member) fail(`${where}: ${TALK_SAYS.member(label, this.name)}`);
     if (this.talking) fail(`${where}: a send() in the room "${this.name}" is refused while the room talks. Send it once talk() returns.`);
-    return { schema: turnSchema(this.room, label), open: () => this.open(member) };
+    return { open: () => this.open(member) };
   }
 
+  /** The room a turn's grant holds: `talk` for a turn of the room's talk. */
+  private grant(talk: boolean): InRoom {
+    const { decider } = this.room;
+    return { name: this.name, members: this.members.map((member) => member.label), ...(decider === undefined ? {} : { decider }), ...(talk ? { talk: true as const } : {}) };
+  }
+
+  /** A send with `in`: its say calls join the transcript at the last round run, once the send ends well. */
   private open(member: Member): RoomEntry {
     member.turns++;
     this.sending++;
     const note = this.noteFor(member);
+    const said: RecordedCall[] = [];
     let open = true;
     return {
       note,
       hashed: this.hashed(),
-      end: (answer) => {
+      grant: this.grant(false),
+      mark: { ended: () => undefined, replayed: () => {}, heard: (calls) => void said.push(...calls) },
+      end: (ok) => {
         if (!open) return;
         open = false;
         this.sending--;
-        if (isObject(answer)) this.hear(member, answer, this.rounds);
+        if (ok) this.hear(member, said, this.rounds);
         this.note();
       },
     };
@@ -309,16 +333,32 @@ class Room {
     return `${text}${goal}`;
   }
 
-  /** Sends the member its room turn, with the room's text in its note and `extra` after it, and `mark` for its steps. */
-  private send(member: Member, extra?: string, mark?: TurnMark): Promise<unknown> {
+  /**
+   * Sends the member its room turn, with the room's text in its note and `extra` after it. Its
+   * steps carry a mark that hears the say calls of each row, and `way` decides where a turn that
+   * gave way joins the transcript. Only the decider's turn has a schema, the decider's.
+   */
+  private async send(member: Member, extra?: string, way?: Way): Promise<Heard> {
     const prompt = this.talks === 1 && this.rounds === 1 && !member.spoke ? this.words.opens : this.words.newMessages;
     const note = this.noteFor(member, this.rounds);
     member.spoke = true;
     member.wake = false;
     member.turns++;
-    const schema = turnSchema(this.room, member.label);
-    const turn = { tag: { ...this.tag, talk: this.talks }, note: extra ? `${note}\n\n${extra}` : note, hashed: this.hashed(), ...(mark ? { mark } : {}) };
-    return this.deps.inRoom(turn, () => member.handle.send(prompt, { until: "turn", schema }));
+    const said: RecordedCall[] = [];
+    const mark: TurnMark = {
+      ended: () => (way?.gave ? (way.at ??= this.boundaries) : undefined),
+      replayed: (at) => {
+        if (!way) return;
+        way.at ??= at;
+        way.gave = true;
+        way.onWay?.();
+      },
+      heard: (calls) => void said.push(...calls),
+    };
+    const schema = member.label === this.room.decider ? { schema: deciderSchema(this.room) } : {};
+    const turn = { tag: { ...this.tag, talk: this.talks }, note: extra ? `${note}\n\n${extra}` : note, hashed: this.hashed(), mark, grant: this.grant(true) };
+    const end = await this.deps.inRoom(turn, () => member.handle.send(prompt, { until: "turn", ...schema }));
+    return { end, said };
   }
 
   /** What the script wrote for the room as it stands, as each turn's hash takes it. */
@@ -345,15 +385,7 @@ class Room {
         resolve();
       });
     });
-    const mark: TurnMark = {
-      ended: () => (way.gave ? (way.at ??= this.boundaries) : undefined),
-      replayed: (at) => {
-        way.at ??= at;
-        way.gave = true;
-        way.onWay?.();
-      },
-    };
-    const sent = this.send(member, undefined, mark);
+    const sent = this.send(member, undefined, way);
     const turn: Waiting = { sent, settled: false, ended: Promise.resolve(), way };
     turn.ended = sent.then(
       () => void (turn.settled = true),
@@ -362,34 +394,50 @@ class Room {
     return Promise.race([sent.then((answer): Outcome => ({ answer })), waits.then((): Outcome => ({ waits: turn }))]).finally(stop);
   }
 
-  /** Puts the messages of a member's answer in the transcript, in round `round`. */
-  private hear(member: Member, answer: Record<string, unknown>, round: number) {
-    for (const message of Array.isArray(answer.messages) ? answer.messages : []) {
-      if (!isObject(message) || typeof message.text !== "string") continue;
-      const to = typeof message.to === "string" && message.to !== member.label && (message.to === "all" || this.byLabel.has(message.to)) ? message.to : "all";
-      this.transcript.push({ round, from: member.label, to, text: message.text });
-      this.say(`${member.label} to ${to}: ${firstLine(message.text)}`);
+  /**
+   * Puts the messages a member said in the transcript, in round `round`, in the order it said them:
+   * each accepted say to all as one message to all, and each accepted say to labels as one message
+   * to each member it names, each once. A label outside the room is none of the room's, and its
+   * message went to the run's message store instead.
+   */
+  private hear(member: Member, calls: readonly RecordedCall[], round: number) {
+    for (const call of calls) {
+      if (call.tool !== "say" || !call.reply.accepted || !isObject(call.args) || typeof call.args.text !== "string") continue;
+      const { to, text } = call.args as { to: unknown; text: string };
+      const named = to === "all" ? ["all"] : Array.isArray(to) ? [...new Set(to)].filter((label): label is string => typeof label === "string" && label !== member.label && this.byLabel.has(label)) : [];
+      for (const label of named) {
+        this.transcript.push({ round, from: member.label, to: label, text });
+        this.say(`${member.label} to ${label}: ${firstLine(text)}`);
+      }
     }
   }
 
-  /** Takes a member's answer to a room turn, in round `round`, and tells the run how the room stands. */
+  /**
+   * Takes what a member's room turn gave, in round `round`, and tells the run how the room stands.
+   * A turn that failed, or ended with no done or working report, gave no answer, and its member is
+   * done. Otherwise its say calls join the transcript, a done report makes it done, and the
+   * decider's result gives the decision and who speaks next.
+   */
   private take(member: Member, answer: unknown, round: number) {
     try {
       member.busy = false;
       this.waiting.delete(member.label);
-      if (!isObject(answer)) {
+      const { end, said } = (isObject(answer) ? answer : {}) as Partial<Heard>;
+      const status = isObject(end) ? end.status : undefined;
+      if (status !== "done" && status !== "working") {
         member.done = true;
         this.say(`${member.label} gave no answer`);
         return;
       }
-      this.hear(member, answer, round);
-      member.done = answer.done === true;
+      this.hear(member, said ?? [], round);
+      member.done = status === "done";
       if (member.label !== this.room.decider) return;
-      if (answer.decision !== null && answer.decision !== undefined) {
+      const result = (isObject(end) && isObject(end.result) ? end.result : {}) as { decision?: unknown; next?: unknown };
+      if (result.decision !== null && result.decision !== undefined) {
         this.decided = true;
-        this.decision = answer.decision;
+        this.decision = result.decision;
       }
-      this.next = typeof answer.next === "string" && answer.next !== member.label && this.byLabel.has(answer.next) ? answer.next : null;
+      this.next = typeof result.next === "string" && result.next !== member.label && this.byLabel.has(result.next) ? result.next : null;
     } finally {
       this.note();
     }
@@ -496,7 +544,8 @@ class Room {
   /**
    * One talk. The room's first talk, or a talk with a new goal, wakes every member. A room whose
    * maxRounds are spent ends "limit" at once, and a talk where nobody has a message it has not
-   * read ends "quiet" at once. Neither runs a turn.
+   * read ends "quiet" at once. Neither runs a turn. A member with a message it has not read is
+   * no longer done, so a later talk runs it even when every member was done.
    */
   private async run(options: TalkOptions): Promise<RoomResult> {
     this.talks++;
@@ -510,6 +559,9 @@ class Room {
     this.talkNotes.push({ rounds: 0, goal: this.room.goal });
     const wakes = this.talks === 1 || options.goal !== undefined;
     for (const member of this.members) member.wake = wakes;
+    // A member with something new is not done until it speaks, so a talk where every member
+    // was done still runs the members a message since reached.
+    for (const label of together(this.members, this.transcript)) this.byLabel.get(label)!.done = false;
     this.note();
     const { decider, maxRounds, turns } = this.room;
     let ended: Ended;

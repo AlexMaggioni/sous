@@ -48,6 +48,17 @@ describe("a room's words", () => {
     const again = await run(place, BODY, { ...journalResume(journal), rooms: { words: OTHER } });
     assert.deepEqual(plain(again.result.result), plain(before.result.result), "the resumed run returns the same talks");
     assert.equal(place.lines().length, ran, "no stand-in is called");
+    assert.deepEqual(
+      (plain(again.result.result) as { second: { transcript: unknown[] } }).second.transcript,
+      [
+        { round: 0, from: "a", to: "b", text: "I read it." },
+        { round: 1, from: "a", to: "b", text: "Plum." },
+        { round: 1, from: "b", to: "a", text: "Plum it is." },
+        { round: 2, from: "a", to: "b", text: "Plum." },
+        { round: 2, from: "b", to: "a", text: "Plum it is." },
+      ],
+      "the replay rebuilt the transcript from the say calls of the rows",
+    );
 
     // The same run from the start with the other words sends them, so the resume above had other words to hash.
     const fresh = fakePlace(RULES);

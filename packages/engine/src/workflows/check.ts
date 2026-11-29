@@ -236,7 +236,7 @@ function talkProblems(talk: TalkRef, rooms: RoomRef[]): string[] {
 }
 
 /** What a send() or an agent() with `in` shows is wrong, as the run reads it. agent() takes no
- *  `in` whatever its value. A send with `in` takes no schema and no until, whatever its room. Its
+ *  `in` whatever its value. A send with `in` takes no until, whatever its room. It may take a schema. Its
  *  `in` is a room, and not the text's undefined, and its handle is one of the room's members when
  *  the text shows them all. A value made at run time is left to the run. */
 function inProblems(into: InRef, rooms: RoomRef[]): string[] {
@@ -249,8 +249,7 @@ function inProblems(into: InRef, rooms: RoomRef[]): string[] {
     say(TALK_SAYS.agent);
     return found;
   }
-  // The run refuses a schema or an until that is not undefined, and a value made at run time may be undefined.
-  if (props["schema"] && props["schema"].t !== "unknown") say(TALK_SAYS.schema);
+  // The run refuses an until that is not undefined, and a value made at run time may be undefined.
   if (props["until"] && props["until"].t !== "unknown") say(TALK_SAYS.until);
   if (room.t === "unknown" && !into.undefined) return found;
   if (room.t !== "room") {

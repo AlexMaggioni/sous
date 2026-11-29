@@ -20,16 +20,17 @@
 // A room watches its members' handles. watch() tells it when a member's turn waits for the person:
 // the agent asked, the person stepped into the turn, or the turn waits because the person holds
 // the session. The room then goes on without that member until its turn ends. Each step of a room
-// turn carries the room's mark, and the row of its finished turn records where the room took its
-// answer (room/turn-mark.ts).
+// turn carries the room's mark, which hears the say calls of the turn's row, and the row of its
+// finished turn records where the room took its answer (room/turn-mark.ts). Each step carries the
+// room too, which goes in the turn's grant (steps/step-session.ts).
 //
 // A handle's `can` and an agent()'s decide the grant of its session (protocol/grants.ts). Each of
 // its turns carries it as `session.can`, out of the call's hash. A fork's grant is its own `can`,
 // never its parent's, and --set never changes one.
 //
 // A send with `in: room` is a member's text in a room between talks, an ordinary step on its
-// handle. The rooms' gate gives its turn the room's text as its note, the room's schema and one
-// turn, and takes the messages of its answer. While a room talks, a member's only sends are the room's turns.
+// handle with its own schema. The rooms' gate gives its turn the room's text as its note and one
+// turn, and hears the say calls of its row. While a room talks, a member's only sends are the room's turns.
 //
 // A handle with place "worktree" gets its worktree when session() is called, and the workflow
 // that made it closes it when it returns. agent() with place "worktree" gets one for its step,
@@ -40,7 +41,7 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import { resolve } from "node:path";
 import { WorkflowError, WorkflowErrorCode } from "../errors.js";
-import { readCan, type Can } from "../protocol/grants.js";
+import { readCan, type Can, type TurnGrant } from "../protocol/grants.js";
 import type { RoomTag } from "../run-events.js";
 import type { Worktree } from "../places/places.js";
 import { TALK_SAYS } from "../room/options.js";
@@ -206,20 +207,25 @@ function engineOptions(options: Record<string, unknown>): Record<string, unknown
   return rest;
 }
 
-/** A send with `in`, as the room it enters takes it. It is an ordinary step on the member's handle, so its step records no room. */
+/** The room a turn is in, which goes in its grant: `talk` for a turn of the room's talk, absent for a send with `in`. */
+export type InRoom = NonNullable<TurnGrant["room"]> & { talk?: true };
+
+/** A send with `in`, as the room it enters takes it. It is an ordinary step on the member's handle, so its step records no room tag. */
 export interface RoomEntry {
   /** The room's text for the member, the note of the send's turn. */
   note: string;
   /** What the script wrote for the room. The send's hash takes it with the prompt. */
   hashed: string;
-  /** Takes the send's answer, or undefined when it failed. */
-  end(answer: unknown): void;
+  /** The room the send's turns are in, with no talk. */
+  grant: InRoom;
+  /** Hears the say calls of each of the send's rows. */
+  mark: TurnMark;
+  /** Ends the send: `ok` is false when it failed. */
+  end(ok: boolean): void;
 }
 
-/** A send with `in` the room let in: the schema its turn answers with, and the call that enters the room as the send runs. */
+/** A send with `in` the room let in: the call that enters the room as the send runs. */
 export interface RoomDoor {
-  /** The room's schema of a member's answer. */
-  schema: Record<string, unknown>;
   /** Counts the send in the room and gives its note. Called once every check passed, so a refused send leaves the room as it was. */
   open(): RoomEntry;
 }
@@ -227,8 +233,8 @@ export interface RoomDoor {
 /** What a send reads of the rooms. */
 export interface RoomGate {
   /**
-   * Checks a send with `in` from the member `label`, and gives its schema and the call that enters
-   * the room once the send runs. Fails for what is not a room, for a handle that is not a member,
+   * Checks a send with `in` from the member `label`, and gives the call that enters the room once
+   * the send runs. Fails for what is not a room, for a handle that is not a member,
    * and while the room talks.
    */
   enter(room: unknown, label: string, where: string): RoomDoor;
@@ -239,17 +245,18 @@ export interface RoomGate {
 /**
  * The room turn a send runs in: the room's tag, which its steps record, the note of its first
  * turn, what the script wrote for the room, which each turn's hash takes in place of sous's
- * prompt, and the room's mark.
+ * prompt, the room's mark, and the room its turns' grant holds.
  */
 export interface RoomTurn {
   tag: RoomTag;
   note: string;
   hashed: string;
   mark?: TurnMark;
+  grant: InRoom;
 }
 
 /**
- * Reads a send's options. A send with `in` takes no schema or until, and the gate checks it now
+ * Reads a send's options. A send with `in` takes no until, and the gate checks it now
  * and gives the call that enters the room once the send runs. A send without it, outside a room's
  * turn, asks the gate whether its room talks.
  */
@@ -264,25 +271,25 @@ function readSend(sent: unknown, label: string, gate: RoomGate | undefined, turn
     if (!turn) gate?.outside(label, where);
     return { written };
   }
-  if (written.schema !== undefined) fail(`${where}: ${TALK_SAYS.schema}`);
   if (written.until !== undefined) fail(`${where}: ${TALK_SAYS.until}`);
   if (!gate) fail(`${where}: ${TALK_SAYS.room}`);
   return { written, enter: gate.enter(into, label, where) };
 }
 
 /**
- * The room fields of each turn of a send: the room of the turn it runs in, the note, with its first
- * turn only, the room's mark, which hears only of a turn that finished, and what the turn's hash
- * takes. A room turn's prompt is sous's words, so its hash takes only what the script wrote for
- * the room. A send with `in` hashes its own prompt with it.
+ * The room fields of each turn of a send: the room tag of the turn it runs in, the room its grant
+ * holds, the note, with its first turn only, the mark, which hears each row's calls but only of a
+ * turn that finished, and what the turn's hash takes. A room turn's prompt is sous's words, so its
+ * hash takes only what the script wrote for the room. A send with `in` hashes its own prompt with it.
  */
 function roomFields(turn: RoomTurn | undefined, entry: RoomEntry | undefined): (text: string) => Record<string, unknown> {
   let note = entry?.note ?? turn?.note;
-  const mark = turn?.mark;
-  const marked = mark ? { mark: { ended: (result: unknown) => (unfinished(result) || isSilent(result) ? undefined : mark.ended(result)), replayed: mark.replayed } } : {};
+  const mark = turn?.mark ?? entry?.mark;
+  const inRoom = turn?.grant ?? entry?.grant;
+  const marked = mark ? { mark: { ended: (result: unknown) => (unfinished(result) || isSilent(result) ? undefined : mark.ended(result)), replayed: mark.replayed, ...(mark.heard ? { heard: mark.heard } : {}) } } : {};
   return (text) => {
     const hashed = entry ? JSON.stringify({ prompt: text, room: entry.hashed }) : turn?.hashed;
-    const fields = { ...(turn ? { room: turn.tag } : {}), ...marked, ...(note === undefined ? {} : { note }), ...(hashed === undefined ? {} : { hashed }) };
+    const fields = { ...(turn ? { room: turn.tag } : {}), ...(inRoom ? { inRoom } : {}), ...marked, ...(note === undefined ? {} : { note }), ...(hashed === undefined ? {} : { hashed }) };
     note = undefined;
     return fields;
   };
@@ -440,7 +447,7 @@ export function createSessions(deps: SessionDeps) {
       const { written, enter } = readSend(sent, label, rooms.gate(), store);
       if (running) fail(`session "${label}" runs one turn at a time. Wait for its send() to finish before the next.`);
       checkLoopOptions(written, `session "${label}": send()`);
-      const options = enter ? { ...written, until: "turn", schema: enter.schema } : written;
+      const options = enter ? { ...written, until: "turn" } : written;
       if (options.model !== undefined && !sameProgram(options.model, held.model)) {
         fail(`session "${label}": send() asks for ${String(options.model)}, which is on another program than the session's ${String(held.model)}`);
       }
@@ -448,22 +455,23 @@ export function createSessions(deps: SessionDeps) {
       const stepLabel = typeof turn.label === "string" && turn.label.trim() ? turn.label : label;
       const model = (stepLabel === label ? undefined : changedModel(stepLabel, label, held.model)) ?? changed ?? turn.model ?? held.model;
       const step = { ...held, ...turn, label: stepLabel, ...(model === undefined ? {} : { model }) };
-      let answer: unknown;
       let entry: RoomEntry | undefined;
+      let ended = false;
       running = true;
       try {
         // The room counts the send only now, once every check passed.
         entry = enter?.open();
         const fields = roomFields(store, entry);
-        answer = await runStep(prompt, options, stepLabel, label, tree ? cwd : held.cwd, label, (text, until) => {
+        const answer = await runStep(prompt, options, stepLabel, label, tree ? cwd : held.cwd, label, (text, until) => {
           const start = turns === 0 ? state.first : "kept";
           turns++;
           return deps.agent(text, { ...step, until, session: { key: label, start, ...placed, waits: () => away(label), ...fields(text), ...(can ? { can } : {}) } });
         });
+        ended = true;
         return answer;
       } finally {
         running = false;
-        entry?.end(answer);
+        entry?.end(ended);
       }
     };
 

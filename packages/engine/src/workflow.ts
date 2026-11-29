@@ -1313,7 +1313,7 @@ async function runLevel<T>(
                   cwd: runCwd,
                   mcpServers: agentOptions.mcpServers,
                   images: agentOptions.images,
-                  runId, ...(sessionKey === undefined ? {} : { sessionKey }), ...(agentOptions.session?.waits ? { onWait: agentOptions.session.waits } : {}), ...(agentOptions.session?.note === undefined ? {} : { note: agentOptions.session.note }), ...(agentOptions.session?.can === undefined ? {} : { can: agentOptions.session.can }),
+                  runId, ...(sessionKey === undefined ? {} : { sessionKey }), ...(agentOptions.session?.waits ? { onWait: agentOptions.session.waits } : {}), ...(agentOptions.session?.note === undefined ? {} : { note: agentOptions.session.note }), ...(agentOptions.session?.can === undefined ? {} : { can: agentOptions.session.can }), ...(agentOptions.session?.inRoom ? { room: agentOptions.session.inRoom } : {}),
                   onNote: (sent: string) => void (slot.sealed || (slot.note = sent)),
                   onRecord: (patch: RowRecord) => void (slot.sealed || (slot.record = { ...slot.record, ...cloneTelemetry(patch) })),
                   ...(continueFromSession === undefined ? {} : { continueFromSession }),
@@ -1423,7 +1423,7 @@ async function runLevel<T>(
               ...(usage ? { usage } : {}),
               ...(slot.note === undefined ? {} : { note: slot.note }),
               ...slot.record,
-              ...waitedOf(agentOptions.session?.mark, resultSnapshot),
+              ...waitedOf(agentOptions.session?.mark, resultSnapshot, slot.record?.toolCalls),
               call: {
                 kind: "agent" as const,
                 label,
@@ -1578,7 +1578,7 @@ async function runLevel<T>(
         ...(cachedUsage ? { usage: cachedUsage } : {}),
         ...(row.entry.note === undefined ? {} : { note: row.entry.note }),
         ...recordOf(row.entry),
-        ...rewaited(agentOptions.session?.mark, row.entry.waited),
+        ...rewaited(agentOptions.session?.mark, row.entry.waited, row.entry.toolCalls),
         call: {
           kind: "agent" as const,
           label,

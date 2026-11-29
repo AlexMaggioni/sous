@@ -117,7 +117,10 @@ than `status`, `result` and `message`. Any other answer is "done", with that ans
 With no answer, the stand-in says "done" at once. A status other than "done" plays once, so when
 the answers run out on "working" or "question", the step says "done". A check command runs once: the dry run prints
 its exit code, and `--json` lists it under `checks`. Then the step goes on as if the check passed.
-An agent's question gets a stand-in answer, as a question from `ask()` does.
+An agent's question gets a stand-in answer, as a question from `ask()` does. In a room's talk,
+each member's stand-in says once to all and then reports. A member's answers are statuses, as for
+a step that runs until done, and with none it reports "done". A member other than the decider
+reports no result, and the decider's stand-in reports a decision made from the room's `schema`.
 
 A dry run of the example ticket workflow found a bug: when the implementer changed nothing, the
 commit step failed with "nothing to commit". The workflow now commits only when a file changed.
@@ -305,8 +308,20 @@ A script has these steps (see also [the engine README](../packages/engine/README
   sous gives each turn its own note, apart from the prompt: the room's rules in a member's first
   turn, the goal when it changed, and the messages the member has not read. The prompt is
   `The room opens.` in a member's first turn of the room's first round, and
-  `You have new messages.` in every later turn. Each turn answers with messages, each to one
-  member's label or to `all`, and whether the member is done.
+  `You have new messages.` in every later turn. A member speaks with `mcp__sous__say`, to members
+  by their labels or to `all`, and ends its turn with `mcp__sous__report`: `"done"` when it has
+  nothing more to add, or `"working"` when it wants to speak again. In a room turn `all` means the
+  room's members. A say to the members goes into the room's transcript, never into the run's
+  message store. A say to a session outside the room is refused with `outside_grant`, unless the
+  member's `can.say` names that session, and the turn goes on. Only the decider's report carries a
+  result, `{ decision, next }`. `decision` fits the room's `schema`, or is text without one, and
+  is null while the decider has not decided. `next` names the member who speaks next in a
+  `"moderated"` room, and is null in any other. A decider's report with no result decides nothing.
+  A result from any other member, or from any member of a room with no decider, is refused with
+  `bad_result`. A turn that ends with no done or working report, even after sous asks for its
+  status, counts as a member that said nothing and is done. So does a turn whose step fails its
+  last try with an error sous handles itself, such as a usage limit, since that step gives back
+  null. Any other failure of a turn pauses the run, as a failed step does outside a room.
 
   A talk ends `"decided"` when the decider decides, `"agreed"` when every member is done in a room
   with no decider, `"quiet"` when no member has anything new, `"limit"` at `maxRounds`, and
@@ -322,17 +337,20 @@ A script has these steps (see also [the engine README](../packages/engine/README
   decided in it. `transcript` lists each message as `{ round, from, to, text }`.
 
   `<member>.send(prompt, { in: room })` gives a member text of its own, as typed. It is an
-  ordinary step on the member's handle, and its turn gets the room's note and answers as a room
-  turn does: its messages join the transcript under the last round run, 0 before the first talk,
-  and the members they name speak in the next talk. It takes no `schema` and no `until`, and it is
-  refused while the room talks, or for a handle that is not a member. A send without `in` to a
-  member is refused while its room talks. `agent()` takes no `in`.
+  ordinary step on the member's handle, and its turn gets the room's note. Its say calls join the
+  transcript under the last round run, 0 before the first talk, and the members they name speak in
+  the next talk, also those that were done. Its report is an ordinary step's, so it may take a
+  `schema` that its result must fit. It takes no `until`, and it is refused while the room talks
+  or for a handle that is not a member. A send without `in` to a member is refused while its room
+  talks. `agent()` takes no `in`.
 
-  A room's note and prompts are sous's words, so they stay out of a turn's call hash. What the
-  script wrote for the room counts in the hash of each of its turns: the room's goal, a talk's
-  goal, each member's role and the opening text. A resume after you change one of them runs the
-  room's turns again. The room's name, `turns`, `maxRounds` and `hears` stay out of the hash, so a
-  resume after you change only those reuses the turns the run has.
+  A room's note, its rules and its prompts are sous's words, so they stay out of a turn's call
+  hash. A resume rebuilds the transcript from the say calls each replayed turn's journal row
+  records, and starts no agent for them. What the script wrote for the room counts in the hash of
+  each of its turns: the room's goal, a talk's goal, each member's role and the opening text. A
+  resume after you change one of them runs the room's turns again. The room's name, `turns`,
+  `maxRounds` and `hears` stay out of the hash, so a resume after you change only those reuses
+  the turns the run has.
 
   The run page shows each talk as one box with a lane per member, with how that talk ended and the
   goal it ran with. Its panel shows the messages by round and the talk's decision. A talk that has

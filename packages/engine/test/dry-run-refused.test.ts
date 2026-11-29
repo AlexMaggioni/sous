@@ -43,7 +43,7 @@ describe("a turn whose reports were all refused", () => {
     assert.equal(dry.reports?.[0]?.reply.text, WORDS.refusals.ask_off);
   });
 
-  it("fails a room's decider whose turn does not fit the room's turn", async () => {
+  it("fails a room's decider whose report does not fit the decider's result", async () => {
     const dry = await dryOf(
       `const a = session({ label: 'a' }), b = session({ label: 'b' })
 const r = await room({ goal: 'Agree.', members: [a, b], decider: b, schema: ${JSON.stringify(DESIGN)} }).talk()
@@ -52,6 +52,6 @@ return r.decision`,
     );
     assert.notEqual(dry.status, "completed");
     assert.ok(dry.reason?.includes(WORDS.refusals.bad_result), dry.reason);
-    assert.match(dry.reason ?? "", /done/, "the reason names the field that did not fit");
+    assert.match(dry.reason ?? "", /decision/, "the reason names the field that did not fit");
   });
 });

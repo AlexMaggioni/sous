@@ -11,22 +11,23 @@ import { join } from "node:path";
 import { describe, it } from "node:test";
 import { readState } from "@sous-run/engine/testing";
 import { fakeWorld, type FakeLine, type FakeRule, type FakeWorld } from "../helpers/fake-world.js";
+import { says } from "../helpers/room-calls.js";
 import { killWorker } from "../helpers/worker.js";
 
 const MEMBERS = ["a", "b", "c"];
 const BRIEF = "Read the brief, then tell the room what it says.";
 const RELEASE = "release-c2";
 
-/** Each member says "<label> says <round>" in each round, and is done in round 3. The send with
+/** Each member says "<label> says <round>" to all in each round, and reports done in round 3. The send with
  *  `in` puts the brief's message in the room. c's turn of round 2 holds until RELEASE exists. */
 const RULES: FakeRule[] = [
-  { match: "Read the brief", answer: { messages: [{ to: "all", text: "The brief asks for a name." }], done: false } },
+  { match: "Read the brief", ...says([["all", "The brief asks for a name."]], false) },
   ...MEMBERS.flatMap((label) =>
     [1, 2, 3].map((round) => ({
       system: `Task label: ${label}\\b`,
       match: `^Round ${round}\\.`,
       ...(label === "c" && round === 2 ? { hold: RELEASE } : {}),
-      answer: { messages: [{ to: "all", text: `${label} says ${round}` }], done: round === 3 },
+      ...says([["all", `${label} says ${round}`]], round === 3),
     })),
   ),
 ];

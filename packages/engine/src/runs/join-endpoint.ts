@@ -9,8 +9,8 @@ import type { CallReply, EndpointRefusal, EndpointSession, ReportArgs, SessionRe
 import { openEndpoint } from "../protocol/endpoint.js";
 import { systemWords, WORDS } from "../protocol/words.js";
 import type { OnActivity } from "../steps/activity.js";
-import { goesOn, stepOf, type JoinedCall } from "../steps/joined.js";
-import { answerJoinedReport, type ReportStep } from "../steps/report.js";
+import { goesOn, type JoinedCall } from "../steps/joined.js";
+import { answerJoinedReport, stepOf, type ReportStep } from "../steps/report.js";
 import type { Steps } from "../steps/steps.js";
 import type { HomePaths } from "./home.js";
 import type { JoinTarget } from "./join.js";

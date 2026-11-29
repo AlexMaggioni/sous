@@ -12,6 +12,7 @@ import { listRecords } from "@sous-run/engine";
 import { readState } from "@sous-run/engine/testing";
 import { addCalculator, CODE_WORDS } from "../helpers/calculator.js";
 import { fakeWorld, type FakeRule } from "../helpers/fake-world.js";
+import { says } from "../helpers/room-calls.js";
 import { linesOf, sentCalls } from "../helpers/sent.js";
 
 const FIRST = CODE_WORDS.canary;
@@ -32,18 +33,16 @@ return { first, second }`;
 
 /** A rule for the turns of the member `label`. */
 const of = (label: string, rule: FakeRule): FakeRule => ({ system: `Task label: ${label}\\b`, ...rule });
-const says = (to: string, text: string) => ({ messages: [{ to, text }], done: false });
-
-/** Each command gets its word only as the command, and its report tells b the word. a speaks in
+/** Each command gets its word only as the command, and its say tells b the word. a speaks in
  *  round 1 and is then done. b decides once its text holds a's message with the second word, and
  *  until then decides nothing. */
 const RULES: FakeRule[] = [
-  of("a", { match: "\\n/canary$", slash: true, answer: says("b", FIRST) }),
-  of("a", { match: "\\n/canary2$", slash: true, answer: says("b", SECOND) }),
-  of("a", { match: "^Round 1\\.", answer: says("b", ROUND_1) }),
-  of("a", { answer: { messages: [], done: true } }),
-  of("b", { match: `\\[a to b\\] ${SECOND}`, answer: { messages: [], done: true, decision: { word: SECOND } } }),
-  of("b", { answer: { messages: [], done: false, decision: null } }),
+  of("a", { match: "\\n/canary$", slash: true, ...says([["b", FIRST]], false) }),
+  of("a", { match: "\\n/canary2$", slash: true, ...says([["b", SECOND]], false) }),
+  of("a", { match: "^Round 1\\.", ...says([["b", ROUND_1]], false) }),
+  of("a", says([], true)),
+  of("b", { match: `\\[a to b\\] ${SECOND}`, ...says([], true, { decision: { word: SECOND } }) }),
+  of("b", says([], false, { decision: null })),
 ];
 
 interface Talk {
