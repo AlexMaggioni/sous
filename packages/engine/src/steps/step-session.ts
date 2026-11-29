@@ -6,6 +6,13 @@
 // Each call that runs takes the session for its turns. The session answers `report` against the
 // call's step (report.ts), records each call, accepted or refused, and keeps the last accepted
 // report, which ends the step's turn. The stop hook asks it whether a turn holds an accepted report.
+//
+// Only the step's own session reports and starts helpers. Claude Code's hook refuses a subagent's
+// report and start with the text the session gives it, and the call never reaches the endpoint.
+// A Codex subagent's call does reach it, with the child's own thread, so the session refuses a
+// report or start that comes with a parent thread, or from another thread than the program session
+// its call runs in, with `subagent`. It records the call with the child's thread and counts it as
+// refused, and the call sets no report of the step's turn.
 
 import type { StepResult } from "@sous-run/harnesses";
 import type { CallIds, EndpointSession, RecordedCall, RefusalCode, ReportArgs, SessionRef, StepEndpoint, ToolCall } from "../protocol/calls.js";
@@ -24,15 +31,18 @@ export interface CallReports {
 /** One session on the endpoint, and the call whose turns run in it now. */
 interface Entry {
   session: EndpointSession;
-  /** The program's session the entry serves, once a turn named it. */
+  /** The program's session the entry serves, once a turn named it: on Codex, the session's own thread. */
   programSession?: string;
   current?: { call: StepRequest; ref: SessionRef; reports: CallReports };
 }
 
 /** The endpoint's part of one call: what the step's program gets, and what its turns reported. */
 export interface CallSession {
-  /** reportedDone says whether a program turn holds an accepted report and the last one is done. */
-  protocol: { url: string; token: string; instructions: string; reportedDone: (turnId: string) => boolean };
+  /**
+   * reportedDone says whether a program turn holds an accepted report and the last one is done.
+   * subagentRefusal is what the program's hook answers a subagent's report or start.
+   */
+  protocol: { url: string; token: string; instructions: string; subagentRefusal: string; reportedDone: (turnId: string) => boolean };
   reports: CallReports;
   /**
    * Records the sous calls of a turn's result that sous's own hook refused, which never reached
@@ -40,6 +50,8 @@ export interface CallSession {
    * place among the calls the endpoint recorded, by the order of the program's tool use ids.
    */
   hookRefused(result: Pick<StepResult, "toolCalls">): void;
+  /** The program named the session the call's turns run in, before the turn starts. A Codex call from another thread is a subagent's. */
+  named(programSession: string): void;
   /** Ends the call's part. `programSession` names the program's session when one opened, and `close` closes a kept session too. */
   end(programSession: string | undefined, close: boolean): void;
 }
@@ -53,6 +65,20 @@ export interface StepSessions {
 /** The prefix of the sous tools' names as the programs give them. */
 const SOUS = "mcp__sous__";
 
+/** The sous tools that only the step's own session calls. */
+const OWN = new Set(["report", "start"]);
+
+/**
+ * The subagent that made a Codex call: its own thread, when the call names a parent thread or
+ * comes from another thread than the session's own. Undefined for the session's own call, and for
+ * a call with no parent while the session's thread is not known yet. A call with a parent and no
+ * thread of its own names an "unknown" subagent.
+ */
+const subagentOf = (call: CallIds, own: string | undefined): string | undefined => {
+  if (call.parentThreadId !== undefined) return call.threadId ?? "unknown";
+  return call.threadId !== undefined && own !== undefined && call.threadId !== own ? call.threadId : undefined;
+};
+
 /** The ids a call is recorded with: the program's own id of the call. */
 const idOf = (ids: { id?: string }) => (ids.id === undefined ? {} : { id: ids.id });
 
@@ -65,10 +91,19 @@ const refOf = (call: StepRequest): SessionRef => {
 export function createStepSessions(endpoint: StepEndpoint): StepSessions {
   const kept = new Map<string, Entry>();
 
-  const record = (entry: Entry, call: { tool: string; args: unknown } & CallIds, reply: RecordedCall["reply"]) => {
+  const record = (entry: Entry, call: { tool: string; args: unknown } & CallIds, reply: RecordedCall["reply"], subagent?: string) => {
     const current = entry.current;
     if (!current) return;
-    current.reports.calls.push({ tool: call.tool, args: call.args, session: current.ref, turn: current.call.callIndex ?? 0, ...idOf(call), reply });
+    current.reports.calls.push({ tool: call.tool, args: call.args, session: current.ref, turn: current.call.callIndex ?? 0, ...idOf(call), ...(subagent === undefined ? {} : { subagent }), reply });
+  };
+
+  // A subagent's report or start, refused before any other check, and recorded with its thread.
+  const screen = (entry: Entry, call: { tool: string; args: unknown } & CallIds) => {
+    const subagent = entry.current && OWN.has(call.tool) ? subagentOf(call, entry.programSession) : undefined;
+    if (subagent === undefined) return undefined;
+    const reply = { accepted: false as const, code: "subagent" as const, text: WORDS.refusals.subagent };
+    record(entry, call, reply, subagent);
+    return reply;
   };
 
   const answer = (entry: Entry, call: ToolCall) => {
@@ -94,6 +129,7 @@ export function createStepSessions(endpoint: StepEndpoint): StepSessions {
     const session = endpoint.session(refOf(call), {
       tools: [],
       reach: [],
+      screen: (call) => screen(entry!, call),
       onCall: (toolCall) => answer(entry!, toolCall),
       onRefused: (refusal) => record(entry!, refusal, refusal.reply),
       reported: (turnId) => entry?.current?.reports.turns.has(turnId) ?? false,
@@ -123,7 +159,7 @@ export function createStepSessions(endpoint: StepEndpoint): StepSessions {
       return {
         // The turn must hold an accepted report, and the call's last accepted report must be done.
         // The last accepted report counts (DESIGN), so a later working report keeps the goal going.
-        protocol: { url, token, instructions, reportedDone: (turnId) => reports.turns.has(turnId) && reports.last?.status === "done" },
+        protocol: { url, token, instructions, subagentRefusal: WORDS.refusals.subagent, reportedDone: (turnId) => reports.turns.has(turnId) && reports.last?.status === "done" },
         reports,
         hookRefused(result) {
           const made = result.toolCalls ?? [];
@@ -137,6 +173,9 @@ export function createStepSessions(endpoint: StepEndpoint): StepSessions {
             const at = later < 0 ? reports.calls.length : later;
             reports.calls.splice(at, 0, { tool: one.tool.slice(SOUS.length), args: one.args, session: ref, turn: call.callIndex ?? 0, ...idOf(one), ...(one.subagent === undefined ? {} : { subagent: one.subagent }), reply });
           }
+        },
+        named(programSession) {
+          own.programSession = programSession;
         },
         end(programSession, closing) {
           if (own.current?.reports === reports) own.current = undefined;

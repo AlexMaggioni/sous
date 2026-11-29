@@ -139,7 +139,11 @@ export async function runOnHarness(
   let prompted = false;
   const seam = board && new CallSeam(board.board, board.call);
   const events: StepEvents = {
-    session: reports.open,
+    // The step's session knows its program session before the turn starts, so a Codex call from another thread is a subagent's.
+    session: (sessionId) => {
+      ends?.named(sessionId);
+      reports.open(sessionId);
+    },
     delivered: reports.delivered,
     history: (entry) => {
       if (entry.role === "user") {

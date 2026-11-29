@@ -66,10 +66,11 @@ class HttpError extends Error {
  *   given, it uses that one, and throws when the token is empty or another live session holds it.
  * - The server answers `initialize`, `tools/list` (report always, then say and start when the
  *   session lists them), `tools/call`, `ping` and `sous/turnReported`, which it never lists.
- * - It refuses an unknown tool, a tool the session does not list and arguments that do not fit
- *   the tool's input schema by itself, tells the session's onRefused, and hands every other call
- *   to the session's onCall with the toolUseId or the Codex ids it came with. Each of its own
- *   refusals ends with the labels the session may reach.
+ * - It hands each call to the session's screen first, which may refuse it as is. Then it refuses
+ *   an unknown tool, a tool the session does not list and arguments that do not fit the tool's
+ *   input schema by itself, tells the session's onRefused, and hands every other call to the
+ *   session's onCall with the toolUseId or the Codex ids it came with. Each of its own refusals
+ *   ends with the labels the session may reach.
  * - The server does not keep the process alive.
  */
 export async function openEndpoint(): Promise<Endpoint> {
@@ -191,11 +192,13 @@ async function answer(session: LiveSession, method: string, params: unknown): Pr
   }
 }
 
-/** Refuses what the endpoint can refuse by itself, and hands every other call to the session. */
+/** Gives the session's screen the first say, refuses what the endpoint can refuse by itself, and hands every other call to the session. */
 async function callTool(session: LiveSession, params: Record<string, unknown>): Promise<CallReply> {
   const name = typeof params.name === "string" ? params.name : "";
   const args = params.arguments ?? {};
   const ids = idsOf(params._meta);
+  const screened = session.tools.screen?.({ tool: name, args, ...ids });
+  if (screened !== undefined) return screened;
   const refused = refusalOf(session.listed, name, args);
   if (refused !== undefined) {
     const reply = { ...refused, text: `${refused.text} ${reachLine(session.tools.reach)}` };

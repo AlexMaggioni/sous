@@ -176,6 +176,12 @@ export interface SessionTools {
   tools: readonly ToolName[];
   /** The labels the session may reach. Each refusal the endpoint gives ends with them. */
   reach: string[];
+  /**
+   * Sees each call first, before the endpoint's own checks, and gives a refusal for a call that
+   * must not go on, such as a Codex subagent's report or start. The session records what it
+   * refuses. Undefined lets the call go on.
+   */
+  screen?(call: { tool: string; args: unknown } & CallIds): Extract<CallReply, { accepted: false }> | undefined;
   /** Answers each call the endpoint does not refuse itself. A throw answers the call with a JSON-RPC error. */
   onCall(call: ToolCall): CallReply | Promise<CallReply>;
   /** Hears each call the endpoint refused itself, so the turn's row records it and counts it. */
