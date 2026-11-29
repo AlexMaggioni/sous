@@ -78,7 +78,8 @@ export interface ReportArgs {
  * room's members, a parent and its children both ways, and the sessions its `can.say` names.
  * Every label of `to` must be reachable, else the call is refused with `outside_grant`. A label of
  * a session that has ended is refused with `session_ended`. The message waits in each recipient's
- * queue for the start of its next turn.
+ * queue for the start of its next turn. An accepted call's reply names the recipients and says
+ * that each reads the message at the start of its next turn (WORDS.said).
  */
 export interface SayArgs {
   to: string[] | "all";
@@ -234,6 +235,12 @@ export interface RecordedCall {
   id?: string;
   /** The id of the program's own subagent that made the call, when one did. Its `say` counts as its session's. */
   subagent?: string;
+  /**
+   * The message an accepted `say` sent: its id, unique across runs, and the sessions it goes to.
+   * The engine stores it in the run's queue once the row that records the call is kept, and a
+   * replay stores it under the same id, so it is stored once. A refused call has none.
+   */
+  message?: { id: string; to: readonly SessionRef[] };
   reply: CallReply;
 }
 

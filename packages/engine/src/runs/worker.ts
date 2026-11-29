@@ -203,8 +203,9 @@ function runJoins(paths: HomePaths, runId: string, endpoint: StepEndpoint | unde
 }
 
 function sendTells(paths: HomePaths, runId: string, steering: SteeringBoard, onActivity: OnActivity, log: (line: string) => void): void {
-  for (const { id, step, text, calls } of takeTells(paths, runId)) {
+  for (const { id, step, text, calls, from } of takeTells(paths, runId)) {
     const taken = new Set<string>();
+    const queued: string[] = [];
     for (const call of calls) {
       const callIndex = call.callIndex ?? steering.openOf(call.label, call.scope).find((open) => !taken.has(`${call.scope}#${open.callIndex}`))?.callIndex;
       if (callIndex !== undefined) taken.add(`${call.scope}#${callIndex}`);
@@ -212,7 +213,15 @@ function sendTells(paths: HomePaths, runId: string, steering: SteeringBoard, onA
       // A call with no index and no open call to take has a receipt under its label alone.
       const receipt = onActivity as (step: Omit<ActivityStep, "callIndex"> & { callIndex?: number }, entry: ActivityEntry) => void;
       void told.then((outcomes) => {
-        const outcome: TellOutcome = outcomes[0]?.outcome ?? "no_turn";
+        // No turn reads it now. A session that rests between two turns reads it at the start of its
+        // next one. A step session's tell is from that session, and waits after the person's.
+        const resting = outcomes.length ? [] : steering.between(call.label, call.scope);
+        const session = `${call.scope}\n${call.label}`;
+        if (resting.length && !queued.includes(session)) {
+          openMessageStore(messageFile(paths, runId)).append({ id: queued.length ? `${id}:${queued.length}` : id, from: from ? { kind: "agent", session: from } : { kind: "person" }, to: resting, text });
+          queued.push(session);
+        }
+        const outcome: TellOutcome = outcomes[0]?.outcome ?? (resting.length ? "queued" : "no_turn");
         receipt({ scope: call.scope, label: call.label, ...(callIndex === undefined ? {} : { callIndex }) }, { kind: "tell", id, text: TELL_RECEIPTS[outcome] });
         log(`${stamp()} tell       ${step}: ${TELL_RECEIPTS[outcome]}`);
       });

@@ -2,7 +2,7 @@
 // runs them: each session gets sous's server, so the fakes' report calls reach the endpoint.
 
 import { openEndpoint } from "../../src/protocol/endpoint.js";
-import { createSteps } from "../../src/steps/steps.js";
+import { createSteps, type StepsOptions } from "../../src/steps/steps.js";
 import { runWorkflow, type JournalEntry, type WorkflowRunOptions } from "../../src/workflow.js";
 import { fakePlace, onFakes } from "./fake-steps.js";
 
@@ -22,11 +22,12 @@ export const scriptOf = (lines: string) => `export const meta = { name: 'protoco
  * result, the journal rows of its agent steps and the fakes' turn lines. The endpoint closes and
  * the programs stop before it returns. `confirm` answers a question the run waits on, as the
  * person's reply after sous join. `onAgentStart` and `onAgentEnd` see each call start and end.
+ * `steps` adds to the steps module's options, such as the run's queue.
  */
-export async function runOnEndpoint(rules: object[], script: string, extra: Pick<WorkflowRunOptions, "confirm" | "onAgentStart" | "onAgentEnd"> = {}) {
+export async function runOnEndpoint(rules: object[], script: string, extra: Pick<WorkflowRunOptions, "confirm" | "onAgentStart" | "onAgentEnd"> = {}, steps: Pick<StepsOptions, "queue"> = {}) {
   const place = fakePlace(rules);
   const endpoint = await openEndpoint();
-  const agent = createSteps(onFakes(place, { endpoint }));
+  const agent = createSteps(onFakes(place, { endpoint, ...steps }));
   const journal: JournalEntry[] = [];
   try {
     const run = await runWorkflow(script, { agent, persistLogs: false, cwd: place.cwd, onAgentJournal: (entry) => journal.push(entry), ...extra });

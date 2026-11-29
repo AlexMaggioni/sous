@@ -58,7 +58,7 @@ export async function cmdTell(args: Parsed, ctx: Ctx): Promise<Reply<object>> {
   return reply(
     { runId, step, told: true, delivery, calls },
     {
-      text: [delivery === "delivered" ? `told ${to} in ${runId}.` : `sent to ${to} in ${runId}. It is not read yet.`],
+      text: [delivery === "delivered" ? `told ${to} in ${runId}.` : delivery === "queued" ? `queued for ${to} in ${runId}. The message waits for the step's next turn.` : `sent to ${to} in ${runId}. It is not read yet.`],
       notes,
       next: [
         ...calls.map((told) => ({ call: `sous step ${runId} ${word(told.step)} --call ${told.call} --json`, does: `shows call ${told.call} of the step, with the message once it reads it` })),

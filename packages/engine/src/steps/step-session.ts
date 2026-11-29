@@ -4,22 +4,27 @@
 // token it started with. Any other call opens one for itself and closes it at its end.
 //
 // Each call that runs takes the session for its turns. The session answers `report` against the
-// call's step (report.ts), records each call, accepted or refused, and keeps the last accepted
-// report, which ends the step's turn. The stop hook asks it whether a turn holds an accepted report.
+// call's step (report.ts) and `say` against the call's grant (say.ts), records each call, accepted
+// or refused, and keeps the last accepted report, which ends the step's turn. The stop hook asks it
+// whether a turn holds an accepted report. A kept session whose call's turn ended rests between two
+// turns, and the steering board asks which sessions do, for a tell no turn can read.
 //
 // Only the step's own session reports and starts helpers. Claude Code's hook refuses a subagent's
 // report and start with the text the session gives it, and the call never reaches the endpoint.
 // A Codex subagent's call does reach it, with the child's own thread, so the session refuses a
 // report or start that comes with a parent thread, or from another thread than the program session
 // its call runs in, with `subagent`. It records the call with the child's thread and counts it as
-// refused, and the call sets no report of the step's turn.
+// refused, and the call sets no report of the step's turn. A subagent's say counts as its
+// session's: it is answered as the session's own, and recorded with the subagent's id.
 
 import type { StepResult } from "@sous-run/harnesses";
 import type { CallIds, EndpointSession, RecordedCall, RefusalCode, ReportArgs, SessionRef, StepEndpoint, ToolCall } from "../protocol/calls.js";
-import { checkSay, checkStart, listedTools, reach, resolveGrant, type SessionGrant, type TurnGrant } from "../protocol/grants.js";
+import { checkStart, listedTools, reach, resolveGrant, type SessionGrant, type TurnGrant } from "../protocol/grants.js";
 import { reachLine, WORDS } from "../protocol/words.js";
 import type { StepRequest } from "./agent-run.js";
 import { answerReport } from "./report.js";
+import { answerSay } from "./say.js";
+import type { SteeringBoard } from "./steering.js";
 
 /** What one call's turns did on the endpoint: each call in order, the last accepted report and the program turns that hold one. */
 export interface CallReports {
@@ -35,6 +40,8 @@ interface Entry {
   /** The program's session the entry serves, once a turn named it: on Codex, the session's own thread. */
   programSession?: string;
   current?: { call: StepRequest; ref: SessionRef; reports: CallReports };
+  /** The session of the last call that took the entry, which a kept entry keeps between turns. */
+  last?: SessionRef;
 }
 
 /** The endpoint's part of one call: what the step's program gets, and what its turns reported. */
@@ -48,7 +55,8 @@ export interface CallSession {
   /**
    * Records the sous calls of a turn's result that sous's own hook refused, which never reached
    * the endpoint: a subagent's with `subagent`, any other with `outside_grant`. Each goes in its
-   * place among the calls the endpoint recorded, by the order of the program's tool use ids.
+   * place among the calls the endpoint recorded, by the order of the program's tool use ids. A
+   * recorded call that the result gives a subagent takes the subagent's id.
    */
   hookRefused(result: Pick<StepResult, "toolCalls">): void;
   /** The program named the session the call's turns run in, before the turn starts. A Codex call from another thread is a subagent's. */
@@ -98,13 +106,16 @@ const reachOf = (call: StepRequest): string[] => {
   return reach(grant, turn).map((ref) => ref.label);
 };
 
-export function createStepSessions(endpoint: StepEndpoint): StepSessions {
+/** The sessions on the endpoint. `board` learns from them which sessions rest between two turns. */
+export function createStepSessions(endpoint: StepEndpoint, board?: Pick<SteeringBoard, "rests">): StepSessions {
   const kept = new Map<string, Entry>();
+  board?.rests((label, scope) => [...kept.values()].flatMap(({ current, last }) => (!current && last?.label === label && last.scope === scope ? [last] : [])));
 
-  const record = (entry: Entry, call: { tool: string; args: unknown } & CallIds, reply: RecordedCall["reply"], subagent?: string) => {
+  const record = (entry: Entry, call: { tool: string; args: unknown } & CallIds, reply: RecordedCall["reply"], extra: Pick<RecordedCall, "subagent" | "message"> = {}) => {
     const current = entry.current;
     if (!current) return;
-    current.reports.calls.push({ tool: call.tool, args: call.args, session: current.ref, turn: current.call.callIndex ?? 0, ...idOf(call), ...(subagent === undefined ? {} : { subagent }), reply });
+    const { subagent, message } = extra;
+    current.reports.calls.push({ tool: call.tool, args: call.args, session: current.ref, turn: current.call.callIndex ?? 0, ...idOf(call), ...(subagent === undefined ? {} : { subagent }), ...(message ? { message } : {}), reply });
   };
 
   // A subagent's report or start, refused before any other check, and recorded with its thread.
@@ -112,19 +123,25 @@ export function createStepSessions(endpoint: StepEndpoint): StepSessions {
     const subagent = entry.current && OWN.has(call.tool) ? subagentOf(call, entry.programSession) : undefined;
     if (subagent === undefined) return undefined;
     const reply = { accepted: false as const, code: "subagent" as const, text: WORDS.refusals.subagent };
-    record(entry, call, reply, subagent);
+    record(entry, call, reply, { subagent });
     return reply;
   };
 
   const answer = (entry: Entry, call: ToolCall) => {
     const current = entry.current;
     if (!current) return { accepted: false as const, code: "no_step" as const, text: WORDS.refusals.no_step };
-    if (call.tool !== "report") {
-      // A say or start goes through the grant. One the grant allows is not carried yet (say until
-      // 4c, start until stage 5), and its reply says so, with the labels in reach.
+    if (call.tool === "say") {
       const { grant, turn } = grantOf(current.call);
-      const checked = call.tool === "say" ? checkSay(grant, turn, call.args) : checkStart(grant, turn);
-      const allowed = `${WORDS.grant.notCarried[call.tool]} ${reachLine(reach(grant, turn).map((ref) => ref.label))}`;
+      const { reply, message } = answerSay(grant, turn, call.args);
+      record(entry, call, reply, { subagent: subagentOf(call, entry.programSession), ...(message ? { message } : {}) });
+      return reply;
+    }
+    if (call.tool !== "report") {
+      // A start goes through the grant. One the grant allows is not carried until stage 5, and its
+      // reply says so, with the labels in reach.
+      const { grant, turn } = grantOf(current.call);
+      const checked = checkStart(grant, turn);
+      const allowed = `${WORDS.grant.notCarried.start} ${reachLine(reach(grant, turn).map((ref) => ref.label))}`;
       const reply = checked.ok ? { accepted: false as const, code: "outside_grant" as const, text: allowed } : checked.reply;
       record(entry, call, reply);
       return reply;
@@ -170,6 +187,7 @@ export function createStepSessions(endpoint: StepEndpoint): StepSessions {
       }
       const reports: CallReports = { calls: [], turns: new Set() };
       entry.current = { call, ref: refOf(call), reports };
+      entry.last = entry.current.ref;
       const { url, token, instructions } = entry.session;
       const own = entry;
       const ref = refOf(call);
@@ -181,6 +199,11 @@ export function createStepSessions(endpoint: StepEndpoint): StepSessions {
         hookRefused(result) {
           const made = result.toolCalls ?? [];
           const order = new Map(made.flatMap((one, index) => (one.id === undefined ? [] : [[one.id, index] as const])));
+          // A call that reached the endpoint names no subagent on Claude Code: the result does.
+          for (const recorded of reports.calls) {
+            const subagent = recorded.id === undefined ? undefined : made.find((one) => one.id === recorded.id)?.subagent;
+            if (recorded.subagent === undefined && subagent !== undefined) recorded.subagent = subagent;
+          }
           for (const [index, one] of made.entries()) {
             if (!one.hook || !one.tool.startsWith(SOUS)) continue;
             const code: RefusalCode = one.subagent === undefined ? "outside_grant" : "subagent";

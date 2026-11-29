@@ -30,8 +30,11 @@ sous tell <run> --step "implementer" "Use the v2 API." --json
 
 The step reads the message after its current tool call, and goes on. Use it when the person
 wants a step to change course without starting over. The reply has `delivery`: `delivered` when
-the step got it, or `pending` when the step reads it once its tool call ends. `sous step` then
-shows it in the step's `activity`.
+the step got it, `pending` when the step reads it once its tool call ends, or `queued` when the
+step is between two turns, such as while its check runs. A queued message waits for the step's
+next turn, and a step that ends without one, such as when its check passes, never reads it.
+`sous step` then shows it in the step's `activity`. A tell from a step's session on its own run
+follows `say`: the message is from that session, and comes after the person's messages.
 
 A step that runs more than once at the same time gets the message in each call, and a note says
 so. `--call 2` tells only the second call of the step, counted from 1 in start order as `sous
@@ -43,8 +46,8 @@ Some steps take no message:
 - A code step (`sh`, `js` or `py`) fails with `step_takes_no_message`. Stop it instead.
 - A step that does not run now fails with `step_not_running`. For a paused run, its call is
   `resume --note`, which gives the message to the step when the run goes on.
-- A step in a turn that takes no message for a moment, such as a compact, or between two
-  turns, fails with `turn_not_steerable`. Its call is the same tell. Run it again soon.
+- A step in a turn that takes no message for a moment, such as a compact, or one that is
+  starting, fails with `turn_not_steerable`. Its call is the same tell. Run it again soon.
 - A Codex older than 0.169.0 takes no message at all, and its steps fail with
   `turn_not_steerable` each time. Update Codex, or stop the step and give the message with
   `resume --note "..." --step <step>`.

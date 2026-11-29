@@ -313,6 +313,12 @@ export interface TellRequest {
   step: string;
   text: string;
   calls: Array<{ scope: string; label: string; callIndex?: number }>;
+  /**
+   * The step's session that sent the tell on its own run. Its tell follows `say`, so a message
+   * the worker queues for the step's next turn is from this session. A person's tell has none, and
+   * neither has a session's tell to a run it started, since there it acts as the person.
+   */
+  from?: SessionRef;
 }
 
 /** Ask the worker to give a running step a message. Each request is one appended line, as a step stop is. */
@@ -320,15 +326,17 @@ export function requestTell(paths: HomePaths, runId: string, tell: TellRequest):
   appendFileSync(tellRequestFile(paths, runId), `${JSON.stringify(tell)}\n`);
 }
 
-/** What became of a tell at one call: what its turn said, or no_turn when the call was in no turn
- *  that reads a message, such as while it starts, waits for a slot, or between two turns. */
-export type TellOutcome = SteerOutcome | "no_turn";
+/** What became of a tell at one call: what its turn said, queued when its step was between two
+ *  turns and the message waits for the next one, or no_turn when the call was in no turn that reads
+ *  a message, such as while it starts or waits for a slot. */
+export type TellOutcome = SteerOutcome | "queued" | "no_turn";
 
 /** The text of a tell's receipt in the step's activity, by what became of the message. */
 export const TELL_RECEIPTS: Record<TellOutcome, string> = {
   delivered: "delivered",
   not_steerable: "not delivered, the turn takes no message now",
   ended: "not delivered, the turn ended first",
+  queued: "queued for the step's next turn",
   no_turn: "not delivered, the step is not in a turn that can read a message now",
 };
 

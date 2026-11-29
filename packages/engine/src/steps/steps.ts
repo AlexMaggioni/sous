@@ -157,7 +157,7 @@ export function createSteps(options: StepsOptions): Steps {
   // The turns that run now, by session, and the sessions join() hands over between turns.
   const live = new Map<string, LiveTurn>();
   const handing = new Set<string>();
-  const sessions = options.endpoint && !options.inner ? createStepSessions(options.endpoint) : undefined;
+  const sessions = options.endpoint && !options.inner ? createStepSessions(options.endpoint, options.steering) : undefined;
 
   /** Find the harness's program and check its version, once per run. */
   async function prepare(harness: HarnessId, where: FindOptions): Promise<Adapter | { problem: string }> {
