@@ -1648,6 +1648,8 @@ async function runLevel<T>(
         model: displayModel,
         session: cachedSession,
         usage: cachedUsage,
+        // A row that sent its program nothing replays with no prompt.
+        ...(row.entry.sent === false ? { provenance: { source: "replay" as const, recordedRunId: row.sourceRunId, recordedIndex: row.recordedIndex, sent: false as const } } : {}),
       });
       return resultSnapshot;
     };
@@ -2307,4 +2309,4 @@ async function withAgentCancellation<T>(promise: Promise<T>, signal: AbortSignal
 }
 
 /** What a replayed row keeps of its turn's sous tool calls, its joined session's, recoveries and subagents. */
-const recordOf = ({ toolCalls, joined, recoveries, subagents }: RowRecord): RowRecord => ({ ...(toolCalls ? { toolCalls } : {}), ...(joined ? { joined } : {}), ...(recoveries ? { recoveries } : {}), ...(subagents ? { subagents } : {}) });
+const recordOf = ({ toolCalls, joined, recoveries, subagents, sent }: RowRecord): RowRecord => ({ ...(toolCalls ? { toolCalls } : {}), ...(joined ? { joined } : {}), ...(recoveries ? { recoveries } : {}), ...(subagents ? { subagents } : {}), ...(sent === false ? { sent } : {}) });

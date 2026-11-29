@@ -71,6 +71,13 @@ interface StepProtocol {
    * before it reaches the endpoint. Undefined sets nothing.
    */
   subagentRefusal?: string;
+  /**
+   * True when the program turn with this id holds an accepted report and the step's last accepted
+   * report is done. Codex asks it as each turn of a goal ends with the goal still active, and pauses
+   * the goal when it is true, so the step ends after that turn. Undefined lets a goal run until
+   * Codex marks it met.
+   */
+  reportedDone?: (turnId: string) => boolean;
 }
 
 /** An image the prompt carries, as base64. */

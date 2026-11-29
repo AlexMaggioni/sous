@@ -162,6 +162,7 @@ function projectProvenance(
       ...(provenance.continuation === undefined
         ? {}
         : { continuation: provenance.continuation }),
+      ...(provenance.sent === false ? { sent: false as const } : {}),
     };
   }
   return {
@@ -171,6 +172,7 @@ function projectProvenance(
       : { recordedRunId: projectText(provenance.recordedRunId, state) }),
     ...(provenance.recordedIndex === undefined ? {} : { recordedIndex: provenance.recordedIndex }),
     ...(provenance.hashMatched === undefined ? {} : { hashMatched: provenance.hashMatched }),
+    ...(provenance.sent === false ? { sent: false as const } : {}),
   };
 }
 

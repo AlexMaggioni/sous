@@ -170,7 +170,7 @@ for (const program of ["claude", "codex"] as const) {
       assert.equal(calls[0]!.prompt, FIX_ADD, "the first turn has the prompt as written");
       for (const call of calls) {
         assert.ok(call.note?.includes(`${SCHEMA_NOTE} ${JSON.stringify(SCHEMA)}`), `turn ${call.index} has the schema as text in its note:\n${call.note}`);
-        assert.ok(!call.prompt.includes(SCHEMA_NOTE), `turn ${call.index}'s prompt holds no schema`);
+        assert.ok(!call.prompt?.includes(SCHEMA_NOTE), `turn ${call.index}'s prompt holds no schema`);
       }
       assert.deepEqual(nativeSchemas(program, sessionOf(state)), [], "the program's session shows no output schema");
     });

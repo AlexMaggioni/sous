@@ -253,13 +253,15 @@ function isProvenance(value: unknown): boolean {
   const text = isProjectedText;
   if (value.source === "live") {
     return hasOptional(value, "overrideModel", text) &&
-      hasOptional(value, "continuation", isContinuationAttempt);
+      hasOptional(value, "continuation", isContinuationAttempt) &&
+      hasOptional(value, "sent", (sent) => sent === false);
   }
   if (value.source !== "replay") return false;
   return (
     hasOptional(value, "recordedRunId", text) &&
     hasOptional(value, "recordedIndex", isNonNegativeSafeInteger) &&
-    hasOptional(value, "hashMatched", isBoolean)
+    hasOptional(value, "hashMatched", isBoolean) &&
+    hasOptional(value, "sent", (sent) => sent === false)
   );
 }
 

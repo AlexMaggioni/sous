@@ -241,6 +241,8 @@ export function createSteps(options: StepsOptions): Steps {
       release?.();
       if (value === undefined) throw stepLimitError(call.label, "maxTurns", call.limits?.maxTurns);
       report?.({ kind: "note", text: "The person's report in the session ended the turn, so sous sent its program nothing." });
+      call.onResultProvenance?.({ source: "live", sent: false });
+      call.onRecord?.({ sent: false });
       call.onSessionOpen?.(call.continueFromSession!);
       return value;
     }

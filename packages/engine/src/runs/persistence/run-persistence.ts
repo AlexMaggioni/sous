@@ -47,7 +47,8 @@ export interface PersistedAgentState {
   id: number;
   label: string;
   phase?: string;
-  prompt: string;
+  /** Absent on a turn that sent its program nothing. */
+  prompt?: string;
   status: "queued" | "running" | "done" | "error" | "skipped";
   result?: unknown;
   /** Persisted display projection of the result. */

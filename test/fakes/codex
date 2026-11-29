@@ -23,7 +23,16 @@
 // thread/goal/set with a status and no objective only
 // sets the status, as a client pauses a goal. A goal rule with lateInterrupt true answers its first
 // turn even after turn/interrupt, as when the interrupt reaches Codex once the turn has ended. A
-// goal that is no longer active after a turn plays no more turns.
+// goal that is no longer active after a turn plays no more turns. A goal rule's turnCalls
+// { "<N>": calls } plays those calls in model turn N, before its words, as calls play in the last.
+// Its goalGap waits that many ms between two turns, or until the goal is no longer active, so a
+// client's pause can land before the next turn starts. Its turnDelayMs makes each turn after the
+// first wait that many ms, or until turn/interrupt, before it answers, so a pause that lands once
+// the next turn has started finds that turn running. Its startDelayMs makes each turn after the
+// first run that many ms before its turn/started goes out, so a client's pause can be answered
+// while a turn runs that the client has not heard of. thread/read shows a thread whose turn runs as
+// active. Its pauseFails makes a thread/goal/set with a status fail, logged as goalStatusRefused.
+// Each goal turn logs { goalTurnEnded: { turn, status } } as it ends.
 // thread/settings/update sets the model, effort and policies of the thread's later turns, which a
 // goal's turns use and log.
 // skills/list names the skills in .agents/skills/<name>/SKILL.md and .codex/skills under each
@@ -237,7 +246,7 @@ function threadView(thread) {
     reasoningEffort: thread.effort,
     createdAt: 1700000000,
     updatedAt: 1700000000,
-    status: { type: "idle" },
+    status: thread.turn ? { type: "active", activeFlags: [] } : { type: "idle" },
     path: null,
     cwd: thread.cwd,
     cliVersion: VERSION,
@@ -941,13 +950,16 @@ async function playGoal(thread, objective) {
   });
   transcript(thread, prompt);
   thread.preview ||= prompt.slice(0, 80);
+  thread.goalRule = decision;
   for (let at = 1; at <= turns; at++) {
     const turnId = randomUUID();
     const turn = { id: turnId, interrupted: false, notSteerable: decision.notSteerable, noSteer: decision.noSteer };
     thread.turn = turn;
     const base = { threadId: thread.id, turnId };
     const turnView = (status, items = [], error = null) => ({ id: turnId, items, itemsView: "full", status, error, startedAt: 1700000000, completedAt: status === "inProgress" ? null : 1700000001, durationMs: status === "inProgress" ? null : 1000 });
+    const ended = (status) => appendLog({ program: "codex", sessionId: thread.id, goalTurnEnded: { turn: at, status } });
     appendLog({ program: "codex", sessionId: thread.id, goal: { turn: at, of: turns } });
+    if (at > 1 && decision.startDelayMs) await new Promise((resolve) => setTimeout(resolve, decision.startDelayMs));
     notify("turn/started", { threadId: thread.id, turn: turnView("inProgress") });
     // An ask rule asks in the goal's first turn. A refusal leaves the turn to the client's
     // turn/interrupt, which pauses the goal.
@@ -959,6 +971,7 @@ async function playGoal(thread, objective) {
       if (!reply.error) while (!turn.interrupted) await new Promise((resolve) => setTimeout(resolve, 20));
     }
     if (at === 1) await waitFor(decision, () => turn.interrupted);
+    else if (decision.turnDelayMs) await waitFor({ delayMs: decision.turnDelayMs }, () => turn.interrupted);
     if (decision.kind === "exit") {
       process.stderr.write("fake crash\n");
       process.exit(decision.code);
@@ -966,6 +979,7 @@ async function playGoal(thread, objective) {
     thread.turn = undefined;
     if (turn.interrupted && !decision.lateInterrupt) {
       setGoal(thread, "paused");
+      ended("interrupted");
       notify("turn/completed", { threadId: thread.id, turn: turnView("interrupted") });
       return;
     }
@@ -974,12 +988,14 @@ async function playGoal(thread, objective) {
       const error = { message, codexErrorInfo: decision.kind === "limit" ? "usageLimitExceeded" : decision.kind === "auth" ? "unauthorized" : (decision.errorInfo ?? "internalServerError"), additionalDetails: null, misalignment: null };
       notify("error", { ...base, error, willRetry: false });
       setGoal(thread, decision.kind === "limit" ? "usageLimited" : "blocked");
+      ended("failed");
       notify("turn/completed", { threadId: thread.id, turn: turnView("failed", [], error) });
       return;
     }
     if (at === turns) makeEdits(decision, thread.cwd);
-    // A goal rule's calls play in its last turn, before its words.
-    if (at === turns && decision.calls?.length) appendLog({ program: "codex", sessionId: thread.id, turnPrompt: prompt, calls: await runCalls(thread, decision.calls, base, {}, turn) });
+    // A goal rule's calls play in its last turn, and its turnCalls in the turn they name, before its words.
+    const calls = [...(decision.turnCalls?.[String(at)] ?? []), ...(at === turns ? (decision.calls ?? []) : [])];
+    if (calls.length) appendLog({ program: "codex", sessionId: thread.id, turnPrompt: prompt, calls: await runCalls(thread, calls, base, {}, turn) });
     const said = at === turns ? decision.text : `Working on the goal, model turn ${at}.`;
     const itemId = `msg_${randomUUID().slice(0, 8)}`;
     const item = { type: "agentMessage", id: itemId, text: "", phase: null, memoryCitation: null, delivery: null, questions: null };
@@ -991,7 +1007,9 @@ async function playGoal(thread, objective) {
     thread.goal.tokensUsed += USAGE.totalTokens;
     // The status leaves active just before the last turn ends, as the real one does.
     if (at === turns) setGoal(thread, "complete");
+    ended("completed");
     notify("turn/completed", { threadId: thread.id, turn: turnView("completed", [done]) });
+    if (at < turns && decision.goalGap) await waitFor({ delayMs: decision.goalGap }, () => thread.goal?.status !== "active");
     if (thread.goal?.status !== "active") return;
     if (at < turns) setGoal(thread, "active");
   }
@@ -1118,6 +1136,10 @@ function onRequest(message) {
       if (!thread) return fail(-32600, `thread not found: ${params.threadId}`);
       if (params.objective === undefined || params.objective === null) {
         if (!thread.goal) return fail(-32600, "no goal to update");
+        if (thread.goalRule?.pauseFails && params.status) {
+          appendLog({ program: "codex", sessionId: thread.id, goalStatusRefused: params.status });
+          return fail(-32603, "The goal could not be updated.");
+        }
         appendLog({ program: "codex", sessionId: thread.id, goalStatus: params.status ?? null });
         if (params.status) setGoal(thread, params.status);
         return reply({ goal: goalView(thread) });

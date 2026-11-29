@@ -381,10 +381,10 @@ for (const program of ["claude", "codex"] as const) {
       assert.match(String(report?.color), new RegExp(COLOR, "i"));
       const result = (JSON.parse(waited.stdout) as { result?: { asked?: unknown; short?: unknown } }).result;
       assert.deepEqual(result?.asked, report, "the step returned the joined report's result");
-      // The engine's call after the leave keeps "Continue the task." as its prompt, but the program
-      // never got it: the session file holds every user message the program got. A turn that ended
-      // on a working report before the join gets "Continue the task." by design, so only the
-      // messages from the person's answer on count.
+      // The engine's call after the leave records no prompt, and the program got none: the session
+      // file holds every user message the program got. A turn that ended on a working report before
+      // the join gets "Continue the task." by design, so only the messages from the person's answer
+      // on count.
       const got = programPrompts(program, stepped.session!.sessionId);
       t.diagnostic(`asker's program got: ${JSON.stringify(got)}`);
       const answeredAt = got.findIndex((text) => text.includes(ANSWER));

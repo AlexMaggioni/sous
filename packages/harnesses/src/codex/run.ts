@@ -158,6 +158,10 @@ export async function runCodex(path: string, step: Step, events: StepEvents, hel
   const goal = slash.kind === "goal";
   let goalStatus = "active";
   let goalTurn = false;
+  // The text of the goal turn whose accepted done report paused the goal, which ends the step.
+  let paused: string | undefined;
+  // True once the pause has answered and no goal turn runs on the thread. The step ends then.
+  let settled = false;
 
   // The seam onto the turn, from turn/start to turn/completed or a stop.
   let seam: ReturnType<typeof steerTurn> | undefined;
@@ -168,7 +172,7 @@ export async function runCodex(path: string, step: Step, events: StepEvents, hel
   const closeSeam = () => seam?.close() && events.steer?.(undefined);
   const openSeam = (id: string) => {
     closeSeam();
-    if (stopped) return;
+    if (stopped || paused !== undefined) return;
     seam = steerTurn({ server: server!, threadId: threadId!, turnId: id, delivered: (told) => history({ role: "user", kind: "text", text: told }), note: (note) => notes.push(note) });
     events.steer?.(seam.send);
   };
@@ -194,7 +198,7 @@ export async function runCodex(path: string, step: Step, events: StepEvents, hel
           // as when the pause came after the turn had ended, gets the interrupt the stop sent.
           turnId = p.turn.id;
           goalTurn = true;
-          if (stopped) server?.request("turn/interrupt", { threadId, turnId }).catch(() => undefined);
+          if (stopped || paused !== undefined) server?.request("turn/interrupt", { threadId, turnId }).catch(() => undefined);
           openSeam(turnId);
         }
         break;
@@ -204,8 +208,9 @@ export async function runCodex(path: string, step: Step, events: StepEvents, hel
         const p = params as Partial<ThreadGoalUpdatedNotification> & { threadId: string };
         if (!goal || p.threadId !== threadId) break;
         goalStatus = p.goal?.status ?? "cleared";
-        // A goal that stops between its turns ends the step with the last turn's answer.
-        if (goalStatus !== "active" && !goalTurn) finish(goalEnd({ status: "completed", error: null }));
+        // A goal that stops between its turns ends the step with the last turn's answer. sous's own
+        // pause ends it once no goal turn runs.
+        if (goalStatus !== "active" && !goalTurn && paused === undefined) finish(goalEnd({ status: "completed", error: null }));
         break;
       }
       case "turn/completed": {
@@ -213,8 +218,20 @@ export async function runCodex(path: string, step: Step, events: StepEvents, hel
         if (p.threadId !== threadId || (turnId && p.turn.id !== turnId)) break;
         goalTurn = false;
         closeSeam();
-        // An active goal goes on to its next turn. A turn that failed or stopped ends it.
-        if (goal && goalStatus === "active" && p.turn.status === "completed") break;
+        // A turn that started before the pause landed ends the step as the paused turn did, with
+        // its own answer when its report is the done report that counts.
+        if (paused !== undefined) {
+          if (step.protocol?.reportedDone?.(p.turn.id)) paused = tally.text;
+          tally.text = paused;
+          if (settled) finish({ status: "completed", error: null });
+          break;
+        }
+        // An active goal goes on to its next turn, unless this turn reported done: then sous pauses
+        // the goal, as a stop does, and the step ends completed. A turn that failed or stopped ends it.
+        if (goal && goalStatus === "active" && p.turn.status === "completed") {
+          if (!stopped && step.protocol?.reportedDone?.(p.turn.id)) pause(p.threadId);
+          break;
+        }
         turnEnded = true;
         finish(goalEnd(p.turn));
         break;
@@ -228,6 +245,23 @@ export async function runCodex(path: string, step: Step, events: StepEvents, hel
   const kept = step.fork ? undefined : await held.take(step.resume, codexFits(path, step));
   let server: AppServer | undefined = kept?.server;
   let stopTimer: NodeJS.Timeout | undefined;
+  // Pauses the goal after a turn that reported done. A pause Codex refuses is handled as a stop
+  // handles one: the goal's next turn is interrupted, which pauses the goal, and a note says so.
+  // Codex may have started that turn before the pause landed, and its turn/started may come after
+  // the reply, so the step ends only once the thread shows no turn running.
+  const pause = (thread: string) => {
+    paused = tally.text;
+    void (async () => {
+      try {
+        await server!.request("thread/goal/set", { threadId: thread, status: "paused" });
+      } catch (error) {
+        notes.push(`sous could not pause the goal, so it interrupts the goal's next turn, as a stop does: ${error instanceof Error ? error.message : String(error)}`);
+      }
+      await threadIdle(server!, thread);
+      settled = true;
+      if (!goalTurn) finish({ status: "completed", error: null });
+    })();
+  };
   const stop = () => {
     stopped = true;
     closeSeam();
@@ -424,6 +458,14 @@ function codexFits(path: string, step: Step): string {
 
 function codexProgram(server: AppServer, threadId: string, model: string, notes: string[], fits: string): CodexProgram {
   return { fits, server, threadId, model, notes, alive: () => server.running, close: () => shut(server, threadId) };
+}
+
+/** Waits until the thread runs no turn, polling thread/read, for at most STOP_WAIT_MS. */
+async function threadIdle(server: AppServer, threadId: string): Promise<void> {
+  for (const until = Date.now() + STOP_WAIT_MS; Date.now() < until; await new Promise((done) => setTimeout(done, 50))) {
+    const read = await server.request("thread/read", { threadId }).catch(() => undefined);
+    if (read?.thread.status.type !== "active") return;
+  }
 }
 
 /** Leaves the thread and stops the server, and settles once it has exited. */

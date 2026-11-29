@@ -49,12 +49,21 @@ export type ContinuationAttempt =
  *  from a recording. Generic — any memoizing or record/replay wrapper can report it;
  *  the engine never fabricates a value; absence means an ordinary live call. */
 export type AgentResultProvenance =
-  | { source: "live"; overrideModel?: string; continuation?: ContinuationAttempt }
+  | {
+      source: "live";
+      overrideModel?: string;
+      continuation?: ContinuationAttempt;
+      /** false when the turn sent its program nothing, since a person's report in the session they
+       *  stepped into gave its value. The step's record then holds no prompt. */
+      sent?: false;
+    }
   | {
       source: "replay";
       recordedRunId?: string;
       recordedIndex?: number;
       hashMatched?: boolean;
+      /** false when the replayed row sent its program nothing, as the live one did. */
+      sent?: false;
     };
 
 export interface PromptImage {
@@ -228,6 +237,9 @@ export interface RowRecord {
   joined?: RecordedCall[];
   recoveries?: Recoveries;
   subagents?: SubagentRecord[];
+  /** false when the turn sent its program nothing, since a person's report in the session they
+   *  stepped into gave its value. A replay of the row then records no prompt either. */
+  sent?: false;
 }
 
 /** The limits of one call. EngineFields.limits says more. */

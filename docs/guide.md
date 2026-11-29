@@ -200,7 +200,8 @@ A script has these steps (see also [the engine README](../packages/engine/README
   server has:
 
   - `/goal <objective>` sets the session's goal. Codex runs its own turns until the goal is met
-    or blocked, and a stop pauses the goal. A note goes after the objective.
+    or blocked, and a stop pauses the goal. A goal turn whose report says done also pauses the
+    goal, and the step goes on to its checks. A note goes after the objective.
   - `/goal` alone answers with the goal and its status, and `/goal clear` clears it. Neither
     command calls the model.
   - `/review` reviews the changes not committed, and `/review <instructions>` follows its own

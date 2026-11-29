@@ -22,9 +22,11 @@ import type { ThreadGoalGetParams } from "./generated/v2/ThreadGoalGetParams.js"
 import type { ThreadGoalGetResponse } from "./generated/v2/ThreadGoalGetResponse.js";
 import type { ThreadGoalSetParams } from "./generated/v2/ThreadGoalSetParams.js";
 import type { ThreadGoalSetResponse } from "./generated/v2/ThreadGoalSetResponse.js";
+import type { ThreadReadParams } from "./generated/v2/ThreadReadParams.js";
 import type { ThreadResumeParams } from "./generated/v2/ThreadResumeParams.js";
 import type { ThreadSettingsUpdateParams } from "./generated/v2/ThreadSettingsUpdateParams.js";
 import type { ThreadStartParams } from "./generated/v2/ThreadStartParams.js";
+import type { ThreadStatus } from "./generated/v2/ThreadStatus.js";
 import type { ThreadUnsubscribeParams } from "./generated/v2/ThreadUnsubscribeParams.js";
 import type { TurnInterruptParams } from "./generated/v2/TurnInterruptParams.js";
 import type { TurnStartParams } from "./generated/v2/TurnStartParams.js";
@@ -50,6 +52,8 @@ export interface Methods {
   "thread/goal/set": [ThreadGoalSetParams, ThreadGoalSetResponse];
   "thread/goal/get": [ThreadGoalGetParams, ThreadGoalGetResponse];
   "thread/goal/clear": [ThreadGoalClearParams, ThreadGoalClearResponse];
+  // Only the thread's status: whether a turn runs on it.
+  "thread/read": [ThreadReadParams, { thread: { status: ThreadStatus } }];
   "skills/list": [SkillsListParams, SkillsListResponse];
   "review/start": [ReviewStartParams, ReviewStartResponse];
   "thread/compact/start": [ThreadCompactStartParams, ThreadCompactStartResponse];

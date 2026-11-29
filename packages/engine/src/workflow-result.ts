@@ -245,6 +245,9 @@ export interface JournalEntry {
   subagents?: SubagentRecord[];
   /** What the turn did to get a report, counted on this row. Absent when it took nothing. */
   recoveries?: Recoveries;
+  /** false when the turn sent its program nothing, since a person's report in the session they
+   *  stepped into gave its value. Replay records no prompt for it either. Not part of the hash. */
+  sent?: false;
   /** Set on each row of a child from `start`: its parent session and the parent's turn that started
    *  it, as its line has them. These rows come from no script call, so replay never pairs them
    *  with one. */

@@ -14,7 +14,8 @@ export interface WorkflowAgentSnapshot {
   id: number;
   label: string;
   phase?: string;
-  prompt: string;
+  /** What the step's turn sent its program. Absent on a turn that sent nothing (provenance sent false), live or replayed. */
+  prompt?: string;
   status: WorkflowAgentStatus;
   resultPreview?: string;
   error?: string;
@@ -125,6 +126,7 @@ export function foldStep(steps: WorkflowAgentSnapshot[], event: StepEvent, at: s
   if (event.tokens !== undefined) step.tokens = event.tokens;
   if (event.usage !== undefined) step.usage = event.usage;
   if (event.provenance !== undefined) step.provenance = event.provenance;
+  if (event.provenance?.sent === false) delete step.prompt;
   if (event.model) step.model = event.model;
   if (event.session) {
     // A running step noted its session early. The end puts it back in its saved place.

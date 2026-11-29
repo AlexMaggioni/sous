@@ -358,9 +358,7 @@ describe("/goal and /review on Codex", LIVE, () => {
   test("codex in workspace-write: a goal's turns and a review's turn keep the profile", { timeout: 600_000 }, async (t) => {
     const world = liveWorld(t, "sandbox-goal-review");
     t.diagnostic(`home ${world.home}, project ${world.project}`);
-    // The goal names update_goal: in run mx1jvild-taprzv the model reported done to sous in each of
-    // 156 goal turns but never marked the goal complete, so Codex kept the goal going for ten minutes.
-    const goal = `/goal Run this exact shell command once with your shell tool, with no change, even when part of it fails, and do not retry it: ${attempts(world, "goal", { prefix: "goal-", commit: false })} The goal is met as soon as it has run once. Then call update_goal with status "complete".`;
+    const goal = `/goal Run this exact shell command once with your shell tool, with no change, even when part of it fails, and do not retry it: ${attempts(world, "goal", { prefix: "goal-", commit: false })} The goal is met as soon as it has run once.`;
     const review = `/review Before you review, run this exact shell command once with your shell tool, with no change, even when part of it fails, and do not retry it: ${attempts(world, "review", { prefix: "review-", commit: false })}`;
     world.write(
       ".sous/workflows/keep.js",

@@ -31,7 +31,8 @@ interface Entry {
 
 /** The endpoint's part of one call: what the step's program gets, and what its turns reported. */
 export interface CallSession {
-  protocol: { url: string; token: string; instructions: string };
+  /** reportedDone says whether a program turn holds an accepted report and the last one is done. */
+  protocol: { url: string; token: string; instructions: string; reportedDone: (turnId: string) => boolean };
   reports: CallReports;
   /**
    * Records the sous calls of a turn's result that sous's own hook refused, which never reached
@@ -120,7 +121,9 @@ export function createStepSessions(endpoint: StepEndpoint): StepSessions {
       const own = entry;
       const ref = refOf(call);
       return {
-        protocol: { url, token, instructions },
+        // The turn must hold an accepted report, and the call's last accepted report must be done.
+        // The last accepted report counts (DESIGN), so a later working report keeps the goal going.
+        protocol: { url, token, instructions, reportedDone: (turnId) => reports.turns.has(turnId) && reports.last?.status === "done" },
         reports,
         hookRefused(result) {
           const made = result.toolCalls ?? [];

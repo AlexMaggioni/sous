@@ -11,8 +11,8 @@ import type { FakeLine } from "./fake-world.js";
 export interface SentCall {
   index: number;
   label: string;
-  /** The prompt the call's agent entry holds. */
-  prompt: string;
+  /** The prompt the call's agent entry holds. Absent when the call sent its program nothing. */
+  prompt?: string;
   /** The note its journal row holds, apart from the prompt. Absent when the call had none. */
   note?: string;
 }
@@ -27,7 +27,7 @@ export function sentCalls(paths: HomePaths, runId: string): SentCall[] {
     .map((row) => {
       const agent = state.agents.find((entry) => entry.callIndex === row.index);
       if (!agent) throw new Error(`run ${runId} has no agent entry for call ${row.index}`);
-      return { index: row.index, label: agent.label, prompt: agent.prompt, ...(row.note === undefined ? {} : { note: row.note }) };
+      return { index: row.index, label: agent.label, ...(agent.prompt === undefined ? {} : { prompt: agent.prompt }), ...(row.note === undefined ? {} : { note: row.note }) };
     });
 }
 

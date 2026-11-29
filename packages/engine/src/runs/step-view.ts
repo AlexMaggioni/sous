@@ -145,9 +145,11 @@ export function stepView(paths: HomePaths, runId: string, name: string, options:
   const all = readActivity(paths, id).filter((line) => line.scope === scope && (step.callIndex === undefined ? line.label === label : line.callIndex === step.callIndex));
   const exec = step.model === EXEC_MODEL;
   const last = (kind: string) => all.filter((line) => line.kind === kind).at(-1)?.text;
-  const command = exec ? (last("command") ?? specCommand(step.prompt)) : undefined;
+  // A turn that sent its program nothing has no prompt.
+  const sent = step.prompt ?? "";
+  const command = exec ? (last("command") ?? specCommand(sent)) : undefined;
   const output = exec ? last("output") : undefined;
-  const prompt = exec ? undefined : options.full || step.prompt.length <= PROMPT ? step.prompt : step.prompt.slice(0, PROMPT);
+  const prompt = exec || step.prompt === undefined ? undefined : options.full || sent.length <= PROMPT ? sent : sent.slice(0, PROMPT);
   const tokens = step.tokens ?? step.usage?.total;
   const tail = Math.max(0, options.tail ?? (options.full ? Infinity : TAIL));
   const activity = tail ? all.slice(-tail).map(inWords) : [];
@@ -183,7 +185,7 @@ export function stepView(paths: HomePaths, runId: string, name: string, options:
     ...(session ? { session } : {}),
     activity,
     ...(activity.length < all.length ? { earlier: all.length - activity.length } : {}),
-    ...(prompt !== undefined && prompt.length < step.prompt.length ? { promptCut: true as const } : {}),
+    ...(prompt !== undefined && prompt.length < sent.length ? { promptCut: true as const } : {}),
     ...(others.length ? { alsoIn: others } : {}),
   };
 }
