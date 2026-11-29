@@ -40,8 +40,9 @@ says.
 - Every limit is off unless the workflow sets it. `maxTurns` and `maxRepairs` cap a step, and
   `maxRounds` caps a room. `maxRepairs: 0` is allowed, and a turn with no report then fails at
   once.
-- A step's turns run in one open program, so a background process from one turn still runs in the
-  next.
+- A step's turns run in one open program. On Claude Code, a turn that ends with a background task
+  still running, such as a shell command, closes the program, and that task does not reach the
+  next turn.
 - Code steps take an `input` and a `schema`, and give the value in `result`.
 - `sous check` checks an agent that an input names, as `agentType: args.planner`, with the value
   given or the input's default.

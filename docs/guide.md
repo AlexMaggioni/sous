@@ -231,11 +231,12 @@ A script has these steps (see also [the engine README](../packages/engine/README
   a worktree of its own when `session()` is called, and its `branch` names the branch. See
   [Places](#places).
 
-  A step's turns run in one open program, so a background process the agent starts in one turn
-  still runs in the next. The program closes when the step ends, before a question waits, when
-  the run pauses or stops, and after a failed turn, whose retry resumes the session in a new
-  program. The next send starts the program again and resumes the session, so an idle session
-  holds no process.
+  A step's turns run in one open program. The program closes when the step ends, before a
+  question waits, when the run pauses or stops, and after a failed turn, whose retry resumes the
+  session in a new program. On Claude Code it also closes when a turn ends with a background task
+  still running, such as a shell command the agent left running. The next turn then starts in a
+  new program, and that task is gone. The next send starts the program again and resumes the
+  session, so an idle session holds no process.
 
   `<handle>.fork(options)` makes a new handle whose session starts as a copy of this one, as its
   last finished turn left it. It takes a handle's options and keeps its parent's for those it
