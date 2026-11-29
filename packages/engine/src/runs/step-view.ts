@@ -190,14 +190,28 @@ export function stepView(paths: HomePaths, runId: string, name: string, options:
 
 /**
  * An activity line with a turn's answer in words. Codex gives the answer as its text, and Claude
- * Code may give it as a StructuredOutput call. Either reads as text, as answerWords gives it.
+ * Code may give it as a StructuredOutput call. Either reads as text, as answerWords gives it. A
+ * report to sous stays a tool call, with its status and result in words.
  */
 function inWords(line: ActivityLine): ActivityLine {
+  if (line.kind === "tool" && line.tool === "mcp__sous__report") return { ...line, text: reportWords(line.text) ?? line.text };
   if (line.kind !== "text" && !(line.kind === "tool" && line.tool === "StructuredOutput")) return line;
   const words = answerWords(line.text);
   if (words === undefined) return line;
   const { tool: _tool, ...rest } = line;
   return { ...rest, kind: "text", text: words };
+}
+
+/** A report's arguments in words: a room member's answer as answerWords gives it, else the status and its result or message. */
+function reportWords(text: string): string | undefined {
+  let args: unknown;
+  try {
+    args = JSON.parse(text);
+  } catch {
+    return undefined;
+  }
+  const result = args !== null && typeof args === "object" ? (args as { result?: unknown }).result : undefined;
+  return answerWords(result) ?? answerWords(args);
 }
 
 /** The event in sous's vocabulary, or undefined for an event the log leaves out. */

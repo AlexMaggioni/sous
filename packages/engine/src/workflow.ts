@@ -17,6 +17,7 @@ import type {
   ContinuationSkipReason,
   AgentUsage,
   PromptImage,
+  RowRecord,
 } from "./steps/agent-run.js";
 import { checkSessionFields } from "./turns/session-fields.js";
 import { untilFields, untilHash, type Until } from "./turns/until.js";
@@ -507,6 +508,8 @@ interface AttemptSlots {
   provenance?: AgentResultProvenance;
   history?: AgentHistoryEntry[];
   note?: string;
+  /** What the turn's sous tool calls, recoveries and subagents add to its row (EngineFields.onRecord). */
+  record?: RowRecord;
 }
 
 interface RuntimeState {
@@ -1350,6 +1353,7 @@ async function runLevel<T>(
                   images: agentOptions.images,
                   runId, ...(sessionKey === undefined ? {} : { sessionKey }), ...(agentOptions.session?.waits ? { onWait: agentOptions.session.waits } : {}), ...(agentOptions.session?.note === undefined ? {} : { note: agentOptions.session.note }),
                   onNote: (sent: string) => void (slot.sealed || (slot.note = sent)),
+                  onRecord: (patch: RowRecord) => void (slot.sealed || (slot.record = { ...slot.record, ...cloneTelemetry(patch) })),
                   ...(continueFromSession === undefined ? {} : { continueFromSession }),
                   // A kept turn sends this step's prompt into its session. Only a resumed, interrupted turn gets the
                   // runner's resume instruction. A session's turn keeps its program open until its step ends (endSession).
@@ -1456,6 +1460,7 @@ async function runLevel<T>(
               ...(session ? { session } : {}),
               ...(usage ? { usage } : {}),
               ...(slot.note === undefined ? {} : { note: slot.note }),
+              ...slot.record,
               ...waitedOf(agentOptions.session?.mark, resultSnapshot),
               call: {
                 kind: "agent" as const,
@@ -1610,6 +1615,7 @@ async function runLevel<T>(
         ...(cachedSession ? { session: cachedSession } : {}),
         ...(cachedUsage ? { usage: cachedUsage } : {}),
         ...(row.entry.note === undefined ? {} : { note: row.entry.note }),
+        ...recordOf(row.entry),
         ...rewaited(agentOptions.session?.mark, row.entry.waited),
         call: {
           kind: "agent" as const,
@@ -2292,3 +2298,6 @@ async function withAgentCancellation<T>(promise: Promise<T>, signal: AbortSignal
     if (onAbort) signal.removeEventListener("abort", onAbort);
   }
 }
+
+/** What a replayed row keeps of its turn's sous tool calls, recoveries and subagents. */
+const recordOf = ({ toolCalls, recoveries, subagents }: RowRecord): RowRecord => ({ ...(toolCalls ? { toolCalls } : {}), ...(recoveries ? { recoveries } : {}), ...(subagents ? { subagents } : {}) });

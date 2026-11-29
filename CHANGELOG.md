@@ -32,8 +32,12 @@ says.
   program's own output schema: `done`, `working` or `question`. `until: "turn"` runs one turn.
 - `check` runs a command or a function when the agent reports `done`, and sends a failure back to
   the agent in the same session.
+- A step's turn ends on its last `mcp__sous__report` call. A turn with no report is never read as
+  done: sous refuses its first stop, then asks for the status once in a turn of its own, and a
+  step that stays silent fails with the new recoverable code `NO_REPORT`.
 - Every limit is off unless the workflow sets it. `maxTurns` and `maxRepairs` cap a step, and
-  `maxRounds` caps a room.
+  `maxRounds` caps a room. `maxRepairs: 0` is allowed, and a turn with no report then fails at
+  once.
 - A step's turns run in one open program, so a background process from one turn still runs in the
   next.
 - Code steps take an `input` and a `schema`, and give the value in `result`.

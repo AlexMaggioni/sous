@@ -41,6 +41,11 @@ export enum WorkflowErrorCode {
    *  once, with no retry and no pause. The script may catch it. Uncaught, it fails the run. The
    *  message names the limit and the step's label. */
   STEP_LIMIT = "STEP_LIMIT",
+  /** A step's turn ended with no report, the status question after it ended with none either,
+   *  or the step's maxRepairs left no room for another try. Recoverable: the script may catch it,
+   *  and a retry runs the step again. The message names the step's label, and maxRepairs when
+   *  that was the limit. */
+  NO_REPORT = "NO_REPORT",
   /** A non-schema agent completed with no assistant text. Recoverable. */
   AGENT_EMPTY_OUTPUT = "AGENT_EMPTY_OUTPUT",
   AGENT_EXECUTION_ERROR = "AGENT_EXECUTION_ERROR",
@@ -174,6 +179,20 @@ export function stepLimitError(label: string | undefined, limit: "maxTurns" | "m
   const named = value === undefined ? limit : `${limit} (${value})`;
   const why = limit === "maxTurns" ? "before it ended" : "and its answer still does not fit";
   return new WorkflowError(`step "${label ?? "agent"}" reached its ${named} ${why}.`, WorkflowErrorCode.STEP_LIMIT, { recoverable: false, agentLabel: label });
+}
+
+/**
+ * The error of a step whose agent did not report. `maxRepairs` is the limit that left no room for
+ * the status question, when one did. With `used`, the step's refused stops and status questions
+ * went past that limit, though its last turn may have reported.
+ */
+export function noReportError(label: string | undefined, maxRepairs?: number, used?: number): WorkflowError {
+  const step = `step "${label ?? "agent"}"`;
+  const message =
+    maxRepairs !== undefined && used !== undefined
+      ? `${step} went past its maxRepairs (${maxRepairs}): its turns took ${used} refused stops and status questions to report.`
+      : `${step} ended its turn with no report ${maxRepairs === undefined ? "after the status question" : `and its maxRepairs (${maxRepairs}) leaves no room for the status question`}.`;
+  return new WorkflowError(message, WorkflowErrorCode.NO_REPORT, { recoverable: true, agentLabel: label });
 }
 
 export function isAbortError(error: unknown): boolean {

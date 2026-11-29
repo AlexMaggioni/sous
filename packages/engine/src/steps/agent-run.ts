@@ -5,7 +5,7 @@ import type { AgentHistoryEntry } from "./agent-history.js";
 import type { McpServerConfig } from "./mcp-config.js";
 import type { StepRoute } from "./agent-runner.js";
 import type { AgentSessionRef } from "../workflow-result.js";
-import type { CallReply, ReportArgs } from "../protocol/calls.js";
+import type { CallReply, RecordedCall, Recoveries, ReportArgs, SubagentRecord } from "../protocol/calls.js";
 
 /** Real token/cost usage for ONE subagent run. Delivered OUT-OF-BAND via
  *  EngineFields.onUsage — NEVER via run()'s return value. Fires on BOTH the success
@@ -92,7 +92,9 @@ export interface EngineFields<S extends TSchema | undefined = TSchema | undefine
   ask?: false;
   /** The step's limits on the turns the steps module sends. `maxRepairs` caps the repair turns,
    *  with no cap when unset. `turnsLeft` is how many turns the step's maxTurns leaves for this
-   *  call. Reaching either fails the step with STEP_LIMIT. NOT hashed. */
+   *  call. Reaching either fails the step with STEP_LIMIT. `repairsLeft` is how many refused stops
+   *  the step's maxRepairs leaves for this call of a step with until "turn". A call whose refused
+   *  stops go past it fails the step with NO_REPORT. NOT hashed. */
   limits?: StepLimits;
   /** The step's system text: its agent's prompt and its label. The engine builds it, the same for
    *  every turn of one session. NOT hashed. */
@@ -121,6 +123,9 @@ export interface EngineFields<S extends TSchema | undefined = TSchema | undefine
   /** Called with the note the turn is sent with, its own and the resume's joined, when it has one.
    *  NOT hashed. */
   onNote?: (note: string) => void;
+  /** Adds to the turn's journal row what its sous tool calls, recoveries and subagents were. Each
+   *  call merges its fields over the ones before. NOT hashed. */
+  onRecord?: (patch: RowRecord) => void;
   /** Out-of-band result provenance for the current attempt. The last report received
    *  before the attempt settles wins; late reports are dropped by the engine. */
   onResultProvenance?: (provenance: AgentResultProvenance) => void;
@@ -211,12 +216,20 @@ export interface EngineFields<S extends TSchema | undefined = TSchema | undefine
   callInputsHash?: string;
 }
 
+/** What a turn adds to its journal row through EngineFields.onRecord. */
+export interface RowRecord {
+  toolCalls?: RecordedCall[];
+  recoveries?: Recoveries;
+  subagents?: SubagentRecord[];
+}
+
 /** The limits of one call. EngineFields.limits says more. */
 export interface StepLimits {
   maxRepairs?: number;
   /** The step's maxTurns, which the error names. */
   maxTurns?: number;
   turnsLeft?: number;
+  repairsLeft?: number;
 }
 
 /** What the engine sends the runner for one agent call. */

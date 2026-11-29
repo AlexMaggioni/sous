@@ -142,13 +142,16 @@ export async function openEndpoint(): Promise<Endpoint> {
 
 /**
  * A StepEndpoint to hand on before the endpoint opens. `open()` opens it with `opener` and
- * `close()` closes what opened. session() throws until `open()` has finished. The worker hands it to
+ * `close()` closes what opened. session() throws until `open()` has finished, and again once
+ * `close()` was called. The worker hands it to
  * the steps, then opens it inside the try whose `finally` closes it, so no throw leaves a server.
  */
 export function laterEndpoint(opener: () => Promise<Endpoint>): StepEndpoint & { open(): Promise<void>; close(): Promise<void> } {
   let endpoint: Endpoint | undefined;
+  let closed = false;
   return {
     session(ref, tools, token) {
+      if (closed) throw new Error("The run's endpoint is closed.");
       if (endpoint === undefined) throw new Error("The run's endpoint is not open yet.");
       return endpoint.session(ref, tools, token);
     },
@@ -156,6 +159,7 @@ export function laterEndpoint(opener: () => Promise<Endpoint>): StepEndpoint & {
       endpoint = await opener();
     },
     async close() {
+      closed = true;
       await endpoint?.close();
     },
   };

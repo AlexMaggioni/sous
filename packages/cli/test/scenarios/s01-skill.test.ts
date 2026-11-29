@@ -25,6 +25,10 @@ const canaryRule = (program: keyof typeof SAID): FakeRule =>
   program === "claude" ? { match: "^/canary", slash: true, answer: CANARY } : { match: "^\\$canary$", answer: CANARY };
 /** The canary rule matches only the canary command. Any other prompt gets another word. */
 const rulesOf = (program: keyof typeof SAID): FakeRule[] => [canaryRule(program), { match: "", answer: "OTHER-WORD" }];
+/** The schema of the steps with a schema. */
+const WORD_SCHEMA = { type: "object", properties: { word: { type: "string" } }, required: ["word"], additionalProperties: false };
+/** The note block's line that gives a step's schema, before the schema's JSON. */
+const SCHEMA_NOTE = "The result of mcp__sous__report must fit this JSON schema:";
 /** The fields of the status schema a report turn of a step that runs until done carries. */
 const STATUS = ["status", "result", "message"];
 /** The schema's property names a turn got, or null when it got none. */
@@ -109,18 +113,20 @@ for (const [program, model] of [
       ["turn", ["word"]],
     ] as const) {
       it(`with a schema and until ${until} runs /canary with no schema, then a report turn in the same session, and returns the schema's value`, async (t) => {
-        const world = fakeWorld(t, { rules: [canaryRule(program), { match: `^${REPORT}$`, answer: { word: CANARY } }] });
+        // The work turn reads the schema in its note block, and reports a result that fits it.
+        const reported = { tool: "report", args: { status: "done", result: { word: CANARY } } };
+        const world = fakeWorld(t, { rules: [{ ...canaryRule(program), calls: [reported] }, { match: `^${REPORT}$`, answer: { word: CANARY } }] });
         plantCanary(world);
-        world.workflow("skill", slashStep(model, `, until: '${until}', schema: { type: 'object', properties: { word: { type: 'string' } }, required: ['word'], additionalProperties: false }`));
+        world.workflow("skill", slashStep(model, `, until: '${until}', schema: ${JSON.stringify(WORD_SCHEMA)}`));
 
         const value = await runSkill(world);
 
         const lines = turns(world.log());
         assert.deepEqual(
-          lines.map((line) => [promptOf(line), fields(line)]),
+          lines.map((line) => [line.texts ?? [promptOf(line)], fields(line)]),
           [
-            [SAID[program], null],
-            [REPORT, [...reportFields]],
+            [[`${SCHEMA_NOTE} ${JSON.stringify(WORD_SCHEMA)}`, SAID[program]], null],
+            [[REPORT], [...reportFields]],
           ],
         );
         const [work, report] = lines;

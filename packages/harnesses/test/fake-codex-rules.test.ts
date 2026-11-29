@@ -555,7 +555,7 @@ describe("the fake codex's subagents", () => {
   test("lateInNextTurn holds the late subAgentActivity completed until the next turn starts, with the first turn's id", async () => {
     const server = await mcpServer();
     const c = newCase();
-    c.rules([{ match: "Start", answer: "I started it.", subagent: { ...SUBAGENT, background: true, lateInNextTurn: true } }, { answer: "Next done." }]);
+    c.rules([{ match: "Start", answer: "I started it.", subagent: { ...SUBAGENT, background: true, lateInNextTurn: true } }, { answer: "Next done.", calls: [] }]);
     const client = await CallClient.open(c.account, [], { SOUS_TEST_TOKEN: "tok-1234" });
     try {
       const parent = await client.thread({ cwd: c.cwd, config: sousConfig(server.url) });

@@ -158,7 +158,9 @@ A script has these steps (see also [the engine README](../packages/engine/README
     its session with `sous join` and answers there, as in
     [Stepping into a session](#stepping-into-a-session). `sous answer` and the page refuse such a
     question. With `until: "turn"` the step ends with its one turn and returns its text or its
-    schema's value.
+    schema's value. A `working` report ends such a step too, so with a schema its result must
+    fit. After a question, the step goes on in its session with `Continue the task.` and ends
+    with that turn's report.
   - `ask`, `true` by default. `ask: false` takes `question` out of the status and the question
     tool out of the program, so the step never waits for the person.
   - `check`, run when the agent reports `done`: a command, a function, or a list of them, in
@@ -167,9 +169,22 @@ A script has these steps (see also [the engine README](../packages/engine/README
     `false` or `{ ok, feedback }`. A failed check sends its output or its feedback as the next
     turn, in the same session. The step returns the result once every check passes.
   - `maxTurns` and `maxRepairs`, off unless set. `maxTurns` counts every turn sous sends in the
-    step, report and repair turns too. `maxRepairs` counts the turns that ask again for an
-    answer that did not fit. Reaching either fails the step with the code `STEP_LIMIT`, which
-    the script can catch. Uncaught, it fails the run.
+    step, report, repair and status question turns too. `maxRepairs` counts the turns that ask
+    again for an answer that did not fit, the stops sous refused for want of a report, and the
+    status question. It may be 0. Reaching `maxTurns` fails the step with the code
+    `STEP_LIMIT`. A step whose refused stops and status questions go past `maxRepairs` fails with
+    the code `NO_REPORT`, and the message names `maxRepairs`. The script can catch either.
+    Uncaught, it fails the run.
+
+  A step's turn ends on its last report to sous, a call of `mcp__sous__report`. A turn that ends
+  with no report is never read as done. sous refuses its first stop, and the agent goes on in the
+  same turn. A turn that still ends with no report gets the status question, `Call
+  mcp__sous__report with your status: "done" with your result, "working", or "question".`, once,
+  as a turn of its own. A step that stays silent after it fails with the code `NO_REPORT`, which
+  the script can catch. With `maxRepairs: 0`, sous refuses no stop and asks no question, and a
+  turn with no report fails the step with `NO_REPORT` at once. A step with `until: "turn"` and no
+  schema needs no report. The journal row of each turn keeps its sous calls, and counts the
+  refused stops, status questions and refused calls.
 
   A prompt goes to the agent as written, the same text you would type in the session. A prompt
   that starts with a slash command, such as `/goal every test passes` or `/code-review`, runs that

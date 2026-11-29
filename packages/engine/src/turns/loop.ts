@@ -4,13 +4,17 @@
 // prompts and finds its rows.
 //
 // "working" sends CONTINUE_PROMPT. "done" runs the checks, and a failed one sends its feedback as
-// the next prompt. "question" waits on a join row, then sends CONTINUE_PROMPT. maxTurns counts
-// every turn sous sends, report and repair turns included, and is off unless the step sets it.
+// the next prompt. "question" waits on a join row, then sends CONTINUE_PROMPT. A turn with no
+// report gets the status question, once, and a step that stays silent fails with NO_REPORT
+// (recovery.ts). maxTurns counts every turn sous sends, report, repair and status question turns
+// included, and is off unless the step sets it. maxRepairs counts the refused stops and the status
+// questions.
 // The step's turns share one open program. The loop ends it with deps.end when it returns or
 // throws, and before it waits on a join row, so no program runs while a person steps in.
 
 import { WorkflowError, WorkflowErrorCode, stepLimitError } from "../errors.js";
 import { CONTINUE_PROMPT, readStatus } from "./status.js";
+import { isSilent, repairs } from "./recovery.js";
 import type { StepUntil } from "./until.js";
 
 /** A check function's verdict: true, false, or { ok, feedback }. */
@@ -53,15 +57,14 @@ function refuse(message: string): never {
   throw new WorkflowError(message, WorkflowErrorCode.SCRIPT_VALIDATION_ERROR, { recoverable: false });
 }
 
-const wholeAtLeastOne = (value: unknown) => Number.isInteger(value) && (value as number) >= 1;
+const wholeFrom = (value: unknown, least: number) => Number.isInteger(value) && (value as number) >= least;
 
 /** Refuses loop options that are not what the step may set. `where` starts each message. */
 export function checkLoopOptions(options: Record<string, unknown>, where: string): void {
   if (options.ask !== undefined && typeof options.ask !== "boolean") refuse(`${where}: ask is true or false`);
   if (options.until !== undefined && options.until !== "turn" && options.until !== "done") refuse(`${where}: until is "turn" or "done"`);
-  for (const name of ["maxTurns", "maxRepairs"]) {
-    if (options[name] !== undefined && !wholeAtLeastOne(options[name])) refuse(`${where}: ${name} is a whole number of at least 1`);
-  }
+  if (options.maxTurns !== undefined && !wholeFrom(options.maxTurns, 1)) refuse(`${where}: maxTurns is a whole number of at least 1`);
+  if (options.maxRepairs !== undefined && !wholeFrom(options.maxRepairs, 0)) refuse(`${where}: maxRepairs is a whole number of 0 or more`);
   const check = options.check;
   if (check === undefined) return;
   const one = (value: unknown) => (typeof value === "string" && value.trim() !== "") || typeof value === "function";
@@ -69,18 +72,23 @@ export function checkLoopOptions(options: Record<string, unknown>, where: string
   if (!fits) refuse(`${where}: check is a command, a function, or a non-empty list of them`);
 }
 
+/** The keys a turn's status value may have: the status object's, and what the steps module adds. */
+const STATUS_KEYS = new Set(["status", "result", "message", "turns", "refusedStops"]);
+
 /**
- * A turn's value as a status. A value that is not one counts as "done" with that value as its
- * result, as a plain answer in a dry run's answers file does. `turns` is how many turns the call
- * sent, report and repair turns included.
+ * A turn's value as a status. The silent value of a turn with no report stays silent. Another value
+ * that is not a status counts as "done" with that value as its result, as a plain answer in a dry
+ * run's answers file does. `turns` is how many turns the call sent, report and repair turns
+ * included.
  */
 function statusOf(value: unknown): { status: string; result: unknown; message: string | null; turns: number } {
+  const turns = (value as { turns?: unknown } | null)?.turns;
+  const counted = Number.isInteger(turns) && (turns as number) > 1 ? (turns as number) : 1;
+  if (isSilent(value)) return { status: "silent", result: null, message: null, turns: counted };
   const status = readStatus(value);
   const keys = value !== null && typeof value === "object" ? Object.keys(value) : [];
-  const onlyStatus = keys.every((key) => key === "status" || key === "result" || key === "message" || key === "turns");
-  if (!status || !onlyStatus) return { status: "done", result: value, message: null, turns: 1 };
-  const turns = (value as { turns?: unknown }).turns;
-  return { ...status, turns: Number.isInteger(turns) && (turns as number) > 1 ? (turns as number) : 1 };
+  if (!status || !keys.every((key) => STATUS_KEYS.has(key))) return { status: "done", result: value, message: null, turns: 1 };
+  return { ...status, turns: counted };
 }
 
 /** Runs the step's turns until "done" and its checks pass, and gives the done result. */
@@ -98,6 +106,7 @@ async function turns(prompt: string, checks: Array<string | CheckFn>, options: L
   let sent = 0;
   let rounds = 0;
   let next = prompt;
+  const repaired = repairs(options.label, options.maxRepairs);
   for (;;) {
     if (options.maxTurns !== undefined && sent >= options.maxTurns) throw stepLimitError(options.label, "maxTurns", options.maxTurns);
     const until: StepUntil = {
@@ -106,8 +115,14 @@ async function turns(prompt: string, checks: Array<string | CheckFn>, options: L
       ...(options.maxRepairs === undefined ? {} : { maxRepairs: options.maxRepairs }),
       ...(options.maxTurns === undefined ? {} : { maxTurns: options.maxTurns, turnsLeft: options.maxTurns - sent }),
     };
-    const turn = statusOf(await deps.send(next, until));
+    const value = await deps.send(next, until);
+    const turn = statusOf(value);
     sent += turn.turns;
+    const question = repaired.after(value);
+    if (question !== undefined) {
+      next = question;
+      continue;
+    }
     if (turn.status === "working") {
       next = CONTINUE_PROMPT;
       continue;

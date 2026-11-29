@@ -114,6 +114,10 @@
 //                          display_name }] }. The call runs only when the client accepts, and
 //                          the log entry keeps the answer in approval. Each call is an
 //                          mcpToolCall item, completed or failed.
+//                          A rule with no calls in a session that has the sous server
+//                          reports by itself (see Reports below). calls: [] makes no call, a
+//                          silent turn.
+//               hooks      false: the turn runs no Stop hook, as when the hook could not run
 //               mark       Claude writes a file of this name next to FAKE_LOG once the turn
 //                          has sent its result, so a test can tell the turn ran to its end
 //               noSteer    Codex fails turn/steer during the turn as a Codex before 0.169.0
@@ -271,6 +275,14 @@
 //                          no Stop hooks.
 // FAKE_DEBUG  a file. Each program appends what it reads and writes, for debugging.
 //
+// Reports. A turn in a session that has a server named sous, whose rule answers and gives no calls,
+// no goal, no listTools and no subagent, calls report once before its answer, as a model on sous's protocol
+// does. With sous's status schema the report takes the status object's status, its result when
+// the status is done and the result is set, and its message when it is a string. With another
+// schema it is { status: "done", result: <the value> }. With none it is { status: "done" }, so
+// the step's result is the turn's text. The turn logs its line when it starts, as a turn with no
+// calls does, and the report in a line of its own after it: { sessionId, calls, autoReport: true }.
+//
 // Steering. A message sent into a running turn (Claude: a user message with priority next,
 // Codex: turn/steer) adds a line to FAKE_LOG with `steer: { id, text }` and a `state`. Claude
 // logs "queued" when it gets the message and "read" when the turn reads it, after its tool call.
@@ -401,11 +413,13 @@ function loadRules() {
 
 /** The words that stand in for memory: all caps, four letters or more, maybe a dash and a number. */
 const CANARY = /\b[A-Z]{4,}(?:-[0-9]+)?\b/g;
+/** sous's schema note, a line of its note block, which recall skips: its words are sous's, not the session's. */
+const SCHEMA_NOTE = /^The result of mcp__sous__report must fit this JSON schema:.*$/gm;
 
 /** The canary words in some texts, each once, in the order they first come. */
 export function canaryWords(texts) {
   const words = [];
-  for (const text of texts) for (const word of String(text).match(CANARY) ?? []) if (!words.includes(word)) words.push(word);
+  for (const text of texts) for (const word of String(text).replace(SCHEMA_NOTE, "").match(CANARY) ?? []) if (!words.includes(word)) words.push(word);
   return words;
 }
 
@@ -495,13 +509,36 @@ function sameSession(wanted, session) {
  * leaves it out gets no match from a rule with session or system, and recalls nothing.
  */
 export function decide(program, prompt, schema, context = {}) {
+  const decision = decideRule(program, prompt, schema, context);
+  if (!context.sous || decision.kind !== "answer" || decision.calls !== undefined || decision.goal !== undefined || decision.listTools || decision.subagent) return decision;
+  return { ...decision, calls: [{ tool: "report", args: reportOf(schema, decision.value) }], autoReport: true };
+}
+
+/**
+ * The report a turn on sous's server makes by itself when its rule has no calls: the status
+ * object's fields for sous's status schema, done with the value for another schema, and done
+ * with no result with none, so the step's result is the turn's text.
+ */
+function reportOf(schema, value) {
+  if (!schema) return { status: "done" };
+  if (!isStatusSchema(schema) || !isStatus(value)) return { status: "done", result: value };
+  return {
+    status: value.status,
+    ...(value.status === "done" && value.result !== undefined && value.result !== null ? { result: value.result } : {}),
+    ...(typeof value.message === "string" ? { message: value.message } : {}),
+  };
+}
+
+function decideRule(program, prompt, schema, context) {
   const rules = loadRules();
   const earlier = readLines();
   let picked;
   for (const [index, rule] of rules.entries()) {
     if (rule.program && rule.program !== program) continue;
-    if (rule.match && !new RegExp(rule.match).test(prompt)) continue;
     const last = context.last ?? prompt;
+    // A rule matches the turn's texts joined, or the prompt alone, as a program reads a command
+    // from the prompt's own text when a note block comes before it.
+    if (rule.match && !new RegExp(rule.match).test(prompt) && !new RegExp(rule.match).test(last)) continue;
     if (rule.slash !== undefined && last.startsWith("/") !== Boolean(rule.slash)) continue;
     if (rule.goal !== undefined && !/^\/goal(\s|$)/.test(last)) continue;
     if (rule.session !== undefined && !sameSession(rule.session, context.session)) continue;
@@ -512,7 +549,7 @@ export function decide(program, prompt, schema, context = {}) {
     break;
   }
   const rule = picked?.rule ?? {};
-  const out = { rule: picked?.index ?? null, delayMs: rule.delayMs ?? 0, hold: rule.hold, usage: rule.usage, approval: rule.approval, listTools: rule.listTools === true, tool: rule.tool, notSteerable: rule.notSteerable, noSteer: rule.noSteer === true, mark: rule.mark, stop: rule.stop, errorInfo: rule.errorInfo, goal: rule.goal, lateInterrupt: rule.lateInterrupt === true, ask: rule.ask, files: rule.files, run: rule.run, calls: Array.isArray(rule.calls) ? rule.calls : undefined, subagent: rule.subagent && typeof rule.subagent === "object" ? rule.subagent : undefined };
+  const out = { rule: picked?.index ?? null, noHooks: rule.hooks === false, delayMs: rule.delayMs ?? 0, hold: rule.hold, usage: rule.usage, approval: rule.approval, listTools: rule.listTools === true, tool: rule.tool, notSteerable: rule.notSteerable, noSteer: rule.noSteer === true, mark: rule.mark, stop: rule.stop, errorInfo: rule.errorInfo, goal: rule.goal, lateInterrupt: rule.lateInterrupt === true, ask: rule.ask, files: rule.files, run: rule.run, calls: Array.isArray(rule.calls) ? rule.calls : undefined, subagent: rule.subagent && typeof rule.subagent === "object" ? rule.subagent : undefined };
   if (rule.exit !== undefined) return { ...out, kind: "exit", code: rule.exit };
   if (rule.limit) return { ...out, kind: "limit", resetsAt: rule.limit.resetsAt, first: rule.limit.first === true, silent: rule.limit.silent === true };
   if (rule.auth) return { ...out, kind: "auth" };

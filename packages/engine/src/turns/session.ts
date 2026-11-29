@@ -42,6 +42,7 @@ import { TALK_SAYS } from "../room/options.js";
 import type { TurnMark } from "../room/turn-mark.js";
 import { LOOP_KEYS, checkLoopOptions, runUntilDone, type Check, type LoopDeps } from "./loop.js";
 import { CONTINUE_PROMPT, readStatus } from "./status.js";
+import { isSilent, untilReported } from "./recovery.js";
 import type { StepUntil, Until } from "./until.js";
 
 type AgentFn = (prompt: string, options: Record<string, unknown>) => Promise<unknown>;
@@ -167,14 +168,28 @@ const cwdIn = (tree: Worktree, cwd: unknown): string => resolve(tree.dir, typeof
 /**
  * A one-turn step's value when the turn did not finish: the steps module's row for a turn the
  * person stepped into ("working"), or for a question the agent asked. Both have exactly the keys
- * status, result and message, with result null. A schema whose own answers look like this would
- * read as one too, so such a step should run until done.
+ * status, result and message, with result null, and refusedStops when the stop hook refused any.
+ * A schema whose own answers look like this would read as one too, so such a step should run
+ * until done.
  */
 function unfinished(value: unknown): { status: "working" | "question"; message: string | null } | undefined {
   const status = readStatus(value);
   if (!status || (status.status !== "working" && status.status !== "question") || status.result !== null) return undefined;
   const keys = Object.keys(value as object).sort().join(",");
-  return keys === "message,result,status" ? { status: status.status, message: status.message ?? null } : undefined;
+  return keys === "message,result,status" || keys === "message,refusedStops,result,status" ? { status: status.status, message: status.message ?? null } : undefined;
+}
+
+/**
+ * The prompt a one-turn step goes on with after a turn that did not finish, or undefined for one
+ * that did. The watchers hear that the turn waits for the person. A question waits on `join` for
+ * the person's answer first.
+ */
+async function continueAfter(value: unknown, waits: { away(): void; join(message: string): Promise<unknown> }): Promise<string | undefined> {
+  const stopped = unfinished(value);
+  if (!stopped) return undefined;
+  waits.away();
+  if (stopped.status === "question") await waits.join(stopped.message ?? "The agent has a question.");
+  return CONTINUE_PROMPT;
 }
 
 /** A step's options without the ones the loop reads, which never reach the engine. */
@@ -257,7 +272,7 @@ function readSend(sent: unknown, label: string, gate: RoomGate | undefined, turn
 function roomFields(turn: RoomTurn | undefined, entry: RoomEntry | undefined): (text: string) => Record<string, unknown> {
   let note = entry?.note ?? turn?.note;
   const mark = turn?.mark;
-  const marked = mark ? { mark: { ended: (result: unknown) => (unfinished(result) ? undefined : mark.ended(result)), replayed: mark.replayed } } : {};
+  const marked = mark ? { mark: { ended: (result: unknown) => (unfinished(result) || isSilent(result) ? undefined : mark.ended(result)), replayed: mark.replayed } } : {};
   return (text) => {
     const hashed = entry ? JSON.stringify({ prompt: text, room: entry.hashed }) : turn?.hashed;
     const fields = { ...(turn ? { room: turn.tag } : {}), ...marked, ...(note === undefined ? {} : { note }), ...(hashed === undefined ? {} : { hashed }) };
@@ -308,9 +323,9 @@ export function createSessions(deps: SessionDeps) {
 
   /**
    * Runs one step: its one turn with `until: "turn"`, else the loop's turns until "done". `turn`
-   * sends one turn with the until the engine reads. `joinLabel` names the session a question
-   * waits on, or gives that name once a turn has run. A check command runs in `cwd`. `key` is the session the turns go on in, whose
-   * program closes when the step ends.
+   * sends one turn with the until the engine reads. `joinLabel` names the session a question waits
+   * on, or gives that name once a turn has run. A check command runs in `cwd`. `key` is the session
+   * the turns go on in, whose program closes when the step ends.
    */
   const runStep = async (prompt: string, options: Record<string, unknown>, label: string, joinLabel: string | (() => string), cwd: unknown, key: string | undefined, turn: (prompt: string, until: Until) => Promise<unknown>) => {
     const end = key === undefined || !deps.end ? undefined : () => deps.end!(key);
@@ -319,19 +334,12 @@ export function createSessions(deps: SessionDeps) {
     const maxRepairs = options.maxRepairs as number | undefined;
     if (options.until === "turn") {
       if (options.check !== undefined) fail(`step "${label}": check runs when the agent says done. A step with until "turn" has no check.`);
-      const limits: StepUntil = { end: "turn", ...(options.ask === false ? { ask: false } : {}), ...(maxRepairs === undefined ? {} : { maxRepairs }), ...(maxTurns === undefined ? {} : { maxTurns, turnsLeft: maxTurns }) };
+      const limits: StepUntil = { end: "turn", ...(options.ask === false ? { ask: false } : {}), ...(maxRepairs === undefined ? {} : { maxRepairs, repairsLeft: maxRepairs }), ...(maxTurns === undefined ? {} : { maxTurns, turnsLeft: maxTurns }) };
       const until = Object.keys(limits).length > 1 ? limits : "turn";
       try {
-        let value = await turn(prompt, until);
-        for (let stopped = unfinished(value); stopped; stopped = unfinished(value)) {
-          if (key !== undefined) away(key);
-          if (stopped.status === "question") {
-            await end?.();
-            await deps.join(stopped.message ?? "The agent has a question.", asker());
-          }
-          value = await turn(CONTINUE_PROMPT, until);
-        }
-        return value;
+        const goOn = (value: unknown) => continueAfter(value, { away: () => key !== undefined && away(key), join: async (message) => (await end?.(), await deps.join(message, asker())) });
+        const ask = (next: string, sent: number, repairsLeft: number | undefined) => turn(next, maxTurns === undefined && repairsLeft === undefined ? until : { ...limits, ...(maxTurns === undefined ? {} : { turnsLeft: maxTurns - sent }), ...(repairsLeft === undefined ? {} : { repairsLeft }) });
+        return await untilReported(await turn(prompt, until), { label, maxRepairs, maxTurns }, ask, goOn);
       } finally {
         await end?.();
       }

@@ -230,7 +230,7 @@ describe("the stand-ins' stop hooks", () => {
     const server = await mcpServer(TOKEN);
     try {
       const c = fakeCase(ROOT, "claude", [
-        { match: "^Fix", answer: "Fixed the sign." },
+        { match: "^Fix", answer: "Fixed the sign.", calls: [] },
         { match: "not reported", answer: "Reported.", calls: [REPORT] },
       ]);
       const inputs: HookInput[] = [];
@@ -293,7 +293,7 @@ describe("the stand-ins' stop hooks", () => {
     const server = await mcpServer(TOKEN);
     try {
       const c = fakeCase(ROOT, "codex", [
-        { match: "^Fix", answer: "Fixed the sign." },
+        { match: "^Fix", answer: "Fixed the sign.", calls: [] },
         { match: "not reported", answer: "Reported.", calls: [REPORT] },
       ]);
       const hook = stopHook(c.dir);

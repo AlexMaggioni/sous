@@ -162,8 +162,8 @@ describe("a Claude Code step with sous's protocol", () => {
   test("refuses a stop with no report once, then passes the second stop", async () => {
     await withServer({}, async (server) => {
       const c = fakeCase(ROOT, "claude", [
-        { match: "^Fix", answer: "I fixed it." },
-        { match: "^Stop hook feedback", answer: "Still no report." },
+        { match: "^Fix", answer: "I fixed it.", calls: [] },
+        { match: "^Stop hook feedback", answer: "Still no report.", calls: [] },
       ]);
       const harness = createHarness("claude", c.options);
       const result = await harness.run(c.step({ prompt: "Fix the sign.", protocol: protocol(server) }));
@@ -203,7 +203,7 @@ describe("a Claude Code step with sous's protocol", () => {
     await withServer({ answer: () => ({ text: refused, isError: true }) }, async (server) => {
       const c = fakeCase(ROOT, "claude", [
         { match: "^Fix", answer: "Fixed.", calls: [REPORT] },
-        { match: "^Stop hook feedback", answer: "Went on." },
+        { match: "^Stop hook feedback", answer: "Went on.", calls: [] },
       ]);
       const harness = createHarness("claude", c.options);
       const result = await harness.run(c.step({ prompt: "Fix the sign.", protocol: protocol(server) }));
@@ -217,8 +217,8 @@ describe("a Claude Code step with sous's protocol", () => {
   test("refuses a stop once in each turn of a kept program", async () => {
     await withServer({}, async (server) => {
       const c = fakeCase(ROOT, "claude", [
-        { match: "^Fix", answer: "I fixed it." },
-        { match: "^Stop hook feedback", answer: "Still no report." },
+        { match: "^Fix", answer: "I fixed it.", calls: [] },
+        { match: "^Stop hook feedback", answer: "Still no report.", calls: [] },
       ]);
       const harness = createHarness("claude", c.options);
       try {

@@ -1,7 +1,7 @@
 // How the steps module answers a step's `report`, and the report a test's or the dry run's runner
 // makes in memory. The endpoint refuses what does not fit the tool itself (protocol/check.ts). The
 // steps module refuses what does not fit the step: a question when the step has questions off, and
-// a done report whose result does not fit the step's schema.
+// a report that ends the step with a result that does not fit the step's schema.
 
 import { WorkflowError, WorkflowErrorCode } from "../errors.js";
 import type { CallReply, ReportArgs } from "../protocol/calls.js";
@@ -22,13 +22,16 @@ export interface ReportStep {
 /**
  * The steps module's answer to a report the endpoint let through. A question with `ask: false` is
  * refused with `ask_off`. A done report's result must fit the step's schema, else it is refused
- * with `bad_result`, and the reply names what did not fit and gives the schema again. An accepted
- * report keeps its result as the schema converted it.
+ * with `bad_result`, and the reply names what did not fit and gives the schema again. A working
+ * report of a step that does not run until done ends that step, so its result is checked the same
+ * way, and a missing result does not fit. An accepted report keeps its result as the schema
+ * converted it.
  */
 export function answerReport(args: ReportArgs, step: ReportStep): { reply: CallReply; taken?: ReportArgs } {
   if (args.status === "question" && step.ask === false) return { reply: { accepted: false, code: "ask_off", text: WORDS.refusals.ask_off } };
-  if (args.status !== "done" || step.schema === undefined) return { reply: { accepted: true, text: WORDS.reported }, taken: args };
-  const fit = fitSchema(args.result, step.schema);
+  const ends = args.status === "done" || (args.status === "working" && !step.untilDone);
+  if (!ends || step.schema === undefined) return { reply: { accepted: true, text: WORDS.reported }, taken: args };
+  const fit = args.result === undefined && args.status === "working" ? { ok: false as const, reason: "a working report ends this step, so it needs a result" } : fitSchema(args.result, step.schema);
   if (fit.ok) return { reply: { accepted: true, text: WORDS.reported }, taken: { ...args, result: fit.value } };
   const text = `${WORDS.refusals.bad_result} The result does not fit: ${fit.reason}. ${WORDS.schemaNote} ${JSON.stringify(step.schema)}`;
   return { reply: { accepted: false, code: "bad_result", text } };
@@ -61,7 +64,9 @@ export async function runReporting(step: ReportStep, run: (report: (args: Report
     throw new WorkflowError(refusal, WorkflowErrorCode.SCHEMA_NONCOMPLIANCE, { recoverable: true, ...(step.label === undefined ? {} : { agentLabel: step.label }) });
   }
   if (last === undefined) return value;
-  // A done report with no result gives the runner's own value, as a program's gives its last text.
-  const result = last.status === "done" && last.result === undefined ? value : last.result;
+  // A done report with no result gives the runner's own value, as a program's gives its last text,
+  // and so does a working report that ends a step with no schema.
+  const ends = last.status === "done" || (last.status === "working" && !step.untilDone && step.schema === undefined);
+  const result = ends && last.result === undefined ? value : last.result;
   return step.untilDone ? { status: last.status, result: result ?? null, message: last.message ?? null } : result;
 }

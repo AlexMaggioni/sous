@@ -350,13 +350,17 @@ async function runTurn(message, fromTell = false) {
   // A turn in a program with no schema may ask for its value as JSON in its text, after its prompt.
   // The rules match the prompt without that ask.
   const textSchema = schema ? undefined : schemaInText(prompt);
-  const decision = decide("claude", textSchema ? prompt.slice(0, prompt.lastIndexOf(IN_TEXT)) : prompt, schema ?? textSchema, { session: sessionId, system: typeof system === "string" ? system : "", earlier: sessionMessages(join(sessionsDir, sessionId)), last: texts.at(-1) ?? "" });
+  const sous = Boolean(mcpServers().sous);
+  const decision = decide("claude", textSchema ? prompt.slice(0, prompt.lastIndexOf(IN_TEXT)) : prompt, schema ?? textSchema, { session: sessionId, system: typeof system === "string" ? system : "", earlier: sessionMessages(join(sessionsDir, sessionId)), last: texts.at(-1) ?? "", sous });
   // queue holds the messages sent into the turn, read the uuids of those it has read.
-  const turn = { interrupted: false, uuid: message.uuid, queue: [], read: [], fromTell, denials: [], context: { session: sessionId, system: typeof system === "string" ? system : "" }, schema: schema ?? textSchema };
+  // prompt goes in the turn's report, preToolUse and stopHook lines, so lines of sessions that run
+  // at once differ by their turn and the baseline sorts them the same way each time.
+  const turn = { interrupted: false, uuid: message.uuid, prompt, queue: [], read: [], fromTell, denials: [], context: { session: sessionId, system: typeof system === "string" ? system : "", sous }, schema: schema ?? textSchema, noHooks: decision.noHooks };
   state.turn = turn;
   if (message.uuid) lifecycle(message.uuid, "started");
-  // A turn with calls logs its line after them, with their replies.
-  const holdLine = Boolean(decision.calls?.length) && decision.kind === "answer";
+  // A turn with calls logs its line after them, with their replies. A report the turn makes by
+  // itself goes in a line of its own, so the turn's line comes when it starts.
+  const holdLine = Boolean(decision.calls?.length) && decision.kind === "answer" && !decision.autoReport;
   const turnLine = {
     program: "claude",
     argv,
@@ -412,6 +416,8 @@ async function runTurn(message, fromTell = false) {
   if (holdLine) {
     const plays = !turn.interrupted && !asked?.interrupted && decision.goal === undefined && !decision.listTools;
     appendLog({ ...turnLine, ...(plays ? { calls: await runCalls(model, decision.calls, turn) } : {}) });
+  } else if (decision.autoReport && decision.kind === "answer" && !turn.interrupted && !asked?.interrupted) {
+    appendLog({ program: "claude", sessionId, turnPrompt: prompt, calls: await runCalls(model, decision.calls, turn, null, undefined, true), autoReport: true });
   }
   // A rule's usage is what the turn spent before it failed or stopped, in one model message.
   const spent = decision.usage ? { usage: { ...apiUsage(decision.usage), server_tool_use: { web_search_requests: 0, web_fetch_requests: 0 }, service_tier: "standard" } } : {};
@@ -681,9 +687,10 @@ function mcpReply(name, tool, args, toolUseId) {
  * Runs a rule's calls in order, each as a tool_use and its tool_result. Returns their log entries.
  * parentToolUseId goes on every frame: null for the step's own calls, the Agent tool_use id for a
  * subagent's. A subagent's call (agent set) sends a task_progress after its tool_use, and its
- * PreToolUse input carries the agent's id and type.
+ * PreToolUse input carries the agent's id and type. `free` gives each tool_use message no usage,
+ * so a report the turn makes by itself leaves the turn's tokens as they were.
  */
-async function runCalls(model, calls, turn, parentToolUseId = null, agent = undefined) {
+async function runCalls(model, calls, turn, parentToolUseId = null, agent = undefined, free = false) {
   const entries = [];
   for (const call of calls) {
     if (turn.interrupted) break;
@@ -691,7 +698,9 @@ async function runCalls(model, calls, turn, parentToolUseId = null, agent = unde
     const local = call.server === undefined && BUILT_INS.has(call.tool);
     const name = local ? call.tool : `mcp__${call.server ?? "sous"}__${call.tool}`;
     const id = `toolu_fake_${randomUUID().slice(0, 8)}`;
-    write({ ...toolUse(model, id, undefined, name, args), parent_tool_use_id: parentToolUseId });
+    const message = toolUse(model, id, undefined, name, args);
+    if (free) message.message.usage = { input_tokens: 0, cache_creation_input_tokens: 0, cache_read_input_tokens: 0, output_tokens: 0 };
+    write({ ...message, parent_tool_use_id: parentToolUseId });
     if (agent) taskProgress(agent, name);
     const refused = await preToolUse(name, args, id, turn, agent);
     const reply = refused !== undefined ? { refused } : local ? builtIn(call.tool, args) : await mcpReply(call.server ?? "sous", call.tool, args, id);
@@ -771,7 +780,7 @@ async function askPreToolUse(ids, name, input, toolUseId, agent) {
   const answers = await callHooks(ids, { ...hookBase(), ...agentFields(agent), hook_event_name: "PreToolUse", tool_name: name, tool_input: input, tool_use_id: toolUseId }, toolUseId);
   const refusal = answers.find((answer) => answer.hookSpecificOutput?.permissionDecision === "deny" || answer.decision === "block");
   const reason = refusal ? (refusal.hookSpecificOutput?.permissionDecisionReason ?? refusal.reason ?? `A PreToolUse hook refused ${name}.`) : undefined;
-  appendLog({ program: "claude", sessionId, preToolUse: { tool: name, input, answers, denied: Boolean(refusal), ...(reason ? { reason } : {}) } });
+  appendLog({ program: "claude", sessionId, turnPrompt: state.turn?.prompt ?? null, preToolUse: { tool: name, input, answers, denied: Boolean(refusal), ...(reason ? { reason } : {}) } });
   return { reason, allowed: answers.some((answer) => answer.hookSpecificOutput?.permissionDecision === "allow") };
 }
 
@@ -787,12 +796,12 @@ const STOP_BLOCKS = 3;
  */
 async function stopHook(said, blocks, turn) {
   const ids = (state.init.hooks?.Stop ?? []).flatMap((matcher) => matcher.hookCallbackIds ?? []);
-  if (!ids.length || turn.interrupted) return undefined;
+  if (!ids.length || turn.interrupted || turn.noHooks) return undefined;
   // In-flight background work, an empty list when nothing runs, as the SDK documents.
   const answers = await callHooks(ids, { ...hookBase(), hook_event_name: "Stop", stop_hook_active: blocks > 0, last_assistant_message: said, background_tasks: turn.background ?? [] });
   const blockers = answers.filter((answer) => answer.decision === "block");
   const ignored = blockers.length > 0 && blocks >= STOP_BLOCKS;
-  appendLog({ program: "claude", sessionId, stopHook: { active: blocks > 0, blocked: blockers.length > 0, answer: answers.length === 1 ? answers[0] : answers, ...(ignored ? { ignored: true } : {}) } });
+  appendLog({ program: "claude", sessionId, turnPrompt: turn.prompt ?? null, stopHook: { active: blocks > 0, blocked: blockers.length > 0, answer: answers.length === 1 ? answers[0] : answers, ...(ignored ? { ignored: true } : {}) } });
   if (!blockers.length) return undefined;
   if (ignored) return { capped: `fake claude: the Stop hook blocked the stop ${blocks + 1} times in one turn, past the fake's cap of ${STOP_BLOCKS}. Claude Code has no cap, so this hook would keep the turn going forever.` };
   return { text: blockers.map((answer) => answer.reason ?? "").filter(Boolean).join("\n") || "The Stop hook blocked the stop." };
@@ -808,7 +817,7 @@ async function goOn(model, reason, turn) {
   transcript(feedback);
   write({ type: "user", message: { role: "user", content: [{ type: "text", text: feedback }] }, parent_tool_use_id: null, ...base() });
   const picked = decide("claude", feedback, turn.schema, { ...turn.context, earlier, last: feedback });
-  const calls = picked.calls?.length ? await runCalls(model, picked.calls, turn) : undefined;
+  const calls = picked.calls?.length ? await runCalls(model, picked.calls, turn, null, undefined, picked.autoReport === true) : undefined;
   appendLog({ program: "claude", sessionId, prompt: feedback, rule: picked.rule, outcome: picked.kind, continued: true, ...(calls ? { calls } : {}) });
   return picked;
 }

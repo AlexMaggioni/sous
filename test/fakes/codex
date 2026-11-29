@@ -305,7 +305,7 @@ function transcript(thread, text) {
 
 /** What a rule may match beyond the prompt: the thread id, its system text and its earlier messages. */
 function context(thread) {
-  return { session: thread.id, system: thread.developerInstructions ?? "", earlier: sessionMessages(join(threadsDir, thread.id)) };
+  return { session: thread.id, system: thread.developerInstructions ?? "", earlier: sessionMessages(join(threadsDir, thread.id)), sous: Boolean(thread.mcpServers?.sous) };
 }
 
 /**
@@ -491,7 +491,10 @@ async function runTurn(thread, turnId, params) {
     outcome: decision.kind,
     ...(answer ? { approval: answer.error ? { error: answer.error } : answer.result } : {}),
   };
-  if (!decision.calls?.length || decision.kind !== "answer") appendLog(turnLine);
+  // A turn with calls logs its line after them, with their replies. A report the turn makes by
+  // itself goes in a line of its own, so the turn's line comes when it starts.
+  const holdLine = Boolean(decision.calls?.length) && decision.kind === "answer" && !decision.autoReport;
+  if (!holdLine) appendLog(turnLine);
   transcript(thread, prompt);
   thread.preview ||= prompt.slice(0, 80);
 
@@ -524,7 +527,10 @@ async function runTurn(thread, turnId, params) {
     process.exit(decision.code);
   }
   if (tool && !turn.interrupted) notify("item/completed", { ...base, item: { ...tool, status: "completed", aggregatedOutput: "ok", exitCode: 0 }, completedAtMs: 1700000000500 });
-  if (decision.calls?.length && decision.kind === "answer") appendLog({ ...turnLine, ...(turn.interrupted ? {} : { calls: await runCalls(thread, decision.calls, base, params, turn) }) });
+  // A report the turn makes by itself and its stopHook lines carry the turn's prompt, so lines of
+  // threads that run at once differ by their turn and the baseline sorts them the same way each time.
+  if (holdLine) appendLog({ ...turnLine, ...(turn.interrupted ? {} : { calls: await runCalls(thread, decision.calls, base, params, turn) }) });
+  else if (decision.autoReport && decision.kind === "answer" && !turn.interrupted) appendLog({ program: "codex", sessionId: thread.id, turnPrompt: prompt, calls: await runCalls(thread, decision.calls, base, params, turn), autoReport: true });
   // A foreground subagent's parent turn stays the thread's active turn until the child's
   // turn/completed, so turn/interrupt and turn/steer find it (S5's frames-wait). A background
   // subagent's parent turn ends at its own turn/completed, before the child's (frames-nowait).
@@ -582,7 +588,7 @@ async function runTurn(thread, turnId, params) {
   const said = [say(decision)];
   // The thread's Stop hooks may send the turn on, each time with the rule the hook's reason matches.
   for (let blocks = 0; ; blocks++) {
-    const reason = await stopHooks(thread, base, said.at(-1).text, blocks);
+    const reason = decision.noHooks ? undefined : await stopHooks(thread, base, said.at(-1).text, blocks, prompt);
     if (reason === undefined) break;
     if (reason.capped) {
       process.stderr.write(`${reason.capped}\n`);
@@ -851,7 +857,7 @@ function runHookCommand(command, cwd, input, timeoutSeconds) {
  * config trusts them with bypass_hook_trust. Returns the reason when a hook sends the turn on,
  * { capped } with the error when the hooks block past STOP_BLOCKS, or undefined.
  */
-async function stopHooks(thread, base, said, blocks) {
+async function stopHooks(thread, base, said, blocks, prompt) {
   if (thread.config.bypass_hook_trust !== true) return undefined;
   const commands = (thread.config.hooks?.Stop ?? []).flatMap((group) => group?.hooks ?? []).filter((hook) => hook?.type === "command" && typeof hook.command === "string");
   if (!commands.length) return undefined;
@@ -879,7 +885,7 @@ async function stopHooks(thread, base, said, blocks) {
   }
   const ignored = reasons.length > 0 && blocks >= STOP_BLOCKS;
   const one = answers.length === 1 ? answers[0] : { answer: answers.map((entry) => entry.answer), exit: answers.map((entry) => entry.exit) };
-  appendLog({ program: "codex", sessionId: thread.id, stopHook: { active: blocks > 0, blocked: reasons.length > 0, ...one, ...(ignored ? { ignored: true } : {}) } });
+  appendLog({ program: "codex", sessionId: thread.id, turnPrompt: prompt, stopHook: { active: blocks > 0, blocked: reasons.length > 0, ...one, ...(ignored ? { ignored: true } : {}) } });
   if (!reasons.length) return undefined;
   if (ignored) return { capped: `fake codex: the Stop hook blocked the stop ${blocks + 1} times in one turn, past the fake's cap of ${STOP_BLOCKS}. A hook that always blocks would keep the turn going forever.` };
   const id = `hook_prompt_${randomUUID().slice(0, 8)}`;

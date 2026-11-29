@@ -68,7 +68,8 @@ interface Opened {
 const opened = (read: ReturnType<ReturnType<typeof codexCase>["read"]>): Opened[] =>
   read.filter((message) => message.method?.startsWith("thread/") && ["thread/start", "thread/resume", "thread/fork"].includes(message.method)).map((message) => ({ method: message.method!, config: (message.params?.config ?? {}) as Opened["config"] }));
 
-const turnLines = (lines: object[]) => lines as Array<{ mcpServers?: { name: string; transport: string }[]; developerInstructions?: string | null; prompt?: string }>;
+/** The fake's turn lines, without the line of a report a turn made by itself. */
+const turnLines = (lines: object[]) => lines.filter((line) => !("autoReport" in line)) as Array<{ mcpServers?: { name: string; transport: string }[]; developerInstructions?: string | null; prompt?: string }>;
 
 describe("a Codex step with sous's endpoint", () => {
   test("puts mcp_servers.sous with approve and a bearer env var in thread/start's config", async () => {
@@ -128,8 +129,8 @@ describe("a Codex step with sous's endpoint", () => {
     const server = await sousServer();
     try {
       const c = codexCase([
-        { match: "^You have not reported", answer: "Reported now." },
-        { answer: "First answer." },
+        { match: "^You have not reported", answer: "Reported now.", calls: [] },
+        { answer: "First answer.", calls: [] },
       ]);
       const result = await c.harness.run(c.step({ prompt: "Fix the sign.", protocol: protocol(server.url, { token: server.token, stopHook: STOP }) }));
       assert.equal(result.refusedStops, 1);
@@ -158,7 +159,7 @@ describe("a Codex step with sous's endpoint", () => {
       const c = codexCase([
         { match: "^You have not reported", answer: "Reported now.", calls: [REPORT] },
         { match: "^Report at once", answer: "Reported at once.", calls: [REPORT] },
-        { answer: "First answer." },
+        { answer: "First answer.", calls: [] },
       ]);
       const given = protocol(server.url, { token: server.token, stopHook: STOP });
       const late = await c.harness.run(c.step({ prompt: "Fix the sign.", protocol: given }));

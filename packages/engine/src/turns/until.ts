@@ -13,7 +13,7 @@ export interface StepUntil extends StepLimits {
 
 export type Until = "turn" | "done" | StepUntil;
 
-const LIMITS = ["maxRepairs", "maxTurns", "turnsLeft"];
+const LIMITS = ["maxRepairs", "maxTurns", "turnsLeft", "repairsLeft"];
 
 /** A step's until as the runner gets it. A step with no until runs one turn. */
 export function untilFields(until: Until | undefined): Pick<StepRequest, "untilDone" | "ask" | "limits"> {
@@ -41,6 +41,7 @@ export function checkUntil(until: unknown): void {
   if (ask !== undefined && typeof ask !== "boolean") refuse("until.ask is true or false");
   for (const [name, value] of Object.entries(limits)) {
     if (!LIMITS.includes(name)) refuse(`until takes end, ask, ${LIMITS.join(", ")}, not ${name}`);
-    if (!Number.isInteger(value) || (value as number) < 1) refuse(`until.${name} is a whole number of at least 1`);
+    const least = name === "maxRepairs" || name === "repairsLeft" ? 0 : 1;
+    if (!Number.isInteger(value) || (value as number) < least) refuse(`until.${name} is a whole number of ${least === 0 ? "0 or more" : "at least 1"}`);
   }
 }
