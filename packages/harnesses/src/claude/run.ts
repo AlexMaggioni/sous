@@ -478,7 +478,7 @@ export async function runClaude(path: string, step: Step, events: StepEvents, he
         }
       }
     }
-    settled = subagents.settled(inTurn, answered, tells.pending());
+    settled = subagents.settled(inTurn, answered, tells.pending(), abort.signal.aborted);
     // Claude Code would run a tell it never read as a turn of its own, unseen and unpaid for here.
     // Closing the program stops it.
     if (settled) unreadTell = release();
@@ -496,7 +496,7 @@ export async function runClaude(path: string, step: Step, events: StepEvents, he
     else await program.close();
   }
 
-  // A stop after the turn ended keeps the answer. A stop while a subagent ran stops the step.
+  // A stop after the turn ended keeps the answer, and Subagents.settled says when a stop before it does.
   if (answer && (settled || !abort.signal.aborted)) return { ...answer, ...extras() };
   if (step.signal?.aborted) fail("The step was stopped.", { kind: "stopped" });
   // The question is in the session even when the program ended before its result.

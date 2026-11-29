@@ -271,6 +271,13 @@
 //                          ended "stopped" and no own turn. That is a guess, since no probe
 //                          recorded an interrupt during a background subagent. When stdin ends during the wait the
 //                          program plays the subagent and its own turn out before it exits.
+//                          Claude only: with untilClose true a subagent works until stdin ends,
+//                          in place of delayMs in the background, then ends as ends says, and
+//                          stdin's end no longer stops its parent's turn, which plays out to its
+//                          result. The SDK ends stdin when sous stops the step, so the subagent
+//                          ends just after the stop, as when the stop reaches Claude Code just as
+//                          the subagent finishes. ownTurn's untilClose true holds the turn the
+//                          program starts by itself until stdin ends in the same way.
 //                          Codex: the parent's item subAgentActivity kind "started" (id call_ and
 //                          32 hex digits, agentThreadId the child's thread, agentPath
 //                          "/root/<type>") on the parent's turn, the child's thread/status/changed

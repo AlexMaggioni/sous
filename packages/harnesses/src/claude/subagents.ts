@@ -112,9 +112,12 @@ export class Subagents {
    * The step's turn has ended by itself. inTurn: one of the program's turns runs. answered: a
    * result named the step's prompt. told: a tell went in and neither a result nor its end came.
    * A tell sent while the turn was held starts a turn of its own, which belongs to the step.
+   * stopped: the step was stopped while the turn read on. The SDK reads on for a while after a
+   * stop, so a background subagent may end and the program's own turn run after it. Once a
+   * subagent ran in the background, a stopped turn never ends by itself, and the step is stopped.
    */
-  settled(inTurn: boolean, answered: boolean, told: boolean): boolean {
-    return !inTurn && !this.holds() && answered && !(this.held && told);
+  settled(inTurn: boolean, answered: boolean, told: boolean, stopped = false): boolean {
+    return !inTurn && !this.holds() && answered && !(this.held && told) && !(stopped && this.background);
   }
 
   /**

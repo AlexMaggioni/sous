@@ -73,6 +73,13 @@ function recorder() {
   return { history, subagents, events };
 }
 
+/** The failure of a run that must fail. */
+const stoppedRun = (run: Promise<unknown>) =>
+  run.then(
+    () => assert.fail("the stopped step gave a result"),
+    (error: unknown) => error as { failure?: { kind?: string } },
+  );
+
 /** A background subagent that ends 50 ms after the step's turn, and the turn the program then starts by itself. */
 const BACKGROUND = { type: "Explore", description: "Read calc.js", text: "Sub done.", background: true, delayMs: 50, ownTurn: { answer: "The helper finished." } };
 
@@ -181,6 +188,65 @@ describe("a Claude Code step whose program starts subagents", () => {
     const pid = turnLines(c)[0]?.pid;
     assert.ok(pid, "the fake logged no pid");
     assert.throws(() => process.kill(pid, 0), "the program still runs");
+  });
+
+  test("a stop while a background subagent runs ends the step as stopped, though the subagent and the program's own turn end after it", async () => {
+    // The subagent works until the stop closes the program's input, then completes, and the
+    // program starts its own turn, as when the stop reaches Claude Code just as the subagent ends.
+    const c = fakeCase(ROOT, "claude", [{ match: "^Check", calls: [], answer: "Started a helper.", subagent: { ...BACKGROUND, untilClose: true } }]);
+    const harness = createHarness("claude", c.options);
+    const stop = new AbortController();
+    const { events, subagents, history } = recorder();
+    const record = events.subagent!;
+    events.subagent = (event) => {
+      record(event);
+      if (!event.ended) setImmediate(() => stop.abort());
+    };
+    const failure = await stoppedRun(harness.run(c.step({ prompt: "Check add.", signal: stop.signal }), events));
+    assert.equal(failure.failure?.kind, "stopped");
+    // The step read the subagent's end and the program's own turn after the stop.
+    assert.deepEqual(
+      subagents.map((event) => event.ended),
+      [undefined, "completed"],
+    );
+    assert.ok(history.some((entry) => entry.text === "The helper finished."), "the step never read the program's own turn");
+  });
+
+  test("a stop after a background subagent ended, before the program's own turn, ends the step as stopped", async () => {
+    // The program starts its own turn once the stop has closed its input.
+    const c = fakeCase(ROOT, "claude", [{ match: "^Check", calls: [], answer: "Started a helper.", subagent: { ...BACKGROUND, ownTurn: { answer: "The helper finished.", untilClose: true } } }]);
+    const harness = createHarness("claude", c.options);
+    const stop = new AbortController();
+    const { events, history } = recorder();
+    const record = events.subagent!;
+    events.subagent = (event) => {
+      record(event);
+      if (event.ended) setImmediate(() => stop.abort());
+    };
+    const failure = await stoppedRun(harness.run(c.step({ prompt: "Check add.", signal: stop.signal }), events));
+    assert.equal(failure.failure?.kind, "stopped");
+    assert.ok(history.some((entry) => entry.text === "The helper finished."), "the step never read the program's own turn");
+  });
+
+  test("a stop while a foreground subagent runs keeps the answer of the turn that completes after it, as a turn with no subagent does", async () => {
+    // The subagent works until the stop closes the program's input, then completes, and the turn
+    // answers. A foreground subagent ends before its turn's result, so it never holds the turn.
+    const c = fakeCase(ROOT, "claude", [{ match: "^Check", calls: [], answer: "Checked add.", subagent: { type: "Explore", description: "Read calc.js", text: "Sub done.", untilClose: true } }]);
+    const harness = createHarness("claude", c.options);
+    const stop = new AbortController();
+    const { events, subagents } = recorder();
+    const record = events.subagent!;
+    events.subagent = (event) => {
+      record(event);
+      if (!event.ended) setImmediate(() => stop.abort());
+    };
+    const result = await harness.run(c.step({ prompt: "Check add.", signal: stop.signal }), events);
+    assert.equal(stop.signal.aborted, true);
+    assert.equal(result.text, "Checked add.");
+    assert.deepEqual(
+      subagents.map((event) => event.ended),
+      [undefined, "completed"],
+    );
   });
 
   test("a running background Bash task does not hold the turn, and the program is not kept", async () => {

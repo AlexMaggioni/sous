@@ -18,6 +18,8 @@
 // --fork-session copies the parent's messages to the new session first. `claude --resume <id>`
 // with no stream is a person at a terminal: it adds the person's line and exits. A goal rule
 // plays several model turns, and an ask rule sends a can_use_tool request. lib.mjs says more.
+// A subagent with untilClose works until stdin ends, as when a stop reaches the program just as
+// the subagent finishes, and an ownTurn with untilClose starts only then.
 // Cost: each result costs COST. A result's total_cost_usd is the session's whole cost so far, as
 // Claude Code restores a session's total on a resume. The totals live in claude-costs/<id>.
 
@@ -551,6 +553,8 @@ async function startSubagent(model, decision, turn) {
     return undefined;
   }
   const task = { task_id: agent.id, task_type: "local_agent", subagent_type: agent.type, description: agent.description };
+  // An untilClose subagent keeps its turn up when stdin ends, so the turn plays out to its result.
+  if (spec.untilClose === true) turn.held = true;
   if (background) taskFrame(agent, "background_tasks_changed", { tasks: [task] });
   taskFrame(agent, "task_started", { tool_use_id: toolUseId, description: agent.description, subagent_type: agent.type, task_type: "local_agent", is_backgrounded: background });
   await subagentHooks("SubagentStart", agent, {});
@@ -574,6 +578,7 @@ async function startSubagent(model, decision, turn) {
     return { text, ended };
   };
   if (!background) {
+    while (spec.untilClose === true && !inputEnded) await new Promise((resolve) => setTimeout(resolve, 20));
     await playCalls(turn, calls);
     const { text, ended } = await finish(false);
     toolResult(text, ended !== "completed");
@@ -589,8 +594,9 @@ async function startSubagent(model, decision, turn) {
     const own = { interrupted: false, held: true, queue: [], read: [], fromTell: false, denials: [], context: turn.context, schema: undefined };
     state.turn = own;
     return (async () => {
-      const until = Date.now() + (spec.delayMs ?? 0);
-      while (!own.interrupted && Date.now() < until) await new Promise((resolve) => setTimeout(resolve, Math.min(20, until - Date.now())));
+      const until = spec.untilClose === true ? Infinity : Date.now() + (spec.delayMs ?? 0);
+      const works = () => (spec.untilClose === true ? !inputEnded : Date.now() < until);
+      while (!own.interrupted && works()) await new Promise((resolve) => setTimeout(resolve, Math.min(20, until - Date.now())));
       await playCalls(asSubagent(own), calls.slice(early));
       const killed = own.interrupted;
       await finish(killed);
@@ -652,6 +658,7 @@ async function ownTurn(model, spec, rule, turn, fallback) {
   const own = typeof spec === "object" ? spec : {};
   // A message sent during the delay waits in the queue and runs after this turn.
   if (own.delayMs) await new Promise((resolve) => setTimeout(resolve, own.delayMs));
+  while (own.untilClose === true && !inputEnded) await new Promise((resolve) => setTimeout(resolve, 20));
   writeInit();
   const calls = own.calls?.length ? await runCalls(model, own.calls, turn) : [];
   let said = typeof own.answer === "string" ? own.answer : fallback;
