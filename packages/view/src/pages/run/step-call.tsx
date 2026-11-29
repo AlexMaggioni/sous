@@ -21,6 +21,7 @@ import { Refusal } from "../../ui/refusal.tsx";
 import { LoadingRows } from "../../ui/skeleton.tsx";
 import { STATUS_LABEL, StatusIcon } from "../../ui/status-icon.tsx";
 import { ActivityList } from "./activity.tsx";
+import { Deliveries } from "./deliveries.tsx";
 import { QuestionPanel } from "./needs-you.tsx";
 import { recoveryTotal, SousCalls } from "./sous-calls.tsx";
 import { Subagents } from "./subagents.tsx";
@@ -184,6 +185,11 @@ function CallDetail({ step, detail, source }: { step: Step; detail: StepDetail; 
   const command = detail.command && detail.command.trim() !== source?.trim() ? detail.command : undefined;
   return (
     <>
+      {!!detail.deliveries?.length && (
+        <PanelPart title="Messages">
+          <Deliveries deliveries={detail.deliveries} />
+        </PanelPart>
+      )}
       {detail.kind === "agent" && (
         <PanelPart title="Activity">
           <ActivityList key={`${step.key} ${step.call}`} activity={detail.activity} live={live} subagents={detail.subagents} empty={live ? "No activity yet. Lines show here as the agent works." : "No activity."} />

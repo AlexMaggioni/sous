@@ -27,7 +27,7 @@ import {
   type RunRecord,
   type RunView,
 } from "@sous-run/engine";
-import type { Activity, ChildRun, Flow, Harness, NestedRun, Project, Question, RunPage, RunRow, SousCall, Status, Step, StepDetail } from "@sous-run/view";
+import type { Activity, ChildRun, Delivery, Flow, Harness, NestedRun, Project, Question, RunPage, RunRow, SousCall, Status, Step, StepDetail } from "@sous-run/view";
 
 /** The contract's status for each of the pause rule's. */
 const STATUS: Record<RunView["status"], Status> = {
@@ -339,9 +339,17 @@ function activityOf(line: { seq: number; at: string; kind: string; text: string;
   return { seq: line.seq, at: line.at, kind, text: line.text, ...(line.tool ? { tool: line.tool } : {}), ...(line.subagent === undefined ? {} : { subagent: line.subagent }) };
 }
 
+/** Whom a say named: "all", or its labels each once. None for another tool, or a `to` that is neither. */
+function sayTo(tool: string, args: unknown): SousCall["to"] {
+  const to = tool === "say" && args !== null && typeof args === "object" ? (args as { to?: unknown }).to : undefined;
+  if (to === "all") return to;
+  return Array.isArray(to) && to.every((label) => typeof label === "string") ? [...new Set(to)] : undefined;
+}
+
 /** A call to sous's tools in the page's words. A call of the person's joined session is marked. */
 function sousCallOf(made: NonNullable<CallRecord["toolCalls"]>[number], joined: boolean): SousCall {
   const { reply } = made;
+  const to = sayTo(made.tool, made.args);
   return {
     tool: made.tool,
     args: made.args,
@@ -351,7 +359,13 @@ function sousCallOf(made: NonNullable<CallRecord["toolCalls"]>[number], joined: 
     text: reply.text,
     ...(joined ? { joined: true as const } : {}),
     ...(made.subagent === undefined ? {} : { subagent: made.subagent }),
+    ...(to === undefined ? {} : { to }),
   };
+}
+
+/** A message a call's turn read, in the page's words: its sender's session by its label. */
+function deliveryOf({ id, from, text, result }: NonNullable<CallRecord["deliveries"]>[number]): Delivery {
+  return { id, from: from.kind === "person" ? from : { ...from, session: from.session.label }, text, ...(result === undefined ? {} : { result }) };
 }
 
 /** What the protocol recorded of a step call, by its run and its index. None for a call with no record or no index. */
@@ -392,5 +406,6 @@ export function stepDetail(paths: HomePaths, runId: string, name: string, call?:
     activity: view.activity.map(activityOf),
     ...(sousCalls.length ? { sousCalls } : {}),
     ...(record?.subagents?.length ? { subagents: record.subagents.map((one) => ({ ...one })) } : {}),
+    ...(record?.deliveries?.length ? { deliveries: record.deliveries.map(deliveryOf) } : {}),
   };
 }

@@ -285,7 +285,25 @@ export interface StepDetail {
   /** The program's own subagents seen in the call's turn, in the order they started. Unset when it
    *  started none. */
   subagents?: Subagent[];
+  /** Each message its turn read at its start, in the order it was delivered. Unset when it read none. */
+  deliveries?: Delivery[];
 }
+
+/** A message a step call's turn read at its start, from its session's queue. */
+export interface Delivery {
+  /** Unique in the run. */
+  id: string;
+  from: Sender;
+  /** The text as the sender wrote it, or the line sous writes for a child that failed or asked. */
+  text: string;
+  /** A child's result, when it reported done. */
+  result?: unknown;
+}
+
+/** Who sent a message: the person with `sous tell`, another agent's session with `say`, and the
+ *  subagent of its program that made the call, or a child session that reported done, failed or
+ *  asked the person. A session goes by its label. */
+export type Sender = { kind: "person" } | { kind: "agent"; session: string; subagent?: string } | { kind: "child"; session: string; event: "done" | "failed" | "asked" };
 
 /** A subagent the agent's program started by itself in a turn. */
 export interface Subagent {
@@ -316,6 +334,9 @@ export interface SousCall {
   joined?: true;
   /** The id of the program's own subagent that made the call. */
   subagent?: string;
+  /** Whom a `say` went to, or would have gone to when refused: the labels it named, each once, or
+   *  "all", the members of the room whose turn it is. */
+  to?: string[] | "all";
 }
 
 export interface StepSession {
