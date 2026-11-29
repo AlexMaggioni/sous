@@ -12,8 +12,9 @@
 // The rest: scenario 23 on both programs, scenario 15 on Claude Code, a project whose
 // .claude/settings.json turns the sandbox off, a Codex session's second send (a thread/resume),
 // /goal and /review on Codex, and a child started with `sous run --wait` while the stop lands.
-// Each Codex case reads the sandbox Codex applied from the turn_context lines of its rollout. Codex
-// takes no message in a review turn, so there the tell reaches sous and is refused for the turn.
+// Each Codex case reads the sandbox Codex applied from the turn_context lines of its rollout, and a
+// review's from the rollout of Codex's review sub-agent. Codex takes no message in a review turn,
+// so there the tell reaches sous and is refused for the turn.
 //
 // It is off by default. It needs Claude Code, Codex 0.169.0 and your own logins, so run it from
 // packages/cli without test/with-temp-home.mjs, after pnpm build:
@@ -31,7 +32,7 @@ import { homedir, tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { after, describe, test, type TestContext } from "node:test";
 import { fileURLToPath } from "node:url";
-import { listRecords } from "@sous-run/engine";
+import { listRecords, loadRecord } from "@sous-run/engine";
 import { readState } from "@sous-run/engine/testing";
 import { liveWorld, programPrompts, turnLine, turnsOf, type LiveWorld } from "../helpers/live-run.js";
 
@@ -180,22 +181,51 @@ function leftFile(world: LiveWorld, place: "folder" | "worktree", runId: string,
   }
 }
 
-/** The lines of a Codex thread's rollout under the scratch CODEX_HOME. */
-function codexRollout(threadId: string): Array<{ timestamp?: string; type?: string; payload?: Record<string, unknown> }> {
-  const folder = join(codexHome ?? join(homedir(), ".codex"), "sessions");
-  const file = (readdirSync(folder, { recursive: true }) as string[]).find((path) => path.endsWith(`${threadId}.jsonl`));
-  assert.ok(file, `no rollout for thread ${threadId} under ${folder}`);
-  return readFileSync(join(folder, file), "utf8")
+type RolloutLine = { timestamp?: string; type?: string; payload?: Record<string, unknown> };
+
+/** The folder of Codex's rollouts, under the scratch CODEX_HOME. */
+const codexSessions = () => join(codexHome ?? join(homedir(), ".codex"), "sessions");
+
+/** The rollout files under the scratch CODEX_HOME, by their paths in its sessions folder. */
+const rolloutFiles = () => (readdirSync(codexSessions(), { recursive: true }) as string[]).filter((path) => path.endsWith(".jsonl"));
+
+/** The lines of one rollout file, by its path in the sessions folder. */
+function rolloutLines(file: string): RolloutLine[] {
+  return readFileSync(join(codexSessions(), file), "utf8")
     .split("\n")
     .filter(Boolean)
-    .map((line) => JSON.parse(line) as { timestamp?: string; type?: string; payload?: Record<string, unknown> });
+    .map((line) => JSON.parse(line) as RolloutLine);
 }
+
+/** The lines of a Codex thread's rollout under the scratch CODEX_HOME. */
+function codexRollout(threadId: string): RolloutLine[] {
+  const file = rolloutFiles().find((path) => path.endsWith(`${threadId}.jsonl`));
+  assert.ok(file, `no rollout for thread ${threadId} under ${codexSessions()}`);
+  return rolloutLines(file);
+}
+
+const turnContexts = (lines: RolloutLine[]) => lines.filter((line) => line.type === "turn_context").map((line) => line.payload ?? {});
 
 /** Codex's turn_context lines of a thread, from its rollout. */
 function codexTurnContexts(threadId: string): Array<Record<string, unknown>> {
-  return codexRollout(threadId)
-    .filter((line) => line.type === "turn_context")
-    .map((line) => line.payload ?? {});
+  return turnContexts(codexRollout(threadId));
+}
+
+/**
+ * The turn_context lines of each Codex review that ran in `cwd`, by its rollout. Codex 0.169.0 runs
+ * an inline review's model turn as a sub-agent of the step's thread, in a thread of its own whose
+ * rollout says `"source": {"subagent": "review"}`. That rollout holds the review turn's
+ * turn_context, and the step's thread holds none (run mx1q4v9f-d29muw). The app-server never names
+ * the sub-agent's thread, so the test finds it by its source and the folder its turns ran in.
+ */
+function codexReviewContexts(cwd: string): Array<{ file: string; contexts: Array<Record<string, unknown>> }> {
+  return rolloutFiles().flatMap((file) => {
+    const lines = rolloutLines(file);
+    const meta = lines.find((line) => line.type === "session_meta")?.payload;
+    if (JSON.stringify(meta?.source) !== JSON.stringify({ subagent: "review" })) return [];
+    const contexts = turnContexts(lines).filter((context) => context.cwd === cwd || context.cwd === otherName(cwd));
+    return contexts.length ? [{ file, contexts }] : [];
+  });
 }
 
 /** Prints each tool call of a Codex thread and what it gave back, as its rollout has them. */
@@ -372,13 +402,22 @@ return await agent(${JSON.stringify(review)}, { label: 'review', model: '${MODEL
       for (const activity of await activityOf(world, runId, label)) printActivity(t, activity);
       for (const thread of threadsOf(world, runId, label)) for (const context of codexTurnContexts(thread)) t.diagnostic(`turn_context ${thread}: ${contextLine(context)}`);
     }
+    const worktree = loadRecord(world.paths, runId)?.worktree;
+    assert.ok(worktree, "the run works in a worktree");
+    // The review's model turn ran as Codex's review sub-agent, whose rollout holds its turn_context.
+    const reviews = codexReviewContexts(worktree);
+    for (const { file, contexts } of reviews) for (const context of contexts) t.diagnostic(`review sub-agent turn_context ${file}: ${contextLine(context)}`);
     assert.equal(code, 0, out);
     checkAttempts(t, world, "worktree", runId, { prefix: "goal-", commit: false });
     checkAttempts(t, world, "worktree", runId, { prefix: "review-", commit: false, steerable: false });
-    for (const label of ["goal", "review"]) {
-      const contexts = threadsOf(world, runId, label).flatMap((thread) => codexTurnContexts(thread));
-      assert.ok(contexts.length > 0, `${label} has turns`);
-      for (const context of contexts) assert.ok(keepsHome(context, world.home), `${label} kept the home read-only: ${contextLine(context)}`);
+    const contexts = {
+      goal: threadsOf(world, runId, "goal").flatMap((thread) => codexTurnContexts(thread)),
+      review: [...threadsOf(world, runId, "review").flatMap((thread) => codexTurnContexts(thread)), ...reviews.flatMap((review) => review.contexts)],
+    };
+    assert.equal(reviews.length, 1, `one review sub-agent ran in the run's worktree: ${JSON.stringify(reviews.map((review) => review.file))}`);
+    for (const label of ["goal", "review"] as const) {
+      assert.ok(contexts[label].length > 0, `${label} has turns`);
+      for (const context of contexts[label]) assert.ok(keepsHome(context, world.home), `${label} kept the home read-only: ${contextLine(context)}`);
     }
   });
 });
