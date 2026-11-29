@@ -83,6 +83,25 @@ function listenForSignals(onSteer: () => void, onStop: () => void): () => void {
   };
 }
 
+/**
+ * Holds the stop signals from the end of a go's steps until the go returns. The record names this
+ * process until its worktrees are closed, so `sous stop` may signal it then. The run is over, so
+ * the signal does nothing, and the close goes on.
+ */
+function stopsAfterSteps(handleSignals: boolean | undefined): { hold(): void; release(): void } {
+  const ignore = () => {};
+  let held = false;
+  const turn = (on: boolean) => {
+    if (!handleSignals || held === on) return;
+    held = on;
+    for (const signal of ["SIGTERM", "SIGINT"] as const) {
+      if (on) process.on(signal, ignore);
+      else process.off(signal, ignore);
+    }
+  };
+  return { hold: () => turn(true), release: () => turn(false) };
+}
+
 function stamp(): string {
   return new Date().toISOString().slice(11, 19);
 }
@@ -304,7 +323,12 @@ export async function runWorker(runId: string, mode: "start" | "resume", options
   // The steps run on the run's recorded accounts, also when the service resumes it with its own
   // environment. A dry run talks to no agent.
   const accounts = options.dryRun ? {} : runAccounts(paths, record.accounts);
-  return runOnAccounts(paths, record, mode, options, accounts, script, note);
+  const tail = stopsAfterSteps(options.handleSignals);
+  try {
+    return await runOnAccounts(paths, record, mode, options, accounts, script, note, tail);
+  } finally {
+    tail.release();
+  }
 }
 
 /** A resume's note for the steps of this go. The log says whom it is for, and at the end of the go
@@ -408,6 +432,7 @@ async function runOnAccounts(
   /** The checked text a start or a resume --latest runs. */
   script: string | undefined,
   note: NoteRequest | undefined,
+  tail: { hold(): void },
 ): Promise<WorkflowRunResult | undefined> {
   const runId = record.runId;
   const config = loadConfig(paths);
@@ -602,6 +627,7 @@ async function runOnAccounts(
     // It closes while the signal handlers still hold, since the record names this process until
     // the worker ends.
     await endpoint?.close().catch(() => {});
+    tail.hold();
     releaseSignals?.();
     // Each request in flight gets its answer, for 30 s at most, and then the runs those requests
     // started after a stop began are stopped.
@@ -618,7 +644,6 @@ async function runOnAccounts(
   // The worker ends, so it judges its run as gone. The run's result wins over the saved status.
   const { pause } = judge({ state: status === "unknown" ? undefined : { updatedAt: "", ...state, status }, alive: false, openQuestions: 0 });
   if (!pause || stopping) removeRunQuestions(paths, runId);
-  endWorker(paths, runId);
   const reason = state?.pauseReason ? ` (${state.pauseReason}${state.resetHint ? `, ${state.resetHint}` : ""})` : "";
   // A paused resume rejects with its error. A paused start resolves, and the state saves the
   // error's message as its reason when the message says more than the pause reason does.
@@ -633,6 +658,9 @@ async function runOnAccounts(
   if (status === "completed" || status === "aborted") {
     for (const line of closeRunWorktrees(loadRecord(paths, runId) ?? record).map((close) => closedLine(close.tree, close))) log(`${stamp()} ${line}`);
   }
+  // The record names this worker until its worktrees are closed and its last line is logged. A
+  // wait, a log read or a discard takes a gone worker as a run that is over.
+  endWorker(paths, runId);
   // A scheduled run speaks up only when it needs the user or fails.
   const quiet = options.dryRun || (record.origin === "schedule" && (status === "completed" || status === "aborted"));
   if (!quiet) {
