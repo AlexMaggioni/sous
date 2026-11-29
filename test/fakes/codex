@@ -495,8 +495,10 @@ async function runTurn(thread, turnId, params) {
   transcript(thread, prompt);
   thread.preview ||= prompt.slice(0, 80);
 
-  const turnView = (status, items = [], error = null) => ({ id: turnId, items, itemsView: "full", status, error, startedAt: 1700000000, completedAt: status === "inProgress" ? null : 1700000001, durationMs: status === "inProgress" ? null : 1000 });
+  const turnView = (status, items = [], error = null) => ({ id: turnId, rootTurnId: turnId, items, itemsView: "full", status, error, startedAt: 1700000000, completedAt: status === "inProgress" ? null : 1700000001, durationMs: status === "inProgress" ? null : 1000 });
   notify("turn/started", { threadId: thread.id, turn: turnView("inProgress") });
+  // A background subagent's late frames that a lateInNextTurn rule held for this turn.
+  for (const [method, frame] of thread.lateFrames?.splice(0) ?? []) notify(method, frame);
 
   // The model asks through request_user_input. A refusal leaves the turn to the client's
   // turn/interrupt, and an error reply lets the model go on.
@@ -523,13 +525,22 @@ async function runTurn(thread, turnId, params) {
   }
   if (tool && !turn.interrupted) notify("item/completed", { ...base, item: { ...tool, status: "completed", aggregatedOutput: "ok", exitCode: 0 }, completedAtMs: 1700000000500 });
   if (decision.calls?.length && decision.kind === "answer") appendLog({ ...turnLine, ...(turn.interrupted ? {} : { calls: await runCalls(thread, decision.calls, base, params, turn) }) });
-  thread.turn = undefined;
+  // A foreground subagent's parent turn stays the thread's active turn until the child's
+  // turn/completed, so turn/interrupt and turn/steer find it (S5's frames-wait). A background
+  // subagent's parent turn ends at its own turn/completed, before the child's (frames-nowait).
+  // Other turns let it go here.
+  const release = () => {
+    if (thread.turn === turn) thread.turn = undefined;
+  };
+  const holds = decision.subagent && decision.kind === "answer" && !turn.interrupted;
+  if (!holds) release();
 
   if (request?.item) notify("item/completed", { ...base, item: request.item(request.accepts(answer.result ?? {})), completedAtMs: 1700000000500 });
   // A failed or stopped turn still reports what it spent, as the real one does.
   const spent = () => notify("thread/tokenUsage/updated", { ...base, tokenUsage: tokenUsage(thread, codexUsage(decision.usage)) });
   if (turn.interrupted) {
     spent();
+    release();
     notify("turn/completed", { threadId: thread.id, turn: turnView("interrupted") });
     return;
   }
@@ -561,6 +572,13 @@ async function runTurn(thread, turnId, params) {
     notify("item/completed", { ...base, item: done, completedAtMs: 1700000001000 });
     return done;
   };
+  const later = decision.subagent ? await startChild(thread, base, params, decision.subagent, turn, release) : undefined;
+  if (turn.interrupted) {
+    spent();
+    release();
+    notify("turn/completed", { threadId: thread.id, turn: turnView("interrupted") });
+    return;
+  }
   const said = [say(decision)];
   // The thread's Stop hooks may send the turn on, each time with the rule the hook's reason matches.
   for (let blocks = 0; ; blocks++) {
@@ -570,6 +588,7 @@ async function runTurn(thread, turnId, params) {
       process.stderr.write(`${reason.capped}\n`);
       const error = { message: reason.capped, codexErrorInfo: null, additionalDetails: null, misalignment: null };
       notify("error", { ...base, error, willRetry: false });
+      release();
       notify("turn/completed", { threadId: thread.id, turn: turnView("failed", said, error) });
       return;
     }
@@ -580,7 +599,96 @@ async function runTurn(thread, turnId, params) {
     said.push(say(picked));
   }
   notify("thread/tokenUsage/updated", { ...base, tokenUsage: tokenUsage(thread, USAGE) });
+  release();
   notify("turn/completed", { threadId: thread.id, turn: turnView("completed", said) });
+  // A background subagent goes on after the turn, and the thread's next turn does not wait for it.
+  if (later) later().catch((error) => debug("codex", "subagent", String(error)));
+}
+
+/** A new id for a Codex item that the model's call made: call_ and 32 hex digits. */
+const callId = () => `call_${randomUUID().replaceAll("-", "")}`;
+
+/**
+ * The model starts a subagent rule's subagent, as spike S5 recorded from 0.169.0 (lib.mjs
+ * documents the order). The child is a thread of its own that only its subAgentActivity names:
+ * no thread/started and no spawnAgent item. A foreground child plays to its end inside the
+ * parent's collabAgentToolCall wait. For a background child it returns a function that plays the
+ * rest once the parent's turn has ended.
+ */
+async function startChild(thread, base, params, spec, turn, release) {
+  const child = { ...thread, id: randomUUID(), parentId: thread.id, tokens: undefined, progressTokens: 0, turn: undefined, chain: undefined, lateFrames: undefined };
+  const childBase = { threadId: child.id, turnId: randomUUID() };
+  const background = spec.background === true;
+  const model = params.model ?? thread.model;
+  const effort = params.effort ?? thread.effort ?? null;
+  const activity = (kind, id, startedAtMs, completedAtMs) => {
+    const named = kind === "started";
+    return { type: "subAgentActivity", model: named ? model : null, reasoningEffort: named ? effort : null, id, kind, agentThreadId: child.id, agentPath: `/root/${spec.type ?? "subagent"}`, startedAtMs, completedAtMs };
+  };
+  const status = (type, activeFlags) => notify("thread/status/changed", { threadId: child.id, status: type === "idle" ? { type } : { type, activeFlags } });
+  const childTurn = (state, items = [], error = null) => ({ id: childBase.turnId, rootTurnId: base.turnId, items, itemsView: state === "inProgress" ? "notLoaded" : "summary", status: state, error, startedAt: 1700000000, completedAt: state === "inProgress" ? null : 1700000001, durationMs: state === "inProgress" ? null : 1000 });
+  const startedAt = Date.now();
+  const startedId = callId();
+  notify("item/started", { ...base, item: activity("started", startedId, startedAt, null), startedAtMs: startedAt });
+  status("idle");
+  notify("item/completed", { ...base, item: activity("started", startedId, startedAt, startedAt), contentTokenCount: null, completedAtMs: startedAt });
+  status("active", []);
+  notify("turn/started", { threadId: child.id, turn: childTurn("inProgress") });
+  const wait = { type: "collabAgentToolCall", id: callId(), tool: "wait", senderThreadId: thread.id, receiverThreadIds: [], prompt: null, model: null, reasoningEffort: null, agentsStates: {}, startedAtMs: startedAt };
+  if (!background) notify("item/started", { ...base, item: { ...wait, status: "inProgress", completedAtMs: null }, startedAtMs: startedAt });
+
+  // The child stops with the parent's turn: a turn/interrupt reaches it while that turn is the
+  // thread's active one, which for a background child ends at the parent's turn/completed.
+  const childTurnState = { id: childBase.turnId, get interrupted() { return turn.interrupted; } };
+  const rest = async () => {
+    // delayMs is how long the child waits before it works, in the foreground too.
+    const until = Date.now() + (spec.delayMs ?? 0);
+    while (!turn.interrupted && Date.now() < until) await new Promise((resolve) => setTimeout(resolve, Math.min(20, until - Date.now())));
+    if (!turn.interrupted) notify("thread/tokenUsage/updated", { ...childBase, tokenUsage: tokenUsage(child, USAGE) });
+    const calls = spec.calls?.length ? await runCalls(child, spec.calls, childBase, params, childTurnState) : [];
+    // An interrupted child sends no last message.
+    const ended = turn.interrupted ? "stopped" : spec.ends === "failed" || spec.ends === "stopped" ? spec.ends : "completed";
+    let said;
+    if (!turn.interrupted) {
+      const itemId = `msg_${randomUUID().slice(0, 8)}`;
+      const item = { type: "agentMessage", id: itemId, text: "", phase: null, memoryCitation: null, delivery: null, questions: null };
+      const text = spec.text ?? "The subagent is done.";
+      notify("item/started", { ...childBase, item, startedAtMs: 1700000000000 });
+      notify("item/agentMessage/delta", { ...childBase, itemId, delta: text });
+      said = { ...item, text, phase: "final_answer" };
+      notify("item/completed", { ...childBase, item: said, completedAtMs: 1700000001000 });
+      notify("thread/tokenUsage/updated", { ...childBase, tokenUsage: tokenUsage(child, USAGE) });
+    }
+    appendLog({ program: "codex", sessionId: thread.id, subagent: { id: child.id, type: spec.type ?? null, calls, ended } });
+    const endedAt = Date.now();
+    const doneId = `subagent-completed-${childBase.turnId}`;
+    const kind = ended === "stopped" ? "interrupted" : "completed";
+    const late = [
+      ["item/started", { ...base, item: activity(kind, doneId, endedAt, null), startedAtMs: endedAt }],
+      ["item/completed", { ...base, item: activity(kind, doneId, endedAt, endedAt), contentTokenCount: null, completedAtMs: endedAt }],
+    ];
+    const error = ended === "failed" ? { message: "The subagent failed.", codexErrorInfo: "internalServerError", additionalDetails: null, misalignment: null } : null;
+    const end = () => {
+      status("idle");
+      notify("turn/completed", { threadId: child.id, turn: childTurn(ended === "stopped" ? "interrupted" : ended, said ? [said] : [], error) });
+      release();
+    };
+    if (!background) {
+      notify(...late[0]);
+      end();
+      notify(...late[1]);
+      notify("item/completed", { ...base, item: { ...wait, status: "completed", completedAtMs: endedAt }, contentTokenCount: null, completedAtMs: endedAt });
+      return;
+    }
+    end();
+    if (spec.lateInNextTurn) (thread.lateFrames ??= []).push(...late);
+    else for (const frame of late) notify(...frame);
+  };
+  if (!background) {
+    await rest();
+    return undefined;
+  }
+  return rest;
 }
 
 /** The headers a call to a configured server sends, or the error when a token's variable is not set. */
@@ -631,15 +739,19 @@ const SANDBOX_MODES = { readOnly: "read-only", workspaceWrite: "workspace-write"
  * probe of an MCP call and a hook): the item's id as callId, the thread's id as threadId, sessionId
  * and windowId "<thread>:0", the model's item id as itemId, a progressToken counted per thread, and
  * x-codex-turn-metadata with the thread's and turn's ids in snake case beside the turn's settings.
- * A subagent's thread sends its own id.
+ * A subagent's thread sends its own id in threadId, thread_id and windowId, and its parent's in
+ * sessionId, session_id and parent_thread_id, with subagent_kind and thread_source and no
+ * user_input_requested_during_turn, as spike S5 recorded (mcp-wait.jsonl).
  */
 function callMeta(thread, base, params, item, asked) {
   thread.progressTokens = (thread.progressTokens ?? 0) + 1;
   const policy = params.sandboxPolicy ?? thread.sandboxPolicy;
+  const session = thread.parentId ?? base.threadId;
+  const asChild = thread.parentId ? { parent_thread_id: thread.parentId, subagent_kind: "thread_spawn", thread_source: "subagent" } : { user_input_requested_during_turn: asked };
   return {
     callId: item.id,
     "x-codex-turn-metadata": {
-      session_id: base.threadId,
+      session_id: session,
       thread_id: base.threadId,
       reasoning_effort: params.effort ?? thread.effort ?? "medium",
       turn_id: base.turnId,
@@ -651,10 +763,10 @@ function callMeta(thread, base, params, item, asked) {
       node_repl_disabled: false,
       turn_started_at_unix_ms: 1700000000000,
       codex_version: "0.169.0",
-      user_input_requested_during_turn: asked,
+      ...asChild,
     },
     threadId: base.threadId,
-    sessionId: base.threadId,
+    sessionId: session,
     windowId: `${base.threadId}:0`,
     itemId: `ctc_${randomUUID().replaceAll("-", "")}`,
     progressToken: thread.progressTokens,
@@ -685,7 +797,11 @@ async function runCalls(thread, calls, base, params, turn) {
       const way = reply ? "run" : callApproval(server, call.tool, params, thread);
       if (way === "ask") {
         asked = true;
+        // A subagent's thread shows that it waits, as spike S5 recorded (frames-wait-ask.jsonl).
+        const waiting = (activeFlags) => thread.parentId && notify("thread/status/changed", { threadId: thread.id, status: { type: "active", activeFlags } });
+        waiting(["waitingOnApproval"]);
         const answer = await ask("mcpServer/elicitation/request", { ...base, serverName: name, mode: "form", _meta: approvalMeta(call.tool, args, listed.tools), message: `Allow the ${name} MCP server to run tool "${call.tool}"?`, requestedSchema: { type: "object", properties: {} } });
+        waiting([]);
         fields.approval = answer.error ? { error: answer.error } : answer.result;
         if (answer.result?.action !== "accept") reply = { error: "user cancelled MCP tool call" };
       } else if (way === "refuse") reply = { error: "MCP tool call requires approval, but approval policy is never" };

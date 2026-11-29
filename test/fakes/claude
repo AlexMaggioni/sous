@@ -321,6 +321,27 @@ function schemaInText(prompt) {
   return at === -1 ? undefined : parseJson(prompt.slice(at + IN_TEXT.length));
 }
 
+/** Claude Code sends init at the start of every turn, also on a later turn in the same process. */
+function writeInit() {
+  write({
+    type: "system",
+    subtype: "init",
+    cwd: process.cwd(),
+    tools: sessionTools(),
+    mcp_servers: mcpSummary(mcpServers()).map((server) => ({ name: server.name, status: "connected" })),
+    model: modelName(state.model),
+    permissionMode: typeof flags["permission-mode"] === "string" ? flags["permission-mode"] : "default",
+    slash_commands: [],
+    apiKeySource: "none",
+    claude_code_version: VERSION,
+    output_style: "default",
+    agents: [],
+    skills: [],
+    plugins: [],
+    ...base(),
+  });
+}
+
 async function runTurn(message, fromTell = false) {
   const prompt = promptText(message);
   const texts = promptTexts(message);
@@ -370,24 +391,7 @@ async function runTurn(message, fromTell = false) {
   // The replay of the user message tells the SDK client which turn is now running.
   write({ ...message, session_id: sessionId, isReplay: true });
   sessionState("running");
-  // Claude Code sends init at the start of every turn, also on a later turn in the same process.
-  write({
-    type: "system",
-    subtype: "init",
-    cwd: process.cwd(),
-    tools: sessionTools(),
-    mcp_servers: mcpSummary(mcpServers()).map((server) => ({ name: server.name, status: "connected" })),
-    model: modelName(state.model),
-    permissionMode: typeof flags["permission-mode"] === "string" ? flags["permission-mode"] : "default",
-    slash_commands: [],
-    apiKeySource: "none",
-    claude_code_version: VERSION,
-    output_style: "default",
-    agents: [],
-    skills: [],
-    plugins: [],
-    ...base(),
-  });
+  writeInit();
 
   const model = modelName(state.model);
   const toolId = `toolu_fake_${randomUUID().slice(0, 8)}`;
@@ -403,6 +407,8 @@ async function runTurn(message, fromTell = false) {
     readQueued(turn);
   }
   const asked = decision.ask && decision.kind === "answer" && !turn.interrupted ? await askQuestion(model, decision.ask) : undefined;
+  // A background subagent's rest, which plays once the turn has ended.
+  let later;
   if (holdLine) {
     const plays = !turn.interrupted && !asked?.interrupted && decision.goal === undefined && !decision.listTools;
     appendLog({ ...turnLine, ...(plays ? { calls: await runCalls(model, decision.calls, turn) } : {}) });
@@ -453,6 +459,7 @@ async function runTurn(message, fromTell = false) {
   } else {
     // A rule's words go as written. A value the schema made goes as JSON.
     const saidFor = (picked) => (!textSchema ? picked.text : typeof picked.value === "string" ? picked.value : JSON.stringify(picked.value));
+    if (decision.subagent) later = await startSubagent(model, decision, turn);
     let last = decision;
     let said = saidFor(last);
     makeEdits(last, process.cwd());
@@ -478,13 +485,147 @@ async function runTurn(message, fromTell = false) {
       result({ subtype: "error_during_execution", is_error: true, errors: [capped], stop_reason: null });
     } else result({ subtype: "success", is_error: false, result: said, ...(last.stop ? { stop_reason: last.stop } : {}), ...(schema ? { structured_output: last.value } : {}) });
   }
-  sessionState("idle");
+  // While a background subagent runs the session stays running. Claude Code sends idle only once
+  // its background agents and the turns they start are done (sdk.d.ts, SDKSessionStateChangedMessage),
+  // and the SDK keeps stdin open until then.
+  if (!later) sessionState("idle");
   if (decision.mark) writeFileSync(join(dirname(process.env.FAKE_LOG ?? "."), decision.mark), "");
   state.turn = undefined;
   // A message the turn never read runs as a turn of its own.
   const unread = turn.queue.splice(0);
+  if (later) unread.push(...(await later()));
   for (const queued of unread) chain = chain.then(() => runTurn(queued, true));
   if (inputEnded && !unread.length) process.exit(0);
+}
+
+/** The agent_id and agent_type a subagent's hook inputs carry, or nothing for the step's own. */
+const agentFields = (agent) => (agent ? { agent_id: agent.id, agent_type: agent.type } : {});
+
+/** A system frame about a subagent's task, with the task's id. */
+const taskFrame = (agent, subtype, fields) => write({ type: "system", subtype, task_id: agent.id, ...fields, ...base() });
+
+/** The task_progress Claude Code sends after each tool_use of a subagent. */
+function taskProgress(agent, name) {
+  agent.toolUses += 1;
+  taskFrame(agent, "task_progress", { tool_use_id: agent.toolUseId, description: agent.description, subagent_type: agent.type, usage: { total_tokens: 150 * agent.toolUses, tool_uses: agent.toolUses, duration_ms: 1000 * agent.toolUses }, last_tool_name: name });
+}
+
+/** Sends the client's hooks of one subagent event whose matcher fits the agent's type. */
+async function subagentHooks(event, agent, fields) {
+  const ids = (state.init.hooks?.[event] ?? []).filter((matcher) => fits(matcher, agent.type)).flatMap((matcher) => matcher.hookCallbackIds ?? []);
+  if (ids.length) await callHooks(ids, { ...hookBase(), hook_event_name: event, ...agentFields(agent), ...fields });
+}
+
+/** How a subagent ended, as task_notification names it: completed, failed or stopped. */
+const subagentEnd = (spec) => (spec.ends === "failed" || spec.ends === "stopped" ? spec.ends : "completed");
+
+/**
+ * The model starts a subagent rule's subagent with the Agent tool, in the frame order the
+ * engine-protocol probe of Claude Code recorded (lib.mjs documents it). A foreground subagent
+ * plays to its end before the Agent tool_result. A background one plays its first
+ * callsBeforeResult calls in the turn, sends its task in the turn's Stop hooks, and returns a
+ * function to call once the turn has ended. That function holds a turn of the program's own at
+ * once, so an interrupt reaches the subagent and a closed stdin waits for it, and resolves when the
+ * rest has played, with the turn the program starts by itself when ownTurn is set, with the
+ * messages no turn read.
+ */
+async function startSubagent(model, decision, turn) {
+  const spec = decision.subagent;
+  const toolUseId = `toolu_fake_${randomUUID().slice(0, 8)}`;
+  const agent = { id: `a${randomUUID().replaceAll("-", "").slice(0, 16)}`, type: spec.type ?? "general-purpose", description: spec.description ?? "Do the subagent's task.", toolUseId, toolUses: 0 };
+  const background = spec.background === true;
+  // The model leaves run_in_background out of a foreground call, as it does an optional false.
+  const input = { description: agent.description, subagent_type: agent.type, prompt: spec.prompt ?? agent.description, ...(background ? { run_in_background: true } : {}) };
+  write(toolUse(model, toolUseId, undefined, "Agent", input));
+  const refused = await preToolUse("Agent", input, toolUseId, turn);
+  const toolResult = (content, isError) => write({ type: "user", message: { role: "user", content: [{ type: "tool_result", tool_use_id: toolUseId, content, is_error: isError }] }, parent_tool_use_id: null, ...base() });
+  if (refused !== undefined) {
+    toolResult(refused, true);
+    return undefined;
+  }
+  const task = { task_id: agent.id, task_type: "local_agent", subagent_type: agent.type, description: agent.description };
+  if (background) taskFrame(agent, "background_tasks_changed", { tasks: [task] });
+  taskFrame(agent, "task_started", { tool_use_id: toolUseId, description: agent.description, subagent_type: agent.type, task_type: "local_agent", is_backgrounded: background });
+  await subagentHooks("SubagentStart", agent, {});
+  const calls = spec.calls ?? [];
+  const entries = [];
+  const playCalls = async (current, list) => {
+    if (list.length) entries.push(...(await runCalls(model, list, current, toolUseId, agent)));
+  };
+  // A subagent killed by an interrupt sends no last message and no SubagentStop. Its task_updated
+  // says killed, as the SDK's task statuses name a stopped task.
+  const finish = async (killed) => {
+    const ended = killed ? "stopped" : subagentEnd(spec);
+    const text = spec.text ?? "The subagent is done.";
+    if (!killed) {
+      write(assistant(model, text, { parent_tool_use_id: toolUseId }));
+      await subagentHooks("SubagentStop", agent, { stop_hook_active: false, agent_transcript_path: join(sessionsDir, `${sessionId}-${agent.id}`), last_assistant_message: text });
+    }
+    taskFrame(agent, "task_updated", { patch: { status: ended === "stopped" ? "killed" : ended, end_time: Date.now() } });
+    taskFrame(agent, "task_notification", { tool_use_id: toolUseId, status: ended, output_file: join(sessionsDir, `${sessionId}-${agent.id}.output`), summary: `The agent "${agent.description}" ${ended}.`, usage: { total_tokens: 150 * agent.toolUses, tool_uses: agent.toolUses, duration_ms: 1000 * agent.toolUses } });
+    appendLog({ program: "claude", sessionId, subagent: { id: agent.id, type: agent.type, calls: entries, ended } });
+    return { text, ended };
+  };
+  if (!background) {
+    await playCalls(turn, calls);
+    const { text, ended } = await finish(false);
+    toolResult(text, ended !== "completed");
+    return undefined;
+  }
+  toolResult("Async agent launched successfully.", false);
+  // A background subagent's calls stop with the turn that holds them, and read none of its messages.
+  const asSubagent = (owner) => ({ get interrupted() { return owner.interrupted; }, queue: [], read: [], denials: owner.denials });
+  const early = Math.max(0, Math.min(calls.length, Number(spec.callsBeforeResult) || 0));
+  await playCalls(asSubagent(turn), calls.slice(0, early));
+  turn.background = [{ id: agent.id, type: "subagent", status: "running", description: agent.description, agent_type: agent.type }];
+  return () => {
+    const own = { interrupted: false, held: true, queue: [], read: [], fromTell: false, denials: [], context: turn.context, schema: undefined };
+    state.turn = own;
+    return (async () => {
+      const until = Date.now() + (spec.delayMs ?? 0);
+      while (!own.interrupted && Date.now() < until) await new Promise((resolve) => setTimeout(resolve, Math.min(20, until - Date.now())));
+      await playCalls(asSubagent(own), calls.slice(early));
+      const killed = own.interrupted;
+      await finish(killed);
+      taskFrame(agent, "background_tasks_changed", { tasks: [] });
+      if (!killed && spec.ownTurn) return ownTurn(model, decision, own);
+      sessionState("idle");
+      state.turn = undefined;
+      return own.queue.splice(0);
+    })();
+  };
+}
+
+/**
+ * The turn Claude Code starts by itself once a background task ends: init, the ownTurn's calls and
+ * answer, the Stop hooks, and a result with no user message's uuid. Resolves with the messages it
+ * never read.
+ */
+async function ownTurn(model, decision, turn) {
+  const own = typeof decision.subagent.ownTurn === "object" ? decision.subagent.ownTurn : {};
+  writeInit();
+  const calls = own.calls?.length ? await runCalls(model, own.calls, turn) : [];
+  let said = typeof own.answer === "string" ? own.answer : "The subagent finished.";
+  streamText(model, said);
+  write(assistant(model, said));
+  let capped;
+  for (let blocks = 0; ; blocks++) {
+    const reason = await stopHook(said, blocks, turn);
+    if (reason === undefined) break;
+    if (reason.capped) {
+      capped = reason.capped;
+      break;
+    }
+    said = (await goOn(model, reason.text, turn)).text;
+    streamText(model, said);
+    write(assistant(model, said));
+  }
+  if (capped) result({ subtype: "error_during_execution", is_error: true, errors: [capped], stop_reason: null });
+  else result({ subtype: "success", is_error: false, result: said });
+  appendLog({ program: "claude", sessionId, own: true, rule: decision.rule, outcome: capped ? "capped" : "answer", calls });
+  sessionState("idle");
+  state.turn = undefined;
+  return turn.queue.splice(0);
 }
 
 /**
@@ -539,9 +680,10 @@ function mcpReply(name, tool, args, toolUseId) {
 /**
  * Runs a rule's calls in order, each as a tool_use and its tool_result. Returns their log entries.
  * parentToolUseId goes on every frame: null for the step's own calls, the Agent tool_use id for a
- * subagent's.
+ * subagent's. A subagent's call (agent set) sends a task_progress after its tool_use, and its
+ * PreToolUse input carries the agent's id and type.
  */
-async function runCalls(model, calls, turn, parentToolUseId = null) {
+async function runCalls(model, calls, turn, parentToolUseId = null, agent = undefined) {
   const entries = [];
   for (const call of calls) {
     if (turn.interrupted) break;
@@ -550,7 +692,8 @@ async function runCalls(model, calls, turn, parentToolUseId = null) {
     const name = local ? call.tool : `mcp__${call.server ?? "sous"}__${call.tool}`;
     const id = `toolu_fake_${randomUUID().slice(0, 8)}`;
     write({ ...toolUse(model, id, undefined, name, args), parent_tool_use_id: parentToolUseId });
-    const refused = await preToolUse(name, args, id, turn);
+    if (agent) taskProgress(agent, name);
+    const refused = await preToolUse(name, args, id, turn, agent);
     const reply = refused !== undefined ? { refused } : local ? builtIn(call.tool, args) : await mcpReply(call.server ?? "sous", call.tool, args, id);
     const content = reply.refused ?? reply.text ?? (reply.status ? `HTTP ${reply.status}` : reply.error);
     write({ type: "user", message: { role: "user", content: [{ type: "tool_result", tool_use_id: id, content, is_error: reply.isError !== false }] }, parent_tool_use_id: parentToolUseId, ...base() });
@@ -590,9 +733,9 @@ function fits(matcher, name) {
  * call that would ask for permission and that allowedTools does not name, with Claude Code's own
  * words, unless a hook allowed the call (see dontAskRefuses).
  */
-async function preToolUse(name, input, toolUseId, turn) {
+async function preToolUse(name, input, toolUseId, turn, agent = undefined) {
   const ids = (state.init.hooks?.PreToolUse ?? []).filter((matcher) => fits(matcher, name)).flatMap((matcher) => matcher.hookCallbackIds ?? []);
-  const asked = ids.length ? await askPreToolUse(ids, name, input, toolUseId) : {};
+  const asked = ids.length ? await askPreToolUse(ids, name, input, toolUseId, agent) : {};
   const refused = asked.reason !== undefined ? `PreToolUse:${name} hook error: ${asked.reason}` : !asked.allowed && dontAskRefuses(name, input) ? `Permission to use ${name} has been denied because Claude Code is running in don't ask mode` : undefined;
   if (refused !== undefined) turn.denials.push({ tool_name: name, tool_use_id: toolUseId, tool_input: input });
   return refused;
@@ -620,9 +763,12 @@ function dontAskRefuses(name, input) {
   return !allowed.some((entry) => entry === name || (server !== undefined && (entry === `mcp__${server}` || entry === `mcp__${server}__*`)));
 }
 
-/** Sends the PreToolUse hooks and logs their answers. Returns { reason } for a refusal, { allowed } for an allow. */
-async function askPreToolUse(ids, name, input, toolUseId) {
-  const answers = await callHooks(ids, { ...hookBase(), hook_event_name: "PreToolUse", tool_name: name, tool_input: input, tool_use_id: toolUseId }, toolUseId);
+/**
+ * Sends the PreToolUse hooks and logs their answers. Returns { reason } for a refusal, { allowed }
+ * for an allow. A subagent's call adds agent_id and agent_type, as Claude Code does.
+ */
+async function askPreToolUse(ids, name, input, toolUseId, agent) {
+  const answers = await callHooks(ids, { ...hookBase(), ...agentFields(agent), hook_event_name: "PreToolUse", tool_name: name, tool_input: input, tool_use_id: toolUseId }, toolUseId);
   const refusal = answers.find((answer) => answer.hookSpecificOutput?.permissionDecision === "deny" || answer.decision === "block");
   const reason = refusal ? (refusal.hookSpecificOutput?.permissionDecisionReason ?? refusal.reason ?? `A PreToolUse hook refused ${name}.`) : undefined;
   appendLog({ program: "claude", sessionId, preToolUse: { tool: name, input, answers, denied: Boolean(refusal), ...(reason ? { reason } : {}) } });
@@ -642,7 +788,8 @@ const STOP_BLOCKS = 3;
 async function stopHook(said, blocks, turn) {
   const ids = (state.init.hooks?.Stop ?? []).flatMap((matcher) => matcher.hookCallbackIds ?? []);
   if (!ids.length || turn.interrupted) return undefined;
-  const answers = await callHooks(ids, { ...hookBase(), hook_event_name: "Stop", stop_hook_active: blocks > 0, last_assistant_message: said });
+  // In-flight background work, an empty list when nothing runs, as the SDK documents.
+  const answers = await callHooks(ids, { ...hookBase(), hook_event_name: "Stop", stop_hook_active: blocks > 0, last_assistant_message: said, background_tasks: turn.background ?? [] });
   const blockers = answers.filter((answer) => answer.decision === "block");
   const ignored = blockers.length > 0 && blocks >= STOP_BLOCKS;
   appendLog({ program: "claude", sessionId, stopHook: { active: blocks > 0, blocked: blockers.length > 0, answer: answers.length === 1 ? answers[0] : answers, ...(ignored ? { ignored: true } : {}) } });
@@ -758,11 +905,12 @@ readJsonLines(process.stdin, (message) => {
 // The SDK closes stdin when its caller is done, also when it stops a step in the middle of a
 // turn. The program exits then. Without this, a held turn keeps it up until the SDK's SIGTERM,
 // two seconds later. A turn run for a message the first turn never read is the exception: it
-// runs to its end first, as Claude Code drains the messages it queued.
+// runs to its end first, as Claude Code drains the messages it queued. So does a background
+// subagent that still runs, with the turn the program starts after it.
 let inputEnded = false;
 process.stdin.on("end", () => {
   inputEnded = true;
-  if (!state.turn?.fromTell) process.exit(0);
+  if (!state.turn?.fromTell && !state.turn?.held) process.exit(0);
 });
 process.on("SIGTERM", () => process.exit(143));
 debug("claude", "argv", argv);

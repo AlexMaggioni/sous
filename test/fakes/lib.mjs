@@ -189,6 +189,86 @@
 //                          interrupted with no agent message, as 0.169.0 does when the client
 //                          refuses the question and interrupts. A turn/interrupt that never comes
 //                          leaves the turn waiting, so the client must send it.
+//               subagent   the model starts one of the program's own subagents after the turn's
+//                          calls and before its answer, and the program plays it in the frame
+//                          order the engine-protocol probes recorded: { type, description,
+//                          calls, text, ends, background, delayMs, callsBeforeResult, ownTurn,
+//                          lateInNextTurn }.
+//                          type is the subagent's kind ("general-purpose" when left out),
+//                          description its task, calls its tool calls as the calls field takes
+//                          them, text its last message, and ends "completed" (the default),
+//                          "failed" or "stopped". No frame carries the subagent's task text
+//                          beyond the description and the Agent call's prompt. With background
+//                          true the parent's turn ends first, and the subagent plays delayMs
+//                          later. On Codex delayMs holds a foreground child too.
+//                          Claude: an Agent tool_use { description, subagent_type, prompt, and
+//                          run_in_background true in the background } with
+//                          parent_tool_use_id null and its PreToolUse hooks, then task_started
+//                          (task_id "a" and 16 hex digits, tool_use_id the Agent call's id,
+//                          task_type "local_agent", is_backgrounded) and the client's
+//                          SubagentStart hooks with { agent_id: the task id, agent_type }. Each
+//                          call is a tool_use with parent_tool_use_id the Agent call's id, then a
+//                          task_progress, then the PreToolUse hooks with agent_id and agent_type
+//                          in their input, then its tool_result. The text comes with the same
+//                          parent, then the SubagentStop hooks { stop_hook_active: false,
+//                          agent_id, agent_type, agent_transcript_path, last_assistant_message },
+//                          task_updated { patch: { status } } and task_notification { status,
+//                          summary, output_file }. In the foreground all of it comes before the
+//                          Agent tool_result, which holds the text and is an error unless the
+//                          subagent completed. In the background a background_tasks_changed with
+//                          the task comes before task_started, the Agent tool_result "Async
+//                          agent launched successfully." comes at once, the subagent's first
+//                          callsBeforeResult calls (none when left out) play, and the turn ends
+//                          with the task in its Stop hooks' background_tasks ({ id, type
+//                          "subagent", status "running", description, agent_type }). A Stop
+//                          hook with nothing running gets background_tasks []. The rest comes
+//                          after the result, with a background_tasks_changed with no tasks at
+//                          the end. The session stays running, with no session_state_changed
+//                          idle, until then. With ownTurn the program then starts a turn by
+//                          itself, as Claude Code does when a background task ends: init,
+//                          ownTurn's calls, its answer (or "The subagent finished."), the Stop
+//                          hooks, and a result whose user_message_uuids is empty. It logs
+//                          { own: true, rule, outcome, calls }. Without ownTurn no turn follows.
+//                          Each subagent logs { subagent: { id, type, calls, ended } }. A
+//                          message sent during the wait runs after the turn the program starts.
+//                          An interrupt during the wait stops the subagent at once: no text and
+//                          no SubagentStop, task_updated "killed", task_notification "stopped",
+//                          ended "stopped" and no own turn. That is a guess, since no probe
+//                          recorded an interrupt during a background subagent. When stdin ends during the wait the
+//                          program plays the subagent and its own turn out before it exits.
+//                          Codex: the parent's item subAgentActivity kind "started" (id call_ and
+//                          32 hex digits, agentThreadId the child's thread, agentPath
+//                          "/root/<type>") on the parent's turn, the child's thread/status/changed
+//                          idle, then active, and its turn/started with rootTurnId the parent's
+//                          turn. No thread/started and no collabAgentToolCall spawnAgent name the
+//                          child. In the foreground the parent's collabAgentToolCall "wait" item
+//                          starts next. The child's calls, agentMessage and tokenUsage come on
+//                          its own thread and turn, then subAgentActivity kind "completed" (id
+//                          subagent-completed-<child turn>, "interrupted" when the child
+//                          stopped), the child's status idle and turn/completed (itemsView
+//                          "summary"; "failed" with an error, or "interrupted"), and the wait
+//                          item's completion before the parent's answer. In the background the
+//                          parent's answer and turn/completed come first, and the child's
+//                          subAgentActivity completed comes after the child's turn/completed
+//                          with the parent's old turn id, as frames-nowait-next.jsonl recorded.
+//                          lateInNextTurn holds those two late frames until just after the
+//                          thread's next turn/started. The program starts no turn by itself.
+//                          A foreground child's parent turn stays the thread's active turn until
+//                          the child's turn/completed (frames-wait), so turn/steer adds to it and
+//                          turn/interrupt stops the child at once: no agentMessage,
+//                          turn/completed "interrupted" with no items, subAgentActivity
+//                          "interrupted" and ended "stopped". The parent then ends
+//                          "interrupted" after the wait item. A background child's parent turn
+//                          ends at its own turn/completed (frames-nowait), so a later turn/steer
+//                          fails with "no active turn to steer" and a turn/interrupt stops
+//                          nothing. A
+//                          child's tools/call _meta has the child's thread id in threadId and
+//                          thread_id, the parent's in sessionId, session_id and
+//                          parent_thread_id, subagent_kind "thread_spawn" and thread_source
+//                          "subagent", and no user_input_requested_during_turn. A child's
+//                          approval request carries the child's threadId and turnId, after its
+//                          status active with activeFlags ["waitingOnApproval"]. The child runs
+//                          no Stop hooks.
 // FAKE_DEBUG  a file. Each program appends what it reads and writes, for debugging.
 //
 // Steering. A message sent into a running turn (Claude: a user message with priority next,
@@ -432,7 +512,7 @@ export function decide(program, prompt, schema, context = {}) {
     break;
   }
   const rule = picked?.rule ?? {};
-  const out = { rule: picked?.index ?? null, delayMs: rule.delayMs ?? 0, hold: rule.hold, usage: rule.usage, approval: rule.approval, listTools: rule.listTools === true, tool: rule.tool, notSteerable: rule.notSteerable, noSteer: rule.noSteer === true, mark: rule.mark, stop: rule.stop, errorInfo: rule.errorInfo, goal: rule.goal, lateInterrupt: rule.lateInterrupt === true, ask: rule.ask, files: rule.files, run: rule.run, calls: Array.isArray(rule.calls) ? rule.calls : undefined };
+  const out = { rule: picked?.index ?? null, delayMs: rule.delayMs ?? 0, hold: rule.hold, usage: rule.usage, approval: rule.approval, listTools: rule.listTools === true, tool: rule.tool, notSteerable: rule.notSteerable, noSteer: rule.noSteer === true, mark: rule.mark, stop: rule.stop, errorInfo: rule.errorInfo, goal: rule.goal, lateInterrupt: rule.lateInterrupt === true, ask: rule.ask, files: rule.files, run: rule.run, calls: Array.isArray(rule.calls) ? rule.calls : undefined, subagent: rule.subagent && typeof rule.subagent === "object" ? rule.subagent : undefined };
   if (rule.exit !== undefined) return { ...out, kind: "exit", code: rule.exit };
   if (rule.limit) return { ...out, kind: "limit", resetsAt: rule.limit.resetsAt, first: rule.limit.first === true, silent: rule.limit.silent === true };
   if (rule.auth) return { ...out, kind: "auth" };

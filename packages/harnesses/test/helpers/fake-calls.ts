@@ -208,12 +208,12 @@ export class Client {
       while ((at = this.buffer.indexOf("\n")) >= 0) {
         const line = this.buffer.slice(0, at).trim();
         this.buffer = this.buffer.slice(at + 1);
-        if (line) this.onMessage(JSON.parse(line) as { id?: number | string; method?: string; params?: Record<string, unknown>; result?: unknown; error?: { message: string } });
+        if (line) this.onMessage(JSON.parse(line) as { id?: number | string; method?: string; params?: Record<string, unknown>; result?: unknown; error?: { message: string; code?: number } });
       }
     });
   }
 
-  private onMessage(message: { id?: number | string; method?: string; params?: Record<string, unknown>; result?: unknown; error?: { message: string } }) {
+  private onMessage(message: { id?: number | string; method?: string; params?: Record<string, unknown>; result?: unknown; error?: { message: string; code?: number } }) {
     if (message.method && message.id !== undefined) {
       this.requests.push({ method: message.method, params: message.params ?? {} });
       this.child.stdin.write(`${JSON.stringify({ id: message.id, error: { code: -32601, message: "The test answers no request." } })}\n`);
@@ -226,7 +226,8 @@ export class Client {
     const waiter = this.waiting.get(Number(message.id));
     if (!waiter) return;
     this.waiting.delete(Number(message.id));
-    if (message.error) waiter.reject(new Error(message.error.message));
+    // The error keeps its JSON-RPC code, so a test can check it.
+    if (message.error) waiter.reject(Object.assign(new Error(message.error.message), { code: message.error.code }));
     else waiter.resolve(message.result);
   }
 

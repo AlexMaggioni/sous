@@ -1,5 +1,6 @@
 // The fake codex's rules for the scenario tests: recall, status, system, session, fork, a person
-// who steps in by hand with `codex resume <id>`, and a goal set with thread/goal/set. Each test
+// who steps in by hand with `codex resume <id>`, a goal set with thread/goal/set, and the
+// program's own subagent. Each test
 // drives the fake through the Codex adapter where the adapter can, and over JSON-RPC on stdio or a
 // plain spawn where it cannot yet (fork, goal, by hand). test/fakes/lib.mjs documents each rule.
 
@@ -13,6 +14,7 @@ import { describe, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { createHarness } from "../src/index.js";
 import type { Step } from "../src/index.js";
+import { Client as CallClient, REPORT, mcpServer } from "./helpers/fake-calls.js";
 
 const FAKES = resolve(dirname(fileURLToPath(import.meta.url)), "../../../test/fakes");
 const CODEX = join(FAKES, "codex");
@@ -384,5 +386,330 @@ describe("the fake codex's rules", () => {
     const plain = await c.run({ prompt: "the tests pass /goal" });
     assert.equal(plain.text, "Fake codex answer.");
     assert.equal(c.lines().filter((line) => line.goal).length, 1);
+  });
+});
+
+/** The sous server of a thread's config, at `url`. Without `approve`, each call asks first. */
+const sousConfig = (url: string, approve = true) => ({ mcp_servers: { sous: { url, bearer_token_env_var: "SOUS_TEST_TOKEN", ...(approve ? { default_tools_approval_mode: "approve" } : {}) } } });
+
+/** Waits until the notifications so far pass the check. */
+async function untilNotes(client: CallClient, check: (notes: Notification[]) => boolean, what: string, ms = 10_000): Promise<void> {
+  const end = Date.now() + ms;
+  while (!check(client.notes)) {
+    if (Date.now() > end) assert.fail(`timed out waiting for ${what}`);
+    await new Promise((done) => setTimeout(done, 20));
+  }
+}
+
+interface Item {
+  type: string;
+  id: string;
+  kind?: string;
+  tool?: string;
+  text?: string;
+  [key: string]: unknown;
+}
+
+const itemOf = (note: Notification) => note.params.item as Item;
+const turnOf = (note: Notification) => note.params.turn as { id: string; rootTurnId?: string; status: string; itemsView: string; items: Item[]; error: unknown };
+
+/**
+ * The notifications a subagent test reads, one short line each, with "parent" for the step's
+ * thread and "child" for any other. A status line shows only a child's status.
+ */
+function noteLabels(notes: Notification[], parent: string): string[] {
+  return notes.flatMap((note) => {
+    const who = note.params.threadId === parent ? "parent" : "child";
+    if (note.method === "turn/started" || note.method === "turn/completed") return [`${note.method} ${who}`];
+    if (note.method === "thread/status/changed") return who === "child" ? [`status child ${(note.params.status as { type: string }).type}`] : [];
+    if (note.method !== "item/started" && note.method !== "item/completed") return [];
+    const item = itemOf(note);
+    if (item.type === "userMessage") return [];
+    return [`${note.method} ${who} ${item.type}${item.type === "subAgentActivity" ? ` ${item.kind}` : item.type === "collabAgentToolCall" ? ` ${item.tool}` : ""}`];
+  });
+}
+
+/** The subAgentActivity items of one kind, with the notification they came in. */
+const activities = (notes: Notification[], kind: string) => notes.filter((note) => note.method.startsWith("item/") && itemOf(note)?.type === "subAgentActivity" && itemOf(note).kind === kind);
+
+describe("the fake codex's subagents", () => {
+  const SUBAGENT = { type: "report_then_kiwi", description: "Report, then say KIWI.", calls: [REPORT], text: "KIWI" };
+
+  test("a subagent rule plays the child as spike S5 recorded: subAgentActivity, the child's turn on its own thread, and the wait", async () => {
+    const server = await mcpServer();
+    const c = newCase();
+    c.rules([{ answer: "Parent done.", calls: [REPORT], subagent: SUBAGENT }]);
+    const client = await CallClient.open(c.account, [], { SOUS_TEST_TOKEN: "tok-1234" });
+    try {
+      const parent = await client.thread({ cwd: c.cwd, config: sousConfig(server.url) });
+      await client.turn(parent, "Start a subagent.");
+      const notes = client.notes;
+      assert.deepEqual(noteLabels(notes, parent), [
+        "turn/started parent",
+        "item/started parent mcpToolCall",
+        "item/completed parent mcpToolCall",
+        "item/started parent subAgentActivity started",
+        "status child idle",
+        "item/completed parent subAgentActivity started",
+        "status child active",
+        "turn/started child",
+        "item/started parent collabAgentToolCall wait",
+        "item/started child mcpToolCall",
+        "item/completed child mcpToolCall",
+        "item/started child agentMessage",
+        "item/completed child agentMessage",
+        "item/started parent subAgentActivity completed",
+        "status child idle",
+        "turn/completed child",
+        "item/completed parent subAgentActivity completed",
+        "item/completed parent collabAgentToolCall wait",
+        "item/started parent agentMessage",
+        "item/completed parent agentMessage",
+        "turn/completed parent",
+      ]);
+      const parentTurn = turnOf(notes.find((note) => note.method === "turn/started" && note.params.threadId === parent)!);
+      assert.equal(parentTurn.rootTurnId, parentTurn.id);
+      const [started] = activities(notes, "started");
+      const startedItem = itemOf(started!);
+      const child = String(startedItem.agentThreadId);
+      assert.notEqual(child, parent);
+      assert.equal(started!.params.threadId, parent);
+      assert.equal(started!.params.turnId, parentTurn.id);
+      assert.match(startedItem.id, /^call_[0-9a-f]{32}$/);
+      assert.equal(startedItem.agentPath, "/root/report_then_kiwi");
+      assert.ok("model" in startedItem && "reasoningEffort" in startedItem && "startedAtMs" in startedItem && "completedAtMs" in startedItem);
+      const childTurn = turnOf(notes.find((note) => note.method === "turn/started" && note.params.threadId === child)!);
+      assert.equal(childTurn.rootTurnId, parentTurn.id);
+      const [completedStart] = activities(notes, "completed");
+      const completedItem = itemOf(completedStart!);
+      assert.equal(completedItem.id, `subagent-completed-${childTurn.id}`);
+      assert.equal(completedItem.agentThreadId, child);
+      assert.equal(completedStart!.params.turnId, parentTurn.id);
+      for (const note of notes.filter((note) => note.method.startsWith("item/") && note.params.threadId === child)) assert.equal(note.params.turnId, childTurn.id);
+      const childEnd = turnOf(notes.find((note) => note.method === "turn/completed" && note.params.threadId === child)!);
+      assert.deepEqual([childEnd.id, childEnd.rootTurnId, childEnd.status, childEnd.itemsView], [childTurn.id, parentTurn.id, "completed", "summary"]);
+      assert.deepEqual(childEnd.items.map((item) => [item.type, item.text]), [["agentMessage", "KIWI"]]);
+      const wait = notes.filter((note) => note.method.startsWith("item/") && itemOf(note)?.type === "collabAgentToolCall").map((note) => itemOf(note));
+      assert.deepEqual(wait.map((item) => [item.tool, item.status, item.senderThreadId, item.receiverThreadIds]), [
+        ["wait", "inProgress", parent, []],
+        ["wait", "completed", parent, []],
+      ]);
+      assert.ok(notes.some((note) => note.method === "thread/tokenUsage/updated" && note.params.threadId === child && note.params.turnId === childTurn.id));
+      // No frame names the child before subAgentActivity, and none carries a spawn or the child's task.
+      assert.equal(notes.filter((note) => note.method === "thread/started" && (note.params.thread as { id: string }).id === child).length, 0);
+      assert.equal(notes.filter((note) => note.method.startsWith("item/") && itemOf(note)?.tool === "spawnAgent").length, 0);
+      const metas = server.metas() as Array<Record<string, unknown> & { "x-codex-turn-metadata": Record<string, unknown> }>;
+      assert.equal(metas.length, 2);
+      assert.equal("parent_thread_id" in metas[0]!["x-codex-turn-metadata"], false);
+      const meta = metas[1]!;
+      assert.deepEqual([meta.threadId, meta.sessionId, meta.windowId], [child, parent, `${child}:0`]);
+      const turnMeta = meta["x-codex-turn-metadata"];
+      assert.deepEqual(
+        [turnMeta.thread_id, turnMeta.session_id, turnMeta.parent_thread_id, turnMeta.turn_id, turnMeta.subagent_kind, turnMeta.thread_source],
+        [child, parent, parent, childTurn.id, "thread_spawn", "subagent"],
+      );
+      assert.equal("user_input_requested_during_turn" in turnMeta, false);
+    } finally {
+      client.close();
+      await server.close();
+    }
+  });
+
+  test("a background subagent goes on after the parent's turn ends, and its subAgentActivity completed comes late with the old turn id", async () => {
+    const server = await mcpServer();
+    const c = newCase();
+    c.rules([{ answer: "I started it.", subagent: { ...SUBAGENT, background: true, delayMs: 50 } }]);
+    const client = await CallClient.open(c.account, [], { SOUS_TEST_TOKEN: "tok-1234" });
+    try {
+      const parent = await client.thread({ cwd: c.cwd, config: sousConfig(server.url) });
+      await client.turn(parent, "Start a subagent.");
+      await untilNotes(client, (notes) => activities(notes, "completed").some((note) => note.method === "item/completed"), "the late subAgentActivity completed");
+      assert.deepEqual(noteLabels(client.notes, parent), [
+        "turn/started parent",
+        "item/started parent subAgentActivity started",
+        "status child idle",
+        "item/completed parent subAgentActivity started",
+        "status child active",
+        "turn/started child",
+        "item/started parent agentMessage",
+        "item/completed parent agentMessage",
+        "turn/completed parent",
+        "item/started child mcpToolCall",
+        "item/completed child mcpToolCall",
+        "item/started child agentMessage",
+        "item/completed child agentMessage",
+        "status child idle",
+        "turn/completed child",
+        "item/started parent subAgentActivity completed",
+        "item/completed parent subAgentActivity completed",
+      ]);
+      const parentTurn = turnOf(client.notes.find((note) => note.method === "turn/started" && note.params.threadId === parent)!);
+      assert.deepEqual(activities(client.notes, "completed").map((note) => note.params.turnId), [parentTurn.id, parentTurn.id]);
+      assert.equal(server.metas().length, 1);
+    } finally {
+      client.close();
+      await server.close();
+    }
+  });
+
+  test("lateInNextTurn holds the late subAgentActivity completed until the next turn starts, with the first turn's id", async () => {
+    const server = await mcpServer();
+    const c = newCase();
+    c.rules([{ match: "Start", answer: "I started it.", subagent: { ...SUBAGENT, background: true, lateInNextTurn: true } }, { answer: "Next done." }]);
+    const client = await CallClient.open(c.account, [], { SOUS_TEST_TOKEN: "tok-1234" });
+    try {
+      const parent = await client.thread({ cwd: c.cwd, config: sousConfig(server.url) });
+      await client.turn(parent, "Start a subagent.");
+      await untilNotes(client, (notes) => notes.some((note) => note.method === "turn/completed" && note.params.threadId !== parent), "the child's turn/completed");
+      await new Promise((resolve) => setTimeout(resolve, 200));
+      assert.equal(activities(client.notes, "completed").length, 0);
+      await client.turn(parent, "Go on.");
+      const parentTurns = client.notes.filter((note) => note.method === "turn/started" && note.params.threadId === parent).map((note) => turnOf(note).id);
+      assert.equal(parentTurns.length, 2);
+      const labels = noteLabels(client.notes, parent);
+      const next = labels.lastIndexOf("turn/started parent");
+      assert.deepEqual(labels.slice(next), [
+        "turn/started parent",
+        "item/started parent subAgentActivity completed",
+        "item/completed parent subAgentActivity completed",
+        "item/started parent agentMessage",
+        "item/completed parent agentMessage",
+        "turn/completed parent",
+      ]);
+      assert.deepEqual(activities(client.notes, "completed").map((note) => note.params.turnId), [parentTurns[0], parentTurns[0]]);
+    } finally {
+      client.close();
+      await server.close();
+    }
+  });
+
+  test("a child's approval request carries the child's thread and turn ids and _meta.tool_name, after its waitingOnApproval status", async () => {
+    const server = await mcpServer();
+    const c = newCase();
+    c.rules([{ answer: "Parent done.", subagent: SUBAGENT }]);
+    const client = await CallClient.open(c.account, [], { SOUS_TEST_TOKEN: "tok-1234" });
+    try {
+      const parent = await client.thread({ cwd: c.cwd, config: sousConfig(server.url, false) });
+      await client.turn(parent, "Start a subagent.");
+      assert.equal(activities(client.notes, "started").length, 2);
+      const child = String(itemOf(activities(client.notes, "started")[0]!).agentThreadId);
+      const childTurn = turnOf(client.notes.find((note) => note.method === "turn/started" && note.params.threadId === child)!).id;
+      const asks = client.requests.filter((request) => request.method === "mcpServer/elicitation/request");
+      assert.equal(asks.length, 1);
+      assert.deepEqual([asks[0]!.params.threadId, asks[0]!.params.turnId, asks[0]!.params.serverName], [child, childTurn, "sous"]);
+      assert.equal((asks[0]!.params._meta as { tool_name?: string }).tool_name, "report");
+      const flags = client.notes.filter((note) => note.method === "thread/status/changed" && note.params.threadId === child).map((note) => (note.params.status as { activeFlags?: string[] }).activeFlags);
+      assert.deepEqual(flags, [undefined, [], ["waitingOnApproval"], [], undefined]);
+    } finally {
+      client.close();
+      await server.close();
+    }
+  });
+
+  /** The id of the parent thread's last turn/started. */
+  const lastParentTurn = (client: CallClient, parent: string) => turnOf(client.notes.filter((note) => note.method === "turn/started" && note.params.threadId === parent).at(-1)!).id;
+  const childEnded = (notes: Notification[], parent: string) => notes.some((note) => note.method === "turn/completed" && note.params.threadId !== parent);
+  const steerText = (text: string) => [{ type: "text", text, text_elements: [] }];
+  /** The fake's subagent log lines. */
+  const subagentLines = (c: ReturnType<typeof newCase>) => c.lines().flatMap((line) => ("subagent" in line ? [(line as { subagent: { calls: unknown[]; ended: string } }).subagent] : []));
+
+  // In S5's frames-nowait.jsonl the parent's turn/completed comes before the child's, so a
+  // background child's parent turn is over while the child runs.
+  test("a turn/interrupt after a background child's parent turn completed finds no turn, and the child plays out", async () => {
+    const server = await mcpServer();
+    const c = newCase();
+    c.rules([{ answer: "I started it.", subagent: { ...SUBAGENT, background: true, delayMs: 300 } }]);
+    const client = await CallClient.open(c.account, [], { SOUS_TEST_TOKEN: "tok-1234" });
+    try {
+      const parent = await client.thread({ cwd: c.cwd, config: sousConfig(server.url) });
+      await client.turn(parent, "Start a subagent.");
+      const parentTurn = lastParentTurn(client, parent);
+      assert.deepEqual(await client.request("turn/interrupt", { threadId: parent, turnId: parentTurn }), {});
+      await untilNotes(client, (notes) => activities(notes, "completed").length === 2, "the late subAgentActivity completed");
+      const childEnd = turnOf(client.notes.find((note) => note.method === "turn/completed" && note.params.threadId !== parent)!);
+      assert.deepEqual([childEnd.status, childEnd.items.length], ["completed", 1]);
+      assert.equal(activities(client.notes, "interrupted").length, 0);
+      assert.deepEqual(activities(client.notes, "completed").map((note) => note.params.turnId), [parentTurn, parentTurn]);
+      assert.equal(server.metas().length, 1);
+      assert.deepEqual(subagentLines(c).map((line) => [line.calls.length, line.ended]), [[1, "completed"]]);
+    } finally {
+      client.close();
+      await server.close();
+    }
+  });
+
+  test("a turn/steer after a background child's parent turn completed fails with no active turn, as 0.169.0 does", async () => {
+    const server = await mcpServer();
+    const c = newCase();
+    c.rules([{ answer: "I started it.", subagent: { ...SUBAGENT, background: true, delayMs: 300 } }]);
+    const client = await CallClient.open(c.account, [], { SOUS_TEST_TOKEN: "tok-1234" });
+    try {
+      const parent = await client.thread({ cwd: c.cwd, config: sousConfig(server.url) });
+      await client.turn(parent, "Start a subagent.");
+      const parentTurn = lastParentTurn(client, parent);
+      await assert.rejects(client.request("turn/steer", { threadId: parent, input: steerText("Also say PEAR."), expectedTurnId: parentTurn }), { code: -32600, message: "no active turn to steer" });
+      await untilNotes(client, (notes) => childEnded(notes, parent), "the child's turn/completed");
+      assert.equal(client.notes.filter((note) => note.method.startsWith("item/") && itemOf(note)?.type === "userMessage").length, 0);
+    } finally {
+      client.close();
+      await server.close();
+    }
+  });
+
+  test("a turn/steer while a foreground child waits finds the parent's turn", async () => {
+    const server = await mcpServer();
+    const c = newCase();
+    c.rules([{ answer: "Parent done.", subagent: { ...SUBAGENT, delayMs: 600 } }]);
+    const client = await CallClient.open(c.account, [], { SOUS_TEST_TOKEN: "tok-1234" });
+    try {
+      const parent = await client.thread({ cwd: c.cwd, config: sousConfig(server.url) });
+      await client.request("turn/start", { threadId: parent, input: steerText("Start a subagent.") });
+      await untilNotes(client, (notes) => notes.some((note) => note.method === "turn/started" && note.params.threadId !== parent), "the child's turn/started");
+      const parentTurn = lastParentTurn(client, parent);
+      const steered = await client.request<{ turnId: string }>("turn/steer", { threadId: parent, input: steerText("Also say PEAR."), expectedTurnId: parentTurn });
+      assert.equal(steered.turnId, parentTurn);
+      await untilNotes(client, (notes) => notes.some((note) => note.method === "turn/completed" && note.params.threadId === parent), "the parent's turn/completed");
+      const parentEnd = turnOf(client.notes.find((note) => note.method === "turn/completed" && note.params.threadId === parent)!);
+      assert.equal(parentEnd.status, "completed");
+    } finally {
+      client.close();
+      await server.close();
+    }
+  });
+
+  test("a turn/interrupt while a foreground child waits stops the child, then ends the parent's turn as interrupted", async () => {
+    const server = await mcpServer();
+    const c = newCase();
+    c.rules([{ answer: "Parent done.", subagent: { ...SUBAGENT, delayMs: 3000 } }]);
+    const client = await CallClient.open(c.account, [], { SOUS_TEST_TOKEN: "tok-1234" });
+    try {
+      const parent = await client.thread({ cwd: c.cwd, config: sousConfig(server.url) });
+      await client.request("turn/start", { threadId: parent, input: steerText("Start a subagent.") });
+      await untilNotes(client, (notes) => notes.some((note) => note.method === "turn/started" && note.params.threadId !== parent), "the child's turn/started");
+      await client.request("turn/interrupt", { threadId: parent, turnId: lastParentTurn(client, parent) });
+      // Well before the child's three seconds are up.
+      await untilNotes(client, (notes) => notes.some((note) => note.method === "turn/completed" && note.params.threadId === parent), "the parent's turn/completed", 1500);
+      assert.deepEqual(noteLabels(client.notes, parent), [
+        "turn/started parent",
+        "item/started parent subAgentActivity started",
+        "status child idle",
+        "item/completed parent subAgentActivity started",
+        "status child active",
+        "turn/started child",
+        "item/started parent collabAgentToolCall wait",
+        "item/started parent subAgentActivity interrupted",
+        "status child idle",
+        "turn/completed child",
+        "item/completed parent subAgentActivity interrupted",
+        "item/completed parent collabAgentToolCall wait",
+        "turn/completed parent",
+      ]);
+      const ends = client.notes.filter((note) => note.method === "turn/completed").map((note) => turnOf(note).status);
+      assert.deepEqual(ends, ["interrupted", "interrupted"]);
+      assert.equal(server.metas().length, 0);
+    } finally {
+      client.close();
+      await server.close();
+    }
   });
 });
