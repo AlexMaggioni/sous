@@ -23,6 +23,9 @@ import type { HomePaths } from "../home.js";
 const itemsDir = (paths: HomePaths) => join(paths.home, "items");
 const triggersDir = (paths: HomePaths) => join(paths.home, "triggers");
 
+/** The two folders of the home this file writes, for the list a step's sandbox keeps out. */
+export const triggerFolders = (paths: HomePaths): string[] => [itemsDir(paths), triggersDir(paths)];
+
 /** The sha256 of an item's key, in hex. A claim's file and its marker are named by it. */
 export function keyHash(key: string): string {
   return createHash("sha256").update(key).digest("hex");

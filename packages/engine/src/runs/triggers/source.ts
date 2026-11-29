@@ -26,11 +26,15 @@ export interface SourceFile {
 
 const EXTENSIONS = [".mjs", ".js", ".py", ".sh"];
 
+/** The home's folder of sources. The service runs them outside any step's sandbox, so a step's
+ *  program may not write there. */
+export const homeSources = (paths: HomePaths) => join(paths.home, "sources");
+
 /** The folders sous looks in for a source, in order: the project's, the home's, then its own. */
 function sourceFolders(paths: HomePaths, projectDir: string, shipped?: string): Array<{ dir: string; builtin: boolean }> {
   return [
     { dir: join(projectDir, ".sous", "sources"), builtin: false },
-    { dir: join(paths.home, "sources"), builtin: false },
+    { dir: homeSources(paths), builtin: false },
     ...(shipped ? [{ dir: shipped, builtin: true }] : []),
   ];
 }

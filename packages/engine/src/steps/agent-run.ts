@@ -183,6 +183,10 @@ export interface EngineFields<S extends TSchema | undefined = TSchema | undefine
   /** Environment the step's program gets over the person's own, such as its session's
    *  SOUS_SESSION_TOKEN. A held program keeps the env of the turn that started it. NOT hashed. */
   env?: Record<string, string>;
+  /** The paths the step's program may not write, and the paths it must write beyond its own roots
+   *  (Step.sandbox): the run's kept-out list (runs/keep-out.ts), which the worker gives agent steps
+   *  only. Omitted => no sandbox. A held program keeps the list of the turn that started it. NOT hashed. */
+  sandbox?: { denyWrite: string[]; allowWrite: string[] };
   /** This turn is one of a step's turns: its program stays open for the step's next turn, until
    *  the engine calls AgentRunner.release with the session. NOT hashed. */
   hold?: boolean;

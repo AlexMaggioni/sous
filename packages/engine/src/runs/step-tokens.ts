@@ -2,20 +2,27 @@
 // token of its own session, and each script step's command gets one with the default grant. A
 // token's file goes when its program closes: at the end of a turn that keeps no program, when the
 // engine releases a kept one or a person steps into it, and when the worker ends.
+// Each agent step's program also gets the run's kept-out list and SOUS_SANDBOXED=1, so its sandbox
+// keeps sous's data out and its writing sous commands go through the worker (runs/requests.ts). A
+// script step's command gets neither: it runs the script the person wrote (DESIGN.md "Grants").
 
 import type { ActivityStep } from "../steps/activity.js";
 import type { StepRequest } from "../steps/agent-run.js";
 import type { Steps } from "../steps/steps.js";
 import type { HomePaths } from "./home.js";
+import { keepOut } from "./keep-out.js";
 import { closeSessionToken, openSessionToken, tokenHash } from "./session-tokens.js";
 
 /** The steps of run `runId` with a token in each program's env, `codeSession`, which opens the
  *  token of one script step's command, and `tokens`, each token open now by its SHA-256 in hex,
- *  for the requests its programs send (runs/requests.ts). */
+ *  for the requests its programs send (runs/requests.ts). `given.cwd` is the folder of a step that
+ *  names none, and `given.env` the environment git runs in to find a step's repository (the
+ *  worker's own, since this module reads no environment). */
 export function withSessionTokens(
   paths: HomePaths,
   runId: string,
   steps: Steps,
+  given: { cwd?: string; env?: NodeJS.ProcessEnv } = {},
 ): Steps & { codeSession(step?: ActivityStep): { env: Record<string, string>; close(): void }; tokens: ReadonlyMap<string, string> } {
   const tokens = new Map<string, string>();
   const shut = (token: string) => {
@@ -49,7 +56,10 @@ export function withSessionTokens(
         opened = ref.sessionId;
         call.onSessionOpen?.(ref);
       };
-      const result = await steps.run(prompt, { ...call, env: { ...call.env, SOUS_SESSION_TOKEN: token }, onSessionOpen });
+      const cwd = call.cwd ?? given.cwd;
+      const sandbox = cwd === undefined ? {} : { sandbox: keepOut(paths, cwd, given.env) };
+      const env = { ...call.env, SOUS_SESSION_TOKEN: token, SOUS_SANDBOXED: "1" };
+      const result = await steps.run(prompt, { ...call, env, ...sandbox, onSessionOpen });
       // A held turn that ends well keeps its program open for the session's next turn.
       keeps = call.hold === true && opened !== undefined;
       return result;

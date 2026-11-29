@@ -466,7 +466,7 @@ async function runOnAccounts(
     // A dry run's sessions are stand-ins that no person can step into.
     ...(options.dryRun ? {} : { holds: joins.holds }),
     onWait: ({ label }) => log(`${stamp()} waiting    ${label ?? "agent"} waits while the person works in its session`),
-  })));
+  }), { cwd: record.cwd, env: process.env }));
   // A run keeps the workflows as they were when it started. A resume takes the edited ones only
   // after `sous resume --latest`.
   const takeLatest = mode === "resume" && record.resumeLatest === true;

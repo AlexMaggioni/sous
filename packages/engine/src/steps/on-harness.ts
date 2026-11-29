@@ -325,6 +325,7 @@ function turnBase(
     ...(call.mode ? { mode: call.mode } : {}),
     ...(given.signal ? { signal: given.signal } : {}),
     ...(call.env ? { env: call.env } : {}),
+    ...(call.sandbox ? { sandbox: call.sandbox } : {}),
     ...(given.protocol ? { protocol: given.protocol } : {}),
     hold: true,
     // The agent may call its program's own question tool. That ends the turn as a question.
