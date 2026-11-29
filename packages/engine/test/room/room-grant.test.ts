@@ -13,7 +13,7 @@ import { after, describe, it } from "node:test";
 import { readJsonLines } from "../../src/json-file.js";
 import type { RecordedCall } from "../../src/protocol/calls.js";
 import type { QueuedMessage } from "../../src/protocol/queue.js";
-import { WORDS } from "../../src/protocol/words.js";
+import { reachLine, WORDS } from "../../src/protocol/words.js";
 import { openMessageStore } from "../../src/runs/persistence/message-store.js";
 import { createSteps } from "../../src/steps/steps.js";
 import type { JournalEntry } from "../../src/workflow.js";
@@ -68,6 +68,7 @@ describe("a room turn's say", () => {
     const [out, all] = callsOf(rowsOf(journal, "a")[0], "say");
     assert.equal(codeOf(out), "outside_grant", JSON.stringify(out?.reply));
     assert.ok(out?.reply.text.includes(WORDS.grant.outOfReach(["o"])), out?.reply.text);
+    assert.ok(out?.reply.text.endsWith(` ${reachLine(["b", "c"])}`), `the reply ends with a's reach, the other members: ${out?.reply.text}`);
     assert.equal(out?.message, undefined);
     assert.equal(all?.reply.accepted, true, "the turn went on and its next say was taken");
     assert.equal(rowsOf(journal, "a")[0]?.recoveries?.refusedCalls, 1);

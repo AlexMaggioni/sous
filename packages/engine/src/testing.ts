@@ -25,7 +25,7 @@ export { knownProjects } from "./runs/home.js";
 export { writeAnswer } from "./runs/inbox.js";
 export { createRun } from "./runs/launch.js";
 export { bootId, processAlive } from "./process-alive.js";
-export { requestStepStop, requestTell, saveRecord, updateRecord } from "./runs/records.js";
+export { requestStepStop, requestTell, saveRecord, TELL_RECEIPTS, updateRecord } from "./runs/records.js";
 export { cliProcess, type RunCli } from "./runs/requests.js";
 export { tick } from "./runs/service.js";
 export { CLI_VERBS } from "./runs/requests.js";

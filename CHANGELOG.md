@@ -15,11 +15,20 @@ says.
   `<room>.talk({ rounds, goal })` lets them talk in rounds until they agree or a decider decides,
   and can stop after `rounds` with `ended: "paused"` or set a new goal. By default the members
   speak at the same time and hear every message. `turns` and `hears` change both. A later talk
-  goes on from the transcript. `<member>.send(prompt, { in: room })` gives a member text of its
-  own, and its messages join the room. The room's words go in each turn's note, apart from the
-  prompt, and the journal row records the note. What the script wrote for the room, such as its
-  goal, counts in each turn's call hash. The run page shows each talk as a box of its own, with a
-  lane per member and the goal it ran with.
+  goes on from the transcript. A member speaks with `say` and ends its turn with `report`.
+  `<member>.send(prompt, { in: room })` gives a member text of its own, and its messages join the
+  room. The room's words go in each turn's note, apart from the prompt, and the journal row
+  records the note. What the script wrote for the room, such as its goal, counts in each turn's
+  call hash. The run page shows each talk as a box of its own, with a lane per member and the goal
+  it ran with.
+- `can` on `session()` and `agent()` is a session's grant: what its agent may do with the sous
+  tools. It takes `start`, `say`, `stop` and `run`. Without `can`, a session lists
+  `mcp__sous__report` alone, and outside a room it reaches no other session. A fork without its
+  own `can` has none of its parent's. `can` stays out of a step's hash.
+- `mcp__sous__say` sends a message to the sessions that `can.say` names, one way. Each one reads
+  it at the start of its next turn, and that turn's journal row lists it as delivered.
+- A `say` or a `start` the grant does not allow is refused with `outside_grant`, and the reply
+  names the sessions the agent can reach. The turn goes on.
 
 ### How a step runs
 
@@ -57,6 +66,9 @@ says.
 - `sous join <run> <step>` opens the step's own session in your terminal. When you leave, the step
   goes on in the same session. Nothing else in the run stops while you are in it.
 - `ask` is on by default. `ask: false` keeps a step from asking.
+- `sous tell` to a step between two turns, such as while its check runs, replies with the
+  delivery `queued`. The message waits for the step's next turn, and a step that ends without
+  one, such as when its check passes, never reads it.
 - A message that points at the config file names the one sous reads, under `SOUS_HOME` when it is
   set, where it always named `~/.sous/config.json`.
 
@@ -67,6 +79,9 @@ says.
   branch stays.
 - A step cut off by a stop, a time limit, the budget, the subscription limit or a kill goes on in
   its own session and folder when the run resumes, in a nested workflow or a worktree too.
+- `sous rerun --reuse` and `sous resume --latest` keep a room's turns and a step's later turns
+  that did not change, as they keep any other step. These turns had no call path before, so
+  each ran again. A run recorded before this change still runs them again once.
 
 ### Triggers
 

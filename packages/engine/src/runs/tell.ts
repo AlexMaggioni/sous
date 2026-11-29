@@ -108,7 +108,8 @@ export function tellStep(paths: HomePaths, runId: string, tell: { step: string; 
   if (running.some(({ agent }) => !isAgentCall(agent))) {
     throw new Refusal("step_takes_no_message", `"${step}" is a code step, and a code step takes no message.`, "Stop the step, or tell an agent step.", `sous stop ${id} --step ${word(name)} --json`);
   }
-  // A step between two turns: its last call in each run or nested run, by label alone.
+  // A step between two turns: its last call in each run or nested run, by label alone. Only the
+  // worker knows which call rests, and tellResult takes its number from the worker's receipt.
   const targets = resting ? numbered.filter(({ scope }, i) => !numbered.slice(i + 1).some((later) => later.scope === scope)) : running;
   const calls: ToldCall[] = targets.map(({ agent, scope, call }) => ({ step: name, call, scope, label, ...(resting || agent.callIndex === undefined ? {} : { callIndex: agent.callIndex }) }));
   const sent: TellSent = { runId: id, id: randomUUID(), step, text, ...(tell.call === undefined ? {} : { call: tell.call }), calls, ...(resting ? { who } : {}) };
@@ -134,6 +135,27 @@ function receipts(paths: HomePaths, sent: TellSent): CallDelivery[] {
     const line = lines.find((line) => !taken.has(line.seq) && line.scope === call.scope && (call.callIndex === undefined ? line.label === call.label : line.callIndex === call.callIndex));
     if (line) taken.add(line.seq);
     return (line && outcomes.find(([, text]) => text === line.text)?.[0]) ?? "pending";
+  });
+}
+
+/**
+ * The calls a tell went to, with the number of each call between two turns taken from the call
+ * index the worker put on its queued receipt. tellStep sent a step between two turns by label
+ * alone, and numbered it as the label's last call of its scope, which is not always the call whose
+ * session rests, such as when a later call of the label ended while an earlier one runs its check.
+ */
+function toldCalls(paths: HomePaths, sent: TellSent): ToldCall[] {
+  if (!sent.who) return sent.calls;
+  const lines = readActivity(paths, sent.runId).filter((line) => line.kind === "tell" && line.id === sent.id && line.text === TELL_RECEIPTS.queued && line.callIndex !== undefined);
+  if (!lines.length) return sent.calls;
+  const found = stepCalls(runDetail(paths, sent.runId), sent.step);
+  const taken = new Set<number>();
+  return sent.calls.map((call) => {
+    const line = lines.find((line) => !taken.has(line.seq) && line.scope === call.scope && line.label === call.label);
+    const index = line ? (found?.calls.findIndex(({ agent, scope }) => scope === call.scope && agent.callIndex === line.callIndex) ?? -1) : -1;
+    if (!line || index < 0) return call;
+    taken.add(line.seq);
+    return { ...call, call: index + 1, callIndex: line.callIndex };
   });
 }
 
@@ -180,5 +202,5 @@ export async function tellResult(paths: HomePaths, sent: TellSent, wait: { waitM
   const missed = sent.calls.filter((_, i) => got[i] !== "delivered" && got[i] !== "pending" && got[i] !== "queued").map(({ call }) => call);
   if (missed.length) notes.push(`Call${missed.length > 1 ? "s" : ""} ${missed.join(", ")} did not get the message.`);
   if (sent.calls.length > 1) notes.push(`"${step}" has ${sent.calls.length} running calls, and the message went to each. Add --call n to tell one of them.`);
-  return { delivery: pending ? "pending" : got.includes("delivered") ? "delivered" : "queued", calls: sent.calls.map(({ step, call }, i) => ({ step, call, delivery: got[i]! })), notes };
+  return { delivery: pending ? "pending" : got.includes("delivered") ? "delivered" : "queued", calls: toldCalls(paths, sent).map(({ step, call }, i) => ({ step, call, delivery: got[i]! })), notes };
 }

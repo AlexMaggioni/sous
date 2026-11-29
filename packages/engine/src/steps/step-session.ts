@@ -40,8 +40,9 @@ interface Entry {
   /** The program's session the entry serves, once a turn named it: on Codex, the session's own thread. */
   programSession?: string;
   current?: { call: StepRequest; ref: SessionRef; reports: CallReports };
-  /** The session of the last call that took the entry, which a kept entry keeps between turns. */
-  last?: SessionRef;
+  /** The session of the last call that took the entry, which a kept entry keeps between turns,
+   *  and that call's index, whose activity shows a tell queued between them. */
+  last?: { session: SessionRef; callIndex?: number };
 }
 
 /** The endpoint's part of one call: what the step's program gets, and what its turns reported. */
@@ -112,7 +113,7 @@ const reachOf = (call: StepRequest): string[] => {
 /** The sessions on the endpoint. `board` learns from them which sessions rest between two turns. */
 export function createStepSessions(endpoint: StepEndpoint, board?: Pick<SteeringBoard, "rests">): StepSessions {
   const kept = new Map<string, Entry>();
-  board?.rests((label, scope) => [...kept.values()].flatMap(({ current, last }) => (!current && last?.label === label && last.scope === scope ? [last] : [])));
+  board?.rests((label, scope) => [...kept.values()].flatMap(({ current, last }) => (!current && last?.session.label === label && last.session.scope === scope ? [last] : [])));
 
   const record = (entry: Entry, call: { tool: string; args: unknown } & CallIds, reply: RecordedCall["reply"], extra: Pick<RecordedCall, "subagent" | "message"> = {}) => {
     const current = entry.current;
@@ -190,7 +191,7 @@ export function createStepSessions(endpoint: StepEndpoint, board?: Pick<Steering
       }
       const reports: CallReports = { calls: [], turns: new Set() };
       entry.current = { call, ref: refOf(call), reports };
-      entry.last = entry.current.ref;
+      entry.last = { session: entry.current.ref, ...(call.callIndex === undefined ? {} : { callIndex: call.callIndex }) };
       const { url, token, instructions } = entry.session;
       const own = entry;
       const ref = refOf(call);

@@ -125,6 +125,7 @@ return await impl.send('Fix add.')`);
         ["say", "outside_grant"],
       ],
     );
+    for (const call of refused) assert.ok(call.reply.text.endsWith(` ${reachLine([])}`), `the ${call.tool} reply ends with impl's reach: ${call.reply.text}`);
     assert.equal(impl?.recoveries?.refusedCalls, 2);
     assert.deepEqual(stored(), [], "no message is stored");
   });

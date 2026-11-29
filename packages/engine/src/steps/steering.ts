@@ -27,7 +27,13 @@ export interface TellTarget {
   callIndex?: number;
 }
 
-const keyOf = (call: LiveCall) => `${call.scope}#${call.callIndex}`;
+/** A session between two turns of its step, and the call index of that step's call when it has one. */
+export interface RestingSession {
+  session: SessionRef;
+  callIndex?: number;
+}
+
+const keyOf = (call: LiveCall) =>`${call.scope}#${call.callIndex}`;
 
 export class SteeringBoard {
   /** The open calls and their seams. */
@@ -35,10 +41,10 @@ export class SteeringBoard {
   /** Every call seen open, so a call keeps its number after an earlier one closed. */
   private readonly seen = new Map<string, LiveCall>();
   /** The steps module's answer to between(). */
-  private resting: (label: string, scope: string) => SessionRef[] = () => [];
+  private resting: (label: string, scope: string) => RestingSession[] = () => [];
 
   /** The steps module gives the board its answer to between(). */
-  rests(between: (label: string, scope: string) => SessionRef[]): void {
+  rests(between: (label: string, scope: string) => RestingSession[]): void {
     this.resting = between;
   }
 
@@ -46,9 +52,10 @@ export class SteeringBoard {
    * The sessions of the label in the run or nested run whose step is between two turns: its last
    * turn ended, and the step keeps the session's program open for its next turn, such as while
    * its check runs. A session handle idle between two sends of the script is not one, since its
-   * step ended and closed the program.
+   * step ended and closed the program. Each comes with the call index of the call whose next turn
+   * reads a message queued now.
    */
-  between(label: string, scope: string): SessionRef[] {
+  between(label: string, scope: string): RestingSession[] {
     return this.resting(label, scope);
   }
 

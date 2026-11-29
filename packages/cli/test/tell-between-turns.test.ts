@@ -17,7 +17,7 @@ import { dirname, join, resolve } from "node:path";
 import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 import { loadRecord, type HomePaths } from "@sous-run/engine";
-import { openSessionToken, readState, testHome } from "@sous-run/engine/testing";
+import { openSessionToken, readState, TELL_RECEIPTS, testHome } from "@sous-run/engine/testing";
 import { sous } from "./sous.js";
 
 const FAKES = resolve(dirname(fileURLToPath(import.meta.url)), "../../../test/fakes");
@@ -34,6 +34,11 @@ const workflow = (name: string, body: string) => `export const meta = { name: '$
 const WORKFLOWS = {
   checked: workflow("checked", `return await agent('Build it.', { label: 'impl', model: 'codex/gpt-fake', check: ${JSON.stringify(CHECK)} })`),
   after: workflow("after", `await agent('Build it.', { label: 'impl', model: 'codex/gpt-fake' })\nawait sh('while [ ! -f "$SOUS_PROJECT/gate" ]; do sleep 0.1; done', { label: 'wait' })\nreturn 'done'`),
+  parallel: workflow(
+    "parallel",
+    `const [built] = await Promise.all([agent('Build it.', { label: 'impl', model: 'codex/gpt-fake', check: ${JSON.stringify(CHECK)} }), agent('Plan it.', { label: 'impl', model: 'codex/gpt-fake' })])\nreturn built`,
+  ),
+  twice: workflow("twice",`await agent('Plan it.', { label: 'impl', model: 'codex/gpt-fake' })\nreturn await agent('Build it.', { label: 'impl', model: 'codex/gpt-fake', check: ${JSON.stringify(CHECK)} })`),
 };
 
 interface LogLine {
@@ -82,10 +87,28 @@ async function until(ready: () => Promise<boolean> | boolean, what: string): Pro
   assert.fail(`timed out waiting for ${what}`);
 }
 
-/** What `sous step --json` shows of a step, or undefined while it shows nothing. */
-async function stepOf(paths: HomePaths, runId: string, step: string): Promise<{ status?: string } | undefined> {
-  const printed = await sous(paths, ["step", runId, step, "--json"], { env: PERSON });
-  return printed.code === 0 ? (JSON.parse(printed.out) as { status?: string }) : undefined;
+/** What `sous step --json` shows of a step, of its last call or of call `call`, or undefined while it shows nothing. */
+async function stepOf(paths: HomePaths, runId: string, step: string, call?: number): Promise<{ status?: string; prompt?: string } | undefined> {
+  const printed = await sous(paths, ["step", runId, step, ...(call === undefined ? [] : ["--call", String(call)]), "--json"], { env: PERSON });
+  return printed.code === 0 ? (JSON.parse(printed.out) as { status?: string; prompt?: string }) : undefined;
+}
+
+/** The number, as sous step --call counts it, of the step's call whose prompt is `prompt`, once sous step shows it among the first two. */
+async function callWithPrompt(paths: HomePaths, runId: string, step: string, prompt: string): Promise<number> {
+  let found = 0;
+  await until(async () => {
+    for (const call of [1, 2]) if ((await stepOf(paths, runId, step, call))?.prompt === prompt) found = call;
+    return found > 0;
+  }, `the call of ${step} with the prompt "${prompt}"`);
+  return found;
+}
+
+/** The texts of the tell lines in a step's activity, as `sous step --json` shows them, of its last call or of call `call`, or undefined while sous step shows nothing. */
+async function tellLines(paths: HomePaths, runId: string, step: string, call?: number): Promise<string[] | undefined> {
+  const printed = await sous(paths, ["step", runId, step, ...(call === undefined ? [] : ["--call", String(call)]), "--json"], { env: PERSON });
+  if (printed.code !== 0) return undefined;
+  const shown = JSON.parse(printed.out) as { activity?: Array<{ kind: string; text: string }> };
+  return (shown.activity ?? []).filter((line) => line.kind === "tell").map((line) => line.text);
 }
 
 /** The worker ended: it clears its pid last. */
@@ -122,6 +145,8 @@ describe("a tell between two turns", () => {
         [{ act: "tell", by: "person", step: "impl", text: MESSAGE }],
         "the tell adds one line",
       );
+      const receipt = TELL_RECEIPTS.queued;
+      await until(async () => (await tellLines(paths, runId, "impl"))?.includes(receipt) ?? false, `sous step to show the receipt "${receipt}"`);
     } finally {
       await finish(paths, runId, projectDir);
     }
@@ -171,6 +196,54 @@ describe("a tell between two turns", () => {
     const turns = place.turns();
     assert.equal(turns.length, 2, "the step ran two turns, with the check between them");
     assert.ok(turns[1]!.prompt?.includes(`From the person:\n${MESSAGE}\n\nFrom lead:\n${LEAD_MESSAGE}`), `the next turn's note block holds both messages, the person's first:\n${turns[1]!.prompt}`);
+  });
+
+  it("a queued tell's receipt shows under the call between its turns, and not under an earlier call of the same label", async () => {
+    const { paths, projectDir, runId } = await start("twice");
+    try {
+      await until(() => existsSync(join(projectDir, "checked")), "the second call's check to run");
+      const printed = await sous(paths, ["tell", runId, "--step", "impl", MESSAGE, "--json"], { env: PERSON });
+      assert.equal(printed.code, 0, printed.out);
+      assert.equal(json(printed).delivery, "queued", printed.out);
+      const receipt = TELL_RECEIPTS.queued;
+      await until(async () => (await tellLines(paths, runId, "impl", 2))?.includes(receipt) ?? false, `sous step --call 2 to show the receipt "${receipt}"`);
+      assert.deepEqual(await tellLines(paths, runId, "impl", 1), [], "the first call, which ended before the tell, shows no tell line");
+    } finally {
+      await finish(paths, runId, projectDir);
+    }
+  });
+
+  it("with two parallel calls of the label, the receipt and the reply's call name the call between its turns, not the later call that ended", async () => {
+    const { paths, projectDir, runId } = await start("parallel");
+    try {
+      await until(() => existsSync(join(projectDir, "checked")), "Build's check to run");
+      const build = await callWithPrompt(paths, runId, "impl", "Build it.");
+      const plan = await callWithPrompt(paths, runId, "impl", "Plan it.");
+      assert.notEqual(build, plan);
+      await until(async () => (await stepOf(paths, runId, "impl", plan))?.status === "done", "Plan to end");
+      const printed = await sous(paths, ["tell", runId, "--step", "impl", MESSAGE, "--json"], { env: PERSON });
+      assert.equal(printed.code, 0, printed.out);
+      const reply = json(printed);
+      assert.equal(reply.delivery, "queued", printed.out);
+      const receipt = TELL_RECEIPTS.queued;
+      await until(async () => (await tellLines(paths, runId, "impl", build))?.includes(receipt) ?? false, `sous step --call ${build} to show the receipt "${receipt}"`);
+      assert.deepEqual(await tellLines(paths, runId, "impl", plan), [], "Plan, which ended before the tell, shows no tell line");
+      assert.deepEqual(
+        reply.calls.map((call: { call: number }) => call.call),
+        [build],
+        `the reply names Build's call, ${build}: ${printed.out}`,
+      );
+    } finally {
+      await finish(paths, runId, projectDir);
+    }
+    const state = readState(paths, runId);
+    assert.equal(state?.status, "completed", JSON.stringify(state?.status));
+    const delivered = (state?.journal ?? []).filter((row) => row.call?.label === "impl").flatMap((row) => row.deliveries ?? []);
+    assert.deepEqual(
+      delivered.map(({ text }) => text),
+      [MESSAGE],
+      "Build's next turn read the message",
+    );
   });
 
   it("a tell to a step that ended still exits 65 with step_not_running and adds no line", async () => {

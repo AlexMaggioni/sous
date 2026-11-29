@@ -210,7 +210,8 @@ function sendTells(paths: HomePaths, runId: string, steering: SteeringBoard, onA
       const callIndex = call.callIndex ?? steering.openOf(call.label, call.scope).find((open) => !taken.has(`${call.scope}#${open.callIndex}`))?.callIndex;
       if (callIndex !== undefined) taken.add(`${call.scope}#${callIndex}`);
       const told = callIndex === undefined ? Promise.resolve([]) : steering.tell({ label: call.label, scope: call.scope, callIndex }, text, id);
-      // A call with no index and no open call to take has a receipt under its label alone.
+      // A call with no index and no open call to take has a receipt under its label alone, unless
+      // its message is queued.
       const receipt = onActivity as (step: Omit<ActivityStep, "callIndex"> & { callIndex?: number }, entry: ActivityEntry) => void;
       void told.then((outcomes) => {
         // No turn reads it now. A session that rests between two turns reads it at the start of its
@@ -218,11 +219,14 @@ function sendTells(paths: HomePaths, runId: string, steering: SteeringBoard, onA
         const resting = outcomes.length ? [] : steering.between(call.label, call.scope);
         const session = `${call.scope}\n${call.label}`;
         if (resting.length && !queued.includes(session)) {
-          openMessageStore(messageFile(paths, runId)).append({ id: queued.length ? `${id}:${queued.length}` : id, from: from ? { kind: "agent", session: from } : { kind: "person" }, to: resting, text });
+          openMessageStore(messageFile(paths, runId)).append({ id: queued.length ? `${id}:${queued.length}` : id, from: from ? { kind: "agent", session: from } : { kind: "person" }, to: resting.map((one) => one.session), text });
           queued.push(session);
         }
         const outcome: TellOutcome = outcomes[0]?.outcome ?? (resting.length ? "queued" : "no_turn");
-        receipt({ scope: call.scope, label: call.label, ...(callIndex === undefined ? {} : { callIndex }) }, { kind: "tell", id, text: TELL_RECEIPTS[outcome] });
+        // A queued message gets a receipt under the call of each resting session, whose next turn
+        // reads it, so sous step shows it in that call's activity.
+        const under = callIndex !== undefined ? [callIndex] : resting.length ? [...new Set(resting.map((one) => one.callIndex))] : [undefined];
+        for (const at of under) receipt({ scope: call.scope, label: call.label, ...(at === undefined ? {} : { callIndex: at }) }, { kind: "tell", id, text: TELL_RECEIPTS[outcome] });
         log(`${stamp()} tell       ${step}: ${TELL_RECEIPTS[outcome]}`);
       });
     }

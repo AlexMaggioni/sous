@@ -80,15 +80,20 @@ describe("a room cut off in its second round", () => {
     assert.equal(started.code, 0, `${started.stdout}\n${started.stderr}`);
     const runId = (JSON.parse(started.stdout) as { runId: string }).runId;
 
-    // Wait until a and b have answered round 2 and c's turn of round 2 has reached its program.
+    // Wait until a and b have answered round 2 and c's turn of round 2 has started. A fake that
+    // calls tools writes its log line only after its calls, which come after the hold, so the run's
+    // record shows the cut point: c's agent entry for its second room turn is running.
     const rows = () => (readState(world.paths, runId)?.journal ?? []).map((row) => turnOf(row.call?.label, row.note));
-    for (let i = 0; i < 1200; i++) {
-      const held = turns(world.log()).some((line) => turnOf(labelOf(line), noteOf(line)) === "c 2");
-      if (held && rows().includes("a 2") && rows().includes("b 2")) break;
-      await new Promise((r) => setTimeout(r, 50));
+    const cRunning = () =>
+      (readState(world.paths, runId)?.agents ?? []).some((agent) => agent.label === "c" && agent.prompt === "You have new messages." && agent.status === "running");
+    let reached = false;
+    for (let i = 0; i < 1200 && !reached; i++) {
+      reached = rows().includes("a 2") && rows().includes("b 2") && cRunning();
+      if (!reached) await new Promise((r) => setTimeout(r, 50));
     }
     const journaled = rows();
-    assert.ok(journaled.includes("a 2") && journaled.includes("b 2"), `a and b answered round 2:\n${journaled.join("\n")}`);
+    assert.ok(reached, `a and b answered round 2 and c's turn of round 2 is running:\n${journaled.join("\n")}`);
+    assert.ok(!journaled.includes("c 2"), "c's turn of round 2 has no journal row");
     await killWorker(world, runId);
     const before = turns(world.log()).length;
 

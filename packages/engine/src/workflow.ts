@@ -86,6 +86,7 @@ import {
   strictSnapshot,
 } from "./strict-json.js";
 import { captureCallPath } from "./call-path.js";
+import { scriptCallPaths } from "./script-call-path.js";
 import { closedLine, isPlace, NO_PLACES, type RunPlaces, type Worktree } from "./places/places.js";
 import { fittedResult, metaLimits, nestedArgs } from "./workflows/meta.js";
 import { parseWorkflowScript } from "./workflows/script.js";
@@ -587,6 +588,8 @@ async function runLevel<T>(
   const places = options.places ?? NO_PLACES;
   const vmFilename = `${sanitizeVmName(meta.name)}.js`;
   const preludeLines = DETERMINISM_PRELUDE.split("\n").length;
+  // An agent call the engine makes after an await takes the call path of its script call.
+  const scriptCalls = scriptCallPaths(vmFilename, preludeLines);
 
   // Initialize logger
   const logger = createWorkflowLogger({
@@ -980,7 +983,7 @@ async function runLevel<T>(
     // Every identity component is computed before the index is allocated. A hash
     // serialization failure therefore consumes no index and leaves no journal gap.
     const callHash = hashAgentCall(agentOptions.session?.hashed ?? prompt, modelSpec, effectiveMode, assignedPhase, agentOptions, route.agentKey, kept?.lastHash, forking);
-    const callPath = captureCallPath(vmFilename, preludeLines);
+    const callPath = captureCallPath(vmFilename, preludeLines) ?? scriptCalls.current();
     const callInputs = {
       cwd: agentOptions.cwd ?? null,
       isolation: resolvedIsolation ?? null,
@@ -1831,7 +1834,7 @@ async function runLevel<T>(
   let realmPromiseCtor: PromiseConstructor | undefined;
   const tracked = <F extends (...args: never[]) => unknown>(fn: F): F =>
     ((...args: never[]) => {
-      const out = fn(...args);
+      const out = scriptCalls.run(() => fn(...args));
       return out instanceof Promise && realmPromiseCtor ? realmPromiseCtor.resolve(out) : out;
     }) as F;
 
