@@ -462,7 +462,7 @@ async function runTurn(message, fromTell = false) {
       permission_denials: [{ tool_name: "AskUserQuestion", tool_use_id: asked.toolId, tool_input: asked.input }],
     });
   } else if (decision.goal !== undefined) {
-    await playGoal(model, decision, turn);
+    later = await playGoal(model, decision, turn);
   } else if (decision.listTools) {
     const text = sessionTools().join(",");
     streamText(model, text);
@@ -913,10 +913,13 @@ async function askQuestion(model, wanted) {
 /**
  * A /goal turn: N model turns, with the Stop hook's feedback between them, then one result. With
  * a schema the structured output rule ends it after the first model turn, as working. The rule's
- * calls play in the last model turn, which logs them in a line of its own.
+ * calls play in the last model turn, which logs them in a line of its own. A rule's subagent starts
+ * in the first model turn, as the non-goal turn starts one, and the function returns what
+ * startSubagent returns, for the turn to play once it has ended.
  */
 async function playGoal(model, decision, turn) {
   const turns = schema ? 1 : Math.max(1, Number(decision.goal) || 1);
+  let later;
   for (let at = 1; at <= turns; at++) {
     if (at > 1) {
       const feedback = `Stop hook feedback: The goal is not met yet. Model turn ${at} of ${decision.goal} goes on.`;
@@ -924,6 +927,7 @@ async function playGoal(model, decision, turn) {
       write({ type: "user", message: { role: "user", content: [{ type: "text", text: feedback }] }, parent_tool_use_id: null, ...base() });
     }
     appendLog({ program: "claude", sessionId, goal: { turn: at, of: decision.goal } });
+    if (at === 1 && decision.subagent) later = await startSubagent(model, decision, turn);
     const met = at === turns && !schema;
     if (met) makeEdits(decision, process.cwd());
     // A goal rule's calls play in the model turn that meets the goal, before its words.
@@ -941,6 +945,7 @@ async function playGoal(model, decision, turn) {
   } else {
     result({ subtype: "success", is_error: false, result: decision.text, num_turns: turns });
   }
+  return later;
 }
 
 function onUser(message) {

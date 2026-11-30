@@ -191,6 +191,8 @@
 //                          turn/started and turn/completed. The rule sees "/goal <objective>".
 //                          Without a goal rule the goal plays one turn. test/fakes/codex says more.
 //                          On both, the rule's calls play in the last model turn, before its words.
+//                          Claude: a goal rule's subagent starts in the first model turn, as
+//                          subagent below says, and a background one plays once the result is out.
 //                          Codex also takes turnCalls, goalGap, turnDelayMs, startDelayMs and
 //                          pauseFails, which test/fakes/codex describes.
 //               ask        the model asks the person through the program's own question tool

@@ -799,4 +799,41 @@ describe("the fake claude's subagents", () => {
     const own = resultFrames(seen)[1];
     assert.ok(own?.type === "result" && own.subtype === "success" && own.result === "The subagent finished.");
   });
+
+  test("a goal rule's background subagent starts in the goal's first model turn, plays after the goal's result, and the program then starts a turn by itself", async () => {
+    const c = newCase();
+    const subagent = { ...SUBAGENT, text: "Sub done.", background: true, delayMs: 50, ownTurn: { answer: "The subagent finished." } };
+    c.rules([{ goal: 2, answer: "The goal is met.", subagent }]);
+    const seen = await hookedTurn(c.cwd, "/goal the tests pass", { results: 2 });
+    const all = labels(seen);
+    const first = all.indexOf("result");
+    assert.deepEqual(all.slice(0, all.indexOf("text step: Working on the goal, model turn 1.") + 1), [
+      "system init",
+      "tool_use Agent step",
+      "hook PreToolUse Agent",
+      "system background_tasks_changed",
+      "system task_started",
+      "hook SubagentStart",
+      "tool_result step",
+      "text step: Working on the goal, model turn 1.",
+    ]);
+    assert.ok(first > all.indexOf("text step: The goal is met."), all.join("\n"));
+    assert.deepEqual(all.slice(first + 1, first + 1 + SUBAGENT_END.length), SUBAGENT_END);
+    assert.deepEqual(
+      c.lines().filter((line) => line.goal).map((line) => line.goal),
+      [
+        { turn: 1, of: 2 },
+        { turn: 2, of: 2 },
+      ],
+    );
+    assert.equal(systemFrames(seen, "task_started")[0]?.is_backgrounded, true);
+    assert.deepEqual(
+      subagentLines(c).map((line) => line.ended),
+      ["completed"],
+    );
+    const [goal, own] = resultFrames(seen);
+    assert.ok(goal?.type === "result" && goal.subtype === "success" && goal.result === "The goal is met.");
+    assert.ok(own?.type === "result" && own.subtype === "success" && own.result === "The subagent finished.");
+    assert.equal(ownLines(c).length, 1);
+  });
 });
