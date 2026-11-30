@@ -225,8 +225,14 @@ describe("piece 14: budget", () => {
       const more = calls.map((call) => new RegExp(`^sous resume ${runId} --budget (\\d+)( --json)?$`).exec(call)?.[1]).find(Boolean);
       assert.ok(more, `next holds a resume with --budget: ${JSON.stringify(calls)}`);
       assert.ok(Number(more) > 100, `the --budget in next is more than the run had: ${more}`);
-      const log = existsSync(process.env.FAKE_LOG) ? readFileSync(process.env.FAKE_LOG, "utf8").split("\n").filter(Boolean) : [];
-      assert.equal(log.length, 1, "the step ran once and was not retried");
+      // The fake logs each turn as it starts, a line with its prompt. The SDK answers the tool's
+      // PreToolUse hook in its own read loop, before sous reads the message that spent the tokens,
+      // so on a busy machine the hook's line of the same turn can come before the cancel. So a
+      // second turn, not a second line, means a retry.
+      const log = existsSync(process.env.FAKE_LOG) ? readFileSync(process.env.FAKE_LOG, "utf8").split("\n").filter(Boolean).map((line) => JSON.parse(line) as Record<string, unknown>) : [];
+      const turns = log.filter((line) => line.prompt !== undefined);
+      assert.equal(turns.length, 1, `the step ran once and was not retried: ${JSON.stringify(log)}`);
+      assert.deepEqual([...new Set(log.map((line) => `${line.pid} ${line.sessionId}`))], [`${turns[0]!.pid} ${turns[0]!.sessionId}`], "every line is the one program's");
     } finally {
       // Let a held step end, so a failure leaves no fake waiting.
       writeFileSync(join(dir, "release"), "");

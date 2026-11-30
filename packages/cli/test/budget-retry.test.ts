@@ -41,18 +41,28 @@ describe("piece 14: budget and retries", () => {
     try {
       assert.equal(started.code, 0, started.out);
       const runId = JSON.parse(started.out).runId as string;
-      const waited = await sous(paths, ["wait", runId, "--timeout", "20", "--json"], { env: {} });
+      // A wait sees the run as running until its worker ends. On macOS the worker's last step, the
+      // close of its watch on the requests folder, waits for the system's file events thread, and on
+      // a busy machine that took up to 34 s after the pause. So the wait gets 60 s.
+      const waited = await sous(paths, ["wait", runId, "--timeout", "60", "--json"], { env: {} });
       assert.equal(waited.code, 2, `the run paused while the second attempt held: ${waited.out}`);
       const state = readState(paths, runId);
       assert.equal(state?.pauseReason, "budget", waited.out);
       assert.match(state?.reason ?? "", /step "impl" was stopped/, "the run paused on impl, not before check");
-      const log = existsSync(process.env.FAKE_LOG) ? readFileSync(process.env.FAKE_LOG, "utf8").split("\n").filter(Boolean) : [];
-      const prompts = log.map((line) => (JSON.parse(line) as { prompt?: string }).prompt ?? "");
-      assert.equal(prompts.length, 2, `impl ran twice and check never: ${JSON.stringify(prompts)}`);
+      // The fake logs each turn as it starts, a line with its prompt. The SDK answers the tool's
+      // PreToolUse hook in its own read loop, before sous reads the message that spent the tokens,
+      // so on a busy machine the hook's line of the second attempt can come before the cancel. So
+      // a turn, not a line, is an attempt.
+      const log = existsSync(process.env.FAKE_LOG) ? readFileSync(process.env.FAKE_LOG, "utf8").split("\n").filter(Boolean).map((line) => JSON.parse(line) as Record<string, unknown>) : [];
+      const prompts = log.filter((line) => line.prompt !== undefined).map((line) => String(line.prompt));
+      assert.equal(prompts.length, 2, `impl ran twice and check never: ${JSON.stringify(log)}`);
       assert.ok(
         prompts.every((prompt) => prompt.includes("Build")),
         JSON.stringify(prompts),
       );
+      const program = (line: Record<string, unknown>) => `${line.pid} ${line.sessionId}`;
+      const programs = new Set(log.filter((line) => line.prompt !== undefined).map(program));
+      assert.deepEqual(log.filter((line) => !programs.has(program(line))), [], "every line is the program of one of the two turns");
     } finally {
       // Let a held attempt end, so a failure leaves no fake waiting.
       writeFileSync(join(dir, "release"), "");
