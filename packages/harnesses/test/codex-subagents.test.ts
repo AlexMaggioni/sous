@@ -139,6 +139,8 @@ describe("a Codex step whose model starts a subagent", () => {
       assert.equal(next.text, "Next done.");
       assert.equal(next.subagents, undefined);
       assert.deepEqual(seen.subagents, []);
+      // The later turn recorded its own lines, and none of them is the child's.
+      assert.ok(seen.history.some((entry) => entry.text === "Next done."), JSON.stringify(seen.history));
       assert.ok(seen.history.every((entry) => entry.subagent === undefined));
       // The next turn ran on the kept thread: one thread/start, no thread/resume, two turn/starts.
       assert.deepEqual(

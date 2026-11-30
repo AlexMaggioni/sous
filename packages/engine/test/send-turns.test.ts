@@ -3,7 +3,8 @@
 // run saves from it, says which send of its session it belongs to and its turn within that send, so
 // the page draws a send's turns as one node, and names the call of the send's first turn. A second
 // send starts a new count. A resumed run and a run replayed from its rows give the
-// same numbers as a run nobody cut off.
+// same numbers as a run nobody cut off. A replayed run starts no helper turn, since the helper's
+// line has ended, so the resume test is the one that covers the helper's numbers.
 //
 // The steps run on the fake programs with the run's endpoint open. The run's queue and child lines
 // are files of their own, and a resumed run opens new stores on the same files, as a new worker
@@ -111,7 +112,8 @@ describe("the turns of a send", () => {
     const run = await runOnEndpoint(RULES, SCRIPT, { ...journalResume(whole.journal, runId), onAgentStart: (event) => void replayed.push(event) }, { queue: again.queue, children: again.children }, s.place);
     assert.equal(run.run.result, "Summed up.", run.run.logs.join("\n"));
     assert.deepEqual(numbersOf(replayed, "lead"), LEAD, JSON.stringify(numbers(replayed)));
-    for (const helper of numbersOf(replayed, "checker")) assert.deepEqual(helper, CHECKER, "a replayed helper turn keeps its numbers");
+    // DESIGN "Children": a worker runs each child whose line has no end once, and the checker's has ended.
+    assert.deepEqual(numbersOf(replayed, "checker"), [], "the replay starts no checker turn");
   });
 
   it("a run cut off after the send's first turn and resumed gives the same numbers", { timeout: 90_000 }, async () => {
@@ -123,7 +125,8 @@ describe("the turns of a send", () => {
       rows.push(row);
       if (row.call?.label === "lead") cut.abort(new Error("the worker died here"));
     };
-    await runOnEndpoint(RULES, SCRIPT, { runId, signal: cut.signal, onAgentJournal }, { queue: s.first.queue, children: s.first.children }, s.place).then(
+    const cutStarts: Start[] = [];
+    await runOnEndpoint(RULES, SCRIPT, { runId, signal: cut.signal, onAgentJournal, onAgentStart: (event) => void cutStarts.push(event) }, { queue: s.first.queue, children: s.first.children }, s.place).then(
       () => assert.fail("the cut run ends"),
       () => undefined,
     );
@@ -133,6 +136,12 @@ describe("the turns of a send", () => {
     const resumed = await runOnEndpoint(RULES, SCRIPT, { ...journalResume(rows, runId), onAgentStart: (event) => void resumedStarts.push(event) }, { queue: again.queue, children: again.children }, s.place);
     assert.equal(resumed.run.result, "Summed up.", resumed.run.logs.join("\n"));
     assert.deepEqual(numbersOf(resumedStarts, "lead"), LEAD, JSON.stringify(numbers(resumedStarts)));
-    for (const helper of numbersOf(resumedStarts, "checker")) assert.deepEqual(helper, CHECKER, "the helper's turn on the resume keeps its numbers");
+    // The checker's turn starts in the cut run, on the resume, or in both when the cut stopped it
+    // before it ended. Each run starts it at most once, and each start has the uncut run's numbers.
+    const cutChecker = numbersOf(cutStarts, "checker");
+    const resumedChecker = numbersOf(resumedStarts, "checker");
+    assert.ok(cutChecker.length <= 1 && resumedChecker.length <= 1, JSON.stringify({ cutChecker, resumedChecker }));
+    assert.ok(cutChecker.length + resumedChecker.length >= 1, "the checker's turn starts in the cut run or on the resume");
+    for (const helper of [...cutChecker, ...resumedChecker]) assert.deepEqual(helper, CHECKER, "the helper's turn keeps its numbers across the cut and the resume");
   });
 });

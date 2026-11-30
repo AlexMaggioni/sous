@@ -204,6 +204,7 @@ for (const program of ["claude", "codex"] as const) {
           if (cli) tokens.SOUS_SESSION_TOKEN ??= cli;
         }
         assert.ok(tokens.SOUS_TOKEN, "the joined program has SOUS_TOKEN in its environment");
+        assert.ok(tokens.SOUS_SESSION_TOKEN, "the joined program has SOUS_SESSION_TOKEN in its environment");
         if (program === "claude") {
           const file = /--mcp-config\s+(\S+)/.exec(commands.map((row) => row.command).join("\n"))?.[1];
           assert.ok(file, "Claude Code got an MCP config file");
