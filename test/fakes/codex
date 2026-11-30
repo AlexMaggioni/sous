@@ -46,6 +46,8 @@
 // does. Its flags are accepted and ignored, and the log keeps them. lib.mjs says more.
 // An ask rule sends item/tool/requestUserInput during the turn and logs the answer. A turn/interrupt
 // then ends the turn as interrupted, as 0.169.0 does after a refused question. lib.mjs says more.
+// A plain turn's rule with lateReply true runs the turn to its turn/completed before it answers
+// turn/start, as a client sees it when the reply and the turn's end come in one read.
 // A plain turn's rule with lateInterrupt true and a background subagent holds its answer and
 // turn/completed until a turn/interrupt comes, then completes the turn, and the child works on.
 // A rule's calls go to the thread's MCP servers, asking the client first unless the config
@@ -455,13 +457,19 @@ function approvalRequest(approval, thread, base) {
   }
 }
 
+/** The rule's answer for a turn/start on the thread. */
+function turnDecision(thread, params) {
+  const texts = promptTexts(params.input);
+  return decide("codex", promptText(params.input), params.outputSchema ?? null, { ...context(thread), last: texts.at(-1) ?? "" });
+}
+
 async function runTurn(thread, turnId, params) {
   const prompt = promptText(params.input);
   const texts = promptTexts(params.input);
   const images = promptImages(params.input);
   const skills = (params.input ?? []).filter((item) => item?.type === "skill").map((item) => ({ name: item.name, path: item.path }));
   const schema = params.outputSchema ?? null;
-  const decision = decide("codex", prompt, schema, { ...context(thread), last: texts.at(-1) ?? "" });
+  const decision = turnDecision(thread, params);
   // A later turn of the hook's continuation has no note block, so it keeps the schema this one read.
   const noted = decision.schema ?? null;
   // A lateInterrupt rule's turn with a background subagent hears a turn/interrupt without stopping.
@@ -1236,8 +1244,12 @@ function onRequest(message) {
       const thread = threads.get(params.threadId);
       if (!thread) return fail(-32600, `thread not found: ${params.threadId}`);
       const turnId = randomUUID();
-      reply({ turn: { id: turnId, items: [], itemsView: "full", status: "inProgress", error: null, startedAt: 1700000000, completedAt: null, durationMs: null } });
+      const answer = () => reply({ turn: { id: turnId, items: [], itemsView: "full", status: "inProgress", error: null, startedAt: 1700000000, completedAt: null, durationMs: null } });
+      // A lateReply rule's turn runs to its end before the reply goes.
+      const late = turnDecision(thread, params).lateReply;
+      if (!late) answer();
       thread.chain = (thread.chain ?? Promise.resolve()).then(() => runTurn(thread, turnId, params));
+      if (late) thread.chain = thread.chain.finally(answer);
       return;
     }
     case "turn/steer": {

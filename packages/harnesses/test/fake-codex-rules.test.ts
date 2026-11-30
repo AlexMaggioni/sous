@@ -81,6 +81,8 @@ interface Notification {
 /** A JSON-RPC client on `codex app-server`, for the methods the adapter does not send yet. */
 class Client {
   readonly notes: Notification[] = [];
+  /** Each message as it came: a notification's method, or "reply" and the request's id. */
+  readonly received: string[] = [];
   private readonly child: ChildProcessWithoutNullStreams;
   private readonly waiting = new Map<number, { resolve: (value: unknown) => void; reject: (error: Error) => void }>();
   private nextId = 0;
@@ -101,6 +103,7 @@ class Client {
   }
 
   private onMessage(message: { id?: number; method?: string; params?: Record<string, unknown>; result?: unknown; error?: { message: string } }) {
+    this.received.push(message.method ?? `reply ${message.id}`);
     if (message.method) {
       this.notes.push({ method: message.method, params: message.params ?? {} });
       return;
@@ -396,6 +399,26 @@ describe("the fake codex's rules", () => {
     const plain = await c.run({ prompt: "the tests pass /goal" });
     assert.equal(plain.text, "Fake codex answer.");
     assert.equal(c.lines().filter((line) => line.goal).length, 1);
+  });
+
+  test("lateReply runs the turn to its end before it answers turn/start", async () => {
+    const c = newCase();
+    c.rules([{ lateReply: true, answer: "All done." }]);
+    const client = await Client.open(c.account);
+    try {
+      const started = await client.request<{ thread: { id: string } }>("thread/start", { cwd: c.cwd });
+      const threadId = started.thread.id;
+      const reply = await client.request<{ turn: { id: string } }>("turn/start", { threadId, input: [{ type: "text", text: "hello", text_elements: [] }] });
+      const replied = client.received.filter((entry) => entry.startsWith("reply ")).at(-1)!;
+      const order = client.received.filter((entry) => entry === "turn/started" || entry === "turn/completed" || entry === replied);
+      assert.deepEqual(order, ["turn/started", "turn/completed", replied]);
+      const ended = client.notes.find((note) => note.method === "turn/completed")!.params.turn as { id: string; status: string };
+      assert.deepEqual([ended.id, ended.status], [reply.turn.id, "completed"]);
+      const said = client.notes.filter((note) => note.method === "item/completed").map((note) => (note.params.item as { text?: string }).text);
+      assert.equal(said.at(-1), "All done.");
+    } finally {
+      client.close();
+    }
   });
 });
 

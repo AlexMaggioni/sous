@@ -437,15 +437,25 @@ for (const kit of KITS) {
 
     test("answers ended to a tell after the result, and sends nothing", async () => {
       const c = newCase(kit);
-      const seams: Array<Steer | undefined> = [];
-      const result = await c.harness.run(c.step({ prompt: "hello" }), { steer: (send) => seams.push(send) });
-      assert.equal(result.text, `Fake ${kit.id} answer.`);
-      const send = seams.find((seam) => seam !== undefined);
-      assert.ok(send, "the adapter never opened the steer seam");
-      assert.equal(seams.at(-1), undefined, "the seam stayed open after the turn");
-      assert.equal(await send("Too late.", randomUUID()), "ended");
-      assert.equal(turnLines(c).length, 1);
-      assert.equal(steerLines(c).length, 0);
+      // On Codex the gate holds the turn until the seam is open. Without it the turn/start reply
+      // and the turn's end can come in one read, and the seam never opens. Claude Code's seam
+      // opens on the turn's init, which always comes before its result.
+      if (kit.id === "codex") c.rules([{ hold: "go", answer: `Fake ${kit.id} answer.` }]);
+      const held = heldStep(c, "hello");
+      try {
+        await until(() => held.seams.length > 0, 10_000, "the adapter never opened the steer seam");
+        held.open();
+        const result = await held.run;
+        assert.equal(result.text, `Fake ${kit.id} answer.`);
+        const send = held.seams.find((seam) => seam !== undefined);
+        assert.ok(send, "the adapter never opened the steer seam");
+        assert.equal(held.seams.at(-1), undefined, "the seam stayed open after the turn");
+        assert.equal(await send("Too late.", randomUUID()), "ended");
+        assert.equal(turnLines(c).length, 1);
+        assert.equal(steerLines(c).length, 0);
+      } finally {
+        await held.finish();
+      }
     });
 
     test("closes the seam in the stop itself, so a tell after a stop ends and sends nothing", async () => {
@@ -544,6 +554,20 @@ describe("the codex adapter's steer seam, when Codex refuses", () => {
       writeFileSync(join(c.dir, "go"), "");
       await run.catch(() => undefined);
     }
+  });
+});
+
+describe("the codex adapter's steer seam, when the turn ends before turn/start answers", () => {
+  test("keeps the turn's answer and opens no seam", async () => {
+    const c = newCase(CODEX);
+    // The fake ends the turn before it answers turn/start, as when Codex's reply and the turn's end
+    // reach the adapter in one read.
+    c.rules([{ lateReply: true, answer: "All done." }]);
+    const seams: Array<Steer | undefined> = [];
+    const result = await c.harness.run(c.step({ prompt: "hello" }), { steer: (send) => seams.push(send) });
+    assert.equal(result.text, "All done.");
+    assert.deepEqual(seams, [], "a seam opened on a turn that had ended");
+    assert.equal(turnLines(c).length, 1);
   });
 });
 
