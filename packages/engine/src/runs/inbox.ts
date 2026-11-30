@@ -198,6 +198,11 @@ export function removeRunQuestions(paths: HomePaths, runId: string): void {
   for (const question of listQuestions(paths, runId)) removeQuestion(paths, question.id);
 }
 
+/** Removes the questions the step with this label asks in the run, as a helper that ends does. */
+export function removeStepQuestions(paths: HomePaths, runId: string, step: string): void {
+  for (const question of listQuestions(paths, runId)) if (question.step === step) removeQuestion(paths, question.id);
+}
+
 /**
  * Check an answer against the question. A choice must be one of the listed choices, in any
  * case. A breakpoint takes approve, stop, or send back with a note.

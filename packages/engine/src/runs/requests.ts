@@ -79,7 +79,8 @@ export interface ServeOptions {
  * Serve run `runId`'s requests until close(). It watches the folder and looks in it every
  * `pollMs` too, since a watch can miss a change. It takes each `<runId>.<id>.json` by renaming
  * it, so it takes each once, and remembers the ids it took: a file with an id it took before runs
- * nothing and gets no answer.
+ * nothing and gets no answer. close() stops looking and waits for the requests in flight. It
+ * never closes the watch, which then no longer keeps the process alive.
  *
  * Then, in order:
  * - A request whose hash names no token in `tokens`, that does not parse, or whose mac is not
@@ -161,7 +162,9 @@ export function serveRequests(paths: HomePaths, runId: string, options: ServeOpt
     close() {
       closed = true;
       clearInterval(poll);
-      watcher?.close();
+      // Closing an FSEvents watch blocks the thread for seconds on a busy Mac, and the worker
+      // closes this before it clears its pid. The watch goes when the process exits.
+      watcher?.unref();
       return settled();
     },
   };

@@ -162,6 +162,8 @@ export interface Steps extends AgentRunner {
    *  session starts are in the run's child lines, which the CLI reads at each call
    *  (runs/session-tokens.ts). */
   grantOf(call: ReplayedStep): SessionGrant;
+  /** Waits for the steps in flight to settle, for DISPOSE_MS at most, and then closes every kept
+   *  program. A step the host stopped settles for the engine before its program has closed. */
   dispose(): Promise<void>;
 }
 
@@ -176,6 +178,7 @@ export function createSteps(options: StepsOptions): Steps {
   // The turns that run now, by session, and the sessions join() hands over between turns.
   const live = new Map<string, LiveTurn>();
   const handing = new Set<string>();
+  const flying = inFlight();
   const sessions = options.endpoint && !options.inner ? createStepSessions(options.endpoint, options.steering, driver) : undefined;
 
   const run = async (prompt: string, call: StepRequest): Promise<unknown> => {
@@ -385,7 +388,7 @@ export function createSteps(options: StepsOptions): Steps {
   return {
     route: (ask) => routeStep(options.agents, ask),
     placeOf: (agentType) => options.agents?.agents.get(agentType)?.place,
-    run: (prompt, call) => asChild(driver, call, (request) => run(prompt, request)),
+    run: (prompt, call) => flying.track(asChild(driver, call, (request) => run(prompt, request))),
     settled(scope, index, row) {
       deliveries.settled(scope, index, row);
       driver.settled(scope, index, row);
@@ -399,8 +402,32 @@ export function createSteps(options: StepsOptions): Steps {
       return { ...driver.grantFor(base), children: base.children };
     },
     async dispose() {
+      await flying.settled();
       await closeKept();
       await options.inner?.dispose?.();
+    },
+  };
+}
+
+/** How long dispose() waits for the steps in flight, in ms. A stopped Claude Code step gets SIGKILL
+ *  after 5 s (harnesses' claude/run.ts). A stopped Codex step waits up to 10 s for its turn, then
+ *  2 s to unsubscribe and 2 s for its server to exit (codex/run.ts, codex/rpc.ts): 14 s. */
+const DISPOSE_MS = 20_000;
+
+/** The steps in flight, and a wait for them to settle. */
+function inFlight() {
+  const runs = new Set<Promise<unknown>>();
+  return {
+    track(run: Promise<unknown>): Promise<unknown> {
+      runs.add(run);
+      const drop = () => runs.delete(run);
+      run.then(drop, drop);
+      return run;
+    },
+    async settled() {
+      let timer: NodeJS.Timeout | undefined;
+      const late = new Promise((done) => (timer = setTimeout(done, DISPOSE_MS)));
+      await Promise.race([Promise.allSettled([...runs]), late]).finally(() => clearTimeout(timer));
     },
   };
 }

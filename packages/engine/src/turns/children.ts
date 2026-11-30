@@ -188,7 +188,8 @@ const startedIn = (calls: readonly RecordedCall[], name: string) =>
   calls.some((call) => call.tool === "start" && call.reply.accepted && (call.args as { name?: unknown } | null)?.name === name);
 
 /** Ends the lines of `parent`'s children that never launched in this worker (none in `launched`),
- *  and theirs, as its step ends. */
+ *  and theirs, as its step ends. The worker's store withdraws a question an earlier worker left for
+ *  one of them before it writes the end (runs/worker.ts). */
 function endUnlaunched(store: ChildStore, launched: ReadonlyMap<string, unknown>, parent: SessionRef): void {
   for (const line of store.open()) {
     if (!same(line.parent, parent) || launched.has(line.name)) continue;
@@ -239,10 +240,11 @@ export function createChildDriver(given: { store?: ChildStore; queue?: QueueStor
     return child && child.line.parent.scope === ref.scope ? child : undefined;
   };
 
+  // The question goes first, so a reader that sees the end line finds no question in the inbox.
   const ended = (child: Child, how: ChildEnd) => {
     child.state = "ended";
-    store.ended(child.line.name, how);
     child.gone.abort();
+    store.ended(child.line.name, how);
   };
 
   const outcome = (child: Child, news: ChildNews) => {

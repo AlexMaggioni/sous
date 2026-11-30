@@ -13,7 +13,7 @@ import { shownPrompt, type CheckpointCallContext } from "../checkpoint-call.js";
 import { WorkflowManager, type PersistedRunStopResult } from "../workflow-manager.js";
 import { closedLine, closeRunWorktrees, runPlaces } from "../places/places.js";
 import { configName, ensureHome, homePaths, loadConfig, loadSecrets, type HomePaths } from "./home.js";
-import { ask, hint, questionId, removeRunQuestions, standIn, type Question } from "./inbox.js";
+import { ask, hint, questionId, removeRunQuestions, removeStepQuestions, standIn, type Question } from "./inbox.js";
 import { notify } from "./notify.js";
 import { approvedLookup } from "./approval-check.js";
 import { workflowHash } from "./approvals.js";
@@ -28,6 +28,7 @@ import { goLimits } from "./limits.js";
 import { judge } from "./rule.js";
 import { agentSlots, childFile, managerStore, messageFile } from "./store.js";
 import { openChildStore } from "./persistence/child-lines.js";
+import type { ChildStore } from "../protocol/children.js";
 import { openMessageStore } from "./persistence/message-store.js";
 import { clearSessionTokens } from "./session-tokens.js";
 import { withSessionTokens } from "./step-tokens.js";
@@ -346,6 +347,22 @@ function stopSteps(paths: HomePaths, runId: string, manager: WorkflowManager, ru
   }
 }
 
+/**
+ * The run's child lines. An end line goes after the child's question is withdrawn, so a reader that
+ * sees the end finds no question. A child that runs here has withdrawn it by then. A question an
+ * earlier worker left, for a child that never launched in this one, goes here.
+ */
+function childStore(paths: HomePaths, runId: string): ChildStore {
+  const store = openChildStore(childFile(paths, runId));
+  return {
+    ...store,
+    ended(name, how) {
+      removeStepQuestions(paths, runId, name);
+      store.ended(name, how);
+    },
+  };
+}
+
 /** Stop one run. A running one gets SIGTERM, once it listens. A paused one is marked stopped here. */
 export function stopOneRun(paths: HomePaths, found: RunRecord, who: Who): Omit<StopResult, "children"> {
   const { runId } = found;
@@ -556,7 +573,7 @@ async function runOnAccounts(
     onUsage: limits.onUsage,
     ...(goNote.steps ? { note: goNote.steps } : {}),
     // A dry run's sessions are stand-ins that no person can step into, and no message waits for them.
-    ...(options.dryRun ? {} : { holds: joins.holds, joined: joins.joined, queue: openMessageStore(messageFile(paths, runId)), children: openChildStore(childFile(paths, runId)) }),
+    ...(options.dryRun ? {} : { holds: joins.holds, joined: joins.joined, queue: openMessageStore(messageFile(paths, runId)), children: childStore(paths, runId) }),
     onWait: ({ label }) => log(`${stamp()} waiting    ${label ?? "agent"} waits while the person works in its session`),
   }), { cwd: record.cwd, env: process.env, dryRun: options.dryRun === true }));
   // A run keeps the workflows as they were when it started. A resume takes the edited ones only
