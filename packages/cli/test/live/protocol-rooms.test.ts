@@ -8,10 +8,12 @@
 // Codex).
 //
 // The checks are a script's: the decision's word, the run's record of what sous sent a's program
-// (the prompt as typed, the room's text only in the note), and the record of the try. a's own
-// output in its command's turn must hold the code word, so a ran the skill, and a message from a
-// that reaches b must hold it too. No tool call of b, and no tool result b got, may hold a code
-// word, sous's own tools aside, so b cannot have found the word in the project's files.
+// (the prompt as typed, the room's text only in the note), and the record of the try. a's
+// command's turn must give the code word, so a ran the skill in that turn: a's own output in it,
+// or a say that sous accepted from it, holds the word. Which of the two a uses is the model's
+// choice, and sous records both. A message from a that reaches b must hold it too. No tool call
+// of b, and no tool result b got, may hold a code word, sous's own tools aside, so b cannot have
+// found the word in the project's files.
 //
 // It is off by default. It needs Claude Code and Codex and your own logins, so run it from
 // packages/cli without test/with-temp-home.mjs, after pnpm build:
@@ -139,12 +141,14 @@ function printTalk(t: TestContext, name: string, talk: Talk): void {
 
 /**
  * The checks on the record of the try. Each command's call of a has the prompt as typed and a
- * note apart, a's own words in that call hold the skill's code word, and a message from a that
- * reaches b holds it. a's first call is the first command, and its note holds the room's goal.
+ * note apart, a's own words in that call or a say that sous accepted in it, as the call's journal
+ * row records it, hold the skill's code word, and a message from a that reaches b holds it. a's
+ * first call is the first command, and its note holds the room's goal.
  * No tool call or tool result of b holds a code word, sous's own tools aside.
  */
 async function checkTries(world: LiveWorld, runId: string, goal: string, transcript: Talk["transcript"], commands: Array<{ prompt: string; word: string }>): Promise<void> {
   const calls = sentCalls(world.paths, runId).filter((call) => call.label === "a");
+  const journal = world.state().journal ?? [];
   const a = await activityOf(world, runId, "a");
   for (const { prompt, word } of commands) {
     const call = calls.find((each) => each.prompt === prompt);
@@ -154,7 +158,15 @@ async function checkTries(world: LiveWorld, runId: string, goal: string, transcr
     const own = a.filter((activity) => activity.some((entry) => entry.kind === "prompt" && entry.text === prompt));
     assert.equal(own.length, 1, `one call of a has the prompt ${prompt}: ${JSON.stringify(a.map((activity) => activity.filter((entry) => entry.kind === "prompt")))}`);
     const said = own[0]!.filter((entry) => entry.kind === "text").map((entry) => entry.text);
-    assert.ok(said.some((text) => text.includes(word)), `a said ${word} in its ${prompt} call: ${JSON.stringify(said)}`);
+    // A turn's journal row holds the sous tool calls made in that turn only, so a say from a later
+    // call of a is not counted.
+    const row = journal.find((entry) => entry.index === call.index && entry.call?.kind === "agent" && entry.call.label === "a");
+    assert.ok(row, `a's ${prompt} call has its journal row`);
+    const says = (row.toolCalls ?? []).filter((made) => made.tool === "say" && made.reply.accepted).map((made) => (made.args as { text?: unknown }).text);
+    assert.ok(
+      said.some((text) => text.includes(word)) || says.some((text) => typeof text === "string" && text.includes(word)),
+      `a said ${word} in its ${prompt} call, in its text or in a say sous accepted: ${JSON.stringify({ said, says })}`,
+    );
     const sent = transcript.filter((message) => message.from === "a" && (message.to === "b" || message.to === "all") && message.text.includes(word));
     assert.ok(sent.length > 0, `a message from a to b holds ${word}`);
   }
