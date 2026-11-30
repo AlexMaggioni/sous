@@ -36,12 +36,11 @@ import { describe, test, type TestContext } from "node:test";
 import { fileURLToPath } from "node:url";
 import { readRun } from "@sous-run/engine";
 import { readActions, readState } from "@sous-run/engine/testing";
+import { dropOuterSession, idle, liveSkip, openProgram, pause, processesUnder, tmuxSession, until, type Tmux } from "../helpers/capstones.js";
 import { liveWorld, programPrompts, turnLine, turnsOf, type LiveWorld, type RunState } from "../helpers/live-run.js";
 
-const ON = process.env.SOUS_LIVE_PROTOCOL === "1";
 const MODELS = { claude: "claude/haiku", codex: "codex/gpt-6-luna" } as const;
 type Program = keyof typeof MODELS;
-const TMUX = "/opt/homebrew/bin/tmux";
 const PACKAGE = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 /** The built sous command, the cli package's bin. */
 const SOUS = join(PACKAGE, (JSON.parse(readFileSync(join(PACKAGE, "package.json"), "utf8")) as { bin: { sous: string } }).bin.sous);
@@ -67,75 +66,9 @@ const [asked, short] = await parallel([
 ])
 return { asked, short }`;
 
-/**
- * Variables of this process that would make the person's program, or a step's, think it runs
- * inside the session that runs this test, or inside a terminal app's wrapper. CLAUDE_CONFIG_DIR
- * stays, since it holds the login.
- */
-const dropped = (name: string) =>
-  ["CLAUDECODE", "CLAUDE_PID", "AI_AGENT", "NODE_TEST_CONTEXT", "SOUS_HOME", "SOUS_RUN_ID", "SOUS_SESSION_TOKEN", "CODEX_THREAD_ID"].includes(name) ||
-  /^(CLAUDE_CODE_|SUPERSET_|PARADEV_)/.test(name);
-for (const name of Object.keys(process.env)) if (dropped(name)) delete process.env[name];
-
-const pause = (ms: number) => new Promise((done) => setTimeout(done, ms));
-
-async function until<T>(check: () => T | undefined | false, ms: number, what: () => string): Promise<T> {
-  const end = Date.now() + ms;
-  for (;;) {
-    const found = check();
-    if (found) return found;
-    if (Date.now() > end) assert.fail(what());
-    await pause(500);
-  }
-}
+dropOuterSession();
 
 const quote = (word: string) => `'${word.replaceAll("'", `'\\''`)}'`;
-
-/** A tmux session of the test's own, on a socket of its own, so killing it touches nothing else. */
-function tmuxSession(name: string) {
-  const env = { ...process.env };
-  const run = (...args: string[]) => {
-    const out = spawnSync(TMUX, ["-L", name, ...args], { env, encoding: "utf8" });
-    if (out.status !== 0) throw new Error(`tmux ${args[0]} failed: ${out.stderr}`);
-    return out.stdout;
-  };
-  return {
-    start: (cwd: string, command: string) => run("new-session", "-d", "-s", name, "-x", "200", "-y", "50", "-c", cwd, command),
-    /** The visible screen. */
-    screen: () => run("capture-pane", "-p", "-t", name),
-    /** The screen and its scrollback, with wrapped lines joined. */
-    history: () => run("capture-pane", "-p", "-J", "-S", "-2000", "-t", name),
-    pid: () => Number(run("display-message", "-p", "-t", name, "#{pane_pid}").trim()),
-    /** Types text, then Enter a second later. Codex takes a fast Enter as part of a paste. */
-    type: async (text: string) => {
-      run("send-keys", "-t", name, "-l", text);
-      await pause(1_000);
-      run("send-keys", "-t", name, "Enter");
-    },
-    keys: (...keys: string[]) => run("send-keys", "-t", name, ...keys),
-    kill: () => spawnSync(TMUX, ["-L", name, "kill-session", "-t", name], { env }),
-  };
-}
-type Tmux = ReturnType<typeof tmuxSession>;
-
-/** Every process under `root`, with its parent and its command line, root excluded. */
-function processesUnder(root: number): Array<{ pid: number; command: string }> {
-  const rows = spawnSync("ps", ["-A", "-ww", "-o", "pid=,ppid=,command="], { encoding: "utf8" })
-    .stdout.split("\n")
-    .flatMap((line) => {
-      const match = /^\s*(\d+)\s+(\d+)\s+(.*)$/.exec(line);
-      return match ? [{ pid: Number(match[1]), ppid: Number(match[2]), command: match[3]! }] : [];
-    });
-  const found: Array<{ pid: number; command: string }> = [];
-  const walk = (parent: number) => {
-    for (const row of rows.filter((each) => each.ppid === parent)) {
-      found.push({ pid: row.pid, command: row.command });
-      walk(row.pid);
-    }
-  };
-  walk(root);
-  return found;
-}
 
 /** A process's command line as `ps -o command=` prints it. */
 const commandOf = (pid: number) => spawnSync("ps", ["-ww", "-o", "command=", "-p", String(pid)], { encoding: "utf8" }).stdout.trim();
@@ -148,58 +81,6 @@ function envOf(pid: number, name: string): string | undefined {
 
 /** A text with each token replaced by its name, to print. */
 const redact = (text: string, tokens: Record<string, string>) => Object.entries(tokens).reduce((out, [name, token]) => out.split(token).join(`<${name}>`), text);
-
-/** Whether the program shows that a turn runs. */
-const busy = (screen: string) => /esc to interrupt|esc to cancel|Working \(/i.test(screen);
-
-/** Waits `atLeast` ms, then until the program shows no running turn on three looks in a row. */
-async function idle(person: Tmux, atLeast: number, ms: number): Promise<void> {
-  await pause(atLeast);
-  let quiet = 0;
-  await until(() => (busy(person.screen()) ? ((quiet = 0), false) : ++quiet >= 3), ms, () => `the program stayed busy. The screen:\n${person.screen()}`);
-}
-
-/**
- * Answers the program's first-run questions, such as whether to trust the run's folder, until the
- * program's composer shows. Codex numbers its choices, and a notice of new hooks can come first,
- * which the test passes over without trusting them. Claude Code may put the cursor on "No, exit".
- */
-async function openProgram(t: TestContext, person: Tmux, program: Program): Promise<void> {
-  const answered = new Set<string>();
-  // A resumed Codex session shows the earlier prompts as "›" lines too, so its composer is the
-  // last "›" line, near the bottom of the screen.
-  const composer = (screen: string) => {
-    const lines = screen.split("\n").filter((line) => line.trim());
-    const last = lines.map((line) => /^›\s/.test(line)).lastIndexOf(true);
-    return last >= 0 && last >= lines.length - 4;
-  };
-  const ready = (screen: string) => (program === "claude" ? /^\s*❯\s/m.test(screen) && /\? for shortcuts|bypass|accept edits|plan mode|shift\+tab|─{20}/.test(screen) && !/trust/i.test(screen) : composer(screen) && !/trust|Booting|Starting MCP/i.test(screen));
-  await until(
-    () => {
-      const screen = person.screen();
-      if (/SOUS_JOIN_EXIT=/.test(screen)) assert.fail(`sous join ended before the program opened. The screen:\n${person.history()}`);
-      if (answered.has(screen)) return false;
-      if (/trust|hooks|Continue without/i.test(screen)) {
-        // Claude Code lists "No, exit" above "Yes, I trust this folder", with no numbers.
-        const numbered = /(\d)\.\s*(?:Yes|Skip\s*$|Continue without trusting)/m.exec(screen);
-        let keys: string[] | undefined;
-        if (/❯\s*(?:\d\.\s*)?No\b[^\n]*\n[^\n]*Yes/.test(screen)) keys = ["Down", "Enter"];
-        else if (/❯\s*(?:\d\.\s*)?Yes/.test(screen)) keys = ["Enter"];
-        else if (numbered) keys = [numbered[1]!, "Enter"];
-        if (keys) {
-          person.keys(...keys);
-          t.diagnostic(`answered a first-run question with ${keys.join(" ")}:\n${screen.trim()}`);
-          answered.add(screen);
-          return false;
-        }
-      }
-      return ready(screen);
-    },
-    120_000,
-    () => `the program never showed its composer. The screen:\n${person.history()}`,
-  );
-  await idle(person, 2_000, 60_000);
-}
 
 /** The `/mcp` view of the program: the server sous and its tools. It leaves the composer empty. */
 async function mcpTools(t: TestContext, person: Tmux, program: Program): Promise<string> {
@@ -263,7 +144,7 @@ const joinedCalls = (state: RunState | undefined) => (state ? askerRows(state).f
 const isDone = (call: { tool: string; args: unknown; reply: { accepted: boolean } }) => call.tool === "report" && call.reply.accepted && (call.args as { status?: unknown }).status === "done";
 
 for (const program of ["claude", "codex"] as const) {
-  describe(`live stepping in on ${MODELS[program]}`, { skip: ON ? false : "set SOUS_LIVE_PROTOCOL=1 to run it, on your own logins" }, () => {
+  describe(`live stepping in on ${MODELS[program]}`, { skip: liveSkip([program]) }, () => {
     test("the person joins a step that asked, answers, the joined report ends the step, and a parallel step finishes meanwhile", { timeout: 900_000 }, async (t) => {
       const world: LiveWorld = liveWorld(t, `protocol-join-${program}`);
       const dir = dirname(world.home);

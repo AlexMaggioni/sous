@@ -29,13 +29,12 @@ import { dirname, join, resolve } from "node:path";
 import { describe, test, type TestContext } from "node:test";
 import { fileURLToPath } from "node:url";
 import { listRecords } from "@sous-run/engine";
-import { addCalculator, CALC_FILE } from "../helpers/calculator.js";
+import { CALC_FILE } from "../helpers/calculator.js";
+import { capstoneProject, dropOuterSession, liveSkip, processesUnder, tmuxSession, until } from "../helpers/capstones.js";
 import { liveWorld, turnLine, turnsOf, type LiveWorld } from "../helpers/live-run.js";
 
-const ON = process.env.SOUS_LIVE_PROTOCOL === "1";
 const MODELS = { claude: "claude/haiku", codex: "codex/gpt-6-luna" } as const;
 type Program = keyof typeof MODELS;
-const TMUX = "/opt/homebrew/bin/tmux";
 const PACKAGE = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 /** The built sous command, the cli package's bin. */
 const SOUS = join(PACKAGE, (JSON.parse(readFileSync(join(PACKAGE, "package.json"), "utf8")) as { bin: { sous: string } }).bin.sous);
@@ -52,23 +51,7 @@ const WORKFLOW = (program: Program, prompt: string) => `export const meta = { na
 const lead = session({ label: 'lead', model: '${MODELS[program]}', effort: 'low', can: { start: { max: 2, model: '${MODELS[program]}' } } })
 return await lead.send(${JSON.stringify(prompt)})`;
 
-/** Variables of this process that would make a program think it runs inside the session that runs this test. */
-for (const name of Object.keys(process.env)) {
-  if (["CLAUDECODE", "CLAUDE_PID", "AI_AGENT", "NODE_TEST_CONTEXT", "SOUS_HOME", "SOUS_RUN_ID", "SOUS_SESSION_TOKEN", "CODEX_THREAD_ID"].includes(name) || /^(CLAUDE_CODE_|SUPERSET_|PARADEV_)/.test(name)) delete process.env[name];
-}
-
-const pause = (ms: number) => new Promise((done) => setTimeout(done, ms));
-
-/** Polls `check` every half second until it gives a value, or fails after `ms`. */
-async function until<T>(check: () => Promise<T | undefined | false> | T | undefined | false, ms: number, what: () => string): Promise<T> {
-  const end = Date.now() + ms;
-  for (;;) {
-    const found = await check();
-    if (found) return found;
-    if (Date.now() > end) assert.fail(what());
-    await pause(500);
-  }
-}
+dropOuterSession();
 
 interface ShownStep {
   label: string;
@@ -95,8 +78,7 @@ const stepNamed = (steps: ShownStep[], label: string) => steps.filter((step) => 
 /** A new world with the fixture and the workflow on `program` with `prompt`. */
 function world(t: TestContext, name: string, program: Program, prompt: string): LiveWorld {
   const made = liveWorld(t, `children-${name}-${program}`);
-  addCalculator(made.project);
-  made.write(".sous/workflows/helpers.js", WORKFLOW(program, prompt));
+  capstoneProject(made.project, made.paths, { name: "helpers", workflow: WORKFLOW(program, prompt) });
   t.diagnostic(`home ${made.home}, project ${made.project}`);
   return made;
 }
@@ -108,42 +90,8 @@ function printTurns(t: TestContext, world: LiveWorld): void {
   for (const label of ["lead", ...HELPERS]) for (const turn of turnsOf(state, label)) t.diagnostic(turnLine(turn));
 }
 
-/** Every process under `root`, root excluded, with its command line. */
-function processesUnder(root: number): Array<{ pid: number; command: string }> {
-  const rows = spawnSync("ps", ["-A", "-ww", "-o", "pid=,ppid=,command="], { encoding: "utf8" })
-    .stdout.split("\n")
-    .flatMap((line) => {
-      const match = /^\s*(\d+)\s+(\d+)\s+(.*)$/.exec(line);
-      return match ? [{ pid: Number(match[1]), ppid: Number(match[2]), command: match[3]! }] : [];
-    });
-  const found: Array<{ pid: number; command: string }> = [];
-  const walk = (parent: number) => {
-    for (const row of rows.filter((each) => each.ppid === parent)) {
-      found.push({ pid: row.pid, command: row.command });
-      walk(row.pid);
-    }
-  };
-  walk(root);
-  return found;
-}
-
-/** A tmux session of the test's own, on a socket of its own, so killing it touches nothing else. */
-function tmuxSession(name: string) {
-  const run = (...args: string[]) => {
-    const out = spawnSync(TMUX, ["-L", name, ...args], { encoding: "utf8" });
-    if (out.status !== 0) throw new Error(`tmux ${args[0]} failed: ${out.stderr}`);
-    return out.stdout;
-  };
-  return {
-    start: (cwd: string, env: Record<string, string>, command: string) => run("new-session", "-d", "-s", name, "-x", "200", "-y", "50", "-c", cwd, ...Object.entries(env).flatMap(([key, value]) => ["-e", `${key}=${value}`]), command),
-    screen: () => run("capture-pane", "-p", "-J", "-S", "-2000", "-t", name),
-    pid: () => Number(run("display-message", "-p", "-t", name, "#{pane_pid}").trim()),
-    kill: () => spawnSync(TMUX, ["-L", name, "kill-session", "-t", name]),
-  };
-}
-
 for (const program of ["claude", "codex"] as const) {
-  describe(`live children of the engine protocol on ${MODELS[program]}`, { skip: ON ? false : "set SOUS_LIVE_PROTOCOL=1 to run it, on your own logins" }, () => {
+  describe(`live children of the engine protocol on ${MODELS[program]}`, { skip: liveSkip([program]) }, () => {
     test("scenario 11: the lead's two helpers fix add and subtract, and sous join opens fix-add's session", { timeout: 1_200_000 }, async (t) => {
       const w = world(t, "done", program, PROMPT);
       const run = await w.sous("run", "helpers", "--wait", "--json");
@@ -172,11 +120,11 @@ for (const program of ["claude", "codex"] as const) {
 
       const person = tmuxSession(`sous-children-${program}-${process.pid}`);
       t.after(() => person.kill());
-      person.start(w.project, { SOUS_HOME: w.home }, `${process.execPath} ${SOUS} join ${runId} fix-add; sleep 600`);
+      person.start(w.project, `${process.execPath} ${SOUS} join ${runId} fix-add; sleep 600`, { SOUS_HOME: w.home });
       const opened = await until(
         () => processesUnder(person.pid()).find((one) => one.command.includes(session.id)),
         60_000,
-        () => `no program opened in fix-add's session ${session.id}. The screen:\n${person.screen()}`,
+        () => `no program opened in fix-add's session ${session.id}. The screen:\n${person.history()}`,
       );
       t.diagnostic(`the program sous join opened: ${opened.command}`);
     });
