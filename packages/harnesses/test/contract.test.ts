@@ -519,20 +519,31 @@ describe("the codex adapter's steer seam, when Codex refuses", () => {
 
   test("answers ended when the turn ends before Codex takes the tell", async () => {
     const c = newCase(CODEX);
-    c.rules([{ answer: "All done." }]);
+    // The gate holds the turn until the seam is open. Without it the turn/start reply and the
+    // answer can come in one read, and the seam opens only after the answer.
+    c.rules([{ hold: "go", answer: "All done." }]);
     const seams: Array<Steer | undefined> = [];
     let told: Promise<SteerOutcome> | undefined;
     // The fake ends its turn before it sends the answer, so a tell sent on the answer finds no turn.
-    const result = await c.harness.run(c.step({ prompt: "hello" }), {
+    const run = c.harness.run(c.step({ prompt: "hello" }), {
       steer: (send) => seams.push(send),
       history: (entry) => {
         const send = seams.at(-1);
         if (entry.role === "assistant" && entry.kind === "text" && send && !told) told = send(TELL, randomUUID());
       },
     });
-    assert.equal(result.text, "All done.");
-    assert.ok(told, "the seam was not open when the answer came");
-    assert.equal(await told, "ended");
+    try {
+      await until(() => seams.at(-1) !== undefined, 10_000, "the adapter never opened the steer seam");
+      writeFileSync(join(c.dir, "go"), "");
+      const result = await run;
+      assert.equal(result.text, "All done.");
+      assert.ok(told, "the seam was not open when the answer came");
+      assert.equal(await told, "ended");
+      assert.deepEqual(steerLines(c).map((line) => line.state), ["no_active_turn"]);
+    } finally {
+      writeFileSync(join(c.dir, "go"), "");
+      await run.catch(() => undefined);
+    }
   });
 });
 
