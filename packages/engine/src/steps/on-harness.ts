@@ -213,8 +213,11 @@ export async function runOnHarness(
       } else {
         try {
           // A slash step sends its prompt again, since a command such as /goal may not outlive the
-          // program. Any other step goes on with Continue the task.
-          const text = call.continueWithPrompt || isSlash(prompt) ? fresh : withNote(CONTINUE_PROMPT, note);
+          // program. So does a turn sous started because the queue held something: it runs again
+          // from its start, with the same messages in its note. Any other step goes on with
+          // Continue the task.
+          const again = call.continueWithPrompt || isSlash(prompt) || prompt === WORDS.newMessages;
+          const text = again ? fresh : withNote(CONTINUE_PROMPT, note);
           if (typeof recorded.costGauge === "number" && Number.isFinite(recorded.costGauge)) gauge = recorded.costGauge;
           answer = await turn({ ...base, ...text, resume: recorded.sessionId, ...(call.fork ? { fork: true } : {}) });
           continuation = { reattached: true, method: "resume" };

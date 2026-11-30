@@ -20,8 +20,9 @@ import { reachLine, WORDS } from "../src/protocol/words.js";
 import { SlotPool } from "../src/runs/slots.js";
 import { PERSON, testHome } from "../src/testing.js";
 import { dryRun } from "../src/workflows/dry-run.js";
+import type { JournalEntry } from "../src/workflow.js";
 import { by, callsOf, childStores, codeOf, done, from, linesOf, rowsOf, say, start, working } from "./helpers/children.js";
-import type { FakeLine } from "./helpers/fake-steps.js";
+import { fakePlace, type FakeLine } from "./helpers/fake-steps.js";
 import { PROGRAMS, runOnEndpoint, scriptOf } from "./helpers/protocol-steps.js";
 
 const MODEL = "claude/haiku";
@@ -176,7 +177,7 @@ describe("start and a child's life", () => {
     const s = stores();
     const rules = [
       by("tester", { match: "Write tests for add", calls: [done("Wrote 3 tests.")], answer: "Wrote." }),
-      by("tester", { match: "Continue the task", calls: [done("Added the zero test.")], answer: "Added." }),
+      by("tester", { match: "new messages", calls: [done("Added the zero test.")], answer: "Added." }),
       by("lead", { match: "Write the tests", calls: [start("tester", "Write tests for add."), working], answer: "Working." }),
       by("lead", { match: "new messages", times: 1, calls: [say(["tester"], "Add a test for zero."), working], answer: "Working." }),
       by("lead", { match: "new messages", calls: [done("Tests written.")], answer: "Tests written." }),
@@ -188,9 +189,39 @@ describe("start and a child's life", () => {
     assert.deepEqual(said?.reply, { accepted: true, text: WORDS.said(["tester"]) });
     assert.equal(rowsOf(journal, "tester").length, 2, "the done child got one more turn");
     const turn = linesOf(lines, "tester")[1];
-    assert.ok(turn?.prompt.includes("Continue the task."), `the child's new turn goes on with its task:\n${turn?.prompt}`);
+    assert.ok(turn?.prompt.includes(WORDS.newMessages), `the child's new turn is the new messages turn:\n${turn?.prompt}`);
+    assert.ok(!turn?.prompt.includes(WORDS.continuation), `the child's new turn is no continuation:\n${turn?.prompt}`);
     assert.ok(turn?.prompt.includes("From lead:\nAdd a test for zero."), `its note block holds the say:\n${turn?.prompt}`);
     assert.equal(from(s.stored(), "tester", "done").length, 2, "each of its done reports reached the lead's queue");
+  });
+
+  it("a say that reached a child while its turn ran gives it a new messages turn after its done report", async () => {
+    const s = stores();
+    const place = fakePlace();
+    const rules = [
+      // The tester's first turn waits until the lead's say is in its queue, then reports done.
+      by("tester", { match: "Write tests for add", hold: "said", calls: [done("Wrote 3 tests.")], answer: "Wrote." }),
+      by("tester", { match: "new messages", calls: [done("Added the zero test.")], answer: "Added." }),
+      by("lead", { match: "Write the tests", calls: [start("tester", "Write tests for add."), say(["tester"], "Add a test for zero."), working], answer: "Working." }),
+      by("lead", { match: "new messages", calls: [done("Tests written.")], answer: "Tests written." }),
+    ];
+    // The queue stores the say once the lead's row settles, in the same tick as the row's journal
+    // entry, so the tester's held turn goes on only once its message waits.
+    const gate = (row: JournalEntry) => void (row.call?.label === "lead" && place.gate("said"));
+    const { run, journal, lines } = await runOnEndpoint(rules, lead("Write the tests."), { onAgentJournal: gate }, { queue: s.queue, children: s.children }, place);
+    assert.equal(run.result, "Tests written.", run.logs.join("\n"));
+
+    const [said] = callsOf(rowsOf(journal, "lead")[0], "say");
+    assert.deepEqual(said?.reply, { accepted: true, text: WORDS.said(["tester"]) });
+    const stored = s.stored();
+    const saidAt = stored.findIndex((message) => message.from.kind === "agent" && message.text === "Add a test for zero.");
+    const doneAt = stored.findIndex((message) => message.from.kind === "child" && message.from.session.label === "tester" && message.from.event === "done");
+    assert.ok(saidAt >= 0 && saidAt < doneAt, `the queue stored the say before the tester's first done report:\n${JSON.stringify(stored, null, 2)}`);
+    assert.equal(rowsOf(journal, "tester").length, 2, "the tester got one more turn for the message its done turn never read");
+    const turn = linesOf(lines, "tester")[1];
+    assert.ok(turn?.prompt.includes(WORDS.newMessages), `the tester's new turn is the new messages turn:\n${turn?.prompt}`);
+    assert.ok(!turn?.prompt.includes(WORDS.continuation), `the tester's new turn is no continuation:\n${turn?.prompt}`);
+    assert.ok(turn?.prompt.includes("From lead:\nAdd a test for zero."), `its note block holds the say:\n${turn?.prompt}`);
   });
 
   it("a say to a child that has ended is refused with session_ended", async () => {

@@ -523,7 +523,9 @@ A parent that wants the results ends its turn with a `working` report. A helper'
 failed or was stopped, or a line that it waits for the person, goes to the parent's queue, and sous
 starts the parent's next turn with it. A parent that reported `working` and still waits inside its
 turn, such as on a sleep, hears once per turn that a message waits, and reads it once it ends the
-turn. A `say` from the parent to a helper that reported done gives that helper a new turn.
+turn. A `say` from the parent to a helper that reported done gives that helper a new turn, with
+the prompt `You have new messages.` and the message in its note. So does a message that reached
+the helper while its turn ran, once it reports done.
 
 After the parent reports `done`, its step waits for its helpers, then ends with that report. A
 helper's later result reaches nobody. Helpers end with their parent's step, and a helper also ends
@@ -846,9 +848,11 @@ the notices off.
   crash or a kill goes on in its own session and its own folder when the run resumes, in a nested
   workflow or a worktree too. Its next prompt is `Continue the task.`, followed by the `--note`
   message when there is one. A step whose prompt starts with `/` sends that prompt again instead,
-  since a command such as `/goal` may not outlive the program, and the note goes before it. A step
-  whose session or folder is gone starts over in a new session. So does a step whose program died
-  before it read the prompt, since its session holds no task.
+  since a command such as `/goal` may not outlive the program, and the note goes before it. A turn
+  sous started because the session's queue held messages, such as a helper's or a parent's turn
+  for its messages or a room turn after the first round, sends `You have new messages.` again, with
+  its messages in its note. A step whose session or folder is gone starts over in a new session.
+  So does a step whose program died before it read the prompt, since its session holds no task.
 - A run whose worker dies, from a crash or a kill, resumes to the journal a run nobody cut off
   would have, compared turn by turn in each session. A turn whose journal row was kept never
   reaches its program again: the resume replays it, and the row keeps its call index. A turn cut

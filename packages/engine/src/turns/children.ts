@@ -45,7 +45,8 @@ export interface ChildLaunch {
   name: string;
   /** The child's session key (childRef). */
   key: string;
-  /** The first turn's prompt: the line's prompt, or CONTINUE_PROMPT for a new turn after done. */
+  /** The first turn's prompt: the line's prompt, or WORDS.newMessages for a new turn after done,
+   *  which sous starts because the child's queue holds something. */
   prompt: string;
   model: string;
   effort?: string;
@@ -253,7 +254,7 @@ export function createChildDriver(given: { store?: ChildStore; queue?: QueueStor
     }
     queue?.append(childMessage(child.line, news, child.turns));
     if (news.event === "failed") ended(child, "failed");
-    else if (queue && queue.undelivered(childRef(child.line.parent.scope, child.line.name)).length > 0) launch(child, CONTINUE_PROMPT, false);
+    else if (queue && queue.undelivered(childRef(child.line.parent.scope, child.line.name)).length > 0) launch(child, WORDS.newMessages, false);
     else child.state = "done";
     notify(run);
   };
@@ -427,7 +428,7 @@ export function createChildDriver(given: { store?: ChildStore; queue?: QueueStor
         if (call.tool !== "say" || !call.reply.accepted || !call.message) continue;
         for (const ref of call.message.to) {
           const child = childOfRef(ref);
-          if (child?.state === "done") launch(child, CONTINUE_PROMPT, false);
+          if (child?.state === "done") launch(child, WORDS.newMessages, false);
         }
       }
       notify(runOf(scope));
