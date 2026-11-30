@@ -160,7 +160,7 @@ for (const program of ["claude", "codex"] as const) {
       for (const label of sessions) assert.equal(stepNamed(shown.steps, label)?.status, "done", `${label} reported done: ${JSON.stringify(shown.steps)}`);
       for (const step of shown.steps) assert.equal(step.parent?.label, step.label === "lead" ? undefined : "lead", `the parent of ${step.label}`);
 
-      const tests = spawnSync(process.execPath, ["--test", "--test-name-pattern", "^(add|subtract) ", "calc-test.js"], { cwd: w.project, encoding: "utf8" });
+      const tests = spawnSync(process.execPath, ["--test", "--test-reporter=tap", "--test-name-pattern", "^(add|subtract) ", "calc-test.js"], { cwd: w.project, encoding: "utf8" });
       assert.equal(tests.status, 0, `the tests of add and subtract pass in ${CALC_FILE}:\n${tests.stdout}\n${tests.stderr}`);
       assert.match(tests.stdout, /# pass 2\b/, "two tests ran");
 
