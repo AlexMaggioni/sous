@@ -428,7 +428,6 @@ function programsOf(options: StepsOptions) {
 async function asChild(driver: ChildDriver, call: StepRequest, run: (call: StepRequest) => Promise<unknown>): Promise<unknown> {
   const child = driver.childOf(call);
   if (!child) return run(call);
-  child.ran(call.callIndex);
   call.onRecord?.({ parent: { session: child.line.parent, turn: child.line.turn } });
   const ended = () => new WorkflowError(`helper agent "${child.line.name}" ended`, WorkflowErrorCode.WORKFLOW_ABORTED, { recoverable: false, agentLabel: call.label });
   if (child.signal.aborted) throw ended();

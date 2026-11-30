@@ -1,16 +1,17 @@
 // The run's child lines: the ChildStore on a file of JSON lines, in the folder of the run the person
 // started, beside its message store, so the run and its nested workflows share one list and the CLI
-// can read it. One line per child, written before the child launches, and one per child's end. The
+// can read it. One line per child, with the setup it launched with, written before the child
+// launches, and one per child's end. The
 // file is made with the first line. Each call reads the file again, so a line another process or
 // store wrote counts too. Each write reaches the disk before it returns, so a crash right after it
 // never loses a child that may have launched.
 
 import { appendJsonLineDurably, readJsonLines, type DurableIo } from "../../json-file.js";
 import type { ChildLine, SessionRef } from "../../protocol/calls.js";
-import type { ChildEnd, ChildStore } from "../../protocol/children.js";
+import type { ChildEnd, ChildSetup, ChildStore } from "../../protocol/children.js";
 
-/** One line of the file: a child's line, or the end of the child of that name. */
-type Entry = { kind: "line"; line: ChildLine } | { kind: "end"; name: string; how: ChildEnd };
+/** One line of the file: a child's line and its setup, or the end of the child of that name. */
+type Entry = { kind: "line"; line: ChildLine; setup?: ChildSetup } | { kind: "end"; name: string; how: ChildEnd };
 
 const sameSession = (a: SessionRef, b: SessionRef) => a.scope === b.scope && a.key === b.key;
 
@@ -25,11 +26,15 @@ export function openChildStore(file: string, io?: DurableIo): ChildStore {
   const append = (entry: Entry) => appendJsonLineDurably(file, entry, io);
   const byName = (name: string) => lines().find((line) => line.name === name);
   return {
-    write(line) {
+    write(line, setup) {
       const stored = byName(line.name);
       if (stored) return stored;
-      append({ kind: "line", line });
+      append({ kind: "line", line, ...(setup ? { setup } : {}) });
       return line;
+    },
+    setupOf(name) {
+      for (const entry of entries()) if (entry.kind === "line" && entry.line.name === name) return entry.setup;
+      return undefined;
     },
     lineOf: (parent, name) => lines().find((line) => line.name === name && sameSession(line.parent, parent)),
     byName,

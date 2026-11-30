@@ -127,13 +127,26 @@ export function childMessage(line: ChildLine, news: ChildNews, row: number): Sen
 export type ChildEnd = "failed" | "stopped" | "parent_ended";
 
 /**
+ * What a child launches with besides its line: its grant, and its parent's effort and folder. The
+ * store keeps it with the line, so a worker that starts later, a resumed one, launches an open line
+ * as the start did. JSON-safe.
+ */
+export interface ChildSetup {
+  grant: SessionGrant;
+  effort?: string;
+  cwd?: string;
+}
+
+/**
  * The run's child lines, which the engine hands the core. It keeps them in the files of the run the
  * person started, so nested workflows share one list and the CLI can read it. A child's name is
  * unique in the run, so a name has one line.
  */
 export interface ChildStore {
-  /** Writes the line, on the disk before it returns, and gives it back. A name that has a line already writes nothing and gives the stored line. */
-  write(line: ChildLine): ChildLine;
+  /** Writes the line with its setup, on the disk before it returns, and gives it back. A name that has a line already writes nothing and gives the stored line. */
+  write(line: ChildLine, setup?: ChildSetup): ChildLine;
+  /** The setup the line of this name was written with. Undefined for a name with no line, or a line written with none. */
+  setupOf(name: string): ChildSetup | undefined;
   /** The line of the child of this name under this parent, matched by the parent's scope and key. */
   lineOf(parent: SessionRef, name: string): ChildLine | undefined;
   /** The line of the child of this name, under any parent. */

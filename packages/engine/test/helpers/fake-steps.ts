@@ -61,6 +61,12 @@ export function fakePlace(rules: object[] = []) {
     dir,
     cwd,
     accounts,
+    /** Gives the fakes these rules from now on, and points them at this place again. */
+    rules: (next: object[]) => {
+      writeFileSync(rulesFile, JSON.stringify(next));
+      process.env.FAKE_LOG = log;
+      process.env.FAKE_RULES = rulesFile;
+    },
     /** Open the gate a rule's hold waits on. */
     gate: (name: string) => writeFileSync(join(dir, name), ""),
     /** The turn lines, in order. Lines for goals, tells and asks are left out. */

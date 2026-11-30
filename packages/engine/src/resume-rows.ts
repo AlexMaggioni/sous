@@ -238,5 +238,5 @@ export function resumeRows(input: {
   return scopes;
 }
 
-/** What a replayed row keeps of its turn's sous tool calls, its joined session's, recoveries, subagents and deliveries. */
-export const recordOf = ({ toolCalls, joined, recoveries, subagents, sent, deliveries }: RowRecord): RowRecord => ({ ...(toolCalls ? { toolCalls } : {}), ...(joined ? { joined } : {}), ...(recoveries ? { recoveries } : {}), ...(subagents ? { subagents } : {}), ...(sent === false ? { sent } : {}), ...(deliveries ? { deliveries } : {}) });
+/** What a replayed row keeps of its turn's sous tool calls, its joined session's, recoveries, subagents and deliveries, and a child's parent. */
+export const recordOf = ({ toolCalls, joined, recoveries, subagents, sent, deliveries, parent }: RowRecord): RowRecord => ({ ...(toolCalls ? { toolCalls } : {}), ...(joined ? { joined } : {}), ...(recoveries ? { recoveries } : {}), ...(subagents ? { subagents } : {}), ...(sent === false ? { sent } : {}), ...(deliveries ? { deliveries } : {}), ...(parent ? { parent } : {}) });

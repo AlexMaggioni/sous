@@ -19,7 +19,12 @@ export function answerStart(call: StepRequest, grant: SessionGrant, turn: TurnGr
   const scope = grant.session.scope;
   const model = plan.model ? withHarness(plan.harness, plan.model) : undefined;
   const verdict = checkStart(grant, turn, args, { program: plan.harness, ...(model === undefined ? {} : { model }), ...children.state(scope) });
-  if (!verdict.ok || !verdict.launch) return verdict.reply;
+  if (!verdict.ok) return verdict.reply;
+  if (!verdict.launch) {
+    // A give-back: the child launches when its line has no end and it has not launched in this worker, as after a resume.
+    children.giveBack(verdict.line);
+    return verdict.reply;
+  }
   const line = { name: args.name, parent: grant.session, turn: call.callIndex ?? 0, prompt: args.prompt, model: verdict.model };
   children.start(line, childGrant(grant, childRef(scope, args.name)), { ...(plan.effort ? { effort: plan.effort } : {}), ...(call.cwd ? { cwd: call.cwd } : {}) });
   return verdict.reply;

@@ -33,6 +33,7 @@ export { closeSessionToken, openSessionToken } from "./runs/session-tokens.js";
 export { checkEvent } from "./runs/triggers/event.js";
 export { round } from "./runs/triggers/round.js";
 export { enginePersistence, readState, stopRequestFile } from "./runs/store.js";
+export { onChildLine } from "./turns/children.js";
 export { readStatus } from "./turns/status.js";
 export { workflowProjectPaths } from "./runs/persistence/project-paths.js";
 export type { PersistedRunState } from "./runs/persistence/run-persistence.js";

@@ -98,8 +98,9 @@ export interface AgentRunner {
    * replayed one, and absent when it kept none, such as an attempt the engine refused or a failed
    * call. The engine calls it once per call, for a replay too. It never throws. The steps module
    * stores the messages of the row's accepted `say` calls then, and marks its deliveries delivered.
+   * The row's session key tells the children whose turn it was (turns/children.ts).
    */
-  settled?(scope: string, index: number, row?: { deliveries?: readonly Delivery[]; toolCalls?: readonly RecordedCall[] }): void;
+  settled?(scope: string, index: number, row?: { deliveries?: readonly Delivery[]; toolCalls?: readonly RecordedCall[]; session?: { key?: string } }): void;
 
   /**
    * The children of the run `runId` (turns/children.ts), for the workflow of that run or nested run
