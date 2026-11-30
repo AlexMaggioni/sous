@@ -18,6 +18,7 @@ import {
   runTexts,
   scopePrefix,
   stepView,
+  unreadMessages,
   workerRuns,
   workflowFlow,
   type CallRecord,
@@ -382,29 +383,38 @@ function sousCallOf(made: NonNullable<CallRecord["toolCalls"]>[number], joined: 
   };
 }
 
-/** A message a call's turn read, in the page's words: its sender's session by its label. */
-function deliveryOf({ id, from, text, result }: NonNullable<CallRecord["deliveries"]>[number]): Delivery {
-  return { id, from: from.kind === "person" ? from : { ...from, session: from.session.label }, text, ...(result === undefined ? {} : { result }) };
-}
+type EngineDelivery = NonNullable<CallRecord["deliveries"]>[number];
 
-/** What the protocol recorded of a step call, by its run and its index. None for a call with no record or no index. */
-function recordOf(paths: HomePaths, runId: string, scope: string, callIndex: number | undefined): CallRecord | undefined {
-  if (callIndex === undefined) return undefined;
-  return callRecords(paths, runId).find((one) => one.scope === scope && one.callIndex === callIndex);
+/** A message in the page's words: its sender's session by its label, and a subagent that sent it
+ *  with its type when a record of a call in the sender's run names it. */
+function deliveryOf({ id, from, text, result }: EngineDelivery, records: readonly CallRecord[]): Delivery {
+  const subagentType = from.kind === "agent" && from.subagent !== undefined ? records.flatMap((one) => (one.scope === from.session.scope ? (one.subagents ?? []) : [])).find((one) => one.id === from.subagent)?.type : undefined;
+  const sender = from.kind === "person" ? from : { ...from, session: from.session.label, ...(subagentType === undefined ? {} : { subagentType }) };
+  return { id, from: sender, text, ...(result === undefined ? {} : { result }) };
 }
 
 /** The calls to sous's tools of a step call's record: the agent's own, then those of the session the person stepped into. */
 const sousCallsOf = (record: CallRecord | undefined): SousCall[] => [...(record?.toolCalls ?? []).map((made) => sousCallOf(made, false)), ...(record?.joined ?? []).map((made) => sousCallOf(made, true))];
 
-/** One call of a step whole, by its name in the log, the last call unless `call` names one. */
+/** One call of a step whole, by its name in the log, the last call unless `call` names one. The last
+ *  call also has the messages to its session that no turn read. One is read by no turn when no
+ *  turn can read it any more: the run is over, with no worker and an end status, or it is a
+ *  child's message its parent had not read when the parent's step ended (DESIGN "Children"). Any
+ *  other waits for a turn, whatever the step's status, since the session's next send may read it. */
 export function stepDetail(paths: HomePaths, runId: string, name: string, call?: number): StepDetail {
   const view = stepView(paths, runId, name, { full: true, ...(call === undefined ? {} : { call }) });
   const run = readRun(paths, runId);
   const label = view.step.slice(scopePrefix(run.record.runId, view.scope, run.record.nested).length);
   const status = stepStatus(view.status, view.scope, label, runState(run));
   const durationMs = durationOf(view.startedAt, view.endedAt);
-  const record = recordOf(paths, run.record.runId, view.scope, view.callIndex);
+  const records = callRecords(paths, run.record.runId);
+  const record = view.callIndex === undefined ? undefined : records.find((one) => one.scope === view.scope && one.callIndex === view.callIndex);
   const sousCalls = sousCallsOf(record);
+  // What no turn of the session read shows on its last call.
+  const unread = view.call === view.calls ? unreadMessages(paths, run.record.runId).filter(({ message }) => message.to.scope === view.scope && message.to.label === label) : [];
+  const over = !workerRuns(run) && ENDED.has(statusOf(run));
+  const lost = unread.filter((one) => over || one.late).map(({ message }) => deliveryOf(message, records));
+  const waiting = unread.filter((one) => !over && !one.late).map(({ message }) => deliveryOf(message, records));
   return {
     name: view.step,
     scope: view.scope,
@@ -425,6 +435,8 @@ export function stepDetail(paths: HomePaths, runId: string, name: string, call?:
     activity: view.activity.map(activityOf),
     ...(sousCalls.length ? { sousCalls } : {}),
     ...(record?.subagents?.length ? { subagents: record.subagents.map((one) => ({ ...one })) } : {}),
-    ...(record?.deliveries?.length ? { deliveries: record.deliveries.map(deliveryOf) } : {}),
+    ...(record?.deliveries?.length ? { deliveries: record.deliveries.map((one) => deliveryOf(one, records)) } : {}),
+    ...(lost.length ? { unread: lost } : {}),
+    ...(waiting.length ? { waiting } : {}),
   };
 }

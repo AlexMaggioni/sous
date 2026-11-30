@@ -66,3 +66,21 @@ function foldRuns(lines: readonly Activity[], live: boolean): ActivityItem[] {
   }
   return out;
 }
+
+/** How many lines an item shows: one, or for a subagent's group each line of its items. */
+export const linesOf = (item: ActivityItem): number => (item.t === "subagent" ? item.items.reduce((sum, inner) => sum + linesOf(inner), 0) : 1);
+
+/** The items without their first `skip` lines. A group cut in two keeps its name and its last lines. */
+export function skipLines(items: readonly ActivityItem[], skip: number): ActivityItem[] {
+  const out: ActivityItem[] = [];
+  let left = skip;
+  for (const item of items) {
+    const lines = linesOf(item);
+    if (left >= lines) left -= lines;
+    else if (left > 0 && item.t === "subagent") {
+      out.push({ ...item, items: skipLines(item.items, left) });
+      left = 0;
+    } else out.push(item);
+  }
+  return out;
+}

@@ -9,10 +9,10 @@ import { Button } from "../../ui/button.tsx";
 import { Fold } from "../../ui/fold.tsx";
 import { StatusIcon } from "../../ui/status-icon.tsx";
 import { visible, visibleLines } from "../../visible.ts";
-import { foldActivity, type ActivityItem } from "./activity-fold.ts";
+import { foldActivity, linesOf, skipLines, type ActivityItem } from "./activity-fold.ts";
 import { subagentName } from "./subagents.tsx";
 
-/** Lines past this many wait behind "Show N earlier lines". */
+/** Lines past this many wait behind "Show N earlier lines". Each line of a subagent's group counts. */
 const LIMIT = 50;
 
 const KIND: Record<Activity["kind"], string> = {
@@ -87,7 +87,8 @@ export function ActivityList({ activity, live, empty = "No activity.", subagents
   // The last line there when the feed opened. Key the feed by its call, so another call starts again.
   const [since] = useState(() => activity.reduce((max, line) => Math.max(max, line.seq), -Infinity));
   const items = foldActivity(activity, live);
-  const hidden = all ? 0 : Math.max(0, items.length - LIMIT);
+  const lines = items.reduce((sum, item) => sum + linesOf(item), 0);
+  const hidden = all ? 0 : Math.max(0, lines - LIMIT);
   if (items.length === 0 && !live) return <p className="text-xs text-muted">{empty}</p>;
   return (
     <div className="max-w-[900px]">
@@ -96,7 +97,7 @@ export function ActivityList({ activity, live, empty = "No activity.", subagents
           Show {plural(hidden, "earlier line")}
         </Button>
       )}
-      {items.slice(hidden).map((item) => (
+      {skipLines(items, hidden).map((item) => (
         <Item key={itemKey(item)} item={item} since={since} subagents={subagents} />
       ))}
       {items.length === 0 && <p className="text-xs text-muted">{empty}</p>}

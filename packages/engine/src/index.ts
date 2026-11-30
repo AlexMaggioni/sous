@@ -56,7 +56,7 @@ export {
 } from "./runs/run.js";
 export { removeAccount, useAccount, waitingRuns } from "./runs/run-accounts.js";
 export { isAgentCall, logAfter, stepView, type StepView } from "./runs/step-view.js";
-export { callRecords, type CallRecord } from "./runs/call-records.js";
+export { callRecords, unreadMessages, type CallRecord } from "./runs/call-records.js";
 export { runTexts } from "./runs/run-texts.js";
 export { tellResult, tellStep } from "./runs/tell.js";
 export { callerOf, closeSessionToken, openSessionToken, type SessionCaller } from "./runs/session-tokens.js";

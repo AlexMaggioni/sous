@@ -152,6 +152,11 @@ says.
   that failed. It lists the subagents the program started by itself, each with its type, what it
   was asked and how it ended, and each message the turn read, in order, with its sender. A `say`
   call names the sessions it went to.
+- A session's last call lists each message sent to it that no turn read, with its sender. Once no
+  turn can read one, because the run is over or it is a helper's message its parent had not read
+  when the parent's step ended, it shows under "Messages no turn read", marked "Read by no turn".
+  Any other shows under "Waiting for a turn", marked "Not read yet", whatever the step's status,
+  since the session's next send may read it. A subagent that sent a message goes by its type and its id.
 - A run lists its child runs.
 - A helper's turns show inside the call of the session that started them, one lane per helper,
   and a helper's panel links to that call.

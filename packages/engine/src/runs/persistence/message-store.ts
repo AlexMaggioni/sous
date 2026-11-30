@@ -12,10 +12,15 @@ import { crashPoint } from "../../crash-points.js";
 import { appendJsonLineDurably, readJsonLines } from "../../json-file.js";
 import { perRecipient, undelivered, type QueuedMessage, type QueueStore } from "../../protocol/queue.js";
 
+/** Every message stored in `file`, delivered or not, in the store's order. None when the file is missing. */
+export function storedMessages(file: string): QueuedMessage[] {
+  return readJsonLines<QueuedMessage>(file).sort((a, b) => a.order - b.order);
+}
+
 /** The store on `file`, with nothing delivered yet. The order goes on from the highest stored. */
 export function openMessageStore(file: string): QueueStore {
   const delivered = new Set<string>();
-  const stored = () => readJsonLines<QueuedMessage>(file);
+  const stored = () => storedMessages(file);
   return {
     append(message) {
       const now = stored();

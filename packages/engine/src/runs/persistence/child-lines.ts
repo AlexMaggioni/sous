@@ -11,9 +11,13 @@ import type { ChildLine, SessionRef } from "../../protocol/calls.js";
 import type { ChildEnd, ChildSetup, ChildStore } from "../../protocol/children.js";
 
 /** One line of the file: a child's line and its setup, or the end of the child of that name. */
-type Entry = { kind: "line"; line: ChildLine; setup?: ChildSetup } | { kind: "end"; name: string; how: ChildEnd };
+export type ChildEntry = { kind: "line"; line: ChildLine; setup?: ChildSetup } | { kind: "end"; name: string; how: ChildEnd };
+type Entry = ChildEntry;
 
 const sameSession = (a: SessionRef, b: SessionRef) => a.scope === b.scope && a.key === b.key;
+
+/** Every child's line and every child's end in `file`, in the order they were written, read once. */
+export const childEntries = (file: string): ChildEntry[] => readJsonLines<ChildEntry>(file);
 
 /** Every child's line in `file`, ended or not, read once. */
 export const childLines = (file: string): ChildLine[] => readJsonLines<Entry>(file).flatMap((entry) => (entry.kind === "line" ? [entry.line] : []));

@@ -209,6 +209,16 @@ function CallDetail({ step, detail, source }: { step: Step; detail: StepDetail; 
           <Deliveries deliveries={detail.deliveries} />
         </PanelPart>
       )}
+      {!!detail.unread?.length && (
+        <PanelPart title="Messages no turn read">
+          <Deliveries deliveries={detail.unread} unread />
+        </PanelPart>
+      )}
+      {!!detail.waiting?.length && (
+        <PanelPart title="Waiting for a turn">
+          <Deliveries deliveries={detail.waiting} waiting />
+        </PanelPart>
+      )}
       {detail.kind === "agent" && (
         <PanelPart title="Activity">
           <ActivityList key={`${step.key} ${step.call}`} activity={detail.activity} live={live} subagents={detail.subagents} empty={live ? "No activity yet. Lines show here as the agent works." : "No activity."} />

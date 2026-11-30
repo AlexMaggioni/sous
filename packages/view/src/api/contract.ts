@@ -299,6 +299,17 @@ export interface StepDetail {
   subagents?: Subagent[];
   /** Each message its turn read at its start, in the order it was delivered. Unset when it read none. */
   deliveries?: Delivery[];
+  /** The messages sent to the step's session that no turn read and none can read any more, in the
+   *  order the run's store keeps them. None can once the run is over, with no worker and an end
+   *  status, and a child's message its parent had not read when the parent's step ended, without a
+   *  pause or a stop of the run, never reaches a turn. Only the session's last call has them. Unset
+   *  when there are none. */
+  unread?: Delivery[];
+  /** The messages sent to the step's session that no turn has read yet and a later turn may still
+   *  read, in the order the run's store keeps them: each one not under `unread`, whatever the step's
+   *  status, since the session's next send may read it. A resumed run shows them here again. Only
+   *  the session's last call has them. Unset when there are none. */
+  waiting?: Delivery[];
 }
 
 /** A message a step call's turn read at its start, from its session's queue. */
@@ -313,9 +324,10 @@ export interface Delivery {
 }
 
 /** Who sent a message: the person with `sous tell`, another agent's session with `say`, and the
- *  subagent of its program that made the call, or a child session that reported done, failed or
- *  asked the person. A session goes by its label. */
-export type Sender = { kind: "person" } | { kind: "agent"; session: string; subagent?: string } | { kind: "child"; session: string; event: "done" | "failed" | "asked" };
+ *  subagent of its program that made the call with its type when a record of the session names
+ *  one, or a child session that reported done, failed or asked the person. A session goes by its
+ *  label. */
+export type Sender = { kind: "person" } | { kind: "agent"; session: string; subagent?: string; subagentType?: string } | { kind: "child"; session: string; event: "done" | "failed" | "asked" };
 
 /** A subagent the agent's program started by itself in a turn. */
 export interface Subagent {

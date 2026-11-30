@@ -21,7 +21,7 @@ export function SousCalls({ calls, subagents }: { calls: readonly SousCall[]; su
             <span className="font-mono">{visible(call.tool)}</span>
             <span className="text-muted">{call.accepted ? "Accepted" : call.code ? `Refused, ${visible(call.code)}` : "Refused"}</span>
             {call.to !== undefined && <span className="text-muted">To {call.to === "all" ? "all" : call.to.map(visible).join(", ")}</span>}
-            {call.joined &&<span className="text-muted">From your joined session</span>}
+            {call.joined && <span className="text-muted">From your joined session</span>}
             {call.subagent !== undefined && <span className="text-muted">From subagent {visible(subagentName(call.subagent, subagents))}</span>}
           </div>
           {call.args !== undefined && <code className="mt-1 block font-mono [overflow-wrap:anywhere]">{visible(JSON.stringify(call.args))}</code>}
