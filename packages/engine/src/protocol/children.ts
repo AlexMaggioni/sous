@@ -63,7 +63,7 @@ export type StartLimitVerdict =
  * The limits a `start` meets, in this order:
  *
  * - With no `start` in the grant it is refused with `outside_grant`.
- * - A name that is empty or has a space at either end is refused with `bad_arguments`, since no
+ * - A name that is empty or starts or ends with whitespace is refused with `bad_arguments`, since no
  *   script label can be such a name (a script label is trimmed), and a padded name would sit
  *   beside the label it pads.
  * - A name that has a line under this parent gives that child back, whatever the other limits say,

@@ -40,7 +40,10 @@ says.
   of its own.
 - A `start` with no `start` in the grant is refused with `outside_grant`, one past `max` or with a
   model the grant does not allow with `limit`, and one with a name another session of the run has
-  with `name_taken`. A `say` to a helper that has ended is refused with `session_ended`.
+  with `name_taken`. A name that is empty or starts or ends with whitespace is refused with
+  `bad_arguments`, a `start` from one of the program's own subagents with `subagent`, and one in a
+  session where no step runs, such as a joined session of a run with no worker, with `no_step`.
+  A `say` to a helper that has ended is refused with `session_ended`.
 - A room turn cannot start helpers: a `start` in a turn of a room's talk is refused with
   `outside_grant`, and its reply says why.
 - A helper's result, failure or question reaches its parent's queue. A parent that wants the
@@ -85,6 +88,23 @@ says.
 - A stop closes the step's way in for messages at once, so a message sent after it reaches no
   turn.
 
+### What a step may reach
+
+- Each session of a run gets `SOUS_SESSION_TOKEN` in its program's environment, in place of
+  `SOUS_RUN_ID`. Its run id is the part before the first dot. sous reads the token at each
+  command. A step reaches its own run and the runs it started, and anything else exits 66 with
+  `outside_grant`. A `sous tell` or `sous stop --step` of another session of its run follows its
+  grant, and a session may tell or stop its own helpers. A stop, pause, resume, rerun or discard
+  of its own run is refused, and so are `sous serve`, `prune`, `gc` and the commands that change a
+  schedule, a trigger, the service, an account, the sous skill and hook, or sous itself with
+  `sous update`.
+- Each agent step runs under its program's sandbox, which keeps it from writing sous's own data in
+  the home. Its folder, the home's `requests` folder and the git folder of its repository stay
+  writable. A step whose kept-out paths cover one it must write fails before its program starts.
+- A sous command in a sandboxed step's shell that writes goes to the run's worker as a signed
+  request, and the worker runs it. With no worker to take it, the command exits 66 with
+  `no_worker` and says whether it ran.
+
 ### The person
 
 - An agent's question no longer goes to the inbox. sous says the agent needs you and gives the
@@ -96,6 +116,8 @@ says.
 - `sous tell` to a step between two turns, such as while its check runs, replies with the
   delivery `queued`. The message waits for the step's next turn, and a step that ends without
   one, such as when its check passes, never reads it.
+- `sous join` exits 66 with `join_unserved` when the run's worker runs but could not serve sous's
+  tools to the program.
 - A message that points at the config file names the one sous reads, under `SOUS_HOME` when it is
   set, where it always named `~/.sous/config.json`.
 
@@ -109,6 +131,35 @@ says.
 - `sous rerun --reuse` and `sous resume --latest` keep a room's turns and a step's later turns
   that did not change, as they keep any other step. These turns had no call path before, so
   each ran again. A run recorded before this change still runs them again once.
+- A run whose worker dies, from a crash or a kill, resumes to the journal a run nobody cut off
+  would have, compared turn by turn in each session. It holds when the worker dies before a
+  turn's report, after the report and before its journal row, while a helper starts, while a
+  message is delivered, or while the person is in a joined session. A turn whose row was kept
+  never reaches its program again, and a turn cut off before its row runs again and is kept once.
+  A helper starts once, and a message reaches each session once, also one that the dying worker
+  had stored for some recipients and not yet for the others.
+- A resumed run writes each replayed turn of its journal once, under the call index it was
+  recorded with. A call that runs live takes an index past the highest recorded one, and a call
+  that runs again in place of a failed or paused one keeps that call's index.
+- A question or breakpoint that waited when the worker died keeps its id after the resume, and
+  the resume takes an answer given while no worker ran.
+- `sous stop <run>` also stops the runs its steps started with `sous run`, and the runs those
+  started, and the reply's `childRuns` names them. `sous show` lists them as `child run` lines.
+
+### The run page
+
+- A step's panel shows the sous calls its agent made and the recoveries it took, also for a call
+  that failed. It lists the subagents the program started by itself, each with its type, what it
+  was asked and how it ended, and each message the turn read, in order, with its sender. A `say`
+  call names the sessions it went to.
+- A run lists its child runs.
+- A helper's turns show inside the call of the session that started them, one lane per helper,
+  and a helper's panel links to that call.
+- The turns of one `send()` are one node, and its panel shows each turn as a call. Each agent
+  start in the run's event log records `inSend: { send, turn, first }`: the send of its session
+  and its turn within that send, both from 1, and the call index of the send's first turn. A
+  resumed or replayed run gives each turn the same numbers. Two steps with one label stay apart,
+  and a room member's turns stay in their talk.
 
 ### Triggers
 

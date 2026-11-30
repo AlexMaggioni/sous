@@ -57,6 +57,11 @@ rest in its own `vm` realm, with these globals:
   with `report`, and only the decider's report carries a result. A say to the members goes into
   the room's transcript, never into the run's message store. A member's
   `send(prompt, { in: room })` is an ordinary step whose say calls join the room.
+- The sous tools: the run's worker serves `mcp__sous__report`, `mcp__sous__say` and
+  `mcp__sous__start` to each agent step over a local MCP endpoint. A step ends on its agent's
+  `done` report. `can` on `session()` and `agent()` is the session's grant: whom its agent may
+  message or stop, and whether it may start helpers, sessions of the same run whose results reach
+  its queue. A call outside the grant is refused, and the turn goes on.
 - Code steps: `sh`, `js`, `py`, `run` and `waitUntil`. The engine runs them itself, so they get
   the journal, resume, retries and events of any step.
 - Flow: `parallel`, `pipeline`, `phase` and `log`. A retry is a plain loop in the script.

@@ -26,11 +26,18 @@ sous show "${SOUS_SESSION_TOKEN%%.*}" --json
 - The inbox. The questions belong to the person.
 - The other runs. sous refuses a command on any run but your own and the runs you started, with
   exit 66 and `outside_grant`. It refuses a `sous tell` or a `sous stop` of another step of your
-  own run the same way, unless your grant names that step.
+  own run the same way, unless your grant names that step or it is a helper you started. A helper
+  may also tell the session that started it.
 - Your own run as a whole. sous refuses a stop, pause, resume, rerun or discard of it, since that
   acts on every session of the run.
 - The workflow files, the schedules, the triggers, the daemon, the account, sous itself, and the
   sous skill and hook. sous refuses the commands that change them, and lets you read them.
+
+## The sandbox
+
+Your step cannot write sous's own data in the home. A sous command that writes, such as
+`sous tell`, goes to your run's worker, which runs it. When no worker takes it, it exits 66 with
+`no_worker`, and the message says whether it ran. Try again while the run runs, or tell the person.
 
 ## Asking the person
 

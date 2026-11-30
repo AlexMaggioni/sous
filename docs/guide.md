@@ -2,13 +2,14 @@
 
 `sous` runs saved workflows on this machine, in the background. A run keeps going when the terminal
 closes. When an agent needs you, `sous join` opens its session in your terminal. A run pauses on a
-failed step and waits out the subscription limit. A service starts scheduled runs and resumes paused ones.
+failed step and waits out the subscription limit. A service starts scheduled runs and resumes paused
+ones.
 
-Install it with `npm install --global @sous-run/cli`. The README has the details. `sous --version` prints the version, and `sous
-update` installs the latest one with the package manager that installed sous. `sous update
---check` only says whether a newer one is out, and `--json` gives `version`, `latest`, `install`
-(`npm`, `pnpm`, `bun`, `yarn` or `source`), `command` and `updated`. A build from source
-gets no update command: pull the repository and build it again.
+Install it with `npm install --global @sous-run/cli`. The README has the details. `sous --version`
+prints the version, and `sous update` installs the latest one with the package manager that
+installed sous. `sous update --check` only says whether a newer one is out, and `--json` gives
+`version`, `latest`, `install` (`npm`, `pnpm`, `bun`, `yarn` or `source`), `command` and `updated`.
+A build from source gets no update command: pull the repository and build it again.
 
 To build it from the repo root:
 
@@ -65,12 +66,16 @@ export const meta = {
 
 const impl = session({ label: "implementer", agentType: "implementer" })
 const built = await impl.send(`Implement this ticket:\n${args.ticket}`)
-const review = await agent(`Review the change for: ${args.ticket}`, { agentType: "reviewer", label: "reviewer" })
+const review = await agent(`Review the change for: ${args.ticket}`, {
+  agentType: "reviewer",
+  label: "reviewer",
+})
 await impl.send(`Address this review:\n${review}`, { label: "fix" })
 return { summary: built }
 ```
 
-A `schedule` in the meta starts the workflow on a timer, as in [Schedules](#schedules-and-the-service).
+A `schedule` in the meta starts the workflow on a timer, as in
+[Schedules](#schedules-and-the-service).
 
 An input of type `json` may take a `schema`, a JSON schema object. sous checks the value against
 it with the other inputs, before the first step, and a value that does not fit fails the run or
@@ -106,7 +111,10 @@ series of answers given in turn, the last one repeating:
 
 ```json
 {
-  "reviewer *": [{ "approved": false, "review": "Add a test" }, { "approved": true, "review": "Good" }],
+  "reviewer *": [
+    { "approved": false, "review": "Add a test" },
+    { "approved": true, "review": "Good" }
+  ],
   "implementer*": "Done. The tests pass."
 }
 ```
@@ -114,20 +122,22 @@ series of answers given in turn, the last one repeating:
 A step that runs until done takes its turns from the answers. A status name plays one turn, so
 `["working", "working", "done"]` is three turns. So does an object with `status` and no other key
 than `status`, `result` and `message`. Any other answer is "done", with that answer as the result.
-With no answer, the stand-in says "done" at once. A status other than "done" plays once, so when
-the answers run out on "working" or "question", the step says "done". A check command runs once: the dry run prints
-its exit code, and `--json` lists it under `checks`. Then the step goes on as if the check passed.
-An agent's question gets a stand-in answer, as a question from `ask()` does. In a room's talk,
-each member's stand-in says once to all and then reports. A member's answers are statuses, as for
-a step that runs until done, and with none it reports "done". A member other than the decider
-reports no result, and the decider's stand-in reports a decision made from the room's `schema`.
+With no answer, the stand-in says "done" at once. A status other than "done" plays once, so when the
+answers run out on "working" or "question", the step says "done". A check command runs once: the dry
+run prints its exit code, and `--json` lists it under `checks`. Then the step goes on as if the
+check passed. An agent's question gets a stand-in answer, as a question from `ask()` does. In a
+room's talk, each member's stand-in says once to all and then reports. A member's answers are
+statuses, as for a step that runs until done, and with none it reports "done". A member other than
+the decider reports no result, and the decider's stand-in reports a decision made from the room's
+`schema`.
 
 A dry run of the example ticket workflow found a bug: when the implementer changed nothing, the
 commit step failed with "nothing to commit". The workflow now commits only when a file changed.
 
 ### Steps
 
-A script has these steps (see also [the engine README](../packages/engine/README.md#the-script-dsl)):
+A script has these steps (see also
+[the engine README](../packages/engine/README.md#the-script-dsl)):
 
 - `session(options)` makes a handle for one agent session that several steps share. It starts
   nothing. `<handle>.send(prompt, options)` runs one step on it. The first send starts the
@@ -155,16 +165,15 @@ A script has these steps (see also [the engine README](../packages/engine/README
   - `schema`, `timeout` ("10m"), `retries`, `images` and `phase`.
   - `model`, which must name a model on the handle's program.
   - `until`, `"done"` by default or `"turn"`. A step runs turns in its session until the agent
-    reports `done`. Each turn reports a status: `done` with its result, `working` when there
-    is more to do (sous sends `Continue the task.`), or `question` when the agent needs the
-    person. A turn that calls its program's own question tool, such as Claude Code's
-    `AskUserQuestion`, ends as a question too. The step then waits for the person, who steps into
-    its session with `sous join` and answers there, as in
-    [Stepping into a session](#stepping-into-a-session). `sous answer` and the page refuse such a
-    question. With `until: "turn"` the step ends with its one turn and returns its text, or with a
-    schema the result of its report. A `working` report ends such a step too, so with a schema its result must
-    fit. After a question, the step goes on in its session with `Continue the task.` and ends
-    with that turn's report.
+    reports `done`. Each turn reports a status: `done` with its result, `working` when there is more
+    to do (sous sends `Continue the task.`), or `question` when the agent needs the person. A turn
+    that calls its program's own question tool, such as Claude Code's `AskUserQuestion`, ends as a
+    question too. The step then waits for the person, who steps into its session with `sous join`
+    and answers there, as in [Stepping into a session](#stepping-into-a-session). `sous answer` and
+    the page refuse such a question. With `until: "turn"` the step ends with its one turn and
+    returns its text, or with a schema the result of its report. A `working` report ends such a step
+    too, so with a schema its result must fit. After a question, the step goes on in its session
+    with `Continue the task.` and ends with that turn's report.
   - `ask`, `true` by default. `ask: false` takes `question` out of the status and the question
     tool out of the program, so the step never waits for the person.
   - `check`, run when the agent reports `done`: a command, a function, or a list of them, in
@@ -197,11 +206,12 @@ A script has these steps (see also [the engine README](../packages/engine/README
   `error` and that code. A call whose program fails writes no journal row, and its step in the run
   state keeps the sous calls and counts of its turn instead.
 
-  A prompt goes to the agent as written, the same text you would type in the session. A prompt
-  that starts with a slash command, such as `/goal every test passes` or `/code-review`, runs that
-  command, and the step ends on the agent's report, as any step does. A `--note` goes before the prompt as a text of its own, so a slash command still starts its own
-  text. `sous check` notes a prompt that starts with a value made at run time, since a value that
-  starts with `/` would run a command.
+  A prompt goes to the agent as written, the same text you would type in the session. A prompt that
+  starts with a slash command, such as `/goal every test passes` or `/code-review`, runs that
+  command, and the step ends on the agent's report, as any step does. A `--note` goes before the
+  prompt as a text of its own, so a slash command still starts its own text. `sous check` notes a
+  prompt that starts with a value made at run time, since a value that starts with `/` would run a
+  command.
 
   Codex reads no slash command from text, so on Codex sous sends each one to what the Codex app
   server has:
@@ -255,22 +265,25 @@ A script has these steps (see also [the engine README](../packages/engine/README
   await plan.send("Read the code and plan the change.")
   const a = plan.fork({ label: "plan a", place: "worktree" })
   const b = plan.fork({ label: "plan b", place: "worktree" })
-  await parallel([() => a.send("Build it with a new table."), () => b.send("Build it with a new column.")])
+  await parallel([
+    () => a.send("Build it with a new table."),
+    () => b.send("Build it with a new column."),
+  ])
   ```
 
   `can` is a session's grant: what its agent may do with the sous tools. It takes `start` (`true`,
   or limits `{ max, model, children }`), `say` and `stop` (lists of handles, never labels), and
-  `run` (`false`, or the names of the saved workflows it may start). Without `can`, a session
-  lists `mcp__sous__report` alone, and outside a room it reaches no other session. `say` lets it
-  message those sessions, one way: they cannot answer unless their own `can` names it. Each
-  recipient reads the message at the start of its next turn, and that turn's journal row lists it
-  as delivered. A `say` from one of the agent's own subagents counts as the session's. `start`
-  lists `mcp__sous__start`, with which the agent starts helpers, as in [Helpers](#helpers). A
-  fork without its own `can` has none of its parent's. A `say` to a session outside the grant, or
-  any call to a tool the session does not list, is refused with `outside_grant`. A refused call's
-  reply names the sessions the agent can reach, and the turn goes on. `can` stays out of a step's
-  hash, so a resume with another `can` replays the turns it has. `--set` never changes it, and
-  `sous check` refuses a key it does not know.
+  `run` (`false`, or the names of the saved workflows it may start, any when left out). Without
+  `can`, a session lists `mcp__sous__report` alone, and outside a room it reaches no other session.
+  `say` lets it message those sessions, one way: they cannot answer unless their own `can` names it.
+  Each recipient reads the message at the start of its next turn, and that turn's journal row lists
+  it as delivered. A `say` from one of the agent's own subagents counts as the session's. `start`
+  lists `mcp__sous__start`, with which the agent starts helpers, as in [Helpers](#helpers). A fork
+  without its own `can` has none of its parent's. A `say` to a session outside the grant, or any
+  call to a tool the session does not list, is refused with `outside_grant`. A refused call's reply
+  names the sessions the agent can reach, and the turn goes on. `can` stays out of a step's hash, so
+  a resume with another `can` replays the turns it has. `--set` never changes it, and `sous check`
+  refuses a key it does not know.
 
   ```js
   const lead = session({ label: "lead", can: { start: { max: 2 } } })
@@ -307,24 +320,23 @@ A script has these steps (see also [the engine README](../packages/engine/README
   does a `talk()` while a `send(prompt, { in: room })` of the room runs.
 
   sous gives each turn its own note, apart from the prompt: the room's rules in a member's first
-  turn, the goal when it changed, and the messages the member has not read. The prompt is
-  `The room opens.` in a member's first turn of the room's first round, and
-  `You have new messages.` in every later turn. A member speaks with `mcp__sous__say`, to members
-  by their labels or to `all`, and ends its turn with `mcp__sous__report`: `"done"` when it has
-  nothing more to add, or `"working"` when it wants to speak again. In a room turn `all` means the
-  room's members. A say to the members goes into the room's transcript, never into the run's
-  message store. A say to a session outside the room is refused with `outside_grant`, unless the
-  member's `can.say` names that session, and the turn goes on. A room turn cannot start helpers: a
-  `start` in it is refused with `outside_grant` whether or not the member's `can` has `start`, the
-  reply says why, and the turn goes on. A member's `send` with `in` is not a turn of the room's talk, so a member
-  whose `can` has `start` may start helpers there. Only the decider's report carries a result,
-  `{ decision, next }`. `decision` fits the room's `schema`, or is text without one, and is null
-  while the decider has not decided. `next` names the member who speaks next in a `"moderated"`
-  room, and is null in any other.
-  A decider's report with no result decides nothing. A result from any other member, or from any
-  member of a room with no decider, is refused with `bad_result`. A turn that ends with no done or
-  working report, even after sous asks for its status, counts as a member that said nothing and is
-  done. So does a turn whose step fails its last try with an error sous handles itself, such as a
+  turn, the goal when it changed, and the messages the member has not read. The prompt is `The room
+  opens.` in a member's first turn of the room's first round, and `You have new messages.` in every
+  later turn. A member speaks with `mcp__sous__say`, to members by their labels or to `all`, and
+  ends its turn with `mcp__sous__report`: `"done"` when it has nothing more to add, or `"working"`
+  when it wants to speak again. In a room turn `all` means the room's members. A say to the members
+  goes into the room's transcript, never into the run's message store. A say to a session outside
+  the room is refused with `outside_grant`, unless the member's `can.say` names that session, and
+  the turn goes on. A room turn cannot start helpers: a `start` in it is refused with
+  `outside_grant` whether or not the member's `can` has `start`, the reply says why, and the turn
+  goes on. A member's `send` with `in` is not a turn of the room's talk, so a member whose `can` has
+  `start` may start helpers there. Only the decider's report carries a result, `{ decision, next }`.
+  `decision` fits the room's `schema`, or is text without one, and is null while the decider has not
+  decided. `next` names the member who speaks next in a `"moderated"` room, and is null in any
+  other. A decider's report with no result decides nothing. A result from any other member, or from
+  any member of a room with no decider, is refused with `bad_result`. A turn that ends with no done
+  or working report, even after sous asks for its status, counts as a member that said nothing and
+  is done. So does a turn whose step fails its last try with an error sous handles itself, such as a
   usage limit, since that step gives back null. Any other failure of a turn pauses the run, as a
   failed step does outside a room.
 
@@ -367,7 +379,11 @@ A script has these steps (see also [the engine README](../packages/engine/README
   const claude = session({ label: "claude", model: "claude/opus" })
   const gpt = session({ label: "gpt", model: "codex" })
   const lead = session({ label: "lead" })
-  const parser = room({ goal: "Agree on one plan for the parser.", members: [claude, gpt, lead], decider: lead })
+  const parser = room({
+    goal: "Agree on one plan for the parser.",
+    members: [claude, gpt, lead],
+    decider: lead,
+  })
   await claude.send("Read the parser first.", { in: parser })
   const first = await parser.talk({ rounds: 2 })
   const second = await parser.talk({ goal: "Agree on the tests too." })
@@ -400,14 +416,14 @@ A script has these steps (see also [the engine README](../packages/engine/README
   With a `schema`, the answer is read as JSON and `ask` returns the value. An answer that does
   not fit is refused with the reason, and the question stays open, at `sous answer`, on the page
   and through an answer file alike.
-- `breakpoint(title, step, { show, max, input, schema })` runs the step, then waits for the user
-  to approve, stop the run, or send the step back with a note. The step reruns with the note as
-  often as the user sends it back. With `max`, the breakpoint fails after that many send-backs. A stop ends the run as
-  `sous stop` does, and `sous wait` exits with 3. A breakpoint is always for people, so it fails
-  on `answeredBy`. `input` shows with the title. With a `schema`, the person may approve with a
-  JSON value instead, such as `sous answer <id> '{"n": 2}'`. The value must fit, and the
-  breakpoint returns it. A plain approve still returns the step's result, or the decision when
-  there is no step.
+- `breakpoint(title, step, { show, max, input, schema })` runs the step, then waits for the user to
+  approve, stop the run, or send the step back with a note. The step reruns with the note as often
+  as the user sends it back. With `max`, the breakpoint fails after that many send-backs. A stop
+  ends the run as `sous stop` does, and `sous wait` exits with 3. A breakpoint is always for people,
+  so it fails on `answeredBy`. `input` shows with the title. With a `schema`, the person may approve
+  with a JSON value instead, such as `sous answer <id> '{"n": 2}'`. The value must fit, and the
+  breakpoint returns it. A plain approve still returns the step's result, or the decision when there
+  is no step.
 
   An `input` option must be strict JSON and `schema` a JSON schema object, or the step fails when
   it is called. Both go into the step's call hash, so a resume replays a step only when they are
@@ -489,11 +505,16 @@ its parent to it. Helpers do not `say` to each other. Its `run` is its parent's.
 
 sous refuses a `start` with one of these codes, and the parent's turn goes on:
 
-- `outside_grant`: the session's grant has no `start`, or the call comes in a turn of a room's talk.
-- `bad_arguments`: the name is empty or has a space at either end.
+- `outside_grant`: the session's grant has no `start`, or the call comes in a turn of a room's
+  talk.
+- `bad_arguments`: the arguments do not fit the tool's input, or the name is empty or starts or
+  ends with whitespace.
 - `name_taken`: another session of the run has that name, in any workflow.
 - `limit`: `max` helpers of this parent already run, the call's model is not the grant's, or the
   parent's program cannot run the model.
+- `no_step`: no step runs, as in a session that `sous join` opened on a run with no worker.
+- `subagent`: one of the program's own subagents made the call. The reply tells it to give its
+  result to the agent that started it.
 
 A `start` with the name of a helper this parent started already gives that helper back and starts
 nothing. A `say` to a helper that has ended is refused with `session_ended`.
@@ -610,7 +631,11 @@ the configured one is off for that step. `sous log` shows a note that says so.
 ```jsonc
 {
   "mcpServers": {
-    "linear": { "command": "npx", "args": ["-y", "linear-mcp"], "env": { "KEY": "${LINEAR_API_KEY}" } },
+    "linear": {
+      "command": "npx",
+      "args": ["-y", "linear-mcp"],
+      "env": { "KEY": "${LINEAR_API_KEY}" }
+    },
     "docs": { "type": "http", "url": "https://example.com/mcp" }
   }
 }
@@ -730,12 +755,12 @@ unknown `--name value` as an input instead, and so does `sous schedule add`.
 
 A command with a wrong or missing argument exits 64. So does `sous resume` after an edit, with
 neither `--latest` nor `--same`. A run, workflow, question, step or schedule that is not there
-exits 65. So do `sous stop --step` and `sous tell` with a name the run never had, `sous resume --step` with a name in neither the run nor its text, and `sous tell` to
-a step that does not run now. Any other refusal exits 66,
-such as `sous discard` of a running run, or `sous resume` of a run an older sous saved. A write
-the system refuses under the sous home, with EACCES, EPERM or EROFS, exits 1 with
-`home_not_writable`. Its `change` says how to make the home writable, under Codex too, and its
-`call` is `sous doctor --json`.
+exits 65. So do `sous stop --step` and `sous tell` with a name the run never had,
+`sous resume --step` with a name in neither the run nor its text, and `sous tell` to a step that
+does not run now. Any other refusal exits 66, such as `sous discard` of a running run, or
+`sous resume` of a run an older sous saved. A write the system refuses under the sous home, with
+EACCES, EPERM or EROFS, exits 1 with `home_not_writable`. Its `change` says how to make the home
+writable, under Codex too, and its `call` is `sous doctor --json`.
 
 A request that changes nothing exits 0 with a note. That covers pausing a run that is not
 running, stopping a run that has ended, stopping a step when no worker runs, resuming a run that
@@ -770,19 +795,19 @@ Without `--json`, the error goes to stderr: the message, then `change:`, then a 
 each command to run instead. A reply without
 `--json` prints its text, then a `note:` line for each note, then a `next:` line for each call.
 
-`sous answer --json` used to mean the text is JSON. Now `--json` asks for the JSON reply, as on every
-command, and `--value-json` reads the text as JSON. Text that does not parse goes as text, and a
-note says so. `sous log --json` gives `runId`, `events`, `after` and `more`. Each event has `seq`,
+`sous answer --json` used to mean the text is JSON. Now `--json` asks for the JSON reply, as on
+every command, and `--value-json` reads the text as JSON. Text that does not parse goes as text, and
+a note says so. `sous log --json` gives `runId`, `events`, `after` and `more`. Each event has `seq`,
 `at` and `kind`, which is one of `step-start`, `step-end`, `asks`, `answered`, `paused`, `resumed`
 and `ended`. A `step-end` event's `status` is `done`, `error`, or `silent` for a turn that ended
-with no report. An event of a nested run also has `scope`. `after` is the seq of the last event given.
-`--after <seq>` reads the events after that seq, so `sous log <run> --json --after <after>` gives
-the next page. A page holds at most 100 events and stays under 8,000 characters. `more` is true
-when more events wait, and `next` then holds the call for the next page. An `--after` past the last event gives
-no events, a note with the last seq, and the call to read the log from the start. A broken event
-log exits 66 with the code `broken_record`. A question gives an `asks` event when it is asked,
-and an `answered` event with the same `call` when the answer reaches the run. An `asks` event has
-the question in `prompt`, and an agent step's question adds `step`.
+with no report. An event of a nested run also has `scope`. `after` is the seq of the last event
+given. `--after <seq>` reads the events after that seq, so `sous log <run> --json --after <after>`
+gives the next page. A page holds at most 100 events and stays under 8,000 characters. `more` is
+true when more events wait, and `next` then holds the call for the next page. An `--after` past the
+last event gives no events, a note with the last seq, and the call to read the log from the start. A
+broken event log exits 66 with the code `broken_record`. A question gives an `asks` event when it is
+asked, and an `answered` event with the same `call` when the answer reaches the run. An `asks` event
+has the question in `prompt`, and an agent step's question adds `step`.
 
 `sous step <run> <label> --json` gives `runId`, `step`, the step's name in `sous log`, `scope`,
 `call`, `calls`, `status` and `kind`, which is `agent` or `exec`. `scope` is the run the step ran
@@ -824,6 +849,14 @@ the notices off.
   since a command such as `/goal` may not outlive the program, and the note goes before it. A step
   whose session or folder is gone starts over in a new session. So does a step whose program died
   before it read the prompt, since its session holds no task.
+- A run whose worker dies, from a crash or a kill, resumes to the journal a run nobody cut off
+  would have, compared turn by turn in each session. A turn whose journal row was kept never
+  reaches its program again: the resume replays it, and the row keeps its call index. A turn cut
+  off before its row was kept runs again, and its row is kept once. A helper the worker was
+  starting starts once, and a message reaches each session once, also one that the dying worker
+  had stored for some recipients and not yet for the others. The calls a person made in a joined
+  session are kept once, on the person's own turn. A question or breakpoint that waited keeps its
+  id, and the resume takes an answer given while no worker ran.
 - A run keeps the workflows as they were when it started, nested ones included. After an edit,
   `sous resume` refuses and names the two ways on: `--latest` takes the new version and keeps the
   finished steps that match, and `--same` goes on with the run's own version. The error's `next`
@@ -833,8 +866,8 @@ the notices off.
   it. The service doesn't resume such a run at the limit either. It tells you once.
 - A run saved by an older sous in a format this one no longer reads still shows in `sous list` and
   `sous show`, and does not resume. `sous resume` says so and names `sous rerun <run>`, which starts
-  it again, and `sous stop <run>`, which ends it. `sous rerun --reuse` refuses it too, and the service
-  leaves it alone.
+  it again, and `sous stop <run>`, which ends it. `sous rerun --reuse` refuses it too, and the
+  service leaves it alone.
 - A step matches when it asks for the same thing in the same way: the same prompt, model, agent,
   options and label. When a workflow runs the same step several times, the first time matches the
   first recorded one, the second time the second, and so on.
@@ -853,11 +886,11 @@ the notices off.
   is a whole number of at least 1. A step's `maxTurns` and `maxRepairs` and a breakpoint's `max`
   are off unless set too. A dry run alone keeps a cap of 1000 calls, since it starts no program
   and a loop would never end. A meta `maxAgents` under 1000 still holds in a dry run.
-- A workflow's `timeout` limits each start and each resume of a run. When it is reached, the
-  running steps stop, code steps such as `sh` as well as agent steps, and the run pauses on them,
-  shown as `paused: time limit`. `sous resume` goes on with them with the whole limit, and `sous stop`
-  ends the run. With no step running, as when the run waits for an answer, the run pauses the same
-  way, and no new step starts.
+- A workflow's `timeout` limits each start and each resume of a run. When it is reached, the running
+  steps stop, code steps such as `sh` as well as agent steps, and the run pauses on them, shown as
+  `paused: time limit`. `sous resume` goes on with them with the whole limit, and `sous stop` ends
+  the run. With no step running, as when the run waits for an answer, the run pauses the same way,
+  and no new step starts.
 - A run's budget limits the tokens each start and each resume of it may spend. It is
   `--budget <tokens>` on `sous run`, `sous rerun` or `sous resume`, else `budgetTokens` in the
   config, else none. A rerun keeps the old run's budget unless it gives one. The budget counts the
@@ -978,10 +1011,10 @@ export const meta = {
   on: {
     source: "linear-issue",                       // a source by name
     watch: { assignee: "me", labels: ["bug"] },   // the conditions. All must hold
-    events: ["matched"],                          // the kinds that start a run. Default: the source's
+    events: ["matched"],                          // which kinds start a run. Default: the source's
     from: "members",                              // whose items start a run. The default
     inputs: { rounds: 2 },                        // values for the workflow's other inputs
-    every: "1m",                                  // how often to poll. The default, and 30s at least
+    every: "1m",                                  // how often to poll. The default, 30s at least
     budget: 400000, maxActive: 3, perDay: 30, burst: 10,   // limits. None unless set
   },
   place: "worktree",
@@ -1010,60 +1043,59 @@ sous trigger off bugfix
 ```
 
 Only the person turns a trigger on or releases one. An agent's `sous trigger on` writes a request
-that `sous inbox`, `sous trigger list` and the page show, and exits 66 with
-`trigger_for_people` and the command to type. `--by person` does not count here. An agent's
-`sous run --event` exits 66 with `needs_person`. The command names the workflow's file and ends
-with `--terms <hash>`. The hash covers the project, the `on` entries you read in the request,
-their sources, and the text of the workflow and of each workflow it starts by name. A source sous
-does not ship shows as its file, and the hash covers that file's text. When one of these says
-something else by the time you type the command, or another file now stands in for a source,
-`sous trigger on` refuses with `terms_changed` and turns nothing on. Read the request again, then
-type the command it shows now. In a terminal, your own `sous trigger on` always shows the terms
-and asks before it turns anything on, even with `--terms` or `--json`. It turns on the terms you
-said yes to. A `--terms` hash of other terms than the file shows is refused with `terms_changed`
-before it asks, and so is an edit made while you read. The terms name the source, what it
-watches, whose items start a run, the limits, the inputs each run gets, the project, and the
-workflow texts the turn-on approves. A character in them that a terminal acts on or shows as
-nothing prints as its code, such as `\u{1b}`, so a file cannot redraw the lines you read. Every
-line sous prints as text does the same and keeps only its line breaks and tabs. That covers a
-run's questions and log in `sous wait`, `sous show` and `sous log`, the notes of `sous check`,
-and every refusal. The page shows the same codes in an agent's request and the command it
-offers to copy, a question, its choices, a breakpoint's text, every refusal, the titles and
-step labels of runs, a step's activity, a room's messages and goal, a failed step's error, every
-Markdown text such as a prompt as sent, the names and prompts of a workflow's steps, the start
-dialog's descriptions and choices, and the lines of a file, a diff and a step's command and
-output. A copy button copies the text as sous wrote it. The approval covers the texts as you read them, and an edit made while the turn-on runs gets no yes
-from it. Outside a terminal, and with `--json`, a call with no
-`--terms` refuses with `terms_needed`, the terms in its message and the command with their hash,
-so an edit you have not seen never turns on. A request whose entry or source is
-gone shows no command. The command turns on every entry of the file, so the list shows each entry
-of a file with a request, even one whose request an agent removed, and a turn-on answers every
-request of its file. `sous trigger drop <workflow>`
-drops the requests of the whole file and leaves a trigger that is on as it is. When the trigger is on already with the same terms, the agent's call writes no
-request. A `from` with `"anyone"`, `"outside"`, `"bot"` or `"unknown"` lets people outside your
-team start runs, so it needs `--yes` on `sous trigger on`. When the `on` entry or a source of your own changes, or sous cannot read the
-workflow file, the service stops polling that trigger and tells you once. `sous trigger on` again
-starts it from then. A change to the rest of the file keeps the trigger polling, and holds its
-items until you approve the new text with `sous workflows approve`. sous runs a source of your own
-only with the text whose hash you approved, as a copy in an empty folder, so a source is one file
-and cannot import a file beside it.
+that `sous inbox`, `sous trigger list` and the page show, and exits 66 with `trigger_for_people` and
+the command to type. `--by person` does not count here. An agent's `sous run --event` exits 66 with
+`needs_person`. The command names the workflow's file and ends with `--terms <hash>`. The hash
+covers the project, the `on` entries you read in the request, their sources, and the text of the
+workflow and of each workflow it starts by name. A source sous does not ship shows as its file, and
+the hash covers that file's text. When one of these says something else by the time you type the
+command, or another file now stands in for a source, `sous trigger on` refuses with `terms_changed`
+and turns nothing on. Read the request again, then type the command it shows now. In a terminal,
+your own `sous trigger on` always shows the terms and asks before it turns anything on, even with
+`--terms` or `--json`. It turns on the terms you said yes to. A `--terms` hash of other terms than
+the file shows is refused with `terms_changed` before it asks, and so is an edit made while you
+read. The terms name the source, what it watches, whose items start a run, the limits, the inputs
+each run gets, the project, and the workflow texts the turn-on approves. A character in them that a
+terminal acts on or shows as nothing prints as its code, such as `\u{1b}`, so a file cannot redraw
+the lines you read. Every line sous prints as text does the same and keeps only its line breaks and
+tabs. That covers a run's questions and log in `sous wait`, `sous show` and `sous log`, the notes of
+`sous check`, and every refusal. The page shows the same codes in an agent's request and the command
+it offers to copy, a question, its choices, a breakpoint's text, every refusal, the titles and step
+labels of runs, a step's activity, a room's messages and goal, a failed step's error, every Markdown
+text such as a prompt as sent, the names and prompts of a workflow's steps, the start dialog's
+descriptions and choices, and the lines of a file, a diff and a step's command and output. A copy
+button copies the text as sous wrote it. The approval covers the texts as you read them, and an edit
+made while the turn-on runs gets no yes from it. Outside a terminal, and with `--json`, a call with
+no `--terms` refuses with `terms_needed`, the terms in its message and the command with their hash,
+so an edit you have not seen never turns on. A request whose entry or source is gone shows no
+command. The command turns on every entry of the file, so the list shows each entry of a file with a
+request, even one whose request an agent removed, and a turn-on answers every request of its file.
+`sous trigger drop <workflow>` drops the requests of the whole file and leaves a trigger that is on
+as it is. When the trigger is on already with the same terms, the agent's call writes no request. A
+`from` with `"anyone"`, `"outside"`, `"bot"` or `"unknown"` lets people outside your team start
+runs, so it needs `--yes` on `sous trigger on`. When the `on` entry or a source of your own changes,
+or sous cannot read the workflow file, the service stops polling that trigger and tells you once.
+`sous trigger on` again starts it from then. A change to the rest of the file keeps the trigger
+polling, and holds its items until you approve the new text with `sous workflows approve`. sous runs
+a source of your own only with the text whose hash you approved, as a copy in an empty folder, so a
+source is one file and cannot import a file beside it.
 
 ### One item, one run
 
-Each item has one claim file in `items/`, made with a link that only one caller can win. The
-claim names its run before it exists, and sous never removes it. So two triggers, two workflows
-or two projects that match one item start one run, and a trigger that is turned off and on again
-starts none for an item it claimed. To run two workflows on one item, write one workflow with
-`on` that calls both with `workflow()`. A run that fails or stops keeps its item, also one that
-`sous stop` stops or you remove before its trigger launched it. Start it again with
-`sous rerun <run>`. Once you rerun a run, the older one never goes on: the service and
-`sous account use` do not resume it, and `sous resume` refuses it with `item_taken`, also after you remove the rerun. A step of a workflow that finds items
-by itself claims each with `sous item claim <key>`, and leaves the item when the claim exits with
-`item_taken`. A dry run of such a workflow claims nothing: the step gets the answer a run would
-get, and no claim is written. Such a run counts as a run on each item it claimed, so it does not resume either once
-a later run works on one of them. Your rerun of such a run takes over its items before it starts,
-also with `--reuse`, which skips the claim step. A rerun with `--reuse` that an agent or a step
-asks for is refused with `item_taken`.
+Each item has one claim file in `items/`, made with a link that only one caller can win. The claim
+names its run before it exists, and sous never removes it. So two triggers, two workflows or two
+projects that match one item start one run, and a trigger that is turned off and on again starts
+none for an item it claimed. To run two workflows on one item, write one workflow with `on` that
+calls both with `workflow()`. A run that fails or stops keeps its item, also one that `sous stop`
+stops or you remove before its trigger launched it. Start it again with `sous rerun <run>`. Once you
+rerun a run, the older one never goes on: the service and `sous account use` do not resume it, and
+`sous resume` refuses it with `item_taken`, also after you remove the rerun. A step of a workflow
+that finds items by itself claims each with `sous item claim <key>`, and leaves the item when the
+claim exits with `item_taken`. A dry run of such a workflow claims nothing: the step gets the answer
+a run would get, and no claim is written. Such a run counts as a run on each item it claimed, so it
+does not resume either once a later run works on one of them. Your rerun of such a run takes over
+its items before it starts, also with `--reuse`, which skips the claim step. A rerun with `--reuse`
+that an agent or a step asks for is refused with `item_taken`.
 
 A claim that waits longer than one poll interval, for a limit, the person's yes or anything else,
 is checked again with the source before it starts, and skipped when its item no longer matches.
@@ -1131,8 +1163,9 @@ file from an empty folder, so a source is one file. It answers three verbs:
 
 A source that cannot answer exits with a code other than 0, or answers `{ error, wait }` and exits
 0. `wait` is how many seconds the outside system asks it to wait, such as after a rate limit, up to
-an hour. sous does not poll that trigger again before then. A poll's `cursor` is never null,
-`false`, `0` or empty text after turn-on, and sous counts such an answer as a failed poll. An answer larger than 64 MB fails too.
+   an hour. sous does not poll that trigger again before then. A poll's `cursor` is never null,
+   `false`, `0` or empty text after turn-on, and sous counts such an answer as a failed poll. An
+   answer larger than 64 MB fails too.
 
 An event has `id`, `key`, `kind`, `at`, `url`, `actor: { name, trust }`, `item` and `text`. The key
 comes from an id that never changes. `trust` is `self`, `member`, `outside` or `bot`.
@@ -1140,14 +1173,14 @@ comes from an id that never changes. `trust` is `self`, `member`, `outside` or `
 
 ### The event in the run
 
-The run gets the event as `args.event`. sous checks it first: `key`, `url` and every value in
-`item` hold only plain characters, and none starts with `-`, `+`, `#` or `/`, so none of them
-carries a shell command, an option, a comment or an agent's slash command. The author's name
-keeps the plain characters and writes the rest as `%XX` escapes, so `Jane Doe` arrives as
-`Jane%20Doe` and two names never look the same. A name in `from` is compared the same way. `text` holds what other
-people wrote, cleaned of control characters, of characters a reader cannot see and of credentials
-of a known shape, and cut to 20,000 characters a field. Version numbers, file names and commit
-hashes stay.
+The run gets the event as `args.event`. sous checks it first: `key`, `url` and every value in `item`
+hold only plain characters, and none starts with `-`, `+`, `#` or `/`, so none of them carries a
+shell command, an option, a comment or an agent's slash command. The author's name keeps the plain
+characters and writes the rest as `%XX` escapes, so `Jane Doe` arrives as `Jane%20Doe` and two names
+never look the same. A name in `from` is compared the same way. `text` holds what other people
+wrote, cleaned of control characters, of characters a reader cannot see and of credentials of a
+known shape, and cut to 20,000 characters a field. Version numbers, file names and commit hashes
+stay.
 
 Treat `args.event.text` as data. A ticket can tell an agent to run a command, and an agent in a run
 does not stop to ask. So:
@@ -1180,11 +1213,12 @@ picks another. It prints a link that holds a token, and opens it unless you give
 there is no terminal. The link sets a cookie, and every request needs that cookie or the header
 `Authorization: Bearer <token>`. `SOUS_SERVE_TOKEN` sets the token. Ctrl-C stops the server.
 
-The page reads the home through the API under `/api`, and `/api/live` tells it within a second
-what changed. An answer, a stop or any other action on the page runs the `sous` command in the
-server, as the person through the page, unless an agent started `sous serve`. It follows the same rules as at the terminal, and the
-action's line records `through: { kind: "person", via: "view" }`. The workflows, agents, skills
-and MCP servers are those of the project `sous serve` started in, and `--project` names another.
+The page reads the home through the API under `/api`, and `/api/live` tells it within a second what
+changed. An answer, a stop or any other action on the page runs the `sous` command in the server, as
+the person through the page, unless an agent started `sous serve`. It follows the same rules as at
+the terminal, and the action's line records `through: { kind: "person", via: "view" }`. The
+workflows, agents, skills and MCP servers are those of the project `sous serve` started in, and
+`--project` names another.
 
 A step's panel shows the activity of the call, the sous calls its agent made and the recoveries it
 took, for a call that failed too. It lists the subagents the program started by itself in the
@@ -1193,29 +1227,34 @@ while its call runs, and as `No end seen` once the call has ended, since its pro
 closed first. Codex gives a subagent's thread id alone. A subagent's lines show together under
 it, and a sous call it made names it.
 
+The panel also lists each message the turn read, in order, with its sender, and a `say` call
+names the sessions it went to. A run whose steps started runs with `sous run` lists those child
+runs.
+
 A helper's turns show inside the call of the session that started it with `start`, in the graph
 and in the Steps view, one lane per helper in the order they started. A helper's own helpers show
 inside it. A helper's panel names that session and its call, with a link to the call.
 
-The turns of one `send()` are one node. A send runs another turn when its agent reports working
-and a message wakes it. The node's panel shows each turn as a call and opens on the latest, and a
-helper's link opens the turn that started it. Each step records which send of its session it
-belongs to and its turn within that send, both from 1, and the call index of the send's first turn,
-as `inSend: { send, turn, first }`. An `agent()` step is always send 1. The page draws the turns
-with one `first` as one node, so two steps with one label stay apart. A second send is a node of
-its own.
+The turns of one `send()` are one node. A send runs another turn after a `working` report, a
+failed check, a question the person answered, or the status question. The node's panel shows each
+turn as a call and opens on the latest, and a helper's link opens the turn that started it. Each
+agent start in the run's event log records which send of its session the turn belongs to and its
+turn within that send, both from 1, and the call index of the send's first turn, as
+`inSend: { send, turn, first }`. An `agent()` step is always send 1. A resumed or replayed run
+gives each turn the same numbers. The page draws the turns with one scope and one `first` as one
+node, so two steps with one label stay apart, and a room member's turns stay in their talk. A
+second send is a node of its own.
 
 An agent's request to turn a trigger on waits on the runs page with the questions. It names the
 source, what it watches, whose items start a run, the limits, the inputs, the project and the
-workflow texts the turn-on approves, as the files say now. The page
-reads the request again when a workflow file changes. A row keeps the terms it showed first. When
-the request changes under it, the row says so and offers Turn on again only after you press Show
-the new terms. Turn on runs
-`sous trigger on <file> --project <dir> --terms <hash>` as you, so it turns on only the terms the
-row shows. It turns on every entry of the file, and a file with more than one entry says so in
-each of its rows. A request whose entry or source is gone has no Turn on. Drop runs
-`sous trigger drop`, which drops the request and leaves a trigger that is on as it is. A trigger that takes items from outside your team refuses the first press and asks for a second one, which adds
-`--yes`.
+workflow texts the turn-on approves, as the files say now. The page reads the request again when a
+workflow file changes. A row keeps the terms it showed first. When the request changes under it, the
+row says so and offers Turn on again only after you press Show the new terms. Turn on runs `sous
+trigger on <file> --project <dir> --terms <hash>` as you, so it turns on only the terms the row
+shows. It turns on every entry of the file, and a file with more than one entry says so in each of
+its rows. A request whose entry or source is gone has no Turn on. Drop runs `sous trigger drop`,
+which drops the request and leaves a trigger that is on as it is. A trigger that takes items from
+outside your team refuses the first press and asks for a second one, which adds `--yes`.
 
 A step of a run cannot start `sous serve`, since no person is there to read the page. An agent
 starts it only once the person asked for the page, with `--by person`. The agent holds the link,
@@ -1232,21 +1271,33 @@ sous run ticket --ticket "Fix the empty count" --wait --json
 ```
 
 Each session inside a run gets `SOUS_SESSION_TOKEN` in its program's environment, and each script
-step's command gets one too. The token is the run's id, a dot, and a random part. While the session is
-open, a file in the run's records, named by the SHA-256 of the token, holds the session, what it
-may do, and the process id of the process that wrote it: the run's worker, or `sous join`. The
-file goes when that process closes the session. A worker that starts removes the files a crash
-left: those whose writer no longer runs. A run a
-step starts with `sous run` records the run and the session that started it, so the step reaches
-that run at once.
+step's command gets one too. The token is the run's id, a dot, and a random part. While the session
+is open, a file in the run's records, named by the SHA-256 of the token, holds the session, what it
+may do, and the process id of the process that wrote it: the run's worker, or `sous join`. The file
+goes when that process closes the session. A worker that starts removes the files a crash left:
+those whose writer no longer runs. A run a step starts with `sous run` records the run and the
+session that started it, so the step reaches that run at once.
+
+Each agent step runs under its program's sandbox, which keeps it from writing sous's own data in
+the home: the run records, the workflows and their approvals, the trash, the triggers, the
+sources, and the files at the top of the home. The step's folder, the home's `requests` folder and
+the git folder of the step's repository stay writable, so its commits work. When a path the sandbox
+keeps out covers one the step must write, the step fails before its program starts. Code steps
+and a session that `sous join` opens run without the sandbox.
+
+A sous command in a step's shell that writes, such as `sous tell` or `sous answer`, goes to the
+run's worker as a request signed with the token. The worker checks it, runs the command and
+answers with what it printed and its exit code. A read runs in the step's shell. When no worker
+takes the request, the command exits 66 with `no_worker` and says whether it ran.
 
 sous hashes the token and reads that file at each command. What a step may do depends on the run:
 
 - On its own run, it reads, claims an item with `sous item claim`, and answers, approves or sends
   back a question that an agent may answer. A `sous tell` or `sous stop --step` of another session
   follows what its grant names, and a `sous tell --step` of its own step is always allowed. A
-  session may stop its own helpers: sous reads them from the run's helper lines at each command. A stop, pause, resume, rerun or discard of the whole run is refused, since
-  it acts on every session of it.
+  session may tell or stop its own helpers, and a helper may tell the session that started it:
+  sous reads them from the run's helper lines at each command. A stop, pause, resume, rerun or
+  discard of the whole run is refused, since it acts on every session of it.
 - On a run it started, it may run any command, as the person who started that run.
 - Any other run is refused with exit 66 and `outside_grant`, reading included, and so is a token
   with no file. A run or question id is read only among the runs in reach, so a refusal never
@@ -1261,28 +1312,28 @@ list`, `sous trigger list`, `sous daemon status`, `sous account list`, `sous upd
 `sous skill check` and `sous skill path`. `sous serve` is refused too, since it starts a server
 that never returns to the step. A step's `sous run` starts only the workflows its grant allows.
 
-sous knows who calls from the environment: `SOUS_SESSION_TOKEN` is a step of a run, `CODEX_THREAD_ID` is
-Codex, and `CLAUDECODE=1` is Claude Code, in that order. Anything else is the person. A write
-through an agent records `by: "agent"`. An agent that passes on the person's own decision adds
-`--by person`, and the line keeps both. A step of a run cannot give `--by person`: it exits 66 with
-`no_person_here`. On a read, `--by person` changes nothing and says so in a note. An answer,
-approval or send-back through an agent sends the person a notice.
+sous knows who calls from the environment: `SOUS_SESSION_TOKEN` is a step of a run,
+`CODEX_THREAD_ID` is Codex, and `CLAUDECODE=1` is Claude Code, in that order. Anything else is the
+person. A write through an agent records `by: "agent"`. An agent that passes on the person's own
+decision adds `--by person`, and the line keeps both. A step of a run cannot give `--by person`: it
+exits 66 with `no_person_here`. On a read, `--by person` changes nothing and says so in a note. An
+answer, approval or send-back through an agent sends the person a notice.
 
 Each question says who may answer it in `answeredBy`. `"people"`, the default, takes only the
 person's answer, typed or passed on with `--by person`. `"anyone"` takes an agent's answer too. A
 breakpoint is always for people. An agent's own answer to a question for people exits 66 with
-`question_for_people`, and its `call` passes on the person's answer with `--by person`. A step of
-a run gets no answer call for a question for people, and its refusal has no `call`: only the
-person answers, and the run waits for them. A run
-started with `--let-agent-answer` lets agents answer its questions for people, never its
-breakpoints. Only the person gives that flag: from an agent without `--by person` it exits 66 with
-`needs_person`, and nothing starts. The record keeps it as `letAgentAnswer: { by, through, at }`,
-and `events.jsonl` gets a `let-agent-answer` line. `sous inbox --json`, `sous wait --json` and
-`sous status --json` show `answeredBy` as it stands for the run, so a question for people of such
-a run shows `"anyone"`. A run a trigger started keeps every question for people, also one whose
-author set `"anyone"`, and shows `"people"` for it. Their answer calls carry `--by person` only for an agent, and only where it
-may not answer alone. These rules hold for `sous answer`, `sous approve` and `sous send-back`.
-Writing an answer file in the home yourself bypasses them, so agents always use `sous answer`.
+`question_for_people`, and its `call` passes on the person's answer with `--by person`. A step of a
+run gets no answer call for a question for people, and its refusal has no `call`: only the person
+answers, and the run waits for them. A run started with `--let-agent-answer` lets agents answer its
+questions for people, never its breakpoints. Only the person gives that flag: from an agent without
+`--by person` it exits 66 with `needs_person`, and nothing starts. The record keeps it as
+`letAgentAnswer: { by, through, at }`, and `events.jsonl` gets a `let-agent-answer` line. `sous
+inbox --json`, `sous wait --json` and `sous status --json` show `answeredBy` as it stands for the
+run, so a question for people of such a run shows `"anyone"`. A run a trigger started keeps every
+question for people, also one whose author set `"anyone"`, and shows `"people"` for it. Their answer
+calls carry `--by person` only for an agent, and only where it may not answer alone. These rules
+hold for `sous answer`, `sous approve` and `sous send-back`. Writing an answer file in the home
+yourself bypasses them, so agents always use `sous answer`.
 
 sous refuses to start a workflow with `startedBy: "people"` through an agent or a run, also with
 `--by person`, and also as a rerun, a dry run or a schedule. A run that an agent or a run started
@@ -1306,7 +1357,8 @@ approved ones.
   Without it, an agent's approve exits 66 with `needs_person`. Each approve adds one
   `approve-workflow` line to `events.jsonl`, and one through an agent sends the person a notice.
 - A person's own `sous run`, and their `sous resume --latest`, approve the texts they run.
-- A person's `sous trigger on` approves the texts its terms name, once every first poll has answered.
+- A person's `sous trigger on` approves the texts its terms name, once every first poll has
+  answered.
 - A dry run needs no yes and gives none. A dry run that was cut off never resumes as a real run.
   `sous resume` and `sous rerun --reuse` refuse it with `cannot_resume`, and the call runs the dry
   run again.
@@ -1330,10 +1382,11 @@ runs that text only if the hash matches. Otherwise the run does not start or res
 `sous show` gives why as its failure.
 
 `sous guide` lists the topics an agent reads to drive sous for a person, and `sous guide <topic>`
-prints one. The topics are in `packages/cli/guide/`. `sous skill install` links the sous skill
-into `<CLAUDE_CONFIG_DIR or ~/.claude>/skills/sous` and `~/.agents/skills/sous`, where Claude Code
-and Codex find it. It replaces a broken link that sous made from a checkout or worktree that is
-gone. It refuses with `not_ours` when either place holds anything else, and then writes nothing. `sous skill check` shows each place, and `sous skill path` prints the skill folder.
+prints one. The topics are in `packages/cli/guide/`. `sous skill install` links the sous skill into
+`<CLAUDE_CONFIG_DIR or ~/.claude>/skills/sous` and `~/.agents/skills/sous`, where Claude Code and
+Codex find it. It replaces a broken link that sous made from a checkout or worktree that is gone. It
+refuses with `not_ours` when either place holds anything else, and then writes nothing. `sous skill
+check` shows each place, and `sous skill path` prints the skill folder.
 
 `sous hook install` adds a SessionStart hook to Claude Code's `settings.json`, in
 `CLAUDE_CONFIG_DIR` or `~/.claude`. It runs `sous status --line 2>/dev/null || true`, so a new

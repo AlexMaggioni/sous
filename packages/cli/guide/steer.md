@@ -58,9 +58,12 @@ Some steps take no message:
 sous stop <run> --step "implementer" --json
 ```
 
-The step stops and the run pauses on it, as `step_stopped`. `sous resume <run> --json` runs that
-step again from its start. Use this when the person wants a step done over, such as after they
-change a file the step reads.
+The step stops and the run pauses on it, as `step_stopped`. `sous resume <run> --json` goes on
+with that step in its own session, and `--note` tells it why it stopped. Use this when the person
+wants a step to stop now, such as before they change a file the step reads.
+
+A step whose agent started helpers stops with them, and the run pauses. A helper's name stops
+that helper and its own helpers alone: its parent reads that it was stopped, and the run goes on.
 
 ## Pause the run
 
@@ -76,8 +79,8 @@ The running steps finish, and nothing new starts. `sous resume <run> --json` goe
 sous stop <run> --json
 ```
 
-The run ends. sous commits what is left on its branch, which stays for review when the run changed a file. A stopped run does not resume. `sous rerun` starts
-it again from the start.
+The run ends. sous commits what is left on its branch, which stays for review when the run
+changed a file. A stopped run does not resume. `sous rerun` starts it again from the start.
 
 Stop or pause only when the person asks, or when a run does something they said it must not.
 Tell them what you stopped and why.

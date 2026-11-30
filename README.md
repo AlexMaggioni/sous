@@ -70,6 +70,9 @@ notifications, and CI runs the tests on Linux. To build it from source, see
   until the check passes.
 - **Sessions to keep, fork or share.** Several steps can go on in one session. A fork copies a
   session into a new one, and a room lets several sessions talk until they agree or one decides.
+- **Agents that start agents.** With `can`, a step's agent may start helper sessions of the same
+  run, message the sessions it names, and stop them. sous refuses any call outside that grant,
+  and `sous stop --step` stops a lead with its helpers.
 - **Your agents, skills and MCP servers.** sous reads them from [rulesync](https://github.com/dyoshikawa/rulesync)
   or from each program's own folders, and never writes into them.
 - **Runs in the background.** A run survives the terminal. A service starts scheduled runs and
@@ -79,8 +82,9 @@ notifications, and CI runs the tests on Linux. To build it from source, see
 - **An inbox.** A workflow's own questions, and breakpoints that wait for you to approve a step or
   send it back with a note.
 - **Resume.** A failed step pauses the run. `sous resume` runs it again and keeps every finished
-  step. A step cut off by a stop or a limit goes on in its own session. After you edit the
-  workflow, `sous resume --latest` keeps the steps that did not change.
+  step. A step cut off by a stop, a limit or a crash goes on in its own session, and a turn the
+  journal kept never runs again. After you edit the workflow, `sous resume --latest` keeps the steps
+  that did not change.
 - **Worktrees.** Each run gets a branch and a worktree, or works in the project folder, or in a
   scratch folder. A single step can also work on a branch of its own.
 - **Schedules.** A cron line in the workflow, or `sous schedule add`.
