@@ -186,6 +186,25 @@ export function programLines(program: "claude" | "codex", sessionId: string): Ar
 }
 
 /**
+ * The output schemas a program's own record of a session shows, none when sous sent the program
+ * none. An output schema gives the model Claude Code's StructuredOutput tool, and its answer comes
+ * as a call of it. Codex keeps each turn's settings in a turn_context line of its rollout, the
+ * output schema with them.
+ */
+export function nativeSchemas(program: "claude" | "codex", sessionId: string): unknown[] {
+  const lines = programLines(program, sessionId);
+  if (program === "claude") {
+    return lines.flatMap((line) => {
+      const content = (line.message as { content?: unknown } | undefined)?.content;
+      return Array.isArray(content) ? content.filter((block: { type?: string; name?: string }) => block.type === "tool_use" && block.name === "StructuredOutput") : [];
+    });
+  }
+  const contexts = lines.filter((line) => line.type === "turn_context").map((line) => line.payload as Record<string, unknown>);
+  if (contexts.length === 0) throw new Error(`the rollout of thread ${sessionId} keeps no turn context`);
+  return contexts.flatMap((context) => Object.entries(context).filter(([key, value]) => /schema/i.test(key) && value !== null && value !== undefined));
+}
+
+/**
  * The user messages a program kept in its session file, oldest first, as the text the program got.
  * Claude Code: the session's `user` lines under CLAUDE_CONFIG_DIR, or ~/.claude, past tool results
  * and the lines Claude Code adds itself (isMeta). Codex: the user messages of the thread's rollout

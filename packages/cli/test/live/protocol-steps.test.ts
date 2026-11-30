@@ -30,7 +30,7 @@ import { spawnSync } from "node:child_process";
 import { describe, test, type TestContext } from "node:test";
 import { listRecords } from "@sous-run/engine";
 import { addCalculator } from "../helpers/calculator.js";
-import { liveWorld, programLines, programPrompts, turnLine, turnsOf, type LiveWorld, type RunState } from "../helpers/live-run.js";
+import { liveWorld, nativeSchemas, programPrompts, turnLine, turnsOf, type LiveWorld, type RunState } from "../helpers/live-run.js";
 import { sentCalls } from "../helpers/sent.js";
 
 const ON = process.env.SOUS_LIVE_PROTOCOL === "1";
@@ -122,22 +122,6 @@ function world(t: TestContext, name: string, program: Program, prompt: string): 
   made.write(".sous/workflows/step.js", script(program, prompt, made.project));
   t.diagnostic(`home ${made.home}, project ${made.project}`);
   return made;
-}
-
-/** Whether the program's own record of the session shows an output schema. */
-function nativeSchemas(program: Program, sessionId: string): unknown[] {
-  const lines = programLines(program, sessionId);
-  if (program === "claude") {
-    // An output schema gives the model Claude Code's StructuredOutput tool, and its answer comes as a call of it.
-    return lines.flatMap((line) => {
-      const content = (line.message as { content?: unknown } | undefined)?.content;
-      return Array.isArray(content) ? content.filter((block: { type?: string; name?: string }) => block.type === "tool_use" && block.name === "StructuredOutput") : [];
-    });
-  }
-  // Codex keeps each turn's settings in a turn_context line, the output schema with them.
-  const contexts = lines.filter((line) => line.type === "turn_context").map((line) => line.payload as Record<string, unknown>);
-  assert.ok(contexts.length > 0, "the rollout keeps the turns' contexts");
-  return contexts.flatMap((context) => Object.entries(context).filter(([key, value]) => /schema/i.test(key) && value !== null && value !== undefined));
 }
 
 for (const program of ["claude", "codex"] as const) {
