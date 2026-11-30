@@ -265,13 +265,12 @@ A script has these steps (see also [the engine README](../packages/engine/README
   message those sessions, one way: they cannot answer unless their own `can` names it. Each
   recipient reads the message at the start of its next turn, and that turn's journal row lists it
   as delivered. A `say` from one of the agent's own subagents counts as the session's. `start`
-  lists `mcp__sous__start`. A helper's result reaches its parent's next turn. A parent that
-  reported `working` and still waits inside its turn, such as on a sleep, hears once per turn that
-  a message waits, and reads it once it ends the turn. A fork without its own `can` has none of its parent's. A `say` or a
-  `start` the grant does not allow is refused with `outside_grant`, and the reply names the
-  sessions the agent can reach. `can` stays out of a step's hash, so a resume with another `can`
-  replays the turns it has. `--set` never changes it, and `sous check` refuses a key it does not
-  know.
+  lists `mcp__sous__start`, with which the agent starts helpers, as in [Helpers](#helpers). A
+  fork without its own `can` has none of its parent's. A `say` to a session outside the grant, or
+  any call to a tool the session does not list, is refused with `outside_grant`. A refused call's
+  reply names the sessions the agent can reach, and the turn goes on. `can` stays out of a step's
+  hash, so a resume with another `can` replays the turns it has. `--set` never changes it, and
+  `sous check` refuses a key it does not know.
 
   ```js
   const lead = session({ label: "lead", can: { start: { max: 2 } } })
@@ -454,6 +453,57 @@ for (let round = 1; round <= args.rounds; round++) {
 write instead. A loop replaces `retry()` and `gate()`, and `ask()` replaces `checkpoint()`. The
 step options `keepSession`, `continue`, `isolation`, `configOptions` and `answeredBy` fail the
 script the same way.
+
+### Helpers
+
+A helper is an agent session that a step's agent starts by itself with `mcp__sous__start`, when
+its session's `can` has `start`. It is a session of the same run, and the session that started it
+is its parent. It is not one of the program's own subagents, which run inside the parent's
+session.
+
+```js
+const lead = session({ label: "lead", can: { start: { max: 2, model: "haiku" } } })
+await lead.send("Start helpers named fix-add and fix-subtract to fix add and subtract.")
+```
+
+`start` takes `name`, the helper's label, `prompt`, its first prompt as typed, and `model`, which
+may be left out. The helper runs on its parent's program, in its parent's folder, at its parent's
+effort. Its model is the call's `model`, else the grant's, else its parent's. The call answers at
+once that the helper started.
+
+`can.start` takes `true`, which sets no limit, or limits:
+
+- `max`: how many of this parent's helpers run at one time. A helper runs from its start until it
+  reports `done` or ends, and one that waits for the person runs.
+- `model`: the one model a helper may use. sous compares it with the call's `model` after the
+  run's model routing.
+- `children`: `true` gives each helper `start` with the same limits. Without it, a helper starts
+  no helpers.
+
+A helper's grant is the default one, cut down to its parent's. It may `say` to its parent, and
+its parent to it. Helpers do not `say` to each other. Its `run` is its parent's.
+
+sous refuses a `start` with one of these codes, and the parent's turn goes on:
+
+- `outside_grant`: the session's grant has no `start`.
+- `bad_arguments`: the name is empty or has a space at either end.
+- `name_taken`: another session of the run has that name, in any workflow.
+- `limit`: `max` helpers of this parent already run, the call's model is not the grant's, or the
+  parent's program cannot run the model.
+
+A `start` with the name of a helper this parent started already gives that helper back and starts
+nothing. A `say` to a helper that has ended is refused with `session_ended`.
+
+A parent that wants the results ends its turn with a `working` report. A helper's result, why it
+failed or was stopped, or a line that it waits for the person, goes to the parent's queue, and sous
+starts the parent's next turn with it. A parent that reported `working` and still waits inside its
+turn, such as on a sleep, hears once per turn that a message waits, and reads it once it ends the
+turn. A `say` from the parent to a helper that reported done gives that helper a new turn.
+
+After the parent reports `done`, its step waits for its helpers, then ends with that report. A
+helper's later result reaches nobody. Helpers end with their parent's step, and a helper also ends
+when it fails or is stopped. `sous stop <run> --step` stops a parent with its helpers, or one
+helper alone, as in [Runs](#runs).
 
 ## Agents
 
@@ -658,7 +708,7 @@ the service resumes it. `sous show` prints it, and `sous doctor` checks the acco
 | `sous approve <q>`, `sous send-back <q> <note>` | answer a breakpoint. `sous answer <q> stop` stops the run. |
 | `sous pause <run>`, `sous resume <run> [--latest \| --same]` | finish the running steps and start nothing new; go on from there |
 | `sous stop <run>` | end the run. sous commits what is left in its worktrees and removes their folders. The branches stay, unless they never moved. The stop also stops each child run, which is a run that a step of it started with `sous run`, and the runs those started. The reply's `childRuns` names them. A run whose worker still starts stops once the worker is ready, before its first step. `--step` stops no child run. |
-| `sous stop <run> --step <name>` | stop one running step, by the name `sous log` gives it, such as `"ticket A: implementer"`. The run pauses on it, and `sous resume` goes on with it in its session. A session that started helpers with `start` stops with them, also while it waits for them between its turns. A helper stops alone, with its own helpers: its parent reads that the person stopped it, and the run goes on. |
+| `sous stop <run> --step <name>` | stop one running step, by the name `sous log` gives it, such as `"ticket A: implementer"`. The run pauses on it, and `sous resume` goes on with it in its session. A session that started helpers with `start` stops with them, while its turn runs or while it waits for them between turns. A helper stops alone, with its own helpers: its parent reads that the person stopped it, and the run goes on. |
 | `sous join <run> <step> [--call N]` | step into an agent step's session in this terminal, as in [Stepping into a session](#stepping-into-a-session). A helper's name opens the helper's session. |
 | `sous tell <run> --step <name> "<message>" [--call N]` | give a running agent step a message, which it reads after its current tool call. The step goes on. The step is its label or its name in `sous log`, as `sous step` takes it. Each running call of the step gets it, and `--call N` tells only the Nth call, counted as `sous step --call` counts them. The reply's `calls` lists each call told with its `step` name, its `call` number and its `delivery`. The reply's `delivery` is `delivered`, `pending` while the step has not read it within 5 seconds, or `queued` when the step is between two turns, such as while its check runs. A queued message waits for the step's next turn, and a step that ends without one, such as when its check passes, never reads it. A tell from a step's session on its own run follows `say`: the message is from that session, and comes after the person's messages. A code step fails with `step_takes_no_message`, a step that does not run now with `step_not_running`, and a step in a turn that takes no message for a moment, such as a compact, with `turn_not_steerable`. |
 | `sous resume <run> --note "<message>" [--step <name>]` | resume, and send the message with the first agent call that runs, as a text of its own before the prompt. `--step` gives it to that step's first call instead, by its label or its name in `sous log`, or by a label the workflow's text writes for a step the run has not reached yet, the new text with `--latest`. A name in neither exits 65 with `no_such_step`, a code step exits 66 with `step_takes_no_message`, and the run stays paused. When no agent call took the note, `sous log` says it reached no step. When the step already finished, a note says the message reaches it only if the workflow calls it again. The step's activity shows a `note` line, and the `resume` line in `events.jsonl` holds the message. A run that runs already does not resume, and the reply gives the `sous tell` call instead. |
@@ -698,14 +748,14 @@ object that holds it under `runs`, `questions`, `workflows`, `schedules` or `pro
 
 `sous show <run> --json` is short: the status, the time and tokens, each step's label, status, time
 and tokens, the questions, and the failure when there is one. A helper's step adds `parent`, the
-`label` of the session that started it, and `turn`, the call index of the turn that started it. A step's status is `silent` when its
-turn ended with no report to sous, so it is not done. Its next call shows how the step went on.
-The plain `sous show` and `sous step` print the same word. It keeps the last 30 steps, and a note
-says how many earlier steps `--full` shows. `--full` adds `record` and `state`, which
-`show --json` printed before, and gives each question with every field the inbox keeps. A run
-paused at a usage limit has `resumesAt`, the time the service resumes it. A run whose steps started
-runs with `sous run` has `childRuns`: each one's id, workflow, status and the session that started
-it, oldest first. The plain `sous show` lists them as `child run` lines.
+`label` of the session that started it, and `turn`, the call index of the turn that started it. A
+step's status is `silent` when its turn ended with no report to sous, so it is not done. Its next
+call shows how the step went on. The plain `sous show` and `sous step` print the same word. It keeps
+the last 30 steps, and a note says how many earlier steps `--full` shows. `--full` adds `record` and
+`state`, which `show --json` printed before, and gives each question with every field the inbox
+keeps. A run paused at a usage limit has `resumesAt`, the time the service resumes it. A run whose
+steps started runs with `sous run` has `childRuns`: each one's id, workflow, status and the session
+that started it, oldest first. The plain `sous show` lists them as `child run` lines.
 
 `sous wait --json` gives a run's status with three new words. `stopped` was `aborted`.
 `interrupted` is a run whose worker died. `not started` is a run with no state and no worker. A
@@ -730,17 +780,19 @@ log exits 66 with the code `broken_record`. A question gives an `asks` event whe
 and an `answered` event with the same `call` when the answer reaches the run. An `asks` event has
 the question in `prompt`, and an agent step's question adds `step`.
 
-`sous step <run> <label> --json` gives `runId`, `step`, the step's name in `sous log`, `scope`, `call`, `calls`, `status` and
-`kind`, which is `agent` or `exec`. `scope` is the run the step ran in: the run's id, or a nested
-run's. An agent step adds `model` and `prompt`, and a code step adds `command` and `output`, the
-end of what it printed. Both add `failure` when the step failed, `result`, which for an agent step
-is the start of its result, and `activity`, the step's entries oldest first. Each entry has `seq`,
-`at`, `kind` and `text`. An agent step with a session adds `session`: its `id`, `program`,
-`folder` and `join` line, and a helper's adds `parent`, as `sous show --json` gives it. The kinds are `prompt`, `text`, `tool`, `tool-result`, `command`, `output`
-and `error`. An entry from a subagent the program started by itself adds `subagent`, its id. An entry's text keeps at most 2,000 characters, with passwords, tokens and the values
-of your secrets hidden. The reply shows the last 20 entries and stays under 8,000 characters, so the
-oldest entries go first, and one note says how many. `--full` keeps every entry and drops the
-8,000 character limit.
+`sous step <run> <label> --json` gives `runId`, `step`, the step's name in `sous log`, `scope`,
+`call`, `calls`, `status` and `kind`, which is `agent` or `exec`. `scope` is the run the step ran
+in: the run's id, or a nested run's. An agent step adds `model` and `prompt`, and a code step adds
+`command` and `output`, the end of what it printed. Both add `failure` when the step failed,
+`result`, which for an agent step is the start of its result, and `activity`, the step's entries
+oldest first. Each entry has `seq`, `at`, `kind` and `text`. An agent step with a session adds
+`session`: its `id`, `program`, `folder` and `join` line, and a helper's adds `parent`, as `sous
+show --json` gives it. The kinds are `prompt`, `text`, `tool`, `tool-result`, `command`, `output`
+and `error`. An entry from a subagent the program started by itself adds `subagent`, its id. An
+entry's text keeps at most 2,000 characters, with passwords, tokens and the values of your secrets
+hidden. The reply shows the last 20 entries and stays under 8,000 characters, so the oldest entries
+go first, and one note says how many. `--full` keeps every entry and drops the 8,000 character
+limit.
 
 The other new replies have these keys: `pause` has `runId`, `status` and `pausing`.
 `stop` has `runId`, `outcome` and `status`, and with `--step`, `runId`, `step`, `stopping` and

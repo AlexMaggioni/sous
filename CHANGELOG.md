@@ -27,8 +27,33 @@ says.
   own `can` has none of its parent's. `can` stays out of a step's hash.
 - `mcp__sous__say` sends a message to the sessions that `can.say` names, one way. Each one reads
   it at the start of its next turn, and that turn's journal row lists it as delivered.
-- A `say` or a `start` the grant does not allow is refused with `outside_grant`, and the reply
-  names the sessions the agent can reach. The turn goes on.
+- A `say` to a session outside the grant, or a call to a tool the session does not list, is
+  refused with `outside_grant`. A refused call's reply names the sessions the agent can reach, and
+  the turn goes on.
+
+### Helpers
+
+- `mcp__sous__start` with `name`, `prompt` and an optional `model` starts a helper: a session of
+  the same run, on its parent's program, in its parent's folder. A session lists it when its
+  `can.start` is `true` or limits `{ max, model, children }`. A helper's grant is the default one,
+  cut down to its parent's, and it may `say` to its parent. `children: true` lets it start helpers
+  of its own.
+- A `start` with no `start` in the grant is refused with `outside_grant`, one past `max` or with a
+  model the grant does not allow with `limit`, and one with a name another session of the run has
+  with `name_taken`. A `say` to a helper that has ended is refused with `session_ended`.
+- A helper's result, failure or question reaches its parent's queue. A parent that wants the
+  results ends its turn with a `working` report, and its next turn reads them. A parent that
+  reported `working` and still waits inside its turn, such as on Codex's `clock.sleep`, hears once
+  per turn that a message waits. A parent that reported `done` waits for its helpers, and helpers
+  end with their parent's step.
+- `sous show --json` and `sous step --json` give a helper's `parent`. `sous join` on a helper's
+  name opens the helper's session.
+- `sous stop <run> --step <lead>` stops a lead and its helpers, while the lead's turn runs or
+  while it waits between turns, and pauses the run. `--step <helper>` stops that helper and its
+  own helpers alone: its parent reads that it was stopped, and the run goes on. A parent's own
+  session may stop its helpers.
+- A resumed run starts each helper that had not ended, once, and replays the turns it had. A
+  lead's turn that a stop or a crash cut off finds its helpers again.
 
 ### How a step runs
 
