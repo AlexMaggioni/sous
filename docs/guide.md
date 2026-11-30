@@ -265,7 +265,9 @@ A script has these steps (see also [the engine README](../packages/engine/README
   message those sessions, one way: they cannot answer unless their own `can` names it. Each
   recipient reads the message at the start of its next turn, and that turn's journal row lists it
   as delivered. A `say` from one of the agent's own subagents counts as the session's. `start`
-  lists `mcp__sous__start`. A fork without its own `can` has none of its parent's. A `say` or a
+  lists `mcp__sous__start`. A helper's result reaches its parent's next turn. A parent that
+  reported `working` and still waits inside its turn, such as on a sleep, hears once per turn that
+  a message waits, and reads it once it ends the turn. A fork without its own `can` has none of its parent's. A `say` or a
   `start` the grant does not allow is refused with `outside_grant`, and the reply names the
   sessions the agent can reach. `can` stays out of a step's hash, so a resume with another `can`
   replays the turns it has. `--set` never changes it, and `sous check` refuses a key it does not

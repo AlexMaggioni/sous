@@ -56,7 +56,7 @@ import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { appendFileSync, copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { appendLog, callEntry, debug, decide, limitRule, mcpCall, mcpTools, loginPresent, mcpSummary, personLine, personStays, readJsonLines, sessionMessages, waitFor, makeEdits } from "./lib.mjs";
+import { appendLog, callEntry, debug, decide, limitRule, mcpCall, mcpTools, loginPresent, mcpSummary, personLine, personStays, readJsonLines, sessionMessages, waitFor, makeEdits, sleepTurn } from "./lib.mjs";
 
 const VERSION = process.env.FAKE_VERSION ?? "0.169.0";
 const argv = process.argv.slice(2);
@@ -377,6 +377,7 @@ function steer(params, reply) {
     return { code: -32600, message, data: { message, codexErrorInfo: { activeTurnNotSteerable: { turnKind: turn.notSteerable } }, additionalDetails: null, misalignment: null } };
   }
   log("read");
+  turn.steered += 1;
   transcript(thread, text);
   const base = { threadId: thread.id, turnId: turn.id };
   const item = { type: "userMessage", id: `user_${randomUUID().slice(0, 8)}`, clientId: params.clientUserMessageId ?? null, content: params.input ?? [] };
@@ -465,7 +466,7 @@ async function runTurn(thread, turnId, params) {
   const noted = decision.schema ?? null;
   // A lateInterrupt rule's turn with a background subagent hears a turn/interrupt without stopping.
   const late = decision.lateInterrupt && decision.subagent?.background === true;
-  const turn = { id: turnId, interrupted: false, late, heard: false, notSteerable: decision.notSteerable, noSteer: decision.noSteer };
+  const turn = { id: turnId, interrupted: false, late, heard: false, notSteerable: decision.notSteerable, noSteer: decision.noSteer, steered: 0 };
   thread.turn = turn;
   const model = params.model ?? thread.model;
   const base = { threadId: thread.id, turnId };
@@ -549,6 +550,12 @@ async function runTurn(thread, turnId, params) {
   // threads that run at once differ by their turn and the baseline sorts them the same way each time.
   if (holdLine) appendLog({ ...turnLine, ...(turn.interrupted ? {} : { calls: await runCalls(thread, decision.calls, base, params, turn) }) });
   else if (decision.autoReport && decision.kind === "answer" && !turn.interrupted) appendLog({ program: "codex", sessionId: thread.id, turnPrompt: prompt, calls: await runCalls(thread, decision.calls, base, params, turn), autoReport: true });
+  // The rule's sleep, as clock.sleep, which a turn/steer ends early.
+  if (decision.sleep && decision.kind === "answer" && !turn.interrupted) {
+    const before = turn.steered;
+    const ended = await sleepTurn(decision.sleep, () => turn.steered > before, () => turn.interrupted);
+    appendLog({ program: "codex", sessionId: thread.id, turnPrompt: prompt, sleep: ended, at: Date.now() });
+  }
   // A foreground subagent's parent turn stays the thread's active turn until the child's
   // turn/completed, so turn/interrupt and turn/steer find it (S5's frames-wait). A background
   // subagent's parent turn ends at its own turn/completed, before the child's (frames-nowait).

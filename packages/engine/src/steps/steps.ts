@@ -38,6 +38,7 @@ import { NO_USAGE, runOnHarness } from "./on-harness.js";
 import { createStepSessions } from "./step-session.js";
 import { createChildDriver, type ChildDriver } from "../turns/children.js";
 import { createDeliveries } from "./deliveries.js";
+import { withHeard } from "./waiting-note.js";
 import { joinedValue } from "./joined.js";
 import { JOINED } from "../turns/status.js";
 
@@ -161,8 +162,9 @@ export interface Steps extends AgentRunner {
 export function createSteps(options: StepsOptions): Steps {
   const { programs, programFor } = programsOf(options);
   const noteFor = noteTaker(options.note);
-  // The children's driver keeps the late messages out of the queue the steps read.
-  const driver = createChildDriver({ ...(options.children ? { store: options.children } : {}), ...(options.queue ? { queue: options.queue } : {}) });
+  // The children's driver keeps the late messages out of the queue the steps read. A message stored
+  // for a turn that reported working and still runs steers the waiting note into it.
+  const driver = createChildDriver({ ...(options.children ? { store: options.children } : {}), ...(options.queue ? { queue: withHeard(options.queue, (to) => sessions?.queued(to)) } : {}) });
   const deliveries = createDeliveries(driver.queue);
   const holds = options.holds;
   // The turns that run now, by session, and the sessions join() hands over between turns.

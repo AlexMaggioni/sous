@@ -107,8 +107,17 @@ export const WORDS = {
   /** The reply to an accepted say, with the recipients' labels in the order the call named them. */
   said: (labels: readonly string[]) =>
     labels.length < 2 ? `Sent to ${labels.join("")}. It reads it at the start of its next turn.` : `Sent to ${labels.slice(0, -1).join(", ")} and ${labels.at(-1)}. Each reads it at the start of its next turn.`,
-  /** The reply to an accepted start, which launched the helper `name`. */
-  started: (name: string) => `Started ${name}. Its result comes to you in a later turn.`,
+  /**
+   * The note sous steers into a turn that reported working and still runs, once per turn, when a
+   * message reaches its session's queue (steps/waiting-note.ts). It is not a message: no row
+   * delivers it.
+   */
+  messageWaits: "A message waits for you. You read it once you end this turn with mcp__sous__report, so stop waiting and end the turn.",
+  /**
+   * The reply to an accepted start, which launched the helper `name`. The parent reads the
+   * helper's result in a later turn, so it ends its turn rather than wait inside it.
+   */
+  started: (name: string) => `Started ${name}. Its result comes to you in a later turn, once you end this one with mcp__sous__report and status "working", so do not wait or sleep for it.`,
   /**
    * The reply to a start whose name has a line under this parent already: it gives that helper
    * back and launches nothing. It holds for a helper that still runs and for one that has finished

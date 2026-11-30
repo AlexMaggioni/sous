@@ -30,7 +30,9 @@ import { answerReport, stepOf } from "./report.js";
 import { createChildDriver, type ChildDriver } from "../turns/children.js";
 import { answerSay } from "./say.js";
 import { answerStart } from "./start.js";
+import { activityStep } from "./activity.js";
 import type { SteeringBoard } from "./steering.js";
+import { createWaitingNotes, type NotedTurn } from "./waiting-note.js";
 
 /** What one call's turns did on the endpoint: each call in order, the last accepted report and the program turns that hold one. */
 export interface CallReports {
@@ -45,7 +47,7 @@ interface Entry {
   session: EndpointSession;
   /** The program's session the entry serves, once a turn named it: on Codex, the session's own thread. */
   programSession?: string;
-  current?: { call: StepRequest; ref: SessionRef; reports: CallReports };
+  current?: { call: StepRequest; ref: SessionRef; reports: CallReports; noted: NotedTurn };
   /** The session of the last call that took the entry, which a kept entry keeps between turns,
    *  and that call's index, whose activity shows a tell queued between them. */
   last?: { session: SessionRef; callIndex?: number };
@@ -76,6 +78,8 @@ export interface StepSessions {
   open(call: StepRequest): CallSession;
   /** Closes the kept session of the program's session `sessionId`, or every kept one. */
   release(sessionId?: string): void;
+  /** A message reached the queue of `to`. A turn of it that reported working and still runs hears the waiting note (waiting-note.ts). */
+  queued(to: SessionRef): void;
 }
 
 /** The prefix of the sous tools' names as the programs give them. */
@@ -111,11 +115,13 @@ export const grantOf = (call: Pick<StepRequest, "can" | "ask" | "room" | "label"
 };
 
 /**
- * The sessions on the endpoint. `board` learns from them which sessions rest between two turns.
+ * The sessions on the endpoint. `board` learns from them which sessions rest between two turns,
+ * and steers the waiting note into a turn that reported working.
  * `children` gives each session's grant its children, and launches the children a start allows.
  */
-export function createStepSessions(endpoint: StepEndpoint, board?: Pick<SteeringBoard, "rests">, children: ChildDriver = createChildDriver({})): StepSessions {
+export function createStepSessions(endpoint: StepEndpoint, board?: Pick<SteeringBoard, "rests" | "tell">, children: ChildDriver = createChildDriver({})): StepSessions {
   const kept = new Map<string, Entry>();
+  const notes = createWaitingNotes(board);
   /** A call's grant with its session's children, and its turn. */
   const grantFor = (call: StepRequest) => {
     const { grant, turn } = grantOf(call);
@@ -172,6 +178,7 @@ export function createStepSessions(endpoint: StepEndpoint, board?: Pick<Steering
     record(entry, call, reply);
     if (taken !== undefined) {
       current.reports.last = taken;
+      current.noted.reported(taken.status);
       if (call.turnId !== undefined) current.reports.turns.add(call.turnId);
     }
     return reply;
@@ -207,7 +214,8 @@ export function createStepSessions(endpoint: StepEndpoint, board?: Pick<Steering
         if (key !== undefined) kept.set(key, entry);
       }
       const reports: CallReports = { calls: [], turns: new Set() };
-      entry.current = { call, ref: refOf(call), reports };
+      const noted = notes.begin(refOf(call), activityStep(call.runId, call.callIndex, call.label));
+      entry.current = { call, ref: refOf(call), reports, noted };
       entry.last = { session: entry.current.ref, ...(call.callIndex === undefined ? {} : { callIndex: call.callIndex }) };
       const { url, token, instructions } = entry.session;
       const own = entry;
@@ -239,6 +247,7 @@ export function createStepSessions(endpoint: StepEndpoint, board?: Pick<Steering
           own.programSession = programSession;
         },
         end(programSession, closing) {
+          noted.end();
           if (own.current?.reports === reports) own.current = undefined;
           if (programSession !== undefined) own.programSession = programSession;
           if (key === undefined || closing) close(key ?? "", own);
@@ -248,5 +257,6 @@ export function createStepSessions(endpoint: StepEndpoint, board?: Pick<Steering
     release(sessionId) {
       for (const [key, entry] of [...kept]) if (sessionId === undefined || entry.programSession === sessionId) close(key, entry);
     },
+    queued: (to) => notes.queued(to),
   };
 }

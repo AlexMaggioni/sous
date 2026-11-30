@@ -27,7 +27,7 @@ import { execSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { appendFileSync, copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
-import { appendLog, callEntry, debug, decide, loginPresent, mcpCall, mcpSummary, personLine, personStays, readJsonLines, sessionMessages, statusObject, valueWith, waitFor, makeEdits } from "./lib.mjs";
+import { appendLog, callEntry, debug, decide, loginPresent, mcpCall, mcpSummary, personLine, personStays, readJsonLines, sessionMessages, statusObject, valueWith, waitFor, makeEdits, sleepTurn } from "./lib.mjs";
 
 const VERSION = process.env.FAKE_VERSION ?? "2.1.330";
 const argv = process.argv.slice(2);
@@ -418,6 +418,12 @@ async function runTurn(message, fromTell = false) {
     appendLog({ ...turnLine, ...(plays ? { calls: await runCalls(model, decision.calls, turn) } : {}) });
   } else if (decision.autoReport && decision.kind === "answer" && !turn.interrupted && !asked?.interrupted) {
     appendLog({ program: "claude", sessionId, turnPrompt: prompt, calls: await runCalls(model, decision.calls, turn, null, undefined, true), autoReport: true });
+  }
+  // The rule's sleep, which a message sent into the turn ends early.
+  if (decision.sleep && decision.kind === "answer" && !turn.interrupted && !asked?.interrupted) {
+    const ended = await sleepTurn(decision.sleep, () => turn.queue.length > 0, () => turn.interrupted);
+    appendLog({ program: "claude", sessionId, turnPrompt: prompt, sleep: ended, at: Date.now() });
+    if (!turn.interrupted) readQueued(turn);
   }
   // A rule's usage is what the turn spent before it failed or stopped, in one model message.
   const spent = decision.usage ? { usage: { ...apiUsage(decision.usage), server_tool_use: { web_search_requests: 0, web_fetch_requests: 0 }, service_tier: "standard" } } : {};

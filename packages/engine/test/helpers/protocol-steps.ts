@@ -24,13 +24,13 @@ export const scriptOf = (lines: string) => `export const meta = { name: 'protoco
  * person's reply after sous join. `onAgentStart` and `onAgentEnd` see each call start and end,
  * `onAgentAttempt` gets each attempt's controller, as a host that cancels a step does, `maxAgents`
  * caps the run's calls, and `defaultModel` is the run's config default. `steps` adds to the steps module's options, such as
- * the run's queue, its child lines and the machine's slots. `place` is the fakes' folder, whose `cwd` the run works in.
+ * the run's queue, its child lines, the machine's slots, the steering board and the activity's listener. `place` is the fakes' folder, whose `cwd` the run works in.
  */
 export async function runOnEndpoint(
   rules: object[],
   script: string,
   extra: Pick<WorkflowRunOptions, "confirm" | "onAgentStart" | "onAgentEnd" | "onAgentAttempt" | "maxAgents" | "defaultModel"> = {},
-  steps: Pick<StepsOptions, "queue" | "children" | "slots"> = {},
+  steps: Pick<StepsOptions, "queue" | "children" | "slots" | "steering" | "onActivity"> = {},
 ) {
   const place = fakePlace(rules);
   const endpoint = await openEndpoint();

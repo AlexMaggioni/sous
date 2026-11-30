@@ -152,7 +152,7 @@ describe("the limits of a start", () => {
     const lead = resolveGrant({ start: { max: 2, model: "haiku" } }, LEAD);
     const started = accepted(checkStart(lead, OUTSIDE, START, stateOf({ lines: [line("fix-add")], running: 1 })), "a start under max");
     assert.deepEqual(started.reply, { accepted: true, text: WORDS.started("fix-subtract"), name: "fix-subtract" });
-    assert.equal(WORDS.started("fix-add"), "Started fix-add. Its result comes to you in a later turn.");
+    assert.equal(WORDS.started("fix-add"), "Started fix-add. Its result comes to you in a later turn, once you end this one with mcp__sous__report and status \"working\", so do not wait or sleep for it.");
   });
 
   it("the child's model is the call's, else the grant's, else the parent's", () => {

@@ -123,6 +123,14 @@
 //                          reports by itself (see Reports below). calls: [] makes no call, a
 //                          silent turn.
 //               hooks      false: the turn runs no Stop hook, as when the hook could not run
+//               sleep      { ms, after }: after its calls and before its answer, the turn sleeps
+//                          ms milliseconds, as Codex's clock.sleep does. A message sent into the
+//                          turn ends the sleep early, as new input does in Codex. The turn then
+//                          waits `after` milliseconds more (0 when left out) and reads its
+//                          messages. FAKE_LOG gets { sleep: "input" | "time" | "interrupted", at }
+//                          with the turn's prompt in turnPrompt, at the sleep's end, when `at` is
+//                          Date.now(). Claude reads a message that ends the sleep as it reads one
+//                          after a tool call.
 //               compacts   true: a Codex turn ends with a contextCompaction item after the
 //                          agent's last message, as Codex compacts on its own when the
 //                          context is full
@@ -612,7 +620,7 @@ function decideRule(program, prompt, schema, context) {
     break;
   }
   const rule = picked?.rule ?? {};
-  const out = { rule: picked?.index ?? null, noHooks: rule.hooks === false, delayMs: rule.delayMs ?? 0, initDelayMs: rule.initDelayMs ?? 0, hold: rule.hold, usage: rule.usage, approval: rule.approval, listTools: rule.listTools === true, tool: rule.tool, notSteerable: rule.notSteerable, noSteer: rule.noSteer === true, mark: rule.mark, stop: rule.stop, errorInfo: rule.errorInfo, goal: rule.goal, turnCalls: rule.turnCalls, goalGap: rule.goalGap, turnDelayMs: rule.turnDelayMs, startDelayMs: rule.startDelayMs, pauseFails: rule.pauseFails === true, lateInterrupt: rule.lateInterrupt === true, ask: rule.ask, files: rule.files, run: rule.run, calls: Array.isArray(rule.calls) ? rule.calls : undefined, subagent: rule.subagent && typeof rule.subagent === "object" ? rule.subagent : undefined, backgroundShell: rule.backgroundShell && typeof rule.backgroundShell === "object" ? rule.backgroundShell : undefined, compacts: rule.compacts === true, uuids: rule.uuids };
+  const out = { rule: picked?.index ?? null, noHooks: rule.hooks === false, delayMs: rule.delayMs ?? 0, initDelayMs: rule.initDelayMs ?? 0, hold: rule.hold, usage: rule.usage, approval: rule.approval, listTools: rule.listTools === true, tool: rule.tool, notSteerable: rule.notSteerable, noSteer: rule.noSteer === true, mark: rule.mark, stop: rule.stop, errorInfo: rule.errorInfo, goal: rule.goal, turnCalls: rule.turnCalls, goalGap: rule.goalGap, turnDelayMs: rule.turnDelayMs, startDelayMs: rule.startDelayMs, pauseFails: rule.pauseFails === true, lateInterrupt: rule.lateInterrupt === true, ask: rule.ask, files: rule.files, run: rule.run, calls: Array.isArray(rule.calls) ? rule.calls : undefined, subagent: rule.subagent && typeof rule.subagent === "object" ? rule.subagent : undefined, backgroundShell: rule.backgroundShell && typeof rule.backgroundShell === "object" ? rule.backgroundShell : undefined, compacts: rule.compacts === true, uuids: rule.uuids, sleep: rule.sleep && typeof rule.sleep === "object" ? rule.sleep : undefined };
   if (rule.exit !== undefined) return { ...out, kind: "exit", code: rule.exit };
   if (rule.limit) return { ...out, kind: "limit", resetsAt: rule.limit.resetsAt, first: rule.limit.first === true, silent: rule.limit.silent === true };
   if (rule.auth) return { ...out, kind: "auth" };
@@ -679,6 +687,19 @@ export async function waitFor(decision, stopped) {
   if (!decision.hold) return;
   const gate = join(dirname(process.env.FAKE_LOG ?? "."), decision.hold);
   while (!existsSync(gate) && !stopped()) await sleep(50);
+}
+
+/**
+ * A rule's sleep: until `woken()` or `stopped()` turns true, or its ms pass, and on input `after` ms
+ * more. Gives how it ended: "input", "time" or "interrupted".
+ */
+export async function sleepTurn(rule, woken, stopped) {
+  const until = Date.now() + (rule.ms ?? 0);
+  while (Date.now() < until && !woken() && !stopped()) await sleep(Math.min(50, until - Date.now()));
+  const ended = stopped() ? "interrupted" : woken() ? "input" : "time";
+  const more = Date.now() + (ended === "input" ? (rule.after ?? 0) : 0);
+  while (Date.now() < more && !stopped()) await sleep(Math.min(50, more - Date.now()));
+  return ended;
 }
 
 /**

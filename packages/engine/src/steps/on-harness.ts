@@ -148,7 +148,8 @@ export async function runOnHarness(
     delivered: reports.delivered,
     history: (entry) => {
       if (entry.role === "user") {
-        if (prompted) activity?.({ kind: "tell", text: entry.text });
+        // The waiting note is sous's own, not the person's tell (waiting-note.ts).
+        if (prompted) activity?.({ kind: entry.text === WORDS.messageWaits ? "note" : "tell", text: entry.text });
         prompted = true;
         return;
       }

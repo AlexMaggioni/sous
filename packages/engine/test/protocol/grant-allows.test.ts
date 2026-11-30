@@ -41,7 +41,7 @@ return await reviewer.send('Review the plan.')`);
     assert.equal(say?.reply.text, "Sent to lead. It reads it at the start of its next turn.");
     assert.notEqual(start?.reply.isError, true, "this build starts a helper");
     assert.equal(start?.reply.text, WORDS.started("tester"));
-    assert.equal(start?.reply.text, "Started tester. Its result comes to you in a later turn.");
+    assert.equal(start?.reply.text, "Started tester. Its result comes to you in a later turn, once you end this one with mcp__sous__report and status \"working\", so do not wait or sleep for it.");
     assert.ok(
       lines.some((line) => line.prompt.includes("Run the tests")),
       `the helper ran its prompt: ${JSON.stringify(lines.map((line) => line.prompt))}`,
