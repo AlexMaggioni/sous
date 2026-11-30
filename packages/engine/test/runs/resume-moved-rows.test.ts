@@ -10,9 +10,10 @@ import { boom, quiet, setup } from "./fixture.js";
 import { PERSON } from "../../src/testing.js";
 import { reporting } from "../helpers/runners.js";
 
-// A same-ID resume of a parallel run. The replays end in branch order, so a step that opens after
-// them can take another index than it had. A replayed row then lives at its new index, and a
-// later resume must not read it at its old index too.
+// A same-ID resume of a parallel run. The replays end in branch order, so a step can open in
+// another order than it did. A call that takes one of the run's own rows keeps that row's index
+// (resume-source.ts), so a replayed row stays where it was recorded and a later resume reads it
+// there once.
 
 const twoBranches = `export const meta = { name: 'two', description: 'two branches' }
 const [p, q] = await parallel([
@@ -55,19 +56,20 @@ it("runs a step live after two failed resumes moved an identical step's row", as
     ["0:done:X done, call 3", "1:done:Y done, call 2", "2:done:Z done, call 3"],
   );
 
-  // X and Y replay and end in branch order, so H opens at 2 and Z at 3. Z's row moves to 3.
-  // While H still runs, the saved state no longer holds Z's row at 2.
+  // X and Y replay and end in branch order, so H opens before Z. H takes its failed row at 3 and Z
+  // replays at 2, where it was recorded. While H still runs, the saved state holds Z's row at 2 once.
   let release!: () => void;
   holdH = new Promise((resolve) => { release = resolve; });
   let mark = prompts.length;
   const second = runWorker(record.runId, "resume", { paths, inner: reporting(runner), pollMs: 20, log: quiet });
   const deadline = Date.now() + 5_000;
-  while (!(saved().calls ?? []).some((row) => row.index === 3 && row.replay?.recordedIndex === 2)) {
-    assert.ok(Date.now() < deadline, "Z replays at index 3");
+  while (!(saved().calls ?? []).some((row) => row.index === 2 && row.replay?.recordedIndex === 2)) {
+    assert.ok(Date.now() < deadline, "Z replays at index 2");
     await new Promise((resolve) => setTimeout(resolve, 10));
   }
-  assert.deepEqual((saved().journal ?? []).filter((row) => row.index === 2), [], "Z's journal row left index 2");
-  assert.deepEqual((saved().calls ?? []).filter((row) => row.index === 2), [], "Z's call row left index 2");
+  assert.deepEqual((saved().journal ?? []).filter((row) => row.index === 2).map(rowText), ["2:done:Z done, call 3"], "Z's journal row stays at index 2, once");
+  assert.deepEqual((saved().calls ?? []).filter((row) => row.index === 2).length, 1, "Z's call row stays at index 2, once");
+  assert.deepEqual((saved().journal ?? []).filter((row) => row.index === 3), [], "H's row at 3 has no journal row while H runs");
   release();
   await second;
   assert.equal(saved().status, "paused");

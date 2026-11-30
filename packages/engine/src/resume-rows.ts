@@ -27,6 +27,9 @@ export interface ResumeRow extends RecordedCall {
   injected?: true;
   /** The row is in this run's journal already, at its index. */
   own?: true;
+  /** A failed row of the run itself. A call that takes it, like one that takes an own row, keeps
+   *  its index. */
+  here?: true;
 }
 
 /** The rows of each scope, by the scope's run id. */
@@ -56,8 +59,8 @@ export function isResult(entry: JournalEntry, call: WorkflowCallRecord | undefin
 
 /**
  * One scope's own rows, by index. A journal row that is a result gives a result row. Any other
- * call row is a failed row: the call failed or stopped, or its result was never saved. A replay
- * that moved a row to another index took it from its old index already, in the run's rows.
+ * call row is a failed row: the call failed or stopped, or its result was never saved. A call
+ * that takes either keeps its index, so a row never moves to another index.
  */
 function ownRows(scope: string, journal: Map<number, JournalEntry>, calls: Map<number, WorkflowCallRecord>): ResumeRow[] {
   const rows: ResumeRow[] = [];
@@ -70,7 +73,7 @@ function ownRows(scope: string, journal: Map<number, JournalEntry>, calls: Map<n
       rows.push({
         index, kind: call.kind, hash: call.hash,
         ...(call.inputsHash !== undefined ? { inputsHash: call.inputsHash } : {}),
-        outcome: "failed", sourceRunId: scope,
+        outcome: "failed", sourceRunId: scope, here: true,
       });
     }
     if (result) {

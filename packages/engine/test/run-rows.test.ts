@@ -84,22 +84,22 @@ describe("run rows", () => {
     assert.deepEqual(live.saved("running").journal, [entry(0, "a", null)], "a live call binds nothing");
   });
 
-  it("takes a resumed row from its old index when a replay moves it", () => {
+  it("keeps a row of the run at its index when a replay of the same run id lands at another index", () => {
+    // A call that takes one of the run's own rows keeps its index (resume-source.ts), so a replay
+    // that lands at another index replayed a seed row the run recorded before a revision. The row
+    // of the run at that old index is the run's own, and it stays.
     const run = continueRows(RUN, {
       journal: [entry(0, "a"), entry(1, "b"), entry(2, "c")],
       calls: [call(0, "a", "result"), call(1, "b", "result"), call(2, "c", "result")],
     }).rows;
-    // Index 2 ran again in this execution before the replay moved its old row.
     run.call(call(2, "x", "result"), undefined);
     run.journal(entry(2, "x"));
-    run.call(replayed(call(0, "b", "result"), RUN, 1), undefined);
-    run.journal(entry(0, "b"));
-    run.call(replayed(call(3, "c", "result"), RUN, 2), undefined);
-    run.journal(entry(3, "c"));
+    run.call(replayed(call(3, "b", "result"), RUN, 1), undefined);
+    run.journal(entry(3, "b"));
 
     const saved = run.saved("running");
-    assert.deepEqual(rows(saved.journal), [[2, "x"], [0, "b"], [3, "c"]], "the row this execution wrote at 2 stays");
-    assert.deepEqual(rows(saved.calls), [[2, "x"], [0, "b"], [3, "c"]]);
+    assert.deepEqual(rows(saved.journal), [[0, "a"], [1, "b"], [2, "x"], [3, "b"]], "the rows at 0 and 1 stay, and the row this execution wrote at 2 replaces c");
+    assert.deepEqual(rows(saved.calls), [[0, "a"], [1, "b"], [2, "x"], [3, "b"]]);
 
     const fresh = newRows(RUN);
     fresh.journal(entry(1, "b"));

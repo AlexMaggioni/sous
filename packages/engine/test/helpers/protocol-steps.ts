@@ -33,7 +33,7 @@ export const scriptOf = (lines: string) => `export const meta = { name: 'protoco
 export async function runOnEndpoint(
   rules: object[],
   script: string,
-  extra: Pick<WorkflowRunOptions, "confirm" | "onAgentStart" | "onAgentEnd" | "onAgentAttempt" | "maxAgents" | "defaultModel" | "runId" | "resume" | "signal" | "onAgentJournal"> = {},
+  extra: Pick<WorkflowRunOptions, "confirm" | "onAgentStart" | "onAgentEnd" | "onAgentAttempt" | "maxAgents" | "defaultModel" | "runId" | "resume" | "signal" | "onAgentJournal" | "onCallRecord"> = {},
   steps: Pick<StepsOptions, "queue" | "children" | "slots" | "steering" | "onActivity"> = {},
   given?: FakePlace,
 ) {

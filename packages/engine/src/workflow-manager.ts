@@ -1028,10 +1028,11 @@ export class WorkflowManager extends EventEmitter {
         concurrency: resolvedConcurrency,
         agentRetries: resolvedAgentRetries,
         maxAgents,
-        // The host says when it has asked, and the run's log gets the question as an asked event.
-        ...(confirm ? { confirm: (text, options, context) => confirm(text, options, { ...context!, asked: () => publish(this.createRunEvent("asked", {
+        // The run saves the question first, so a process that dies while it waits leaves it. The
+        // host says when it has asked, and the run's log gets the question as an asked event.
+        ...(confirm ? { confirm: (text, options, context) => (context && managed.rows.asking(context), this.persistRun(managed), confirm(text, options, { ...context!, asked: () => publish(this.createRunEvent("asked", {
           runId: managed.runId, scope: context?.scope ?? managed.runId, callIndex: context?.callIndex ?? 0, prompt: shownPrompt(text, context?.purpose), ...(context?.purpose?.step ? { step: context.purpose.step } : {}),
-        })) }) } : {}),
+        })) })) } : {}),
         onNestedWorkflow: (ordinal, childRunId) => {
           managed.nestedWorkflows = true;
           onNestedWorkflow?.(ordinal, childRunId);
@@ -1422,6 +1423,7 @@ export class WorkflowManager extends EventEmitter {
       journal: rows.journal,
       ...(rows.nestedJournal.length ? { nestedJournal: rows.nestedJournal } : {}),
       ...(rows.joining ? { joining: rows.joining } : {}),
+      ...(rows.asking ? { asking: rows.asking } : {}),
       ...(managed.fallbacks.length === 0 ? {} : { fallbacks: managed.fallbacks }),
       ...(managed.checkpointsTaken.length === 0 ? {} : { checkpointsTaken: managed.checkpointsTaken }),
       calls: rows.calls,

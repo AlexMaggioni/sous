@@ -19,12 +19,14 @@ function entry(index: number, hash: string, result: unknown = `${hash} done`): J
 
 function plantedSource(rows: Record<string, SourceRow>, seen: OpenedCall[] = []): SourceScope {
   return {
-    pair<T>(call: OpenedCall, accept: (row: SourceRow) => T): Pairing<T> {
-      seen.push(call);
-      const row = rows[call.hash];
-      if (!row) return { action: "live", reason: "not-recorded" };
-      return { action: "replay", row, value: accept(row), match: "path-hash", journaled: false };
-    },
+    take: () => ({
+      pair<T>(call: OpenedCall, accept: (row: SourceRow) => T): Pairing<T> {
+        seen.push(call);
+        const row = rows[call.hash];
+        if (!row) return { action: "live", reason: "not-recorded" };
+        return { action: "replay", row, value: accept(row), match: "path-hash", journaled: false };
+      },
+    }),
   };
 }
 

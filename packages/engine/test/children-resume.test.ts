@@ -20,8 +20,10 @@ import { after, describe, it } from "node:test";
 import type { CheckpointCallContext } from "../src/checkpoint-call.js";
 import { WorkflowError, WorkflowErrorCode } from "../src/errors.js";
 import { WORDS } from "../src/protocol/words.js";
-import { onChildLine } from "../src/testing.js";
+import { continueRows } from "../src/run-rows.js";
+import { journalByTurn, onChildLine } from "../src/testing.js";
 import type { JournalEntry, WorkflowAgentAttemptControl } from "../src/workflow.js";
+import type { WorkflowCallRecord } from "../src/workflow-result.js";
 import { by, callsOf, childStores, codeOf, done, from, linesOf, rowsOf, start, working } from "./helpers/children.js";
 import { fakePlace } from "./helpers/fake-steps.js";
 import { journalResume } from "./helpers/journal-resume.js";
@@ -48,21 +50,6 @@ ${prompts.slice(0, -1).map((prompt) => `await lead.send('${prompt}')\n`).join(""
 
 /** The rows of a run cut off and the rows its resume added, by index, as the run's journal holds them. */
 const merged = (cut: JournalEntry[], resumed: JournalEntry[]) => [...new Map([...cut, ...resumed].map((row) => [row.index, row])).values()];
-
-/** What a journal says of each call, apart from the program's session ids, its usage and its times. */
-const view = (journal: JournalEntry[]) =>
-  [...journal]
-    .sort((a, b) => a.index - b.index)
-    .map((row) => ({
-      index: row.index,
-      label: row.call?.label,
-      session: row.session?.key,
-      parent: row.parent,
-      hash: row.hash,
-      result: row.result,
-      toolCalls: (row.toolCalls ?? []).map((call) => ({ tool: call.tool, args: call.args, reply: call.reply })),
-      deliveries: (row.deliveries ?? []).map((delivery) => ({ id: delivery.id, text: delivery.text })),
-    }));
 
 /** A cancel as a host sends it, which pauses the run. */
 const pause = () => new WorkflowError("agent call cancelled by host", WorkflowErrorCode.AGENT_CANCELLED, { recoverable: true });
@@ -152,7 +139,9 @@ describe("a resumed run and its children", () => {
     const s = stores();
     const whole = await runOnEndpoint(rules("lead-went-on"), SCRIPT, { runId }, { queue: s.first.queue, children: s.first.children }, s.place);
     assert.equal(whole.run.result, "Both fixed.", whole.run.logs.join("\n"));
-    assert.deepEqual(view(merged(cut, resumed.journal)), view(whole.journal));
+    // A call with no row of the run takes an index past the highest recorded one, so indexes differ
+    // from the uncut run's, and the two journals are compared by session and turn.
+    assert.deepEqual(journalByTurn(merged(cut, resumed.journal), runId), journalByTurn(whole.journal, runId));
   });
 
   it("a child's turn with the prompt of a script call never takes that call's row", { timeout: 60_000 }, async () => {
@@ -289,13 +278,20 @@ return ${tests}`);
       return new Promise<unknown>(() => {});
     };
     const rows: JournalEntry[] = [];
+    const calls: WorkflowCallRecord[] = [];
     const outcome = await runOnEndpoint(
       [
         by("asker", { status: [{ status: "question", message: "Which file?" }, { status: "done", result: "Used calc.js." }] }),
         by("lead", { match: "Start asker", calls: [start("asker", "Fix the file."), working], run: "for i in $(seq 1 300); do [ -f never-there ] && break; sleep 0.1; done", answer: "Working." }),
       ],
       script,
-      { runId, confirm, onAgentAttempt: (attempt) => void attempts.push(attempt), onAgentJournal: (row) => void rows.push(row) },
+      {
+        runId,
+        confirm,
+        onAgentAttempt: (attempt) => void attempts.push(attempt),
+        onAgentJournal: (row) => void rows.push(row),
+        onCallRecord: (record) => void calls.push(record),
+      },
       { queue: s.first.queue, children: s.first.children },
       s.place,
     ).then(
@@ -325,7 +321,9 @@ return ${tests}`);
         by("lead", { match: "new messages|Continue the task", calls: [done("Fixed.")], answer: "Fixed." }),
       ],
       script,
-      { ...journalResume(rows, runId), confirm: answer },
+      // The resume reads the run's journal and call rows, as a worker reads them from the run's
+      // state, so the paused turns keep their indexes.
+      { runId, resume: { rows: continueRows(runId, { journal: rows, calls }).resume }, confirm: answer },
       { queue: again.queue, children: again.children },
       s.place,
     );

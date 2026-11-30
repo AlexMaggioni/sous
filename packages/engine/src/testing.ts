@@ -22,6 +22,7 @@ import type { WorkflowRunResult } from "./workflow-result.js";
 export { WorkflowError, WorkflowErrorCode } from "./errors.js";
 export { readActions } from "./runs/actions.js";
 export { knownProjects } from "./runs/home.js";
+export { journalByTurn, RUN, type TurnRow } from "./journal-turns.js";
 export { writeAnswer } from "./runs/inbox.js";
 export { createRun } from "./runs/launch.js";
 export { bootId, processAlive } from "./process-alive.js";

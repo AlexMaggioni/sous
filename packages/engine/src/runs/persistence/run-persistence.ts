@@ -133,6 +133,16 @@ export interface WorkflowScriptRevision {
   revisedAt: string;
 }
 
+/** A question the run waits on: an ask(), a breakpoint() or an agent's question. The run saves it
+ *  when the host is asked and drops it when the question's call row comes. A run whose process
+ *  died while it waited gets a failed call row from it, so a resume asks it again at its index. */
+export interface AskingCall {
+  scope: string;
+  callIndex: number;
+  hash: string;
+  path?: string;
+}
+
 export interface PersistedRunState {
   runId: string;
   workflowName: string;
@@ -213,6 +223,8 @@ export interface PersistedRunState {
   nestedJournal?: JournalEntry[];
   /** The joined calls whose call has no journal row yet, until the row is written. */
   joining?: RecordedCall[];
+  /** The questions the run waits on, until their call rows come. */
+  asking?: AskingCall[];
   /** Additive terminal observability; absent on legacy runs and when no event occurred. */
   fallbacks?: WorkflowRunFallback[];
   checkpointsTaken?: WorkflowCheckpointTaken[];

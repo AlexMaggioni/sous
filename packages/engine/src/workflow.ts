@@ -22,7 +22,6 @@ import type {
 import { checkSessionFields, type StepSession } from "./turns/session-fields.js";
 import { untilFields, untilHash, type Until } from "./turns/until.js";
 import { failedEnd, turnEnd } from "./turns/turn-end.js";
-import { readStatus } from "./turns/status.js";
 import type { AgentRunner, StepAsk, StepRoute } from "./steps/agent-runner.js";
 import type { RoomWords } from "./room/prompt.js";
 import type { RoomNote } from "./room/room.js";
@@ -68,15 +67,14 @@ import { registerRunTripwire } from "./rejection-tripwire.js";
 import { continuationKey, type LiveResume, type OccurrenceResume, type PreparedContinuation } from "./resume.js";
 import { buildResumeReport } from "./resume-report.js";
 import { nestedRunId } from "./resume-identity.js";
-import { createPairing, type RecordedScope } from "./resume-pairing.js";
-import { recordOf, type ResumeRow, type ResumeRows } from "./resume-rows.js";
+import { firstFreeIndex, occurrenceSource } from "./resume-source.js";
+import { recordOf, type ResumeRows } from "./resume-rows.js";
 import {
   createDecisionLog,
   createStepLedger,
   type LedgerCall,
   type Pairing,
   type SourceRow,
-  type SourceScope,
   type StepSlot,
 } from "./step-ledger.js";
 import {
@@ -477,8 +475,10 @@ interface AttemptSlots {
 interface RuntimeState {
   logs: string[];
   phases: string[];
-  /** Monotonic, assigned at lexical agent() call time — the stable resume key. */
+  /** The next index of a call that takes none of the run's own rows, assigned when the call opens. */
   callSeq: number;
+  /** The calls this execution opened, agent, code and checkpoint. */
+  callsOpened: number;
   /** Session records for every session the run observed (live via onSessionOpen,
    *  replayed via JournalEntry.session), in completion order -> result.agentSessions. */
   agentSessions: AgentSessionRecord[];
@@ -607,7 +607,9 @@ async function runLevel<T>(
     // under a declared phase instead of an orphan "(no phase)" bucket. An
     // explicit phase() (or agent({ phase })) overrides this.
     phases: meta.phases?.[0]?.title ? [meta.phases[0].title] : [],
-    callSeq: 0,
+    // A call that takes none of the run's own rows gets an index past them (resume-source.ts).
+    callSeq: firstFreeIndex(resumeRows?.get(runId)),
+    callsOpened: 0,
     agentSessions: [],
     fallbacks: [],
     checkpointsTaken: [],
@@ -645,7 +647,6 @@ async function runLevel<T>(
   // This run's own workflow() count, taken in call order.
   let nestedLocalSeq = 0;
   let abortSignaled = false;
-  let rootCallsAllocated = 0;
   let realmObjectPrototype: object | undefined;
 
   const transitionResumeActivity = (delta: 1 | -1) => {
@@ -675,14 +676,11 @@ async function runLevel<T>(
     return promise;
   };
 
-  const reportRootCallAllocated = (callIndex: number) => {
+  // Counts the root calls this execution opened. A call that took one of the run's own rows kept
+  // its index, so the count, not the index, goes up by one with each call.
+  const reportRootCallAllocated = () => {
+    const allocated = ++state.callsOpened;
     if (nested) return;
-    const allocated = callIndex + 1;
-    if (allocated !== rootCallsAllocated + 1) {
-      resumeActivity.invalid = true;
-      return;
-    }
-    rootCallsAllocated = allocated;
     try {
       options.resumeCounts?.allocated?.(allocated);
     } catch {
@@ -801,49 +799,11 @@ async function runLevel<T>(
     return record;
   };
 
-  // A resume that pairs by occurrence: the n-th call with a key takes the n-th recorded row with
-  // it, from the scope's own rows first and then its seed's. An agent's blank answer runs live. A
-  // live call that took a failed row of this run can go on in that row's session.
-  const occurrenceSource = (scope: RecordedScope<ResumeRow> | undefined): SourceScope => {
-    const pairNext = createPairing(scope ?? { rows: [], key: "hash" });
-    return {
-      pair(call, accept) {
-        const paired = pairNext(call);
-        if (paired.action === "live" || !paired.row.entry) {
-          const failed = paired.row;
-          return {
-            action: "live",
-            reason: "not-recorded",
-            ...(failed ? { failed: { sourceRunId: failed.sourceRunId, recordedIndex: failed.index } } : {}),
-          };
-        }
-        const { row } = paired;
-        if (call.kind === "agent" && isBlankRecordedAnswer(row.entry!.result, call.hasSchema)) {
-          return { action: "live", reason: "empty-output" };
-        }
-        const sourceRow: SourceRow = {
-          sourceRunId: row.sourceRunId,
-          recordedIndex: row.index,
-          entry: row.entry!,
-          ...(row.call ? { call: row.call } : {}),
-          ...(row.injected ? { injected: true as const } : {}),
-        };
-        return {
-          action: "replay",
-          row: sourceRow,
-          value: accept(sourceRow),
-          match: "occurrence",
-          journaled: row.own === true && row.index === call.index,
-        };
-      },
-    };
-  };
-
   const ledger = createStepLedger({
     source: resumeRows
       ? occurrenceSource(resumeRows.get(runId))
       : resumePlan?.strategy === "live"
-        ? { pair: () => ({ action: "live", reason: "strategy-live" }) }
+        ? { take: () => ({ pair: () => ({ action: "live", reason: "strategy-live" }) }) }
         : undefined,
     log: decisionLog,
     counter: { next: () => state.callSeq++ },
@@ -883,7 +843,7 @@ async function runLevel<T>(
         const slot = ledger.open(call);
         opened = true;
         beginResumeActivity();
-        reportRootCallAllocated(slot.index);
+        reportRootCallAllocated();
         return slot;
       });
     } catch (error) {
@@ -1945,7 +1905,7 @@ async function runLevel<T>(
     ...(state.fallbacks.length === 0 ? {} : { fallbacks: state.fallbacks }),
     ...(state.checkpointsTaken.length === 0 ? {} : { checkpointsTaken: state.checkpointsTaken }),
     calls: Object.freeze([...state.calls]) as WorkflowCallRecord[],
-    callsAllocated: state.callSeq,
+    callsAllocated: state.callsOpened,
     ...(resumePlan
       ? { resumeReport: buildResumeReport(resumePlan, decisionLog.decisions()) }
       : {}),
@@ -2178,12 +2138,6 @@ function buildAgentInstructions(agentType: string | undefined, agentPrompt: stri
 
 function isEmptyTextAgentResult(result: unknown, hasSchema: boolean | undefined): boolean {
   return hasSchema !== true && typeof result === "string" && result.trim().length === 0;
-}
-
-/** A recorded answer with no text, on a step with no schema: blank text, or a done status whose result is blank. */
-function isBlankRecordedAnswer(result: unknown, hasSchema: boolean | undefined): boolean {
-  const status = readStatus(result);
-  return isEmptyTextAgentResult(status?.status === "done" ? status.result : result, hasSchema);
 }
 
 function estimateTokens(value: unknown): number {
