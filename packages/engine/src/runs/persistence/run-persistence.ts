@@ -36,7 +36,7 @@ import type { AuthErrorContext, CheckpointContext } from "../../errors.js";
 import { WorkflowErrorCode } from "../../errors.js";
 import type { RoomRecord } from "../../display.js";
 import type { RecordedCall } from "../../protocol/calls.js";
-import type { FailedCallRecord, RoomTag } from "../../run-events.js";
+import type { FailedCallRecord, InSend, RoomTag } from "../../run-events.js";
 import type { RunEnvironmentIdentity } from "../../run-environment.js";
 import { createRunEventLog, type RunEventPersistence } from "./run-event-persistence.js";
 import { workflowProjectPaths } from "./project-paths.js";
@@ -76,6 +76,8 @@ export interface PersistedAgentState extends FailedCallRecord {
   provenance?: AgentResultProvenance;
   /** The room whose turn this step is. */
   room?: RoomTag;
+  /** Which send of its session this turn belongs to, and its turn within that send. */
+  inSend?: InSend;
 }
 
 export interface PersistedResumeFormat {

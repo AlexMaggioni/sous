@@ -388,7 +388,7 @@ const EXECUTION_EVENT_NAMES = [
 const EXPECTED_EVENT_KEYS: Record<string, string[]> = {
   log: ["message", "runId", "scope"],
   phase: ["runId", "scope", "title"],
-  agentStart: ["callIndex", "configOptions", "label", "model", "path", "phase", "prompt", "runId", "scope"],
+  agentStart: ["callIndex", "configOptions", "inSend", "label", "model", "path", "phase", "prompt", "runId", "scope"],
   agentEnd: [
     "backendId", "callIndex", "label", "model", "modelResolved", "phase",
     "provenance", "result", "runId", "scope", "session", "tokens", "usage", "worktree",

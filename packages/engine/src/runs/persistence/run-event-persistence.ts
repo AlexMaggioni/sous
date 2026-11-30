@@ -425,7 +425,8 @@ function isPersistedEvent(value: unknown): boolean {
         hasOptional(value, "idleTimeoutMs", (candidate) => candidate === null || isNonNegativeFinite(candidate)) &&
         hasRequired(value, "callIndex", isNonNegativeSafeInteger) &&
         hasOptional(value, "path", isProjectedText) &&
-        hasOptional(value, "room", (room) => isObject(room) && hasRequired(room, "name", isProjectedText) && hasRequired(room, "call", isNonNegativeSafeInteger))
+        hasOptional(value, "room", (room) => isObject(room) && hasRequired(room, "name", isProjectedText) && hasRequired(room, "call", isNonNegativeSafeInteger)) &&
+        hasOptional(value, "inSend", (at) => isObject(at) && hasRequired(at, "send", isPositiveSafeInteger) && hasRequired(at, "turn", isPositiveSafeInteger) && hasRequired(at, "first", isNonNegativeSafeInteger))
       );
     case "agentEnd":
       return (

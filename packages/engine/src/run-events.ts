@@ -41,6 +41,23 @@ export interface RunAgentStartPayload extends RunEventOrigin {
   path?: string;
   /** The room whose turn this step is. */
   room?: RoomTag;
+  /** Which send of its session this turn belongs to, its turn within that send, and the send's first call. */
+  inSend?: InSend;
+}
+
+/**
+ * Where a turn sits among its session's sends: `send` counts the session's sends from 1, and `turn`
+ * counts the turns of that one send from 1. An agent() step is a session of its own, so it is always
+ * send 1. `first` is the call index of the send's first turn, in the run the step ran in. A replayed
+ * turn keeps its recorded index, so a send's turns name the same first in a resumed or replayed run,
+ * and the scope and first name one send. A send runs more than one turn when its agent reports
+ * working, or when sous asks it to report. Not StepParent's `turn`, which is the engine's index of
+ * the parent's call.
+ */
+export interface InSend {
+  send: number;
+  turn: number;
+  first: number;
 }
 
 /** The room() call a step is a turn of: its name, and which room() call of its run it is, from 1. */

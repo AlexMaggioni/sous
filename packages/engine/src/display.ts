@@ -6,7 +6,7 @@ import type { AgentSessionRecord, RunningCall, TurnSessionEvent } from "./workfl
 import type { WorkflowErrorCode } from "./errors.js";
 import type { RoomNote } from "./room/room.js";
 import { answerWords } from "./turns/status.js";
-import type { FailedCallRecord, RoomTag, RunAgentEndPayload, RunAgentStartPayload } from "./run-events.js";
+import type { FailedCallRecord, InSend, RoomTag, RunAgentEndPayload, RunAgentStartPayload } from "./run-events.js";
 
 /** "silent" is a call whose turn ended with no report to sous: never done. */
 export type WorkflowAgentStatus = "queued" | "running" | "done" | "silent" | "error" | "skipped";
@@ -42,6 +42,8 @@ export interface WorkflowAgentSnapshot extends FailedCallRecord {
   endedAt?: string;
   /** The room whose turn this step is. */
   room?: RoomTag;
+  /** Which send of its session this turn belongs to, and its turn within that send. */
+  inSend?: InSend;
 }
 
 /** A room() call of the run as it goes: its members, its messages and how it ended. */
@@ -84,7 +86,7 @@ export function preview(value: unknown, max = 80): string {
  *  has the result preview and the session: the log keeps a longer, redacted preview and no
  *  session. */
 export type StepEvent =
-  | ({ type: "agentStart" } & Pick<RunAgentStartPayload, "scope" | "callIndex" | "label" | "phase" | "prompt" | "model" | "room">)
+  | ({ type: "agentStart" } & Pick<RunAgentStartPayload, "scope" | "callIndex" | "label" | "phase" | "prompt" | "model" | "room" | "inSend">)
   | ({ type: "agentEnd" } & Pick<RunAgentEndPayload, "scope" | "callIndex" | "error" | "errorCode" | "recoverable" | "tokens" | "model" | "usage" | "provenance" | "session" | "silent" | keyof FailedCallRecord> & { errorRecord?: object; resultPreview?: string });
 
 /** The fields of a failed end that go on its step. */
@@ -117,6 +119,7 @@ export function foldStep(steps: WorkflowAgentSnapshot[], event: StepEvent, at: s
       scope: event.scope,
       startedAt: at,
       ...(event.room === undefined ? {} : { room: event.room }),
+      ...(event.inSend === undefined ? {} : { inSend: event.inSend }),
     };
     if (index === -1) steps.push(step);
     else steps[index] = step;

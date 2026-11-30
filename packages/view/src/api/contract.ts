@@ -189,6 +189,12 @@ export interface Step {
    * run's steps, when the run has it. A helper's own helpers name the helper.
    */
   parent?: { session: string; turn: number; key?: string };
+  /**
+   * Which send of its session this turn belongs to, from 1, its turn within that send, from 1, and
+   * the engine's index of the send's first turn. The scope and first name one send, and the page
+   * draws its turns as one node. Unset on an older run.
+   */
+  inSend?: { send: number; turn: number; first: number };
 }
 
 /** What a call's turn did to get a report: each stop sous refused, each status question it sent, and each call to sous it refused. */

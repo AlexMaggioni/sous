@@ -5,12 +5,17 @@
 // steps under their members' labels, each tagged with its room's name and call (room/room.ts).
 import type { FlowStep, NestedRun, Room, RoomTag, Step } from "../api/contract.ts";
 
-/** A run's step. */
+/** A run's step. A send's turns are one entry, in the place of its first turn, and `step` is its latest. */
 export interface StepEntry {
   t: "step";
   step: Step;
   at: number;
+  /** The turns of the send, oldest first, when it ran more than one. */
+  sent?: Step[];
 }
+
+/** The turns of an entry: a send's turns, else its one step. */
+export const turnsOf = (entry: StepEntry): Step[] => entry.sent ?? [entry.step];
 
 /** A nested run, in the place of its first step. */
 export interface ScopeEntry {
@@ -165,14 +170,23 @@ export function runScopes(all: Step[], nested: NestedRun[] = [], records: Room[]
     s.label = names[names.length - 1];
     s.parent = byPrefix.get(names.slice(0, -1).join(" / ")) ?? rootId;
   }
-  // The steps, each in its run. The turns of each talk of a room go into one entry, at its first turn.
+  // The steps, each in its run. The turns of each talk of a room go into one entry, at its first
+  // turn, and so do the turns of each send of a session, which its scope and the call index of its
+  // first turn name.
   const rooms = new Map<string, RoomEntry>();
+  const sends = new Map<string, StepEntry>();
   steps.forEach((step, i) => {
     const s = scopeOf(step.scope);
     if (s.id !== rootId && s.parent === undefined) s.parent = rootId;
     s.first = Math.min(s.first, i);
     const entry: StepEntry = { t: "step", step, at: i };
-    if (!step.room) return void s.entries.push(entry);
+    if (!step.room) {
+      const send = step.inSend && JSON.stringify([step.scope, step.inSend.first]);
+      const first = send ? sends.get(send) : undefined;
+      if (first && step.inSend!.turn > 1) return void Object.assign(first, { sent: [...turnsOf(first), step], step });
+      if (send) sends.set(send, entry);
+      return void s.entries.push(entry);
+    }
     const id = JSON.stringify([step.scope, step.room.name, step.room.call, step.room.talk ?? 1]);
     const room = rooms.get(id);
     if (room) return void room.turns.push(entry);

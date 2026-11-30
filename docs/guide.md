@@ -1197,6 +1197,14 @@ A helper's turns show inside the call of the session that started it with `start
 and in the Steps view, one lane per helper in the order they started. A helper's own helpers show
 inside it. A helper's panel names that session and its call, with a link to the call.
 
+The turns of one `send()` are one node. A send runs another turn when its agent reports working
+and a message wakes it. The node's panel shows each turn as a call and opens on the latest, and a
+helper's link opens the turn that started it. Each step records which send of its session it
+belongs to and its turn within that send, both from 1, and the call index of the send's first turn,
+as `inSend: { send, turn, first }`. An `agent()` step is always send 1. The page draws the turns
+with one `first` as one node, so two steps with one label stay apart. A second send is a node of
+its own.
+
 An agent's request to turn a trigger on waits on the runs page with the questions. It names the
 source, what it watches, whose items start a run, the limits, the inputs, the project and the
 workflow texts the turn-on approves, as the files say now. The page

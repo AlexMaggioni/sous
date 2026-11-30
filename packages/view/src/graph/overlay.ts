@@ -6,7 +6,7 @@
 import type { Flow, FlowLoop, FlowNode, FlowPipeline, FlowStep, NestedRun, Question, Room, RoomEnded, Status, Step } from "../api/contract.ts";
 import { formatDuration, plural } from "../format.ts";
 import { isEnded } from "../status.ts";
-import { helpersByCall, itemLabel, kindFits, madePart, namesRoom, namesScope, namesStep, runScopes, type Entry, type RoomEntry, type RunScope, type StepEntry } from "./match.ts";
+import { helpersByCall, itemLabel, kindFits, madePart, namesRoom, namesScope, namesStep, runScopes, turnsOf, type Entry, type RoomEntry, type RunScope, type StepEntry } from "./match.ts";
 import { roomBody, roomMembers, seqOf, withMarks, type RunHooks, type Walk } from "./model.ts";
 import type { Box, Leaf, Part, Seq } from "./tree.ts";
 import { kidsOf } from "./tree.ts";
@@ -250,15 +250,16 @@ class ScopeRun implements RunHooks {
       delete leaf.sub;
       delete leaf.retries;
       if (entry) {
+        // The calls of the rounds before, then the turns of the send this round ran.
         const before = (this.earlier.get(node) ?? []).sort((a, b) => a.at - b.at);
-        if (before.length) leaf.calls = [...before.map((e) => e.step.key), entry.step.key];
-        const steps = [...before.map((e) => e.step), entry.step];
+        const steps = [...before, entry].flatMap(turnsOf);
+        if (steps.length > 1) leaf.calls = steps.map((s) => s.key);
         this.ctx.times.set(leaf, steps);
         leaf.status = entry.step.status;
         leaf.step = entry.step.key;
         const tries = entry.step.tries ?? 1;
         if (tries > 1) leaf.retries = `↻ ${tries - 1}${node.retries ? ` of ${node.retries}` : ""}`;
-        const ms = durationOf([entry.step], this.ctx.now);
+        const ms = durationOf(turnsOf(entry), this.ctx.now);
         if (ms !== null && ran(leaf.status)) leaf.duration = formatDuration(ms);
         const q = open.find((q) => q.step && (q.step === entry.step.name || q.step === entry.step.key));
         if (q) {
@@ -480,20 +481,23 @@ function asRan(scope: RunScope, ctx: Ctx, w: Omit<Walk, "hooks">): Seq {
     if (e.t === "scope") return nestedBox(e.scope, null, null, w, ctx);
     if (e.t === "room") return roomBox(e, scope.id, null, null, ctx, w.path);
     const status = e.step.status;
-    const ms = durationOf([e.step], ctx.now);
+    // A send's turns are one node, keyed by its first turn, so the key holds as later turns come.
+    const turns = turnsOf(e);
+    const ms = durationOf(turns, ctx.now);
     const tries = e.step.tries ?? 1;
     const leaf: Leaf = {
       t: "leaf",
-      key: `${w.path}/${e.step.key}`,
+      key: `${w.path}/${turns[0]!.key}`,
       label: e.step.label,
       kind: e.step.kind === "agent" ? "agent" : "sh",
       status,
       step: e.step.key,
+      ...(turns.length > 1 ? { calls: turns.map((s) => s.key) } : {}),
       ...(ms !== null && ran(status) ? { duration: formatDuration(ms) } : {}),
       ...(tries > 1 ? { retries: `↻ ${tries - 1}` } : {}),
       ...(status === "needs" ? { needs: true } : {}),
     };
-    ctx.times.set(leaf, [e.step]);
+    ctx.times.set(leaf, turns);
     return leaf;
   });
   return { t: "seq", key: `${w.path}/ran`, items };

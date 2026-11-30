@@ -252,7 +252,7 @@ function Loaded({ run, readAt, search }: { run: RunPage; readAt: number; search:
             project={run.project.dir}
             onLine={(line, flow) => void navigate({ to: "/workflows/$name", params: { name: flow ?? run.workflow }, search: { ...seenFromRun, view: "source", line } })}
             call={(leaf, about, node) => (
-              <StepCall key={leaf.key} run={run} leaf={leaf} now={now} primary={primaryHere} onSelect={setStep} about={about} source={node?.t === "step" ? node.code : undefined} onPassed={pass} />
+              <StepCall key={`${leaf.key} ${search.step ?? ""}`} run={run} leaf={leaf} now={now} primary={primaryHere} onSelect={setStep} about={about} source={node?.t === "step" ? node.code : undefined} onPassed={pass} opened={search.step} />
             )}
             room={(box, about) => <RoomCall key={box.key} run={run} box={box} onSelect={setStep} about={about} />}
             empty={<p className="mt-4 text-muted">{isLive(run.status) ? "No step has started yet. Steps show here as they start." : "This run ran no steps."}</p>}

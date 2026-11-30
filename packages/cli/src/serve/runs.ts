@@ -255,6 +255,7 @@ function stepsOf(detail: RunDetail, state: RunState, records: CallRecord[]): Ste
       ...(preview === undefined ? {} : { preview }),
       ...(step.tries ? { tries: step.tries } : {}),
       ...(step.room ? { room: step.room } : {}),
+      ...(step.inSend ? { inSend: { send: step.inSend.send, turn: step.inSend.turn, first: step.inSend.first } } : {}),
       ...(took ? { recoveries: { refusedStops: took.refusedStops, statusQuestions: took.statusQuestions, refusedCalls: took.refusedCalls } } : {}),
       ...(step.parent ? { parent: { session: step.parent.label, turn: step.parent.turn, ...(parentOf ? { key: parentOf } : {}) } } : {}),
     };

@@ -19,14 +19,14 @@ import type {
   PromptImage,
   RowRecord,
 } from "./steps/agent-run.js";
-import { checkSessionFields, type StepSession } from "./turns/session-fields.js";
+import { checkSessionFields, startTags, type StepSession } from "./turns/session-fields.js";
 import { untilFields, untilHash, type Until } from "./turns/until.js";
 import { failedEnd, turnEnd } from "./turns/turn-end.js";
 import type { AgentRunner, StepAsk, StepRoute } from "./steps/agent-runner.js";
 import type { RoomWords } from "./room/prompt.js";
 import type { RoomNote } from "./room/room.js";
 import { rewaited, waitedOf } from "./room/turn-mark.js";
-import type { RoomTag, RunAgentEndPayload } from "./run-events.js";
+import type { RunAgentEndPayload, RunAgentStartPayload } from "./run-events.js";
 import type { SessionPlaces } from "./turns/session.js";
 import { endSession, forkSession, sessionCost, sessionRefOf, type SessionEntry } from "./turns/session-map.js";
 import type {
@@ -309,19 +309,8 @@ export interface WorkflowRunOptions extends WorkflowAgentOptions {
   tokenUsageBaseline?: Readonly<SharedRuntime["tokenUsage"]>;
   onLog?: (message: string, context?: WorkflowCallbackContext) => void;
   onPhase?: (title: string, context?: WorkflowCallbackContext) => void;
-  onAgentStart?: (event: {
-    label: string;
-    phase?: string;
-    prompt: string;
-    model?: string;
-    configOptions?: Record<string, string | boolean>;
-    callIndex: number;
-    /** The structural call-path key (same value as WorkflowCallRecord.path), when captured. */
-    path?: string;
-    scope: string;
-    /** The room whose turn this step is. */
-    room?: RoomTag;
-  }) => void;
+  /** Each call's start: the agentStart event's payload, without the root run's id. */
+  onAgentStart?: (event: Omit<RunAgentStartPayload, "runId">) => void;
   /**
    * The rooms. onRoom gets each room() call as it stands: at its start, after each answer and at
    * its end. words are other words for the rooms' prompts and notes, which stay out of the call's
@@ -1003,7 +992,7 @@ async function runLevel<T>(
         callIndex,
         path: callPath,
         scope: runId,
-        ...(agentOptions.session?.room === undefined ? {} : { room: agentOptions.session.room }),
+        ...startTags(agentOptions.session, callIndex, state),
       }));
     };
 

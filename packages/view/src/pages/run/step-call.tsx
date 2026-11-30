@@ -266,13 +266,19 @@ export type StepCallProps = {
   source?: string;
   /** Hears of an answer given in the panel that lets the run go on. */
   onPassed?: (question: Question) => void;
+  /** The run step the page names, such as a send's earlier turn a helper links to. The panel opens on it when it is one of the leaf's calls. */
+  opened?: string;
 };
 
-/** The run's side of a step's panel. Key it by the part, so another step starts at its latest call. */
-export function StepCall({ run, leaf, now, primary, onSelect, about, source, onPassed }: StepCallProps) {
+/**
+ * The run's side of a step's panel. Key it by the part and the step the page names, so another
+ * step starts at the call the page names, else at its latest call.
+ */
+export function StepCall({ run, leaf, now, primary, onSelect, about, source, onPassed, opened }: StepCallProps) {
   const calls = (leaf.calls ?? (leaf.step ? [leaf.step] : [])).map((k) => run.steps.find((s) => s.key === k)).filter((s): s is Step => !!s);
   const [pick, setPick] = useState<number>();
-  const index = Math.min(pick ?? calls.length - 1, calls.length - 1);
+  const named = calls.findIndex((s) => s.key === opened);
+  const index = Math.min(pick ?? (named >= 0 ? named : calls.length - 1), calls.length - 1);
   const step = calls[index];
   const detail = useStep(run.id, step?.name ?? "", step?.call, !!step);
   const question = leaf.ask ? run.questions.find((q) => q.id === leaf.ask) : undefined;

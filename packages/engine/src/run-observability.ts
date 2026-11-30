@@ -348,6 +348,7 @@ export function projectRunEventForPersistence(
           ? {}
           : { path: event.path }),
         ...(event.room === undefined ? {} : { room: { name: projectText(event.room.name, state), call: event.room.call, ...(event.room.talk === undefined ? {} : { talk: event.room.talk }) } }),
+        ...(event.inSend === undefined ? {} : { inSend: { send: event.inSend.send, turn: event.inSend.turn, first: event.inSend.first } }),
       };
       break;
     case "agentEnd": {

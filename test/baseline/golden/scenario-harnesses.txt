@@ -197,6 +197,11 @@ exit 0
         "callIndex": 0,
         "scope": "<run-1>",
         "startedAt": "<startedAt>",
+        "inSend": {
+          "send": 1,
+          "turn": 1,
+          "first": 0
+        },
         "history": [
           {
             "role": "assistant",
@@ -259,6 +264,11 @@ exit 0
         "callIndex": 1,
         "scope": "<run-1>",
         "startedAt": "<startedAt>",
+        "inSend": {
+          "send": 1,
+          "turn": 1,
+          "first": 1
+        },
         "history": [
           {
             "role": "assistant",
@@ -319,6 +329,11 @@ exit 0
         "callIndex": 2,
         "scope": "<run-1>",
         "startedAt": "<startedAt>",
+        "inSend": {
+          "send": 1,
+          "turn": 1,
+          "first": 2
+        },
         "history": [
           {
             "role": "assistant",

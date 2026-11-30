@@ -28,6 +28,13 @@
 // its turns carries it as `session.can`, out of the call's hash. A fork's grant is its own `can`,
 // never its parent's, and --set never changes one.
 //
+// Each turn carries `session.inSend`: which send of its session it belongs to, and its turn within
+// that send, each from 1. A send runs more than one turn when its agent reports working or sous
+// asks it to report. Sends count per session key. An agent() step's key follows the order of the
+// calls, which timing may change on a replay, but its one send is always send 1, so the numbers
+// stay the same. A resumed run runs the script again, so its sends count the same. Its start adds
+// the call index of the send's first turn (session-fields.ts), which names the send on the page.
+//
 // A send with `in: room` is a member's text in a room between talks, an ordinary step on its
 // handle with its own schema. The rooms' gate gives its turn the room's text as its note and one
 // turn, and hears the say calls of its row. While a room talks, a member's only sends are the room's turns.
@@ -43,6 +50,7 @@ import { resolve } from "node:path";
 import { WorkflowError, WorkflowErrorCode } from "../errors.js";
 import { readCan, type Can, type TurnGrant } from "../protocol/grants.js";
 import type { RoomTag } from "../run-events.js";
+import type { SendTurn } from "./session-fields.js";
 import type { Worktree } from "../places/places.js";
 import { TALK_SAYS } from "../room/options.js";
 import type { TurnMark } from "../room/turn-mark.js";
@@ -419,7 +427,19 @@ async function runStep(deps: SessionDeps, away: (key: string) => void, step: Ste
   }
 }
 
+/** Counts the sends of each session key from 1. Each send gives the numbers of its next turn. */
+function sendCounter(): (key: string) => () => SendTurn {
+  const sends = new Map<string, number>();
+  return (key) => {
+    const send = (sends.get(key) ?? 0) + 1;
+    sends.set(key, send);
+    let turn = 0;
+    return () => ({ send, turn: ++turn });
+  };
+}
+
 export function createSessions(deps: SessionDeps) {
+  const sendOf = sendCounter();
   const changedModel = (label: string, sessionLabel: string, model: unknown) => changedModelOf(deps.stepOverrides, label, sessionLabel, model);
   const labels = new Set<string>();
   /** The labels of this workflow's agent() steps. A handle may not share one, so sous join, which
@@ -501,10 +521,11 @@ export function createSessions(deps: SessionDeps) {
         // The room counts the send only now, once every check passed.
         entry = enter?.open();
         const fields = roomFields(store, entry);
+        const next = sendOf(label);
         const answer = await runStep(deps, away, { prompt, options, label: stepLabel, joinLabel: label, cwd: tree ? cwd : held.cwd, key: label, turn: (text, until) => {
           const start = turns === 0 ? state.first : "kept";
           turns++;
-          return deps.agent(text, { ...step, until, session: { key: label, start, ...placed, waits: () => away(label), ...fields(text), ...(can ? { can } : {}) } });
+          return deps.agent(text, { ...step, until, session: { key: label, start, ...placed, waits: () => away(label), ...fields(text), ...(can ? { can } : {}), inSend: next() } });
         } });
         ended = true;
         return answer;
@@ -587,6 +608,7 @@ export function createSessions(deps: SessionDeps) {
     const key = ` agent ${++agents}`;
     const once = options.until === "turn" && options.schema === undefined;
     let turns = 0;
+    const next = sendOf(key);
     try {
       // An unlabeled step asks as the log names it, such as "agent 3", which the engine picks.
       const asker = label ?? (() => deps.labelOf?.(key) ?? name);
@@ -596,7 +618,7 @@ export function createSessions(deps: SessionDeps) {
         // child gets it, and fails as a repeated label does when a child has it.
         const named = label === undefined && turns === 1 ? deps.nextLabel?.(typeof step.phase === "string" ? step.phase : undefined) : undefined;
         if (named !== undefined && deps.children && !deps.children.claim(named)) fail(`agent(): the name "${named}" the run gives this step is in use by a helper agent of this run. Give the step a label.`);
-        return deps.agent(text, { ...step, until, session: { key, start, ...(once ? { once: true } : {}), ...placed, ...(can ? { can } : {}) } });
+        return deps.agent(text, { ...step, until, session: { key, start, ...(once ? { once: true } : {}), ...placed, ...(can ? { can } : {}), inSend: next() } });
       } });
     } finally {
       // The step's worktree ends with the step, unless the run stops or pauses.
@@ -623,10 +645,11 @@ export function createSessions(deps: SessionDeps) {
    *  folder and effort, the line's model, and its loop until it reports done. */
   const launchChild: ChildLauncher = (child) => {
     let turns = 0;
+    const next = sendOf(child.key);
     const step = { label: child.name, model: child.model, ...(child.effort ? { effort: child.effort } : {}), ...(child.cwd ? { cwd: child.cwd } : {}) };
     return runStep(deps, away, { prompt: child.prompt, options: {}, label: child.name, joinLabel: child.name, cwd: child.cwd, key: child.key, turn: (text, until) => {
       const start = child.first && turns++ === 0 ? "fresh" : "kept";
-      return deps.agent(text, { ...step, until, session: { key: child.key, start, hashed: JSON.stringify({ prompt: text, child: child.name }) } });
+      return deps.agent(text, { ...step, until, session: { key: child.key, start, hashed: JSON.stringify({ prompt: text, child: child.name }), inSend: next() } });
     } });
   };
   deps.children?.attach(launchChild);
