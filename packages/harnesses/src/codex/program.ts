@@ -1,7 +1,7 @@
 // Where Codex is, which versions the adapter speaks to, the environment a step runs in, and the
 // file that tells sous's Stop hook which stop it may refuse.
 
-import { mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { programVersion, type ProgramInfo } from "../lookup.js";
@@ -97,10 +97,39 @@ function runs(pid: number): boolean {
 }
 
 /**
+ * The folder that holds this user's gate folders, in the temp folder, or none when the name holds
+ * something else. The gate's start lists only this folder: the temp folder itself can hold
+ * hundreds of thousands of entries, and listing it blocked the thread that runs every step of a
+ * run for seconds at each new Codex program. Anyone who can write in the temp folder could have
+ * made the name first, so it counts only as a real folder (lstat, so not a symlink to one) that
+ * this user owns. A folder this user owns that others can write into is closed with mode 0700
+ * rather than passed over: only this user or root can own it, so an earlier sous or this user made
+ * it, often with the default umask, and passing over it would stop the sweep for good. What others
+ * put in it while it was open is theirs: the sweep removes only <pid>- entries this user owns, a
+ * symlink without following it, and goes past what it cannot remove.
+ */
+function gatesFolder(): string | undefined {
+  const uid = process.getuid?.();
+  const dir = join(tmpdir(), `sous-gates-${uid ?? "user"}`);
+  try {
+    mkdirSync(dir, { mode: 0o700 });
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "EEXIST") return undefined;
+  }
+  const found = lstatSync(dir, { throwIfNoEntry: false });
+  if (!found?.isDirectory()) return undefined;
+  if (uid !== undefined && found.uid !== uid) return undefined;
+  if (uid !== undefined && (found.mode & 0o077) !== 0) chmodSync(dir, 0o700);
+  return dir;
+}
+
+/**
  * The file one Codex program's Stop hook reads. It lives as long as the program: the program's
  * close() and its server's exit remove its folder, and so does this process's exit. A process
- * that is killed or crashes leaves its folder, named sous-stop-<pid>-, and the next gate any sous
- * process starts removes each folder whose process no longer runs.
+ * that is killed or crashes leaves its folder, named <pid>- in the folder of gates, and the next
+ * gate any sous process starts removes each folder whose process no longer runs. When the temp
+ * folder has no usable folder of gates, the gate's folder goes in the temp folder itself, as
+ * sous-stop-<pid>-, and nothing sweeps it.
  */
 export class StopGate {
   private readonly dir: string;
@@ -108,13 +137,24 @@ export class StopGate {
   private written: string | undefined;
 
   constructor() {
-    for (const name of readdirSync(tmpdir())) {
-      const pid = Number(/^sous-stop-(\d+)-/.exec(name)?.[1]);
-      if (pid && pid !== process.pid && !runs(pid)) rmSync(join(tmpdir(), name), { recursive: true, force: true });
+    const gates = gatesFolder();
+    const uid = process.getuid?.();
+    for (const name of gates ? readdirSync(gates) : []) {
+      const pid = Number(/^(\d+)-/.exec(name)?.[1]);
+      if (!gates || !pid || pid === process.pid || runs(pid)) continue;
+      const entry = join(gates, name);
+      // Only this user's entries. Another user's, put there while the folder was open, could swap
+      // a subfolder for a symlink while the removal walks it.
+      if (uid !== undefined && lstatSync(entry, { throwIfNoEntry: false })?.uid !== uid) continue;
+      try {
+        rmSync(entry, { recursive: true, force: true });
+      } catch {
+        // Something inside that this user cannot remove: the next gate tries again.
+      }
     }
     if (!removesOnExit) process.once("exit", () => openGates.forEach((dir) => rmSync(dir, { recursive: true, force: true })));
     removesOnExit = true;
-    this.dir = mkdtempSync(join(tmpdir(), `sous-stop-${process.pid}-`));
+    this.dir = mkdtempSync(gates ? join(gates, `${process.pid}-`) : join(tmpdir(), `sous-stop-${process.pid}-`));
     openGates.add(this.dir);
     this.path = join(this.dir, "gate.json");
     this.set(undefined, undefined);

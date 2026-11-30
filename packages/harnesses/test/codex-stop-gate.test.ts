@@ -1,9 +1,9 @@
 // The stop gate of a Codex step: the file in SOUS_STOP_GATE that names the stop the Stop hook may
 // refuse. It lives as long as the step's program, so a kept program's next step uses it too, and
 // its folder goes when the program ends, whether release() closes it or its server dies. A folder
-// a dead sous process left goes at the next gate's start. Each case runs the adapter on the fake
-// codex in test/fakes. The hook command is the built dist/codex/stop-hook.js, so `pnpm build`
-// comes first.
+// a dead sous process left in the folder of gates goes at the next gate's start. Each case runs the
+// adapter on the fake codex in test/fakes. The hook command is the built dist/codex/stop-hook.js,
+// so `pnpm build` comes first.
 
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
@@ -91,7 +91,8 @@ describe("the stop gate of a Codex step", () => {
   test("a gate folder whose sous process has died goes when the next gate starts", async () => {
     // A process that has exited, so its id names no running process.
     const dead = spawnSync(process.execPath, ["-e", "process.stdout.write(String(process.pid))"], { encoding: "utf8" });
-    const left = join(tmpdir(), `sous-stop-${dead.stdout}-left`);
+    // Gate folders live in the user's own folder of gates in the temp folder, named by the pid.
+    const left = join(tmpdir(), `sous-gates-${process.getuid?.() ?? "user"}`, `${dead.stdout}-left`);
     mkdirSync(left, { recursive: true });
     writeFileSync(join(left, "gate.json"), "{}");
     const server = await sousServer();
