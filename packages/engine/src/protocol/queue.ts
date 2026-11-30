@@ -71,8 +71,9 @@ export interface SentMessage {
  */
 export interface QueueStore {
   /**
-   * Stores one message per recipient, each with the next `order`, and returns them. A message
-   * whose id the store holds already is not stored again, and the stored one comes back.
+   * Stores one message per recipient, each with the next `order`, and returns them. A recipient's
+   * entry whose id the store holds already is not stored again, and the stored one comes back; an
+   * entry it lacks, such as one a dying worker never wrote, is stored.
    */
   append(message: SentMessage): QueuedMessage[];
   /** The messages for `to` that no turn delivered yet, in the order a note block delivers them. */

@@ -1,11 +1,14 @@
 // The run's message store: the QueueStore on a file of one JSON line per message, in the folder of
 // the run the person started, so the run and its nested runs share one order. The file is made with
 // the first message. Each call reads the file again, so a message another process or store wrote
-// counts too. A message counts as delivered once the steps module marks it: a row this worker kept
+// counts too. A message to several recipients is one entry each, written one by one, and storing
+// it again writes each entry the file lacks, so a say a dying worker tore is whole after the replay.
+// A message counts as delivered once the steps module marks it: a row this worker kept
 // or replayed lists it. A row that a resume does not replay, such as one of a turn whose script
 // changed, counts for nothing. A message stored and not delivered when a worker dies waits for the
 // next worker.
 
+import { crashPoint } from "../../crash-points.js";
 import { appendJsonLineDurably, readJsonLines } from "../../json-file.js";
 import { perRecipient, undelivered, type QueuedMessage, type QueueStore } from "../../protocol/queue.js";
 
@@ -16,12 +19,17 @@ export function openMessageStore(file: string): QueueStore {
   return {
     append(message) {
       const now = stored();
-      const made = perRecipient(message, now.reduce((next, one) => Math.max(next, one.order + 1), 0));
-      const ids = new Set(made.map((one) => one.id));
-      const known = now.filter((one) => ids.has(one.id));
-      if (known.length > 0) return known;
-      for (const one of made) appendJsonLineDurably(file, one);
-      return made;
+      let next = now.reduce((highest, one) => Math.max(highest, one.order + 1), 0);
+      // A recipient's entry stored already comes back as it is. A worker that died between two
+      // entries left the others unwritten, so each of those is written now, with the next order.
+      return perRecipient(message, 0).map((entry) => {
+        const known = now.find((one) => one.id === entry.id);
+        if (known) return known;
+        const one = { ...entry, order: next++ };
+        appendJsonLineDurably(file, one);
+        crashPoint("store", { label: one.to.label, scope: one.to.scope, ids: [one.id] });
+        return one;
+      });
     },
     undelivered: (to) => undelivered(stored(), delivered, to),
     delivered(ids) {

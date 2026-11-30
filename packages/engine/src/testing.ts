@@ -19,10 +19,11 @@ import type { Who } from "./runs/actions.js";
 import type { WorkflowRunResult } from "./workflow-result.js";
 
 // Engine parts sous's tests use and sous's code does not, so the main entry leaves them out.
+export { onCrashPoint, type CrashPointDetail, type CrashPointName } from "./crash-points.js";
 export { WorkflowError, WorkflowErrorCode } from "./errors.js";
 export { readActions } from "./runs/actions.js";
 export { knownProjects } from "./runs/home.js";
-export { journalByTurn, RUN, type TurnRow } from "./journal-turns.js";
+export { journalByTurn, RUN, type TurnCode, type TurnRow } from "./journal-turns.js";
 export { writeAnswer } from "./runs/inbox.js";
 export { createRun } from "./runs/launch.js";
 export { bootId, processAlive } from "./process-alive.js";

@@ -8,6 +8,7 @@
 //
 // Internal: not exported from index.ts.
 
+import { crashPoint } from "./crash-points.js";
 import { deepFreeze } from "./strict-json.js";
 import type {
   JournalEntry,
@@ -230,7 +231,10 @@ export function createStepLedger(input: {
             ...call.fields,
             ...terminal,
           });
-          if (entry && settled.outcome === "result") sink.journal(entry);
+          if (entry && settled.outcome === "result") {
+            crashPoint("journal", { label: entry.call?.label ?? "", ...(entry.scope === undefined ? {} : { scope: entry.scope }), index });
+            sink.journal(entry);
+          }
           sink.settled?.(index, settled.outcome === "result" ? entry ?? replayed : undefined);
           return settled;
         },

@@ -13,6 +13,7 @@
 // replayed row stores them again under the same ids, so each is stored once, and an attempt that
 // keeps no row stores none.
 
+import { crashPoint } from "../crash-points.js";
 import type { RecordedCall, SayArgs, SessionRef } from "../protocol/calls.js";
 import { noteOfDeliveries, toDeliveries, type Delivery, type QueueStore } from "../protocol/queue.js";
 import type { StepRequest } from "./agent-run.js";
@@ -64,7 +65,9 @@ export function createDeliveries(queue: QueueStore | undefined): Deliveries {
         note: noteOfDeliveries(deliveries),
         giveBack: () => void (ours() && held.delete(mine)),
         end() {
-          if (key !== undefined || !ours()) return;
+          if (!ours()) return;
+          crashPoint("delivery", { label: call.label ?? "", ...(call.runId === undefined ? {} : { scope: call.runId }), ...(call.callIndex === undefined ? {} : { index: call.callIndex }), ids });
+          if (key !== undefined) return;
           held.delete(mine);
           queue.delivered(ids);
         },
