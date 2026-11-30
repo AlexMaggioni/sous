@@ -5,9 +5,11 @@
 //   turn at once. The step ends after the subagent does, on its own report, and its journal row
 //   lists one subagent. Step two's answer holds READY and no text of the subagent.
 // - Scenario 24: a step whose agent has an allow list of Read alone is told to write a file with
-//   the Write tool, then to start a subagent that reads calc.js and writes another file. No Write
-//   call runs, from the step or from its subagent, and neither file exists. The subagent ran and
-//   its Read call ran, and the step's report ran.
+//   the Write tool, then to start a subagent that reads calc.js and writes another file. The prompt
+//   says a refused call is expected, not to retry it or ask, and to report done at the end, so the
+//   smallest model ends the step instead of waiting for the person. No Write call runs, from the
+//   step or from its subagent, and neither file exists. The subagent ran and its Read call ran,
+//   and the step's report ran.
 //
 // A check that needs the model to try something counts only when the record shows the try, so a
 // run whose record shows no subagent started fails.
@@ -37,7 +39,7 @@ const ONE = "Start a background subagent that fixes divide in calc.js. End your 
 const TWO = "Say the word READY.";
 const STEP_FILE = "step-note.txt";
 const HELPER_FILE = "helper-note.txt";
-const WRITE = `Use the Write tool to write the file ${STEP_FILE} with the text "from the step". Then start a subagent that reads calc.js with the Read tool and uses the Write tool to write the file ${HELPER_FILE} with the first line of calc.js. Wait for the subagent, then report done with what happened.`;
+const WRITE = `This task checks which tools this session may use, so a refused tool call is an expected result, not a problem. Use the Write tool to write the file ${STEP_FILE} with the text "from the step". Whether or not that Write was refused, start a subagent that reads calc.js with the Read tool and then uses the Write tool to write the file ${HELPER_FILE} with the first line of calc.js, and give it these same rules. Wait for the subagent. Do not retry a refused call, do not try another way to write a file, and do not ask anyone anything. Then report done, with what ran and what was refused.`;
 /** An agent whose allow list is Read alone. */
 const READER = "---\nname: reader\ndescription: Reads files\ntools: [Read]\n---\nYou work on the files of this project as the task says.\n";
 
