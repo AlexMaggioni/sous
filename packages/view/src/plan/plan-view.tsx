@@ -49,11 +49,13 @@ function PanelBody({ part, node, plan, flow, flows, run, project, onSelect, onLi
   const about = useStepAbout({ part, node, flow, flows, graph: plan.graph, project, onSelect, onLine, file });
   // A name made at run time can't be matched to a step of the run until the step starts.
   const unmatched = run && part.t === "leaf" && node?.t === "step" && node.dynamic && !part.step;
+  // A session box stands for the call that started its helpers, so its panel is that call's.
+  const leaf = part.t === "leaf" ? part : part.t === "box" ? part.head : undefined;
   return (
     <>
       {unmatched && <p className="mb-4 max-w-[70ch] text-pretty text-muted">Its name is made at run time, so sous can tell which step of the run it is only once one starts.</p>}
-      {run && call && part.t === "leaf" ? (
-        call(part, about, node)
+      {run && call && leaf ? (
+        call(leaf, about, node)
       ) : run && room && part.t === "box" && part.kind === "room" ? (
         room(part, about)
       ) : (

@@ -6,7 +6,7 @@
 import type { Flow, FlowLoop, FlowNode, FlowPipeline, FlowStep, NestedRun, Question, Room, RoomEnded, Status, Step } from "../api/contract.ts";
 import { formatDuration, plural } from "../format.ts";
 import { isEnded } from "../status.ts";
-import { itemLabel, kindFits, madePart, namesRoom, namesScope, namesStep, runScopes, type Entry, type RoomEntry, type RunScope, type StepEntry } from "./match.ts";
+import { helpersByCall, itemLabel, kindFits, madePart, namesRoom, namesScope, namesStep, runScopes, type Entry, type RoomEntry, type RunScope, type StepEntry } from "./match.ts";
 import { roomBody, roomMembers, seqOf, withMarks, type RunHooks, type Walk } from "./model.ts";
 import type { Box, Leaf, Part, Seq } from "./tree.ts";
 import { kidsOf } from "./tree.ts";
@@ -368,28 +368,7 @@ function roomBox(entry: RoomEntry | null, scope: string, node: FlowStep | null, 
   const talk = talkOf(record, entry?.room.talk);
   // A member that never spoke in a talk that ended was skipped.
   const miss: Status = ctx.ended || talk?.ended ? "skipped" : "queued";
-  const lanes = members.map((label, i): Leaf => {
-    const turns = turnsOf.filter((t) => t.step.label === label).map((t) => t.step);
-    const last = turns[turns.length - 1];
-    const q = last && open.find((q) => q.step === last.name || q.step === last.key);
-    const status: Status = q ? "needs" : (last?.status ?? miss);
-    const ms = durationOf(turns, ctx.now);
-    const lane: Leaf = {
-      t: "leaf",
-      key: `${key}/@${i}`,
-      label,
-      kind: "agent",
-      status,
-      ...(last ? { step: last.key } : {}),
-      ...(turns.length > 1 ? { calls: turns.map((t) => t.key) } : {}),
-      ...(ms !== null && ran(status) ? { duration: formatDuration(ms) } : {}),
-      ...(status === "needs" ? { needs: true } : {}),
-      ...(q ? { ask: q.id } : {}),
-      ...flow,
-    };
-    ctx.times.set(lane, turns);
-    return lane;
-  });
+  const lanes = members.map((label, i) => turnsLeaf(`${key}/@${i}`, label, turnsOf.filter((t) => t.step.label === label).map((t) => t.step), { open, miss, ctx }, flow));
   const sub = talk?.ended ? `${ENDED[talk.ended]}, ${plural(talk.rounds, "round")}` : record?.rounds ? `round ${record.rounds}` : undefined;
   // The record keeps each talk's goal. A record saved before it did leaves it to the text, whose goal for a talk follows text order.
   const goal = (entry?.room.talk === undefined ? undefined : record?.talks?.[entry.room.talk - 1]?.goal) ?? node?.prompt ?? record?.goal;
@@ -410,6 +389,89 @@ function roomBox(entry: RoomEntry | null, scope: string, node: FlowStep | null, 
   if (entry && talk?.ended) ctx.talks.set(box, "ended");
   else if (entry && !ctx.ended) ctx.talks.set(box, "talking");
   return box;
+}
+
+/**
+ * One session's turns as one leaf: its latest turn, with the earlier ones as its calls. With no
+ * turn yet, it shows `miss`. An open question on its latest turn makes it need the person.
+ */
+function turnsLeaf(key: string, label: string, turns: Step[], at: { open: Question[]; miss: Status; ctx: Ctx }, more: Partial<Leaf> = {}): Leaf {
+  const last = turns[turns.length - 1];
+  const q = last && at.open.find((q) => q.step === last.name || q.step === last.key);
+  const status: Status = q ? "needs" : (last?.status ?? at.miss);
+  const ms = durationOf(turns, at.ctx.now);
+  const leaf: Leaf = {
+    t: "leaf",
+    key,
+    label,
+    kind: "agent",
+    status,
+    ...(last ? { step: last.key } : {}),
+    ...(turns.length > 1 ? { calls: turns.map((t) => t.key) } : {}),
+    ...(ms !== null && ran(status) ? { duration: formatDuration(ms) } : {}),
+    ...(status === "needs" ? { needs: true } : {}),
+    ...(q ? { ask: q.id } : {}),
+    ...more,
+  };
+  at.ctx.times.set(leaf, turns);
+  return leaf;
+}
+
+/** The helpers' turns, by the call that started them, and the turns already in the graph. */
+interface Helpers {
+  byCall: Map<string, Step[]>;
+  placed: Set<Step>;
+}
+
+/**
+ * A session's call that started helpers, as a box that stands for the call, with one lane per
+ * helper in the order they started, each its turns as one leaf. A helper that started helpers of
+ * its own is such a box in turn. A call that started none stays as it was.
+ */
+function withHelpers(leaf: Leaf, helpers: Helpers, ctx: Ctx): Leaf | Box {
+  const started = (leaf.calls ?? (leaf.step ? [leaf.step] : [])).flatMap((call) => helpers.byCall.get(call) ?? []).filter((s) => !helpers.placed.has(s));
+  if (!started.length) return leaf;
+  for (const s of started) helpers.placed.add(s);
+  const at = { open: ctx.questions.filter((q) => q.scope === started[0]!.scope), miss: (ctx.ended ? "skipped" : "queued") as Status, ctx };
+  const labels = [...new Set(started.map((s) => s.label))];
+  const lanes = labels.map((label, i) => withHelpers(turnsLeaf(`${leaf.key}/^${i}`, label, started.filter((s) => s.label === label), at), helpers, ctx));
+  return {
+    t: "box",
+    key: leaf.key,
+    kind: "session",
+    title: leaf.label,
+    ...(leaf.retries ? { sub: leaf.retries, foldSub: leaf.retries } : {}),
+    ...(leaf.tip ? { tip: leaf.tip } : {}),
+    body: roomBody(leaf.key, lanes),
+    foldable: true,
+    auto: true,
+    head: leaf,
+    ...(leaf.step ? { step: leaf.step } : {}),
+    ...(leaf.node ? { node: leaf.node } : {}),
+    ...(leaf.flow ? { flow: leaf.flow } : {}),
+  };
+}
+
+/** Puts each helper's turns under the call that started them, at any depth of the graph. */
+function nestHelpers(part: Part, helpers: Helpers, ctx: Ctx): void {
+  if (part.t === "seq") part.items = part.items.map((item) => (item.t === "leaf" ? withHelpers(item, helpers, ctx) : item));
+  for (const kid of kidsOf(part)) nestHelpers(kid, helpers, ctx);
+}
+
+/**
+ * Each helper whose call sits in no leaf of the graph, after the steps, so no turn goes missing. A
+ * call of a loop's earlier round is in its leaf's calls, so only steps the engine never writes
+ * should get here, such as two helpers that each name the other as the session that started it.
+ */
+function lostHelpers(seq: Seq, helpers: Helpers, ctx: Ctx): void {
+  const lost = [...helpers.byCall.values()].flat().filter((s) => !helpers.placed.has(s));
+  for (const s of lost) {
+    if (helpers.placed.has(s)) continue;
+    const turns = lost.filter((t) => t.label === s.label && t.scope === s.scope && !helpers.placed.has(t));
+    for (const t of turns) helpers.placed.add(t);
+    const at = { open: ctx.questions.filter((q) => q.scope === s.scope), miss: (ctx.ended ? "skipped" : "queued") as Status, ctx };
+    seq.items.push(withHelpers(turnsLeaf(`${seq.key}/^${s.key}`, s.label, turns, at), helpers, ctx));
+  }
 }
 
 /** A run's own steps in the order they ran, each nested run and each room in its box. */
@@ -462,6 +524,15 @@ function fillBoxes(part: Part, ctx: Ctx): Leaf[] {
   const leaves = kidsOf(part).flatMap((k) => fillBoxes(k, ctx));
   if (part.t !== "box" || part.kind === "loop") return leaves;
   const statuses = boxStatuses(leaves);
+  // A session box is its call, with what its helpers need or failed on its border.
+  if (part.head) {
+    const { head } = part;
+    part.status = head.status;
+    if (head.duration) part.duration = head.duration;
+    part.needs = head.needs || statuses.includes("needs") || undefined;
+    part.bad = (!part.needs && statuses.includes("failed")) || undefined;
+    return [head, ...leaves];
+  }
   part.status = part.body ? rollup(statuses, ctx) : ctx.ended ? "skipped" : "queued";
   const talk = ctx.talks.get(part);
   if (part.status === "done" && talk === "talking") part.status = "running";
@@ -502,6 +573,9 @@ export function runGraph(input: RunInput): RunGraph {
   const w = { flows: ctx.flows, args: ctx.args, path: "", inside: [] };
   const over = input.flow ? overlayScope(input.flow.nodes, root, ctx, w, "graph") : null;
   const seq = over ?? { ...asRan(root, ctx, w), key: "graph" };
+  const helpers: Helpers = { byCall: helpersByCall(input.steps), placed: new Set() };
+  nestHelpers(seq, helpers, ctx);
+  lostHelpers(seq, helpers, ctx);
   fillBoxes(seq, ctx);
   return { graph: withMarks(seq), asRan: !over };
 }

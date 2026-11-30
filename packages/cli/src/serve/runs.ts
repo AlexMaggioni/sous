@@ -203,14 +203,30 @@ function previewOf(step: EngineStep): string | undefined {
 /** A call's record, by its scope and call index. */
 const recordKey = (scope: string, callIndex: number | undefined) => `${scope}#${callIndex}`;
 
+/**
+ * The key of the call whose turn started a helper: the parent session's step of that turn in the
+ * helper's run, else its latest step that started before the helper's first turn, since a turn that
+ * runs again may take another index. Every turn of the helper keys the same call.
+ */
+function parentKey(steps: EngineStep[], at: number, scope: string, scopeOf: (step: EngineStep) => string): string | undefined {
+  const helper = steps[at];
+  const parent = helper?.parent;
+  if (!parent) return undefined;
+  const first = steps.findIndex((step) => step.label === helper.label && scopeOf(step) === scope);
+  const ofParent = steps.filter((step, i) => step.label === parent.label && scopeOf(step) === scope && (step.callIndex === parent.turn || i < first));
+  const hit = ofParent.find((step) => step.callIndex === parent.turn) ?? ofParent[ofParent.length - 1];
+  return hit ? `${scope}:${hit.id}` : undefined;
+}
+
 /** The run's step calls, in start order, each with the name and the call number `sous step` takes,
- *  and the recoveries its journal row counts. */
+ *  the recoveries its journal row counts, and for a helper's turn the session's call that started it. */
 function stepsOf(detail: RunDetail, state: RunState, records: CallRecord[]): Step[] {
   const id = detail.record.runId;
   const calls = new Map<string, number>();
   const recoveries = new Map(records.flatMap((record) => (record.recoveries ? [[recordKey(record.scope, record.callIndex), record.recoveries] as const] : [])));
-  return detail.steps.map((step) => {
-    const scope = typeof step.scope === "string" ? step.scope : id;
+  const scopeOf = (step: EngineStep) => (typeof step.scope === "string" ? step.scope : id);
+  return detail.steps.map((step, at) => {
+    const scope = scopeOf(step);
     const name = `${scopePrefix(id, scope, detail.record.nested)}${step.label}`;
     const call = (calls.get(name) ?? 0) + 1;
     calls.set(name, call);
@@ -219,6 +235,7 @@ function stepsOf(detail: RunDetail, state: RunState, records: CallRecord[]): Ste
     const durationMs = durationOf(step.startedAt, step.endedAt);
     const preview = previewOf(step);
     const took = step.callIndex === undefined ? undefined : recoveries.get(recordKey(scope, step.callIndex));
+    const parentOf = parentKey(detail.steps, at, scope, scopeOf);
     return {
       key: `${scope}:${step.id}`,
       label: step.label,
@@ -239,6 +256,7 @@ function stepsOf(detail: RunDetail, state: RunState, records: CallRecord[]): Ste
       ...(step.tries ? { tries: step.tries } : {}),
       ...(step.room ? { room: step.room } : {}),
       ...(took ? { recoveries: { refusedStops: took.refusedStops, statusQuestions: took.statusQuestions, refusedCalls: took.refusedCalls } } : {}),
+      ...(step.parent ? { parent: { session: step.parent.label, turn: step.parent.turn, ...(parentOf ? { key: parentOf } : {}) } } : {}),
     };
   });
 }

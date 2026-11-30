@@ -90,8 +90,8 @@ export function roomMembers(node: FlowStep): string[] {
   return (node.members ?? []).map((m) => (/^\{[^{}]*\}$/.test(m) ? "…" : m));
 }
 
-/** A room's body: one lane per member, side by side, as they talk in the same rounds. */
-export function roomBody(key: string, members: Leaf[]): Seq {
+/** A room's body: one lane per member, side by side, as they talk in the same rounds. A session box's helpers lay out the same way. */
+export function roomBody(key: string, members: Array<Leaf | Box>): Seq {
   const lanes: Seq[] = members.map((leaf) => ({ t: "seq", key: `${leaf.key}/lane`, items: [leaf] }));
   return { t: "seq", key: `${key}/members`, items: lanes.length === 1 ? lanes[0].items : lanes.length ? [{ t: "par", key: `${key}/lanes`, lanes }] : [] };
 }

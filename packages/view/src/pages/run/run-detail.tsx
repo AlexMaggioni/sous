@@ -195,7 +195,8 @@ function Loaded({ run, readAt, search }: { run: RunPage; readAt: number; search:
   useShift(views, run.id);
   const selected = search.step && plan ? findPart(plan.graph, search.step) : undefined;
   // While the failed step is selected, its "Resume from here" is the page's one primary.
-  const primaryHere = selected?.t === "leaf" && selected.status === "failed" && run.can.resume && run.questions.length === 0;
+  const call = selected?.t === "box" ? selected.head : selected;
+  const primaryHere = call?.t === "leaf" && call.status === "failed" && run.can.resume && run.questions.length === 0;
   const setView = (next: "graph" | "steps") => void navigate({ search: (s) => ({ step: s.step, view: next === "steps" ? "steps" : undefined }), replace: true });
   const setStep = (key: string | undefined) => void navigate({ search: (s) => ({ view: s.view, step: key }), replace: true });
   const done = run.steps.filter((s) => s.status === "done").length;

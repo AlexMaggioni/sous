@@ -1189,6 +1189,10 @@ while its call runs, and as `No end seen` once the call has ended, since its pro
 closed first. Codex gives a subagent's thread id alone. A subagent's lines show together under
 it, and a sous call it made names it.
 
+A helper's turns show inside the call of the session that started it with `start`, in the graph
+and in the Steps view, one lane per helper in the order they started. A helper's own helpers show
+inside it. A helper's panel names that session and its call, with a link to the call.
+
 An agent's request to turn a trigger on waits on the runs page with the questions. It names the
 source, what it watches, whose items start a run, the limits, the inputs, the project and the
 workflow texts the turn-on approves, as the files say now. The page

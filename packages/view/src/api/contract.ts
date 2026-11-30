@@ -183,6 +183,12 @@ export interface Step {
   room?: RoomTag;
   /** What the call's turn did to get a report, once its call ended. Unset when it took nothing. */
   recoveries?: StepRecoveries;
+  /**
+   * Set on a turn of a helper another session started with start(): the label of that session, the
+   * engine's index of its turn that started the helper, and the key of that turn's call in this
+   * run's steps, when the run has it. A helper's own helpers name the helper.
+   */
+  parent?: { session: string; turn: number; key?: string };
 }
 
 /** What a call's turn did to get a report: each stop sous refused, each status question it sent, and each call to sous it refused. */

@@ -29,6 +29,8 @@ import { FLAG_TEXT, readsAsFlag, resumeFor, words } from "./run-words.ts";
 import { stepDuration } from "./time-axis.ts";
 import { visible } from "../../visible.ts";
 
+const LINK = "rounded-sm underline decoration-1 underline-offset-2 hover:text-fg";
+
 /** A step's time as a clock, 14:05:09, with the date before it when it is not today. The full date is in its title. */
 function at(time: string | undefined): ReactNode {
   if (!time) return undefined;
@@ -131,7 +133,23 @@ function CallSwitch({ index, count, onPick }: { index: number; count: number; on
   );
 }
 
-function CallFacts({ step, detail, now }: { step: Step; detail?: StepDetail; now: number }) {
+/**
+ * The session whose call started a helper's turn, and that call as the page counts it, with a link
+ * to it. The session alone when the run doesn't have the call.
+ */
+function startedBy(run: RunPage, step: Step, onSelect: (key: string) => void): ReactNode {
+  const { parent } = step;
+  if (!parent) return undefined;
+  const call = parent.key === undefined ? undefined : run.steps.find((s) => s.key === parent.key);
+  if (!call) return visible(parent.session);
+  return (
+    <button type="button" onClick={() => onSelect(call.key)} className={LINK}>
+      {visible(parent.session)}, call {call.call}
+    </button>
+  );
+}
+
+function CallFacts({ step, detail, now, by }: { step: Step; detail?: StepDetail; now: number; by?: ReactNode }) {
   const duration = stepDuration(step, now);
   const usage = step.usage;
   // The counts show, zeros too, only for a call that took a recovery.
@@ -143,6 +161,7 @@ function CallFacts({ step, detail, now }: { step: Step; detail?: StepDetail; now
         ["Started", at(step.startedAt) ?? "Not yet"],
         ["Duration", duration === undefined ? undefined : formatDuration(duration)],
         ["Model", detail?.model ?? step.model],
+        ["Started by", by],
         !!step.tries && step.tries > 1 && ["Tries", String(step.tries)],
         ["Input", usage ? formatTokens(usage.input) : undefined],
         ["Output", usage ? formatTokens(usage.output) : undefined],
@@ -284,5 +303,5 @@ export function StepCall({ run, leaf, now, primary, onSelect, about, source, onP
     ) : (
       <CallDetail step={step} detail={detail.data} source={source} />
     ));
-  return <PanelColumns lead={lead} facts={step && <CallFacts step={step} detail={detail.data} now={now} />} did={did} is={about.main} side={about.side} />;
+  return <PanelColumns lead={lead} facts={step && <CallFacts step={step} detail={detail.data} now={now} by={startedBy(run, step, onSelect)} />} did={did} is={about.main} side={about.side} />;
 }

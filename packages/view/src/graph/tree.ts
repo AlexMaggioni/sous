@@ -92,11 +92,14 @@ export interface Ret {
   flow?: string;
 }
 
-/** A loop with its back arrow, a nested workflow, a pipeline, or a room with a lane per member. Folded, it is one node. */
+/**
+ * A loop with its back arrow, a nested workflow, a pipeline, a room with a lane per member, or a
+ * session's call with a lane per helper it started. Folded, it is one node.
+ */
 export interface Box {
   t: "box";
   key: string;
-  kind: "loop" | "workflow" | "pipeline" | "room";
+  kind: "loop" | "workflow" | "pipeline" | "room" | "session";
   title: string;
   /** Muted after the title, such as "round 2 of 3". */
   sub?: string;
@@ -124,12 +127,14 @@ export interface Box {
   flow?: string;
   /** In a run, the room() call a room box shows, for its transcript. */
   room?: RoomTag & { scope: string };
+  /** A session box's call, which the box stands for: its panel shows the call, and its key is the box's. */
+  head?: Leaf;
 }
 
 export type Part = Mark | Leaf | Seq | Par | Iff | Ret | Box;
 
 /** The kind icon of a box other than a loop. */
-export const boxIcon = (box: Box): KindIcon => (box.kind === "pipeline" || box.kind === "room" ? box.kind : "workflow");
+export const boxIcon = (box: Box): KindIcon => (box.kind === "pipeline" || box.kind === "room" ? box.kind : box.kind === "session" ? "agent" : "workflow");
 
 /** Every box that folds, depth first, with how many boxes it sits in. */
 export function foldingBoxes(part: Part, depth = 0, out: Array<{ box: Box; depth: number }> = []): Array<{ box: Box; depth: number }> {
@@ -154,9 +159,12 @@ export function kidsOf(part: Part): Part[] {
   }
 }
 
+/** The run step keys of each time a leaf, or the call a session box stands for, ran. */
+const callsOf = (part: Part): string[] | undefined => (part.t === "leaf" ? part.calls : part.t === "box" ? part.head?.calls : undefined);
+
 /** The part with this key, or with this run step key, which older links and the notices use. */
 export function findPart(part: Part, key: string): Part | undefined {
-  if (part.key === key || ((part.t === "leaf" || part.t === "box") && (part.step === key || (part.t === "leaf" && part.calls?.includes(key))))) return part;
+  if (part.key === key || ((part.t === "leaf" || part.t === "box") && (part.step === key || callsOf(part)?.includes(key)))) return part;
   for (const kid of kidsOf(part)) {
     const hit = findPart(kid, key);
     if (hit) return hit;

@@ -71,9 +71,10 @@ function settingOf(part: Part, node: ReturnType<typeof nodeOf>): { text: string;
   }
 }
 
-/** The steps of each leaf inside a part, for the time a group took. */
+/** The steps of each leaf inside a part, for the time a group took. A session box's call counts with its helpers. */
 function leavesOf(part: Part, out: Leaf[] = []): Leaf[] {
   if (part.t === "leaf") out.push(part);
+  else if (part.t === "box" && part.head) out.push(part.head);
   for (const kid of kidsOf(part)) leavesOf(kid, out);
   return out;
 }
@@ -226,7 +227,7 @@ function Row({ row, selected, folded, onSelect, onFold, right, side }: RowProps)
           className={`flex min-w-0 flex-1 items-center gap-1.5 pr-3 pl-1 text-left transition-colors ${selected ? "" : "hover:bg-hover"}`}
         >
           <PartIcon part={part} />
-          <span className={`min-w-0 truncate text-xs ${part.t === "leaf" ? "font-mono" : "font-medium"} ${quiet ? "text-muted" : ""}`}>{nameOf(part)}</span>
+          <span className={`min-w-0 truncate text-xs ${part.t === "leaf" || (part.t === "box" && part.head) ? "font-mono" : "font-medium"} ${quiet ? "text-muted" : ""}`}>{nameOf(part)}</span>
           {sub && <span className="min-w-0 flex-none truncate text-xs text-muted">{sub}</span>}
           <span className="min-w-0 flex-1" />
           {right}
@@ -289,10 +290,12 @@ export function StepsList({ plan, flow, flows, run, now, selected, onSelect }: S
       {axis && <AxisRow axis={axis} />}
       <ul ref={list} className={`m-0 list-none p-0 ${axis ? "" : "border-t border-line"}`}>
         {rows.map((row) => {
-          const steps = run ? stepsOfPart(row.part, byKey) : [];
+          // A session box's row is its call: its bars and its recoveries, not its helpers'.
+          const own = row.part.t === "box" && row.part.head ? row.part.head : row.part;
+          const steps = run ? stepsOfPart(own, byKey) : [];
           let right: ReactNode = null;
           if (run) {
-            const took = row.part.t === "leaf" ? steps.reduce((sum, step) => sum + recoveryTotal(step.recoveries), 0) : 0;
+            const took = own.t === "leaf" ? steps.reduce((sum, step) => sum + recoveryTotal(step.recoveries), 0) : 0;
             right = (
               <>
                 {took > 0 && <Recoveries count={took} />}
@@ -313,7 +316,7 @@ export function StepsList({ plan, flow, flows, run, now, selected, onSelect }: S
                 onSelect={() => onSelect(row.part.key)}
                 onFold={() => setToggled((map) => new Map(map).set(row.part.key, !folded.has(row.part.key)))}
                 right={right}
-                side={axis ? <TimelineCell part={row.part} steps={steps} axis={axis} until={until} /> : undefined}
+                side={axis ? <TimelineCell part={own} steps={steps} axis={axis} until={until} /> : undefined}
               />
             </li>
           );

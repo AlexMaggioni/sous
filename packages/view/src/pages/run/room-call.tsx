@@ -29,9 +29,11 @@ function roomOf(run: RunPage, box: Box): Room | undefined {
   return tag && run.rooms?.find((room) => room.scope === tag.scope && room.name === tag.name && room.call === tag.call);
 }
 
-function leavesOf(part: Part, out: Leaf[] = []): Leaf[] {
+/** The members' lanes of a room's box. A member that started helpers is a session box: its call, not its helpers. */
+function membersOf(part: Part, out: Leaf[] = []): Leaf[] {
   if (part.t === "leaf") out.push(part);
-  for (const kid of kidsOf(part)) leavesOf(kid, out);
+  else if (part.t === "box" && part.head) out.push(part.head);
+  else for (const kid of kidsOf(part)) membersOf(kid, out);
   return out;
 }
 
@@ -94,7 +96,7 @@ export function RoomCall({ run, box, onSelect, about }: RoomCallProps) {
   const room = roomOf(run, box);
   // The talk the box shows: how it ended and what it decided. The rounds and messages are the room's.
   const talk = talkOf(room, box.room?.talk);
-  const lanes: Lanes = { keys: new Map(leavesOf(box).map((leaf) => [leaf.label, leaf.key])), onSelect };
+  const lanes: Lanes = { keys: new Map(membersOf(box).map((leaf) => [leaf.label, leaf.key])), onSelect };
   const status = box.status;
   const decision = talk?.decision === undefined ? undefined : JSON.stringify(talk.decision, null, 2);
   const facts = (

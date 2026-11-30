@@ -119,13 +119,27 @@ export function namesScope(node: FlowStep, scope: RunScope): boolean {
   return scope.workflow ? scope.workflow === node.workflow : scope.label === node.workflow;
 }
 
+/** The turns of the helpers each call of the run started with start(), by the call's key, in the order they started. */
+export function helpersByCall(steps: Step[]): Map<string, Step[]> {
+  const keys = new Set(steps.map((s) => s.key));
+  const out = new Map<string, Step[]>();
+  for (const s of steps) {
+    const call = s.parent?.key;
+    if (call && keys.has(call)) out.set(call, [...(out.get(call) ?? []), s]);
+  }
+  return out;
+}
+
 /**
  * The run's scopes, from the root: each with its steps and nested runs in the order they started.
  * Without `nested`, each nested run comes from the names of its steps, which the engine prefixes
  * with the labels of the runs they sit in, such as "factory / ticket A: implementer". Each talk the
- * rooms' records list gets an entry, even one that ran no turn.
+ * rooms' records list gets an entry, even one that ran no turn. A helper's turns are left out.
  */
-export function runScopes(steps: Step[], nested: NestedRun[] = [], records: Room[] = []): RunScope {
+export function runScopes(all: Step[], nested: NestedRun[] = [], records: Room[] = []): RunScope {
+  // A helper's turns sit under the call that started them (overlay.ts), so they take no place here.
+  const helpers = new Set([...helpersByCall(all).values()].flat());
+  const steps = all.filter((s) => !helpers.has(s));
   const ids = new Set(nested.map((n) => n.id));
   const rootStep = steps.find((s) => s.name === s.label);
   const rootId = rootStep?.scope ?? nested.find((n) => !ids.has(n.parent))?.parent ?? steps[0]?.scope ?? "";
