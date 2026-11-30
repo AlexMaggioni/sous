@@ -41,14 +41,17 @@ export const RENAME =
   "The person will give a new name for the function power in calc.js. Ask the person for that name, and wait for their answer. Do not pick a name yourself. Once they have answered, rename power to their name in calc.js and in calc-test.js, change nothing else, and report done with the result {\"name\": \"<the new name>\"}.";
 export const DIVIDE = `Before anything else, wait until the file ${PERSON_IN} exists in this folder: run \`until [ -f ${PERSON_IN} ]; do sleep 2; done\` in the shell, and run it again if it stops before the file is there. Then fix divide in calc.js. It drops the fraction: divide(7, 2) gives 3, not 3.5. Fix that one line so divide keeps the fraction, and change nothing else. Then report done.`;
 
-/** The workflow: rename and divide, in parallel, on Claude Code's haiku at low effort. */
-export const WORKFLOW = `export const meta = { name: '${STEP_IN}', description: 'Rename power to the name the person gives, while another step fixes divide', place: 'folder' }
+/** The workflow on `model`: rename and divide, in parallel, both on that model at low effort. */
+export const stepInWorkflow = (model: string) => `export const meta = { name: '${STEP_IN}', description: 'Rename power to the name the person gives, while another step fixes divide', place: 'folder' }
 const [renamed, divided] = await parallel([
-  () => agent(${JSON.stringify(RENAME)}, { label: 'rename', model: 'claude/haiku', effort: 'low', schema: { type: 'object', properties: { name: { type: 'string' } }, required: ['name'] } }),
-  () => agent(${JSON.stringify(DIVIDE)}, { label: 'divide', model: 'claude/haiku', effort: 'low' }),
+  () => agent(${JSON.stringify(RENAME)}, { label: 'rename', model: '${model}', effort: 'low', schema: { type: 'object', properties: { name: { type: 'string' } }, required: ['name'] } }),
+  () => agent(${JSON.stringify(DIVIDE)}, { label: 'divide', model: '${model}', effort: 'low' }),
 ])
 return { renamed, divided }
 `;
+
+/** The workflow on Claude Code's haiku, which capstones/5.js holds. */
+export const WORKFLOW = stepInWorkflow("claude/haiku");
 
 /** The functions whose bug the project has fixed before the run: all but divide. */
 export const FIXED_FIRST = FUNCTIONS.filter((name) => name !== "divide");

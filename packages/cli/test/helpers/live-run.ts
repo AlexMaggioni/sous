@@ -7,7 +7,7 @@
 // test reads those files and writes nothing there.
 
 import { spawn } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -202,6 +202,29 @@ export function nativeSchemas(program: "claude" | "codex", sessionId: string): u
   const contexts = lines.filter((line) => line.type === "turn_context").map((line) => line.payload as Record<string, unknown>);
   if (contexts.length === 0) throw new Error(`the rollout of thread ${sessionId} keeps no turn context`);
   return contexts.flatMap((context) => Object.entries(context).filter(([key, value]) => /schema/i.test(key) && value !== null && value !== undefined));
+}
+
+/**
+ * Puts Codex on a scratch CODEX_HOME for the test `t`: the folder codex-home in `dir`, with a copy
+ * of your auth.json and a config.toml that only turns the update check off. A live Codex run then
+ * loads none of your own MCP servers, hooks or trust entries, and writes its rollouts and trust
+ * entries there. It sets CODEX_HOME in this process, so `sous run` and programPrompts use the
+ * folder. When the test ends, it puts CODEX_HOME back and removes the folder, so read a rollout in
+ * the test's body. It gives the variable to export in a shell the test starts.
+ */
+export function scratchCodexHome(t: { after(fn: () => void): void }, dir: string): { CODEX_HOME: string } {
+  const codexHome = join(dir, "codex-home");
+  mkdirSync(codexHome);
+  copyFileSync(join(process.env.CODEX_HOME ?? join(homedir(), ".codex"), "auth.json"), join(codexHome, "auth.json"));
+  writeFileSync(join(codexHome, "config.toml"), "check_for_update_on_startup = false\n");
+  const before = process.env.CODEX_HOME;
+  process.env.CODEX_HOME = codexHome;
+  t.after(() => {
+    if (before === undefined) delete process.env.CODEX_HOME;
+    else process.env.CODEX_HOME = before;
+    rmSync(codexHome, { recursive: true, force: true });
+  });
+  return { CODEX_HOME: codexHome };
 }
 
 /**

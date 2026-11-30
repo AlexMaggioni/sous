@@ -196,7 +196,9 @@ export async function idle(person: Tmux, atLeast: number, ms: number): Promise<v
 /**
  * Answers the program's first-run questions, such as whether to trust the run's folder, until the
  * program's composer shows. Codex numbers its choices, and a notice of new hooks can come first,
- * which this passes over without trusting them. Claude Code may put the cursor on "No, exit".
+ * which this passes over without trusting them. Codex 0.169.0 asks "Trust this folder?" with
+ * "1. Trust and continue", and can ask it only once the resumed session shows, so a caller that
+ * types later checks for it again. Claude Code may put the cursor on "No, exit".
  */
 export async function openProgram(t: TestContext, person: Tmux, program: Program): Promise<void> {
   const answered = new Set<string>();
@@ -215,7 +217,8 @@ export async function openProgram(t: TestContext, person: Tmux, program: Program
       if (answered.has(screen)) return false;
       if (/trust|hooks|Continue without/i.test(screen)) {
         // Claude Code lists "No, exit" above "Yes, I trust this folder", with no numbers.
-        const numbered = /(\d)\.\s*(?:Yes|Skip\s*$|Continue without trusting)/m.exec(screen);
+        // Codex's folder question; any other notice, such as new hooks, is passed over untrusted.
+        const numbered = /Trust this folder\?/.test(screen) ? /(\d)\.\s*Trust and continue/m.exec(screen) : /(\d)\.\s*(?:Yes|Skip\s*$|Continue without trusting)/m.exec(screen);
         let keys: string[] | undefined;
         if (/❯\s*(?:\d\.\s*)?No\b[^\n]*\n[^\n]*Yes/.test(screen)) keys = ["Down", "Enter"];
         else if (/❯\s*(?:\d\.\s*)?Yes/.test(screen)) keys = ["Enter"];

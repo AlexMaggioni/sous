@@ -23,14 +23,18 @@
 //
 //   env -u CLAUDECODE -u CLAUDE_CODE_SESSION_ID SOUS_LIVE_PROTOCOL=1 ../../node_modules/.bin/tsx --test test/live/protocol-steps.test.ts
 //
-// Claude Code runs on haiku at low effort, and Codex on gpt-6-luna at low effort.
+// Claude Code runs on haiku at low effort, and Codex on gpt-6-luna at low effort. Scenario 3 on
+// Codex runs on a scratch CODEX_HOME that holds only a copy of your auth.json and a config with
+// the update check off, as in protocol-join.test.ts, so the model sees none of your own MCP
+// servers. The test reads the rollout before it removes that folder.
 
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
+import { dirname } from "node:path";
 import { describe, test, type TestContext } from "node:test";
 import { listRecords } from "@sous-run/engine";
 import { addCalculator } from "../helpers/calculator.js";
-import { liveWorld, nativeSchemas, programPrompts, turnLine, turnsOf, type LiveWorld, type RunState } from "../helpers/live-run.js";
+import { liveWorld, nativeSchemas, programPrompts, scratchCodexHome, turnLine, turnsOf, type LiveWorld, type RunState } from "../helpers/live-run.js";
 import { sentCalls } from "../helpers/sent.js";
 
 const ON = process.env.SOUS_LIVE_PROTOCOL === "1";
@@ -128,6 +132,7 @@ for (const program of ["claude", "codex"] as const) {
   describe(`live steps of the engine protocol on ${MODELS[program]}`, { skip: ON ? false : "set SOUS_LIVE_PROTOCOL=1 to run it, on your own logins" }, () => {
     test("scenario 3: a goal step with a schema returns { passed: true } and npm test passes", { timeout: 1_200_000 }, async (t) => {
       const w = world(t, "goal", program, GOAL);
+      if (program === "codex") scratchCodexHome(t, dirname(w.home));
       const { run, state, result } = await runStep(t, w);
       assertCompleted(w, run, state);
 
