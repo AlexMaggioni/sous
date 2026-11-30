@@ -41,6 +41,8 @@ says.
 - A `start` with no `start` in the grant is refused with `outside_grant`, one past `max` or with a
   model the grant does not allow with `limit`, and one with a name another session of the run has
   with `name_taken`. A `say` to a helper that has ended is refused with `session_ended`.
+- A room turn cannot start helpers: a `start` in a turn of a room's talk is refused with
+  `outside_grant`, and its reply says why.
 - A helper's result, failure or question reaches its parent's queue. A parent that wants the
   results ends its turn with a `working` report, and its next turn reads them. A parent that
   reported `working` and still waits inside its turn, such as on Codex's `clock.sleep`, hears once

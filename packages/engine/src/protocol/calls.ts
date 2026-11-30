@@ -184,7 +184,8 @@ export interface SessionTools {
   reach: string[];
   /**
    * Sees each call first, before the endpoint's own checks, and gives a refusal for a call that
-   * must not go on, such as a Codex subagent's report or start. The session records what it
+   * must not go on, such as a Codex subagent's report or start, or a start in a turn of a room's
+   * talk, whether or not the session lists start. The session records what it
    * refuses. Undefined lets the call go on.
    */
   screen?(call: { tool: string; args: unknown } & CallIds): Extract<CallReply, { accepted: false }> | undefined;

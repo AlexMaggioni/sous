@@ -129,6 +129,8 @@ export const WORDS = {
     outOfReach: (labels: readonly string[]) => `You cannot reach ${labels.length < 2 ? labels.join("") : `${labels.slice(0, -1).join(", ")} or ${labels.at(-1)}`}.`,
     allOutsideRoom: '"all" names the members of a room, and this turn is in no room.',
     noStart: "Your grant does not let you start helpers.",
+    /** A start in a turn of a room's talk, whose grant has no `start`. */
+    roomTurn: "A room turn cannot start helpers. The room's order ends your turn, so a helper's result would reach nobody.",
     /** A start past the grant's `max`. */
     overMax: (max: number) => `Your grant lets ${max} ${max === 1 ? "helper" : "helpers"} of yours run at one time, and ${max === 1 ? "one runs" : "that many run"} now.`,
     /** A start whose model is not the one the grant names. */

@@ -228,7 +228,7 @@ describe("the endpoint", () => {
       const outside = await call(session, "start", { name: "helper", prompt: "go" }, { "claudecode/toolUseId": "toolu_02" });
       assert.equal(outside.isError, true);
       assert.ok(outside.text.startsWith(WORDS.refusals.outside_grant), outside.text);
-      assert.equal(outside.text, `${WORDS.refusals.outside_grant} You can reach: tester.`);
+      assert.equal(outside.text, `${WORDS.refusals.outside_grant} ${WORDS.grant.noStart} You can reach: tester.`);
       const unknown = await call(session, "finish", {});
       assert.equal(unknown.isError, true);
       assert.ok(unknown.text.startsWith(WORDS.refusals.unknown_tool), unknown.text);
@@ -298,7 +298,7 @@ describe("the endpoint", () => {
     withEndpoint(async (endpoint) => {
       const two = recording(endpoint, { tools: ["say"], reach: ["lead", "reviewer"] }).session;
       const none = recording(endpoint, { tools: [], reach: [] }).session;
-      assert.deepEqual(await call(two, "start", { name: "helper", prompt: "go" }), { text: `${WORDS.refusals.outside_grant} You can reach: lead, reviewer.`, isError: true });
+      assert.deepEqual(await call(two, "start", { name: "helper", prompt: "go" }), { text: `${WORDS.refusals.outside_grant} ${WORDS.grant.noStart} You can reach: lead, reviewer.`, isError: true });
       assert.deepEqual(await call(none, "say", { to: ["lead"], text: "hi" }), { text: `${WORDS.refusals.outside_grant} You can reach no session.`, isError: true });
       assert.deepEqual(await call(none, "finish", {}), { text: `${WORDS.refusals.unknown_tool} You can reach no session.`, isError: true });
       const misfit = await call(two, "report", { status: "finished" });

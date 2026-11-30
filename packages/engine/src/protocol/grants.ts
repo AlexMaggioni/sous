@@ -99,9 +99,11 @@ export interface TurnGrant {
    * The room this turn is in. `members` and `decider` are labels, unique within the room. In a turn
    * of the room's talk only the decider's report carries a result, so another member's result is
    * refused with `bad_result`, and a room with no decider takes a result from no member. A send
-   * with `in` is in the room too, and its report is an ordinary step's.
+   * with `in` is in the room too, and its report is an ordinary step's. `talk` is true in a turn of
+   * the room's talk, which is a room turn: its grant has no `start`, since the room's order ends
+   * the turn and a helper's result would reach nobody. A send with `in` has no `talk`.
    */
-  room?: { name: string; members: string[]; decider?: string };
+  room?: { name: string; members: string[]; decider?: string; talk?: true };
   /** The send's `ask`. False refuses a `question` report with `ask_off`. */
   ask: boolean;
   /**
@@ -270,10 +272,12 @@ export type StartVerdict =
 
 /**
  * Checks a `start` against the grant: with no `start` in it the call is refused with
- * `outside_grant`. In a session where no step runs it is refused with `no_step`. Given the call's
- * arguments and what the run holds, it checks the limits too (children.ts, checkStartLimits): an
- * empty or padded name is refused with `bad_arguments`, a name with a line under this parent gives
- * that child back, a name the run has is refused with
+ * `outside_grant`. In a session where no step runs it is refused with `no_step`. In a turn of a
+ * room's talk it is refused with `outside_grant` and WORDS.grant.roomTurn, since a room turn's
+ * grant has no `start`: the room's order ends the turn, so a helper's result would reach nobody.
+ * Given the call's arguments and what the run holds, it checks the limits too (children.ts,
+ * checkStartLimits): an empty or padded name is refused with `bad_arguments`, a name with a line
+ * under this parent gives that child back, a name the run has is refused with
  * `name_taken`, and a model or a count past the grant with `limit`. Each refusal's text ends with
  * the labels in reach (reachLine). An accepted start's reply names the child (WORDS.started), and a
  * give-back's says that sous started nothing new (WORDS.givenBack).
@@ -282,6 +286,7 @@ export function checkStart(grant: SessionGrant, turn: TurnGrant): { ok: true } |
 export function checkStart(grant: SessionGrant, turn: TurnGrant, args: StartArgs, state: StartState): StartVerdict;
 export function checkStart(grant: SessionGrant, turn: TurnGrant, args?: StartArgs, state?: StartState): { ok: true } | StartVerdict {
   if (!turn.step) return refusal("no_step", "", grant, turn);
+  if (turn.room?.talk) return refusal("outside_grant", WORDS.grant.roomTurn, grant, turn);
   if (!args || !state) return grant.start === false ? refusal("outside_grant", WORDS.grant.noStart, grant, turn) : { ok: true };
   const limits = checkStartLimits(grant, args, state);
   if (limits.verdict === "refused") return refusal(limits.code, limits.added, grant, turn);

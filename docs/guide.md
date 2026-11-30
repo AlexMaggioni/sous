@@ -314,15 +314,19 @@ A script has these steps (see also [the engine README](../packages/engine/README
   nothing more to add, or `"working"` when it wants to speak again. In a room turn `all` means the
   room's members. A say to the members goes into the room's transcript, never into the run's
   message store. A say to a session outside the room is refused with `outside_grant`, unless the
-  member's `can.say` names that session, and the turn goes on. Only the decider's report carries a
-  result, `{ decision, next }`. `decision` fits the room's `schema`, or is text without one, and
-  is null while the decider has not decided. `next` names the member who speaks next in a
-  `"moderated"` room, and is null in any other. A decider's report with no result decides nothing.
-  A result from any other member, or from any member of a room with no decider, is refused with
-  `bad_result`. A turn that ends with no done or working report, even after sous asks for its
-  status, counts as a member that said nothing and is done. So does a turn whose step fails its
-  last try with an error sous handles itself, such as a usage limit, since that step gives back
-  null. Any other failure of a turn pauses the run, as a failed step does outside a room.
+  member's `can.say` names that session, and the turn goes on. A room turn cannot start helpers: a
+  `start` in it is refused with `outside_grant` whether or not the member's `can` has `start`, the
+  reply says why, and the turn goes on. A member's `send` with `in` is not a turn of the room's talk, so a member
+  whose `can` has `start` may start helpers there. Only the decider's report carries a result,
+  `{ decision, next }`. `decision` fits the room's `schema`, or is text without one, and is null
+  while the decider has not decided. `next` names the member who speaks next in a `"moderated"`
+  room, and is null in any other.
+  A decider's report with no result decides nothing. A result from any other member, or from any
+  member of a room with no decider, is refused with `bad_result`. A turn that ends with no done or
+  working report, even after sous asks for its status, counts as a member that said nothing and is
+  done. So does a turn whose step fails its last try with an error sous handles itself, such as a
+  usage limit, since that step gives back null. Any other failure of a turn pauses the run, as a
+  failed step does outside a room.
 
   A talk ends `"decided"` when the decider decides, `"agreed"` when every member is done in a room
   with no decider, `"quiet"` when no member has anything new, `"limit"` at `maxRounds`, and
@@ -485,7 +489,7 @@ its parent to it. Helpers do not `say` to each other. Its `run` is its parent's.
 
 sous refuses a `start` with one of these codes, and the parent's turn goes on:
 
-- `outside_grant`: the session's grant has no `start`.
+- `outside_grant`: the session's grant has no `start`, or the call comes in a turn of a room's talk.
 - `bad_arguments`: the name is empty or has a space at either end.
 - `name_taken`: another session of the run has that name, in any workflow.
 - `limit`: `max` helpers of this parent already run, the call's model is not the grant's, or the

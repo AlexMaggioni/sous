@@ -10,13 +10,14 @@ import { TOOL_DEFINITIONS, WORDS } from "./words.js";
 /**
  * The refusal of a call to `name` with `args` in a session that lists `listed`, or undefined when
  * the call goes on to the session's handler. The reply's text is the code's refusal text, and for
- * arguments that do not fit, a sentence that names what did not fit. The endpoint adds the line of
- * the labels the session may reach.
+ * arguments that do not fit, a sentence that names what did not fit. An unlisted `start` gets the
+ * start check's own sentence too (WORDS.grant.noStart), as a start refused by the grant does. The
+ * endpoint adds the line of the labels the session may reach.
  */
 export function refusalOf(listed: readonly ToolName[], name: string, args: unknown): (CallReply & { accepted: false }) | undefined {
   const definition = TOOL_DEFINITIONS.find((tool) => tool.name === name);
   if (definition === undefined) return { accepted: false, code: "unknown_tool", text: WORDS.refusals.unknown_tool };
-  if (!listed.includes(definition.name)) return { accepted: false, code: "outside_grant", text: WORDS.refusals.outside_grant };
+  if (!listed.includes(definition.name)) return { accepted: false, code: "outside_grant", text: definition.name === "start" ? `${WORDS.refusals.outside_grant} ${WORDS.grant.noStart}` : WORDS.refusals.outside_grant };
   if (!Check(definition.inputSchema, args)) return { accepted: false, code: "bad_arguments", text: `${WORDS.refusals.bad_arguments} ${misfit(definition.inputSchema, args)}` };
   return undefined;
 }

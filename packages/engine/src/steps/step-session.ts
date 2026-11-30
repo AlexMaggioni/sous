@@ -23,7 +23,7 @@
 
 import type { StepResult } from "@sous-run/harnesses";
 import type { CallIds, EndpointSession, RecordedCall, RefusalCode, ReportArgs, SessionRef, StepEndpoint, ToolCall } from "../protocol/calls.js";
-import { listedTools, reach, resolveGrant, type SessionGrant, type TurnGrant } from "../protocol/grants.js";
+import { checkStart, listedTools, reach, resolveGrant, type SessionGrant, type TurnGrant } from "../protocol/grants.js";
 import { reachLine, WORDS } from "../protocol/words.js";
 import type { StepRequest } from "./agent-run.js";
 import { answerReport, stepOf } from "./report.js";
@@ -108,9 +108,10 @@ export const refOf = (call: Pick<StepRequest, "label" | "runId" | "sessionKey">)
   return { scope: call.runId ?? "run", key: call.sessionKey ?? label, label };
 };
 
-/** A call's grant, from the `can` of its session, and its turn, with the room the turn is in. */
+/** A call's grant, from the `can` of its session, and its turn, with the room the turn is in and
+ *  whether it is a turn of the room's talk. */
 export const grantOf = (call: Pick<StepRequest, "can" | "ask" | "room" | "label" | "runId" | "sessionKey">): { grant: SessionGrant; turn: TurnGrant } => {
-  const room = call.room && { name: call.room.name, members: call.room.members, ...(call.room.decider === undefined ? {} : { decider: call.room.decider }) };
+  const room = call.room && { name: call.room.name, members: call.room.members, ...(call.room.decider === undefined ? {} : { decider: call.room.decider }), ...(call.room.talk ? { talk: true as const } : {}) };
   return { grant: resolveGrant(call.can, refOf(call)), turn: { ask: call.ask !== false, step: true, ...(room ? { room } : {}) } };
 };
 
@@ -142,12 +143,22 @@ export function createStepSessions(endpoint: StepEndpoint, board?: Pick<Steering
   };
 
   // A subagent's report or start, refused before any other check, and recorded with its thread.
+  // Then a start in a turn of a room's talk, refused before the check of the tools the session
+  // lists, so its reply says a room turn cannot start helpers even when the session lists no start.
   const screen = (entry: Entry, call: { tool: string; args: unknown } & CallIds) => {
     const subagent = entry.current && OWN.has(call.tool) ? subagentOf(call, entry.programSession) : undefined;
-    if (subagent === undefined) return undefined;
-    const reply = { accepted: false as const, code: "subagent" as const, text: WORDS.refusals.subagent };
-    record(entry, call, reply, { subagent });
-    return reply;
+    if (subagent !== undefined) {
+      const reply = { accepted: false as const, code: "subagent" as const, text: WORDS.refusals.subagent };
+      record(entry, call, reply, { subagent });
+      return reply;
+    }
+    if (call.tool !== "start" || !entry.current) return undefined;
+    const { grant, turn } = grantFor(entry.current.call);
+    if (!turn.room?.talk) return undefined;
+    const verdict = checkStart(grant, turn);
+    if (verdict.ok) return undefined;
+    record(entry, call, verdict.reply);
+    return verdict.reply;
   };
 
   const answer = (entry: Entry, call: ToolCall) => {
