@@ -226,6 +226,12 @@ says.
 - A run started from inside a run's worktree made that worktree a known project, so the service
   started the schedules of its workflow files once more for each such worktree. A folder in the
   home's `worktrees/` is no longer a project, and those an older sous noted are skipped.
+- A kill while sous removed a worktree could leave git's note of a folder that was gone, and the
+  resume then failed to make the worktree again, so a nested workflow's result came back as
+  `null`. A kill partway through could also leave a folder with some files gone, and the resume
+  committed that deletion to the branch. sous now moves the folder aside in one rename before it
+  deletes it, so a kill leaves the folder whole or gone, and the resume makes the worktree again
+  from its branch. A worktree you locked with `git worktree lock` stays as it is.
 
 ### Upgrading from 0.1.0
 

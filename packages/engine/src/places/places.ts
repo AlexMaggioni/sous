@@ -6,8 +6,9 @@
 
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readdirSync, realpathSync } from "node:fs";
-import { dirname, isAbsolute, join } from "node:path";
+import { existsSync, mkdirSync, readdirSync, realpathSync, renameSync, rmSync } from "node:fs";
+import { basename, dirname, isAbsolute, join } from "node:path";
+import { processAlive } from "../process-alive.js";
 import type { HomePaths, Place } from "../runs/home.js";
 import type { NestedRun, RunRecord } from "../runs/records.js";
 
@@ -47,15 +48,19 @@ function worktreeAt(paths: HomePaths, name: string): Worktree {
 
 /**
  * Make a worktree on a new branch from HEAD. This is the only code that runs `git worktree add`.
- * With `reuseBranch`, a branch that already exists is checked out instead.
+ * With `reuseBranch`, a branch that already exists is checked out instead. A kill while the folder
+ * closed can leave git's note of a folder that is gone, which makes git refuse the branch, and the
+ * folder set aside (`dropFolder`). A prune drops the note first, and the folder set aside goes.
  */
 function makeWorktree(repoDir: string, tree: Worktree, reuseBranch: boolean): void {
   mkdirSync(dirname(tree.dir), { recursive: true });
+  removeSetAside(tree.dir);
   try {
     git(repoDir, ["worktree", "add", "-b", tree.branch, tree.dir, "HEAD"]);
   } catch (error) {
     const stderr = String((error as { stderr?: unknown }).stderr ?? (error as Error).message);
     if (!reuseBranch || !stderr.includes("already exists")) throw new Error(`could not make a worktree: ${stderr.trim()}`);
+    git(repoDir, ["worktree", "prune"]);
     git(repoDir, ["worktree", "add", tree.dir, tree.branch]);
   }
 }
@@ -249,6 +254,50 @@ function commitAll(dir: string, message: string): void {
   }
 }
 
+/** The folders `dropFolder` set aside for `dir` and did not delete, as a kill can leave them. */
+function removeSetAside(dir: string): void {
+  const prefix = `${basename(dir)}.closing-`;
+  let names: string[];
+  try {
+    names = readdirSync(dirname(dir));
+  } catch {
+    return;
+  }
+  for (const name of names) if (name.startsWith(prefix)) rmSync(join(dirname(dir), name), { recursive: true, force: true });
+}
+
+/** The person's lock on the worktree in `dir`, as git lists it: its reason, or "" with none. */
+function lockOf(repoDir: string, dir: string): string | undefined {
+  // Git lists real paths, so /var/... on macOS shows as /private/var/....
+  const paths = new Set([`worktree ${dir}`, `worktree ${realpathSync(dir)}`]);
+  for (const block of git(repoDir, ["worktree", "list", "--porcelain"]).split("\n\n")) {
+    const lines = block.split("\n");
+    if (!paths.has(lines[0] ?? "")) continue;
+    const locked = lines.find((line) => line === "locked" || line.startsWith("locked "));
+    return locked === undefined ? undefined : locked.slice("locked ".length);
+  }
+  return undefined;
+}
+
+/**
+ * Remove a worktree's folder so that, at any kill, it is whole or gone. `git worktree remove`
+ * deletes the files one by one, and a kill partway would leave a folder with some tracked files
+ * gone, which the next close would commit to the branch as uncommitted work. So the folder moves
+ * aside to `<dir>.closing-<pid>` in one rename, git drops its note of the folder that is gone, and
+ * then the folder set aside is deleted. `removeSetAside` deletes what a kill left of it, and gc
+ * deletes it when the close's process is gone. A worktree the person locked stays, and this throws.
+ */
+function dropFolder(repoDir: string, dir: string): void {
+  // A worktree the person locked stays, as `git worktree remove` keeps it.
+  const lock = lockOf(repoDir, dir);
+  if (lock !== undefined) throw new Error(`cannot remove a locked working tree${lock ? `, lock reason: ${lock}` : ""}`);
+  const aside = `${dir}.closing-${process.pid}`;
+  rmSync(aside, { recursive: true, force: true });
+  renameSync(dir, aside);
+  git(repoDir, ["worktree", "prune"]);
+  rmSync(aside, { recursive: true, force: true });
+}
+
 /**
  * End a worktree's scope. sous commits what is uncommitted with the message
  * `sous: uncommitted work of <label>`, then removes the folder. The branch stays, unless it never
@@ -267,13 +316,14 @@ function closeWorktree(repoDir: string, tree: Worktree, label: string): Closed {
       committed = true;
     }
     const unmoved = !committed && worktreeUnchanged(tree.dir, tree.branch);
-    git(repoDir, ["worktree", "remove", "--force", tree.dir]);
+    dropFolder(repoDir, tree.dir);
     if (unmoved) {
       git(repoDir, ["branch", "-D", tree.branch]);
       return { committed, branchKept: false };
     }
   } else {
     git(repoDir, ["worktree", "prune"]);
+    removeSetAside(tree.dir);
   }
   return { committed, branchKept: branchExists(repoDir, tree.branch) };
 }
@@ -419,6 +469,17 @@ export function gcWorktrees(paths: HomePaths, projectDirs: string[], options: { 
   }
   for (const name of readdirSync(paths.worktrees)) {
     const dir = join(paths.worktrees, name);
+    // A folder a close set aside (dropFolder). Its close was cut off when its process is gone.
+    const closing = /\.closing-(\d+)$/.exec(name);
+    if (closing) {
+      if (processAlive(Number(closing[1]))) {
+        result.kept.push({ dir, branch: "", reason: "a close is deleting it" });
+      } else {
+        if (!options.dryRun) rmSync(dir, { recursive: true, force: true });
+        result.removed.push({ dir, branch: "", reason: "set aside by a close that was cut off" });
+      }
+      continue;
+    }
     if (!seen.has(real(dir)) && !result.removed.some((r) => r.dir === real(dir))) result.kept.push({ dir, branch: "", reason: "its project was not checked" });
   }
   return result;
