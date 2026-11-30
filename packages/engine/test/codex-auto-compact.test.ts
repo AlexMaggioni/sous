@@ -1,7 +1,7 @@
 // Codex compacts a thread on its own when its context is full, in the middle of an ordinary turn.
 // That compaction is not the step's answer. Only a /compact step ends with "Context compacted". An
-// ordinary step whose agent wrote no text and reported done with no result has no answer, so it
-// fails with AGENT_EMPTY_OUTPUT as it would with no compaction.
+// ordinary step whose agent wrote no text and reported done with no result returns the empty
+// string, as it would with no compaction.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -39,8 +39,8 @@ describe("a compaction Codex makes on its own", () => {
   it("is not the answer of an ordinary step whose agent wrote no text", async () => {
     const value = await runStep("Tidy the notes.");
     assert.notEqual(value.result, "Context compacted", JSON.stringify(value));
-    // AGENT_EMPTY_OUTPUT's message, which the paused run carries.
-    assert.match(value.message ?? "", /no assistant output/, JSON.stringify(value));
+    // The done report ends the step with the turn's text, which is empty.
+    assert.deepEqual(value, { result: "" });
   });
 
   it("leaves the answer of a /compact step that needs no report as Context compacted", async () => {

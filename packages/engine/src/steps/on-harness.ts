@@ -314,7 +314,8 @@ function protocolOf(call: StepRequest, ends: CallSession): NonNullable<Step["pro
  * The step's value from the last accepted report of its turn, `last`.
  *
  * - A done report gives its result. With no result it gives the turn's last text, so a step with
- *   no schema still returns text.
+ *   no schema still returns text. When the turn wrote no text, it gives the empty string, since an
+ *   accepted done report ends the step.
  * - A working or question report of a step that runs until done gives that status. With until
  *   "turn", a working report ends the step with its result, which fits the schema when there is
  *   one, or with no schema the text, and a question waits for the person.
@@ -343,7 +344,8 @@ function protocolEnd(call: StepRequest, answer: Answer, last: CallReports["last"
   }
   if (last.status === "question") return { status: "question", result: null, message: last.message ?? "The agent has a question.", ...counted };
   if (call.room?.talk) return turnEnd(stepOf(call), last);
-  const result = last.result === undefined && call.schema === undefined ? text() : last.result;
+  const said = () => (last.status === "done" ? answer.text.trim() : text());
+  const result = last.result === undefined && call.schema === undefined ? said() : last.result;
   if (!call.untilDone) return result;
   return { status: last.status, result: last.status === "done" ? result : null, message: last.message ?? null, ...counted };
 }

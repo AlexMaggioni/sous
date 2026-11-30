@@ -1352,7 +1352,7 @@ async function runLevel<T>(
             }
 
             throwIfHalted();
-            if (isEmptyTextAgentResult(result, agentOptions.schema !== undefined)) {
+            if (isEmptyTextAgentResult(result, agentOptions.schema !== undefined, slot.record?.toolCalls)) {
               throw new WorkflowError("Subagent produced no assistant output", WorkflowErrorCode.AGENT_EMPTY_OUTPUT, {
                 recoverable: true,
                 agentLabel: label,
@@ -2125,7 +2125,10 @@ function buildAgentInstructions(agentType: string | undefined, agentPrompt: stri
   return lines.length ? lines.join("\n\n") : undefined;
 }
 
-function isEmptyTextAgentResult(result: unknown, hasSchema: boolean | undefined): boolean {
+/** Whether a step with no schema gave empty text with no accepted done report as its call's last. */
+function isEmptyTextAgentResult(result: unknown, hasSchema: boolean | undefined, calls: RowRecord["toolCalls"]): boolean {
+  const report = calls?.filter((made) => made.tool === "report" && made.reply.accepted).at(-1);
+  if ((report?.args as { status?: unknown } | undefined)?.status === "done") return false;
   return hasSchema !== true && typeof result === "string" && result.trim().length === 0;
 }
 

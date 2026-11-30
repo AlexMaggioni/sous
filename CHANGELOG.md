@@ -70,6 +70,9 @@ says.
   status, `done`, `working` or `question`, and on `done` its result. sous gives the program no
   output schema of its own: a result that does not fit the step's `schema` is the call's error, in
   the same turn. `until: "turn"` runs one turn.
+- On a step with no schema, a `done` report with no result gives the turn's last text, or `""`
+  when the turn wrote none. The report ends the step, which does not fail with
+  `AGENT_EMPTY_OUTPUT`.
 - `check` runs a command or a function when the agent reports `done`, and sends a failure back to
   the agent in the same session.
 - A step's turn ends on its last `mcp__sous__report` call. A turn with no report is never read as

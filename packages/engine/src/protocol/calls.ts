@@ -61,7 +61,7 @@ export type ReportStatus = "done" | "working" | "question";
  *
  * - A decider's report with no result reads as `{ decision: null, next: null }`.
  * - A `done` report with no result, on a step with no schema, gives the turn's last text as the
- *   step's result, so such a step still returns text.
+ *   step's result, so such a step still returns text. A turn that wrote no text gives "".
  */
 export interface ReportArgs {
   status: ReportStatus;

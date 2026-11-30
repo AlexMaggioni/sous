@@ -171,9 +171,10 @@ A script has these steps (see also
     question too. The step then waits for the person, who steps into its session with `sous join`
     and answers there, as in [Stepping into a session](#stepping-into-a-session). `sous answer` and
     the page refuse such a question. With `until: "turn"` the step ends with its one turn and
-    returns its text, or with a schema the result of its report. A `working` report ends such a step
-    too, so with a schema its result must fit. After a question, the step goes on in its session
-    with `Continue the task.` and ends with that turn's report.
+    returns its text, or with a schema the result of its report. A `working` report ends such a
+    step too, so with a schema its result must fit. After a question, the step goes on in its
+    session with `Continue the task.` and ends with that turn's report. On a step with no schema, a
+    `done` report with no result gives the turn's last text, or `""` when the turn wrote none.
   - `ask`, `true` by default. `ask: false` takes `question` out of the status and the question
     tool out of the program, so the step never waits for the person.
   - `check`, run when the agent reports `done`: a command, a function, or a list of them, in
