@@ -47,10 +47,9 @@ describe("special files in the requests folder", () => {
       const good = await answerOf(paths, "good");
       assert.deepEqual({ stdout: good.stdout, exit: good.exit }, { stdout: JSON.stringify(["tell", RUN, "hi"]), exit: 0 });
       server.kill("SIGTERM");
-      // close() closes the worker's watch of the folder, and on macOS that call holds the
-      // worker's thread until FSEvents lets go: up to 18 seconds on a machine at load 90. The
-      // test waits for the exit itself, so a worker that never stops still fails after a minute.
-      await until(() => exited !== undefined, 60_000);
+      // close() leaves the watch open, and the worker then ends by process.exit, which closes no
+      // handle, so the slow close of a macOS FSEvents watch is not on this path.
+      await until(() => exited !== undefined);
       assert.equal(exited, 0, "SIGTERM stopped the worker");
       // Each file it refused is gone, the link and not what it points to, and no taken or
       // temporary file is left: only the answers.

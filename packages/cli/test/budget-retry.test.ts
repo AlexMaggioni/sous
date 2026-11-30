@@ -41,10 +41,10 @@ describe("piece 14: budget and retries", () => {
     try {
       assert.equal(started.code, 0, started.out);
       const runId = JSON.parse(started.out).runId as string;
-      // A wait sees the run as running until its worker ends. On macOS the worker's last step, the
-      // close of its watch on the requests folder, waits for the system's file events thread, and on
-      // a busy machine that took up to 34 s after the pause. So the wait gets 60 s.
-      const waited = await sous(paths, ["wait", runId, "--timeout", "60", "--json"], { env: {} });
+      // A wait sees the run as running until the worker clears its pid from the run's record. The
+      // worker does that before it exits, and it no longer closes its watch of the requests folder,
+      // whose close on macOS blocked for seconds on a busy machine.
+      const waited = await sous(paths, ["wait", runId, "--timeout", "20", "--json"], { env: {} });
       assert.equal(waited.code, 2, `the run paused while the second attempt held: ${waited.out}`);
       const state = readState(paths, runId);
       assert.equal(state?.pauseReason, "budget", waited.out);
