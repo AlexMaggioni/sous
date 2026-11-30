@@ -71,12 +71,17 @@ class HttpError extends Error {
  *   input schema by itself, tells the session's onRefused, and hands every other call to the
  *   session's onCall with the toolUseId or the Codex ids it came with. Each of its own refusals
  *   ends with the labels the session may reach.
+ * - Each answer carries `connection: close`, so a program sends each request on a new connection.
+ *   On a kept connection, a thread that stalls past node's keep-alive timeout wakes to the timer
+ *   first, which closes the connection with the program's next request unread, and the program
+ *   gets ECONNRESET.
  * - The server does not keep the process alive.
  */
 export async function openEndpoint(): Promise<Endpoint> {
   const live = new Map<string, LiveSession>();
   const closed = new Set<string>();
   const server = createServer((req, res) => {
+    res.setHeader("connection", "close");
     serve(req, res).catch((error: unknown) => {
       const { status, code, message } = error instanceof HttpError ? error : new HttpError(500, -32603, String(error));
       send(res, status, { jsonrpc: "2.0", id: null, error: { code, message } });
