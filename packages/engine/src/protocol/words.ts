@@ -92,14 +92,34 @@ export const WORDS = {
   noDecider: "This room has no decider, so no member's report carries a result. Call mcp__sous__report again with no result.",
   joinedNoResult: "sous refused this report because it says done with no result, and sous does not see the text of your turn. Call mcp__sous__report again with the answer in result.",
   refusals: REFUSALS,
+  /**
+   * The text of a child's message to its parent, which sous writes, after "From <child>:" in the
+   * note block. A done report's result follows as JSON on the next line.
+   */
+  child: {
+    done: "It reported done.",
+    doneWith: "It reported done, with this result:",
+    failed: (reason: string) => `It failed: ${reason}`,
+    asked: "It asked the person a question, and waits for the answer.",
+  },
   /** The reply to an accepted say, with the recipients' labels in the order the call named them. */
   said: (labels: readonly string[]) =>
     labels.length < 2 ? `Sent to ${labels.join("")}. It reads it at the start of its next turn.` : `Sent to ${labels.slice(0, -1).join(", ")} and ${labels.at(-1)}. Each reads it at the start of its next turn.`,
+  /** The reply to an accepted start, which launched the helper `name`. */
+  started: (name: string) => `Started ${name}. Its result comes to you in a later turn.`,
+  /** The reply to a start whose name has a line under this parent already: it gives that helper back and launches nothing. */
+  givenBack: (name: string) => `${name} is your helper already, from an earlier start, so sous started nothing new. Its result comes to you in a turn after it reports done.`,
   /** The sentences a refused say or start adds after the refusal, before the labels in reach. */
   grant: {
     outOfReach: (labels: readonly string[]) => `You cannot reach ${labels.length < 2 ? labels.join("") : `${labels.slice(0, -1).join(", ")} or ${labels.at(-1)}`}.`,
     allOutsideRoom: '"all" names the members of a room, and this turn is in no room.',
     noStart: "Your grant does not let you start helpers.",
+    /** A start past the grant's `max`. */
+    overMax: (max: number) => `Your grant lets ${max} ${max === 1 ? "helper" : "helpers"} of yours run at one time, and ${max === 1 ? "one runs" : "that many run"} now.`,
+    /** A start whose model is not the one the grant names. */
+    notModel: (model: string, allowed: string) => `Your grant lets your helpers use only the model ${allowed}, not ${model}.`,
+    /** A start whose model the parent's program cannot run, since a helper runs on its parent's program. */
+    otherProgram: (model: string) => `A helper runs on your own program, which cannot run the model ${model}.`,
     /** The reply to a start the grant allows, which this build does not carry until stage 5. */
     notCarried: {
       start: "sous refused this start because this build of sous does not start helpers yet, though your grant allows it. Do the work yourself, and report when it is done.",

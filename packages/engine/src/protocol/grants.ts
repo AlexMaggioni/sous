@@ -4,7 +4,8 @@
 // Nothing here does I/O.
 
 import type { SessionHandle } from "../turns/session.js";
-import type { CallReply, SayArgs, SessionRef, ToolName } from "./calls.js";
+import type { CallReply, ChildLine, SayArgs, SessionRef, StartArgs, ToolName } from "./calls.js";
+import { checkStartLimits, type StartState } from "./children.js";
 import { defaultGrant } from "./reach.js";
 import { reachLine, WORDS } from "./words.js";
 
@@ -231,7 +232,7 @@ export function listedTools(grant: SessionGrant, turn: TurnGrant): ListedTools {
 }
 
 /** A refusal with `code`, its added sentence, and the labels in reach. */
-const refusal = (code: "outside_grant" | "no_step", added: string, grant: SessionGrant, turn: TurnGrant): { ok: false; reply: GrantRefusal } => ({
+const refusal = (code: "outside_grant" | "no_step" | "name_taken" | "limit", added: string, grant: SessionGrant, turn: TurnGrant): { ok: false; reply: GrantRefusal } => ({
   ok: false,
   reply: { accepted: false, code, text: [WORDS.refusals[code], added, reachLine(reach(grant, turn).map((ref) => ref.label))].filter(Boolean).join(" ") },
 });
@@ -255,12 +256,34 @@ export function checkSay(grant: SessionGrant, turn: TurnGrant, args: SayArgs): {
   return { ok: true, to: reached.filter((ref) => args.to.includes(ref.label)) };
 }
 
+/** An accepted start's reply, which names the child. */
+export type StartReply = { accepted: true; text: string; name: string };
+
+/**
+ * What checkStart says of a start with its arguments: launch the child on `model`, give back the
+ * child of `line` and launch nothing, or refuse.
+ */
+export type StartVerdict =
+  | { ok: true; launch: true; model: string; reply: StartReply }
+  | { ok: true; launch: false; line: ChildLine; reply: StartReply }
+  | { ok: false; reply: GrantRefusal };
+
 /**
  * Checks a `start` against the grant: with no `start` in it the call is refused with
- * `outside_grant`, and its text ends with the labels in reach (reachLine). In a session where no
- * step runs it is refused with `no_step`. The limits wait for stage 5.
+ * `outside_grant`. In a session where no step runs it is refused with `no_step`. Given the call's
+ * arguments and what the run holds, it checks the limits too (children.ts, checkStartLimits): a
+ * name with a line under this parent gives that child back, a name the run has is refused with
+ * `name_taken`, and a model or a count past the grant with `limit`. Each refusal's text ends with
+ * the labels in reach (reachLine). An accepted start's reply names the child (WORDS.started), and a
+ * give-back's says that sous started nothing new (WORDS.givenBack).
  */
-export function checkStart(grant: SessionGrant, turn: TurnGrant): { ok: true } | { ok: false; reply: GrantRefusal } {
+export function checkStart(grant: SessionGrant, turn: TurnGrant): { ok: true } | { ok: false; reply: GrantRefusal };
+export function checkStart(grant: SessionGrant, turn: TurnGrant, args: StartArgs, state: StartState): StartVerdict;
+export function checkStart(grant: SessionGrant, turn: TurnGrant, args?: StartArgs, state?: StartState): { ok: true } | StartVerdict {
   if (!turn.step) return refusal("no_step", "", grant, turn);
-  return grant.start === false ? refusal("outside_grant", WORDS.grant.noStart, grant, turn) : { ok: true };
+  if (!args || !state) return grant.start === false ? refusal("outside_grant", WORDS.grant.noStart, grant, turn) : { ok: true };
+  const limits = checkStartLimits(grant, args, state);
+  if (limits.verdict === "refused") return refusal(limits.code, limits.added, grant, turn);
+  if (limits.verdict === "give-back") return { ok: true, launch: false, line: limits.line, reply: { accepted: true, text: WORDS.givenBack(args.name), name: args.name } };
+  return { ok: true, launch: true, model: limits.model, reply: { accepted: true, text: WORDS.started(args.name), name: args.name } };
 }

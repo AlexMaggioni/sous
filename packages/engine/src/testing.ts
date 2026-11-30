@@ -20,6 +20,9 @@ import type { WorkflowRunResult } from "./workflow-result.js";
 
 // Engine parts sous's tests use and sous's code does not, so the main entry leaves them out.
 export { WorkflowError, WorkflowErrorCode } from "./errors.js";
+// The child rules and the store of child lines. The engine's start takes them in stage 5b.
+export { childGrant, childMessage, childRef } from "./protocol/children.js";
+export { openChildStore } from "./runs/persistence/child-lines.js";
 export { readActions } from "./runs/actions.js";
 export { knownProjects } from "./runs/home.js";
 export { writeAnswer } from "./runs/inbox.js";
@@ -32,7 +35,7 @@ export { CLI_VERBS } from "./runs/requests.js";
 export { closeSessionToken, openSessionToken } from "./runs/session-tokens.js";
 export { checkEvent } from "./runs/triggers/event.js";
 export { round } from "./runs/triggers/round.js";
-export { enginePersistence, readState, stopRequestFile } from "./runs/store.js";
+export { childFile, enginePersistence, readState, stopRequestFile } from "./runs/store.js";
 export { readStatus } from "./turns/status.js";
 export { workflowProjectPaths } from "./runs/persistence/project-paths.js";
 export type { PersistedRunState } from "./runs/persistence/run-persistence.js";

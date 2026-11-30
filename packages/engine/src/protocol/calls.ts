@@ -88,10 +88,13 @@ export interface SayArgs {
 
 /**
  * `start`'s arguments. A session lists `start` only when its grant has it. `name` becomes the
- * child's label, and a name another session of the run has is refused with `name_taken`, unless a
- * child of that name already has its line under this parent's turn, which gives that child back and
- * launches nothing. `prompt` goes to the child as typed. `model` must be the grant's model when the
- * grant names one. Left out, the child runs on the grant's model, else its parent's.
+ * child's label, and a name another session of the run has, in any workflow, is refused with
+ * `name_taken`, unless a child of that name already has its line under this parent, which gives
+ * that child back and launches nothing. A line is matched by the parent's session and the name,
+ * never by the turn's index, since a parent's turn that runs again can get another index.
+ * `prompt` goes to the child as typed. `model` must be the grant's model when the grant names one,
+ * the two compared after the run's model routing, on the parent's program. Left out, the child
+ * runs on the grant's model, else its parent's.
  */
 export interface StartArgs {
   name: string;
@@ -122,8 +125,8 @@ export interface ToolArgs {
  * - `subagent`: a `report` or `start` from one of the program's own subagents. The text tells it to
  *   give its result to the agent that started it.
  * - `name_taken`: a `start` with a name another session of the run has.
- * - `limit`: a `start` past the grant's `max` children running at one time, or with a model other
- *   than the one the grant names.
+ * - `limit`: a `start` past the grant's `max` children running at one time, with a model other
+ *   than the one the grant names, or with a model the parent's program cannot run.
  * - `unknown_tool`: a name that is none of the three tools.
  */
 export type RefusalCode =
@@ -291,9 +294,10 @@ export interface SubagentRecord {
 }
 
 /**
- * The line sous writes for a child before it launches it, under its parent's turn. A `start` whose
- * name already has a line gives that child back and launches nothing, so a parent's turn that a
- * crash cut off, and that runs again, finds its children. The child runs on its parent's program,
+ * The line sous writes for a child before it launches it, with its parent's session and turn. A
+ * `start` from the same parent with a name that has a line gives that child back and launches
+ * nothing, so a parent's turn that a crash cut off, and that runs again, finds its children. The
+ * line is matched by the parent's session and the name, never by `turn`. The child runs on its parent's program,
  * in its parent's folder, at its parent's effort. Each of its turns gets a journal row with
  * `parent` set to this line's parent and turn.
  */
@@ -302,7 +306,7 @@ export interface ChildLine {
   name: string;
   /** The session whose `start` made the child. */
   parent: SessionRef;
-  /** The `index` of the parent's turn that made the call, in the parent's scope. */
+  /** The `index` of the parent's turn that made the call, in the parent's scope. A turn that runs again can get another, so nothing matches a line by it. */
   turn: number;
   /** The call's `prompt`, as typed. */
   prompt: string;
