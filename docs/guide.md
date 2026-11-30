@@ -1276,9 +1276,14 @@ sous run ticket --ticket "Fix the empty count" --wait --json
 
 Each session inside a run gets `SOUS_SESSION_TOKEN` in its program's environment, and each script
 step's command gets one too. The token is the run's id, a dot, and a random part. While the session
-is open, a file in the run's records, named by the SHA-256 of the token, holds the session, what it
-may do, and the process id of the process that wrote it: the run's worker, or `sous join`. The file
-goes when that process closes the session. A worker that starts removes the files a crash left:
+is open, a file in the run's records, named by the SHA-256 of the token, holds the session, its
+grant, and the process id of the process that wrote it: the run's worker, or `sous join`. The grant
+is the one the session's sous tools check: its `can`, or a helper's grant with its parent. A script
+step's command gets the default grant. The program `sous join` opens gets the grant the worker last
+gave the step's session, which the worker saves in the run's records. A resumed worker saves it
+again for each step it replays, from the script it goes on with. With none saved, it gets
+the narrowest grant: it starts no workflow, and tells and stops no session. The file goes when that
+process closes the session. A worker that starts removes the files a crash left:
 those whose writer no longer runs. A run a step starts with `sous run` records the run and the
 session that started it, so the step reaches that run at once.
 
@@ -1291,8 +1296,10 @@ and a session that `sous join` opens run without the sandbox.
 
 A sous command in a step's shell that writes, such as `sous tell` or `sous answer`, goes to the
 run's worker as a request signed with the token. The worker checks it, runs the command and
-answers with what it printed and its exit code. A read runs in the step's shell. When no worker
-takes the request, the command exits 66 with `no_worker` and says whether it ran.
+answers with what it printed and its exit code. A read runs in the step's shell. The command waits
+10 seconds for the worker to take the request, then as long as that worker runs. When no worker
+takes the request in time, or the worker ends first, the command exits 66 with `no_worker` and
+says whether it ran.
 
 sous hashes the token and reads that file at each command. What a step may do depends on the run:
 
@@ -1300,7 +1307,8 @@ sous hashes the token and reads that file at each command. What a step may do de
   back a question that an agent may answer. A `sous tell` or `sous stop --step` of another session
   follows what its grant names, and a `sous tell --step` of its own step is always allowed. A
   session may tell or stop its own helpers, and a helper may tell the session that started it:
-  sous reads them from the run's helper lines at each command. A stop, pause, resume, rerun or
+  sous reads them from the run's helper lines at each command. A tell or stop of a helper that
+  ended exits 65 with `step_not_running`, as for any step that ended. A stop, pause, resume, rerun or
   discard of the whole run is refused, since it acts on every session of it.
 - On a run it started, it may run any command, as the person who started that run.
 - Any other run is refused with exit 66 and `outside_grant`, reading included, and so is a token
@@ -1314,7 +1322,9 @@ account, `sous update`, `sous skill install`, `sous hook install` and `sous hook
 the skill and the hook serve every session of the machine. Their reads stay allowed: `sous schedule
 list`, `sous trigger list`, `sous daemon status`, `sous account list`, `sous update --check`,
 `sous skill check` and `sous skill path`. `sous serve` is refused too, since it starts a server
-that never returns to the step. A step's `sous run` starts only the workflows its grant allows.
+that never returns to the step, and so is `sous _worker`, which only sous starts. A step's `sous
+run` starts only the workflows its grant allows, and a helper of a session with `run: false` starts
+none.
 
 sous knows who calls from the environment: `SOUS_SESSION_TOKEN` is a step of a run,
 `CODEX_THREAD_ID` is Codex, and `CLAUDECODE=1` is Claude Code, in that order. Anything else is the

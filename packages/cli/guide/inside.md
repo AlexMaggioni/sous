@@ -27,7 +27,8 @@ sous show "${SOUS_SESSION_TOKEN%%.*}" --json
 - The other runs. sous refuses a command on any run but your own and the runs you started, with
   exit 66 and `outside_grant`. It refuses a `sous tell` or a `sous stop` of another step of your
   own run the same way, unless your grant names that step or it is a helper you started. A helper
-  may also tell the session that started it.
+  may also tell the session that started it. A tell or stop of a helper that ended exits 65 with
+  `step_not_running`.
 - Your own run as a whole. sous refuses a stop, pause, resume, rerun or discard of it, since that
   acts on every session of the run.
 - The workflow files, the schedules, the triggers, the daemon, the account, sous itself, and the

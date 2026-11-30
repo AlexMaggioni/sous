@@ -5,7 +5,7 @@
 // and reads the file, since the shell of a Codex step has no network but can read.
 
 import { createHash, randomBytes } from "node:crypto";
-import { readJsonFile, writeJsonFile } from "../json-file.js";
+import { appendJsonLine, readJsonFile, readJsonLines, writeJsonFile } from "../json-file.js";
 import { bootId, processAlive } from "../process-alive.js";
 import type { SessionRef } from "../protocol/calls.js";
 import { childRef } from "../protocol/children.js";
@@ -15,7 +15,7 @@ import type { HomePaths } from "./home.js";
 import { openChildStore } from "./persistence/child-lines.js";
 import { isRunId, listRecords } from "./records.js";
 import { Refusal } from "./refusal.js";
-import { childFile, removeSessionTokens, sessionTokenFile } from "./store.js";
+import { childFile, grantFile, removeSessionTokens, sessionTokenFile } from "./store.js";
 
 /** Who calls the CLI from inside a step: the session, its run and its grant as of now. */
 export interface SessionCaller {
@@ -55,6 +55,22 @@ export function openSessionToken(paths: HomePaths, runId: string, session: Sessi
   return token;
 }
 
+/** Save `grant` as the grant of its session in run `runId`, as the worker does when it opens a
+ *  step's token, so `sous join` can give the person's program the same grant. */
+export function saveSessionGrant(paths: HomePaths, runId: string, grant: SessionGrant): void {
+  appendJsonLine(grantFile(paths, runId), grant);
+}
+
+/** The grant the worker last saved for `session` of run `runId`, with `session` as its own. When it
+ *  saved none, as in a run from before grants were saved, the narrowest grant: no workflow to
+ *  start, no session to tell or stop, and no parent. */
+export function savedGrant(paths: HomePaths, runId: string, session: SessionRef): SessionGrant {
+  const found = readJsonLines<SessionGrant>(grantFile(paths, runId))
+    .filter((grant) => grant?.session?.scope === session.scope && grant.session.key === session.key)
+    .at(-1);
+  return found ? { ...found, session } : { ...defaultGrant(session), run: false };
+}
+
 /** Remove the token's file, when its program closes. A token with no file is left as it is. */
 export function closeSessionToken(paths: HomePaths, token: string): void {
   const runId = runOf(token);
@@ -75,9 +91,10 @@ export function clearSessionTokens(paths: HomePaths, runId: string): void {
 
 /**
  * The caller a token names. The grant's `runs` are the runs whose record says this session
- * started them, and its `children` gain the helpers it started that have not ended, as the run's
- * child lines say, both read now. A token with no file, whether never written, closed, or with no run id
- * before its dot, is refused with outside_grant.
+ * started them, and its `children` gain the helpers it started, as the run's child lines say, both
+ * read now. A helper that ended stays among them, so a tell or stop of it reaches the step and is
+ * refused with step_not_running, as for any step that ended. A token with no file, whether never
+ * written, closed, or with no run id before its dot, is refused with outside_grant.
  */
 export function callerOf(paths: HomePaths, token: string): SessionCaller {
   const runId = runOf(token);
@@ -94,8 +111,7 @@ export function callerOf(paths: HomePaths, token: string): SessionCaller {
   const started = listRecords(paths).filter(({ startedBySession: by }) => by?.scope === session.scope && by.key === session.key);
   const known = new Set(file.grant.children.map((ref) => `${ref.scope}\0${ref.key}`));
   const helpers = openChildStore(childFile(paths, runId))
-    .open()
-    .filter((line) => line.parent.scope === session.scope && line.parent.key === session.key)
+    .of(session)
     .map((line) => childRef(line.parent.scope, line.name))
     .filter((ref) => !known.has(`${ref.scope}\0${ref.key}`));
   return { runId, session, grant: { ...file.grant, children: [...file.grant.children, ...helpers], runs: started.map((record) => record.runId) } };

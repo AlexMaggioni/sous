@@ -89,6 +89,13 @@ export function sessionTokenFile(paths: HomePaths, runId: string, hash: string):
   return join(paths.records, `${rootRunId(runId)}.session-${hash}`);
 }
 
+/** The grants of a run's sessions, one JSON line each time the worker opens a step's token, named
+ *  after the root run, so its nested runs share the file. `sous join` reads the session's last
+ *  line for the token of the program it opens (runs/session-tokens.ts). */
+export function grantFile(paths: HomePaths, runId: string): string {
+  return join(paths.records, `${rootRunId(runId)}.grants.jsonl`);
+}
+
 /** Every session token file of a run. */
 function sessionTokenFiles(paths: HomePaths, runId: string): string[] {
   return runFilesOf(paths, runId, "session");
@@ -336,11 +343,11 @@ export function removeEngineRun(paths: HomePaths, runId: string): boolean {
 }
 
 /** Delete a run's record, workflow snapshot, step stop, tell, join and note requests, claimed
- *  item keys, messages, child lines, session holds and logs. removeEngineRun deletes the engine's files. */
+ *  item keys, messages, child lines, session grants, holds and tokens, and logs. removeEngineRun deletes the engine's files. */
 export function removeRunFiles(paths: HomePaths, record: RunRecord): void {
   // The engine keeps its own copy of the log, in a folder named after where the run worked.
   const engineLogs = workflowProjectPaths(record.cwd, { persistenceRoot: paths.runs });
-  const files = [recordFile(paths, record.runId), snapshotFile(paths, record.runId), stopRequestFile(paths, record.runId), runStopFile(paths, record.runId), pauseRequestFile(paths, record.runId), tellRequestFile(paths, record.runId), joinRequestFile(paths, record.runId), noteFile(paths, record.runId), itemsFile(paths, record.runId), activityFile(paths, record.runId), messageFile(paths, record.runId), childFile(paths, record.runId), logFile(paths, record.runId), join(engineLogs.runsDir, `${record.runId}.log`), ...holdFiles(paths, record.runId), ...sessionTokenFiles(paths, record.runId), ...requestFiles(paths, record.runId)];
+  const files = [recordFile(paths, record.runId), snapshotFile(paths, record.runId), stopRequestFile(paths, record.runId), runStopFile(paths, record.runId), pauseRequestFile(paths, record.runId), tellRequestFile(paths, record.runId), joinRequestFile(paths, record.runId), noteFile(paths, record.runId), itemsFile(paths, record.runId), activityFile(paths, record.runId), messageFile(paths, record.runId), childFile(paths, record.runId), grantFile(paths, record.runId), logFile(paths, record.runId), join(engineLogs.runsDir, `${record.runId}.log`), ...holdFiles(paths, record.runId), ...sessionTokenFiles(paths, record.runId), ...requestFiles(paths, record.runId)];
   for (const file of files) {
     try {
       unlinkSync(file);

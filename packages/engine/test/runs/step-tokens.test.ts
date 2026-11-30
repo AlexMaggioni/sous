@@ -4,12 +4,15 @@
 // files a crash left.
 
 import assert from "node:assert/strict";
-import { readdirSync } from "node:fs";
+import { readdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { describe, it } from "node:test";
 import type { HomePaths } from "../../src/runs/home.js";
-import { callerOf, openSessionToken } from "../../src/runs/session-tokens.js";
+import { callerOf, openSessionToken, savedGrant } from "../../src/runs/session-tokens.js";
 import type { AgentSessionRef } from "../../src/workflow-result.js";
+import { workflowHash } from "../../src/runs/approvals.js";
 import { joinTarget } from "../../src/runs/join.js";
+import { updateRecord } from "../../src/runs/records.js";
 import { createRun } from "../../src/runs/launch.js";
 import { withSessionTokens } from "../../src/runs/step-tokens.js";
 import { runWorker } from "../../src/runs/worker.js";
@@ -65,6 +68,35 @@ describe("the worker's session tokens", () => {
     assert.notEqual(seen[0]!.token, seen[1]!.token, "each session has a token of its own");
     assert.deepEqual(tokenFiles(paths), [], "each token's file went when its program closed");
     for (const { token } of seen) assert.throws(() => callerOf(paths, token!), (error: { code?: string }) => error.code === "outside_grant");
+  });
+
+  it("saves, on a resume, the grant each replayed session has in the script as it is now", async () => {
+    const script = (can: string) => `export const meta = { name: 'narrowed', description: 'A session, then a step that fails once', place: 'none' }
+const lead = session({ label: 'lead'${can} })
+await lead.send('One.', { until: 'turn' })
+return await agent('Two.', { label: 'other' })`;
+    const { paths, projectDir } = setup({ narrowed: script("") });
+    const { runId } = createRun(paths, { who: PERSON, workflow: "narrowed", projectDir, inputs: {} });
+    const control = { fails: true };
+    const { runner, calls } = fakeRunner((call) => {
+      if (call.prompt === "Two." && control.fails) throw new Error("the worker died");
+      return "ok";
+    });
+    const first = await runWorker(runId, "start", { paths, inner: runner, pollMs: 20, log: quiet });
+    assert.equal(first?.status, "paused", JSON.stringify(first));
+    const lead = { scope: runId, key: "lead", label: "lead" };
+    assert.equal(savedGrant(paths, runId, lead).run, "any", "the first go saves the grant of its script");
+
+    // The person narrows the session's grant, then resumes with --latest: its turn replays, since
+    // can stays out of a step's hash, and no turn of it runs.
+    const narrowed = script(", can: { run: false }");
+    writeFileSync(join(projectDir, ".sous", "workflows", "narrowed.js"), narrowed);
+    updateRecord(paths, runId, { resumeLatest: true, latestHash: workflowHash(narrowed) });
+    control.fails = false;
+    const after = await runWorker(runId, "resume", { paths, inner: runner, pollMs: 20, log: quiet });
+    assert.equal(after?.status, "completed", JSON.stringify(after));
+    assert.equal(calls.filter((call) => call.prompt === "One.").length, 1, "the resume replays the session's turn");
+    assert.equal(savedGrant(paths, runId, lead).run, false, "sous join reads the grant of the script the run goes on with");
   });
 
   it("gives a script step's command a token of the run with the default grant, and no SOUS_RUN_ID", async () => {

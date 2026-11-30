@@ -4,7 +4,7 @@
 // opens the program on the session, and gives the session back to the step when the person
 // leaves. Every other step goes on.
 
-import { askedWords, closeSessionToken, joinEndpoint, joinName, joinToken, openSessionToken, joinProgram, joinQuestion, joinTarget, leaveSession, readRun, Refusal, takeSession, word, type JoinTarget, type RunQuestion, type RunView } from "@sous-run/engine";
+import { askedWords, closeSessionToken, joinEndpoint, joinName, joinToken, openSessionToken, joinProgram, joinQuestion, joinTarget, leaveSession, readRun, Refusal, savedGrant, takeSession, word, type JoinTarget, type RunQuestion, type RunView } from "@sous-run/engine";
 import { printable, type Next } from "../reply.js";
 import type { Ctx } from "./index.js";
 import { waitNext } from "./next.js";
@@ -104,8 +104,10 @@ export async function stepIn(ctx: Ctx, target: JoinTarget): Promise<Joined | { s
     }
     let exit = NOT_STARTED;
     let answered: string | undefined;
-    // The program sous opens gets the session's token, as the worker gives a step's program.
-    const token = openSessionToken(paths, target.runId, { scope: target.scope, key: target.key, label: target.label });
+    // The program sous opens gets the session's token, with the grant the worker gave the step's
+    // program. A run from before grants were saved gives the narrowest grant.
+    const session = { scope: target.scope, key: target.key, label: target.label };
+    const token = openSessionToken(paths, target.runId, session, { grant: savedGrant(paths, target.runId, session) });
     let served: Awaited<ReturnType<typeof joinEndpoint>> | undefined;
     try {
       // sous's server, at the address the worker serves the session on, or with no worker, here.

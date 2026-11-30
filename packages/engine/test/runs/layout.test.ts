@@ -63,6 +63,8 @@ const home = [
 
 const runFiles = [
   "home/records/<id>.activity.jsonl",
+  // The grant of each agent step's session, for the token sous join opens.
+  "home/records/<id>.grants.jsonl",
   "home/records/<id>.json",
   "home/records/<id>.workflows",
   "home/runs/projects/<cwd key>/",

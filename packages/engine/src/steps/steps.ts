@@ -21,7 +21,7 @@ import { createHarness, type FindOptions, type Found, type Harness as Adapter, t
 import { activityStep, type ActivityEntry, type ActivityStep, type OnActivity } from "./activity.js";
 import type { SteeringBoard } from "./steering.js";
 import type { AgentUsage, PlannedRequest, StepRequest } from "./agent-run.js";
-import type { AgentRunner, StepAsk, StepRoute } from "./agent-runner.js";
+import type { AgentRunner, ReplayedStep, StepAsk, StepRoute } from "./agent-runner.js";
 import type { AgentSessionRef } from "../workflow-result.js";
 import type { McpServerConfig } from "./mcp-config.js";
 import { harnessName, routeStep, serversOf, stepModel, withHarness, type AgentLookup, type McpLookup, type RoutePlan } from "../agents.js";
@@ -31,11 +31,12 @@ import type { SlotPool } from "../runs/slots.js";
 import type { RecordedCall, StepEndpoint } from "../protocol/calls.js";
 import type { QueueStore } from "../protocol/queue.js";
 import type { ChildStore } from "../protocol/children.js";
+import type { SessionGrant } from "../protocol/grants.js";
 import type { Holder, SessionHolds } from "../runs/session-hold.js";
 import { joinNotes, withNote } from "./answer.js";
 import { runReporting } from "./run-reporting.js";
 import { NO_USAGE, runOnHarness } from "./on-harness.js";
-import { createStepSessions } from "./step-session.js";
+import { createStepSessions, grantOf } from "./step-session.js";
 import { createChildDriver, type ChildDriver } from "../turns/children.js";
 import { createDeliveries } from "./deliveries.js";
 import { withHeard } from "./waiting-note.js";
@@ -156,6 +157,11 @@ export interface Steps extends AgentRunner {
   join(runId: string, sessionId: string, pid: number): Promise<void>;
   /** `sous stop --step` on the helper `name` of run `runId` (ChildDriver.stop). False when no such helper runs or rests done. */
   stopChild(runId: string, name: string): boolean;
+  /** The grant of the session `call` runs in, the one its sous tools check: its own `can`, or a
+   *  helper's grant with its parent. Its `children` is empty, since `can` names none; the helpers the
+   *  session starts are in the run's child lines, which the CLI reads at each call
+   *  (runs/session-tokens.ts). */
+  grantOf(call: ReplayedStep): SessionGrant;
   dispose(): Promise<void>;
 }
 
@@ -388,6 +394,10 @@ export function createSteps(options: StepsOptions): Steps {
     release: (sessionId) => closeKept(sessionId),
     join,
     stopChild: (runId, name) => driver.stop(runId, name),
+    grantOf(call) {
+      const base = grantOf(call).grant;
+      return { ...driver.grantFor(base), children: base.children };
+    },
     async dispose() {
       await closeKept();
       await options.inner?.dispose?.();

@@ -14,7 +14,7 @@ export {
   type Place,
 } from "./runs/home.js";
 export { childRuns, listRecords, loadRecord, scopePath, scopePrefix, workerAlive, type RunRecord } from "./runs/records.js";
-export { dropRequest, readAnswer, requestRun, writeRequest, type CallerMarkers, type CliResult, type RequestBody } from "./runs/requests.js";
+export { dropRequest, readAnswer, requestRun, requestWaiting, writeRequest, type CallerMarkers, type CliResult, type RequestBody } from "./runs/requests.js";
 export { hint, questionView, type Reply } from "./runs/inbox.js";
 export { answerCalls, joinName, mayStart } from "./runs/consent.js";
 export { Refusal, word } from "./runs/refusal.js";
@@ -59,7 +59,7 @@ export { isAgentCall, logAfter, stepView, type StepView } from "./runs/step-view
 export { callRecords, unreadMessages, type CallRecord } from "./runs/call-records.js";
 export { runTexts } from "./runs/run-texts.js";
 export { tellResult, tellStep } from "./runs/tell.js";
-export { callerOf, closeSessionToken, openSessionToken, type SessionCaller } from "./runs/session-tokens.js";
+export { callerOf, closeSessionToken, openSessionToken, savedGrant, type SessionCaller } from "./runs/session-tokens.js";
 export { cliReach, type CliAct, type WholeRunCommand } from "./protocol/reach.js";
 export { askedWords, joinQuestion, joinTarget, leaveSession, takeSession, type JoinTarget } from "./runs/join.js";
 export { joinProgram } from "./runs/join-program.js";

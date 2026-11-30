@@ -904,9 +904,8 @@ async function runLevel<T>(
       );
     }
     const effectiveMode = agentOptions.mode;
-    // For display in /workflows: the model this agent runs on, its explicit/phase/default
-    // spec. The real resolved id overrides this via onModelResolved once the subagent
-    // session is created.
+    // For display in /workflows: the model this agent runs on, its explicit/phase/default spec. The
+    // real resolved id overrides this via onModelResolved once the subagent session is created.
     let displayModel = modelSpec;
     // A kept turn goes on in its key's session. With no entry yet, it is the session's first turn.
     // A fork's turn finds its parent's session there until its own first turn settles, and forks it.
@@ -1505,6 +1504,7 @@ async function runLevel<T>(
       if (signal.aborted || pauseRequested()) stepSlot.interrupt();
       throwIfAborted();
       emitAgentStart();
+      if (!codeSpec) agentRunner.replayed?.({ label, runId, ...(sessionKey === undefined ? {} : { sessionKey }), ...(agentOptions.session?.can === undefined ? {} : { can: agentOptions.session.can }), ...(agentOptions.session?.inRoom ? { room: agentOptions.session.inRoom } : {}) });
       // The recorded session, moved to this call's index, label and phase.
       let cachedSession: AgentSessionRecord | undefined;
       const recordedSession = cloneTelemetry(row.entry.session);

@@ -189,18 +189,26 @@ export function workerProcess(cliFile: () => string): Launcher {
   return (paths, runId, mode) => updateRecord(paths, runId, { pid: spawnWorker(paths, cliFile(), runId, mode), boot: bootId(), pauseFile: true });
 }
 
-/** Start the run's worker in the background. Its output goes to logs/<run id>.log. */
+/** Start the run's worker in the background. Its output goes to logs/<run id>.log. It gets no
+ *  session token, run id or sandbox marker, even when a step's sous starts it: sous _worker
+ *  refuses a step's token, and its own steps each get their own. */
 function spawnWorker(paths: HomePaths, cliFile: string, runId: string, mode: "start" | "resume"): number {
   const out = openSync(logFile(paths, runId), "a");
   try {
     const child = spawn(process.execPath, [cliFile, "_worker", runId, mode], {
       detached: true,
       stdio: ["ignore", out, out],
-      env: { ...process.env, SOUS_HOME: paths.home },
+      env: { ...withoutStep(process.env), SOUS_HOME: paths.home },
     });
     child.unref();
     return child.pid!;
   } finally {
     closeSync(out);
   }
+}
+
+/** `env` less what a step's shell adds: its session token, its run id and its sandbox marker. */
+function withoutStep(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
+  const { SOUS_SESSION_TOKEN: _token, SOUS_RUN_ID: _run, SOUS_SANDBOXED: _sandboxed, ...rest } = env;
+  return rest;
 }

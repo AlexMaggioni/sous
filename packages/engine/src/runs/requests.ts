@@ -431,6 +431,11 @@ export function writeRequest(paths: HomePaths, token: string, body: RequestBody)
   return { runId, id, argv: body.argv };
 }
 
+/** True while the request waits for a worker to take it: no worker took it and nothing removed it. */
+export function requestWaiting(paths: HomePaths, sent: SentRequest): boolean {
+  return present(requestFile(paths, sent.runId, sent.id));
+}
+
 /** Remove a request that no worker took, so a worker that starts later does not run it. True when
  *  it removed the request, and false when the worker took it first or something else removed it. */
 export function dropRequest(paths: HomePaths, sent: SentRequest): boolean {

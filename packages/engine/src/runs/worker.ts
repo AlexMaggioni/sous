@@ -736,7 +736,7 @@ async function runOnAccounts(
 
 /** The detached process: `sous _worker <runId> start|resume`. */
 export async function workerMain(runId: string, mode: "start" | "resume"): Promise<number> {
-  // A worker started from a step's shell has that step's token. Its own steps each get their own.
+  // spawnWorker leaves out a step's token and run id. A worker started some other way drops them too.
   delete process.env.SOUS_SESSION_TOKEN;
   delete process.env.SOUS_RUN_ID;
   // The record names this process from its launch, so `sous tell` and `sous stop --step` may signal

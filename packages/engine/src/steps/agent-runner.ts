@@ -8,6 +8,9 @@ import type { RecordedCall } from "../protocol/calls.js";
 import type { Delivery } from "../protocol/queue.js";
 import type { ChildScope } from "../turns/children.js";
 
+/** The fields of a step's call that name its session and its grant. */
+export type ReplayedStep = Pick<StepRequest, "label" | "runId" | "sessionKey" | "can" | "room">;
+
 /** What the engine knows about an agent step before it routes it. */
 export interface StepAsk {
   label?: string;
@@ -92,6 +95,14 @@ export interface AgentRunner {
    * run ends. It never throws. A runner without it keeps no program.
    */
   release?(sessionId: string): Promise<void>;
+
+  /**
+   * The engine replayed an agent step from the journal, so no turn ran. `call` has the step's
+   * session fields from the script as it is now. The worker saves the session's grant then
+   * (runs/step-tokens.ts), so sous join reads the grant of the script the run goes on with. It
+   * never throws. A runner without it keeps nothing.
+   */
+  replayed?(call: ReplayedStep): void;
 
   /**
    * The call `index` of run `scope` settled. `row` is its journal row when the call kept or

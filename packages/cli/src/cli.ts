@@ -10,7 +10,7 @@ import { createRequire } from "node:module";
 import { createInterface } from "node:readline/promises";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { daemonLog, ensureHome, homePaths, seedApprovals, traceCall, workerMain, workerProcess, type HomePaths, type Launcher, type Who } from "@sous-run/engine";
+import { daemonLog, ensureHome, homePaths, Refusal, seedApprovals, traceCall, workerMain, workerProcess, type HomePaths, type Launcher, type Who } from "@sous-run/engine";
 import { flagList, parseArgs, str, Usage, type Parsed } from "./args.js";
 import { atProject } from "./commands/common.js";
 import { ALIASES, COMMANDS, type CommandSpec, type Ctx, type Machine } from "./commands/index.js";
@@ -343,7 +343,14 @@ async function call(argv: string[], options: MainOptions, failed: (error: unknow
   let json: boolean | undefined;
   let parsed: Parsed | undefined;
   try {
-    if (command === "_worker") return await workerMain(rest[0]!, rest[1] === "resume" ? "resume" : "start");
+    if (command === "_worker") {
+      // sous starts each worker with no session token. A step's shell has one, and may not start a
+      // worker on a run of the home past the reach checks.
+      if ((options.env ?? process.env).SOUS_SESSION_TOKEN) {
+        throw new Refusal("outside_grant", "A step may not run sous _worker: sous starts a run's worker itself.", "Start the run with sous run or sous resume, which check the step's grant.", null);
+      }
+      return await workerMain(rest[0]!, rest[1] === "resume" ? "resume" : "start");
+    }
     const spec = command ? commandNamed(command) : undefined;
     parsed = parseArgs(rest, spec?.flags ?? [], spec?.inputs === true, command);
     json = parsed.flags.json === true;
