@@ -656,8 +656,8 @@ the service resumes it. `sous show` prints it, and `sous doctor` checks the acco
 | `sous approve <q>`, `sous send-back <q> <note>` | answer a breakpoint. `sous answer <q> stop` stops the run. |
 | `sous pause <run>`, `sous resume <run> [--latest \| --same]` | finish the running steps and start nothing new; go on from there |
 | `sous stop <run>` | end the run. sous commits what is left in its worktrees and removes their folders. The branches stay, unless they never moved. The stop also stops each child run, which is a run that a step of it started with `sous run`, and the runs those started. The reply's `childRuns` names them. A run whose worker still starts stops once the worker is ready, before its first step. `--step` stops no child run. |
-| `sous stop <run> --step <name>` | stop one running step, by the name `sous log` gives it, such as `"ticket A: implementer"`. The run pauses on it, and `sous resume` goes on with it in its session. |
-| `sous join <run> <step> [--call N]` | step into an agent step's session in this terminal, as in [Stepping into a session](#stepping-into-a-session) |
+| `sous stop <run> --step <name>` | stop one running step, by the name `sous log` gives it, such as `"ticket A: implementer"`. The run pauses on it, and `sous resume` goes on with it in its session. A session that started helpers with `start` stops with them, also while it waits for them between its turns. A helper stops alone, with its own helpers: its parent reads that the person stopped it, and the run goes on. |
+| `sous join <run> <step> [--call N]` | step into an agent step's session in this terminal, as in [Stepping into a session](#stepping-into-a-session). A helper's name opens the helper's session. |
 | `sous tell <run> --step <name> "<message>" [--call N]` | give a running agent step a message, which it reads after its current tool call. The step goes on. The step is its label or its name in `sous log`, as `sous step` takes it. Each running call of the step gets it, and `--call N` tells only the Nth call, counted as `sous step --call` counts them. The reply's `calls` lists each call told with its `step` name, its `call` number and its `delivery`. The reply's `delivery` is `delivered`, `pending` while the step has not read it within 5 seconds, or `queued` when the step is between two turns, such as while its check runs. A queued message waits for the step's next turn, and a step that ends without one, such as when its check passes, never reads it. A tell from a step's session on its own run follows `say`: the message is from that session, and comes after the person's messages. A code step fails with `step_takes_no_message`, a step that does not run now with `step_not_running`, and a step in a turn that takes no message for a moment, such as a compact, with `turn_not_steerable`. |
 | `sous resume <run> --note "<message>" [--step <name>]` | resume, and send the message with the first agent call that runs, as a text of its own before the prompt. `--step` gives it to that step's first call instead, by its label or its name in `sous log`, or by a label the workflow's text writes for a step the run has not reached yet, the new text with `--latest`. A name in neither exits 65 with `no_such_step`, a code step exits 66 with `step_takes_no_message`, and the run stays paused. When no agent call took the note, `sous log` says it reached no step. When the step already finished, a note says the message reaches it only if the workflow calls it again. The step's activity shows a `note` line, and the `resume` line in `events.jsonl` holds the message. A run that runs already does not resume, and the reply gives the `sous tell` call instead. |
 | `sous rerun <run> [--reuse]` | the same workflow with the same inputs. `--reuse` keeps the results of the steps you did not edit and works in the same place. |
@@ -695,7 +695,8 @@ object that holds it under `runs`, `questions`, `workflows`, `schedules` or `pro
 --json` shows 20 runs like `sous list`, and a note says how many more `--all` shows.
 
 `sous show <run> --json` is short: the status, the time and tokens, each step's label, status, time
-and tokens, the questions, and the failure when there is one. A step's status is `silent` when its
+and tokens, the questions, and the failure when there is one. A helper's step adds `parent`, the
+`label` of the session that started it, and `turn`, the call index of the turn that started it. A step's status is `silent` when its
 turn ended with no report to sous, so it is not done. Its next call shows how the step went on.
 The plain `sous show` and `sous step` print the same word. It keeps the last 30 steps, and a note
 says how many earlier steps `--full` shows. `--full` adds `record` and `state`, which
@@ -732,7 +733,8 @@ the question in `prompt`, and an agent step's question adds `step`.
 run's. An agent step adds `model` and `prompt`, and a code step adds `command` and `output`, the
 end of what it printed. Both add `failure` when the step failed, `result`, which for an agent step
 is the start of its result, and `activity`, the step's entries oldest first. Each entry has `seq`,
-`at`, `kind` and `text`. The kinds are `prompt`, `text`, `tool`, `tool-result`, `command`, `output`
+`at`, `kind` and `text`. An agent step with a session adds `session`: its `id`, `program`,
+`folder` and `join` line, and a helper's adds `parent`, as `sous show --json` gives it. The kinds are `prompt`, `text`, `tool`, `tool-result`, `command`, `output`
 and `error`. An entry from a subagent the program started by itself adds `subagent`, its id. An entry's text keeps at most 2,000 characters, with passwords, tokens and the values
 of your secrets hidden. The reply shows the last 20 entries and stays under 8,000 characters, so the
 oldest entries go first, and one note says how many. `--full` keeps every entry and drops the
@@ -1172,7 +1174,8 @@ sous hashes the token and reads that file at each command. What a step may do de
 
 - On its own run, it reads, claims an item with `sous item claim`, and answers, approves or sends
   back a question that an agent may answer. A `sous tell` or `sous stop --step` of another session
-  follows what its grant names, and a `sous tell --step` of its own step is always allowed. A stop, pause, resume, rerun or discard of the whole run is refused, since
+  follows what its grant names, and a `sous tell --step` of its own step is always allowed. A
+  session may stop its own helpers: sous reads them from the run's helper lines at each command. A stop, pause, resume, rerun or discard of the whole run is refused, since
   it acts on every session of it.
 - On a run it started, it may run any command, as the person who started that run.
 - Any other run is refused with exit 66 and `outside_grant`, reading included, and so is a token

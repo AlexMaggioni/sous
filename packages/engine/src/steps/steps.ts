@@ -153,6 +153,8 @@ export interface Steps extends AgentRunner {
   release(sessionId: string): Promise<void>;
   /** Hand the session to the `sous join` with pid `pid` (see the head of this file). */
   join(runId: string, sessionId: string, pid: number): Promise<void>;
+  /** `sous stop --step` on the helper `name` of run `runId` (ChildDriver.stop). False when no such helper runs or rests done. */
+  stopChild(runId: string, name: string): boolean;
   dispose(): Promise<void>;
 }
 
@@ -383,6 +385,7 @@ export function createSteps(options: StepsOptions): Steps {
     children: { scope: driver.scope },
     release: (sessionId) => closeKept(sessionId),
     join,
+    stopChild: (runId, name) => driver.stop(runId, name),
     async dispose() {
       await closeKept();
       await options.inner?.dispose?.();

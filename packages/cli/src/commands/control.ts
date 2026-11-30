@@ -25,10 +25,12 @@ export function cmdStop(args: Parsed, ctx: Ctx): Reply<object> {
   const runId = record.runId;
   if (typeof args.flags.step === "string") {
     const step = args.flags.step;
-    const stopping = stopStep(paths, runId, step, ctx.who);
+    const stopped = stopStep(paths, runId, step, ctx.who);
     const view = readRun(paths, runId);
-    const data = { runId, step, stopping, status: view.status };
-    if (!stopping) return reply(data, { notes: [`${runId} is not running (${view.status}), so no step runs and nothing stops.`], next: stateNext(view) });
+    const data = { runId, step, stopping: stopped !== false, status: view.status };
+    if (!stopped) return reply(data, { notes: [`${runId} is not running (${view.status}), so no step runs and nothing stops.`], next: stateNext(view) });
+    // A helper that start made stops alone: its parent hears it, and the run goes on.
+    if (stopped === "child") return reply(data, { text: [`stopping the helper "${step}" in ${runId}. Its parent hears that it stopped, and the run goes on.`], next: [waitNext(runId, "waits for the run")] });
     return reply(data, {
       text: [`stopping "${step}" in ${runId}. The run pauses on it, and sous resume ${runId} goes on with it in its session.`],
       next: [waitNext(runId, "waits until the run pauses on the step")],

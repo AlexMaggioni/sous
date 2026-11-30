@@ -14,10 +14,13 @@ type Entry = { kind: "line"; line: ChildLine } | { kind: "end"; name: string; ho
 
 const sameSession = (a: SessionRef, b: SessionRef) => a.scope === b.scope && a.key === b.key;
 
+/** Every child's line in `file`, ended or not, read once. */
+export const childLines = (file: string): ChildLine[] => readJsonLines<Entry>(file).flatMap((entry) => (entry.kind === "line" ? [entry.line] : []));
+
 /** The store on `file`. `io` is for a test that counts the writes that reach the disk. */
 export function openChildStore(file: string, io?: DurableIo): ChildStore {
   const entries = () => readJsonLines<Entry>(file);
-  const lines = () => entries().flatMap((entry) => (entry.kind === "line" ? [entry.line] : []));
+  const lines = () => childLines(file);
   const ends = () => new Set(entries().flatMap((entry) => (entry.kind === "end" ? [entry.name] : [])));
   const append = (entry: Entry) => appendJsonLineDurably(file, entry, io);
   const byName = (name: string) => lines().find((line) => line.name === name);

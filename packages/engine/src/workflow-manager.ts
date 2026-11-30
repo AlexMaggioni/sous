@@ -56,7 +56,7 @@ import { projectRecordedError } from "./recorded-error.js";
 import { workflowHomeDir } from "./workflow-paths.js";
 import { cloneStrictJsonValue, deepFreeze } from "./strict-json.js";
 import { CALL_PATH_FORMAT } from "./call-path.js";
-import { hostPauseReason, type HostPause, type HostPauseReason } from "./host-pause.js";
+import { hostPauseReason, type HostPauseReason, type PauseStop } from "./host-pause.js";
 import { CHECKPOINT_INPUTS_FORMAT, shownPrompt, type CheckpointCallContext, type CheckpointOptions } from "./checkpoint-call.js";
 import {
   CALL_INPUTS_FORMAT,
@@ -1533,11 +1533,11 @@ export class WorkflowManager extends EventEmitter {
    * Ask a running workflow to pause. Agent calls already executing finish and journal, nothing
    * new is admitted (queued calls settle as interrupted rows that run again on resume), and the
    * run then settles as `paused` with reason "requested", or with the reason of `stop`, the limit
-   * the run reached, and a `paused` event. Returns true when the request is registered with a run
-   * this manager is executing, including a repeat request while one is pending; false when the
-   * run is not running here. `stop()` remains the immediate interruption.
+   * the run reached or the step stopped, and a `paused` event. True when the request is registered
+   * with a run this manager is executing, including a repeat request while one is pending; false
+   * when the run is not running here. `stop()` remains the immediate interruption.
    */
-  pause(runId: string, stop?: HostPause): boolean {
+  pause(runId: string, stop?: PauseStop): boolean {
     const managed = this.runs.get(runId);
     if (managed?.status !== "running") return false;
     (managed.pauseController ??= new AbortController()).abort(stop);

@@ -206,6 +206,11 @@ export function loadRecord(paths: HomePaths, runId: string): RunRecord | undefin
 export interface StepStop {
   step: string;
   calls: Array<{ scope: string; label: string; callIndex?: number }>;
+  /** The name of the helper the step is, which stops alone while the run goes on. */
+  child?: string;
+  /** Set when the step has helpers that have not ended. When it runs no call, it waits for them,
+   *  and the run pauses on it. */
+  waits?: true;
 }
 
 /**

@@ -101,6 +101,8 @@ export const WORDS = {
     doneWith: "It reported done, with this result:",
     failed: (reason: string) => `It failed: ${reason}`,
     asked: "It asked the person a question, and waits for the answer.",
+    /** The reason a child's parent hears when the person stopped the child. */
+    stopped: "the person stopped it with sous stop --step.",
   },
   /** The reply to an accepted say, with the recipients' labels in the order the call named them. */
   said: (labels: readonly string[]) =>

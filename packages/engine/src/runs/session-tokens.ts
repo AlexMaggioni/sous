@@ -8,12 +8,14 @@ import { createHash, randomBytes } from "node:crypto";
 import { readJsonFile, writeJsonFile } from "../json-file.js";
 import { bootId, processAlive } from "../process-alive.js";
 import type { SessionRef } from "../protocol/calls.js";
+import { childRef } from "../protocol/children.js";
 import type { SessionGrant } from "../protocol/grants.js";
 import { defaultGrant } from "../protocol/reach.js";
 import type { HomePaths } from "./home.js";
+import { openChildStore } from "./persistence/child-lines.js";
 import { isRunId, listRecords } from "./records.js";
 import { Refusal } from "./refusal.js";
-import { removeSessionTokens, sessionTokenFile } from "./store.js";
+import { childFile, removeSessionTokens, sessionTokenFile } from "./store.js";
 
 /** Who calls the CLI from inside a step: the session, its run and its grant as of now. */
 export interface SessionCaller {
@@ -73,7 +75,8 @@ export function clearSessionTokens(paths: HomePaths, runId: string): void {
 
 /**
  * The caller a token names. The grant's `runs` are the runs whose record says this session
- * started them, read now. A token with no file, whether never written, closed, or with no run id
+ * started them, and its `children` gain the helpers it started that have not ended, as the run's
+ * child lines say, both read now. A token with no file, whether never written, closed, or with no run id
  * before its dot, is refused with outside_grant.
  */
 export function callerOf(paths: HomePaths, token: string): SessionCaller {
@@ -89,5 +92,11 @@ export function callerOf(paths: HomePaths, token: string): SessionCaller {
   }
   const { session } = file;
   const started = listRecords(paths).filter(({ startedBySession: by }) => by?.scope === session.scope && by.key === session.key);
-  return { runId, session, grant: { ...file.grant, runs: started.map((record) => record.runId) } };
+  const known = new Set(file.grant.children.map((ref) => `${ref.scope}\0${ref.key}`));
+  const helpers = openChildStore(childFile(paths, runId))
+    .open()
+    .filter((line) => line.parent.scope === session.scope && line.parent.key === session.key)
+    .map((line) => childRef(line.parent.scope, line.name))
+    .filter((ref) => !known.has(`${ref.scope}\0${ref.key}`));
+  return { runId, session, grant: { ...file.grant, children: [...file.grant.children, ...helpers], runs: started.map((record) => record.runId) } };
 }

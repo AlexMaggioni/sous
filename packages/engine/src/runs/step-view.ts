@@ -7,6 +7,7 @@ import { EXEC_MODEL } from "../code-steps.js";
 import type { PersistedRunEvent } from "../run-events.js";
 import { answerWords, sayWords } from "../turns/status.js";
 import type { HomePaths } from "./home.js";
+import type { StepParent } from "./live-steps.js";
 import { readActivity, scopePrefix, type ActivityLine } from "./records.js";
 import { Refusal, word } from "./refusal.js";
 import { runDetail, type RunDetail } from "./run.js";
@@ -39,8 +40,9 @@ export interface StepView {
   command?: string;
   output?: string;
   /** An agent step's session, once its program opened one: its id, its program, the folder it
-   *  works in, and the command that steps into it. A turn of a session() handle names the handle. */
-  session?: { id: string; program: string; folder: string; join: string; handle?: string };
+   *  works in, and the command that steps into it. A turn of a session() handle names the handle.
+   *  A helper's session names its parent: the session that started it, and that session's turn. */
+  session?: { id: string; program: string; folder: string; join: string; handle?: string; parent?: StepParent };
   /** The last entries of the call's activity, oldest first. */
   activity: ActivityLine[];
   /** How many older entries the tail leaves out. */
@@ -164,6 +166,7 @@ export function stepView(paths: HomePaths, runId: string, name: string, options:
     folder: opened.cwd,
     join: `sous join ${id} ${word(found.name)}${number === lastOpened ? "" : ` --call ${number}`}`,
     ...(opened.handle ? { handle: opened.handle } : {}),
+    ...(step.parent ? { parent: step.parent } : {}),
   };
   return {
     runId: id,

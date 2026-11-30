@@ -97,6 +97,9 @@ export interface ChildDriver {
   start(line: ChildLine, grant: SessionGrant, how: { effort?: string; cwd?: string }): void;
   /** AgentRunner.settled: a say the row accepted gives a done child it reached a new turn. */
   settled(scope: string, index: number, row?: { toolCalls?: readonly RecordedCall[] }): void;
+  /** `sous stop --step` on a child of run `scope`: it ends "stopped", its own children end, and its
+   *  parent's queue says why. False when no child of that name runs or rests done. */
+  stop(scope: string, name: string): boolean;
 }
 
 interface Child {
@@ -341,6 +344,18 @@ export function createChildDriver(given: { store?: ChildStore; queue?: QueueStor
         }
       }
       notify(runOf(scope));
+    },
+    stop(scope, name) {
+      const run = runOf(scope);
+      const child = run.children.get(name);
+      if (child?.state !== "running" && child?.state !== "done") return false;
+      const was = child.state;
+      queue?.append(childMessage(child.line, { event: "failed", reason: WORDS.child.stopped }, child.index));
+      ended(child, "stopped");
+      endChildren(childRef(child.line.parent.scope, name), false, []);
+      if (was === "running") child.abort.abort();
+      notify(run);
+      return true;
     },
   };
 }

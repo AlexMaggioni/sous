@@ -331,11 +331,17 @@ function stopUnstopped(paths: HomePaths, runId: string): void {
   }
 }
 
-/** `sous stop --step` writes its request, with each call to stop, then sends SIGUSR2. */
-function stopSteps(paths: HomePaths, runId: string, manager: WorkflowManager, log: (line: string) => void): void {
-  for (const { step, calls } of takeStepStops(paths, runId)) {
+/**
+ * `sous stop --step` writes its request, with each call to stop, then sends SIGUSR2. A helper stops
+ * alone, and the run goes on. A step that runs no call but waits for its helpers pauses the run on
+ * it, as a stopped call does, and its helpers stop with its step.
+ */
+function stopSteps(paths: HomePaths, runId: string, manager: WorkflowManager, runner: Pick<Steps, "stopChild">, log: (line: string) => void): void {
+  for (const { step, calls, child, waits } of takeStepStops(paths, runId)) {
     let stopped = 0;
-    for (const call of calls) stopped += manager.cancelAgentSteps(runId, call);
+    if (child !== undefined) stopped = Number(runner.stopChild(runId, child));
+    else for (const call of calls) stopped += manager.cancelAgentSteps(runId, call);
+    if (!stopped && waits && manager.pause(runId, { step, message: `step "${step}" was stopped` })) stopped = 1;
     log(`${stamp()} ${stopped ? `stopping   ${step}` : `no step    ${step} runs; nothing stopped`}`);
   }
 }
@@ -601,7 +607,7 @@ async function runOnAccounts(
   // stopped by the same signal is handed the message before the stop aborts it.
   const onSteer = () => {
     sendTells(paths, runId, steering, onActivity, log);
-    stopSteps(paths, runId, manager, log);
+    stopSteps(paths, runId, manager, runner, log);
     joins.hand(runner);
   };
   let served: ReturnType<typeof serveRequests> | undefined;

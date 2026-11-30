@@ -1,7 +1,9 @@
 // The pauses the host makes when a run reaches one of its limits: its time limit or its token
 // budget. The worker asks for one in two ways. It stops the running steps with a pauseReason, or,
 // when no step runs, it pauses the run with the stop as the pause signal's reason. Either way the
-// run pauses with that reason, never "requested".
+// run pauses with that reason, never "requested". A `sous stop --step` on a session that waits
+// for its helpers between turns runs no call either: the worker pauses the run with a StepPause,
+// and the run pauses on that step as on a stopped one, "step_stopped".
 //
 // Internal: not exported from index.ts.
 
@@ -16,6 +18,15 @@ export interface HostPause {
   message: string;
 }
 
+/** A stop of a step that runs no call now, such as a lead that waits for its helpers. */
+export interface StepPause {
+  step: string;
+  message: string;
+}
+
+/** What a pause the host asks for may carry: a limit, or a stopped step. */
+export type PauseStop = HostPause | StepPause;
+
 const isHostPauseReason = (value: unknown): value is HostPauseReason => HOST_PAUSE_REASONS.includes(value as HostPauseReason);
 
 /** The host pause reason an error's details carry, if any. */
@@ -25,11 +36,17 @@ export function hostPauseReason(details: unknown): HostPauseReason | undefined {
 }
 
 /** The error a pause request admits nothing new with. A pause the host asked for at a limit, with
- *  that stop as the signal's reason, carries the limit's reason and message. */
+ *  that stop as the signal's reason, carries the limit's reason and message. One for a stopped
+ *  step pauses the run on that step. */
 export function pauseRequestError(reason: unknown): WorkflowError {
-  const stop = reason as Partial<HostPause> | undefined;
+  const stop = reason as Partial<HostPause & StepPause> | undefined;
   if (typeof stop?.message === "string" && hostPauseReason(stop)) {
     return new WorkflowError(stop.message, WorkflowErrorCode.PAUSE_REQUESTED, { recoverable: false, details: { pauseReason: stop.pauseReason } });
+  }
+  // The pause a stopped step causes (workflow.ts, stepFailedPause), on a step with no call to stop.
+  if (typeof stop?.message === "string" && typeof stop.step === "string") {
+    const details = { stepFailed: true, code: WorkflowErrorCode.AGENT_CANCELLED };
+    return new WorkflowError(stop.message, WorkflowErrorCode.PAUSE_REQUESTED, { recoverable: false, agentLabel: stop.step, details });
   }
   return new WorkflowError(
     "workflow paused by host request: executing agent calls finished, nothing new was admitted",
