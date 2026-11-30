@@ -232,7 +232,7 @@ export function listedTools(grant: SessionGrant, turn: TurnGrant): ListedTools {
 }
 
 /** A refusal with `code`, its added sentence, and the labels in reach. */
-const refusal = (code: "outside_grant" | "no_step" | "name_taken" | "limit", added: string, grant: SessionGrant, turn: TurnGrant): { ok: false; reply: GrantRefusal } => ({
+const refusal = (code: "outside_grant" | "no_step" | "bad_arguments" | "name_taken" | "limit", added: string, grant: SessionGrant, turn: TurnGrant): { ok: false; reply: GrantRefusal } => ({
   ok: false,
   reply: { accepted: false, code, text: [WORDS.refusals[code], added, reachLine(reach(grant, turn).map((ref) => ref.label))].filter(Boolean).join(" ") },
 });
@@ -271,8 +271,9 @@ export type StartVerdict =
 /**
  * Checks a `start` against the grant: with no `start` in it the call is refused with
  * `outside_grant`. In a session where no step runs it is refused with `no_step`. Given the call's
- * arguments and what the run holds, it checks the limits too (children.ts, checkStartLimits): a
- * name with a line under this parent gives that child back, a name the run has is refused with
+ * arguments and what the run holds, it checks the limits too (children.ts, checkStartLimits): an
+ * empty or padded name is refused with `bad_arguments`, a name with a line under this parent gives
+ * that child back, a name the run has is refused with
  * `name_taken`, and a model or a count past the grant with `limit`. Each refusal's text ends with
  * the labels in reach (reachLine). An accepted start's reply names the child (WORDS.started), and a
  * give-back's says that sous started nothing new (WORDS.givenBack).

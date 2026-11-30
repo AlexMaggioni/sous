@@ -6,6 +6,7 @@ import type { StepRequest } from "./agent-run.js";
 import type { RoutePlan } from "../agents.js";
 import type { RecordedCall } from "../protocol/calls.js";
 import type { Delivery } from "../protocol/queue.js";
+import type { ChildScope } from "../turns/children.js";
 
 /** What the engine knows about an agent step before it routes it. */
 export interface StepAsk {
@@ -99,4 +100,11 @@ export interface AgentRunner {
    * stores the messages of the row's accepted `say` calls then, and marks its deliveries delivered.
    */
   settled?(scope: string, index: number, row?: { deliveries?: readonly Delivery[]; toolCalls?: readonly RecordedCall[] }): void;
+
+  /**
+   * The children of the run `runId` (turns/children.ts), for the workflow of that run or nested run
+   * to claim its labels, run each child's turns and hold its steps for their children. `halting`
+   * says the run stops or pauses, which ends no child. A runner without it starts no child.
+   */
+  children?: { scope(runId: string, halting: () => boolean): ChildScope };
 }

@@ -13,6 +13,9 @@
 // person's program made are in the journal (joined.ts). When their last report gives the step's
 // value, that next turn ends with it and sends its program nothing, so it counts toward no limit.
 // A turn with no turns left fails with STEP_LIMIT only when it would run its program.
+// A start launches a child (turns/children.ts). Each turn of a child names its parent on its row,
+// and stops when the child ends, as WORKFLOW_ABORTED, which ends the child's step without pausing
+// the run.
 
 import { createHarness, type FindOptions, type Found, type Harness as Adapter, type HarnessId, type Account } from "@sous-run/harnesses";
 import { activityStep, type ActivityEntry, type ActivityStep, type OnActivity } from "./activity.js";
@@ -27,11 +30,13 @@ import { hostStopError, type HostPause } from "../host-pause.js";
 import type { SlotPool } from "../runs/slots.js";
 import type { RecordedCall, StepEndpoint } from "../protocol/calls.js";
 import type { QueueStore } from "../protocol/queue.js";
+import type { ChildStore } from "../protocol/children.js";
 import type { Holder, SessionHolds } from "../runs/session-hold.js";
 import { joinNotes, withNote } from "./answer.js";
 import { runReporting } from "./run-reporting.js";
 import { NO_USAGE, runOnHarness } from "./on-harness.js";
 import { createStepSessions } from "./step-session.js";
+import { createChildDriver, type ChildDriver } from "../turns/children.js";
 import { createDeliveries } from "./deliveries.js";
 import { joinedValue } from "./joined.js";
 import { JOINED } from "../turns/status.js";
@@ -92,6 +97,9 @@ export interface StepsOptions {
   /** The run's queue. A turn delivers its session's messages in its note block (deliveries.ts).
    *  Without it a turn delivers none. */
   queue?: QueueStore;
+  /** The run's child lines, read and written by `start` and the children it launches. Without them
+   *  the run keeps its lines in memory. A dry run gives none, and starts no child. */
+  children?: ChildStore;
 }
 
 /** A turn that runs now in a session: its stop, whether its program has the prompt, and the pid
@@ -149,34 +157,16 @@ export interface Steps extends AgentRunner {
 }
 
 export function createSteps(options: StepsOptions): Steps {
-  const lookup = options.programs ?? (options.inner ? undefined : () => ({}));
-  const programs = new Map<HarnessId, Promise<Adapter | { problem: string }>>();
+  const { programs, programFor } = programsOf(options);
   const noteFor = noteTaker(options.note);
-  const deliveries = createDeliveries(options.queue);
+  // The children's driver keeps the late messages out of the queue the steps read.
+  const driver = createChildDriver({ ...(options.children ? { store: options.children } : {}), ...(options.queue ? { queue: options.queue } : {}) });
+  const deliveries = createDeliveries(driver.queue);
   const holds = options.holds;
   // The turns that run now, by session, and the sessions join() hands over between turns.
   const live = new Map<string, LiveTurn>();
   const handing = new Set<string>();
-  const sessions = options.endpoint && !options.inner ? createStepSessions(options.endpoint, options.steering) : undefined;
-
-  /** Find the harness's program and check its version, once per run. */
-  async function prepare(harness: HarnessId, where: FindOptions): Promise<Adapter | { problem: string }> {
-    const finder = createHarness(harness, where);
-    const found: Found = finder.find();
-    if ("problem" in found) return { problem: found.problem };
-    const { version, problem } = await finder.version(found.path);
-    options.onProgram?.({ program: harness, name: harnessName(harness), path: found.path, ...(version ? { version } : {}) });
-    if (problem) return { problem };
-    // Every later step runs on this same file.
-    return createHarness(harness, { path: found.path, env: {}, usualDirs: [] });
-  }
-
-  function programFor(harness: HarnessId): Promise<Adapter | { problem: string }> | undefined {
-    if (!lookup) return undefined;
-    let pending = programs.get(harness);
-    if (!pending) programs.set(harness, (pending = prepare(harness, lookup(harness))));
-    return pending;
-  }
+  const sessions = options.endpoint && !options.inner ? createStepSessions(options.endpoint, options.steering, driver) : undefined;
 
   const run = async (prompt: string, call: StepRequest): Promise<unknown> => {
     const stop = (message: string) =>
@@ -385,8 +375,12 @@ export function createSteps(options: StepsOptions): Steps {
   return {
     route: (ask) => routeStep(options.agents, ask),
     placeOf: (agentType) => options.agents?.agents.get(agentType)?.place,
-    run,
-    settled: deliveries.settled,
+    run: (prompt, call) => asChild(driver, call, (request) => run(prompt, request)),
+    settled(scope, index, row) {
+      deliveries.settled(scope, index, row);
+      driver.settled(scope, index, row);
+    },
+    children: { scope: driver.scope },
     release: (sessionId) => closeKept(sessionId),
     join,
     async dispose() {
@@ -394,6 +388,51 @@ export function createSteps(options: StepsOptions): Steps {
       await options.inner?.dispose?.();
     },
   };
+}
+
+/** The programs a run's steps find, each found and checked once per run, and the call that finds one. */
+function programsOf(options: StepsOptions) {
+  const lookup = options.programs ?? (options.inner ? undefined : () => ({}));
+  const programs = new Map<HarnessId, Promise<Adapter | { problem: string }>>();
+
+  /** Find the harness's program and check its version, once per run. */
+  async function prepare(harness: HarnessId, where: FindOptions): Promise<Adapter | { problem: string }> {
+    const finder = createHarness(harness, where);
+    const found: Found = finder.find();
+    if ("problem" in found) return { problem: found.problem };
+    const { version, problem } = await finder.version(found.path);
+    options.onProgram?.({ program: harness, name: harnessName(harness), path: found.path, ...(version ? { version } : {}) });
+    if (problem) return { problem };
+    // Every later step runs on this same file.
+    return createHarness(harness, { path: found.path, env: {}, usualDirs: [] });
+  }
+
+  function programFor(harness: HarnessId): Promise<Adapter | { problem: string }> | undefined {
+    if (!lookup) return undefined;
+    let pending = programs.get(harness);
+    if (!pending) programs.set(harness, (pending = prepare(harness, lookup(harness))));
+    return pending;
+  }
+  return { programs, programFor };
+}
+
+/**
+ * Runs a call, and a child's call as the child's: its row names its parent, and the turn stops when
+ * the child ends, as WORKFLOW_ABORTED, which ends the child's step without pausing the run.
+ */
+async function asChild(driver: ChildDriver, call: StepRequest, run: (call: StepRequest) => Promise<unknown>): Promise<unknown> {
+  const child = driver.childOf(call);
+  if (!child) return run(call);
+  child.ran(call.callIndex);
+  call.onRecord?.({ parent: { session: child.line.parent, turn: child.line.turn } });
+  const ended = () => new WorkflowError(`helper agent "${child.line.name}" ended`, WorkflowErrorCode.WORKFLOW_ABORTED, { recoverable: false, agentLabel: call.label });
+  if (child.signal.aborted) throw ended();
+  try {
+    return await run({ ...call, signal: call.signal ? AbortSignal.any([call.signal, child.signal]) : child.signal });
+  } catch (error) {
+    if (child.signal.aborted && !call.signal?.aborted) throw ended();
+    throw error;
+  }
 }
 
 /** The model the step's program takes, and the one its record names: the model, or the harness

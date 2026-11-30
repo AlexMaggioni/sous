@@ -102,13 +102,15 @@ export interface AskOptions {
   pollMs: number;
   /** Runs once the question is written, before the wait. An answer given before the question skips it. */
   asked?: () => void;
+  /** Withdraws the question: the wait stops as a stop does, and both files go. */
+  withdrawn?: AbortSignal;
 }
 
 /**
  * Ask a question and wait for its answer. An answer given while the run was paused is taken at
  * once, and the question is not written again. Only an answer with the question's hash counts,
  * and taking it removes both files. A stop of the wait rejects with "stopped waiting" and leaves
- * the files, so a paused run still asks.
+ * the files, so a paused run still asks. A withdrawal rejects the same way and removes them.
  */
 export function ask(paths: HomePaths, question: Question, options: AskOptions): Promise<unknown> {
   const take = (): { value: unknown } | undefined => {
@@ -117,24 +119,38 @@ export function ask(paths: HomePaths, question: Question, options: AskOptions): 
     removeQuestion(paths, question.id);
     return { value: answer.value };
   };
+  const { signal, withdrawn } = options;
   return new Promise((resolve, reject) => {
+    if (withdrawn?.aborted) {
+      removeQuestion(paths, question.id);
+      return reject(new Error("stopped waiting"));
+    }
     const early = take();
     if (early) return resolve(early.value);
-    if (options.signal.aborted) return reject(new Error("stopped waiting"));
+    if (signal.aborted) return reject(new Error("stopped waiting"));
     writeQuestion(paths, question);
     options.asked?.();
-    const stop = () => {
+    const settle = () => {
       clearInterval(timer);
+      signal.removeEventListener("abort", stop);
+      withdrawn?.removeEventListener("abort", withdraw);
+    };
+    const stop = () => {
+      settle();
       reject(new Error("stopped waiting"));
+    };
+    const withdraw = () => {
+      stop();
+      removeQuestion(paths, question.id);
     };
     const timer = setInterval(() => {
       const taken = take();
       if (!taken) return;
-      clearInterval(timer);
-      options.signal.removeEventListener("abort", stop);
+      settle();
       resolve(taken.value);
     }, options.pollMs);
-    options.signal.addEventListener("abort", stop, { once: true });
+    signal.addEventListener("abort", stop, { once: true });
+    withdrawn?.addEventListener("abort", withdraw, { once: true });
   });
 }
 

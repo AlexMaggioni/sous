@@ -93,8 +93,9 @@ export interface SayArgs {
  * that child back and launches nothing. A line is matched by the parent's session and the name,
  * never by the turn's index, since a parent's turn that runs again can get another index.
  * `prompt` goes to the child as typed. `model` must be the grant's model when the grant names one,
- * the two compared after the run's model routing, on the parent's program. Left out, the child
- * runs on the grant's model, else its parent's.
+ * the two compared after the run's model routing, on the parent's program. Left out or "", the
+ * child runs on the grant's model, else its parent's. A `name` that is empty or has a space at
+ * either end is refused with `bad_arguments`.
  */
 export interface StartArgs {
   name: string;
@@ -115,7 +116,8 @@ export interface ToolArgs {
  *
  * - `outside_grant`: the session's grant does not allow it, such as a `say` to a session it cannot
  *   reach, or a call to a tool the session does not list. The same word as a refused CLI call.
- * - `bad_arguments`: the arguments do not fit the tool's own input schema.
+ * - `bad_arguments`: the arguments do not fit the tool's own input schema, or a `start`'s name is
+ *   empty or has a space at either end.
  * - `bad_result`: a `done` report's `result` does not fit the step's schema, or a room member
  *   other than the decider sent a result.
  * - `ask_off`: a `question` report on a step with `ask: false`.

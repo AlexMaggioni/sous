@@ -40,7 +40,10 @@ export function childGrant(parent: SessionGrant, self: SessionRef): SessionGrant
 export interface StartState {
   /** The parent's program. A child runs on it. */
   program: HarnessId;
-  /** The model spec the parent runs on, when it names one. */
+  /**
+   * The model spec the parent's turn resolved to: its step's model, else the run's, else the run's
+   * config default. Left out when none names one, and the parent runs its program's own default.
+   */
   model?: string;
   /** How many of this parent's children run now. A child runs from its start until its `done` report or its end, and one that waits for the person runs. */
   running(parent: SessionRef): number;
@@ -54,17 +57,20 @@ export interface StartState {
 export type StartLimitVerdict =
   | { verdict: "start"; model: string }
   | { verdict: "give-back"; line: ChildLine }
-  | { verdict: "refused"; code: "outside_grant" | "name_taken" | "limit"; added: string };
+  | { verdict: "refused"; code: "outside_grant" | "bad_arguments" | "name_taken" | "limit"; added: string };
 
 /**
  * The limits a `start` meets, in this order:
  *
  * - With no `start` in the grant it is refused with `outside_grant`.
+ * - A name that is empty or has a space at either end is refused with `bad_arguments`, since no
+ *   script label can be such a name (a script label is trimmed), and a padded name would sit
+ *   beside the label it pads.
  * - A name that has a line under this parent gives that child back, whatever the other limits say,
  *   since that start launches nothing.
  * - A name another session of the run has is refused with `name_taken`.
  * - The child's model is the call's, else the grant's, else the parent's, else the parent's
- *   program alone, which runs that program's own default model. A model the parent's program cannot
+ *   program alone, which runs that program's own default model. A call's model of "" is no model. A model the parent's program cannot
  *   run, after the run's model routing, is refused with `limit`. So is a call's model that is not
  *   the grant's, the two compared after that routing.
  * - With `max` children of this parent running, it is refused with `limit`.
@@ -74,14 +80,16 @@ export type StartLimitVerdict =
 export function checkStartLimits(grant: SessionGrant, args: StartArgs, state: StartState): StartLimitVerdict {
   const limits = grant.start;
   if (limits === false) return { verdict: "refused", code: "outside_grant", added: WORDS.grant.noStart };
+  if (args.name === "" || args.name !== args.name.trim()) return { verdict: "refused", code: "bad_arguments", added: WORDS.grant.badName };
   const line = state.lineOf(grant.session, args.name);
   if (line) return { verdict: "give-back", line };
   if (state.nameTaken(args.name)) return { verdict: "refused", code: "name_taken", added: "" };
-  const model = args.model ?? limits.model ?? state.model ?? state.program;
+  const asked = args.model || undefined;
+  const model = asked ?? limits.model ?? state.model ?? state.program;
   const runs = onProgram(model, state.program);
-  if (runs === undefined) return { verdict: "refused", code: "limit", added: WORDS.grant.otherProgram(model) };
-  if (args.model !== undefined && limits.model !== undefined && runs !== onProgram(limits.model, state.program)) {
-    return { verdict: "refused", code: "limit", added: WORDS.grant.notModel(args.model, limits.model) };
+  if (runs === undefined) return { verdict: "refused", code: "limit", added: WORDS.grant.otherProgram(model, state.program) };
+  if (asked !== undefined && limits.model !== undefined && runs !== onProgram(limits.model, state.program)) {
+    return { verdict: "refused", code: "limit", added: WORDS.grant.notModel(asked, limits.model) };
   }
   if (limits.max !== undefined && state.running(grant.session) >= limits.max) return { verdict: "refused", code: "limit", added: WORDS.grant.overMax(limits.max) };
   return { verdict: "start", model };
@@ -100,14 +108,15 @@ export type ChildNews = { event: "done"; result?: unknown } | { event: "failed";
 
 /**
  * The message for the parent of the child of `line`, from that child, for its journal row `row`.
- * Its id is keyed by the child and the row, so a replayed row gives the same id and the queue stores
- * it once. A done report gives its result, a failure its reason, and a question a line that says the
+ * Its id is keyed by the child, the row and the event, so a replayed row gives the same id and the
+ * queue stores it once, and a failure or question after a done report on the same row is a message
+ * of its own. A done report gives its result, a failure its reason, and a question a line that says the
  * child waits for the person.
  */
 export function childMessage(line: ChildLine, news: ChildNews, row: number): SentMessage {
   const child = childRef(line.parent.scope, line.name);
   const from = { kind: "child" as const, session: child, event: news.event };
-  const id = `child:${child.scope}:${line.name}:${row}`;
+  const id = `child:${child.scope}:${line.name}:${row}:${news.event}`;
   if (news.event === "failed") return { id, from, to: [line.parent], text: WORDS.child.failed(news.reason) };
   if (news.event === "asked") return { id, from, to: [line.parent], text: WORDS.child.asked };
   if (news.result === undefined) return { id, from, to: [line.parent], text: WORDS.child.done };
@@ -131,7 +140,7 @@ export interface ChildStore {
   byName(name: string): ChildLine | undefined;
   /** The lines of this parent's children, in the order they were written. */
   of(parent: SessionRef): ChildLine[];
-  /** Records that the child of this name ended, once. A later end of the same child writes nothing. */
+  /** Records that the child of this name ended, once. A later end of the same child writes nothing, and so does a name with no line. */
   ended(name: string, how: ChildEnd): void;
   /** The lines with no end, in the order they were written. */
   open(): ChildLine[];

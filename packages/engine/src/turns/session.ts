@@ -46,6 +46,7 @@ import type { RoomTag } from "../run-events.js";
 import type { Worktree } from "../places/places.js";
 import { TALK_SAYS } from "../room/options.js";
 import type { TurnMark } from "../room/turn-mark.js";
+import type { ChildLauncher, ChildScope } from "./children.js";
 import { LOOP_KEYS, checkLoopOptions, runUntilDone, type Check, type LoopDeps } from "./loop.js";
 import { CONTINUE_PROMPT, readStatus } from "./status.js";
 import { isSilent, untilReported } from "./recovery.js";
@@ -82,10 +83,14 @@ export interface SessionDeps {
   agent: AgentFn;
   /** Runs a check command as a code step that may fail, and gives { code, stdout, stderr }. */
   command: LoopDeps["command"];
-  /** Waits on a join row with an agent's question, for the session or step `label`. */
-  join: (message: string, label: string) => Promise<unknown>;
+  /** Waits on a join row with an agent's question, for the session or step `label`. A child's
+   *  question carries its signals (ChildHooks.signals): withdrawn when the child ends, stopped when
+   *  its run halts. */
+  join: (message: string, label: string, child?: { withdrawn: AbortSignal; stopped: AbortSignal }) => Promise<unknown>;
   /** The label the engine gave the last turn in the session `key`, as the run's log names the step. */
   labelOf?: (key: string) => string | undefined;
+  /** The label the engine gives the next unlabeled turn, in `phase` or the phase now. */
+  nextLabel?: (phase: string | undefined) => string;
   /** Per-run changes to steps, by label, such as { reviewer: { model: "claude/haiku" } }. */
   stepOverrides?: Record<string, Record<string, unknown>>;
   /** A step's folder, resolved as the engine resolves a step's cwd. */
@@ -101,6 +106,8 @@ export interface SessionDeps {
   track?: <F extends (...args: never[]) => unknown>(fn: F) => F;
   /** Where steps with place "worktree" work. Without it, they work in the workflow's folder. */
   places?: SessionPlaces;
+  /** This workflow's part of the run's children: its labels, the launcher of a child's turns, and each step's hooks. */
+  children?: ChildScope;
 }
 
 /** What a handle holds for every turn. */
@@ -340,6 +347,78 @@ function heldOf(options: Record<string, unknown>): Record<string, unknown> {
   return held;
 }
 
+/** One step for runStep: the step's prompt and options, its label, the session a question waits
+ *  on, the folder of its check commands, its session key, and the call that sends one turn. */
+interface StepRun {
+  prompt: string;
+  options: Record<string, unknown>;
+  label: string;
+  /** Names the session a question waits on, or gives that name once a turn has run. */
+  joinLabel: string | (() => string);
+  cwd: unknown;
+  /** The session the turns go on in, whose program closes when the step ends. */
+  key: string | undefined;
+  turn: (prompt: string, until: Until) => Promise<unknown>;
+}
+
+/**
+ * Runs one step: its one turn with `until: "turn"`, else the loop's turns until "done". `away`
+ * tells the session's watchers that a turn waits for the person. The session's children (turns/
+ * children.ts) hold its working report until its queue holds something, hold its done until they
+ * finish, and end with the step.
+ */
+async function runStep(deps: SessionDeps, away: (key: string) => void, step: StepRun): Promise<unknown> {
+  const { prompt, options, label, joinLabel, cwd, key, turn } = step;
+  const end = key === undefined || !deps.end ? undefined : () => deps.end!(key);
+  const hooks = key === undefined ? undefined : deps.children?.of(key);
+  const asker = () => (typeof joinLabel === "string" ? joinLabel : joinLabel());
+  // A child's parent hears that it asks the person.
+  const join = async (message: string) => {
+    const answered = hooks?.asked();
+    try {
+      return await deps.join(message, asker(), hooks?.signals());
+    } finally {
+      answered?.();
+    }
+  };
+  const maxTurns = options.maxTurns as number | undefined;
+  const maxRepairs = options.maxRepairs as number | undefined;
+  try {
+    if (options.until === "turn") {
+      if (options.check !== undefined) fail(`step "${label}": check runs when the agent says done. A step with until "turn" has no check.`);
+      const limits: StepUntil = { end: "turn", ...(options.ask === false ? { ask: false } : {}), ...(maxRepairs === undefined ? {} : { maxRepairs, repairsLeft: maxRepairs }), ...(maxTurns === undefined ? {} : { maxTurns, turnsLeft: maxTurns }) };
+      const until = Object.keys(limits).length > 1 ? limits : "turn";
+      try {
+        const goOn = (value: unknown) => continueAfter(value, { away: () => key !== undefined && away(key), join: async (message) => (await end?.(), await join(message)) });
+        const ask = (next: string, sent: number, repairsLeft: number | undefined, asked: boolean) => {
+          const marked = asked ? { statusQuestion: true as const } : {};
+          return turn(next, maxTurns === undefined && repairsLeft === undefined && !asked ? until : { ...limits, ...(maxTurns === undefined ? {} : { turnsLeft: Math.max(0, maxTurns - sent) }), ...(repairsLeft === undefined ? {} : { repairsLeft }), ...marked });
+        };
+        const value = await untilReported(await turn(prompt, until), { label, maxRepairs, maxTurns }, ask, goOn);
+        await hooks?.settled();
+        return value;
+      } finally {
+        await end?.();
+      }
+    }
+    return await runUntilDone(
+      prompt,
+      {
+        label,
+        ...(options.check === undefined ? {} : { check: options.check as Check }),
+        ...(maxTurns === undefined ? {} : { maxTurns }),
+        ...(maxRepairs === undefined ? {} : { maxRepairs }),
+        ...(options.ask === undefined ? {} : { ask: options.ask as boolean }),
+        ...(typeof cwd === "string" ? { cwd } : {}),
+        ...(typeof options.phase === "string" ? { phase: options.phase } : {}),
+      },
+      { send: turn, command: deps.command, join, ...(end ? { end } : {}), ...(hooks ? { waitQueue: hooks.waitQueue, settled: hooks.settled } : {}) },
+    );
+  } finally {
+    await hooks?.end();
+  }
+}
+
 export function createSessions(deps: SessionDeps) {
   const changedModel = (label: string, sessionLabel: string, model: unknown) => changedModelOf(deps.stepOverrides, label, sessionLabel, model);
   const labels = new Set<string>();
@@ -361,47 +440,6 @@ export function createSessions(deps: SessionDeps) {
   /** How many agent() calls with place "worktree" each label and prompt had. */
   const occurrences = new Map<string, number>();
 
-  /**
-   * Runs one step: its one turn with `until: "turn"`, else the loop's turns until "done". `turn`
-   * sends one turn with the until the engine reads. `joinLabel` names the session a question waits
-   * on, or gives that name once a turn has run. A check command runs in `cwd`. `key` is the session
-   * the turns go on in, whose program closes when the step ends.
-   */
-  const runStep = async (prompt: string, options: Record<string, unknown>, label: string, joinLabel: string | (() => string), cwd: unknown, key: string | undefined, turn: (prompt: string, until: Until) => Promise<unknown>) => {
-    const end = key === undefined || !deps.end ? undefined : () => deps.end!(key);
-    const asker = () => (typeof joinLabel === "string" ? joinLabel : joinLabel());
-    const maxTurns = options.maxTurns as number | undefined;
-    const maxRepairs = options.maxRepairs as number | undefined;
-    if (options.until === "turn") {
-      if (options.check !== undefined) fail(`step "${label}": check runs when the agent says done. A step with until "turn" has no check.`);
-      const limits: StepUntil = { end: "turn", ...(options.ask === false ? { ask: false } : {}), ...(maxRepairs === undefined ? {} : { maxRepairs, repairsLeft: maxRepairs }), ...(maxTurns === undefined ? {} : { maxTurns, turnsLeft: maxTurns }) };
-      const until = Object.keys(limits).length > 1 ? limits : "turn";
-      try {
-        const goOn = (value: unknown) => continueAfter(value, { away: () => key !== undefined && away(key), join: async (message) => (await end?.(), await deps.join(message, asker())) });
-        const ask = (next: string, sent: number, repairsLeft: number | undefined, asked: boolean) => {
-          const marked = asked ? { statusQuestion: true as const } : {};
-          return turn(next, maxTurns === undefined && repairsLeft === undefined && !asked ? until : { ...limits, ...(maxTurns === undefined ? {} : { turnsLeft: Math.max(0, maxTurns - sent) }), ...(repairsLeft === undefined ? {} : { repairsLeft }), ...marked });
-        };
-        return await untilReported(await turn(prompt, until), { label, maxRepairs, maxTurns }, ask, goOn);
-      } finally {
-        await end?.();
-      }
-    }
-    return runUntilDone(
-      prompt,
-      {
-        label,
-        ...(options.check === undefined ? {} : { check: options.check as Check }),
-        ...(maxTurns === undefined ? {} : { maxTurns }),
-        ...(maxRepairs === undefined ? {} : { maxRepairs }),
-        ...(options.ask === undefined ? {} : { ask: options.ask as boolean }),
-        ...(typeof cwd === "string" ? { cwd } : {}),
-        ...(typeof options.phase === "string" ? { phase: options.phase } : {}),
-      },
-      { send: turn, command: deps.command, join: (message) => deps.join(message, asker()), ...(end ? { end } : {}) },
-    );
-  };
-
   /** Checks a handle's options: only session options, and a label no handle of this workflow has. */
   const checkHandle = (options: Record<string, unknown>, where: string): string => {
     for (const key of Object.keys(options)) {
@@ -411,6 +449,7 @@ export function createSessions(deps: SessionDeps) {
     if (!label) fail(`${where} needs a label`);
     if (labels.has(label)) fail(`${where}: the label "${label}" is in use by another session of this workflow`);
     if (stepLabels.has(label)) fail(`${where}: the label "${label}" is in use by an agent() step of this workflow, so sous join could not tell them apart`);
+    if (deps.children && !deps.children.claim(label)) fail(`${where}: the label "${label}" is in use by a helper agent of this run`);
     if (options.cwd !== undefined && typeof options.cwd !== "string") fail(`session "${label}": cwd must be a string`);
     return label;
   };
@@ -462,11 +501,11 @@ export function createSessions(deps: SessionDeps) {
         // The room counts the send only now, once every check passed.
         entry = enter?.open();
         const fields = roomFields(store, entry);
-        const answer = await runStep(prompt, options, stepLabel, label, tree ? cwd : held.cwd, label, (text, until) => {
+        const answer = await runStep(deps, away, { prompt, options, label: stepLabel, joinLabel: label, cwd: tree ? cwd : held.cwd, key: label, turn: (text, until) => {
           const start = turns === 0 ? state.first : "kept";
           turns++;
           return deps.agent(text, { ...step, until, session: { key: label, start, ...placed, waits: () => away(label), ...fields(text), ...(can ? { can } : {}) } });
-        });
+        } });
         ended = true;
         return answer;
       } finally {
@@ -519,6 +558,7 @@ export function createSessions(deps: SessionDeps) {
     if (label !== undefined && labels.has(label.trim())) {
       fail(`agent(): the label "${label}" is in use by a session of this workflow, so sous join could not tell them apart. Give the step another label.`);
     }
+    if (label !== undefined && deps.children && !deps.children.claim(label.trim())) fail(`agent(): the label "${label}" is in use by a helper agent of this run. Give the step another label.`);
     if (label !== undefined) stepLabels.add(label.trim());
     const change = label ? deps.stepOverrides?.[label] : undefined;
     // The label names the step in sous log and sous join, so --set may not change it.
@@ -550,10 +590,14 @@ export function createSessions(deps: SessionDeps) {
     try {
       // An unlabeled step asks as the log names it, such as "agent 3", which the engine picks.
       const asker = label ?? (() => deps.labelOf?.(key) ?? name);
-      return await runStep(prompt, options, name, asker, tree ? cwdIn(tree, rest.cwd) : rest.cwd, key, (text, until) => {
+      return await runStep(deps, away, { prompt, options, label: name, joinLabel: asker, cwd: tree ? cwdIn(tree, rest.cwd) : rest.cwd, key, turn: (text, until) => {
         const start = turns++ === 0 ? "fresh" : "kept";
+        // The run names an unlabeled step as its first turn starts. The step takes that name, so no
+        // child gets it, and fails as a repeated label does when a child has it.
+        const named = label === undefined && turns === 1 ? deps.nextLabel?.(typeof step.phase === "string" ? step.phase : undefined) : undefined;
+        if (named !== undefined && deps.children && !deps.children.claim(named)) fail(`agent(): the name "${named}" the run gives this step is in use by a helper agent of this run. Give the step a label.`);
         return deps.agent(text, { ...step, until, session: { key, start, ...(once ? { once: true } : {}), ...placed, ...(can ? { can } : {}) } });
-      });
+      } });
     } finally {
       // The step's worktree ends with the step, unless the run stops or pauses.
       if (tree && !deps.places!.halting()) deps.places!.close(tree, name);
@@ -574,6 +618,18 @@ export function createSessions(deps: SessionDeps) {
       if (set.size === 0) watchers.delete(label);
     };
   };
+
+  /** Runs a child's turns as a session of the run: its name for a label, its parent's program,
+   *  folder and effort, the line's model, and its loop until it reports done. */
+  const launchChild: ChildLauncher = (child) => {
+    let turns = 0;
+    const step = { label: child.name, model: child.model, ...(child.effort ? { effort: child.effort } : {}), ...(child.cwd ? { cwd: child.cwd } : {}) };
+    return runStep(deps, away, { prompt: child.prompt, options: {}, label: child.name, joinLabel: child.name, cwd: child.cwd, key: child.key, turn: (text, until) => {
+      const start = child.first && turns++ === 0 ? "fresh" : "kept";
+      return deps.agent(text, { ...step, until, session: { key: child.key, start, hashed: JSON.stringify({ prompt: text, child: child.name }) } });
+    } });
+  };
+  deps.children?.attach(launchChild);
 
   return { session, agent, describe, watch, inRoom: rooms.inRoom, useRooms: rooms.useRooms };
 }

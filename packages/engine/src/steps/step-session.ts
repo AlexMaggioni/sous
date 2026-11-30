@@ -16,14 +16,20 @@
 // its call runs in, with `subagent`. It records the call with the child's thread and counts it as
 // refused, and the call sets no report of the step's turn. A subagent's say counts as its
 // session's: it is answered as the session's own, and recorded with the subagent's id.
+//
+// A start the grant allows launches the child (start.ts). The children of a session that have not
+// ended are in its grant's reach, and a child has its own grant (turns/children.ts). A say that names
+// a child of the session that ended is refused with `session_ended`.
 
 import type { StepResult } from "@sous-run/harnesses";
 import type { CallIds, EndpointSession, RecordedCall, RefusalCode, ReportArgs, SessionRef, StepEndpoint, ToolCall } from "../protocol/calls.js";
-import { checkStart, listedTools, reach, resolveGrant, type SessionGrant, type TurnGrant } from "../protocol/grants.js";
+import { listedTools, reach, resolveGrant, type SessionGrant, type TurnGrant } from "../protocol/grants.js";
 import { reachLine, WORDS } from "../protocol/words.js";
 import type { StepRequest } from "./agent-run.js";
 import { answerReport, stepOf } from "./report.js";
+import { createChildDriver, type ChildDriver } from "../turns/children.js";
 import { answerSay } from "./say.js";
+import { answerStart } from "./start.js";
 import type { SteeringBoard } from "./steering.js";
 
 /** What one call's turns did on the endpoint: each call in order, the last accepted report and the program turns that hold one. */
@@ -104,15 +110,22 @@ export const grantOf = (call: Pick<StepRequest, "can" | "ask" | "room" | "label"
   return { grant: resolveGrant(call.can, refOf(call)), turn: { ask: call.ask !== false, step: true, ...(room ? { room } : {}) } };
 };
 
-/** The labels a call's turn reaches, which end each refusal's text. */
-const reachOf = (call: StepRequest): string[] => {
-  const { grant, turn } = grantOf(call);
-  return reach(grant, turn).map((ref) => ref.label);
-};
-
-/** The sessions on the endpoint. `board` learns from them which sessions rest between two turns. */
-export function createStepSessions(endpoint: StepEndpoint, board?: Pick<SteeringBoard, "rests">): StepSessions {
+/**
+ * The sessions on the endpoint. `board` learns from them which sessions rest between two turns.
+ * `children` gives each session's grant its children, and launches the children a start allows.
+ */
+export function createStepSessions(endpoint: StepEndpoint, board?: Pick<SteeringBoard, "rests">, children: ChildDriver = createChildDriver({})): StepSessions {
   const kept = new Map<string, Entry>();
+  /** A call's grant with its session's children, and its turn. */
+  const grantFor = (call: StepRequest) => {
+    const { grant, turn } = grantOf(call);
+    return { grant: children.grantFor(grant), turn };
+  };
+  /** The labels a call's turn reaches, which end each refusal's text. */
+  const reachOf = (call: StepRequest): string[] => {
+    const { grant, turn } = grantFor(call);
+    return reach(grant, turn).map((ref) => ref.label);
+  };
   board?.rests((label, scope) => [...kept.values()].flatMap(({ current, last }) => (!current && last?.session.label === label && last.session.scope === scope ? [last] : [])));
 
   const record = (entry: Entry, call: { tool: string; args: unknown } & CallIds, reply: RecordedCall["reply"], extra: Pick<RecordedCall, "subagent" | "message"> = {}) => {
@@ -135,18 +148,22 @@ export function createStepSessions(endpoint: StepEndpoint, board?: Pick<Steering
     const current = entry.current;
     if (!current) return { accepted: false as const, code: "no_step" as const, text: WORDS.refusals.no_step };
     if (call.tool === "say") {
-      const { grant, turn } = grantOf(current.call);
+      const { grant, turn } = grantFor(current.call);
+      const subagent = subagentOf(call, entry.programSession);
+      const ended = Array.isArray(call.args.to) && call.args.to.some((label) => children.isEnded(grant.session, label));
+      if (ended) {
+        const reply = { accepted: false as const, code: "session_ended" as const, text: `${WORDS.refusals.session_ended} ${reachLine(reach(grant, turn).map((ref) => ref.label))}` };
+        record(entry, call, reply, { subagent });
+        return reply;
+      }
       const { reply, message } = answerSay(grant, turn, call.args);
-      record(entry, call, reply, { subagent: subagentOf(call, entry.programSession), ...(message ? { message } : {}) });
+      record(entry, call, reply, { subagent, ...(message ? { message } : {}) });
       return reply;
     }
     if (call.tool !== "report") {
-      // A start goes through the grant. One the grant allows is not carried until stage 5, and its
-      // reply says so, with the labels in reach.
-      const { grant, turn } = grantOf(current.call);
-      const checked = checkStart(grant, turn);
-      const allowed = `${WORDS.grant.notCarried.start} ${reachLine(reach(grant, turn).map((ref) => ref.label))}`;
-      const reply = checked.ok ? { accepted: false as const, code: "outside_grant" as const, text: allowed } : checked.reply;
+      // A start goes through the grant, and one it allows launches the child.
+      const { grant, turn } = grantFor(current.call);
+      const reply = answerStart(current.call, grant, turn, call.args, children);
       record(entry, call, reply);
       return reply;
     }
@@ -163,7 +180,7 @@ export function createStepSessions(endpoint: StepEndpoint, board?: Pick<Steering
   const start = (call: StepRequest): Entry => {
     let entry: Entry | undefined;
     // The tools are fixed when the program starts, so a held session keeps its first turn's.
-    const { grant, turn } = grantOf(call);
+    const { grant, turn } = grantFor(call);
     const session = endpoint.session(refOf(call), {
       tools: listedTools(grant, turn).filter((tool) => tool !== "report"),
       reach: reachOf(call),

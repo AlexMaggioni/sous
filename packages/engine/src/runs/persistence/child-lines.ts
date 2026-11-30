@@ -32,7 +32,7 @@ export function openChildStore(file: string, io?: DurableIo): ChildStore {
     byName,
     of: (parent) => lines().filter((line) => sameSession(line.parent, parent)),
     ended(name, how) {
-      if (!ends().has(name)) append({ kind: "end", name, how });
+      if (byName(name) && !ends().has(name)) append({ kind: "end", name, how });
     },
     open() {
       const ended = ends();

@@ -169,6 +169,36 @@ describe("the limits of a start", () => {
   });
 });
 
+describe("a start's name and model, as 5b settles them", () => {
+  it("a name that is empty or has a space at either end is refused with bad_arguments, beside a script label it pads", () => {
+    const lead = resolveGrant({ start: true }, LEAD);
+    for (const name of ["", " fix ", "fix ", " fix"]) {
+      const reply = refusal(checkStart(lead, OUTSIDE, { name, prompt: "Fix it." }, stateOf({ labels: ["fix"] })), `a start named ${JSON.stringify(name)}`);
+      assert.equal(reply.code, "bad_arguments", `${JSON.stringify(name)}: ${reply.text}`);
+      assert.equal(addedOf(reply, []), ` ${WORDS.grant.badName}`);
+    }
+  });
+
+  it("a call's model of \"\" is no model: the child runs on the grant's, else the parent's", () => {
+    const model = (checked: StartVerdict) => {
+      const verdict = accepted(checked, "the start");
+      return verdict.launch ? verdict.model : undefined;
+    };
+    const open = resolveGrant({ start: true }, LEAD);
+    const narrowed = resolveGrant({ start: { model: "haiku" } }, LEAD);
+    assert.equal(model(checkStart(open, OUTSIDE, { ...START, model: "" }, stateOf({ model: "claude/opus" }))), "claude/opus", "the parent's");
+    assert.equal(model(checkStart(narrowed, OUTSIDE, { ...START, model: "" }, stateOf({ model: "claude/opus" }))), "haiku", "the grant's, and no refusal for a model other than it");
+  });
+
+  it("a bare Codex model on a Codex parent is refused with a text that says to write it with its program", () => {
+    const lead = resolveGrant({ start: true }, LEAD);
+    const reply = refusal(checkStart(lead, OUTSIDE, { ...START, model: "gpt-6-luna" }, stateOf({ program: "codex", model: "codex/gpt-6.1-sol" })), "a bare gpt-6-luna");
+    assert.equal(reply.code, "limit");
+    const added = addedOf(reply, []);
+    assert.ok(added.includes("gpt-6-luna") && added.includes("codex/"), `the text names the model and says to write it with its program: ${reply.text}`);
+  });
+});
+
 describe("a child's session and grant", () => {
   it("a child's session has the run's scope, a key no script label can have, and its name as label", () => {
     const child = childRef(RUN, "fix-add");

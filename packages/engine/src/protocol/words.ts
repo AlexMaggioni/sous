@@ -107,8 +107,12 @@ export const WORDS = {
     labels.length < 2 ? `Sent to ${labels.join("")}. It reads it at the start of its next turn.` : `Sent to ${labels.slice(0, -1).join(", ")} and ${labels.at(-1)}. Each reads it at the start of its next turn.`,
   /** The reply to an accepted start, which launched the helper `name`. */
   started: (name: string) => `Started ${name}. Its result comes to you in a later turn.`,
-  /** The reply to a start whose name has a line under this parent already: it gives that helper back and launches nothing. */
-  givenBack: (name: string) => `${name} is your helper already, from an earlier start, so sous started nothing new. Its result comes to you in a turn after it reports done.`,
+  /**
+   * The reply to a start whose name has a line under this parent already: it gives that helper
+   * back and launches nothing. It holds for a helper that still runs and for one that has finished
+   * or ended, whose news may have reached the parent already.
+   */
+  givenBack: (name: string) => `${name} is your helper already, from an earlier start, so sous started nothing new. Its result, or why it ended, comes to you in a later turn if it has not come already.`,
   /** The sentences a refused say or start adds after the refusal, before the labels in reach. */
   grant: {
     outOfReach: (labels: readonly string[]) => `You cannot reach ${labels.length < 2 ? labels.join("") : `${labels.slice(0, -1).join(", ")} or ${labels.at(-1)}`}.`,
@@ -118,12 +122,15 @@ export const WORDS = {
     overMax: (max: number) => `Your grant lets ${max} ${max === 1 ? "helper" : "helpers"} of yours run at one time, and ${max === 1 ? "one runs" : "that many run"} now.`,
     /** A start whose model is not the one the grant names. */
     notModel: (model: string, allowed: string) => `Your grant lets your helpers use only the model ${allowed}, not ${model}.`,
-    /** A start whose model the parent's program cannot run, since a helper runs on its parent's program. */
-    otherProgram: (model: string) => `A helper runs on your own program, which cannot run the model ${model}.`,
-    /** The reply to a start the grant allows, which this build does not carry until stage 5. */
-    notCarried: {
-      start: "sous refused this start because this build of sous does not start helpers yet, though your grant allows it. Do the work yourself, and report when it is done.",
-    },
+    /**
+     * A start whose model the parent's program cannot run, since a helper runs on its parent's
+     * program. A bare model name routes by the run's model routing, so the sentence says to write
+     * the model with the parent's program, or to leave it out.
+     */
+    otherProgram: (model: string, program: string) =>
+      `A helper runs on your own program, ${program}, which cannot run the model ${model}. Write a model of ${program} with its program, as in ${program}/<model>, or leave the model out.`,
+    /** A start whose name is empty or has a space at either end, which no script label can have. */
+    badName: "A helper's name has at least one character, and no space at either end.",
   },
 } as const;
 

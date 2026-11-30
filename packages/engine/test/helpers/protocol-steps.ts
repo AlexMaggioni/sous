@@ -21,17 +21,24 @@ export const scriptOf = (lines: string) => `export const meta = { name: 'protoco
  * Runs the script with the fakes on these rules and an open endpoint, and gives the script's
  * result, the journal rows of its agent steps and the fakes' turn lines. The endpoint closes and
  * the programs stop before it returns. `confirm` answers a question the run waits on, as the
- * person's reply after sous join. `onAgentStart` and `onAgentEnd` see each call start and end.
- * `steps` adds to the steps module's options, such as the run's queue.
+ * person's reply after sous join. `onAgentStart` and `onAgentEnd` see each call start and end,
+ * `onAgentAttempt` gets each attempt's controller, as a host that cancels a step does, `maxAgents`
+ * caps the run's calls, and `defaultModel` is the run's config default. `steps` adds to the steps module's options, such as
+ * the run's queue, its child lines and the machine's slots. `place` is the fakes' folder, whose `cwd` the run works in.
  */
-export async function runOnEndpoint(rules: object[], script: string, extra: Pick<WorkflowRunOptions, "confirm" | "onAgentStart" | "onAgentEnd"> = {}, steps: Pick<StepsOptions, "queue"> = {}) {
+export async function runOnEndpoint(
+  rules: object[],
+  script: string,
+  extra: Pick<WorkflowRunOptions, "confirm" | "onAgentStart" | "onAgentEnd" | "onAgentAttempt" | "maxAgents" | "defaultModel"> = {},
+  steps: Pick<StepsOptions, "queue" | "children" | "slots"> = {},
+) {
   const place = fakePlace(rules);
   const endpoint = await openEndpoint();
   const agent = createSteps(onFakes(place, { endpoint, ...steps }));
   const journal: JournalEntry[] = [];
   try {
     const run = await runWorkflow(script, { agent, persistLogs: false, cwd: place.cwd, onAgentJournal: (entry) => journal.push(entry), ...extra });
-    return { run, journal, lines: place.lines() };
+    return { run, journal, lines: place.lines(), place };
   } finally {
     await agent.dispose();
     await endpoint.close();

@@ -13,13 +13,13 @@ import { parseDurationSeconds } from "./duration.js";
 import type { StepAsk, StepRoute } from "./steps/agent-runner.js";
 import type { StepRequest } from "./steps/agent-run.js";
 import { configName, loadConfig, type HomePaths, type OrcConfig } from "./runs/home.js";
-import { HARNESSES, isHarness, routeHarness, stepModel } from "./model-routing.js";
+import { HARNESSES, isHarness, routeHarness, stepModel, withHarness } from "./model-routing.js";
 import { parse as parseToml } from "smol-toml";
 import { parse as parseYaml } from "yaml";
 
 // The harnesses and how a model spec routes to one live in model-routing.ts, which the protocol's
 // rule modules read too. sous's other files take them from here.
-export { HARNESSES, isHarness, routeHarness, stepModel };
+export { HARNESSES, isHarness, routeHarness, stepModel, withHarness };
 
 /** The block of a rulesync agent that holds one harness's settings. */
 const RULESYNC_BLOCK: Record<HarnessId, string> = { claude: "claudecode", codex: "codexcli" };
@@ -413,11 +413,6 @@ function modelFor(harness: HarnessId, model: string | undefined, fallback?: stri
   if (model) return `${harness}/${model}`;
   if (fallback && routeHarness(fallback) === harness) return fallback;
   return harness;
-}
-
-/** The spec with its harness, such as claude/haiku, for the step's record. */
-export function withHarness(harness: HarnessId, id: string): string {
-  return isHarness(id.split("/")[0]!.toLowerCase()) ? id : `${harness}/${id}`;
 }
 
 /**

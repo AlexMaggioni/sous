@@ -81,6 +81,19 @@ describe("the run's child lines", () => {
     assert.equal(written, 5, "one line per child and one per end");
   });
 
+  it("an end of a name with no line writes nothing", () => {
+    const { paths } = setup({});
+    const file = childFile(paths, RUN);
+    const store = openChildStore(file);
+    store.ended("fix-power", "failed");
+    assert.equal(existsSync(file), false, "no file is made for an end with no line");
+
+    store.write(line("fix-add"));
+    store.ended("fix-power", "parent_ended");
+    assert.equal(readFileSync(file, "utf8").split("\n").filter(Boolean).length, 1, "the file holds the one line");
+    assert.deepEqual(store.open(), [line("fix-add")]);
+  });
+
   it("lines live in the folder of the run the person started, never in the real home", () => {
     const { paths, projectDir } = setup({ rev: "export const meta = { name: 'rev', description: 'A run' }\nreturn 'ok'" });
     const record = createRun(paths, { who: PERSON, workflow: "rev", projectDir, inputs: {} });

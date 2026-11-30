@@ -26,7 +26,8 @@ import type { StopOutcome, StopResult } from "./stop.js";
 import { sessionHolds } from "./session-hold.js";
 import { goLimits } from "./limits.js";
 import { judge } from "./rule.js";
-import { agentSlots, managerStore, messageFile } from "./store.js";
+import { agentSlots, childFile, managerStore, messageFile } from "./store.js";
+import { openChildStore } from "./persistence/child-lines.js";
 import { openMessageStore } from "./persistence/message-store.js";
 import { clearSessionTokens } from "./session-tokens.js";
 import { withSessionTokens } from "./step-tokens.js";
@@ -549,7 +550,7 @@ async function runOnAccounts(
     onUsage: limits.onUsage,
     ...(goNote.steps ? { note: goNote.steps } : {}),
     // A dry run's sessions are stand-ins that no person can step into, and no message waits for them.
-    ...(options.dryRun ? {} : { holds: joins.holds, joined: joins.joined, queue: openMessageStore(messageFile(paths, runId)) }),
+    ...(options.dryRun ? {} : { holds: joins.holds, joined: joins.joined, queue: openMessageStore(messageFile(paths, runId)), children: openChildStore(childFile(paths, runId)) }),
     onWait: ({ label }) => log(`${stamp()} waiting    ${label ?? "agent"} waits while the person works in its session`),
   }), { cwd: record.cwd, env: process.env, dryRun: options.dryRun === true }));
   // A run keeps the workflows as they were when it started. A resume takes the edited ones only
@@ -584,7 +585,8 @@ async function runOnAccounts(
       if (joins) notify(`${question.step ?? "an agent"} needs you`, `Step in with: ${hint(question)}`, config.notify);
       else notify(`${record.workflow} asks`, oneLine(prompt, 200), config.notify);
     };
-    return ask(paths, question, { signal: waits.signal, pollMs, asked }).then((value) => {
+    const withdrawn = context?.purpose?.withdrawn; // A child's question goes when its parent's step ends.
+    return ask(paths, question, { signal: waits.signal, pollMs, asked, ...(withdrawn ? { withdrawn } : {}) }).then((value) => {
       log(`${stamp()} answered   ${id}: ${oneLine(JSON.stringify(value))}`);
       return value;
     });

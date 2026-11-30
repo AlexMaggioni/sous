@@ -3,10 +3,12 @@
 // status, a check command's exit code and output, a join row's answer. So a resume sends the same
 // prompts and finds its rows.
 //
-// "working" sends CONTINUE_PROMPT. "done" runs the checks, and a failed one sends its feedback as
-// the next prompt. "question" waits on a join row, then sends CONTINUE_PROMPT. A turn with no
-// report gets the status question, once, and a step that stays silent fails with NO_REPORT
-// (recovery.ts). maxTurns counts every turn sous sends, status question turns included, and is off
+// "working" sends CONTINUE_PROMPT, or, while a child the session started runs, waits for the
+// session's queue (deps.waitQueue) and sends what it gives. "done" runs the checks, and a failed one
+// sends its feedback as the next prompt. Once they pass, the step waits for its children
+// (deps.settled) before it gives the result. "question" waits on a join row, then sends
+// CONTINUE_PROMPT. A turn with no report gets the status question, once, and a step that stays
+// silent fails with NO_REPORT (recovery.ts). maxTurns counts every turn sous sends, status question turns included, and is off
 // unless the step sets it. A turn after one that handed the session to the person goes out with no
 // turns left, since it may end on their report and send nothing: the steps module fails it only
 // when it would run the program. maxRepairs counts the refused stops and the status questions, and
@@ -47,6 +49,10 @@ export interface LoopDeps {
   join: (message: string) => Promise<unknown>;
   /** Closes the program the step's turns kept open. The next turn starts it again with a resume. */
   end?: () => Promise<void>;
+  /** The prompt after a working report: at once with no child running, else once the queue holds something (turns/children.ts). */
+  waitQueue?: () => Promise<string>;
+  /** Waits until no child of the session runs. */
+  settled?: () => Promise<void>;
 }
 
 /** The names the loop takes off a step's options. */
@@ -133,7 +139,9 @@ async function turns(prompt: string, checks: Array<string | CheckFn>, options: L
       continue;
     }
     if (turn.status === "working") {
-      next = CONTINUE_PROMPT;
+      // With no turn left the next one fails at once, and after a turn the person stepped into it goes on.
+      const limited = options.maxTurns !== undefined && sent >= options.maxTurns;
+      next = deps.waitQueue && !limited && !handed ? await deps.waitQueue() : CONTINUE_PROMPT;
       continue;
     }
     if (turn.status === "question") {
@@ -144,7 +152,10 @@ async function turns(prompt: string, checks: Array<string | CheckFn>, options: L
     }
     rounds++;
     const feedback = await failedCheck(checks, turn.result, rounds, options, deps);
-    if (feedback === undefined) return turn.result;
+    if (feedback === undefined) {
+      await deps.settled?.();
+      return turn.result;
+    }
     next = feedback;
   }
 }

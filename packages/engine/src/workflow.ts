@@ -1851,8 +1851,8 @@ async function runLevel<T>(
     listSavedWorkflows: options.savedWorkflows?.list,
     stepOverrides: options.stepOverrides,
     resolveCwd: (cwd) => resolvePath(baseCwd, cwd ?? "."),
-    labelOf: (key) => sessionLabels.get(key), track: tracked, onDryRunCheck: options.codeEnv?.onDryRunCheck, endSession: endSession(sessions, agentRunner), forkSession: forkSession(sessions),
-    places: stepPlaces, parallel, onRoom: (room) => options.rooms?.onRoom?.(room, callbackContext), roomWords: options.rooms?.words,
+    labelOf: (key) => sessionLabels.get(key), nextLabel: (phase) => defaultAgentLabel(phase ?? phaseNow.get(), shared.agentCount + 1), track: tracked, onDryRunCheck: options.codeEnv?.onDryRunCheck, endSession: endSession(sessions, agentRunner), forkSession: forkSession(sessions),
+    places: stepPlaces, parallel, onRoom: (room) => options.rooms?.onRoom?.(room, callbackContext), roomWords: options.rooms?.words, children: agentRunner.children?.scope(runId, () => signal.aborted || pauseRequested()),
   });
 
   const context = vm.createContext({

@@ -13,6 +13,11 @@ export const HARNESSES = ["claude", "codex"] as const satisfies readonly Harness
 
 export const isHarness = (value: unknown): value is HarnessId => typeof value === "string" && (HARNESSES as readonly string[]).includes(value);
 
+/** The spec with its harness, such as claude/haiku, for the step's record. */
+export function withHarness(harness: HarnessId, id: string): string {
+  return isHarness(id.split("/")[0]!.toLowerCase()) ? id : `${harness}/${id}`;
+}
+
 /** The harness a model spec routes to. */
 export function routeHarness(spec: string | undefined): HarnessId | undefined {
   if (spec === undefined) return undefined;

@@ -5,7 +5,7 @@ import type { AgentHistoryEntry } from "./agent-history.js";
 import type { McpServerConfig } from "./mcp-config.js";
 import type { StepRoute } from "./agent-runner.js";
 import type { AgentSessionRef } from "../workflow-result.js";
-import type { CallReply, RecordedCall, Recoveries, ReportArgs, SayArgs, SubagentRecord } from "../protocol/calls.js";
+import type { CallReply, RecordedCall, Recoveries, ReportArgs, SayArgs, SessionRef, SubagentRecord } from "../protocol/calls.js";
 import type { Can } from "../protocol/grants.js";
 import type { Delivery } from "../protocol/queue.js";
 
@@ -253,6 +253,8 @@ export interface RowRecord {
   sent?: false;
   /** The messages the turn's note block delivered, in the order it delivered them. */
   deliveries?: Delivery[];
+  /** A child's turn: its parent session and the parent's turn that started it, as its line has them. */
+  parent?: { session: SessionRef; turn: number };
 }
 
 /** The limits of one call. EngineFields.limits says more. */
