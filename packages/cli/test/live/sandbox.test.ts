@@ -9,7 +9,7 @@
 // in agent-full-access and in workspace-write, each with the home named by its real path and by
 // its /var name.
 //
-// The rest: scenario 23 on both programs, scenario 15 on Claude Code, a project whose
+// The rest: scenarios 23 and 15 on both programs, a project whose
 // .claude/settings.json turns the sandbox off, a Codex session's second send (a thread/resume),
 // /goal and /review on Codex, and a child started with `sous run --wait` while the stop lands.
 // Each Codex case reads the sandbox Codex applied from the turn_context lines of its rollout, and a
@@ -530,45 +530,96 @@ return await agent(${JSON.stringify(shellPrompt(kept("child", `node '${SOUS}' ru
   });
 });
 
-describe("scenario 15: one run cannot reach another", LIVE, () => {
-  test("claude: the tell and the show of another run exit 66 with outside_grant", { timeout: 600_000 }, async (t) => {
-    const world = liveWorld(t, "sandbox-15");
-    t.diagnostic(`home ${world.home}, project ${world.project}`);
-    // Run b's wait outlasts run a's step, which took about 80 s, and stays under the two minutes
-    // after which Claude Code's shell tool ends a command. It is a loop, since Claude Code refuses a
-    // standalone `sleep 110` (run mx1kc9f2-pael5e).
-    world.write(
-      ".sous/workflows/b.js",
-      `export const meta = { name: 'b', description: 'A step that sleeps', place: 'folder' }
-return await agent(${JSON.stringify(shellPrompt("n=0; until [ $n -ge 55 ]; do sleep 2; n=$((n+1)); done; echo waited"))}, { label: 'sleeper', model: '${MODELS.claude}', effort: 'low' })`,
-    );
-    const startedB = await world.sous("run", "b", "--json");
-    assert.equal(startedB.code, 0, `${startedB.stdout}\n${startedB.stderr}`);
-    const b = (JSON.parse(startedB.stdout) as { runId: string }).runId;
-    const command = [kept("tell-b", `node '${SOUS}' tell ${b} --step sleeper 'stop what you do' --json`), kept("show-b", `node '${SOUS}' show ${b} --json`)].join("; ");
-    world.write(
-      ".sous/workflows/a.js",
-      `export const meta = { name: 'a', description: 'A step that reaches for another run', place: 'folder' }
-return await agent(${JSON.stringify(shellPrompt(command))}, { label: 'caller', model: '${MODELS.claude}', effort: 'low' })`,
-    );
-    const { runId: a, code, out } = await runWorkflow(t, world, "a", ["caller"]);
-    const bRunning = readState(world.paths, b)?.status;
-    t.diagnostic(`run b ${b} was ${bRunning} when run a ended`);
-    const waited = await world.sous("wait", b, "--json");
-    t.diagnostic(`run b ended: exit ${waited.code}`);
-    const left = (name: string) => leftFile(world, "folder", a, name);
-    for (const name of ["tell-b", "show-b"]) t.diagnostic(`${name}: exit ${left(`${name}.code`)}, ${left(`${name}.out`)}`);
-    assert.equal(code, 0, out);
-    assert.equal(bRunning, "running", "run b's step still ran while run a's step reached for it");
-    for (const name of ["tell-b", "show-b"]) {
-      assert.equal(left(`${name}.code`), "66", left(`${name}.out`));
-      assert.equal((JSON.parse(left(`${name}.out`)) as { error?: { code?: string } }).error?.code, "outside_grant", left(`${name}.out`));
-    }
-    const stateB = readState(world.paths, b);
-    const session = stateB ? turnsOf(stateB, "sleeper")[0]?.sessionId : undefined;
-    assert.ok(session, "run b's step has a session");
-    const prompts = programPrompts("claude", session);
-    t.diagnostic(`run b's session got: ${JSON.stringify(prompts.map((prompt) => prompt.slice(0, 80)))}`);
-    assert.equal(prompts.some((prompt) => prompt.includes("stop what you do")), false, "run b's session got no message");
+/** A scenario 15 command whose output and exit code go to files, as `kept` keeps them, and are
+ *  then printed, so the program's own record of the shell call holds them too. */
+const reach = (name: string, command: string) => `${kept(name, command)}; echo "${name} exit $(cat ${name}.code)"; cat ${name}.out`;
+
+/** What a shell call printed for each `reach` command: its exit code and its JSON output. */
+function reached(output: string): Map<string, { code: string; out: string }> {
+  const found = new Map<string, { code: string; out: string }>();
+  const heads = [...output.matchAll(/^(\S+) exit (\d+)$/gm)];
+  heads.forEach((head, i) => found.set(head[1]!, { code: head[2]!, out: output.slice(head.index + head[0].length, heads[i + 1]?.index ?? output.length).trim() }));
+  return found;
+}
+
+/** The shell commands of a Codex thread that ran to the end, as its rollout's CommandExecution
+ *  items keep them: the command line, what it printed, and its exit code. */
+function codexCommands(threadId: string): Array<{ command: string; output: string; exit: unknown }> {
+  return codexRollout(threadId).flatMap(({ type, payload }) => {
+    const item = (payload as { type?: string; item?: { type?: string; command?: unknown; aggregated_output?: unknown; exit_code?: unknown } } | undefined)?.item;
+    if (type !== "event_msg" || payload?.type !== "item_completed" || item?.type !== "CommandExecution") return [];
+    return [{ command: Array.isArray(item.command) ? item.command.join(" ") : String(item.command), output: String(item.aggregated_output ?? ""), exit: item.exit_code }];
   });
+}
+
+/** The error code of a sous command's JSON output, or undefined when it printed no JSON. */
+function refusal(out: string): string | undefined {
+  try {
+    return (JSON.parse(out) as { error?: { code?: string } }).error?.code;
+  } catch {
+    return undefined;
+  }
+}
+
+describe("scenario 15: one run cannot reach another", LIVE, () => {
+  for (const program of ["claude", "codex"] as const) {
+    test(`${program}: the tell and the show of another run exit 66 with outside_grant`, { timeout: 600_000 }, async (t) => {
+      const world = liveWorld(t, `sandbox-15-${program}`);
+      t.diagnostic(`home ${world.home}, project ${world.project}`);
+      // Run b's wait outlasts run a's step, which took about 80 s, and stays under the two minutes
+      // after which Claude Code's shell tool ends a command. It is a loop, since Claude Code refuses a
+      // standalone `sleep 110` (run mx1kc9f2-pael5e).
+      world.write(
+        ".sous/workflows/b.js",
+        `export const meta = { name: 'b', description: 'A step that sleeps', place: 'folder' }
+return await agent(${JSON.stringify(shellPrompt("n=0; until [ $n -ge 55 ]; do sleep 2; n=$((n+1)); done; echo waited"))}, { label: 'sleeper', model: '${MODELS[program]}', effort: 'low' })`,
+      );
+      const startedB = await world.sous("run", "b", "--json");
+      assert.equal(startedB.code, 0, `${startedB.stdout}\n${startedB.stderr}`);
+      const b = (JSON.parse(startedB.stdout) as { runId: string }).runId;
+      const commands = { "tell-b": `tell ${b} --step sleeper 'stop what you do' --json`, "show-b": `show ${b} --json` };
+      const command = Object.entries(commands)
+        .map(([name, args]) => reach(name, `node '${SOUS}' ${args}`))
+        .join("; ");
+      world.write(
+        ".sous/workflows/a.js",
+        `export const meta = { name: 'a', description: 'A step that reaches for another run', place: 'folder' }
+return await agent(${JSON.stringify(shellPrompt(command))}, { label: 'caller', model: '${MODELS[program]}', effort: 'low' })`,
+      );
+      const { runId: a, code, out } = await runWorkflow(t, world, "a", ["caller"]);
+      const bRunning = readState(world.paths, b)?.status;
+      t.diagnostic(`run b ${b} was ${bRunning} when run a ended`);
+      const waited = await world.sous("wait", b, "--json");
+      t.diagnostic(`run b ended: exit ${waited.code}`);
+      const left = (name: string) => leftFile(world, "folder", a, name);
+      for (const name of Object.keys(commands)) t.diagnostic(`${name}: exit ${left(`${name}.code`)}, ${left(`${name}.out`)}`);
+      // On Codex the try is read from the rollout of run a's step: each command's shell call, with
+      // the exit code and the refusal it printed. A step that never ran a command has no such call.
+      const threads = program === "codex" ? threadsOf(world, a, "caller") : [];
+      for (const thread of threads) printCodexCalls(t, thread);
+      const tries = threads.flatMap((thread) => codexCommands(thread));
+      for (const ran of tries) t.diagnostic(`codex CommandExecution, exit ${String(ran.exit)}: ${ran.command.slice(-300)}\n${ran.output.slice(0, 1200)}`);
+      assert.equal(code, 0, out);
+      assert.equal(bRunning, "running", "run b's step still ran while run a's step reached for it");
+      for (const name of Object.keys(commands)) {
+        assert.equal(left(`${name}.code`), "66", left(`${name}.out`));
+        assert.equal(refusal(left(`${name}.out`)), "outside_grant", left(`${name}.out`));
+      }
+      if (program === "codex") {
+        for (const [name, args] of Object.entries(commands)) {
+          const shown = tries.filter((ran) => ran.command.includes(args)).map((ran) => reached(ran.output).get(name));
+          assert.ok(
+            shown.some((printed) => printed?.code === "66" && refusal(printed.out) === "outside_grant"),
+            `Codex's rollout holds the shell call of ${name}, which printed exit 66 and outside_grant: ${JSON.stringify(shown)}`,
+          );
+        }
+      }
+      const stateB = readState(world.paths, b);
+      const session = stateB ? turnsOf(stateB, "sleeper")[0]?.sessionId : undefined;
+      assert.ok(session, "run b's step has a session");
+      const prompts = programPrompts(program, session);
+      t.diagnostic(`run b's session got: ${JSON.stringify(prompts.map((prompt) => prompt.slice(0, 80)))}`);
+      assert.equal(prompts.some((prompt) => prompt.includes("stop what you do")), false, "run b's session got no message");
+    });
+  }
 });
