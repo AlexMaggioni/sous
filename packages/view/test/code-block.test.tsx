@@ -19,6 +19,23 @@ describe("code block", () => {
     expect(comment).toHaveClass("italic");
   });
 
+  test("highlights the whole line however long the tokenizer takes", async () => {
+    // shiki stops a line after 500 ms by default and keeps the rest of it as one plain token. A
+    // loaded machine reaches that, so the clock here runs a second per reading.
+    let now = Date.now();
+    const clock = vi.spyOn(Date, "now").mockImplementation(() => (now += 1000));
+    try {
+      const { container } = render(<CodeBlock code={"const total = 1 // once\n"} path="slow.ts" />);
+      const lines = () => container.querySelector("[data-slot='scroll-area-content'] > div")!;
+      await waitFor(() => expect(lines()).toHaveAttribute("data-highlighted"), { timeout: 10_000 });
+      const spans = [...container.querySelectorAll("span[style]")];
+      expect(spans.find((s) => s.textContent === "const")).toHaveClass("font-medium");
+      expect(spans.find((s) => s.textContent?.includes("// once"))).toHaveClass("italic");
+    } finally {
+      clock.mockRestore();
+    }
+  });
+
   test("shows each hidden character as its code, keeps tabs, and copies the file as it is", async () => {
     const writeText = vi.fn(async () => {});
     Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });

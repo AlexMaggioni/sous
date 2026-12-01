@@ -53,7 +53,10 @@ function highlighter(): Promise<HighlighterCore> {
 async function tokenize(code: string, lang: Lang): Promise<Token[][]> {
   const h = await highlighter();
   if (!h.getLoadedLanguages().includes(lang)) await h.loadLanguage((await LANGS[lang]()).default);
-  return h.codeToTokensBase(code, { lang, theme: "sous" }).map((line) =>
+  // tokenizeTimeLimit 0 turns off shiki's 500 ms stop per line. On a busy machine the first line
+  // reaches it while the regexes compile, and shiki then returns the rest of the line as one plain
+  // token, so a comment lost its italic. MAX_CHARS below bounds the work instead.
+  return h.codeToTokensBase(code, { lang, theme: "sous", tokenizeTimeLimit: 0 }).map((line) =>
     line.map((t) => {
       const style = t.fontStyle ?? 0;
       // Comments read in italic, and keywords in 500, as in the mock.
