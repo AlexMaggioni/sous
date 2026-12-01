@@ -130,8 +130,9 @@ export interface TakeOptions {
    *  as on a second Ctrl-C. The worker may then hand the session to this process, which holds it
    *  until it ends. */
   giveUp?: AbortSignal;
-  /** Called once when the session is not the person's yet, before a worker gets the request, and
-   *  again for a step of another process that holds it. */
+  /** Called once when the session is not the person's yet: before the request when a worker runs,
+   *  or at the first hold another process has when none runs. Called again each time the hold
+   *  names another process, or no process. */
   onWait?: (holder: Holder | undefined) => void;
   /** The endpoint token the person's program sends. It goes to the worker in the join request. */
   token?: string;
