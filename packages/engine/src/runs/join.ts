@@ -130,8 +130,8 @@ export interface TakeOptions {
    *  as on a second Ctrl-C. The worker may then hand the session to this process, which holds it
    *  until it ends. */
   giveUp?: AbortSignal;
-  /** Called once when the session's turn has to hand it over first, and again for a step of
-   *  another process that holds it. */
+  /** Called once when the session is not the person's yet, before a worker gets the request, and
+   *  again for a step of another process that holds it. */
   onWait?: (holder: Holder | undefined) => void;
   /** The endpoint token the person's program sends. It goes to the worker in the join request. */
   token?: string;
@@ -140,7 +140,8 @@ export interface TakeOptions {
 /**
  * Make the session the person's. It returns once the hold names `pid` as the person's. A person
  * who stepped in already keeps the session: session_joined. A stop through the signal throws
- * "stopped waiting" once a worker that has the request handed the session over and got it back.
+ * "stopped waiting" once a worker that has the request handed the session over and got it back,
+ * even when the worker handed it over before the first wait.
  */
 export async function takeSession(paths: HomePaths, target: JoinTarget, who: Who, options: TakeOptions = {}): Promise<void> {
   const me = options.pid ?? process.pid;
@@ -151,10 +152,8 @@ export async function takeSession(paths: HomePaths, target: JoinTarget, who: Who
     new Refusal("session_joined", `someone stepped into the session of "${target.step}" already, from process ${holder.pid}.`, "Wait until they leave the session, then join it.", null);
   const first = readHolder(file);
   if (first && joined(first)) throw refuse(first);
-  const ours = () => {
-    const holder = readHolder(file);
-    return holder?.pid === me && holder.by === "join";
-  };
+  const mine = (holder: Holder | undefined) => holder?.pid === me && holder.by === "join";
+  const ours = () => mine(readHolder(file));
   const record = loadRecord(paths, target.runId);
   let told = false;
   let toldPid: number | undefined;
@@ -167,6 +166,15 @@ export async function takeSession(paths: HomePaths, target: JoinTarget, who: Who
   if (record && workerAlive(record)) {
     const session = { scope: target.scope, key: target.key, label: target.label };
     const turn = target.callIndex === undefined ? {} : { turn: target.callIndex };
+    // The person hears that they wait before the request goes out. A worker may hand the session
+    // over within a millisecond of it, as on Linux, before the loop below looks once.
+    const now = readHolder(file);
+    if (joined(now)) throw refuse(now!);
+    if (!mine(now)) {
+      options.onWait?.(now);
+      told = true;
+      toldPid = now?.pid;
+    }
     requestJoin(paths, target.runId, { sessionId: target.session.sessionId, pid: me, ...(options.token ? { token: options.token, session, ...turn } : {}) });
     try {
       process.kill(record.pid!, "SIGUSR2");
@@ -179,6 +187,9 @@ export async function takeSession(paths: HomePaths, target: JoinTarget, who: Who
         if (joined(holder)) throw refuse(holder!);
         await wait(holder);
       }
+      // A stop while the person heard that they wait, where the worker handed the session over
+      // before the loop paused, still gives the session back.
+      if (options.signal?.aborted) throw new Error("stopped waiting");
     } catch (error) {
       if (!options.signal?.aborted) throw error;
       // The worker has the request, and hands the session over once its turn lets go of it. A
