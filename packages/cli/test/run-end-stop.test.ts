@@ -84,7 +84,7 @@ it("a sous stop while the worker waits for a request in flight at the run's end 
 it("a sous stop while the run's worktree closes leaves the worker to remove the worktree and its unchanged branch", async (t) => {
   const world = fakeWorld(t);
   world.workflow("job", "export const meta = { name: 'job', description: 'Changes no file' }\nreturn 'done'");
-  const [mark, go] = [join(world.dir, "removing"), join(world.dir, "go")];
+  const [mark, go] = [join(world.dir, "pruning"), join(world.dir, "go")];
   t.after(() => writeFileSync(go, ""));
   const env = { PATH: `${slowGit(world.dir, "prune", mark, go)}:${process.env.PATH ?? ""}` };
 
@@ -94,6 +94,7 @@ it("a sous stop while the run's worktree closes leaves the worker to remove the 
   const worktree = loadRecord(world.paths, runId)?.worktree;
   assert.ok(worktree, "the run works in a worktree");
   await until("git's prune of the run's worktree to be held", () => existsSync(mark));
+  assert.equal(existsSync(worktree), false, "the worktree's folder moved aside before the prune, so the stop arrived inside the close");
   const stopped = await world.sousWith({ env }, "stop", runId, "--json");
   assert.equal((JSON.parse(stopped.stdout) as { outcome?: string }).outcome, "stopping", `the stop reached the worker while it closed the worktree:\n${stopped.stdout}`);
   writeFileSync(go, "");
