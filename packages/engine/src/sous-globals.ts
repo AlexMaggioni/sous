@@ -12,7 +12,9 @@ import { decisionOf, type Decision } from "./runs/inbox.js";
 import { parseDurationSeconds } from "./duration.js";
 import { isSchemaObject } from "./steps/answer.js";
 import { cloneStrictJsonValue } from "./strict-json.js";
+import type { RoomWords } from "./room/prompt.js";
 import { createRoom, type RoomNote } from "./room/room.js";
+import type { ChildScope } from "./turns/children.js";
 import { createSessions, type SessionPlaces } from "./turns/session.js";
 
 type AgentFn = (prompt: string, options: Record<string, unknown>) => Promise<unknown>;
@@ -47,6 +49,8 @@ export interface SousGlobalDeps {
   onDryRunCheck?: CodeStepEnv["onDryRunCheck"];
   /** The label the engine gave the last turn in the session `key`. */
   labelOf?: (key: string) => string | undefined;
+  /** The label the engine gives the next unlabeled turn, in `phase` or the phase now. */
+  nextLabel?: (phase: string | undefined) => string;
   /** Closes the program a step in the session `key` kept open, when the step ends. */
   endSession?: (key: string) => Promise<void>;
   /** Starts the session `key` as a copy of the session `from`, for a handle's fork(). */
@@ -57,6 +61,10 @@ export interface SousGlobalDeps {
   parallel: (thunks: Array<() => Promise<unknown>>) => Promise<unknown[]>;
   /** Gets each room as it stands: at its start, after each answer and at its end. */
   onRoom?: (room: RoomNote) => void;
+  /** Other words for the rooms' prompts and notes, as a test gives them. */
+  roomWords?: Partial<RoomWords>;
+  /** This workflow's part of the run's children, from the agent runner. Without it no step starts a child. */
+  children?: ChildScope;
 }
 
 interface StepOptions {
@@ -120,7 +128,7 @@ function plainCopy<T>(value: T): T {
 }
 
 export function createSousGlobals(deps: SousGlobalDeps) {
-  const { session, agent, describe, watch, inRoom } = createSessions({
+  const { session, agent, describe, watch, inRoom, useRooms } = createSessions({
     agent: deps.agent,
     resolveCwd: deps.resolveCwd,
     // A check command is a code step that may fail, as sh runs it.
@@ -131,18 +139,22 @@ export function createSousGlobals(deps: SousGlobalDeps) {
       deps.onDryRunCheck({ step, command, code: typeof code === "number" ? code : -1 });
       return { ...(ran as object), code: 0 };
     },
-    // A question waits on a join row. Only the person who steps into the session answers it.
-    join: (message, label) => deps.markedCheckpoint(message, { kind: "input" }, { answeredBy: "join", step: label }),
+    // A question waits on a join row. Only the person who steps into the session answers it. A
+    // child's question is withdrawn when the child ends, and stops waiting when its run halts.
+    join: (message, label, child) => deps.markedCheckpoint(message, { kind: "input" }, { answeredBy: "join", step: label, ...child }),
     ...(deps.labelOf ? { labelOf: deps.labelOf } : {}),
+    ...(deps.nextLabel ? { nextLabel: deps.nextLabel } : {}),
     ...(deps.endSession ? { end: deps.endSession } : {}),
     ...(deps.forkSession ? { fork: deps.forkSession } : {}),
     ...(deps.stepOverrides ? { stepOverrides: deps.stepOverrides } : {}),
     ...(deps.track ? { track: deps.track } : {}),
     ...(deps.places ? { places: deps.places } : {}),
+    ...(deps.children ? { children: deps.children } : {}),
   });
 
   /** Agents that talk to each other until they reach a goal. Each member is a session handle. */
-  const room = createRoom({ parallel: deps.parallel, log: deps.log, describe, watch, inRoom, ...(deps.onRoom ? { note: deps.onRoom } : {}) });
+  const { room, gate } = createRoom({ parallel: deps.parallel, log: deps.log, describe, watch, inRoom, ...(deps.onRoom ? { note: deps.onRoom } : {}), ...(deps.track ? { track: deps.track } : {}), ...(deps.roomWords ? { words: deps.roomWords } : {}) });
+  useRooms(gate);
 
   const exec = (spec: ExecSpec, options: StepOptions, defaultLabel: string, where: string): Promise<unknown> => {
     const schema = schemaOf(options.schema, where);

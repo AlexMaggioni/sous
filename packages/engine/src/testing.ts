@@ -9,24 +9,33 @@ import { ensureHome, homePaths, type HomePaths } from "./runs/home.js";
 import type { Launcher } from "./runs/launch.js";
 import { endWorker } from "./runs/records.js";
 import { engineRunFiles, logFile } from "./runs/store.js";
+import type { RunCli } from "./runs/requests.js";
 import { runWorker } from "./runs/worker.js";
 import type { PersistedRunState } from "./runs/persistence/run-persistence.js";
 import type { InnerRunner } from "./steps/steps.js";
+import type { ReportArgs } from "./protocol/calls.js";
+import { readStatus as statusOf } from "./turns/status.js";
 import type { Who } from "./runs/actions.js";
 import type { WorkflowRunResult } from "./workflow-result.js";
 
 // Engine parts sous's tests use and sous's code does not, so the main entry leaves them out.
+export { onCrashPoint, type CrashPointDetail, type CrashPointName } from "./crash-points.js";
 export { WorkflowError, WorkflowErrorCode } from "./errors.js";
 export { readActions } from "./runs/actions.js";
 export { knownProjects } from "./runs/home.js";
+export { journalByTurn, RUN, type TurnCode, type TurnRow } from "./journal-turns.js";
 export { writeAnswer } from "./runs/inbox.js";
 export { createRun } from "./runs/launch.js";
 export { bootId, processAlive } from "./process-alive.js";
-export { requestStepStop, requestTell, saveRecord, updateRecord } from "./runs/records.js";
+export { requestStepStop, requestTell, saveRecord, TELL_RECEIPTS, updateRecord } from "./runs/records.js";
+export { cliProcess, type RunCli } from "./runs/requests.js";
 export { tick } from "./runs/service.js";
+export { CLI_VERBS } from "./runs/requests.js";
+export { closeSessionToken, openSessionToken } from "./runs/session-tokens.js";
 export { checkEvent } from "./runs/triggers/event.js";
 export { round } from "./runs/triggers/round.js";
 export { enginePersistence, readState, stopRequestFile } from "./runs/store.js";
+export { onChildLine } from "./turns/children.js";
 export { readStatus } from "./turns/status.js";
 export { workflowProjectPaths } from "./runs/persistence/project-paths.js";
 export type { PersistedRunState } from "./runs/persistence/run-persistence.js";
@@ -67,8 +76,24 @@ export interface Call {
 }
 
 /**
+ * Reports `value` through the request's `report`, as a program on the protocol does, and gives it.
+ * On a step that runs until done, a status object is that status's report. Any other value is a
+ * done report with it as the result.
+ */
+function reported(value: unknown, request: { untilDone?: true; report?: (args: ReportArgs) => unknown }): unknown {
+  const status = request.untilDone ? statusOf(value) : undefined;
+  const args: ReportArgs = status ? { status: status.status, result: status.result } : { status: "done", result: value };
+  if (status?.message) args.message = status.message;
+  if (args.result === undefined) delete args.result;
+  request.report?.(args);
+  return value;
+}
+
+/**
  * A runner that stands in for the programs. Each call is noted, opens a session as a program
- * would, and gives what `answer` returns. An `answer` that throws fails the step.
+ * would, and reports what `answer` returns: done with it, or the status it is on a step that runs
+ * until done. An `answer` that reports through the call's options itself, as a room member's turn
+ * does, gets no report of the runner's own. An `answer` that throws fails the step.
  */
 export function fakeRunner(answer: (call: Call, calls: Call[]) => unknown): { runner: InnerRunner; calls: Call[] } {
   const calls: Call[] = [];
@@ -77,15 +102,20 @@ export function fakeRunner(answer: (call: Call, calls: Call[]) => unknown): { ru
       const call = { prompt, label: options.label as string | undefined, options };
       calls.push(call);
       (options.onSessionOpen as ((ref: unknown) => void) | undefined)?.({ sessionId: `s${calls.length}`, backendId: "claude", cwd: options.cwd, reopen: { load: true, resume: true, list: true } });
-      return answer(call, calls);
+      const report = options.report as ((args: ReportArgs) => unknown) | undefined;
+      let own = false;
+      if (report) options.report = (args: ReportArgs) => ((own = true), report(args));
+      const value = await answer(call, calls);
+      return own ? value : reported(value, { ...options, report });
     },
   } as unknown as InnerRunner;
   return { runner, calls };
 }
 
 export interface InProcessOptions {
-  /** The runner that stands in for the programs. */
-  inner: InnerRunner;
+  /** The runner that stands in for the programs. Without one, the steps run on the programs that
+   *  config.json names, such as the fake programs in test/fakes. */
+  inner?: InnerRunner;
   /** How often the worker looks for an answer, in ms. Default 20. */
   pollMs?: number;
   /** Gets each line the worker logs. The run's log file gets them too. */
@@ -93,6 +123,9 @@ export interface InProcessOptions {
   /** Let `sous pause`, `sous stop` and `sous stop --step` reach the worker. They signal the
    *  record's pid, which is this process. Default false. */
   handleSignals?: boolean;
+  /** Runs the sous commands the run's steps send through the requests folder, as a worker process
+   *  runs its own cli. Without it, the worker serves no requests. */
+  runCli?: RunCli;
 }
 
 export interface InProcessWorkers {
@@ -105,13 +138,14 @@ export interface InProcessWorkers {
 }
 
 /**
- * A launcher that runs each worker in this process, with the given runner. The worker writes its
+ * A launcher that runs each worker in this process, with the given runner, or on the configured
+ * programs when there is none. The worker writes its
  * lines to the run's log file, as a worker process does, so `sous log` and `sous run --wait` read
  * them. A worker that throws writes the error to the log and clears its pid, as workerMain does.
- * Unlike a worker process, it leaves SOUS_RUN_ID unset.
+ * Unlike a worker process, it leaves SOUS_SESSION_TOKEN and SOUS_RUN_ID in its environment as they are.
  */
 export function inProcess(options: InProcessOptions): InProcessWorkers {
-  const { inner, pollMs = 20, handleSignals = false } = options;
+  const { inner, runCli, pollMs = 20, handleSignals = false } = options;
   const launched: InProcessWorkers["launched"] = [];
   const workers = new Map<string, Promise<WorkflowRunResult | undefined>>();
   const launch: Launcher = (paths, runId, mode) => {
@@ -121,7 +155,7 @@ export function inProcess(options: InProcessOptions): InProcessWorkers {
       toFile(line);
       options.log?.(line);
     };
-    const worker = runWorker(runId, mode, { paths, inner, pollMs, log, handleSignals });
+    const worker = runWorker(runId, mode, { paths, ...(inner ? { inner } : {}), ...(runCli ? { runCli } : {}), pollMs, log, handleSignals });
     worker.catch((error: unknown) => {
       toFile(`${new Date().toISOString().slice(11, 19)} error      ${(error as Error).stack ?? String(error)}`);
       endWorker(paths, runId);

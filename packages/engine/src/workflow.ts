@@ -8,7 +8,7 @@ import {
   type CheckpointRun,
 } from "./checkpoint-call.js";
 import { existsSync } from "node:fs";
-import { isAbsolute, resolve as resolvePath } from "node:path";
+import { resolve as resolvePath } from "node:path";
 import vm from "node:vm";
 import type { TSchema } from "typebox";
 import type { AgentHistoryEntry } from "./steps/agent-history.js";
@@ -17,11 +17,16 @@ import type {
   ContinuationSkipReason,
   AgentUsage,
   PromptImage,
+  RowRecord,
 } from "./steps/agent-run.js";
-import { checkUntil, untilFields, untilHash, type Until } from "./turns/until.js";
+import { checkSessionFields, startTags, type StepSession } from "./turns/session-fields.js";
+import { untilFields, untilHash, type Until } from "./turns/until.js";
+import { failedEnd, turnEnd } from "./turns/turn-end.js";
 import type { AgentRunner, StepAsk, StepRoute } from "./steps/agent-runner.js";
+import type { RoomWords } from "./room/prompt.js";
 import type { RoomNote } from "./room/room.js";
-import type { RoomTag } from "./run-events.js";
+import { rewaited, waitedOf } from "./room/turn-mark.js";
+import type { RunAgentEndPayload, RunAgentStartPayload } from "./run-events.js";
 import type { SessionPlaces } from "./turns/session.js";
 import { endSession, forkSession, sessionCost, sessionRefOf, type SessionEntry } from "./turns/session-map.js";
 import type {
@@ -62,15 +67,14 @@ import { registerRunTripwire } from "./rejection-tripwire.js";
 import { continuationKey, type LiveResume, type OccurrenceResume, type PreparedContinuation } from "./resume.js";
 import { buildResumeReport } from "./resume-report.js";
 import { nestedRunId } from "./resume-identity.js";
-import { createPairing, type RecordedScope } from "./resume-pairing.js";
-import type { ResumeRow, ResumeRows } from "./resume-rows.js";
+import { firstFreeIndex, occurrenceSource } from "./resume-source.js";
+import { recordOf, type ResumeRows } from "./resume-rows.js";
 import {
   createDecisionLog,
   createStepLedger,
   type LedgerCall,
   type Pairing,
   type SourceRow,
-  type SourceScope,
   type StepSlot,
 } from "./step-ledger.js";
 import {
@@ -80,6 +84,7 @@ import {
   strictSnapshot,
 } from "./strict-json.js";
 import { captureCallPath } from "./call-path.js";
+import { scriptCallPaths } from "./script-call-path.js";
 import { closedLine, isPlace, NO_PLACES, type RunPlaces, type Worktree } from "./places/places.js";
 import { fittedResult, metaLimits, nestedArgs } from "./workflows/meta.js";
 import { parseWorkflowScript } from "./workflows/script.js";
@@ -304,41 +309,16 @@ export interface WorkflowRunOptions extends WorkflowAgentOptions {
   tokenUsageBaseline?: Readonly<SharedRuntime["tokenUsage"]>;
   onLog?: (message: string, context?: WorkflowCallbackContext) => void;
   onPhase?: (title: string, context?: WorkflowCallbackContext) => void;
-  onAgentStart?: (event: {
-    label: string;
-    phase?: string;
-    prompt: string;
-    model?: string;
-    configOptions?: Record<string, string | boolean>;
-    callIndex: number;
-    /** The structural call-path key (same value as WorkflowCallRecord.path), when captured. */
-    path?: string;
-    scope: string;
-    /** The room whose turn this step is. */
-    room?: RoomTag;
-  }) => void;
-  /** Gets each room() call as it stands: at its start, after each answer and at its end. */
-  onRoom?: (room: RoomNote, context: WorkflowCallbackContext) => void;
-  onAgentEnd?: (event: {
-    label: string;
-    phase?: string;
-    result: unknown;
-    tokens?: number;
-    worktree?: string;
-    model?: string;
-    error?: string;
-    errorCode?: WorkflowErrorCode;
-    recoverable?: boolean;
-    /** The call's session record (live or journal-replayed), when one exists. */
-    session?: AgentSessionRecord;
-    callIndex: number;
-    scope: string;
-    usage?: AgentUsage;
-    modelResolved?: string;
-    backendId?: string;
-    provenance?: AgentResultProvenance;
-    errorRecord?: WorkflowRecordedError;
-  }) => void;
+  /** Each call's start: the agentStart event's payload, without the root run's id. */
+  onAgentStart?: (event: Omit<RunAgentStartPayload, "runId">) => void;
+  /**
+   * The rooms. onRoom gets each room() call as it stands: at its start, after each answer and at
+   * its end. words are other words for the rooms' prompts and notes, which stay out of the call's
+   * hash. Tests give them.
+   */
+  rooms?: { onRoom?: (room: RoomNote, context: WorkflowCallbackContext) => void; words?: Partial<RoomWords> };
+  /** A call's end. `session` is its session record (live or journal-replayed), when one exists. */
+  onAgentEnd?: (event: Omit<RunAgentEndPayload, "runId">) => void;
   onAgentHistory?: (event: {
     label: string;
     phase?: string;
@@ -467,28 +447,27 @@ export interface AgentOptions<TSchemaDef extends TSchema | undefined = TSchema |
   until?: Until;
 }
 
-/** A step's session. A step without a key runs one turn on a session no later step uses. */
-export interface StepSession {
-  key?: string;
-  start: "fresh" | "kept" | "fork";
-  /** True for a one-turn step's key. Its turns go on in its session only within the step, after
-   *  the person stepped in or the agent asked, so the session is not kept open for a later step. */
-  once?: boolean;
-  /** The place the step asked for. Its inputs record it, whether or not sous could make it. */
-  place?: "worktree";
-  /** The folder of the worktree the step works in, which turns/session.ts made. */
-  worktree?: string;
-  /** Called when the turn waits because the person holds its session. A room goes on without the member then. */
-  waits?: () => void;
-  /** The room this turn belongs to. The step records it, and it stays out of the call hash. */
-  room?: RoomTag;
+interface AttemptSlots {
+  sealed: boolean;
+  usage?: AgentUsage;
+  sessionRef?: AgentSessionRef;
+  /** The session's cumulative cost gauge at release; folded into the recorded ref. */
+  sessionCostGauge?: number;
+  modelResolved?: string;
+  provenance?: AgentResultProvenance;
+  history?: AgentHistoryEntry[];
+  note?: string;
+  /** What the turn's sous tool calls, recoveries and subagents add to its row (EngineFields.onRecord). */
+  record?: RowRecord;
 }
 
 interface RuntimeState {
   logs: string[];
   phases: string[];
-  /** Monotonic, assigned at lexical agent() call time — the stable resume key. */
+  /** The next index of a call that takes none of the run's own rows, assigned when the call opens. */
   callSeq: number;
+  /** The calls this execution opened, agent, code and checkpoint. */
+  callsOpened: number;
   /** Session records for every session the run observed (live via onSessionOpen,
    *  replayed via JournalEntry.session), in completion order -> result.agentSessions. */
   agentSessions: AgentSessionRecord[];
@@ -598,6 +577,8 @@ async function runLevel<T>(
   const places = options.places ?? NO_PLACES;
   const vmFilename = `${sanitizeVmName(meta.name)}.js`;
   const preludeLines = DETERMINISM_PRELUDE.split("\n").length;
+  // An agent call the engine makes after an await takes the call path of its script call.
+  const scriptCalls = scriptCallPaths(vmFilename, preludeLines);
 
   // Initialize logger
   const logger = createWorkflowLogger({
@@ -615,7 +596,9 @@ async function runLevel<T>(
     // under a declared phase instead of an orphan "(no phase)" bucket. An
     // explicit phase() (or agent({ phase })) overrides this.
     phases: meta.phases?.[0]?.title ? [meta.phases[0].title] : [],
-    callSeq: 0,
+    // A call that takes none of the run's own rows gets an index past them (resume-source.ts).
+    callSeq: firstFreeIndex(resumeRows?.get(runId)),
+    callsOpened: 0,
     agentSessions: [],
     fallbacks: [],
     checkpointsTaken: [],
@@ -653,7 +636,6 @@ async function runLevel<T>(
   // This run's own workflow() count, taken in call order.
   let nestedLocalSeq = 0;
   let abortSignaled = false;
-  let rootCallsAllocated = 0;
   let realmObjectPrototype: object | undefined;
 
   const transitionResumeActivity = (delta: 1 | -1) => {
@@ -683,14 +665,11 @@ async function runLevel<T>(
     return promise;
   };
 
-  const reportRootCallAllocated = (callIndex: number) => {
+  // Counts the root calls this execution opened. A call that took one of the run's own rows kept
+  // its index, so the count, not the index, goes up by one with each call.
+  const reportRootCallAllocated = () => {
+    const allocated = ++state.callsOpened;
     if (nested) return;
-    const allocated = callIndex + 1;
-    if (allocated !== rootCallsAllocated + 1) {
-      resumeActivity.invalid = true;
-      return;
-    }
-    rootCallsAllocated = allocated;
     try {
       options.resumeCounts?.allocated?.(allocated);
     } catch {
@@ -809,55 +788,18 @@ async function runLevel<T>(
     return record;
   };
 
-  // A resume that pairs by occurrence: the n-th call with a key takes the n-th recorded row with
-  // it, from the scope's own rows first and then its seed's. An agent's empty text runs live. A
-  // live call that took a failed row of this run can go on in that row's session.
-  const occurrenceSource = (scope: RecordedScope<ResumeRow> | undefined): SourceScope => {
-    const pairNext = createPairing(scope ?? { rows: [], key: "hash" });
-    return {
-      pair(call, accept) {
-        const paired = pairNext(call);
-        if (paired.action === "live" || !paired.row.entry) {
-          const failed = paired.row;
-          return {
-            action: "live",
-            reason: "not-recorded",
-            ...(failed ? { failed: { sourceRunId: failed.sourceRunId, recordedIndex: failed.index } } : {}),
-          };
-        }
-        const { row } = paired;
-        if (call.kind === "agent" && isEmptyTextAgentResult(row.entry!.result, call.hasSchema)) {
-          return { action: "live", reason: "empty-output" };
-        }
-        const sourceRow: SourceRow = {
-          sourceRunId: row.sourceRunId,
-          recordedIndex: row.index,
-          entry: row.entry!,
-          ...(row.call ? { call: row.call } : {}),
-          ...(row.injected ? { injected: true as const } : {}),
-        };
-        return {
-          action: "replay",
-          row: sourceRow,
-          value: accept(sourceRow),
-          match: "occurrence",
-          journaled: row.own === true && row.index === call.index,
-        };
-      },
-    };
-  };
-
   const ledger = createStepLedger({
     source: resumeRows
       ? occurrenceSource(resumeRows.get(runId))
       : resumePlan?.strategy === "live"
-        ? { pair: () => ({ action: "live", reason: "strategy-live" }) }
+        ? { take: () => ({ pair: () => ({ action: "live", reason: "strategy-live" }) }) }
         : undefined,
     log: decisionLog,
     counter: { next: () => state.callSeq++ },
     sink: {
       call: appendCallRecord,
       journal: (entry) => guardTerminal("onAgentJournal", () => options.onAgentJournal?.(entry)),
+      settled: (index, entry) => agentRunner.settled?.(runId, index, entry),
     },
     unsettled: { armed: noteCallUnsettled, settled: noteCallSettled },
   });
@@ -890,7 +832,7 @@ async function runLevel<T>(
         const slot = ledger.open(call);
         opened = true;
         beginResumeActivity();
-        reportRootCallAllocated(slot.index);
+        reportRootCallAllocated();
         return slot;
       });
     } catch (error) {
@@ -962,9 +904,8 @@ async function runLevel<T>(
       );
     }
     const effectiveMode = agentOptions.mode;
-    // For display in /workflows: the model this agent runs on, its explicit/phase/default
-    // spec. The real resolved id overrides this via onModelResolved once the subagent
-    // session is created.
+    // For display in /workflows: the model this agent runs on, its explicit/phase/default spec. The
+    // real resolved id overrides this via onModelResolved once the subagent session is created.
     let displayModel = modelSpec;
     // A kept turn goes on in its key's session. With no entry yet, it is the session's first turn.
     // A fork's turn finds its parent's session there until its own first turn settles, and forks it.
@@ -989,17 +930,8 @@ async function runLevel<T>(
 
     // Every identity component is computed before the index is allocated. A hash
     // serialization failure therefore consumes no index and leaves no journal gap.
-    const callHash = hashAgentCall(
-      prompt,
-      modelSpec,
-      effectiveMode,
-      assignedPhase,
-      agentOptions,
-      route.agentKey,
-      kept?.lastHash,
-      forking,
-    );
-    const callPath = captureCallPath(vmFilename, preludeLines);
+    const callHash = hashAgentCall(agentOptions.session?.hashed ?? prompt, modelSpec, effectiveMode, assignedPhase, agentOptions, route.agentKey, kept?.lastHash, forking);
+    const callPath = captureCallPath(vmFilename, preludeLines) ?? scriptCalls.current();
     const callInputs = {
       cwd: agentOptions.cwd ?? null,
       isolation: resolvedIsolation ?? null,
@@ -1032,10 +964,10 @@ async function runLevel<T>(
     });
     const callIndex = stepSlot.index;
 
-    const emitAgentEnd = (
-      event: Omit<NonNullable<WorkflowRunOptions["onAgentEnd"]> extends (event: infer E) => void ? E : never, "callIndex" | "scope">,
-    ) => {
-      const terminalEvent = deepFreeze({ ...event, callIndex, scope: runId });
+    // A silent turn's end says so, the turn that ends its step with NO_REPORT ends failed, and a
+    // failed end carries what its call did.
+    const emitAgentEnd = (event: Omit<RunAgentEndPayload, "runId" | "callIndex" | "scope">, record?: RowRecord) => {
+      const terminalEvent = deepFreeze({ ...failedEnd(turnEnd(event, agentOptions.until), record), callIndex, scope: runId });
       guardTerminal("onAgentEnd", () => options.onAgentEnd?.(terminalEvent));
     };
 
@@ -1059,7 +991,7 @@ async function runLevel<T>(
         callIndex,
         path: callPath,
         scope: runId,
-        ...(agentOptions.session?.room === undefined ? {} : { room: agentOptions.session.room }),
+        ...startTags(agentOptions.session, callIndex, state),
       }));
     };
 
@@ -1134,17 +1066,6 @@ async function runLevel<T>(
         ? undefined
         : preparedContinuation?.candidates.get(continuationKey(runId, continuationIndex));
 
-      interface AttemptSlots {
-        sealed: boolean;
-        usage?: AgentUsage;
-        sessionRef?: AgentSessionRef;
-        /** The session's cumulative cost gauge at release; folded into the recorded ref. */
-        sessionCostGauge?: number;
-        modelResolved?: string;
-        provenance?: AgentResultProvenance;
-        history?: AgentHistoryEntry[];
-      }
-
       const recordTokens = (value: unknown, usage: AgentUsage | undefined): number => {
         // A code step uses no model, so it counts no tokens.
         const tokens = codeSpec ? 0 : usage && usage.total > 0 ? usage.total : estimateTokens(value) + estimateTokens(prompt);
@@ -1179,7 +1100,7 @@ async function runLevel<T>(
               phase: assignedPhase,
               keptOpen,
               // A handle's key is its label. agent()'s key starts with a space, so no script names it.
-              ...(sessionKey !== undefined && !sessionKey.startsWith(" ") ? { handle: sessionKey } : {}),
+              ...(sessionKey === undefined ? {} : { key: sessionKey, ...(sessionKey.startsWith(" ") ? {} : { handle: sessionKey }) }),
             })
           : undefined;
 
@@ -1262,7 +1183,7 @@ async function runLevel<T>(
           backendId: slot?.sessionRef?.backendId,
           provenance: slot?.provenance,
           errorRecord,
-        });
+        }, slot?.record);
       };
 
       try {
@@ -1343,7 +1264,9 @@ async function runLevel<T>(
                   cwd: runCwd,
                   mcpServers: agentOptions.mcpServers,
                   images: agentOptions.images,
-                  runId, ...(agentOptions.session?.waits ? { onWait: agentOptions.session.waits } : {}),
+                  runId, ...(sessionKey === undefined ? {} : { sessionKey }), ...(agentOptions.session?.waits ? { onWait: agentOptions.session.waits } : {}), ...(agentOptions.session?.note === undefined ? {} : { note: agentOptions.session.note }), ...(agentOptions.session?.can === undefined ? {} : { can: agentOptions.session.can }), ...(agentOptions.session?.inRoom ? { room: agentOptions.session.inRoom } : {}),
+                  onNote: (sent: string) => void (slot.sealed || (slot.note = sent)),
+                  onRecord: (patch: RowRecord) => void (slot.sealed || (slot.record = { ...slot.record, ...cloneTelemetry(patch) })),
                   ...(continueFromSession === undefined ? {} : { continueFromSession }),
                   // A kept turn sends this step's prompt into its session. Only a resumed, interrupted turn gets the
                   // runner's resume instruction. A session's turn keeps its program open until its step ends (endSession).
@@ -1429,7 +1352,7 @@ async function runLevel<T>(
             }
 
             throwIfHalted();
-            if (isEmptyTextAgentResult(result, agentOptions.schema !== undefined)) {
+            if (isEmptyTextAgentResult(result, agentOptions.schema !== undefined, slot.record?.toolCalls)) {
               throw new WorkflowError("Subagent produced no assistant output", WorkflowErrorCode.AGENT_EMPTY_OUTPUT, {
                 recoverable: true,
                 agentLabel: label,
@@ -1449,6 +1372,9 @@ async function runLevel<T>(
               scope: runId,
               ...(session ? { session } : {}),
               ...(usage ? { usage } : {}),
+              ...(slot.note === undefined ? {} : { note: slot.note }),
+              ...slot.record,
+              ...waitedOf(agentOptions.session?.mark, resultSnapshot, slot.record?.toolCalls),
               call: {
                 kind: "agent" as const,
                 label,
@@ -1479,7 +1405,7 @@ async function runLevel<T>(
               modelResolved: slot.modelResolved,
               backendId: slot.sessionRef?.backendId,
               provenance: slot.provenance,
-            });
+            }, slot.record);
             return result;
           } catch (error) {
             if (!slot.sealed) sealAttempt(slot);
@@ -1578,6 +1504,7 @@ async function runLevel<T>(
       if (signal.aborted || pauseRequested()) stepSlot.interrupt();
       throwIfAborted();
       emitAgentStart();
+      if (!codeSpec) agentRunner.replayed?.({ label, runId, ...(sessionKey === undefined ? {} : { sessionKey }), ...(agentOptions.session?.can === undefined ? {} : { can: agentOptions.session.can }), ...(agentOptions.session?.inRoom ? { room: agentOptions.session.inRoom } : {}) });
       // The recorded session, moved to this call's index, label and phase.
       let cachedSession: AgentSessionRecord | undefined;
       const recordedSession = cloneTelemetry(row.entry.session);
@@ -1601,6 +1528,9 @@ async function runLevel<T>(
         scope: runId,
         ...(cachedSession ? { session: cachedSession } : {}),
         ...(cachedUsage ? { usage: cachedUsage } : {}),
+        ...(row.entry.note === undefined ? {} : { note: row.entry.note }),
+        ...recordOf(row.entry),
+        ...rewaited(agentOptions.session?.mark, row.entry.waited, row.entry.toolCalls),
         call: {
           kind: "agent" as const,
           label,
@@ -1631,6 +1561,8 @@ async function runLevel<T>(
         model: displayModel,
         session: cachedSession,
         usage: cachedUsage,
+        // A row that sent its program nothing replays with no prompt.
+        ...(row.entry.sent === false ? { provenance: { source: "replay" as const, recordedRunId: row.sourceRunId, recordedIndex: row.recordedIndex, sent: false as const } } : {}),
       });
       return resultSnapshot;
     };
@@ -1851,7 +1783,7 @@ async function runLevel<T>(
   let realmPromiseCtor: PromiseConstructor | undefined;
   const tracked = <F extends (...args: never[]) => unknown>(fn: F): F =>
     ((...args: never[]) => {
-      const out = fn(...args);
+      const out = scriptCalls.run(() => fn(...args));
       return out instanceof Promise && realmPromiseCtor ? realmPromiseCtor.resolve(out) : out;
     }) as F;
 
@@ -1868,8 +1800,8 @@ async function runLevel<T>(
     listSavedWorkflows: options.savedWorkflows?.list,
     stepOverrides: options.stepOverrides,
     resolveCwd: (cwd) => resolvePath(baseCwd, cwd ?? "."),
-    labelOf: (key) => sessionLabels.get(key), track: tracked, onDryRunCheck: options.codeEnv?.onDryRunCheck, endSession: endSession(sessions, agentRunner), forkSession: forkSession(sessions),
-    places: stepPlaces, parallel, onRoom: (room) => options.onRoom?.(room, callbackContext),
+    labelOf: (key) => sessionLabels.get(key), nextLabel: (phase) => defaultAgentLabel(phase ?? phaseNow.get(), shared.agentCount + 1), track: tracked, onDryRunCheck: options.codeEnv?.onDryRunCheck, endSession: endSession(sessions, agentRunner), forkSession: forkSession(sessions),
+    places: stepPlaces, parallel, onRoom: (room) => options.rooms?.onRoom?.(room, callbackContext), roomWords: options.rooms?.words, children: agentRunner.children?.scope(runId, () => signal.aborted || pauseRequested()),
   });
 
   const context = vm.createContext({
@@ -1962,7 +1894,7 @@ async function runLevel<T>(
     ...(state.fallbacks.length === 0 ? {} : { fallbacks: state.fallbacks }),
     ...(state.checkpointsTaken.length === 0 ? {} : { checkpointsTaken: state.checkpointsTaken }),
     calls: Object.freeze([...state.calls]) as WorkflowCallRecord[],
-    callsAllocated: state.callSeq,
+    callsAllocated: state.callsOpened,
     ...(resumePlan
       ? { resumeReport: buildResumeReport(resumePlan, decisionLog.decisions()) }
       : {}),
@@ -2177,28 +2109,6 @@ function hashAgentCall(
   return createHash("sha256").update(identity).digest("hex");
 }
 
-/** Checks a step's session and until fields, which session handles and agent() send. */
-function checkSessionFields(options: AgentOptions): void {
-  const refuse = (message: string): never => {
-    throw new WorkflowError(message, WorkflowErrorCode.SCRIPT_VALIDATION_ERROR, { recoverable: false });
-  };
-  checkUntil(options.until);
-  const session = options.session as unknown;
-  if (session === undefined) return;
-  if (session === null || typeof session !== "object" || Array.isArray(session)) refuse("session takes an object");
-  const { key, start, once, place, worktree, waits, room, ...rest } = session as Record<string, unknown>;
-  if (Object.keys(rest).length > 0) refuse(`session takes key, start, once, place, worktree, waits and room, not ${Object.keys(rest).join(", ")}`);
-  if (room !== undefined && (typeof room !== "object" || room === null || typeof (room as RoomTag).name !== "string" || !Number.isSafeInteger((room as RoomTag).call))) refuse("session.room is a room's name and call");
-  if (waits !== undefined && typeof waits !== "function") refuse("session.waits is a function");
-  if (once !== undefined && typeof once !== "boolean") refuse("session.once is true or false");
-  if (start !== "fresh" && start !== "kept" && start !== "fork") refuse('session.start is "fresh", "kept" or "fork"');
-  if (key !== undefined && (typeof key !== "string" || key.trim() === "")) refuse("session.key is a label");
-  if (start !== "fresh" && key === undefined) refuse(`a ${start === "fork" ? "forked" : "kept"} session needs a key`);
-  if (place !== undefined && place !== "worktree") refuse('session.place is "worktree"');
-  if (worktree !== undefined && (typeof worktree !== "string" || !isAbsolute(worktree))) refuse("session.worktree is a folder's full path");
-  if (worktree !== undefined && place === undefined) refuse("session.worktree needs place");
-}
-
 /**
  * A step's system text: its agent's prompt and its label. It holds nothing that changes between
  * the steps of one session, such as the phase, so it is the same on every turn of a kept session
@@ -2215,7 +2125,10 @@ function buildAgentInstructions(agentType: string | undefined, agentPrompt: stri
   return lines.length ? lines.join("\n\n") : undefined;
 }
 
-function isEmptyTextAgentResult(result: unknown, hasSchema: boolean | undefined): boolean {
+/** Whether a step with no schema gave empty text with no accepted done report as its call's last. */
+function isEmptyTextAgentResult(result: unknown, hasSchema: boolean | undefined, calls: RowRecord["toolCalls"]): boolean {
+  const report = calls?.filter((made) => made.tool === "report" && made.reply.accepted).at(-1);
+  if ((report?.args as { status?: unknown } | undefined)?.status === "done") return false;
   return hasSchema !== true && typeof result === "string" && result.trim().length === 0;
 }
 

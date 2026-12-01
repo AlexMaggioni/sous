@@ -2,6 +2,7 @@
 // since its last save come from the event log, and each step gets the tries its call took.
 
 import { foldStep } from "../display.js";
+import type { ChildLine } from "../protocol/calls.js";
 import type { PersistedRunState } from "./persistence/run-persistence.js";
 import type { HomePaths } from "./home.js";
 import { loadRecord, scopePrefix, type RunRecord } from "./records.js";
@@ -14,7 +15,24 @@ export type TriedStep = SavedStep & { tries?: number };
 
 /** A step as readers show it. Its status may also be "asks", which the engine never saves. See
  *  withAsking. */
-export type Step = Omit<TriedStep, "status"> & { status: SavedStep["status"] | "asks" };
+export type Step = Omit<TriedStep, "status"> & { status: SavedStep["status"] | "asks"; parent?: StepParent };
+
+/** The session that started a helper's step with `start`: its label, and the index of its turn that did. */
+export interface StepParent {
+  label: string;
+  turn: number;
+}
+
+/** The steps, each step of a helper with its parent from the run's child `lines`. A helper's name
+ *  is its step's label, in the run or nested run its parent runs in. */
+export function withParents(steps: Step[], lines: readonly ChildLine[], runId: string): Step[] {
+  if (!lines.length) return steps;
+  return steps.map((step) => {
+    const scope = typeof step.scope === "string" ? step.scope : runId;
+    const line = lines.find((one) => one.name === step.label && one.parent.scope === scope);
+    return line ? { ...step, parent: { label: line.parent.label, turn: line.turn } } : step;
+  });
+}
 
 /** The steps, each run's own step with the tries its call took when more than one. The state keeps
  *  the calls of the run itself, not those of its nested runs. */

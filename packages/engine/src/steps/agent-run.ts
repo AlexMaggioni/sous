@@ -5,6 +5,9 @@ import type { AgentHistoryEntry } from "./agent-history.js";
 import type { McpServerConfig } from "./mcp-config.js";
 import type { StepRoute } from "./agent-runner.js";
 import type { AgentSessionRef } from "../workflow-result.js";
+import type { CallReply, RecordedCall, Recoveries, ReportArgs, SayArgs, SessionRef, SubagentRecord } from "../protocol/calls.js";
+import type { Can } from "../protocol/grants.js";
+import type { Delivery } from "../protocol/queue.js";
 
 /** Real token/cost usage for ONE subagent run. Delivered OUT-OF-BAND via
  *  EngineFields.onUsage — NEVER via run()'s return value. Fires on BOTH the success
@@ -48,12 +51,21 @@ export type ContinuationAttempt =
  *  from a recording. Generic — any memoizing or record/replay wrapper can report it;
  *  the engine never fabricates a value; absence means an ordinary live call. */
 export type AgentResultProvenance =
-  | { source: "live"; overrideModel?: string; continuation?: ContinuationAttempt }
+  | {
+      source: "live";
+      overrideModel?: string;
+      continuation?: ContinuationAttempt;
+      /** false when the turn sent its program nothing, since a person's report in the session they
+       *  stepped into gave its value. The step's record then holds no prompt. */
+      sent?: false;
+    }
   | {
       source: "replay";
       recordedRunId?: string;
       recordedIndex?: number;
       hashMatched?: boolean;
+      /** false when the replayed row sent its program nothing, as the live one did. */
+      sent?: false;
     };
 
 export interface PromptImage {
@@ -76,23 +88,26 @@ export interface EngineFields<S extends TSchema | undefined = TSchema | undefine
   /** Human label for logs/telemetry. NOT part of the resume identity hash. */
   label?: string;
   /** typebox schema. Present => result is Static<schema>; absent => result is text.
-   *  KEPT as typebox: it is JSON.stringify'd into the resume hash (hashAgentCall,
-   *  workflow.ts:1062), so its exact serialization is part of journal identity AND it
-   *  already IS a JSON Schema object that feeds Claude outputFormat / Codex outputSchema
-   *  downstream. Freeze the exact object handed to hashAgentCall; normalize for Codex on
-   *  a COPY, never mutate the hashed value. */
+   *  KEPT as typebox: it is JSON.stringify'd into the resume hash (hashAgentCall), so its exact
+   *  serialization is part of journal identity. The agent gets it in its turn's note, and its
+   *  report's result must fit it. Never mutate the hashed value. */
   schema?: S;
-  /** Set when the step runs until the agent says done. Each turn then answers with the status
+  /** Set when the step runs until the agent says done. Each turn's report then gives the status
    *  object, and the steps module returns that object. */
   untilDone?: true;
   /** False keeps the agent from asking the person: no "question" status, and the program's own
    *  question tool stays off. Otherwise a turn whose agent calls that tool ends as a question.
    *  The engine hashes it. */
   ask?: false;
-  /** The step's limits on the turns the steps module sends. `maxRepairs` caps the repair turns,
-   *  with no cap when unset. `turnsLeft` is how many turns the step's maxTurns leaves for this
-   *  call. Reaching either fails the step with STEP_LIMIT. NOT hashed. */
+  /** The step's limits on the turns the steps module sends. `maxRepairs` caps the refused stops
+   *  and status questions, with no cap when unset. `turnsLeft` is how many turns the step's
+   *  maxTurns leaves for this call, and reaching it fails the step with STEP_LIMIT. `repairsLeft`
+   *  is how many refused stops the step's maxRepairs leaves for this call: at 0 the call's program
+   *  gets no stop hook. A call of a step with until "turn" whose refused stops go past it fails the
+   *  step with NO_REPORT. NOT hashed. */
   limits?: StepLimits;
+  /** Set on the turn the step sends as its status question, so its row counts one. NOT hashed. */
+  statusQuestion?: true;
   /** The step's system text: its agent's prompt and its label. The engine builds it, the same for
    *  every turn of one session. NOT hashed. */
   instructions?: string;
@@ -113,6 +128,16 @@ export interface EngineFields<S extends TSchema | undefined = TSchema | undefine
   onUsage?: (usage: AgentUsage) => void;
   /** Called once when the turn waits because a person holds its session. NOT hashed. */
   onWait?: () => void;
+  /** The turn's own note: sous's words for this turn, such as a room's rules and messages. The
+   *  harness sends it apart from the prompt, before it, and only with the first turn of the call.
+   *  Scripts do not set it. NOT hashed. */
+  note?: string;
+  /** Called with the note the turn is sent with, its own and the resume's joined, when it has one.
+   *  NOT hashed. */
+  onNote?: (note: string) => void;
+  /** Adds to the turn's journal row what its sous tool calls, recoveries and subagents were. Each
+   *  call merges its fields over the ones before. NOT hashed. */
+  onRecord?: (patch: RowRecord) => void;
   /** Out-of-band result provenance for the current attempt. The last report received
    *  before the attempt settles wins; late reports are dropped by the engine. */
   onResultProvenance?: (provenance: AgentResultProvenance) => void;
@@ -164,6 +189,25 @@ export interface EngineFields<S extends TSchema | undefined = TSchema | undefine
    *  program forks the session into a new one, which the turn reports, and the original stays as
    *  it was. NOT hashed here: the engine puts `fork` in the call hash itself. */
   fork?: boolean;
+  /** The `can` of the session() or agent() the step runs on (StepSession.can). The steps module
+   *  resolves it into the session's grant, which decides the tools the session lists and what it
+   *  reaches. A held program keeps the tools of the turn that started it. NOT hashed. */
+  can?: Can;
+  /** The room the step's turn is in: a turn of the room's talk (`talk`), or a send with `in`. Its
+   *  members and decider are labels. A say to the members goes to the room's transcript only, and
+   *  `"all"` means them. A turn of the talk ends with a done or working report, and only the
+   *  decider's report carries a result, which `schema` checks. NOT hashed. */
+  room?: { name: string; members: string[]; decider?: string; talk?: true };
+  /** The engine's key of the step's session, as turns/session.ts makes it: a handle's label, or an
+   *  agent() step's key. The worker names the session's token with it. NOT hashed. */
+  sessionKey?: string;
+  /** Environment the step's program gets over the person's own, such as its session's
+   *  SOUS_SESSION_TOKEN. A held program keeps the env of the turn that started it. NOT hashed. */
+  env?: Record<string, string>;
+  /** The paths the step's program may not write, and the paths it must write beyond its own roots
+   *  (Step.sandbox): the run's kept-out list (runs/keep-out.ts), which the worker gives agent steps
+   *  only. Omitted => no sandbox. A held program keeps the list of the turn that started it. NOT hashed. */
+  sandbox?: { denyWrite: string[]; allowWrite: string[] };
   /** This turn is one of a step's turns: its program stays open for the step's next turn, until
    *  the engine calls AgentRunner.release with the session. NOT hashed. */
   hold?: boolean;
@@ -197,12 +241,29 @@ export interface EngineFields<S extends TSchema | undefined = TSchema | undefine
   callInputsHash?: string;
 }
 
+/** What a turn adds to its journal row through EngineFields.onRecord. */
+export interface RowRecord {
+  toolCalls?: RecordedCall[];
+  /** The calls of the person's program in the session they stepped into, as the run's rows keep them. */
+  joined?: RecordedCall[];
+  recoveries?: Recoveries;
+  subagents?: SubagentRecord[];
+  /** false when the turn sent its program nothing, since a person's report in the session they
+   *  stepped into gave its value. A replay of the row then records no prompt either. */
+  sent?: false;
+  /** The messages the turn's note block delivered, in the order it delivered them. */
+  deliveries?: Delivery[];
+  /** A child's turn: its parent session and the parent's turn that started it, as its line has them. */
+  parent?: { session: SessionRef; turn: number };
+}
+
 /** The limits of one call. EngineFields.limits says more. */
 export interface StepLimits {
   maxRepairs?: number;
   /** The step's maxTurns, which the error names. */
   maxTurns?: number;
   turnsLeft?: number;
+  repairsLeft?: number;
 }
 
 /** What the engine sends the runner for one agent call. */
@@ -227,9 +288,19 @@ export interface PlannedRequest extends Omit<EngineFields, "callIndex" | "callHa
   disallowedToolNames?: string[];
   /** The account the step's harness runs as. */
   account?: Account;
-  /** A resume's note on a slash prompt, which goes apart from the prompt. On a plain prompt the
-   *  note is in the prompt, after a blank line. */
+  /** The note the turn is sent with: its own note and the resume's, joined. It goes apart from the
+   *  prompt, which stays as written. */
   note?: string;
+  /** Calls `report` as a program calls mcp__sous__report, in memory, since a runner has no
+   *  endpoint. The steps module checks it as it checks a program's call and gives the same reply:
+   *  arguments that do not fit the tool are refused with bad_arguments, a question with `ask:
+   *  false` with ask_off, and a done result that does not fit the step's schema with bad_result.
+   *  The turn's last accepted report gives the step its value. The steps module always sets it.
+   *  It is optional so that a test's AgentRunner, which takes a StepRequest, can stand in. */
+  report?(args: ReportArgs): CallReply;
+  /** Calls `say` as a program calls mcp__sous__say, in memory. The steps module answers it against
+   *  the step's grant, as it answers a program's call, and records it with the turn's reports. */
+  say?(args: SayArgs): CallReply;
 }
 
 /** The result side of the seam: schema => the validated object, no schema => text.

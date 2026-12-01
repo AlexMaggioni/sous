@@ -29,7 +29,9 @@ import { Page } from "../page.tsx";
 import { NeedsYou } from "./needs-you.tsx";
 import { Notices } from "./notices.tsx";
 import { RunActions } from "./run-actions.tsx";
+import { ChildRuns } from "./child-runs.tsx";
 import { RoomCall } from "./room-call.tsx";
+import { recoveryTotal } from "./sous-calls.tsx";
 import { StepCall } from "./step-call.tsx";
 import { useNow } from "./use-now.ts";
 import { visible } from "../../visible.ts";
@@ -66,9 +68,23 @@ function placeFact(run: RunPage): Fact {
   return { label: "Place", value: run.place === "folder" ? "The project folder" : run.place === "worktree" ? "A worktree" : "A scratch folder" };
 }
 
+/** The run a child run's step started it from, as a link, and that step's session. */
+function StartedBy({ run, session }: { run: string; session?: string }) {
+  return (
+    <>
+      from{" "}
+      <Link to="/runs/$runId" params={{ runId: run }} className="rounded-sm font-mono underline decoration-1 underline-offset-2 hover:text-fg">
+        {run}
+      </Link>
+      {session !== undefined && `, session ${visible(session)}`}
+    </>
+  );
+}
+
 /** `search` opens the workflow as seen from the run's project. */
 function runFacts(run: RunPage, now: number, readAt: number, search: ProjectSearch): Fact[] {
   const duration = runDuration(run, now, readAt);
+  const recoveries = run.steps.reduce((sum, step) => sum + recoveryTotal(step.recoveries), 0);
   const facts: (Fact | false)[] = [
     // The title is the workflow's name unless the run was given its own.
     run.title !== run.workflow && {
@@ -90,13 +106,14 @@ function runFacts(run: RunPage, now: number, readAt: number, search: ProjectSear
       ),
     },
     placeFact(run),
-    { label: "Started by", value: <OriginChip origin={run.origin} /> },
+    { label: "Started by", value: <OriginChip origin={run.origin} />, sub: run.startedBy && <StartedBy {...run.startedBy} /> },
     { label: "Started", value: <RelativeTime at={run.startedAt} /> },
     !!run.endedAt && { label: "Finished", value: <RelativeTime at={run.endedAt} /> },
     duration !== undefined && { label: "Duration", value: formatDuration(duration) },
     // A run of code steps only, or one whose agents have not reported yet, has no tokens to show.
     run.tokens > 0 && { label: "Tokens", value: formatTokens(run.tokens) },
     run.cost !== undefined && { label: "Cost", value: formatCost(run.cost) },
+    recoveries > 0 && { label: "Recoveries", value: String(recoveries) },
   ];
   return facts.filter((f): f is Fact => f !== false);
 }
@@ -178,7 +195,8 @@ function Loaded({ run, readAt, search }: { run: RunPage; readAt: number; search:
   useShift(views, run.id);
   const selected = search.step && plan ? findPart(plan.graph, search.step) : undefined;
   // While the failed step is selected, its "Resume from here" is the page's one primary.
-  const primaryHere = selected?.t === "leaf" && selected.status === "failed" && run.can.resume && run.questions.length === 0;
+  const call = selected?.t === "box" ? selected.head : selected;
+  const primaryHere = call?.t === "leaf" && call.status === "failed" && run.can.resume && run.questions.length === 0;
   const setView = (next: "graph" | "steps") => void navigate({ search: (s) => ({ step: s.step, view: next === "steps" ? "steps" : undefined }), replace: true });
   const setStep = (key: string | undefined) => void navigate({ search: (s) => ({ view: s.view, step: key }), replace: true });
   const done = run.steps.filter((s) => s.status === "done").length;
@@ -234,12 +252,13 @@ function Loaded({ run, readAt, search }: { run: RunPage; readAt: number; search:
             project={run.project.dir}
             onLine={(line, flow) => void navigate({ to: "/workflows/$name", params: { name: flow ?? run.workflow }, search: { ...seenFromRun, view: "source", line } })}
             call={(leaf, about, node) => (
-              <StepCall key={leaf.key} run={run} leaf={leaf} now={now} primary={primaryHere} onSelect={setStep} about={about} source={node?.t === "step" ? node.code : undefined} onPassed={pass} />
+              <StepCall key={`${leaf.key} ${search.step ?? ""}`} run={run} leaf={leaf} now={now} primary={primaryHere} onSelect={setStep} about={about} source={node?.t === "step" ? node.code : undefined} onPassed={pass} opened={search.step} />
             )}
             room={(box, about) => <RoomCall key={box.key} run={run} box={box} onSelect={setStep} about={about} />}
             empty={<p className="mt-4 text-muted">{isLive(run.status) ? "No step has started yet. Steps show here as they start." : "This run ran no steps."}</p>}
           />
         </div>
+        <ChildRuns runs={run.childRuns ?? []} />
       </div>
     </Page>
   );

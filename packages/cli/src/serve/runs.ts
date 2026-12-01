@@ -4,6 +4,8 @@
 
 import { basename } from "node:path";
 import {
+  callRecords,
+  childRuns,
   innerFlows,
   isAgentCall,
   listRuns,
@@ -16,15 +18,17 @@ import {
   runTexts,
   scopePrefix,
   stepView,
+  unreadMessages,
   workerRuns,
   workflowFlow,
+  type CallRecord,
   type HomePaths,
   type RunDetail,
   type RunQuestion,
   type RunRecord,
   type RunView,
 } from "@sous-run/engine";
-import type { Activity, Flow, Harness, NestedRun, Project, Question, RunPage, RunRow, Status, Step, StepDetail } from "@sous-run/view";
+import type { Activity, ChildRun, Delivery, Flow, Harness, NestedRun, Project, Question, RunPage, RunRow, SousCall, Status, Step, StepDetail } from "@sous-run/view";
 
 /** The contract's status for each of the pause rule's. */
 const STATUS: Record<RunView["status"], Status> = {
@@ -56,6 +60,7 @@ const WORDS: Record<Status, string> = {
   queued: "Starting",
   running: "Running",
   done: "Done",
+  silent: "Silent",
   paused: "Paused",
   stopped: "Stopped",
   skipped: "Skipped",
@@ -164,6 +169,9 @@ function stepStatus(status: string, scope: string, label: string, state: RunStat
       return "queued";
     case "done":
       return "done";
+    // The call's turn ended with no report to sous.
+    case "silent":
+      return "silent";
     case "error":
       return "failed";
     case "skipped":
@@ -193,12 +201,33 @@ function previewOf(step: EngineStep): string | undefined {
   return text.length > PREVIEW ? `${text.slice(0, PREVIEW - 3)}...` : text;
 }
 
-/** The run's step calls, in start order, each with the name and the call number `sous step` takes. */
-function stepsOf(detail: RunDetail, state: RunState): Step[] {
+/** A call's record, by its scope and call index. */
+const recordKey = (scope: string, callIndex: number | undefined) => `${scope}#${callIndex}`;
+
+/**
+ * The key of the call whose turn started a helper: the parent session's step of that turn in the
+ * helper's run, else its latest step that started before the helper's first turn, since a turn that
+ * runs again may take another index. Every turn of the helper keys the same call.
+ */
+function parentKey(steps: EngineStep[], at: number, scope: string, scopeOf: (step: EngineStep) => string): string | undefined {
+  const helper = steps[at];
+  const parent = helper?.parent;
+  if (!parent) return undefined;
+  const first = steps.findIndex((step) => step.label === helper.label && scopeOf(step) === scope);
+  const ofParent = steps.filter((step, i) => step.label === parent.label && scopeOf(step) === scope && (step.callIndex === parent.turn || i < first));
+  const hit = ofParent.find((step) => step.callIndex === parent.turn) ?? ofParent[ofParent.length - 1];
+  return hit ? `${scope}:${hit.id}` : undefined;
+}
+
+/** The run's step calls, in start order, each with the name and the call number `sous step` takes,
+ *  the recoveries its journal row counts, and for a helper's turn the session's call that started it. */
+function stepsOf(detail: RunDetail, state: RunState, records: CallRecord[]): Step[] {
   const id = detail.record.runId;
   const calls = new Map<string, number>();
-  return detail.steps.map((step) => {
-    const scope = typeof step.scope === "string" ? step.scope : id;
+  const recoveries = new Map(records.flatMap((record) => (record.recoveries ? [[recordKey(record.scope, record.callIndex), record.recoveries] as const] : [])));
+  const scopeOf = (step: EngineStep) => (typeof step.scope === "string" ? step.scope : id);
+  return detail.steps.map((step, at) => {
+    const scope = scopeOf(step);
     const name = `${scopePrefix(id, scope, detail.record.nested)}${step.label}`;
     const call = (calls.get(name) ?? 0) + 1;
     calls.set(name, call);
@@ -206,6 +235,8 @@ function stepsOf(detail: RunDetail, state: RunState): Step[] {
     const tokens = step.tokens ?? step.usage?.total;
     const durationMs = durationOf(step.startedAt, step.endedAt);
     const preview = previewOf(step);
+    const took = step.callIndex === undefined ? undefined : recoveries.get(recordKey(scope, step.callIndex));
+    const parentOf = parentKey(detail.steps, at, scope, scopeOf);
     return {
       key: `${scope}:${step.id}`,
       label: step.label,
@@ -225,6 +256,9 @@ function stepsOf(detail: RunDetail, state: RunState): Step[] {
       ...(preview === undefined ? {} : { preview }),
       ...(step.tries ? { tries: step.tries } : {}),
       ...(step.room ? { room: step.room } : {}),
+      ...(step.inSend ? { inSend: { send: step.inSend.send, turn: step.inSend.turn, first: step.inSend.first } } : {}),
+      ...(took ? { recoveries: { refusedStops: took.refusedStops, statusQuestions: took.statusQuestions, refusedCalls: took.refusedCalls } } : {}),
+      ...(step.parent ? { parent: { session: step.parent.label, turn: step.parent.turn, ...(parentOf ? { key: parentOf } : {}) } } : {}),
     };
   });
 }
@@ -264,8 +298,18 @@ function programsOf(record: RunRecord): RunPage["programs"] {
   return Object.keys(out).length ? out : undefined;
 }
 
-/** One run whole: its row, where it works, its steps, questions, nested runs and graphs, and the
- *  actions that fit its state. */
+/** The runs that steps of the run started, oldest first, each with the label of the session that
+ *  started it when its record names one. */
+function childRunsOf(paths: HomePaths, id: string): ChildRun[] {
+  return listRuns(paths, { records: childRuns(paths, id) }).map((view) => {
+    const { workflow, status, statusText } = runRow(view);
+    const session = view.record.startedBySession?.label;
+    return { id: view.record.runId, workflow, status, statusText, ...(session === undefined ? {} : { startedBy: session }) };
+  });
+}
+
+/** One run whole: its row, where it works, its steps, questions, nested runs, child runs and
+ *  graphs, the run that started it, and the actions that fit its state. */
 export function runPage(paths: HomePaths, id: string): RunPage {
   const detail = runDetail(paths, id);
   const { record } = detail;
@@ -281,6 +325,8 @@ export function runPage(paths: HomePaths, id: string): RunPage {
   const pauseReason = pauseReasonOf(detail);
   const programs = programsOf(record);
   const can = runActions(detail);
+  const children = childRunsOf(paths, id);
+  const session = record.startedBySession?.label;
   return {
     ...row,
     cwd: record.cwd,
@@ -295,9 +341,11 @@ export function runPage(paths: HomePaths, id: string): RunPage {
     ...(detail.failure ? { failure: detail.failure } : {}),
     ...(detail.result === undefined ? {} : { result: detail.result }),
     questions: detail.questions.map((question) => questionOf(question, record)),
-    steps: stepsOf(detail, runState(detail)),
+    steps: stepsOf(detail, runState(detail), callRecords(paths, record.runId)),
     ...(detail.engineState?.rooms?.length ? { rooms: detail.engineState.rooms } : {}),
     nested,
+    ...(children.length ? { childRuns: children } : {}),
+    ...(record.startedByRun ? { startedBy: { run: record.startedByRun, ...(session === undefined ? {} : { session }) } } : {}),
     ...flowsOf(texts.script, texts.workflows, record),
     can: { ...can, resumeChoice: can.resume && texts.changed.length > 0, rerun: true },
     ...(record.rerunOf ? { rerunOf: record.rerunOf } : {}),
@@ -305,19 +353,68 @@ export function runPage(paths: HomePaths, id: string): RunPage {
   };
 }
 
-/** An activity entry in the page's words. A message sous tell sent is a note. */
-function activityOf(line: { seq: number; at: string; kind: string; text: string; tool?: string }): Activity {
+/** An activity entry in the page's words. A message sous tell sent is a note. A subagent's line keeps its id. */
+function activityOf(line: { seq: number; at: string; kind: string; text: string; tool?: string; subagent?: string }): Activity {
   const kind = line.kind === "tell" ? "note" : (line.kind as Activity["kind"]);
-  return { seq: line.seq, at: line.at, kind, text: line.text, ...(line.tool ? { tool: line.tool } : {}) };
+  return { seq: line.seq, at: line.at, kind, text: line.text, ...(line.tool ? { tool: line.tool } : {}), ...(line.subagent === undefined ? {} : { subagent: line.subagent }) };
 }
 
-/** One call of a step whole, by its name in the log, the last call unless `call` names one. */
+/** Whom a say named: "all", or its labels each once. None for another tool, or a `to` that is neither. */
+function sayTo(tool: string, args: unknown): SousCall["to"] {
+  const to = tool === "say" && args !== null && typeof args === "object" ? (args as { to?: unknown }).to : undefined;
+  if (to === "all") return to;
+  return Array.isArray(to) && to.every((label) => typeof label === "string") ? [...new Set(to)] : undefined;
+}
+
+/** A call to sous's tools in the page's words. A call of the person's joined session is marked. */
+function sousCallOf(made: NonNullable<CallRecord["toolCalls"]>[number], joined: boolean): SousCall {
+  const { reply } = made;
+  const to = sayTo(made.tool, made.args);
+  return {
+    tool: made.tool,
+    args: made.args,
+    turn: made.turn,
+    accepted: reply.accepted,
+    ...(reply.accepted ? {} : { code: reply.code }),
+    text: reply.text,
+    ...(joined ? { joined: true as const } : {}),
+    ...(made.subagent === undefined ? {} : { subagent: made.subagent }),
+    ...(to === undefined ? {} : { to }),
+  };
+}
+
+type EngineDelivery = NonNullable<CallRecord["deliveries"]>[number];
+
+/** A message in the page's words: its sender's session by its label, and a subagent that sent it
+ *  with its type when a record of a call in the sender's run names it. */
+function deliveryOf({ id, from, text, result }: EngineDelivery, records: readonly CallRecord[]): Delivery {
+  const subagentType = from.kind === "agent" && from.subagent !== undefined ? records.flatMap((one) => (one.scope === from.session.scope ? (one.subagents ?? []) : [])).find((one) => one.id === from.subagent)?.type : undefined;
+  const sender = from.kind === "person" ? from : { ...from, session: from.session.label, ...(subagentType === undefined ? {} : { subagentType }) };
+  return { id, from: sender, text, ...(result === undefined ? {} : { result }) };
+}
+
+/** The calls to sous's tools of a step call's record: the agent's own, then those of the session the person stepped into. */
+const sousCallsOf = (record: CallRecord | undefined): SousCall[] => [...(record?.toolCalls ?? []).map((made) => sousCallOf(made, false)), ...(record?.joined ?? []).map((made) => sousCallOf(made, true))];
+
+/** One call of a step whole, by its name in the log, the last call unless `call` names one. The last
+ *  call also has the messages to its session that no turn read. One is read by no turn when no
+ *  turn can read it any more: the run is over, with no worker and an end status, or it is a
+ *  child's message its parent had not read when the parent's step ended (DESIGN "Children"). Any
+ *  other waits for a turn, whatever the step's status, since the session's next send may read it. */
 export function stepDetail(paths: HomePaths, runId: string, name: string, call?: number): StepDetail {
   const view = stepView(paths, runId, name, { full: true, ...(call === undefined ? {} : { call }) });
   const run = readRun(paths, runId);
   const label = view.step.slice(scopePrefix(run.record.runId, view.scope, run.record.nested).length);
   const status = stepStatus(view.status, view.scope, label, runState(run));
   const durationMs = durationOf(view.startedAt, view.endedAt);
+  const records = callRecords(paths, run.record.runId);
+  const record = view.callIndex === undefined ? undefined : records.find((one) => one.scope === view.scope && one.callIndex === view.callIndex);
+  const sousCalls = sousCallsOf(record);
+  // What no turn of the session read shows on its last call.
+  const unread = view.call === view.calls ? unreadMessages(paths, run.record.runId).filter(({ message }) => message.to.scope === view.scope && message.to.label === label) : [];
+  const over = !workerRuns(run) && ENDED.has(statusOf(run));
+  const lost = unread.filter((one) => over || one.late).map(({ message }) => deliveryOf(message, records));
+  const waiting = unread.filter((one) => !over && !one.late).map(({ message }) => deliveryOf(message, records));
   return {
     name: view.step,
     scope: view.scope,
@@ -336,5 +433,10 @@ export function stepDetail(paths: HomePaths, runId: string, name: string, call?:
     ...(view.failure === undefined ? {} : { failure: view.failure }),
     ...(view.session ? { session: view.session } : {}),
     activity: view.activity.map(activityOf),
+    ...(sousCalls.length ? { sousCalls } : {}),
+    ...(record?.subagents?.length ? { subagents: record.subagents.map((one) => ({ ...one })) } : {}),
+    ...(record?.deliveries?.length ? { deliveries: record.deliveries.map((one) => deliveryOf(one, records)) } : {}),
+    ...(lost.length ? { unread: lost } : {}),
+    ...(waiting.length ? { waiting } : {}),
   };
 }

@@ -7,6 +7,7 @@ import type { AgentRunner } from "../src/steps/agent-runner.js";
 import { lookupAgents } from "../src/agents.js";
 import { createSteps } from "../src/steps/steps.js";
 import { runWorkflow } from "../src/workflow.js";
+import { reporting } from "./helpers/runners.js";
 
 test("parallel completion order and dynamic branches preserve their actual routes", async () => {
   const calls: Array<{ prompt: string; model?: string }> = [];
@@ -28,7 +29,7 @@ await parallel([
 const choice = await agent("choose", { model: "codex" });
 if (choice === "choose") return agent("live-branch", { model: "pi/provider/model" });
 return agent("mock-branch", { model: "opencode/provider/model" });`, {
-    agent, concurrency: 2, persistLogs: false,
+    agent: reporting(agent), concurrency: 2, persistLogs: false,
   });
   assert.deepEqual(calls, [
     { prompt: "slow", model: "claude" }, { prompt: "fast", model: "codex" },
@@ -44,7 +45,7 @@ await agent("workflow default");
 phase("Review");
 await agent("phase");
 return agent("explicit", { model: "opencode" });`, {
-    agent: { async run(_prompt, options) { routes.push(options.model); return "ok"; } },
+    agent: reporting({ async run(_prompt, options) { routes.push(options.model); return "ok"; } }),
     persistLogs: false,
   });
   assert.deepEqual(routes, ["codex", "claude", "opencode"]);
@@ -66,7 +67,7 @@ await agent("phase");
 return agent("explicit", { model: "claude/explicit" });`, {
       agent: createSteps({
         cwd: projectDir,
-        inner: { async run(_prompt, options) { routes.push(options.model); return "ok"; } },
+        inner: reporting({ async run(_prompt, options) { routes.push(options.model); return "ok"; } }),
         agents: lookupAgents({ projectDir, rulesyncGlobal: join(root, "aiglobal"), defaultHarness: "claude", env }),
       }),
       persistLogs: false,
@@ -79,7 +80,7 @@ return agent("explicit", { model: "claude/explicit" });`, {
 
 test("aggregator selectors fail before dispatch", async () => {
   await assert.rejects(runWorkflow(`export const meta = { name: "selector", description: "Discovery is explicit" }; return agent("work", { model: "opencode/openrouter/*" });`, {
-    agent: { async run() { assert.fail("selectors must never dispatch"); } }, persistLogs: false,
+    agent: reporting({ async run() { assert.fail("selectors must never dispatch"); } }), persistLogs: false,
   }), /discovery selector/);
 });
 
@@ -91,7 +92,7 @@ const options = { model: "codex/high" };
 const pending = agent("work", options);
 options.model = "codex/low";
 return await pending;`, {
-    agent: { async run(_prompt, options) { dispatched.push(options.model); return "ok"; } },
+    agent: reporting({ async run(_prompt, options) { dispatched.push(options.model); return "ok"; } }),
     onAgentStart: (event) => seen.push(event.model),
     persistLogs: false,
   });

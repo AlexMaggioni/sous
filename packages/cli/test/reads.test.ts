@@ -13,6 +13,7 @@ import { deadPid } from "./helpers/process.js";
 // the engine leave it, so the test also shows that sous reads today's files.
 
 delete process.env.SOUS_RUN_ID;
+delete process.env.SOUS_SESSION_TOKEN;
 delete process.env.CLAUDECODE;
 
 function writeJson(file: string, value: unknown): void {
@@ -210,7 +211,7 @@ describe("sous's reads", () => {
 for (let i = 0; i < 40; i++) await agent('part ' + i, { label: 'said ${'"'.repeat(40)} ' + i })
 return 1`;
     const { paths, projectDir } = testHome({ loud });
-    const workers = inProcess({ inner: { run: async () => "ok" } as unknown as InnerRunner });
+    const workers = inProcess({ inner: doneRunner("ok") });
     const { runId } = await started(paths, projectDir, workers, ["loud"]);
     assert.equal((await workers.ended(runId))?.status, "completed");
     const result = await sous(paths, ["log", runId, "--json"]);
@@ -321,8 +322,19 @@ return await agent('wait here', { label: 'slow' })`;
 function heldRunner(): { runner: InnerRunner; release: () => void } {
   let release!: () => void;
   const held = new Promise<void>((done) => (release = done));
-  const runner = { run: async () => (await held, "late") } as unknown as InnerRunner;
-  return { runner, release };
+  return { runner: doneRunner("late", held), release };
+}
+
+/** A runner that waits for `held`, when given, then reports done with `value` through the step's
+ *  report, as a program does, and gives it. */
+function doneRunner(value: string, held?: Promise<void>): InnerRunner {
+  return {
+    run: async (_prompt, request) => {
+      await held;
+      request.report?.({ status: "done", result: value });
+      return value;
+    },
+  };
 }
 
 /** The --json reply sous printed, with its notes and next checked. */
@@ -965,7 +977,7 @@ describe("piece 5: sous log --json --after", () => {
 for (let i = 0; i < 40; i++) await agent('Do part ' + i + '. ' + 'Take care. '.repeat(20), { label: 'part ' + i })
 return 1`;
     const { paths, projectDir } = testHome({ many });
-    const workers = inProcess({ inner: { run: async () => "ok" } as unknown as InnerRunner });
+    const workers = inProcess({ inner: doneRunner("ok") });
     const { runId } = await started(paths, projectDir, workers, ["many"]);
     assert.equal((await workers.ended(runId))?.status, "completed");
     const seen: LogPage["events"] = [];

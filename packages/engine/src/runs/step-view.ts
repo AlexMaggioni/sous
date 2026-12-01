@@ -5,8 +5,9 @@
 import { harnessName, isHarness } from "../agents.js";
 import { EXEC_MODEL } from "../code-steps.js";
 import type { PersistedRunEvent } from "../run-events.js";
-import { answerWords } from "../turns/status.js";
+import { answerWords, sayWords } from "../turns/status.js";
 import type { HomePaths } from "./home.js";
+import type { StepParent } from "./live-steps.js";
 import { readActivity, scopePrefix, type ActivityLine } from "./records.js";
 import { Refusal, word } from "./refusal.js";
 import { runDetail, type RunDetail } from "./run.js";
@@ -21,6 +22,8 @@ export interface StepView {
   /** Which call of the label this is, from 1, and how many calls it made. */
   call: number;
   calls: number;
+  /** The index of the call's journal row in its run, when the run saved one. */
+  callIndex?: number;
   status: string;
   kind: "agent" | "exec";
   model?: string;
@@ -37,8 +40,9 @@ export interface StepView {
   command?: string;
   output?: string;
   /** An agent step's session, once its program opened one: its id, its program, the folder it
-   *  works in, and the command that steps into it. A turn of a session() handle names the handle. */
-  session?: { id: string; program: string; folder: string; join: string; handle?: string };
+   *  works in, and the command that steps into it. A turn of a session() handle names the handle.
+   *  A helper's session names its parent: the session that started it, and that session's turn. */
+  session?: { id: string; program: string; folder: string; join: string; handle?: string; parent?: StepParent };
   /** The last entries of the call's activity, oldest first. */
   activity: ActivityLine[];
   /** How many older entries the tail leaves out. */
@@ -145,9 +149,11 @@ export function stepView(paths: HomePaths, runId: string, name: string, options:
   const all = readActivity(paths, id).filter((line) => line.scope === scope && (step.callIndex === undefined ? line.label === label : line.callIndex === step.callIndex));
   const exec = step.model === EXEC_MODEL;
   const last = (kind: string) => all.filter((line) => line.kind === kind).at(-1)?.text;
-  const command = exec ? (last("command") ?? specCommand(step.prompt)) : undefined;
+  // A turn that sent its program nothing has no prompt.
+  const sent = step.prompt ?? "";
+  const command = exec ? (last("command") ?? specCommand(sent)) : undefined;
   const output = exec ? last("output") : undefined;
-  const prompt = exec ? undefined : options.full || step.prompt.length <= PROMPT ? step.prompt : step.prompt.slice(0, PROMPT);
+  const prompt = exec || step.prompt === undefined ? undefined : options.full || sent.length <= PROMPT ? sent : sent.slice(0, PROMPT);
   const tokens = step.tokens ?? step.usage?.total;
   const tail = Math.max(0, options.tail ?? (options.full ? Infinity : TAIL));
   const activity = tail ? all.slice(-tail).map(inWords) : [];
@@ -160,6 +166,7 @@ export function stepView(paths: HomePaths, runId: string, name: string, options:
     folder: opened.cwd,
     join: `sous join ${id} ${word(found.name)}${number === lastOpened ? "" : ` --call ${number}`}`,
     ...(opened.handle ? { handle: opened.handle } : {}),
+    ...(step.parent ? { parent: step.parent } : {}),
   };
   return {
     runId: id,
@@ -167,6 +174,7 @@ export function stepView(paths: HomePaths, runId: string, name: string, options:
     scope,
     call: number,
     calls: calls.length,
+    ...(step.callIndex === undefined ? {} : { callIndex: step.callIndex }),
     status: step.status,
     kind: exec ? "exec" : "agent",
     ...(exec || !step.model ? {} : { model: step.model }),
@@ -183,21 +191,37 @@ export function stepView(paths: HomePaths, runId: string, name: string, options:
     ...(session ? { session } : {}),
     activity,
     ...(activity.length < all.length ? { earlier: all.length - activity.length } : {}),
-    ...(prompt !== undefined && prompt.length < step.prompt.length ? { promptCut: true as const } : {}),
+    ...(prompt !== undefined && prompt.length < sent.length ? { promptCut: true as const } : {}),
     ...(others.length ? { alsoIn: others } : {}),
   };
 }
 
 /**
  * An activity line with a turn's answer in words. Codex gives the answer as its text, and Claude
- * Code may give it as a StructuredOutput call. Either reads as text, as answerWords gives it.
+ * Code may give it as a StructuredOutput call. Either reads as text, as answerWords gives it. A
+ * report or a say to sous stays a tool call, with its status and result, or whom it is to and its
+ * text, in words.
  */
 function inWords(line: ActivityLine): ActivityLine {
+  if (line.kind === "tool" && line.tool === "mcp__sous__report") return { ...line, text: reportWords(line.text) ?? line.text };
+  if (line.kind === "tool" && line.tool === "mcp__sous__say") return { ...line, text: sayWords(line.text) ?? line.text };
   if (line.kind !== "text" && !(line.kind === "tool" && line.tool === "StructuredOutput")) return line;
   const words = answerWords(line.text);
   if (words === undefined) return line;
   const { tool: _tool, ...rest } = line;
   return { ...rest, kind: "text", text: words };
+}
+
+/** A report's arguments in words: a room member's answer as answerWords gives it, else the status and its result or message. */
+function reportWords(text: string): string | undefined {
+  let args: unknown;
+  try {
+    args = JSON.parse(text);
+  } catch {
+    return undefined;
+  }
+  const result = args !== null && typeof args === "object" ? (args as { result?: unknown }).result : undefined;
+  return answerWords(result) ?? answerWords(args);
 }
 
 /** The event in sous's vocabulary, or undefined for an event the log leaves out. */
@@ -207,7 +231,7 @@ function logEvent(runId: string, event: PersistedRunEvent): Omit<LogEvent, "seq"
     case "agentStart":
       return { kind: "step-start", step: event.label, call: event.callIndex, ...(event.model ? { model: event.model } : {}), ...where };
     case "agentEnd":
-      return { kind: "step-end", step: event.label, call: event.callIndex, status: event.error === undefined ? "done" : "error", ...(event.tokens ? { tokens: event.tokens } : {}), ...(event.error === undefined ? {} : { failure: brief(event.error) }), ...where };
+      return { kind: "step-end", step: event.label, call: event.callIndex, status: event.error !== undefined ? "error" : event.silent ? "silent" : "done", ...(event.tokens ? { tokens: event.tokens } : {}), ...(event.error === undefined ? {} : { failure: brief(event.error) }), ...where };
     case "paused":
       if (event.reason === "checkpoint_required") return { kind: "asks", ...(event.checkpointContext ? { call: event.checkpointContext.callIndex, prompt: brief(event.checkpointContext.prompt) } : {}), ...where };
       return { kind: "paused", ...(event.reason ? { reason: event.reason } : {}), ...where };

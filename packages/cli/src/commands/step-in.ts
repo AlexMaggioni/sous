@@ -4,7 +4,7 @@
 // opens the program on the session, and gives the session back to the step when the person
 // leaves. Every other step goes on.
 
-import { askedWords, joinName, joinProgram, joinQuestion, joinTarget, leaveSession, readRun, Refusal, takeSession, word, type JoinTarget, type RunQuestion, type RunView } from "@sous-run/engine";
+import { askedWords, closeSessionToken, joinEndpoint, joinName, joinToken, openSessionToken, joinProgram, joinQuestion, joinTarget, leaveSession, readRun, Refusal, savedGrant, takeSession, word, type JoinTarget, type RunQuestion, type RunView } from "@sous-run/engine";
 import { printable, type Next } from "../reply.js";
 import type { Ctx } from "./index.js";
 import { waitNext } from "./next.js";
@@ -91,21 +91,34 @@ export async function stepIn(ctx: Ctx, target: JoinTarget): Promise<Joined | { s
     const stop = new AbortController();
     const giveUp = new AbortController();
     const off = machine.onStop(() => (stop.signal.aborted ? giveUp.abort() : (stop.abort(), say("stopping. The turn hands the session over and gets it back. Ctrl-C again leaves now."))));
+    // The token of the program's endpoint session. It reaches the worker in the join request, and
+    // the program through its environment alone.
+    const endpointToken = joinToken();
     try {
-      await takeSession(paths, target, who, { signal: stop.signal, giveUp: giveUp.signal, onWait: (holder) => say(waitLine(target, holder)) });
+      await takeSession(paths, target, who, { signal: stop.signal, giveUp: giveUp.signal, onWait: (holder) => say(waitLine(target, holder)), token: endpointToken });
     } catch (error) {
       if (stop.signal.aborted) return { stopped: true };
       throw error;
     } finally {
       off();
     }
-    for (const note of program.notes) say(`note: ${note}`);
-    say(`opening ${program.name} in ${program.cwd}, in the session of "${target.label}". Leave it to give the session back to the step.`);
     let exit = NOT_STARTED;
     let answered: string | undefined;
+    // The program sous opens gets the session's token, with the grant the worker gave the step's
+    // program. A run from before grants were saved gives the narrowest grant.
+    const session = { scope: target.scope, key: target.key, label: target.label };
+    const token = openSessionToken(paths, target.runId, session, { grant: savedGrant(paths, target.runId, session) });
+    let served: Awaited<ReturnType<typeof joinEndpoint>> | undefined;
     try {
-      exit = await machine.openProgram(program);
+      // sous's server, at the address the worker serves the session on, or with no worker, here.
+      served = await joinEndpoint(paths, target, endpointToken);
+      const opened = joinProgram(paths, target, files.write, ctx.env, served.protocol);
+      for (const note of [...opened.notes, ...(await opened.check())]) say(`note: ${note}`);
+      say(`opening ${opened.name} in ${opened.cwd}, in the session of "${target.label}". Leave it to give the session back to the step.`);
+      exit = await machine.openProgram({ ...opened, env: { ...opened.env, SOUS_SESSION_TOKEN: token } });
     } finally {
+      await served?.close();
+      closeSessionToken(paths, token);
       // A program that never opened answered nothing, so the step's question stays open.
       answered = leaveSession(paths, target, who, exit === NOT_STARTED ? { answer: false } : {})?.id;
     }

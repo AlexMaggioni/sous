@@ -1,7 +1,42 @@
 /**
  * Per-stage model routing for workflows.
  * Allows different phases to use different models.
+ *
+ * It also says which harness a model spec routes to. A spec is `harness/model`, a bare model,
+ * which runs on Claude Code, or a harness alone, which runs that harness's own default model.
+ * Nothing here does I/O, so the protocol's rule modules read it too.
  */
+
+import type { HarnessId } from "@sous-run/harnesses";
+
+export const HARNESSES = ["claude", "codex"] as const satisfies readonly HarnessId[];
+
+export const isHarness = (value: unknown): value is HarnessId => typeof value === "string" && (HARNESSES as readonly string[]).includes(value);
+
+/** The spec with its harness, such as claude/haiku, for the step's record. */
+export function withHarness(harness: HarnessId, id: string): string {
+  return isHarness(id.split("/")[0]!.toLowerCase()) ? id : `${harness}/${id}`;
+}
+
+/** The harness a model spec routes to. */
+export function routeHarness(spec: string | undefined): HarnessId | undefined {
+  if (spec === undefined) return undefined;
+  const first = spec.split("/")[0]!.toLowerCase();
+  return isHarness(first) ? first : "claude";
+}
+
+/**
+ * The model a harness takes: the spec without its harness. A harness alone gives none. An agent
+ * file whose model names its harness, such as `model: claude/haiku`, gives the spec
+ * claude/claude/haiku, which the journal and the run record keep, so the harness is dropped twice.
+ */
+export function stepModel(spec: string | undefined): string | undefined {
+  if (!spec) return undefined;
+  const [first, ...rest] = spec.split("/");
+  if (!isHarness(first!.toLowerCase())) return spec;
+  const model = rest[0]?.toLowerCase() === first!.toLowerCase() ? rest.slice(1) : rest;
+  return model.length ? model.join("/") : undefined;
+}
 
 export interface ModelRoute {
   /** Phase title for an exact, case-sensitive match. */

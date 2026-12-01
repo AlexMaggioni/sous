@@ -16,6 +16,7 @@ import { sous } from "./sous.js";
 // ~/.codex or ~/.agents.
 
 delete process.env.SOUS_RUN_ID;
+delete process.env.SOUS_SESSION_TOKEN;
 delete process.env.CLAUDECODE;
 
 const SKILL = resolve(dirname(fileURLToPath(import.meta.url)), "../skill/sous");

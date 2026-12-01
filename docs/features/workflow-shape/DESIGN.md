@@ -1,7 +1,14 @@
 # Workflow shape: the design
 
-How sous gets from the engine at `0ad4e5b9` to the scenarios in `ACCEPTANCE.md`. Nothing is built
-yet. This work changed no code. Its only model calls are the live tests it reports.
+The engine protocol build, in `CHANGELOG.md` under 0.2.0, replaced part of this design. A step's
+status no longer comes through the program's native output schema. The step ends on its agent's
+`mcp__sous__report` call, and the report turn and the repair turn are gone. The rest holds, the
+person's live `sous tell` and the worker that stays up while a question waits included.
+[The guide](../../guide.md) says what sous does now.
+
+How sous gets from the engine at `0ad4e5b9` to the scenarios in `ACCEPTANCE.md`. It was written
+before any of it was built, and that work changed no code. Its only model calls are the live tests
+it reports.
 
 Written on 2026-11-26 from the code, `ACCEPTANCE.md`, `PROPOSAL.md` and the rooms draft in
 `docs/features/rooms/DESIGN.md`. Every statement about the code comes from reading it and cites

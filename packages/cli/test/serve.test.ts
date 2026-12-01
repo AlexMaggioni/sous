@@ -5,11 +5,12 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, it, type TestContext } from "node:test";
 import { listRuns, runQuestions, startRun, type HomePaths } from "@sous-run/engine";
-import { PERSON, WorkflowError, WorkflowErrorCode, fakeRunner, inProcess, readActions, testHome, type InProcessWorkers } from "@sous-run/engine/testing";
+import { PERSON, WorkflowError, WorkflowErrorCode, createRun, fakeRunner, inProcess, readActions, testHome, type InProcessWorkers } from "@sous-run/engine/testing";
 import type { ApiError, CallReply, LiveEvent, RunPage, RunRow, StepDetail, TriggerAsk, WorkflowDiff, WorkflowPage, WorkflowRow } from "@sous-run/view";
 import { COMMANDS } from "../src/commands/index.js";
 import { LiveFeed } from "../src/serve/live.js";
 import { startServer, type Served, type ServeOptions } from "../src/serve/server.js";
+import { speak } from "./helpers/room-calls.js";
 import { sous, waitFor } from "./sous.js";
 
 // sous serve's server: who it lets in, what each route answers, the calls the page makes, and
@@ -369,9 +370,9 @@ describe("a room on the run page", () => {
 const a = session({ label: 'a' })
 const b = session({ label: 'b' })
 await a.send('Before the room.')
-return (await room({ name: 'plan', goal: 'Agree on a plan.', members: [a, b] })).ended`;
+return (await room({ name: 'plan', goal: 'Agree on a plan.', members: [a, b] }).talk()).ended`;
     const { paths, projectDir } = testHome({ talk });
-    const { runner } = fakeRunner((step) => (step.prompt.startsWith("Round ") ? { messages: [{ to: "all", text: `${step.label} agrees.` }], done: true } : "Sent."));
+    const { runner } = fakeRunner((step) => (String(step.options.note ?? "").startsWith("Round ") ? speak(step.options, [["all", `${step.label} agrees.`]], true) : "Sent."));
     const workers = inProcess({ inner: runner });
     const server = await startServer({ paths, project: projectDir, port: 0, host: "127.0.0.1", launch: workers.launch, commands: COMMANDS });
     t.after(() => server.close());
@@ -383,8 +384,8 @@ return (await room({ name: 'plan', goal: 'Agree on a plan.', members: [a, b] }))
       page.steps.map((step) => [step.label, step.room]),
       [
         ["a", undefined],
-        ["a", { name: "plan", call: 1 }],
-        ["b", { name: "plan", call: 1 }],
+        ["a", { name: "plan", call: 1, talk: 1 }],
+        ["b", { name: "plan", call: 1, talk: 1 }],
       ],
     );
     assert.deepEqual(page.rooms, [
@@ -402,6 +403,7 @@ return (await room({ name: 'plan', goal: 'Agree on a plan.', members: [a, b] }))
           { round: 1, from: "b", to: "all", text: "b agrees." },
         ],
         ended: "agreed",
+        talks: [{ rounds: 1, ended: "agreed", goal: "Agree on a plan." }],
       },
     ]);
   });
@@ -471,13 +473,16 @@ describe("the live stream of sous serve", () => {
     await new Promise((done) => setTimeout(done, 1200));
     assert.equal(live.events.length, 1, "nothing changed, so nothing came");
 
+    const { runId } = createRun(paths, { who: PERSON, workflow: "greet", projectDir, inputs: { who: "Ada" } });
+    // The worker runs in this process in this test and shares the server's loop, which a real worker
+    // never does. So the test times the record write to the event, and starts the worker after it.
     const started = Date.now();
-    const { runId } = startRun(paths, workers.launch, { who: PERSON, workflow: "greet", projectDir, inputs: { who: "Ada" } });
     const named = () => live.events.find((event) => event.type === "changed" && event.runs.includes(runId));
     await waitFor(() => named() !== undefined, "a changed event that names the run");
-    assert.ok(Date.now() - started < 1500, `the event came ${Date.now() - started} ms after the start`);
+    assert.ok(Date.now() - started < 1500, `the event came ${Date.now() - started} ms after the record was written`);
     const changed = named() as Extract<LiveEvent, { type: "changed" }>;
     assert.equal(changed.workflows, true, "a new run changes its workflow's row");
+    workers.launch(paths, runId, "start");
     await workers.ended(runId);
   });
 });

@@ -11,10 +11,10 @@ import { recordAndTell, type Tell } from "./notify.js";
 import type { HomePaths, Place } from "./home.js";
 import { decisionOf, listQuestions, questionView, readQuestion, removeRunQuestions, reply, triedOf, type Misfit, type Question, type QuestionView, type Reply } from "./inbox.js";
 import { answerCalls, letAgentAnswerBy, mayAnswer } from "./consent.js";
-import { claimWaitsFor, markRemovedOnItem, refuseAgentAnswers, refuseLaterRun, markClaimStopped, stopWaitingClaim } from "./triggers/start.js";
+import { claimWaitsFor, markRemovedOnItem, refuseAgentAnswers, refuseLaterRun } from "./triggers/start.js";
 import { createRun, type CreateRunRequest, type Launcher } from "./launch.js";
-import { findRecord, isRunId, listRecords, loadRecord, loadSnapshot, requestNote, requestPause, requestStepStop, scopePrefix, updateRecord, workerAlive, type NoteRequest, type RunRecord } from "./records.js";
-import { liveSteps, withAsking, withTries, type RunningStep, type Step } from "./live-steps.js";
+import { findRecord, isRunId, listRecords, loadRecord, loadSnapshot, needRecord, requestNote, requestPause, updateRecord, workerAlive, type NoteRequest, type RunRecord } from "./records.js";
+import { liveSteps, withAsking, withParents, withTries, type Step, type StepParent } from "./live-steps.js";
 import { olderSave } from "../older-save.js";
 import { readWorkflowScript } from "../workflows/script.js";
 import { resolveWorkflow } from "../workflows/dir.js";
@@ -22,8 +22,13 @@ import { needApproval, NotApproved } from "./approval-check.js";
 import { workflowHash } from "./approvals.js";
 import { Refusal } from "./refusal.js";
 import { judge, type ResumeRefusal, type ReuseRefusal, type Verdict } from "./rule.js";
-import { logFile, readState, readStates, removeEngineRun, removeRunFiles, type StoreFs } from "./store.js";
-import { currentWorkflows, stopColdRun } from "./worker.js";
+import { childFile, logFile, readState, readStates, removeEngineRun, removeRunFiles, type StoreFs } from "./store.js";
+import { childLines } from "./persistence/child-lines.js";
+import { currentWorkflows } from "./worker.js";
+import { stopRun } from "./stop.js";
+
+export { stopRun, type StopOutcome } from "./stop.js";
+export { runningCalls, stopStep } from "./stop-step.js";
 
 /** A question a run asks, as the inbox holds it. */
 export type RunQuestion = Question;
@@ -70,7 +75,7 @@ export interface RunDetail extends RunView {
   durationMs?: number;
   /** The saved state with the steps above, without the script and the journals. sous show
    *  --full --json prints it. */
-  engineState?: Omit<PersistedRunState, "script" | "journal" | "nestedJournal" | "calls">;
+  engineState?: Omit<PersistedRunState, "script" | "journal" | "nestedJournal" | "joining" | "calls">;
   failure?: Failure;
 }
 
@@ -97,7 +102,8 @@ export interface ShortRun {
   /** Why the run paused, and the tokens one go may spend when it has a budget, as wait gives them. */
   pauseReason?: string;
   budget?: number;
-  steps: Array<{ label: string; status: string; seconds?: number; tokens?: number }>;
+  /** A helper's step names its parent session's label and the parent's turn that started it. */
+  steps: Array<{ label: string; status: string; seconds?: number; tokens?: number; parent?: StepParent }>;
   questions: QuestionView[];
   failure?: Failure;
   /** When the service resumes a run paused at a usage limit. */
@@ -161,13 +167,6 @@ function viewOf(record: RunRecord, state: PersistedRunState | undefined, questio
   return { view: { runId: record.runId, record, ...verdict, questions, ...(shown ? { saved: savedFacts(shown), changedAt: shown.completedAt ?? shown.pausedAt ?? shown.updatedAt } : {}) }, shown };
 }
 
-/** The run with this id or a unique start of it. */
-function needRecord(paths: HomePaths, id: string): RunRecord {
-  const record = findRecord(paths, id);
-  if (!record) throw new Refusal("no_such_run", `no run "${id}". sous list shows the runs.`, "Give the id of a run, or a unique start of one.", "sous status --json");
-  return record;
-}
-
 /**
  * sous's runs, newest first, or the newest `limit` of them. It reads the records, the engine
  * folder and the inbox once each, so its cost grows with the number of runs. The records option
@@ -201,10 +200,10 @@ export function runDetail(paths: HomePaths, id: string): RunDetail {
   // The event log has the steps the worker did not save yet, and a killed worker never saves them.
   const live = state ? liveSteps(paths, record, state) : undefined;
   const tried = withTries(live?.steps ?? shown?.agents ?? [], shown?.calls, record.runId);
-  const steps = withAsking(tried, view.questions, record.runId);
+  const steps = withParents(withAsking(tried, view.questions, record.runId), childLines(childFile(paths, record.runId)), record.runId);
   let engineState: RunDetail["engineState"];
   if (shown) {
-    const { script: _script, journal: _journal, nestedJournal: _nested, calls: _calls, ...rest } = shown;
+    const { script: _script, journal: _journal, nestedJournal: _nested, joining: _joining, calls: _calls, ...rest } = shown;
     // The engine's state keeps the statuses the engine saves, so there a step that asked is done.
     engineState = { ...rest, agents: tried };
   }
@@ -234,6 +233,7 @@ export function shortRun(run: RunDetail, now: Date): ShortRun {
       status: step.status,
       ...(step.startedAt && step.endedAt ? { seconds: secondsOf(Date.parse(step.endedAt) - Date.parse(step.startedAt)) } : {}),
       ...(tokens ? { tokens } : {}),
+      ...(step.parent ? { parent: step.parent } : {}),
     };
   });
   return {
@@ -446,67 +446,6 @@ export function startRun(paths: HomePaths, launch: Launcher, request: CreateRunR
   return record;
 }
 
-/** How a stop went. */
-export type StopOutcome = "stopping" | "stopped" | "already-ended" | "never-started" | "held-elsewhere";
-
-/** Stop a run. A running one gets SIGTERM. A paused one is marked stopped here. */
-export function stopRun(paths: HomePaths, runId: string, who: Who): { outcome: StopOutcome; status?: RunStatus } {
-  let record = needRecord(paths, runId);
-  if (!workerAlive(record)) {
-    const result = stopColdRun(paths, record);
-    removeRunQuestions(paths, record.runId);
-    if (result.outcome === "already-terminal") return { outcome: "already-ended", ...(result.state?.status ? { status: result.state.status } : {}) };
-    if (result.outcome === "owned-elsewhere") return { outcome: "held-elsewhere" };
-    // A trigger's run that waits for its launch would start at the next round, so its claim stops it.
-    // A round that held the claim's lock may have launched it meanwhile, and then its worker gets the signal.
-    if (result.outcome !== "missing" || stopWaitingClaim(paths, record)) {
-      recordAction(paths, { act: "stop", ...who, runId });
-      return { outcome: "stopped" };
-    }
-    if (!workerAlive((record = needRecord(paths, runId)))) return { outcome: "never-started" };
-  }
-  markClaimStopped(paths, record);
-  process.kill(record.pid!, "SIGTERM");
-  recordAction(paths, { act: "stop", ...who, runId: record.runId });
-  return { outcome: "stopping" };
-}
-
-/** Stop one running step by its name in the log. The run pauses on it, and resume runs it again.
- *  The worker gets the step's run or nested run and its call, so a step with the same label
- *  elsewhere goes on. Returns false when the run is not running, and refuses a name the run never had. */
-export function stopStep(paths: HomePaths, runId: string, step: string, who: Who): boolean {
-  const record = needRecord(paths, runId);
-  const alive = workerAlive(record);
-  const state = readState(paths, record.runId);
-  const live = state ? liveSteps(paths, record, state) : { running: [] };
-  // With no event log to read, the steps are the ones the state saved.
-  const ran = (live.steps ?? state?.agents ?? []).some((agent) => `${scopePrefix(record.runId, typeof agent.scope === "string" ? agent.scope : undefined, record.nested)}${agent.label}` === step);
-  const change = "Name a step that runs now, by the name sous log gives it.";
-  // With no worker no step runs, so a step the run has stops nothing. A name it lacks is a typo.
-  if (!alive) {
-    if (ran) return false;
-    throw new Refusal("no_such_step", `no step named "${step}" ran in ${record.runId}.`, change, `sous show ${record.runId} --json`);
-  }
-  const running = live.running;
-  const calls = running.filter((call) => call.name === step).map(({ name: _name, ...call }) => call);
-  if (!calls.length) {
-    const now = running.length ? `Running now: ${running.map((call) => `"${call.name}"`).join(", ")}.` : "No step runs now.";
-    const message = ran ? `"${step}" does not run now in ${record.runId}. ${now}` : `no step named "${step}" runs in ${record.runId}. ${now}`;
-    throw new Refusal(ran ? "step_not_running" : "no_such_step", message, change, `sous show ${record.runId} --json`);
-  }
-  requestStepStop(paths, record.runId, { step, calls });
-  process.kill(record.pid!, "SIGUSR2");
-  recordAction(paths, { act: "stop-step", ...who, runId: record.runId, step });
-  return true;
-}
-
-/** The calls that run now, as stopStep finds them. Empty when no worker runs. */
-export function runningCalls(paths: HomePaths, runId: string): RunningStep[] {
-  const record = needRecord(paths, runId);
-  const state = readState(paths, record.runId);
-  return workerAlive(record) && state ? liveSteps(paths, record, state).running : [];
-}
-
 /** Pause a running run: steps already running finish, nothing new starts. False when it does not run. */
 export function pauseRun(paths: HomePaths, runId: string, who: Who): boolean {
   const record = needRecord(paths, runId);
@@ -633,7 +572,7 @@ const REUSE_REFUSALS: Record<ReuseRefusal, (runId: string) => string> = {
   older: (runId) => `${runId} was saved by an older sous, and this sous cannot reuse its steps. sous rerun ${runId} without --reuse starts it again.`,
 };
 
-export interface RerunRequest {
+export interface RerunRequest extends Pick<CreateRunRequest, "startedBySession"> {
   place: Place;
   /** Reuse the earlier run's unchanged steps. */
   reuse?: boolean;
@@ -677,7 +616,7 @@ export function rerunRun(paths: HomePaths, launch: Launcher, runId: string, requ
     ...(defaultModel ? { defaultModel } : {}),
     ...(old.concurrency ? { concurrency: old.concurrency } : {}),
     ...(budget ? { budget } : {}),
-    ...(request.startedByRun ? { startedByRun: request.startedByRun } : {}),
+    ...(request.startedByRun ? { startedByRun: request.startedByRun, ...(request.startedBySession ? { startedBySession: request.startedBySession } : {}) } : {}),
     caller: request.caller === true,
     who: request.who,
     command: request.command ?? `sous rerun ${old.runId}${request.letAgentAnswer ? " --let-agent-answer" : ""}`,

@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { PassThrough } from "node:stream";
 import { describe, it } from "node:test";
 import { listRecords, loadRecord, logFile, rememberProject, runQuestions, startRun, type HomePaths, type RunQuestion } from "@sous-run/engine";
-import { PERSON, inProcess, testHome, type InnerRunner } from "@sous-run/engine/testing";
+import { PERSON, inProcess, openSessionToken, testHome, updateRecord, type InnerRunner } from "@sous-run/engine/testing";
 import { main } from "../src/cli.js";
 import { capture, sous, waitFor } from "./sous.js";
 
@@ -705,7 +705,10 @@ describe("piece 8: who may answer", () => {
     const w = world("asks");
     try {
       const { runId, id } = await w.start(AS_PERSON, "asks");
-      const AS_STEP: NodeJS.ProcessEnv = { SOUS_RUN_ID: "other-run" };
+      // A session of another run that started this one, so the run is in its reach.
+      const lead = { scope: "other-run", key: "lead", label: "lead" };
+      updateRecord(w.paths, runId, { startedByRun: "other-run", startedBySession: lead });
+      const AS_STEP: NodeJS.ProcessEnv = { SOUS_SESSION_TOKEN: openSessionToken(w.paths, "other-run", lead) };
       const waited = await w.call(AS_STEP, ["wait", runId, "--timeout", "1", "--json"]);
       assert.equal(waited.code, 4, waited.out);
       assert.equal(json(waited).questions?.[0]?.answeredBy, "people", waited.out);

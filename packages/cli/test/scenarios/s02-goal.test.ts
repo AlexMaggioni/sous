@@ -1,32 +1,27 @@
 // Scenario 2, /goal holds a long task. A fixture repository has three stubbed functions and a test
 // for each. One step sends `/goal every test in test/ passes`. The prompt reaches the program as
 // written, so the program runs its goal loop: several model turns with the Stop hook's feedback
-// between them, then one result. The work turn carries no schema, since a schema cuts the goal
-// short. Then the report turn asks for the status in the same session, and the step returns with
-// its "done". The script's test command afterward exits 0. The fakes stand in for the programs: a
-// goal rule plays the model turns and writes the functions in its last one.
+// between them, then one result. The turn carries no output schema, since a schema cuts the goal
+// short. The agent reports done in the goal's last model turn, and the step returns its result
+// with no turn of sous's own after it. The script's test command afterward exits 0. The fakes
+// stand in for the programs: a goal rule plays the model turns, and writes the functions and
+// reports in its last one.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { listRecords } from "@sous-run/engine";
 import { readState } from "@sous-run/engine/testing";
-import { askedSchema, fakeWorld, promptOf, wentOn, type FakeLine, type FakeRule } from "../helpers/fake-world.js";
+import { fakeWorld, type FakeLine, type FakeRule } from "../helpers/fake-world.js";
 import { SOLVED, TEST_COMMAND, plantStubs } from "../helpers/stub-repo.js";
 
 const OBJECTIVE = "every test in test/ passes";
 const GOAL = `/goal ${OBJECTIVE}`;
-const REPORT = "Report on the task you were given.";
 const MET = "The goal is met: every test in test/ passes.";
 const RESULT = "I wrote slug, clamp and total, and every test passes.";
 /** The model turns the goal plays. */
 const GOAL_TURNS = 3;
-/** The fields of the status schema the report turn carries. */
-const STATUS = ["status", "result", "message"];
 
-const RULES: FakeRule[] = [
-  { match: "^/goal ", slash: true, goal: GOAL_TURNS, files: SOLVED, answer: MET },
-  { match: `^${REPORT}$`, answer: RESULT },
-];
+const RULES: FakeRule[] = [{ match: "^/goal ", slash: true, goal: GOAL_TURNS, files: SOLVED, answer: MET, calls: [{ tool: "report", args: { status: "done", result: RESULT } }] }];
 
 /** The workflow: the tests before, the goal step, and the tests after. */
 const script = (model: string) => `export const meta = { name: 'goal', description: 'A goal that holds a long task' }
@@ -35,9 +30,9 @@ const result = await agent(${JSON.stringify(GOAL)}, { label: 'goal', model: '${m
 const after = await sh(${JSON.stringify(TEST_COMMAND)}, { label: 'tests after', allowFail: true })
 return { result, before: before.code, after: after.code }`;
 
-/** The schema's property names a turn got, or null when it got none. */
+/** The output schema's property names a turn's program got, or null when it got none. */
 const fields = (line: FakeLine) => {
-  const schema = askedSchema(line);
+  const schema = line.schema ?? null;
   return schema === null ? null : Object.keys((schema as { properties: object }).properties);
 };
 
@@ -51,7 +46,7 @@ for (const [program, model] of [
   ["codex", "codex/gpt-fake"],
 ] as const) {
   describe(`a /goal step on the fake ${program}`, () => {
-    it("runs the goal's model turns as written with no schema, then the report turn in the same session, and the tests pass after", async (t) => {
+    it("runs the goal's model turns as written with no schema, ends on the agent's report, and the tests pass after", async (t) => {
       const world = fakeWorld(t, { rules: RULES });
       plantStubs(world);
       world.workflow("goal", script(model));
@@ -68,39 +63,33 @@ for (const [program, model] of [
       assert.notEqual(value.before, 0, "the tests passed before the goal ran");
       assert.deepEqual([value.result, value.after], [RESULT, 0]);
 
-      // The prompt reaches the program as written, with no schema, then the report turn asks for
-      // the status in the same session.
+      // The prompt reaches the program as written, with no schema, and sous sends no turn after it.
       const lines = world.log();
       const turns = lines.filter((line) => line.prompt !== undefined);
       assert.deepEqual(
-        turns.map((line) => [line.program, promptOf(line), line.texts ?? null, fields(line), line.rule]),
-        [
-          [program, GOAL, null, null, 0],
-          [program, REPORT, null, STATUS, 1],
-        ],
+        turns.map((line) => [line.program, line.prompt, line.texts ?? null, fields(line), line.rule]),
+        [[program, GOAL, null, null, 0]],
       );
-      const [work, report] = turns;
+      const [work] = turns;
       if (program === "codex") assert.equal(work!.objective, OBJECTIVE, "the goal went through thread/goal/set");
       assert.match(work!.system ?? "", /Task label: goal/);
       assert.equal(typeof work!.sessionId, "string");
-      assert.equal(report!.sessionId, work!.sessionId);
-      // The report turn goes on in the program the goal kept, so a process the goal started still
-      // runs. Claude Code takes a schema once per program, so there it asks for JSON in its text.
-      assert.equal(wentOn(work, report), "held");
 
-      // The goal's model turns come after the prompt and before the report turn, in its session.
+      // The goal's model turns come after the prompt, in its session, and the report after them.
       const goals = lines.filter((line) => line.goal !== undefined);
       assert.deepEqual(
         goals.map((line) => [line.goal!.turn, line.sessionId]),
         Array.from({ length: GOAL_TURNS }, (_, at) => [at + 1, work!.sessionId]),
       );
-      const order = [work!, ...goals, report!].map((line) => lines.indexOf(line));
+      const report = lines.find((line) => line.calls !== undefined && line.prompt === undefined);
+      assert.ok(report, JSON.stringify(lines));
+      const order = [work!, ...goals, report].map((line) => lines.indexOf(line));
       assert.deepEqual(order, [...order].sort((a, b) => a - b));
 
-      // The step is one journal row: the goal's turn and the report turn, which said done.
+      // The step is one journal row: the goal's one turn, which reported done.
       const rows = (state?.journal ?? []).filter((entry) => entry.call?.kind === "agent" && entry.call.label === "goal");
       assert.equal(rows.length, 1, JSON.stringify(state?.journal));
-      assert.deepEqual(rows[0]!.result, { status: "done", result: RESULT, message: null, turns: 2 });
+      assert.deepEqual(rows[0]!.result, { status: "done", result: RESULT, message: null });
       assert.equal(rows[0]!.session?.sessionId, work!.sessionId);
 
       // The step view shows the goal's model turns inside the one step.

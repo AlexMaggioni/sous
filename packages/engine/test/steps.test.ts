@@ -9,19 +9,18 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
-import { Type } from "typebox";
 import type { Account } from "@sous-run/harnesses";
 import type { AgentResultProvenance, AgentUsage, StepRequest } from "../src/steps/agent-run.js";
 import type { StepAsk } from "../src/steps/agent-runner.js";
 import type { AgentSessionRef } from "../src/workflow-result.js";
 import { lookupAgents, lookupMcpServers } from "../src/agents.js";
 import { WorkflowError, WorkflowErrorCode } from "../src/errors.js";
+import { openEndpoint } from "../src/protocol/endpoint.js";
 import { createSteps, type StepsOptions } from "../src/steps/steps.js";
 import { CONTINUE_PROMPT } from "../src/turns/status.js";
 import { runWorkflow } from "../src/workflow.js";
 import { waitUntil } from "./helpers/async.js";
 import { write } from "./helpers/files.js";
-import { wentOn } from "./helpers/fake-steps.js";
 
 const FAKES = resolve(dirname(fileURLToPath(import.meta.url)), "../../../test/fakes");
 const temp = (name: string) => mkdtempSync(join(tmpdir(), `engine-${name}-`));
@@ -39,6 +38,8 @@ interface LogLine {
   sessionId: string;
   resume: boolean;
   prompt: string;
+  /** The text blocks or items of the user message, when it had more than one. */
+  texts?: string[];
   schema?: unknown;
   login: string[];
   appendSystemPrompt?: string | null;
@@ -153,16 +154,17 @@ describe("steps on the fake programs", () => {
     const steps = createSteps(onFakes(place, { agents }));
     try {
       await steps.run("hello", routed(steps, { label: "a", model: "claude/haiku", agentType: "tester" }, { ask: false }));
-      // Every step may ask the person, so the program's own question tool joins its list.
+      // Every step may ask the person, so the program's own question tool joins its list. Agent, the
+      // tool that starts a subagent, is on every list.
       await steps.run("hello", routed(steps, { label: "b", model: "claude/haiku", agentType: "tester" }));
     } finally {
       await steps.dispose();
     }
     const [line, asking] = place.lines();
-    assert.deepEqual(line?.tools, ["Read", "Bash"]);
+    assert.deepEqual(line?.tools, ["Read", "Bash", "Agent"]);
     assert.deepEqual(line?.allowedTools, ["Read", "Bash(npm test)", "mcp__linear__list_issues"]);
     assert.ok(["Edit", "Write"].every((tool) => line?.disallowedTools?.includes(tool)));
-    assert.deepEqual(asking?.tools, ["Read", "Bash", "AskUserQuestion"]);
+    assert.deepEqual(asking?.tools, ["Read", "Bash", "AskUserQuestion", "Agent"]);
     assert.ok(["Edit", "Write"].every((tool) => asking?.disallowedTools?.includes(tool)));
     assert.equal(asking?.disallowedTools?.includes("AskUserQuestion"), false);
   });
@@ -170,7 +172,7 @@ describe("steps on the fake programs", () => {
   it("counts only what a resumed Claude Code session adds to its cost", async () => {
     // Each fake turn costs 0.0012, and a resumed session reports its whole total so far: 0.0024 on
     // the first resume, 0.0036 on the second and 0.0048 on the third.
-    const place = fakePlace([{ match: "city", times: 1, answer: { town: 1 } }]);
+    const place = fakePlace();
     const steps = createSteps(onFakes(place));
     const costs: number[] = [];
     const gauges: number[] = [];
@@ -182,14 +184,11 @@ describe("steps on the fake programs", () => {
       // A recorded total equal to the reading, a lower one, and a higher one, which means Claude Code
       // started the total over.
       for (const gauge of [0.0024, 0.0029, 0.005]) await steps.run("next", routed(steps, { label: "a", model: "claude/haiku" }, { continueFromSession: recorded(gauge), ...counted }));
-      // A schema repair resumes the step's own session, so its reading holds the first turn's cost,
-      // and the step counts each of its two turns once.
-      await steps.run("name a city", routed(steps, { label: "b", model: "claude/haiku" }, { schema: Type.Object({ city: Type.String() }, { additionalProperties: false }), ...counted }));
     } finally {
       await steps.dispose();
     }
-    assert.deepEqual(costs.map((cost) => Number(cost.toFixed(6))), [0.0012, 0, 0.0007, 0.0048, 0.0024]);
-    assert.deepEqual(gauges.map((gauge) => Number(gauge.toFixed(6))), [0.0012, 0.0024, 0.0036, 0.0048, 0.0024]);
+    assert.deepEqual(costs.map((cost) => Number(cost.toFixed(6))), [0.0012, 0, 0.0007, 0.0048]);
+    assert.deepEqual(gauges.map((gauge) => Number(gauge.toFixed(6))), [0.0012, 0.0024, 0.0036, 0.0048]);
   });
 
   it("gives the program the model of an agent file that names its harness, without the harness", async () => {
@@ -229,22 +228,23 @@ describe("steps on the fake programs", () => {
   });
 
   it("reports once per step what its program could not do as asked, also when the step fails", async () => {
-    const place = fakePlace([
-      { match: "city", times: 1, answer: { town: 1 } },
-      { match: "broken", fail: "server fell over" },
-    ]);
+    const place = fakePlace([{ match: "broken", fail: "server fell over" }]);
     const reported: Array<{ label?: string; notes: string[] }> = [];
     const steps = createSteps(onFakes(place, { onNotes: (event) => reported.push(event) }));
-    const schema = Type.Object({ city: Type.String() }, { additionalProperties: false });
+    const gone = { sessionId: "00000000-0000-4000-8000-000000000000", backendId: "codex", cwd: place.cwd } as AgentSessionRef;
+    const provenance: AgentResultProvenance[] = [];
     try {
-      await steps.run("name a city", routed(steps, { label: "codex", model: "codex/gpt-6.1-sol", skills: ["review"] }, { schema }));
+      const tried = { continueFromSession: gone, onResultProvenance: (p: AgentResultProvenance) => provenance.push(p) };
+      await steps.run("name a city", routed(steps, { label: "codex", model: "codex/gpt-6.1-sol", skills: ["review"] }, tried));
       await assert.rejects(steps.run("broken", routed(steps, { label: "claude", model: "claude/haiku" }, { mode: "careful" })));
       await steps.run("hello", routed(steps, { label: "plain", model: "claude/haiku" }));
     } finally {
       await steps.dispose();
     }
-    // The Codex step took a repair turn, and both its turns said the same.
-    assert.equal(place.lines().filter((line) => line.program === "codex").length, 2);
+    // The Codex step's recorded session is gone, so its resume failed and it ran fresh. Both tries
+    // said the same.
+    assert.deepEqual(provenance, [{ source: "live", continuation: { reattached: false, reason: "reattach-failed" } }]);
+    assert.equal(place.lines().filter((line) => line.program === "codex").length, 1);
     assert.deepEqual(reported, [
       { label: "codex", notes: ["Codex gets no skills from a step, so review did not reach it."] },
       { label: "claude", notes: ["Claude Code has no permission mode careful, so the user's default stays."] },
@@ -253,49 +253,6 @@ describe("steps on the fake programs", () => {
 
   for (const harness of ["claude", "codex"] as const) {
     const model = harness === "claude" ? "claude/haiku" : "codex/gpt-6.1-sol";
-
-    it(`repairs a ${harness} schema answer that does not fit, in the same session`, async () => {
-      const place = fakePlace([{ match: "city", times: 1, answer: { town: 1 } }]);
-      const steps = createSteps(onFakes(place));
-      const schema = Type.Object({ city: Type.String() }, { additionalProperties: false });
-      let value: unknown;
-      try {
-        value = await steps.run("name a city", routed(steps, { label: "a", model }, { schema }));
-      } finally {
-        await steps.dispose();
-      }
-      assert.equal(typeof (value as { city?: unknown }).city, "string");
-      const [first, repair] = place.lines();
-      assert.equal(place.lines().length, 2);
-      // The repair turn goes on in the step's open program.
-      assert.equal(wentOn(first, repair), "held");
-      assert.equal(repair?.sessionId, first?.sessionId);
-      // The repair turn asks with the report turn's words, and the schema again.
-      assert.equal(repair?.prompt, "Report on the task you were given.");
-      assert.ok(repair?.schema, "the repair turn carries the schema");
-    });
-
-    // Repair turns have no cap unless the step sets maxRepairs. This step sets 2.
-    it(`gives up on a ${harness} schema answer that never fits after its maxRepairs repair turns`, async () => {
-      const schema = Type.Object({ city: Type.String() }, { additionalProperties: false });
-      const place = fakePlace([{ answer: { town: 1 } }]);
-      const steps = createSteps(onFakes(place));
-      try {
-        await assert.rejects(steps.run("name a city", routed(steps, { label: "lbl", model }, { schema, limits: { maxRepairs: 2 } })), (error: unknown) => {
-          assert.ok(error instanceof WorkflowError);
-          assert.equal(error.code, WorkflowErrorCode.STEP_LIMIT);
-          assert.match(error.message, /maxRepairs/);
-          assert.equal(error.recoverable, false);
-          assert.equal(error.agentLabel, "lbl");
-          return true;
-        });
-      } finally {
-        await steps.dispose();
-      }
-      // The first answer, then two repair turns, all in one session.
-      assert.equal(place.lines().length, 3);
-      assert.ok(place.lines().every((line) => line.sessionId === place.lines()[0]?.sessionId));
-    });
 
     it(`sends a ${harness} step's images with its prompt, and refuses a bad one before it starts`, async () => {
       const place = fakePlace();
@@ -753,21 +710,21 @@ describe("piece 14: budget", () => {
 // Piece 13, resume with a note. `sous resume <run> --note "..." [--step <step>]` hands the worker
 // a note, and the worker passes it to createSteps as StepsOptions.note (design, "Resume with a
 // note"). The steps module adds it to the first agent call that runs in this go, or to the first
-// with that label when `step` is given: at the end of the fresh prompt, or after the continuation
-// instruction. An activity line of kind note records its use. The note stays outside the call
-// hash. StepsOptions has no note yet, so the cast keeps the types right.
-type WithNote = Partial<StepsOptions> & { note: { text: string; step?: string }; onActivity?: (step: ActivityStep, entry: ActivityEntry) => void };
-const withNote = (extra: WithNote) => extra as Partial<StepsOptions>;
+// with that label when `step` is given: as a text of its own before the fresh prompt, or before
+// the continuation instruction. An activity line of kind note records its use. The note stays outside the call
+// hash.
 
 const NOTE = "Use the v2 API this time.";
 /** The prompt each request the fakes logged got, in order. */
 const prompts = (place: ReturnType<typeof fakePlace>) => place.lines().map((line) => line.prompt);
+/** The texts of each request the fakes logged, in order: the one prompt when it had one text. */
+const texts = (place: ReturnType<typeof fakePlace>) => place.lines().map((line) => line.texts ?? [line.prompt]);
 
 describe("piece 13: resume with a note", () => {
-  it("with a note, the first agent call's prompt ends with it and says so in its activity, and the second's has none", async () => {
+  it("with a note, the first agent call gets it as its first text and says so in its activity, and the second has none", async () => {
     const place = fakePlace();
     const seen: Array<{ step: ActivityStep; entry: ActivityEntry }> = [];
-    const steps = createSteps(onFakes(place, withNote({ note: { text: NOTE }, onActivity: (step, entry) => seen.push({ step, entry }) })));
+    const steps = createSteps(onFakes(place, { note: { text: NOTE }, onActivity: (step, entry) => seen.push({ step, entry }) }));
     try {
       await steps.run("Build part A.", routed(steps, { label: "a", model: "claude/haiku" }, { runId: "run-note", callIndex: 0 }));
       await steps.run("Build part B.", routed(steps, { label: "b", model: "claude/haiku" }, { runId: "run-note", callIndex: 1 }));
@@ -775,8 +732,7 @@ describe("piece 13: resume with a note", () => {
       await steps.dispose();
     }
     const [first, second] = prompts(place);
-    assert.match(first ?? "", /Build part A\./);
-    assert.ok((first ?? "").trimEnd().endsWith(NOTE), `the first call's prompt ends with the note:\n${first}`);
+    assert.deepEqual(texts(place)[0], [NOTE, "Build part A."], "the first call gets the note apart, before its prompt");
     assert.match(second ?? "", /Build part B\./);
     assert.ok(!(second ?? "").includes(NOTE), `the second call's prompt has no note:\n${second}`);
     const notes = seen.filter(({ entry }) => entry.kind === "note");
@@ -787,7 +743,7 @@ describe("piece 13: resume with a note", () => {
 
   it("with step b, only the first call labeled b gets the note", async () => {
     const place = fakePlace();
-    const steps = createSteps(onFakes(place, withNote({ note: { text: NOTE, step: "b" } })));
+    const steps = createSteps(onFakes(place, { note: { text: NOTE, step: "b" } }));
     try {
       await steps.run("Build part A.", routed(steps, { label: "a", model: "claude/haiku" }, { runId: "run-note", callIndex: 0 }));
       await steps.run("Build part B.", routed(steps, { label: "b", model: "claude/haiku" }, { runId: "run-note", callIndex: 1 }));
@@ -798,12 +754,12 @@ describe("piece 13: resume with a note", () => {
     }
     const [a, b, again, c] = prompts(place);
     assert.ok(!(a ?? "").includes(NOTE), `a has no note:\n${a}`);
-    assert.ok((b ?? "").trimEnd().endsWith(NOTE), `the first call of b ends with the note:\n${b}`);
+    assert.deepEqual(texts(place)[1], [NOTE, "Build part B."], `the first call of b gets the note apart:\n${b}`);
     assert.ok(!(again ?? "").includes(NOTE), `the second call of b has no note:\n${again}`);
     assert.ok(!(c ?? "").includes(NOTE), `c has no note:\n${c}`);
   });
 
-  it("in a continued session, the note follows the continuation instruction", async () => {
+  it("in a continued session, the note goes apart before the continuation instruction", async () => {
     const place = fakePlace();
     let first: AgentSessionRef | undefined;
     const before = createSteps(onFakes(place));
@@ -814,7 +770,7 @@ describe("piece 13: resume with a note", () => {
     }
     assert.ok(first);
     // The resumed go: the same call continues its recorded session, with the note.
-    const steps = createSteps(onFakes(place, withNote({ note: { text: NOTE } })));
+    const steps = createSteps(onFakes(place, { note: { text: NOTE } }));
     try {
       await steps.run("Build part A.", routed(steps, { label: "a", model: "claude/haiku" }, { continueFromSession: first }));
     } finally {
@@ -822,21 +778,18 @@ describe("piece 13: resume with a note", () => {
     }
     const lines = place.lines();
     assert.deepEqual([lines[1]?.resume, lines[1]?.sessionId], [true, first!.sessionId], "the second request continues the session");
-    const prompt = lines[1]?.prompt ?? "";
-    const instruction = prompt.indexOf(CONTINUE_PROMPT);
-    assert.ok(instruction >= 0, `the continued prompt holds the continuation instruction:\n${prompt}`);
-    const note = prompt.indexOf(NOTE);
-    assert.ok(note > instruction, `the note comes after the continuation instruction:\n${prompt}`);
-    assert.ok(prompt.trimEnd().endsWith(NOTE), `the continued prompt ends with the note:\n${prompt}`);
+    assert.deepEqual(lines[1]?.texts, [NOTE, CONTINUE_PROMPT], "the note is a text of its own, before the continuation instruction");
   });
 
-  it("the call hash is the same with and without the note, while the note reaches the prompt", async () => {
+  it("the call hash is the same with and without the note, while the note reaches the program", async () => {
     const script = `export const meta = { name: 'hash', description: 'one step' }
 return await agent('Build it.', { label: 'impl', model: 'claude/haiku' })`;
     const hashes: string[][] = [];
+    // A plain agent() runs until done, so it ends on its session's report, on the endpoint.
+    const endpoint = await openEndpoint();
     for (const note of [undefined, { text: NOTE }]) {
       const place = fakePlace();
-      const agent = createSteps(onFakes(place, note ? withNote({ note }) : {}));
+      const agent = createSteps(onFakes(place, { endpoint, ...(note ? { note } : {}) }));
       try {
         const result = await runWorkflow(script, { agent, persistLogs: false });
         hashes.push((result.calls ?? []).map((call) => call.hash));
@@ -844,10 +797,11 @@ return await agent('Build it.', { label: 'impl', model: 'claude/haiku' })`;
         await agent.dispose();
       }
       const prompt = prompts(place)[0] ?? "";
-      if (note) assert.ok(prompt.trimEnd().endsWith(NOTE), `the run with a note sent it in the prompt:\n${prompt}`);
+      if (note) assert.deepEqual(texts(place)[0], [NOTE, "Build it."], `the run with a note sent it apart:\n${prompt}`);
       else assert.ok(!prompt.includes(NOTE), `the run without a note sent none:\n${prompt}`);
     }
     assert.equal(hashes[0]?.length, 1, `one call: ${JSON.stringify(hashes)}`);
     assert.deepEqual(hashes[1], hashes[0], "the note stays outside the call hash");
+    await endpoint.close();
   });
 });

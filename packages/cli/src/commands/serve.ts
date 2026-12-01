@@ -1,6 +1,6 @@
 // sous serve: the page of the runs in the browser, on this machine only. It prints a link that
 // holds a token, opens it, and serves until Ctrl-C. It is the person's: a step of a run never
-// starts it, and an agent starts it only with --by person.
+// starts it, since its reach check refuses (reach.ts), and an agent starts it only with --by person.
 
 import { Refusal } from "@sous-run/engine";
 import { str, Usage, type Parsed } from "../args.js";
@@ -22,10 +22,6 @@ function portOf(args: Parsed): number {
 
 export async function cmdServe(args: Parsed, ctx: Ctx, commands: Record<string, CommandSpec>): Promise<Reply<object>> {
   const { who, machine } = ctx;
-  if (who.through.kind === "run") {
-    const message = `a step of run ${who.through.runId} has no person to read the page, so it can't start sous serve.`;
-    throw new Refusal("no_person_here", message, "Leave sous serve to the person, in their own terminal.", null);
-  }
   if (who.by !== "person") {
     const message = "sous serve opens a page for the person, so an agent starts it only when the person asked for it.";
     throw new Refusal("needs_person", message, "Ask the person first. Once they asked for the page, add --by person.", `${ctx.command} --by person`);

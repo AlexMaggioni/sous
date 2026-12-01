@@ -13,6 +13,7 @@ import type { JournalEntry } from "../src/workflow.js";
 import { runWorkflow } from "../src/workflow.js";
 import { journalResume } from "./helpers/journal-resume.js";
 import { memoryPersistence } from "./helpers/memory-persistence.js";
+import { reporting } from "./helpers/runners.js";
 
 const noopAgent = {
   async run() {
@@ -81,7 +82,7 @@ for (const answer of [false, null, "", 0, { approved: true }]) {
     const journal: JournalEntry[] = [];
     const result = await runWorkflow(`export const meta = { name: 'c', description: 'checkpoint' }
 return await ask('Proceed?')`, {
-      agent: noopAgent, persistLogs: false, confirm: async () => answer,
+      agent: reporting(noopAgent), persistLogs: false, confirm: async () => answer,
       onAgentJournal: entry => journal.push(entry),
     });
     assert.equal(result.result, askText(answer));
@@ -103,7 +104,7 @@ for (const channel of ["absent", "undefined", "rejected"] as const) {
 try { await ask('Proceed?') } catch {}
 try { await agent('must not run') } catch {}
 return 'must not complete'`, {
-      agent: { async run() { dispatched++; return "unsafe"; } }, persistLogs: false, confirm,
+      agent: reporting({ async run() { dispatched++; return "unsafe"; } }), persistLogs: false, confirm,
       onAgentJournal: entry => journal.push(entry),
     }), (error: unknown) => {
       assert.ok(error instanceof WorkflowError);
@@ -121,7 +122,7 @@ return 'must not complete'`, {
 
 test("checkpoint-only completion reports zero agents while retaining its separate call count", async () => {
   const result = await runWorkflow(`export const meta = { name: "checkpoint-count", description: "no agent work" };
-return await ask("Continue?");`, { agent: noopAgent, persistLogs: false, confirm: async () => true });
+return await ask("Continue?");`, { agent: reporting(noopAgent), persistLogs: false, confirm: async () => true });
   assert.equal(result.agentCount, 0);
   assert.equal(result.calls?.length, 1);
   const persisted = projectRunEventForPersistence({
@@ -139,7 +140,7 @@ test("ask(): explicit cancellation interrupts an unanswered SDK callback", async
   const ready = new Promise<void>(resolve => { opened = resolve; });
   const running = runWorkflow(`export const meta = { name: 'c', description: 'checkpoint' }
 return await ask('Proceed?')`, {
-    agent: noopAgent, persistLogs: false, signal: controller.signal,
+    agent: reporting(noopAgent), persistLogs: false, signal: controller.signal,
     confirm: () => { opened(); return new Promise(() => {}); },
   });
   await ready;
@@ -158,7 +159,7 @@ return answer;`;
 test("ask(): invalid function reply cannot be caught to bypass and can resume cold", withTempPersistenceDirs(async (persistenceRoot, cwd) => {
   let dispatched = 0;
   const runner = { async run() { dispatched++; return "done"; } };
-  const first = new WorkflowManager({ cwd, persistenceRoot, agent: runner });
+  const first = new WorkflowManager({ cwd, persistenceRoot, agent: reporting(runner) });
   const paused = await first.runSync(INVALID_REPLY_SCRIPT, undefined, { confirm: async () => () => true });
   assert.equal(paused.status, "paused");
   assert.equal(paused.reason, "checkpoint_required");
@@ -168,7 +169,7 @@ test("ask(): invalid function reply cannot be caught to bypass and can resume co
   assert.deepEqual(persisted.journal, []);
   assert.equal(persisted.calls?.[0].checkpointDecision, undefined);
 
-  const cold = new WorkflowManager({ cwd, persistenceRoot, agent: runner });
+  const cold = new WorkflowManager({ cwd, persistenceRoot, agent: reporting(runner) });
   const resumed = await cold.resumeInBackground(paused.runId, { confirm: async () => false });
   assert.equal(resumed.accepted, true);
   if (!resumed.accepted) assert.fail("a later explicit valid reply should continue");
@@ -190,7 +191,7 @@ for (const [label, invalidReply] of [
     const journal: JournalEntry[] = [];
     const calls: WorkflowCallRecord[] = [];
     await assert.rejects(runWorkflow(INVALID_REPLY_SCRIPT, {
-      agent: { async run() { dispatched++; return "unsafe"; } }, persistLogs: false, confirm: async () => invalidReply(),
+      agent: reporting({ async run() { dispatched++; return "unsafe"; } }), persistLogs: false, confirm: async () => invalidReply(),
       onAgentJournal: entry => journal.push(entry), onCallRecord: record => calls.push(record),
     }), (error: unknown) => {
       assert.ok(error instanceof WorkflowError);
@@ -210,7 +211,7 @@ const r = await ask('Approve?', {})
 return { r }`;
   const journal = new Map<number, JournalEntry>();
   const first = await runWorkflow<{ r: string }>(script, {
-    agent: noopAgent,
+    agent: reporting(noopAgent),
     persistLogs: false,
     confirm: async () => "approved",
     onAgentJournal: (e) => journal.set(e.index, e),
@@ -219,7 +220,7 @@ return { r }`;
 
   let calledAgain = false;
   const second = await runWorkflow<{ r: string }>(script, {
-    agent: noopAgent,
+    agent: reporting(noopAgent),
     persistLogs: false,
     ...journalResume(journal),
     confirm: async () => {
@@ -241,11 +242,11 @@ test("checkpoints preserve actual authored routes across cold continuation", wit
 await agent("before", { model: "claude/first" })
 await ask("Continue?")
 return await agent("after", { model: "codex/second" })`;
-  const first = new WorkflowManager({ cwd, persistenceRoot, agent: runner });
+  const first = new WorkflowManager({ cwd, persistenceRoot, agent: reporting(runner) });
   const paused = await first.runSync(script);
   assert.equal(paused.status, "paused");
   assert.deepEqual(models, ["claude/first"]);
-  const cold = new WorkflowManager({ cwd, persistenceRoot, agent: runner });
+  const cold = new WorkflowManager({ cwd, persistenceRoot, agent: reporting(runner) });
   const resumed = await cold.resumeInBackground(paused.runId, { confirm: async () => true });
   assert.equal(resumed.accepted, true);
   if (!resumed.accepted) assert.fail("explicit answer should continue");
@@ -261,7 +262,7 @@ await ask('a')
 await ask('b')
 await ask('c')
 return 1`;
-  await assert.rejects(() => runWorkflow(script, { agent: noopAgent, persistLogs: false, maxAgents: 2, confirm: async () => 1 }), /limit/i);
+  await assert.rejects(() => runWorkflow(script, { agent: reporting(noopAgent), persistLogs: false, maxAgents: 2, confirm: async () => 1 }), /limit/i);
 });
 
 test(
@@ -270,7 +271,7 @@ test(
     const store = memoryPersistence();
     const firstAgent = recordingAgent();
     const manager1 = new WorkflowManager({
-      agent: firstAgent.runner,
+      agent: reporting(firstAgent.runner),
       persistence: store.persistence,
       persistenceRoot,
     });
@@ -311,12 +312,13 @@ test(
     assert.deepEqual(persistedPause?.checkpointContext, structuredClone(context));
     assert.equal(persistedPause?.journal?.length, 1, "the completed agent prefix remains journaled");
     assert.equal(persistedPause?.journal?.[0]?.index, 0);
-    assert.equal(persistedPause?.journal?.[0]?.result, "agent:before");
+    // The step runs until done, so its turn's row holds the status object the runner gave.
+    assert.deepEqual(persistedPause?.journal?.[0]?.result, { status: "done", result: "agent:before", message: null });
 
     // Fresh manager instance: the resuming call answers through its own confirm, as sous does.
     const resumedAgent = recordingAgent();
     const manager2 = new WorkflowManager({
-      agent: resumedAgent.runner,
+      agent: reporting(resumedAgent.runner),
       persistence: store.persistence,
       persistenceRoot,
     });
@@ -359,7 +361,7 @@ test(
   withTempPersistenceDirs(async (persistenceRoot, cwd) => {
     const firstAgent = recordingAgent();
     const manager1 = new WorkflowManager({
-      agent: firstAgent.runner,
+      agent: reporting(firstAgent.runner),
       cwd,
       persistenceRoot,
     });
@@ -374,7 +376,7 @@ test(
 
     const resumedAgent = recordingAgent();
     const manager2 = new WorkflowManager({
-      agent: resumedAgent.runner,
+      agent: reporting(resumedAgent.runner),
       cwd,
       persistenceRoot,
     });
@@ -410,7 +412,7 @@ test(
     const store = memoryPersistence();
     const firstAgent = recordingAgent();
     const manager1 = new WorkflowManager({
-      agent: firstAgent.runner,
+      agent: reporting(firstAgent.runner),
       persistence: store.persistence,
       persistenceRoot,
     });
@@ -420,7 +422,7 @@ test(
 
     const coldAgent = recordingAgent();
     const manager2 = new WorkflowManager({
-      agent: coldAgent.runner,
+      agent: reporting(coldAgent.runner),
       persistence: store.persistence,
       persistenceRoot,
     });
@@ -455,7 +457,7 @@ test(
   withTempPersistenceRoot(async (persistenceRoot) => {
     const store = memoryPersistence();
     const manager1 = new WorkflowManager({
-      agent: recordingAgent().runner,
+      agent: reporting(recordingAgent().runner),
       persistence: store.persistence,
       persistenceRoot,
     });
@@ -464,7 +466,7 @@ test(
 
     const liveAgent = recordingAgent();
     const manager2 = new WorkflowManager({
-      agent: liveAgent.runner,
+      agent: reporting(liveAgent.runner),
       persistence: store.persistence,
       persistenceRoot,
     });
@@ -507,7 +509,7 @@ test("piece 8: the call hash is the same with and without answeredBy, and ask an
   };
   for (const options of ["{ choices: ['red', 'blue'] }", "{ choices: ['red', 'blue'], answeredBy: 'anyone' }"]) {
     await runWorkflow(`export const meta = { name: 'p8-hash', description: 'p8' }
-return await ask('Which color?', ${options})`, { agent: noopAgent, persistLogs: false, confirm });
+return await ask('Which color?', ${options})`, { agent: reporting(noopAgent), persistLogs: false, confirm });
   }
   const expected = createHash("sha256").update(JSON.stringify({ promptText: "Which color?", kind: "select", choices: ["red", "blue"] })).digest("hex");
   assert.equal(seen.length, 2);

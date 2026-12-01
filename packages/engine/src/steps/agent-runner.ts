@@ -4,6 +4,12 @@
 // types every field the engine sends, so a renamed field fails the build.
 import type { StepRequest } from "./agent-run.js";
 import type { RoutePlan } from "../agents.js";
+import type { RecordedCall } from "../protocol/calls.js";
+import type { Delivery } from "../protocol/queue.js";
+import type { ChildScope } from "../turns/children.js";
+
+/** The fields of a step's call that name its session and its grant. */
+export type ReplayedStep = Pick<StepRequest, "label" | "runId" | "sessionKey" | "can" | "room">;
 
 /** What the engine knows about an agent step before it routes it. */
 export interface StepAsk {
@@ -89,4 +95,28 @@ export interface AgentRunner {
    * run ends. It never throws. A runner without it keeps no program.
    */
   release?(sessionId: string): Promise<void>;
+
+  /**
+   * The engine replayed an agent step from the journal, so no turn ran. `call` has the step's
+   * session fields from the script as it is now. The worker saves the session's grant then
+   * (runs/step-tokens.ts), so sous join reads the grant of the script the run goes on with. It
+   * never throws. A runner without it keeps nothing.
+   */
+  replayed?(call: ReplayedStep): void;
+
+  /**
+   * The call `index` of run `scope` settled. `row` is its journal row when the call kept or
+   * replayed one, and absent when it kept none, such as an attempt the engine refused or a failed
+   * call. The engine calls it once per call, for a replay too. It never throws. The steps module
+   * stores the messages of the row's accepted `say` calls then, and marks its deliveries delivered.
+   * The row's session key tells the children whose turn it was (turns/children.ts).
+   */
+  settled?(scope: string, index: number, row?: { deliveries?: readonly Delivery[]; toolCalls?: readonly RecordedCall[]; session?: { key?: string } }): void;
+
+  /**
+   * The children of the run `runId` (turns/children.ts), for the workflow of that run or nested run
+   * to claim its labels, run each child's turns and hold its steps for their children. `halting`
+   * says the run stops or pauses, which ends no child. A runner without it starts no child.
+   */
+  children?: { scope(runId: string, halting: () => boolean): ChildScope };
 }

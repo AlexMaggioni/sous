@@ -1,6 +1,6 @@
 // sous list, show, log and wait: the commands that read runs.
 
-import { describeAccount, HARNESSES, harnessName, hint, homeStatus, isHarness, limitNotice, listRecords, listRuns, logAfter, readLog, Refusal, runDetail, runQuestions, scopePath, shortRun, sinceWindow, statusLine, type HomeStatus, type RunDetail, type RunRecord } from "@sous-run/engine";
+import { childRuns, describeAccount, HARNESSES, harnessName, hint, homeStatus, isHarness, limitNotice, listRecords, listRuns, logAfter, readLog, Refusal, runDetail, runQuestions, scopePath, shortRun, sinceWindow, statusLine, type HomeStatus, type RunDetail, type RunRecord } from "@sous-run/engine";
 import { str, Usage, type Parsed } from "../args.js";
 import { cut, printable, reply, visible, type Next, type Reply } from "../reply.js";
 import { age, needRun, runIdArg, waitFor, wholeFlag } from "./common.js";
@@ -25,10 +25,10 @@ export function cmdStatus(args: Parsed, ctx: Ctx): Reply<object> {
   const since = str(args.flags.since);
   if (since !== undefined && sinceWindow(since) === undefined) throw new Usage(`--since takes a count and a unit, such as 30m, 12h or 3d, got "${since}"`);
   if (args.flags.line) {
-    const line = statusLine(ctx.paths, ctx.now());
+    const line = statusLine(ctx.paths, ctx.now(), ctx.reach?.runs);
     return ctx.json ? reply({ line }) : reply({}, { text: line ? [line] : [] });
   }
-  const { earlier, ...status } = homeStatus(ctx.paths, ctx.now(), { ...(since === undefined ? {} : { since }), who: ctx.who });
+  const { earlier, ...status } = homeStatus(ctx.paths, ctx.now(), { ...(since === undefined ? {} : { since }), who: ctx.who, ...(ctx.reach ? { runs: ctx.reach.runs } : {}) });
   const notes: string[] = [];
   const shown = <T>(items: T[], what: string): T[] => {
     if (args.flags.all) return items;
@@ -94,7 +94,8 @@ const LIST_MAX = 20;
 
 export function cmdList(args: Parsed, ctx: Ctx): Reply<object> {
   const { paths } = ctx;
-  const records = listRecords(paths);
+  // A step's session lists only the runs in its reach.
+  const records = listRecords(paths).filter((record) => !ctx.reach || ctx.reach.runs.includes(record.runId));
   // Only the shown runs' states are read, so the count reads the records alone.
   const shown = args.flags.all ? { items: records } : cut(records, LIST_MAX, "--all", "runs");
   const runs = listRuns(paths, { records: shown.items });
@@ -126,13 +127,15 @@ export function cmdShow(args: Parsed, ctx: Ctx): Reply<object> {
   const { paths } = ctx;
   const run = runDetail(paths, runIdArg(args.positional[0]));
   const { record, saved } = run;
+  const children = childRunsOf(ctx, record.runId);
   if (ctx.json) {
     const short = shortRun(run, ctx.now());
     const { next, notes } = nextCalls(short, "show", ctx.who);
-    if (args.flags.full) return reply({ ...short, questions: run.questions, record, state: run.engineState }, { next, notes });
+    const listed = children.length ? { childRuns: children } : {};
+    if (args.flags.full) return reply({ ...short, questions: run.questions, record, state: run.engineState, ...listed }, { next, notes });
     const earlier = short.steps.length - SHOW_STEPS;
     if (earlier > 0) notes.unshift(`${earlier} earlier step${earlier === 1 ? "" : "s"} not shown. This shows the last ${SHOW_STEPS}. Add --full to see them all.`);
-    return reply({ ...short, steps: short.steps.slice(-SHOW_STEPS) }, { notes, next });
+    return reply({ ...short, steps: short.steps.slice(-SHOW_STEPS), ...listed }, { notes, next });
   }
   const text: string[] = [];
   const out = (line: string) => text.push(line);
@@ -159,12 +162,25 @@ export function cmdShow(args: Parsed, ctx: Ctx): Reply<object> {
     out("steps");
     printSteps(out, record, run.steps, saved?.status !== "running" && saved?.status !== "pending");
   }
+  for (const child of children) out(`child run ${child.runId}  ${child.workflow}  ${child.word}${child.startedBySession ? `  started by ${child.startedBySession.label}` : ""}`);
   for (const question of run.questions) out(`asks      ${question.id}: ${question.prompt}\n          ${hint(question)}`);
   if (run.result !== undefined) {
     out("result");
     out(typeof run.result === "string" ? run.result : JSON.stringify(run.result, null, 2));
   }
   return reply({}, { text });
+}
+
+/** The runs that steps of the run started with `sous run`, oldest first, each with its status and
+ *  the session that started it when its record names one. */
+function childRunsOf(ctx: Ctx, runId: string) {
+  return listRuns(ctx.paths, { records: childRuns(ctx.paths, runId) }).map(({ record, status, word }) => ({
+    runId: record.runId,
+    workflow: record.workflow,
+    status,
+    word,
+    ...(record.startedBySession ? { startedBySession: record.startedBySession } : {}),
+  }));
 }
 
 /** How many steps the short sous show --json gives. */

@@ -3,6 +3,8 @@
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
+import { writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { SERVICE } from "../../src/runs/actions.js";
 import type { HomePaths } from "../../src/runs/home.js";
 import type { RunRecord } from "../../src/runs/records.js";
@@ -16,6 +18,7 @@ const folders = [
   "home/logs/",
   "home/queue/",
   "home/records/",
+  "home/requests/",
   "home/runs/",
   "home/runs/projects/",
   "home/scratch/",
@@ -94,6 +97,17 @@ describe("forget and prune on today's files", () => {
     const record = plantTodayRun(paths, { liveLock: true });
     assert.deepEqual(pruneRuns(paths, 7, SERVICE, later), []);
     assert.deepEqual(layout(paths, record.runId, record.cwd), [...folders, ...kept, ...sousFiles, ...engineFiles, lock].sort());
+  });
+
+  it("forgetRun and pruneRuns remove the run's requests and answers, and leave another run's", () => {
+    for (const [name, remove] of Object.entries(removers)) {
+      const { paths } = setup({});
+      const record = plantTodayRun(paths);
+      for (const file of ["a.json", "a.answer.json", "b.json.taken", "c.answer.json.7.tmp"]) writeFileSync(join(paths.requests, `${record.runId}.${file}`), "{}");
+      writeFileSync(join(paths.requests, "mwsvo56a-other1.d.json"), "{}");
+      remove(paths, record);
+      assert.deepEqual(layout(paths, record.runId, record.cwd), [...folders, ...kept, ...recorded[name]!, "home/requests/mwsvo56a-other1.d.json"].sort(), name);
+    }
   });
 
   it("forgetRun removes the run's open question from the inbox", () => {

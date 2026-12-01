@@ -9,8 +9,9 @@
 // ── Shared ──
 
 /** The status every page shows, each with one icon (DESIGN.md, "Status icons"). "needs" is a
- *  run or step that waits on the person: a question, an approval or a breakpoint. */
-export type Status = "queued" | "running" | "done" | "paused" | "stopped" | "skipped" | "failed" | "needs";
+ *  run or step that waits on the person: a question, an approval or a breakpoint. "silent" is a
+ *  step call whose turn ended with no report to sous, which is never done. */
+export type Status = "queued" | "running" | "done" | "silent" | "paused" | "stopped" | "skipped" | "failed" | "needs";
 
 export type Harness = "claude" | "codex";
 
@@ -116,6 +117,21 @@ export interface RunPage extends RunRow {
   rerunOf?: string;
   /** The Claude Code and Codex versions its steps ran on. */
   programs?: Partial<Record<Harness, { version?: string }>>;
+  /** The runs that its steps started with `sous run`, oldest first. */
+  childRuns?: ChildRun[];
+  /** Set on a run a step of another run started: that run, and the label of the session whose step started it, when its record names one. */
+  startedBy?: { run: string; session?: string };
+}
+
+/** A run that a step of this run started with `sous run`. */
+export interface ChildRun {
+  id: string;
+  workflow: string;
+  status: Status;
+  /** The status in words, as the run's row has it. */
+  statusText: string;
+  /** The label of the session whose step started it. Unset when its record names none. */
+  startedBy?: string;
 }
 
 export interface RunActions {
@@ -165,12 +181,35 @@ export interface Step {
   tries?: number;
   /** The room whose turn this step is. */
   room?: RoomTag;
+  /** What the call's turn did to get a report, once its call ended. Unset when it took nothing. */
+  recoveries?: StepRecoveries;
+  /**
+   * Set on a turn of a helper another session started with start(): the label of that session, the
+   * engine's index of its turn that started the helper, and the key of that turn's call in this
+   * run's steps, when the run has it. A helper's own helpers name the helper.
+   */
+  parent?: { session: string; turn: number; key?: string };
+  /**
+   * Which send of its session this turn belongs to, from 1, its turn within that send, from 1, and
+   * the engine's index of the send's first turn. The scope and first name one send, and the page
+   * draws its turns as one node. Unset on an older run.
+   */
+  inSend?: { send: number; turn: number; first: number };
 }
 
-/** Which room a step is a turn of: its name, and which room() call of that name, from 1, in its run. */
+/** What a call's turn did to get a report: each stop sous refused, each status question it sent, and each call to sous it refused. */
+export interface StepRecoveries {
+  refusedStops: number;
+  statusQuestions: number;
+  refusedCalls: number;
+}
+
+/** Which room a step is a turn of: its name, which room() call of that name, from 1, in its run, and which talk() of the room. */
 export interface RoomTag {
   name: string;
   call: number;
+  /** Which talk() of the room, from 1. */
+  talk?: number;
 }
 
 /** One room() call of a run, as it stands: who talks, every message so far, and how it ended. */
@@ -183,13 +222,30 @@ export interface Room extends RoomTag {
   turns: "together" | "in order" | "moderated";
   hears: "all" | "addressed";
   decider?: string;
-  /** The rounds run so far. */
+  /** The rounds of every talk so far. */
   rounds: number;
   transcript: RoomMessage[];
-  /** Set once it ended. */
-  ended?: "decided" | "agreed" | "quiet" | "limit";
-  /** The decider's decision, when it decided. */
+  /** How its last talk ended, once it has. */
+  ended?: RoomEnded;
+  /** The decision of its last talk, when the decider gave one. */
   decision?: unknown;
+  /** Each talk so far, in order. A turn's tag names its talk by its place here, from 1. */
+  talks?: RoomTalk[];
+}
+
+/** Why a talk of a room ended. "paused" is a talk that ran the rounds it was given. */
+export type RoomEnded = "decided" | "agreed" | "quiet" | "limit" | "paused";
+
+/** One talk() of a room. */
+export interface RoomTalk {
+  /** The rounds it ran. */
+  rounds: number;
+  /** How it ended, once it has. */
+  ended?: RoomEnded;
+  /** Its decision, when the decider gave one. */
+  decision?: unknown;
+  /** The goal it ran with: the room's goal, or the last goal a talk gave. Absent on a record saved before talks kept it. */
+  goal?: string;
 }
 
 /** One message of a room. The opening messages have round 0. */
@@ -235,6 +291,76 @@ export interface StepDetail {
   session?: StepSession;
   /** Everything the step did, oldest first, with secrets hidden. */
   activity: Activity[];
+  /** Each call its agent made to sous's tools, accepted or refused, in the order it came, then
+   *  each call of a session the person stepped into. Unset when it made none. */
+  sousCalls?: SousCall[];
+  /** The program's own subagents seen in the call's turn, in the order they started. Unset when it
+   *  started none. */
+  subagents?: Subagent[];
+  /** Each message its turn read at its start, in the order it was delivered. Unset when it read none. */
+  deliveries?: Delivery[];
+  /** The messages sent to the step's session that no turn read and none can read any more, in the
+   *  order the run's store keeps them. None can once the run is over, with no worker and an end
+   *  status, and a child's message its parent had not read when the parent's step ended, without a
+   *  pause or a stop of the run, never reaches a turn. Only the session's last call has them. Unset
+   *  when there are none. */
+  unread?: Delivery[];
+  /** The messages sent to the step's session that no turn has read yet and a later turn may still
+   *  read, in the order the run's store keeps them: each one not under `unread`, whatever the step's
+   *  status, since the session's next send may read it. A resumed run shows them here again. Only
+   *  the session's last call has them. Unset when there are none. */
+  waiting?: Delivery[];
+}
+
+/** A message a step call's turn read at its start, from its session's queue. */
+export interface Delivery {
+  /** Unique in the run. */
+  id: string;
+  from: Sender;
+  /** The text as the sender wrote it, or the line sous writes for a child that failed or asked. */
+  text: string;
+  /** A child's result, when it reported done. */
+  result?: unknown;
+}
+
+/** Who sent a message: the person with `sous tell`, another agent's session with `say`, and the
+ *  subagent of its program that made the call with its type when a record of the session names
+ *  one, or a child session that reported done, failed or asked the person. A session goes by its
+ *  label. */
+export type Sender = { kind: "person" } | { kind: "agent"; session: string; subagent?: string; subagentType?: string } | { kind: "child"; session: string; event: "done" | "failed" | "asked" };
+
+/** A subagent the agent's program started by itself in a turn. */
+export interface Subagent {
+  /** The task id on Claude Code, the thread id on Codex. */
+  id: string;
+  /** Its kind, such as "Explore" or "general-purpose", when the program named one. */
+  type?: string;
+  /** What it was asked. */
+  description?: string;
+  /** How it ended. Unset while it runs, or when the turn's program closed before it ended. */
+  ended?: "completed" | "failed" | "stopped";
+}
+
+/** One call to sous's tools, report, say or start, as the engine recorded it with its reply. */
+export interface SousCall {
+  /** The tool's name, or the unknown name a refused call gave. */
+  tool: string;
+  /** The arguments as the call sent them. */
+  args: unknown;
+  /** The index of the turn the call came in. */
+  turn: number;
+  accepted: boolean;
+  /** Why sous refused it, such as "outside_grant". Set on a refused call. */
+  code?: string;
+  /** sous's reply. */
+  text: string;
+  /** Set on a call of a session the person stepped into with `sous join`. */
+  joined?: true;
+  /** The id of the program's own subagent that made the call. */
+  subagent?: string;
+  /** Whom a `say` went to, or would have gone to when refused: the labels it named, each once, or
+   *  "all", the members of the room whose turn it is. */
+  to?: string[] | "all";
 }
 
 export interface StepSession {
@@ -254,6 +380,8 @@ export interface Activity {
   text: string;
   /** The tool's name, for a tool entry, such as "Read" or "Bash". */
   tool?: string;
+  /** The id of the program's own subagent the line came from. Unset on the step's own lines. */
+  subagent?: string;
 }
 
 // ── GET /api/questions: every open question, oldest first ──
@@ -395,6 +523,9 @@ export interface StepOptions {
   /** The label of the step whose session it goes on from: the handle's send before it, or for a
    *  fork's first send, the parent's last send before the fork() call. */
   continues?: string;
+  /** The room a send with `in` speaks in: its name, "room" for a room with none, or {source} for
+   *  one the text makes at run time. */
+  room?: string;
   /** When an agent step ends: when the agent reports done, or when its one turn ends. */
   until?: "done" | "turn";
   /** `ask: true`: the agent may stop with a question for the person. */
@@ -404,7 +535,7 @@ export interface StepOptions {
   check?: string[];
   /** The most turns sous sends in the step. */
   maxTurns?: number;
-  /** The most repair turns after an answer that does not fit. */
+  /** The most stops sous refuses for want of a report, status questions included. */
   maxRepairs?: number;
   /** Who may answer an ask(). */
   answeredBy?: "people" | "anyone";
@@ -433,6 +564,8 @@ export interface StepOptions {
   decider?: string;
   /** The most rounds a room runs. */
   maxRounds?: number;
+  /** The rounds a talk() runs before it pauses. */
+  rounds?: number;
 }
 
 /** A for or a while loop repeats its body. */

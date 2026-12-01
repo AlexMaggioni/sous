@@ -47,7 +47,7 @@ return { result }`;
 /** The fakes' turns: the log lines that carry a prompt. */
 const turns = (lines: FakeLine[]) => lines.filter((line) => line.prompt !== undefined);
 
-/** The fields of the schema a turn got, or null when it got none. */
+/** The fields of the output schema a turn got, or null when it got none. */
 const fields = (line: FakeLine) => (line.schema ? Object.keys((line.schema as { properties: object }).properties).sort() : null);
 
 for (const [program, model] of [
@@ -70,10 +70,11 @@ for (const [program, model] of [
       const lines = turns(world.log());
       assert.deepEqual(
         lines.map((line, i) => [line.program, line.prompt, i === 0 ? line.resume === true : wentOn(lines[0], line), fields(line)]),
+        // No turn gets an output schema: each status comes as the result of the session's report.
         [
-          [program, PROMPT, false, ["message", "result", "status"]],
+          [program, PROMPT, false, null],
           // The step's next turn goes on in the first turn's open program.
-          [program, CONTINUE, "held", ["message", "result", "status"]],
+          [program, CONTINUE, "held", null],
         ],
       );
       assert.equal(typeof lines[0]!.sessionId, "string");

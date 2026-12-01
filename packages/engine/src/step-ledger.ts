@@ -1,12 +1,14 @@
 // The calls of one scope, in the order the script makes them. A kind opens a slot for each
-// call. The slot takes the call's index, pairs the call with a recorded row through the scope's
-// source, and settles once. Settling writes the call row and, for a result, the journal row.
+// call. The slot takes a recorded row through the scope's source and its index, then pairs the
+// call with that row, and settles once. A call that took one of the run's own rows keeps that
+// row's index. Any other call takes the next index of the scope's counter. Settling writes the call row and, for a result, the journal row.
 // A kind arms its slot with the function that settles it when the run halts. From then until it
 // settles, the ledger counts the call as unsettled and can interrupt it.
 // The kinds keep their hash, their live run, their retries and their events.
 //
 // Internal: not exported from index.ts.
 
+import { crashPoint } from "./crash-points.js";
 import { deepFreeze } from "./strict-json.js";
 import type {
   JournalEntry,
@@ -54,7 +56,7 @@ export type Pairing<T> =
       /** What `accept` made of the row. */
       value: T;
       match: WorkflowResumeMatch;
-      /** The row is in this run's journal already. */
+      /** The row is in this run's journal already, at the index the call kept. */
       journaled: boolean;
     }
   | {
@@ -67,9 +69,18 @@ export type Pairing<T> =
 
 /** Where the calls of a scope find their recorded rows. */
 export interface SourceScope {
+  /** Takes the recorded row a call pairs with, as the call opens, in the order calls open. */
+  take(call: LedgerCall): TakenRow;
+}
+
+/** The recorded row a call took, if any. */
+export interface TakenRow {
+  /** The index of the run's own row the call took, which the call keeps. Absent for any other
+   *  call, which takes the scope's next index. */
+  index?: number;
   /**
-   * Pairs one call. `accept` turns a row into the value a replay returns, and throws when the
-   * row cannot replay. A source calls it before it uses the row up.
+   * Pairs the call with the row. `accept` turns a row into the value a replay returns, and throws
+   * when the row cannot replay.
    */
   pair<T>(call: OpenedCall, accept: (row: SourceRow) => T): Pairing<T>;
 }
@@ -141,12 +152,14 @@ export function createStepLedger(input: {
   /** The rows to pair with, or none. */
   source: SourceScope | undefined;
   log: DecisionLog;
-  /** The scope's call sequence, shared by both kinds. */
+  /** The scope's call sequence, shared by both kinds. It starts past the run's own rows. */
   counter: { next(): number };
   sink: {
     /** Adds the scope and settlement ordinal, keeps the row and reports it. */
     call(record: Omit<WorkflowCallRecord, "scope" | "settlementOrdinal">): WorkflowCallRecord;
     journal(entry: JournalEntry): void;
+    /** Told once a call settles, with its journal row when it kept or replayed one. */
+    settled?(index: number, entry?: JournalEntry): void;
   };
   /** Told when a call arms and when an armed call settles, such as a count a pause drains. */
   unsettled?: { armed(): void; settled(): void };
@@ -163,10 +176,13 @@ export function createStepLedger(input: {
     },
     unsettled: () => armed.size,
     open(call) {
-      const index = input.counter.next();
+      const taken = source?.take(call);
+      const index = taken?.index ?? input.counter.next();
       const opened: OpenedCall = { ...call, index };
       let settled: WorkflowCallRecord | undefined;
       let interrupt: (() => void) | undefined;
+      // The recorded row a replay returns, which a resume of the same run does not journal again.
+      let replayed: JournalEntry | undefined;
       const slotInterrupt = () => {
         if (!settled) interrupt?.();
       };
@@ -184,9 +200,10 @@ export function createStepLedger(input: {
         },
         interrupt: slotInterrupt,
         pair(accept) {
-          if (!source) return { action: "live" };
-          const pairing = source.pair(opened, accept);
+          if (!taken) return { action: "live" };
+          const pairing = taken.pair(opened, accept);
           if (pairing.action === "replay") {
+            replayed = pairing.row.entry;
             log.decide({
               index,
               kind: call.kind,
@@ -214,7 +231,11 @@ export function createStepLedger(input: {
             ...call.fields,
             ...terminal,
           });
-          if (entry && settled.outcome === "result") sink.journal(entry);
+          if (entry && settled.outcome === "result") {
+            crashPoint("journal", { label: entry.call?.label ?? "", ...(entry.scope === undefined ? {} : { scope: entry.scope }), index });
+            sink.journal(entry);
+          }
+          sink.settled?.(index, settled.outcome === "result" ? entry ?? replayed : undefined);
           return settled;
         },
       };

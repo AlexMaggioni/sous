@@ -4,6 +4,7 @@ import type { AgentHistoryEntry } from "../src/steps/agent-history.js";
 import type { AgentResultProvenance, AgentUsage, StepRequest } from "../src/steps/agent-run.js";
 import type { WorkflowCallRecord } from "../src/workflow-result.js";
 import { runWorkflow } from "../src/workflow.js";
+import { reporting } from "./helpers/runners.js";
 
 const script = `export const meta = { name: 'settlement', description: 'settlement tests' }
 return await agent('work', { label: 'work' })`;
@@ -23,12 +24,12 @@ describe("guarded exactly-once settlement", () => {
     let runs = 0;
     const logs: string[] = [];
     const result = await runWorkflow(script, {
-      agent: {
+      agent: reporting({
         async run() {
           runs++;
           return "ok";
         },
-      },
+      }),
       agentRetries: 2,
       persistLogs: false,
       onLog: (message) => logs.push(message),
@@ -50,7 +51,7 @@ describe("guarded exactly-once settlement", () => {
   it("keeps the engine-owned row when onCallRecord throws", async () => {
     let delivered = 0;
     const result = await runWorkflow(script, {
-      agent: { async run() { return "ok"; } },
+      agent: reporting({ async run() { return "ok"; } }),
       persistLogs: false,
       onCallRecord: () => {
         delivered++;
@@ -68,7 +69,7 @@ describe("guarded exactly-once settlement", () => {
     const result = await runWorkflow(script, {
       agentRetries: 1,
       persistLogs: false,
-      agent: {
+      agent: reporting({
         async run(_prompt, options) {
           invocation++;
           if (invocation === 1) {
@@ -84,7 +85,7 @@ describe("guarded exactly-once settlement", () => {
           options?.onUsage?.({ ...usage(9), input: -1 });
           return "ok";
         },
-      },
+      }),
       onCallRecord: (row) => { terminal = row; },
     });
 

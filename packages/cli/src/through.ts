@@ -1,5 +1,6 @@
 // Who calls sous, from the shell markers of the environment main is given. A step of a run has
-// SOUS_RUN_ID, and also the markers of the program it runs in, so it comes first. A Codex session
+// SOUS_SESSION_TOKEN, whose run id comes before its first dot, and also the markers of the program
+// it runs in, so it comes first. cli.ts checks the token itself against the session's file. A Codex session
 // started from a Claude Code shell has both programs' markers, so Codex comes before Claude Code.
 // No marker means the person at their own terminal.
 
@@ -7,7 +8,7 @@ import { Refusal, type Through, type Who } from "@sous-run/engine";
 import { Usage } from "./args.js";
 
 const MARKERS: Array<(env: NodeJS.ProcessEnv) => Through | undefined> = [
-  (env) => (env.SOUS_RUN_ID ? { kind: "run", runId: env.SOUS_RUN_ID } : undefined),
+  (env) => (env.SOUS_SESSION_TOKEN ? { kind: "run", runId: env.SOUS_SESSION_TOKEN.split(".")[0]! } : undefined),
   (env) => (env.CODEX_THREAD_ID ? { kind: "agent", program: "codex", session: env.CODEX_THREAD_ID } : undefined),
   (env) => (env.CLAUDECODE === "1" ? { kind: "agent", program: "claude", ...(env.CLAUDE_CODE_SESSION_ID ? { session: env.CLAUDE_CODE_SESSION_ID } : {}) } : undefined),
 ];

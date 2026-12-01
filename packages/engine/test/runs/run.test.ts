@@ -16,6 +16,7 @@ import type { AgentRunner } from "../../src/steps/agent-runner.js";
 import { WorkflowManager } from "../../src/workflow-manager.js";
 import { deadPid, heldRunner, plantState, quiet, settle, setup, until } from "./fixture.js";
 import { PERSON } from "../../src/testing.js";
+import { reporting } from "../helpers/runners.js";
 
 // The runs are planted with raw writes, the way the worker and the engine leave them.
 
@@ -237,7 +238,7 @@ describe("the steps that run now", () => {
     const { paths, projectDir } = setup({ top: `export const meta = { name: 'top', description: 'top' }\nreturn await agent('build it', { label: 'build' })` });
     const { runner, calls, release } = heldRunner(() => "wait");
     const record = createRun(paths, { who: PERSON, workflow: "top", projectDir, inputs: {} });
-    const worker = runWorker(record.runId, "start", { paths, inner: runner, pollMs: 20, log: quiet });
+    const worker = runWorker(record.runId, "start", { paths, inner: reporting(runner), pollMs: 20, log: quiet });
     // The step shows as running while it waits for its agent slot, before the runner has it.
     await until(() => calls.length === 1);
     assert.deepEqual(await settle(() => running(paths, record.runId), ["build"]), ["build"]);
@@ -254,7 +255,7 @@ return await Promise.all([workflow('child', {}, { label: 'ticket A' }), workflow
     });
     const { runner, calls, release } = heldRunner(() => "wait");
     const record = createRun(paths, { who: PERSON, workflow: "parent", projectDir, inputs: {} });
-    const worker = runWorker(record.runId, "start", { paths, inner: runner, pollMs: 20, log: quiet });
+    const worker = runWorker(record.runId, "start", { paths, inner: reporting(runner), pollMs: 20, log: quiet });
     const both = ["ticket A: build", "ticket B: build"];
     await until(() => calls.length === 2);
     assert.deepEqual(await settle(() => running(paths, record.runId), both), both);
@@ -271,7 +272,7 @@ return await agent('second', { label: 'second' })`,
     });
     const { runner, calls, release } = heldRunner((call) => (call.label === "first" ? "first done" : "wait"));
     const record = createRun(paths, { who: PERSON, workflow: "two", projectDir, inputs: {} });
-    const worker = runWorker(record.runId, "start", { paths, inner: runner, pollMs: 20, log: quiet });
+    const worker = runWorker(record.runId, "start", { paths, inner: reporting(runner), pollMs: 20, log: quiet });
     await until(() => calls.some((call) => call.label === "second"));
     assert.deepEqual(await settle(() => running(paths, record.runId), ["second"]), ["second"]);
     release("second");
@@ -285,7 +286,7 @@ return await Promise.allSettled([agent('bad', { label: 'bad', retries: 0 }), age
     });
     const { runner, calls, release } = heldRunner((call) => (call.label === "bad" ? new Error("the tests fail") : "wait"));
     const record = createRun(paths, { who: PERSON, workflow: "side", projectDir, inputs: {} });
-    const worker = runWorker(record.runId, "start", { paths, inner: runner, pollMs: 20, log: quiet });
+    const worker = runWorker(record.runId, "start", { paths, inner: reporting(runner), pollMs: 20, log: quiet });
     await until(() => calls.some((call) => call.label === "bad") && calls.some((call) => call.label === "slow"));
     assert.deepEqual(await settle(() => running(paths, record.runId), ["slow"]), ["slow"]);
     release("slow");
@@ -301,7 +302,7 @@ return await Promise.allSettled([agent('bad', { label: 'bad', retries: 0 }), age
       all.length === 1 ? new WorkflowError("the tests fail", WorkflowErrorCode.AGENT_EXECUTION_ERROR, { recoverable: true }) : "wait",
     );
     const record = createRun(paths, { who: PERSON, workflow: "flaky", projectDir, inputs: {} });
-    const worker = runWorker(record.runId, "start", { paths, inner: runner, pollMs: 20, log: quiet });
+    const worker = runWorker(record.runId, "start", { paths, inner: reporting(runner), pollMs: 20, log: quiet });
     await until(() => calls.length === 2);
     assert.equal(calls.length, 2, "the step ran a second time");
     assert.deepEqual(await settle(() => running(paths, record.runId), ["flaky"]), ["flaky"]);
@@ -331,7 +332,7 @@ return 1`;
         return `${options.label} done`;
       },
     } as unknown as AgentRunner;
-    const manager = new WorkflowManager({ ...managerStore(paths), agent: runner });
+    const manager = new WorkflowManager({ ...managerStore(paths), agent: reporting(runner) });
     // A failed step pauses the run, also inside a try.
     assert.equal((await manager.runSync(script, {}, { runId: record.runId })).status, "paused");
     const saved = readState(paths, record.runId)!;
@@ -356,7 +357,7 @@ return await agent('next', { label: 'next' })`;
     const { paths, projectDir } = setup({ refused: script });
     const record = createRun(paths, { who: PERSON, workflow: "refused", projectDir, inputs: {} });
     const runner = { async run(_prompt: string, options: { label?: string }) { return `${options.label} done`; } } as unknown as AgentRunner;
-    const manager = new WorkflowManager({ ...managerStore(paths), agent: runner });
+    const manager = new WorkflowManager({ ...managerStore(paths), agent: reporting(runner) });
     assert.equal((await manager.runSync(script, {}, { runId: record.runId })).status, "completed");
     const saved = readState(paths, record.runId)!;
     assert.deepEqual(saved.agents.map(({ id, label, status }) => ({ id, label, status })), [{ id: 1, label: "next", status: "done" }]);
@@ -375,7 +376,7 @@ return await agent('second', { label: 'second' })`;
     const { paths, projectDir } = setup({ two: script });
     const record = createRun(paths, { who: PERSON, workflow: "two", projectDir, inputs: {} });
     const runner = { async run(_prompt: string, options: { label?: string }) { return `${options.label} done`; } } as unknown as AgentRunner;
-    const manager = new WorkflowManager({ ...managerStore(paths), agent: runner });
+    const manager = new WorkflowManager({ ...managerStore(paths), agent: reporting(runner) });
     assert.equal((await manager.runSync(script, {}, { runId: record.runId })).status, "completed");
     const saved = readState(paths, record.runId)!;
 

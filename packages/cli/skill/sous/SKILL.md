@@ -17,7 +17,7 @@ the user. Its work lands on a git branch.
 Run `sous status --json`. It says what needs the user, what runs and what finished.
 Every reply has `next`, the exact calls you can make now. Use them as written. A call may hold
 a placeholder such as `<red|blue>` or `"<note>"`. Fill it in, and keep the rest.
-For the rest, run `sous guide`.
+`sous guide` has the rest.
 
 ## Start a run
 
@@ -81,5 +81,5 @@ the user, tell them.
 
 ## Inside a run
 
-If `SOUS_RUN_ID` is set, you are a step of that run. You may start workflows that allow it.
+If `SOUS_SESSION_TOKEN` is set, you are a step of a run. You may start workflows that allow it.
 Leave the inbox, the other runs and the workflow files alone.

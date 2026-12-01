@@ -6,6 +6,7 @@ import type { AgentRunner } from "../src/steps/agent-runner.js";
 import type { McpServerConfig } from "../src/steps/mcp-config.js";
 import { runWorkflow } from "../src/workflow.js";
 import { toMcpServer } from "../src/steps/answer.js";
+import { reporting } from "./helpers/runners.js";
 
 // agent({ mcpServers }) is an additive run input. The engine threads it through to the runner
 // opts, so the harness gets the servers for the step. It stays out of the resume identity hash,
@@ -33,7 +34,7 @@ describe("agent({ mcpServers }) plumbing", () => {
 const a = await agent('p', { label: 'a', mcpServers: [{ name: 'fs', command: 'mcp-fs', args: [], env: [] }] })
 return a`;
 
-    await runWorkflow(script, { agent: capturing, persistLogs: false });
+    await runWorkflow(script, { agent: reporting(capturing), persistLogs: false });
 
     assert.ok(invoked, "the runner was invoked");
     // The script builds the array inside the vm realm; normalize through JSON so deepStrictEqual
@@ -59,7 +60,7 @@ return a`;
 const a = await agent('p', { label: 'a' })
 return a`;
 
-    await runWorkflow(script, { agent: capturing, persistLogs: false });
+    await runWorkflow(script, { agent: reporting(capturing), persistLogs: false });
 
     assert.ok(sawOptions);
     assert.equal(captured, undefined);

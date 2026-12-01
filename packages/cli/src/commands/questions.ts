@@ -15,9 +15,11 @@ function needQuestion(paths: HomePaths, id: string | undefined): RunQuestion {
 
 export function cmdInbox(args: Parsed, ctx: Ctx): Reply<object> {
   const { paths } = ctx;
-  const questions = args.positional[0] ? needRun(paths, args.positional[0]).questions : runQuestions(paths);
+  // A step's session sees only the questions of the runs in its reach.
+  const questions = args.positional[0] ? needRun(paths, args.positional[0]).questions : runQuestions(paths).filter((question) => !ctx.reach || ctx.reach.runs.includes(question.runId));
   // An agent's request to turn a trigger on waits for the person too, until they answer it.
-  const requests = args.positional[0] ? [] : (triggerStatus(paths).requests ?? []);
+  // A step's session sees none, since a trigger starts runs that no session started.
+  const requests = args.positional[0] || ctx.reach ? [] : (triggerStatus(paths).requests ?? []);
   if (ctx.json) {
     // Each question as wait shows it, with who may answer it for its run, and the caller's answer calls.
     const views = questions.map((question) => ({ ...questionView(question, loadRecord(paths, question.runId)), runId: question.runId, workflow: question.workflow }));

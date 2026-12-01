@@ -9,51 +9,35 @@ import { existsSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { describe, it } from "node:test";
 import { WorkflowError, WorkflowErrorCode } from "../../src/errors.js";
+import type { RecordedCall } from "../../src/protocol/calls.js";
+import { WORDS } from "../../src/protocol/words.js";
 import { releaseHold, sessionHolds } from "../../src/runs/session-hold.js";
 import { holdFile } from "../../src/runs/store.js";
 import { createSteps } from "../../src/steps/steps.js";
 import { PERSON, testHome } from "../../src/testing.js";
-import { runWorkflow, type JournalEntry, type WorkflowRunOptions } from "../../src/workflow.js";
+import type { JournalEntry } from "../../src/workflow.js";
 import { dryRun } from "../../src/workflows/dry-run.js";
 import { waitUntil } from "../helpers/async.js";
-import { fakePlace, onFakes, systemOf, wentOn, type FakeLine, type FakePlace } from "../helpers/fake-steps.js";
+import { fakePlace, onFakes, wentOn, type FakeLine } from "../helpers/fake-steps.js";
 import { journalResume } from "../helpers/journal-resume.js";
+import { hasSchema, linesOf, plain, run, says, turn, withoutSchema, wordsOf } from "../helpers/room-fakes.js";
 
 for (const name of ["CLAUDE_CODE_OAUTH_TOKEN", "CLAUDE_CONFIG_DIR", "CODEX_HOME"]) delete process.env[name];
 
-const meta = "export const meta = { name: 'rooms', description: 'sessions in a room' }";
-const plain = <T>(value: T): T => JSON.parse(JSON.stringify(value)) as T;
+const OPENS = "The room opens.";
+const NEW_MESSAGES = "You have new messages.";
 
-/** A rule for the turns of the member `label`, in round `round` when it is given. */
-const turn = (label: string, round: number | null, fields: object) => ({
-  system: `Task label: ${label}\\b`,
-  ...(round === null ? {} : { match: `^Round ${round}\\.` }),
-  ...fields,
-});
-const says = (messages: Array<[string, string]>, done: boolean, more: object = {}) => ({
-  answer: { messages: messages.map(([to, text]) => ({ to, text })), done, ...more },
-});
+/** The note of a room turn, the first of its two texts, without the schema line sous adds. */
+const noteOf = (line: FakeLine | undefined): string | undefined => (line?.texts?.length === 2 ? withoutSchema(line.texts[0]!) : undefined);
 
-/** The turn lines of the member `label`. */
-const linesOf = (place: FakePlace, label: string): FakeLine[] => place.lines().filter((line) => new RegExp(`Task label: ${label}\\b`).test(systemOf(line) ?? ""));
+/** The rows of the member `label`'s turns, in call order. */
+const rowsOf = (journal: JournalEntry[], label: string) => journal.filter((row) => row.call?.label === label).sort((a, b) => a.index - b.index);
 
-async function run(place: FakePlace, body: string, extra: Partial<WorkflowRunOptions> = {}, agent = createSteps(onFakes(place))) {
-  const journal: JournalEntry[] = [];
-  const logs: string[] = [];
-  try {
-    const result = await runWorkflow(`${meta}\n${body}`, {
-      agent,
-      persistLogs: false,
-      cwd: place.cwd,
-      onAgentJournal: (entry) => journal.push(entry),
-      onLog: (message) => logs.push(message),
-      ...extra,
-    });
-    return { result, journal, logs };
-  } finally {
-    await agent.dispose();
-  }
-}
+/** The calls of a row with this tool. */
+const callsOf = (row: JournalEntry | undefined, tool: string): RecordedCall[] => (row?.toolCalls ?? []).filter((call) => call.tool === tool);
+
+/** A refused call's code, else undefined. */
+const codeOf = (call: RecordedCall | undefined) => (call?.reply as { code?: string } | undefined)?.code;
 
 /** The design's example on the fakes: two proposers alone, then a room with a mediator who decides. */
 const EXAMPLE = `const claude = session({ label: 'claude', model: 'claude/haiku' })
@@ -68,7 +52,7 @@ const design = await room({
   decider: mediator,
   schema: { type: 'object', properties: { design: { type: 'string' } }, required: ['design'] },
   maxRounds: 6,
-})
+}).talk()
 const written = await mediator.send('Write the design down.', { retries: 0 })
 return { design, written }`;
 
@@ -84,7 +68,7 @@ const EXAMPLE_RULES = [
   turn("mediator", null, { match: "^Write", answer: "Written." }),
 ];
 
-describe("room()", () => {
+describe("a room's talk", () => {
   it("runs the design's example with Claude Code and Codex members, and ends decided", async () => {
     const place = fakePlace(EXAMPLE_RULES);
     const { result, logs } = await run(place, EXAMPLE);
@@ -114,12 +98,13 @@ describe("room()", () => {
     }
     assert.deepEqual(linesOf(place, "gpt").map((line) => line.program), ["codex", "codex", "codex"], "a Codex member runs on Codex");
     assert.deepEqual(linesOf(place, "mediator").map((line) => line.prompt.split("\n")[0]), ['Round 1. You are "mediator", a member of the room "design".', "Round 2. New messages since your last turn:", "Write the design down."]);
-    assert.equal(
-      linesOf(place, "mediator")[1]!.prompt,
-      "Round 2. New messages since your last turn:\n[claude to gpt] Can the queue replay?\n[gpt to all] The log can replace the queue.",
-      "a later turn holds only what is new, and every message, since every member hears all",
+    assert.deepEqual(
+      wordsOf(linesOf(place, "mediator")[1]),
+      ["Round 2. New messages since your last turn:\n[claude to gpt] Can the queue replay?\n[gpt to all] The log can replace the queue.", NEW_MESSAGES],
+      "a later turn's note holds only what is new, and every message, since every member hears all",
     );
-    assert.match(linesOf(place, "claude")[1]!.prompt, /Messages so far:\n\[gpt to all\] A queue\.$/, "the opening reaches each member's first turn, without its own message");
+    assert.equal(linesOf(place, "claude")[1]!.texts?.at(-1), OPENS, "round 1 of the room's first talk");
+    assert.match(noteOf(linesOf(place, "claude")[1]) ?? "", /Messages so far:\n\[gpt to all\] A queue\.$/, "the opening reaches each member's first turn, without its own message");
 
     const room = logs.filter((line) => line.startsWith("room design  "));
     assert.deepEqual(room, [
@@ -156,7 +141,7 @@ describe("room()", () => {
       place,
       `const left = session({ label: 'left', model: 'claude/haiku', cwd: 'side' })
 const right = session({ label: 'right', model: 'codex/gpt-fake' })
-return await room({ goal: 'Pick a store.', members: [left, right] })`,
+return await room({ goal: 'Pick a store.', members: [left, right] }).talk()`,
     );
     const got = plain(result.result) as { ended: string; decision: unknown; rounds: number };
     assert.deepEqual([got.ended, got.decision, got.rounds], ["agreed", null, 1], "messages of the round that agreed don't open the room again");
@@ -176,15 +161,15 @@ return await room({ goal: 'Pick a store.', members: [left, right] })`,
       `const left = session({ label: 'left', model: 'claude/haiku' })
 const right = session({ label: 'right', model: 'codex/gpt-fake' })
 const host = session({ label: 'host', model: 'claude/haiku' })
-return await room({ goal: 'Pick a number.', members: [left, right, host], turns: 'in order', decider: host })`,
+return await room({ goal: 'Pick a number.', members: [left, right, host], turns: 'in order', decider: host }).talk()`,
     );
     const got = plain(result.result) as { ended: string; decision: unknown; rounds: number; members: Record<string, { turns: number }> };
     assert.deepEqual([got.ended, got.decision, got.rounds], ["decided", "two", 1]);
     assert.deepEqual(got.members, { left: { turns: 1, done: false }, right: { turns: 1, done: false }, host: { turns: 1, done: true } });
     const lines = place.lines();
     assert.deepEqual(lines.map((line) => line.prompt.split("\n")[0]!.match(/You are "(\w+)"/)?.[1]), ["left", "right", "host"]);
-    assert.match(lines[1]!.prompt, /Messages so far:\n\[left to all\] One\.$/, "each turn sees every message before it");
-    assert.match(lines[2]!.prompt, /\[left to all\] One\.\n\[right to all\] Two\.$/);
+    assert.match(noteOf(lines[1]) ?? "", /Messages so far:\n\[left to all\] One\.$/, "each turn sees every message before it");
+    assert.match(noteOf(lines[2]) ?? "", /\[left to all\] One\.\n\[right to all\] Two\.$/);
   });
 
   it("lets the decider name each next speaker when moderated", async () => {
@@ -198,7 +183,7 @@ return await room({ goal: 'Pick a number.', members: [left, right, host], turns:
       `const left = session({ label: 'left', model: 'claude/haiku' })
 const right = session({ label: 'right', model: 'claude/haiku' })
 const host = session({ label: 'host', model: 'codex/gpt-fake' })
-return await room({ goal: 'Size it.', members: [left, right, host], turns: 'moderated', decider: host })`,
+return await room({ goal: 'Size it.', members: [left, right, host], turns: 'moderated', decider: host }).talk()`,
     );
     const got = plain(result.result) as { ended: string; decision: unknown; rounds: number; members: Record<string, { turns: number }> };
     assert.deepEqual([got.ended, got.decision, got.rounds], ["decided", "small", 2]);
@@ -219,13 +204,13 @@ return await room({ goal: 'Size it.', members: [left, right, host], turns: 'mode
     const body = (more: string) => `const left = session({ label: 'left', model: 'claude/haiku' })
 const right = session({ label: 'right', model: 'claude/haiku' })
 const host = session({ label: 'host', model: 'claude/haiku' })
-return await room({ goal: 'Review it.', members: [left, right, host], decider: host${more} })`;
+return await room({ goal: 'Review it.', members: [left, right, host], decider: host${more} }).talk()`;
     const first = plain((await run(quiet, body(""))).result.result) as { ended: string; decision: unknown; rounds: number };
     assert.deepEqual([first.ended, first.decision, first.rounds], ["decided", "nothing to change", 1]);
-    assert.equal(
-      linesOf(quiet, "host").at(-1)!.prompt,
+    assert.deepEqual(wordsOf(linesOf(quiet, "host").at(-1)), [
       "Round 1. No new messages since your last turn.\n\nThe room ends now, because no member has anything new to say. Give your decision in decision now.",
-    );
+      NEW_MESSAGES,
+    ]);
 
     const limit = fakePlace([
       turn("left", null, says([["all", "More."]], false)),
@@ -234,7 +219,7 @@ return await room({ goal: 'Review it.', members: [left, right, host], decider: h
     ]);
     const second = plain((await run(limit, body(", maxRounds: 2"))).result.result) as { ended: string; decision: unknown; rounds: number };
     assert.deepEqual([second.ended, second.decision, second.rounds], ["limit", null, 2], "a room that ends on its limit with no decision returns as it is");
-    assert.match(linesOf(limit, "host").at(-1)!.prompt, /because it reached its limit of 2 rounds\. Give your decision in decision now\.$/);
+    assert.match(noteOf(linesOf(limit, "host").at(-1)) ?? "", /because it reached its limit of 2 rounds\. Give your decision in decision now\.$/);
   });
 
   it("goes on without a member whose agent asks, until the person has stepped into its session", async () => {
@@ -254,7 +239,7 @@ return await room({ goal: 'Review it.', members: [left, right, host], decider: h
       `const claude = session({ label: 'claude', model: 'claude/haiku' })
 const gpt = session({ label: 'gpt', model: 'codex/gpt-fake' })
 const mediator = session({ label: 'mediator', model: 'claude/haiku' })
-return await room({ name: 'pick', goal: 'Pick a store.', members: [claude, gpt, mediator], decider: mediator })`,
+return await room({ name: 'pick', goal: 'Pick a store.', members: [claude, gpt, mediator], decider: mediator }).talk()`,
       {
         onLog: (message) => {
           logs.push(message);
@@ -283,7 +268,7 @@ return await room({ name: 'pick', goal: 'Pick a store.', members: [claude, gpt, 
       "room pick  ended decided after 2 rounds",
     ]);
     const claude = linesOf(place, "claude");
-    assert.deepEqual(claude.map((line) => line.prompt.split("\n")[0]), ['Round 1. You are "claude", a member of the room "pick".', "Continue the task."]);
+    assert.deepEqual(claude.map((line) => withoutSchema(line.prompt).trim().split("\n")[0]), ['Round 1. You are "claude", a member of the room "pick".', "Continue the task."]);
     assert.equal(claude[1]!.sessionId, claude[0]!.sessionId, "the turn after the person goes on in the member's session");
   });
 
@@ -308,7 +293,7 @@ return await room({ name: 'pick', goal: 'Pick a store.', members: [claude, gpt, 
       `const a = session({ label: 'a', model: 'claude/haiku' })
 const b = session({ label: 'b', model: 'codex/gpt-fake' })
 const host = session({ label: 'host', model: 'claude/haiku' })
-return await room({ name: 'join', goal: 'Go?', members: [a, b, host], decider: host })`,
+return await room({ name: 'join', goal: 'Go?', members: [a, b, host], decider: host }).talk()`,
       {
         runId: RUN,
         onAgentJournal: (entry) => journal.push(entry),
@@ -377,7 +362,7 @@ const c = session({ label: 'c', model: 'claude/haiku' })`;
     const script = (name: string, decider: string) => `export const meta = { name: '${name}', description: 'a dry room' }
 const a = session({ label: 'a', model: 'claude/haiku' })
 const b = session({ label: 'b', model: 'codex/gpt-fake' })
-const r = await room({ goal: 'Agree.', members: [a, b]${decider} })
+const r = await room({ goal: 'Agree.', members: [a, b]${decider} }).talk()
 return { ended: r.ended, rounds: r.rounds, decided: r.decision !== null }`;
     const { paths, projectDir } = testHome({ withDecider: script("withDecider", ", decider: b"), alone: script("alone", "") });
     const decided = await dryRun(paths, { who: PERSON, workflow: "withDecider", projectDir, inputs: {} });
@@ -394,7 +379,7 @@ return { ended: r.ended, rounds: r.rounds, decided: r.decision !== null }`;
       scripted: `export const meta = { name: 'scripted', description: 'a scripted dry room' }
 const a = session({ label: 'a', model: 'claude/haiku' })
 const b = session({ label: 'b', model: 'claude/haiku' })
-const r = await room({ goal: 'Agree.', members: [a, b], decider: b })
+const r = await room({ goal: 'Agree.', members: [a, b], decider: b }).talk()
 return { ended: r.ended, rounds: r.rounds, decision: r.decision }`,
     });
     const dry = await dryRun(paths, {
@@ -403,12 +388,216 @@ return { ended: r.ended, rounds: r.rounds, decision: r.decision }`,
       projectDir,
       inputs: {},
       answers: {
-        a: { messages: [{ to: "b", text: "Ready?" }], done: false },
-        b: [{ messages: [], done: false, decision: null }, { messages: [], done: true, decision: "go" }],
+        a: { status: "working" },
+        b: [
+          { status: "working", result: { decision: null, next: null } },
+          { status: "done", result: { decision: "go", next: null } },
+        ],
       },
     });
     assert.equal(dry.status, "completed", dry.reason);
     assert.deepEqual(dry.result, { ended: "decided", rounds: 2, decision: "go" });
-    assert.deepEqual(dry.agents, ["a", "b", "b"]);
+    // Each stand-in says once to all, so both members have a message to read in round 2.
+    assert.deepEqual(dry.agents, ["a", "b", "a", "b"]);
+    assert.deepEqual(
+      dry.reports.map((call) => [call.label, call.args.status, call.reply.accepted]),
+      [
+        ["a", "working", true],
+        ["b", "working", true],
+        ["a", "done", true],
+        ["b", "done", true],
+      ],
+      "a's one answer plays once, and its turn after the answers ran out says done",
+    );
+  });
+});
+
+describe("a room turn on say and report", () => {
+  const PAIR = `const a = session({ label: 'a', model: 'claude/haiku' })
+const b = session({ label: 'b', model: 'codex/gpt-fake' })`;
+
+  it("a member speaks with say and ends its turn with report done", async () => {
+    const place = fakePlace([turn("a", 1, says([["b", "Use the log."]], true)), turn("b", 1, says([["all", "Agreed."]], true))]);
+    const { result, journal } = await run(place, `${PAIR}\nreturn await room({ name: 'pick', goal: 'Pick a store.', members: [a, b] }).talk()`);
+    assert.deepEqual(plain(result.result), {
+      ended: "agreed",
+      decision: null,
+      rounds: 1,
+      transcript: [
+        { round: 1, from: "a", to: "b", text: "Use the log." },
+        { round: 1, from: "b", to: "all", text: "Agreed." },
+      ],
+      members: { a: { turns: 1, done: true }, b: { turns: 1, done: true } },
+    });
+    const [say] = callsOf(rowsOf(journal, "a")[0], "say");
+    assert.deepEqual(say?.reply, { accepted: true, text: WORDS.said(["b"]) });
+    assert.equal(say?.message, undefined, "a say to a member goes to the transcript only, never to the queue");
+    assert.deepEqual(callsOf(rowsOf(journal, "a")[0], "report").map((call) => [call.args, call.reply.accepted]), [[{ status: "done" }, true]]);
+    for (const label of ["a", "b"]) {
+      const note = linesOf(place, label)[0]?.texts?.[0] ?? "";
+      assert.ok(note.includes("mcp__sous__say") && note.includes("mcp__sous__report"), `${label}'s rules name say and report:\n${note}`);
+      assert.ok(!hasSchema(note), `a member that does not decide reports with no schema:\n${note}`);
+    }
+  });
+
+  it("a member that reports working speaks again", async () => {
+    const place = fakePlace([turn("a", 1, says([], false)), turn("b", 1, says([["all", "Log."]], true)), turn("a", 2, says([], true))]);
+    const { result } = await run(place, `${PAIR}\nreturn await room({ name: 'pick', goal: 'Pick a store.', members: [a, b] }).talk()`);
+    const got = plain(result.result) as { ended: string; rounds: number; members: Record<string, { turns: number; done: boolean }> };
+    assert.deepEqual([got.ended, got.rounds], ["agreed", 2], "a working member keeps the room from agreeing");
+    assert.deepEqual(got.members, { a: { turns: 2, done: true }, b: { turns: 1, done: true } }, "a speaks again, and b, done with nothing new, does not");
+  });
+
+  it("a member's report with a result is refused with bad_result, and the turn goes on", async () => {
+    const withResult = (text: string) => ({
+      calls: [
+        { tool: "say", args: { to: "all", text } },
+        { tool: "report", args: { status: "done", result: "mine" } },
+        { tool: "report", args: { status: "done" } },
+      ],
+    });
+    const decided = fakePlace([turn("a", 1, withResult("Mine.")), turn("b", 1, says([], true, { decision: "go" }))]);
+    const one = await run(decided, `${PAIR}\nreturn await room({ name: 'pick', goal: 'Go?', members: [a, b], decider: b }).talk()`);
+    const two = await run(fakePlace([turn("a", 1, withResult("Mine.")), turn("b", 1, says([], true))]), `${PAIR}\nreturn await room({ name: 'pick', goal: 'Go?', members: [a, b] }).talk()`);
+    for (const [ran, words, ended] of [
+      [one, WORDS.deciderOnly, "decided"],
+      [two, WORDS.noDecider, "agreed"],
+    ] as const) {
+      const [refused, taken] = callsOf(rowsOf(ran.journal, "a")[0], "report");
+      assert.equal(codeOf(refused), "bad_result", JSON.stringify(refused?.reply));
+      assert.ok(refused?.reply.text.startsWith(WORDS.refusals.bad_result) && refused.reply.text.endsWith(words), refused?.reply.text);
+      assert.equal(taken?.reply.accepted, true, "the report with no result is taken");
+      assert.equal(rowsOf(ran.journal, "a")[0]?.recoveries?.refusedCalls, 1);
+      const got = plain(ran.result.result) as { ended: string; transcript: unknown[]; members: Record<string, unknown> };
+      assert.equal(got.ended, ended);
+      assert.deepEqual(got.transcript, [{ round: 1, from: "a", to: "all", text: "Mine." }], "the turn went on");
+      assert.deepEqual(got.members["a"], { turns: 1, done: true });
+    }
+  });
+
+  it("the decider's report decides the room with its decision, and a report with no result reads as no decision", async () => {
+    const SCHEMA = { type: "object", properties: { word: { type: "string" } }, required: ["word"] };
+    const place = fakePlace([
+      turn("a", 1, says([["all", "Plum."]], false)),
+      turn("host", 1, { calls: [{ tool: "report", args: { status: "working" } }] }),
+      turn("host", 2, {
+        calls: [
+          { tool: "say", args: { to: "all", text: "Plum it is." } },
+          { tool: "report", args: { status: "done", result: { decision: { word: 5 }, next: null } } },
+          { tool: "report", args: { status: "done", result: { decision: { word: "plum" }, next: null } } },
+        ],
+      }),
+    ]);
+    const { result, journal } = await run(
+      place,
+      `const a = session({ label: 'a', model: 'claude/haiku' })
+const host = session({ label: 'host', model: 'claude/haiku' })
+return await room({ name: 'pick', goal: 'Pick a word.', members: [a, host], decider: host, schema: ${JSON.stringify(SCHEMA)} }).talk()`,
+    );
+    const got = plain(result.result) as { ended: string; decision: unknown; rounds: number; transcript: unknown[]; members: Record<string, unknown> };
+    assert.deepEqual([got.ended, got.decision, got.rounds], ["decided", { word: "plum" }, 2], "the first report decided nothing");
+    assert.deepEqual(got.transcript.at(-1), { round: 2, from: "host", to: "all", text: "Plum it is." });
+    assert.deepEqual(got.members, { a: { turns: 1, done: false }, host: { turns: 2, done: true } });
+    const [first, second] = rowsOf(journal, "host");
+    assert.deepEqual(callsOf(first, "report").map((call) => call.reply.accepted), [true], "a decider's report with no result is taken");
+    const [misfit, fits] = callsOf(second, "report");
+    assert.equal(codeOf(misfit), "bad_result", "a decision that does not fit the room's schema is refused");
+    assert.ok(misfit?.reply.text.includes(WORDS.schemaNote), misfit?.reply.text);
+    assert.equal(fits?.reply.accepted, true);
+    for (const line of linesOf(place, "host")) assert.ok(hasSchema(line.texts?.[0] ?? ""), "the decider's note gives the schema of its report");
+    assert.ok(!hasSchema(linesOf(place, "a")[0]?.texts?.[0] ?? ""), "the other member's note gives none");
+  });
+
+  it("a failed turn and a NO_REPORT turn count as said nothing and done", async () => {
+    const place = fakePlace([
+      turn("b", null, { match: "You have not reported|with your status", calls: [] }),
+      turn("b", 1, { calls: [{ tool: "say", args: { to: "all", text: "Lost." } }], hooks: false }),
+      turn("c", 1, says([["all", "Hi."]], true)),
+    ]);
+    // a's step fails on a usage limit, which the step gives as null and the run goes on. Most
+    // other failures pause the whole run, and the room ends with it.
+    const steps = createSteps(onFakes(place));
+    const limited = new WorkflowError("You've hit your limit.", WorkflowErrorCode.PROVIDER_USAGE_LIMIT, { recoverable: true });
+    const agent = { ...steps, run: (prompt: string, request: Parameters<typeof steps.run>[1]) => (request.label === "a" ? Promise.reject(limited) : steps.run(prompt, request)) };
+    const { result, logs } = await run(
+      place,
+      `const a = session({ label: 'a', model: 'claude/haiku' })
+const b = session({ label: 'b', model: 'claude/haiku' })
+const c = session({ label: 'c', model: 'claude/haiku' })
+return await room({ name: 'pick', goal: 'Pick a store.', members: [a, b, c] }).talk()`,
+      {},
+      agent,
+    );
+    const got = plain(result.result) as { ended: string; rounds: number; transcript: unknown[]; members: Record<string, unknown> };
+    assert.deepEqual([got.ended, got.rounds], ["agreed", 1]);
+    assert.deepEqual(got.transcript, [{ round: 1, from: "c", to: "all", text: "Hi." }], "the say of the turn with no report joins no transcript");
+    assert.deepEqual(got.members, { a: { turns: 1, done: true }, b: { turns: 1, done: true }, c: { turns: 1, done: true } });
+    assert.deepEqual(
+      logs.filter((line) => line.startsWith("room pick  ")),
+      ["room pick  a gave no answer", "room pick  b gave no answer", "room pick  c to all: Hi.", "room pick  ended agreed after 1 round"],
+    );
+  });
+
+  it("an in send's say goes into the transcript under the last round run, 0 before the first talk", async () => {
+    const place = fakePlace([
+      turn("a", null, { match: "Read the brief\\.$", calls: [{ tool: "say", args: { to: ["b"], text: "Brief read." } }, { tool: "report", args: { status: "done" } }] }),
+      turn("b", null, { match: "Add a colour\\.$", calls: [{ tool: "say", args: { to: "all", text: "Red too." } }, { tool: "report", args: { status: "done" } }] }),
+      turn("a", 1, says([["all", "Plum."]], true)),
+      turn("b", 1, says([], true)),
+      turn("a", 2, says([], true)),
+    ]);
+    const { result } = await run(
+      place,
+      `${PAIR}
+const r = room({ name: 'pick', goal: 'Pick a word.', members: [a, b] })
+await a.send('Read the brief.', { in: r })
+const first = await r.talk()
+await b.send('Add a colour.', { in: r })
+return { first, second: await r.talk() }`,
+    );
+    const got = plain(result.result) as { first: { ended: string; rounds: number }; second: { ended: string; rounds: number; transcript: unknown[]; members: Record<string, unknown> } };
+    assert.deepEqual([got.first.ended, got.first.rounds], ["agreed", 1]);
+    assert.deepEqual(got.second.transcript, [
+      { round: 0, from: "a", to: "b", text: "Brief read." },
+      { round: 1, from: "a", to: "all", text: "Plum." },
+      { round: 1, from: "b", to: "all", text: "Red too." },
+    ]);
+    assert.deepEqual([got.second.ended, got.second.rounds], ["agreed", 2], "the member the in send's say reached speaks in the next talk");
+    assert.deepEqual(got.second.members, { a: { turns: 3, done: true }, b: { turns: 2, done: true } });
+    assert.match(noteOf(linesOf(place, "a")[2]) ?? "", /\[b to all\] Red too\.$/);
+    assert.match(noteOf(linesOf(place, "b")[0]) ?? "", /\[a to b\] Brief read\.$/, "b's first room turn reads the in send's message");
+  });
+
+  it("an in send's say reaches a member that was not done in the next talk too", async () => {
+    const place = fakePlace([
+      turn("a", null, { match: "Read the brief\\.$", calls: [{ tool: "say", args: { to: ["b"], text: "Brief read." } }, { tool: "report", args: { status: "done" } }] }),
+      turn("b", null, { match: "Add a colour\\.$", calls: [{ tool: "say", args: { to: "all", text: "Red too." } }, { tool: "report", args: { status: "done" } }] }),
+      // a reports working, so the first talk ends quiet with a not done, once b read a's message
+      // in round 2, and the second talk goes on while a has b's message to read.
+      turn("a", 1, says([["all", "Plum."]], false)),
+      turn("b", 1, says([], true)),
+      turn("b", 2, says([], true)),
+      turn("a", 3, says([], true)),
+    ]);
+    const { result } = await run(
+      place,
+      `${PAIR}
+const r = room({ name: 'pick', goal: 'Pick a word.', members: [a, b] })
+await a.send('Read the brief.', { in: r })
+const first = await r.talk()
+await b.send('Add a colour.', { in: r })
+return { first, second: await r.talk() }`,
+    );
+    const got = plain(result.result) as { first: { ended: string; rounds: number }; second: { ended: string; rounds: number; transcript: unknown[]; members: Record<string, unknown> } };
+    assert.deepEqual([got.first.ended, got.first.rounds], ["quiet", 2]);
+    assert.deepEqual(got.second.transcript, [
+      { round: 0, from: "a", to: "b", text: "Brief read." },
+      { round: 1, from: "a", to: "all", text: "Plum." },
+      { round: 2, from: "b", to: "all", text: "Red too." },
+    ]);
+    assert.deepEqual([got.second.ended, got.second.rounds], ["agreed", 3], "the member the in send's say reached speaks in the next talk");
+    assert.deepEqual(got.second.members, { a: { turns: 3, done: true }, b: { turns: 3, done: true } });
+    assert.match(noteOf(linesOf(place, "a")[2]) ?? "", /\[b to all\] Red too\.$/);
+    assert.match(noteOf(linesOf(place, "b")[0]) ?? "", /\[a to b\] Brief read\.$/, "b's first room turn reads the in send's message");
   });
 });

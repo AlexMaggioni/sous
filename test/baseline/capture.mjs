@@ -289,6 +289,8 @@ function normalizer(root, runIds) {
     known.forEach((id, i) => (text = text.split(id).join(`<run-${i + 1}>`)));
     // A project's log folder is named after its folder and a hash of its temp path.
     text = text.replace(/(project|sous-home|<run-\d+>)-[0-9a-f]{12}\b/g, "$1-<hash>");
+    // sous join writes the session's MCP config into a new temp folder each time.
+    text = text.replace(/\bsous-join-[A-Za-z0-9]{6}\b/g, "sous-join-<tmp>");
     // Times near now change on every run; fixed times, such as a reset in 2100, stay.
     text = text.replace(ISO, (iso) => (Math.abs(Date.parse(iso) - now) < 7 * 86_400_000 ? "<time>" : iso));
     text = text.replace(/\b\d{2}:\d{2}:\d{2}(?:\.\d+)?\b/g, "<hh:mm:ss>");

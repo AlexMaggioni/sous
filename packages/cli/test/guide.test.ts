@@ -11,6 +11,7 @@ import { sous } from "./sous.js";
 // is a file in packages/cli/guide/. `sous help` starts with the line for agents.
 
 delete process.env.SOUS_RUN_ID;
+delete process.env.SOUS_SESSION_TOKEN;
 delete process.env.CLAUDECODE;
 
 const GUIDE = resolve(dirname(fileURLToPath(import.meta.url)), "../guide");

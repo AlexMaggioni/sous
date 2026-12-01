@@ -6,15 +6,18 @@ import type { AgentSessionRecord, RunningCall, TurnSessionEvent } from "./workfl
 import type { WorkflowErrorCode } from "./errors.js";
 import type { RoomNote } from "./room/room.js";
 import { answerWords } from "./turns/status.js";
-import type { RoomTag, RunAgentEndPayload, RunAgentStartPayload } from "./run-events.js";
+import type { FailedCallRecord, InSend, RoomTag, RunAgentEndPayload, RunAgentStartPayload } from "./run-events.js";
 
-export type WorkflowAgentStatus = "queued" | "running" | "done" | "error" | "skipped";
+/** "silent" is a call whose turn ended with no report to sous: never done. */
+export type WorkflowAgentStatus = "queued" | "running" | "done" | "silent" | "error" | "skipped";
 
-export interface WorkflowAgentSnapshot {
+/** A step that failed keeps what its call did before it failed (FailedCallRecord). */
+export interface WorkflowAgentSnapshot extends FailedCallRecord {
   id: number;
   label: string;
   phase?: string;
-  prompt: string;
+  /** What the step's turn sent its program. Absent on a turn that sent nothing (provenance sent false), live or replayed. */
+  prompt?: string;
   status: WorkflowAgentStatus;
   resultPreview?: string;
   error?: string;
@@ -39,6 +42,8 @@ export interface WorkflowAgentSnapshot {
   endedAt?: string;
   /** The room whose turn this step is. */
   room?: RoomTag;
+  /** Which send of its session this turn belongs to, and its turn within that send. */
+  inSend?: InSend;
 }
 
 /** A room() call of the run as it goes: its members, its messages and how it ended. */
@@ -81,8 +86,11 @@ export function preview(value: unknown, max = 80): string {
  *  has the result preview and the session: the log keeps a longer, redacted preview and no
  *  session. */
 export type StepEvent =
-  | ({ type: "agentStart" } & Pick<RunAgentStartPayload, "scope" | "callIndex" | "label" | "phase" | "prompt" | "model" | "room">)
-  | ({ type: "agentEnd" } & Pick<RunAgentEndPayload, "scope" | "callIndex" | "error" | "errorCode" | "recoverable" | "tokens" | "model" | "usage" | "provenance" | "session"> & { errorRecord?: object; resultPreview?: string });
+  | ({ type: "agentStart" } & Pick<RunAgentStartPayload, "scope" | "callIndex" | "label" | "phase" | "prompt" | "model" | "room" | "inSend">)
+  | ({ type: "agentEnd" } & Pick<RunAgentEndPayload, "scope" | "callIndex" | "error" | "errorCode" | "recoverable" | "tokens" | "model" | "usage" | "provenance" | "session" | "silent" | keyof FailedCallRecord> & { errorRecord?: object; resultPreview?: string });
+
+/** The fields of a failed end that go on its step. */
+const FAILED_RECORD = ["toolCalls", "joined", "recoveries", "subagents"] as const satisfies readonly (keyof FailedCallRecord)[];
 
 /**
  * Fold one step event into the step list, at the time `at`, and return the step it touched. The
@@ -90,8 +98,9 @@ export type StepEvent =
  * live, for the steps the saved state does not have yet.
  *
  * A step is its scope and its call index. A start adds the step, or starts the listed one again
- * in its place. An end settles the running step: "error" when it carries an error record, "done"
- * otherwise. An end with no running step changes nothing.
+ * in its place. An end settles the running step: "error" when it carries an error record, "silent"
+ * when its turn ended with no report, "done" otherwise. A failed end's sous calls, joined calls,
+ * recoveries and subagents go on the step. An end with no running step changes nothing.
  *
  * The keys go in the order the saved state has always had, since `sous show --json` prints them
  * in that order. So the start sets phase and model even when they are undefined.
@@ -110,6 +119,7 @@ export function foldStep(steps: WorkflowAgentSnapshot[], event: StepEvent, at: s
       scope: event.scope,
       startedAt: at,
       ...(event.room === undefined ? {} : { room: event.room }),
+      ...(event.inSend === undefined ? {} : { inSend: event.inSend }),
     };
     if (index === -1) steps.push(step);
     else steps[index] = step;
@@ -117,7 +127,7 @@ export function foldStep(steps: WorkflowAgentSnapshot[], event: StepEvent, at: s
   }
   const step = index === -1 ? undefined : steps[index]!;
   if (step?.status !== "running") return undefined;
-  step.status = event.errorRecord ? "error" : "done";
+  step.status = event.errorRecord ? "error" : event.silent ? "silent" : "done";
   if (event.resultPreview !== undefined) step.resultPreview = event.resultPreview;
   if (event.error !== undefined) step.error = event.error;
   if (event.errorCode !== undefined) step.errorCode = event.errorCode;
@@ -125,12 +135,14 @@ export function foldStep(steps: WorkflowAgentSnapshot[], event: StepEvent, at: s
   if (event.tokens !== undefined) step.tokens = event.tokens;
   if (event.usage !== undefined) step.usage = event.usage;
   if (event.provenance !== undefined) step.provenance = event.provenance;
+  if (event.provenance?.sent === false) delete step.prompt;
   if (event.model) step.model = event.model;
   if (event.session) {
     // A running step noted its session early. The end puts it back in its saved place.
     delete step.session;
     step.session = event.session;
   }
+  for (const key of FAILED_RECORD) if (event[key] !== undefined) Object.assign(step, { [key]: event[key] });
   delete step.call;
   step.endedAt = at;
   return step;

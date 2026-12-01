@@ -5,6 +5,7 @@ import type { AgentRunner } from "../src/steps/agent-runner.js";
 import { runWorkflow } from "../src/workflow.js";
 import { createRun, PERSON, readState, testHome } from "../src/testing.js";
 import { boom, quiet } from "./runs/fixture.js";
+import { reporting } from "./helpers/runners.js";
 
 // phase() sets one value for the whole run, and the parallel branches share it. A step takes the
 // value at the moment the script calls it. Here branch A sets its phase, then waits on A1 before it
@@ -38,13 +39,13 @@ async function firstRunThenResume(slow: "A1" | "B1") {
   const record = createRun(paths, { who: PERSON, workflow: "phases", projectDir, inputs: {} });
   const saved = () => readState(paths, record.runId)!;
 
-  await runWorker(record.runId, "start", { paths, inner: runner, pollMs: 20, log: quiet });
+  await runWorker(record.runId, "start", { paths, inner: reporting(runner), pollMs: 20, log: quiet });
   assert.equal(saved().status, "paused");
   const firstPrompts = [...prompts];
 
   failEnd = false;
   const mark = prompts.length;
-  const done = await runWorker(record.runId, "resume", { paths, inner: runner, pollMs: 20, log: quiet });
+  const done = await runWorker(record.runId, "resume", { paths, inner: reporting(runner), pollMs: 20, log: quiet });
   return { firstPrompts, resumePrompts: prompts.slice(mark), done };
 }
 
@@ -85,7 +86,7 @@ await parallel([
 ])
 await pipeline(['x', 'y'], async (item) => { phase('stage ' + item); await agent('P1 ' + item); return item }, (item) => agent('P2 ' + item))
 return agent('AFTER')`,
-      { agent: runner, persistLogs: false, onAgentStart: (event) => { phases[event.prompt] = event.phase; } },
+      { agent: reporting(runner), persistLogs: false, onAgentStart: (event) => { phases[event.prompt] = event.phase; } },
     );
     assert.deepEqual(phases, {
       A1: "alpha",

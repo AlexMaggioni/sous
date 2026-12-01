@@ -8,7 +8,7 @@ import { sous } from "./sous.js";
 // this process. The fake runner notes what each step got, and how many steps ran at once.
 
 // sous run asks the environment who starts it. These runs start as from a user's terminal.
-for (const name of ["CLAUDECODE", "SOUS_RUN_ID", "CLAUDE_CODE_OAUTH_TOKEN", "ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN"]) delete process.env[name];
+for (const name of ["CLAUDECODE", "SOUS_RUN_ID", "SOUS_SESSION_TOKEN", "CLAUDE_CODE_OAUTH_TOKEN", "ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN"]) delete process.env[name];
 
 const FAN = `export const meta = { name: 'fan', description: 'three steps at once, and one that names its model' }
 return await parallel([

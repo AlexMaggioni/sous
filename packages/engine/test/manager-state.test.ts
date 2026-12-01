@@ -11,6 +11,7 @@ import { CALL_INPUTS_FORMAT } from "../src/workflow.js";
 import { CALL_PATH_FORMAT } from "../src/call-path.js";
 import { CHECKPOINT_INPUTS_FORMAT } from "../src/checkpoint-call.js";
 import { tempDirs } from "./helpers/temp.js";
+import { reporting } from "./helpers/runners.js";
 
 const script = (body: string, name = "manager-state") =>
   `export const meta = { name: ${JSON.stringify(name)}, description: 'manager state' }\n${body}`;
@@ -22,7 +23,7 @@ describe("WorkflowManager PR3 state", () => {
       const manager = new WorkflowManager({
         cwd: dirs.cwd,
         persistenceRoot: dirs.root,
-        agent: { async run() { return "unused"; } },
+        agent: reporting({ async run() { return "unused"; } }),
       });
       const syncArgs = { value: 1, nested: { stable: true } };
       const sync = await manager.runSync(script(`args.value = 2\nargs.nested.stable = false\nreturn args.value`), syncArgs);
@@ -39,7 +40,7 @@ describe("WorkflowManager PR3 state", () => {
       const held = new WorkflowManager({
         cwd: dirs.cwd,
         persistenceRoot: dirs.root,
-        agent: { async run() { entered(); await gate; return "held"; } },
+        agent: reporting({ async run() { entered(); await gate; return "held"; } }),
       });
       const heldArgs = { value: 3 };
       const heldRun = held.runSync(
@@ -69,12 +70,12 @@ describe("WorkflowManager PR3 state", () => {
       const manager = new WorkflowManager({
         cwd: dirs.cwd,
         persistenceRoot: dirs.root,
-        agent: {
+        agent: reporting({
           async run(_prompt, options) {
             seen.push(options?.model);
             return "ok";
           },
-        },
+        }),
       });
       const result = await manager.runSync(
         script(`return await agent('model-less', { label: 'model-less' })`, "pinned-default"),
@@ -104,7 +105,7 @@ return { count: args.count, answer }`,
       const first = new WorkflowManager({
         cwd: dirs.cwd,
         persistenceRoot: dirs.root,
-        agent: { async run() { return "unused"; } },
+        agent: reporting({ async run() { return "unused"; } }),
       });
       const paused = await first.runSync(workflow, callerArgs);
       assert.equal(paused.status, "paused");
@@ -115,7 +116,7 @@ return { count: args.count, answer }`,
       const second = new WorkflowManager({
         cwd: dirs.cwd,
         persistenceRoot: dirs.root,
-        agent: { async run() { return "unused"; } },
+        agent: reporting({ async run() { return "unused"; } }),
       });
       const resumed = await second.resumeInBackground(paused.runId, {
         confirm: async () => "yes",
@@ -140,7 +141,7 @@ return { count: args.count, answer }`,
       const manager = new WorkflowManager({
         cwd: dirs.cwd,
         persistenceRoot: dirs.root,
-        agent: { async run() { return "unused"; } },
+        agent: reporting({ async run() { return "unused"; } }),
       });
       const date = new Date("2020-01-02T00:00:00.000Z");
       const dateRun = await manager.runSync(script(`return args.getUTCFullYear()`, "date-args"), date);
@@ -163,7 +164,7 @@ return { count: args.count, answer }`,
       const manager = new WorkflowManager({
         cwd: dirs.cwd,
         persistenceRoot: dirs.root,
-        agent: { async run() { return "unused"; } },
+        agent: reporting({ async run() { return "unused"; } }),
       });
       const result = await manager.runSync(script(`return cwd`));
       const persisted = manager.getPersistence().load(result.runId);
@@ -202,7 +203,7 @@ return { count: args.count, answer }`,
       const manager = new WorkflowManager({
         cwd: dirs.cwd,
         persistenceRoot: dirs.root,
-        agent: { async run() { return "unused"; } },
+        agent: reporting({ async run() { return "unused"; } }),
       });
       const clean = await manager.runSync(script(`return 'clean'`, "git-clean"));
       const cleanIdentity = manager.getPersistence().load(clean.runId)?.environment?.git;
@@ -225,7 +226,7 @@ return { count: args.count, answer }`,
       const manager = new WorkflowManager({
         cwd: dirs.cwd,
         persistenceRoot: dirs.root,
-        agent: { async run() { return await new Promise<string>((resolve) => { finish = resolve; }); } },
+        agent: reporting({ async run() { return await new Promise<string>((resolve) => { finish = resolve; }); } }),
       });
       let journalEvents = 0;
       let recordEvents = 0;
@@ -254,7 +255,7 @@ return { count: args.count, answer }`,
       const manager = new WorkflowManager({
         cwd: dirs.cwd,
         persistenceRoot: dirs.root,
-        agent: {
+        agent: reporting({
           async run(_prompt, options) {
             started();
             return await new Promise<string>((_resolve, reject) => {
@@ -265,7 +266,7 @@ return { count: args.count, answer }`,
               );
             });
           },
-        },
+        }),
       });
       const runId = "caught-stop";
       const pending = manager.runSync(
@@ -292,7 +293,7 @@ return { count: args.count, answer }`,
       const manager = new WorkflowManager({
         cwd: dirs.cwd,
         persistenceRoot: dirs.root,
-        agent: {
+        agent: reporting({
           async run(_prompt, options) {
             started();
             return await new Promise<string>((_resolve, reject) => {
@@ -303,7 +304,7 @@ return { count: args.count, answer }`,
               );
             });
           },
-        },
+        }),
       });
       const runId = "stopped-by-stop";
       const pending = manager.runSync(script(`return await agent('wait')`, "stopped-abort"), undefined, { runId });
@@ -325,7 +326,7 @@ return { count: args.count, answer }`,
         cwd: dirs.cwd,
         persistenceRoot: dirs.root,
         defaultAgentRetries: 0,
-        agent: { async run() { throw new Error("the disk is full"); } },
+        agent: reporting({ async run() { throw new Error("the disk is full"); } }),
       });
       const paused = await manager.runSync(script(`return await agent('write', { label: 'write' })`, "paused-result"));
       const failed = await manager.runSync(script(`throw new Error('broken')`, "failed-result"));
@@ -363,8 +364,8 @@ return { count: args.count, answer }`,
     };
     let finish!: (value: string) => void;
     const runner = { async run() { return await new Promise<string>((resolve) => { finish = resolve; }); } };
-    const first = new WorkflowManager({ persistence, agent: runner });
-    const second = new WorkflowManager({ persistence, agent: runner });
+    const first = new WorkflowManager({ persistence, agent: reporting(runner) });
+    const second = new WorkflowManager({ persistence, agent: reporting(runner) });
     let collision: unknown;
     onFirstLoad = () => {
       try {
@@ -390,7 +391,7 @@ return { count: args.count, answer }`,
       const manager = new WorkflowManager({
         cwd: dirs.cwd,
         persistenceRoot: dirs.root,
-        agent: { async run() { return "ok"; } },
+        agent: reporting({ async run() { return "ok"; } }),
       });
       const child = script(`return await agent('child', { label: 'child' })`, "child");
       const root = await manager.runSync(

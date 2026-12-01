@@ -3,7 +3,7 @@ import test from "node:test";
 import type { AgentUsage } from "../src/steps/agent-run.js";
 import { WorkflowError, WorkflowErrorCode } from "../src/errors.js";
 import { WorkflowManager } from "../src/workflow-manager.js";
-import { fakeAgent } from "./helpers/runners.js";
+import { fakeAgent, reporting } from "./helpers/runners.js";
 import { withTempCwd } from "./helpers/temp.js";
 
 // AgentUsage lives in src/steps/agent-run.ts (the seam). runSync is the consolidated
@@ -133,7 +133,7 @@ test(
   "stop emits 'stopped' event with runId",
   withTempCwd(async (cwd) => {
     const da = deferredAgent();
-    const manager = new WorkflowManager({ cwd, agent: da.runner });
+    const manager = new WorkflowManager({ cwd, agent: reporting(da.runner) });
     manager.on("error", () => {});
 
     let stoppedEvent = null as { runId: string } | null;
@@ -157,7 +157,7 @@ test(
   "stop returns false for already-stopped run",
   withTempCwd(async (cwd) => {
     const da = deferredAgent();
-    const manager = new WorkflowManager({ cwd, agent: da.runner });
+    const manager = new WorkflowManager({ cwd, agent: reporting(da.runner) });
     manager.on("error", () => {});
     const { runId, promise } = manager.startInBackground(oneAgentScript);
     await da.entered;
@@ -179,7 +179,7 @@ test(
   "pause is idempotent while pending and returns false once the run is paused",
   withTempCwd(async (cwd) => {
     const da = deferredAgent();
-    const manager = new WorkflowManager({ cwd, agent: da.runner });
+    const manager = new WorkflowManager({ cwd, agent: reporting(da.runner) });
     manager.on("error", () => {});
     const { runId, promise } = manager.startInBackground(twoAgentScript);
     await da.entered;
@@ -198,7 +198,7 @@ test(
   "a pause requested before any call pauses immediately without executing anything",
   withTempCwd(async (cwd) => {
     const agent = perCallDeferredAgent();
-    const manager = new WorkflowManager({ cwd, agent: agent.runner });
+    const manager = new WorkflowManager({ cwd, agent: reporting(agent.runner) });
     manager.on("error", () => {});
     const { runId, promise } = manager.startInBackground(twoAgentScript);
     // Execution is deferred to the next macrotask; the request lands before the script starts.
@@ -227,7 +227,7 @@ test(
   "a pause lets executing parallel calls finish and refuses the queued ones, which run again on resume",
   withTempCwd(async (cwd) => {
     const agent = perCallDeferredAgent();
-    const manager = new WorkflowManager({ cwd, agent: agent.runner });
+    const manager = new WorkflowManager({ cwd, agent: reporting(agent.runner) });
     manager.on("error", () => {});
     const script = `export const meta = { name: 'fan_out', description: 'three parallel agents' }
 return await parallel([
@@ -269,7 +269,7 @@ test(
   "a script that catches the pause signal still pauses instead of completing",
   withTempCwd(async (cwd) => {
     const agent = perCallDeferredAgent();
-    const manager = new WorkflowManager({ cwd, agent: agent.runner });
+    const manager = new WorkflowManager({ cwd, agent: reporting(agent.runner) });
     manager.on("error", () => {});
     const script = `export const meta = { name: 'swallow', description: 'catches the pause' }
 const a = await agent('first', { label: 'a' })
@@ -290,7 +290,7 @@ test(
   "a stop interrupts the executing call, keeps the journal and saves the run aborted",
   withTempCwd(async (cwd) => {
     const agent = perCallDeferredAgent();
-    const manager = new WorkflowManager({ cwd, agent: agent.runner });
+    const manager = new WorkflowManager({ cwd, agent: reporting(agent.runner) });
     manager.on("error", () => {});
     const { runId, promise } = manager.startInBackground(twoAgentScript);
     await agent.entered(0);
@@ -315,7 +315,7 @@ test(
   "resume full cycle: pause then resume then complete",
   withTempCwd(async (cwd) => {
     const agent = perCallDeferredAgent();
-    const manager = new WorkflowManager({ cwd, agent: agent.runner });
+    const manager = new WorkflowManager({ cwd, agent: reporting(agent.runner) });
     manager.on("error", () => {});
 
     const { runId, promise: origPromise } = manager.startInBackground(twoAgentScript);
@@ -372,7 +372,7 @@ test(
   "manager emits 'resumed' and 'error' events",
   withTempCwd(async (cwd) => {
     const da = deferredAgent();
-    const manager = new WorkflowManager({ cwd, agent: da.runner });
+    const manager = new WorkflowManager({ cwd, agent: reporting(da.runner) });
     // The paused original emits 'error' when its in-flight agent later settles under
     // the aborted controller; register a sink so the EventEmitter never throws.
     manager.on("error", () => {});
@@ -398,7 +398,7 @@ test(
     // the 'error' event still fires.
     let capturedError = null as { runId: string; error: WorkflowError } | null;
     const da2 = deferredAgent();
-    const manager2 = new WorkflowManager({ cwd, agent: da2.runner });
+    const manager2 = new WorkflowManager({ cwd, agent: reporting(da2.runner) });
     manager2.on("error", (ev: { runId: string; error: WorkflowError }) => {
       capturedError = ev;
     });

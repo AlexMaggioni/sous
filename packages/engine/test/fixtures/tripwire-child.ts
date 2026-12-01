@@ -10,6 +10,7 @@ import { join } from "node:path";
 import { WorkflowManager } from "../../src/workflow-manager.js";
 import { WorkflowError, WorkflowErrorCode } from "../../src/errors.js";
 import { workflowProjectPaths } from "../../src/runs/persistence/project-paths.js";
+import { reporting } from "../helpers/runners.js";
 
 const scenario = process.argv[2];
 const cwd = process.env.SOUS_TEST_CWD;
@@ -59,21 +60,21 @@ async function runScenario(): Promise<Report> {
   switch (scenario) {
     case "realm_float": {
       let captured: AbortSignal | undefined;
-      const manager = new WorkflowManager({ cwd, persistenceRoot, agent: slowAgent((s) => (captured = s)) });
+      const manager = new WorkflowManager({ cwd, persistenceRoot, agent: reporting(slowAgent((s) => (captured = s))) });
       const result = await manager.runSync(
         script("realm_float", "Promise.reject(new Error('float boom'))\nreturn await agent('slow', { label: 'slow' })"),
       );
       return report(manager, result, { signalAborted: captured?.aborted === true });
     }
     case "engine_float": {
-      const manager = new WorkflowManager({ cwd, persistenceRoot, agent: failFastAgent("bad", "schema never complied") });
+      const manager = new WorkflowManager({ cwd, persistenceRoot, agent: reporting(failFastAgent("bad", "schema never complied")) });
       const result = await manager.runSync(
         script("engine_float", "agent('bad', { label: 'bad' })\nreturn await agent('slow', { label: 'slow' })"),
       );
       return report(manager, result);
     }
     case "chained_float": {
-      const manager = new WorkflowManager({ cwd, persistenceRoot, agent: failFastAgent("bad", "chained boom") });
+      const manager = new WorkflowManager({ cwd, persistenceRoot, agent: reporting(failFastAgent("bad", "chained boom")) });
       const result = await manager.runSync(
         script(
           "chained_float",
@@ -83,7 +84,7 @@ async function runScenario(): Promise<Report> {
       return report(manager, result);
     }
     case "tail_float": {
-      const manager = new WorkflowManager({ cwd, persistenceRoot, agent: { async run() { return "unused"; } } });
+      const manager = new WorkflowManager({ cwd, persistenceRoot, agent: reporting({ async run() { return "unused"; } }) });
       const result = await manager.runSync(script("tail_float", "Promise.reject(new Error('tail boom'))\nreturn 1"));
       return report(manager, result);
     }
@@ -92,7 +93,7 @@ async function runScenario(): Promise<Report> {
       // rejection, and the run must complete untouched.
       const seen: unknown[] = [];
       process.on("unhandledRejection", (reason) => seen.push(reason));
-      const manager = new WorkflowManager({ cwd, persistenceRoot, agent: slowAgent() });
+      const manager = new WorkflowManager({ cwd, persistenceRoot, agent: reporting(slowAgent()) });
       const inFlight = manager.runSync(script("innocent_run", "return await agent('x', { label: 'x' })"));
       void Promise.reject(new Error("host boom"));
       const result = await inFlight;
@@ -102,7 +103,7 @@ async function runScenario(): Promise<Report> {
       // NO host listener: an unattributable host-side rejection during an active run must
       // preserve the platform default — the engine rethrows and this child CRASHES. The
       // parent asserts a non-zero exit.
-      const manager = new WorkflowManager({ cwd, persistenceRoot, agent: slowAgent() });
+      const manager = new WorkflowManager({ cwd, persistenceRoot, agent: reporting(slowAgent()) });
       void manager.runSync(script("innocent_run", "return await agent('x', { label: 'x' })"));
       await new Promise((resolve) => setTimeout(resolve, 10));
       void Promise.reject(new Error("host boom"));

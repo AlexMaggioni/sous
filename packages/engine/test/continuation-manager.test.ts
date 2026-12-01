@@ -11,6 +11,7 @@ import { WorkflowManager } from "../src/workflow-manager.js";
 import { initGitRepo } from "./helpers/git.js";
 import { memoryPersistence } from "./helpers/memory-persistence.js";
 import { tempPlaces } from "./helpers/places.js";
+import { reporting } from "./helpers/runners.js";
 
 const script = `export const meta = { name: "managed-continuation", description: "manager continuation" }
 return await agent("finish the task", { label: "worker" })`;
@@ -116,7 +117,7 @@ describe("WorkflowManager continuation wiring", () => {
       const manager = new WorkflowManager({
         cwd: test.cwd,
         persistence: test.persistence,
-        agent: runner,
+        agent: reporting(runner),
       });
       const paused = await manager.runSync(script, undefined, { runId: "same-id" });
       assert.equal(paused.status, "paused");
@@ -143,7 +144,7 @@ describe("WorkflowManager continuation wiring", () => {
     try {
       const runner = new ContinuationRunner();
       runner.mode = "auth-pause";
-      const manager = new WorkflowManager({ cwd: test.cwd, persistence: test.persistence, agent: runner });
+      const manager = new WorkflowManager({ cwd: test.cwd, persistence: test.persistence, agent: reporting(runner) });
       const paused = await manager.runSync(script, undefined, { runId: "auth-source" });
       assert.equal(paused.status, "paused");
       assert.equal(paused.reason, "auth_required");
@@ -221,7 +222,7 @@ async function pauseThenResume(script: string, runner: PausingRunner, cwd: strin
   const manager = new WorkflowManager({
     cwd,
     persistence: store.persistence,
-    agent: runner,
+    agent: reporting(runner),
     ...(places ? { sous: { places: places.places } } : {}),
   });
   const paused = await manager.runSync(script, undefined, { runId: "epic-run" });
@@ -326,7 +327,7 @@ describe("a running step's saved session", () => {
       },
     };
     try {
-      const manager = new WorkflowManager({ cwd, persistence: store.persistence, agent: runner });
+      const manager = new WorkflowManager({ cwd, persistence: store.persistence, agent: reporting(runner) });
       const { promise } = manager.startInBackground(script, undefined, { runId: "saved-turn" });
       const row = () => store.states.get("saved-turn")?.agents[0];
       await reached[0]!.opened;
@@ -378,7 +379,7 @@ return { plan, built }`;
           return await new Promise<string>((_, reject) => options.signal?.addEventListener("abort", () => reject(new Error("stopped")), { once: true }));
         },
       };
-      const dead = new WorkflowManager({ cwd, persistence: first.persistence, agent: dying });
+      const dead = new WorkflowManager({ cwd, persistence: first.persistence, agent: reporting(dying) });
       const { promise } = dead.startInBackground(crashed, undefined, { runId: "crashed" });
       try {
         await hung.opened;
@@ -388,7 +389,7 @@ return { plan, built }`;
         const second = memoryPersistence();
         second.seed(left);
         const runner = new PausingRunner("never");
-        const manager = new WorkflowManager({ cwd, persistence: second.persistence, agent: runner });
+        const manager = new WorkflowManager({ cwd, persistence: second.persistence, agent: reporting(runner) });
 
         // `sous resume` calls only resumeInBackground, which settles the run itself.
         if (settle) {

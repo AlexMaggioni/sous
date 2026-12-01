@@ -156,9 +156,10 @@ function listCommand(paths: HomePaths, out: (line: string) => void, json: boolea
       out(`${row.current ? "*" : " "} ${accountLabel(program, row.name).padEnd(width)}${what}`);
     }
   }
-  if (process.env.SOUS_RUN_ID) {
-    const parent = loadRecord(paths, process.env.SOUS_RUN_ID);
-    out(`\nThis shell is in run ${process.env.SOUS_RUN_ID}${parent?.accounts?.claude ? `, on ${parent.accounts.claude.name}` : ""}. A run started here uses that run's accounts.`);
+  const inRun = process.env.SOUS_SESSION_TOKEN?.split(".")[0];
+  if (inRun) {
+    const parent = loadRecord(paths, inRun);
+    out(`\nThis shell is in run ${inRun}${parent?.accounts?.claude ? `, on ${parent.accounts.claude.name}` : ""}. A run started here uses that run's accounts.`);
   } else if (process.env.CLAUDECODE === "1") {
     out("\nThis shell is a Claude Code session. A run started here uses that session's login for its Claude Code steps.");
   }

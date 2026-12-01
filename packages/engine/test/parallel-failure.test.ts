@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { WorkflowError, WorkflowErrorCode } from "../src/errors.js";
 import { isStepFailedPause, type JournalEntry, runWorkflow } from "../src/workflow.js";
+import { reporting } from "./helpers/runners.js";
 
 /**
  * A fake runner. A prompt starting with "bad" fails with a recoverable error. A prompt starting
@@ -106,12 +107,12 @@ return await parallel([
   async () => agent('second', { label: 'second' }),
 ])`,
     {
-      agent: {
+      agent: reporting({
         async run(prompt: string) {
           calls.push(prompt);
           return `ran:${prompt}`;
         },
-      },
+      }),
       persistLogs: false,
       onLog: (message) => logs.push(message),
     },
@@ -132,12 +133,12 @@ return await pipeline(['a', 'b', 'c'],
   (item) => { if (item === 'b') throw new Error('stage boom'); return item + '1' },
   (prev) => agent('stage two ' + prev, { label: 'two ' + prev }))`,
     {
-      agent: {
+      agent: reporting({
         async run(prompt: string) {
           calls.push(prompt);
           return `ran:${prompt}`;
         },
-      },
+      }),
       persistLogs: false,
       onLog: (message) => logs.push(message),
     },

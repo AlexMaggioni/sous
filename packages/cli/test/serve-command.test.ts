@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, it } from "node:test";
 import { readTriggerRequests } from "@sous-run/engine";
-import { readActions, testHome } from "@sous-run/engine/testing";
+import { openSessionToken, readActions, testHome } from "@sous-run/engine/testing";
 import { main } from "../src/cli.js";
 import type { Machine } from "../src/commands/index.js";
 import { waitFor } from "./sous.js";
@@ -75,15 +75,16 @@ function get(url: string): Promise<{ status: number; location?: string; cookie?:
 }
 
 describe("sous serve", () => {
-  it("is refused through a step of a run, which has no person to read the page", async () => {
+  it("is refused through a step of a run, since it starts a server that never returns to the step", async () => {
     const { paths, projectDir } = testHome();
     const { machine, out } = terminal(false);
-    const env = { ...process.env, SOUS_RUN_ID: "r-1" };
+    const env = { ...process.env, SOUS_SESSION_TOKEN: openSessionToken(paths, "r-1", { scope: "r-1", key: "lead", label: "lead" }) };
     const code = await onHome(paths.home, () => main(["serve", "--project", projectDir, "--json"], { machine, env }));
     assert.equal(code, 66);
-    const { error } = JSON.parse(out.join("\n")) as { error: { code: string; call: string | null } };
-    assert.equal(error.code, "no_person_here");
-    assert.equal(error.call, null);
+    const { error } = JSON.parse(out.join("\n")) as { error: { code: string; message: string; call: string | null } };
+    assert.equal(error.code, "outside_grant");
+    assert.match(error.message, /sous serve, since it starts a server that never returns to the step/);
+    assert.equal(error.call, "sous show r-1 --json");
   });
 
   it("from an agent, needs --by person, and says so with the call to make", async () => {

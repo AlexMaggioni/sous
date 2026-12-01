@@ -17,6 +17,7 @@ import { type AgentSessionRecord, type AgentSessionRef } from "../src/workflow-r
 import type { JournalEntry } from "../src/workflow.js";
 import { isStepFailedPause, runWorkflow } from "../src/workflow.js";
 import { journalResume } from "./helpers/journal-resume.js";
+import { reporting } from "./helpers/runners.js";
 
 interface SeenCall {
   prompt: string;
@@ -56,7 +57,7 @@ return [a, b]`;
 describe("agent session records (result.agentSessions)", () => {
   it("lands one record per live agent() call, with call context and keptOpen", async () => {
     const runner = sessionRunner();
-    const run = await runWorkflow(twoCalls, { agent: runner, persistLogs: false });
+    const run = await runWorkflow(twoCalls, { agent: reporting(runner), persistLogs: false });
 
     assert.equal(run.agentSessions?.length, 2);
     const [first, second] = run.agentSessions!;
@@ -70,9 +71,11 @@ describe("agent session records (result.agentSessions)", () => {
       phase: "Plan",
       keptOpen: true,
       handle: "planner",
+      key: "planner",
     });
     assert.equal(second.sessionId, "sess-2");
     assert.equal(second.handle, undefined, "agent() has no handle");
+    assert.equal(second.key, " agent 1", "an agent() call's key is the engine's, which no handle can take");
     assert.equal(second.callIndex, 1);
     assert.equal(second.label, "helper");
     assert.equal(second.keptOpen, false);
@@ -87,7 +90,7 @@ describe("agent session records (result.agentSessions)", () => {
     const script = `export const meta = { name: 'd', description: 'until done' }
 return await agent('build', { label: 'builder' })`;
     const runner = sessionRunner();
-    const run = await runWorkflow(script, { agent: runner, persistLogs: false });
+    const run = await runWorkflow(script, { agent: reporting(runner), persistLogs: false });
     assert.equal(run.agentSessions?.length, 1);
     assert.equal(run.agentSessions![0]!.label, "builder");
     assert.equal(run.agentSessions![0]!.keptOpen, true);
@@ -100,7 +103,7 @@ return await agent('build', { label: 'builder' })`;
   it("journals the record and resume replays it verbatim without re-running the agent", async () => {
     const journal: JournalEntry[] = [];
     const first = await runWorkflow(twoCalls, {
-      agent: sessionRunner(),
+      agent: reporting(sessionRunner()),
       persistLogs: false,
       onAgentJournal: (e) => journal.push(e),
     });
@@ -115,7 +118,7 @@ return await agent('build', { label: 'builder' })`;
     };
     const sessions: Array<string | undefined> = [];
     const resumed = await runWorkflow(twoCalls, {
-      agent: untouched,
+      agent: reporting(untouched),
       persistLogs: false,
       ...journalResume(journal),
       onAgentEnd: (event) => sessions.push(event.session?.sessionId),
@@ -151,7 +154,7 @@ return a`;
     const sessions: Array<AgentSessionRecord | undefined> = [];
     await assert.rejects(
       runWorkflow(script, {
-        agent: failing,
+        agent: reporting(failing),
         persistLogs: false,
         onAgentEnd: (event) => sessions.push(event.session),
       }),
@@ -182,7 +185,7 @@ return a`;
     const script = `export const meta = { name: 'r', description: 'retry' }
 const a = await agent('flaky', { label: 'flaky', retries: 1 })
 return a`;
-    const run = await runWorkflow(script, { agent: flaky, persistLogs: false });
+    const run = await runWorkflow(script, { agent: reporting(flaky), persistLogs: false });
     assert.equal(run.result, "ok");
     assert.equal(run.agentSessions?.length, 1, "one record for the call, not one per attempt");
     assert.equal(run.agentSessions![0]!.sessionId, "attempt-2");
@@ -199,7 +202,7 @@ return a`;
     };
     const script = `export const meta = { name: 'c', description: 'cost gauge' }
 return await agent('spend', { label: 'spender' })`;
-    const run = await runWorkflow(script, { agent: gauged, persistLogs: false });
+    const run = await runWorkflow(script, { agent: reporting(gauged), persistLogs: false });
     assert.equal(run.agentSessions?.length, 1);
     assert.equal(run.agentSessions![0]!.costGauge, 0.035);
 
@@ -212,7 +215,7 @@ return await agent('spend', { label: 'spender' })`;
         return "ok";
       },
     };
-    const bad = await runWorkflow(script, { agent: malformed, persistLogs: false });
+    const bad = await runWorkflow(script, { agent: reporting(malformed), persistLogs: false });
     assert.equal("costGauge" in bad.agentSessions![0]!, false);
   });
 });

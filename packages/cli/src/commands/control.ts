@@ -25,10 +25,12 @@ export function cmdStop(args: Parsed, ctx: Ctx): Reply<object> {
   const runId = record.runId;
   if (typeof args.flags.step === "string") {
     const step = args.flags.step;
-    const stopping = stopStep(paths, runId, step, ctx.who);
+    const stopped = stopStep(paths, runId, step, ctx.who);
     const view = readRun(paths, runId);
-    const data = { runId, step, stopping, status: view.status };
-    if (!stopping) return reply(data, { notes: [`${runId} is not running (${view.status}), so no step runs and nothing stops.`], next: stateNext(view) });
+    const data = { runId, step, stopping: stopped !== false, status: view.status };
+    if (!stopped) return reply(data, { notes: [`${runId} is not running (${view.status}), so no step runs and nothing stops.`], next: stateNext(view) });
+    // A helper that start made stops alone: its parent hears it, and the run goes on.
+    if (stopped === "child") return reply(data, { text: [`stopping the helper "${step}" in ${runId}. Its parent hears that it stopped, and the run goes on.`], next: [waitNext(runId, "waits for the run")] });
     return reply(data, {
       text: [`stopping "${step}" in ${runId}. The run pauses on it, and sous resume ${runId} goes on with it in its session.`],
       next: [waitNext(runId, "waits until the run pauses on the step")],
@@ -51,14 +53,14 @@ export async function cmdTell(args: Parsed, ctx: Ctx): Promise<Reply<object>> {
   if (!step) throw new Usage("give the step to tell with --step, such as sous tell <run> --step <step> \"message\"", "bad_argument", undefined, `sous show ${id} --json`);
   if (!text) throw new Usage("give the message after the run id, such as sous tell <run> --step <step> \"message\"", "bad_argument", undefined, null);
   const call = wholeFlag(args, "call", 1);
-  const sent = tellStep(ctx.paths, id, { step, text, ...(call === undefined ? {} : { call }) }, ctx.who);
+  const sent = tellStep(ctx.paths, id, { step, text, ...(call === undefined ? {} : { call }), ...(ctx.reach ? { caller: ctx.reach.caller } : {}) }, ctx.who);
   const { delivery, calls, notes } = await tellResult(ctx.paths, sent, { waitMs: ctx.tellWaitMs, sleep: ctx.machine.sleep });
   const runId = sent.runId;
   const to = calls.length === 1 ? `"${step}"` : `${calls.length} calls of "${step}"`;
   return reply(
     { runId, step, told: true, delivery, calls },
     {
-      text: [delivery === "delivered" ? `told ${to} in ${runId}.` : `sent to ${to} in ${runId}. It is not read yet.`],
+      text: [delivery === "delivered" ? `told ${to} in ${runId}.` : delivery === "queued" ? `queued for ${to} in ${runId}. The message waits for the step's next turn.` : `sent to ${to} in ${runId}. It is not read yet.`],
       notes,
       next: [
         ...calls.map((told) => ({ call: `sous step ${runId} ${word(told.step)} --call ${told.call} --json`, does: `shows call ${told.call} of the step, with the message once it reads it` })),

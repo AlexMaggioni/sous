@@ -9,12 +9,14 @@ export interface ActivityStep {
   label?: string;
 }
 
-/** One thing a step did. A tool entry names the tool. A tell's receipt has the tell's id. */
+/** One thing a step did. A tool entry names the tool. A tell's receipt has the tell's id. An entry
+ *  from one of the program's own subagents has the subagent's id, as HistoryEntry.subagent gives it. */
 export interface ActivityEntry {
   kind: "prompt" | "text" | "tool" | "tool-result" | "command" | "output" | "tell" | "note" | "error";
   tool?: string;
   text: string;
   id?: string;
+  subagent?: string;
 }
 
 export type OnActivity = (step: ActivityStep, entry: ActivityEntry) => void;

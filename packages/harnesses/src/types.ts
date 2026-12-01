@@ -41,9 +41,44 @@ export interface Account {
   named?: boolean;
 }
 
+/** alwaysLoad lists the server's tools to the model from the start, never behind a tool search. Claude Code only. */
 export type McpServer =
-  | { name: string; type: "stdio"; command: string; args?: string[]; env?: Record<string, string> }
-  | { name: string; type: "http"; url: string; headers?: Record<string, string> };
+  | { name: string; type: "stdio"; command: string; args?: string[]; env?: Record<string, string>; alwaysLoad?: boolean }
+  | { name: string; type: "http"; url: string; headers?: Record<string, string>; alwaysLoad?: boolean };
+
+/**
+ * What a step carries to reach sous's endpoint, the HTTP MCP server named sous that gives the
+ * session the tools report, say and start. The adapter adds the server, always loaded, lets its
+ * tools and the tool that starts a subagent run whatever the step's tool lists say, and keeps
+ * every other server named sous out. It stays unexported until a caller imports it. Name it as
+ * NonNullable<Step["protocol"]>.
+ */
+interface StepProtocol {
+  /** The endpoint's address for this session, on 127.0.0.1. */
+  url: string;
+  /** The session's token. It goes in a bearer header, never in the URL, and never in the step's history. */
+  token: string;
+  /** sous's lines for the system prompt. They go after Step.instructions, and on Codex in the developer instructions. */
+  instructions: string;
+  /**
+   * The reason the stop hook gives when the turn tries to end with no accepted report call in it.
+   * The hook refuses the stop once per turn, and the agent goes on in the same turn. Undefined sets
+   * no hook.
+   */
+  stopHook?: string;
+  /**
+   * The text a subagent's `report` or `start` gets from the program's hook, which refuses the call
+   * before it reaches the endpoint. Undefined sets nothing.
+   */
+  subagentRefusal?: string;
+  /**
+   * True when the program turn with this id holds an accepted report and the step's last accepted
+   * report is done. Codex asks it as each turn of a goal ends with the goal still active, and pauses
+   * the goal when it is true, so the step ends after that turn. Undefined lets a goal run until
+   * Codex marks it met.
+   */
+  reportedDone?: (turnId: string) => boolean;
+}
 
 /** An image the prompt carries, as base64. */
 export interface Image {
@@ -65,8 +100,6 @@ export interface Step {
   effort?: string;
   /** Added after the program's own system prompt. */
   instructions?: string;
-  /** A JSON Schema the answer must match. */
-  schema?: Record<string, unknown>;
   /** Tool names, such as Bash, Bash(git *) or mcp__server__tool. */
   tools?: { allow?: string[]; deny?: string[] };
   /** Undefined leaves the program's own default. */
@@ -96,6 +129,24 @@ export interface Step {
    * question tool stays off, as on every step before.
    */
   ask?: boolean;
+  /** sous's endpoint for this session. Undefined runs the step without the sous tools, as before. */
+  protocol?: StepProtocol;
+  /**
+   * The paths the program's sandbox keeps the step from writing, and the paths it must still let
+   * the step write beyond the program's own writable roots, all absolute. denyWrite holds sous's
+   * data folders and top-level file patterns, such as /home/.sous/runs or /home/.sous/*.json.
+   * allowWrite holds the step's folder, SOUS_HOME/requests and the step's git dirs. Claude
+   * Code turns its sandbox on with the shell writable everywhere but denyWrite, and an Edit deny
+   * rule for each path. Codex runs under a permission profile with SOUS_HOME read and allowWrite
+   * write, and leaves read-only as it is. Undefined runs the step with no sandbox, as before.
+   */
+  sandbox?: { denyWrite: string[]; allowWrite: string[] };
+  /**
+   * Variables put in the program's environment over the person's own and the account's, such as
+   * the session's SOUS_SESSION_TOKEN. A program kept open for later turns keeps the env of the
+   * turn that started it.
+   */
+  env?: Record<string, string>;
   signal?: AbortSignal;
 }
 
@@ -115,18 +166,42 @@ export interface StepResult {
   model: string;
   /** The last answer text. */
   text: string;
-  /** The schema's value, when the step gave a schema. */
-  value?: unknown;
   usage: Usage;
   /** What the adapter could not honor and did not refuse, such as a deny entry Codex has no form for. */
   notes?: string[];
   /**
    * The question the agent asked through the program's own question tool in this turn, with ask
    * on. sous refused the tool and ended the turn. Each question is a line, and a line that starts
-   * "Options:" follows a question that offered options. value is set only when a valid value for
-   * the schema came before the turn ended.
+   * "Options:" follows a question that offered options.
    */
   asked?: string;
+  /**
+   * The tool calls the program made in this turn, in the order it made them: the sous tools and
+   * any other. tool is the program's own name, such as mcp__sous__report, where the engine's
+   * RecordedCall.tool is the short one. A call from one of the program's own subagents names it.
+   * error holds the tool's error text when the call failed, so a sous call the engine refused shows
+   * it. hook is set when sous's own hook refused the call (Claude Code's PreToolUse, or a Codex
+   * approval sous answered), so it never reached the endpoint.
+   */
+  toolCalls?: Array<{ tool: string; id?: string; args?: unknown; subagent?: string; error?: string; hook?: true }>;
+  /**
+   * The program's own subagents seen in this turn, in the order they started. id is the task id
+   * on Claude Code and the thread id on Codex. ended is absent for one still running when the
+   * turn's program closed.
+   */
+  subagents?: Array<{ id: string; type?: string; description?: string; ended?: "completed" | "failed" | "stopped" }>;
+  /**
+   * How many stops the stop hook refused: at most one per turn the program ran in this step, so at
+   * most 1 + ownTurns + the turns that tells sent during a hold started.
+   */
+  refusedStops?: number;
+  /**
+   * How many turns the program started by itself, when a background subagent finished. run()
+   * folds them into this result and never reads their frames as the answer to a prompt. An own
+   * turn that comes after its step ended lands in a later step of the same kept program, so this
+   * count may hold it there.
+   */
+  ownTurns?: number;
 }
 
 /** What `sous join` needs to open a step's session by hand in the program's own full-screen view. It
@@ -141,6 +216,12 @@ interface JoinStep {
   /** The step's appended system text, as Step.instructions. */
   instructions?: string;
   mcpServers?: McpServer[];
+  /**
+   * sous's endpoint for the joined session, as Step.protocol. Its report answers that no step
+   * runs when the run has no worker. joinArgs passes the token through the env it returns, never
+   * on the command line.
+   */
+  protocol?: StepProtocol;
 }
 
 export type Failure =
@@ -148,7 +229,6 @@ export type Failure =
   | { kind: "auth" }
   | { kind: "stopped" }
   | { kind: "no_session"; sessionId: string }
-  | { kind: "schema"; text: string }
   | { kind: "program"; problem: string }
   | { kind: "failed"; retry: boolean };
 
@@ -158,6 +238,10 @@ export interface HarnessFailure extends Error {
   usage?: Usage;
   sessionId?: string;
   notes?: string[];
+  /** The stops the stop hook refused, the subagents seen and the tool calls made in the turn that failed. */
+  refusedStops?: number;
+  subagents?: StepResult["subagents"];
+  toolCalls?: StepResult["toolCalls"];
 }
 
 export interface HistoryEntry {
@@ -166,6 +250,8 @@ export interface HistoryEntry {
   text: string;
   toolName?: string;
   isError?: boolean;
+  /** The id of the program's own subagent, when the entry came from one. */
+  subagent?: string;
   /** Milliseconds since the epoch. */
   at: number;
 }
@@ -186,6 +272,8 @@ export interface StepEvents {
    * comes once per turn, after session.
    */
   delivered?(): void;
+  /** One of the program's own subagents started or ended, as the result's subagents records it. */
+  subagent?(event: { id: string; type?: string; description?: string; ended?: "completed" | "failed" | "stopped" }): void;
 }
 
 export interface Harness {
@@ -201,6 +289,8 @@ export interface Harness {
    * the program again with a resume.
    */
   run(step: Step, events?: StepEvents): Promise<StepResult>;
+  /** False when the program drops the note of a turn with this prompt, such as Codex's /compact. True when absent. */
+  takesNote?(prompt: string): boolean;
   /**
    * Closes the program a turn with hold kept open for the session, or every kept program when no
    * session is given, and waits until each has exited. After a call with no session, a turn with
@@ -210,8 +300,15 @@ export interface Harness {
   /**
    * The program's arguments to open the session by hand, and what it could not pass. `write` saves
    * a text in a private file of the caller's and gives its path, for a config that holds secrets.
+   * env holds the variables the program needs on top of the caller's, such as the endpoint's token.
    */
-  joinArgs(join: JoinStep, write: (name: string, text: string) => string): { args: string[]; notes: string[] };
+  joinArgs(join: JoinStep, write: (name: string, text: string) => string): { args: string[]; notes: string[]; env?: Record<string, string> };
+  /**
+   * The notes on what the person's own config does to a session opened by hand with sous's
+   * server, which only the program can read. Codex: a configured MCP server named sous that sets a
+   * key sous's does not, which Codex would merge into sous's. env is the env the program opens with.
+   */
+  joinNotes?(join: JoinStep, env: Record<string, string | undefined>): Promise<string[]>;
   /**
    * The program's login in env, for callers that start no step, such as an account list.
    * variable moves the program's folder, value is what env sets it to, folder is the folder the

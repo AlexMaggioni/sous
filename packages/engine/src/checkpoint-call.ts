@@ -37,6 +37,12 @@ export interface CheckpointPurpose {
    *  answers it by stepping into the session, so the inbox and the page refuse it. */
   answeredBy?: "anyone" | "join";
   step?: string;
+  /** Aborts when the question is withdrawn: the step that asks ended with its parent's step. The
+   *  question then settles as aborted with no answer, and the host stops its wait and removes it. */
+  withdrawn?: AbortSignal;
+  /** Aborts when the step that asks stops with its run, a child's step on a cancel of its parent's
+   *  step included. The wait unwinds as a pause does, and the question stays, for a resume. */
+  stopped?: AbortSignal;
 }
 
 /** What a question shows. One an agent asked in its turn names the step that needs the person,
@@ -240,6 +246,8 @@ export async function checkpointCall(
       },
     },
   );
+  const { withdrawn, stopped } = purpose ?? {};
+  const withdrawal = () => new WorkflowError(`checkpoint "${promptText}" was withdrawn: the step that asked ended`, WorkflowErrorCode.WORKFLOW_ABORTED, { recoverable: false });
   try {
     const confirm = run.host.confirm;
     if (!confirm) throw waiting();
@@ -250,6 +258,8 @@ export async function checkpointCall(
       let timeout: ReturnType<typeof setTimeout> | undefined;
       let onAbort: (() => void) | undefined;
       let onPause: (() => void) | undefined;
+      let onWithdraw: (() => void) | undefined;
+      let onStop: (() => void) | undefined;
       try {
         const prompt = refused === undefined ? promptText : `${promptText}\n\nThe last answer was refused: ${refused}. Answer again.`;
         const answer = confirm.call(run.host, prompt, capturedCheckpointOptions, {
@@ -270,15 +280,26 @@ export async function checkpointCall(
           run.pauseSignal?.addEventListener("abort", onPause, { once: true });
           if (run.gates.pauseRequested()) onPause();
           if (checkpointTimeoutMs !== undefined) timeout = setTimeout(() => reject(waiting()), checkpointTimeoutMs);
+          // A withdrawn question stops waiting, and is no question the run waits on.
+          onWithdraw = () => reject(withdrawal());
+          withdrawn?.addEventListener("abort", onWithdraw, { once: true });
+          if (withdrawn?.aborted) onWithdraw();
+          // A stopped step's question unwinds as the run halts; the catch gives the run's own error.
+          onStop = () => reject(new Error("the step that asked stopped"));
+          stopped?.addEventListener("abort", onStop, { once: true });
+          if (stopped?.aborted) onStop();
         });
         reply = await Promise.race([answer, interruption]);
       } catch {
         run.gates.throwIfAborted();
+        if (withdrawn?.aborted) throw withdrawal();
         throw waiting();
       } finally {
         if (timeout !== undefined) clearTimeout(timeout);
         if (onAbort) run.signal.removeEventListener("abort", onAbort);
         if (onPause) run.pauseSignal?.removeEventListener("abort", onPause);
+        if (onWithdraw) withdrawn?.removeEventListener("abort", onWithdraw);
+        if (onStop) stopped?.removeEventListener("abort", onStop);
       }
       return reply;
     };
@@ -316,7 +337,7 @@ export async function checkpointCall(
     run.taken(checkpointTaken);
     return reply;
   } catch (error) {
-    const aborted = run.signal.aborted || run.gates.pauseRequested();
+    const aborted = run.signal.aborted || run.gates.pauseRequested() || withdrawn?.aborted === true;
     slot.settle({
       outcome: "error",
       origin: aborted ? "engine" : origin,

@@ -35,7 +35,7 @@ import {
 import { foldStep, fullTokens, holdTurnSession, noteRoom, preview, type WorkflowSnapshot } from "./display.js";
 import { errorMessage, WorkflowError, WorkflowErrorCode } from "./errors.js";
 import { captureRunEnvironment, type RunEnvironmentIdentity } from "./run-environment.js";
-import { continueRows, newRows, reuseRows, reviseRows, type RunRows } from "./run-rows.js";
+import { continueRows, newRows, reuseRows, reviseRows, type RunJournal, type RunRows } from "./run-rows.js";
 import {
   createRunPersistence,
   generateRunId,
@@ -56,7 +56,7 @@ import { projectRecordedError } from "./recorded-error.js";
 import { workflowHomeDir } from "./workflow-paths.js";
 import { cloneStrictJsonValue, deepFreeze } from "./strict-json.js";
 import { CALL_PATH_FORMAT } from "./call-path.js";
-import { hostPauseReason, type HostPause, type HostPauseReason } from "./host-pause.js";
+import { hostPauseReason, type HostPauseReason, type PauseStop } from "./host-pause.js";
 import { CHECKPOINT_INPUTS_FORMAT, shownPrompt, type CheckpointCallContext, type CheckpointOptions } from "./checkpoint-call.js";
 import {
   CALL_INPUTS_FORMAT,
@@ -232,6 +232,11 @@ export interface ExecOptions {
   stepOverrides?: Record<string, Record<string, unknown>>;
   /** The environment code steps run with. Pass it again on resume. */
   codeEnv?: CodeStepEnv;
+  /** Handed the run's rows for its joined sessions before it runs, on each execution: a joined call it takes is saved at once. */
+  onJournal?: (journal: RunJournal) => void;
+  /** A stop the host asks for, also before the run is taken: once it aborts, the run stops as
+   *  stop() stops it, before its first step when it aborted first. Pass it again on resume. */
+  stopSignal?: AbortSignal;
 }
 
 /** Options every run of a manager gets. */
@@ -998,7 +1003,9 @@ export class WorkflowManager extends EventEmitter {
     exec: ExecOptions = {},
     resume?: WorkflowResume,
   ): Promise<WorkflowRunResult> {
-    const { maxAgents, concurrency, agentRetries, confirm, onNestedWorkflow } = exec;
+    const { maxAgents, concurrency, agentRetries, confirm, onNestedWorkflow, stopSignal } = exec;
+    if (stopSignal?.aborted) this.stop(managed.runId);
+    else stopSignal?.addEventListener("abort", () => this.stop(managed.runId), { once: true });
     const resolvedConcurrency = concurrency ?? this.concurrency;
     const resolvedAgentRetries = agentRetries ?? this.defaultAgentRetries;
     const publish = (event: EngineRunEvent, actions?: RunEventPublicationActions) =>
@@ -1010,6 +1017,7 @@ export class WorkflowManager extends EventEmitter {
       const vmArgsSnapshot = managed.argsSnapshotOk ? snapshotArgs(managed.args) : { ok: false as const };
       const argsForVm = vmArgsSnapshot.ok ? vmArgsSnapshot.clone : managed.args;
       const { places, listSavedWorkflows, ...sous } = this.sousOptions;
+      exec.onJournal?.({ row: (scope, index) => managed.rows.row(scope, index), joined: (scope, index, sessionId) => managed.rows.joined(scope, index, sessionId), join: (call) => void (this.dropPostTerminal(managed, "join") || (managed.rows.join(call), this.persistRunOrThrow(managed))) });
       const engineResult = await runWorkflow(script, {
         cwd: managed.effectiveCwd,
         args: argsForVm,
@@ -1020,10 +1028,11 @@ export class WorkflowManager extends EventEmitter {
         concurrency: resolvedConcurrency,
         agentRetries: resolvedAgentRetries,
         maxAgents,
-        // The host says when it has asked, and the run's log gets the question as an asked event.
-        ...(confirm ? { confirm: (text, options, context) => confirm(text, options, { ...context!, asked: () => publish(this.createRunEvent("asked", {
+        // The run saves the question first, so a process that dies while it waits leaves it. The
+        // host says when it has asked, and the run's log gets the question as an asked event.
+        ...(confirm ? { confirm: (text, options, context) => (context && managed.rows.asking(context), this.persistRun(managed), confirm(text, options, { ...context!, asked: () => publish(this.createRunEvent("asked", {
           runId: managed.runId, scope: context?.scope ?? managed.runId, callIndex: context?.callIndex ?? 0, prompt: shownPrompt(text, context?.purpose), ...(context?.purpose?.step ? { step: context.purpose.step } : {}),
-        })) }) } : {}),
+        })) })) } : {}),
         onNestedWorkflow: (ordinal, childRunId) => {
           managed.nestedWorkflows = true;
           onNestedWorkflow?.(ordinal, childRunId);
@@ -1095,10 +1104,12 @@ export class WorkflowManager extends EventEmitter {
           publish(this.createRunEvent("agentStart", { runId: managed.runId, ...event }));
         },
         // A room's messages go to disk as they come, so the page shows the conversation while it runs.
-        onRoom: (room, context) => {
-          if (this.dropPostTerminal(managed, "room")) return;
-          noteRoom(managed.snapshot, { scope: context.scope, ...room });
-          this.persistRun(managed);
+        rooms: {
+          onRoom: (room, context) => {
+            if (this.dropPostTerminal(managed, "room")) return;
+            noteRoom(managed.snapshot, { scope: context.scope, ...room });
+            this.persistRun(managed);
+          },
         },
         onAgentEnd: (event) => {
           if (this.dropPostTerminal(managed, "agentEnd")) return;
@@ -1411,6 +1422,8 @@ export class WorkflowManager extends EventEmitter {
       nestedWorkflows: managed.nestedWorkflows,
       journal: rows.journal,
       ...(rows.nestedJournal.length ? { nestedJournal: rows.nestedJournal } : {}),
+      ...(rows.joining ? { joining: rows.joining } : {}),
+      ...(rows.asking ? { asking: rows.asking } : {}),
       ...(managed.fallbacks.length === 0 ? {} : { fallbacks: managed.fallbacks }),
       ...(managed.checkpointsTaken.length === 0 ? {} : { checkpointsTaken: managed.checkpointsTaken }),
       calls: rows.calls,
@@ -1522,11 +1535,11 @@ export class WorkflowManager extends EventEmitter {
    * Ask a running workflow to pause. Agent calls already executing finish and journal, nothing
    * new is admitted (queued calls settle as interrupted rows that run again on resume), and the
    * run then settles as `paused` with reason "requested", or with the reason of `stop`, the limit
-   * the run reached, and a `paused` event. Returns true when the request is registered with a run
-   * this manager is executing, including a repeat request while one is pending; false when the
-   * run is not running here. `stop()` remains the immediate interruption.
+   * the run reached or the step stopped, and a `paused` event. True when the request is registered
+   * with a run this manager is executing, including a repeat request while one is pending; false
+   * when the run is not running here. `stop()` remains the immediate interruption.
    */
-  pause(runId: string, stop?: HostPause): boolean {
+  pause(runId: string, stop?: PauseStop): boolean {
     const managed = this.runs.get(runId);
     if (managed?.status !== "running") return false;
     (managed.pauseController ??= new AbortController()).abort(stop);
@@ -1725,6 +1738,8 @@ export class WorkflowManager extends EventEmitter {
       onNestedWorkflow: exec.onNestedWorkflow,
       ...(exec.stepOverrides ? { stepOverrides: exec.stepOverrides } : {}),
       ...(exec.codeEnv ? { codeEnv: exec.codeEnv } : {}),
+      ...(exec.onJournal ? { onJournal: exec.onJournal } : {}),
+      ...(exec.stopSignal ? { stopSignal: exec.stopSignal } : {}),
     }, {
       rows: started.resume,
       ...(occurrenceResume ? { plan: occurrenceResume } : {}),

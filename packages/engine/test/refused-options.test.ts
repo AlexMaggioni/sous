@@ -5,6 +5,7 @@ import type { AgentResult } from "../src/steps/agent-run.js";
 import type { AgentRunner } from "../src/steps/agent-runner.js";
 import { WorkflowError, WorkflowErrorCode } from "../src/errors.js";
 import { runWorkflow } from "../src/workflow.js";
+import { reporting } from "./helpers/runners.js";
 
 // The names a session handle replaced. A script that still uses one is refused before any step
 // runs, with a message that names what to write instead.
@@ -23,7 +24,7 @@ function countingRunner(): { runner: AgentRunner; calls: () => number } {
 async function refuses(body: string, message: string): Promise<void> {
   const { runner, calls } = countingRunner();
   const script = `export const meta = { name: 'refused', description: 'refused' }\n${body}`;
-  await assert.rejects(runWorkflow(script, { agent: runner, persistLogs: false }), (error: unknown) => {
+  await assert.rejects(runWorkflow(script, { agent: reporting(runner), persistLogs: false }), (error: unknown) => {
     assert.ok(error instanceof WorkflowError);
     assert.equal(error.code, WorkflowErrorCode.SCRIPT_VALIDATION_ERROR);
     assert.equal(error.message, message);
@@ -84,7 +85,7 @@ test("session() refuses the label of an earlier agent() step", async () => {
 await agent('p', { label: 'impl' })
 const s = session({ label: 'impl' })
 return await s.send('q')`;
-  await assert.rejects(runWorkflow(script, { agent: runner, persistLogs: false }), (error: unknown) => {
+  await assert.rejects(runWorkflow(script, { agent: reporting(runner), persistLogs: false }), (error: unknown) => {
     assert.ok(error instanceof WorkflowError);
     assert.match(error.message, /^session\(\): the label "impl" is in use by an agent\(\) step of this workflow, so sous join could not tell them apart/);
     return true;
@@ -97,7 +98,7 @@ test("agent() refuses a --set that changes its label", async () => {
   const script = `export const meta = { name: 'refused', description: 'refused' }
 const s = session({ label: 'review' })
 return await agent('p', { label: 'fix' })`;
-  await assert.rejects(runWorkflow(script, { agent: runner, persistLogs: false, stepOverrides: { fix: { label: "review" } } }), (error: unknown) => {
+  await assert.rejects(runWorkflow(script, { agent: reporting(runner), persistLogs: false, stepOverrides: { fix: { label: "review" } } }), (error: unknown) => {
     assert.ok(error instanceof WorkflowError);
     assert.equal(error.message, "--set fix.label: a step's label cannot be changed. Change it in the workflow.");
     return true;

@@ -9,17 +9,20 @@ import type { StepLimits, StepRequest } from "../steps/agent-run.js";
 export interface StepUntil extends StepLimits {
   end: "turn" | "done";
   ask?: boolean;
+  /** The turn is the step's status question (recovery.ts). */
+  statusQuestion?: true;
 }
 
 export type Until = "turn" | "done" | StepUntil;
 
-const LIMITS = ["maxRepairs", "maxTurns", "turnsLeft"];
+const LIMITS = ["maxRepairs", "maxTurns", "turnsLeft", "repairsLeft"];
 
 /** A step's until as the runner gets it. A step with no until runs one turn. */
-export function untilFields(until: Until | undefined): Pick<StepRequest, "untilDone" | "ask" | "limits"> {
+export function untilFields(until: Until | undefined): Pick<StepRequest, "untilDone" | "ask" | "limits" | "statusQuestion"> {
   if (until === undefined || typeof until === "string") return until === "done" ? { untilDone: true } : {};
-  const { end, ask, ...limits } = until;
-  return { ...(end === "done" ? { untilDone: true } : {}), ...(ask === false ? { ask } : {}), ...(Object.keys(limits).length ? { limits } : {}) };
+  const { end, ask, statusQuestion, ...limits } = until;
+  const asked = statusQuestion ? { statusQuestion } : {};
+  return { ...(end === "done" ? { untilDone: true } : {}), ...(ask === false ? { ask } : {}), ...(Object.keys(limits).length ? { limits } : {}), ...asked };
 }
 
 /** What the call hash holds of a step's until: "done", and ask when it is false, since both change
@@ -36,11 +39,14 @@ export function checkUntil(until: unknown): void {
   };
   if (until === undefined || until === "turn" || until === "done") return;
   if (until === null || typeof until !== "object" || Array.isArray(until)) refuse('until is "turn" or "done"');
-  const { end, ask, ...limits } = until as Record<string, unknown>;
+  const { end, ask, statusQuestion, ...limits } = until as Record<string, unknown>;
   if (end !== "turn" && end !== "done") refuse('until.end is "turn" or "done"');
   if (ask !== undefined && typeof ask !== "boolean") refuse("until.ask is true or false");
+  if (statusQuestion !== undefined && statusQuestion !== true) refuse("until.statusQuestion is true");
   for (const [name, value] of Object.entries(limits)) {
     if (!LIMITS.includes(name)) refuse(`until takes end, ask, ${LIMITS.join(", ")}, not ${name}`);
-    if (!Number.isInteger(value) || (value as number) < 1) refuse(`until.${name} is a whole number of at least 1`);
+    // A turn after the person had the session may go out with no turns left (loop.ts).
+    const least = name === "maxTurns" ? 1 : 0;
+    if (!Number.isInteger(value) || (value as number) < least) refuse(`until.${name} is a whole number of ${least === 0 ? "0 or more" : "at least 1"}`);
   }
 }

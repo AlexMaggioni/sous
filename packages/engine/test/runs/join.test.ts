@@ -5,7 +5,7 @@
 
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
-import { describe, it } from "node:test";
+import { describe, it, type TestContext } from "node:test";
 import { readJsonLines } from "../../src/json-file.js";
 import type { HomePaths } from "../../src/runs/home.js";
 import { listQuestions } from "../../src/runs/inbox.js";
@@ -13,7 +13,7 @@ import { askedWords, joinQuestion, joinTarget, leaveSession, takeSession, type J
 import { createRun } from "../../src/runs/launch.js";
 import { activityWriter, requestJoin, takeJoins, updateRecord } from "../../src/runs/records.js";
 import { Refusal } from "../../src/runs/refusal.js";
-import { readHolder, releaseHold, takeHold } from "../../src/runs/session-hold.js";
+import { readHolder, releaseHold, sessionHolds, takeHold } from "../../src/runs/session-hold.js";
 import { holdFile, readState } from "../../src/runs/store.js";
 import { runWorker } from "../../src/runs/worker.js";
 import type { InnerRunner } from "../../src/steps/steps.js";
@@ -68,6 +68,30 @@ async function targetOf(paths: HomePaths, runId: string, step: string): Promise<
     }
   }, `the step "${step}" never had a session`);
   return target!;
+}
+
+/**
+ * A stand-in worker of the run, a process of its own whose step holds the session s-impl. It hands
+ * the session over at the moment `sous join` signals it, before that signal returns, as a worker
+ * on Linux does within a millisecond of the request. `taken` lists the pids of the requests it took.
+ */
+function instantWorker(t: TestContext, paths: HomePaths, runId: string) {
+  const stub = spawn(process.execPath, ["-e", "process.on('SIGUSR2', () => {}); setInterval(() => {}, 1000)"], { stdio: "ignore" });
+  const pid = stub.pid!;
+  updateRecord(paths, runId, { pid });
+  const file = holdFile(paths, runId, "s-impl");
+  assert.equal(takeHold(file, { pid, by: "step", at: new Date().toISOString(), label: "impl" }), undefined);
+  const taken: number[] = [];
+  const kill = process.kill.bind(process);
+  t.mock.method(process, "kill", (to: number, signal?: string | number) => {
+    if (to !== pid || signal !== "SIGUSR2") return kill(to, signal);
+    for (const join of takeJoins(paths, runId)) {
+      taken.push(join.pid);
+      assert.equal(sessionHolds(paths, { pid }).give(runId, join.sessionId, join.pid), undefined);
+    }
+    return true;
+  });
+  return { pid, file, taken, end: () => stub.kill("SIGKILL") };
 }
 
 function refusalOf(run: () => unknown): Refusal {
@@ -257,6 +281,42 @@ return await agent('Build it.', { until: 'turn' })` });
     }
   });
 
+  it("tells the person once that they wait, when the worker hands the session over before the first look", async (t) => {
+    const { paths, projectDir } = setup({ one: ONE_TURN });
+    const { runId, worker } = start(paths, projectDir, "one", sessionRunner("done").inner);
+    await worker;
+    const target = joinTarget(paths, runId, "impl");
+    const fast = instantWorker(t, paths, runId);
+    try {
+      const waits: Array<[string | undefined, number | undefined]> = [];
+      await takeSession(paths, target, PERSON, { pid: JOINER, pollMs: 10, onWait: (holder) => waits.push([holder?.by, holder?.pid]) });
+      assert.deepEqual(fast.taken, [JOINER], "the worker had the request when it handed the session over");
+      assert.deepEqual(waits, [["step", fast.pid]], "the person waited once, for the step that held the session");
+      assert.deepEqual([readHolder(fast.file)?.pid, readHolder(fast.file)?.by], [JOINER, "join"]);
+      releaseHold(fast.file, JOINER);
+    } finally {
+      fast.end();
+    }
+  });
+
+  it("gives the session back when its signal stops it while it says it waits, though the worker handed it over before the first look", async (t) => {
+    const { paths, projectDir } = setup({ one: ONE_TURN });
+    const { runId, worker } = start(paths, projectDir, "one", sessionRunner("done").inner);
+    await worker;
+    const target = joinTarget(paths, runId, "impl");
+    const fast = instantWorker(t, paths, runId);
+    try {
+      const stop = new AbortController();
+      const taking = takeSession(paths, target, PERSON, { pid: JOINER, pollMs: 10, signal: stop.signal, onWait: () => stop.abort() });
+      await assert.rejects(taking, /stopped waiting/);
+      assert.deepEqual(fast.taken, [JOINER], "the worker had the request");
+      assert.equal(readHolder(fast.file), undefined, "the session is free again");
+      assert.deepEqual(acts(paths), [], "no one joined");
+    } finally {
+      fast.end();
+    }
+  });
+
   it("gives what the agent asked with its program's own tool in the call, and nothing for a call that asked through its status", () => {
     const { paths } = setup();
     const runId = "run-asked";
@@ -274,6 +334,7 @@ return await agent('Build it.', { until: 'turn' })` });
       label: "impl",
       scope: runId,
       call: 1,
+      key: "impl",
       ...(callIndex === undefined ? {} : { callIndex }),
       session: { ...REF, callIndex: callIndex ?? 1, label: "impl", keptOpen: false },
       running: false,
@@ -391,7 +452,7 @@ return 1`;
     const other = { sessionId: "s-other", pid: process.pid };
     requestJoin(paths, record.runId, { sessionId: "s-impl", pid: JOINER });
     requestJoin(paths, record.runId, other);
-    const target: JoinTarget = { runId: record.runId, step: "impl", label: "impl", scope: record.runId, call: 1, session: { sessionId: "s-impl" } as JoinTarget["session"], running: false, shown: { step: "impl", call: 1 } };
+    const target: JoinTarget = { runId: record.runId, step: "impl", label: "impl", scope: record.runId, call: 1, key: "impl", session: { sessionId: "s-impl" } as JoinTarget["session"], running: false, shown: { step: "impl", call: 1 } };
     leaveSession(paths, target, PERSON, { pid: JOINER, answer: false });
     assert.deepEqual(takeJoins(paths, record.runId), [other]);
   });

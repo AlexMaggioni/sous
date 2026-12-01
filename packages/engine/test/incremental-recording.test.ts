@@ -13,6 +13,7 @@ import { isStepFailedPause, runWorkflow } from "../src/workflow.js";
 import { deferred } from "./helpers/async.js";
 import { initGitRepo } from "./helpers/git.js";
 import { tempDirs } from "./helpers/temp.js";
+import { reporting } from "./helpers/runners.js";
 
 const script = (body: string, name = "incremental-recording") =>
   `export const meta = { name: ${JSON.stringify(name)}, description: 'incremental recording' }\n${body}`;
@@ -28,7 +29,7 @@ const options = {
 }
 const answer = await ask("confirmed", options)
 return [answer, reads]`), {
-      agent: { async run() { return "unused"; } }, persistLogs: false,
+      agent: reporting({ async run() { return "unused"; } }), persistLogs: false,
       confirm: async (_prompt, options) => { seenOptions = options; return "yes"; },
     });
     assert.deepEqual([...(result.result as unknown[])], ["yes", 2]);
@@ -38,7 +39,7 @@ return [answer, reads]`), {
     const waiting: WorkflowCallRecord[] = [];
     await assert.rejects(runWorkflow(script(`try { await ask("paused") } catch {}
 return "caught"`), {
-      agent: { async run() { return "unused"; } }, persistLogs: false, onCallRecord: row => waiting.push(row),
+      agent: reporting({ async run() { return "unused"; } }), persistLogs: false, onCallRecord: row => waiting.push(row),
     }), (error: unknown) => error instanceof WorkflowError && error.code === WorkflowErrorCode.CHECKPOINT_REQUIRED);
     assert.equal(waiting.length, 1);
     assert.equal(waiting[0].inputsHash, hashCheckpointInputs({}));
@@ -57,7 +58,7 @@ await agent("settled")
 await ask("engine")
 return "done"`),
       {
-        agent: { async run() { return "ok"; } },
+        agent: reporting({ async run() { return "ok"; } }),
         persistLogs: false,
         confirm: async () => true,
         resumeCounts: { active: (active) => activities.push(active), allocated: (allocated) => allocations.push(allocated) },
@@ -71,7 +72,7 @@ return "done"`),
     const child = script(`await args\nreturn "child"`, "blocked-child");
     await runWorkflow(script(`void workflow(${JSON.stringify(child)}, args)\nreturn "root"`, "floated-child"), {
       args: blocked.promise,
-      agent: { async run() { return "unused"; } },
+      agent: reporting({ async run() { return "unused"; } }),
       persistLogs: false,
       resumeCounts: { active: (active) => nestedActivities.push(active) },
     });
@@ -100,7 +101,7 @@ log("refused")
 await running
 return refused`),
       {
-        agent: { async run() { return "unused"; } },
+        agent: reporting({ async run() { return "unused"; } }),
         cwd,
         persistLogs: false,
         resumeCounts: { active: (active) => seen.push(active), allocated: (allocated) => allocations.push(allocated) },
@@ -117,7 +118,7 @@ return refused`),
     // The failed step pauses the run, even though the script catches the error.
     await assert.rejects(
       runWorkflow(script(`try { await agent("sync") } catch {}\nreturn "caught"`), {
-        agent: { run() { throw new Error("sync"); } } as AgentRunner,
+        agent: reporting({ run() { throw new Error("sync"); } } as AgentRunner),
         persistLogs: false,
         resumeCounts: { active: (active) => syncActivities.push(active) },
       }),
@@ -135,12 +136,12 @@ describe("managed identity-v1 persistence", () => {
       const gitManager = new WorkflowManager({
         cwd: dirs.cwd,
         persistenceRoot: dirs.root,
-        agent: {
+        agent: reporting({
           async run() {
             writeFileSync(join(dirs.cwd, "tracked.txt"), "changed\n");
             return "changed";
           },
-        },
+        }),
       });
       const gitRun = await gitManager.runSync(script(`return await agent("writer")`, "git-writer"));
       const persisted = gitManager.getPersistence().load(gitRun.runId);
@@ -162,7 +163,7 @@ describe("managed identity-v1 persistence", () => {
       const failedManager = new WorkflowManager({
         cwd: dirs.cwd,
         persistenceRoot: dirs.root,
-        agent: { async run() { return "ok"; } },
+        agent: reporting({ async run() { return "ok"; } }),
       });
       const failed = await failedManager.runSync(
         script(`await agent("safe")\nthrow new Error("script")`, "dense-failure"),
@@ -229,7 +230,7 @@ describe("critical legacy marking", () => {
       const sameManager = new WorkflowManager({
         cwd: dirs.cwd,
         persistence: sameStore.persistence,
-        agent: { async run() { sameCalls++; return "live"; } },
+        agent: reporting({ async run() { sameCalls++; return "live"; } }),
       });
       await assert.rejects(
         sameManager.resumeInBackground("same-id"),

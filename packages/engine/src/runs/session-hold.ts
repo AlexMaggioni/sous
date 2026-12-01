@@ -19,6 +19,9 @@ export interface Holder {
   by: "step" | "join";
   at: string;
   label?: string;
+  /** For a person's `sous join`, the address the worker serves the person's program on. No
+   *  worker, no address. */
+  url?: string;
 }
 
 function readText(file: string): string | undefined {
@@ -125,14 +128,19 @@ export interface SessionHolds {
   release(runId: string, sessionId: string): void;
 }
 
-export function sessionHolds(paths: HomePaths, options: { pid?: number; pollMs?: number } = {}): SessionHolds {
+/** `urlOf` gives the address this process serves the person's program on, which a hand-over names. */
+export function sessionHolds(paths: HomePaths, options: { pid?: number; pollMs?: number; urlOf?: (sessionId: string, pid: number) => string | undefined } = {}): SessionHolds {
   const pid = options.pid ?? process.pid;
   const at = () => new Date().toISOString();
+  const joined = (sessionId: string, to: number): Holder => {
+    const url = options.urlOf?.(sessionId, to);
+    return { pid: to, by: "join", at: at(), ...(url === undefined ? {} : { url }) };
+  };
   return {
     pollMs: options.pollMs ?? 250,
     held: (runId, sessionId) => readHolder(holdFile(paths, runId, sessionId)),
     take: (runId, sessionId, label) => takeHold(holdFile(paths, runId, sessionId), { pid, by: "step", at: at(), ...(label === undefined ? {} : { label }) }),
-    give: (runId, sessionId, to) => giveHold(holdFile(paths, runId, sessionId), pid, { pid: to, by: "join", at: at() }),
+    give: (runId, sessionId, to) => giveHold(holdFile(paths, runId, sessionId), pid, joined(sessionId, to)),
     release: (runId, sessionId) => releaseHold(holdFile(paths, runId, sessionId), pid),
   };
 }

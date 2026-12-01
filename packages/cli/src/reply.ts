@@ -80,8 +80,9 @@ const NOT_WRITABLE = ["EACCES", "EPERM", "EROFS"];
  *  open is both, so a refused open counts only when a write to the home fails too. */
 const WRITES = ["open", "mkdir", "mkdtemp", "rename", "unlink", "rmdir", "rm", "write", "copyfile", "symlink", "link", "chmod", "utime", "ftruncate"];
 
-/** The sous home, when error is a write the system refused under it. */
-function unwritableHome(error: unknown): string | undefined {
+/** The sous home, when error is a write the system refused under it. A refused open counts only
+ *  when a probe file can't go in either, and without `probe` it never counts. */
+function unwritableHome(error: unknown, probe: boolean): string | undefined {
   if (!(error instanceof Error)) return undefined;
   const { code, path, syscall } = error as NodeJS.ErrnoException;
   if (!code || !NOT_WRITABLE.includes(code) || !syscall || !WRITES.includes(syscall) || typeof path !== "string") return undefined;
@@ -89,7 +90,8 @@ function unwritableHome(error: unknown): string | undefined {
   const inside = relative(home, resolve(path));
   const outside = inside === ".." || inside.startsWith(`..${sep}`) || isAbsolute(inside);
   if (outside) return undefined;
-  return syscall !== "open" || homeWriteProblem() !== undefined ? home : undefined;
+  if (syscall !== "open") return home;
+  return probe && homeWriteProblem() !== undefined ? home : undefined;
 }
 
 /** Every character a terminal acts on or shows as nothing, and the line and paragraph separators. */
@@ -117,8 +119,8 @@ const below = (body: ErrorBody): string[] => [
   ...(body.forPerson ? [`  for the person: ${body.forPerson}`] : []),
 ];
 
-/** The error's body and exit code, and its first line in text. */
-function shapeOf(error: unknown): { body: ErrorBody; exit: number; first: string } {
+/** The error's body and exit code, and its first line in text. `probe` as in unwritableHome. */
+function shapeOf(error: unknown, probe = true): { body: ErrorBody; exit: number; first: string } {
   if (error instanceof Refusal) {
     const body: ErrorBody = { code: error.code, message: error.message, change: error.change, call: error.call };
     if ((error.code === "started_by_people" || error.code === "trigger_for_people") && error.forPerson !== undefined) body.forPerson = error.forPerson;
@@ -134,7 +136,7 @@ function shapeOf(error: unknown): { body: ErrorBody; exit: number; first: string
     return { body, exit: 64, first: error.message };
   }
   const message = error instanceof Error ? error.message : String(error);
-  const home = unwritableHome(error);
+  const home = unwritableHome(error, probe);
   if (home) {
     const body: ErrorBody = { code: "home_not_writable", message: `sous can't write to its home, ${home}. ${message}`, change: homeAdvice(home), call: "sous doctor --json" };
     return { body, exit: 1, first: body.message };
@@ -151,9 +153,10 @@ export function errorCode(error: unknown): string {
 
 /** Print an error, as JSON or as text, and return its exit code: 64 for a usage error, 65 for a
  *  missing thing, 66 for any other refusal, 1 when sous itself failed or can't write to its home. `adjust` changes the call,
- *  and the calls in the change, such as to keep the command's --project. */
-export function printError(error: unknown, json: boolean, write: (line: string) => void, adjust?: (call: string) => string): number {
-  const { body, exit, first } = shapeOf(error);
+ *  and the calls in the change, such as to keep the command's --project. `probe` false writes no
+ *  probe file into the home to tell a refused open from a refused read, as a sandboxed step's sous. */
+export function printError(error: unknown, json: boolean, write: (line: string) => void, adjust?: (call: string) => string, probe = true): number {
+  const { body, exit, first } = shapeOf(error, probe);
   if (body.call && adjust) body.call = adjust(body.call);
   if (body.next && adjust) body.next = body.next.map((next) => ({ ...next, call: adjust(next.call) }));
   // The calls an agent runs in the change, those that end in --json, keep the --project too.

@@ -2,12 +2,13 @@
 // steps indented under it. On a workflow, the right column shows what each step does. On a run,
 // it shows each step's time on one axis, with a bar for each time it ran. Under 900px the axis
 // hides. A row selects its part, and the panel under the view shows it.
-import { ChevronRight, CircleStop, GitBranch, GitFork, Repeat, type LucideIcon } from "lucide-react";
+import { ChevronRight, CircleStop, GitBranch, GitFork, Repeat, RotateCcw, type LucideIcon } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import type { Flow, FlowStep, RunPage, Step } from "../api/contract.ts";
-import { formatDuration, tickLabel } from "../format.ts";
+import { formatDuration, plural, tickLabel } from "../format.ts";
 import { kindOf } from "../graph/graph-node.tsx";
 import { boxIcon, kidsOf, type Leaf, type Part } from "../graph/tree.ts";
+import { recoveryTotal } from "../pages/run/sous-calls.tsx";
 import { barOf, lastMoment, runAxis, stepDuration, ticksOf, type Axis } from "../pages/run/time-axis.ts";
 import { isLive } from "../status.ts";
 import { useListMotion, useWash } from "../ui/motion.ts";
@@ -70,9 +71,10 @@ function settingOf(part: Part, node: ReturnType<typeof nodeOf>): { text: string;
   }
 }
 
-/** The steps of each leaf inside a part, for the time a group took. */
+/** The steps of each leaf inside a part, for the time a group took. A session box's call counts with its helpers. */
 function leavesOf(part: Part, out: Leaf[] = []): Leaf[] {
   if (part.t === "leaf") out.push(part);
+  else if (part.t === "box" && part.head) out.push(part.head);
   for (const kid of kidsOf(part)) leavesOf(kid, out);
   return out;
 }
@@ -158,6 +160,17 @@ function durationText(part: Part, steps: Step[], until: number): string {
   return formatDuration(Math.max(...steps.map((s) => endOf(s, until))) - Math.min(...starts));
 }
 
+/** A step's mark of the recoveries it took, such as a refused stop, in gray. */
+function Recoveries({ count }: { count: number }) {
+  const words = `Took ${plural(count, "recovery", "recoveries")}`;
+  return (
+    <span role="img" aria-label={words} title={words} className="inline-flex flex-none items-center gap-0.5 text-xs text-muted tabular-nums">
+      <RotateCcw size={12} strokeWidth={1.5} aria-hidden="true" className="text-icon" />
+      {count}
+    </span>
+  );
+}
+
 type RowProps = {
   row: PlanRow;
   selected: boolean;
@@ -214,7 +227,7 @@ function Row({ row, selected, folded, onSelect, onFold, right, side }: RowProps)
           className={`flex min-w-0 flex-1 items-center gap-1.5 pr-3 pl-1 text-left transition-colors ${selected ? "" : "hover:bg-hover"}`}
         >
           <PartIcon part={part} />
-          <span className={`min-w-0 truncate text-xs ${part.t === "leaf" ? "font-mono" : "font-medium"} ${quiet ? "text-muted" : ""}`}>{nameOf(part)}</span>
+          <span className={`min-w-0 truncate text-xs ${part.t === "leaf" || (part.t === "box" && part.head) ? "font-mono" : "font-medium"} ${quiet ? "text-muted" : ""}`}>{nameOf(part)}</span>
           {sub && <span className="min-w-0 flex-none truncate text-xs text-muted">{sub}</span>}
           <span className="min-w-0 flex-1" />
           {right}
@@ -277,10 +290,18 @@ export function StepsList({ plan, flow, flows, run, now, selected, onSelect }: S
       {axis && <AxisRow axis={axis} />}
       <ul ref={list} className={`m-0 list-none p-0 ${axis ? "" : "border-t border-line"}`}>
         {rows.map((row) => {
-          const steps = run ? stepsOfPart(row.part, byKey) : [];
+          // A session box's row is its call: its bars and its recoveries, not its helpers'.
+          const own = row.part.t === "box" && row.part.head ? row.part.head : row.part;
+          const steps = run ? stepsOfPart(own, byKey) : [];
           let right: ReactNode = null;
           if (run) {
-            right = <span className="min-w-[54px] flex-none text-right font-mono text-xs text-muted tabular-nums">{durationText(row.part, steps, until)}</span>;
+            const took = own.t === "leaf" ? steps.reduce((sum, step) => sum + recoveryTotal(step.recoveries), 0) : 0;
+            right = (
+              <>
+                {took > 0 && <Recoveries count={took} />}
+                <span className="min-w-[54px] flex-none text-right font-mono text-xs text-muted tabular-nums">{durationText(row.part, steps, until)}</span>
+              </>
+            );
           } else {
             const setting = settingOf(row.part, nodeOf(row.part, flow, flows));
             if (setting?.text)
@@ -295,7 +316,7 @@ export function StepsList({ plan, flow, flows, run, now, selected, onSelect }: S
                 onSelect={() => onSelect(row.part.key)}
                 onFold={() => setToggled((map) => new Map(map).set(row.part.key, !folded.has(row.part.key)))}
                 right={right}
-                side={axis ? <TimelineCell part={row.part} steps={steps} axis={axis} until={until} /> : undefined}
+                side={axis ? <TimelineCell part={own} steps={steps} axis={axis} until={until} /> : undefined}
               />
             </li>
           );

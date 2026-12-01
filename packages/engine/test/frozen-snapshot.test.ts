@@ -5,6 +5,7 @@ import type { JournalEntry, WorkflowCallRecord } from "../src/workflow-result.js
 import { WorkflowError, WorkflowErrorCode } from "../src/errors.js";
 import { projectRecordedError } from "../src/recorded-error.js";
 import { isStepFailedPause, runWorkflow } from "../src/workflow.js";
+import { reporting } from "./helpers/runners.js";
 
 const script = (body: string) =>
   `export const meta = { name: 'frozen', description: 'frozen snapshots' }\n${body}`;
@@ -19,7 +20,7 @@ describe("record-time frozen snapshots", () => {
 value.nested.value = 2
 return value.nested.value`),
       {
-        agent: { async run() { return original as never; } },
+        agent: reporting({ async run() { return original as never; } }),
         persistLogs: false,
         onAgentJournal: (entry) => { journal = entry; },
         onAgentEnd: (event) => { eventResult = event.result; },
@@ -29,9 +30,11 @@ return value.nested.value`),
     assert.equal(result.result, 2);
     assert.equal(original.nested.value, 2, "the script receives the runner's original object");
     assert.equal(journal?.result, eventResult, "journal and terminal event share one snapshot");
-    assert.deepEqual(journal?.result, { nested: { value: 1 } });
+    // The step runs until done, so its turn's row holds the status object the runner gave.
+    assert.deepEqual(journal?.result, { status: "done", result: { nested: { value: 1 } }, message: null });
     assert.equal(Object.isFrozen(journal?.result), true);
-    assert.equal(Object.isFrozen((journal?.result as { nested: object }).nested), true);
+    assert.equal(Object.isFrozen((journal?.result as { result: object }).result), true);
+    assert.equal(Object.isFrozen((journal?.result as { result: { nested: object } }).result.nested), true);
   });
 
   it("rejects every non-strict-JSON result shape with a typed path-bearing error", async () => {
@@ -55,7 +58,7 @@ return value.nested.value`),
       const rows: WorkflowCallRecord[] = [];
       await assert.rejects(
         runWorkflow(script(`return await agent('bad', { label: ${JSON.stringify(name)} })`), {
-          agent: { async run() { return value as never; } },
+          agent: reporting({ async run() { return value as never; } }),
           persistLogs: false,
           onCallRecord: (row) => rows.push(row),
         }),
@@ -94,7 +97,7 @@ return {
   fromCheckpoint,
   checkpointHasFlag: 'flag' in JSON.parse(fromCheckpoint)
 }`),
-      { agent: runner, persistLogs: false, confirm: async () => ({ flag: null }), onAgentJournal: (entry) => journal.push(entry) },
+      { agent: reporting(runner), persistLogs: false, confirm: async () => ({ flag: null }), onAgentJournal: (entry) => journal.push(entry) },
     );
     // ask() hands the script the reply as JSON text. The journal keeps the reply's record.
     assert.deepEqual(JSON.parse(JSON.stringify(result.result)), {
@@ -110,7 +113,7 @@ return {
     let call: WorkflowCallRecord | undefined;
     await assert.rejects(runWorkflow(
       script(`try { await ask('map reply') } catch (error) { return error.code }`),
-      { agent: { async run() { return "unused"; } }, confirm: async () => new Map([["a", 1]]), persistLogs: false,
+      { agent: reporting({ async run() { return "unused"; } }), confirm: async () => new Map([["a", 1]]), persistLogs: false,
         onCallRecord: (record) => { call = record; } },
     ), (error: unknown) => error instanceof WorkflowError && error.code === WorkflowErrorCode.CHECKPOINT_REQUIRED);
     assert.equal(call?.origin, "confirm");

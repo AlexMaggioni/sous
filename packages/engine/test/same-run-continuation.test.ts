@@ -7,12 +7,13 @@ import test from "node:test";
 import type { AgentRunner } from "../src/steps/agent-runner.js";
 import { WorkflowManager } from "../src/workflow-manager.js";
 import { eventLog } from "./helpers/event-log.js";
+import { reporting } from "./helpers/runners.js";
 
 function fixture(runner: AgentRunner) {
   const cwd = mkdtempSync(join(tmpdir(), "same-run-cwd-"));
   const persistenceRoot = mkdtempSync(join(tmpdir(), "same-run-store-"));
   return {
-    manager: new WorkflowManager({ cwd, persistenceRoot, agent: runner }),
+    manager: new WorkflowManager({ cwd, persistenceRoot, agent: reporting(runner) }),
     cleanup() {
       rmSync(cwd, { recursive: true, force: true });
       rmSync(persistenceRoot, { recursive: true, force: true });
@@ -224,14 +225,14 @@ test("a fresh manager preserves actual authored configuration on cold continuati
 const alpha = await agent("alpha", { label: "alpha", model: "claude/opus", mode: "bypassPermissions" });
 const beta = await agent("beta", { label: "beta", model: "codex/gpt", mode: "agent" });
 return { alpha, beta };`;
-    const warm = new WorkflowManager({ cwd, persistenceRoot, agent: runner });
+    const warm = new WorkflowManager({ cwd, persistenceRoot, agent: reporting(runner) });
     const first = await warm.runSync(script, undefined, {
       runId: "cold-dispatch",
     });
     assert.equal(first.status, "paused", "the failed step pauses the run");
     assert.deepEqual(dispatched.map((call) => call.model), ["claude/opus", "codex/gpt"]);
 
-    const cold = new WorkflowManager({ cwd, persistenceRoot, agent: runner });
+    const cold = new WorkflowManager({ cwd, persistenceRoot, agent: reporting(runner) });
     const started = await cold.resumeInBackground("cold-dispatch");
     assert.equal(started.accepted, true);
     if (!started.accepted) assert.fail("continuation refused");

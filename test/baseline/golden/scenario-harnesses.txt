@@ -41,7 +41,7 @@ exit 0
       "answer": "fake-answer",
       "sure": true
     },
-    "codexAgent": "fake-result"
+    "codexAgent": "Fake codex answer."
   },
   "review": {
     "result": {
@@ -53,7 +53,7 @@ exit 0
         "answer": "fake-answer",
         "sure": true
       },
-      "codexAgent": "fake-result"
+      "codexAgent": "Fake codex answer."
     }
   },
   "notes": [],
@@ -90,7 +90,7 @@ result
     "answer": "fake-answer",
     "sure": true
   },
-  "codexAgent": "fake-result"
+  "codexAgent": "Fake codex answer."
 }
 
 $ sous show <run-1> --full --json
@@ -197,11 +197,29 @@ exit 0
         "callIndex": 0,
         "scope": "<run-1>",
         "startedAt": "<startedAt>",
+        "inSend": {
+          "send": 1,
+          "turn": 1,
+          "first": 0
+        },
         "history": [
           {
             "role": "assistant",
+            "kind": "toolCall",
+            "text": "{\"status\":\"done\",\"result\":{\"answer\":\"fake-answer\",\"sure\":true}}",
+            "toolName": "mcp__sous__report",
+            "timestamp": "<timestamp>"
+          },
+          {
+            "role": "tool",
+            "kind": "toolResult",
+            "text": "sous took this report. The last report of a turn is the one that counts.",
+            "timestamp": "<timestamp>"
+          },
+          {
+            "role": "assistant",
             "kind": "text",
-            "text": "{\"status\":\"done\",\"result\":{\"answer\":\"fake-answer\",\"sure\":true},\"message\":\"fake-message\"}",
+            "text": "Fake claude answer.",
             "timestamp": "<timestamp>"
           }
         ],
@@ -232,7 +250,8 @@ exit 0
           "costGauge": 0.0012,
           "callIndex": 0,
           "label": "on claude",
-          "keptOpen": true
+          "keptOpen": true,
+          "key": " agent 1"
         },
         "endedAt": "<endedAt>"
       },
@@ -245,11 +264,29 @@ exit 0
         "callIndex": 1,
         "scope": "<run-1>",
         "startedAt": "<startedAt>",
+        "inSend": {
+          "send": 1,
+          "turn": 1,
+          "first": 1
+        },
         "history": [
           {
             "role": "assistant",
+            "kind": "toolCall",
+            "text": "{\"status\":\"done\",\"result\":{\"answer\":\"fake-answer\",\"sure\":true}}",
+            "toolName": "mcp__sous__report",
+            "timestamp": "<timestamp>"
+          },
+          {
+            "role": "tool",
+            "kind": "toolResult",
+            "text": "{\"content\":[{\"type\":\"text\",\"text\":\"sous took this report. The last report of a turn is the one that counts.\"}],\"structuredContent\":null,\"_meta\":null}",
+            "timestamp": "<timestamp>"
+          },
+          {
+            "role": "assistant",
             "kind": "text",
-            "text": "{\"status\":\"done\",\"result\":{\"answer\":\"fake-answer\",\"sure\":true},\"message\":\"fake-message\"}",
+            "text": "Fake codex answer.",
             "timestamp": "<timestamp>"
           }
         ],
@@ -278,7 +315,8 @@ exit 0
           "instructions": "Task label: on codex",
           "callIndex": 1,
           "label": "on codex",
-          "keptOpen": true
+          "keptOpen": true,
+          "key": " agent 2"
         },
         "endedAt": "<endedAt>"
       },
@@ -291,15 +329,33 @@ exit 0
         "callIndex": 2,
         "scope": "<run-1>",
         "startedAt": "<startedAt>",
+        "inSend": {
+          "send": 1,
+          "turn": 1,
+          "first": 2
+        },
         "history": [
           {
             "role": "assistant",
+            "kind": "toolCall",
+            "text": "{\"status\":\"done\"}",
+            "toolName": "mcp__sous__report",
+            "timestamp": "<timestamp>"
+          },
+          {
+            "role": "tool",
+            "kind": "toolResult",
+            "text": "{\"content\":[{\"type\":\"text\",\"text\":\"sous took this report. The last report of a turn is the one that counts.\"}],\"structuredContent\":null,\"_meta\":null}",
+            "timestamp": "<timestamp>"
+          },
+          {
+            "role": "assistant",
             "kind": "text",
-            "text": "{\"status\":\"done\",\"result\":\"fake-result\",\"message\":\"fake-message\"}",
+            "text": "Fake codex answer.",
             "timestamp": "<timestamp>"
           }
         ],
-        "resultPreview": "done: fake-result",
+        "resultPreview": "done: Fake codex answer.",
         "tokens": 150,
         "usage": {
           "input": 120,
@@ -324,7 +380,8 @@ exit 0
           "instructions": "You answer on Codex.\n\nTask label: codex agent",
           "callIndex": 2,
           "label": "codex agent",
-          "keptOpen": true
+          "keptOpen": true,
+          "key": " agent 3"
         },
         "endedAt": "<endedAt>"
       }
@@ -341,7 +398,7 @@ exit 0
         "answer": "fake-answer",
         "sure": true
       },
-      "codexAgent": "fake-result"
+      "codexAgent": "Fake codex answer."
     },
     "tokenUsage": {
       "input": 360,
@@ -361,6 +418,13 @@ exit 0
 }
 
 fake requests (sorted):
-{"program":"claude","argv":["--output-format","stream-json","--verbose","--input-format","stream-json","--effort=low","--model=opus","--json-schema={\"type\":\"object\",\"properties\":{\"status\":{\"anyOf\":[{\"type\":\"string\",\"enum\":[\"done\",\"working\",\"question\"]},{\"type\":\"null\"}],\"description\":\"Where the task stands. \\\"done\\\": every part of the task is finished, parts it leaves for a later turn included, and result holds the answer. \\\"working\\\": there is more to do, and message says what is left. When you end this turn with any part left, even because the task said to stop here, the status is \\\"working\\\". Asking whether to go on, or asking for leave to continue, is \\\"working\\\". \\\"question\\\": only for what you cannot decide or do without the person. message holds the question, and the person steps into this session to answer.\"},\"result\":{\"anyOf\":[{\"type\":\"object\",\"properties\":{\"answer\":{\"type\":\"string\"},\"sure\":{\"type\":\"boolean\"}},\"required\":[\"answer\",\"sure\"],\"additionalProperties\":false},{\"type\":\"null\"}],\"description\":\"With \\\"done\\\", the answer, as a value that fits this schema. null otherwise.\"},\"message\":{\"anyOf\":[{\"type\":\"string\"},{\"type\":\"null\"}],\"description\":\"With \\\"working\\\", what is left to do. With \\\"question\\\", the question for the person. null with \\\"done\\\".\"}},\"required\":[\"status\",\"result\",\"message\"],\"additionalProperties\":false}","--permission-prompt-tool=stdio","--setting-sources=user,project,local","--session-id=<id-1>"],"cwd":"<tmp>/scenario-harnesses/sous-home/scratch/<run-1>","model":"opus","effort":"low","permissionMode":"auto","sessionId":"<id-1>","resume":false,"schema":{"type":"object","properties":{"status":{"anyOf":[{"type":"string","enum":["done","working","question"]},{"type":"null"}],"description":"Where the task stands. \"done\": every part of the task is finished, parts it leaves for a later turn included, and result holds the answer. \"working\": there is more to do, and message says what is left. When you end this turn with any part left, even because the task said to stop here, the status is \"working\". Asking whether to go on, or asking for leave to continue, is \"working\". \"question\": only for what you cannot decide or do without the person. message holds the question, and the person steps into this session to answer."},"result":{"anyOf":[{"type":"object","properties":{"answer":{"type":"string"},"sure":{"type":"boolean"}},"required":["answer","sure"],"additionalProperties":false},{"type":"null"}],"description":"With \"done\", the answer, as a value that fits this schema. null otherwise."},"message":{"anyOf":[{"type":"string"},{"type":"null"}],"description":"With \"working\", what is left to do. With \"question\", the question for the person. null with \"done\"."}},"required":["status","result","message"],"additionalProperties":false},"mcpServers":[],"allowedTools":[],"disallowedTools":[],"tools":null,"systemPrompt":null,"appendSystemPrompt":"Task label: on claude","skills":null,"login":[],"prompt":"HARNESS-CLAUDE Answer on Claude Code.","rule":null,"outcome":"answer","pid":"<pid>"}
-{"program":"codex","argv":["app-server"],"cwd":"<tmp>/scenario-harnesses/sous-home/scratch/<run-1>","model":"gpt-fake","effort":"high","sessionId":"<id-2>","resume":false,"schema":{"type":"object","properties":{"status":{"anyOf":[{"type":"string","enum":["done","working","question"]},{"type":"null"}],"description":"Where the task stands. \"done\": every part of the task is finished, parts it leaves for a later turn included, and result holds the answer. \"working\": there is more to do, and message says what is left. When you end this turn with any part left, even because the task said to stop here, the status is \"working\". Asking whether to go on, or asking for leave to continue, is \"working\". \"question\": only for what you cannot decide or do without the person. message holds the question, and the person steps into this session to answer."},"result":{"anyOf":[{"type":"object","properties":{"answer":{"type":"string"},"sure":{"type":"boolean"}},"required":["answer","sure"],"additionalProperties":false},{"type":"null"}],"description":"With \"done\", the answer, as a value that fits this schema. null otherwise."},"message":{"anyOf":[{"type":"string"},{"type":"null"}],"description":"With \"working\", what is left to do. With \"question\", the question for the person. null with \"done\"."}},"required":["status","result","message"],"additionalProperties":false},"mcpServers":[],"approvalPolicy":"on-request","sandboxPolicy":"workspaceWrite","baseInstructions":null,"developerInstructions":"Task label: on codex","login":[],"prompt":"HARNESS-CODEX Answer on Codex.","rule":null,"outcome":"answer","pid":"<pid>"}
-{"program":"codex","argv":["app-server"],"cwd":"<tmp>/scenario-harnesses/sous-home/scratch/<run-1>","model":"gpt-fake","effort":"high","sessionId":"<id-3>","resume":false,"schema":{"type":"object","properties":{"status":{"anyOf":[{"type":"string","enum":["done","working","question"]},{"type":"null"}],"description":"Where the task stands. \"done\": every part of the task is finished, parts it leaves for a later turn included, and result holds the answer. \"working\": there is more to do, and message says what is left. When you end this turn with any part left, even because the task said to stop here, the status is \"working\". Asking whether to go on, or asking for leave to continue, is \"working\". \"question\": only for what you cannot decide or do without the person. message holds the question, and the person steps into this session to answer."},"result":{"anyOf":[{"type":"string"},{"type":"null"}],"description":"With \"done\", the answer, as text. null otherwise."},"message":{"anyOf":[{"type":"string"},{"type":"null"}],"description":"With \"working\", what is left to do. With \"question\", the question for the person. null with \"done\"."}},"required":["status","result","message"],"additionalProperties":false},"mcpServers":[],"approvalPolicy":"on-request","sandboxPolicy":"workspaceWrite","baseInstructions":null,"developerInstructions":"You answer on Codex.\n\nTask label: codex agent","login":[],"prompt":"HARNESS-CODEX-AGENT Answer as the Codex agent.","rule":null,"outcome":"answer","pid":"<pid>"}
+{"program":"claude","argv":["--output-format","stream-json","--verbose","--input-format","stream-json","--effort=low","--model=opus","--permission-prompt-tool=stdio","--allowedTools=mcp__sous","--disallowedTools=Edit(/<tmp>/scenario-harnesses/sous-home/runs),Edit(/<tmp>/scenario-harnesses/sous-home/runs/**),Edit(/<tmp>/scenario-harnesses/sous-home/records),Edit(/<tmp>/scenario-harnesses/sous-home/records/**),Edit(/<tmp>/scenario-harnesses/sous-home/inbox),Edit(/<tmp>/scenario-harnesses/sous-home/inbox/**),Edit(/<tmp>/scenario-harnesses/sous-home/slots),Edit(/<tmp>/scenario-harnesses/sous-home/slots/**),Edit(/<tmp>/scenario-harnesses/sous-home/queue),Edit(/<tmp>/scenario-harnesses/sous-home/queue/**),Edit(/<tmp>/scenario-harnesses/sous-home/logs),Edit(/<tmp>/scenario-harnesses/sous-home/logs/**),Edit(/<tmp>/scenario-harnesses/sous-home/workflows),Edit(/<tmp>/scenario-harnesses/sous-home/workflows/**),Edit(/<tmp>/scenario-harnesses/sous-home/approved),Edit(/<tmp>/scenario-harnesses/sous-home/approved/**),Edit(/<tmp>/scenario-harnesses/sous-home/trash),Edit(/<tmp>/scenario-harnesses/sous-home/trash/**),Edit(/<tmp>/scenario-harnesses/sous-home/items),Edit(/<tmp>/scenario-harnesses/sous-home/items/**),Edit(/<tmp>/scenario-harnesses/sous-home/triggers),Edit(/<tmp>/scenario-harnesses/sous-home/triggers/**),Edit(/<tmp>/scenario-harnesses/sous-home/sources),Edit(/<tmp>/scenario-harnesses/sous-home/sources/**),Edit(/<tmp>/scenario-harnesses/sous-home/*.json),Edit(/<tmp>/scenario-harnesses/sous-home/*.jsonl),Edit(/<tmp>/scenario-harnesses/sous-home/*.env),Edit(/<tmp>/scenario-harnesses/sous-home/*.pid),Edit(/<tmp>/scenario-harnesses/sous-home/*.tmp),Edit(/<tmp>/scenario-harnesses/sous-home/.write-check-*)","--setting-sources=user,project,local","--await-initialize","--session-id=<id-1>","--settings","{\"sandbox\":{\"enabled\":true,\"failIfUnavailable\":true,\"allowUnsandboxedCommands\":false,\"filesystem\":{\"denyWrite\":[\"<tmp>/scenario-harnesses/sous-home/runs\",\"<tmp>/scenario-harnesses/sous-home/records\",\"<tmp>/scenario-harnesses/sous-home/inbox\",\"<tmp>/scenario-harnesses/sous-home/slots\",\"<tmp>/scenario-harnesses/sous-home/queue\",\"<tmp>/scenario-harnesses/sous-home/logs\",\"<tmp>/scenario-harnesses/sous-home/workflows\",\"<tmp>/scenario-harnesses/sous-home/approved\",\"<tmp>/scenario-harnesses/sous-home/trash\",\"<tmp>/scenario-harnesses/sous-home/items\",\"<tmp>/scenario-harnesses/sous-home/triggers\",\"<tmp>/scenario-harnesses/sous-home/sources\",\"<tmp>/scenario-harnesses/sous-home/*.json\",\"<tmp>/scenario-harnesses/sous-home/*.jsonl\",\"<tmp>/scenario-harnesses/sous-home/*.env\",\"<tmp>/scenario-harnesses/sous-home/*.pid\",\"<tmp>/scenario-harnesses/sous-home/*.tmp\",\"<tmp>/scenario-harnesses/sous-home/.write-check-*\"],\"allowWrite\":[\"/\"]},\"network\":{\"allowedDomains\":[\"*\"]}}}"],"cwd":"<tmp>/scenario-harnesses/sous-home/scratch/<run-1>","model":"opus","effort":"low","permissionMode":"auto","sessionId":"<id-1>","resume":false,"schema":null,"mcpServers":[{"name":"sous","transport":"http"}],"allowedTools":["mcp__sous"],"disallowedTools":["Edit(/<tmp>/scenario-harnesses/sous-home/runs)","Edit(/<tmp>/scenario-harnesses/sous-home/runs/**)","Edit(/<tmp>/scenario-harnesses/sous-home/records)","Edit(/<tmp>/scenario-harnesses/sous-home/records/**)","Edit(/<tmp>/scenario-harnesses/sous-home/inbox)","Edit(/<tmp>/scenario-harnesses/sous-home/inbox/**)","Edit(/<tmp>/scenario-harnesses/sous-home/slots)","Edit(/<tmp>/scenario-harnesses/sous-home/slots/**)","Edit(/<tmp>/scenario-harnesses/sous-home/queue)","Edit(/<tmp>/scenario-harnesses/sous-home/queue/**)","Edit(/<tmp>/scenario-harnesses/sous-home/logs)","Edit(/<tmp>/scenario-harnesses/sous-home/logs/**)","Edit(/<tmp>/scenario-harnesses/sous-home/workflows)","Edit(/<tmp>/scenario-harnesses/sous-home/workflows/**)","Edit(/<tmp>/scenario-harnesses/sous-home/approved)","Edit(/<tmp>/scenario-harnesses/sous-home/approved/**)","Edit(/<tmp>/scenario-harnesses/sous-home/trash)","Edit(/<tmp>/scenario-harnesses/sous-home/trash/**)","Edit(/<tmp>/scenario-harnesses/sous-home/items)","Edit(/<tmp>/scenario-harnesses/sous-home/items/**)","Edit(/<tmp>/scenario-harnesses/sous-home/triggers)","Edit(/<tmp>/scenario-harnesses/sous-home/triggers/**)","Edit(/<tmp>/scenario-harnesses/sous-home/sources)","Edit(/<tmp>/scenario-harnesses/sous-home/sources/**)","Edit(/<tmp>/scenario-harnesses/sous-home/*.json)","Edit(/<tmp>/scenario-harnesses/sous-home/*.jsonl)","Edit(/<tmp>/scenario-harnesses/sous-home/*.env)","Edit(/<tmp>/scenario-harnesses/sous-home/*.pid)","Edit(/<tmp>/scenario-harnesses/sous-home/*.tmp)","Edit(/<tmp>/scenario-harnesses/sous-home/.write-check-*)"],"tools":null,"systemPrompt":null,"appendSystemPrompt":"Task label: on claude\n\nYou work as one step of a sous run. sous gives you the tool mcp__sous__report.\n- When the task is finished, call mcp__sous__report with status \"done\" and your result.\n- When you end a turn with work left, call mcp__sous__report with status \"working\" and say what is left.\n- When you need the person, call mcp__sous__report with status \"question\", or use your question tool.\nThe last report of a turn is the one that counts. What you write as text is for the log.","skills":null,"login":[],"prompt":"The result of mcp__sous__report must fit this JSON schema: {\"type\":\"object\",\"properties\":{\"answer\":{\"type\":\"string\"},\"sure\":{\"type\":\"boolean\"}},\"required\":[\"answer\",\"sure\"]}\nHARNESS-CLAUDE Answer on Claude Code.","texts":["The result of mcp__sous__report must fit this JSON schema: {\"type\":\"object\",\"properties\":{\"answer\":{\"type\":\"string\"},\"sure\":{\"type\":\"boolean\"}},\"required\":[\"answer\",\"sure\"]}","HARNESS-CLAUDE Answer on Claude Code."],"rule":null,"outcome":"answer","pid":"<pid>"}
+{"program":"claude","sessionId":"<id-1>","turnPrompt":"The result of mcp__sous__report must fit this JSON schema: {\"type\":\"object\",\"properties\":{\"answer\":{\"type\":\"string\"},\"sure\":{\"type\":\"boolean\"}},\"required\":[\"answer\",\"sure\"]}\nHARNESS-CLAUDE Answer on Claude Code.","calls":[{"tool":"report","args":{"status":"done","result":{"answer":"fake-answer","sure":true}},"reply":{"text":"sous took this report. The last report of a turn is the one that counts.","isError":false}}],"autoReport":true,"pid":"<pid>"}
+{"program":"claude","sessionId":"<id-1>","turnPrompt":"The result of mcp__sous__report must fit this JSON schema: {\"type\":\"object\",\"properties\":{\"answer\":{\"type\":\"string\"},\"sure\":{\"type\":\"boolean\"}},\"required\":[\"answer\",\"sure\"]}\nHARNESS-CLAUDE Answer on Claude Code.","preToolUse":{"tool":"mcp__sous__report","input":{"status":"done","result":{"answer":"fake-answer","sure":true}},"answers":[{}],"denied":false},"pid":"<pid>"}
+{"program":"claude","sessionId":"<id-1>","turnPrompt":"The result of mcp__sous__report must fit this JSON schema: {\"type\":\"object\",\"properties\":{\"answer\":{\"type\":\"string\"},\"sure\":{\"type\":\"boolean\"}},\"required\":[\"answer\",\"sure\"]}\nHARNESS-CLAUDE Answer on Claude Code.","stopHook":{"active":false,"blocked":false,"answer":{}},"pid":"<pid>"}
+{"program":"codex","argv":["app-server","-c","default_permissions=\"sous\"","-c","permissions.sous.description=\"sous step, workspace but sous's data\"","-c","permissions.sous.extends=\":workspace\"","-c","permissions.sous.filesystem={\"<tmp>/scenario-harnesses/sous-home\"=\"read\",\"<tmp>/scenario-harnesses/sous-home/scratch/<run-1>\"=\"write\",\"<tmp>/scenario-harnesses/sous-home/requests\"=\"write\"}"],"cwd":"<tmp>/scenario-harnesses/sous-home/scratch/<run-1>","model":"gpt-fake","effort":"high","sessionId":"<id-2>","resume":false,"schema":null,"mcpServers":[{"name":"sous","transport":"http"}],"approvalPolicy":{"granular":{"sandbox_approval":false,"rules":true,"skill_approval":true,"request_permissions":false,"mcp_elicitations":true}},"sandboxPolicy":null,"baseInstructions":null,"developerInstructions":"Task label: on codex\n\nYou work as one step of a sous run. sous gives you the tool mcp__sous__report.\n- When the task is finished, call mcp__sous__report with status \"done\" and your result.\n- When you end a turn with work left, call mcp__sous__report with status \"working\" and say what is left.\n- When you need the person, call mcp__sous__report with status \"question\", or use your question tool.\nThe last report of a turn is the one that counts. What you write as text is for the log.","login":[],"prompt":"The result of mcp__sous__report must fit this JSON schema: {\"type\":\"object\",\"properties\":{\"answer\":{\"type\":\"string\"},\"sure\":{\"type\":\"boolean\"}},\"required\":[\"answer\",\"sure\"]}\nHARNESS-CODEX Answer on Codex.","texts":["The result of mcp__sous__report must fit this JSON schema: {\"type\":\"object\",\"properties\":{\"answer\":{\"type\":\"string\"},\"sure\":{\"type\":\"boolean\"}},\"required\":[\"answer\",\"sure\"]}","HARNESS-CODEX Answer on Codex."],"rule":null,"outcome":"answer","pid":"<pid>"}
+{"program":"codex","argv":["app-server","-c","default_permissions=\"sous\"","-c","permissions.sous.description=\"sous step, workspace but sous's data\"","-c","permissions.sous.extends=\":workspace\"","-c","permissions.sous.filesystem={\"<tmp>/scenario-harnesses/sous-home\"=\"read\",\"<tmp>/scenario-harnesses/sous-home/scratch/<run-1>\"=\"write\",\"<tmp>/scenario-harnesses/sous-home/requests\"=\"write\"}"],"cwd":"<tmp>/scenario-harnesses/sous-home/scratch/<run-1>","model":"gpt-fake","effort":"high","sessionId":"<id-3>","resume":false,"schema":null,"mcpServers":[{"name":"sous","transport":"http"}],"approvalPolicy":{"granular":{"sandbox_approval":false,"rules":true,"skill_approval":true,"request_permissions":false,"mcp_elicitations":true}},"sandboxPolicy":null,"baseInstructions":null,"developerInstructions":"You answer on Codex.\n\nTask label: codex agent\n\nYou work as one step of a sous run. sous gives you the tool mcp__sous__report.\n- When the task is finished, call mcp__sous__report with status \"done\" and your result.\n- When you end a turn with work left, call mcp__sous__report with status \"working\" and say what is left.\n- When you need the person, call mcp__sous__report with status \"question\", or use your question tool.\nThe last report of a turn is the one that counts. What you write as text is for the log.","login":[],"prompt":"HARNESS-CODEX-AGENT Answer as the Codex agent.","rule":null,"outcome":"answer","pid":"<pid>"}
+{"program":"codex","sessionId":"<id-3>","turnPrompt":"HARNESS-CODEX-AGENT Answer as the Codex agent.","calls":[{"tool":"report","args":{"status":"done"},"reply":{"text":"sous took this report. The last report of a turn is the one that counts.","isError":false}}],"autoReport":true,"pid":"<pid>"}
+{"program":"codex","sessionId":"<id-3>","turnPrompt":"HARNESS-CODEX-AGENT Answer as the Codex agent.","stopHook":{"active":false,"blocked":false,"answer":null,"exit":0},"pid":"<pid>"}
+{"program":"codex","sessionId":"<id-2>","turnPrompt":"The result of mcp__sous__report must fit this JSON schema: {\"type\":\"object\",\"properties\":{\"answer\":{\"type\":\"string\"},\"sure\":{\"type\":\"boolean\"}},\"required\":[\"answer\",\"sure\"]}\nHARNESS-CODEX Answer on Codex.","calls":[{"tool":"report","args":{"status":"done","result":{"answer":"fake-answer","sure":true}},"reply":{"text":"sous took this report. The last report of a turn is the one that counts.","isError":false}}],"autoReport":true,"pid":"<pid>"}
+{"program":"codex","sessionId":"<id-2>","turnPrompt":"The result of mcp__sous__report must fit this JSON schema: {\"type\":\"object\",\"properties\":{\"answer\":{\"type\":\"string\"},\"sure\":{\"type\":\"boolean\"}},\"required\":[\"answer\",\"sure\"]}\nHARNESS-CODEX Answer on Codex.","stopHook":{"active":false,"blocked":false,"answer":null,"exit":0},"pid":"<pid>"}

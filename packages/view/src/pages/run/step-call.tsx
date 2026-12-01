@@ -21,10 +21,15 @@ import { Refusal } from "../../ui/refusal.tsx";
 import { LoadingRows } from "../../ui/skeleton.tsx";
 import { STATUS_LABEL, StatusIcon } from "../../ui/status-icon.tsx";
 import { ActivityList } from "./activity.tsx";
+import { Deliveries } from "./deliveries.tsx";
 import { QuestionPanel } from "./needs-you.tsx";
+import { recoveryTotal, SousCalls } from "./sous-calls.tsx";
+import { Subagents } from "./subagents.tsx";
 import { FLAG_TEXT, readsAsFlag, resumeFor, words } from "./run-words.ts";
 import { stepDuration } from "./time-axis.ts";
 import { visible } from "../../visible.ts";
+
+const LINK = "rounded-sm underline decoration-1 underline-offset-2 hover:text-fg";
 
 /** A step's time as a clock, 14:05:09, with the date before it when it is not today. The full date is in its title. */
 function at(time: string | undefined): ReactNode {
@@ -128,9 +133,27 @@ function CallSwitch({ index, count, onPick }: { index: number; count: number; on
   );
 }
 
-function CallFacts({ step, detail, now }: { step: Step; detail?: StepDetail; now: number }) {
+/**
+ * The session whose call started a helper's turn, and that call as the page counts it, with a link
+ * to it. The session alone when the run doesn't have the call.
+ */
+function startedBy(run: RunPage, step: Step, onSelect: (key: string) => void): ReactNode {
+  const { parent } = step;
+  if (!parent) return undefined;
+  const call = parent.key === undefined ? undefined : run.steps.find((s) => s.key === parent.key);
+  if (!call) return visible(parent.session);
+  return (
+    <button type="button" onClick={() => onSelect(call.key)} className={LINK}>
+      {visible(parent.session)}, call {call.call}
+    </button>
+  );
+}
+
+function CallFacts({ step, detail, now, by }: { step: Step; detail?: StepDetail; now: number; by?: ReactNode }) {
   const duration = stepDuration(step, now);
   const usage = step.usage;
+  // The counts show, zeros too, only for a call that took a recovery.
+  const took = recoveryTotal(step.recoveries) > 0 ? step.recoveries : undefined;
   return (
     <Pairs
       pairs={[
@@ -138,12 +161,16 @@ function CallFacts({ step, detail, now }: { step: Step; detail?: StepDetail; now
         ["Started", at(step.startedAt) ?? "Not yet"],
         ["Duration", duration === undefined ? undefined : formatDuration(duration)],
         ["Model", detail?.model ?? step.model],
+        ["Started by", by],
         !!step.tries && step.tries > 1 && ["Tries", String(step.tries)],
         ["Input", usage ? formatTokens(usage.input) : undefined],
         ["Output", usage ? formatTokens(usage.output) : undefined],
         ["Cache read", usage?.cacheRead ? formatTokens(usage.cacheRead) : undefined],
         ["Tokens", !usage && step.tokens ? formatTokens(step.tokens) : undefined],
         ["Cost", usage ? formatCost(usage.cost) : undefined],
+        !!took && ["Refused stops", String(took.refusedStops)],
+        !!took && ["Status questions", String(took.statusQuestions)],
+        !!took && ["Refused calls", String(took.refusedCalls)],
       ]}
     />
   );
@@ -177,9 +204,34 @@ function CallDetail({ step, detail, source }: { step: Step; detail: StepDetail; 
   const command = detail.command && detail.command.trim() !== source?.trim() ? detail.command : undefined;
   return (
     <>
+      {!!detail.deliveries?.length && (
+        <PanelPart title="Messages">
+          <Deliveries deliveries={detail.deliveries} />
+        </PanelPart>
+      )}
+      {!!detail.unread?.length && (
+        <PanelPart title="Messages no turn read">
+          <Deliveries deliveries={detail.unread} unread />
+        </PanelPart>
+      )}
+      {!!detail.waiting?.length && (
+        <PanelPart title="Waiting for a turn">
+          <Deliveries deliveries={detail.waiting} waiting />
+        </PanelPart>
+      )}
       {detail.kind === "agent" && (
         <PanelPart title="Activity">
-          <ActivityList key={`${step.key} ${step.call}`} activity={detail.activity} live={live} empty={live ? "No activity yet. Lines show here as the agent works." : "No activity."} />
+          <ActivityList key={`${step.key} ${step.call}`} activity={detail.activity} live={live} subagents={detail.subagents} empty={live ? "No activity yet. Lines show here as the agent works." : "No activity."} />
+        </PanelPart>
+      )}
+      {!!detail.subagents?.length && (
+        <PanelPart title="Subagents">
+          <Subagents subagents={detail.subagents} live={live} />
+        </PanelPart>
+      )}
+      {!!detail.sousCalls?.length && (
+        <PanelPart title="Sous calls">
+          <SousCalls calls={detail.sousCalls} subagents={detail.subagents} />
         </PanelPart>
       )}
       {detail.session && (
@@ -224,13 +276,19 @@ export type StepCallProps = {
   source?: string;
   /** Hears of an answer given in the panel that lets the run go on. */
   onPassed?: (question: Question) => void;
+  /** The run step the page names, such as a send's earlier turn a helper links to. The panel opens on it when it is one of the leaf's calls. */
+  opened?: string;
 };
 
-/** The run's side of a step's panel. Key it by the part, so another step starts at its latest call. */
-export function StepCall({ run, leaf, now, primary, onSelect, about, source, onPassed }: StepCallProps) {
+/**
+ * The run's side of a step's panel. Key it by the part and the step the page names, so another
+ * step starts at the call the page names, else at its latest call.
+ */
+export function StepCall({ run, leaf, now, primary, onSelect, about, source, onPassed, opened }: StepCallProps) {
   const calls = (leaf.calls ?? (leaf.step ? [leaf.step] : [])).map((k) => run.steps.find((s) => s.key === k)).filter((s): s is Step => !!s);
   const [pick, setPick] = useState<number>();
-  const index = Math.min(pick ?? calls.length - 1, calls.length - 1);
+  const named = calls.findIndex((s) => s.key === opened);
+  const index = Math.min(pick ?? (named >= 0 ? named : calls.length - 1), calls.length - 1);
   const step = calls[index];
   const detail = useStep(run.id, step?.name ?? "", step?.call, !!step);
   const question = leaf.ask ? run.questions.find((q) => q.id === leaf.ask) : undefined;
@@ -261,5 +319,5 @@ export function StepCall({ run, leaf, now, primary, onSelect, about, source, onP
     ) : (
       <CallDetail step={step} detail={detail.data} source={source} />
     ));
-  return <PanelColumns lead={lead} facts={step && <CallFacts step={step} detail={detail.data} now={now} />} did={did} is={about.main} side={about.side} />;
+  return <PanelColumns lead={lead} facts={step && <CallFacts step={step} detail={detail.data} now={now} by={startedBy(run, step, onSelect)} />} did={did} is={about.main} side={about.side} />;
 }

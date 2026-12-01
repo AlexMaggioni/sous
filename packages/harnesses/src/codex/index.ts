@@ -6,8 +6,9 @@ import { findProgram } from "../lookup.js";
 import type { Account, FindOptions, Found, Harness, Step, StepEvents } from "../types.js";
 import type { ModelListResponse } from "./generated/v2/ModelListResponse.js";
 import { CODEX, codexEnv, codexLogin, codexPlaces, codexVersion } from "./program.js";
-import { codexJoinArgs } from "./join.js";
+import { codexJoinArgs, codexJoinNotes } from "./join.js";
 import { openServer, runCodex, type CodexProgram } from "./run.js";
+import { dropsNote, readSlash } from "./slash.js";
 
 export function createCodexHarness(lookup: FindOptions = {}): Harness {
   const find = (): Found => findProgram(CODEX, lookup);
@@ -49,8 +50,10 @@ export function createCodexHarness(lookup: FindOptions = {}): Harness {
     async run(step: Step, events?: StepEvents) {
       return runCodex(await ready(), step, events ?? {}, held);
     },
+    takesNote: (prompt: string) => !dropsNote(readSlash(prompt)),
     release: (sessionId?: string) => held.release(sessionId),
     joinArgs: codexJoinArgs,
+    joinNotes: async (join, env) => codexJoinNotes(await ready(), join, env),
     login: codexLogin,
     places: codexPlaces,
     env: codexEnv,

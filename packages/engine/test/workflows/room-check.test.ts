@@ -1,7 +1,8 @@
 // The text readers learn room(). `sous check` refuses each wrong option the text shows, in the
 // words room() uses when it refuses the same option before its first turn, and leaves alone the
 // options and members a script builds in code, which room() checks when it starts. The graph draws
-// a room as one step with its members, and the script's reader and the outline list it.
+// a room as one step with its members where it talks, and the script's reader and the outline
+// list it there. room-talk.test.ts reads talk() and a send with `in`.
 
 import assert from "node:assert/strict";
 import { join } from "node:path";
@@ -11,26 +12,24 @@ import { SAYS } from "../../src/room/options.js";
 import { createSteps } from "../../src/steps/steps.js";
 import { runWorkflow } from "../../src/workflow.js";
 import { checkWorkflow } from "../../src/workflows/check.js";
-import { workflowFlow, type FlowNode, type FlowStep } from "../../src/workflows/flow.js";
+import { workflowFlow } from "../../src/workflows/flow.js";
 import { workflowOutline } from "../../src/workflows/outline.js";
 import { readWorkflowScript } from "../../src/workflows/script.js";
 import { fakePlace, onFakes } from "../helpers/fake-steps.js";
 import { write } from "../helpers/files.js";
 import { setup } from "../runs/fixture.js";
+import { checkLines, flowSteps as steps } from "../helpers/workflow-text.js";
 
 for (const name of ["CLAUDE_CODE_OAUTH_TOKEN", "CLAUDE_CONFIG_DIR", "CODEX_HOME"]) delete process.env[name];
 
 const META = "export const meta = { name: 'rooms', description: 'sessions in a room', inputs: {} }";
-const NO_INPUTS = "declares no inputs, so it takes any";
 
 /** Three handles on lines 2 to 4, so a room on the next line is on line 5. */
 const HANDLES = ["const a = session({ label: 'a', model: 'claude/haiku' })", "const b = session({ label: 'b', model: 'claude/haiku' })", "const c = session({ label: 'c', model: 'claude/haiku' })"];
 
 /** The problems and notes `sous check` gives a workflow whose body is the given lines. The meta is line 1. */
 function check(...lines: string[]): { problems: string[]; notes: string[] } {
-  const { paths, projectDir } = setup({ rooms: [META, ...lines].join("\n") });
-  const result = checkWorkflow(paths, projectDir, "rooms");
-  return { problems: result.problems, notes: result.notes.filter((note) => note !== NO_INPUTS) };
+  return checkLines("rooms", [META, ...lines]);
 }
 
 /** The message room() fails with when the workflow's body is the given lines. No turn runs. */
@@ -48,14 +47,6 @@ async function refused(...lines: string[]): Promise<string> {
     await agent.dispose();
   }
   assert.fail(`room() ran:\n${lines.join("\n")}`);
-}
-
-/** Every step of a flow, nested ones too, in order. */
-function steps(nodes: FlowNode[]): FlowStep[] {
-  return nodes.flatMap((node) => {
-    const inner = node.t === "step" ? [node.body ?? []] : node.t === "loop" ? [node.body] : node.t === "if" ? [node.then, node.else ?? []] : node.t === "parallel" ? node.branches : node.t === "pipeline" ? node.stages : [];
-    return [...(node.t === "step" ? [node] : []), ...inner.flatMap(steps)];
-  });
 }
 
 /** Each room() call with one wrong option, and what both the check and room() say of it. */
@@ -176,7 +167,7 @@ describe("sous check reads a room's options", () => {
   });
 });
 
-describe("the graph draws a room as one step", () => {
+describe("the graph draws a room as one step where it talks", () => {
   const DESIGN = `${META}
 const claude = session({ label: 'claude', model: 'claude/haiku' })
 const gpt = session({ label: 'gpt', model: 'codex/gpt-fake' })
@@ -192,7 +183,7 @@ const design = await room({
   turns: 'moderated',
   hears: 'addressed',
   maxRounds: 6,
-})
+}).talk()
 const written = await mediator.send('Write the design down.', { label: 'write' })
 return { design, written }
 `;
@@ -225,8 +216,8 @@ return { design, written }
     const flow = workflowFlow(`${META}
 const a = session({ label: 'a' })
 const panel = ['x', 'y'].map((label) => session({ label }))
-await room({ goal: 'x', members: [a, ...panel] })
-await room(args.options)
+await room({ goal: 'x', members: [a, ...panel] }).talk()
+await room(args.options).talk()
 `);
     const rooms = steps(flow.nodes).filter((step) => step.kind === "room");
     assert.deepEqual(
@@ -244,7 +235,7 @@ await room(args.options)
 });
 
 describe("the script's reader and the outline list a room", () => {
-  const TEXT = [META, ...HANDLES, "const panel = [c]", "return await room({ name: 'pick', goal: 'x', members: [a, { session: b, role: 'r' }, ...panel] })"].join("\n");
+  const TEXT = [META, ...HANDLES, "const panel = [c]", "return await room({ name: 'pick', goal: 'x', members: [a, { session: b, role: 'r' }, ...panel] }).talk()"].join("\n");
 
   it("lists the room with its name and the members the text names", () => {
     const { refs } = readWorkflowScript(TEXT);

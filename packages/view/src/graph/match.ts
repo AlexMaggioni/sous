@@ -3,14 +3,19 @@
 // runs/records.ts prefixes a nested run's steps, and display.ts keeps only agent and code calls as
 // steps. ask and breakpoint wait as questions, under the label "checkpoint". A room's turns are
 // steps under their members' labels, each tagged with its room's name and call (room/room.ts).
-import type { FlowStep, NestedRun, RoomTag, Step } from "../api/contract.ts";
+import type { FlowStep, NestedRun, Room, RoomTag, Step } from "../api/contract.ts";
 
-/** A run's step. */
+/** A run's step. A send's turns are one entry, in the place of its first turn, and `step` is its latest. */
 export interface StepEntry {
   t: "step";
   step: Step;
   at: number;
+  /** The turns of the send, oldest first, when it ran more than one. */
+  sent?: Step[];
 }
+
+/** The turns of an entry: a send's turns, else its one step. */
+export const turnsOf = (entry: StepEntry): Step[] => entry.sent ?? [entry.step];
 
 /** A nested run, in the place of its first step. */
 export interface ScopeEntry {
@@ -19,7 +24,10 @@ export interface ScopeEntry {
   at: number;
 }
 
-/** One room() call, in the place of its first turn, with every turn of its members. */
+/**
+ * One talk() of a room() call, in the place of its first turn, with every turn of its members in
+ * it. A talk the room's record lists that ran no turn sits just after the talk before it.
+ */
 export interface RoomEntry {
   t: "room";
   room: RoomTag;
@@ -116,12 +124,27 @@ export function namesScope(node: FlowStep, scope: RunScope): boolean {
   return scope.workflow ? scope.workflow === node.workflow : scope.label === node.workflow;
 }
 
+/** The turns of the helpers each call of the run started with start(), by the call's key, in the order they started. */
+export function helpersByCall(steps: Step[]): Map<string, Step[]> {
+  const keys = new Set(steps.map((s) => s.key));
+  const out = new Map<string, Step[]>();
+  for (const s of steps) {
+    const call = s.parent?.key;
+    if (call && keys.has(call)) out.set(call, [...(out.get(call) ?? []), s]);
+  }
+  return out;
+}
+
 /**
  * The run's scopes, from the root: each with its steps and nested runs in the order they started.
  * Without `nested`, each nested run comes from the names of its steps, which the engine prefixes
- * with the labels of the runs they sit in, such as "factory / ticket A: implementer".
+ * with the labels of the runs they sit in, such as "factory / ticket A: implementer". Each talk the
+ * rooms' records list gets an entry, even one that ran no turn. A helper's turns are left out.
  */
-export function runScopes(steps: Step[], nested: NestedRun[] = []): RunScope {
+export function runScopes(all: Step[], nested: NestedRun[] = [], records: Room[] = []): RunScope {
+  // A helper's turns sit under the call that started them (overlay.ts), so they take no place here.
+  const helpers = new Set([...helpersByCall(all).values()].flat());
+  const steps = all.filter((s) => !helpers.has(s));
   const ids = new Set(nested.map((n) => n.id));
   const rootStep = steps.find((s) => s.name === s.label);
   const rootId = rootStep?.scope ?? nested.find((n) => !ids.has(n.parent))?.parent ?? steps[0]?.scope ?? "";
@@ -147,21 +170,31 @@ export function runScopes(steps: Step[], nested: NestedRun[] = []): RunScope {
     s.label = names[names.length - 1];
     s.parent = byPrefix.get(names.slice(0, -1).join(" / ")) ?? rootId;
   }
-  // The steps, each in its run. A room's turns go into one entry, at its first turn.
+  // The steps, each in its run. The turns of each talk of a room go into one entry, at its first
+  // turn, and so do the turns of each send of a session, which its scope and the call index of its
+  // first turn name.
   const rooms = new Map<string, RoomEntry>();
+  const sends = new Map<string, StepEntry>();
   steps.forEach((step, i) => {
     const s = scopeOf(step.scope);
     if (s.id !== rootId && s.parent === undefined) s.parent = rootId;
     s.first = Math.min(s.first, i);
     const entry: StepEntry = { t: "step", step, at: i };
-    if (!step.room) return void s.entries.push(entry);
-    const id = JSON.stringify([step.scope, step.room.name, step.room.call]);
+    if (!step.room) {
+      const send = step.inSend && JSON.stringify([step.scope, step.inSend.first]);
+      const first = send ? sends.get(send) : undefined;
+      if (first && step.inSend!.turn > 1) return void Object.assign(first, { sent: [...turnsOf(first), step], step });
+      if (send) sends.set(send, entry);
+      return void s.entries.push(entry);
+    }
+    const id = JSON.stringify([step.scope, step.room.name, step.room.call, step.room.talk ?? 1]);
     const room = rooms.get(id);
     if (room) return void room.turns.push(entry);
     const made: RoomEntry = { t: "room", room: step.room, turns: [entry], at: i };
     rooms.set(id, made);
     s.entries.push(made);
   });
+  for (const record of records) talksOf(record, rooms, scopes.get(record.scope), steps.length);
   // Each nested run in its parent, at its first step, and its parent's first step no later.
   const kids = [...scopes.values()].filter((s) => s.id !== rootId);
   const seen = new Set<string>();
@@ -179,4 +212,26 @@ export function runScopes(steps: Step[], nested: NestedRun[] = []): RunScope {
   });
   for (const s of scopes.values()) s.entries.sort((a, b) => a.at - b.at);
   return scopeOf(rootId);
+}
+
+/**
+ * Gives each talk of a room's record that ran no turn an entry of its own, just after the talk
+ * before it, else just before the talk after it, else after every step, so each talk keeps its
+ * place by its number.
+ */
+function talksOf(record: Room, rooms: Map<string, RoomEntry>, scope: RunScope | undefined, end: number) {
+  const talks = record.talks ?? [];
+  const idOf = (talk: number) => JSON.stringify([record.scope, record.name, record.call, talk]);
+  const lastAt = (entry: RoomEntry) => Math.max(entry.at, ...entry.turns.map((t) => t.at));
+  let before: number | undefined;
+  talks.forEach((_, i) => {
+    const had = rooms.get(idOf(i + 1));
+    if (had) return void (before = lastAt(had));
+    const after = talks.slice(i + 1).map((_, k) => rooms.get(idOf(i + 2 + k))).find(Boolean);
+    const at = before !== undefined ? before + 0.001 : after ? after.at - 0.5 : end + i;
+    const made: RoomEntry = { t: "room", room: { name: record.name, call: record.call, talk: i + 1 }, turns: [], at };
+    rooms.set(idOf(i + 1), made);
+    scope?.entries.push(made);
+    before = at;
+  });
 }

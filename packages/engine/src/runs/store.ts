@@ -48,6 +48,11 @@ export function stopRequestFile(paths: HomePaths, runId: string): string {
   return join(paths.records, `${runId}.stop`);
 }
 
+/** Marks a `sous stop` the worker has not taken yet, so a worker still starting stops once it listens. */
+export function runStopFile(paths: HomePaths, runId: string): string {
+  return join(paths.records, `${runId}.halt`);
+}
+
 /** Marks a `sous pause` the worker has not taken yet, so a worker still starting pauses once it listens. */
 export function pauseRequestFile(paths: HomePaths, runId: string): string {
   return join(paths.records, `${runId}.pause`);
@@ -77,9 +82,58 @@ export function holdFile(paths: HomePaths, runId: string, sessionId: string): st
   return join(paths.records, `${rootRunId(runId)}.hold-${sessionId}`);
 }
 
+/** The file of a session's CLI token, in its run's records, named by the SHA-256 of the token in
+ *  hex, never by the token. It holds no `.json` ending, so no read takes it for a run record. */
+export function sessionTokenFile(paths: HomePaths, runId: string, hash: string): string {
+  if (!/^[0-9a-f]{64}$/.test(hash)) throw new Error(`not a SHA-256 hash: ${JSON.stringify(hash)}`);
+  return join(paths.records, `${rootRunId(runId)}.session-${hash}`);
+}
+
+/** The grants of a run's sessions, one JSON line each time the worker opens a step's token, named
+ *  after the root run, so its nested runs share the file. `sous join` reads the session's last
+ *  line for the token of the program it opens (runs/session-tokens.ts). */
+export function grantFile(paths: HomePaths, runId: string): string {
+  return join(paths.records, `${rootRunId(runId)}.grants.jsonl`);
+}
+
+/** Every session token file of a run. */
+function sessionTokenFiles(paths: HomePaths, runId: string): string[] {
+  return runFilesOf(paths, runId, "session");
+}
+
+/** Remove the session token file of `which`, a hash, in a run's records, or each of the run's
+ *  files that `which`, a test of the file's path, passes. A file already gone is left as it is. */
+export function removeSessionTokens(paths: HomePaths, runId: string, which: string | ((file: string) => boolean)): void {
+  for (const file of typeof which === "string" ? [sessionTokenFile(paths, runId, which)] : sessionTokenFiles(paths, runId).filter(which)) {
+    try {
+      unlinkSync(file);
+    } catch {
+      // already gone
+    }
+  }
+}
+
+/** Every file of a run in the requests folder: its requests, its answers, and their temporary
+ *  and taken files, all named after the root run id and a dot (runs/requests.ts). */
+export function requestFiles(paths: HomePaths, runId: string): string[] {
+  const prefix = `${rootRunId(runId)}.`;
+  try {
+    return readdirSync(paths.requests)
+      .filter((name) => name.startsWith(prefix))
+      .map((name) => join(paths.requests, name));
+  } catch {
+    return [];
+  }
+}
+
 /** Every hold file of a run, for its delete. */
 function holdFiles(paths: HomePaths, runId: string): string[] {
-  const prefix = `${rootRunId(runId)}.hold-`;
+  return runFilesOf(paths, runId, "hold");
+}
+
+/** The files of a run whose names go on with `.<kind>-`, such as its holds. */
+function runFilesOf(paths: HomePaths, runId: string, kind: string): string[] {
+  const prefix = `${rootRunId(runId)}.${kind}-`;
   try {
     return readdirSync(paths.records)
       .filter((name) => name.startsWith(prefix))
@@ -97,6 +151,19 @@ export function itemsFile(paths: HomePaths, runId: string): string {
 /** What the run's steps did, one JSON line per entry. Only the worker appends to it. */
 export function activityFile(paths: HomePaths, runId: string): string {
   return join(paths.records, `${runId}.activity.jsonl`);
+}
+
+/** The messages sent to the sessions of a run and of its nested runs, one JSON line per message,
+ *  named after the root run, so its nested runs share the file (runs/persistence/message-store.ts). */
+export function messageFile(paths: HomePaths, runId: string): string {
+  return join(paths.records, `${rootRunId(runId)}.messages.jsonl`);
+}
+
+/** The lines of the children that `start` made in a run and in its nested runs, one JSON line per
+ *  child and per child's end, named after the root run, so its nested runs share the file
+ *  (runs/persistence/child-lines.ts). */
+export function childFile(paths: HomePaths, runId: string): string {
+  return join(paths.records, `${rootRunId(runId)}.children.jsonl`);
 }
 
 /** Every record file, in the order the folder lists them. */
@@ -276,11 +343,11 @@ export function removeEngineRun(paths: HomePaths, runId: string): boolean {
 }
 
 /** Delete a run's record, workflow snapshot, step stop, tell, join and note requests, claimed
- *  item keys, session holds and logs. removeEngineRun deletes the engine's files. */
+ *  item keys, messages, child lines, session grants, holds and tokens, and logs. removeEngineRun deletes the engine's files. */
 export function removeRunFiles(paths: HomePaths, record: RunRecord): void {
   // The engine keeps its own copy of the log, in a folder named after where the run worked.
   const engineLogs = workflowProjectPaths(record.cwd, { persistenceRoot: paths.runs });
-  const files = [recordFile(paths, record.runId), snapshotFile(paths, record.runId), stopRequestFile(paths, record.runId), pauseRequestFile(paths, record.runId), tellRequestFile(paths, record.runId), joinRequestFile(paths, record.runId), noteFile(paths, record.runId), itemsFile(paths, record.runId), activityFile(paths, record.runId), logFile(paths, record.runId), join(engineLogs.runsDir, `${record.runId}.log`), ...holdFiles(paths, record.runId)];
+  const files = [recordFile(paths, record.runId), snapshotFile(paths, record.runId), stopRequestFile(paths, record.runId), runStopFile(paths, record.runId), pauseRequestFile(paths, record.runId), tellRequestFile(paths, record.runId), joinRequestFile(paths, record.runId), noteFile(paths, record.runId), itemsFile(paths, record.runId), activityFile(paths, record.runId), messageFile(paths, record.runId), childFile(paths, record.runId), grantFile(paths, record.runId), logFile(paths, record.runId), join(engineLogs.runsDir, `${record.runId}.log`), ...holdFiles(paths, record.runId), ...sessionTokenFiles(paths, record.runId), ...requestFiles(paths, record.runId)];
   for (const file of files) {
     try {
       unlinkSync(file);

@@ -11,6 +11,7 @@ import type { TSchema } from "typebox";
 import { WorkflowError, WorkflowErrorCode } from "../src/errors.js";
 import { CALL_INPUTS_FORMAT, type WorkflowRunOptions, runWorkflow } from "../src/workflow.js";
 import { stepTree, tempPlaces } from "./helpers/places.js";
+import { reporting } from "./helpers/runners.js";
 
 type RunOverrides = Omit<WorkflowRunOptions, "agent">;
 
@@ -29,7 +30,7 @@ async function fingerprintFor(optionsSource: string, overrides: RunOverrides = {
     `export const meta = { name: 'fingerprint', description: 'input fingerprint' }
 await Promise.resolve()
 return await agent('same-prompt', ${optionsSource})`,
-    { ...overrides, agent: runner, persistLogs: false },
+    { ...overrides, agent: reporting(runner), persistLogs: false },
   );
   return fingerprint;
 }
@@ -109,12 +110,12 @@ describe("agent input fingerprints", () => {
 await ask('occupy index')
 return await agent('same-prompt')`,
       {
-        agent: {
+        agent: reporting({
           async run(_prompt, options) {
             afterCheckpoint = options?.callInputsHash;
             return "ok";
           },
-        },
+        }),
         confirm: async () => "yes",
         persistLogs: false,
       },
@@ -165,8 +166,8 @@ return await agent('same-prompt', { label: 'fixed', place: 'worktree' })`;
       git("add", ".");
       git("commit", "-q", "-m", "init");
 
-      await runWorkflow(script, { runId: "worktree-a", cwd: repo, agent: runner, persistLogs: false, places: home.places("worktree-a") });
-      await runWorkflow(script, { runId: "worktree-b", cwd: repo, agent: runner, persistLogs: false, places: home.places("worktree-b") });
+      await runWorkflow(script, { runId: "worktree-a", cwd: repo, agent: reporting(runner), persistLogs: false, places: home.places("worktree-a") });
+      await runWorkflow(script, { runId: "worktree-b", cwd: repo, agent: reporting(runner), persistLogs: false, places: home.places("worktree-b") });
 
       assert.equal(fingerprints[0], fingerprints[1]);
       assert.equal(resolvedCwds.length, 2);

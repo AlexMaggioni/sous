@@ -13,7 +13,7 @@ import { sous } from "./sous.js";
 // test/fakes, as a user's run is, so the line goes through the worker's real log file.
 
 const FAKES = resolve(dirname(fileURLToPath(import.meta.url)), "../../../test/fakes");
-for (const name of ["CLAUDECODE", "SOUS_RUN_ID", "CLAUDE_CODE_OAUTH_TOKEN", "CLAUDE_CODE_EXECUTABLE", "CODEX_PATH", "FAKE_VERSION"]) delete process.env[name];
+for (const name of ["CLAUDECODE", "SOUS_RUN_ID", "SOUS_SESSION_TOKEN", "CLAUDE_CODE_OAUTH_TOKEN", "CLAUDE_CODE_EXECUTABLE", "CODEX_PATH", "FAKE_VERSION"]) delete process.env[name];
 
 const noted = `export const meta = { name: 'noted', description: 'steps that ask for more than their program does' }
 await agent('plain', { label: 'plain', model: 'codex/gpt-fake' })

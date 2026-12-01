@@ -177,7 +177,7 @@ function write(file, text) {
  *  the fake programs in place of the real ones, which the PATH no longer finds. */
 export function personEnv(world, extra = {}) {
   const env = { ...process.env };
-  for (const key of ["CLAUDECODE", "CLAUDE_CODE_SESSION_ID", "CLAUDE_CODE_ENTRYPOINT", "CODEX_THREAD_ID", "SOUS_RUN_ID", "CLAUDE_CONFIG_DIR", "CODEX_HOME", "CLAUDE_CODE_OAUTH_TOKEN"]) delete env[key];
+  for (const key of ["CLAUDECODE", "CLAUDE_CODE_SESSION_ID", "CLAUDE_CODE_ENTRYPOINT", "CODEX_THREAD_ID", "SOUS_RUN_ID", "SOUS_SESSION_TOKEN", "CLAUDE_CONFIG_DIR", "CODEX_HOME", "CLAUDE_CODE_OAUTH_TOKEN"]) delete env[key];
   return {
     ...env,
     HOME: world.home,

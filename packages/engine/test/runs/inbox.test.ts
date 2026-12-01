@@ -11,6 +11,7 @@ import { runWorker } from "../../src/runs/worker.js";
 import { dryRun } from "../../src/workflows/dry-run.js";
 import { heldRunner, setup, until } from "./fixture.js";
 import { PERSON } from "../../src/testing.js";
+import { reporting } from "../helpers/runners.js";
 
 describe("a breakpoint's decision", () => {
   it("reads every answer a breakpoint can get", () => {
@@ -174,7 +175,7 @@ describe("a run that waits for an answer", () => {
     const { paths, projectDir } = setup({ pick });
     const record = createRun(paths, { who: PERSON, workflow: "pick", projectDir, inputs: {} });
     const lines: string[] = [];
-    const worker = runWorker(record.runId, "start", { paths, inner: heldRunner(() => "unused").runner, pollMs: 20, log: (line) => lines.push(line) });
+    const worker = runWorker(record.runId, "start", { paths, inner: reporting(heldRunner(() => "unused").runner), pollMs: 20, log: (line) => lines.push(line) });
 
     const [color] = await asked(paths, record.runId, 1);
     assert.equal(color!.kind, "select");
@@ -225,7 +226,7 @@ return 'hello ' + name`,
     });
     const record = createRun(paths, { who: PERSON, workflow: "named", projectDir, inputs: {} });
     const { runner } = heldRunner(() => "unused");
-    const paused = await runWorker(record.runId, "start", { paths, inner: runner, pollMs: 20, log: () => {} });
+    const paused = await runWorker(record.runId, "start", { paths, inner: reporting(runner), pollMs: 20, log: () => {} });
     assert.equal(paused?.status, "paused");
     const [question] = runQuestions(paths, record.runId);
     assert.equal(question?.prompt, "Your name?", "the paused run still asks");
@@ -233,7 +234,7 @@ return 'hello ' + name`,
     writeAnswer(paths, question!.id, question!.hash, "Ann");
     updateRecord(paths, record.runId, { timeout: undefined });
     const lines: string[] = [];
-    const done = await runWorker(record.runId, "resume", { paths, inner: runner, pollMs: 20, log: (line) => lines.push(line) });
+    const done = await runWorker(record.runId, "resume", { paths, inner: reporting(runner), pollMs: 20, log: (line) => lines.push(line) });
     assert.equal(done?.status, "completed");
     assert.equal(done?.result, "hello Ann");
     assert.deepEqual(questionLines(lines, record.runId), [`answered   <id>--${question!.callIndex}: "Ann"`], "the answer is taken at once, with no new question");
@@ -292,7 +293,7 @@ return await agent('Build it', { label: 'builder' })`,
     });
     const record = createRun(paths, { who: PERSON, workflow: "who", projectDir, inputs: {} });
     const held = heldRunner(() => "built it");
-    const worker = runWorker(record.runId, "start", { paths, inner: held.runner, pollMs: 20, log: () => {} });
+    const worker = runWorker(record.runId, "start", { paths, inner: reporting(held.runner), pollMs: 20, log: () => {} });
     const file = (question: Question) => JSON.parse(readFileSync(join(paths.inbox, `${question.id}.json`), "utf8")) as Record<string, unknown>;
     const next = async (pattern: RegExp): Promise<Record<string, unknown>> => {
       await until(() => runQuestions(paths, record.runId).some((q) => pattern.test(q.prompt)));
@@ -340,7 +341,7 @@ await breakpoint('Ship it')
 return 'shipped'`,
     });
     const record = createRun(paths, { who: PERSON, workflow: "plan", projectDir, inputs: {} });
-    const worker = runWorker(record.runId, "start", { paths, inner: heldRunner(() => "ok").runner, pollMs: 20, log: () => {} });
+    const worker = runWorker(record.runId, "start", { paths, inner: reporting(heldRunner(() => "ok").runner), pollMs: 20, log: () => {} });
 
     const [plan] = await asked(paths, record.runId, 1);
     assert.equal(plan!.prompt, "Breakpoint: Check the plan\n\nStep one.\nStep two.\n\nReply approve, stop, or send back with a note.");

@@ -72,6 +72,9 @@ export interface CodeStepEnv {
   /** Set in a dry run. A check command's exit code goes here, and its step goes on as if the
    *  check passed, so a stand-in that never fixes anything cannot loop forever. */
   onDryRunCheck?: (check: DryRunCheck) => void;
+  /** Opens the environment of one step's command, such as its session token, and gives what
+   *  closes it once the command ends, however it ends. */
+  session?: (step?: ActivityStep) => { env: Record<string, string>; close(): void };
 }
 
 /** A check command a dry run ran: the step, the command and its exit code. */
@@ -283,9 +286,11 @@ export async function runCodeStep(spec: ExecSpec, context: ExecContext): Promise
   report?.("command", commandText(spec));
   // The last output a process gave, saved once the step ends, however it ends.
   let output: string | undefined;
+  const session = context.session?.(step);
   try {
-    return await runSpec(spec, context, (text) => { output = text; });
+    return await runSpec(spec, session ? { ...context, env: { ...context.env, ...session.env } } : context, (text) => { output = text; });
   } finally {
+    session?.close();
     if (output !== undefined) report?.("output", output);
   }
 }

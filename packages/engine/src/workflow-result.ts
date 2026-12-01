@@ -2,6 +2,8 @@
 
 import type { AgentResultProvenance, AgentUsage, ContinuationSkipReason } from "./steps/agent-run.js";
 import type { AuthErrorContext, CheckpointContext, WorkflowRecordedError } from "./errors.js";
+import type { RecordedCall, Recoveries, SessionRef, SubagentRecord } from "./protocol/calls.js";
+import type { Delivery } from "./protocol/queue.js";
 
 /** Aggregate token/cost usage for a whole run (engine-summed; matches the
  *  onTokenUsage shape at workflow.ts:112-119). */
@@ -115,6 +117,9 @@ export interface AgentSessionRecord extends AgentSessionRef {
   /** The label of the session() handle whose turn this is. `sous join` finds a handle's session
    *  by it. ADDITIVE. */
   handle?: string;
+  /** The engine's key of the session: the handle's label, or the agent() step's key. `sous join`
+   *  names its token with it. ADDITIVE. */
+  key?: string;
 }
 
 /** A running agent call's identity: the hash, inputs hash, path and working folder its call row gets. */
@@ -220,6 +225,33 @@ export interface JournalEntry {
   /** The emitting engine run's runId. Absent on old journals (treated as root).
    *  The manager persists only root-scope entries. */
   scope?: string;
+  /** The note sent with the call's turn, apart from its prompt: its own note, such as a room's
+   *  text, and a resume's note. Not part of replay identity. */
+  note?: string;
+  /** Set on a room turn that gave way: the count of the room's round boundaries it ended after,
+   *  so a replay takes its answer at the same boundary. Not part of replay identity. */
+  waited?: number;
+  /** Every sous tool call made in this turn, accepted or refused, in the order it came. Replay
+   *  applies the accepted ones' effects in that order and calls no program. Not part of the hash. */
+  toolCalls?: RecordedCall[];
+  /** The calls of a person's program in this call's session, which they stepped into with `sous
+   *  join`, accepted or refused, in the order they came. Each was written as it came, before its
+   *  reply went back, and a turn of the call reads them back. Not part of the hash. */
+  joined?: RecordedCall[];
+  /** What the queue delivered in this turn's note block, in order. Replay reads it back. Not part
+   *  of the hash, since only what the script wrote counts there. */
+  deliveries?: Delivery[];
+  /** The program's own subagents seen in this turn. */
+  subagents?: SubagentRecord[];
+  /** What the turn did to get a report, counted on this row. Absent when it took nothing. */
+  recoveries?: Recoveries;
+  /** false when the turn sent its program nothing, since a person's report in the session they
+   *  stepped into gave its value. Replay records no prompt for it either. Not part of the hash. */
+  sent?: false;
+  /** Set on each row of a child from `start`: its parent session and the parent's turn that started
+   *  it, as its line has them. These rows come from no script call, so replay never pairs them
+   *  with one. */
+  parent?: { session: SessionRef; turn: number };
 }
 
 /** Resume correspondence policy selected for a manager-prepared new execution. */

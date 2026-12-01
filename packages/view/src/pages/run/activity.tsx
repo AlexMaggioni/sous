@@ -1,16 +1,18 @@
 // A step's activity, one line per event with its time and kind, as the mock's feed. Five or more
 // tool calls in a row fold into one line, and a long feed shows its last 50 lines first. A line
-// that arrives while the feed shows rises in. The lines there when it opened don't move.
+// that arrives while the feed shows rises in. The lines there when it opened don't move. The lines
+// of a subagent the program started show together, set in under its name.
 import { useState } from "react";
-import type { Activity } from "../../api/contract.ts";
+import type { Activity, Subagent } from "../../api/contract.ts";
 import { clock, plural } from "../../format.ts";
 import { Button } from "../../ui/button.tsx";
 import { Fold } from "../../ui/fold.tsx";
 import { StatusIcon } from "../../ui/status-icon.tsx";
 import { visible, visibleLines } from "../../visible.ts";
-import { foldActivity, type ActivityItem } from "./activity-fold.ts";
+import { foldActivity, linesOf, skipLines, type ActivityItem } from "./activity-fold.ts";
+import { subagentName } from "./subagents.tsx";
 
-/** Lines past this many wait behind "Show N earlier lines". */
+/** Lines past this many wait behind "Show N earlier lines". Each line of a subagent's group counts. */
 const LIMIT = 50;
 
 const KIND: Record<Activity["kind"], string> = {
@@ -48,8 +50,21 @@ function Line({ line, since }: { line: Activity; since: number }) {
   );
 }
 
-function Item({ item, since }: { item: ActivityItem; since: number }) {
+const itemKey = (item: ActivityItem) => (item.t === "line" ? item.line.seq : item.t === "tools" ? `tools-${item.lines[0]!.seq}` : `subagent-${item.id}`);
+
+function Item({ item, since, subagents }: { item: ActivityItem; since: number; subagents: readonly Subagent[] | undefined }) {
   if (item.t === "line") return <Line line={item.line} since={since} />;
+  if (item.t === "subagent") {
+    const name = subagentName(item.id, subagents);
+    return (
+      <div role="group" aria-label={`Activity of subagent ${name}`} className="my-1 border-l border-line pl-3">
+        <p className="py-0.5 text-xs text-muted">Subagent {visible(name)}</p>
+        {item.items.map((inner) => (
+          <Item key={itemKey(inner)} item={inner} since={since} subagents={subagents} />
+        ))}
+      </div>
+    );
+  }
   return (
     <div className={`py-0.5 ${item.lines[0]!.seq > since ? ARRIVED : ""}`}>
       <Fold title={<span className="text-xs font-normal text-muted">{visible(item.summary)}</span>}>
@@ -65,14 +80,15 @@ function Item({ item, since }: { item: ActivityItem; since: number }) {
 
 /**
  * The feed of one step call, oldest first. `live` keeps the last run of tool calls open and ends
- * the feed with "Working". `empty` says why there is nothing yet.
+ * the feed with "Working". `empty` says why there is nothing yet. `subagents` names the groups.
  */
-export function ActivityList({ activity, live, empty = "No activity." }: { activity: readonly Activity[]; live: boolean; empty?: string }) {
+export function ActivityList({ activity, live, empty = "No activity.", subagents }: { activity: readonly Activity[]; live: boolean; empty?: string; subagents?: readonly Subagent[] }) {
   const [all, setAll] = useState(false);
   // The last line there when the feed opened. Key the feed by its call, so another call starts again.
   const [since] = useState(() => activity.reduce((max, line) => Math.max(max, line.seq), -Infinity));
   const items = foldActivity(activity, live);
-  const hidden = all ? 0 : Math.max(0, items.length - LIMIT);
+  const lines = items.reduce((sum, item) => sum + linesOf(item), 0);
+  const hidden = all ? 0 : Math.max(0, lines - LIMIT);
   if (items.length === 0 && !live) return <p className="text-xs text-muted">{empty}</p>;
   return (
     <div className="max-w-[900px]">
@@ -81,8 +97,8 @@ export function ActivityList({ activity, live, empty = "No activity." }: { activ
           Show {plural(hidden, "earlier line")}
         </Button>
       )}
-      {items.slice(hidden).map((item) => (
-        <Item key={item.t === "line" ? item.line.seq : `tools-${item.lines[0]!.seq}`} item={item} since={since} />
+      {skipLines(items, hidden).map((item) => (
+        <Item key={itemKey(item)} item={item} since={since} subagents={subagents} />
       ))}
       {items.length === 0 && <p className="text-xs text-muted">{empty}</p>}
       {live && (

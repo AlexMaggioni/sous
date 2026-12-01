@@ -277,7 +277,7 @@ describe("other slash commands on codex", () => {
     const first = await c.harness.run(c.step({ prompt: "Keep going.", hold: true }));
     const compacted = await c.harness.run(c.step({ prompt: "/compact", resume: first.sessionId }));
     assert.equal(compacted.sessionId, first.sessionId);
-    assert.equal(compacted.text, "");
+    assert.equal(compacted.text, "Context compacted", "the answer, since a compact turn has no agent message");
     assert.deepEqual(
       c.log().filter((line) => line.compact).map((line) => line.sessionId),
       [first.sessionId],

@@ -111,14 +111,17 @@ export function continuationCandidates(persisted: PersistedRunState): PreparedCo
 }
 
 const DEAD_STEP = "The process running the step ended before the step did.";
+const DEAD_QUESTION = "The process waiting on the question ended before it was answered.";
 
 /**
  * The steps and call rows of a run whose process died, with each step it left running settled as
  * an error. A step that saved its session and its call's identity also gets an error call row, so
  * continuationCandidates pairs the two and a resume goes on in the session. A step with a call row
- * already, or with no call index, stays as it is.
+ * already, or with no call index, stays as it is. Each question the run waited on with no call row
+ * gets an error call row too, as a pause leaves one, so a resume asks it again at its index and an
+ * answer given meanwhile counts. The saved questions go.
  */
-export function settleDeadSteps(state: PersistedRunState, at: string): Pick<PersistedRunState, "agents" | "calls"> {
+export function settleDeadSteps(state: PersistedRunState, at: string): Pick<PersistedRunState, "agents" | "calls" | "asking"> {
   const calls: WorkflowCallRecord[] = Array.isArray(state.calls) ? [...state.calls] : [];
   let pushed = false;
   const rowed = new Set(calls.map((row: unknown) => (isRecord(row) ? continuationKey(scopeOf(row, state.runId) ?? "", Number(row.index)) : "")));
@@ -148,5 +151,23 @@ export function settleDeadSteps(state: PersistedRunState, at: string): Pick<Pers
     return { ...settled, status: "error", error: DEAD_STEP, errorCode: code, recoverable: true, endedAt: at };
   };
   const agents = Array.isArray(state.agents) ? state.agents.map(settle) : state.agents;
-  return { agents, ...(pushed ? { calls } : {}) };
+  for (const question of Array.isArray(state.asking) ? state.asking : []) {
+    if (!isRecord(question) || typeof question.scope !== "string" || typeof question.hash !== "string") continue;
+    if (!isNonNegativeSafeInteger(question.callIndex) || rowed.has(continuationKey(question.scope, question.callIndex))) continue;
+    rowed.add(continuationKey(question.scope, question.callIndex));
+    pushed = true;
+    calls.push({
+      index: question.callIndex,
+      kind: "checkpoint",
+      hash: question.hash,
+      ...(typeof question.path === "string" ? { path: question.path } : {}),
+      label: "checkpoint",
+      outcome: "error",
+      origin: "engine",
+      error: projectRecordedError(new WorkflowError(DEAD_QUESTION, WorkflowErrorCode.WORKFLOW_ABORTED, { recoverable: true })),
+      aborted: true,
+      scope: question.scope,
+    });
+  }
+  return { agents, ...(pushed ? { calls } : {}), asking: undefined };
 }

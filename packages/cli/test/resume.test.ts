@@ -454,7 +454,7 @@ describe("resume", () => {
 //   stays outside the call hash, so the line and the step's activity are its record.
 
 const NOTE_FAKES = resolve(dirname(fileURLToPath(import.meta.url)), "../../../test/fakes");
-for (const name of ["CLAUDECODE", "CLAUDE_CODE_SESSION_ID", "CODEX_THREAD_ID", "SOUS_RUN_ID", "CLAUDE_CODE_OAUTH_TOKEN", "CLAUDE_CODE_EXECUTABLE", "CODEX_PATH", "FAKE_VERSION"]) delete process.env[name];
+for (const name of ["CLAUDECODE", "CLAUDE_CODE_SESSION_ID", "CODEX_THREAD_ID", "SOUS_RUN_ID", "SOUS_SESSION_TOKEN", "CLAUDE_CODE_OAUTH_TOKEN", "CLAUDE_CODE_EXECUTABLE", "CODEX_PATH", "FAKE_VERSION"]) delete process.env[name];
 
 const NOTE = "Use the v2 API.";
 const onFake = (name: string, body: string) => `export const meta = { name: '${name}', description: '${name}', place: 'none' }\n${body}`;
@@ -546,7 +546,7 @@ async function stepActivity(paths: HomePaths, runId: string, step: string): Prom
 }
 
 describe("piece 13: sous resume --note", () => {
-  it("a failed fake agent step resumed with --note gets the note in its prompt and its activity, and the resume line holds it", async () => {
+  it("a failed fake agent step resumed with --note gets the note before its prompt and in its activity, and the resume line holds it", async () => {
     const { paths, runId, fakes, ran } = await pausedOnFake("abc", "Do B");
     const before = noteActions(paths).length;
     const printed = await sous(paths, ["resume", runId, "--note", NOTE, "--json"]);
@@ -559,7 +559,7 @@ describe("piece 13: sous resume --note", () => {
     assert.equal(live.length, 2, `the resume ran B and C: ${JSON.stringify(live)}`);
     const [b, c] = live;
     assert.match(b ?? "", /Do B\./);
-    assert.ok((b ?? "").trimEnd().endsWith(NOTE), `B's prompt ends with the note:\n${b}`);
+    assert.ok((b ?? "").startsWith(`${NOTE}\n`), `B gets the note as a text before its prompt:\n${b}`);
     assert.ok(!(c ?? "").includes(NOTE), `C's prompt has no note:\n${c}`);
 
     const activity = await stepActivity(paths, runId, "b");
@@ -592,7 +592,7 @@ describe("piece 13: sous resume --note", () => {
     const part = live.filter((prompt) => prompt.includes("Build the part"));
     const top = live.filter((prompt) => prompt.includes("Check the top"));
     assert.equal(part.length, 1, `the nested impl ran again once: ${JSON.stringify(live)}`);
-    assert.ok(part[0]!.trimEnd().endsWith(NOTE), `the nested impl's prompt ends with the note:\n${part[0]}`);
+    assert.ok(part[0]!.startsWith(`${NOTE}\n`), `the nested impl gets the note as a text before its prompt:\n${part[0]}`);
     assert.equal(top.length, 1, `the top-level impl after it ran: ${JSON.stringify(live)}`);
     assert.ok(!top[0]!.includes(NOTE), `the top-level impl got no note:\n${top[0]}`);
     const activity = await stepActivity(paths, runId, "sub: impl");
@@ -667,7 +667,7 @@ describe("piece 13: sous resume --note", () => {
     assert.match(b ?? "", /Do B\./);
     assert.match(c ?? "", /Do C\./);
     assert.ok(!(a ?? "").includes(NOTE) && !(b ?? "").includes(NOTE), `A and B got no note: ${JSON.stringify([a, b])}`);
-    assert.ok((c ?? "").trimEnd().endsWith(NOTE), `C's prompt ends with the note:\n${c}`);
+    assert.ok((c ?? "").startsWith(`${NOTE}\n`), `C gets the note as a text before its prompt:\n${c}`);
     const activity = await stepActivity(paths, runId, "c");
     assert.ok(activity.some((line) => line.kind === "note" && line.text.includes(NOTE)), `c's activity has the note: ${JSON.stringify(activity)}`);
     const added = noteActions(paths).slice(before).filter((line) => line.act === "resume");

@@ -5,6 +5,7 @@ import { WorkflowError, WorkflowErrorCode } from "../src/errors.js";
 import type { AgentResult, StepRequest } from "../src/steps/agent-run.js";
 import type { AgentRunner } from "../src/steps/agent-runner.js";
 import { runWorkflow } from "../src/workflow.js";
+import { reporting } from "./helpers/runners.js";
 
 // The script functions as the guide documents them: what a bad call says, a loop of agent steps,
 // choose() with none, pipeline(), and the four functions an older engine had.
@@ -66,7 +67,7 @@ describe("a bad call to a script function fails the run with its message", () =>
   for (const { message, calls } of argumentChecks) {
     it(message, async () => {
       for (const call of calls) {
-        const error = await failureOf(`return await ${call}`, { agent: unused });
+        const error = await failureOf(`return await ${call}`, { agent: reporting(unused) });
         assert.equal(error.message, message, call);
         assert.equal(error.code, WorkflowErrorCode.SCRIPT_VALIDATION_ERROR, call);
         assert.equal(error.recoverable, false, `${call}: the run does not retry a bad call`);
@@ -75,7 +76,7 @@ describe("a bad call to a script function fails the run with its message", () =>
   }
 
   it("choose() needs at least one step or workflow, also with any: true and no saved workflow", async () => {
-    const error = await failureOf("return await choose('What next?', { any: true })", { agent: unused, savedWorkflows: { list: () => [] } });
+    const error = await failureOf("return await choose('What next?', { any: true })", { agent: reporting(unused), savedWorkflows: { list: () => [] } });
     assert.equal(error.message, "choose() needs at least one step or workflow");
   });
 
@@ -83,7 +84,7 @@ describe("a bad call to a script function fails the run with its message", () =>
     const { runner, calls } = recordingRunner(() => "draft");
     let asked = 0;
     const error = await failureOf("return await breakpoint('Check', () => agent('write it', { label: 'draft' }), { max: 5 })", {
-      agent: runner,
+      agent: reporting(runner),
       confirm: async () => {
         asked++;
         return { decision: "send back", note: "again" };
@@ -99,7 +100,7 @@ describe("a bad call to a script function fails the run with its message", () =>
     const { runner, calls } = recordingRunner(() => "draft");
     let asked = 0;
     const error = await failureOf("return await breakpoint('Check', () => agent('write it', { label: 'draft' }), { max: 2 })", {
-      agent: runner,
+      agent: reporting(runner),
       confirm: async () => {
         asked++;
         return "send back please";
@@ -112,14 +113,14 @@ describe("a bad call to a script function fails the run with its message", () =>
 
   it("choose(): the agent picked a name that is not listed", async () => {
     const { runner } = recordingRunner(() => ({ choice: "ghost", reason: "it sounded right" }));
-    const error = await failureOf("return await choose('What next?', { steps: { fix: () => 'fixed', skip: () => 'skipped' } })", { agent: runner });
+    const error = await failureOf("return await choose('What next?', { steps: { fix: () => 'fixed', skip: () => 'skipped' } })", { agent: reporting(runner) });
     assert.equal(error.message, 'choose(): the agent picked "ghost", which is not listed');
     assert.equal(error.code, WorkflowErrorCode.SCRIPT_VALIDATION_ERROR);
   });
 
   it('choose() fails when the agent picks "none" without none: true, since none is not listed', async () => {
     const { runner } = recordingRunner(() => ({ choice: "none", reason: "nothing to do" }));
-    const error = await failureOf("return await choose('What next?', { steps: { fix: () => 'fixed' } })", { agent: runner });
+    const error = await failureOf("return await choose('What next?', { steps: { fix: () => 'fixed' } })", { agent: reporting(runner) });
     assert.equal(error.message, 'choose(): the agent picked "none", which is not listed');
   });
 
@@ -135,7 +136,7 @@ for (let attempt = 0; attempt < 4; attempt++) {
   if (value === 'done') break
 }
 return value`,
-      { agent: runner },
+      { agent: reporting(runner) },
     );
     assert.equal(value, "done");
     assert.deepEqual(calls.map((call) => call.prompt), ["try 0", "try 1", "try 2"]);
@@ -147,7 +148,7 @@ describe("choose() with none: true", () => {
 
   it("offers none next to the listed steps, and returns it with no result when the agent picks it", async () => {
     const { runner, calls } = recordingRunner((_prompt, options) => (options.label === "choose" ? { choice: "none", reason: "all done" } : "fixed"));
-    const out = await resultOf<Record<string, unknown>>(`return await choose('What next?', ${STEPS})`, { agent: runner });
+    const out = await resultOf<Record<string, unknown>>(`return await choose('What next?', ${STEPS})`, { agent: reporting(runner) });
     assert.deepEqual(out, { choice: "none", reason: "all done" });
     assert.equal(calls.length, 1, "no listed step ran");
     const schema = calls[0]!.options.schema as { properties: { choice: { enum: string[] } } };
@@ -157,13 +158,13 @@ describe("choose() with none: true", () => {
 
   it("still runs a listed step when the agent picks one", async () => {
     const { runner } = recordingRunner((_prompt, options) => (options.label === "choose" ? { choice: "fix", reason: "a bug" } : "fixed"));
-    const out = await resultOf<Record<string, unknown>>(`return await choose('What next?', ${STEPS})`, { agent: runner });
+    const out = await resultOf<Record<string, unknown>>(`return await choose('What next?', ${STEPS})`, { agent: reporting(runner) });
     assert.deepEqual(out, { choice: "fix", reason: "a bug", result: "fixed" });
   });
 
   it("works with no steps and no workflows, since none is a choice", async () => {
     const { runner, calls } = recordingRunner(() => ({ choice: "none", reason: "nothing to pick" }));
-    const out = await resultOf<Record<string, unknown>>("return await choose('What next?', { none: true })", { agent: runner });
+    const out = await resultOf<Record<string, unknown>>("return await choose('What next?', { none: true })", { agent: reporting(runner) });
     assert.deepEqual(out, { choice: "none", reason: "nothing to pick" });
     const schema = calls[0]!.options.schema as { properties: { choice: { enum: string[] } } };
     assert.deepEqual(schema.properties.choice.enum, ["none"]);
@@ -173,7 +174,7 @@ describe("choose() with none: true", () => {
     const { runner } = recordingRunner(() => ({ choice: "none", reason: "skip" }));
     let loaded = 0;
     const out = await resultOf<Record<string, unknown>>("return await choose('What next?', { none: true, workflows: ['triage'] })", {
-      agent: runner,
+      agent: reporting(runner),
       savedWorkflows: {
         load: (name) => {
           loaded++;
@@ -202,7 +203,7 @@ describe("pipeline()", () => {
       `return await pipeline(['a', 'b', 'c'],
   (item) => agent('stage1 ' + item, { label: 'one ' + item }),
   (previous, item, index) => agent('stage2 ' + previous + ' ' + item + ' ' + index, { label: 'two ' + item }))`,
-      { agent: runner, concurrency: 4 },
+      { agent: reporting(runner), concurrency: 4 },
     );
     assert.deepEqual(results, [
       "done(stage2 done(stage1 a) a 0)",
@@ -228,7 +229,7 @@ describe("pipeline()", () => {
       return prompt;
     });
     const results = await resultOf<string[]>("return await pipeline(['a', 'b'], (item) => agent('work ' + item, { label: 'w ' + item }))", {
-      agent: runner,
+      agent: reporting(runner),
       concurrency: 4,
     });
     assert.deepEqual(results, ["work a", "work b"]);
@@ -236,14 +237,14 @@ describe("pipeline()", () => {
   });
 
   it("with no stages gives the items back", async () => {
-    const results = await resultOf<number[]>("return await pipeline([1, 2, 3])", { agent: unused });
+    const results = await resultOf<number[]>("return await pipeline([1, 2, 3])", { agent: reporting(unused) });
     assert.deepEqual(results, [1, 2, 3]);
   });
 });
 
 describe("a script that calls one of the four functions an older engine had", () => {
   const failsWithReferenceError = (name: string) => async () => {
-    const error = await failureOf(`return await ${name}('is it right?', { agents: 3 })`, { agent: unused });
+    const error = await failureOf(`return await ${name}('is it right?', { agents: 3 })`, { agent: reporting(unused) });
     assert.equal(error.code, WorkflowErrorCode.SCRIPT_ERROR);
     assert.equal(error.message, `${name} is not defined`);
   };

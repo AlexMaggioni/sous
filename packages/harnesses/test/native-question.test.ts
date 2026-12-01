@@ -19,7 +19,6 @@ delete process.env.FAKE_VERSION;
 
 const REFUSAL = "The person will step into this session to answer you. End your turn now.";
 const QUESTION = "Which color do you want?";
-const SCHEMA = { type: "object", properties: { color: { type: "string" } }, required: ["color"], additionalProperties: false };
 
 interface LogLine {
   sessionId: string;
@@ -72,7 +71,6 @@ for (const program of ["claude", "codex"] as const) {
       const answer = await c.run({ prompt: "Do the task.", ask: true });
       assert.equal(answer.asked, QUESTION);
       assert.equal(answer.text, "");
-      assert.equal(answer.value, undefined);
       assert.deepEqual(
         c.lines().filter((line) => line.ask).map((line) => line.ask),
         [REFUSED[program]],
@@ -90,13 +88,6 @@ for (const program of ["claude", "codex"] as const) {
       // The fakes' model message spends 120 in and 30 out. Claude Code's result for a turn that
       // asked counts none of it.
       assert.equal(answer.usage.total, 150);
-    });
-
-    test("with ask and a schema, the question comes back with no value and no failure", async () => {
-      const c = newCase(program);
-      const answer = await c.run({ prompt: "Do the task.", ask: true, schema: SCHEMA });
-      assert.equal(answer.asked, QUESTION);
-      assert.equal(answer.value, undefined);
     });
 
     test("with ask and hold, a turn that asked closes its program", async () => {

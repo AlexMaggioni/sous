@@ -187,16 +187,19 @@ const TOUCHES_MACHINE = [
   "packages/engine/src/json-file.ts",
   "packages/engine/src/places/places.ts",
   "packages/engine/src/process-alive.ts",
+  "packages/engine/src/protocol/endpoint.ts",
   "packages/engine/src/programs.ts",
   "packages/engine/src/run-environment.ts",
   "packages/engine/src/runs/home.ts",
   "packages/engine/src/runs/inbox.ts",
+  "packages/engine/src/runs/keep-out.ts",
   "packages/engine/src/runs/launch.ts",
   "packages/engine/src/runs/notify.ts",
   "packages/engine/src/runs/persistence/logger.ts",
   "packages/engine/src/runs/persistence/run-event-persistence.ts",
   "packages/engine/src/runs/persistence/run-persistence.ts",
   "packages/engine/src/runs/records.ts",
+  "packages/engine/src/runs/requests.ts",
   "packages/engine/src/runs/run.ts",
   "packages/engine/src/runs/service.ts",
   "packages/engine/src/runs/session-hold.ts",
@@ -228,6 +231,12 @@ const RULE_MODULES = [
   "packages/engine/src/checkpoint-call.ts",
   "packages/engine/src/continuation-candidates.ts",
   "packages/engine/src/failed-attempt.ts",
+  "packages/engine/src/protocol/calls.ts",
+  "packages/engine/src/protocol/check.ts",
+  "packages/engine/src/protocol/grants.ts",
+  "packages/engine/src/protocol/queue.ts",
+  "packages/engine/src/protocol/reach.ts",
+  "packages/engine/src/protocol/words.ts",
   "packages/engine/src/resume-matcher.ts",
   "packages/engine/src/resume-pairing.ts",
   "packages/engine/src/resume-report.ts",
@@ -240,6 +249,7 @@ const RULE_MODULES = [
   "packages/engine/src/runs/triggers/decide.ts",
   "packages/engine/src/step-ledger.ts",
   "packages/engine/src/steps/answer.ts",
+  "packages/engine/src/steps/report.ts",
   "packages/engine/src/turns/status.ts",
 ];
 
@@ -271,6 +281,13 @@ const NEVER_REACH = [
     from: CORE,
     never: ["packages/engine/src/runs/"],
     except: ["packages/engine/src/runs/persistence/", "packages/engine/src/runs/cron.ts"],
+  },
+  {
+    // The core takes the protocol's calls, grants and queue, which do no I/O. The endpoint serves
+    // HTTP, and the run side starts it and hands the core each call. A child from start is a step
+    // of the same run, so the core may reach the children's module.
+    from: CORE,
+    never: ["packages/engine/src/protocol/endpoint.ts"],
   },
   { from: RULE_MODULES, never: TOUCHES_MACHINE },
   {
@@ -446,9 +463,9 @@ const FILE_LINES = 850;
 const FUNCTION_LINES = 250;
 const SLACK = 50;
 const LINE_CAPS = {
-  "packages/engine/src/workflow.ts": 2312,
+  "packages/engine/src/workflow.ts": 2227,
   "packages/engine/src/workflow-manager.ts": 1968,
-  "packages/engine/src/workflow.ts: runLevel": 1413,
+  "packages/engine/src/workflow.ts: runLevel": 1353,
   "packages/engine/src/workflow.ts: agentImplementation": 780,
   "packages/engine/src/workflow.ts: runLive": 446,
 };
@@ -512,7 +529,6 @@ const BREAKS = {
     "packages/engine/src/runs/persistence/run-persistence.ts: inlineScriptFile",
     "packages/engine/src/runs/rule.ts: parseResetHint",
     "packages/engine/src/runs/run.ts: busyWorktrees",
-    "packages/engine/src/steps/answer.ts: findJsonBlock",
     "packages/engine/src/workflow-paths.ts: WORKFLOW_HOME_RELATIVE_DIR",
     "packages/engine/src/workflow.ts: sanitizeVmName",
     "packages/harnesses/src/tools.ts: matches",

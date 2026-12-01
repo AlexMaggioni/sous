@@ -3,6 +3,7 @@
 import type { HomePaths, Launcher, Who } from "@sous-run/engine";
 import { flagsNamed, RESERVED, type FlagSpec, type Parsed } from "../args.js";
 import type { Reply } from "../reply.js";
+import type { StepReach } from "../reach.js";
 import { cmdDiscard, cmdGc, cmdPause, cmdPrune, cmdStop, cmdTell } from "./control.js";
 import { cmdAnswer, cmdInbox } from "./questions.js";
 import { cmdList, cmdLog, cmdShow, cmdStatus, cmdWait } from "./reads.js";
@@ -69,6 +70,8 @@ export interface Machine {
 export interface Ctx {
   /** Who calls, from the env's markers and --by. The engine's writes record it. */
   who: Who;
+  /** Set when a step's session calls: what its SOUS_SESSION_TOKEN may reach. */
+  reach?: StepReach;
   /** The command line as the person types it, for a refusal that hands it to them. */
   command: string;
   /** The home, made on first use. */

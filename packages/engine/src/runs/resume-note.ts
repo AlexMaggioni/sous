@@ -83,10 +83,12 @@ function textKinds(script: string): Map<string, Set<ScriptCall["kind"]>> {
   return kinds;
 }
 
-/** A note when every call of the step finished: the resume does not run it again by itself. */
+/** A note when every call of the step finished: the resume does not run it again by itself. A
+ *  silent call before the last one finished its turn, and the step went on. */
 function finishedNote(detail: RunDetail, step: NonNullable<NoteRequest["step"]>): string[] {
   const calls = stepCalls(detail, step.name)?.calls ?? [];
-  if (!calls.length || calls.some(({ agent }) => agent.status !== "done")) return [];
+  const finished = (status: string, last: boolean) => status === "done" || (status === "silent" && !last);
+  if (!calls.length || calls.some(({ agent }, i) => !finished(agent.status, i === calls.length - 1))) return [];
   return [`Step "${step.name}" already finished. The note reaches it only if the workflow calls "${step.label}" again.`];
 }
 

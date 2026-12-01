@@ -4,7 +4,8 @@
 // checked, so it reads strings written in the script only. An agent named by an input, as
 // agentType: args.planner, is checked with the input given or its default.
 // A step that names an agent and a harness must be able to run that agent there. A room's options
-// must be ones room() takes, as far as the text shows them.
+// must be ones room() takes, as far as the text shows them, and so must the options of each talk()
+// on it and of each send() with `in`.
 
 import { existsSync } from "node:fs";
 import { isAbsolute, join } from "node:path";
@@ -26,8 +27,9 @@ import { nextRun, parseCron } from "../runs/cron.js";
 import { loadConfig, loadSecrets, type HomePaths } from "../runs/home.js";
 import { projectWorkflows, resolveWorkflow } from "./dir.js";
 import { checkInputs } from "./meta.js";
-import { ROOM_KEYS, ROOM_TURNS, SAYS } from "../room/options.js";
-import { readWorkflowScript, type RoomRef, type ScriptCall, type ScriptRefs, type Seen } from "./script.js";
+import { ROOM_KEYS, ROOM_TURNS, SAYS, TALK_SAYS } from "../room/options.js";
+import { CAN_KEYS, CAN_SAYS, START_KEYS, startLimitProblem } from "../protocol/grants.js";
+import { readWorkflowScript, type CanRef, type InRef, type RoomRef, type ScriptCall, type ScriptRefs, type Seen, type TalkRef } from "./script.js";
 
 export interface CheckResult {
   workflow: string;
@@ -149,6 +151,9 @@ export function checkWorkflow(paths: HomePaths, projectDir: string, nameOrPath: 
     }
     if (refs.choosesAnyWorkflow) notes.push(`an agent may pick any saved workflow${where}`);
     for (const room of refs.rooms) problems.push(...roomProblems(room).map((problem) => `${within}${problem}`));
+    for (const talk of refs.talks) problems.push(...talkProblems(talk, refs.rooms).map((problem) => `${within}${problem}`));
+    for (const into of refs.ins) problems.push(...inProblems(into, refs.rooms).map((problem) => `${within}${problem}`));
+    for (const can of refs.cans) problems.push(...canProblems(can).map((problem) => `${within}${problem}`));
   };
   visit(resolved.name, resolved.refs, 1);
 
@@ -205,6 +210,96 @@ function roomProblems(room: RoomRef): string[] {
   const handles = labels?.map((member) => member.at);
   if (decider && decider.t !== "unknown" && (decider.t !== "handle" || (handles && !handles.includes(decider.at)))) say(SAYS.decider);
   opening(props["opening"], labels?.map((member) => member.label), say);
+  return found;
+}
+
+/** The literal name of a room() call, when the text shows one. */
+function roomName(room: RoomRef | undefined): string | undefined {
+  const name = literal(room?.options.t === "object" ? room.options.props["name"] : undefined);
+  return typeof name?.value === "string" && name.value.trim() ? name.value.trim() : undefined;
+}
+
+/** What a talk() call's text shows is wrong. A value made at run time is left to the run. */
+function talkProblems(talk: TalkRef, rooms: RoomRef[]): string[] {
+  const found: string[] = [];
+  const name = roomName(rooms.find((room) => room.at === talk.room));
+  const say = (problem: string) => found.push(`talk${name === undefined ? "" : ` of room "${name}"`} (line ${talk.line}): ${problem}`);
+  const { options } = talk;
+  if (options.t === "literal" || options.t === "list" || options.t === "handle" || options.t === "room" || options.t === "other") say(TALK_SAYS.options);
+  if (options.t !== "object") return found;
+  for (const key of Object.keys(options.props)) if (key !== "rounds" && key !== "goal") say(TALK_SAYS.key(key));
+  const rounds = literal(options.props["rounds"]);
+  if (rounds && (typeof rounds.value !== "number" || !Number.isInteger(rounds.value) || rounds.value < 1)) say(TALK_SAYS.rounds(rounds.value));
+  const goal = literal(options.props["goal"]);
+  if (goal && (typeof goal.value !== "string" || !goal.value.trim())) say(TALK_SAYS.goal);
+  return found;
+}
+
+/** What a send() or an agent() with `in` shows is wrong, as the run reads it. agent() takes no
+ *  `in` whatever its value. A send with `in` takes no until, whatever its room. It may take a schema. Its
+ *  `in` is a room, and not the text's undefined, and its handle is one of the room's members when
+ *  the text shows them all. A value made at run time is left to the run. */
+function inProblems(into: InRef, rooms: RoomRef[]): string[] {
+  const found: string[] = [];
+  const say = (problem: string) => found.push(`${into.step}${into.label === undefined ? "" : ` "${into.label}"`} (line ${into.line}): ${problem}`);
+  const props = into.options.t === "object" ? into.options.props : {};
+  const room = props["in"];
+  if (!room) return found;
+  if (into.step === "agent") {
+    say(TALK_SAYS.agent);
+    return found;
+  }
+  // The run refuses an until that is not undefined, and a value made at run time may be undefined.
+  if (props["until"] && props["until"].t !== "unknown") say(TALK_SAYS.until);
+  if (room.t === "unknown" && !into.undefined) return found;
+  if (room.t !== "room") {
+    say(TALK_SAYS.room);
+    return found;
+  }
+  const made = rooms.find((ref) => ref.at === room.at);
+  const options = made?.options.t === "object" ? made.options.props : undefined;
+  const known = options && members(options["members"], () => {});
+  const handle = into.handle;
+  if (known && handle?.t === "handle" && !known.some((member) => member.at === handle.at)) say(TALK_SAYS.member(handle.label ?? "this session"));
+  return found;
+}
+
+/** What a `can` the text writes shows is wrong, in the words the run uses (protocol/grants.ts).
+ *  A value made at run time is left to the run. */
+function canProblems(ref: CanRef): string[] {
+  const found: string[] = [];
+  const say = (problem: string) => found.push(`${ref.step}${ref.label === undefined ? "" : ` "${ref.label}"`} (line ${ref.line}): ${problem}`);
+  const { can } = ref;
+  if (can.t === "unknown") return found;
+  if (can.t !== "object") {
+    say(CAN_SAYS.options);
+    return found;
+  }
+  for (const key of Object.keys(can.props)) if (!(CAN_KEYS as readonly string[]).includes(key)) say(CAN_SAYS.key(key));
+  const { start, run } = can.props;
+  if (start?.t === "object") {
+    for (const [key, limit] of Object.entries(start.props)) {
+      if (!START_KEYS.includes(key)) say(CAN_SAYS.startKey(key));
+      else if (limit.t !== "unknown") {
+        // A value the text shows that is no literal, such as a list, fits no limit.
+        const problem = startLimitProblem(key, limit.t === "literal" ? limit.value : null);
+        if (problem) say(problem);
+      }
+    }
+  } else if (start && start.t !== "unknown" && !(start.t === "literal" && start.value === true)) say(CAN_SAYS.start);
+  for (const key of ["say", "stop"] as const) {
+    const handles = can.props[key];
+    if (!handles || handles.t === "unknown") continue;
+    if (handles.t !== "list") {
+      say(CAN_SAYS.handles(key));
+      continue;
+    }
+    const item = handles.items.find((one) => one.t !== "handle" && one.t !== "unknown");
+    if (item?.t === "literal" && typeof item.value === "string") say(CAN_SAYS.label(key, item.value));
+    else if (item) say(CAN_SAYS.handles(key));
+  }
+  const names = run?.t === "list" && run.items.every((name) => name.t === "unknown" || (name.t === "literal" && typeof name.value === "string" && name.value.trim() !== ""));
+  if (run && run.t !== "unknown" && !names && !(run.t === "literal" && run.value === false)) say(CAN_SAYS.run);
   return found;
 }
 

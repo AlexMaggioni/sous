@@ -13,6 +13,7 @@ import { CALL_INPUTS_FORMAT } from "../../src/workflow.js";
 import { quiet, setup } from "./fixture.js";
 import { write } from "../helpers/files.js";
 import { PERSON } from "../../src/testing.js";
+import { reporting } from "../helpers/runners.js";
 
 // The call hash decides which steps replay when a run resumes. These pins hold the hash of each
 // kind of step, read from the saved journal of a whole run, so a change that moves one shows.
@@ -65,7 +66,7 @@ async function runOne(workflow: string, script: string, request: { defaultModel?
   for (const [name, content] of Object.entries(AGENTS)) write(join(projectDir, ".rulesync", "subagents", `${name}.md`), content);
   const { runner, seen } = standIn();
   const record = createRun(paths, { who: PERSON, workflow, projectDir, inputs: {}, ...request });
-  const result = await runWorker(record.runId, "start", { paths, inner: runner, pollMs: 20, log: quiet });
+  const result = await runWorker(record.runId, "start", { paths, inner: reporting(runner), pollMs: 20, log: quiet });
   return { paths, projectDir, record, result, seen };
 }
 
@@ -249,7 +250,7 @@ return 'done'`,
     const { runner } = standIn();
     const record = createRun(paths, { who: PERSON, workflow: "asks", projectDir, inputs: {} });
     const answered = answerInTurn(paths, record.runId, ["yes", "sous", "blue", "red"]);
-    const result = await runWorker(record.runId, "start", { paths, inner: runner, pollMs: 20, log: quiet });
+    const result = await runWorker(record.runId, "start", { paths, inner: reporting(runner), pollMs: 20, log: quiet });
     assert.equal((await answered).length, 4);
     assert.equal(result?.status, "completed");
     const state = readState(paths, record.runId);

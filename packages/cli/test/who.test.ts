@@ -17,7 +17,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, it, mock } from "node:test";
 import { addAccount, listRecords, loadRecord, logFile, readRun, rememberProject, runQuestions, type HomePaths } from "@sous-run/engine";
-import { createRun, fakeRunner, inProcess, plantState, testHome, tick, updateRecord, PERSON as PERSON_WHO, type InnerRunner } from "@sous-run/engine/testing";
+import { createRun, fakeRunner, inProcess, openSessionToken, plantState, testHome, tick, updateRecord, PERSON as PERSON_WHO, type InnerRunner } from "@sous-run/engine/testing";
 import { sous, waitFor } from "./sous.js";
 import { deadPid } from "./helpers/process.js";
 
@@ -57,7 +57,9 @@ const ACTION_KEYS = new Set(["at", "act", "by", "through", "runId", "workflow", 
 const PERSON: NodeJS.ProcessEnv = {};
 const CLAUDE: NodeJS.ProcessEnv = { CLAUDECODE: "1", CLAUDE_CODE_SESSION_ID: "s1" };
 const CODEX: NodeJS.ProcessEnv = { CODEX_THREAD_ID: "t1" };
-const RUN_STEP: NodeJS.ProcessEnv = { SOUS_RUN_ID: "r1", CLAUDECODE: "1", CLAUDE_CODE_SESSION_ID: "s1" };
+const RUN_STEP: NodeJS.ProcessEnv = { SOUS_SESSION_TOKEN: "r1.0123abcd", CLAUDECODE: "1", CLAUDE_CODE_SESSION_ID: "s1" };
+/** A step of run r1 whose session token has its file in the home, as the worker writes it. */
+const runStep = (paths: HomePaths): NodeJS.ProcessEnv => ({ ...RUN_STEP, SOUS_SESSION_TOKEN: openSessionToken(paths, "r1", { scope: "r1", key: "lead", label: "lead" }) });
 
 const FIXTURES = join(import.meta.dirname, "fixtures", "workflows");
 const fixture = (name: string) => readFileSync(join(FIXTURES, `${name}.js`), "utf8");
@@ -124,7 +126,7 @@ describe("piece 7: whoIsCalling", () => {
   // an id a person exported by hand. The same goes for CODEX_SESSION_ID without CODEX_THREAD_ID and
   // for the other variables Claude Code sets beside its marker. An agent that clears its marker on
   // purpose gets through, which the proposal accepts as a real cheat.
-  it("a partial marker is no marker: a session id without CLAUDECODE=1, CODEX_SESSION_ID alone, an empty SOUS_RUN_ID", async () => {
+  it("a partial marker is no marker: a session id without CLAUDECODE=1, CODEX_SESSION_ID alone, an empty SOUS_SESSION_TOKEN", async () => {
     const { whoIsCalling } = await through();
     const person = { by: "person", through: { kind: "person" } };
     assert.deepEqual(whoIsCalling({ CLAUDE_CODE_SESSION_ID: "s1" }), person);
@@ -132,7 +134,7 @@ describe("piece 7: whoIsCalling", () => {
     assert.deepEqual(whoIsCalling({ CLAUDECODE: "" }), person);
     assert.deepEqual(whoIsCalling({ CLAUDE_CODE_CHILD_SESSION: "1", CLAUDE_CODE_ENTRYPOINT: "cli", CLAUDE_PID: "42" }), person);
     assert.deepEqual(whoIsCalling({ CODEX_SESSION_ID: "c1", CODEX_SANDBOX: "seatbelt" }), person);
-    assert.deepEqual(whoIsCalling({ SOUS_RUN_ID: "" }), person);
+    assert.deepEqual(whoIsCalling({ SOUS_SESSION_TOKEN: "" }), person);
   });
 
   it("CODEX_THREAD_ID gives an agent through Codex, and wins over the Claude markers", async () => {
@@ -142,11 +144,11 @@ describe("piece 7: whoIsCalling", () => {
     assert.deepEqual(whoIsCalling({ CODEX_THREAD_ID: "t1", CLAUDECODE: "1", CLAUDE_CODE_SESSION_ID: "s1" }), codex);
   });
 
-  it("SOUS_RUN_ID wins over both programs' markers", async () => {
+  it("SOUS_SESSION_TOKEN wins over both programs' markers, and names the run before its dot", async () => {
     const { whoIsCalling } = await through();
     const step = { by: "agent", through: { kind: "run", runId: "r1" } };
-    assert.deepEqual(whoIsCalling({ SOUS_RUN_ID: "r1" }), step);
-    assert.deepEqual(whoIsCalling({ SOUS_RUN_ID: "r1", CODEX_THREAD_ID: "t1", CLAUDECODE: "1", CLAUDE_CODE_SESSION_ID: "s1" }), step);
+    assert.deepEqual(whoIsCalling({ SOUS_SESSION_TOKEN: "r1.0123abcd" }), step);
+    assert.deepEqual(whoIsCalling({ SOUS_SESSION_TOKEN: "r1.0123abcd", CODEX_THREAD_ID: "t1", CLAUDECODE: "1", CLAUDE_CODE_SESSION_ID: "s1" }), step);
   });
 
   it("--by person sets by and keeps through, from an agent and from the person", async () => {
@@ -182,7 +184,7 @@ describe("piece 7: people workflows", () => {
       // The agent's word that the person asked changes nothing: the person types this command.
       [CLAUDE, ["run", "deploy", "--by", "person", "--json", "--project", projectDir]],
       // A step of a run is refused the same way, with the same shape.
-      [RUN_STEP, ["run", "deploy", "--json", "--project", projectDir]],
+      [runStep(paths), ["run", "deploy", "--json", "--project", projectDir]],
     ] as const) {
       const refused = await sous(paths, [...argv], { env, launch: workers.launch });
       assert.equal(refused.code, 66, `${JSON.stringify(env)} ${argv.join(" ")}:\n${refused.out}`);
@@ -562,9 +564,10 @@ describe("piece 7: people workflows inside a run", () => {
   }
 
   it("an open workflow that calls workflow(\"deploy\") does not deploy for an agent or a step of a run", async () => {
-    for (const env of [CLAUDE, CODEX, RUN_STEP]) {
+    for (const caller of [CLAUDE, CODEX, undefined]) {
       const { paths, projectDir } = testHome({ deploy: fixture("deploy"), wrapper });
       rememberProject(paths, projectDir);
+      const env = caller ?? runStep(paths);
       const { runId, ended } = await wrapped(paths, projectDir, env);
       assert.notEqual(ended?.status, "completed", `${JSON.stringify(env)}: the wrapper ran deploy to the end`);
       assert.match(JSON.stringify(readRun(paths, runId)), /started_by_people|started by people/, `${JSON.stringify(env)}: the run says why`);

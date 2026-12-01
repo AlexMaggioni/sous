@@ -162,6 +162,7 @@ function projectProvenance(
       ...(provenance.continuation === undefined
         ? {}
         : { continuation: provenance.continuation }),
+      ...(provenance.sent === false ? { sent: false as const } : {}),
     };
   }
   return {
@@ -171,6 +172,7 @@ function projectProvenance(
       : { recordedRunId: projectText(provenance.recordedRunId, state) }),
     ...(provenance.recordedIndex === undefined ? {} : { recordedIndex: provenance.recordedIndex }),
     ...(provenance.hashMatched === undefined ? {} : { hashMatched: provenance.hashMatched }),
+    ...(provenance.sent === false ? { sent: false as const } : {}),
   };
 }
 
@@ -345,7 +347,8 @@ export function projectRunEventForPersistence(
         ...(event.path === undefined || Buffer.byteLength(event.path, "utf8") > MAX_OBSERVABILITY_SCALAR_BYTES
           ? {}
           : { path: event.path }),
-        ...(event.room === undefined ? {} : { room: { name: projectText(event.room.name, state), call: event.room.call } }),
+        ...(event.room === undefined ? {} : { room: { name: projectText(event.room.name, state), call: event.room.call, ...(event.room.talk === undefined ? {} : { talk: event.room.talk }) } }),
+        ...(event.inSend === undefined ? {} : { inSend: { send: event.inSend.send, turn: event.inSend.turn, first: event.inSend.first } }),
       };
       break;
     case "agentEnd": {
@@ -371,6 +374,7 @@ export function projectRunEventForPersistence(
         ...(event.errorRecord === undefined
           ? {}
           : { errorRecord: projectRecordedError(event.errorRecord, state) }),
+        ...(event.silent ? { silent: true as const } : {}),
       };
       break;
     }

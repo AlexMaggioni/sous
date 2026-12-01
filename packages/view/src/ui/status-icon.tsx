@@ -3,12 +3,13 @@
 // status reads by its shape alone. A status that changes while it shows draws its new shape.
 import { useChanged } from "./motion.ts";
 
-export type Status = "queued" | "running" | "done" | "paused" | "stopped" | "skipped" | "failed" | "needs";
+export type Status = "queued" | "running" | "done" | "silent" | "paused" | "stopped" | "skipped" | "failed" | "needs";
 
 export const STATUS_LABEL: Record<Status, string> = {
   queued: "Queued",
   running: "Running",
   done: "Done",
+  silent: "Silent",
   paused: "Paused",
   stopped: "Stopped",
   skipped: "Skipped",
@@ -56,6 +57,7 @@ export function StatusIcon({ status, label, size = 14, className = "" }: Props) 
       {status === "paused" && <path d="M5.1 3.6v6.8M8.9 3.6v6.8" stroke={gray} pathLength={1} />}
       {status === "stopped" && <rect x="3.75" y="3.75" width="6.5" height="6.5" rx="1.2" stroke={gray} pathLength={1} />}
       {status === "skipped" && <path d="M3.5 7h7" stroke={gray} pathLength={1} />}
+      {status === "silent" && <path d="M3.5 7h.01M7 7h.01M10.5 7h.01" stroke={gray} strokeWidth={1.9} />}
       {status === "queued" && <circle cx="7" cy="7" r="3.6" stroke={gray} pathLength={1} />}
     </svg>
   );

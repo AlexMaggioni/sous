@@ -5,17 +5,18 @@
 // notes as the worker starts. A command writes a record only when no worker runs it. A save
 // replaces the whole file, so two writers at once would lose one's change.
 
-import { appendFileSync, existsSync, readFileSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
+import { appendFileSync, chmodSync, closeSync, existsSync, openSync, readFileSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
 import type { HarnessId, SteerOutcome } from "@sous-run/harnesses";
 import { appendJsonLine, appendJsonLineDurably, readJsonFile, readJsonLines, writeJsonFile, writeJsonFileDurably } from "../json-file.js";
 import { processAlive } from "../process-alive.js";
 import { redactText } from "../redact.js";
 import type { ActivityEntry, ActivityStep, OnActivity } from "../steps/activity.js";
 import type { PlaceNotes } from "../places/places.js";
+import type { SessionRef } from "../protocol/calls.js";
 import type { By, Through } from "./actions.js";
 import type { HomePaths, Place } from "./home.js";
 import type { Priority } from "./slots.js";
-import { activityFile, itemsFile, joinRequestFile, noteFile, pauseRequestFile, recordFile, recordFiles, snapshotFile, stopRequestFile, tellRequestFile } from "./store.js";
+import { activityFile, itemsFile, joinRequestFile, noteFile, pauseRequestFile, recordFile, recordFiles, runStopFile, snapshotFile, stopRequestFile, tellRequestFile } from "./store.js";
 import { Refusal } from "./refusal.js";
 
 export interface RunRecord {
@@ -66,6 +67,9 @@ export interface RunRecord {
   reuseFrom?: string;
   /** The run whose agent started this one. */
   startedByRun?: string;
+  /** The session in startedByRun whose step started this one. The child run stops with that run,
+   *  and `sous show` and the page list it under that session. Older records have none. */
+  startedBySession?: SessionRef;
   /** How the start reached sous. A run an agent or a step started may not reach a people
    *  workflow inside itself, through workflow() or choose(). Older records have none. */
   through?: Through;
@@ -202,6 +206,11 @@ export function loadRecord(paths: HomePaths, runId: string): RunRecord | undefin
 export interface StepStop {
   step: string;
   calls: Array<{ scope: string; label: string; callIndex?: number }>;
+  /** The name of the helper the step is, which stops alone while the run goes on. */
+  child?: string;
+  /** Set when the step has helpers that have not ended. When it runs no call, it waits for them,
+   *  and the run pauses on it. */
+  waits?: true;
 }
 
 /**
@@ -235,18 +244,45 @@ function pauseSignal(pid: number): void {
   }
 }
 
-/** The worker of the run is gone: clear its pid, and drop a pause asked of it, so the next worker
- *  does not pause on it. The pid clears first, so a pause after the take finds no worker. */
+/** Ask the run's worker to stop, as requestPause asks it to pause: the file first, then SIGTERM, and
+ *  only to a worker that listens. The record names the worker from its launch, and a worker that
+ *  Node still loads has no handler, so SIGTERM would end it with no state saved. A worker that takes
+ *  no signal, as a dry run in the cli's process, reads the file. A worker an older sous started never
+ *  reads the file, so it gets SIGTERM alone. A signal that fails throws. */
+export function requestStop(paths: HomePaths, found: RunRecord): void {
+  if (found.pid && found.pauseFile !== true && found.listening === undefined) {
+    process.kill(found.pid, "SIGTERM");
+    return;
+  }
+  writeFileSync(runStopFile(paths, found.runId), "");
+  const record = loadRecord(paths, found.runId);
+  // A worker that ended since the first read took no file, so the stop goes with it.
+  if (!record?.pid) takeStop(paths, found.runId);
+  else if (record.listening === record.pid) process.kill(record.pid, "SIGTERM");
+}
+
+/** The worker of the run is gone: clear its pid, and drop a pause or a stop asked of it, so the next
+ *  worker does not take it. The pid clears first, so a pause after the take finds no worker. */
 export function endWorker(paths: HomePaths, runId: string): void {
   if (!loadRecord(paths, runId)) return;
   updateRecord(paths, runId, { pid: undefined, boot: undefined, listening: undefined, pauseFile: undefined });
   takePause(paths, runId);
+  takeStop(paths, runId);
 }
 
 /** True when a pause was asked since the last take. */
 export function takePause(paths: HomePaths, runId: string): boolean {
+  return take(pauseRequestFile(paths, runId));
+}
+
+/** True when a stop was asked since the last take. */
+export function takeStop(paths: HomePaths, runId: string): boolean {
+  return take(runStopFile(paths, runId));
+}
+
+function take(file: string): boolean {
   try {
-    unlinkSync(pauseRequestFile(paths, runId));
+    unlinkSync(file);
     return true;
   } catch {
     return false;
@@ -282,6 +318,12 @@ export interface TellRequest {
   step: string;
   text: string;
   calls: Array<{ scope: string; label: string; callIndex?: number }>;
+  /**
+   * The step's session that sent the tell on its own run. Its tell follows `say`, so a message
+   * the worker queues for the step's next turn is from this session. A person's tell has none, and
+   * neither has a session's tell to a run it started, since there it acts as the person.
+   */
+  from?: SessionRef;
 }
 
 /** Ask the worker to give a running step a message. Each request is one appended line, as a step stop is. */
@@ -289,15 +331,17 @@ export function requestTell(paths: HomePaths, runId: string, tell: TellRequest):
   appendFileSync(tellRequestFile(paths, runId), `${JSON.stringify(tell)}\n`);
 }
 
-/** What became of a tell at one call: what its turn said, or no_turn when the call was in no turn
- *  that reads a message, such as while it starts, waits for a slot, or between two turns. */
-export type TellOutcome = SteerOutcome | "no_turn";
+/** What became of a tell at one call: what its turn said, queued when its step was between two
+ *  turns and the message waits for the next one, or no_turn when the call was in no turn that reads
+ *  a message, such as while it starts or waits for a slot. */
+export type TellOutcome = SteerOutcome | "queued" | "no_turn";
 
 /** The text of a tell's receipt in the step's activity, by what became of the message. */
 export const TELL_RECEIPTS: Record<TellOutcome, string> = {
   delivered: "delivered",
   not_steerable: "not delivered, the turn takes no message now",
   ended: "not delivered, the turn ended first",
+  queued: "queued for the step's next turn",
   no_turn: "not delivered, the step is not in a turn that can read a message now",
 };
 
@@ -311,11 +355,22 @@ export function takeTells(paths: HomePaths, runId: string): TellRequest[] {
 export interface JoinRequest {
   sessionId: string;
   pid: number;
+  /** The endpoint token the person's program sends, which the join process made. The request file
+   *  is the one place it is written, readable by the person alone, until the worker takes it. */
+  token?: string;
+  /** The session as the endpoint names it in each call it records. */
+  session?: SessionRef;
+  /** The index of the turn stepped into, whose row the joined session's calls go in. */
+  turn?: number;
 }
 
-/** Ask the worker to hand a session to a `sous join`. Each request is one appended line, as a step stop is. */
+/** Ask the worker to hand a session to a `sous join`. Each request is one appended line, as a step
+ *  stop is. The file is the person's alone before a line goes in, since a line may hold a token. */
 export function requestJoin(paths: HomePaths, runId: string, join: JoinRequest): void {
-  appendFileSync(joinRequestFile(paths, runId), `${JSON.stringify(join)}\n`);
+  const file = joinRequestFile(paths, runId);
+  closeSync(openSync(file, "a", 0o600));
+  chmodSync(file, 0o600);
+  appendFileSync(file, `${JSON.stringify(join)}\n`);
 }
 
 /** The joins asked since the last take, as takeStepStops takes the stops. */
@@ -364,12 +419,12 @@ export function activityWriter(paths: HomePaths, runId: string, secrets: readonl
   const hidden = secrets.filter((value) => value.length >= SECRET_MIN);
   let seq: number | undefined;
   return (step, entry) => {
-    const { kind, tool, id } = entry;
+    const { kind, tool, id, subagent } = entry;
     const text = hidden.reduce((out, value) => out.split(value).join("[REDACTED]"), redactText(entry.text).value);
     const cut = text.length <= ACTIVITY_TEXT ? text : kind === "output" ? text.slice(-ACTIVITY_TEXT) : text.slice(0, ACTIVITY_TEXT);
     try {
       seq ??= readActivity(paths, runId).reduce((last, line) => Math.max(last, line.seq), 0);
-      appendJsonLine(file, { seq: seq + 1, at: new Date().toISOString(), ...step, kind, ...(tool === undefined ? {} : { tool }), text: cut, ...(id === undefined ? {} : { id }) });
+      appendJsonLine(file, { seq: seq + 1, at: new Date().toISOString(), ...step, kind, ...(tool === undefined ? {} : { tool }), text: cut, ...(id === undefined ? {} : { id }), ...(subagent === undefined ? {} : { subagent }) });
       seq += 1;
     } catch {
       // The activity is for people to read. The step goes on.
@@ -436,6 +491,24 @@ export function listRecords(paths: HomePaths): RunRecord[] {
   return out.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
 }
 
+/** The runs that steps of this run started with `sous run`, oldest first: the records whose
+ *  startedByRun names it. Each that a session started names that session in startedBySession. */
+export function childRuns(paths: HomePaths, runId: string, records = listRecords(paths)): RunRecord[] {
+  return records.filter((record) => record.startedByRun === runId && record.runId !== runId).reverse();
+}
+
+/** Every run under this one: each of its child runs, followed by the runs under that one. The
+ *  records are read once, and a record that names a run above it is listed once and walked no further. */
+export function runsUnder(paths: HomePaths, runId: string): RunRecord[] {
+  const records = listRecords(paths);
+  const seen = new Set([runId]);
+  const under = (id: string): RunRecord[] =>
+    childRuns(paths, id, records)
+      .filter((child) => !seen.has(child.runId) && seen.add(child.runId))
+      .flatMap((child) => [child, ...under(child.runId)]);
+  return under(runId);
+}
+
 /** Find a run by its full id or a unique start of it. */
 export function findRecord(paths: HomePaths, idOrPrefix: string): RunRecord | undefined {
   if (!RUN_ID.test(idOrPrefix)) {
@@ -450,6 +523,13 @@ export function findRecord(paths: HomePaths, idOrPrefix: string): RunRecord | un
     throw new Refusal("no_such_run", `"${idOrPrefix}" matches ${matches.length} runs: ${ids}. Give more of the id.`, "Give the id of a run, or a unique start of one.", "sous list --json");
   }
   return matches[0];
+}
+
+/** The run with this id or a unique start of it. Refused with no_such_run when no run has it. */
+export function needRecord(paths: HomePaths, id: string): RunRecord {
+  const record = findRecord(paths, id);
+  if (!record) throw new Refusal("no_such_run", `no run "${id}". sous list shows the runs.`, "Give the id of a run, or a unique start of one.", "sous status --json");
+  return record;
 }
 
 /** True when the run's worker runs: its pid lives, and was saved in this boot. */

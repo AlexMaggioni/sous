@@ -23,6 +23,7 @@ import { join } from "node:path";
 import { describe, test, type TestContext } from "node:test";
 import { listRecords } from "@sous-run/engine";
 import { readState } from "@sous-run/engine/testing";
+import { sentTimes, sessionPrompts } from "../helpers/capstones.js";
 import { liveWorld, programPrompts, turnLine, turnsOf, type LiveWorld, type RunState } from "../helpers/live-run.js";
 import { TEST_COMMAND, plantStubs } from "../helpers/stub-repo.js";
 
@@ -129,11 +130,12 @@ function wentOnInSession(t: TestContext, program: "claude" | "codex", result: un
   assert.ok((result as string).includes(WORD), `the implementer answered ${JSON.stringify(result)}`);
   const sessions = new Set(turnsOf(state, "implementer").map((turn) => turn.sessionId));
   assert.deepEqual([...sessions], [sessionId], "every turn ran in the held session");
-  const prompts = programPrompts(program, sessionId);
+  const prompts = sessionPrompts(program, sessionId);
   t.diagnostic(`the session's user messages: ${JSON.stringify(prompts.map((text) => text.slice(0, 120)))}`);
-  assert.equal(prompts.filter((text) => text.includes(REMEMBER)).length, 1, "the first prompt was sent once");
-  assert.equal(prompts.filter((text) => text.includes(SLOW)).length, 1, "the held prompt was not sent again");
-  assert.ok(prompts.some((text) => text.includes(CONTINUE)), "the resume went on with the continuation");
+  const times = sentTimes(prompts, [REMEMBER, SLOW, CONTINUE]);
+  assert.equal(times[REMEMBER], 1, "the first prompt was sent once");
+  assert.equal(times[SLOW], 1, "the held prompt was not sent again");
+  assert.ok(times[CONTINUE]! > 0, "the resume went on with the continuation");
 }
 
 describe("a stop does not lose the session", { skip: ON ? false : "set SOUS_LIVE_STOP=1 to run it, on your own logins" }, () => {

@@ -9,6 +9,7 @@ import type { JournalEntry, WorkflowCallRecord } from "../src/workflow-result.js
 import { WorkflowError, WorkflowErrorCode } from "../src/errors.js";
 import { isStepFailedPause, runWorkflow } from "../src/workflow.js";
 import { journalResume } from "./helpers/journal-resume.js";
+import { reporting } from "./helpers/runners.js";
 
 const meta = (name: string, body: string) =>
   `export const meta = { name: ${JSON.stringify(name)}, description: 'manifest test' }\n${body}`;
@@ -54,7 +55,7 @@ return { success, confirmed, exhausted }`,
       ),
       {
         runId: "manifest-run",
-        agent: runner,
+        agent: reporting(runner),
         persistLogs: false,
         confirm: async () => true,
         onCallRecord: (record) => { mixedCalls.push(record); },
@@ -65,7 +66,7 @@ return { success, confirmed, exhausted }`,
       meta("terminal-hard", `try { await agent('hard', { label: 'hard' }) } catch {}\nreturn null`),
       {
         runId: "manifest-hard",
-        agent: runner,
+        agent: reporting(runner),
         persistLogs: false,
         onCallRecord: (record) => { hardCalls.push(record); },
       },
@@ -79,7 +80,7 @@ return null`,
       ),
       {
         runId: "manifest-checkpoints",
-        agent: runner,
+        agent: reporting(runner),
         persistLogs: false,
         confirm: async () => new Map(),
         onCallRecord: (record) => { checkpointCalls.push(record); },
@@ -141,12 +142,12 @@ return { a, c }`,
     );
     const first = await runWorkflow(script, {
       runId: "recording",
-      agent: {
+      agent: reporting({
         async run(_prompt, options) {
           options?.onUsage?.(usage(9));
           return "live";
         },
-      },
+      }),
       persistLogs: false,
       confirm: async () => "yes",
       onAgentJournal: (entry) => journal.push(entry),
@@ -154,7 +155,7 @@ return { a, c }`,
     assert.equal(first.calls?.length, 2);
 
     const replay = await runWorkflow(script, {
-      agent: { async run() { throw new Error("must not run"); } },
+      agent: reporting({ async run() { throw new Error("must not run"); } }),
       ...journalResume(journal, "replay"),
       persistLogs: false,
     });
@@ -169,7 +170,7 @@ return { a, c }`,
     const result = await runWorkflow(
       meta("error-event", `try { await agent('hard', { label: 'hard' }) } catch {}\nreturn 'caught'`),
       {
-        agent: {
+        agent: reporting({
           async run() {
             throw new WorkflowError("typed", WorkflowErrorCode.AUTH_REQUIRED, {
               recoverable: false,
@@ -185,7 +186,7 @@ return { a, c }`,
               authContext: { backendId: "backend", methods: [] },
             });
           },
-        },
+        }),
         persistLogs: false,
         onCallRecord: (record) => { row = record; },
         onAgentEnd: (event) => { eventError = event.errorRecord; },
@@ -217,7 +218,7 @@ return { a, c }`,
       meta("cwd-death", `try { await agent('bad', { label: 'bad', cwd: 42 }) } catch {}\nreturn 'caught'`),
       {
         runId: "cwd-death",
-        agent: { async run() { return "unused"; } },
+        agent: reporting({ async run() { return "unused"; } }),
         persistLogs: false,
       },
     );
@@ -230,7 +231,7 @@ return { a, c }`,
     const run = runWorkflow(meta("abort-row", `return await agent('wait', { label: 'wait' })`), {
       runId: "abort-row",
       signal: controller.signal,
-      agent: {
+      agent: reporting({
         async run(_prompt, options) {
           started();
           return await new Promise((_resolve, reject) => {
@@ -241,7 +242,7 @@ return { a, c }`,
             );
           });
         },
-      },
+      }),
       persistLogs: false,
       onCallRecord: (row) => engineRows.push(row),
     });
@@ -266,13 +267,13 @@ return [a, b]`,
         ),
         {
           cwd,
-          agent: {
+          agent: reporting({
             async run(_prompt, options) {
               call++;
               if (call === 1) options?.onUsage?.(usage(11));
               return call === 1 ? "x" : "four";
             },
-          },
+          }),
           maxAgents: 7,
           concurrency: 3,
           agentRetries: 99,
@@ -284,7 +285,8 @@ return [a, b]`,
         concurrency: 3,
         agentRetries: 4,
       });
-      const estimated = Math.ceil(JSON.stringify("four").length / 4) +
+      // The steps run until done, so the estimate counts the status object b's turn gave.
+      const estimated = Math.ceil(JSON.stringify({ status: "done", result: "four", message: null }).length / 4) +
         Math.ceil(JSON.stringify("long prompt").length / 4);
       assert.equal(result.tokenUsage?.total, 11 + estimated);
       assert.equal(result.calls?.some((row) => Object.hasOwn(row, "budgetDebit")), false);
@@ -309,13 +311,13 @@ return await pending`,
       ),
       {
         concurrency: 2,
-        agent: {
+        agent: reporting({
           async run(prompt) {
             if (prompt === "slow") await firstBlocked;
             else setTimeout(releaseFirst, 5);
             return prompt;
           },
-        },
+        }),
         persistLogs: false,
       },
     );
@@ -331,7 +333,7 @@ return await pending`,
 try { await agent('two', { label: 'two' }) } catch {}
 return 'done'`,
       ),
-      { agent: { async run() { return "ok"; } }, maxAgents: 1, persistLogs: false },
+      { agent: reporting({ async run() { return "ok"; } }), maxAgents: 1, persistLogs: false },
     );
     assert.equal(gated.callsAllocated, 1);
     assert.deepEqual(gated.calls?.map((row) => row.index), [0]);
@@ -340,7 +342,7 @@ return 'done'`,
     const floated = await runWorkflow(
       meta("floated", `void agent('later', { label: 'later' })\nreturn 'early'`),
       {
-        agent: { async run() { return await new Promise<string>((resolve) => { finish = resolve; }); } },
+        agent: reporting({ async run() { return await new Promise<string>((resolve) => { finish = resolve; }); } }),
         persistLogs: false,
       },
     );

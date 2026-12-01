@@ -253,13 +253,15 @@ function isProvenance(value: unknown): boolean {
   const text = isProjectedText;
   if (value.source === "live") {
     return hasOptional(value, "overrideModel", text) &&
-      hasOptional(value, "continuation", isContinuationAttempt);
+      hasOptional(value, "continuation", isContinuationAttempt) &&
+      hasOptional(value, "sent", (sent) => sent === false);
   }
   if (value.source !== "replay") return false;
   return (
     hasOptional(value, "recordedRunId", text) &&
     hasOptional(value, "recordedIndex", isNonNegativeSafeInteger) &&
-    hasOptional(value, "hashMatched", isBoolean)
+    hasOptional(value, "hashMatched", isBoolean) &&
+    hasOptional(value, "sent", (sent) => sent === false)
   );
 }
 
@@ -423,7 +425,8 @@ function isPersistedEvent(value: unknown): boolean {
         hasOptional(value, "idleTimeoutMs", (candidate) => candidate === null || isNonNegativeFinite(candidate)) &&
         hasRequired(value, "callIndex", isNonNegativeSafeInteger) &&
         hasOptional(value, "path", isProjectedText) &&
-        hasOptional(value, "room", (room) => isObject(room) && hasRequired(room, "name", isProjectedText) && hasRequired(room, "call", isNonNegativeSafeInteger))
+        hasOptional(value, "room", (room) => isObject(room) && hasRequired(room, "name", isProjectedText) && hasRequired(room, "call", isNonNegativeSafeInteger)) &&
+        hasOptional(value, "inSend", (at) => isObject(at) && hasRequired(at, "send", isPositiveSafeInteger) && hasRequired(at, "turn", isPositiveSafeInteger) && hasRequired(at, "first", isNonNegativeSafeInteger))
       );
     case "agentEnd":
       return (
@@ -442,6 +445,7 @@ function isPersistedEvent(value: unknown): boolean {
         hasOptional(value, "backendId", isProjectedText) &&
         hasOptional(value, "provenance", isProvenance) &&
         hasOptional(value, "errorRecord", isRecordedError) &&
+        hasOptional(value, "silent", (candidate) => candidate === true) &&
         !hasOwn(value, "session")
       );
     case "tokenUsage":

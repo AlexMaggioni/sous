@@ -31,7 +31,7 @@ const REMEMBER = `Remember the code word ${WORD}. Reply with only OK.`;
 const REVIEW = "If this conversation gave you a code word, reply with only that word. Otherwise reply with only NONE.";
 const RECALL = "Reply with only the code word this conversation gave you, or NONE.";
 /** Variables of the caller's shell that would put the run in another home or inside another run. */
-const DROPPED = ["SOUS_HOME", "SOUS_RUN_ID", "CLAUDECODE", "CLAUDE_CODE_SESSION_ID", "CODEX_THREAD_ID"];
+const DROPPED = ["SOUS_HOME", "SOUS_RUN_ID", "SOUS_SESSION_TOKEN", "CLAUDECODE", "CLAUDE_CODE_SESSION_ID", "CODEX_THREAD_ID"];
 
 const PACKAGE = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 /** The built sous command, the cli package's bin. */

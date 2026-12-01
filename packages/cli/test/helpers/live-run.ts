@@ -7,7 +7,7 @@
 // test reads those files and writes nothing there.
 
 import { spawn } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -17,7 +17,7 @@ import { git } from "./git.js";
 
 /** Variables of the caller's shell that would put the run in another home or inside another run.
  *  NODE_TEST_CONTEXT would make a `node --test` that a step runs think it is inside this test. */
-const DROPPED = ["NODE_TEST_CONTEXT", "SOUS_HOME", "SOUS_RUN_ID", "CLAUDECODE", "CLAUDE_CODE_SESSION_ID", "CODEX_THREAD_ID"];
+const DROPPED = ["NODE_TEST_CONTEXT", "SOUS_HOME", "SOUS_RUN_ID", "SOUS_SESSION_TOKEN", "CLAUDECODE", "CLAUDE_CODE_SESSION_ID", "CODEX_THREAD_ID"];
 
 const PACKAGE = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 /** The built sous command, the cli package's bin. */
@@ -51,9 +51,12 @@ export interface LiveWorld {
   state(): RunState;
 }
 
-/** A new world. Its runs' workers and the service stop when the test `t` ends. */
-export function liveWorld(t: { after(fn: () => void): void }, name: string): LiveWorld {
-  const dir = realpathSync(mkdtempSync(join(tmpdir(), `sous-live-${name}-`)));
+/** A new world. Its runs' workers and the service stop when the test `t` ends. Its folders are
+ *  named by their real path, unless `real` is false: then they keep the temp folder's name as the
+ *  system gives it, such as /var/folders on macOS, where the real path is /private/var/folders. */
+export function liveWorld(t: { after(fn: () => void): void }, name: string, { real = true }: { real?: boolean } = {}): LiveWorld {
+  const made = mkdtempSync(join(tmpdir(), `sous-live-${name}-`));
+  const dir = real ? realpathSync(made) : made;
   const home = join(dir, "home");
   mkdirSync(home);
   writeFileSync(join(home, "config.json"), JSON.stringify({ notify: false }));
@@ -162,6 +165,66 @@ function jsonLines(file: string): Array<Record<string, unknown>> {
         return [];
       }
     });
+}
+
+/**
+ * Every line of the file a program keeps for a session, oldest first: Claude Code's session file
+ * under CLAUDE_CONFIG_DIR, or ~/.claude, and Codex's rollout of the thread under CODEX_HOME, or
+ * ~/.codex.
+ */
+export function programLines(program: "claude" | "codex", sessionId: string): Array<Record<string, unknown>> {
+  if (program === "claude") {
+    const folder = join(process.env.CLAUDE_CONFIG_DIR ?? join(homedir(), ".claude"), "projects");
+    const [file] = filesUnder(folder, (name) => name === `${sessionId}.jsonl`);
+    if (!file) throw new Error(`no Claude Code session file for ${sessionId} under ${folder}`);
+    return jsonLines(file);
+  }
+  const folder = join(process.env.CODEX_HOME ?? join(homedir(), ".codex"), "sessions");
+  const [file] = filesUnder(folder, (name) => name.startsWith("rollout-") && name.endsWith(`${sessionId}.jsonl`));
+  if (!file) throw new Error(`no Codex rollout for thread ${sessionId} under ${folder}`);
+  return jsonLines(file);
+}
+
+/**
+ * The output schemas a program's own record of a session shows, none when sous sent the program
+ * none. An output schema gives the model Claude Code's StructuredOutput tool, and its answer comes
+ * as a call of it. Codex keeps each turn's settings in a turn_context line of its rollout, the
+ * output schema with them.
+ */
+export function nativeSchemas(program: "claude" | "codex", sessionId: string): unknown[] {
+  const lines = programLines(program, sessionId);
+  if (program === "claude") {
+    return lines.flatMap((line) => {
+      const content = (line.message as { content?: unknown } | undefined)?.content;
+      return Array.isArray(content) ? content.filter((block: { type?: string; name?: string }) => block.type === "tool_use" && block.name === "StructuredOutput") : [];
+    });
+  }
+  const contexts = lines.filter((line) => line.type === "turn_context").map((line) => line.payload as Record<string, unknown>);
+  if (contexts.length === 0) throw new Error(`the rollout of thread ${sessionId} keeps no turn context`);
+  return contexts.flatMap((context) => Object.entries(context).filter(([key, value]) => /schema/i.test(key) && value !== null && value !== undefined));
+}
+
+/**
+ * Puts Codex on a scratch CODEX_HOME for the test `t`: the folder codex-home in `dir`, with a copy
+ * of your auth.json and a config.toml that only turns the update check off. A live Codex run then
+ * loads none of your own MCP servers, hooks or trust entries, and writes its rollouts and trust
+ * entries there. It sets CODEX_HOME in this process, so `sous run` and programPrompts use the
+ * folder. When the test ends, it puts CODEX_HOME back and removes the folder, so read a rollout in
+ * the test's body. It gives the variable to export in a shell the test starts.
+ */
+export function scratchCodexHome(t: { after(fn: () => void): void }, dir: string): { CODEX_HOME: string } {
+  const codexHome = join(dir, "codex-home");
+  mkdirSync(codexHome);
+  copyFileSync(join(process.env.CODEX_HOME ?? join(homedir(), ".codex"), "auth.json"), join(codexHome, "auth.json"));
+  writeFileSync(join(codexHome, "config.toml"), "check_for_update_on_startup = false\n");
+  const before = process.env.CODEX_HOME;
+  process.env.CODEX_HOME = codexHome;
+  t.after(() => {
+    if (before === undefined) delete process.env.CODEX_HOME;
+    else process.env.CODEX_HOME = before;
+    rmSync(codexHome, { recursive: true, force: true });
+  });
+  return { CODEX_HOME: codexHome };
 }
 
 /**

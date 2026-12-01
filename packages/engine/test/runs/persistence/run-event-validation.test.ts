@@ -97,6 +97,12 @@ const rows: Array<{ name: string; event: Record<string, unknown>; ok: boolean }>
   { name: "agentStart with a negative idle timeout", event: { ...agentStart, idleTimeoutMs: -1 }, ok: false },
   { name: "agentStart with an idle timeout that is text", event: { ...agentStart, idleTimeoutMs: "10m" }, ok: false },
   { name: "agentStart with no prompt", event: { type: "agentStart", label: "writer", callIndex: 0 }, ok: false },
+  { name: "agentStart with its send and turn", event: { ...agentStart, inSend: { send: 1, turn: 2, first: 0 } }, ok: true },
+  { name: "agentStart with send 0", event: { ...agentStart, inSend: { send: 0, turn: 1, first: 0 } }, ok: false },
+  { name: "agentStart with turn 0", event: { ...agentStart, inSend: { send: 1, turn: 0, first: 0 } }, ok: false },
+  { name: "agentStart with no turn in its send", event: { ...agentStart, inSend: { send: 1, first: 0 } }, ok: false },
+  { name: "agentStart with no first call in its send", event: { ...agentStart, inSend: { send: 1, turn: 2 } }, ok: false },
+  { name: "agentStart with a first call below 0", event: { ...agentStart, inSend: { send: 1, turn: 2, first: -1 } }, ok: false },
 
   { name: "paused with no reason and nothing else", event: paused({}), ok: true },
   { name: "paused with no reason and an error record", event: paused({ errorRecord }), ok: false },

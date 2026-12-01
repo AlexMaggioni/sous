@@ -35,19 +35,23 @@ import type {
 import type { AuthErrorContext, CheckpointContext } from "../../errors.js";
 import { WorkflowErrorCode } from "../../errors.js";
 import type { RoomRecord } from "../../display.js";
-import type { RoomTag } from "../../run-events.js";
+import type { RecordedCall } from "../../protocol/calls.js";
+import type { FailedCallRecord, InSend, RoomTag } from "../../run-events.js";
 import type { RunEnvironmentIdentity } from "../../run-environment.js";
 import { createRunEventLog, type RunEventPersistence } from "./run-event-persistence.js";
 import { workflowProjectPaths } from "./project-paths.js";
 
 export type { RunStatus } from "../../workflow-result.js";
 
-export interface PersistedAgentState {
+/** A step that failed keeps what its call did before it failed (FailedCallRecord). */
+export interface PersistedAgentState extends FailedCallRecord {
   id: number;
   label: string;
   phase?: string;
-  prompt: string;
-  status: "queued" | "running" | "done" | "error" | "skipped";
+  /** Absent on a turn that sent its program nothing. */
+  prompt?: string;
+  /** "silent" is a call whose turn ended with no report. */
+  status: "queued" | "running" | "done" | "silent" | "error" | "skipped";
   result?: unknown;
   /** Persisted display projection of the result. */
   resultPreview?: string;
@@ -72,6 +76,8 @@ export interface PersistedAgentState {
   provenance?: AgentResultProvenance;
   /** The room whose turn this step is. */
   room?: RoomTag;
+  /** Which send of its session this turn belongs to, and its turn within that send. */
+  inSend?: InSend;
 }
 
 export interface PersistedResumeFormat {
@@ -127,6 +133,16 @@ export interface WorkflowScriptRevision {
   /** SHA-256 of the revised script text. */
   scriptHash: string;
   revisedAt: string;
+}
+
+/** A question the run waits on: an ask(), a breakpoint() or an agent's question. The run saves it
+ *  when the host is asked and drops it when the question's call row comes. A run whose process
+ *  died while it waited gets a failed call row from it, so a resume asks it again at its index. */
+export interface AskingCall {
+  scope: string;
+  callIndex: number;
+  hash: string;
+  path?: string;
 }
 
 export interface PersistedRunState {
@@ -207,6 +223,10 @@ export interface PersistedRunState {
   journal?: JournalEntry[];
   /** Cached results of nested runs' calls, each under its child run id (scope). */
   nestedJournal?: JournalEntry[];
+  /** The joined calls whose call has no journal row yet, until the row is written. */
+  joining?: RecordedCall[];
+  /** The questions the run waits on, until their call rows come. */
+  asking?: AskingCall[];
   /** Additive terminal observability; absent on legacy runs and when no event occurred. */
   fallbacks?: WorkflowRunFallback[];
   checkpointsTaken?: WorkflowCheckpointTaken[];

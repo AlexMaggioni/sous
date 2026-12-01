@@ -13,6 +13,8 @@ export class Tells {
   private readonly waiting = new Map<string, { text: string; settle(outcome: SteerOutcome): void }>();
   /** Every tell sent, by id, so a repeated id gets the first one's outcome and sends nothing. */
   private readonly sent = new Map<string, Promise<SteerOutcome>>();
+  /** The tells sent that no result has listed yet and that did not end. */
+  private readonly unanswered = new Set<string>();
   private state: "new" | "open" | "closed" = "new";
   private wake?: () => void;
 
@@ -44,11 +46,22 @@ export class Tells {
   lifecycle(uuid: string, state: string) {
     if (state === "started" || state === "completed") this.settle(uuid, "delivered");
     else if (state === "cancelled") this.settle(uuid, "ended");
+    // Claude Code ends a message's command once the turn that read it ends.
+    if (state === "completed" || state === "cancelled") this.unanswered.delete(uuid);
   }
 
-  /** The uuids a result lists in user_message_uuids: the messages its turn read. */
-  consumed(uuids: readonly string[] = []) {
-    for (const uuid of uuids) this.settle(uuid, "delivered");
+  /** The uuids a result lists in user_message_uuids: the messages its turn read. True when one of them is a tell. */
+  consumed(uuids: readonly string[] = []): boolean {
+    for (const uuid of uuids) {
+      this.settle(uuid, "delivered");
+      this.unanswered.delete(uuid);
+    }
+    return uuids.some((uuid) => this.sent.has(uuid));
+  }
+
+  /** A tell went to the program and no result has listed it yet: the turn that reads it is still to come. */
+  pending(): boolean {
+    return this.unanswered.size > 0;
   }
 
   /** Each tell as the SDK should send it, until the seam closes. */
@@ -66,6 +79,7 @@ export class Tells {
     if (this.state !== "open") return Promise.resolve("ended");
     const outcome = new Promise<SteerOutcome>((settle) => {
       this.waiting.set(id, { text, settle });
+      this.unanswered.add(id);
       this.outbox.push({
         type: "user",
         message: { role: "user", content: [{ type: "text", text }] },
@@ -83,6 +97,7 @@ export class Tells {
     const tell = this.waiting.get(id);
     if (!tell) return;
     this.waiting.delete(id);
+    if (outcome === "ended") this.unanswered.delete(id);
     if (outcome === "delivered") this.delivered(tell.text);
     tell.settle(outcome);
   }

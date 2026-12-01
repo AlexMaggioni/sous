@@ -17,6 +17,7 @@ import { isStepFailedPause, runWorkflow, type JournalEntry, type WorkflowRunOpti
 import { fakePlace, onFakes, wentOn, type FakePlace } from "../helpers/fake-steps.js";
 import { journalResume } from "../helpers/journal-resume.js";
 import { boom, quiet, setup } from "../runs/fixture.js";
+import { reporting } from "../helpers/runners.js";
 
 for (const name of ["CLAUDE_CODE_OAUTH_TOKEN", "CLAUDE_CONFIG_DIR", "CODEX_HOME"]) delete process.env[name];
 
@@ -29,7 +30,7 @@ async function run(place: FakePlace, body: string, extra: Partial<WorkflowRunOpt
   const journal: JournalEntry[] = [];
   const agent = createSteps(onFakes(place));
   try {
-    const result = await runWorkflow(`${meta}\n${body}`, { agent, persistLogs: false, cwd: place.cwd, onAgentJournal: (entry) => journal.push(entry), ...extra });
+    const result = await runWorkflow(`${meta}\n${body}`, { agent: agent, persistLogs: false, cwd: place.cwd, onAgentJournal: (entry) => journal.push(entry), ...extra });
     return { result, journal };
   } finally {
     await agent.dispose();
@@ -182,17 +183,22 @@ ${caught ? "try {\n  await s.send('Build it.', { maxTurns: 2 })\n  return 'no li
 });
 
 describe("ask false", () => {
-  it("drops question from the schema, and hashes apart from a step that may ask", async () => {
+  it("refuses a question report and the program's question tool, and hashes apart from a step that may ask", async () => {
     const body = (options: string) => `const s = session({ label: 'impl', model: '${MODEL}' })\nreturn await s.send('Build it.'${options})`;
+    // Each turn reports a question, then done. A step that may ask stops at the question.
+    const rules = [{ calls: [{ tool: "report", args: { status: "question", message: "Which API?" } }, { tool: "report", args: { status: "done", result: "Built." } }] }];
     // The fakes log where the last fakePlace() points them, so each place is made right before its run.
     const asking = fakePlace();
     const first = await run(asking, body(""));
-    const silent = fakePlace();
+    const silent = fakePlace(rules);
     const second = await run(silent, body(", { ask: false }"));
     const third = await run(fakePlace(), body(", { ask: true }"));
-    const statuses = (place: FakePlace) => (place.lines()[0]?.schema as { properties: { status: { anyOf: Array<{ enum?: string[] }> } } }).properties.status.anyOf[0]?.enum;
-    assert.deepEqual(statuses(asking), ["done", "working", "question"]);
-    assert.deepEqual(statuses(silent), ["done", "working"]);
+    const replies = (journal: JournalEntry[]) => agentRows(journal)[0]?.toolCalls?.map((call) => (call.reply.accepted ? "accepted" : call.reply.code));
+    assert.deepEqual(replies(second.journal), ["ask_off", "accepted"]);
+    assert.equal(second.result.result, "Built.");
+    const deniesAsk = (place: FakePlace) => place.lines()[0]?.disallowedTools?.includes("AskUserQuestion");
+    assert.equal(deniesAsk(asking), false);
+    assert.equal(deniesAsk(silent), true);
     assert.notEqual(agentRows(second.journal)[0]?.hash, agentRows(first.journal)[0]?.hash);
     assert.equal(agentRows(third.journal)[0]?.hash, agentRows(first.journal)[0]?.hash, "ask true is the default");
   });
@@ -236,7 +242,7 @@ describe("a question", () => {
       },
     };
     const record = createRun(paths, { who: PERSON, workflow: "loop", projectDir, inputs: {} });
-    const worker = runWorker(record.runId, "start", { paths, inner, pollMs: 20, log: quiet });
+    const worker = runWorker(record.runId, "start", { paths, inner: reporting(inner), pollMs: 20, log: quiet });
 
     let question: ReturnType<typeof runQuestions>[number] | undefined;
     for (let waited = 0; !question && waited < 15_000; waited += 20) {
@@ -279,7 +285,7 @@ describe("a question", () => {
       },
     };
     const record = createRun(paths, { who: PERSON, workflow: "loop", projectDir, inputs: {} });
-    const first = runWorker(record.runId, "start", { paths, inner, pollMs: 20, log: quiet });
+    const first = runWorker(record.runId, "start", { paths, inner: reporting(inner), pollMs: 20, log: quiet });
     let question: ReturnType<typeof runQuestions>[number] | undefined;
     for (let waited = 0; !question && waited < 15_000; waited += 20) {
       question = runQuestions(paths, record.runId)[0];
@@ -291,7 +297,7 @@ describe("a question", () => {
     assert.deepEqual(seen, ["Build the endpoint.", CONTINUE]);
 
     crash = false;
-    const resumed = await runWorker(record.runId, "resume", { paths, inner, pollMs: 20, log: quiet });
+    const resumed = await runWorker(record.runId, "resume", { paths, inner: reporting(inner), pollMs: 20, log: quiet });
     assert.equal(resumed?.status, "completed");
     assert.equal(resumed?.result, "404 it is.");
     assert.deepEqual(seen.slice(2), [CONTINUE], "the question's turn and the join row replay, and only the failed turn runs again");

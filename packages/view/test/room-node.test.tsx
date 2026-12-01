@@ -1,6 +1,6 @@
 // A room in the graph: a box with a lane per member. In a run, a room's turns are the members'
-// steps, each tagged with the room's name and call, and they fill the room's lanes, never the nodes
-// of the members' own sends around it.
+// steps, each tagged with the room's name, call and talk, and they fill the room's lanes, never the
+// nodes of the members' own sends around it. Each talk() of a room is a box of its own.
 import { render, screen, within } from "@testing-library/react";
 import { describe, expect, test } from "vitest";
 import type { Flow, FlowNode, FlowStep, Question, Room, Status, Step } from "../src/api/contract.ts";
@@ -16,7 +16,7 @@ const step = (kind: FlowStep["kind"], label: string, more: Partial<FlowStep> = {
 const flow = (...nodes: FlowNode[]): Flow => ({ nodes, notes: [] });
 const NOW = Date.parse("2026-11-25T10:00:00Z");
 
-type Turn = [label: string, status: Status, room?: [name: string, call: number]];
+type Turn = [label: string, status: Status, room?: [name: string, call: number, talk?: number]];
 
 /** Agent steps as the engine records them, one minute apart, each 30s long unless it runs. */
 function ran(list: Turn[]): Step[] {
@@ -30,7 +30,7 @@ function ran(list: Turn[]): Step[] {
     status,
     startedAt: new Date(NOW - (list.length - i) * 60_000).toISOString(),
     ...(status === "running" ? {} : { durationMs: 30_000 }),
-    ...(room ? { room: { name: room[0], call: room[1] } } : {}),
+    ...(room ? { room: { name: room[0], call: room[1], ...(room[2] === undefined ? {} : { talk: room[2] }) } } : {}),
   }));
 }
 
@@ -204,6 +204,54 @@ describe("a room in a run", () => {
       ["a", "r1:3", "done"],
       ["b", "r1:4", "running"],
     ]);
+  });
+
+  test("each talk() of one room is a box of its own, with its own turns and how that talk ended", () => {
+    const talks = flow(step("room", "plan", { members: ["a", "b"] }), step("room", "plan", { members: ["a", "b"] }));
+    const steps = ran([
+      ["a", "done", ["plan", 1, 1]],
+      ["b", "done", ["plan", 1, 1]],
+      ["a", "done", ["plan", 1, 2]],
+      ["b", "done", ["plan", 1, 2]],
+    ]);
+    const { graph, asRan } = runGraph({
+      flow: talks,
+      steps,
+      rooms: [record({ rounds: 2, ended: "decided", talks: [{ rounds: 1, ended: "paused" }, { rounds: 1, ended: "decided" }] })],
+      status: "done",
+      now: NOW,
+    });
+    expect(asRan).toBe(false);
+    const [first, second] = boxes(graph).filter((b) => b.kind === "room");
+    expect(first).toMatchObject({ status: "done", sub: "paused, 1 round", room: { name: "plan", call: 1, talk: 1 } });
+    expect(second).toMatchObject({ status: "done", sub: "decided, 1 round", room: { name: "plan", call: 1, talk: 2 } });
+    expect(lanes(first).map((l) => [l.label, l.step])).toEqual([
+      ["a", "r1:1"],
+      ["b", "r1:2"],
+    ]);
+    expect(lanes(second).map((l) => [l.label, l.step])).toEqual([
+      ["a", "r1:3"],
+      ["b", "r1:4"],
+    ]);
+  });
+
+  test("while a room's second talk() runs, its first shows how it ended and the second talks", () => {
+    const talks = flow(step("room", "plan", { members: ["a", "b"] }), step("room", "plan", { members: ["a", "b"] }));
+    const { graph } = runGraph({
+      flow: talks,
+      steps: ran([
+        ["a", "done", ["plan", 1, 1]],
+        ["b", "done", ["plan", 1, 1]],
+        ["a", "done", ["plan", 1, 2]],
+        ["b", "done", ["plan", 1, 2]],
+      ]),
+      rooms: [record({ rounds: 2, ended: undefined, talks: [{ rounds: 1, ended: "paused" }, { rounds: 1 }] })],
+      status: "running",
+      now: NOW,
+    });
+    const [first, second] = boxes(graph).filter((b) => b.kind === "room");
+    expect(first).toMatchObject({ status: "done", sub: "paused, 1 round" });
+    expect(second).toMatchObject({ status: "running", sub: "round 2" });
   });
 
   test("a room the text leaves unnamed takes the room the engine named for it", () => {

@@ -1,11 +1,19 @@
-// What a turn's status is. A turn that runs until "done" answers with one flat object, through the
-// program's native schema. The object's field descriptions carry the contract, since no prompt or
-// system text does. Nothing here does I/O.
-
-export { REPORT_PROMPT } from "../steps/answer.js";
+// What a turn's status is. A step that runs until "done" gets one flat object per turn, from the
+// session's report to sous: its status, its result and its message. Nothing here does I/O.
 
 /** The turn sous sends after "working", and after the person leaves a session they stepped into. */
 export const CONTINUE_PROMPT = "Continue the task.";
+
+/** The row of a turn the person stepped into with `sous join`: the agent is still working, so the
+ *  step sends its next turn once the person leaves the session. */
+export const JOINED = { status: "working", result: null, message: "The person stepped in." } as const;
+
+/** True for a turn after which the session was the person's: one that asked, or that the person
+ *  stepped into. The next turn may then end on the person's report and send nothing. */
+export function handedOver(value: unknown): boolean {
+  const { status, message } = (value ?? {}) as { status?: unknown; message?: unknown };
+  return status === "question" || (status === JOINED.status && message === JOINED.message);
+}
 
 /** What a turn says of its task. */
 export type TurnStatusName = "done" | "working" | "question";
@@ -17,52 +25,6 @@ export interface TurnStatus {
   result: unknown;
   /** What is left, or the question for the person. */
   message: string | null;
-}
-
-export interface StatusSchemaOptions {
-  /** The step's own schema. With none, `result` is a string. */
-  schema?: object;
-  /** Whether the agent may ask the person. On unless the step says `ask: false`. */
-  ask?: boolean;
-}
-
-/**
- * The JSON schema of a turn's answer: one flat object with `status`, `result` and `message`.
- * Every field is required and allows null, and the object allows no other field. `status` is
- * "done", "working" or "question", with no "question" when `ask` is false. `result` is the step's
- * schema, or a string when it has none. Each field has a description that tells the model what to
- * put there. Nullable fields use `anyOf` with `{ type: "null" }`, which both programs' schema
- * copies keep as written.
- */
-export function statusSchema(options: StatusSchemaOptions = {}): Record<string, unknown> {
-  const ask = options.ask !== false;
-  const statuses: TurnStatusName[] = ask ? ["done", "working", "question"] : ["done", "working"];
-  const status = [
-    '"done": every part of the task is finished, parts it leaves for a later turn included, and result holds the answer.',
-    '"working": there is more to do, and message says what is left. When you end this turn with any part left, even because the task said to stop here, the status is "working". Asking whether to go on, or asking for leave to continue, is "working".',
-    ...(ask ? ['"question": only for what you cannot decide or do without the person. message holds the question, and the person steps into this session to answer.'] : []),
-  ];
-  const message = ask
-    ? 'With "working", what is left to do. With "question", the question for the person. null with "done".'
-    : 'With "working", what is left to do. null with "done".';
-  const result = options.schema
-    ? 'With "done", the answer, as a value that fits this schema. null otherwise.'
-    : 'With "done", the answer, as text. null otherwise.';
-  return {
-    type: "object",
-    properties: {
-      status: nullable({ type: "string", enum: statuses }, `Where the task stands. ${status.join(" ")}`),
-      result: nullable(options.schema ?? { type: "string" }, result),
-      message: nullable({ type: "string" }, message),
-    },
-    required: ["status", "result", "message"],
-    additionalProperties: false,
-  };
-}
-
-/** A field that allows the schema or null, with its description. */
-function nullable(schema: object, description: string): Record<string, unknown> {
-  return { anyOf: [schema, { type: "null" }], description };
 }
 
 /**
@@ -85,12 +47,15 @@ const STATUSES = new Set<unknown>(["done", "working", "question"]);
 /**
  * A turn's answer as a person reads it, or undefined for any other value. A status answer gives
  * its status, then its result when done or its message otherwise: "done: 42", "working: the
- * tests are left". A room turn, whose fields room/prompt.ts names, gives one line per message, then
- * "done", its decision and who speaks next when it has them. A JSON text is read first, since
- * Codex answers with the schema's value as its text.
+ * tests are left". A room turn's report gives its status, then the decider's decision and who
+ * speaks next when it has them. An older sous's room turn gives one line per message, then "done",
+ * its decision and who speaks next when it has them. A JSON text is read first, as a saved run's
+ * turn may have given the answer as its text.
  */
 export function answerWords(value: unknown): string | undefined {
   const answer = typeof value === "string" ? parsed(value) : value;
+  const room = roomReport(answer);
+  if (room !== undefined) return room;
   const status = readStatus(answer);
   if (status) {
     const said = status.status === "done" ? status.result : status.message;
@@ -121,4 +86,37 @@ function parsed(text: string): unknown {
   } catch {
     return undefined;
   }
+}
+
+/**
+ * A room turn's value in words (room/room.ts): a member's `{ status }`, or the decider's
+ * `{ status, result: { decision, next } }`, done or working. Undefined for any other value.
+ */
+function roomReport(answer: unknown): string | undefined {
+  if (answer === null || typeof answer !== "object" || Array.isArray(answer)) return undefined;
+  const { status, ...rest } = answer as Record<string, unknown>;
+  if (status !== "done" && status !== "working") return undefined;
+  const keys = Object.keys(rest);
+  if (keys.length === 0) return status;
+  if (keys.length !== 1 || keys[0] !== "result") return undefined;
+  const result = rest["result"];
+  if (result === null || typeof result !== "object" || Array.isArray(result)) return undefined;
+  const fields = result as Record<string, unknown>;
+  if (Object.keys(fields).sort().join(",") !== "decision,next") return undefined;
+  const { decision, next } = fields;
+  return [status, ...(decision === null || decision === undefined ? [] : [`decision: ${inWords(decision)}`]), ...(typeof next === "string" ? [`next: ${next}`] : [])].join("\n");
+}
+
+/**
+ * A say call's arguments in words: whom the message goes to, "all" or the labels it names, then
+ * its text, as "to gpt, mediator: And you?". Takes the arguments or their JSON text. Undefined
+ * when they hold no text.
+ */
+export function sayWords(value: unknown): string | undefined {
+  const args = typeof value === "string" ? parsed(value) : value;
+  if (args === null || typeof args !== "object") return undefined;
+  const { to, text } = args as { to?: unknown; text?: unknown };
+  if (typeof text !== "string") return undefined;
+  const named = Array.isArray(to) ? to.filter((label): label is string => typeof label === "string").join(", ") : "all";
+  return `to ${named}: ${text}`;
 }

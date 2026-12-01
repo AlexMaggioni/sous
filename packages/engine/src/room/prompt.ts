@@ -1,9 +1,14 @@
-// What a room member reads and how it answers: each turn's prompt and schema. It does no I/O.
+// What a room member reads and how it answers: each turn's note and the decider's schema. It
+// does no I/O.
 //
-// A member's first turn holds the goal, the members with their models, its role, the rules and
-// every message before it. A later turn holds only the messages since its last turn, since the
-// session holds the rest. No prompt holds a time, a count of tokens or anything else that
-// changes between two runs, so a resumed room asks the same prompts and replays its turns.
+// The room's text goes in a turn's note block, apart from the prompt, and stays out of the call's
+// hash, with the prompts. RoomWords names them all, and a room takes others from its
+// dependencies. A room turn's prompt is OPENS in round 1 of the room's first talk and
+// NEW_MESSAGES after it. A send with `in` keeps its own prompt. A member's first note holds the
+// goal, the members with their models, its role, the rules and every message before it. A later
+// note holds only the messages since its last turn, since the session holds the rest. No note
+// holds a time, a count of tokens or anything else that changes between two runs, so a resumed
+// room sends the same notes and replays its turns.
 
 import type { Ended, RoomMessage, Turns } from "./order.js";
 
@@ -31,7 +36,15 @@ export interface PromptRoom {
   maxRounds?: number;
 }
 
-/** One message as a prompt shows it. */
+/** The prompt of a member's turn in round 1 of the room's first talk. */
+export const OPENS = "The room opens.";
+/** The prompt of every later room turn. */
+export const NEW_MESSAGES = "You have new messages.";
+
+/** "Round 3. " before a room turn's note. A send with `in` runs in no round. */
+const roundOf = (round: number | undefined) => (round === undefined ? "" : `Round ${round}. `);
+
+/** One message as a note shows it. */
 const line = (message: RoomMessage): string => `[${message.from} to ${message.to}] ${message.text}`;
 
 /** The messages from `from` on that the member hears, without its own. */
@@ -50,11 +63,13 @@ function rules(room: PromptRoom, label: string): string[] {
   const decides = room.decider === label;
   return [
     ORDERS[room.turns],
-    "Each turn, answer with your messages and whether you are done. A message goes to one member by its label, or to all. A message to a member asks that member to answer.",
+    "Speak with mcp__sous__say, to one member by its label or to all. A message to a member asks that member to answer.",
     room.hears === "all" ? "Every member reads every message." : "Each member reads only the messages sent to it or to all.",
-    "Set done to true when you have nothing more to add and accept where the room stands. A new message to you asks you to speak again.",
+    'End each turn with mcp__sous__report: status "done" when you have nothing more to add and accept where the room stands, or "working" when you want to speak again. A new message to you asks you to speak again.',
     "Before you answer, you may read files and run tools, as in any task.",
-    ...(decides ? ["You decide for the room. Put your decision in decision once the room has reached one, else null. The room ends when you decide."] : []),
+    decides
+      ? "You decide for the room. Put your decision in decision once the room has reached one, else null, in your report's result { decision, next }. The room ends when you decide."
+      : "Your report carries no result. Only the decider's does.",
     ...(decides && room.turns === "moderated" ? ["In next, name the member who speaks next, or null when nobody needs to."] : []),
   ];
 }
@@ -67,12 +82,12 @@ function roster(room: PromptRoom, label: string): string[] {
   });
 }
 
-/** The prompt of a member's first turn in the room, in round `round`. */
-export function firstPrompt(room: PromptRoom, label: string, transcript: readonly RoomMessage[], round: number): string {
+/** The note of a member's first turn in the room, in round `round`, or in a send with `in`. */
+export function firstNote(room: PromptRoom, label: string, transcript: readonly RoomMessage[], round?: number): string {
   const role = room.members.find((member) => member.label === label)?.role;
   const said = heard(room, label, transcript);
   return [
-    `Round ${round}. You are "${label}", a member of the room "${room.name}".${role ? ` ${role}` : ""}`,
+    `${roundOf(round)}You are "${label}", a member of the room "${room.name}".${role ? ` ${role}` : ""}`,
     `Goal:\n${room.goal}`,
     `Members:\n${roster(room, label).join("\n")}`,
     `How the room works:\n${rules(room, label).map((rule) => `- ${rule}`).join("\n")}`,
@@ -80,16 +95,19 @@ export function firstPrompt(room: PromptRoom, label: string, transcript: readonl
   ].join("\n\n");
 }
 
-/** The prompt of a member's later turn: the messages since its last turn, read up to `read`. */
-export function laterPrompt(room: PromptRoom, label: string, transcript: readonly RoomMessage[], read: number, round: number): string {
+/** The note of a member's later turn: the messages since its last turn, read up to `read`. */
+export function laterNote(room: PromptRoom, label: string, transcript: readonly RoomMessage[], read: number, round?: number): string {
   const said = heard(room, label, transcript, read);
   return said.length
-    ? `Round ${round}. New messages since your last turn:\n${said.map(line).join("\n")}`
-    : `Round ${round}. No new messages since your last turn.`;
+    ? `${roundOf(round)}New messages since your last turn:\n${said.map(line).join("\n")}`
+    : `${roundOf(round)}No new messages since your last turn.`;
 }
 
+/** What a member's next note adds once a talk gave the room a new goal. */
+export const newGoal = (goal: string): string => `New goal:\n${goal}`;
+
 /** What the decider's last turn adds: why the room ends, and to decide now. */
-export function decideNow(ended: Exclude<Ended, "decided">, maxRounds?: number): string {
+export function decideNow(ended: Exclude<Ended, "decided" | "paused">, maxRounds?: number): string {
   const why = {
     agreed: "every member is done",
     quiet: "no member has anything new to say",
@@ -98,31 +116,41 @@ export function decideNow(ended: Exclude<Ended, "decided">, maxRounds?: number):
   return `The room ends now, because ${why}. Give your decision in decision now.`;
 }
 
+/**
+ * sous's words for a room: the two prompts and what each note says. They stay out of the call's
+ * hash, so other words never make a resumed run redo its turns. The room takes them from its
+ * dependencies, so a test can give it others.
+ */
+export interface RoomWords {
+  opens: string;
+  newMessages: string;
+  firstNote: typeof firstNote;
+  laterNote: typeof laterNote;
+  newGoal: typeof newGoal;
+  decideNow: typeof decideNow;
+}
+
 const nullable = (schema: Record<string, unknown>, description: string) => ({ anyOf: [schema, { type: "null" }], description });
 
 /**
- * The schema of a member's answer: its messages and whether it is done. `to` is "all" or another
- * member's label. The decider's answer adds `decision`, the room's schema or null, and in
- * "moderated" `next`, another member's label or null. Each anyOf puts its value first and null
- * second, so the dry run's stand-in decides and names a member.
+ * The schema of the decider's report result: `decision`, the room's schema (text without one) or
+ * null, and `next`, in "moderated" another member's label or null, in any other room only null.
+ * Each anyOf puts its value first and null second, so the dry run's stand-in decides and names a
+ * member. A member that is not the decider reports no result.
  */
-export function turnSchema(room: PromptRoom, label: string): Record<string, unknown> {
-  const others = room.members.map((member) => member.label).filter((other) => other !== label);
-  const message = {
+export function deciderSchema(room: PromptRoom): Record<string, unknown> {
+  const others = room.members.map((member) => member.label).filter((other) => other !== room.decider);
+  const next =
+    room.turns === "moderated"
+      ? nullable({ type: "string", enum: others }, "The member who speaks next, or null when nobody needs to.")
+      : { type: "null", description: "Always null: only a moderated room names who speaks next." };
+  return {
     type: "object",
     properties: {
-      to: { type: "string", enum: ["all", ...others], description: "A member's label, or all." },
-      text: { type: "string", description: "What you say." },
+      decision: nullable(room.schema ?? { type: "string" }, "Your decision for the room once it has reached one, else null. The room ends when you decide."),
+      next,
     },
-    required: ["to", "text"],
+    required: ["decision", "next"],
     additionalProperties: false,
   };
-  const decides = room.decider === label;
-  const properties: Record<string, unknown> = {
-    messages: { type: "array", items: message, description: "Your messages this turn. An empty list says nothing." },
-    done: { type: "boolean", description: "True when you have nothing more to add and accept where the room stands." },
-    ...(decides ? { decision: nullable(room.schema ?? { type: "string" }, "Your decision for the room once it has reached one, else null. The room ends when you decide.") } : {}),
-    ...(decides && room.turns === "moderated" ? { next: nullable({ type: "string", enum: others }, "The member who speaks next, or null when nobody needs to.") } : {}),
-  };
-  return { type: "object", properties, required: Object.keys(properties), additionalProperties: false };
 }

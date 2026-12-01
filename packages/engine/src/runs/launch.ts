@@ -7,6 +7,7 @@ import { generateRunId } from "./persistence/run-persistence.js";
 import { resolveWorkflow } from "../workflows/dir.js";
 import { checkInputs } from "../workflows/meta.js";
 import { makePlace, preparePlace, type PreparedPlace } from "../places/places.js";
+import type { SessionRef } from "../protocol/calls.js";
 import { loadConfig, rememberProject, type HomePaths, type OrcConfig, type Place } from "./home.js";
 import { accountsForRun } from "../accounts.js";
 import { bootId } from "../process-alive.js";
@@ -41,6 +42,8 @@ export interface CreateRunRequest {
   reuseFrom?: RunRecord;
   /** The run whose agent asks for this one, when an agent starts it. */
   startedByRun?: string;
+  /** The session of that run whose step starts this one, so the step reaches it at once. */
+  startedBySession?: SessionRef;
   /** Set when a Claude Code session starts the run. Its Claude Code steps then use that session's login. */
   caller?: boolean;
   /** Who starts the run. A start is recorded as run, or rerun with rerunOf. A dry run records nothing. */
@@ -138,6 +141,7 @@ export function createRun(paths: HomePaths, request: CreateRunRequest): RunRecor
     ...(request.rerunOf ? { rerunOf: request.rerunOf } : {}),
     ...(reuse ? { reuseFrom: reuse.runId } : {}),
     ...(request.startedByRun ? { startedByRun: request.startedByRun } : {}),
+    ...(request.startedBySession ? { startedBySession: request.startedBySession } : {}),
     through: request.who.through,
     ...(letAgentAnswer ? { letAgentAnswer } : {}),
     workflowHash: workflowHash(resolved.script),
@@ -185,18 +189,26 @@ export function workerProcess(cliFile: () => string): Launcher {
   return (paths, runId, mode) => updateRecord(paths, runId, { pid: spawnWorker(paths, cliFile(), runId, mode), boot: bootId(), pauseFile: true });
 }
 
-/** Start the run's worker in the background. Its output goes to logs/<run id>.log. */
+/** Start the run's worker in the background. Its output goes to logs/<run id>.log. It gets no
+ *  session token, run id or sandbox marker, even when a step's sous starts it: sous _worker
+ *  refuses a step's token, and its own steps each get their own. */
 function spawnWorker(paths: HomePaths, cliFile: string, runId: string, mode: "start" | "resume"): number {
   const out = openSync(logFile(paths, runId), "a");
   try {
     const child = spawn(process.execPath, [cliFile, "_worker", runId, mode], {
       detached: true,
       stdio: ["ignore", out, out],
-      env: { ...process.env, SOUS_HOME: paths.home },
+      env: { ...withoutStep(process.env), SOUS_HOME: paths.home },
     });
     child.unref();
     return child.pid!;
   } finally {
     closeSync(out);
   }
+}
+
+/** `env` less what a step's shell adds: its session token, its run id and its sandbox marker. */
+function withoutStep(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
+  const { SOUS_SESSION_TOKEN: _token, SOUS_RUN_ID: _run, SOUS_SANDBOXED: _sandboxed, ...rest } = env;
+  return rest;
 }

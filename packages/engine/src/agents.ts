@@ -11,17 +11,20 @@ import { createHarness, type Account, type HarnessId } from "@sous-run/harnesses
 import type { McpServerConfig } from "./steps/mcp-config.js";
 import { parseDurationSeconds } from "./duration.js";
 import type { StepAsk, StepRoute } from "./steps/agent-runner.js";
+import type { StepRequest } from "./steps/agent-run.js";
 import { configName, loadConfig, type HomePaths, type OrcConfig } from "./runs/home.js";
+import { HARNESSES, isHarness, routeHarness, stepModel, withHarness } from "./model-routing.js";
 import { parse as parseToml } from "smol-toml";
 import { parse as parseYaml } from "yaml";
 
-export const HARNESSES = ["claude", "codex"] as const satisfies readonly HarnessId[];
+// The harnesses and how a model spec routes to one live in model-routing.ts, which the protocol's
+// rule modules read too. sous's other files take them from here.
+export { HARNESSES, isHarness, routeHarness, stepModel, withHarness };
 
 /** The block of a rulesync agent that holds one harness's settings. */
 const RULESYNC_BLOCK: Record<HarnessId, string> = { claude: "claudecode", codex: "codexcli" };
 const HARNESS_NAME: Record<HarnessId, string> = { claude: "Claude Code", codex: "Codex" };
 
-export const isHarness = (value: unknown): value is HarnessId => typeof value === "string" && (HARNESSES as readonly string[]).includes(value);
 export const harnessName = (harness: HarnessId) => HARNESS_NAME[harness];
 
 export interface HarnessSettings {
@@ -375,13 +378,6 @@ export function removedHarness(spec: string | undefined): string | undefined {
   return `model "${spec}" names the harness "${first}", which sous no longer runs. Use one of ${HARNESSES.join(", ")}.`;
 }
 
-/** The harness a model spec routes to. */
-export function routeHarness(spec: string | undefined): HarnessId | undefined {
-  if (spec === undefined) return undefined;
-  const first = spec.split("/")[0]!.toLowerCase();
-  return isHarness(first) ? first : "claude";
-}
-
 /** The settings an agent runs with on a harness: its own block over its common settings. */
 export function settingsFor(agent: FoundAgent, harness: HarnessId): HarnessSettings {
   return { ...agent.common, ...(agent.blocks[harness] ?? {}) };
@@ -417,24 +413,6 @@ function modelFor(harness: HarnessId, model: string | undefined, fallback?: stri
   if (model) return `${harness}/${model}`;
   if (fallback && routeHarness(fallback) === harness) return fallback;
   return harness;
-}
-
-/**
- * The model a harness takes: the spec without its harness. A harness alone gives none. An agent
- * file whose model names its harness, such as `model: claude/haiku`, gives the spec
- * claude/claude/haiku, which the journal and the run record keep, so the harness is dropped twice.
- */
-export function stepModel(spec: string | undefined): string | undefined {
-  if (!spec) return undefined;
-  const [first, ...rest] = spec.split("/");
-  if (!isHarness(first!.toLowerCase())) return spec;
-  const model = rest[0]?.toLowerCase() === first!.toLowerCase() ? rest.slice(1) : rest;
-  return model.length ? model.join("/") : undefined;
-}
-
-/** The spec with its harness, such as claude/haiku, for the step's record. */
-export function withHarness(harness: HarnessId, id: string): string {
-  return isHarness(id.split("/")[0]!.toLowerCase()) ? id : `${harness}/${id}`;
 }
 
 /**
@@ -794,4 +772,15 @@ export function lookupMcpServers(settings: LookupSettings, vars: Record<string, 
 
 export function missingServer(name: string, harness: HarnessId, mcp: McpLookup): string {
   return `no MCP server "${name}" for ${HARNESS_NAME[harness]}. sous looks in ${mcp.places(harness).join(", ")}. Add it to .rulesync/mcp.jsonc.`;
+}
+
+/** The call's MCP servers, then each one the step names, once. A name with no server fails the step. */
+export function serversOf(call: StepRequest, step: RoutePlan, mcp: McpLookup | undefined, stop: (message: string) => Error): McpServerConfig[] {
+  const servers: McpServerConfig[] = [...(call.mcpServers ?? [])];
+  for (const name of step.mcp ?? []) {
+    const found = mcp?.find(name, step.harness);
+    if (!found) throw stop(mcp ? missingServer(name, step.harness, mcp) : `no MCP server "${name}". Add it to .rulesync/mcp.jsonc.`);
+    if (!servers.some((existing) => existing.name === found.server.name)) servers.push(found.server);
+  }
+  return servers;
 }

@@ -1,7 +1,13 @@
 # Rooms
 
-A room is a workflow step where several agents talk to each other until they reach a goal. This
-is a design. Nothing is built yet. Decision 13 of `docs/features/workflow-shape/DESIGN.md`
+The engine protocol build, in `CHANGELOG.md` under 0.2.0, replaced parts of this design. `room()`
+makes a room and starts nothing, and its `talk()` runs it. A member's text goes to its program as
+typed, with the room's words in a note of their own. A member speaks with `mcp__sous__say` and
+ends its turn with `mcp__sous__report`, in place of the turn schema. [The guide](../../guide.md)
+says what sous does now.
+
+A room is a workflow step where several agents talk to each other until they reach a goal. This is
+the design, written before rooms were built. Decision 13 of `docs/features/workflow-shape/DESIGN.md`
 changes this draft. Where the two differ, decision 13 holds.
 
 Written on 2026-11-26, after a look at the outside tools that let coding agents talk to each other

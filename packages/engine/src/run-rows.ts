@@ -1,14 +1,19 @@
 // A run's rows: its journal, its nested runs' journal, its call rows and its resume seed. The
 // manager hands it each row the run writes, and saves what `saved` returns. It also builds the
 // rows a resumed run pairs with, through resume-rows.ts. Both sides read a journal row with the
-// same rule, `isResult`.
+// same rule, `isResult`. It also keeps each call a person's program makes in a session they
+// stepped into with `sous join`: on the row of the call they stepped into, in `joined`, or, while
+// that call has no row yet, in `joining`, which a save writes so a resumed run reads them back.
+// It keeps each question the run waits on in `asking` until the question's call row comes, so a
+// run whose process died has them (settleDeadSteps).
 //
 // Internal: not exported from index.ts.
 
 import { isNestedScope } from "./resume-identity.js";
 import { isResult, resumeRows, revisionSeed, unusedSeed, type ResumeRows } from "./resume-rows.js";
-import type { PersistedResumeSeed, PersistedRunState, RunStatus } from "./runs/persistence/run-persistence.js";
+import type { AskingCall, PersistedResumeSeed, PersistedRunState, RunStatus } from "./runs/persistence/run-persistence.js";
 import { deepFreeze } from "./strict-json.js";
+import type { RecordedCall } from "./protocol/calls.js";
 import type { JournalEntry, WorkflowCallRecord } from "./workflow-result.js";
 
 /** The rows a save writes. */
@@ -18,6 +23,10 @@ export interface SavedRows {
   nestedJournal: JournalEntry[];
   calls: WorkflowCallRecord[];
   resumeSeed?: PersistedResumeSeed;
+  /** The joined calls whose call has no journal row yet. */
+  joining?: RecordedCall[];
+  /** The questions the run waits on, while it runs. */
+  asking?: AskingCall[];
 }
 
 /** A run's rows. Each row replaces the row of the same scope and index. */
@@ -27,15 +36,34 @@ export interface RunRows {
   /**
    * Take a call row of the run or of one of its nested runs. A replay of the run's journal row at
    * the same index binds that row to this call. `phase` is the run's phase now, for a checkpoint.
+   * It ends the wait on a question of the same scope and index.
    */
   call(record: WorkflowCallRecord, phase: string | undefined): void;
+  /** Take a question the run now waits on, of the run when it names no scope. Its call row ends the wait. */
+  asking(question: Omit<AskingCall, "scope"> & { scope?: string }): void;
   /** The run completed. Its root call rows are the ones this execution settled. */
   completed(calls: readonly WorkflowCallRecord[]): void;
   /** The rows a save writes at this status. It changes nothing. */
   saved(status: RunStatus): SavedRows;
   /** The call rows of the run's result: all but its nested runs'. */
   resultCalls(): WorkflowCallRecord[];
+  /** The journal row of `scope` at `index`, if the run has one. */
+  row(scope: string, index: number): JournalEntry | undefined;
+  /**
+   * Take a call of a joined session, under the row of its scope and `turn`: in that row's
+   * `joined`, with a refused one counted in its recoveries, or in `joining` until the row comes.
+   */
+  join(call: RecordedCall): void;
+  /**
+   * The joined calls a turn of `scope` at `index` that goes on in session `sessionId` reads: those
+   * of its own row, which a resumed turn the person stepped into has, after those of the latest
+   * row before it in that session, the turn the person stepped into once it ended. In order.
+   */
+  joined(scope: string, index: number, sessionId: string): RecordedCall[];
 }
+
+/** What a run's joined sessions read and write of its rows. */
+export type RunJournal = Pick<RunRows, "row" | "join" | "joined">;
 
 /** A run's rows when it starts from saved rows, with the rows its first execution pairs with. */
 export interface StartedRows {
@@ -59,7 +87,7 @@ export interface SourceRows {
 }
 
 /** The row fields of a saved run. */
-export type SavedRunRows = Pick<PersistedRunState, "journal" | "nestedJournal" | "calls" | "resumeSeed">;
+export type SavedRunRows = Pick<PersistedRunState, "journal" | "nestedJournal" | "calls" | "resumeSeed" | "joining">;
 
 /** A new run, with no rows. */
 export function newRows(runId: string): RunRows {
@@ -86,16 +114,15 @@ export function reuseRows(runId: string, source?: SourceRows): StartedRows {
 
 /**
  * The same run resumed with the same script. It pairs with its own rows, then with the rows its
- * seed still holds, on the kind and call hash. A replay that moves one of its own rows to
- * another index takes it from its old index.
+ * seed still holds, on the kind and call hash. A call that takes one of its own rows keeps that
+ * row's index (resume-source.ts), so a replay leaves each own row where it was.
  */
 export function continueRows(runId: string, saved: SavedRunRows): { rows: RunRows; resume: ResumeRows } {
   const { journal, nestedJournal, calls } = ownSavedRows(runId, saved);
   const seed = unusedSeed(saved.resumeSeed, calls, runId);
   return {
     rows: createRows({
-      runId, journal, nestedJournal, calls, seed,
-      resumed: new Set([...journal, ...nestedJournal, ...calls]),
+      runId, journal, nestedJournal, calls, seed, joining: [...(saved.joining ?? [])],
     }),
     resume: resumeRows({ runId, journal: [...journal, ...nestedJournal], calls, seed, key: "hash" }),
   };
@@ -130,33 +157,33 @@ interface Start {
   nestedJournal?: JournalEntry[];
   calls?: WorkflowCallRecord[];
   seed?: PersistedResumeSeed;
-  /** A same-ID resume's rows as it started. */
-  resumed?: ReadonlySet<JournalEntry | WorkflowCallRecord>;
+  joining?: RecordedCall[];
   /** The run starts from another execution's rows, so a terminal save trims them. */
   reuse?: true;
 }
 
 function createRows(start: Start): RunRows {
-  const { runId, seed, resumed } = start;
+  const { runId, seed } = start;
   let journal = start.journal ?? [];
   let nestedJournal = start.nestedJournal ?? [];
   let calls = start.calls ?? [];
+  let joining = start.joining ?? [];
+  let asking: AskingCall[] = [];
+  const notAt = (scope: string, index: number) => (one: AskingCall) => one.scope !== scope || one.callIndex !== index;
   const isRoot = (scope: string | undefined) => scope === undefined || scope === runId;
-
-  /**
-   * A same-ID resume can replay one of the run's own rows at another index, when steps open in
-   * another order. The row then lives at the new index, so drop it from the old one. Otherwise a
-   * later resume reads it twice, and gives a call that never ran the other call's result.
-   */
-  const dropMoved = (record: WorkflowCallRecord) => {
-    const from = record.replay;
-    const scope = record.scope ?? runId;
-    if (!resumed || from?.sourceRunId !== scope || from.recordedIndex === record.index) return;
-    const stale = (row: JournalEntry | WorkflowCallRecord) =>
-      resumed.has(row) && (row.scope ?? runId) === scope && row.index === from.recordedIndex;
-    journal = journal.filter((row) => !stale(row));
-    nestedJournal = nestedJournal.filter((row) => !stale(row));
-    calls = calls.filter((row) => !stale(row));
+  const rowAt = (scope: string, index: number) =>
+    (isRoot(scope) ? journal : nestedJournal).find((row) => (row.scope ?? runId) === scope && row.index === index);
+  const put = (entry: JournalEntry) => {
+    if (isRoot(entry.scope)) journal = [...journal.filter((row) => row.index !== entry.index), entry];
+    else nestedJournal = [...nestedJournal.filter((row) => !(row.scope === entry.scope && row.index === entry.index)), entry];
+  };
+  /** `entry` with `calls` after its joined calls, and the refused ones counted. */
+  const withJoined = (entry: JournalEntry, made: readonly RecordedCall[]): JournalEntry => {
+    if (made.length === 0) return entry;
+    const refused = made.filter((one) => !one.reply.accepted).length;
+    const counts = entry.recoveries ?? { refusedStops: 0, statusQuestions: 0, refusedCalls: 0 };
+    const recoveries = refused ? { recoveries: { ...counts, refusedCalls: counts.refusedCalls + refused } } : {};
+    return deepFreeze({ ...entry, joined: [...(entry.joined ?? []), ...made], ...recoveries });
   };
 
   /** A replay of the run's journal row at the same index binds the row to the call that replayed it. */
@@ -181,16 +208,16 @@ function createRows(start: Start): RunRows {
 
   return {
     journal(entry) {
-      if (isRoot(entry.scope)) journal = [...journal.filter((row) => row.index !== entry.index), entry];
-      else {
-        nestedJournal = [
-          ...nestedJournal.filter((row) => !(row.scope === entry.scope && row.index === entry.index)),
-          entry,
-        ];
-      }
+      const scope = entry.scope ?? runId;
+      // A row that replaces one keeps its joined calls. The calls that came before the row move in.
+      const kept = entry.joined ? entry : { ...entry, ...pick(rowAt(scope, entry.index)?.joined) };
+      const mine = (one: RecordedCall) => one.session.scope === scope && one.turn === entry.index;
+      const pending = joining.filter(mine);
+      joining = joining.filter((one) => !mine(one));
+      put(withJoined(kept, pending));
     },
     call(record, phase) {
-      dropMoved(record);
+      asking = asking.filter(notAt(record.scope ?? runId, record.index));
       if (isRoot(record.scope)) {
         if (record.origin === "journal-replay" && record.outcome === "result") rebind(record, phase);
         calls = [...calls.filter((row) => isNestedScope(row.scope, runId) || row.index !== record.index), record];
@@ -198,20 +225,40 @@ function createRows(start: Start): RunRows {
         calls = [...calls.filter((row) => !(row.scope === record.scope && row.index === record.index)), record];
       }
     },
+    asking({ scope = runId, callIndex, hash, path }) {
+      asking = [...asking.filter(notAt(scope, callIndex)), { scope, callIndex, hash, ...(path === undefined ? {} : { path }) }];
+    },
     completed(rootCalls) {
       calls = [...rootCalls, ...latestNestedRows(calls, runId)];
     },
     saved(status) {
       const terminal = status !== "running" && status !== "pending";
-      const rows = terminal && start.reuse
+      const rows: SavedRows = terminal && start.reuse
         ? trimmed(runId, status, { journal, nestedJournal, calls, resumeSeed: seed })
         : { journal, nestedJournal, calls, resumeSeed: seed };
       // A completed run has no later steps to replay, whether or not it started as a reuse.
       if (status === "completed" || rows.resumeSeed === undefined) delete rows.resumeSeed;
+      // A run that ended has no call left to take the joined calls.
+      if (!terminal && joining.length) rows.joining = joining;
+      // A run that ended waits on no question.
+      if (!terminal && asking.length) rows.asking = asking;
       return rows;
     },
     resultCalls() {
       return calls.filter((row) => !isNestedScope(row.scope, runId));
+    },
+    row: rowAt,
+    join(call) {
+      const row = rowAt(call.session.scope, call.turn);
+      if (row) put(withJoined(row, [call]));
+      else joining = [...joining, call];
+    },
+    joined(scope, index, sessionId) {
+      const at = (turn: number) => [...(rowAt(scope, turn)?.joined ?? []), ...joining.filter((one) => one.session.scope === scope && one.turn === turn)];
+      const before = (isRoot(scope) ? journal : nestedJournal)
+        .filter((row) => (row.scope ?? runId) === scope && row.index < index && row.session?.sessionId === sessionId)
+        .reduce<number | undefined>((last, row) => (last === undefined || row.index > last ? row.index : last), undefined);
+      return [...(before === undefined ? [] : at(before)), ...at(index)];
     },
   };
 }
@@ -242,6 +289,11 @@ function trimmed(runId: string, status: RunStatus, rows: SavedRows): SavedRows {
     }
   }
   return { journal, nestedJournal: rows.nestedJournal, calls, resumeSeed: seed };
+}
+
+/** A row's joined calls as a field, when it has some. */
+function pick(joined: RecordedCall[] | undefined): Pick<JournalEntry, "joined"> {
+  return joined ? { joined } : {};
 }
 
 /** The first root steps a seed and the old journal rows can replay, counted from step 0. */

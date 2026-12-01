@@ -40,7 +40,7 @@ import { sous, waitFor } from "./sous.js";
 // sous's accounts: one per program, the program's own login by default. Tokens here are made up.
 
 // This file may run inside a Claude Code session. Each test sets what it needs.
-for (const name of ["CLAUDECODE", "SOUS_RUN_ID", "CLAUDE_CODE_OAUTH_TOKEN", "ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN"]) delete process.env[name];
+for (const name of ["CLAUDECODE", "SOUS_RUN_ID", "SOUS_SESSION_TOKEN", "CLAUDE_CODE_OAUTH_TOKEN", "ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN"]) delete process.env[name];
 
 const WORK = "sk-ant-oat01-made-up-work-token";
 const SPARE = "sk-ant-oat01-made-up-spare-token";
