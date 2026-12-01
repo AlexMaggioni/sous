@@ -5,8 +5,8 @@
 // SIGTERM in each. One is the close of the requests folder: the worker waits there for each request
 // in flight. Here the run's one step leaves a `sous run child` going through the requests folder,
 // and git holds that command's `git worktree add` until the stop has its answer. The other is the
-// close of the run's worktrees: there git holds its removal of the worktree until the stop has its
-// answer.
+// close of the run's worktrees: sous moves the worktree's folder aside, and git holds its prune of
+// the folder that is gone until the stop has its answer.
 
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
@@ -21,7 +21,7 @@ import { fakeWorld } from "./helpers/fake-world.js";
 /** A folder with a `git` that, before `git worktree <command>`, writes the file `mark` and waits
  *  until the file `go` exists, for 60 seconds at most, then runs the real git. With `armed` it holds
  *  the command only once the file `armed` exists. */
-function slowGit(dir: string, command: "add" | "remove", mark: string, go: string, armed?: string): string {
+function slowGit(dir: string, command: "add" | "prune", mark: string, go: string, armed?: string): string {
   const real = execFileSync("sh", ["-c", "command -v git"], { encoding: "utf8" }).trim();
   const bin = join(dir, "slow-git");
   mkdirSync(bin);
@@ -86,14 +86,14 @@ it("a sous stop while the run's worktree closes leaves the worker to remove the 
   world.workflow("job", "export const meta = { name: 'job', description: 'Changes no file' }\nreturn 'done'");
   const [mark, go] = [join(world.dir, "removing"), join(world.dir, "go")];
   t.after(() => writeFileSync(go, ""));
-  const env = { PATH: `${slowGit(world.dir, "remove", mark, go)}:${process.env.PATH ?? ""}` };
+  const env = { PATH: `${slowGit(world.dir, "prune", mark, go)}:${process.env.PATH ?? ""}` };
 
   const started = await world.sousWith({ env }, "run", "job", "--json");
   assert.equal(started.code, 0, `${started.stdout}\n${started.stderr}`);
   const { runId } = JSON.parse(started.stdout) as { runId: string };
   const worktree = loadRecord(world.paths, runId)?.worktree;
   assert.ok(worktree, "the run works in a worktree");
-  await until("git's removal of the run's worktree to be held", () => existsSync(mark));
+  await until("git's prune of the run's worktree to be held", () => existsSync(mark));
   const stopped = await world.sousWith({ env }, "stop", runId, "--json");
   assert.equal((JSON.parse(stopped.stdout) as { outcome?: string }).outcome, "stopping", `the stop reached the worker while it closed the worktree:\n${stopped.stdout}`);
   writeFileSync(go, "");
