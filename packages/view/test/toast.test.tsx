@@ -1,8 +1,17 @@
 import { toast as sdkToast } from "@ui-sdk/react/toast";
-import { act, render, screen } from "@testing-library/react";
+import { act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { toast, Toasts } from "../src/ui/toast.tsx";
+
+/**
+ * The toasts that show this text. A toast is a list item of the Notifications region, which leaves
+ * the page when the last toast closes. The SDK also keeps each message in a screen-reader live region
+ * in the body (role "status") until the next announcement replaces it, and writes it 100 to 500 ms
+ * after the toast shows. A query on the whole screen finds that copy after the toast has closed.
+ */
+const toastsSaying = (text: string) =>
+  screen.queryAllByRole("listitem").filter((item) => within(item).queryByText(text) !== null);
 
 afterEach(() => {
   act(() => sdkToast.dismiss());
@@ -14,16 +23,16 @@ describe("toasts", () => {
     const undo = vi.fn();
     render(<Toasts />);
     act(() => void toast("Removed r-2c8f1d", { undo }));
-    expect(await screen.findByText("Removed r-2c8f1d")).toBeInTheDocument();
+    await vi.waitFor(() => expect(toastsSaying("Removed r-2c8f1d")).toHaveLength(1));
     await userEvent.click(screen.getByRole("button", { name: "Undo" }));
     expect(undo).toHaveBeenCalledOnce();
-    await vi.waitFor(() => expect(screen.queryByText("Removed r-2c8f1d")).toBeNull());
+    await vi.waitFor(() => expect(toastsSaying("Removed r-2c8f1d")).toHaveLength(0));
   });
 
   test("shows the sous command beside the message", async () => {
     render(<Toasts />);
     act(() => void toast("Stopped r-2c8f1d", { command: "sous stop r-2c8f1d" }));
-    expect(await screen.findByText("sous stop r-2c8f1d")).toBeInTheDocument();
+    await vi.waitFor(() => expect(toastsSaying("sous stop r-2c8f1d")).toHaveLength(1));
   });
 
   test("the timer ends a toast: 5 seconds, or 8 with an Undo", () => {
@@ -33,12 +42,12 @@ describe("toasts", () => {
       toast("Answer sent");
       toast("Removed r-2c8f1d", { undo: () => {} });
     });
-    expect(screen.getByText("Answer sent")).toBeInTheDocument();
+    expect(toastsSaying("Answer sent")).toHaveLength(1);
     act(() => vi.advanceTimersByTime(5_100));
-    expect(screen.queryByText("Answer sent")).toBeNull();
-    expect(screen.getByText("Removed r-2c8f1d")).toBeInTheDocument();
+    expect(toastsSaying("Answer sent")).toHaveLength(0);
+    expect(toastsSaying("Removed r-2c8f1d")).toHaveLength(1);
     act(() => vi.advanceTimersByTime(3_000));
-    expect(screen.queryByText("Removed r-2c8f1d")).toBeNull();
+    expect(toastsSaying("Removed r-2c8f1d")).toHaveLength(0);
   });
 
   test("two toasts with the same words and different ids both keep their Undo", async () => {
@@ -49,7 +58,7 @@ describe("toasts", () => {
       toast("Removed slow", { id: "removed:r-1", undo: first });
       toast("Removed slow", { id: "removed:r-2", undo: second });
     });
-    await vi.waitFor(() => expect(screen.getAllByText("Removed slow")).toHaveLength(2));
+    await vi.waitFor(() => expect(toastsSaying("Removed slow")).toHaveLength(2));
     const undos = screen.getAllByRole("button", { name: "Undo" });
     expect(undos).toHaveLength(2);
     for (const undo of undos) await userEvent.click(undo);
