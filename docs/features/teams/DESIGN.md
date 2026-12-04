@@ -1,0 +1,346 @@
+# Teams: a simpler sous
+
+Status: a proposal for the owner to review. Nothing here is built.
+
+## Why
+
+The first real runs of sous, on 2026-12-02, went badly. One run of `implement-ticket` on one
+ticket:
+
+- started 514 steps, of which 484 were shell commands and 30 were agent turns;
+- used 36.7M tokens, and sous could not say which step used them;
+- printed 266 lines in `sous show` and drew a graph with a node per shell command;
+- ended with an agent that knew the cause of a failure (a missing credential) and could only
+  report "stuck", because the workflow kept sending it the same output.
+
+Two reruns then crashed, and a third fed an agent stale test output. The causes are in
+`sous-issues-2026-12-02.md`. They share one root: a workflow is a JavaScript program. sous has to
+replay the program to resume it, approve its text before it runs, read its syntax to draw it, and
+force answer formats on agents so that code can branch on them.
+
+This design removes the program. Agents decide the flow.
+
+## The model
+
+A **run** is a team of agent sessions working on one brief, in one place.
+
+- A **member** is one agent session with a name, such as `implementer`. It is a real Claude Code
+  or Codex session. A person can watch it and step into it.
+- A **message** goes from one member to another. The run's state is its list of messages, in
+  order. Nothing else is replayed or rebuilt.
+- A **handoff** is the message that passes the work on. An agent sends it by calling one tool,
+  `handoff(to, message)`. The message is free text. The call ends the agent's turn.
+- A **route** says which members a member may hand to. A route can carry a **command**: a shell
+  command that runs when the handoff is called.
+- The **person** is a member. Any agent can hand to the person, and the person can send a message
+  to any member at any time.
+- **done** ends the run. The message handed to `done` is the run's result.
+- A **helper** is a session a member starts by itself for a side task. Its handoff goes back to
+  the member that started it.
+- The **brief** is the run's task as the person wrote it. Every member gets it.
+- The **notes** file, `.sous/notes.md` in the run's folder, is shared by the members. They write
+  decisions and assumptions there, and each later member reads it.
+
+### The rules of a turn
+
+1. A member gets a turn when a message waits for it and it has no turn running.
+2. Its prompt is the brief (on its first turn), then the messages that wait for it, as written.
+3. Work moves only when the agent calls `handoff`. When a turn ends without the call, sous sends
+   `Continue, or hand off when you are done.` in the same session. sous never guesses that an agent
+   is done.
+4. `to` may be left out when the member has one route.
+5. When the route has a command, sous runs it at the call. If it fails, the agent gets its output
+   as the tool's reply and goes on in the same turn. If it passes, the handoff goes through, and
+   the command's output is added below the message.
+6. A handoff to a member outside the routes is refused, and the reply names the routes.
+
+### Without a person
+
+A run started with `--hands-off` has nobody to ask.
+
+- A handoff to the person is answered at once: `Nobody is available. Decide yourself, write what
+  you assumed in the notes, and go on.` The run's result lists what the notes say was assumed.
+- A route marked `approval: true` is different. The author says a person must approve it, such as
+  before sending emails. A hands-off run parks there until the person comes back.
+- `--overseer <agent>` names an agent that answers in the person's place. It never approves a
+  route marked `approval: true`.
+
+## Three sizes of run
+
+```sh
+sous run "Fix the flaky date test"                      # one session
+sous run --team implementer,reviewer "Fix the date bug" # agents you already have, no file
+sous run implement-ticket --ticket IE-323               # a saved workflow
+```
+
+- **One session.** The prompt goes in as typed, in a new worktree. The run ends when the agent
+  hands off to `done`.
+- **A team from names.** The names are agents in `.claude/agents/` or `.codex/agents/`. The order
+  is the default route: each member hands to the next, and the last hands to `done`. Any member may
+  also hand to any other member or to the person.
+- **A saved workflow.** A file in `.sous/workflows/`, for what the first two cannot say: a command
+  on a route, a fresh session for each handoff, or a member that may reach only some others.
+
+## The workflow file
+
+A workflow is a Markdown file. Its frontmatter declares the team, and its body is the brief.
+
+```markdown
+---
+name: implement-ticket
+inputs:
+  ticket: { type: string, required: true }
+place: worktree
+start: test-writer
+team:
+  test-writer:
+    to: [implementer]
+  implementer:
+    to:
+      reviewer: { run: scripts/checks.sh }
+  reviewer:
+    fresh: true
+    to:
+      implementer: {}
+      done: { run: scripts/open-pr.sh }
+---
+Implement Linear ticket {{ticket}}. Read it through the Linear tools.
+
+The test writer writes the tests first. The implementer makes them pass. The reviewer reads the
+change and sends blockers back.
+```
+
+Member options:
+
+| Option | Meaning |
+|---|---|
+| `agent` | the agent file to use, when it is not the member's name |
+| `model`, `effort` | for this member's session. `--set implementer.effort=high` changes it for a run, at `sous run` or `sous resume`, from the member's next turn |
+| `fresh` | each handoff to this member starts a new session, so a reviewer never reads its own last review |
+| `place` | `worktree` gives the member a worktree of its own |
+| `to` | the routes: a list of names, or a map from name to route options |
+| `helpers` | `false` keeps the member from starting helpers. They are allowed by default |
+
+Route options:
+
+| Option | Meaning |
+|---|---|
+| `run` | the command that runs when the handoff is called. It gets the message on stdin and the run's inputs in its environment |
+| `approval` | on a route to the person: a person must approve, also in a hands-off run |
+| `result` | on a route to `done`: a JSON schema the message must fit, for a caller that reads the result with code |
+
+There are no loops, branches, variables, limits or answer formats between members.
+
+### What a command is for
+
+- **A gate**: the tests pass before the reviewer gets the work.
+- **An exact action**: commit, push and open the pull request on the way to `done`.
+- **A step that holds a secret**: only commands get `secrets.env`.
+
+A command can be any program, so a project that needs exact logic keeps it in a script file of its
+own. The page shows a command as one line under the handoff it guards.
+
+## What the agents get
+
+Two tools, on every member:
+
+- `handoff(to, message)`: pass the work on, ask the person, or finish.
+- `start(name, prompt)`: start a helper. Its handoff comes back as a message.
+
+The words sous adds to a session shrink to the two tools, the member's routes, and the path of the
+notes file. A leading slash command or skill in a message works as typed.
+
+## Setup
+
+A new worktree lacks what git ignores, such as `.env`. Three things cover it:
+
+- `sous run --env-file <path>` is saved with the run. Every turn and command gets it, also after a
+  resume.
+- `copy:` in a workflow, or in `.sous/config.json` for the project, lists ignored files to copy
+  into a new worktree.
+- When a project has an agent named `setup`, it runs first in a new worktree. It reads the
+  project's own instructions and gets the tests to run. If it cannot, it hands to the person with
+  the reason.
+
+## State and resume
+
+A run keeps:
+
+- its record: the workflow as it was at the start, inputs, place, options;
+- `messages.jsonl`: every message in order, with its sender, receiver, command result and whether
+  the receiver has read it;
+- per member: the program's session id, its folder, and whether a turn runs.
+
+Resume reads these and starts the members whose messages wait. A member whose turn was cut goes on
+in its own session with `Continue the task.` No turn runs twice from a recording, because no turn
+is recorded as a result to replay. A handoff is written to the list before its receiver starts, and
+a receiver marks a message read once, so a kill between the two delivers it once.
+
+This removes `sous rerun --reuse`, the `--latest` and `--same` choice, and the frozen-value and
+stale-result bugs. `sous rerun` starts the same workflow again from nothing.
+
+A run keeps its workflow text from the start. Since the file holds no code but its commands,
+approval covers the commands only: sous asks the person once for a workflow whose commands an
+agent wrote or changed.
+
+## What the person sees
+
+### The page
+
+The page is where the owner watches. A run is one thread:
+
+- each handoff as a message: who, to whom, the text;
+- a command as one line under it: its name, passed or failed, its time, with the output on a click;
+- a member's turn in progress as a live line under its name;
+- a click on a member opens its transcript;
+- a box sends a message to any member, and answers the one that waits for you;
+- a route that waits for approval shows Approve and Send back.
+
+The graph is the team: one box per member and one arrow per route, with the member that holds the
+work lit.
+
+### The commands
+
+| Command | Does |
+|---|---|
+| `sous run` | start a run, in one of the three sizes |
+| `sous status [run]` | what needs you, what runs, what finished. With a run: its thread, short |
+| `sous log <run> [-f]` | the thread in full |
+| `sous tell <run> [member] <message>` | send a message. It answers a question, sends work back, or steers a running agent |
+| `sous approve <run>` | approve a route that waits |
+| `sous join <run> <member>` | step into a member's session in this terminal |
+| `sous stop <run>` | stop the run. Its folder and sessions stay |
+| `sous resume <run>` | go on |
+| `sous discard <run>` | delete the run's folder and branches |
+| `sous check <workflow>` | read a workflow file and name what is wrong |
+| `sous workflows` | the saved workflows |
+| `sous serve` | the page |
+| `sous doctor` | check the installed programs, and with `--live` run a real turn that runs a shell command and lists the member's tools |
+
+Setup commands stay as they are: `version`, `update`, `skill`, `hook`. `wait` stays for agents that
+drive sous. These go: `list`, `show`, `step`, `inbox`, `answer`, `send-back`, `pause`, `rerun
+--reuse`, `agents`, `gc`, `prune`, `guide`, `item`. Cleanup of merged worktrees becomes automatic.
+
+Frozen until the base works: `schedule`, `daemon`, `trigger`, `account`. Their code stays and gets
+no change. They start a run by a workflow's name, so they can move to the new start later.
+
+## The five workflows on paper
+
+Each fits. What each gives up is listed.
+
+| Workflow | Today | As a team | Gives up |
+|---|---|---|---|
+| `ticket` | 88 lines | implementer, reviewer, verifier in a chain. `npm test` on the route to the reviewer. Commit on the route to `done` | the cap on review rounds |
+| `implement-ticket` | 1,048 lines | the file above. The locked-test rules become `scripts/checks.sh`, or go | the test judge and the per-test steps, unless the project keeps them in its script |
+| `emails` | 73 lines | sorter, then writer, then the person with `approval: true`, then `done` | one draft per parallel agent. One writer drafts all, or starts helpers |
+| `factory` | 72 lines | a triager that hands to the implementer or to `done` with "too vague". One run per ticket, from a trigger or from a lead that starts helpers | the fetch with an API key in the workflow. A trigger source or an MCP server holds the key |
+| `build` | 433 lines | a lead that reads the design, starts one helper team per ticket in the order the tickets need, and lands each | the order as a guarantee. The lead decides it |
+
+## What stays, changes and goes
+
+Three reads of the code, on 2026-12-03, give these sizes.
+
+| Part | Lines | Fate |
+|---|---|---|
+| `harnesses` package | 6,650 | stays. It knows nothing of scripts. One hard-coded tool name changes |
+| `places/` | 510 | stays |
+| The MCP endpoint, queue and helper rules in `protocol/` | about 900 | stay. The tool table changes |
+| Run lifecycle in `runs/`: launch, worker, records, store, lease, slots, limits, notices | about 5,000 | stay in part. Each calls into the script at its center |
+| `workflow.ts`, `workflow-manager.ts` | 4,186 | replaced. About 950 lines exist only for the script and replay, and the rest assumes them |
+| `resume*`, `step-ledger`, `checkpoint*`, `call-path*`, `sous-globals` | about 2,100 | go |
+| `workflows/`: the script parser, the graph from its text, dry run | about 3,400 | go, but for the folder lookup and the diff |
+| `steps/`, `turns/` | 4,360 | replaced. Every part is keyed by the script's call number |
+| `room/` | 1,073 | goes |
+| Approvals of workflow text | 473 | shrink to commands only |
+| `runs/triggers/`, service, cron, accounts | 3,350 | frozen |
+| CLI commands and server | 3,930 | change with the command list |
+| Page: graph, plan, workflow pages | 4,810 | go |
+| Page: run pages | 1,810 | rebuilt as the thread |
+| Page: parts, shell, lists, other pages | about 6,000 | stay |
+
+## Rebuild or cut down
+
+**Recommendation: write the middle new, keep the edges.**
+
+The edges are sound and hold no script: the two harnesses, worktrees, the MCP endpoint, the
+background worker with its lease and signals, the file store, the page's shell and parts.
+
+The middle is the script engine and everything that names a turn by the script's call number:
+the turn runner, deliveries, steering, join, tell, helpers, the inbox, the step views. That number
+is in about 15,000 lines. Cutting it out in place means changing each of them while 275 engine test
+files, most of which test the old model, stay green or get rewritten one by one.
+
+The new middle is small, because the model is small: a list of messages, a loop that gives a turn
+to each member whose messages wait, two tools, and a command runner. It takes these from the old
+code as it needs them: the command runner (`code-steps.ts`), the rule after a failed attempt
+(`failed-attempt.ts`), the message store, the session hold that `sous join` uses, the usage sums,
+and the handling of a usage limit.
+
+It is built beside the old engine, in the same repository, and the old middle is deleted once the
+stories below pass on the new one. Until then the old `sous` keeps working.
+
+The risk is that the old middle holds fixes for cases found the hard way: a worker killed between
+two writes, a program that dies before it reads its prompt, a Codex stop hook. The stories below
+name those cases, and the old tests for them are read before they are deleted.
+
+## Tests
+
+The tests are user stories. Each drives sous as a person or an overseer agent would, through the
+`sous` command and the page, and checks what that person would see.
+
+1. A prompt alone runs one session to its handoff to `done`.
+2. A team from two names passes work down the chain and ends.
+3. A reviewer hands back, the implementer answers, the reviewer finishes.
+4. A command on a route fails, the agent gets its output, fixes, and the handoff goes through.
+5. An agent hands to the person. The person answers with `sous tell`, and again from the page.
+6. A hands-off run answers a question by itself, and the result lists what was assumed.
+7. A hands-off run parks on a route with `approval: true`.
+8. The worker is killed mid-turn. `sous resume` goes on, and no message is read twice.
+9. A run pauses at the usage limit and goes on after it.
+10. A person joins a member mid-turn, talks, leaves, and the run goes on.
+11. `sous tell` reaches an agent while its turn runs.
+12. A member starts two helpers and gets both results.
+13. The setup agent meets a missing `.env` and hands to the person with the reason.
+14. `sous stop`, then `sous resume`, in the same folder with the same sessions.
+15. The page shows the thread, the live turn, and a command's line.
+16. A turn that ends without a handoff is continued, not passed on.
+
+Each story runs on scripted stand-in programs on every push, with no credentials. The same stories
+run on real models before a release, as the release's gate. The tests of deleted code are deleted
+with it. Unit tests stay only where a rule is hard to reach through a story, such as the file
+format.
+
+## Build order
+
+1. **The loop.** Messages, turns, `handoff`, commands on routes, `done`, on stand-in programs.
+   `sous run` in its three sizes, `status`, `log`, `stop`. Stories 1 to 4 and 16.
+2. **The person.** `tell`, `approve`, hands-off, `join`, `resume` after a kill and at the limit.
+   Stories 5 to 11 and 14.
+3. **Helpers and setup.** `start`, the setup agent, `--env-file`, `copy`. Stories 12 and 13.
+4. **The page.** The thread, the team graph, the box. Story 15.
+5. **The switch.** `implement-ticket` and the examples as workflow files. One real run on a real
+   repository. Then the old middle, its tests, the long guide and the old page parts are deleted,
+   and the skill and the help fit on one screen each.
+6. **Later.** Schedules, triggers and accounts move to the new start. Tokens per member in the
+   thread. A Mermaid export of the team.
+
+## Decided on 2026-12-03
+
+1. **A second engine, built beside the first.** The new code is `packages/engine2`. It depends on
+   `harnesses` only, and copies what it needs from the old engine, so the old one is deleted later
+   by removing folders. Its command is `sous2` and its home is `~/.sous2`, so both can be installed
+   and their runs never mix. At the switch it takes the name `sous`.
+2. **Proven stable means four things.** The 16 stories pass on stand-in programs on every push.
+   The same stories pass on real models. `implement-ticket` as a workflow file takes one real
+   ticket from start to pull request. The owner uses it for a week without the old one. Then the
+   old engine, its tests and the long guide are deleted in one pull request.
+3. **The old engine gets no fixes.** Its issues go away with it.
+4. **The file** is Markdown with frontmatter in `.sous/workflows/`.
+5. **One `stop`.** It keeps the folder and the sessions. `discard` deletes them. There is no
+   `pause`.
+
+## Still open
+
+- **The colleague's requests.** Kept here: a real `doctor --live`, a schema on the final result,
+  and later a Mermaid export. A retry of a finished step becomes `sous tell <run> <member>`.
+  Dropped: a read contract for the event log.
