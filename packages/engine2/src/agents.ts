@@ -3,7 +3,8 @@
 // does, then in ~/.claude/agents. The Claude adapter reads that variable. Then it
 // looks for <name>.toml in the project's .codex/agents and ~/.codex/agents. The
 // file's body becomes the session's instructions, and its frontmatter may set the model and the
-// tools. A name with no file is a plain Claude Code session.
+// tools. A tools list also allows the tools of each MCP server that mcpServers names. A name with
+// no file is a plain Claude Code session.
 //
 // splitFrontmatter and the readers are trimmed from packages/engine/src/agents.ts.
 
@@ -67,10 +68,17 @@ function compact(agent: ResolvedAgent): ResolvedAgent {
   return Object.fromEntries(Object.entries(agent).filter(([, value]) => value !== undefined)) as ResolvedAgent;
 }
 
+/** The servers an agent's mcpServers names: each entry is a server's name or an inline server keyed by its name. */
+const serverNames = (value: unknown): string[] =>
+  (Array.isArray(value) ? value : [value]).flatMap((entry) => (typeof entry === "string" ? (strings(entry) ?? []) : Object.keys(record(entry))));
+
 function readClaudeAgent(file: string): ResolvedAgent {
   const { data, body } = splitFrontmatter(readFileSync(file, "utf8"));
   const model = text(data.model);
-  const allow = strings(data.tools);
+  // Claude Code gives a subagent the tools of the servers its mcpServers names, so a tools list
+  // that names only built-in tools still lets those servers' tools run. mcp__<server> allows them.
+  const listed = strings(data.tools);
+  const allow = listed?.length ? [...new Set([...listed, ...serverNames(data.mcpServers).map((name) => `mcp__${name}`)])] : listed;
   const deny = strings(data.disallowedTools);
   return compact({
     program: "claude",

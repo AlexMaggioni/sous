@@ -698,6 +698,12 @@ The design was silent on these, and step 2 took the simplest choice that fits th
 23. **The owner's agents say to report through a report tool.** The brief tells each member to
     hand off instead, with the report as the message, and to read the ticket through its own
     Linear tools.
+24. **An agent file's `mcpServers` adds `mcp__<server>` to its `tools` list.** Claude Code gives a
+    subagent the tools of each server its `mcpServers` names, even when `tools` names only
+    built-in tools, and rulesync writes the owner's reviewer that way. Without the entry, the
+    step's allow list refused every `mcp__linear__*` call. An entry is a server's name or an
+    inline server keyed by its name. sous2 starts no inline server, so only a server the person
+    has set up answers. An agent with no `tools` list keeps every tool, as before.
 
 ## Still open
 
