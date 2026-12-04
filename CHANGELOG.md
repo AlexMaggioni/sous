@@ -2,242 +2,89 @@
 
 ## 0.2.0 (unreleased)
 
-A breaking release. A step now does what a session you open by hand does, and the workflow adds
-the structure around it. Finish or stop your paused runs before you upgrade, as the last part
-says.
+A breaking release. sous is a new engine. It runs a team of agent sessions that hand work to each
+other, in place of the JavaScript workflows of steps that 0.1.0 ran. Finish your old runs before
+you upgrade, as the last part says.
 
-### Sessions
+### What a run is
 
-- `session(options)` makes a handle for one agent session. Each `send(prompt, options)` on it runs
-  a step in that session, so the agent keeps what it saw. `agent()` is one send on a fresh session.
-- `fork(options)` on a handle copies its session into a new handle. The two go on apart.
-- `room(options)` makes a room of several handles' sessions and starts nothing.
-  `<room>.talk({ rounds, goal })` lets them talk in rounds until they agree or a decider decides,
-  and can stop after `rounds` with `ended: "paused"` or set a new goal. By default the members
-  speak at the same time and hear every message. `turns` and `hears` change both. A later talk
-  goes on from the transcript. A member speaks with `say` and ends its turn with `report`.
-  `<member>.send(prompt, { in: room })` gives a member text of its own, and its messages join the
-  room. The room's words go in each turn's note, apart from the prompt, and the journal row
-  records the note. What the script wrote for the room, such as its goal, counts in each turn's
-  call hash. The run page shows each talk as a box of its own, with a lane per member and the goal
-  it ran with.
-- `can` on `session()` and `agent()` is a session's grant: what its agent may do with the sous
-  tools. It takes `start`, `say`, `stop` and `run`. Without `can`, a session lists
-  `mcp__sous__report` alone, and outside a room it reaches no other session. A fork without its
-  own `can` has none of its parent's. `can` stays out of a step's hash.
-- `mcp__sous__say` sends a message to the sessions that `can.say` names, one way. Each one reads
-  it at the start of its next turn, and that turn's journal row lists it as delivered.
-- A `say` to a session outside the grant, or a call to a tool the session does not list, is
-  refused with `outside_grant`. A refused call's reply names the sessions the agent can reach, and
-  the turn goes on.
+- A run is a team of real Claude Code or Codex sessions. A member passes the work on by calling the
+  tool `handoff(to, message)`. Work moves only on a handoff, and a turn that ends without one is
+  told to continue. A handoff to `done` ends the run with its message as the result.
+- A run comes in three sizes: one session from a prompt, a chain of agents from `--team a,b`, and
+  a workflow file. A workflow is Markdown, `.sous/workflows/<name>.md` in the project, then
+  `~/.sous/workflows/<name>.md`. Its frontmatter names the members and the routes between them,
+  and its body is the brief every member gets.
+- A route can run a command when the handoff is called, with the message on stdin. When the
+  command fails, its output goes back to the member in the same turn. A route to the person can
+  wait for their approval.
+- The person is a member. A member hands to `person` to ask, and the person answers with
+  `sous tell`, approves with `sous approve`, or opens the member's own session with `sous join`.
+  `--hands-off` has the members decide and note what they assumed, and `--overseer <agent>` lets
+  an agent answer in the person's place.
+- A member starts a helper with the tool `start(name, prompt)`. The helper is a run of its own,
+  and its result comes back to the member as a message.
+- A run works in a new worktree on the branch `sous/<run>`, unless its workflow says
+  `place: folder`. When the project has an agent named `setup`, setup runs first in each new
+  worktree and gets the tests to run.
+- A worker process runs each run in the background. `sous resume` goes on after a stop, a failure
+  or a kill, with each member's session.
+- Members are agent files: `.claude/agents/<name>.md` in the project or the home folder, else
+  `.codex/agents/<name>.toml`. A name with no file runs as a plain session.
 
-### Helpers
+### Commands
 
-- `mcp__sous__start` with `name`, `prompt` and an optional `model` starts a helper: a session of
-  the same run, on its parent's program, in its parent's folder. A session lists it when its
-  `can.start` is `true` or limits `{ max, model, children }`. A helper's grant is the default one,
-  cut down to its parent's, and it may `say` to its parent. `children: true` lets it start helpers
-  of its own.
-- A `start` with no `start` in the grant is refused with `outside_grant`, one past `max` or with a
-  model the grant does not allow with `limit`, and one with a name another session of the run has
-  with `name_taken`. A name that is empty or starts or ends with whitespace is refused with
-  `bad_arguments`, a `start` from one of the program's own subagents with `subagent`, and one in a
-  session where no step runs, such as a joined session of a run with no worker, with `no_step`.
-  A `say` to a helper that has ended is refused with `session_ended`.
-- A room turn cannot start helpers: a `start` in a turn of a room's talk is refused with
-  `outside_grant`, and its reply says why.
-- A helper's result, failure or question reaches its parent's queue. A parent that wants the
-  results ends its turn with a `working` report, and its next turn reads them. A parent that
-  reported `working` and still waits inside its turn, such as on Codex's `clock.sleep`, hears once
-  per turn that a message waits. A parent that reported `done` waits for its helpers, and helpers
-  end with their parent's step.
-- `sous show --json` and `sous step --json` give a helper's `parent`. `sous join` on a helper's
-  name opens the helper's session.
-- `sous stop <run> --step <lead>` stops a lead and its helpers, while the lead's turn runs or
-  while it waits between turns, and pauses the run. `--step <helper>` stops that helper and its
-  own helpers alone: its parent reads that it was stopped, and the run goes on. A parent's own
-  session may stop its helpers.
-- A resumed run starts each helper that had not ended, once, and replays the turns it had. A
-  lead's turn that a stop or a crash cut off finds its helpers again.
+- `sous run "<prompt>"`, `sous run --team a,b "<prompt>"`, `sous run <workflow> --<input> <value>`,
+  with `--wait`, `--json`, `--hands-off`, `--overseer <agent>`, `--set <member>.model=<name>` or
+  `<member>.effort=<level>`, and `--env-file <path>`.
+- `sous wait <run> [--timeout N] [--json]`.
+- `sous status [run] [--json]` and `sous log <run> [-f]`.
+- `sous tell <run> [member] "<text>"`, `sous approve <run> [member]` and
+  `sous join <run> <member>`.
+- `sous stop <run>`, `sous resume <run>` and `sous discard <run>`.
+- `sous check <workflow>`.
+- `sous serve [--port N] [--no-open]`, a page of the runs with each run's thread, its team as a
+  graph, each member's transcript, and a box to tell or answer a member.
+- `sous version` and `sous help`.
 
-### How a step runs
+The exit codes of `sous wait` and `sous run --wait` changed: 0 done, 1 failed, 2 a wrong call or
+an unknown run, 3 waits for the person, 4 stopped, 5 `--timeout` passed. In 0.1.0, 2 was paused,
+3 stopped and 4 waits for an answer. `wait --json` prints
+`{ id, status, result, reason, question }`.
 
-- A prompt goes to the program as written. A slash command, a skill or `/goal` runs as it does in
-  a session you opened. The step's label is in the system text, not in the prompt.
-- On Codex, sous sends `/goal`, `/review`, `/compact`, `/prompts:<name>` and the project's skills
-  to what the Codex app server has for each. Any other command fails the step and names it.
-- A step runs until its agent reports `done`. The session calls `mcp__sous__report` with a
-  status, `done`, `working` or `question`, and on `done` its result. sous gives the program no
-  output schema of its own: a result that does not fit the step's `schema` is the call's error, in
-  the same turn. `until: "turn"` runs one turn.
-- On a step with no schema, a `done` report with no result gives the turn's last text, or `""`
-  when the turn wrote none. The report ends the step, which does not fail with
-  `AGENT_EMPTY_OUTPUT`.
-- `check` runs a command or a function when the agent reports `done`, and sends a failure back to
-  the agent in the same session.
-- A step's turn ends on its last `mcp__sous__report` call. A turn with no report is never read as
-  done. The stop hook refuses its first stop once and the agent goes on in the same turn. A turn
-  that still ends with no report gets the status question once, as a turn of its own. A step
-  that stays silent then fails with the new recoverable code `NO_REPORT`.
-- Every limit is off unless the workflow sets it. `maxTurns` and `maxRepairs` cap a step, and
-  `maxRounds` caps a room. `maxRepairs: 0` is allowed, and a turn with no report then fails at
-  once.
-- A step's turns run in one open program. On Claude Code, a turn that ends with a background task
-  still running, such as a shell command, closes the program, and that task does not reach the
-  next turn.
-- Code steps take an `input` and a `schema`, and give the value in `result`.
-- `sous check` checks an agent that an input names, as `agentType: args.planner`, with the value
-  given or the input's default.
-- A stop closes the step's way in for messages at once, so a message sent after it reaches no
-  turn.
+### Gone
 
-### What a step may reach
-
-- Each session of a run gets `SOUS_SESSION_TOKEN` in its program's environment, in place of
-  `SOUS_RUN_ID`. Its run id is the part before the first dot. sous reads the token at each
-  command. A step reaches its own run and the runs it started, and anything else exits 66 with
-  `outside_grant`. A `sous tell` or `sous stop --step` of another session of its run follows its
-  grant, and a session may tell or stop its own helpers. A stop, pause, resume, rerun or discard
-  of its own run is refused, and so are `sous serve`, `prune`, `gc` and the commands that change a
-  schedule, a trigger, the service, an account, the sous skill and hook, or sous itself with
-  `sous update`.
-- Each agent step runs under its program's sandbox, which keeps it from writing sous's own data in
-  the home. Its folder, the home's `requests` folder and the git folder of its repository stay
-  writable. A step whose kept-out paths cover one it must write fails before its program starts.
-- A sous command in a sandboxed step's shell that writes goes to the run's worker as a signed
-  request, and the worker runs it. With no worker to take it, the command exits 66 with
-  `no_worker` and says whether it ran.
-
-### The person
-
-- An agent's question no longer goes to the inbox. sous says the agent needs you and gives the
-  `sous join` line. `sous answer` and the page refuse such a question. The inbox keeps the
-  workflow's own `ask()` and `breakpoint()`.
-- `sous join <run> <step>` opens the step's own session in your terminal. When you leave, the step
-  goes on in the same session. Nothing else in the run stops while you are in it.
-- `ask` is on by default. `ask: false` keeps a step from asking.
-- `sous tell` to a step between two turns, such as while its check runs, replies with the
-  delivery `queued`. The message waits for the step's next turn, and a step that ends without
-  one, such as when its check passes, never reads it.
-- `sous join` exits 66 with `join_unserved` when the run's worker runs but could not serve sous's
-  tools to the program.
-- A message that points at the config file names the one sous reads, under `SOUS_HOME` when it is
-  set, where it always named `~/.sous/config.json`.
-
-### Places and resume
-
-- `place: "worktree"` on a session, an `agent()` step or a fork gives it a worktree and a branch of
-  its own. When its scope ends, sous commits what is left uncommitted and removes the folder. The
-  branch stays.
-- A step cut off by a stop, a time limit, the budget, the subscription limit or a kill goes on in
-  its own session and folder when the run resumes, in a nested workflow or a worktree too.
-- `sous rerun --reuse` and `sous resume --latest` keep a room's turns and a step's later turns
-  that did not change, as they keep any other step. These turns had no call path before, so
-  each ran again. A run recorded before this change still runs them again once.
-- A run whose worker dies, from a crash or a kill, resumes to the journal a run nobody cut off
-  would have, compared turn by turn in each session. It holds when the worker dies before a
-  turn's report, after the report and before its journal row, while a helper starts, while a
-  message is delivered, or while the person is in a joined session. A turn whose row was kept
-  never reaches its program again, and a turn cut off before its row runs again and is kept once.
-  A helper starts once, and a message reaches each session once, also one that the dying worker
-  had stored for some recipients and not yet for the others.
-- A resumed run writes each replayed turn of its journal once, under the call index it was
-  recorded with. A call that runs live takes an index past the highest recorded one, and a call
-  that runs again in place of a failed or paused one keeps that call's index.
-- A question or breakpoint that waited when the worker died keeps its id after the resume, and
-  the resume takes an answer given while no worker ran.
-- `sous stop <run>` also stops the runs its steps started with `sous run`, and the runs those
-  started, and the reply's `childRuns` names them. `sous show` lists them as `child run` lines.
-
-### The run page
-
-- A step's panel shows the sous calls its agent made and the recoveries it took, also for a call
-  that failed. It lists the subagents the program started by itself, each with its type, what it
-  was asked and how it ended, and each message the turn read, in order, with its sender. A `say`
-  call names the sessions it went to.
-- A session's last call lists each message sent to it that no turn read, with its sender. Once no
-  turn can read one, because the run is over or it is a helper's message its parent had not read
-  when the parent's step ended, it shows under "Messages no turn read", marked "Read by no turn".
-  Any other shows under "Waiting for a turn", marked "Not read yet", whatever the step's status,
-  since the session's next send may read it. A subagent that sent a message goes by its type and its id.
-- A run lists its child runs.
-- A helper's turns show inside the call of the session that started them, one lane per helper,
-  and a helper's panel links to that call.
-- The turns of one `send()` are one node, and its panel shows each turn as a call. Each agent
-  start in the run's event log records `inSend: { send, turn, first }`: the send of its session
-  and its turn within that send, both from 1, and the call index of the send's first turn. A
-  resumed or replayed run gives each turn the same numbers. Two steps with one label stay apart,
-  and a room member's turns stay in their talk.
-
-### Triggers
-
-- `on` in a workflow's meta names a source and its conditions. Once the person types
-  `sous trigger on <workflow>`, the service polls the source and starts one run for each item
-  that starts to meet every condition, with the event in `args.event`. macOS and Linux only.
-- sous ships two sources. `github-pr` watches the open pull requests of a repository with
-  `SOUS_GITHUB_TOKEN`, and `linear-issue` watches Linear tickets with `LINEAR_API_KEY`. A source
-  of your own is a `.mjs`, `.js`, `.py` or `.sh` file in `.sous/sources/` or `~/.sous/sources/`.
-- An item gets one run, ever, across every trigger, workflow and project. sous claims it in
-  `items/` with a link only one caller can win, and never removes the claim. A run that fails
-  keeps its item, and the person starts it again with `sous rerun`.
-- Only the person turns a trigger on, releases one, or starts one item by hand with
-  `sous run <workflow> --event <url>`. An agent's `sous trigger on` writes a request and exits 66
-  with `trigger_for_people`.
-- The page that `sous serve` opens lists an agent's requests with the questions. Its Turn on
-  button runs `sous trigger on` as the person, and Drop runs `sous trigger off`.
-- `from` says whose items start a run, members by default. `budget`, `maxActive`, `perDay` and
-  `burst` limit a trigger, and none is set unless the entry sets it.
-- `sous trigger test` polls once and writes nothing. `sous trigger list`, `items`, `release` and
-  `off`, and `sous item claim` for a workflow that finds items itself, complete the set.
-  `sous check --dry-run --event <url>` runs a dry run on one item.
-- `sous check` notes a step that builds a shell command from `args.event.text`, a prompt that
-  starts with it, and an agent step with no tools list. `sous guide events` has the rules.
-- `sous daemon install` starts the service at login and after a crash, with launchd on macOS and
-  a systemd user unit on Linux.
-
-### Examples
-
-- `examples/build` builds one stage of a project from its design. A planner cuts it into tickets,
-  each ticket gets an implementer and a reviewer in a worktree of its own and lands as one commit,
-  and verifiers prove the stage's gates.
-- The ticket example sends the tests' failures and the reviewer's review back to the implementer
-  through `check`, in its own session.
-
-### Removed
-
-- `retry()`, `gate()` and `checkpoint()`. A script that calls one fails with what to write
-  instead: `check` and `maxTurns` or a loop for the first two, `ask()` for `checkpoint()`.
-- The step options `keepSession`, `continue`, `isolation`, `configOptions` and `answeredBy` fail
-  the script with a message. Write `session()` and `send()` for the first two, and
-  `place: "worktree"` for `isolation`. `isolation: worktree` in an agent's frontmatter reads as
-  `place: "worktree"`.
-- An `--answers` key of the form `<label> (answer N)` matches nothing, since an agent's question
-  has no text answer now.
-
-### Fixed
-
-- After a reboot, a pid that sous saved before it may name another process. sous saved the pid
-  alone, so it could show a dead worker as running, keep an agent slot taken, refuse to resume a
-  run, or send `sous stop`'s SIGTERM to that other process. sous now saves the boot id with each
-  pid, and a pid from another boot counts as gone.
-- A service that died just after it started a scheduled run, and came back within the same minute,
-  could start the schedule a second time. The service now writes the minute to the disk, and waits
-  for the disk, before it starts the run.
-- A run started from inside a run's worktree made that worktree a known project, so the service
-  started the schedules of its workflow files once more for each such worktree. A folder in the
-  home's `worktrees/` is no longer a project, and those an older sous noted are skipped.
-- A kill while sous removed a worktree could leave git's note of a folder that was gone, and the
-  resume then failed to make the worktree again, so a nested workflow's result came back as
-  `null`. A kill partway through could also leave a folder with some files gone, and the resume
-  committed that deletion to the branch. sous now moves the folder aside in one rename before it
-  deletes it, so a kill leaves the folder whole or gone, and the resume makes the worktree again
-  from its branch. A worktree you locked with `git worktree lock` stays as it is.
+- JavaScript workflows and their steps: `agent()`, `session()`, `ask()`, `breakpoint()`, code
+  steps, replay and dry runs.
+- The commands `list`, `show`, `step`, `inbox`, `answer`, `send-back`, `pause`, `rerun`,
+  `workflows`, `agents`, `schedule`, `daemon`, `trigger`, `item`, `gc`, `prune`, `account`,
+  `doctor`, `guide`, `skill`, `hook` and `update`, and `sous --version`. `sous tell` with a note
+  sends work back, and the page's Send back does the same.
+- The flags `--place`, `--model`, `--concurrency`, `--budget`, `--event`, `--latest`, `--same`,
+  `--note`, `--dry-run`, `--answers` and `status --since` and `--line`, and the `next` calls in
+  each JSON reply.
+- Agents and MCP servers from rulesync. Generate the agents into `.claude/agents` with
+  `npx rulesync generate`.
+- The `config.json` keys other than `claudePath` and `codexPath`, notifications, and the home's
+  `secrets.env`. A project's `.sous/secrets.env` still reaches the route commands.
+- The package `@sous-run/engine`. sous no longer uses it, and it stays on npm at 0.1.0.
+  `@sous-run/cli` and `@sous-run/harnesses` are the two packages a release publishes.
 
 ### Upgrading from 0.1.0
 
-A run paused under 0.1.0 runs its agent steps again after the upgrade, since their hash now holds
-`until`. Its code steps and the answers to its `ask()` and `breakpoint()` calls replay. Finish or
-stop paused runs before you upgrade, or start them again with `sous rerun`.
+- Finish, stop or discard your 0.1.0 runs first. This sous cannot show, resume or discard them.
+- If you ran `sous daemon install`, run `sous daemon uninstall` with 0.1.0 before you upgrade.
+  This sous has no `daemon` command, so the service it left would fail at each login. The service
+  is `~/Library/LaunchAgents/run.sous.daemon.plist` on macOS and `sous.service` of
+  `systemctl --user` on Linux.
+- This sous shares the home, `~/.sous`, with 0.1.0. It reads `claudePath` and `codexPath` from
+  `config.json`, its own runs under `runs/<id>/run.json` and the `.md` workflows. It leaves every
+  other file and folder of 0.1.0 as it is and ignores it: the old runs under `runs/projects/`,
+  `records/`, `inbox/`, `logs/`, the old worktrees and their `sous/<run>` branches, the schedules,
+  the accounts and the `.js` workflows. Delete them by hand when you no longer want them.
+- A name that stands for a `.js` or `.mjs` workflow of 0.1.0 makes `sous run` and `sous check`
+  exit 2 with a message that names the file. The examples hold an `.md` workflow for each old
+  example.
 
 ## 0.1.0 (2026-11-26)
 
