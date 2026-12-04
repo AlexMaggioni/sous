@@ -8,12 +8,13 @@
 //   person holds its session.
 // - transcripts/<member>.jsonl: each member's history entries, as the harness gives them.
 // - worker.log: what the worker printed.
-// - lock: there while a process changes the run's files. It holds that process's id.
+// - lock: there while a process changes the run's files. It holds that process's id, the time it
+//   took the lock and a count. The process writes it to lock.<pid>.tmp first.
 //
 // The worker and the commands both write a run's files, so every change goes through locked().
 
 import { randomBytes } from "node:crypto";
-import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, linkSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { HomePaths } from "./home.js";
 import type { Team } from "./workflow.js";
@@ -165,48 +166,99 @@ export function alive(pid: number): boolean {
   }
 }
 
-/** The longest a process waits for a run's lock before it gives up. */
+/**
+ * The longest a change holds a run's lock. A lock this old was left behind, also when a process
+ * with its id lives: the process that took it may have died, and its id gone to another.
+ */
 const LOCK_MS = 10_000;
 const pause = new Int32Array(new SharedArrayBuffer(4));
 /** The locks this process holds, so a locked call inside another does not wait for itself. */
 const holding = new Set<string>();
+/** How many locks this process has made, so no two of its locks hold the same text. */
+let made = 0;
+
+/** The text of a lock file, or undefined when there is none. */
+function lockText(file: string): string | undefined {
+  try {
+    return readFileSync(file, "utf8");
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return undefined;
+    throw error;
+  }
+}
+
+/** True when the lock with this text was left behind: its process died, or it is LOCK_MS old. */
+function leftBehind(text: string): boolean {
+  const [pid, at] = text.split(" ").map(Number);
+  return !(Date.now() - at! < LOCK_MS) || !(pid! > 0 && alive(pid!));
+}
 
 /**
- * Runs `change` while this process holds the run's lock, and gives what it gives. The lock is a file
- * made with the exclusive flag, holding the process id. A lock whose process has died is removed.
- * A call inside another call of the same process runs at once.
- * Two processes that find the same dead lock at once may both remove it, which only a crash in the
- * middle of a write can cause.
+ * Removes the run's lock if it still holds `text`. It moves the lock aside and reads what it moved,
+ * so a lock that another process took since goes back.
+ */
+function removeLeftBehind(run: RunPaths, text: string): void {
+  const aside = `${run.lock}.${process.pid}.aside`;
+  try {
+    renameSync(run.lock, aside);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return;
+    throw error;
+  }
+  try {
+    // If a third process takes the lock in the microseconds between the move and this link, the
+    // link fails and both processes hold the lock. That needs a lock left behind and three
+    // processes at it at once.
+    if (lockText(aside) !== text) linkSync(aside, run.lock);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
+  } finally {
+    rmSync(aside, { force: true });
+  }
+}
+
+/**
+ * Runs `change` while this process holds the run's lock, and gives what it gives. A call inside
+ * another call of the same process runs at once.
+ *
+ * The lock is a file that holds the process id, the time the lock was taken and a count. The
+ * process writes it whole to a file of its own and links that to the lock's name, so a lock is never
+ * there without its text. A lock whose process died, or that is LOCK_MS old, is removed, and only
+ * while it holds the text that showed it was left behind. A process lets go of the lock only while
+ * it holds its own text.
  */
 export function locked<T>(run: RunPaths, change: () => T): T {
   if (holding.has(run.lock)) return change();
-  const end = Date.now() + LOCK_MS;
-  for (;;) {
-    try {
-      writeFileSync(run.lock, String(process.pid), { flag: "wx" });
-      break;
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
+  // Twice LOCK_MS, so a waiter removes a lock left behind before it gives up.
+  const end = Date.now() + 2 * LOCK_MS;
+  const mine = `${run.lock}.${process.pid}.tmp`;
+  let text = "";
+  try {
+    for (;;) {
+      text = `${process.pid} ${Date.now()} ${++made}`;
+      writeFileSync(mine, text);
+      try {
+        linkSync(mine, run.lock);
+        break;
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
+      }
+      const held = lockText(run.lock);
+      if (held === undefined) continue;
+      if (leftBehind(held)) removeLeftBehind(run, held);
+      else if (Date.now() > end) throw new Error(`The lock of run ${run.id} stayed taken for ${(2 * LOCK_MS) / 1000} seconds, last by process ${Number.parseInt(held, 10)}: ${run.lock}`);
+      else Atomics.wait(pause, 0, 0, 5);
     }
-    let holder = NaN;
-    let age = 0;
-    try {
-      holder = Number.parseInt(readFileSync(run.lock, "utf8"), 10);
-      age = Date.now() - statSync(run.lock).mtimeMs;
-    } catch {
-      // The holder has just let it go.
-    }
-    // An empty lock is being written, unless it is old: then its process died before it wrote.
-    if (Number.isNaN(holder) ? age > 1000 : !alive(holder)) rmSync(run.lock, { force: true });
-    else if (Date.now() > end) throw new Error(`Process ${holder} has held the lock of run ${run.id} for ${LOCK_MS / 1000} seconds: ${run.lock}`);
-    else Atomics.wait(pause, 0, 0, 5);
+  } finally {
+    rmSync(mine, { force: true });
   }
   holding.add(run.lock);
   try {
     return change();
   } finally {
     holding.delete(run.lock);
-    rmSync(run.lock, { force: true });
+    // A change that took LOCK_MS may have lost the lock to another process, which keeps it.
+    if (lockText(run.lock) === text) rmSync(run.lock, { force: true });
   }
 }
 

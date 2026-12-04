@@ -11,7 +11,8 @@ import { alive, handoff, recordOf, runOf, start, world } from "./helpers/world.j
 /** True when process `pid` has held the run's lock for a second: it is stuck inside a change. */
 function stuck(run: RunPaths, pid: number): boolean {
   try {
-    return readFileSync(run.lock, "utf8") === String(pid) && Date.now() - statSync(run.lock).mtimeMs > 1000;
+    // The lock starts with its process id.
+    return Number.parseInt(readFileSync(run.lock, "utf8"), 10) === pid && Date.now() - statSync(run.lock).mtimeMs > 1000;
   } catch {
     return false;
   }

@@ -382,7 +382,7 @@ The design was silent on these, and step 2 took the simplest choice that fits th
 
 1. **A lock on a run's files.** The worker and the commands both write a run's files. Each change
    takes the file `lock` in the run's folder, which holds the process id. A lock whose process
-   died is removed.
+   died is removed. Item 29 has the rest.
 2. **Holds live in `members.json`.** `sous2 join` writes a hold with its process id, and the worker
    looks for holds every 200 ms. A hold whose process died counts as gone.
 3. **Join cuts a turn once the program has the prompt**, so the session holds it. The worker then
@@ -446,6 +446,12 @@ The design was silent on these, and step 2 took the simplest choice that fits th
     hold. While the program is open, join passes the signal on to the program and then does what
     it does when the person leaves. It exits 143 for SIGTERM and 129 for SIGHUP. When the
     program cannot be set up, join lets go of the hold too.
+29. **The lock file is never empty, and a lock 10 seconds old was left behind.** A process writes
+    its id, the time and a count to a file of its own and links it to the lock's name. A lock
+    whose process died, or that is 10 seconds old, is removed, since a dead process's id can be
+    in use again. No change holds the lock that long. A process removes such a lock only while
+    it holds the text that showed it was left behind, and lets go of its own lock only while the
+    lock holds its own text. A waiter gives up after 20 seconds.
 
 ## Still open
 
