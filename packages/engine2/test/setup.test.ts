@@ -7,6 +7,7 @@ import assert from "node:assert/strict";
 import { copyFileSync, existsSync, readFileSync, realpathSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
+import { projectHasAgent } from "../src/agents.js";
 import { handoff, recordOf, start, thread, world, type World } from "./helpers/world.js";
 
 const BRIEF = "Port the parser.";
@@ -18,6 +19,7 @@ function projectWithSetup(w: World): void {
   w.git(w.projectDir, "commit", "--quiet", "-m", "Ignore .env");
   w.write(".env", "DATABASE_URL=postgres://localhost/app\n");
   w.agent("setup", "---\nname: setup\n---\nYou get worktrees ready to work in.\n");
+  assert.ok(projectHasAgent("setup", w.projectDir), "the project has its own setup agent");
 }
 
 /** A command for a fake turn: writes present or absent to `file`, as .env is in the turn's folder or not. */

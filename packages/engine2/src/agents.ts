@@ -1,5 +1,6 @@
-// A member's agent file. sous2 looks for <name>.md in the project's .claude/agents, then in
-// $CLAUDE_CONFIG_DIR/agents when that is set, as Claude Code does, then in ~/.claude/agents. Then it
+// A member's agent file. sous2 looks for <name>.md in the project's .claude/agents, then in the
+// agents folder of the config folder Claude Code's variable names, when it is set, as Claude Code
+// does, then in ~/.claude/agents. The Claude adapter reads that variable. Then it
 // looks for <name>.toml in the project's .codex/agents and ~/.codex/agents. The
 // file's body becomes the session's instructions, and its frontmatter may set the model and the
 // tools. A name with no file is a plain Claude Code session.
@@ -8,6 +9,7 @@
 
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { createHarness } from "@sous-run/harnesses";
 import { parse as parseToml } from "smol-toml";
 import { parse as parseYaml } from "yaml";
 import { userHome } from "./home.js";
@@ -104,7 +106,8 @@ export function projectHasAgent(name: string, projectDir: string): boolean {
 /** The agent file of a name, read, or a plain Claude Code session when there is none. A file that does not parse throws, naming it. */
 export function resolveAgent(name: string, projectDir: string): ResolvedAgent {
   const home = userHome();
-  const config = process.env.CLAUDE_CONFIG_DIR ? [join(process.env.CLAUDE_CONFIG_DIR, "agents")] : [];
+  const moved = createHarness("claude").login().value;
+  const config = moved ? [join(moved, "agents")] : [];
   for (const dir of [join(projectDir, ".claude", "agents"), ...config, join(home, ".claude", "agents")]) {
     const file = join(dir, `${name}.md`);
     if (existsSync(file)) return readClaudeAgent(file);

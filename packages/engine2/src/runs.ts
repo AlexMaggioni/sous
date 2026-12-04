@@ -12,7 +12,7 @@ import { alive, locked, readMembers, readRecord, updateMember, updateRecord, typ
 
 export const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
-export function signal(target: number, name: NodeJS.Signals): void {
+function signal(target: number, name: NodeJS.Signals): void {
   try {
     process.kill(target, name);
   } catch {

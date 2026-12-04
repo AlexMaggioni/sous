@@ -6,6 +6,7 @@ import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
+import { resolveAgent } from "../src/agents.js";
 import { handoff, world } from "./helpers/world.js";
 
 test("an agent file in $CLAUDE_CONFIG_DIR/agents gives the member its instructions", async (t) => {
@@ -41,4 +42,5 @@ test("with $CLAUDE_CONFIG_DIR set, an agent file only in ~/.claude/agents is sti
   assert.equal(ran.code, 0, ran.stdout + ran.stderr);
   assert.equal(ran.stdout.trim(), "Checked.");
   assert.match(w.turns()[0]!.system ?? "", /You check from the home folder\./);
+  assert.equal(resolveAgent(name, w.projectDir).file, file, "the lookup names the file in ~/.claude/agents");
 });

@@ -6,7 +6,8 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import { handoff, recordOf, runToEnd, world, type World } from "./helpers/world.js";
+import { readThread, type Note } from "../src/store.js";
+import { handoff, recordOf, runOf, runToEnd, world, type World } from "./helpers/world.js";
 
 /** Makes git ignore `.env` and `data/` in the project, through a .gitignore it commits. */
 function ignoreLocalFiles(w: World): void {
@@ -52,6 +53,12 @@ test("copy: in a workflow copies the files git ignores into the new worktree, an
   assert.equal(readFileSync(join(folder, ".env"), "utf8"), "API_URL=http://localhost:8080\n");
   assert.equal(readFileSync(join(folder, "data", "fixtures", "users.json"), "utf8"), '["ada"]\n', "a folder is copied whole");
   assert.ok(!existsSync(join(folder, ".env.local")));
+  const notes = readThread(runOf(w, run.id)).filter((item): item is Note => "note" in item);
+  assert.deepEqual(
+    notes.map((item) => item.note),
+    ["The project has no .env.local, so sous2 did not copy it into the worktree."],
+    "the missing file is a note from sous2 in the thread",
+  );
 
   const status = await w.sous2("status", run.id);
   assert.match(status.stdout, /sous: The project has no \.env\.local, so sous2 did not copy it into the worktree\./);

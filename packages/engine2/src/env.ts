@@ -13,7 +13,7 @@ import { join } from "node:path";
 import type { RunRecord } from "./store.js";
 
 /** The variables of an env file's text. */
-export function parseEnv(text: string): Record<string, string> {
+function parseEnv(text: string): Record<string, string> {
   const out: Record<string, string> = {};
   for (const raw of text.split("\n")) {
     const line = raw.trim();
