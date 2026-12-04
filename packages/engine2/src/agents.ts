@@ -1,0 +1,110 @@
+// A member's agent file. sous2 looks for <name>.md in the project's .claude/agents, then in
+// ~/.claude/agents, then for <name>.toml in the project's .codex/agents and ~/.codex/agents. The
+// file's body becomes the session's instructions, and its frontmatter may set the model and the
+// tools. A name with no file is a plain Claude Code session.
+//
+// splitFrontmatter and the readers are trimmed from packages/engine/src/agents.ts.
+
+import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { parse as parseToml } from "smol-toml";
+import { parse as parseYaml } from "yaml";
+import { userHome } from "./home.js";
+import type { ResolvedAgent } from "./store.js";
+
+const text = (value: unknown): string | undefined => (typeof value === "string" && value.trim() ? value.trim() : undefined);
+
+const strings = (value: unknown): string[] | undefined => {
+  if (typeof value === "string") {
+    const items = value
+      .split(",")
+      .map((item) => item.trim())
+      .filter(Boolean);
+    return items.length ? items : undefined;
+  }
+  if (Array.isArray(value)) return value.filter((item): item is string => typeof item === "string");
+  return undefined;
+};
+
+const record = (value: unknown): Record<string, unknown> => (value && typeof value === "object" && !Array.isArray(value) ? (value as Record<string, unknown>) : {});
+
+/** Top-level `key: value` lines, for a frontmatter strict YAML rejects, such as a description with a colon in it, which Claude Code accepts. */
+function looseFrontmatter(yaml: string): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  for (const line of yaml.split(/\r?\n/)) {
+    const match = /^([A-Za-z0-9_-]+):[ \t]*(.*)$/.exec(line);
+    if (!match || !match[2]) continue;
+    const value = match[2].trim();
+    out[match[1]!] =
+      value.startsWith("[") && value.endsWith("]")
+        ? value
+            .slice(1, -1)
+            .split(",")
+            .map((item) => item.trim().replace(/^["']|["']$/g, ""))
+            .filter(Boolean)
+        : value.replace(/^["']|["']$/g, "");
+  }
+  return out;
+}
+
+/** A Markdown file's frontmatter and its body. A frontmatter strict YAML rejects gives its top-level `key: value` lines. */
+function splitFrontmatter(content: string): { data: Record<string, unknown>; body: string } {
+  const match = /^﻿?---[ \t]*\r?\n([\s\S]*?)\r?\n---[ \t]*(?:\r?\n([\s\S]*))?$/.exec(content);
+  if (!match) return { data: {}, body: content.trim() };
+  let data: unknown;
+  try {
+    data = parseYaml(match[1]!);
+  } catch {
+    data = looseFrontmatter(match[1]!);
+  }
+  return { data: record(data), body: (match[2] ?? "").trim() };
+}
+
+function compact(agent: ResolvedAgent): ResolvedAgent {
+  return Object.fromEntries(Object.entries(agent).filter(([, value]) => value !== undefined)) as ResolvedAgent;
+}
+
+function readClaudeAgent(file: string): ResolvedAgent {
+  const { data, body } = splitFrontmatter(readFileSync(file, "utf8"));
+  const model = text(data.model);
+  const allow = strings(data.tools);
+  const deny = strings(data.disallowedTools);
+  return compact({
+    program: "claude",
+    file,
+    instructions: body || undefined,
+    model: model === "inherit" ? undefined : model,
+    effort: text(data.effort),
+    tools: allow || deny ? { ...(allow ? { allow } : {}), ...(deny ? { deny } : {}) } : undefined,
+  });
+}
+
+function readCodexAgent(file: string): ResolvedAgent {
+  let data: Record<string, unknown>;
+  try {
+    data = record(parseToml(readFileSync(file, "utf8")));
+  } catch (error) {
+    throw new Error(`${file} is not valid TOML: ${(error as Error).message}`);
+  }
+  return compact({
+    program: "codex",
+    file,
+    instructions: text(data.developer_instructions),
+    model: text(data.model),
+    effort: text(data.model_reasoning_effort),
+  });
+}
+
+/** The agent file of a name, read, or a plain Claude Code session when there is none. A file that does not parse throws, naming it. */
+export function resolveAgent(name: string, projectDir: string): ResolvedAgent {
+  const home = userHome();
+  for (const dir of [join(projectDir, ".claude", "agents"), join(home, ".claude", "agents")]) {
+    const file = join(dir, `${name}.md`);
+    if (existsSync(file)) return readClaudeAgent(file);
+  }
+  for (const dir of [join(projectDir, ".codex", "agents"), join(home, ".codex", "agents")]) {
+    const file = join(dir, `${name}.toml`);
+    if (existsSync(file)) return readCodexAgent(file);
+  }
+  return { program: "claude" };
+}

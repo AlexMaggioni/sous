@@ -49,6 +49,18 @@ importers:
         specifier: 2.9.0
         version: 2.9.0
 
+  packages/engine2:
+    dependencies:
+      '@sous-run/harnesses':
+        specifier: workspace:*
+        version: link:../harnesses
+      smol-toml:
+        specifier: 1.9.1
+        version: 1.9.1
+      yaml:
+        specifier: 2.9.0
+        version: 2.9.0
+
   packages/harnesses:
     dependencies:
       '@anthropic-ai/claude-agent-sdk':
