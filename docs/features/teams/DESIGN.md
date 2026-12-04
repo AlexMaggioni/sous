@@ -1,7 +1,7 @@
 # Teams: a simpler sous
 
 Status: being built in steps in `packages/engine2`. Step 1, the loop, and step 2, the person, are
-built.
+built. Step 3, helpers and setup, is being built.
 
 ## Why
 
@@ -452,6 +452,22 @@ The design was silent on these, and step 2 took the simplest choice that fits th
     in use again. No change holds the lock that long. A process removes such a lock only while
     it holds the text that showed it was left behind, and lets go of its own lock only while the
     lock holds its own text. A waiter gives up after 20 seconds.
+
+## Decided while building step 3
+
+1. **A worker that cannot start fails the run.** When spawn gives no process, such as in a folder
+   that is gone, the run is recorded failed with the reason, and the command that tried exits 1
+   with it. Starting a worker clears the run's end time and reason.
+2. **Of a stop and a resume at once, the stop wins.** A worker writes its id into the record only
+   while the record says running and names no other live worker. Otherwise it exits at once and
+   writes nothing. A stop writes stopped only while the record still has the status and worker it
+   saw. When a resume started a worker meanwhile, the stop looks again and signals that one. A
+   resume that finds the record changed since it looked first refuses and says the run became
+   stopped meanwhile.
+3. **Agent files are looked up in the project, then in `$CLAUDE_CONFIG_DIR/agents` when that is
+   set, then in `~/.claude/agents`.** The home folder still counts when the variable is set.
+4. **`sous2 run --wait` takes `--timeout`.** Without `--wait`, `--timeout` stays a workflow
+   input, as it was.
 
 ## Still open
 

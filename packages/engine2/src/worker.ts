@@ -15,7 +15,7 @@ import { openEndpoint, type Endpoint } from "./endpoint.js";
 import { readConfig, type HomePaths } from "./home.js";
 import { hasWork, runLoop, type Outcome } from "./loop.js";
 import { readNotes } from "./place.js";
-import { locked, readMembers, readMessages, readRecord, runPaths, updateMember, updateRecord, type RunPaths, type RunRecord } from "./store.js";
+import { alive, locked, readMembers, readMessages, readRecord, runPaths, updateMember, updateRecord, type RunPaths, type RunRecord } from "./store.js";
 import { PERSON } from "./workflow.js";
 
 /** The longest the worker waits for the programs to close. */
@@ -24,13 +24,18 @@ const RELEASE_MS = 10_000;
 /** How the run ended, or that it waits for the person. */
 type Ending = Exclude<Outcome, { status: "idle" }> | { status: "waiting" };
 
-/** Marks the turns that a kill or a stop cut, so each member goes on in its session. */
-function pickUp(run: RunPaths): void {
-  locked(run, () => {
-    updateRecord(run, (record) => {
-      record.pid = process.pid;
-      record.status = "running";
-      delete record.limit;
+/**
+ * Takes the run for this worker, and marks the turns that a kill or a stop cut, so each member goes
+ * on in its session. Gives false when the record is no longer this worker's to run: a stop came
+ * first, or another worker lives. The worker then ends and writes nothing.
+ */
+function pickUp(run: RunPaths): boolean {
+  return locked(run, () => {
+    const record = readRecord(run)!;
+    if (record.status !== "running" || (record.pid !== undefined && record.pid !== process.pid && alive(record.pid))) return false;
+    updateRecord(run, (r) => {
+      r.pid = process.pid;
+      delete r.limit;
     });
     for (const [name, state] of Object.entries(readMembers(run))) {
       if (!state.running) continue;
@@ -39,6 +44,7 @@ function pickUp(run: RunPaths): void {
         if (!s.handed) s.goOn = true;
       });
     }
+    return true;
   });
 }
 
@@ -59,7 +65,7 @@ export async function runWorker(home: HomePaths, id: string): Promise<void> {
   };
   process.on("SIGTERM", stop);
   process.on("SIGINT", stop);
-  pickUp(run);
+  if (!pickUp(run)) return;
   const record = readRecord(run)!;
   const harnesses = new Map<"claude" | "codex", Harness>();
   let endpoint: Endpoint | undefined;

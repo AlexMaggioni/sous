@@ -56,6 +56,16 @@ test("wait --timeout exits 5 while the run goes on", async (t) => {
   assert.equal((await w.sous2("stop", id)).code, 0);
 });
 
+test("run <workflow> --wait --timeout takes the timeout as wait does, not as an input", async (t) => {
+  const w = world(t, [{ match: "Take your time", calls: [], hold: "never-made", answer: "ok" }]);
+  w.workflow("slow", ["---", "team:", "  agent:", "    to: [done]", "---", "Take your time.", ""].join("\n"));
+  const ran = await w.sous2("run", "slow", "--wait", "--timeout", "1", "--json");
+  assert.equal(ran.code, 5, ran.stdout + ran.stderr);
+  const id = (JSON.parse(ran.stdout) as { id: string; status: string }).id;
+  assert.equal((JSON.parse(ran.stdout) as { status: string }).status, "running");
+  assert.equal((await w.sous2("stop", id)).code, 0);
+});
+
 test("sous2 status lists the newest run first, also for runs started in the same second", async (t) => {
   const w = world(t);
   const home = homePaths(w.home);

@@ -1,5 +1,6 @@
 // A member's agent file. sous2 looks for <name>.md in the project's .claude/agents, then in
-// ~/.claude/agents, then for <name>.toml in the project's .codex/agents and ~/.codex/agents. The
+// $CLAUDE_CONFIG_DIR/agents when that is set, as Claude Code does, then in ~/.claude/agents. Then it
+// looks for <name>.toml in the project's .codex/agents and ~/.codex/agents. The
 // file's body becomes the session's instructions, and its frontmatter may set the model and the
 // tools. A name with no file is a plain Claude Code session.
 //
@@ -98,7 +99,8 @@ function readCodexAgent(file: string): ResolvedAgent {
 /** The agent file of a name, read, or a plain Claude Code session when there is none. A file that does not parse throws, naming it. */
 export function resolveAgent(name: string, projectDir: string): ResolvedAgent {
   const home = userHome();
-  for (const dir of [join(projectDir, ".claude", "agents"), join(home, ".claude", "agents")]) {
+  const config = process.env.CLAUDE_CONFIG_DIR ? [join(process.env.CLAUDE_CONFIG_DIR, "agents")] : [];
+  for (const dir of [join(projectDir, ".claude", "agents"), ...config, join(home, ".claude", "agents")]) {
     const file = join(dir, `${name}.md`);
     if (existsSync(file)) return readClaudeAgent(file);
   }

@@ -2,12 +2,12 @@
 // Only the worker runs agents, apart from sous2 join, which opens one member's session in the
 // person's terminal.
 
-import { spawn } from "node:child_process";
-import { closeSync, openSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { createHarness } from "@sous-run/harnesses";
 import { resolveAgent } from "./agents.js";
 import { runByHand } from "./command.js";
+import { endLeftovers, sleep, startWorker, stopRun } from "./runs.js";
 import { ensureHome, homePaths, readConfig, VERSION, type HomePaths } from "./home.js";
 import { createNotes, makePlace, removePlace } from "./place.js";
 import { listLine, logEntries, openQuestion, question, shownStatus, statusJson, statusText, threadLine, type Shown } from "./show.js";
@@ -87,6 +87,20 @@ interface Parsed {
 type Flags = Record<string, boolean | "many">;
 
 const RUN_FLAGS: Flags = { wait: false, json: false, team: true, "hands-off": false, overseer: true, set: "many" };
+
+/** The args of sous2 run. With --wait, --timeout is the wait's, as in sous2 wait, not an input. */
+function runArgs(args: string[]): Parsed {
+  const parsed = parseArgs(args, RUN_FLAGS, true);
+  return parsed.flags.wait ? parseArgs(args, { ...RUN_FLAGS, timeout: true }, true) : parsed;
+}
+
+/** The --timeout of a wait in milliseconds, or undefined for none. */
+function timeoutOf(parsed: Parsed): number | undefined {
+  if (parsed.flags.timeout === undefined) return undefined;
+  const seconds = Number(parsed.flags.timeout);
+  if (!(seconds >= 0)) throw new Usage("--timeout takes a number of seconds.");
+  return seconds * 1000;
+}
 
 /** Splits the args by `known`. Other flags are inputs when `inputs` is set, else a wrong call. */
 function parseArgs(args: string[], known: Flags, inputs = false): Parsed {
@@ -174,22 +188,6 @@ function check(home: HomePaths, args: string[], cwd: string, out: (text: string)
   return 1;
 }
 
-/** Starts the run's worker, detached, with its output in worker.log. The run counts as running from here. */
-function startWorker(run: RunPaths, cwd: string): void {
-  locked(run, () => {
-    updateRecord(run, (r) => {
-      r.status = "running";
-      delete r.pid;
-    });
-    const log = openSync(run.workerLog, "a");
-    const child = spawn(process.execPath, [...process.execArgv, process.argv[1]!, "_worker", run.id], { cwd, detached: true, stdio: ["ignore", log, log] });
-    closeSync(log);
-    // The worker writes its pid too, and it may be first.
-    updateRecord(run, (r) => (r.pid ??= child.pid));
-    child.unref();
-  });
-}
-
 /** The team, brief and place a run starts with, from a workflow, --team or a prompt. */
 function teamOf(home: HomePaths, parsed: Parsed, cwd: string) {
   const loaded = typeof parsed.flags.team === "string" || !parsed.positionals[0] ? undefined : loadWorkflow(home, parsed.positionals[0], parsed.inputs, cwd);
@@ -213,8 +211,7 @@ function teamOf(home: HomePaths, parsed: Parsed, cwd: string) {
 }
 
 /** Makes the run's record, its notes file, its first message and its place, and starts its worker. */
-function startRun(home: HomePaths, args: string[], cwd: string): RunPaths {
-  const parsed = parseArgs(args, RUN_FLAGS, true);
+function startRun(home: HomePaths, parsed: Parsed, cwd: string): RunPaths {
   const { team, place, brief, inputs, workflow } = teamOf(home, parsed, cwd);
   const overseer = typeof parsed.flags.overseer === "string" ? parsed.flags.overseer : undefined;
   if (overseer !== undefined) {
@@ -243,8 +240,6 @@ function startRun(home: HomePaths, args: string[], cwd: string): RunPaths {
 
 const EXIT: Record<Shown, number> = { done: 0, failed: 1, interrupted: 1, running: 5, waiting: 3, stopped: 4 };
 
-const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
-
 /** Waits until the run is no longer running, or the timeout passes. Each new thread line goes to `each`. */
 async function follow(run: RunPaths, timeoutMs: number | undefined, each?: (line: string) => void): Promise<Shown> {
   const end = timeoutMs === undefined ? Infinity : Date.now() + timeoutMs;
@@ -271,62 +266,6 @@ function ending(run: RunPaths, status: Shown, json: boolean, io: Io): number {
   else if (status === "interrupted") io.err(`Run ${record.id} was interrupted: its worker ended without writing how the run ended. See ${run.workerLog}.`);
   else io.err(`Run ${record.id} ${status}: ${record.reason ?? ""}`);
   return EXIT[status];
-}
-
-function signal(target: number, name: NodeJS.Signals): void {
-  try {
-    process.kill(target, name);
-  } catch {
-    // It has ended.
-  }
-}
-
-/**
- * Ends what a worker that died left: its process group, which holds the programs it started, and
- * the process group of each route's command that ran. `worker` is the worker the caller found
- * dead. When the record names another one by now, a command that ran at the same time started it,
- * and nothing is ended.
- */
-async function endLeftovers(run: RunPaths, worker: number | undefined): Promise<void> {
-  const commands = locked(run, () => {
-    if (readRecord(run)!.pid !== worker) return undefined;
-    return Object.entries(readMembers(run)).flatMap(([name, state]) => (state.commandPid === undefined ? [] : [{ name, pid: state.commandPid }]));
-  });
-  if (!commands) return;
-  const groups = [worker, ...commands.map((command) => command.pid)].filter((pid): pid is number => pid !== undefined);
-  for (const pid of groups) signal(-pid, "SIGTERM");
-  const end = Date.now() + 3000;
-  while (groups.some((pid) => alive(-pid)) && Date.now() < end) await sleep(100);
-  for (const pid of groups) signal(-pid, "SIGKILL");
-  for (const { name, pid } of commands) {
-    updateMember(run, name, (s) => {
-      if (s.commandPid === pid) delete s.commandPid;
-    });
-  }
-}
-
-const stopped = (reason: string) => (r: RunRecord) => Object.assign(r, { status: "stopped", endedAt: new Date().toISOString(), reason });
-
-async function stopRun(run: RunPaths): Promise<void> {
-  const record = readRecord(run)!;
-  const status = shownStatus(record);
-  if (status === "waiting") {
-    updateRecord(run, stopped("Stopped while it waited for the person."));
-    return;
-  }
-  if (status === "interrupted") {
-    await endLeftovers(run, record.pid);
-    updateRecord(run, stopped("Stopped after its worker had ended. sous2 stop ended the programs and commands it left."));
-    return;
-  }
-  if (status !== "running" || record.pid === undefined) return;
-  signal(record.pid, "SIGTERM");
-  const end = Date.now() + 10_000;
-  while (shownStatus(readRecord(run)!) === "running" && Date.now() < end) await sleep(100);
-  if (shownStatus(readRecord(run)!) !== "running") return;
-  signal(record.pid, "SIGKILL");
-  await endLeftovers(run, record.pid);
-  updateRecord(run, stopped("Stopped by sous2 stop, which killed the worker after 10 seconds."));
 }
 
 /** Marks the questions `member` asked the person as answered. */
@@ -518,9 +457,12 @@ async function resume(home: HomePaths, args: string[], io: Io): Promise<number> 
   const settings = readSettings(parsed.many.set ?? [], record.team, record.agents);
   if (status === "interrupted") await endLeftovers(run, record.pid);
   locked(run, () => {
-    // Another resume, a tell or a join may have started a worker since the status above.
-    const now = shownStatus(readRecord(run)!);
+    // Another resume, a tell or a join may have started a worker since the status above, and a
+    // stop may have stopped the run. Of a stop and a resume at once, the stop wins.
+    const again = readRecord(run)!;
+    const now = shownStatus(again);
     if (now === "running" || now === "done") throw new Problem(`Run ${record.id} ${now === "done" ? "is done, so there is nothing to resume" : "runs already"}.`);
+    if (again.status !== record.status || again.pid !== record.pid) throw new Problem(`Run ${record.id} became ${now} meanwhile, so sous2 resume left it as it is. Resume it again to go on.`);
     updateRecord(run, (r) => {
       applySettings(r.team, settings);
       delete r.endedAt;
@@ -569,21 +511,20 @@ async function command(name: string, args: string[], home: HomePaths, io: Io): P
   const cwd = process.cwd();
   switch (name) {
     case "run": {
-      const run = startRun(home, args, cwd);
-      const parsed = parseArgs(args, RUN_FLAGS, true);
+      const parsed = runArgs(args);
+      const timeout = timeoutOf(parsed);
+      const run = startRun(home, parsed, cwd);
       if (!parsed.flags.wait) {
         io.out(parsed.flags.json ? JSON.stringify({ id: run.id }) : run.id);
         return 0;
       }
       io.err(`run ${run.id}`);
-      return ending(run, await follow(run, undefined, io.err), parsed.flags.json === true, io);
+      return ending(run, await follow(run, timeout, io.err), parsed.flags.json === true, io);
     }
     case "wait": {
       const parsed = parseArgs(args, { timeout: true, json: false });
       const run = oneRun(home, parsed.positionals, "wait");
-      const seconds = parsed.flags.timeout === undefined ? undefined : Number(parsed.flags.timeout);
-      if (seconds !== undefined && !(seconds >= 0)) throw new Usage("--timeout takes a number of seconds.");
-      return ending(run, await follow(run, seconds === undefined ? undefined : seconds * 1000), parsed.flags.json === true, io);
+      return ending(run, await follow(run, timeoutOf(parsed)), parsed.flags.json === true, io);
     }
     case "status":
       return status(home, args, io);
