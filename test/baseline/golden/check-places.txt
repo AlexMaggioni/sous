@@ -19,7 +19,7 @@ dry run completed, with 1 agent step answered by stand-ins
     "git sous/<run-1>",
     "mail",
     "package.json",
-    "src"
+    "scripts"
   ],
   "said": "stand-in answer from where agent"
 }

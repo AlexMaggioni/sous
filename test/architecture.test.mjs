@@ -29,8 +29,9 @@ const ts = createRequire(import.meta.url)("typescript");
 const SCOPE = "@sous-run";
 
 /** The only packages. cli is the sous command, engine the backend, harnesses the programs, and
- *  view the page `sous serve` opens in the browser. */
-const PACKAGES = ["cli", "engine", "harnesses", "view"];
+ *  view the page `sous serve` opens in the browser. engine2 is the second engine, the sous2
+ *  command, built beside the first from docs/features/teams/DESIGN.md. */
+const PACKAGES = ["cli", "engine", "engine2", "harnesses", "view"];
 
 /** Old folder names of the table's packages, while the refactor moves them. Empty at the end. */
 const OLD_NAMES = {};
@@ -43,6 +44,8 @@ const OLD_NAMES = {};
 const MAY_IMPORT = {
   cli: { ours: ["engine", "view"], outside: [] },
   engine: { ours: ["harnesses"], outside: ["typebox", "acorn", "yaml", "smol-toml"] },
+  // The second engine stands alone: it never imports the first, nor the cli.
+  engine2: { ours: ["harnesses"], outside: ["yaml", "smol-toml"] },
   harnesses: { ours: [], outside: ["@anthropic-ai/claude-agent-sdk", "typebox", "yaml", "smol-toml"] },
   // The page runs in the browser and reaches sous only through sous serve's HTTP API. The cli
   // takes its contract types and its built files from it.
@@ -98,7 +101,7 @@ const HOMES = [
   {
     idea: "making a git worktree",
     pattern: /["'`]worktree["'`]\s*,\s*["'`]add["'`]|worktree add/,
-    home: ["packages/engine/src/places/"],
+    home: ["packages/engine/src/places/", "packages/engine2/src/place.ts"],
   },
   {
     // An account becomes these variables inside its program's adapter, and only there.
@@ -132,6 +135,7 @@ const HOMES = [
       "packages/engine/src/workflow-paths.ts",
       "packages/engine/src/agents.ts",
       "packages/engine/src/accounts.ts",
+      "packages/engine2/src/home.ts",
       "packages/harnesses/src/lookup.ts",
       "packages/harnesses/src/claude/program.ts",
       "packages/harnesses/src/codex/program.ts",
@@ -156,6 +160,8 @@ const HOMES = [
       "packages/engine/src/agents.ts",
       "packages/engine/src/code-steps.ts",
       "packages/engine/src/workflows/check.ts",
+      "packages/engine2/src/home.ts",
+      "packages/engine2/src/command.ts",
       "packages/cli/src/",
       "packages/harnesses/src/types.ts",
       "packages/harnesses/src/lookup.ts",
@@ -224,6 +230,17 @@ const TOUCHES_MACHINE = [
   "packages/cli/src/account-cli.ts",
   "packages/cli/src/cli.ts",
   "packages/cli/src/serve/server.ts",
+  "packages/engine2/src/agents.ts",
+  "packages/engine2/src/cli.ts",
+  "packages/engine2/src/command.ts",
+  "packages/engine2/src/endpoint.ts",
+  "packages/engine2/src/env.ts",
+  "packages/engine2/src/home.ts",
+  "packages/engine2/src/place.ts",
+  "packages/engine2/src/runs.ts",
+  "packages/engine2/src/serve.ts",
+  "packages/engine2/src/store.ts",
+  "packages/engine2/src/workflow.ts",
 ];
 
 /** The rule modules decide from what they are given. They read no file and start no process. */
