@@ -38,7 +38,9 @@ for (const id of ["claude", "codex"] as const) {
       assert.equal(result.text, "saw the note");
       const lines = c.lines();
       assert.equal(lines.length, 1, "one turn");
-      assert.deepEqual(lines[0]?.texts, [NOTE, SAID[id]]);
+      // Claude Code puts a message's text blocks together with nothing between them, so its note
+      // ends with a blank line and the prompt starts on a line of its own.
+      assert.deepEqual(lines[0]?.texts, [id === "claude" ? `${NOTE}\n\n` : NOTE, SAID[id]]);
       assert.equal(lines[0]?.images?.length, 1, "the images still go with the message");
       if (id === "codex") assert.deepEqual(lines[0]?.skills?.map((skill) => skill.name), ["canary"]);
     });
