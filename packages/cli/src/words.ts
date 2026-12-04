@@ -1,0 +1,161 @@
+// What sous says to the agents: the system words of a member's session, the replies of the tools
+// handoff and start, and the note that frames a turn's prompt. It decides from what it is given.
+
+import type { CommandResult, Message } from "./store.js";
+import { DONE, PERSON, type Member } from "./workflow.js";
+
+/** The prompt of a turn that follows a turn with no accepted handoff. */
+const CONTINUE = "Continue, or hand off when you are done.";
+
+/** The prompt of a turn that goes on with work a stop, a kill, a usage limit or the person cut. */
+const CONTINUE_TASK = "Continue the task.";
+
+/** What a hands-off run answers to a question to the person. */
+const NOBODY = "Nobody is available. Decide yourself, write what you assumed in the notes, and go on.";
+
+/** What sous approve sends from the person. */
+export const APPROVED = "Approved.";
+
+/** The tools' names on Claude Code. On Codex the server and the tool are named the same. */
+const TOOL = "mcp__sous__handoff";
+const START = "mcp__sous__start";
+
+const list = (names: string[]) => names.join(", ");
+
+/** Every name a member may hand to: its routes, then the person. */
+const targetsOf = (member: Member): string[] => [...Object.keys(member.to).filter((name) => name !== PERSON), PERSON];
+
+/**
+ * The lines sous adds to the member's system prompt. notes is the path of the run's notes file.
+ * overseer: the member answers the team's questions in the person's place. starter: in a helper
+ * run, the member that started it, which gets the run's result.
+ */
+export function systemWords(name: string, member: Member, notes: string, options: { overseer?: boolean; starter?: string } = {}): string {
+  const routes = Object.entries(member.to)
+    .filter(([to]) => to !== PERSON)
+    .map(([to, route]) => `- ${to}${route.run ? `, once the command \`${route.run}\` passes` : ""}`);
+  const approval = member.to[PERSON]?.approval ? " The person must approve what you hand there before you go on, so hand your draft there and wait for the answer." : "";
+  const lines = [
+    `You are ${name}, one member of a team of agent sessions in a sous run.`,
+    `Work moves only through the tool ${TOOL}(to, message). The text of your turn is not passed on: the message is all the receiver gets.`,
+    "You can hand to:",
+    ...routes,
+    `- ${PERSON}, to ask the person who started the run.${approval}`,
+  ];
+  if (options.overseer) lines.push("You answer the team's questions in the place of the person who started the run. A question comes to you as a message. Leave out `to` to send your answer back to the member that asked.");
+  else if (member.next) lines.push(`Leave out \`to\` to hand to ${member.next}.`);
+  if (Object.hasOwn(member.to, DONE)) {
+    lines.push(options.starter ? `A handoff to ${DONE} ends this helper run, and its message goes to ${options.starter}, which started it, as the result.` : `A handoff to ${DONE} ends the run, and its message is the run's result.`);
+  }
+  if (member.helpers !== false) {
+    lines.push(
+      `For a side task, start a helper with the tool ${START}(name, prompt). name is a saved workflow, an agent, or a name of your choosing for a plain session, and prompt is its task. The tool answers at once with the helper's name. The helper's result comes to you as a message from it. To wait for the results of your helpers, end your turn without a handoff.`,
+    );
+  }
+  lines.push(`The notes file of the run is ${notes}. Write your decisions and assumptions there, in one or two lines each, and read what the others wrote.`);
+  lines.push("Call handoff once, when your part is done, then end your turn.");
+  return lines.join("\n");
+}
+
+/** The first message to the setup member, from the person, which names the team's start member. */
+export function setupPrompt(start: string): string {
+  return [
+    "Get this new worktree ready for the team.",
+    "Read the project's own instructions, such as README.md, AGENTS.md or CLAUDE.md, and get the project's tests to run here.",
+    "A new worktree lacks the files git ignores, such as .env.",
+    `When the tests run, hand to ${start} with what you did and how to run them.`,
+    `If you cannot get them to run, hand to ${PERSON} with the reason.`,
+  ].join(" ");
+}
+
+/** A reply to a handoff call. */
+export interface Reply {
+  text: string;
+  accepted: boolean;
+}
+
+const refused = (text: string): Reply => ({ text, accepted: false });
+
+export const replies = {
+  accepted(to: string): Reply {
+    if (to === DONE) return { text: "Handed to done: the run ends with your message as its result. End your turn now.", accepted: true };
+    if (to === PERSON) return { text: "Handed to the person, who will read your message. End your turn now.", accepted: true };
+    return { text: `Handed to ${to}. End your turn now: nothing you write after this reaches anyone.`, accepted: true };
+  },
+  approval: (): Reply => ({ text: "Handed to the person for approval. End your turn now. Their answer comes as your next prompt.", accepted: true }),
+  overseer: (): Reply => ({ text: "Handed to the overseer, who answers in the person's place. End your turn now. The answer comes as your next prompt.", accepted: true }),
+  nobody: () => refused(NOBODY),
+  cut: (to: string) => refused(`The handoff to ${to} did not go through: the run was stopped while its command ran.`),
+  second: () => refused("You handed off already in this turn, and a turn hands off once. End your turn now."),
+  noTurn: () => refused("No turn of yours runs now, so there is nothing to hand off."),
+  busy: () => refused("Your other handoff call is still being checked. Wait for its reply."),
+  empty: () => refused("The message is empty. Write what the receiver needs in `message`."),
+  noTarget: (member: Member) => refused(`Name who gets the message in \`to\`. You can hand to: ${list(targetsOf(member))}.`),
+  outside: (to: string, member: Member) => refused(`You cannot hand to ${to}. You can hand to: ${list(targetsOf(member))}.`),
+  commandFailed: (to: string, command: CommandResult) =>
+    refused(`The handoff to ${to} did not go through: its command \`${command.run}\` failed with exit code ${command.code}. Its output:\n${command.output || "(none)"}\nFix the cause and call handoff again.`),
+  started: (name: string): Reply => ({
+    text: `Started the helper ${name}. Its result comes to you as a message from ${name}. Go on with your work, or end your turn without a handoff to wait for the result.`,
+    accepted: true,
+  }),
+  noHelpers: () => refused("You have no tool start, since your member sets helpers: false. Do the side task yourself."),
+  startAfterHandoff: () => refused("You handed off already in this turn, so you cannot start a helper now. End your turn now."),
+  startNoTurn: () => refused("No turn of yours runs now, so you cannot start a helper."),
+  startArgs: () => refused("Name the helper in `name`, with letters, digits, dashes and underscores, and write its task in `prompt`."),
+  startReserved: (name: string) => refused(`${name} is where handoffs go, not a helper. Choose another name.`),
+  startFailed: (name: string, reason: string) => refused(`The helper ${name} did not start: ${reason}`),
+};
+
+/** A message as its receiver reads it: the text, then the output of the route's command when it had one. */
+export function deliveredText(message: Pick<Message, "text" | "command">): string {
+  const command = message.command;
+  if (!command) return message.text;
+  const output = command.output ? `Its output:\n${command.output}` : "It printed nothing.";
+  return `${message.text}\n\nThe command \`${command.run}\` passed. ${output}`;
+}
+
+/** A turn's prompt, its note, the messages it carries, and whether the session has the brief after it. */
+export interface TurnPrompt {
+  prompt: string;
+  note?: string;
+  seqs: number[];
+  briefed: boolean;
+}
+
+const briefPart = (brief: string) => `The brief of this run, from the person who started it:\n\n${brief}`;
+
+/**
+ * A turn's prompt and note. The brief, the message flagged brief that the start member gets, is its
+ * turn's prompt exactly as typed, and the messages that came before it go in the note. Any other
+ * turn gets the last waiting message as the prompt, and a note with the brief when the session has
+ * not had it, the earlier waiting messages, and who the last one is from. A turn with no waiting
+ * message is told to continue, or with goOn to continue the task it was cut in.
+ *
+ * brief is undefined for the setup member, which readies the worktree and never gets the brief.
+ *
+ * takesNote says whether the program keeps the note of a prompt. When it drops it, such as for
+ * Codex's /compact, the earlier waiting messages go first in a turn of their own, and the prompt
+ * then goes alone.
+ */
+export function turnPrompt(waiting: Message[], briefed: boolean, brief: string | undefined, options: { goOn?: boolean; takesNote?: (prompt: string) => boolean } = {}): TurnPrompt {
+  const last = waiting.at(-1);
+  const giveBrief = !briefed && brief !== undefined;
+  if (!last) {
+    const prompt = options.goOn ? CONTINUE_TASK : CONTINUE;
+    return giveBrief ? { prompt, note: briefPart(brief), seqs: [], briefed: true } : { prompt, seqs: [], briefed };
+  }
+  const prompt = last.brief ? last.text : deliveredText(last);
+  const earlier = waiting.slice(0, -1);
+  if (earlier.length === 0 && last.brief) return { prompt, seqs: [last.seq], briefed: true };
+  if (options.takesNote?.(prompt) === false) {
+    if (earlier.length > 0) return turnPrompt(earlier, briefed, brief, options);
+    return { prompt, seqs: [last.seq], briefed };
+  }
+  const parts: string[] = [];
+  if (giveBrief && !last.brief) parts.push(briefPart(brief));
+  for (const message of earlier) {
+    if (!message.brief) parts.push(`An earlier message to you, from ${message.from}:\n\n${deliveredText(message)}`);
+  }
+  parts.push(last.brief ? `The message below is the brief of this run, from ${last.from}.` : `The message below is from ${last.from}.`);
+  return { prompt, note: parts.join("\n\n---\n\n"), seqs: waiting.map((m) => m.seq), briefed: giveBrief || last.brief ? true : briefed };
+}

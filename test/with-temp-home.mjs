@@ -7,7 +7,7 @@
 // token and SOUS_HOME are removed, and so are the markers of a Claude Code or Codex session and of
 // a sous run, so a test started from an agent's shell runs as a person would. The agent lookup
 // then reads empty login folders. A test gives the same result on every machine and under every
-// login. SOUS2_LIVE is removed too, so a package's test command never runs the live stories.
+// login. SOUS_LIVE is removed too, so a package's test command never runs the live stories.
 //
 // To run one test file, put the same command in front of it, from the package folder:
 //
@@ -32,7 +32,7 @@ const env = {
   CODEX_HOME: join(home, ".codex"),
   XDG_CONFIG_HOME: join(home, ".config"),
 };
-for (const name of ["CLAUDE_CODE_OAUTH_TOKEN", "SOUS_HOME", "CLAUDECODE", "CLAUDE_CODE_SESSION_ID", "CODEX_THREAD_ID", "SOUS_RUN_ID", "SOUS_SESSION_TOKEN", "SOUS2_LIVE"]) delete env[name];
+for (const name of ["CLAUDE_CODE_OAUTH_TOKEN", "SOUS_HOME", "CLAUDECODE", "CLAUDE_CODE_SESSION_ID", "CODEX_THREAD_ID", "SOUS_RUN_ID", "SOUS_LIVE"]) delete env[name];
 
 const child = spawn(command, args, { env, stdio: "inherit" });
 child.on("error", (error) => {

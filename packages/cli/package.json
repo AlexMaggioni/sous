@@ -1,0 +1,52 @@
+{
+  "name": "@sous-run/cli",
+  "version": "0.1.0",
+  "description": "Run a team of Claude Code and Codex agent sessions in the background, on your own machine.",
+  "license": "Apache-2.0",
+  "keywords": [
+    "agents",
+    "workflows",
+    "claude-code",
+    "codex",
+    "cli"
+  ],
+  "homepage": "https://github.com/AlexMaggioni/sous#readme",
+  "bugs": {
+    "url": "https://github.com/AlexMaggioni/sous/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/AlexMaggioni/sous.git",
+    "directory": "packages/cli"
+  },
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "bin": {
+    "sous": "./dist/cli.js"
+  },
+  "files": [
+    "dist",
+    "page",
+    "skill",
+    "README.md",
+    "LICENSE",
+    "NOTICE"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
+  "scripts": {
+    "build": "tsc -b",
+    "typecheck": "tsc -p tsconfig.test.json",
+    "test": "node ../../test/with-temp-home.mjs tsx --test \"test/**/*.test.ts\"",
+    "prepack": "node scripts/pack.mjs",
+    "postpack": "node scripts/pack.mjs clean"
+  },
+  "dependencies": {
+    "@sous-run/harnesses": "workspace:*",
+    "smol-toml": "1.9.1",
+    "yaml": "2.9.0"
+  }
+}

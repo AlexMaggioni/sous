@@ -96,26 +96,26 @@ The result lists each ticket as landed, parked with why and its branch, or skipp
 gate as passed, failed, waiting for a person with the steps to take, or blocked by a ticket that
 did not land.
 
-## The same workflows for sous2
+## The same workflows for sous
 
-sous2, in `packages/engine2`, runs a team of agents that hand work to each other. Its workflows are
+sous, in `packages/cli`, runs a team of agents that hand work to each other. Its workflows are
 Markdown files. The frontmatter names the members and the routes between them, and the body is the
 brief that every member gets. Each `.js` workflow here has a `.md` file next to it. The old `sous`
 reads only `.js` and `.mjs` files, so it does not see them.
 
-sous2 is not published yet. Build the repository and make an alias for it:
+sous is not published yet. Build the repository and make an alias for it:
 
 ```sh
 pnpm install && pnpm build
-alias sous2="node $PWD/packages/engine2/dist/bin.js"
+alias sous="node $PWD/packages/cli/dist/bin.js"
 ```
 
 A route's command is a script in the example's `scripts/` folder, with a comment at its top that
 says what it checks or does. It gets the message on stdin and each input as `SOUS_INPUT_<NAME>`.
 A run in a worktree has only the committed files, so commit the scripts in your project.
 
-sous2 reads agents from `.claude/agents`, not from `.rulesync`, so generate them in the textkit copy
-first. For a member with no agent file in the project, sous2 takes the file of the same name in
+sous reads agents from `.claude/agents`, not from `.rulesync`, so generate them in the textkit copy
+first. For a member with no agent file in the project, sous takes the file of the same name in
 your own agents folder, `~/.claude/agents` or the one in `$CLAUDE_CONFIG_DIR`. So your own
 `implementer` or `reviewer` runs in the textkit one's place. Only a name with no file in either
 place runs as a plain session.
@@ -123,7 +123,7 @@ place runs as a plain session.
 ```sh
 cd ~/textkit
 npx rulesync generate --targets claudecode --features subagents
-sous2 check ticket --ticket "$(cat tickets/TK-1.md)"
+sous check ticket --ticket "$(cat tickets/TK-1.md)"
 ```
 
 `ticket.md` is an implementer, a fresh reviewer and a verifier. On the route to the reviewer,
@@ -131,7 +131,7 @@ sous2 check ticket --ticket "$(cat tickets/TK-1.md)"
 `scripts/commit.sh` commits the change.
 
 ```sh
-sous2 run ticket --ticket "$(cat tickets/TK-1.md)" --wait
+sous run ticket --ticket "$(cat tickets/TK-1.md)" --wait
 ```
 
 `emails.md` is a mail sorter and a mail writer. The writer hands the drafts to you for approval.
@@ -139,16 +139,16 @@ Once you approve, it hands them to done, and `scripts/save-drafts.sh` writes `dr
 project folder.
 
 ```sh
-sous2 run emails
-sous2 approve <run>                  # keep the drafts
-sous2 tell <run> "Shorter, please"   # the writer redrafts them with this note
+sous run emails
+sous approve <run>                  # keep the drafts
+sous tell <run> "Shorter, please"   # the writer redrafts them with this note
 ```
 
 `factory.md` takes one ticket per run. A triager hands a clear ticket to the same team as
 `ticket.md`, or ends the run with "Too vague". A shell loop starts one run per ticket:
 
 ```sh
-for f in tickets/*.md; do sous2 run factory --ticket "$(cat "$f")"; done
+for f in tickets/*.md; do sous run factory --ticket "$(cat "$f")"; done
 ```
 
 `build/.sous/workflows/build.md` is a build planner and a lead. The lead starts a `build-ticket`
@@ -160,11 +160,11 @@ the `scripts` folder and `build-lead.md`, and commit them. The stage's test comm
 
 ```sh
 echo 'STAGE_TEST=pnpm test' > .env
-sous2 run build --design docs/stage-2.md --env-file .env
+sous run build --design docs/stage-2.md --env-file .env
 ```
 
 `implement-ticket/` takes a Linear ticket to a pull request with a test writer, an implementer, a
 fresh reviewer and a verifier. Its README says how to run it in your project.
 
-`sous2 status` lists the runs, and `sous2 log <run> -f` follows one. `docs/features/teams/DESIGN.md`
+`sous status` lists the runs, and `sous log <run> -f` follows one. `docs/features/teams/DESIGN.md`
 lists what each workflow gives up from its `.js` file, and the choices taken while writing them.

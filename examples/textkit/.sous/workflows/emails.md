@@ -32,7 +32,7 @@ this form, with a line of three dashes between two drafts:
     <the reply>
 
 After the drafts, it lists the emails that need no reply, with why. It hands the message to the
-person, who approves it with `sous2 approve` or sends a note back with `sous2 tell`. After a note,
+person, who approves it with `sous approve` or sends a note back with `sous tell`. After a note,
 the mail writer drafts again with it and hands the new drafts to the person. Only once the person
 has approved, the mail writer hands the approved message to done, as it was. That handoff saves it
 to drafts.md in the project folder. Nothing sends an email.

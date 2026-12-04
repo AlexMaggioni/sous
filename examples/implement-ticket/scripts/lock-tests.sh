@@ -1,14 +1,14 @@
 #!/usr/bin/env bash
 # The action on the test writer's route to the implementer: it locks the ticket's tests. The first
 # time, it commits every change, the test writer's tests and fixtures, and the ref
-# refs/worktree/sous2/tests/<run> names that commit. A later time, it adds two things to that
+# refs/worktree/sous/tests/<run> names that commit. A later time, it adds two things to that
 # commit: the locked files as they are now, and the files the test writer staged with git add. The
 # implementer never commits, so the tests' commit stays the branch's last. scripts/checks.sh
 # refuses a change to its files.
 set -euo pipefail
 export GIT_LITERAL_PATHSPECS=1
 
-ref="refs/worktree/sous2/tests/${SOUS2_RUN_ID:?sous2 sets SOUS2_RUN_ID}"
+ref="refs/worktree/sous/tests/${SOUS_RUN_ID:?sous sets SOUS_RUN_ID}"
 if lock=$(git rev-parse -q --verify "$ref^{commit}"); then
   if [ "$(git rev-parse HEAD)" != "$lock" ]; then
     echo "The branch has commits after the tests' commit $lock. Only the tests' commit may change."

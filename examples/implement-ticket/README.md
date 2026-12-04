@@ -1,6 +1,6 @@
 # implement-ticket
 
-A sous2 workflow that takes a Linear ticket to a pull request. It is a team of four agents:
+A sous workflow that takes a Linear ticket to a pull request. It is a team of four agents:
 
 - `test-writer` writes the ticket's tests first. Its handoff to the implementer runs
   `scripts/lock-tests.sh`, which commits the tests and locks those files.
@@ -26,7 +26,7 @@ and opens the pull request with `gh`.
 1. Copy `.sous/workflows/implement-ticket.md` and the `scripts` folder into your project, and
    commit them. The run works in a new worktree, which holds only committed files.
 2. Put agent files named `test-writer`, `implementer`, `reviewer` and `verifier` in the project's
-   `.claude/agents`. sous2 looks there before `~/.claude/agents`, so these win over other agents of
+   `.claude/agents`. sous looks there before `~/.claude/agents`, so these win over other agents of
    the same names. For agents kept as rulesync subagents, copy them to the project's
    `.rulesync/subagents` and run `npx rulesync generate --targets claudecode --features subagents`.
    The skills they name must be where Claude Code finds them, such as `~/.claude/skills`.
@@ -40,8 +40,8 @@ and opens the pull request with `gh`.
 6. Check out the branch the work starts from, then check the workflow and start it:
 
 ```sh
-sous2 check implement-ticket --ticket IE-323
-sous2 run implement-ticket --ticket IE-323 --env-file .env
+sous check implement-ticket --ticket IE-323
+sous run implement-ticket --ticket IE-323 --env-file .env
 ```
 
 `--env-file` gives each turn and each route command the file's variables, such as keys the tests
@@ -53,9 +53,9 @@ need. Other inputs:
 - `--base <branch>` is the branch the pull request goes into. By default it is the repository's
   default branch.
 
-`sous2 status` lists the run, and `sous2 log <run> -f` follows its messages. The test writer's
+`sous status` lists the run, and `sous log <run> -f` follows its messages. The test writer's
 questions and a request to change a locked test come to you. Answer with
-`sous2 tell <run> <member> "<answer>"`. To change a locked test, tell the test writer, whose next
+`sous tell <run> <member> "<answer>"`. To change a locked test, tell the test writer, whose next
 handoff locks the change.
 
 ## What it gives up from implement-ticket.js

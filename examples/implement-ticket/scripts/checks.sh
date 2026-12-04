@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
 # The gate on the implementer's route to the reviewer. It passes when the tests the test writer
 # locked are unchanged and the test command, the --test input, passes. scripts/lock-tests.sh locks
-# the tests in a commit that the ref refs/worktree/sous2/tests/<run> names.
+# the tests in a commit that the ref refs/worktree/sous/tests/<run> names.
 set -euo pipefail
 export GIT_LITERAL_PATHSPECS=1
 
-ref="refs/worktree/sous2/tests/${SOUS2_RUN_ID:?sous2 sets SOUS2_RUN_ID}"
+ref="refs/worktree/sous/tests/${SOUS_RUN_ID:?sous sets SOUS_RUN_ID}"
 if ! lock=$(git rev-parse -q --verify "$ref^{commit}"); then
   echo "No tests are locked in this run. The test writer's handoff to the implementer locks them."
   exit 1

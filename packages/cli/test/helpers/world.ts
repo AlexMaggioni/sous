@@ -1,0 +1,332 @@
+// A world for the story tests: a git project, a sous home whose programs are the fakes in
+// test/fakes, and the real sous command run as a process of its own. A test makes a world,
+// writes a workflow, agents and the fakes' rules, runs sous commands, and reads the fakes' log.
+//
+// The world lives in a new folder inside HOME, which test/with-temp-home.mjs points at a temp
+// folder. Its folder holds the sous home, the project, the rules, the log and the fakes'
+// sessions. sous runs from its source through tsx, so the tests need no build of packages/cli.
+
+import assert from "node:assert/strict";
+import { execFileSync, spawn, type ChildProcess } from "node:child_process";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, writeFileSync } from "node:fs";
+import { homedir, tmpdir } from "node:os";
+import { dirname, join, resolve, sep } from "node:path";
+import { fileURLToPath } from "node:url";
+import { homePaths } from "../../src/home.js";
+import { readMessages, readRecord, runPaths, type RunPaths, type RunRecord } from "../../src/store.js";
+
+const HERE = dirname(fileURLToPath(import.meta.url));
+const FAKES = resolve(HERE, "../../../../test/fakes");
+const BIN = resolve(HERE, "../../src/cli.ts");
+/** tsx's loader, by its full URL, since the project folder sous runs in cannot resolve it. */
+const TSX = import.meta.resolve("tsx");
+const HOLDER = resolve(HERE, "lock-holder.ts");
+
+/** Variables of the test's own shell that would steer sous or the fakes away from the world.
+ *  NODE_TEST_CONTEXT would make a `node --test` that a command runs think it is inside this test. */
+const DROPPED = ["NODE_TEST_CONTEXT", "SOUS_HOME", "SOUS_RUN_ID", "CLAUDECODE", "CLAUDE_CODE_SESSION_ID", "CODEX_THREAD_ID", "CLAUDE_CODE_OAUTH_TOKEN", "CLAUDE_CODE_EXECUTABLE", "CODEX_PATH", "FAKE_VERSION", "FAKE_PERSON", "FAKE_PERSON_WAIT"];
+
+/** One rule of the fakes. test/fakes/lib.mjs lists every field. */
+export interface FakeRule {
+  /** A regex the prompt must match. */
+  match?: string;
+  /** A regex the session's system text must match. */
+  system?: string;
+  /** The turn's tool calls. A handoff is { tool: "handoff", args: { to, message } }. */
+  calls?: Array<{ tool: string; args: Record<string, unknown>; server?: string }>;
+  answer?: unknown;
+  [field: string]: unknown;
+}
+
+/** One tool call a turn made, with the reply it got. */
+export interface FakeCall {
+  tool: string;
+  args: Record<string, unknown>;
+  reply?: { text?: string; isError?: boolean; status?: number; error?: string; refused?: string };
+}
+
+/** One line of the fakes' log. A turn's line has a prompt. */
+export interface FakeLine {
+  program: "claude" | "codex";
+  pid?: number;
+  sessionId?: string | null;
+  cwd?: string;
+  model?: string | null;
+  effort?: string | null;
+  resume?: boolean;
+  /** Every text of the user message, joined with a newline. */
+  prompt?: string;
+  /** The texts one by one, when there are more than one. The last is the step's prompt. */
+  texts?: string[];
+  rule?: number | null;
+  calls?: FakeCall[];
+  appendSystemPrompt?: string | null;
+  developerInstructions?: string | null;
+  /** The session's system text, whichever program. The helper adds it. */
+  system?: string | null;
+  [field: string]: unknown;
+}
+
+/** What a sous command gave. */
+export interface SousResult {
+  code: number;
+  stdout: string;
+  stderr: string;
+}
+
+export interface World {
+  /** The world's folder. */
+  dir: string;
+  /** The git project the commands run in, with one commit. */
+  projectDir: string;
+  /** The sous home, given to sous as SOUS_HOME. */
+  home: string;
+  logFile: string;
+  /** Write a workflow to the project's .sous/workflows/<name>.md. */
+  workflow(name: string, text: string): void;
+  /** Write an agent file: .claude/agents/<name>.md, or .codex/agents/<name>.toml for codex. */
+  agent(name: string, text: string, program?: "claude" | "codex"): void;
+  /** Write any file in the project, by its path from the project folder. */
+  write(path: string, text: string): void;
+  /** Replace the fakes' rules. A fake reads them on each request. */
+  rules(rules: FakeRule[]): void;
+  /** Run git in a folder, the project by default, and give what it prints, trimmed. */
+  git(cwd: string, ...args: string[]): string;
+  /** Run sous in the project and wait for it to exit. It fails the test after `timeoutMs`. */
+  sous(...args: string[]): Promise<SousResult>;
+  sousWith(options: { env?: Record<string, string>; timeoutMs?: number; cwd?: string }, ...args: string[]): Promise<SousResult>;
+  /** Every line of the fakes' log so far, oldest first. */
+  log(): FakeLine[];
+  /** The turns' lines only: the lines with a prompt. */
+  turns(): FakeLine[];
+  /** Wait until `check` gives true, polling, or fail after `timeoutMs`. */
+  until(what: string, check: () => boolean, timeoutMs?: number): Promise<void>;
+  /**
+   * Start `sous serve --no-open --port 0` in the project, and give the page's address once it
+   * prints it. The server runs until the world closes.
+   */
+  serve(): Promise<string>;
+  /** Kill what the world started: sous commands still running and the run workers. */
+  close(): void;
+}
+
+export function git(cwd: string, ...args: string[]): string {
+  return execFileSync("git", args, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
+}
+
+/** A new world. It closes when the test `t` ends. */
+export function world(t: { after(fn: () => void): void }, rules: FakeRule[] = []): World {
+  const realHome = realpathSync(homedir());
+  // A world outside a temp HOME would write into the person's real home folder.
+  if (!realHome.startsWith(realpathSync(tmpdir()) + sep)) throw new Error(`HOME is ${realHome}, not a temp folder. Start the test through test/with-temp-home.mjs.`);
+  const dir = mkdtempSync(join(realHome, "sous-world-"));
+  const home = join(dir, "home");
+  mkdirSync(home);
+  writeFileSync(join(home, "config.json"), JSON.stringify({ claudePath: join(FAKES, "claude"), codexPath: join(FAKES, "codex") }));
+
+  const projectDir = join(dir, "project");
+  mkdirSync(projectDir);
+  git(projectDir, "init", "--quiet", "--initial-branch=main");
+  git(projectDir, "config", "user.name", "Test");
+  git(projectDir, "config", "user.email", "test@example.com");
+  writeFileSync(join(projectDir, "README.md"), "A test project.\n");
+  git(projectDir, "add", "README.md");
+  git(projectDir, "commit", "--quiet", "-m", "First commit");
+  // Workflows and agents stay out of the project's changes.
+  writeFileSync(join(projectDir, ".git", "info", "exclude"), ".sous/\n.claude/\n.codex/\n");
+
+  const logFile = join(dir, "fake.log");
+  const rulesFile = join(dir, "rules.json");
+  writeFileSync(rulesFile, JSON.stringify(rules));
+  const running = new Set<ChildProcess>();
+
+  const write = (path: string, text: string) => {
+    const file = join(projectDir, path);
+    mkdirSync(dirname(file), { recursive: true });
+    writeFileSync(file, text);
+  };
+
+  /** Starts sous with these args in the world, as a child the world kills when it closes. */
+  const spawnSous = (extra: { env?: Record<string, string>; cwd?: string }, args: string[]) => {
+    const env: NodeJS.ProcessEnv = { ...process.env };
+    for (const name of DROPPED) delete env[name];
+    Object.assign(env, { SOUS_HOME: home, FAKE_LOG: logFile, FAKE_RULES: rulesFile }, extra.env);
+    const child = spawn(process.execPath, ["--import", TSX, BIN, ...args], { cwd: extra.cwd ?? projectDir, env, stdio: ["ignore", "pipe", "pipe"] });
+    running.add(child);
+    return child;
+  };
+
+  const sousWith = (extra: { env?: Record<string, string>; timeoutMs?: number; cwd?: string }, ...args: string[]) => {
+    const child = spawnSous(extra, args);
+    let stdout = "";
+    let stderr = "";
+    child.stdout!.setEncoding("utf8").on("data", (chunk: string) => (stdout += chunk));
+    child.stderr!.setEncoding("utf8").on("data", (chunk: string) => (stderr += chunk));
+    const timeoutMs = extra.timeoutMs ?? 60_000;
+    return new Promise<SousResult>((done, fail) => {
+      const timer = setTimeout(() => {
+        child.kill("SIGKILL");
+        fail(new Error(`sous ${args.join(" ")} ran past ${timeoutMs} ms.\nstdout:\n${stdout}\nstderr:\n${stderr}`));
+      }, timeoutMs);
+      child.on("error", fail);
+      child.on("close", (code, signal) => {
+        clearTimeout(timer);
+        running.delete(child);
+        done({ code: code ?? (signal ? 128 : 1), stdout, stderr });
+      });
+    });
+  };
+
+  const log = (): FakeLine[] =>
+    existsSync(logFile)
+      ? readFileSync(logFile, "utf8")
+          .split("\n")
+          .filter(Boolean)
+          .map((text) => {
+            const line = JSON.parse(text) as FakeLine;
+            const system = line.program === "claude" ? line.appendSystemPrompt : line.developerInstructions;
+            return system === undefined ? line : { ...line, system };
+          })
+      : [];
+
+  const serve = () => {
+    const child = spawnSous({}, ["serve", "--no-open", "--port", "0"]);
+    let stdout = "";
+    let stderr = "";
+    return new Promise<string>((ready, fail) => {
+      const timer = setTimeout(() => fail(new Error(`sous serve printed no address in 30 seconds.\nstdout:\n${stdout}\nstderr:\n${stderr}`)), 30_000);
+      child.stdout!.setEncoding("utf8").on("data", (chunk: string) => {
+        stdout += chunk;
+        const url = /http:\/\/127\.0\.0\.1:\d+\//.exec(stdout)?.[0];
+        if (url === undefined) return;
+        clearTimeout(timer);
+        ready(url);
+      });
+      child.stderr!.setEncoding("utf8").on("data", (chunk: string) => (stderr += chunk));
+      child.on("close", (code) => {
+        clearTimeout(timer);
+        running.delete(child);
+        fail(new Error(`sous serve ended with code ${code} before it printed its address.\nstdout:\n${stdout}\nstderr:\n${stderr}`));
+      });
+    });
+  };
+
+  const close = () => {
+    for (const child of running) child.kill("SIGKILL");
+    // Each worker starts detached, as the leader of a process group that holds the fakes it starts.
+    const runs = join(home, "runs");
+    if (!existsSync(runs)) return;
+    for (const id of readdirSync(runs)) {
+      const file = join(runs, id, "run.json");
+      if (!existsSync(file)) continue;
+      const pid = (JSON.parse(readFileSync(file, "utf8")) as { pid?: number }).pid;
+      if (pid === undefined) continue;
+      for (const target of [-pid, pid]) {
+        try {
+          process.kill(target, "SIGKILL");
+        } catch {
+          // The process or its group has ended already.
+        }
+      }
+    }
+  };
+  t.after(close);
+
+  return {
+    dir,
+    projectDir,
+    home,
+    logFile,
+    workflow: (name, text) => write(join(".sous", "workflows", `${name}.md`), text),
+    agent: (name, text, program = "claude") => write(program === "claude" ? join(".claude", "agents", `${name}.md`) : join(".codex", "agents", `${name}.toml`), text),
+    write,
+    rules: (next) => writeFileSync(rulesFile, JSON.stringify(next)),
+    git: (cwd, ...args) => git(cwd, ...args),
+    sous: (...args) => sousWith({}, ...args),
+    sousWith,
+    log,
+    turns: () => log().filter((line) => typeof line.prompt === "string"),
+    async until(what, check, timeoutMs = 30_000) {
+      const end = Date.now() + timeoutMs;
+      while (!check()) {
+        if (Date.now() > end) throw new Error(`Waited ${timeoutMs} ms for ${what}.`);
+        await new Promise((r) => setTimeout(r, 50));
+      }
+    },
+    serve,
+    close,
+  };
+}
+
+/** A handoff call for a fake rule. */
+export function handoff(message: string, to?: string): { tool: string; args: Record<string, unknown> } {
+  return { tool: "handoff", args: to === undefined ? { message } : { to, message } };
+}
+
+/** The files of a run in the world's home. */
+export function runOf(w: World, id: string): RunPaths {
+  return runPaths(homePaths(w.home), id);
+}
+
+/** The run's record as sous wrote it. */
+export function recordOf(w: World, id: string): RunRecord {
+  const record = readRecord(runOf(w, id));
+  assert.ok(record, `run ${id} has a record`);
+  return record;
+}
+
+/** The run's messages as [seq, from, to, text] rows. */
+export function thread(w: World, id: string): Array<[number, string, string, string]> {
+  return readMessages(runOf(w, id)).map((m) => [m.seq, m.from, m.to, m.text]);
+}
+
+/** Starts a run with --wait --json and gives what it printed. */
+export async function runToEnd(w: World, ...args: string[]): Promise<{ id: string; status: string; result?: string; reason?: string }> {
+  const ran = await w.sous("run", "--wait", "--json", ...args);
+  assert.equal(ran.code, 0, `sous run failed.\nstdout:\n${ran.stdout}\nstderr:\n${ran.stderr}`);
+  return JSON.parse(ran.stdout) as { id: string; status: string; result?: string };
+}
+
+/** Starts a run without waiting and gives its id. */
+export async function start(w: World, ...args: string[]): Promise<string> {
+  const started = await w.sous("run", ...args);
+  assert.equal(started.code, 0, `sous run failed.\nstdout:\n${started.stdout}\nstderr:\n${started.stderr}`);
+  return started.stdout.trim();
+}
+
+/** True while a process with this id lives. */
+export function alive(pid: number): boolean {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** The ids of the live processes whose command line passes `match`. */
+export function processes(match: (command: string) => boolean): number[] {
+  return execFileSync("ps", ["-A", "-ww", "-o", "pid=,command="], { encoding: "utf8" })
+    .split("\n")
+    .filter((line) => line.trim() !== "" && match(line))
+    .map((line) => Number.parseInt(line.trim(), 10));
+}
+
+/**
+ * Takes the run's lock in a process of its own and gives a function that lets go of it. Each
+ * process that waits for the lock meanwhile has its lock.<pid>.tmp file in the run's folder.
+ */
+export async function holdLock(t: { after(fn: () => void): void }, w: World, id: string): Promise<() => void> {
+  const release = join(w.dir, `release-${id}`);
+  const child = spawn(process.execPath, ["--import", TSX, HOLDER, w.home, id, "until", release], { stdio: ["ignore", "pipe", "inherit"] });
+  t.after(() => child.kill("SIGKILL"));
+  let out = "";
+  await new Promise<void>((ready, failed) => {
+    child.stdout!.on("data", (chunk: Buffer) => {
+      out += chunk.toString();
+      if (out.includes("holding\n")) ready();
+    });
+    child.on("close", (code) => failed(new Error(`The lock holder ended with code ${code} before it took the lock.`)));
+  });
+  return () => writeFileSync(release, "");
+}
