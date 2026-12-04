@@ -95,3 +95,73 @@ sous run build --design docs/stage-2.md --wait
 The result lists each ticket as landed, parked with why and its branch, or skipped. It lists each
 gate as passed, failed, waiting for a person with the steps to take, or blocked by a ticket that
 did not land.
+
+## The same workflows for sous2
+
+sous2, in `packages/engine2`, runs a team of agents that hand work to each other. Its workflows are
+Markdown files. The frontmatter names the members and the routes between them, and the body is the
+brief that every member gets. Each `.js` workflow here has a `.md` file next to it. The old `sous`
+reads only `.js` and `.mjs` files, so it does not see them.
+
+sous2 is not published yet. Build the repository and make an alias for it:
+
+```sh
+pnpm install && pnpm build
+alias sous2="node $PWD/packages/engine2/dist/bin.js"
+```
+
+A route's command is a script in the example's `scripts/` folder, with a comment at its top that
+says what it checks or does. It gets the message on stdin and each input as `SOUS_INPUT_<NAME>`.
+A run in a worktree has only the committed files, so commit the scripts in your project.
+
+sous2 reads agents from `.claude/agents`, not from `.rulesync`, so generate them in the textkit copy
+first. A member with no agent file runs as a plain session, so the workflows also run without them.
+
+```sh
+cd ~/textkit
+npx rulesync generate --targets claudecode --features subagents
+sous2 check ticket --ticket "$(cat tickets/TK-1.md)"
+```
+
+`ticket.md` is an implementer, a fresh reviewer and a verifier. On the route to the reviewer,
+`scripts/tests.sh` runs the `--test` command, `npm test` by default. On the route to done,
+`scripts/commit.sh` commits the change.
+
+```sh
+sous2 run ticket --ticket "$(cat tickets/TK-1.md)" --wait
+```
+
+`emails.md` is a mail sorter and a mail writer. The writer hands the drafts to you for approval.
+Once you approve, it hands them to done, and `scripts/save-drafts.sh` writes `drafts.md` in the
+project folder.
+
+```sh
+sous2 run emails
+sous2 approve <run>                  # keep the drafts
+sous2 tell <run> "Shorter, please"   # the writer redrafts them with this note
+```
+
+`factory.md` takes one ticket per run. A triager hands a clear ticket to the same team as
+`ticket.md`, or ends the run with "Too vague". A shell loop starts one run per ticket:
+
+```sh
+for f in tickets/*.md; do sous2 run factory --ticket "$(cat "$f")"; done
+```
+
+`build/.sous/workflows/build.md` is a build planner and a lead. The lead starts a `build-ticket`
+helper run for each ticket, each in a worktree of its own, and lands each with `scripts/land.sh`.
+Then it starts a verifier helper for each gate. Its instructions are the agent file
+`build/.claude/agents/build-lead.md`. To use it, copy into your project `build.md`, `build-ticket.md`,
+the `scripts` folder and `build-lead.md`, and commit them. The stage's test command comes from
+`STAGE_TEST` in the run's env file:
+
+```sh
+echo 'STAGE_TEST=pnpm test' > .env
+sous2 run build --design docs/stage-2.md --env-file .env
+```
+
+`implement-ticket/` takes a Linear ticket to a pull request with a test writer, an implementer, a
+fresh reviewer and a verifier. Its README says how to run it in your project.
+
+`sous2 status` lists the runs, and `sous2 log <run> -f` follows one. `docs/features/teams/DESIGN.md`
+lists what each workflow gives up from its `.js` file, and the choices taken while writing them.
