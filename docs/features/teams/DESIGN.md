@@ -761,8 +761,8 @@ The design was silent on these, and step 2 took the simplest choice that fits th
 5. **A long task is a committed script, `wait.sh`.** The Bash tool of Claude Code refuses a plain
    `sleep` in the foreground. Stories 8, 10, 11, 14 and 15 use the script to keep a turn running
    long enough to kill, stop, join, tell or watch it.
-6. **Story 9 is skipped in the live file.** An account cannot reach its usage limit on demand, so
-   only its fake twin in `test/resume.test.ts` proves it.
+6. **Story 9 runs live on a placed limit.** An account cannot reach its usage limit on demand, so
+   the story places one, as item 11 says. Its fake twin in `test/resume.test.ts` proves it too.
 7. **Story 5 sends its second answer with the page's own POST to `/runs/<id>/tell`,** the call
    the box makes, as the fake twin does. The live stories open no browser.
 8. **Story 10 answers the trust question once and leaves with `/exit`.** The member's worktree is
@@ -777,6 +777,21 @@ The design was silent on these, and step 2 took the simplest choice that fits th
     so it is there as a turn's prompt after the note that names its sender, or in an earlier
     message's note. The brief says that each message is the code word alone. Without that line,
     Haiku called a bare word an empty message and handed to the person.
+11. **Story 9 is the one live story whose event is placed, by a proxy.** An account cannot reach
+    its usage limit on demand. So the member's claude, on the person's login, talks to the API
+    through `limit-proxy.ts`, a proxy on 127.0.0.1 that the run's `--env-file` names as
+    `ANTHROPIC_BASE_URL`. The proxy forwards each request unchanged. From the first
+    `POST /v1/messages` that holds the story's code word until a reset 15 seconds ahead, it answers
+    each `POST /v1/messages` with the 429 the API sends at a usage limit, a `rate_limit_error` with
+    the `anthropic-ratelimit-unified-*` headers set to rejected and to the reset. Claude Code turns
+    those headers into its rejected `rate_limit_event`, with the reset as `resetsAt`, and ends the
+    turn, as at a real limit. The rest is real: the harness's `usage_limit`, the run's wait, what
+    `sous2 status` shows, and the turn after the reset in the same session. The limit holds until
+    the reset, as the API's does, because Claude Code under the Agent SDK sends a rejected request
+    once more at once. A proxy that rejected one request let that second one through, and the
+    turn ended done with no wait. The requests carry the person's login, so the proxy keeps no
+    header and no body, and its lines name only the method, the path, the status and the
+    ratelimit headers it placed.
 
 ## Decided at the switch
 

@@ -12,7 +12,8 @@
 //   pnpm --filter @sous-run/cli build
 //   cd packages/cli && env -u CLAUDECODE -u CLAUDE_CODE_SESSION_ID SOUS_LIVE=1 ../../node_modules/.bin/tsx --test test/live/stories.test.ts
 //
-// It finds claude on PATH, or at SOUS_LIVE_CLAUDE. Story 10 needs tmux. Claude keeps the
+// It finds claude on PATH, or at SOUS_LIVE_CLAUDE. Story 10 needs tmux. Story 9 sends its member's
+// requests through limit-proxy.ts, a proxy on 127.0.0.1 that places the usage limit. Claude keeps the
 // sessions under your CLAUDE_CONFIG_DIR, or ~/.claude, as a session you open by hand. The stories
 // run one at a time, each with a few minutes to end. This file holds stories 1 to 4 and 16. The
 // others are in person.ts, resume.ts and team.ts next to it.
@@ -23,7 +24,7 @@ import { join } from "node:path";
 import { describe, test, type TestContext } from "node:test";
 import { readMessages } from "../../src/store.js";
 import { story11, story5, story6, story7 } from "./person.js";
-import { story10, story14, story8 } from "./resume.js";
+import { story10, story14, story8, story9 } from "./resume.js";
 import { story12, story13, story15 } from "./team.js";
 import { CONTINUE, GATED_IMPLEMENTER, HAIKU_OPTIONS, ONLY, assertHaiku, gated, haikuAgent, liveWorld, onHaiku, recordOf, report, runOf, sessionById, sessionOf, statusOf, thread, turnsOf } from "./world.js";
 
@@ -284,7 +285,7 @@ describe("the stories on the real claude", { skip: process.env.SOUS_LIVE === "1"
   test("story 6: a hands-off run answers a question by itself, and the result lists what was assumed", STORY, story6);
   test("story 7: a hands-off run parks on a route with approval: true", STORY, story7);
   test("story 8: the worker is killed mid-turn, sous resume goes on, and no message is read twice", STORY, story8);
-  test("story 9: a run pauses at the usage limit and goes on after it", { skip: "a real account cannot reach its usage limit on demand, so test/resume.test.ts proves this story on the fake programs only" }, () => {});
+  test("story 9: a run pauses at the usage limit and goes on after it", STORY, story9);
   test("story 10: a person joins a member mid-turn, talks, leaves, and the run goes on", { timeout: 600_000 }, story10);
   test("story 11: sous tell reaches an agent while its turn runs", STORY, story11);
   test("story 12: a member starts two helpers and gets both results", STORY, story12);
