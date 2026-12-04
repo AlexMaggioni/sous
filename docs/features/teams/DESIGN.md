@@ -741,7 +741,9 @@ The design was silent on these, and step 2 took the simplest choice that fits th
 3. **The model check reads the record, the members file and claude's session files.** Each
    member's options or agent must say haiku and low, each session id in `members.json` must name
    a session file with answers, and every answer in every session file claude kept for the
-   world's folders, subagents too, must come from a haiku model.
+   world's folders, subagents too, must come from a haiku model. claude offers each session an
+   advisor tool whose definition names a model of its own, claude-opus-5-5 on this account, so no
+   answer in those files may call a tool of that name.
 4. **The stories keep the caller's HOME and CLAUDE_CONFIG_DIR,** so claude uses the person's
    login and keeps its sessions in the person's projects folder, as a session opened by hand does.
    The world's temporary folder stays after the story, and the test's output names it.

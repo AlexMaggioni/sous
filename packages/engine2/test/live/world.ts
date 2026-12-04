@@ -2,7 +2,7 @@
 // built sous2 command run as a process on the real claude, with the caller's own login. HOME and
 // CLAUDE_CONFIG_DIR stay as the caller has them, so claude finds the login and keeps its sessions
 // where it always does. Every member runs on haiku at low effort, and assertHaiku proves it from
-// the run's record and from the session files claude kept.
+// the run's record and from the session files claude kept, in which no answer called the advisor.
 //
 // Modeled on test/helpers/world.ts, which runs the same stories on the fake programs.
 
@@ -110,6 +110,12 @@ const CLAUDE_CONFIG = process.env.CLAUDE_CONFIG_DIR ?? join(homedir(), ".claude"
 /** Claude Code keeps a folder's sessions in projects/<the folder's path, each character other than a letter or a digit a dash>. */
 const encoded = (path: string) => path.replace(/[^a-zA-Z0-9]/g, "-");
 
+/**
+ * The name of the advisor tool claude offers each session. Its definition names a model of its own,
+ * claude-opus-5-5 on this account, so a call to it would answer on a model other than haiku.
+ */
+const ADVISOR = "advisor";
+
 export interface Sous2Result {
   code: number;
   stdout: string;
@@ -128,6 +134,10 @@ export interface Session {
   queued: string[];
   /** The model of each answer, but the program's own synthetic ones. */
   models: string[];
+  /** The name of each tool the answers called, server tools such as the advisor too. */
+  calls: string[];
+  /** The name of each tool, in the requests claude kept, whose definition names a model of its own. */
+  advisors: string[];
 }
 
 /** One turn of a member, from the run's transcript. */
@@ -183,6 +193,8 @@ function readSession(file: string, subagent: boolean): Session {
   const texts: string[] = [];
   const queued: string[] = [];
   const models: string[] = [];
+  const calls: string[] = [];
+  const advisors: string[] = [];
   for (const text of readFileSync(file, "utf8").split("\n")) {
     if (!text.trim()) continue;
     let line: {
@@ -190,6 +202,7 @@ function readSession(file: string, subagent: boolean): Session {
       isMeta?: boolean;
       message?: { role?: string; model?: string; content?: unknown };
       attachment?: { type?: string; prompt?: Array<{ type?: string; text?: string }> };
+      shape?: { tools?: Array<{ type?: string; name?: string; model?: string }> };
     };
     try {
       line = JSON.parse(text) as typeof line;
@@ -198,13 +211,18 @@ function readSession(file: string, subagent: boolean): Session {
     }
     if (line.type === "attachment" && line.attachment?.type === "queued_command")
       for (const block of line.attachment.prompt ?? []) if (block.type === "text" && typeof block.text === "string") queued.push(block.text);
+    if (line.type === "api-request-shape")
+      for (const tool of line.shape?.tools ?? []) if (tool.name && (tool.model || tool.type?.startsWith(ADVISOR))) advisors.push(tool.name);
     if (line.type === "assistant" && line.message?.model && line.message.model !== "<synthetic>") models.push(line.message.model);
+    if (line.type === "assistant" && Array.isArray(line.message?.content))
+      for (const block of line.message.content as Array<{ type?: string; name?: string }>)
+        if ((block.type === "tool_use" || block.type === "server_tool_use") && typeof block.name === "string") calls.push(block.name);
     if (line.type !== "user" || line.isMeta || line.message?.role !== "user") continue;
     const content = line.message.content;
     if (typeof content === "string") texts.push(content);
     else if (Array.isArray(content)) for (const block of content as Array<{ type?: string; text?: string }>) if (block.type === "text" && typeof block.text === "string") texts.push(block.text);
   }
-  return { id: file.split("/").at(-1)!.replace(/\.jsonl$/, ""), file, subagent, texts, queued, models };
+  return { id: file.split("/").at(-1)!.replace(/\.jsonl$/, ""), file, subagent, texts, queued, models, calls, advisors };
 }
 
 /** Each .jsonl file under the folder, searched depth first, with whether it is a subagent's. */
@@ -214,6 +232,19 @@ function sessionFiles(folder: string, subagent = false): Array<{ file: string; s
     if (statSync(path).isDirectory()) return sessionFiles(path, subagent || name === "subagents");
     return name.endsWith(".jsonl") ? [{ file: path, subagent }] : [];
   });
+}
+
+/**
+ * Every session claude kept for a folder inside dir, the sessions of the programs' own subagents
+ * and of a person's join too. Reads them from the caller's projects folder unless told another.
+ */
+export function sessionsIn(dir: string, projects = join(CLAUDE_CONFIG, "projects")): Session[] {
+  if (!existsSync(projects)) return [];
+  const prefix = encoded(dir);
+  return readdirSync(projects)
+    .filter((name) => name === prefix || name.startsWith(`${prefix}-`))
+    .flatMap((name) => sessionFiles(join(projects, name)))
+    .map(({ file, subagent }) => readSession(file, subagent));
 }
 
 const quote = (word: string) => `'${word.replaceAll("'", `'\\''`)}'`;
@@ -327,15 +358,7 @@ export function liveWorld(t: TestContext): LiveWorld {
     return one;
   };
 
-  const sessions = (): Session[] => {
-    const projects = join(CLAUDE_CONFIG, "projects");
-    if (!existsSync(projects)) return [];
-    const prefix = encoded(dir);
-    return readdirSync(projects)
-      .filter((name) => name === prefix || name.startsWith(`${prefix}-`))
-      .flatMap((name) => sessionFiles(join(projects, name)))
-      .map(({ file, subagent }) => readSession(file, subagent));
-  };
+  const sessions = (): Session[] => sessionsIn(dir);
 
   // Stops each tmux server, each sous2 command still running, and each run's worker with its
   // process group, which holds the programs it started.
@@ -479,8 +502,9 @@ function runAndHelpers(w: LiveWorld, id: string): RunRecord[] {
  * Checks that every member of each run and of its helper runs ran on haiku at low effort. Each
  * record says the model and the effort its members' turns get, each session the members files name
  * is a file claude kept with answers in it, and every answer in every session claude kept for the
- * world's folders, the programs' own subagents too, came from a haiku model. Says in the test's
- * output how many sessions and answers it checked.
+ * world's folders, the programs' own subagents too, came from a haiku model. No answer in those
+ * sessions called the advisor, which answers on a model of its own. Says in the test's output how
+ * many sessions, answers and tool calls it checked.
  */
 export function assertHaiku(t: TestContext, w: LiveWorld, ...ids: string[]): void {
   for (const record of ids.flatMap((id) => runAndHelpers(w, id))) {
@@ -503,7 +527,12 @@ export function assertHaiku(t: TestContext, w: LiveWorld, ...ids: string[]): voi
     }
   }
   const answers = sessions.reduce((sum, session) => sum + session.models.length, 0);
-  t.diagnostic(`models: ${sessions.length} sessions, ${answers} answers, all on ${[...models].join(", ")}`);
+  const advisors = new Set([ADVISOR, ...sessions.flatMap((session) => session.advisors)]);
+  for (const session of sessions) {
+    for (const name of session.calls) assert.ok(!advisors.has(name), `${session.file} called the ${name} tool, which answers on a model of its own`);
+  }
+  const calls = sessions.reduce((sum, session) => sum + session.calls.length, 0);
+  t.diagnostic(`models: ${sessions.length} sessions, ${answers} answers, all on ${[...models].join(", ")}; ${calls} tool calls, none to ${[...advisors].join(" or ")}`);
 }
 
 /** Says the run's id and the first line of its result in the test's output. */
