@@ -1,7 +1,8 @@
 // The proxy that live story 9 uses to fake a usage limit, test/live/limit-proxy.ts, against a fake
 // upstream on 127.0.0.1. It needs no login and reaches no real API. The requests carry a made-up
-// token, and no check prints a header or a body. Each request goes to the address that the run's
-// --env-file gives the member, as story 9 writes it and as sous reads it.
+// token and made-up bodies, so no check sends or prints a real token or a real body. Each request
+// goes to the address that the run's --env-file gives the member, as story 9 writes it and as sous
+// reads it.
 
 import assert from "node:assert/strict";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
@@ -86,7 +87,8 @@ const message = (text: string) => JSON.stringify({ model: "claude-haiku-5-5", ou
 
 test("the limit starts at the first message that holds the word, rejects every message until the reset, and forwards the rest", async (t) => {
   const api = await upstream(t, (res) => res.writeHead(200, { "content-type": "text/event-stream" }).end("event: done\ndata: {}\n\n"));
-  const proxy = await limitProxy(t, WORD, 2, api.url);
+  // The reset is whole seconds ahead of the limit's start, so 5 leaves at least 4 s for the sends before it.
+  const proxy = await limitProxy(t, WORD, 5, api.url);
   const url = baseUrl(t, proxy);
 
   const before = await send(url, "/v1/messages?beta=true", message(TEXT));
