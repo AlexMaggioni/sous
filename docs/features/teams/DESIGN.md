@@ -626,6 +626,25 @@ The design was silent on these, and step 2 took the simplest choice that fits th
 18. **`sous2 help` stays at 24 lines.** A step 1 test holds it there, so the line for `serve`
     took the place of a blank line.
 
+## Decided while writing the workflow files
+
+1. **A route's command is a script in the example's `scripts/` folder.** It is executable and
+   says at its top what it checks or does. The project commits it, since a new worktree has only
+   the committed files, and git keeps the executable bit.
+2. **A test command stays an input, `--test`, with `npm test` as its default.** The scripts read
+   it from `SOUS_INPUT_TEST`, so a project with other tests changes the input, not the script.
+3. **The ticket workflow commits on the route from the verifier to `done`.** The command runs the
+   tests once more, then commits every change with the ticket's first line as the title, at most
+   72 characters, as the old workflow did. A ticket that changed no file commits nothing.
+4. **The verifier hands a failed case back to the implementer.** The chain of the table has one
+   route back, from the reviewer. The old workflow ended with a failed verdict instead, which a
+   team cannot do without a handoff to `done`.
+5. **The reviewer of the ticket workflow is fresh,** as the old workflow started a new reviewer
+   each round.
+6. **The textkit examples keep their agents in `.rulesync/subagents`.** sous2 reads
+   `.claude/agents`, so `examples/README.md` says to run `rulesync generate` in the copy first. A
+   name with no agent file runs as a plain session, so the workflows also run without it.
+
 ## Still open
 
 - **The colleague's requests.** Kept here: a real `doctor --live`, a schema on the final result,

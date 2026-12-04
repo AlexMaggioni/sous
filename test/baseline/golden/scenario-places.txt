@@ -94,7 +94,7 @@ exit 0
       "git main",
       "mail",
       "package.json",
-      "src"
+      "scripts"
     ],
     "said": "Fake claude answer."
   },
@@ -104,7 +104,7 @@ exit 0
         "git main",
         "mail",
         "package.json",
-        "src"
+        "scripts"
       ],
       "said": "Fake claude answer."
     }
@@ -159,7 +159,7 @@ exit 0
       "git sous/<run-3>",
       "mail",
       "package.json",
-      "src"
+      "scripts"
     ],
     "said": "Fake claude answer."
   },
@@ -170,7 +170,7 @@ exit 0
         "git sous/<run-3>",
         "mail",
         "package.json",
-        "src"
+        "scripts"
       ],
       "said": "Fake claude answer."
     }
@@ -412,7 +412,7 @@ result
     "git main",
     "mail",
     "package.json",
-    "src"
+    "scripts"
   ],
   "said": "Fake claude answer."
 }
@@ -490,7 +490,7 @@ exit 0
     },
     "environment": {
       "git": {
-        "head": "9ad384ef8964b9906fe64c907e4f36027e54065b",
+        "head": "9bbf81e372e00c779a2f383185a4e9ba7ad56d64",
         "dirtyDigest": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
       }
     },
@@ -498,7 +498,7 @@ exit 0
       "format": "identity-v1",
       "terminalEnvironment": {
         "git": {
-          "head": "9ad384ef8964b9906fe64c907e4f36027e54065b",
+          "head": "9bbf81e372e00c779a2f383185a4e9ba7ad56d64",
           "dirtyDigest": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
         }
       }
@@ -522,7 +522,7 @@ exit 0
         "callIndex": 0,
         "scope": "<run-2>",
         "startedAt": "<startedAt>",
-        "resultPreview": "{\"code\":0,\"stdout\":\"git main\\nmail\\npackage.json\\nsrc\\n\",\"stderr\":\"\"}",
+        "resultPreview": "{\"code\":0,\"stdout\":\"git main\\nmail\\npackage.json\\nscripts\\n\",\"stderr\":\"\"}",
         "tokens": 0,
         "endedAt": "<endedAt>"
       },
@@ -599,7 +599,7 @@ exit 0
         "git main",
         "mail",
         "package.json",
-        "src"
+        "scripts"
       ],
       "said": "Fake claude answer."
     },
@@ -639,7 +639,7 @@ result
     "git sous/<run-3>",
     "mail",
     "package.json",
-    "src"
+    "scripts"
   ],
   "said": "Fake claude answer."
 }
@@ -720,7 +720,7 @@ exit 0
     },
     "environment": {
       "git": {
-        "head": "9ad384ef8964b9906fe64c907e4f36027e54065b",
+        "head": "9bbf81e372e00c779a2f383185a4e9ba7ad56d64",
         "dirtyDigest": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
       }
     },
@@ -728,7 +728,7 @@ exit 0
       "format": "identity-v1",
       "terminalEnvironment": {
         "git": {
-          "head": "9ad384ef8964b9906fe64c907e4f36027e54065b",
+          "head": "9bbf81e372e00c779a2f383185a4e9ba7ad56d64",
           "dirtyDigest": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
         }
       }
@@ -752,7 +752,7 @@ exit 0
         "callIndex": 0,
         "scope": "<run-3>",
         "startedAt": "<startedAt>",
-        "resultPreview": "{\"code\":0,\"stdout\":\"git sous/<run-3>\\nmail\\npackage.json\\nsrc\\n\",\"stder…",
+        "resultPreview": "{\"code\":0,\"stdout\":\"git sous/<run-3>\\nmail\\npackage.json\\nscripts\\n\",\"s…",
         "tokens": 0,
         "endedAt": "<endedAt>"
       },
@@ -829,7 +829,7 @@ exit 0
         "git sous/<run-3>",
         "mail",
         "package.json",
-        "src"
+        "scripts"
       ],
       "said": "Fake claude answer."
     },
