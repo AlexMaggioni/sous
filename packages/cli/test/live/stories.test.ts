@@ -131,9 +131,11 @@ async function story3(t: TestContext) {
     haikuAgent(
       "reviewer",
       [
-        "You are the reviewer in a review game of a test team. Look at the message from the implementer at the end of your prompt, then call the tool mcp__sous__handoff once and end your turn.",
-        '- If the message holds the word TESTED, the review is over: call it with to "done" and message "APPROVED-3".',
-        '- If the message does not hold the word TESTED, call it with to "implementer" and message "ADD-A-TEST".',
+        "You are the reviewer in a review game of a test team. Your prompt ends with a message from the implementer. Do these two steps in order, then end your turn.",
+        "1. As plain text in your answer, not in a tool call, write one line that copies the implementer's message and says whether it holds the word TESTED.",
+        "2. Call the tool mcp__sous__handoff once, as that line decides. Its message is the code word alone, never your line:",
+        '   - If the message holds the word TESTED, the review is over: call it with to "done" and message "APPROVED-3".',
+        '   - If the message does not hold the word TESTED, call it with to "implementer" and message "ADD-A-TEST".',
         ONLY,
       ].join("\n"),
     ),
