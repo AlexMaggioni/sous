@@ -728,6 +728,33 @@ The design was silent on these, and step 2 took the simplest choice that fits th
     inline server keyed by its name. sous2 starts no inline server, so only a server the person
     has set up answers. An agent with no `tools` list keeps every tool, as before.
 
+## Decided while writing the live stories
+
+1. **The live stories live in `packages/engine2/test/live/`.** `stories.test.ts` names the 16
+   stories in order, and `person.ts`, `resume.ts` and `team.ts` hold most of their bodies, with
+   `world.ts` and `page.ts` as helpers. Only `stories.test.ts` ends in `.test.ts`, so the
+   package's test command finds it, and it skips with a reason unless `SOUS2_LIVE=1` is set.
+2. **Each named member has an agent file in the project's `.claude/agents` with `model: haiku`
+   and `effort: low`.** The person's own agents folder may hold an agent of the same name, such
+   as `implementer` or `reviewer`, and the project's file comes first. A prompt run's `agent`
+   gets the model and the effort with `--set`.
+3. **The model check reads the record, the members file and claude's session files.** Each
+   member's options or agent must say haiku and low, each session id in `members.json` must name
+   a session file with answers, and every answer in every session file claude kept for the
+   world's folders, subagents too, must come from a haiku model.
+4. **The stories keep the caller's HOME and CLAUDE_CONFIG_DIR,** so claude uses the person's
+   login and keeps its sessions in the person's projects folder, as a session opened by hand does.
+   The world's temporary folder stays after the story, and the test's output names it.
+5. **A long task is a committed script, `wait.sh`.** The Bash tool of Claude Code refuses a plain
+   `sleep` in the foreground. Stories 8, 10, 11, 14 and 15 use the script to keep a turn running
+   long enough to kill, stop, join, tell or watch it.
+6. **Story 9 is skipped in the live file.** An account cannot reach its usage limit on demand, so
+   only its fake twin in `test/resume.test.ts` proves it.
+7. **Story 5 sends its second answer with the page's own POST to `/runs/<id>/tell`,** the call
+   the box makes, as the fake twin does. The live stories open no browser.
+8. **Story 10 answers the trust question once and leaves with `/exit`.** The member's worktree is
+   new to claude, so the interactive session asks first, as in the harnesses' live join test.
+
 ## Still open
 
 - **The colleague's requests.** Kept here: a real `doctor --live`, a schema on the final result,
