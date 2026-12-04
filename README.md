@@ -37,6 +37,8 @@ You need git, Node.js 22 or newer, and at least one of these, logged in:
 - Claude Code 2.1.330 or newer
 - Codex 0.169.x
 
+If you use sous 0.1.0, do the [upgrade steps](CHANGELOG.md#upgrading-from-010) with 0.1.0 first.
+
 ```sh
 npm install --global @sous-run/cli
 sous help

@@ -87,16 +87,20 @@ run used, and deletes the merged `sous/*` branches. A new run's worktree has no 
 at first, so the old service deletes it and its branch, and `sous tell` and `sous resume` then
 fail. Stop the old processes by hand:
 
-- `~/.sous/daemon.pid` is a JSON file, and its `pid` field holds the service's process id. Run
-  `kill <pid>`.
-- `ps -ax -o pid,command | grep sous` lists the processes of sous. Run `kill <pid>` on each
-  `sous serve` you started before the upgrade, and on a `daemon run` that the pid file does not
-  name.
+- `~/.sous/daemon.pid` is a JSON file, and its `pid` field holds the service's process id. The file
+  can stay after the service stops, and the system can then give that id to another program. Run
+  `ps -p <pid> -o command=` first, and run `kill <pid>` only when it prints a `daemon run` of sous.
+- `ps -ax -o pid,command | grep -E '(sous|cli\.js) (daemon run|serve)( |$)'` lists each
+  `daemon run` and `serve` of sous. It also finds a sous that runs from a checkout, as
+  `node <checkout>/packages/cli/dist/cli.js`. Run `kill <pid>` on each `serve` you started before
+  the upgrade, and on each `daemon run`.
 - A service file that is still installed starts `sous daemon run` at each login. This sous exits 2
   on that call, and launchd or systemd starts it again every 10 seconds. On macOS, run
   `launchctl bootout gui/$(id -u)/run.sous.daemon` and delete
   `~/Library/LaunchAgents/run.sous.daemon.plist`. On Linux, run
-  `systemctl --user disable --now sous.service` and delete `~/.config/systemd/user/sous.service`.
+  `systemctl --user disable --now sous.service` and delete
+  `${XDG_CONFIG_HOME:-~/.config}/systemd/user/sous.service`. 0.1.0 wrote the file under
+  `XDG_CONFIG_HOME` when it was set, and under `~/.config` when it was not.
 
 What this sous does with what 0.1.0 left:
 
