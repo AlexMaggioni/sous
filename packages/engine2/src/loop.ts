@@ -158,7 +158,7 @@ async function handoff(name: string, args: HandoffArgs, record: RunRecord, state
   if (!message) return replies.empty();
   const to = typeof args.to === "string" && args.to.trim() ? args.to.trim() : member.next;
   if (to === undefined) return replies.noTarget(member);
-  if (to !== PERSON && !(to in member.to)) return replies.outside(to, member);
+  if (to !== PERSON && !Object.hasOwn(member.to, to)) return replies.outside(to, member);
   const run = member.to[to]?.run;
   let command: Message["command"];
   if (run) {

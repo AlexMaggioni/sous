@@ -92,8 +92,9 @@ for (const [what, text, expected] of [
   ["a member with no routes", changed("    to: [reviewer]\n", ""), /implementer.*route|route.*implementer/],
   ["no route to done", changed("      done: { run: scripts/open-pr.sh }\n", ""), /done/],
   ["fresh that is not true or false", changed("    fresh: true", "    fresh: yes please"), /fresh/],
-  ["to that is neither a list nor a map", changed("    to: [reviewer]", "    to: reviewer"), /to/],
+  ["to that is neither a list nor a map", changed("    to: [reviewer]", "    to: reviewer"), /`to` of implementer must be a list of names or a map from a name to route options/],
   ["a brief that names an input it does not declare", changed("Implement {{ticket}}", "Implement {{ticket}} for {{owner}}"), /owner/],
+  ["a brief that names constructor, which it does not declare", changed("Implement {{ticket}}", "Implement {{ticket}} for {{constructor}}"), /\{\{constructor\}\}, which is not a declared input/],
   ["a member named done", changed("  reviewer:\n", "  done:\n"), /reserved/],
   ["an unknown place", changed("name: implement-ticket", "place: cloud"), /place/],
 ] as const) {
@@ -110,4 +111,7 @@ test("binding inputs names a missing required input and an unknown one", () => {
   assert.match(missing.problems.join("\n"), /ticket/);
   const unknown = bindInputs(workflow!, { ticket: "IE-1", colour: "blue" });
   assert.match(unknown.problems.join("\n"), /colour/);
+  const inherited = bindInputs({ name: "w", inputs: {}, brief: "Do {{constructor}}." }, { constructor: "x" });
+  assert.match(inherited.problems.join("\n"), /has no input constructor/);
+  assert.equal(inherited.brief, "Do {{constructor}}.", "a name every object inherits is no input");
 });

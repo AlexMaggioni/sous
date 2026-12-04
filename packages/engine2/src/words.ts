@@ -26,7 +26,7 @@ export function systemWords(name: string, member: Member): string {
     `- ${PERSON}, to ask the person who started the run.`,
   ];
   if (member.next) lines.push(`Leave out \`to\` to hand to ${member.next}.`);
-  if (DONE in member.to) lines.push(`A handoff to ${DONE} ends the run, and its message is the run's result.`);
+  if (Object.hasOwn(member.to, DONE)) lines.push(`A handoff to ${DONE} ends the run, and its message is the run's result.`);
   lines.push("Call handoff once, when your part is done, then end your turn.");
   return lines.join("\n");
 }

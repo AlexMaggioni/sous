@@ -19,7 +19,7 @@ function alive(pid: number): boolean {
 
 test("a handoff outside the routes is refused and its reply names the routes, a missing `to` with two routes too, and a second handoff in a turn is refused", async (t) => {
   const w = world(t, [
-    { system: "You implement", calls: [handoff("Ship it.", "deployer"), handoff("Ready for review.")], answer: "ok" },
+    { system: "You implement", calls: [handoff("Ship it.", "deployer"), handoff("Ship it.", "constructor"), handoff("Ready for review.")], answer: "ok" },
     { system: "You review", calls: [handoff("No receiver named."), handoff("Approved.", "done"), handoff("One more thing.", "implementer")], answer: "ok" },
   ]);
   w.agent("implementer", "You implement what the brief asks.\n");
@@ -40,7 +40,10 @@ test("a handoff outside the routes is refused and its reply names the routes, a 
   assert.equal(outside.isError, true);
   assert.match(outside.text ?? "", /deployer/);
   assert.match(outside.text ?? "", /reviewer/);
-  assert.notEqual(implementer!.calls![1]!.reply?.isError, true);
+  const inherited = implementer!.calls![1]!.reply!;
+  assert.equal(inherited.isError, true, "a name every object inherits is no route");
+  assert.match(inherited.text ?? "", /cannot hand to constructor/);
+  assert.notEqual(implementer!.calls![2]!.reply?.isError, true);
 
   const unnamed = reviewer!.calls![0]!.reply!;
   assert.equal(unnamed.isError, true);
@@ -63,9 +66,11 @@ test("a handoff outside the routes is refused and its reply names the routes, a 
 
 test("a handoff to the person is kept as a message, and the run says it waits for the person", async (t) => {
   const w = world(t, [{ match: "date format", calls: [handoff("Which date format do you want, ISO or US?", "person")], answer: "ok" }]);
-  const started = await w.sous2("run", "Pick the date format.");
+  const started = await w.sous2("run", "Pick the date format.", "--json");
   assert.equal(started.code, 0, started.stderr);
-  const id = started.stdout.trim();
+  const printed = JSON.parse(started.stdout) as { id: string };
+  assert.deepEqual(Object.keys(printed), ["id"], "run --json without --wait prints only the id, as JSON");
+  const id = printed.id;
 
   const waited = await w.sous2("wait", id);
   assert.equal(waited.code, 3, `wait exits 3 when the run waits for the person.\n${waited.stdout}${waited.stderr}`);

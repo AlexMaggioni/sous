@@ -149,12 +149,19 @@ export function updateRecord(run: RunPaths, change: (record: RunRecord) => void)
 }
 
 /** The ids of every run, newest first. */
+/** The ids of the runs, newest first by the start time in milliseconds, then by id. */
 export function listRuns(home: HomePaths): string[] {
   if (!existsSync(home.runs)) return [];
+  const started = (id: string) => {
+    const createdAt = readRecord(runPaths(home, id))?.createdAt;
+    const ms = createdAt === undefined ? NaN : Date.parse(createdAt);
+    return Number.isNaN(ms) ? 0 : ms;
+  };
   return readdirSync(home.runs)
     .filter((id) => existsSync(join(home.runs, id, "run.json")))
-    .sort()
-    .reverse();
+    .map((id) => ({ id, ms: started(id) }))
+    .sort((a, b) => b.ms - a.ms || (a.id < b.id ? 1 : a.id > b.id ? -1 : 0))
+    .map(({ id }) => id);
 }
 
 type Line = { seq: number; from: string; to: string; text: string; command?: CommandResult; at: string } | { read: number; at: string } | { failed: CommandResult; from: string; to: string; at: string };

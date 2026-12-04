@@ -2,7 +2,9 @@
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { VERSION } from "../src/home.js";
+import { homePaths, VERSION } from "../src/home.js";
+import { createRun, runPaths, type RunRecord } from "../src/store.js";
+import { promptTeam } from "../src/workflow.js";
 import { world } from "./helpers/world.js";
 
 test("sous2 help fits one screen and documents wait's exit codes", async (t) => {
@@ -44,4 +46,22 @@ test("wait --timeout exits 5 while the run goes on", async (t) => {
   const waited = await w.sous2("wait", id, "--timeout", "1");
   assert.equal(waited.code, 5, waited.stdout + waited.stderr);
   assert.equal((await w.sous2("stop", id)).code, 0);
+});
+
+test("sous2 status lists the newest run first, also for runs started in the same second", async (t) => {
+  const w = world(t);
+  const home = homePaths(w.home);
+  // The same second, and the run started later has the suffix that sorts first.
+  const runs: Array<[string, string]> = [
+    ["20261203-120000-zzzz", "2026-12-03T12:00:00.100Z"],
+    ["20261203-120000-aaaa", "2026-12-03T12:00:00.900Z"],
+  ];
+  for (const [id, createdAt] of runs) {
+    const record: RunRecord = { id, status: "done", createdAt, projectDir: w.home, folder: w.home, place: "folder", inputs: {}, brief: `Brief of ${id}.`, team: promptTeam(), agents: {}, result: `Result of ${id}.` };
+    createRun(runPaths(home, id), record);
+  }
+  const listed = await w.sous2("status");
+  assert.equal(listed.code, 0, listed.stderr);
+  const ids = listed.stdout.trim().split("\n").map((line) => line.split(/\s+/)[0]);
+  assert.deepEqual(ids, ["20261203-120000-aaaa", "20261203-120000-zzzz"]);
 });

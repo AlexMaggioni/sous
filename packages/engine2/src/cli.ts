@@ -17,7 +17,7 @@ const HELP = `sous2 runs a team of agent sessions that hand work to each other, 
   sous2 run --team a,b "<prompt>"      a chain: a hands to b, and the last hands to done
   sous2 run <workflow> [--input value] .sous/workflows/<name>.md, then ~/.sous2/workflows
       --wait    follow the run and print its result, with wait's exit codes
-      --json    with --wait, print { id, status, result, reason } as JSON
+      --json    print { id } as JSON, or with --wait { id, status, result, reason }
   sous2 wait <run> [--timeout N] [--json]   wait for the run to end, N seconds at most
   sous2 status [run] [--json]          every run, or one run and its thread
   sous2 log <run> [-f]                 the messages in full, -f follows the run
@@ -215,7 +215,7 @@ async function command(name: string, args: string[], home: HomePaths, io: Io): P
       const run = startRun(home, args, cwd);
       const parsed = parseArgs(args, { wait: false, json: false, team: true }, true);
       if (!parsed.flags.wait) {
-        io.out(run.id);
+        io.out(parsed.flags.json ? JSON.stringify({ id: run.id }) : run.id);
         return 0;
       }
       io.err(`run ${run.id}`);

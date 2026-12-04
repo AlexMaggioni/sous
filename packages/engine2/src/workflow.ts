@@ -195,7 +195,7 @@ function readTeam(value: unknown, start: unknown, problems: string[]): Team {
       if (!names.includes(target) && !RESERVED.includes(target)) problems.push(`${name} hands to ${target}, which is not a member. ${known}`);
     }
   }
-  if (!Object.values(members).some((member) => DONE in member.to)) problems.push(`No member hands to ${DONE}, so the run can never end.`);
+  if (!Object.values(members).some((member) => Object.hasOwn(member.to, DONE))) problems.push(`No member hands to ${DONE}, so the run can never end.`);
   let first = typeof start === "string" ? start : undefined;
   if (start === undefined && names.length === 1) first = names[0];
   if (first === undefined) problems.push("There is no `start`. Name the member that gets the brief.");
@@ -227,7 +227,7 @@ export function parseWorkflow(source: string, file: string): { workflow?: Workfl
   const brief = (match[2] ?? "").trim();
   if (!brief) problems.push("The brief is empty. Write the run's task below the frontmatter.");
   for (const [, name] of brief.matchAll(PLACEHOLDER)) {
-    if (!(name! in inputs)) problems.push(`The brief uses {{${name}}}, which is not a declared input.`);
+    if (!Object.hasOwn(inputs, name!)) problems.push(`The brief uses {{${name}}}, which is not a declared input.`);
   }
   const name = text("`name`", data.name, problems) ?? basename(file).replace(/\.md$/, "");
   if (problems.length) return { inputs, problems: [...new Set(problems)] };
@@ -239,14 +239,14 @@ export function bindInputs(workflow: Pick<Workflow, "name" | "inputs" | "brief">
   const problems: string[] = [];
   const inputs: Record<string, string> = {};
   for (const name of Object.keys(given)) {
-    if (!(name in workflow.inputs)) problems.push(`${workflow.name} has no input ${name}. Its inputs: ${Object.keys(workflow.inputs).join(", ") || "none"}.`);
+    if (!Object.hasOwn(workflow.inputs, name)) problems.push(`${workflow.name} has no input ${name}. Its inputs: ${Object.keys(workflow.inputs).join(", ") || "none"}.`);
   }
   for (const [name, spec] of Object.entries(workflow.inputs)) {
-    const value = given[name] ?? spec.default;
+    const value = (Object.hasOwn(given, name) ? given[name] : undefined) ?? spec.default;
     if (value !== undefined) inputs[name] = value;
     else if (spec.required) problems.push(`The input ${name} is required. Give it as --${name} <value>.`);
   }
-  const brief = workflow.brief.replace(PLACEHOLDER, (whole, name: string) => (name in workflow.inputs ? (inputs[name] ?? "") : whole));
+  const brief = workflow.brief.replace(PLACEHOLDER, (whole, name: string) => (Object.hasOwn(workflow.inputs, name) ? (Object.hasOwn(inputs, name) ? inputs[name]! : "") : whole));
   return { inputs, brief, problems };
 }
 

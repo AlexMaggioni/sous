@@ -194,8 +194,8 @@ test("story 4: a route's command fails, the agent gets its output in the same tu
   // The short thread shows the failed command and the one that passed, one line each.
   const status = await w.sous2("status", run.id);
   assert.equal(status.code, 0, status.stderr);
-  assert.match(status.stdout, /failed/);
-  assert.match(status.stdout, /passed/);
+  assert.match(status.stdout, /^ {3}implementer -> reviewer: the command `.*` failed with exit code 1$/m);
+  assert.match(status.stdout, /^#2 implementer -> reviewer \(the command passed\): Ready for review, with fixed\.txt\.$/m);
 });
 
 test("story 16: a turn that ends without a handoff is continued in the same session, and nothing is passed on until the handoff", async (t) => {
