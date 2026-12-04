@@ -1,7 +1,7 @@
 // The live stories where the run is cut and goes on: 8, 9, 10 and 14. stories.test.ts runs them.
 // Their fake twins are in test/resume.test.ts and test/join.test.ts. Story 9 is the one live story
-// whose event is placed. limit-proxy.ts answers the member's requests with the API's usage limit
-// until its reset.
+// whose event is faked. A proxy, limit-proxy.ts, answers the member's requests with the API's usage
+// limit until its reset.
 
 import assert from "node:assert/strict";
 import { readFileSync, realpathSync, writeFileSync } from "node:fs";
@@ -67,17 +67,17 @@ export async function story8(t: TestContext) {
   assertHaiku(t, w, id);
 }
 
-/** Polls sous status <id> until what it prints matches, for three minutes at most, and gives that text. */
-async function shownUntil(w: LiveWorld, id: string, pattern: RegExp): Promise<string> {
+/** Polls sous status <id> until what it prints matches, for three minutes at most, and gives that text and when it matched. */
+async function shownUntil(w: LiveWorld, id: string, pattern: RegExp): Promise<{ shown: string; at: number }> {
   let shown = "";
   for (const end = Date.now() + 180_000; Date.now() < end; await new Promise((done) => setTimeout(done, 500))) {
     shown = (await w.sous("status", id)).stdout;
-    if (pattern.test(shown)) return shown;
+    if (pattern.test(shown)) return { shown, at: Date.now() };
   }
   assert.fail(`sous status never matched ${pattern}:\n${shown}`);
 }
 
-/** How far ahead of the placed limit its reset is. */
+/** How far ahead of the start of the proxy's limit its reset is. */
 const RESET_IN_S = 15;
 
 export async function story9(t: TestContext) {
@@ -85,6 +85,7 @@ export async function story9(t: TestContext) {
   // The member's claude talks to the API through the proxy, whose limit starts at the first request
   // that carries the brief. The run's --env-file gives each turn the proxy's address.
   const proxy = await limitProxy(t, "PORTED-9", RESET_IN_S);
+  const seen = () => proxy.lines().join("\n");
   const envFile = join(w.dir, "limit.env");
   writeFileSync(envFile, `ANTHROPIC_BASE_URL=${proxy.url}\n`);
   const brief = [
@@ -95,14 +96,11 @@ export async function story9(t: TestContext) {
   const id = await w.start(...onHaiku("agent"), "--env-file", envFile, brief);
 
   // The member's turn meets the limit, and the run waits for its reset, still running.
-  const shown = await shownUntil(w, id, /waiting for the usage limit until \S+/).catch((error: Error) =>
-    assert.fail(`${error.message}\nThe proxy rejected ${proxy.rejected()} and forwarded ${proxy.forwarded()}:\n${proxy.lines().join("\n")}`),
+  const { shown, at: shownAt } = await shownUntil(w, id, /waiting for the usage limit until \S+/).catch((error: Error) =>
+    assert.fail(`${error.message}\nThe proxy rejected ${proxy.rejected()} and forwarded ${proxy.forwarded()}:\n${seen()}`),
   );
   const resetAt = proxy.resetAt();
-  assert.ok(resetAt, "the proxy placed the limit");
-  const rejected = proxy.rejected();
-  assert.ok(rejected >= 1, proxy.lines().join("\n"));
-  assert.equal(proxy.forwardedAfterReset(), 0, `no request of the turn reached the API:\n${proxy.lines().join("\n")}`);
+  assert.ok(resetAt, "the proxy's limit started");
   const time = /waiting for the usage limit until (\S+)/.exec(shown)![1]!;
   assert.ok(Date.parse(time) >= resetAt * 1000, `${time} is not before the reset ${new Date(resetAt * 1000).toISOString()}`);
   assert.match(shown, /^agent: waiting for the usage limit until /m, "status names the member that waits");
@@ -116,14 +114,34 @@ export async function story9(t: TestContext) {
   const result = ended.stdout.trim();
   assert.match(result, /PORTED-9/);
   report(t, id, result);
-  t.diagnostic(`proxy: ${proxy.rejected()} rejected, ${proxy.forwarded()} forwarded, ${proxy.forwardedAfterReset()} messages after the reset at ${new Date(resetAt * 1000).toISOString()}`);
-
   wentOn(w, id, sessionId, brief);
   const [, after] = turnsOf(w, id, "agent");
-  assert.ok(after!.lines[0]!.at >= resetAt * 1000, "the member went on after the reset");
+  const nextTurn = after!.lines[0]!.at;
+  assert.ok(nextTurn >= resetAt * 1000, "the member's next turn started after the reset");
   assert.doesNotMatch((await w.sous("status", id)).stdout, /usage limit/);
-  assert.equal(proxy.rejected(), rejected, "the run sent no request while it waited for the reset");
-  assert.ok(proxy.forwardedAfterReset() > 0, "the turn after the reset reached the API through the proxy");
+
+  // What the proxy saw: each POST /v1/messages, with its model and effort.
+  const messages = proxy.messages();
+  t.diagnostic(
+    `proxy: reset at ${new Date(resetAt * 1000).toISOString()}; ${messages
+      .map((m) => `${m.at < nextTurn ? "limited turn" : "next turn"} ${m.rejected ? "rejected" : "forwarded"} ${m.model ?? "no model"} ${m.effort ?? "no effort"}`)
+      .join(", ")}`,
+  );
+  const before = messages.filter((m) => m.at < nextTurn);
+  assert.ok(before.length > 0 && before.every((m) => m.rejected), `every POST /v1/messages before the member's next turn met the limit, so none reached the API:\n${seen()}`);
+  assert.deepEqual(
+    messages.filter((m) => m.at >= shownAt && m.at < nextTurn),
+    [],
+    "the run sent no POST /v1/messages from the time status showed the wait until the member's next turn",
+  );
+  const forwarded = messages.filter((m) => !m.rejected);
+  assert.ok(forwarded.length > 0, "the member's next turn reached the API through the proxy");
+  assert.ok(forwarded.every((m) => m.at >= nextTurn), "every POST /v1/messages the proxy forwarded came in the member's next turn");
+  assert.ok(
+    forwarded.every((m) => /haiku/.test(m.model ?? "") && m.effort === "low"),
+    "every POST /v1/messages the proxy forwarded asked for a haiku model at low effort",
+  );
+  assert.ok(messages.every((m) => /haiku/.test(m.model ?? "")), "every POST /v1/messages, rejected or forwarded, named a haiku model");
   assertHaiku(t, w, id);
 }
 

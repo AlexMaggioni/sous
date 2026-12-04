@@ -13,7 +13,7 @@
 //   cd packages/cli && env -u CLAUDECODE -u CLAUDE_CODE_SESSION_ID SOUS_LIVE=1 ../../node_modules/.bin/tsx --test test/live/stories.test.ts
 //
 // It finds claude on PATH, or at SOUS_LIVE_CLAUDE. Story 10 needs tmux. Story 9 sends its member's
-// requests through limit-proxy.ts, a proxy on 127.0.0.1 that places the usage limit. Claude keeps the
+// requests through limit-proxy.ts, a proxy on 127.0.0.1 that fakes the usage limit. Claude keeps the
 // sessions under your CLAUDE_CONFIG_DIR, or ~/.claude, as a session you open by hand. The stories
 // run one at a time, each with a few minutes to end. This file holds stories 1 to 4 and 16. The
 // others are in person.ts, resume.ts and team.ts next to it.
