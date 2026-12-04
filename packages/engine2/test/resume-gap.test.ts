@@ -4,12 +4,12 @@
 // `Continue the task.`, and the page never shows it at work with its last turn's lines.
 
 import assert from "node:assert/strict";
-import { fileURLToPath } from "node:url";
 import { test } from "node:test";
 import { readMembers, readMessages } from "../src/store.js";
 import { alive, handoff, recordOf, runOf, start, world } from "./helpers/world.js";
 
-const KILLER = fileURLToPath(new URL("./helpers/kill-after-save.mjs", import.meta.url));
+// A file URL, so a path with a space stays one word of NODE_OPTIONS.
+const KILLER = new URL("./helpers/kill-after-save.mjs", import.meta.url).href;
 
 test("a worker killed at any save between sous2 resume and the new turn leaves the cut member to go on with Continue the task", async (t) => {
   for (let save = 1; ; save++) {
