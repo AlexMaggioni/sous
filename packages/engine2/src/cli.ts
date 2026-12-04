@@ -32,7 +32,7 @@ import {
 } from "./store.js";
 import { APPROVED } from "./words.js";
 import { runWorker } from "./worker.js";
-import { bindInputs, findWorkflow, parseWorkflow, PERSON, promptTeam, teamOfNames, type Team } from "./workflow.js";
+import { bindInputs, DONE, findWorkflow, parseWorkflow, PERSON, promptTeam, teamOfNames, type Team } from "./workflow.js";
 
 const HELP = `sous2 runs a team of agent sessions that hand work to each other, in the background.
 
@@ -283,17 +283,26 @@ function signal(target: number, name: NodeJS.Signals): void {
 
 /**
  * Ends what a worker that died left: its process group, which holds the programs it started, and
- * the process group of each route's command that ran.
+ * the process group of each route's command that ran. `worker` is the worker the caller found
+ * dead. When the record names another one by now, a command that ran at the same time started it,
+ * and nothing is ended.
  */
-async function endLeftovers(run: RunPaths): Promise<void> {
-  const record = readRecord(run)!;
-  const members = readMembers(run);
-  const groups = [record.pid, ...Object.values(members).map((state) => state.commandPid)].filter((pid): pid is number => pid !== undefined);
+async function endLeftovers(run: RunPaths, worker: number | undefined): Promise<void> {
+  const commands = locked(run, () => {
+    if (readRecord(run)!.pid !== worker) return undefined;
+    return Object.entries(readMembers(run)).flatMap(([name, state]) => (state.commandPid === undefined ? [] : [{ name, pid: state.commandPid }]));
+  });
+  if (!commands) return;
+  const groups = [worker, ...commands.map((command) => command.pid)].filter((pid): pid is number => pid !== undefined);
   for (const pid of groups) signal(-pid, "SIGTERM");
   const end = Date.now() + 3000;
   while (groups.some((pid) => alive(-pid)) && Date.now() < end) await sleep(100);
   for (const pid of groups) signal(-pid, "SIGKILL");
-  for (const [name, state] of Object.entries(members)) if (state.commandPid !== undefined) updateMember(run, name, (s) => delete s.commandPid);
+  for (const { name, pid } of commands) {
+    updateMember(run, name, (s) => {
+      if (s.commandPid === pid) delete s.commandPid;
+    });
+  }
 }
 
 const stopped = (reason: string) => (r: RunRecord) => Object.assign(r, { status: "stopped", endedAt: new Date().toISOString(), reason });
@@ -306,7 +315,7 @@ async function stopRun(run: RunPaths): Promise<void> {
     return;
   }
   if (status === "interrupted") {
-    await endLeftovers(run);
+    await endLeftovers(run, record.pid);
     updateRecord(run, stopped("Stopped after its worker had ended. sous2 stop ended the programs and commands it left."));
     return;
   }
@@ -316,7 +325,7 @@ async function stopRun(run: RunPaths): Promise<void> {
   while (shownStatus(readRecord(run)!) === "running" && Date.now() < end) await sleep(100);
   if (shownStatus(readRecord(run)!) !== "running") return;
   signal(record.pid, "SIGKILL");
-  await endLeftovers(run);
+  await endLeftovers(run, record.pid);
   updateRecord(run, stopped("Stopped by sous2 stop, which killed the worker after 10 seconds."));
 }
 
@@ -349,7 +358,8 @@ function send(run: RunPaths, to: string | undefined, text: string, io: Io): numb
   return locked(run, () => {
     const record = readRecord(run)!;
     const status = shownStatus(record);
-    if (status === "done") throw new Problem(`Run ${record.id} is done, so no member reads a message to it.`);
+    // A run whose handoff to done went through is done, also while its worker closes the programs.
+    if (status === "done" || readMessages(run).some((m) => m.to === DONE)) throw new Problem(`Run ${record.id} is done, so no member reads a message to it.`);
     const target = to ?? receiverOf(run, record);
     appendMessage(run, PERSON, target, text);
     answer(run, target);
@@ -377,35 +387,47 @@ function approve(home: HomePaths, args: string[], io: Io): number {
   if (id === undefined || extra.length) throw new Usage("sous2 approve takes a run, and a member when more than one waits: sous2 approve <run> [member].");
   const run = oneRun(home, [id], "approve");
   return locked(run, () => {
-    const open = readMessages(run)
-      .filter((m) => m.to === PERSON && !m.read && m.approval && (member === undefined || m.from === member))
-      .at(-1);
-    if (!open) throw new Problem(`Nothing in run ${id} waits for your approval${member === undefined ? "" : ` from ${member}`}.`);
-    return send(run, open.from, APPROVED, io);
+    const open = readMessages(run).filter((m) => m.to === PERSON && !m.read && m.approval && (member === undefined || m.from === member));
+    if (open.length === 0) throw new Problem(`Nothing in run ${id} waits for your approval${member === undefined ? "" : ` from ${member}`}.`);
+    const senders = [...new Set(open.map((m) => m.from))];
+    if (senders.length > 1) throw new Usage(`${senders.slice(0, -1).join(", ")} and ${senders.at(-1)} wait for your approval in run ${id}. Name one: sous2 approve ${id} <member>.`);
+    return send(run, senders[0]!, APPROVED, io);
   });
 }
 
-/** Waits until the worker has let go of the member's session. False when the person gave up first. */
-async function waitForSession(run: RunPaths, member: string): Promise<boolean> {
-  let quit = false;
-  const leave = () => (quit = true);
+/** The exit code of a join that a signal ended. */
+const SIGNAL_CODES = { SIGINT: 130, SIGHUP: 129, SIGTERM: 143 } as const;
+type Ending = keyof typeof SIGNAL_CODES;
+
+/**
+ * Waits until the worker has let go of the member's session. Gives the signal that made the person
+ * give up first, from Ctrl-C or from `ended`, or undefined.
+ */
+async function waitForSession(run: RunPaths, member: string, ended: () => Ending | undefined): Promise<Ending | undefined> {
+  let quit: Ending | undefined;
+  const leave = () => {
+    quit = "SIGINT";
+  };
   process.on("SIGINT", leave);
-  process.on("SIGTERM", leave);
   try {
     for (;;) {
-      if (quit) return false;
-      if (readMembers(run)[member]?.hold?.given) return true;
+      const gaveUp = quit ?? ended();
+      if (gaveUp) return gaveUp;
+      if (readMembers(run)[member]?.hold?.given) return undefined;
       // A worker that ended has no program open for the session.
-      if (shownStatus(readRecord(run)!) !== "running") return true;
+      if (shownStatus(readRecord(run)!) !== "running") return undefined;
       await sleep(100);
     }
   } finally {
     process.off("SIGINT", leave);
-    process.off("SIGTERM", leave);
   }
 }
 
-/** Opens a member's session in this terminal. The member goes on with Continue the task after. */
+/**
+ * Opens a member's session in this terminal. The member goes on with Continue the task after.
+ * SIGTERM and SIGHUP end the wait for the session, or reach the program, and this process lives on
+ * to let go of its hold, as it does when the program cannot start.
+ */
 async function joinRun(home: HomePaths, args: string[], io: Io): Promise<number> {
   const positionals = parseArgs(args, {}).positionals;
   if (positionals.length !== 2) throw new Usage("sous2 join takes a run and a member: sous2 join <run> <member>.");
@@ -416,52 +438,68 @@ async function joinRun(home: HomePaths, args: string[], io: Io): Promise<number>
   const status = shownStatus(record);
   if (status === "done") throw new Problem(`Run ${id} is done, so its members take no more turns. sous2 status ${id} --json gives their session ids.`);
   if (!readMembers(run)[member]?.sessionId) throw new Problem(`${member} has no session in run ${id} yet, so there is nothing to join.`);
-  if (status === "interrupted") await endLeftovers(run);
-  locked(run, () => {
-    const hold = readMembers(run)[member]?.hold;
-    if (hold && alive(hold.pid)) throw new Problem(`Process ${hold.pid} holds the session of ${member} already.`);
-    const worker = shownStatus(readRecord(run)!) === "running";
-    updateMember(run, member, (s) => (s.hold = { pid: process.pid, given: !worker }));
-  });
-  const leave = () =>
-    locked(run, () => {
-      answer(run, member);
-      updateMember(run, member, (s) => {
-        s.goOn = true;
-        delete s.hold;
-      });
-      if (shownStatus(readRecord(run)!) === "waiting") startWorker(run, record.projectDir);
-    });
-  if (!(await waitForSession(run, member))) {
-    updateMember(run, member, (s) => delete s.hold);
-    return 130;
-  }
-  const agent = record.agents[member] ?? { program: "claude" as const };
-  const config = readConfig(home);
-  const configured = agent.program === "claude" ? config.claudePath : config.codexPath;
-  const harness = createHarness(agent.program, configured ? { path: configured, setting: `${agent.program}Path in ${home.config}` } : {});
-  const found = harness.find();
-  if (!("path" in found)) {
-    updateMember(run, member, (s) => delete s.hold);
-    throw new Problem(found.problem);
-  }
-  const settings = record.team.members[member]!;
-  const step = { sessionId: readMembers(run)[member]!.sessionId!, cwd: record.folder, ...pick({ model: settings.model ?? agent.model, effort: settings.effort ?? agent.effort, instructions: agent.instructions }) };
-  const write = (name: string, text: string) => {
-    const file = join(run.dir, name);
-    writeFileSync(file, text, { mode: 0o600 });
-    return file;
+  if (status === "interrupted") await endLeftovers(run, record.pid);
+  let ended: Ending | undefined;
+  const end = (name: Ending) => {
+    ended ??= name;
   };
-  const opened = harness.joinArgs(step, write);
-  for (const note of opened.notes) io.err(note);
-  io.err(`Opening the session of ${member}. When you leave it, ${member} goes on with "Continue the task."`);
-  const ignore = () => {};
-  process.on("SIGINT", ignore);
+  const endings = ["SIGTERM", "SIGHUP"] as const;
+  for (const name of endings) process.on(name, end);
+  let holding = false;
+  let opened = false;
   try {
-    return await runByHand(found.path, opened.args, record.folder, opened.env);
+    locked(run, () => {
+      const hold = readMembers(run)[member]?.hold;
+      if (hold && alive(hold.pid)) throw new Problem(`Process ${hold.pid} holds the session of ${member} already.`);
+      const worker = shownStatus(readRecord(run)!) === "running";
+      updateMember(run, member, (s) => (s.hold = { pid: process.pid, given: !worker }));
+      holding = true;
+    });
+    const gaveUp = await waitForSession(run, member, () => ended);
+    if (gaveUp) return SIGNAL_CODES[gaveUp];
+    const agent = record.agents[member] ?? { program: "claude" as const };
+    const config = readConfig(home);
+    const configured = agent.program === "claude" ? config.claudePath : config.codexPath;
+    const harness = createHarness(agent.program, configured ? { path: configured, setting: `${agent.program}Path in ${home.config}` } : {});
+    const found = harness.find();
+    if (!("path" in found)) throw new Problem(found.problem);
+    const settings = record.team.members[member]!;
+    const step = { sessionId: readMembers(run)[member]!.sessionId!, cwd: record.folder, ...pick({ model: settings.model ?? agent.model, effort: settings.effort ?? agent.effort, instructions: agent.instructions }) };
+    const write = (name: string, text: string) => {
+      const file = join(run.dir, name);
+      writeFileSync(file, text, { mode: 0o600 });
+      return file;
+    };
+    const program = harness.joinArgs(step, write);
+    for (const note of program.notes) io.err(note);
+    if (ended) return SIGNAL_CODES[ended];
+    io.err(`Opening the session of ${member}. When you leave it, ${member} goes on with "Continue the task."`);
+    const ignore = () => {};
+    process.on("SIGINT", ignore);
+    opened = true;
+    try {
+      const code = await runByHand(found.path, program.args, record.folder, program.env);
+      // The program a forwarded signal ended gives 130. The join reports the signal it got.
+      return ended ? SIGNAL_CODES[ended] : code;
+    } finally {
+      process.off("SIGINT", ignore);
+    }
   } finally {
-    process.off("SIGINT", ignore);
-    leave();
+    for (const name of endings) process.off(name, end);
+    if (opened) {
+      locked(run, () => {
+        answer(run, member);
+        updateMember(run, member, (s) => {
+          s.goOn = true;
+          delete s.hold;
+        });
+        if (shownStatus(readRecord(run)!) === "waiting") startWorker(run, record.projectDir);
+      });
+    } else if (holding) {
+      updateMember(run, member, (s) => {
+        if (s.hold?.pid === process.pid) delete s.hold;
+      });
+    }
   }
 }
 
@@ -478,8 +516,11 @@ async function resume(home: HomePaths, args: string[], io: Io): Promise<number> 
   if (status === "done") throw new Problem(`Run ${record.id} is done, so there is nothing to resume.`);
   if (status === "running") throw new Problem(`Run ${record.id} runs already.`);
   const settings = readSettings(parsed.many.set ?? [], record.team, record.agents);
-  if (status === "interrupted") await endLeftovers(run);
+  if (status === "interrupted") await endLeftovers(run, record.pid);
   locked(run, () => {
+    // Another resume, a tell or a join may have started a worker since the status above.
+    const now = shownStatus(readRecord(run)!);
+    if (now === "running" || now === "done") throw new Problem(`Run ${record.id} ${now === "done" ? "is done, so there is nothing to resume" : "runs already"}.`);
     updateRecord(run, (r) => {
       applySettings(r.team, settings);
       delete r.endedAt;
@@ -497,7 +538,7 @@ async function discard(home: HomePaths, args: string[], io: Io): Promise<number>
   const record = readRecord(run)!;
   const status = shownStatus(record);
   if (status === "running") throw new Problem(`Run ${record.id} runs. Stop it first with sous2 stop ${record.id}.`);
-  if (status === "interrupted") await endLeftovers(run);
+  if (status === "interrupted") await endLeftovers(run, record.pid);
   if (record.place === "worktree") removePlace(record.projectDir, home.worktrees, record.id, record.branch);
   rmSync(run.dir, { recursive: true, force: true });
   io.out(`Run ${record.id} is gone${record.place === "worktree" ? `, with its worktree and its branch ${record.branch ?? ""}` : ""}.`);

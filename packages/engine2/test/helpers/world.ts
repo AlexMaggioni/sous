@@ -270,3 +270,11 @@ export function alive(pid: number): boolean {
     return false;
   }
 }
+
+/** The ids of the live processes whose command line passes `match`. */
+export function processes(match: (command: string) => boolean): number[] {
+  return execFileSync("ps", ["-A", "-ww", "-o", "pid=,command="], { encoding: "utf8" })
+    .split("\n")
+    .filter((line) => line.trim() !== "" && match(line))
+    .map((line) => Number.parseInt(line.trim(), 10));
+}

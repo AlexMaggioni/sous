@@ -419,7 +419,8 @@ The design was silent on these, and step 2 took the simplest choice that fits th
 16. **A command cut by a stop is no failed command.** No line is written, and the agent's reply
     says the run was stopped. After resume the agent calls handoff again, and the command runs
     again.
-17. **`sous2 approve` with nothing to approve exits 1.** It takes a member when two wait.
+17. **`sous2 approve` with nothing to approve exits 1.** When approvals from more than one member
+    wait and no member is named, it exits 2 and names the members.
 18. **The session id is saved when the program has the prompt**, not when the program names it. A
     kill before that leaves the message unread, and resume sends it again in a new session.
 19. **A prompt that drops its note.** When the last waiting message is one the program runs
@@ -433,6 +434,18 @@ The design was silent on these, and step 2 took the simplest choice that fits th
 23. **A usage limit after an accepted handoff ends the member's work.** The handoff stands.
 24. **`sous2 stop` on an interrupted run** ends the dead worker's process group, which holds its
     programs, and each route command's group: SIGTERM, then SIGKILL after 3 seconds.
+25. **Resume reads the status again under the lock** before it starts a worker. Of two resumes
+    at once, one starts the worker and the other says the run runs already. The cleanup of an
+    interrupted run ends nothing when the record names another worker by then.
+26. **The session id and the read messages are one change.** The worker saves the session and
+    marks the messages read under one lock, the session first, so a kill leaves the messages
+    unread whenever no saved session holds them.
+27. **A run whose handoff to done went through is done for `sous2 tell`**, also while its worker
+    closes the programs before it writes how the run ended.
+28. **SIGTERM and SIGHUP to `sous2 join`.** While join waits for the session, it lets go of its
+    hold. While the program is open, join passes the signal on to the program and then does what
+    it does when the person leaves. It exits 143 for SIGTERM and 129 for SIGHUP. When the
+    program cannot be set up, join lets go of the hold too.
 
 ## Still open
 

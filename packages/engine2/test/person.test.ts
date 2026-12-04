@@ -166,6 +166,33 @@ test("sous2 tell sends a draft that waits for approval back, and approve refuses
   assert.match(late.stderr, /approv/i);
 });
 
+test("sous2 approve with no member refuses when two members wait for approval, and names them", async (t) => {
+  const w = world(t, [
+    { match: "^Write this week's newsletter\\.$", calls: [handoff("Draft: Ten tips for tidy dates.", "person")], answer: "Asked." },
+    { match: "^Check the dates\\.$", calls: [handoff("Dates: all ISO.", "person")], answer: "Asked." },
+    { match: "Approved\\.$", calls: [handoff("Sent.", "done")], answer: "Sent." },
+  ]);
+  const approval = ["    to:", "      person: { approval: true }", "      done: {}"];
+  w.workflow("newsletter", ["---", "start: writer", "team:", "  writer:", ...approval, "  editor:", ...approval, "---", "Write this week's newsletter.", ""].join("\n"));
+  const id = await start(w, "newsletter");
+  assert.equal((await w.sous2("wait", id)).code, 3);
+  assert.equal((await w.sous2("tell", id, "editor", "Check the dates.")).code, 0);
+  await w.until("the editor's draft", () => readMessages(runOf(w, id)).some((m) => m.from === "editor" && m.approval === true));
+  assert.equal((await w.sous2("wait", id)).code, 3);
+
+  const both = await w.sous2("approve", id);
+  assert.equal(both.code, 2, both.stdout + both.stderr);
+  assert.equal(both.stderr.trim(), `sous2: writer and editor wait for your approval in run ${id}. Name one: sous2 approve ${id} <member>.`);
+  assert.equal(
+    readMessages(runOf(w, id)).filter((m) => m.from === "person").length,
+    2,
+    "the refused approve sent nothing",
+  );
+  const one = await w.sous2("approve", id, "editor");
+  assert.equal(one.code, 0, one.stdout + one.stderr);
+  assert.equal(one.stdout.trim(), "Sent to editor.");
+});
+
 test("--overseer answers a question in the person's place, with the brief, and the asker goes on in its session", async (t) => {
   const w = world(t, [
     { system: "You oversee the team", calls: [handoff("Use ISO dates.")], answer: "Answered." },

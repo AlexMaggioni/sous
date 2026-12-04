@@ -270,11 +270,15 @@ async function work(name: string, record: RunRecord, one: Live, options: LoopOpt
         const result = await harness.run(step, {
           session: (id) => (sessionId = id),
           // The program has the prompt, so a resume of the session holds it: the messages are read.
+          // One change saves the session, then marks them read. A worker killed between the two
+          // leaves them unread, so a resume sends them again and none is lost.
           delivered: () => {
-            markRead(run, shaped.seqs);
-            updateMember(run, name, (s) => {
-              if (sessionId) s.sessionId = sessionId;
-              s.briefed = s.briefed === true || shaped.briefed;
+            locked(run, () => {
+              updateMember(run, name, (s) => {
+                if (sessionId) s.sessionId = sessionId;
+                s.briefed = s.briefed === true || shaped.briefed;
+              });
+              markRead(run, shaped.seqs);
             });
             one.cuttable = true;
           },
@@ -282,11 +286,13 @@ async function work(name: string, record: RunRecord, one: Live, options: LoopOpt
           history: (entry) => appendTranscript(run, name, entry),
         });
         await ended();
-        markRead(run, shaped.seqs);
-        updateMember(run, name, (s) => {
-          s.sessionId = result.sessionId;
-          s.briefed = s.briefed === true || shaped.briefed;
-          s.turns = (s.turns ?? 0) + 1;
+        locked(run, () => {
+          updateMember(run, name, (s) => {
+            s.sessionId = result.sessionId;
+            s.briefed = s.briefed === true || shaped.briefed;
+            s.turns = (s.turns ?? 0) + 1;
+          });
+          markRead(run, shaped.seqs);
         });
       } catch (error) {
         await ended();

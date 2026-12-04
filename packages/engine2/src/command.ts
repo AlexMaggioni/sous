@@ -61,14 +61,24 @@ export function runCommand(
   });
 }
 
-/** Runs a program in the person's terminal, with this process's stdio, and gives its exit code. */
+/**
+ * Runs a program in the person's terminal, with this process's stdio, and gives its exit code.
+ * While it runs, SIGTERM and SIGHUP to this process go on to the program.
+ */
 export function runByHand(path: string, args: string[], cwd: string, env: Record<string, string> = {}): Promise<number> {
   return new Promise((resolve) => {
     const child = spawn(path, args, { cwd, env: { ...process.env, ...env }, stdio: "inherit" });
+    const forward = (signal: NodeJS.Signals) => child.kill(signal);
+    const forwarded = ["SIGTERM", "SIGHUP"] as const;
+    for (const name of forwarded) process.on(name, forward);
+    const done = (code: number) => {
+      for (const name of forwarded) process.off(name, forward);
+      resolve(code);
+    };
     child.on("error", (error) => {
       process.stderr.write(`sous2: could not start ${path}: ${error.message}\n`);
-      resolve(127);
+      done(127);
     });
-    child.on("close", (code, signal) => resolve(code ?? (signal ? 130 : 1)));
+    child.on("close", (code, signal) => done(code ?? (signal ? 130 : 1)));
   });
 }
