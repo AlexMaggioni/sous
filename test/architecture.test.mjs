@@ -238,6 +238,7 @@ const TOUCHES_MACHINE = [
   "packages/engine2/src/home.ts",
   "packages/engine2/src/place.ts",
   "packages/engine2/src/runs.ts",
+  "packages/engine2/src/serve.ts",
   "packages/engine2/src/store.ts",
   "packages/engine2/src/workflow.ts",
 ];
