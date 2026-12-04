@@ -318,3 +318,15 @@ test("a member that waits for the person while its helper runs shows under what 
   assert.match(element(home, `run-${id}`) ?? "", new RegExp(`href="/runs/${helper.id}"`), "the helper is under its starter on the home page");
   assert.match(visible(element(await page(url, `/runs/${helper.id}`), "thread") ?? ""), /\bRun the slow tests\./, "the link opens the helper's thread");
 });
+
+test("a path with a % that starts no escape gets 400, for a page and for a post", async (t) => {
+  const w = world(t);
+  const url = await w.serve();
+  for (const path of ["/runs/%E0%A4%A", "/runs/a%zz/members/agent"]) {
+    const response = await fetch(new URL(path, url));
+    assert.equal(response.status, 400, `GET ${path}`);
+    assert.match(await response.text(), /escape/);
+  }
+  const posted = await fetch(new URL("/runs/%E0%A4%A/stop", url), { method: "POST", headers: { "content-type": "application/json" }, body: "{}" });
+  assert.equal(posted.status, 400);
+});

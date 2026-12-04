@@ -603,6 +603,7 @@ The design was silent on these, and step 2 took the simplest choice that fits th
    `--port N` takes N or fails, and `--port 0` takes any free port. It answers only when the Host
    names 127.0.0.1 or localhost with its port. A post must send JSON of at most 1 MB, and an
    Origin, when the browser sends one, must be the page's own. So another site cannot post to it.
+   A path with a `%` that starts no escape gets 400.
 10. **Text from agents never runs as HTML.** The page escapes it, then reads Markdown: paragraphs,
     headings, lists, quotes, code, bold, italics and links to http and https only. A single line
     break stays a line break, as agents write it.
@@ -642,6 +643,11 @@ The design was silent on these, and step 2 took the simplest choice that fits th
     gate exits with 130 without running the command. So `sous2 stop` finds each command that ran.
     Before, the command ran from the spawn, and a worker killed while it waited for the lock left
     a command that no stop could find.
+22. **A member counts as running from the change that counts its turn.** `running` and `turn`
+    change together, so the page never shows a member at work with its last turn's lines. Before,
+    a member that took the work back showed its old turn's last line until the new turn was
+    counted. A member whose work returns before a turn, since the person holds it or it waits for
+    its helpers, no longer counts as running for that moment.
 
 ## Decided while writing the workflow files
 

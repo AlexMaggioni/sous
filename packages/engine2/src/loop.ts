@@ -247,7 +247,6 @@ async function work(name: string, record: RunRecord, one: Live, options: LoopOpt
   one.handed = false;
   one.turn = true;
   updateMember(run, name, (s) => {
-    s.running = true;
     s.handed = false;
     delete s.waits;
   });
@@ -303,8 +302,12 @@ async function work(name: string, record: RunRecord, one: Live, options: LoopOpt
         await Promise.all(one.steering.splice(0));
       };
       // Each line of the transcript carries its turn, so the page tells the running turn's lines
-      // from the ones before it.
-      const turn = updateMember(run, name, (s) => (s.turn = (s.turn ?? 0) + 1)).turn!;
+      // from the ones before it. The member runs from the same change, so the page never shows
+      // it at work with the last turn's lines.
+      const turn = updateMember(run, name, (s) => {
+        s.running = true;
+        s.turn = (s.turn ?? 0) + 1;
+      }).turn!;
       try {
         const result = await harness.run(step, {
           session: (id) => (sessionId = id),
