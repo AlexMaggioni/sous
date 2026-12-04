@@ -1,0 +1,296 @@
+// The 16 user stories of docs/features/teams/DESIGN.md on the real claude, with your own login.
+// Each story runs the built sous command as a process in a new temporary project with a new
+// temporary SOUS_HOME, and checks what a person would see: the exit code of sous wait, status,
+// log, the result, and the files in the run's folder. It allows for the model's wording: it checks
+// code words and structure, not whole sentences. test/stories.test.ts and its twins run the same
+// stories on the fake programs on every push.
+//
+// It is off by default, and spends real tokens. Every member of every run is on haiku at low
+// effort, and each story checks that every session it made ran on haiku. Build first, then run it
+// from packages/cli without test/with-temp-home.mjs, since it needs your own login:
+//
+//   pnpm --filter @sous-run/cli build
+//   cd packages/cli && env -u CLAUDECODE -u CLAUDE_CODE_SESSION_ID SOUS_LIVE=1 ../../node_modules/.bin/tsx --test test/live/stories.test.ts
+//
+// It finds claude on PATH, or at SOUS_LIVE_CLAUDE. Story 10 needs tmux. Story 9 sends its member's
+// requests through limit-proxy.ts, a proxy on 127.0.0.1 that fakes the usage limit. Claude keeps the
+// sessions under your CLAUDE_CONFIG_DIR, or ~/.claude, as a session you open by hand. The stories
+// run one at a time, each with a few minutes to end. This file holds stories 1 to 4 and 16. The
+// others are in person.ts, resume.ts and team.ts next to it.
+
+import assert from "node:assert/strict";
+import { existsSync, realpathSync } from "node:fs";
+import { join } from "node:path";
+import { describe, test, type TestContext } from "node:test";
+import { readMessages } from "../../src/store.js";
+import { story11, story5, story6, story7 } from "./person.js";
+import { story10, story14, story8, story9 } from "./resume.js";
+import { story12, story13, story15 } from "./team.js";
+import { CONTINUE, GATED_IMPLEMENTER, HAIKU_OPTIONS, ONLY, assertHaiku, gated, haikuAgent, liveWorld, onHaiku, recordOf, report, runOf, sessionById, sessionOf, statusOf, thread, turnsOf } from "./world.js";
+
+/** A few minutes for a story, so a slow model turn does not fail the file. */
+const STORY = { timeout: 480_000 };
+
+/** True when the turn called the handoff tool. */
+const handedOff = (lines: Array<{ kind: string; toolName?: string }>) => lines.some((line) => line.kind === "toolCall" && /handoff/.test(line.toolName ?? ""));
+
+async function story1(t: TestContext) {
+  const w = liveWorld(t);
+  const prompt = `Reply to this note from "the team" (cost: $5, in 'src/a b.ts') by calling the tool mcp__sous__handoff once, with to "done" and message "BANANA-7". Do nothing else.`;
+  const started = await w.sous("run", ...onHaiku("agent"), prompt);
+  assert.equal(started.code, 0, started.stdout + started.stderr);
+  const id = started.stdout.trim();
+  assert.match(id, /^\S+$/, "sous run prints the run's id alone");
+
+  const waited = await w.wait(id);
+  assert.equal(waited.code, 0, waited.stdout + waited.stderr);
+  const result = recordOf(w, id).result ?? "";
+  assert.equal(waited.stdout.trim(), result.trim());
+  assert.match(result, /BANANA-7/);
+  report(t, id, result);
+
+  // A new worktree, on a branch of the run's own, that stays when the run ends.
+  const folder = join(w.home, "worktrees", id);
+  assert.ok(existsSync(folder), "the run made its worktree");
+  assert.equal(realpathSync(recordOf(w, id).folder), realpathSync(folder));
+  assert.equal(w.git(folder, "branch", "--show-current"), `sous/${id}`);
+
+  assert.deepEqual(thread(w, id), [
+    [1, "person", "agent", prompt],
+    [2, "agent", "done", result],
+  ]);
+  const status = await statusOf(w, id);
+  assert.equal(status.status, "done");
+  assert.equal(status.result, result);
+
+  const turns = turnsOf(w, id, "agent");
+  assert.equal(turns.length, 1, "one turn");
+  assert.equal(turns[0]!.prompt, prompt, "the prompt is the brief, exactly as typed");
+  assert.ok(sessionById(w, sessionOf(w, id, "agent")).texts.includes(prompt), "claude's own session holds the prompt as typed");
+  assertHaiku(t, w, id);
+}
+
+async function story2(t: TestContext) {
+  const w = liveWorld(t);
+  w.agent("implementer", haikuAgent("implementer", `You are the implementer of a test team. When a message comes, call the tool mcp__sous__handoff once, with to "reviewer" and message "PEAR-IMPLEMENTED". ${ONLY}`));
+  w.agent("reviewer", haikuAgent("reviewer", `You are the reviewer of a test team. When a message comes, call the tool mcp__sous__handoff once, with to "done" and message "PEAR-APPROVED". ${ONLY}`));
+  const brief = "Pass the pear down the team.";
+
+  const run = await w.runToEnd("--team", "implementer,reviewer", ...onHaiku("implementer", "reviewer"), brief);
+  assert.equal(run.status, "done");
+  const result = run.result ?? "";
+  assert.match(result, /PEAR-APPROVED/);
+  report(t, run.id, result);
+
+  const rows = thread(w, run.id);
+  assert.deepEqual(
+    rows.map(([seq, from, to]) => [seq, from, to]),
+    [
+      [1, "person", "implementer"],
+      [2, "implementer", "reviewer"],
+      [3, "reviewer", "done"],
+    ],
+  );
+  assert.equal(rows[0]![3], brief);
+  assert.match(rows[1]![3], /PEAR-IMPLEMENTED/);
+  assert.equal(rows[2]![3], result);
+
+  // Two sessions. The reviewer's prompt is the implementer's message, and its note holds the brief and the sender.
+  const implementer = sessionOf(w, run.id, "implementer");
+  const reviewer = sessionOf(w, run.id, "reviewer");
+  assert.notEqual(reviewer, implementer);
+  assert.equal(turnsOf(w, run.id, "implementer")[0]!.prompt, brief);
+  assert.equal(turnsOf(w, run.id, "reviewer")[0]!.prompt, rows[1]![3]);
+  const note = sessionById(w, reviewer).texts.find((text) => text.includes("The brief of this run")) ?? "";
+  assert.ok(note.includes(brief), `the reviewer's note holds the brief: ${note}`);
+  assert.match(note, /from implementer\./);
+
+  const log = await w.sous("log", run.id);
+  assert.equal(log.code, 0, log.stderr);
+  assert.match(log.stdout, /^-- #2 implementer -> reviewer\b.*\n.*PEAR-IMPLEMENTED/m);
+  assert.match(log.stdout, /^-- #3 reviewer -> done\b.*\n.*PEAR-APPROVED/m);
+  assertHaiku(t, w, run.id);
+}
+
+async function story3(t: TestContext) {
+  const w = liveWorld(t);
+  w.agent(
+    "implementer",
+    haikuAgent(
+      "implementer",
+      [
+        "You are the implementer in a review game of a test team. Each turn, do exactly one of these, then end your turn.",
+        '- When your prompt is the brief of the run, call the tool mcp__sous__handoff with to "reviewer" and message "FIRST-TRY".',
+        '- When your prompt holds ADD-A-TEST, call the tool mcp__sous__handoff with to "reviewer" and message "SECOND-TRY TESTED".',
+        ONLY,
+      ].join("\n"),
+    ),
+  );
+  w.agent(
+    "reviewer",
+    haikuAgent(
+      "reviewer",
+      [
+        "You are the reviewer in a review game of a test team. Look at the message from the implementer at the end of your prompt, then call the tool mcp__sous__handoff once and end your turn.",
+        '- If the message holds the word TESTED, the review is over: call it with to "done" and message "APPROVED-3".',
+        '- If the message does not hold the word TESTED, call it with to "implementer" and message "ADD-A-TEST".',
+        ONLY,
+      ].join("\n"),
+    ),
+  );
+  w.workflow(
+    "review-loop",
+    [
+      "---",
+      "name: review-loop",
+      "inputs:",
+      "  bug: { type: string, required: true }",
+      "start: implementer",
+      "team:",
+      "  implementer:",
+      ...HAIKU_OPTIONS,
+      "    to: [reviewer]",
+      "  reviewer:",
+      "    fresh: true",
+      ...HAIKU_OPTIONS,
+      "    to:",
+      "      implementer: {}",
+      "      done: {}",
+      "---",
+      "Play the review game on {{bug}}. Follow your own instructions exactly.",
+      "",
+    ].join("\n"),
+  );
+  const brief = "Play the review game on the parser bug. Follow your own instructions exactly.";
+
+  const run = await w.runToEnd("review-loop", "--bug", "the parser bug");
+  assert.equal(run.status, "done");
+  const result = run.result ?? "";
+  assert.match(result, /APPROVED-3/);
+  report(t, run.id, result);
+
+  const rows = thread(w, run.id);
+  assert.deepEqual(
+    rows.map(([seq, from, to]) => [seq, from, to]),
+    [
+      [1, "person", "implementer"],
+      [2, "implementer", "reviewer"],
+      [3, "reviewer", "implementer"],
+      [4, "implementer", "reviewer"],
+      [5, "reviewer", "done"],
+    ],
+  );
+  assert.equal(rows[0]![3], brief, "the brief with its input filled in");
+  for (const [at, word] of [[1, "FIRST-TRY"], [2, "ADD-A-TEST"], [3, "SECOND-TRY"], [4, "APPROVED-3"]] as const) assert.match(rows[at]![3], new RegExp(word));
+
+  // The implementer answers in the same session, and is not given the brief again.
+  const implementer = turnsOf(w, run.id, "implementer");
+  assert.equal(implementer.length, 2);
+  assert.equal(implementer[0]!.prompt, brief);
+  assert.equal(implementer[1]!.prompt, rows[2]![3]);
+  const texts = sessionById(w, sessionOf(w, run.id, "implementer")).texts;
+  assert.ok(texts.includes(rows[2]![3]), "the implementer's one session holds the reviewer's answer");
+  assert.equal(texts.filter((text) => text.includes(brief)).length, 1, "the brief reached the implementer once");
+
+  // The fresh reviewer starts a new session for each handoff, and each new session gets the brief.
+  const reviews = w.sessions().filter((session) => !session.subagent && (session.texts.includes(rows[1]![3]) || session.texts.includes(rows[3]![3])));
+  assert.equal(reviews.length, 2, "two reviewer sessions");
+  assert.notEqual(reviews[0]!.id, reviews[1]!.id);
+  for (const review of reviews) {
+    assert.equal(review.texts.filter((text) => text === rows[1]![3] || text === rows[3]![3]).length, 1, "each reviewer session got one of the two handoffs");
+    assert.ok(review.texts.some((text) => text.includes("The brief of this run") && text.includes(brief)), "each new reviewer session gets the brief");
+  }
+  assertHaiku(t, w, run.id);
+}
+
+async function story4(t: TestContext) {
+  const w = liveWorld(t);
+  w.agent("implementer", haikuAgent("implementer", GATED_IMPLEMENTER));
+  w.agent("reviewer", haikuAgent("reviewer", `You are the reviewer of a test team. When a message comes, call the tool mcp__sous__handoff once, with to "done" and message "APPROVED-4". ${ONLY}`));
+  w.workflow("gated", gated());
+
+  const run = await w.runToEnd("gated");
+  assert.equal(run.status, "done");
+  const result = run.result ?? "";
+  assert.match(result, /APPROVED-4/);
+  report(t, run.id, result);
+
+  // The refused handoff and the one that went through were in the implementer's one turn.
+  const [implementer, ...more] = turnsOf(w, run.id, "implementer");
+  assert.equal(more.length, 0, "one implementer turn");
+  const refused = implementer!.lines.filter((line) => line.kind === "toolResult" && line.isError && /fixed\.txt is missing/.test(line.text));
+  assert.equal(refused.length, 1, "the agent got the command's output when its first handoff was refused");
+  assert.ok(existsSync(join(recordOf(w, run.id).folder, "fixed.txt")));
+
+  const messages = readMessages(runOf(w, run.id));
+  assert.deepEqual(
+    messages.map((m) => [m.from, m.to]),
+    [
+      ["person", "implementer"],
+      ["implementer", "reviewer"],
+      ["reviewer", "done"],
+    ],
+  );
+  assert.match(messages[1]!.text, /READY-WITH-FILE/);
+  assert.equal(messages[1]!.command?.code, 0);
+  assert.match(messages[1]!.command?.output ?? "", /checks passed: 12 tests/);
+
+  // The reviewer's prompt is the message with the command's output below it.
+  const prompt = turnsOf(w, run.id, "reviewer")[0]!.prompt;
+  assert.ok(prompt.startsWith(messages[1]!.text), prompt);
+  assert.ok(prompt.indexOf("checks passed: 12 tests") > messages[1]!.text.length, prompt);
+
+  // The short thread shows the failed command and the one that passed, one line each.
+  const status = await w.sous("status", run.id);
+  assert.equal(status.code, 0, status.stderr);
+  assert.match(status.stdout, /^ {3}implementer -> reviewer: the command `.*` failed with exit code 1$/m);
+  assert.match(status.stdout, /^#2 implementer -> reviewer \(the command passed\): .*READY-WITH-FILE/m);
+  assertHaiku(t, w, run.id);
+}
+
+async function story16(t: TestContext) {
+  const w = liveWorld(t);
+  const prompt = [
+    "This task takes two turns.",
+    "In this first turn, call no tool at all: reply with the one word WAITING and end your turn.",
+    `Your next prompt will be "${CONTINUE}" When it comes, call the tool mcp__sous__handoff once, with to "done" and message "SUMMARY-16".`,
+  ].join(" ");
+
+  const run = await w.runToEnd(...onHaiku("agent"), prompt);
+  assert.equal(run.status, "done");
+  const result = run.result ?? "";
+  assert.match(result, /SUMMARY-16/);
+  report(t, run.id, result);
+
+  const turns = turnsOf(w, run.id, "agent");
+  assert.equal(turns.length, 2);
+  assert.ok(!handedOff(turns[0]!.lines), "the first turn ended without a handoff");
+  assert.equal(turns[1]!.prompt, CONTINUE);
+  const texts = sessionById(w, sessionOf(w, run.id, "agent")).texts;
+  assert.ok(texts.indexOf(CONTINUE) > texts.indexOf(prompt) && texts.indexOf(prompt) >= 0, "the same session goes on");
+  // The text of the silent turn reached nobody.
+  assert.deepEqual(thread(w, run.id), [
+    [1, "person", "agent", prompt],
+    [2, "agent", "done", result],
+  ]);
+  assertHaiku(t, w, run.id);
+}
+
+describe("the stories on the real claude", { skip: process.env.SOUS_LIVE === "1" ? false : "set SOUS_LIVE=1 to run the stories on the real claude, with your own login" }, () => {
+  test("story 1: a prompt alone runs one session to its handoff to done", STORY, story1);
+  test("story 2: a team from two names passes work down the chain and ends", STORY, story2);
+  test("story 3: a reviewer hands back, the implementer answers, the reviewer finishes", STORY, story3);
+  test("story 4: a command on a route fails, the agent gets its output, fixes, and the handoff goes through", STORY, story4);
+  test("story 5: an agent hands to the person, who answers with sous tell, and again from the page", STORY, story5);
+  test("story 6: a hands-off run answers a question by itself, and the result lists what was assumed", STORY, story6);
+  test("story 7: a hands-off run parks on a route with approval: true", STORY, story7);
+  test("story 8: the worker is killed mid-turn, sous resume goes on, and no message is read twice", STORY, story8);
+  test("story 9: a run pauses at the usage limit and goes on after it", STORY, story9);
+  test("story 10: a person joins a member mid-turn, talks, leaves, and the run goes on", { timeout: 600_000 }, story10);
+  test("story 11: sous tell reaches an agent while its turn runs", STORY, story11);
+  test("story 12: a member starts two helpers and gets both results", STORY, story12);
+  test("story 13: the setup agent meets a missing .env and hands to the person with the reason", STORY, story13);
+  test("story 14: sous stop, then sous resume, in the same folder with the same sessions", STORY, story14);
+  test("story 15: the page shows the thread, the live turn, and a command's line", STORY, story15);
+  test("story 16: a turn that ends without a handoff is continued, not passed on", STORY, story16);
+});

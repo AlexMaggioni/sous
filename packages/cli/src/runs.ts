@@ -1,0 +1,234 @@
+// Starting a run, and starting and stopping its worker. The commands use it, and so does a worker,
+// which starts each helper run a member starts.
+//
+// A run starts in its place: a new worktree branched from the folder it starts from, or that folder
+// itself. In a new worktree of a project with an agent named setup, the member setup gets the first
+// message, and the start member gets the brief once setup hands to it.
+//
+// The record and the worker agree under the run's lock. A worker starts only from a record that
+// says running, and goes away at once when a stop came first. A stop that finds a live worker
+// signals it, and writes stopped itself only while the record still names the worker it ended.
+
+import { spawn } from "node:child_process";
+import { closeSync, existsSync, openSync, readFileSync } from "node:fs";
+import { projectHasAgent, resolveAgent } from "./agents.js";
+import { ensureHome, type HomePaths } from "./home.js";
+import { copyInto, createNotes, makePlace, projectCopy, topOf } from "./place.js";
+import { shownStatus } from "./show.js";
+import {
+  alive,
+  appendBrief,
+  appendMessage,
+  appendNote,
+  createRun,
+  locked,
+  newRunId,
+  readMembers,
+  readRecord,
+  runPaths,
+  updateMember,
+  updateRecord,
+  type ResolvedAgent,
+  type RunPaths,
+  type RunRecord,
+} from "./store.js";
+import { setupPrompt } from "./words.js";
+import { addSetup, bindInputs, findWorkflow, OVERSEER, parseWorkflow, PERSON, SETUP, type Team } from "./workflow.js";
+
+export const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+function signal(target: number, name: NodeJS.Signals): void {
+  try {
+    process.kill(target, name);
+  } catch {
+    // It has ended.
+  }
+}
+
+/**
+ * Starts the run's worker, detached, with its output in worker.log. The run counts as running from
+ * here, with no end time or reason. A worker that cannot start, such as in a folder that is gone,
+ * leaves the run failed with the reason, and this throws it.
+ */
+export function startWorker(run: RunPaths, cwd: string): void {
+  locked(run, () => {
+    updateRecord(run, (r) => {
+      r.status = "running";
+      delete r.pid;
+      delete r.endedAt;
+      delete r.reason;
+    });
+    const log = openSync(run.workerLog, "a");
+    const child = spawn(process.execPath, [...process.execArgv, process.argv[1]!, "_worker", run.id], { cwd, detached: true, stdio: ["ignore", log, log] });
+    closeSync(log);
+    // A spawn that fails says so in an event after this, and gives no pid now.
+    child.on("error", () => {});
+    if (child.pid === undefined) {
+      const reason = `Could not start the run's worker in ${cwd}${existsSync(cwd) ? "" : ", a folder that is gone"}.`;
+      updateRecord(run, (r) => Object.assign(r, { status: "failed", endedAt: new Date().toISOString(), reason }));
+      throw new Error(reason);
+    }
+    updateRecord(run, (r) => (r.pid = child.pid));
+    child.unref();
+  });
+}
+
+/**
+ * The workflow a name stands for, with its inputs bound, or the problems that keep it from running.
+ * Undefined when no file has the name.
+ */
+export function loadWorkflow(name: string, given: Record<string, string>, projectDir: string, homeWorkflows: string) {
+  const file = findWorkflow(name, projectDir, homeWorkflows);
+  if (!file) return undefined;
+  const parsed = parseWorkflow(readFileSync(file, "utf8"), file);
+  const bound = bindInputs({ name: parsed.workflow?.name ?? name, inputs: parsed.inputs, brief: parsed.workflow?.brief ?? "" }, given);
+  return { file, workflow: parsed.workflow, problems: [...parsed.problems, ...bound.problems], brief: bound.brief, inputs: bound.inputs };
+}
+
+/** What a run starts with. */
+export interface Launch {
+  home: HomePaths;
+  /** Where agent files, workflows, the project's config and the files to copy come from. */
+  projectDir: string;
+  /** The folder a new worktree branches from, and the folder of a run that works in place. */
+  from: string;
+  place: "worktree" | "folder";
+  team: Team;
+  brief: string;
+  inputs: Record<string, string>;
+  /** The workflow's files to copy into a new worktree, besides those of the project's config. */
+  copy: string[];
+  workflow?: RunRecord["workflow"];
+  handsOff?: boolean;
+  /** The agent of the overseer member to add. */
+  overseer?: string;
+  envFile?: string;
+  parent?: RunRecord["parent"];
+  /** The run's id, when the caller picked it. */
+  id?: string;
+  /** Changes the team once its agents are known, such as sous run --set does. It may throw. */
+  settle?(team: Team, agents: Record<string, ResolvedAgent>): void;
+}
+
+/**
+ * Makes the run's place, its record, its notes file and its first message, and starts its worker.
+ * A problem before the record is written throws and leaves no run.
+ */
+export function launchRun(launch: Launch): RunPaths {
+  const { home, projectDir, team } = launch;
+  const copied = [...launch.copy, ...projectCopy(projectDir)];
+  const setup = launch.place === "worktree" && topOf(launch.from) !== undefined && !Object.hasOwn(team.members, SETUP) && projectHasAgent(SETUP, projectDir);
+  if (setup) addSetup(team);
+  if (launch.overseer !== undefined) {
+    if (Object.hasOwn(team.members, OVERSEER)) throw new Error(`The team has a member named ${OVERSEER}, so it cannot have an overseer.`);
+    team.members[OVERSEER] = { agent: launch.overseer, fresh: false, to: Object.fromEntries(Object.keys(team.members).map((name) => [name, {}])) };
+  }
+  const agents: Record<string, ResolvedAgent> = {};
+  for (const [name, member] of Object.entries(team.members)) agents[name] = resolveAgent(member.agent ?? name, projectDir);
+  launch.settle?.(team, agents);
+
+  ensureHome(home);
+  const id = launch.id ?? newRunId();
+  const run = runPaths(home, id);
+  const made = makePlace(id, launch.from, home.worktrees, launch.place);
+  const missing = made.place === "worktree" ? copyInto(projectDir, made.folder, copied) : [];
+  const record: RunRecord = { id, status: "running", createdAt: new Date().toISOString(), projectDir, folder: made.folder, place: made.place, inputs: launch.inputs, brief: launch.brief, team, agents };
+  if (copied.length) record.copy = [...new Set(copied)];
+  if (made.branch) record.branch = made.branch;
+  if (launch.workflow) record.workflow = launch.workflow;
+  if (launch.handsOff) record.handsOff = true;
+  if (launch.overseer !== undefined) record.overseer = OVERSEER;
+  if (launch.envFile !== undefined) record.envFile = launch.envFile;
+  if (setup) record.setup = true;
+  if (launch.parent) record.parent = launch.parent;
+  createRun(run, record);
+  createNotes(made.folder);
+  for (const path of missing) appendNote(run, `The project has no ${path}, so sous did not copy it into the worktree.`);
+  if (setup) appendMessage(run, PERSON, SETUP, setupPrompt(team.start));
+  else appendBrief(run, record);
+  startWorker(run, projectDir);
+  return run;
+}
+
+/**
+ * Ends what a worker that died left: its process group, which holds the programs it started, and
+ * the process group of each route's command that ran. `worker` is the worker the caller found
+ * dead. When the record names another one by now, a command that ran at the same time started it,
+ * and nothing is ended.
+ */
+export async function endLeftovers(run: RunPaths, worker: number | undefined): Promise<void> {
+  const commands = locked(run, () => {
+    if (readRecord(run)!.pid !== worker) return undefined;
+    return Object.entries(readMembers(run)).flatMap(([name, state]) => (state.commandPid === undefined ? [] : [{ name, pid: state.commandPid }]));
+  });
+  if (!commands) return;
+  const groups = [worker, ...commands.map((command) => command.pid)].filter((pid): pid is number => pid !== undefined);
+  for (const pid of groups) signal(-pid, "SIGTERM");
+  const end = Date.now() + 3000;
+  while (groups.some((pid) => alive(-pid)) && Date.now() < end) await sleep(100);
+  for (const pid of groups) signal(-pid, "SIGKILL");
+  for (const { name, pid } of commands) {
+    updateMember(run, name, (s) => {
+      if (s.commandPid === pid) delete s.commandPid;
+    });
+  }
+}
+
+/**
+ * Writes the run stopped, under the lock, only while its record is as `seen` left it: the same
+ * status and the same worker. Gives false when another command changed it meanwhile.
+ */
+function stopAsSeen(run: RunPaths, seen: RunRecord, reason: string): boolean {
+  return locked(run, () => {
+    const now = readRecord(run)!;
+    if (now.status !== seen.status || now.pid !== seen.pid) return false;
+    updateRecord(run, (r) => Object.assign(r, { status: "stopped", endedAt: new Date().toISOString(), reason }));
+    return true;
+  });
+}
+
+/** How long a stop waits for a worker to end on SIGTERM before it kills it. */
+const STOP_MS = 10_000;
+/** How long a stop waits for a starting worker to have a pid. */
+const NO_PID_MS = 5_000;
+
+/**
+ * Stops the run and keeps its folder and sessions. A worker that lives gets SIGTERM and writes the
+ * stop itself; after 10 seconds it is killed. When a resume starts another worker meanwhile, the
+ * stop looks again and signals that one too, so the run never shows stopped with a worker alive.
+ */
+export async function stopRun(run: RunPaths): Promise<void> {
+  const noPidUntil = Date.now() + NO_PID_MS;
+  for (;;) {
+    const record = readRecord(run)!;
+    const status = shownStatus(record);
+    if (status === "waiting") {
+      if (stopAsSeen(run, record, "Stopped while it waited for the person.")) return;
+      continue;
+    }
+    if (status === "interrupted") {
+      await endLeftovers(run, record.pid);
+      if (stopAsSeen(run, record, "Stopped after its worker had ended. sous stop ended the programs and commands it left.")) return;
+      continue;
+    }
+    if (status !== "running") return;
+    if (record.pid === undefined) {
+      // A worker is being started. One that never got a pid is no worker at all.
+      if (Date.now() > noPidUntil && stopAsSeen(run, record, "Stopped before its worker started.")) return;
+      await sleep(100);
+      continue;
+    }
+    const worker = record.pid;
+    signal(worker, "SIGTERM");
+    const end = Date.now() + STOP_MS;
+    const same = () => {
+      const now = readRecord(run)!;
+      return now.pid === worker && shownStatus(now) === "running";
+    };
+    while (same() && Date.now() < end) await sleep(100);
+    if (!same()) continue;
+    signal(worker, "SIGKILL");
+    await endLeftovers(run, worker);
+    if (stopAsSeen(run, { ...record, pid: worker }, "Stopped by sous stop, which killed the worker after 10 seconds.")) return;
+  }
+}

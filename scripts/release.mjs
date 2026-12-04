@@ -1,5 +1,6 @@
-// Releases of sous. The three published packages, @sous-run/cli, @sous-run/engine and @sous-run/harnesses,
-// always share one version, and CHANGELOG.md has a section for each.
+// Releases of sous. The two published packages, @sous-run/cli and @sous-run/harnesses, always
+// share one version, and CHANGELOG.md has a section for each. @sous-run/engine stays on npm at
+// 0.1.0 and is no longer published.
 //
 //   node scripts/release.mjs bump <version>     set the version, date the changelog, commit, tag
 //   node scripts/release.mjs check <tag>        refuse a tag that does not match the packages
@@ -13,7 +14,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
-const PUBLISHED = ["cli", "engine", "harnesses"];
+const PUBLISHED = ["cli", "harnesses"];
 const SEMVER = /^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$/;
 
 const manifest = (name) => join(ROOT, "packages", name, "package.json");

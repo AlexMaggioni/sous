@@ -1,20 +1,20 @@
 # Repository agent instructions
 
-This repository is sous: a command that runs workflows of agents and scripts in the background, on
-one person's own machine. `NOTICE` names the code it started from.
+This repository is sous: a command that runs a team of agent sessions in the background, on one
+person's own machine. `NOTICE` names the code it started from.
 
 ## What to read first
 
 - `README.md`: what sous does, how to install it, and a tour of the features.
-- `docs/guide.md`: every feature, command and file format.
-- `docs/history/`: how the code came to three packages, and the proofs that the behavior held.
+- `docs/features/teams/DESIGN.md`: how a run works, and each choice made while building it.
+- `docs/history/`: how the code came to its shape, and the proofs that the behavior held.
 
 The code and its tests are the current state. When prose and code disagree, fix the prose.
 
 ## Rules
 
-- The repository has four packages: `cli` (the `sous` command), `engine`, `harnesses` and `view`
-  (the page `sous serve` opens). The architecture test keeps their imports, outside libraries and
+- The repository has two packages: `cli` (the `sous` command and its page) and `harnesses` (a
+  turn on Claude Code or Codex). The architecture test keeps their imports, outside libraries and
   exports in line.
 - The architecture test lives in `test/architecture.test.mjs`. Change its tables only in a commit
   of their own, and never to turn a red test green.
@@ -25,8 +25,7 @@ The code and its tests are the current state. When prose and code disagree, fix 
   folder makes its own. To run one test file, start it through that script too. The header of
   `test/with-temp-home.mjs` shows how.
 - A helper that two test files of a package need goes in that package's `test/helpers/`. A test
-  never imports a path in another package. The cli tests take the engine's parts through
-  `@sous-run/engine/testing`.
+  never imports a path in another package.
 - Never weaken a test to make a change pass.
 - Keep docs plain and short. No emojis.
 - `docs/proof/` and `docs/history/` record past runs. Leave their old names as they are.
@@ -35,7 +34,7 @@ The code and its tests are the current state. When prose and code disagree, fix 
 
 - Node.js 22 or newer and pnpm 10. Run commands from the repository root.
 - `pnpm install`, then `pnpm build`.
-- While iterating, run one package's tests, for example `pnpm --filter @sous-run/engine test`. That
+- While iterating, run one package's tests, for example `pnpm --filter @sous-run/cli test`. That
   does not type-check. `pnpm typecheck` does.
 - Before pushing, run `pnpm test`. It builds every package, type-checks them, then runs every
   test.
@@ -45,6 +44,3 @@ The code and its tests are the current state. When prose and code disagree, fix 
 - A release is `pnpm release <version>` on `main`, after a `## <version> (unreleased)` section in
   `CHANGELOG.md`. Pushing the tag it makes publishes. The README's Development section has the
   rest. Never publish by hand.
-- `pnpm test` ends with the golden files in `test/baseline/golden`. After a change to what sous
-  prints, `BASELINE_UPDATE=1 node --test test/baseline.test.mjs` rewrites them. Read the diff
-  before you commit it.

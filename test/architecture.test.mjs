@@ -28,46 +28,21 @@ const ts = createRequire(import.meta.url)("typescript");
  *  @sous-run. The fork's scope, @automatalabs, must be gone. */
 const SCOPE = "@sous-run";
 
-/** The only packages. cli is the sous command, engine the backend, harnesses the programs, and
- *  view the page `sous serve` opens in the browser. engine2 is the second engine, the sous2
- *  command, built beside the first from docs/features/teams/DESIGN.md. */
-const PACKAGES = ["cli", "engine", "engine2", "harnesses", "view"];
+/** The only packages. cli is the sous command: it runs the runs and serves their page. harnesses
+ *  runs a session on Claude Code or Codex. */
+const PACKAGES = ["cli", "harnesses"];
 
 /** Old folder names of the table's packages, while the refactor moves them. Empty at the end. */
 const OLD_NAMES = {};
 
 /**
  * What each package may import besides node's own modules and its own files. Ours are named
- * without the scope. cli imports only the engine, the engine reaches the programs only through
- * the harnesses' public entry, and the harnesses import nothing of ours.
+ * without the scope. cli reaches the programs only through the harnesses' public entry, and the
+ * harnesses import nothing of ours.
  */
 const MAY_IMPORT = {
-  cli: { ours: ["engine", "view"], outside: [] },
-  engine: { ours: ["harnesses"], outside: ["typebox", "acorn", "yaml", "smol-toml"] },
-  // The second engine stands alone: it never imports the first, nor the cli.
-  engine2: { ours: ["harnesses"], outside: ["yaml", "smol-toml"] },
+  cli: { ours: ["harnesses"], outside: ["yaml", "smol-toml"] },
   harnesses: { ours: [], outside: ["@anthropic-ai/claude-agent-sdk", "typebox", "yaml", "smol-toml"] },
-  // The page runs in the browser and reaches sous only through sous serve's HTTP API. The cli
-  // takes its contract types and its built files from it.
-  view: {
-    ours: [],
-    outside: [
-      "react",
-      "react-dom",
-      "@ui-sdk/react",
-      "@ui-sdk/core",
-      "@tanstack/react-router",
-      "@tanstack/react-query",
-      "@tanstack/react-virtual",
-      "react-markdown",
-      "remark-gfm",
-      "shiki",
-      "lucide-react",
-      "@fontsource/ibm-plex-sans",
-      "@fontsource/ibm-plex-mono",
-      "@fontsource-variable/newsreader",
-    ],
-  },
 };
 
 /** No file of any package imports these. */
@@ -94,17 +69,11 @@ const CONTRACT_TEST = "packages/harnesses/test/contract.test.ts";
  */
 const HOMES = [
   {
-    idea: "run files: the record, its log, its questions, its snapshot, its events and the agent cap",
-    pattern: /\bpaths\.(records|inbox|logs|slots|queue)\b|["'`](records|inbox|logs|slots|queue)["'`]|\.events\.jsonl|\.lineage\b|\bruns[Dd]ir\b/,
-    home: ["packages/engine/src/runs/store.ts", "packages/engine/src/runs/persistence/"],
-  },
-  {
     idea: "making a git worktree",
     pattern: /["'`]worktree["'`]\s*,\s*["'`]add["'`]|worktree add/,
-    home: ["packages/engine/src/places/", "packages/engine2/src/place.ts"],
+    home: ["packages/cli/src/place.ts"],
   },
   {
-    // An account becomes these variables inside its program's adapter, and only there.
     idea: "naming a program's login or folder variable",
     pattern: /\b(CLAUDE_CODE_OAUTH_TOKEN|CLAUDE_CONFIG_DIR|CODEX_HOME)\b/,
     home: ["packages/harnesses/src/claude/", "packages/harnesses/src/codex/"],
@@ -120,64 +89,32 @@ const HOMES = [
     home: ["packages/harnesses/src/claude/"],
   },
   {
-    // Only the worker builds a run manager. The manager's own error message names the call in
-    // quotes, which is not a build.
-    idea: "building a run manager",
-    pattern: /(?<![`'"])\bnew WorkflowManager\(/,
-    home: ["packages/engine/src/runs/worker.ts"],
-  },
-  {
-    // The workflow core never picks a home.
     idea: "finding the user's home folder",
     pattern: /\bhomedir\(/,
     home: [
-      "packages/engine/src/runs/home.ts",
-      "packages/engine/src/workflow-paths.ts",
-      "packages/engine/src/agents.ts",
-      "packages/engine/src/accounts.ts",
-      "packages/engine2/src/home.ts",
+      "packages/cli/src/home.ts",
       "packages/harnesses/src/lookup.ts",
       "packages/harnesses/src/claude/program.ts",
       "packages/harnesses/src/codex/program.ts",
     ],
   },
   {
-    // A claim is never deleted or replaced, and the files around it are written in a set order.
-    // One file names them all, so no other code writes there by mistake.
-    idea: "the item and trigger files: the claims, the triggers that are on, their cursors, requests, log and lock",
-    pattern: /\bpaths\.(items|triggers)\b|["'`](items|triggers)["'`]/,
-    home: ["packages/engine/src/runs/triggers/store.ts"],
-  },
-  {
-    // The core, the manager and the rule modules take their settings as arguments.
+    // The rest of the code takes its settings as arguments.
     idea: "reading the environment",
     pattern: /\bprocess\.env\b/,
     home: [
-      "packages/engine/src/runs/home.ts",
-      "packages/engine/src/runs/launch.ts",
-      "packages/engine/src/runs/notify.ts",
-      "packages/engine/src/runs/worker.ts",
-      "packages/engine/src/agents.ts",
-      "packages/engine/src/code-steps.ts",
-      "packages/engine/src/workflows/check.ts",
-      "packages/engine2/src/home.ts",
-      "packages/engine2/src/command.ts",
-      "packages/cli/src/",
+      "packages/cli/src/home.ts",
+      "packages/cli/src/command.ts",
       "packages/harnesses/src/types.ts",
       "packages/harnesses/src/lookup.ts",
       "packages/harnesses/src/claude/program.ts",
       "packages/harnesses/src/codex/program.ts",
     ],
   },
-  {
-    idea: "running a script in a node:vm context",
-    pattern: /["'`](node:)?vm["'`]/,
-    home: ["packages/engine/src/workflow.ts", "packages/engine/src/rejection-tripwire.ts"],
-  },
 ];
 
-/** The engine exports only what cli calls, and the harnesses only what the engine calls. */
-const CALLERS = { engine: "cli", harnesses: "engine" };
+/** The harnesses export only what cli calls. */
+const CALLERS = { harnesses: "cli" };
 
 /** The node modules that touch the machine: files, processes, the system, the network and vm. */
 const MACHINE = /^(node:)?(fs|fs\/promises|child_process|os|vm|net|http|https|worker_threads)$/;
@@ -187,97 +124,22 @@ const MACHINE = /^(node:)?(fs|fs\/promises|child_process|os|vm|net|http|https|wo
  * starts pure until a commit adds it here.
  */
 const TOUCHES_MACHINE = [
-  "packages/engine/src/accounts.ts",
-  "packages/engine/src/agents.ts",
-  "packages/engine/src/code-steps.ts",
-  "packages/engine/src/json-file.ts",
-  "packages/engine/src/places/places.ts",
-  "packages/engine/src/process-alive.ts",
-  "packages/engine/src/protocol/endpoint.ts",
-  "packages/engine/src/programs.ts",
-  "packages/engine/src/run-environment.ts",
-  "packages/engine/src/runs/home.ts",
-  "packages/engine/src/runs/inbox.ts",
-  "packages/engine/src/runs/keep-out.ts",
-  "packages/engine/src/runs/launch.ts",
-  "packages/engine/src/runs/notify.ts",
-  "packages/engine/src/runs/persistence/logger.ts",
-  "packages/engine/src/runs/persistence/run-event-persistence.ts",
-  "packages/engine/src/runs/persistence/run-persistence.ts",
-  "packages/engine/src/runs/records.ts",
-  "packages/engine/src/runs/requests.ts",
-  "packages/engine/src/runs/run.ts",
-  "packages/engine/src/runs/service.ts",
-  "packages/engine/src/runs/session-hold.ts",
-  "packages/engine/src/runs/slots.ts",
-  "packages/engine/src/runs/store.ts",
-  "packages/engine/src/runs/triggers/items.ts",
-  "packages/engine/src/runs/triggers/source.ts",
-  "packages/engine/src/runs/triggers/store.ts",
-  "packages/engine/src/runs/worker.ts",
-  "packages/engine/src/testing.ts",
-  "packages/engine/src/workflow-paths.ts",
-  "packages/engine/src/workflow.ts",
-  "packages/engine/src/workflows/check.ts",
-  "packages/engine/src/workflows/dir.ts",
-  "packages/engine/src/workflows/dry-run.ts",
   "packages/harnesses/src/claude/program.ts",
   "packages/harnesses/src/codex/program.ts",
   "packages/harnesses/src/codex/rpc.ts",
   "packages/harnesses/src/codex/run.ts",
   "packages/harnesses/src/lookup.ts",
-  "packages/engine/src/catalog/files.ts",
-  "packages/cli/src/account-cli.ts",
-  "packages/cli/src/cli.ts",
-  "packages/cli/src/serve/server.ts",
-  "packages/engine2/src/agents.ts",
-  "packages/engine2/src/cli.ts",
-  "packages/engine2/src/command.ts",
-  "packages/engine2/src/endpoint.ts",
-  "packages/engine2/src/env.ts",
-  "packages/engine2/src/home.ts",
-  "packages/engine2/src/place.ts",
-  "packages/engine2/src/runs.ts",
-  "packages/engine2/src/serve.ts",
-  "packages/engine2/src/store.ts",
-  "packages/engine2/src/workflow.ts",
-];
-
-/** The rule modules decide from what they are given. They read no file and start no process. */
-const RULE_MODULES = [
-  "packages/engine/src/checkpoint-call.ts",
-  "packages/engine/src/continuation-candidates.ts",
-  "packages/engine/src/failed-attempt.ts",
-  "packages/engine/src/protocol/calls.ts",
-  "packages/engine/src/protocol/check.ts",
-  "packages/engine/src/protocol/grants.ts",
-  "packages/engine/src/protocol/queue.ts",
-  "packages/engine/src/protocol/reach.ts",
-  "packages/engine/src/protocol/words.ts",
-  "packages/engine/src/resume-matcher.ts",
-  "packages/engine/src/resume-pairing.ts",
-  "packages/engine/src/resume-report.ts",
-  "packages/engine/src/resume-rows.ts",
-  "packages/engine/src/run-rows.ts",
-  "packages/engine/src/runs/cron.ts",
-  "packages/engine/src/room/order.ts",
-  "packages/engine/src/room/prompt.ts",
-  "packages/engine/src/runs/rule.ts",
-  "packages/engine/src/runs/triggers/decide.ts",
-  "packages/engine/src/step-ledger.ts",
-  "packages/engine/src/steps/answer.ts",
-  "packages/engine/src/steps/report.ts",
-  "packages/engine/src/turns/status.ts",
-];
-
-/** The workflow core. It runs one workflow, and the worker around it handles the run. */
-const CORE = [
-  "packages/engine/src/workflow.ts",
-  "packages/engine/src/workflow-manager.ts",
-  "packages/engine/src/sous-globals.ts",
-  "packages/engine/src/steps/",
-  "packages/engine/src/turns/",
-  "packages/engine/src/room/",
+  "packages/cli/src/agents.ts",
+  "packages/cli/src/main.ts",
+  "packages/cli/src/command.ts",
+  "packages/cli/src/endpoint.ts",
+  "packages/cli/src/env.ts",
+  "packages/cli/src/home.ts",
+  "packages/cli/src/place.ts",
+  "packages/cli/src/runs.ts",
+  "packages/cli/src/serve.ts",
+  "packages/cli/src/store.ts",
+  "packages/cli/src/workflow.ts",
 ];
 
 /**
@@ -285,186 +147,7 @@ const CORE = [
  * or through the files they import. Importing a type is fine. A path that ends in "/" names a
  * folder. `except` names files of `never` that may be reached.
  */
-const NEVER_REACH = [
-  {
-    // The core runs workflows. The worker hands it the places of a run tree, and the core never
-    // picks a home or writes the run record.
-    from: ["packages/engine/src/workflow.ts", "packages/engine/src/workflow-manager.ts", "packages/engine/src/places/"],
-    never: ["packages/engine/src/runs/records.ts", "packages/engine/src/runs/home.ts"],
-  },
-  {
-    // The core runs a workflow on what it is handed. It knows nothing of runs other than the
-    // persistence folder and the cron parser.
-    from: CORE,
-    never: ["packages/engine/src/runs/"],
-    except: ["packages/engine/src/runs/persistence/", "packages/engine/src/runs/cron.ts"],
-  },
-  {
-    // The core takes the protocol's calls, grants and queue, which do no I/O. The endpoint serves
-    // HTTP, and the run side starts it and hands the core each call. A child from start is a step
-    // of the same run, so the core may reach the children's module.
-    from: CORE,
-    never: ["packages/engine/src/protocol/endpoint.ts"],
-  },
-  { from: RULE_MODULES, never: TOUCHES_MACHINE },
-  {
-    // The persistence folder writes what it is handed. It knows nothing of the rest of runs, of
-    // the core or of the saved workflows.
-    from: ["packages/engine/src/runs/persistence/"],
-    never: ["packages/engine/src/runs/", ...CORE, "packages/engine/src/workflows/"],
-    except: ["packages/engine/src/runs/persistence/"],
-  },
-];
-
-/**
- * The 36 behavior changes of docs/history/improve.md, each with the tests that hold it. A test is a
- * file and the title its test() or it() call gets, or the title of a describe() with a test under
- * it. The rule fails when a title is no longer a test of its file, or when the test is skipped.
- * A title that the source builds from a template stays as the source writes it, ${...} included,
- * and a third part names the case of the file that the title stands for. A change with no test
- * yet has `waiting` in place of `tests`, and the test run lists it as todo. A later commit adds
- * its tests. A comment on a change says where its tests hold it only in part.
- *
- * A test that holds a change keeps its file and its title. A cut or a merge keeps them too.
- */
-const PINS = [
-  // Runs
-  { change: "A run paused for a lost login resumes once the login is back", tests: [
-    ["packages/cli/test/runs.test.ts", "a run paused for a lost login pauses again while the login is gone, says why, and resumes once the person logs in again"],
-    ["packages/engine/test/runs/rule.test.ts", "${row}: ${expected.word}", '"paused, auth_required"'],
-  ] },
-  { change: "A step's time limit counts from when it holds a slot", tests: [
-    ["packages/cli/test/runs.test.ts", "a step's time limit counts from when it starts running, not while it waits for a free slot"],
-  ] },
-  { change: "choose() takes the run's step changes like agent()", tests: [
-    ["packages/cli/test/runs.test.ts", "per-run step changes reach the agent that choose() asks"],
-  ] },
-  { change: "A step that sets tier stops with an error", tests: [
-    ["packages/engine/test/runs/call-hash-pin.test.ts", "refuses a step with a tier, so no call keeps a hash for it"],
-  ] },
-  { change: "A script that calls verify, judgePanel, loopUntilDry or completenessCheck fails with a ReferenceError", tests: [
-    ["packages/engine/test/script-functions.test.ts", "a script that calls verify fails with a ReferenceError"],
-    ["packages/engine/test/script-functions.test.ts", "a script that calls judgePanel fails with a ReferenceError"],
-    ["packages/engine/test/script-functions.test.ts", "a script that calls loopUntilDry fails with a ReferenceError"],
-    ["packages/engine/test/script-functions.test.ts", "a script that calls completenessCheck fails with a ReferenceError"],
-  ] },
-  { change: "A run whose worker died while another process held its lock reads as interrupted with exit 2", tests: [
-    ["packages/cli/test/reads.test.ts", "write no file"],
-    ["packages/engine/test/runs/rule.test.ts", "${row}: ${expected.word}", '"running, worker gone"'],
-  ] },
-  { change: "The state saves when the run paused, once", tests: [
-    ["packages/cli/test/accounts.test.ts", "a limit with no reset time is tried again 30 minutes after the pause, whatever saves the state later"],
-  ] },
-  { change: "ask(\"Breakpoint: ...\") is a plain question", tests: [
-    ["packages/cli/test/runs.test.ts", "a question whose text starts like a breakpoint's is a plain question, which send-back refuses"],
-  ] },
-  { change: "sous stop --step writes its request to a file of its own", tests: [
-    ["packages/cli/test/runs.test.ts", "a step stop survives the worker saving a record it read before the request"],
-    ["packages/cli/test/runs.test.ts", "a step stop left by a worker that ended is dropped when the next worker starts"],
-  ] },
-  { change: "sous stop --step build stops the step that sous log names build", tests: [
-    ["packages/cli/test/runs.test.ts", "stopping a step by its name stops only that step, not a nested step with the same label"],
-  ] },
-  { change: "sous doctor --live --model haiku runs haiku", tests: [
-    ["packages/engine/test/programs.test.ts", "runs a bare model name on the harness it routes to, and says so"],
-    ["packages/cli/test/doctor.test.ts", "with --live --model, runs that model on its program alone"],
-  ] },
-  { change: "The worker's last log line for a run paused on a failed step says why", tests: [
-    ["packages/engine/test/runs/worker-log.test.ts", "says why a step failed, on a start and on a resume alike"],
-  ] },
-  { change: "The run's log gets a note line when a program could not do what a step asked", tests: [
-    ["packages/engine/test/steps.test.ts", "reports once per step what its program could not do as asked, also when the step fails"],
-    ["packages/cli/test/note-line.test.ts", "names the step and what its program could not do, once, between the step's start and its end"],
-  ] },
-  { change: "An MCP server of a type a step cannot start says so", tests: [
-    ["packages/engine/test/mcp-servers.test.ts", "names the server and its type when a step cannot start it"],
-  ] },
-
-  // Questions
-  { change: "sous answer <q> stop at a breakpoint stops the run", tests: [
-    ["packages/cli/test/questions.test.ts", "sous answer <q> stop stops a running run, as sous stop does"],
-  ] },
-  { change: "An answer file with no value pauses the run", tests: [
-    ["packages/cli/test/answer-file.test.ts", "pauses the run, runs no step, and asks again when the run resumes"],
-  ] },
-
-  // Resume
-  { change: "--latest keeps the steps that match after an edit", tests: [
-    ["packages/cli/test/resume.test.ts", "with --latest and step 1 edited, keeps the steps after it"],
-  ] },
-  { change: "A reuse of a run that was resumed, a nested run and a loop replay their finished steps", tests: [
-    ["packages/cli/test/resume.test.ts", "reuses the steps of a resumed run after an edited first step"],
-    ["packages/cli/test/resume.test.ts", "reuses the steps of a nested workflow"],
-  ] },
-  { change: "A paused reuse run keeps its source's steps when it resumes", tests: [
-    ["packages/cli/test/resume.test.ts", "resumes a paused reuse run with its source's later steps"],
-  ] },
-  { change: "A stale journal row under a later call no longer replays", tests: [
-    ["packages/engine/test/runs/resume-moved-rows.test.ts", "runs a step live after two failed resumes moved an identical step's row"],
-    ["packages/engine/test/resume-rows.test.ts", "joins the journal and the call rows of a scope by index"],
-  ] },
-  { change: "On a resume, an agent step that returned a blank result with no schema runs again", tests: [
-    ["packages/engine/test/incremental-engine-resume.test.ts", "runs live a step whose recorded text is blank, unless the step has a schema"],
-  ] },
-  // Both tests read the saved state with readState. No test reads it from sous show --json.
-  { change: "sous show --json shows the strategy occurrence-v1 and the match occurrence", tests: [
-    ["packages/cli/test/resume.test.ts", "with --latest and step 1 edited, keeps the steps after it"],
-    ["packages/cli/test/resume.test.ts", "reuses the steps of a resumed run after an edited first step"],
-  ] },
-
-  // Accounts and clean-up
-  { change: "A second sous account use spare, after a move whose worker did not start, retries the resume", tests: [
-    ["packages/cli/test/accounts.test.ts", "sous account use goes by the account whose limit a run hit, so a second use after a move whose worker did not start tries again"],
-    ["packages/engine/test/runs/run.test.ts", "lists the runs whose worker is gone and that paused at the limit, newest first, each with the account whose limit it hit"],
-  ] },
-  { change: "Forgetting or pruning a run removes its open questions", tests: [
-    ["packages/engine/test/runs/forget.test.ts", "forgetRun removes the run's open question from the inbox"],
-  ] },
-  { change: "sous prune and the service skip a run while another process holds its lock", tests: [
-    ["packages/engine/test/runs/forget.test.ts", "with a lock held by a live process, pruneRuns keeps the finished run whole"],
-  ] },
-  { change: "A forgotten or pruned run leaves no file behind", tests: [
-    ["packages/engine/test/runs/layout.test.ts", "a forgotten run leaves only the home's folders"],
-    ["packages/engine/test/runs/forget.test.ts", "pruneRuns removes the same files once the run is older than the days given"],
-  ] },
-
-  // Reads
-  { change: "sous list, show, wait, inbox, log and account list write nothing", tests: [
-    ["packages/cli/test/reads.test.ts", "write no file"],
-  ] },
-  { change: "While a run is live, sous show --json gives a step what a saved step has", tests: [
-    ["packages/engine/test/runs/run.test.ts", "the event log gives each step what the saved state gives it"],
-  ] },
-  { change: "sous show lists the steps that finished before a worker was killed as done", tests: [
-    ["packages/engine/test/runs/run.test.ts", "the event log gives the steps the worker never saved, and none of them runs"],
-  ] },
-  { change: "sous log -f prints the no run error if the run's record is deleted just after its worker ends", tests: [
-    ["packages/cli/test/reads.test.ts", "let sous log -f print the no run error, and exit 1, when the run goes away while it follows"],
-  ] },
-
-  // The library
-  { change: "A reuse run that ends without an engine result lists its call rows in the order they settled", tests: [
-    ["packages/engine/test/result-observability.test.ts", "a reuse run that fails before its engine returns lists its root call rows in the order they settled"],
-  ] },
-  { change: "A caller that passes no places object gets no home to make worktrees in", tests: [
-    ["packages/engine/test/places.test.ts", "a step with place worktree and no places works in the run's folder, and the log says why"],
-    ["packages/engine/test/sous-globals.test.ts", "with no places, a nested place of its own fails and says why, and place folder works in the parent's folder"],
-  ] },
-  { change: "runSync on a run that paused or failed returns the result the run saved", tests: [
-    ["packages/engine/test/manager-state.test.ts", "runSync returns the result its paused or failed run kept and saved"],
-  ] },
-  { change: "A stopped run's result has abortSignaled", tests: [
-    ["packages/engine/test/manager-state.test.ts", "a stopped run's result says its signal was aborted, as its saved state does"],
-  ] },
-  { change: "A resume of a run that paused for a lost login, or on a question with no confirm callback, starts the run", tests: [
-    ["packages/engine/test/auth-pause.test.ts", "cold resume of an auth pause runs the step again, and the run completes once the login is back"],
-    ["packages/engine/test/checkpoint.test.ts", "durable checkpoint: cold resume without a reply or live confirm pauses again at the same question"],
-  ] },
-  // The requests reach the worker through the file, but no test reads the file's text.
-  { change: "The file of step stop requests holds one JSON object per line", tests: [
-    ["packages/cli/test/runs.test.ts", "stopping a step by its name stops only that step, not a nested step with the same label"],
-  ] },
-];
+const NEVER_REACH = [];
 
 /**
  * Size caps. A source file has at most FILE_LINES lines and a function at most FUNCTION_LINES,
@@ -479,35 +162,10 @@ const PINS = [
 const FILE_LINES = 850;
 const FUNCTION_LINES = 250;
 const SLACK = 50;
-const LINE_CAPS = {
-  "packages/engine/src/workflow.ts": 2227,
-  "packages/engine/src/workflow-manager.ts": 1968,
-  "packages/engine/src/workflow.ts: runLevel": 1353,
-  "packages/engine/src/workflow.ts: agentImplementation": 780,
-  "packages/engine/src/workflow.ts: runLive": 446,
-};
-
-/**
- * Caps on the ways into a run: the public methods of a class, or the fields of a type with the
- * ones it inherits. A public method is one with no private or protected mark, a getter, a setter,
- * or a public field that holds a function. A count only goes down. The test fails when it is over
- * its cap, and when it is under it, with the number to lower it to.
- */
-const MEMBER_CAPS = [
-  { file: "packages/engine/src/workflow-manager.ts", methodsOf: "WorkflowManager", cap: 11 },
-  { file: "packages/engine/src/workflow.ts", fieldsOf: "WorkflowRunOptions", cap: 36 },
-  { file: "packages/engine/src/workflow.ts", fieldsOf: "AgentOptions", cap: 16 },
-];
-
-/**
- * The number of test files that build a WorkflowManager themselves. The source builds it in one
- * place, runs/worker.ts, and each of these files changes when the manager's interface does. New
- * tests go through runs/run.ts or the test kit. The number only goes down.
- */
-const MANAGER_BUILDERS = 25;
+const LINE_CAPS = {};
 
 /** The README whose "Inside" table names each top-level file and folder of the package's src. */
-const INSIDE = { readme: "packages/engine/README.md", src: "packages/engine/src" };
+const INSIDE = { readme: "packages/cli/README.md", src: "packages/cli/src" };
 
 // ── The breaks of today. They can only go. ──────────────────────────────────────────────────────
 
@@ -516,12 +174,9 @@ const BREAKS = {
   imports: [],
   cycles: [],
   homes: [],
-  reach: [
-    "packages/engine/src/sous-globals.ts imports packages/engine/src/runs/inbox.ts",
-    // Already there at bf2bf6a5. The plan missed it.
-    "packages/engine/src/steps/steps.ts reaches packages/engine/src/runs/home.ts through packages/engine/src/agents.ts",
-  ],
-  exports: {},
+  reach: [],
+  // The harnesses entry exports the types the old engine used. The switch kept harnesses as it was.
+  exports: { "harnesses exports names cli never imports": 12 },
   contract: [],
   tests: [],
   scripts: [],
@@ -529,28 +184,7 @@ const BREAKS = {
   unused: [],
   // Exported values that only the package's tests import, past the interface of their module.
   forTests: [
-    "packages/engine/src/agents.ts: agentDefinitionKey",
-    "packages/engine/src/agents.ts: definitionOf",
-    "packages/engine/src/call-path.ts: CALL_PATH_RAW_FRAMES",
-    "packages/engine/src/checkpoint-call.ts: hashCheckpointInputs",
-    "packages/engine/src/errors.ts: isAbortError",
-    "packages/engine/src/errors.ts: isWorkflowError",
-    "packages/engine/src/failed-attempt.ts: HOST_HANDLED_CODES",
-    "packages/engine/src/resume-pairing.ts: pairCalls",
-    "packages/engine/src/runs/inbox.ts: breakpointValue",
-    "packages/engine/src/runs/persistence/project-paths.ts: WORKFLOW_PROJECTS_SUBDIR",
-    "packages/engine/src/runs/persistence/project-paths.ts: workflowProjectKey",
-    "packages/engine/src/runs/persistence/run-event-persistence.ts: RUN_EVENT_MAX_RECORD_BYTES",
-    "packages/engine/src/runs/persistence/run-event-persistence.ts: RUN_EVENT_READ_LIMIT_MAX",
-    "packages/engine/src/runs/persistence/run-event-persistence.ts: RunEventLogError",
-    "packages/engine/src/runs/persistence/run-persistence.ts: inlineScriptFile",
-    "packages/engine/src/runs/rule.ts: parseResetHint",
-    "packages/engine/src/runs/run.ts: busyWorktrees",
-    "packages/engine/src/workflow-paths.ts: WORKFLOW_HOME_RELATIVE_DIR",
-    "packages/engine/src/workflow.ts: sanitizeVmName",
     "packages/harnesses/src/tools.ts: matches",
-    "packages/view/src/api/live.ts: LOST_AFTER_MS",
-    "packages/view/src/ui/motion.ts: wentPast",
   ],
 };
 
@@ -705,8 +339,8 @@ function importBreaks({ files, dirs, tests }) {
       if (!MAY_IMPORT[name].outside.includes(npmName(spec))) found.add(`${name} imports ${npmName(spec)}`);
     }
   }
-  // A test takes another package's parts from its entries, such as the engine's test kit at
-  // @sous-run/engine/testing, never by a path into that package's src or dist.
+  // A test takes another package's parts from its entries, never by a path into that package's
+  // src or dist.
   for (const { dir, file, path } of tests) {
     for (const { spec } of importsOf(file)) {
       if (spec.startsWith(".") && !resolve(dirname(file), spec).startsWith(join(ROOT, "packages", dir) + sep)) found.add(`${path} reaches outside its package with ${spec}`);
@@ -819,11 +453,11 @@ function machineBreaks({ files }) {
   return found.sort();
 }
 
-/** One type-checked program per package, from its public entry and the files MEMBER_CAPS names. */
+/** One type-checked program per package, from its public entry. */
 const programs = new Map();
 function programOf(dir) {
   if (!programs.has(dir)) {
-    const roots = [join(ROOT, "packages", dir, "src", "index.ts"), ...MEMBER_CAPS.filter(({ file }) => file.startsWith(`packages/${dir}/`)).map(({ file }) => join(ROOT, file))];
+    const roots = [join(ROOT, "packages", dir, "src", "index.ts")];
     programs.set(dir, ts.createProgram(roots.filter((root) => existsSync(root)), { allowJs: false, noEmit: true, skipLibCheck: true, module: ts.ModuleKind.NodeNext, moduleResolution: ts.ModuleResolutionKind.NodeNext, target: ts.ScriptTarget.ES2022 }));
   }
   return programs.get(dir);
@@ -874,44 +508,6 @@ function contractBreaks() {
     for (const name of HARNESSES) if (!new RegExp(`["'\`]${name}["'\`]`).test(text)) found.push(`the contract test doesn't run the ${name} adapter`);
   }
   return found;
-}
-
-/**
- * The titles of the tests and the suites a file runs: the first argument of each test(), it() and
- * describe() call, other than a skipped or todo one. A suite counts when a test runs under it, so
- * a pin on a suite holds while one of its tests does. A title built from a template is the
- * template's source text.
- */
-function runningTitles(file) {
-  const source = ts.createSourceFile(file, readFileSync(file, "utf8"), ts.ScriptTarget.Latest, true);
-  const titles = new Set();
-  // Adds the titles under a node, and returns how many tests run under it. `off` says that a
-  // skipped suite is above.
-  const visit = (node, off) => {
-    let kind;
-    let title;
-    let here = off;
-    if (ts.isCallExpression(node) && ts.isIdentifier(node.expression) && node.arguments.length && ["test", "it", "describe", "suite"].includes(node.expression.text)) {
-      kind = node.expression.text === "describe" || node.expression.text === "suite" ? "suite" : "test";
-      const [first, ...rest] = node.arguments;
-      here = off || rest.some((arg) => ts.isObjectLiteralExpression(arg) && arg.properties.some((prop) => prop.name && ["skip", "todo"].includes(prop.name.getText())));
-      if (ts.isStringLiteralLike(first)) title = first.text;
-      else if (ts.isTemplateExpression(first)) title = first.getText().slice(1, -1);
-    }
-    let tests = 0;
-    ts.forEachChild(node, (child) => {
-      tests += visit(child, here);
-    });
-    if (kind === "test") {
-      if (here) return 0;
-      if (title !== undefined) titles.add(title);
-      return 1;
-    }
-    if (kind === "suite" && !here && tests > 0 && title !== undefined) titles.add(title);
-    return tests;
-  };
-  visit(source, false);
-  return titles;
 }
 
 /**
@@ -975,39 +571,6 @@ function sizeBreaks(counts) {
     else if (lines <= cap - SLACK) found.push(`${key} has ${lines} lines, ${cap - lines} under its cap of ${cap}. Lower it to ${lines}.`);
   }
   return found.sort();
-}
-
-/** The count of each MEMBER_CAPS row, or undefined when its class or type is gone. */
-function memberCount({ file, methodsOf, fieldsOf }) {
-  const program = programOf(file.split("/")[1]);
-  const source = program.getSourceFile(join(ROOT, file));
-  const declaration = source?.statements.find((node) => node.name?.text === (methodsOf ?? fieldsOf) && (fieldsOf || ts.isClassDeclaration(node)));
-  if (!declaration) return undefined;
-  if (fieldsOf) {
-    const checker = program.getTypeChecker();
-    return checker.getPropertiesOfType(checker.getTypeAtLocation(declaration.name)).length;
-  }
-  const hidden = ts.ModifierFlags.Private | ts.ModifierFlags.Protected;
-  const methods = new Set();
-  for (const member of declaration.members ?? []) {
-    if (!member.name || ts.isPrivateIdentifier(member.name) || ts.getCombinedModifierFlags(member) & hidden) continue;
-    const callable = ts.isMethodDeclaration(member) || ts.isAccessor(member)
-      || (ts.isPropertyDeclaration(member) && member.initializer && (ts.isArrowFunction(member.initializer) || ts.isFunctionExpression(member.initializer)));
-    if (callable) methods.add(member.name.getText());
-  }
-  return methods.size;
-}
-
-function memberBreaks() {
-  const found = [];
-  for (const row of MEMBER_CAPS) {
-    const what = row.methodsOf ? `${row.methodsOf} in ${row.file} has %s public methods` : `${row.fieldsOf} in ${row.file} has %s fields`;
-    const count = memberCount(row);
-    if (count === undefined) found.push(`${row.methodsOf ?? row.fieldsOf} is gone from ${row.file}. Remove its row from MEMBER_CAPS.`);
-    else if (count > row.cap) found.push(`${what.replace("%s", count)}, more than its cap of ${row.cap}.`);
-    else if (count < row.cap) found.push(`${what.replace("%s", count)}, fewer than its cap of ${row.cap}. Lower it to ${count}.`);
-  }
-  return found;
 }
 
 /** A package's entries, from the exports and the bin of its package.json, as source paths. */
@@ -1098,13 +661,6 @@ function insideBreaks() {
   return found.sort();
 }
 
-function managerBuilderBreaks({ tests }) {
-  const count = tests.filter(({ file }) => /(?<![`'"])\bnew WorkflowManager\(/.test(readFileSync(file, "utf8"))).length;
-  if (count > MANAGER_BUILDERS) return [`${count} test files build a WorkflowManager, over MANAGER_BUILDERS (${MANAGER_BUILDERS}). Go through runs/run.ts or the test kit.`];
-  if (count < MANAGER_BUILDERS) return [`${count} test files build a WorkflowManager. Lower MANAGER_BUILDERS to ${count}.`];
-  return [];
-}
-
 // ── The tests ───────────────────────────────────────────────────────────────────────────────────
 
 const state = collect();
@@ -1119,10 +675,8 @@ const now = {
   tests: testBreaks(state),
   scripts: scriptBreaks(state),
   sizes: sizeBreaks(lineCounts(state)),
-  members: memberBreaks(),
   machine: machineBreaks(state),
   inside: insideBreaks(),
-  managerBuilders: managerBuilderBreaks(state),
   ...unusedExportBreaks(state),
 };
 
@@ -1162,30 +716,4 @@ test("each package runs its tests on a temporary home", () => compareList("scrip
 test("each exported value has an importer", () => compareList("unused"));
 test("each exported value has an importer in the source, not only in tests", () => compareList("forTests"));
 test("each file and function stays under its line cap", () => assert.equal(now.sizes.join("\n"), "", now.sizes.join("\n")));
-test("the engine README names each top-level file and folder of its src", () => assert.equal(now.inside.join("\n"), "", now.inside.join("\n")));
-test("no more test files build a WorkflowManager themselves", () => assert.equal(now.managerBuilders.join("\n"), "", now.managerBuilders.join("\n")));
-test("the manager's methods and the run's options stay at their caps", () => assert.equal(now.members.join("\n"), "", now.members.join("\n")));
-
-test("each behavior change keeps the test that holds it", () => {
-  assert.equal(PINS.length, 36, "docs/history/improve.md lists 36 behavior changes, and the table holds one row for each");
-  const lines = [];
-  const read = new Map();
-  for (const { change, tests = [], waiting } of PINS) {
-    if (!tests.length && !waiting) lines.push(`${change}: has no test and is not waiting for one`);
-    for (const [file, title, needs] of tests) {
-      if (!existsSync(join(ROOT, file))) {
-        lines.push(`${change}: ${file} is gone`);
-        continue;
-      }
-      if (!read.has(file)) read.set(file, { titles: runningTitles(join(ROOT, file)), text: readFileSync(join(ROOT, file), "utf8") });
-      const { titles, text } = read.get(file);
-      if (!titles.has(title)) lines.push(`${change}: "${title}" is no longer a test or a suite of ${file}`);
-      else if (needs && !text.includes(needs)) lines.push(`${change}: ${file} no longer has the case ${needs}`);
-    }
-  }
-  const message = `A behavior change lost its test. Keep the test's file and title, or move the pin in a commit of its own:\n  ${lines.join("\n  ")}`;
-  assert.ok(lines.length === 0, message);
-});
-for (const { change, waiting } of PINS) {
-  if (waiting) test(`a behavior change waits for its test: ${change}`, { todo: waiting });
-}
+test("the cli README names each top-level file and folder of its src", () => assert.equal(now.inside.join("\n"), "", now.inside.join("\n")));

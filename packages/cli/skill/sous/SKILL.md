@@ -1,85 +1,47 @@
 ---
 name: sous
-description: Start, watch, answer and write sous workflows. sous runs workflows of Claude Code and Codex agents in the background on this machine. Use when the user mentions sous, a workflow, a run, the inbox or a schedule, asks to run agents in the background or overnight, or asks what their runs are doing.
+description: Start, watch and answer sous runs, and write sous workflow files. sous runs a team of Claude Code and Codex agent sessions in the background on this machine. Use when the user mentions sous, a run or a workflow, asks to run agents in the background, or asks what their runs are doing.
 ---
 
 # sous
 
-sous runs workflows in the background. A workflow is a JavaScript file of steps. A run is one
-execution of it. A run goes on when this session ends, so trust the run's record, not your
-memory of it.
-
-Treat a run like a subagent you started, with three differences. It outlives you. It can ask
-the user. Its work lands on a git branch.
-
-## Start here
-
-Run `sous status --json`. It says what needs the user, what runs and what finished.
-Every reply has `next`, the exact calls you can make now. Use them as written. A call may hold
-a placeholder such as `<red|blue>` or `"<note>"`. Fill it in, and keep the rest.
-`sous guide` has the rest.
+A sous run is a team of agent sessions that hand work to each other with the tool
+`handoff(to, message)`. It goes on when this session ends, so trust the run's files, not your
+memory of it. `sous help` lists the commands, and `sous status --json` gives each run, what needs
+the user first.
 
 ## Start a run
 
-1. `sous workflows --json` lists the workflows and their inputs.
-2. `sous run <name> --<input> <value> --json` starts it and returns at once.
-3. Tell the user the run id, what it will do, what it may ask, and what the last runs cost.
-
-Do not start a workflow marked `startedBy: "people"`. Give the user the `sous run` command to
-type. Never try to get around it.
+- `sous run "<prompt>" --json` runs one session. `--team a,b` runs a chain of agents.
+- `sous run <workflow> --<input> <value> --json` runs `.sous/workflows/<name>.md` of the project,
+  else `~/.sous/workflows/<name>.md`. It prints `{ "id": ... }` and returns at once.
+- Tell the user the run id and what it will do. Its changes land on the branch `sous/<run>`.
 
 ## Wait for it
 
-In Claude Code, run `sous wait <run> --json` as a background command. You are called
-when it returns. Elsewhere, run `sous wait <run> --timeout 540 --json`, and call it again
-while it exits 5. Never wait with sleep or a loop of `sous show`.
-If the user wants a running step to change course, use `sous tell`. Stop a step only to redo
-it. See `sous guide steer`.
+In Claude Code, run `sous wait <run> --json` as a background command, and you are called when it
+returns. Elsewhere, run `sous wait <run> --timeout 540 --json`, and call it again while it exits 5.
+Never wait with sleep or a loop of `sous status`. The exit code says why it returned: 0 done,
+1 failed, 2 wrong call or unknown run, 3 waits for the person, 4 stopped, 5 timeout.
 
-The exit code says why: 0 completed, 1 failed, 2 paused, 3 stopped, 4 asks.
+## When it waits for the person
 
-## When it asks
-
-A question with `answeredBy: "people"` is the user's. Show it in full, with its choices.
-Pass their words on with the call in `next`. If the user is away, say the run waits
-for them, and stop. Never answer it with a choice you made.
-Only a question with `answeredBy: "anyone"` is yours to answer.
-With `"join"`, a step needs the user in its session. Give them `sous join <run> <step>`.
+`question` holds what a member asked, as plain text. Show it to the user in full, and pass their
+words on with `sous tell <run> [member] "<text>"`. `sous status <run> --json` also gives
+`"approval": true` when the run waits for `sous approve <run>`, or for a `tell` that sends the work
+back. Never answer or approve with a choice you made. If the user is away, say the run waits for
+them, and stop. `sous join <run> <member>` opens the member's session in a terminal, so give that
+command to the user to type.
 
 ## When it ends
 
-Completed means the script ended, not that the work is right. Read `result`, `review` and
-the diff on the run's branch. Report the outcome, the branch,
-what you checked and what you did not. Never merge, push or discard unless asked.
+Done means a member handed to done, not that the work is right. Read `result`, `sous log <run>`
+and the diff on the run's branch. Report the outcome, the branch, what you checked and what you
+did not. A failed run has `reason`, and `sous resume <run>` goes on after a stop, a failure or a
+kill. Never merge, push or `sous discard` unless the user asks.
 
-## When it pauses or fails
+## Write a workflow
 
-Read `pauseReason`, `failure` and `next`. `sous step <run> <label> --json` shows what the
-failed step did. Tell the user the step, its error and the `sous resume` call. It runs that step
-again and keeps the finished ones.
-`sous rerun` pays for every step again, so ask first.
-A run paused at the usage limit resumes by itself.
-
-## Write or change a workflow
-
-Before you change or run an unknown workflow, read `sous workflows show <name> --json`.
-To write one, read `sous guide writing` first. It says where to save. Show the user what you
-will save, and save only after their yes. Run `sous check <name> --dry-run --json` until it
-passes. Add a schedule, save into `~/.sous/workflows/`, or change who may start a workflow only
-when the user asked.
-
-sous starts a new or changed workflow only after the user approves its text. Show them the
-diff since their last yes, `sous workflows show <name> --diff --json`. When they agree, run
-`sous workflows approve <name> --by person --json`, or they type `sous workflows approve <name>`.
-A yes to the whole text you saved unchanged counts. Never approve without their yes.
-
-## Errors
-
-A refusal has `error.change`, what to change, and `error.call`, the call to make instead.
-Make that call, not the refused one. When `call` is null, read `change`. If it needs
-the user, tell them.
-
-## Inside a run
-
-If `SOUS_SESSION_TOKEN` is set, you are a step of a run. You may start workflows that allow it.
-Leave the inbox, the other runs and the workflow files alone.
+Its frontmatter names the members under `team:` and the routes under each member's `to:`, and its
+body is the brief. Show the user the file before you save it, then run `sous check <name>` until it
+passes.

@@ -6,7 +6,7 @@
 </p>
 
 <p align="center">
-  Run workflows of Claude Code and Codex agents in the background, on your own machine.
+  Run a team of Claude Code and Codex agent sessions in the background, on your own machine.
 </p>
 
 <p align="center">
@@ -17,21 +17,17 @@
 
 ---
 
-A sous workflow is a JavaScript file. Its steps call agents and run code. You start it with one
-command, and it runs in the background, on the Claude Code and Codex already installed on your
-machine. Close the terminal and the run goes on.
-
-When an agent needs you, `sous join` opens its session in your terminal. You answer it there, and
-the agent goes on when you leave. When a step fails, the run pauses on it and
-`sous resume` goes on from there. When the subscription limit hits, the run pauses, and the sous
-service resumes it after the reset. Each run works in a git worktree of its own, so its changes wait on a branch for your
-review.
+A sous run is a team of agent sessions that hand work to each other. Each member is a real Claude
+Code or Codex session. It passes the work on by calling the tool `handoff(to, message)`, and a
+handoff to `done` ends the run with its message as the result. A turn that ends without a handoff
+is told to continue. The run goes on in the background when you close the terminal, and it works
+in a new git worktree, so its changes wait on the branch `sous/<run>` for your review.
 
 ```sh
-sous run ticket --ticket "Add a --json flag to the export command"
-sous status                 # the runs, and what needs you
-sous join <run> <step>      # step into an agent's session
-sous show <run>             # steps, time and tokens, the result
+sous run "Fix the failing date test."   # one session in a new worktree
+sous run ticket --ticket TK-1           # .sous/workflows/ticket.md, a team with routes
+sous status                             # what needs you first, then what runs
+sous serve                              # the page, at http://127.0.0.1:4318
 ```
 
 ## Install
@@ -41,255 +37,138 @@ You need git, Node.js 22 or newer, and at least one of these, logged in:
 - Claude Code 2.1.330 or newer
 - Codex 0.169.x
 
+If you use sous 0.1.0, do the [upgrade steps](CHANGELOG.md#upgrading-from-010) with 0.1.0 first.
+
 ```sh
 npm install --global @sous-run/cli
-sous doctor          # the Claude Code and Codex it found, their versions, their models
+sous help
 ```
 
-`pnpm add --global @sous-run/cli` and `bun add --global @sous-run/cli` work too.
-`sous doctor --live` also runs one tiny step on each program. `sous update` installs the latest
-version with the package manager that installed sous, and `sous update --check` only says whether
-a newer one is out.
+`pnpm add --global @sous-run/cli` works too. The package brings a copy of Claude Code with the
+Agent SDK. sous never runs that copy. It runs the Claude Code and Codex already on your machine,
+or the ones `claudePath` and `codexPath` name in `~/.sous/config.json`.
 
-The install takes about 440 MB. Most of it is a copy of Claude Code that the Agent SDK brings
-along. sous never runs that copy. It runs the Claude Code and Codex already on your machine.
-
-sous runs on macOS, Linux and Windows. It is developed on macOS, where it also sends
-notifications, and CI runs the tests on Linux. To build it from source, see
+sous is developed on macOS, and CI runs the tests on Linux. To build it from source, see
 [Development](#development).
 
-## Features
+## A run
 
-- **Workflows as code.** Agent steps, shell, JavaScript and Python steps, loops, parallel steps,
-  pipelines and nested workflows, in one script with typed inputs and outputs.
-- **Claude Code and Codex.** Each step runs on the program you have installed, with your models
-  and your login. One workflow can mix both.
-- **Prompts as you would type them.** A step's prompt goes to the agent as written, so
-  `/goal every test passes`, a slash command or a skill runs in a step as in a session you opened.
-  A step runs until the agent reports it done, and a `check` such as `npm test` sends it back
-  until the check passes.
-- **Sessions to keep, fork or share.** Several steps can go on in one session. A fork copies a
-  session into a new one, and a room lets several sessions talk until they agree or one decides.
-- **Agents that start agents.** With `can`, a step's agent may start helper sessions of the same
-  run, message the sessions it names, and stop them. sous refuses any call outside that grant,
-  and `sous stop --step` stops a lead with its helpers.
-- **Your agents, skills and MCP servers.** sous reads them from [rulesync](https://github.com/dyoshikawa/rulesync)
-  or from each program's own folders, and never writes into them.
-- **Runs in the background.** A run survives the terminal. A service starts scheduled runs and
-  resumes the ones that paused at the limit.
-- **Step in.** `sous join` opens an agent step's own session in your terminal, to answer its
-  question or steer it. The step goes on when you leave, and nothing else in the run stops.
-- **An inbox.** A workflow's own questions, and breakpoints that wait for you to approve a step or
-  send it back with a note.
-- **Resume.** A failed step pauses the run. `sous resume` runs it again and keeps every finished
-  step. A step cut off by a stop, a limit or a crash goes on in its own session, and a turn the
-  journal kept never runs again. After you edit the workflow, `sous resume --latest` keeps the steps
-  that did not change.
-- **Worktrees.** Each run gets a branch and a worktree, or works in the project folder, or in a
-  scratch folder. A single step can also work on a branch of its own.
-- **Schedules.** A cron line in the workflow, or `sous schedule add`.
-- **Triggers.** `on` in a workflow's meta starts one run for each new GitHub pull request or
-  Linear ticket that meets its conditions, or for an item of a source you write. An item gets one
-  run, ever, and only you turn a trigger on.
-- **Checks and dry runs.** `sous check` finds missing agents, MCP servers and inputs before a run.
-  `--dry-run` runs the whole workflow with stand-in agents, for free.
-- **Accounts.** Switch the Claude Code login for new runs. The runs waiting at one account's
-  limit move to the new one and resume.
-- **Tool lists that hold.** On Claude Code, an agent gets only the tools its `tools` list names,
-  even when your own settings bypass permissions.
+A run comes in three sizes:
 
-## Quick start
+- `sous run "<prompt>"` runs one session, which hands to `done`.
+- `sous run --team implementer,reviewer "<prompt>"` runs a chain of agents. Each hands to the
+  next, and the last hands to `done`.
+- `sous run <workflow> --<input> <value>` runs a workflow file, `.sous/workflows/<name>.md` in the
+  project, then `~/.sous/workflows/<name>.md`.
 
-The repository has an example project, `textkit`: a small Node library with two known bugs, three
-tickets and three workflows. Copy it to a folder of its own, since the ticket workflow needs a git
-repository to branch from:
-
-```sh
-git clone https://github.com/AlexMaggioni/sous.git
-sous/examples/setup-textkit.sh ~/textkit
-cd ~/textkit
-```
-
-Try the ticket workflow with stand-in agents first. It costs nothing:
-
-```sh
-sous check ticket --ticket "$(cat tickets/TK-1.md)" --dry-run
-```
-
-Then run it for real. The example agents run on Haiku, to keep the run cheap:
-
-```sh
-sous run ticket --ticket "$(cat tickets/TK-1.md)" --wait
-```
-
-An implementer fixes the bug in a new worktree. A reviewer reads the diff, and its review goes back
-to the implementer's own session until it approves. A verifier then tries the cases. The workflow
-commits on the run's branch only when the reviewer approved, the verifier passed it and the tests
-pass. `sous show <run>` prints each step, and the
-branch `sous/<run>` holds the change.
-
-The [examples README](examples/README.md) also walks through the factory, which triages tickets and
-builds two at once, an email workflow that waits for your approval, and a build that cuts a design
-into tickets and lands each one.
-
-## A workflow
-
-Save this as `.sous/workflows/ticket.js` in a project:
-
-```js
-export const meta = {
-  name: "ticket",
-  description: "Implement a ticket, review it, fix it",
-  inputs: {
-    ticket: { type: "string", description: "What to build", required: true },
-  },
-  outputs: { summary: "What was built" },
-  place: "worktree",
-}
-
-const impl = session({ label: "implementer", agentType: "implementer" })
-const built = await impl.send(`Implement this ticket:\n${args.ticket}`)
-const review = await agent(`Review the change for: ${args.ticket}`, { agentType: "reviewer", label: "reviewer" })
-await impl.send(`Address this review:\n${review}`, { label: "fix" })
-await sh("npm test")
-return { summary: built }
-```
-
-`sous run ticket --ticket "..."` turns the flags into `args`. `implementer` and `reviewer` are
-agents you define once, in rulesync or in `.claude/agents/`. The implementer's two steps run in
-one session, so it fixes the review with what it saw while it built.
-
-The steps a workflow can use:
-
-| Step | What it does |
-| --- | --- |
-| `agent(prompt, options)` | runs an agent in a fresh session, with its model, effort, skills, MCP servers, timeout and the schema of its result |
-| `session(options)`, `.send(prompt, options)` | make one agent session that several steps share, then run a step on it |
-| `.fork(options)` | copy a session into a new one, which goes on apart from it |
-| `room(options)`, `.talk(options)` | make a room of several sessions, then let them talk in rounds until they agree or a decider decides |
-| `sh`, `js`, `py`, `run`, `waitUntil` | run code on this machine. They take no agent slot and count no tokens. |
-| `parallel`, `pipeline` | run steps at once, or run items through stages |
-| `ask(question, options)` | ask you a question through the inbox |
-| `breakpoint(title, step)` | run a step, then wait for you to approve it or send it back with a note |
-| `choose(prompt, options)` | let an agent pick the next step or workflow |
-| `workflow(name, args)` | run another saved workflow inside this one |
-| `phase`, `log` | name a part of the run, write a line to its log |
-
-To try again until a check passes, write a plain `for` or `while` loop around the step and check
-its result.
-
-## Agents and models
-
-An agent is a Markdown file with frontmatter. A [rulesync](https://github.com/dyoshikawa/rulesync)
-agent holds one block per program, so the same agent runs on Claude Code or on Codex:
+A workflow is Markdown. Its frontmatter names the members and the routes between them, and its
+body is the brief every member gets:
 
 ```md
 ---
-name: reviewer
-description: Reviews one change
-targets: ["*"]
-claudecode:
-  model: haiku
-  tools: [Read, Grep, Glob]
-codexcli:
-  model: gpt-6-luna
+inputs:
+  ticket: { type: string, required: true }
+start: implementer
+team:
+  implementer:
+    to:
+      reviewer: { run: scripts/tests.sh }
+  reviewer:
+    fresh: true
+    to: [implementer, done]
 ---
-You review one change. Report what blocks it, then what could be better.
+Implement this ticket: {{ticket}}
 ```
 
-sous looks for an agent in the project's `.rulesync/`, then the global rulesync folder, then
-`.claude/agents/` and `.codex/agents/` in the project and in your home folder. A step picks the
-program with its model: `model: "codex"` runs the agent's Codex block, and `model: "claude/opus"`
-runs Claude Code on Opus. `sous run --model` and `--set reviewer.model=...` change the models of
-one run.
+A member is the agent file of the same name: `<name>.md` in `.claude/agents/` of the project or of
+your home folder, else `<name>.toml` in `.codex/agents/` of the same two. A name with no file runs
+as a plain session. A route's `run` command runs when the handoff is called, with the message on
+stdin. When it fails, its output goes back to the member in the same turn. `approval: true` on a
+route to the person makes the run wait for your approval. `sous check <workflow>` names the
+problems of a file before you run it.
 
-## Runs
+The person is a member too:
 
-| Command | What it does |
+- `sous tell <run> [member] "<text>"` answers a question or tells a member something, also while
+  its turn runs.
+- `sous approve <run>` approves what waits for your approval.
+- `sous join <run> <member>` opens the member's own session in your terminal. The run goes on when
+  you leave.
+- `--hands-off` has the members decide and note what they assumed, and `--overseer <agent>` lets
+  an agent answer in your place.
+
+A worker process runs each run in the background. `sous stop` stops it and keeps the sessions,
+`sous resume` goes on after a stop or a kill, and `sous discard` deletes a run that ended, with its
+worktrees and branches. The members share the brief and a notes file, `.sous/notes.md`, which
+`.sous/.gitignore` keeps out of their commits.
+
+## Helpers and setup
+
+- A member starts a helper with the tool `start(name, prompt)`. The name is a saved workflow, an
+  agent, or neither, for a plain session. The helper is a run of its own, and its result comes back
+  to the member as a message. `helpers: false` turns the tool off for a member.
+- A run works in a new worktree, unless its workflow says `place: folder`. A helper works in its
+  starter's folder, unless its workflow says `place: worktree`. A member with `place: worktree`
+  gets a worktree of its own.
+- When a run makes a new worktree and the project has an agent named `setup`, setup runs there
+  first and gets the tests to run.
+- `copy:` in a workflow or in `.sous/config.json` lists files git ignores to copy into a new
+  worktree. `--env-file <path>` reaches each turn and route command. `.sous/secrets.env` reaches
+  route commands only.
+
+## The page
+
+`sous serve [--port N] [--no-open]` shows the runs in three groups: what needs you, what runs and
+what finished. A run's page is its thread, with each route command under its handoff, a live line
+for each turn that runs, the team as a graph, each member's transcript, and a box to tell or answer
+a member. Approve, Send back, Stop and Resume run the commands' own code.
+
+## From an agent session
+
+An agent starts a run through its shell and waits for it:
+
+```sh
+sous run ticket --ticket "Fix the empty count" --json   # prints { "id": ... }
+sous wait <run> --json
+```
+
+`sous wait` and `sous run --wait` exit 0 when the run is done, 1 when it failed, 2 on a wrong call
+or an unknown run, 3 when it waits for the person, 4 when it was stopped, and 5 when `--timeout`
+passed. The skill in [`packages/cli/skill/sous`](packages/cli/skill/sous/SKILL.md) tells an agent
+how to drive sous. Link that folder into `~/.claude/skills/sous` to give it to Claude Code.
+
+## Files
+
+The home is `~/.sous`, or the folder `SOUS_HOME` names.
+
+| Path | What it holds |
 | --- | --- |
-| `sous run <workflow>` | start a run in the background. `--wait` follows it. |
-| `sous list`, `sous show <run>`, `sous log <run> -f` | the runs, one run's steps, its log |
-| `sous join <run> <step>` | step into an agent step's session. It goes on when you leave. |
-| `sous inbox`, `sous answer <q> <text>` | the workflow's questions waiting for you, and answering one |
-| `sous approve <q>`, `sous send-back <q> <note>` | answer a breakpoint |
-| `sous pause <run>`, `sous resume <run>` | let the running steps finish and start no new ones, then go on later |
-| `sous stop <run>` | end the run. Its branch stays for review. |
-| `sous rerun <run> --reuse` | run again with the same inputs, keeping the steps you did not edit |
-| `sous wait <run>` | wait until the run ends, pauses or asks, with an exit code for each |
-| `sous gc`, `sous discard <run>`, `sous prune --days N` | clean up merged branches, one run, old runs |
-
-A run works in one of three places, set in the workflow's meta or with `--place`:
-
-- `worktree`, the default: a new branch `sous/<run>` in `~/.sous/worktrees/<run>`. When the run
-  ends, sous commits what is left on the branch and removes the folder.
-- `folder`: the project folder itself.
-- `none`: an empty scratch folder, for work that touches no repository.
-
-`maxAgents` in the config caps the agents running at once across all runs. A run you start goes
-before a scheduled one.
-
-## Schedules and the service
-
-```sh
-sous schedule add nightly-bugs factory --cron "0 2 * * *" --team ENG
-sous daemon start
-```
-
-A workflow can also carry its schedule in its meta, as `schedule: "0 2 * * *"`. The service checks
-the schedules every 20 seconds. It also resumes the runs paused at the usage limit once the limit
-resets, and removes merged branches once an hour.
-
-```sh
-echo 'SOUS_GITHUB_TOKEN=github_pat_...' >> ~/.sous/secrets.env
-sous trigger test review       # one poll that writes nothing
-sous trigger on review         # from this moment, one run per new matching pull request
-sous daemon install            # the service starts at login and after a crash
-```
-
-The service also polls the triggers that are on. The guide's
-[Triggers](docs/guide.md#triggers) section has the sources, the conditions and the limits.
-
-## From a Claude Code session
-
-A session can start a workflow like a subagent, through its shell:
-
-```sh
-sous run ticket --ticket "Fix the empty count" --wait --json
-```
-
-The run uses the session's own login. A workflow with `startedBy: "people"` in its meta refuses
-to start from an agent.
-
-## Configuration
-
-The home folder is `~/.sous`, or the folder `SOUS_HOME` names. A project keeps its own workflows in
-`.sous/workflows/`, and they win over the home folder's.
-
-| File | What it holds |
-| --- | --- |
-| `config.json` | `maxAgents`, `defaultPlace`, `defaultModel`, `defaultHarness`, `retries`, `keepDays`, `notify`, `rulesyncGlobal` |
-| `secrets.env` | `KEY=value` lines for code steps and MCP server settings. Agents never see them. |
+| `config.json` | `claudePath` and `codexPath`, where to find the programs |
+| `runs/<run>/` | `run.json`, the record; `messages.jsonl`, the thread; `members.json`, each member's session and turns; `transcripts/`; `worker.log` |
+| `worktrees/<run>/` | the run's worktree, on the branch `sous/<run>` |
 | `workflows/` | the workflows every project can run |
-| `runs/`, `records/`, `inbox/`, `logs/` | the state of the runs |
+
+sous 0.1.0 kept other files in the same home. This sous leaves them as they are and ignores them.
+The [changelog](CHANGELOG.md) says what changed, and how to stop the 0.1.0 service and
+`sous serve` before you upgrade.
 
 ## Documentation
 
-- [The guide](docs/guide.md) covers every feature, command and file format.
-- [The examples](examples/README.md) are four workflows to run.
-- [The proofs](docs/proof/README.md) record real agents running each feature end to end.
-- [The engine's README](packages/engine/README.md) describes the engine and its test kit.
-- [The changelog](CHANGELOG.md) says what changed, and how to move from `orc`.
+- [The examples](examples/README.md) are workflows to run and copy.
+- [The design](docs/features/teams/DESIGN.md) says how sous works and records each choice made
+  while building it.
+- [docs/proof](docs/proof/README.md) and [docs/history](docs/history/README.md) record runs of the
+  earlier engine and how the code got to its shape.
 
 ## Packages
 
 | Package | What it does |
 | --- | --- |
-| [`packages/cli`](packages/cli) | the `sous` command: runs, the inbox, schedules, triggers, accounts and the service |
-| [`packages/engine`](packages/engine) | runs a workflow script, with its journal, resume and questions |
-| [`packages/harnesses`](packages/harnesses) | runs one step on Claude Code, through the Claude Agent SDK, or on Codex, through `codex app-server` |
+| [`packages/cli`](packages/cli) | the `sous` command: runs, their workers, the tools the agents call, and the page |
+| [`packages/harnesses`](packages/harnesses) | runs a turn on Claude Code, through the Claude Agent SDK, or on Codex, through `codex app-server` |
 
-An architecture test keeps the three in line: what each may import, which outside libraries it
-uses and what it exports.
+An architecture test keeps the two in line: what each may import, which outside libraries it uses
+and what it exports.
 
 ## Development
 
@@ -307,37 +186,35 @@ cd packages/cli && pnpm link --global
 run `pnpm setup` once and open a new shell. To update the build, run `git pull`, then
 `pnpm install` and `pnpm build`.
 
-Run `pnpm test` from the repository root. It builds every package, type-checks them, then runs
-the architecture test, every package's tests and the golden files of `test/baseline`. It needs no credentials and starts no real
-agent. The steps run on fake programs in `test/fakes`. The proofs in `test/proofs` run on the real
-programs, by hand.
+Run `pnpm test` from the repository root. It builds every package, type-checks them, then runs the
+architecture test and every package's tests. It needs no credentials and starts no real agent.
+The runs use the fake programs in `test/fakes`. The cli's stories also run on the real `claude`, on
+Haiku at low effort, with `SOUS_LIVE=1`. The header of `packages/cli/test/live/stories.test.ts`
+shows how.
 
-A release is one version for the three published packages. Write its section in
-`CHANGELOG.md` as `## 0.2.0 (unreleased)`, then run `pnpm release 0.2.0` on `main`. That dates the
-section, sets the version, commits and tags `v0.2.0`. Pushing the tag starts
-`.github/workflows/release.yml`, which runs the tests, publishes to npm, makes the GitHub release.
-A version such as `0.2.0-rc.1` goes to npm's `next` tag.
+A release is one version for the two published packages, `@sous-run/cli` and
+`@sous-run/harnesses`. Write its section in `CHANGELOG.md` as `## 0.2.0 (unreleased)`, then run
+`pnpm release 0.2.0` on `main`. That dates the section, sets the version, commits and tags
+`v0.2.0`. Pushing the tag starts `.github/workflows/release.yml`, which runs the tests, publishes
+to npm and makes the GitHub release. A version such as `0.2.0-rc.1` goes to npm's `next` tag.
 
 The workflow publishes through npm's trusted publishing, so the repository stores no npm token.
-npm only lets a package that exists name its trusted publisher, so the first version goes out by
-hand, once, from a machine logged in to npm with an account in the `sous-run` org:
+npm only lets a package that exists name its trusted publisher, so a new package's first version
+goes out by hand, once, from a machine logged in to npm with an account in the `sous-run` org:
 
 ```sh
 pnpm install && pnpm build
 pnpm release 0.1.0
-for name in harnesses engine cli; do (cd packages/$name && pnpm publish --access public); done
+for name in harnesses cli; do (cd packages/$name && pnpm publish --access public); done
 git push origin main v0.1.0
 ```
 
-Then, on npmjs.com, open each of `@sous-run/harnesses`, `@sous-run/engine` and `@sous-run/cli`.
-Under Settings, add a trusted publisher: GitHub Actions, the repository `AlexMaggioni/sous`, the
-workflow `release.yml`. The workflow run that the tag starts finds 0.1.0 on npm already, skips
-it, and makes the GitHub release. Every later version goes out through the tag alone.
+Then, on npmjs.com, open each package. Under Settings, add a trusted publisher: GitHub Actions,
+the repository `AlexMaggioni/sous`, the workflow `release.yml`. Every later version goes out
+through the tag alone.
 
 `pnpm install` points git at the hooks in `.githooks`. The pre-push hook runs `pnpm test` and stops
-the push when it fails. After a change to what sous prints, `BASELINE_UPDATE=1 node --test
-test/baseline.test.mjs` rewrites the goldens. [AGENTS.md](AGENTS.md) has the rules for working on
-the code.
+the push when it fails. [AGENTS.md](AGENTS.md) has the rules for working on the code.
 
 ## License
 

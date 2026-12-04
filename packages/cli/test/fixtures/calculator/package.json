@@ -1,9 +1,0 @@
-{
-  "name": "calculator",
-  "private": true,
-  "description": "A small calculator. npm test runs its tests.",
-  "type": "module",
-  "scripts": {
-    "test": "node --test"
-  }
-}

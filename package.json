@@ -7,9 +7,8 @@
     "prepare": "git rev-parse --is-inside-work-tree >/dev/null 2>&1 && git config core.hooksPath .githooks || true",
     "build": "pnpm -r run build",
     "typecheck": "pnpm -r run typecheck",
-    "test": "pnpm build && pnpm typecheck && pnpm test:architecture && pnpm -r test && pnpm test:baseline",
+    "test": "pnpm build && pnpm typecheck && pnpm test:architecture && pnpm -r test",
     "test:architecture": "node --test test/architecture.test.mjs",
-    "test:baseline": "node --test test/baseline.test.mjs",
     "release": "node scripts/release.mjs bump"
   },
   "engines": {

@@ -1,7 +1,11 @@
 # Teams: a simpler sous
 
-Status: being built in steps in `packages/engine2`. Step 1, the loop, step 2, the person, step 3,
-helpers and setup, and step 4, the page, are built. Step 5, the switch, is next.
+Status: the `sous` command since the switch on 2026-12-04. Steps 1 to 4 are built, and so is
+step 5 but for its real run on a real repository. That run of `implement-ticket` and the week of
+use, two of the proofs that choice 2 of 2026-12-03 names, are still to do.
+
+It was built as `sous2`, in `packages/engine2` with its home in `~/.sous2`, and renamed `sous` at
+the switch. The dated "Decided" sections keep the old names.
 
 ## Why
 
@@ -757,8 +761,8 @@ The design was silent on these, and step 2 took the simplest choice that fits th
 5. **A long task is a committed script, `wait.sh`.** The Bash tool of Claude Code refuses a plain
    `sleep` in the foreground. Stories 8, 10, 11, 14 and 15 use the script to keep a turn running
    long enough to kill, stop, join, tell or watch it.
-6. **Story 9 is skipped in the live file.** An account cannot reach its usage limit on demand, so
-   only its fake twin in `test/resume.test.ts` proves it.
+6. **Story 9 runs live on a faked limit.** An account cannot reach its usage limit on demand, so
+   a proxy fakes one, as item 11 says. Its fake twin in `test/resume.test.ts` proves it too.
 7. **Story 5 sends its second answer with the page's own POST to `/runs/<id>/tell`,** the call
    the box makes, as the fake twin does. The live stories open no browser.
 8. **Story 10 answers the trust question once and leaves with `/exit`.** The member's worktree is
@@ -773,6 +777,105 @@ The design was silent on these, and step 2 took the simplest choice that fits th
     so it is there as a turn's prompt after the note that names its sender, or in an earlier
     message's note. The brief says that each message is the code word alone. Without that line,
     Haiku called a bare word an empty message and handed to the person.
+11. **Story 9 is the one live story whose event a proxy fakes.** An account cannot reach its
+    usage limit on demand. So the member's claude, on the person's login, talks to the API through
+    `limit-proxy.ts`, a proxy on 127.0.0.1 that the run's `--env-file` names as
+    `ANTHROPIC_BASE_URL`. The proxy forwards each request unchanged and streams each answer back.
+    The first `POST /v1/messages` that holds the story's code word starts the limit, with a reset
+    15 seconds later. Until the reset, the proxy answers each `POST /v1/messages` itself with the
+    429 the API sends at a usage limit. That answer is a `rate_limit_error` with the
+    `anthropic-ratelimit-unified-*` headers set to rejected and to the reset. Claude Code turns
+    those headers into its rejected `rate_limit_event`, with the reset as `resetsAt`, and ends the
+    turn. The harness's `usage_limit`, the run's wait, what `sous2 status` shows and the turn after
+    the reset in the same session then run as they would at a limit the API set.
+
+    The proxy rejects every `POST /v1/messages` until the reset, not only the first. Under the
+    Agent SDK, claude sends a second request with a session's first prompt, for the session's
+    title, next to the turn's own request. Both hold the code word. A proxy that rejected one
+    request alone rejected the title's, let the turn's through, and the turn ended done with no
+    wait. Through the proxy, the title's request asked for Haiku at medium effort. Sessions that
+    talk to the API directly get a title too, so they send that request as well. In story 9 the
+    limit rejects it.
+
+    Claude treats a base URL that is not Anthropic's as a third-party endpoint. Through the proxy,
+    its requests carry fewer tools than a direct session's and no advisor tool. When this was
+    written they carried 14 tools and 2 system blocks, where story 8's carried 16 and 3.
+
+    The proxy keeps two values of each `POST /v1/messages` body, its model and its
+    `output_config.effort`. Story 9 checks that every request the proxy forwarded asked for Haiku
+    at low effort, and that every request named Haiku. The requests carry the person's login, so
+    the proxy keeps no header and no other part of a body. Its lines name only the method, the
+    path, the status and the ratelimit headers of the answers it made. `test/limit-proxy.test.ts`
+    runs the proxy in the default tests against a local fake API, with a made-up token, including
+    an answer the API cuts short.
+
+## Decided at the switch
+
+The owner switched on 2026-12-04, before the real `implement-ticket` run and the week of use that
+choice 2 of 2026-12-03 names. The design was silent on these, and the switch took them.
+
+1. **The switch built nothing new.** The new engine became `sous` as it was at step 4, with the
+   names changed, one refusal added (item 6) and the code the old engine alone used deleted.
+2. **`packages/engine2` became `packages/cli`.** The package is `@sous-run/cli` at 0.1.0, and its
+   bin `sous` is `dist/cli.js`. The commands moved from `cli.ts` to `main.ts`, and `cli.ts` is
+   the entry, which was `bin.ts`. The package publishes `dist`, `page`, `skill`, its own
+   `README.md`, `LICENSE` and `NOTICE`. `scripts/pack.mjs` copies only `LICENSE` and `NOTICE` in
+   before a pack and removes them after.
+3. **Every `sous2` name became `sous`.** The command, the home `~/.sous`, `SOUS_HOME`, the live
+   tests' `SOUS_LIVE` and `SOUS_LIVE_CLAUDE`, the test refs `refs/worktree/sous/tests/<run>`, and
+   each text that names the command. The runs `sous2` made in `~/.sous2` stay there, and `sous`
+   does not read them.
+4. **`sous` shares `~/.sous` with sous 0.1.0, and moves and deletes none of its files.** It reads
+   only `claudePath` and `codexPath` from `config.json`, its own runs, which are the folders of
+   `runs/` that hold a `run.json`, and the `.md` workflows. An old run's id, such as
+   `mwr2y79g-vaba0h`, never matches a new one, such as `20261204-123728-bcdf`, so an old id and
+   the old `runs/projects/` folder are no run. Each command says there is no such run and exits 2,
+   and the page gives 404. An old worktree in `worktrees/` and its branch `sous/<old id>` stay
+   until the person deletes them. The changelog tells the person, with 0.1.0 and before they
+   upgrade, to finish old runs, to run `sous daemon stop` and then `sous daemon uninstall`, and to
+   stop each `sous serve`. It also says how to stop an old service or `sous serve` that still runs
+   after the upgrade, by the `pid` field of `~/.sous/daemon.pid`, and how to remove a service file
+   left installed, since launchd or systemd would start `sous daemon run` every 10 seconds.
+5. **One test runs the built `sous` in a home that 0.1.0 left.** `old-home.test.ts` fills a temp
+   home with made-up copies of the old files, runs `dist/cli.js` through every command and the
+   page, and checks that every old file and folder is as it was. `world(t, rules, { built: true })`
+   runs the built file. `pnpm test` builds it first, and the other tests still run the source.
+6. **A name that stands for a JavaScript workflow of 0.1.0 is refused.** When `sous run` or
+   `sous check` finds no `.md` workflow for a name, it looks where 0.1.0 looked. A file
+   `<name>.workflow.js`, `<name>.workflow.mjs`, `<name>.js` or `<name>.mjs` in the same two
+   folders is an old workflow. So is the path of a `.js` or `.mjs` file with a line that starts
+   `export const meta`, which 0.1.0 required as a workflow's first statement. Either makes the
+   command exit 2 with a message that names the file. A folder, or another `.js` file such as
+   `app.js`, is no old workflow, and `sous run` takes its name for a one-word prompt, as it did
+   for every such name before the refusal.
+7. **What the commands table lists and the switch did not build stays out.** `sous workflows`,
+   `doctor`, `update`, `skill` and `hook`, the `result` route option, and the automatic cleanup of
+   merged worktrees. `schedule`, `daemon`, `trigger` and `account`, which this design froze, went
+   with the old engine, since their code started old runs. Step 6 of the build order moves
+   schedules, triggers and accounts to the new start. `sous --version` went too, and
+   `sous version` stays.
+8. **The exit codes of `sous wait` are the new ones.** 0 done, 1 failed, 2 a wrong call or an
+   unknown run, 3 waits for the person, 4 stopped, 5 timeout. The changelog names this as a
+   breaking change, since 0.1.0 used 2 for paused, 3 for stopped and 4 for a question.
+9. **`@sous-run/engine` is not published again.** It stays on npm at 0.1.0. A release publishes
+   `@sous-run/cli` and `@sous-run/harnesses`.
+10. **`harnesses` stays as it was.** Its entry still exports 12 names that only the old engine
+    imported, and only its tests import `matches` from `tools.ts`. The architecture test records
+    both in its table of known breaks, rather than the switch pruning the package.
+11. **The golden files went with the old command.** They pinned what the old `sous` printed. The
+    architecture test now covers two packages, `cli` and `harnesses`, and its rule for the Inside
+    table reads `packages/cli/README.md`.
+12. **The skill stays at `packages/cli/skill/sous/SKILL.md`, and no command installs it.** The
+    package ships it, and the README says to link the folder into `~/.claude/skills/sous`. It and
+    `sous help` each fit on one screen.
+13. **The new runs keep `worktrees/<run>` and `sous/<run>`, though a 0.1.0 service that still
+    runs would delete them.** Each hour that service removes the clean worktrees in
+    `~/.sous/worktrees` whose branch is merged into the project's branch, in each project a 0.1.0
+    run used. A new run's worktree has no commit of its own at first, so it is one of them. Another
+    folder for the new worktrees would keep them clear of that cleanup. But the old service would
+    still start schedules, triggers and resumes on the old code, so only stopping it makes the
+    upgrade safe, and the changelog's upgrade steps stop it. The names stay as this design, the
+    READMEs and the tests give them.
 
 ## Still open
 
