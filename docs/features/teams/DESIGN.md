@@ -754,6 +754,10 @@ The design was silent on these, and step 2 took the simplest choice that fits th
    the box makes, as the fake twin does. The live stories open no browser.
 8. **Story 10 answers the trust question once and leaves with `/exit`.** The member's worktree is
    new to claude, so the interactive session asks first, as in the harnesses' live join test.
+   The question can show before it takes keys, so the person moves to Yes and confirms from what
+   the screen shows, two seconds apart.
+9. **A message sent mid-turn is found in claude's session as an attachment.** Claude Code keeps
+   it as a `queued_command` attachment, not as a user message, so story 11 reads it there.
 
 ## Still open
 
