@@ -1,14 +1,16 @@
 // The example workflows for sous2 in examples/. Each .md file passes the real `sous2 check`, each
-// route script does what its top comment says when it runs in a temporary repository, and
-// textkit's ticket.md runs on the fakes from its start to done.
+// route command is an executable script of its example, each script does what its top comment
+// says when it runs in a temporary repository, and textkit's ticket.md runs on the fakes from its
+// start to done.
 
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { accessSync, constants, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+import { parseWorkflow } from "../src/workflow.js";
 import { git, handoff, recordOf, thread, world } from "./helpers/world.js";
 
 const EXAMPLES = resolve(dirname(fileURLToPath(import.meta.url)), "../../../examples");
@@ -87,6 +89,42 @@ test("each example workflow passes the real sous2 check", async (t) => {
     assert.equal(checked.code, 0, `sous2 check ${file}\nstdout:\n${checked.stdout}\nstderr:\n${checked.stderr}`);
     assert.equal(checked.stdout.trim(), `${file} is fine.`);
   }
+});
+
+test("each route command of an example workflow is an executable script of its example, with a comment at its top", () => {
+  const seen: string[] = [];
+  for (const [example, name] of WORKFLOWS) {
+    const file = join(EXAMPLES, example, ".sous", "workflows", `${name}.md`);
+    const { workflow, problems } = parseWorkflow(readFileSync(file, "utf8"), file);
+    assert.deepEqual(problems, [], file);
+    for (const [member, { to }] of Object.entries(workflow!.team.members)) {
+      for (const [target, { run }] of Object.entries(to)) {
+        if (run === undefined) continue;
+        const where = `${name}.md, the route from ${member} to ${target}`;
+        assert.match(run, /^scripts\/[a-z-]+\.sh$/, where);
+        const path = join(EXAMPLES, example, run);
+        accessSync(path, constants.X_OK);
+        const [shebang, comment] = readFileSync(path, "utf8").split("\n");
+        assert.equal(shebang, "#!/usr/bin/env bash", path);
+        assert.match(comment ?? "", /^# \S/, `${where}: ${run} says at its top what it does`);
+        seen.push(`${example}/${run}`);
+      }
+    }
+  }
+  assert.deepEqual(
+    [...new Set(seen)].sort(),
+    [
+      "build/scripts/commit-proofs.sh",
+      "build/scripts/commit-ticket.sh",
+      "build/scripts/stage-tests.sh",
+      "implement-ticket/scripts/checks.sh",
+      "implement-ticket/scripts/lock-tests.sh",
+      "implement-ticket/scripts/open-pr.sh",
+      "textkit/scripts/commit.sh",
+      "textkit/scripts/save-drafts.sh",
+      "textkit/scripts/tests.sh",
+    ],
+  );
 });
 
 test("textkit's tests.sh runs the --test command, npm test by default, and fails when the tests fail", (t) => {
