@@ -1,6 +1,6 @@
 # Teams: a simpler sous
 
-Status: a proposal for the owner to review. Nothing here is built.
+Status: being built in steps in `packages/engine2`. Step 1, the loop, is built.
 
 ## Why
 
@@ -338,6 +338,42 @@ format.
 4. **The file** is Markdown with frontmatter in `.sous/workflows/`.
 5. **One `stop`.** It keeps the folder and the sessions. `discard` deletes them. There is no
    `pause`.
+
+## Decided while building step 1
+
+The design was silent on these, and step 1 took the simplest choice that fits the model.
+
+1. **Reply texts.** An accepted handoff tells the agent to end its turn. A refusal says why and,
+   when the target is wrong or missing, lists every name the member can hand to.
+2. **The note.** Its parts are joined by a line of `---`. They are the brief when the session has
+   not had it, each earlier waiting message with its sender, and the sender of the prompt.
+3. **A failed command is a line of the thread.** `messages.jsonl` keeps it as
+   `{ failed, from, to, at }`, so status and log show the attempt. No message goes.
+4. **The briefed flag.** `members.json` records whether a member's session has had the brief, so a
+   later turn in that session does not get it again. A fresh member's new session gets it again.
+5. **Workflow or prompt.** `sous2 run X` reads X as a workflow when it ends in `.md` or when a
+   workflow file named X exists. Otherwise X is the prompt.
+6. **Exit codes of wait and run --wait.** 0 done, 1 failed or interrupted, 2 a wrong call or an
+   unknown run, 3 waits for the person, 4 stopped, 5 the timeout passed.
+7. **The command's environment.** A route's command runs in the run's folder with the message on
+   stdin. It gets `SOUS2_RUN_ID` and each input as `SOUS_INPUT_<NAME>`. Sous keeps the last 200,000
+   characters of its output.
+8. **The result.** It is the message to done. When the route to done has a command, the
+   command's output follows the message.
+9. **Codex from `.codex/agents`.** A member whose agent file is in a `.codex/agents` folder runs on
+   Codex. Any other member runs on Claude Code.
+10. **The stop reason.** A stopped run's reason names the signal the worker got, SIGTERM from
+    `sous2 stop` or a signal sent by hand.
+11. **No work left.** When no member has a message to work on, nothing went to done and nothing
+    waits for the person, the run fails and says so.
+12. **The person needs no route.** Every member may hand to the person, listed in `to` or not.
+13. **The first message to done ends the run.** Once its sender's turn has ended, the run waits
+    for the other running turns, then ends with that message as the result.
+14. **The prompt is the last waiting message.** The note holds the earlier waiting messages, so
+    none is lost when two arrive before a member works.
+15. **A second handoff in a turn is refused.** The reply tells the agent to end its turn.
+16. **The receiver starts after the sender's turn ends.** The message is written when the tool is
+    called, but its receiver does not start until the sender's turn is over.
 
 ## Still open
 
