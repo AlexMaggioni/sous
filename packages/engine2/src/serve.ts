@@ -128,7 +128,10 @@ export async function serve(home: Pick<HomePaths, "runs">, options: { port?: num
 
   async function handle(request: IncomingMessage, response: ServerResponse): Promise<void> {
     if (!hosts().includes(request.headers.host ?? "")) return reply(response, 403, "text/plain; charset=utf-8", "This server answers only at 127.0.0.1 or localhost.");
-    const path = new URL(request.url ?? "/", "http://127.0.0.1").pathname;
+    // A target that starts with / is a path. Read against a base, one that starts with // would
+    // name a host instead.
+    const target = request.url ?? "/";
+    const path = new URL(target.startsWith("/") ? `http://127.0.0.1${target}` : target, "http://127.0.0.1").pathname;
     const parts = partsOf(path);
     if (!parts) return reply(response, 400, "text/plain; charset=utf-8", "The path has a % that starts no escape.");
     if (request.method === "POST") {

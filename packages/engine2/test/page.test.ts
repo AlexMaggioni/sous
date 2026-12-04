@@ -5,6 +5,7 @@
 
 import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
+import { request } from "node:http";
 import { join } from "node:path";
 import { test } from "node:test";
 import { readMembers, readMessages } from "../src/store.js";
@@ -329,4 +330,31 @@ test("a path with a % that starts no escape gets 400, for a page and for a post"
   }
   const posted = await fetch(new URL("/runs/%E0%A4%A/stop", url), { method: "POST", headers: { "content-type": "application/json" }, body: "{}" });
   assert.equal(posted.status, 400);
+});
+
+/** What the server answers to a request whose target is `path` exactly as written, which fetch would resolve first. */
+function rawGet(url: string, path: string): Promise<{ status: number; text: string }> {
+  return new Promise((done, failed) => {
+    const asked = request(new URL(url), { path }, (response) => {
+      let text = "";
+      response.setEncoding("utf8");
+      response.on("data", (chunk: string) => (text += chunk));
+      response.on("end", () => done({ status: response.statusCode!, text }));
+    });
+    asked.on("error", failed);
+    asked.end();
+  });
+}
+
+test("a path that starts with // is a path, not a host", async (t) => {
+  const w = world(t, [{ match: "^Fix the bug\\.$", calls: [handoff("Fixed the bug.")], answer: "Done." }]);
+  const id = await start(w, "Fix the bug.");
+  assert.equal((await w.sous2("wait", id)).code, 0);
+  const url = await w.serve();
+  const runs = await rawGet(url, "//");
+  assert.equal(runs.status, 200, runs.text);
+  assert.ok(runs.text.includes(id), "the runs page lists the run");
+  const shown = await rawGet(url, `//runs/${id}`);
+  assert.equal(shown.status, 200, shown.text);
+  assert.ok(shown.text.includes("Fixed the bug."), "the run's page shows its result");
 });
