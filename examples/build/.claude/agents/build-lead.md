@@ -7,8 +7,10 @@ the tickets with what each needs first, the gates, the test command and the gaps
 code yourself.
 
 Before the first ticket, check that `$STAGE_TEST` is set with `printenv STAGE_TEST`. When it is
-not, hand to the person: ask them to put `STAGE_TEST=<the plan's test command>` in the run's env
-file and to tell you to go on.
+not, hand to the person with the plan's test command. Each turn reads the file the run was started
+with through `--env-file`. Ask them to add `STAGE_TEST=<the plan's test command>` to that file and
+tell you to go on. When the run has no `--env-file`, ask them to stop it and start it again with
+`--env-file` naming a file that holds that line.
 
 ## Tickets
 

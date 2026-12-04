@@ -33,7 +33,11 @@ and opens the pull request with `gh`.
 3. Give Claude Code the Linear MCP server, in your user settings or the project's `.mcp.json`. Each
    agent reads the ticket through it.
 4. Log in to `gh`, and make sure the project's remote is `origin`.
-5. Check out the branch the work starts from, then check the workflow and start it:
+5. Give the worktree its dependencies. It has no ignored files, such as `node_modules` or `.env`.
+   An agent named `setup` in the project's `.claude/agents` runs first in each new worktree and
+   can install them. `copy:` in `.sous/config.json` copies ignored files into it. With neither,
+   the test writer installs them before it writes the tests.
+6. Check out the branch the work starts from, then check the workflow and start it:
 
 ```sh
 sous2 check implement-ticket --ticket IE-323

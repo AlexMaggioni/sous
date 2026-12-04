@@ -225,6 +225,16 @@ test("build's commit-ticket.sh commits the ticket's work titled with the message
   );
   assert.equal(git(dir, "log", "-1", "--format=%s"), "T3 Parse the config file");
   assert.equal(git(dir, "show", "--name-only", "--format=", "HEAD"), "parse.js");
+
+  // A worktree whose path has a space gets a land command the shell reads as one argument.
+  const spaced = join(tempDir(t, "build"), "ticket T4");
+  cpSync(dir, spaced, { recursive: true });
+  writeFileSync(join(spaced, "load.js"), "export const load = () => ({});\n");
+  const quoted = script(spaced, "scripts/commit-ticket.sh", { input: "T4 Load the config file\n", env: { STAGE_TEST: "true" } });
+  assert.equal(quoted.code, 0, quoted.out);
+  const land = /^Land it with: scripts\/land\.sh (.+)$/m.exec(quoted.out)?.[1] ?? "";
+  const read = spawnSync("bash", ["-c", `printf '%s\\n' ${land}`], { encoding: "utf8" });
+  assert.equal(read.stdout, `${realpathSync(spaced)}\n`, quoted.out);
 });
 
 test("build's land.sh rebases a ticket's branch on the run's branch and fast-forwards to it, and leaves a conflict as it was", (t) => {

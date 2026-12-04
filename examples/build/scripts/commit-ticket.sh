@@ -23,4 +23,4 @@ else
   echo "Committed $(git rev-parse --short HEAD): $title"
 fi
 echo "The ticket's work is on the branch $(git rev-parse --abbrev-ref HEAD) in $PWD."
-echo "Land it with: scripts/land.sh $PWD"
+printf 'Land it with: scripts/land.sh %q\n' "$PWD"

@@ -115,7 +115,10 @@ says what it checks or does. It gets the message on stdin and each input as `SOU
 A run in a worktree has only the committed files, so commit the scripts in your project.
 
 sous2 reads agents from `.claude/agents`, not from `.rulesync`, so generate them in the textkit copy
-first. A member with no agent file runs as a plain session, so the workflows also run without them.
+first. For a member with no agent file in the project, sous2 takes the file of the same name in
+your own agents folder, `~/.claude/agents` or the one in `$CLAUDE_CONFIG_DIR`. So your own
+`implementer` or `reviewer` runs in the textkit one's place. Only a name with no file in either
+place runs as a plain session.
 
 ```sh
 cd ~/textkit

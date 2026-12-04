@@ -59,6 +59,9 @@ and the project's commands. The command for the whole test suite is `{{test}}`.
 
 ## The test writer
 
+The run's worktree holds only committed files. When the tests cannot run because the project's
+dependencies are missing, install them first, as the project's own instructions say.
+
 Write the ticket's tests and only its tests, as your instructions say. When the ticket leaves open
 something that matters, hand your questions to the person before you write a test. Then hand to the
 implementer. That handoff runs `scripts/lock-tests.sh`, which commits your work and locks those
