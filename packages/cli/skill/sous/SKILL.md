@@ -26,11 +26,12 @@ Never wait with sleep or a loop of `sous status`. The exit code says why it retu
 
 ## When it waits for the person
 
-`question` holds what a member asked. Show it to the user in full, and pass their words on with
-`sous tell <run> [member] "<text>"`. A question with `"approval": true` waits for
-`sous approve <run>`, or for a `tell` that sends the work back. Never answer or approve with a
-choice you made. If the user is away, say the run waits for them, and stop. `sous join <run>
-<member>` opens the member's session in a terminal, so give that command to the user to type.
+`question` holds what a member asked, as plain text. Show it to the user in full, and pass their
+words on with `sous tell <run> [member] "<text>"`. `sous status <run> --json` also gives
+`"approval": true` when the run waits for `sous approve <run>`, or for a `tell` that sends the work
+back. Never answer or approve with a choice you made. If the user is away, say the run waits for
+them, and stop. `sous join <run> <member>` opens the member's session in a terminal, so give that
+command to the user to type.
 
 ## When it ends
 
