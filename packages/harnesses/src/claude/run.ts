@@ -107,7 +107,11 @@ function offersAuto(models: ModelInfo[], model: string | undefined): boolean {
   return row === undefined || row.supportsAutoMode === true;
 }
 
-/** The prompt's message. Its uuid tells the turn the program starts for it from one it starts by itself. */
+/**
+ * The prompt's message. Its uuid tells the turn the program starts for it from one it starts by itself.
+ * The model gets a message's text blocks with nothing between them, so the note ends with a blank
+ * line. Without it, Haiku read "...from implementer." and "FIRST-TRY" as "implementer.FIRST-TRY".
+ */
 function userMessage(step: Step, uuid: string): SDKUserMessage {
   const images = (step.images ?? []).map((image) => ({
     type: "image" as const,
@@ -115,7 +119,7 @@ function userMessage(step: Step, uuid: string): SDKUserMessage {
   }));
   return {
     type: "user",
-    message: { role: "user", content: [...(step.note === undefined ? [] : [{ type: "text" as const, text: step.note }]), { type: "text", text: step.prompt }, ...images] },
+    message: { role: "user", content: [...(step.note === undefined ? [] : [{ type: "text" as const, text: `${step.note}\n\n` }]), { type: "text", text: step.prompt }, ...images] },
     parent_tool_use_id: null,
     uuid: uuid as UUID,
   };

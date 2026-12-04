@@ -91,7 +91,9 @@ export interface Step {
   prompt: string;
   /** Another text of the same user message, before the prompt: a text block on Claude Code, a
    *  text input item on Codex. It never joins the prompt's own text. Claude Code reads a slash
-   *  command only from the message's last text block, so the prompt goes last. */
+   *  command only from the message's last text block, so the prompt goes last. The Claude Code
+   *  adapter adds a blank line after the note, since the model gets the blocks with nothing between
+   *  them. */
   note?: string;
   images?: Image[];
   cwd: string;
