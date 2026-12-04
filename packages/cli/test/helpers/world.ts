@@ -4,7 +4,9 @@
 //
 // The world lives in a new folder inside HOME, which test/with-temp-home.mjs points at a temp
 // folder. Its folder holds the sous home, the project, the rules, the log and the fakes'
-// sessions. sous runs from its source through tsx, so the tests need no build of packages/cli.
+// sessions. sous runs from its source through tsx, so the tests need no build of packages/cli. A
+// world made with { built: true } runs the built dist/cli.js instead, the file the package's bin
+// names. pnpm test builds it first.
 
 import assert from "node:assert/strict";
 import { execFileSync, spawn, type ChildProcess } from "node:child_process";
@@ -18,6 +20,7 @@ import { readMessages, readRecord, runPaths, type RunPaths, type RunRecord } fro
 const HERE = dirname(fileURLToPath(import.meta.url));
 const FAKES = resolve(HERE, "../../../../test/fakes");
 const BIN = resolve(HERE, "../../src/cli.ts");
+const BUILT = resolve(HERE, "../../dist/cli.js");
 /** tsx's loader, by its full URL, since the project folder sous runs in cannot resolve it. */
 const TSX = import.meta.resolve("tsx");
 const HOLDER = resolve(HERE, "lock-holder.ts");
@@ -114,8 +117,9 @@ export function git(cwd: string, ...args: string[]): string {
   return execFileSync("git", args, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
 }
 
-/** A new world. It closes when the test `t` ends. */
-export function world(t: { after(fn: () => void): void }, rules: FakeRule[] = []): World {
+/** A new world. It closes when the test `t` ends. With `built`, sous runs from dist/cli.js. */
+export function world(t: { after(fn: () => void): void }, rules: FakeRule[] = [], options: { built?: boolean } = {}): World {
+  if (options.built && !existsSync(BUILT)) throw new Error(`${BUILT} is missing. Build it with pnpm --filter @sous-run/cli build.`);
   const realHome = realpathSync(homedir());
   // A world outside a temp HOME would write into the person's real home folder.
   if (!realHome.startsWith(realpathSync(tmpdir()) + sep)) throw new Error(`HOME is ${realHome}, not a temp folder. Start the test through test/with-temp-home.mjs.`);
@@ -151,7 +155,8 @@ export function world(t: { after(fn: () => void): void }, rules: FakeRule[] = []
     const env: NodeJS.ProcessEnv = { ...process.env };
     for (const name of DROPPED) delete env[name];
     Object.assign(env, { SOUS_HOME: home, FAKE_LOG: logFile, FAKE_RULES: rulesFile }, extra.env);
-    const child = spawn(process.execPath, ["--import", TSX, BIN, ...args], { cwd: extra.cwd ?? projectDir, env, stdio: ["ignore", "pipe", "pipe"] });
+    const command = options.built ? [BUILT, ...args] : ["--import", TSX, BIN, ...args];
+    const child = spawn(process.execPath, command, { cwd: extra.cwd ?? projectDir, env, stdio: ["ignore", "pipe", "pipe"] });
     running.add(child);
     return child;
   };

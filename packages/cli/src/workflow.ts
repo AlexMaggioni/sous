@@ -3,7 +3,7 @@
 // brief, where {{name}} takes an input.
 //
 // parseWorkflow and bindInputs decide from the text they get, so `sous check` and `sous run`
-// name the same problems. findWorkflow is the only part that reads the disk.
+// name the same problems. findWorkflow and findOldWorkflow are the only parts that read the disk.
 
 import { existsSync } from "node:fs";
 import { basename, isAbsolute, join, resolve } from "node:path";
@@ -304,6 +304,20 @@ export function findWorkflow(name: string, projectDir: string, homeWorkflows: st
   }
   if (!/^[A-Za-z0-9._-]+$/.test(name)) return undefined;
   return [join(projectDir, ".sous", "workflows", `${name}.md`), join(homeWorkflows, `${name}.md`)].find((file) => existsSync(file));
+}
+
+/**
+ * The JavaScript workflow of the old sous that a name stands for: a path to an existing .js or .mjs
+ * file, else <name>.js or <name>.mjs in the same two folders. This sous runs none of them.
+ */
+export function findOldWorkflow(name: string, projectDir: string, homeWorkflows: string): string | undefined {
+  if (/\.m?js$/.test(name)) {
+    const file = isAbsolute(name) ? name : resolve(name);
+    return existsSync(file) ? file : undefined;
+  }
+  if (!/^[A-Za-z0-9._-]+$/.test(name)) return undefined;
+  const dirs = [join(projectDir, ".sous", "workflows"), homeWorkflows];
+  return dirs.flatMap((dir) => [join(dir, `${name}.js`), join(dir, `${name}.mjs`)]).find((file) => existsSync(file));
 }
 
 /**

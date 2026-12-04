@@ -34,7 +34,7 @@ import {
 } from "./store.js";
 import { APPROVED } from "./words.js";
 import { runWorker } from "./worker.js";
-import { DONE, OVERSEER, PERSON, promptTeam, teamOfNames, type Team } from "./workflow.js";
+import { DONE, findOldWorkflow, OVERSEER, PERSON, promptTeam, teamOfNames, type Team } from "./workflow.js";
 
 const HELP = `sous runs a team of agent sessions that hand work to each other, in the background.
 
@@ -168,7 +168,10 @@ function check(home: HomePaths, args: string[], cwd: string, out: (text: string)
   const parsed = parseArgs(args, {}, true);
   if (parsed.positionals.length !== 1) throw new Usage("sous check takes one workflow: a name or a path to a .md file.");
   const loaded = loadWorkflow(parsed.positionals[0]!, parsed.inputs, cwd, home.workflows);
-  if (!loaded) throw new Usage(`There is no workflow ${parsed.positionals[0]} in .sous/workflows or ${home.workflows}.`);
+  if (!loaded) {
+    refuseOldWorkflow(parsed.positionals[0]!, cwd, home);
+    throw new Usage(`There is no workflow ${parsed.positionals[0]} in .sous/workflows or ${home.workflows}.`);
+  }
   if (loaded.problems.length === 0) {
     out(`${loaded.file} is fine.`);
     return 0;
@@ -176,6 +179,12 @@ function check(home: HomePaths, args: string[], cwd: string, out: (text: string)
   out(`${loaded.file} has ${loaded.problems.length === 1 ? "a problem" : `${loaded.problems.length} problems`}:`);
   for (const problem of loaded.problems) out(`- ${problem}`);
   return 1;
+}
+
+/** Refuses a name that stands for a JavaScript workflow of the old sous, rather than take it for a prompt. */
+function refuseOldWorkflow(name: string, cwd: string, home: HomePaths): void {
+  const file = findOldWorkflow(name, cwd, home.workflows);
+  if (file) throw new Usage(`${file} is a JavaScript workflow of the old sous. This sous runs only .md workflows, from .sous/workflows or ${home.workflows}.`);
 }
 
 /** The team, brief and place a run starts with, from a workflow, --team or a prompt. */
@@ -187,6 +196,7 @@ function teamOf(home: HomePaths, parsed: Parsed, cwd: string) {
     const workflow: RunRecord["workflow"] = { name: loaded.workflow.name, file: loaded.file };
     return { team: loaded.workflow.team, place: loaded.workflow.place, copy: loaded.workflow.copy, brief: loaded.brief, inputs: loaded.inputs, workflow };
   }
+  if (typeof parsed.flags.team !== "string" && parsed.positionals.length === 1) refuseOldWorkflow(parsed.positionals[0]!, cwd, home);
   const brief = parsed.positionals.join(" ").trim();
   if (!brief) throw new Usage("sous run needs a prompt or a workflow. See sous help.");
   const given = Object.keys(parsed.inputs);
