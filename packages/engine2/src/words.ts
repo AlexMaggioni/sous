@@ -5,7 +5,7 @@ import type { CommandResult, Message } from "./store.js";
 import { DONE, PERSON, type Member } from "./workflow.js";
 
 /** The prompt of a turn that follows a turn with no accepted handoff. */
-export const CONTINUE = "Continue, or hand off when you are done.";
+const CONTINUE = "Continue, or hand off when you are done.";
 
 /** The tool's name on Claude Code. On Codex the server and the tool are named the same. */
 const TOOL = "mcp__sous__handoff";
@@ -13,7 +13,7 @@ const TOOL = "mcp__sous__handoff";
 const list = (names: string[]) => names.join(", ");
 
 /** Every name a member may hand to: its routes, then the person. */
-export const targetsOf = (member: Member): string[] => [...Object.keys(member.to).filter((name) => name !== PERSON), PERSON];
+const targetsOf = (member: Member): string[] => [...Object.keys(member.to).filter((name) => name !== PERSON), PERSON];
 
 /** The lines sous2 adds to the member's system prompt. */
 export function systemWords(name: string, member: Member): string {
