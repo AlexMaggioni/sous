@@ -1,3 +1,0 @@
-$ sous schedule list
-exit 0
-no schedules
