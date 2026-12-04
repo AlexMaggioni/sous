@@ -644,6 +644,17 @@ The design was silent on these, and step 2 took the simplest choice that fits th
 6. **The textkit examples keep their agents in `.rulesync/subagents`.** sous2 reads
    `.claude/agents`, so `examples/README.md` says to run `rulesync generate` in the copy first. A
    name with no agent file runs as a plain session, so the workflows also run without it.
+7. **The emails workflow works in the project folder,** with `place: folder`, since it changes no
+   code. The old workflow had no place at all. `drafts.md` lands in the project folder, as before.
+8. **Only the brief keeps the mail writer from handing to `done` before the person approves.** The
+   route to the person has `approval: true`, but a route to `done` cannot ask whether the person
+   approved.
+9. **The approved message goes to `drafts.md` whole:** the drafts, then the emails that need no
+   reply. The old workflow kept that list out of the file and returned it apart.
+10. **The factory is one run per ticket.** sous2 has no triggers yet, so a shell loop over
+    `tickets/` or over Linear keys starts the runs, one `sous2 run factory --ticket` each. The
+    input takes the ticket's text or a Linear key, which the members read through their Linear
+    tools. With a key, the commit's title is the key.
 
 ## Still open
 

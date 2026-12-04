@@ -4,7 +4,7 @@
 
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { test } from "node:test";
@@ -34,7 +34,11 @@ const WORD_COUNT_OLD = "  return text.split(/\\s+/).length;";
 const WORD_COUNT_FIX = '  const words = text.trim();\n  return words === "" ? 0 : words.split(/\\s+/).length;';
 
 /** The example workflows and the inputs each needs to pass check. */
-const WORKFLOWS: Array<[example: string, name: string, inputs: string[]]> = [["textkit", "ticket", ["--ticket", "TK-1"]]];
+const WORKFLOWS: Array<[example: string, name: string, inputs: string[]]> = [
+  ["textkit", "ticket", ["--ticket", "TK-1"]],
+  ["textkit", "emails", []],
+  ["textkit", "factory", ["--ticket", "TK-3"]],
+];
 
 /** The test's own variables, without the one that would make a `node --test` a script runs think it is inside this test. */
 function scriptEnv(extra: Record<string, string> = {}): NodeJS.ProcessEnv {
@@ -115,6 +119,21 @@ test("textkit's commit.sh commits only when the tests pass, titles the commit wi
   assert.equal(again.code, 0, again.out);
   assert.match(again.out, /The ticket changed no file, so there is nothing to commit\./);
   assert.equal(git(dir, "rev-parse", "--short", "HEAD"), head);
+});
+
+test("textkit's save-drafts.sh saves the message to drafts.md and refuses an empty one", (t) => {
+  const dir = exampleRepo(t, "textkit");
+  const drafts = "To: Dana Okafor <dana@northwind.example>\nSubject: Re: Team plan pricing\n\nHi Dana, we will come back to you with the price.\n\nThe textkit team\n";
+
+  const empty = script(dir, "scripts/save-drafts.sh", { input: " \n\n" });
+  assert.equal(empty.code, 1, empty.out);
+  assert.match(empty.out, /The message has no drafts, so nothing was saved\./);
+  assert.equal(existsSync(join(dir, "drafts.md")), false);
+
+  const saved = script(dir, "scripts/save-drafts.sh", { input: drafts });
+  assert.equal(saved.code, 0, saved.out);
+  assert.equal(saved.out, `Saved the drafts to ${realpathSync(dir)}/drafts.md. Nothing was sent.\n`);
+  assert.equal(readFileSync(join(dir, "drafts.md"), "utf8"), drafts);
 });
 
 test("textkit's ticket.md runs from its start to done: the tests gate the reviewer, and the route to done commits the ticket", async (t) => {

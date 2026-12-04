@@ -490,7 +490,7 @@ exit 0
     },
     "environment": {
       "git": {
-        "head": "9bbf81e372e00c779a2f383185a4e9ba7ad56d64",
+        "head": "8f8fac518bdb18024383cbad415316ddcfb39379",
         "dirtyDigest": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
       }
     },
@@ -498,7 +498,7 @@ exit 0
       "format": "identity-v1",
       "terminalEnvironment": {
         "git": {
-          "head": "9bbf81e372e00c779a2f383185a4e9ba7ad56d64",
+          "head": "8f8fac518bdb18024383cbad415316ddcfb39379",
           "dirtyDigest": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
         }
       }
@@ -720,7 +720,7 @@ exit 0
     },
     "environment": {
       "git": {
-        "head": "9bbf81e372e00c779a2f383185a4e9ba7ad56d64",
+        "head": "8f8fac518bdb18024383cbad415316ddcfb39379",
         "dirtyDigest": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
       }
     },
@@ -728,7 +728,7 @@ exit 0
       "format": "identity-v1",
       "terminalEnvironment": {
         "git": {
-          "head": "9bbf81e372e00c779a2f383185a4e9ba7ad56d64",
+          "head": "8f8fac518bdb18024383cbad415316ddcfb39379",
           "dirtyDigest": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
         }
       }
