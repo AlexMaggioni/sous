@@ -62,6 +62,8 @@ export function startHelper(home: HomePaths, run: RunPaths, member: string, fold
   }
   const entry = locked(run, () => {
     const record = readRecord(run)!;
+    // A run that no longer runs starts no helper, so a stop can read its helpers as final.
+    if (record.status !== "running") return undefined;
     const helpers = record.helpers ?? [];
     const taken = new Set([...Object.keys(record.team.members), ...helpers.map((helper) => helper.name), PERSON, DONE]);
     let name = asked;
@@ -72,6 +74,7 @@ export function startHelper(home: HomePaths, run: RunPaths, member: string, fold
     updateRecord(run, (r) => (r.helpers ??= []).push(made));
     return made;
   });
+  if (!entry) return replies.startNoTurn();
   const overseer = parent.overseer ? (parent.team.members[parent.overseer]?.agent ?? parent.overseer) : undefined;
   try {
     launchRun({
@@ -88,7 +91,7 @@ export function startHelper(home: HomePaths, run: RunPaths, member: string, fold
   } catch (error) {
     // A helper whose worker could not start has a failed run, which the reply reports, so its
     // ending is not delivered again. One that has no run is no helper.
-    const child = readRecord(helperRun(run, entry.id));
+    const child = failUnstarted(helperRun(run, entry.id), reasonOf(error));
     updateRecord(run, (r) => {
       if (child) r.helpers!.find((helper) => helper.id === entry.id)!.delivered = child.endedAt;
       else r.helpers = r.helpers!.filter((helper) => helper.id !== entry.id);
@@ -96,6 +99,19 @@ export function startHelper(home: HomePaths, run: RunPaths, member: string, fold
     return replies.startFailed(entry.name, reasonOf(error));
   }
   return replies.started(entry.name);
+}
+
+/**
+ * The helper's run after its launch threw, or undefined when it has none. A run the launch made
+ * before it broke off has no worker and never gets one, so it is marked failed with the reason.
+ */
+function failUnstarted(child: RunPaths, reason: string): RunRecord | undefined {
+  if (!readRecord(child)) return undefined;
+  return locked(child, () => {
+    const record = readRecord(child)!;
+    if (record.status !== "running" || record.pid !== undefined) return record;
+    return updateRecord(child, (r) => Object.assign(r, { status: "failed", endedAt: new Date().toISOString(), reason }));
+  });
 }
 
 /** True when the helper's ending went to its starter, or has to: it ended done or failed. */
@@ -146,7 +162,14 @@ export async function stopTree(run: RunPaths): Promise<void> {
   await stopHelpers(run);
 }
 
-/** Stops the run's helpers and theirs, as when the run ended and nobody waits for them any more. */
+/**
+ * Stops the run's helpers and theirs, as when the run ended and nobody waits for them any more. It
+ * reads a run's helpers only once that run no longer runs, since a run that is not running starts
+ * no helper, so a helper started while the stop goes on is in the list it reads.
+ */
 export async function stopHelpers(run: RunPaths): Promise<void> {
-  for (const { run: child } of helperTree(run)) await stopRun(child);
+  for (const helper of readRecord(run)?.helpers ?? []) {
+    const child = helperRun(run, helper.id);
+    if (readRecord(child)) await stopTree(child);
+  }
 }

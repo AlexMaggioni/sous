@@ -474,7 +474,9 @@ The design was silent on these, and step 2 took the simplest choice that fits th
    project decides.
 6. **The run keeps the path of `--env-file`, not its variables.** Each turn and each route command
    reads the file when it starts, so the variables never land in the run's files, and a fixed
-   file counts on resume. A file that is gone fails the turn that reads it, and the run with it. A
+   file counts on resume. A program that a turn keeps open for the member's next turns keeps the
+   variables it started with, so a changed file reaches the programs started after the change and
+   the route commands. A file that is gone fails the turn that reads it, and the run with it. A
    missing file at `sous2 run` is a wrong call. Node 24 checks an `--env-file` in any place on its
    command line itself, so there it exits 9 with its own message before sous2 starts.
 7. **Variables a route's command gets, last one wins:** the person's environment,
@@ -536,8 +538,9 @@ The design was silent on these, and step 2 took the simplest choice that fits th
     no helper is pending. The status list puts a run first when any run of its tree waits for the
     person.
 19. **`start` works only inside the member's turn and before its handoff.** A helper whose worker
-    could not start has a failed run, which the reply reports, so its ending is not sent again. A
-    helper whose run could not be made at all is taken off the list.
+    could not start has a failed run, which the reply reports, so its ending is not sent again.
+    This holds also when the launch broke off after it made the helper's run and before it started
+    the worker. A helper whose run could not be made at all is taken off the list.
 20. **A run that ends done or failed stops its helpers,** and theirs, since nobody reads their
     endings any more. Their reason is the one of any stop.
 21. **`stop`, `resume` and `discard` of a run go down its helpers.** `stop` stops the run, then its
@@ -563,6 +566,10 @@ The design was silent on these, and step 2 took the simplest choice that fits th
     keeps the copy list for this. sous2 merges nothing between the branches, and the members decide
     what goes from one to the other. `sous2 status <run>` names the member's folder and branch, and
     `sous2 discard` deletes the worktree and the branch with the run's.
+25. **A stop reads a run's helpers only once that run no longer runs.** `sous2 stop` and the end
+    of a run stop each helper, then read that helper's own helpers and stop them the same way. A
+    run that does not run starts no helper, and `start` refuses then, as outside a turn. So when a
+    helper the stop has not reached yet starts a helper of its own, the stop finds that one too.
 
 ## Still open
 

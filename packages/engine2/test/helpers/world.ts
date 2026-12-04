@@ -22,6 +22,7 @@ const FAKES = resolve(HERE, "../../../../test/fakes");
 const BIN = resolve(HERE, "../../src/bin.ts");
 /** tsx's loader, by its full URL, since the project folder sous2 runs in cannot resolve it. */
 const TSX = import.meta.resolve("tsx");
+const HOLDER = resolve(HERE, "lock-holder.ts");
 
 /** Variables of the test's own shell that would steer sous2 or the fakes away from the world.
  *  NODE_TEST_CONTEXT would make a `node --test` that a command runs think it is inside this test. */
@@ -277,4 +278,23 @@ export function processes(match: (command: string) => boolean): number[] {
     .split("\n")
     .filter((line) => line.trim() !== "" && match(line))
     .map((line) => Number.parseInt(line.trim(), 10));
+}
+
+/**
+ * Takes the run's lock in a process of its own and gives a function that lets go of it. Each
+ * process that waits for the lock meanwhile has its lock.<pid>.tmp file in the run's folder.
+ */
+export async function holdLock(t: { after(fn: () => void): void }, w: World, id: string): Promise<() => void> {
+  const release = join(w.dir, `release-${id}`);
+  const child = spawn(process.execPath, ["--import", TSX, HOLDER, w.home, id, "until", release], { stdio: ["ignore", "pipe", "inherit"] });
+  t.after(() => child.kill("SIGKILL"));
+  let out = "";
+  await new Promise<void>((ready, failed) => {
+    child.stdout!.on("data", (chunk: Buffer) => {
+      out += chunk.toString();
+      if (out.includes("holding\n")) ready();
+    });
+    child.on("close", (code) => failed(new Error(`The lock holder ended with code ${code} before it took the lock.`)));
+  });
+  return () => writeFileSync(release, "");
 }

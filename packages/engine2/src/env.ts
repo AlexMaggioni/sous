@@ -1,7 +1,9 @@
 // The variables a run adds to its turns and its route commands.
 //
 // - `sous2 run --env-file <path>` saves the file's path with the run. Each turn and each route
-//   command reads the file when it starts, so a resume and a changed file both count.
+//   command reads the file when it starts. A program that a turn keeps open for the member's next
+//   turns keeps the variables it started with, so a changed file reaches the programs started
+//   after the change, such as after a resume, and the route commands.
 // - The project's .sous/secrets.env reaches route commands only, never an agent's session.
 //
 // Both files take NAME=value lines. A line may start with `export`, a value may be in quotes, and

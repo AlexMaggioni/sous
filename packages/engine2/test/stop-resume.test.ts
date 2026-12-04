@@ -4,16 +4,10 @@
 // finds the run changed meanwhile goes away.
 
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
-import { readdirSync, rmSync, writeFileSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
+import { readdirSync, rmSync } from "node:fs";
 import { test } from "node:test";
-import { fileURLToPath } from "node:url";
 import { readMessages } from "../src/store.js";
-import { alive, processes, recordOf, runOf, start, world, type World } from "./helpers/world.js";
-
-const HOLDER = resolve(dirname(fileURLToPath(import.meta.url)), "helpers/lock-holder.ts");
-const TSX = import.meta.resolve("tsx");
+import { alive, holdLock, processes, recordOf, runOf, start, world } from "./helpers/world.js";
 
 /** The ids of the live processes that run the worker of run `id`. */
 const workers = (id: string) => processes((command) => command.includes(`_worker ${id}`));
@@ -24,25 +18,6 @@ function kill(target: number): void {
   } catch {
     // It has ended.
   }
-}
-
-/**
- * Takes the run's lock in a process of its own and gives a function that lets go of it. Each
- * process that waits for the lock meanwhile has its lock.<pid>.tmp file in the run's folder.
- */
-async function holdLock(t: { after(fn: () => void): void }, w: World, id: string): Promise<() => void> {
-  const release = join(w.dir, `release-${id}`);
-  const child = spawn(process.execPath, ["--import", TSX, HOLDER, w.home, id, "until", release], { stdio: ["ignore", "pipe", "inherit"] });
-  t.after(() => child.kill("SIGKILL"));
-  let out = "";
-  await new Promise<void>((ready, failed) => {
-    child.stdout!.on("data", (chunk: Buffer) => {
-      out += chunk.toString();
-      if (out.includes("holding\n")) ready();
-    });
-    child.on("close", (code) => failed(new Error(`The lock holder ended with code ${code} before it took the lock.`)));
-  });
-  return () => writeFileSync(release, "");
 }
 
 for (const round of [1, 2, 3, 4]) {
