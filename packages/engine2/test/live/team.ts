@@ -7,22 +7,42 @@ import { join } from "node:path";
 import type { TestContext } from "node:test";
 import { element, page, pageWhen, visible } from "./page.js";
 import { CONTINUE, GATED_IMPLEMENTER, ONLY, addWaitScript, assertHaiku, gated, haikuAgent, liveWorld, onHaiku, recordOf, report, runOf, sessionById, sessionOf, thread, turnsOf } from "./world.js";
-import { readMessages } from "../../src/store.js";
+import { readMessages, readTranscript } from "../../src/store.js";
+
+/** The code word of each part of story 12. Only the reader's agent file holds them. */
+const PARTS: Record<string, string> = { "Part A.": "ALPHA-12", "Part B.": "BETA-12" };
+
+/**
+ * Whether the member's session took in the message from this helper: as a turn's prompt after the
+ * note that says who it is from, or inside a note as an earlier message from it.
+ */
+function tookIn(texts: string[], from: string, text: string): boolean {
+  const asPrompt = texts.some((one, at) => one === text && (texts[at - 1] ?? "").endsWith(`The message below is from ${from}.`));
+  return asPrompt || texts.some((one) => one.includes(`An earlier message to you, from ${from}:\n\n${text}`));
+}
 
 export async function story12(t: TestContext) {
   const w = liveWorld(t);
   w.agent(
     "reader",
-    haikuAgent("reader", `You are a reader. Your prompt names one code word. Call the tool mcp__sous__handoff once, with to "done" and the code word alone as the message, then end your turn. ${ONLY}`),
+    haikuAgent(
+      "reader",
+      [
+        "You are a reader. Your prompt names one part, A or B. The code word of part A is ALPHA-12, and the code word of part B is BETA-12.",
+        `Call the tool mcp__sous__handoff once, with to "done" and the code word of your part alone as the message, then end your turn. ${ONLY}`,
+      ].join("\n"),
+    ),
   );
+  // The brief names no code word, so the member learns them only from its helpers' messages.
   const brief = [
-    "You lead two readers. Do these steps in order.",
-    'Step 1: call the tool mcp__sous__start with name "reader" and prompt "The code word is ALPHA-12."',
-    'Step 2: call the tool mcp__sous__start with name "reader" and prompt "The code word is BETA-12."',
-    "Step 3: end your turn without calling any other tool. Each reader's code word comes back to you as a message, in a later prompt.",
-    'Step 4: once you have both code words, call the tool mcp__sous__handoff with to "done" and message "BOTH ALPHA-12 BETA-12". While you have only one of them, end your turn without calling any tool, and the other comes.',
+    "You lead two readers. Each reader sends you back a code word in capitals with a number, such as WORD-99, and the whole text of its message is that code word. Do these steps in order.",
+    'Step 1: call the tool mcp__sous__start with name "reader" and prompt "Part A."',
+    'Step 2: call the tool mcp__sous__start with name "reader" and prompt "Part B."',
+    "Step 3: end your turn without calling any other tool. Each code word comes back to you in a later prompt, as a message from reader or from reader-2.",
+    'Step 4: once you have the code words of both readers, call the tool mcp__sous__handoff with to "done" and message "BOTH <the code word from reader> <the code word from reader-2>", with the two code words in place of the brackets. While you have only one of them, end your turn without calling any tool, and the other comes.',
     "Read no files and run no commands.",
   ].join("\n");
+  assert.doesNotMatch(brief, /ALPHA|BETA/);
 
   const id = await w.start(...onHaiku("agent"), brief);
   const ended = await w.wait(id);
@@ -32,7 +52,7 @@ export async function story12(t: TestContext) {
   assert.match(result, /BETA-12/);
   report(t, id, result);
 
-  // Each helper is a run of its own, done, in the starter's folder, and its result is its code word.
+  // Each helper is a run of its own, done, in the starter's folder, and its result is the code word of its part.
   const record = recordOf(w, id);
   assert.deepEqual(
     record.helpers?.map((helper) => [helper.name, helper.member]),
@@ -41,16 +61,19 @@ export async function story12(t: TestContext) {
       ["reader-2", "agent"],
     ],
   );
+  const parts = new Set<string>();
   for (const helper of record.helpers!) {
     const child = recordOf(w, helper.id);
     assert.equal(child.status, "done");
     assert.deepEqual(child.parent, { run: id, member: "agent", name: helper.name });
     assert.equal(realpathSync(child.folder), realpathSync(record.folder), "a helper works in its starter's folder");
     const [first] = readMessages(runOf(w, helper.id));
-    const word = /(ALPHA|BETA)-12/.exec(first!.text)?.[0];
-    assert.ok(word, `the brief of ${helper.name} names a code word: ${first!.text}`);
-    assert.match(child.result ?? "", new RegExp(word), `${helper.name} handed its own code word`);
+    const word = PARTS[first!.text];
+    assert.ok(word, `the brief of ${helper.name} names a part: ${first!.text}`);
+    parts.add(first!.text);
+    assert.match(child.result ?? "", new RegExp(word), `${helper.name} handed the code word of its part`);
   }
+  assert.equal(parts.size, 2, "the two helpers got the two parts");
 
   // Both results came back as messages, and the member waited for them rather than being told to go on.
   const rows = thread(w, id);
@@ -60,6 +83,15 @@ export async function story12(t: TestContext) {
   assert.deepEqual([rows[1]![2], rows[2]![2]], ["agent", "agent"]);
   assert.deepEqual(rows[3]!.slice(1, 3), ["agent", "done"]);
   assert.ok(!turnsOf(w, id, "agent").some((turn) => turn.prompt === CONTINUE), "the member waits for its helpers rather than being told to continue");
+
+  // The member's session took in each helper's message, as sous2 wrote it, with who it is from.
+  const texts = sessionById(w, sessionOf(w, id, "agent")).texts;
+  for (const [, from, , text] of [rows[1]!, rows[2]!]) {
+    assert.ok(tookIn(texts, from, text), `the member's session holds the message from ${from}: ${JSON.stringify(texts)}`);
+  }
+  // It learned the code words from those messages alone: its only tools were start and handoff.
+  const tools = readTranscript(runOf(w, id), "agent").filter((line) => line.kind === "toolCall").map((line) => line.toolName);
+  assert.deepEqual([...new Set(tools)].sort(), ["mcp__sous__handoff", "mcp__sous__start"]);
 
   // sous2 status lists the helpers under their run.
   const [readerId, reader2Id] = record.helpers!.map((helper) => helper.id);
@@ -102,6 +134,9 @@ export async function story13(t: TestContext) {
   assert.ok(!existsSync(join(folder, ".env")), "the new worktree has no .env");
   const [first] = turnsOf(w, id, "setup");
   assert.match(first!.prompt, /^Get this new worktree ready for the team\./);
+  assert.match(first!.prompt, /read the project's own instructions/i);
+  assert.match(first!.prompt, /tests/);
+  assert.match(first!.prompt, /person/);
   assert.ok(!first!.prompt.includes(brief), "setup readies the worktree and does not get the brief");
 
   copyFileSync(join(w.projectDir, ".env"), join(folder, ".env"));
@@ -170,9 +205,9 @@ export async function story15(t: TestContext) {
   assert.match(visible(element(running, "live-reviewer")!), /^reviewer\b/);
   assert.equal(element(running, "live-implementer"), undefined, "the implementer's turn has ended, so it has no live line");
 
-  // Each handoff is a message with who and to whom, and the route's command shows under it: the run
-  // that failed, then the one that passed.
-  assert.match(visible(element(running, "m1")!), /^person to implementer\b/);
+  // Each handoff is a message with who, to whom and the text, and the route's command shows under
+  // it: the run that failed, then the one that passed, each with its time, and its output a click away.
+  assert.match(visible(element(running, "m1")!), /^person to implementer\b.*\bFollow your own instructions exactly\.$/);
   const handed = element(running, "m2")!;
   assert.match(visible(handed), /^implementer to reviewer\b.*READY-WITH-FILE/);
   const checks = [...handed.matchAll(/<li class="check (failed|passed)">([\s\S]*?)<\/li>/g)].map((match) => ({ how: match[1]!, html: match[2]! }));
@@ -180,12 +215,20 @@ export async function story15(t: TestContext) {
     checks.map((check) => check.how),
     ["failed", "passed"],
   );
-  for (const check of checks) assert.match(visible(/<summary>([\s\S]*?)<\/summary>/.exec(check.html)?.[1] ?? ""), /test -f fixed\.txt/, "the line names the command");
+  for (const check of checks) {
+    const summary = /<summary>([\s\S]*?)<\/summary>/.exec(check.html)?.[1] ?? "";
+    assert.match(visible(summary), /test -f fixed\.txt/, "the line names the command");
+    assert.match(visible(summary), /\b\d+ ms\b|\b\d+\.\d s\b/, "the line gives the command's time");
+    assert.match(check.html, /^<details\b/, "the output opens on a click");
+  }
+  assert.match(visible(/<summary>([\s\S]*?)<\/summary>/.exec(checks[0]!.html)![1]!), /failed with exit code 1/);
   assert.match(checks[0]!.html, /<\/summary>[\s\S]*fixed\.txt is missing/);
+  assert.match(visible(/<summary>([\s\S]*?)<\/summary>/.exec(checks[1]!.html)![1]!), /passed/);
   assert.match(checks[1]!.html, /<\/summary>[\s\S]*checks passed: 12 tests/);
 
   // The team, with the reviewer lit while it works.
   const graph = element(running, "graph")!;
+  assert.match(graph, /^<svg\b/);
   assert.match(graph, /<g class="node lit" id="node-reviewer"/);
   assert.match(graph, /<g class="node" id="node-implementer"/);
   assert.deepEqual(

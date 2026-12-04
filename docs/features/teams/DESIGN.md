@@ -758,6 +758,12 @@ The design was silent on these, and step 2 took the simplest choice that fits th
    the screen shows, two seconds apart.
 9. **A message sent mid-turn is found in claude's session as an attachment.** Claude Code keeps
    it as a `queued_command` attachment, not as a user message, so story 11 reads it there.
+10. **Story 12's code words are in the reader's agent file, never in the member's brief.** The
+    member learns them only from its helpers' messages, and the story checks that each message,
+    as sous2 wrote it, is in the member's session. A helper's message is never steered mid-turn,
+    so it is there as a turn's prompt after the note that names its sender, or in an earlier
+    message's note. The brief says that each message is the code word alone. Without that line,
+    Haiku called a bare word an empty message and handed to the person.
 
 ## Still open
 

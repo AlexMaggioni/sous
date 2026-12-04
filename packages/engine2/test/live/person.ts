@@ -6,7 +6,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { TestContext } from "node:test";
 import { element, page, pageWhen, post, visible } from "./page.js";
-import { HAIKU_OPTIONS, NOBODY, addWaitScript, assertHaiku, called, liveWorld, onHaiku, recordOf, report, runOf, sessionById, sessionOf, thread, turnsOf } from "./world.js";
+import { HAIKU_OPTIONS, NOBODY, addWaitScript, assertHaiku, called, haikuAgent, liveWorld, onHaiku, recordOf, report, runOf, sessionById, sessionOf, thread, turnsOf } from "./world.js";
 import { readMessages, readThread } from "../../src/store.js";
 
 export async function story5(t: TestContext) {
@@ -43,10 +43,12 @@ export async function story5(t: TestContext) {
 
   // The second comes from the page: the run shows under what needs the person, and its box sends the answer.
   const url = await w.serve();
-  const needs = element(await page(url, "/"), "needs");
+  const home = await page(url, "/");
+  const needs = element(home, "needs");
   assert.ok(needs, "the home page has a group of runs that need the person");
   assert.match(needs, new RegExp(`href="/runs/${id}"`));
   assert.match(visible(needs), /FRUIT\?/);
+  assert.doesNotMatch(element(home, "finished") ?? "", new RegExp(id), "the run that waits for the person is not under finished");
   const shown = await page(url, `/runs/${id}`);
   assert.match(visible(element(shown, "ask-agent")!), /^agent waits for you\b.*FRUIT\?/);
   assert.match(element(shown, "box")!, /<textarea\b[^>]*\bname="text"/, "the page has a box to answer in");
@@ -133,6 +135,7 @@ export async function story6(t: TestContext) {
 
 export async function story7(t: TestContext) {
   const w = liveWorld(t);
+  w.agent("writer", haikuAgent("writer", "You are the writer of a test team. Follow the brief of the run exactly."));
   w.workflow(
     "newsletter",
     [
@@ -175,8 +178,14 @@ export async function story7(t: TestContext) {
   const turns = turnsOf(w, id, "writer");
   assert.equal(turns.length, 2);
   assert.equal(turns[1]!.prompt, "Approved.");
-  const texts = sessionById(w, sessionOf(w, id, "writer")).texts;
-  assert.ok(texts.includes("Approved."), "the approval reached the writer's one session");
+  // The approval reached the session of the writer's first turn.
+  const firstSessions = w.sessions().filter((session) => !session.subagent && session.texts.includes(turns[0]!.prompt));
+  assert.deepEqual(
+    firstSessions.map((session) => session.id),
+    [sessionOf(w, id, "writer")],
+    "the writer's first turn ran in the session sous2 keeps for it",
+  );
+  assert.ok(firstSessions[0]!.texts.includes("Approved."), "the approval reached the session of the writer's first turn");
   const rows = thread(w, id);
   assert.deepEqual(
     rows.map(([, from, to]) => [from, to]),
