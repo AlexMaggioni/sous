@@ -14,10 +14,11 @@ const PARTS: Record<string, string> = { "Part A.": "ALPHA-12", "Part B.": "BETA-
 
 /**
  * Whether the member's session took in the message from this helper: as a turn's prompt after the
- * note that says who it is from, or inside a note as an earlier message from it.
+ * note that says who it is from, or inside a note as an earlier message from it. On Claude Code the
+ * note ends with a blank line.
  */
 function tookIn(texts: string[], from: string, text: string): boolean {
-  const asPrompt = texts.some((one, at) => one === text && (texts[at - 1] ?? "").endsWith(`The message below is from ${from}.`));
+  const asPrompt = texts.some((one, at) => one === text && (texts[at - 1] ?? "").endsWith(`The message below is from ${from}.\n\n`));
   return asPrompt || texts.some((one) => one.includes(`An earlier message to you, from ${from}:\n\n${text}`));
 }
 

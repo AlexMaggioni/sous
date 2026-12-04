@@ -226,7 +226,10 @@ function promptTexts(message) {
   return content.filter((block) => block?.type === "text").map((block) => block.text);
 }
 
-/** A user message's text: its text blocks, joined with a newline, so a rule sees each one. */
+/**
+ * A user message's text: its text blocks, joined with a newline, so a rule sees each one. The real
+ * model gets them with nothing between them, so the adapter ends a note with a blank line.
+ */
 const promptText = (message) => promptTexts(message).join("\n");
 
 /** The images a user message carries, as { mimeType, data }. */
