@@ -5,7 +5,7 @@
 // parseWorkflow and bindInputs decide from the text they get, so `sous check` and `sous run`
 // name the same problems. findWorkflow and findOldWorkflow are the only parts that read the disk.
 
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync, statSync } from "node:fs";
 import { basename, isAbsolute, join, resolve } from "node:path";
 import { parse as parseYaml } from "yaml";
 
@@ -306,18 +306,42 @@ export function findWorkflow(name: string, projectDir: string, homeWorkflows: st
   return [join(projectDir, ".sous", "workflows", `${name}.md`), join(homeWorkflows, `${name}.md`)].find((file) => existsSync(file));
 }
 
+/** The endings of a workflow file of the old sous, in the order it looked for them. */
+const OLD_ENDINGS = [".workflow.js", ".workflow.mjs", ".js", ".mjs"];
+
 /**
- * The JavaScript workflow of the old sous that a name stands for: a path to an existing .js or .mjs
- * file, else <name>.js or <name>.mjs in the same two folders. This sous runs none of them.
+ * The JavaScript workflow of the old sous that a name stands for, where the old sous looked: a file
+ * <name>.workflow.js, <name>.workflow.mjs, <name>.js or <name>.mjs in the same two folders, else
+ * the path of a .js or .mjs file with a line that starts `export const meta`, which the old sous
+ * required as a workflow's first statement. A folder, or a .js file without that line, is not one.
+ * This sous runs none of them.
  */
 export function findOldWorkflow(name: string, projectDir: string, homeWorkflows: string): string | undefined {
   if (/\.m?js$/.test(name)) {
     const file = isAbsolute(name) ? name : resolve(name);
-    return existsSync(file) ? file : undefined;
+    return isFile(file) && declaresMeta(file) ? file : undefined;
   }
   if (!/^[A-Za-z0-9._-]+$/.test(name)) return undefined;
   const dirs = [join(projectDir, ".sous", "workflows"), homeWorkflows];
-  return dirs.flatMap((dir) => [join(dir, `${name}.js`), join(dir, `${name}.mjs`)]).find((file) => existsSync(file));
+  return dirs.flatMap((dir) => OLD_ENDINGS.map((ending) => join(dir, `${name}${ending}`))).find(isFile);
+}
+
+/** True when the file has a line that starts `export const meta`. A file it cannot read has none. */
+function declaresMeta(file: string): boolean {
+  try {
+    return /^export\s+const\s+meta\b/m.test(readFileSync(file, "utf8"));
+  } catch {
+    return false;
+  }
+}
+
+/** True when the path is a file, or a link to one. */
+function isFile(path: string): boolean {
+  try {
+    return statSync(path).isFile();
+  } catch {
+    return false;
+  }
 }
 
 /**

@@ -810,9 +810,13 @@ choice 2 of 2026-12-03 names. The design was silent on these, and the switch too
    page, and checks that every old file and folder is as it was. `world(t, rules, { built: true })`
    runs the built file. `pnpm test` builds it first, and the other tests still run the source.
 6. **A name that stands for a JavaScript workflow of 0.1.0 is refused.** When `sous run` or
-   `sous check` finds no `.md` workflow for a name, but `<name>.js` or `<name>.mjs` is in the same
-   two folders, or the name is the path of such a file, it exits 2 with a message that names the
-   file. Before, `sous run` took the name for a one-word prompt.
+   `sous check` finds no `.md` workflow for a name, it looks where 0.1.0 looked. A file
+   `<name>.workflow.js`, `<name>.workflow.mjs`, `<name>.js` or `<name>.mjs` in the same two
+   folders is an old workflow. So is the path of a `.js` or `.mjs` file with a line that starts
+   `export const meta`, which 0.1.0 required as a workflow's first statement. Either makes the
+   command exit 2 with a message that names the file. A folder, or another `.js` file such as
+   `app.js`, is no old workflow, and `sous run` takes its name for a one-word prompt, as it did
+   for every such name before the refusal.
 7. **What the commands table lists and the switch did not build stays out.** `sous workflows`,
    `doctor`, `update`, `skill` and `hook`, the `result` route option, and the automatic cleanup of
    merged worktrees. `schedule`, `daemon`, `trigger` and `account`, which this design froze, went

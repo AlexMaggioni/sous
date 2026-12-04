@@ -172,3 +172,33 @@ test("the built sous works in a home the old sous left, and leaves every old fil
   const changed = [...before].filter(([path, text]) => !after.has(path) || after.get(path) !== text).map(([path]) => path);
   assert.deepEqual(changed, [], `sous changed or deleted these old files and folders: ${changed.join(", ")}`);
 });
+
+test("a .js or .mjs name is refused only when it names a file where the old sous found workflows", async (t) => {
+  const w = world(t, [{ match: "^lib\\.mjs$", calls: [handoff("Read lib.mjs.")], answer: "Done." }]);
+  const said = (r: { code: number; stdout: string; stderr: string }) => `code ${r.code}\nstdout:\n${r.stdout}\nstderr:\n${r.stderr}`;
+  mkdirSync(join(w.projectDir, "lib.mjs"));
+  w.write("app.js", "console.log('hello');\n");
+  w.write("old/review.js", "// The review of 0.1.0.\nexport const meta = { name: \"review\", description: \"Reviews the change.\", phases: [] };\n");
+  w.write(".sous/workflows/triage.workflow.js", "export const meta = { name: \"triage\", description: \"Triages.\", phases: [] };\n");
+
+  // A folder named lib.mjs, and a .js file that is no workflow, are no old workflow.
+  for (const name of ["lib.mjs", "app.js"]) {
+    const checked = await w.sous("check", name);
+    assert.equal(checked.code, 2, `sous check ${name}: ${said(checked)}`);
+    assert.match(checked.stderr, new RegExp(`There is no workflow ${name.replace(".", "\\.")} in \\.sous/workflows`), said(checked));
+    assert.doesNotMatch(checked.stderr, /old sous/, said(checked));
+  }
+  const ran = await w.sous("run", "--wait", "--json", "lib.mjs");
+  assert.equal(ran.code, 0, said(ran));
+  assert.equal((JSON.parse(ran.stdout) as { result?: string }).result, "Read lib.mjs.");
+
+  // The path of a file that declares meta, and <name>.workflow.js in .sous/workflows, are old workflows.
+  for (const [name, file] of [["old/review.js", "review.js"], ["triage", "triage.workflow.js"]] as const) {
+    for (const command of ["check", "run"]) {
+      const refused = await w.sous(command, name);
+      assert.equal(refused.code, 2, `sous ${command} ${name}: ${said(refused)}`);
+      assert.match(refused.stderr, new RegExp(`${file.replace(/\./g, "\\.")} is a JavaScript workflow of the old sous\\.`), said(refused));
+    }
+  }
+  assert.equal(listRuns(homePaths(w.home)).length, 1, "only sous run lib.mjs made a run");
+});
