@@ -5,7 +5,7 @@
 // resume and discard of the run act on them too.
 
 import assert from "node:assert/strict";
-import { existsSync, realpathSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { readMessages } from "../src/store.js";
@@ -160,4 +160,41 @@ test("sous2 stop, resume and discard of a run act on its helpers too", async (t)
   assert.equal(discarded.code, 0, discarded.stdout + discarded.stderr);
   assert.ok(!existsSync(runOf(w, id).dir));
   assert.ok(!existsSync(runOf(w, helperId).dir), "the discard took the helper's run too");
+});
+
+test("a helper whose workflow says place: worktree works in a new worktree branched from its starter's folder", async (t) => {
+  const w = world(t);
+  const seen = join(w.dir, "seen.txt");
+  w.workflow("survey", ["---", "place: worktree", "team:", "  surveyor:", "    to: [done]", "---", "Survey the draft.", ""].join("\n"));
+  w.rules([
+    { system: "You are agent,", match: "^Port the parser\\.$", files: { "draft.txt": "the draft\n" }, run: "git add draft.txt && git commit --quiet -m 'Draft the port'", calls: [], answer: "Drafted." },
+    { system: "You are agent,", match: `^${CONTINUE.replace(/\./g, "\\.")}$`, calls: [startCall("survey", "Look at draft.txt.")], answer: "Started a survey." },
+    {
+      system: "You are surveyor,",
+      match: "Look at draft\\.txt\\.$",
+      run: `if test -f draft.txt; then echo present > ${JSON.stringify(seen)}; else echo absent > ${JSON.stringify(seen)}; fi`,
+      calls: [handoff("The draft reads well.")],
+      answer: "Done.",
+    },
+    { system: "You are agent,", match: "^The draft reads well\\.$", calls: [handoff("Ported from the draft.")], answer: "Done." },
+  ]);
+
+  const id = await start(w, "Port the parser.");
+  const ended = await w.sous2("wait", id);
+  assert.equal(ended.code, 0, ended.stdout + ended.stderr);
+  assert.equal(ended.stdout.trim(), "Ported from the draft.");
+
+  const record = recordOf(w, id);
+  const helper = recordOf(w, record.helpers![0]!.id);
+  assert.equal(helper.place, "worktree");
+  assert.notEqual(realpathSync(helper.folder), realpathSync(record.folder));
+  assert.equal(w.git(helper.folder, "rev-parse", "--abbrev-ref", "HEAD"), `sous2/${helper.id}`);
+  assert.equal(readFileSync(seen, "utf8").trim(), "present", "the helper's worktree has the starter's commit");
+  assert.equal(helper.brief, "Survey the draft.\n\nLook at draft.txt.", "the workflow's brief comes first, then the prompt");
+
+  await w.until("the workers to end", () => [record.pid, helper.pid].every((pid) => pid === undefined || !alive(pid)));
+  const discarded = await w.sous2("discard", id);
+  assert.equal(discarded.code, 0, discarded.stdout + discarded.stderr);
+  assert.ok(!existsSync(helper.folder), "the discard deleted the helper's worktree");
+  assert.equal(w.git(w.projectDir, "branch", "--list", `sous2/${helper.id}`), "");
 });

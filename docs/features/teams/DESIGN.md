@@ -1,7 +1,7 @@
 # Teams: a simpler sous
 
-Status: being built in steps in `packages/engine2`. Step 1, the loop, and step 2, the person, are
-built. Step 3, helpers and setup, is being built.
+Status: being built in steps in `packages/engine2`. Step 1, the loop, step 2, the person, and
+step 3, helpers and setup, are built. Step 4, the page, is next.
 
 ## Why
 

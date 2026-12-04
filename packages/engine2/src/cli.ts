@@ -41,21 +41,21 @@ const HELP = `sous2 runs a team of agent sessions that hand work to each other, 
   sous2 run --team a,b "<prompt>"       a chain: a hands to b, and the last hands to done
   sous2 run <workflow> [--input value]  .sous/workflows/<name>.md, then ~/.sous2/workflows
     --wait, --json        follow the run and print its result; print { id } as JSON
-    --hands-off           nobody answers questions: agents decide and write .sous/notes.md
-    --overseer <agent>    a session of that agent answers questions in your place
+    --hands-off, --overseer <agent>   nobody answers questions, or that agent does in your place
     --set <member>.effort=<level> or <member>.model=<name>, on run and on resume
+    --env-file <path>     variables for each turn and route command, read again each time
   sous2 wait <run> [--timeout N] [--json]   wait for the run to end, N seconds at most
-  sous2 status [run] [--json]           every run, waiting ones first, or one run and its thread
+  sous2 status [run] [--json]           runs and their helpers, waiting first, or one run's thread
   sous2 log <run> [-f]                  the messages in full, -f follows the run
   sous2 tell <run> [member] "<text>"    answer a question, or tell a member, also mid-turn
   sous2 approve <run> [member]          approve what waits for your approval
   sous2 join <run> <member>             open the member's session here; it goes on when you leave
   sous2 stop <run>, sous2 resume <run>  stop and keep the sessions; go on after a stop or a kill
-  sous2 discard <run>                   delete a run that ended, its worktree and its branch
+  sous2 discard <run>                   delete a run that ended, its worktrees and its branches
   sous2 check <workflow> [--input value]    name the problems of a workflow file
   sous2 version, sous2 help
 
-Members hand work on with the tool handoff(to, message), in a new git worktree of the run.
+Members hand on with handoff(to, message), and start(name, prompt) starts a helper run.
 Agent files: .claude/agents/<name>.md, ~/.claude/agents/<name>.md, .codex/agents/<name>.toml.
 Exit codes of wait and run --wait: 0 done, 1 failed, 2 wrong call or unknown run,
 3 waits for the person, 4 stopped, 5 --timeout passed. check exits 1 on a problem.`;
