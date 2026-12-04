@@ -1,7 +1,7 @@
 # Teams: a simpler sous
 
-Status: being built in steps in `packages/engine2`. Step 1, the loop, step 2, the person, and
-step 3, helpers and setup, are built. Step 4, the page, is next.
+Status: being built in steps in `packages/engine2`. Step 1, the loop, step 2, the person, step 3,
+helpers and setup, and step 4, the page, are built. Step 5, the switch, is next.
 
 ## Why
 
@@ -570,6 +570,61 @@ The design was silent on these, and step 2 took the simplest choice that fits th
     of a run stop each helper, then read that helper's own helpers and stop them the same way. A
     run that does not run starts no helper, and `start` refuses then, as outside a turn. So when a
     helper the stop has not reached yet starts a helper of its own, the stop finds that one too.
+
+## Decided while building step 4
+
+1. **Each transcript line carries its member's turn.** The loop counts `turn` in `members.json`
+   when a turn starts and writes that number on each line of the turn. The lines already had
+   their time from the program. `turns` still counts the turns that ended. A line written before
+   this has no turn, and the transcript page shows it under "Before turns were counted".
+2. **The live line shows only the running turn.** It is the member's latest tool call or text of
+   that turn. A turn with nothing to show yet says "starts its turn", not what the last turn did.
+3. **A member's question to the person counts whatever the run's status.** A run whose helper runs
+   stays running while a member waits for the person. A member's question is its last message to
+   the person that nobody answered. A run that is done asks nothing.
+4. **`sous2 status` agrees with the page.** A tree in which a run waits, or a member waits for the
+   person, comes first, and its line says the question. `sous2 status <run>` prints one line per
+   member that waits, such as `agent waits for you: ...` or `writer waits for your approval:
+   ...`. `--json` gives the question on the run and on each member that asks.
+5. **The page reads its own address again each second, while its tab shows.** Its script swaps
+   each part whose HTML changed. Each read of a page reads the run files again, so the server needs
+   no watcher, no JSON endpoint and no change signal of its own. A change shows within a second.
+6. **A refresh keeps the reader's place.** Details the person opened stay open. The element at the
+   top of the window stays where it was, and a page read to its end stays at its end. The box is
+   outside the parts a refresh swaps, so it never touches what the person types.
+7. **The buttons and the box run the commands' own code in the server's process.** The box and
+   Send back run what `sous2 tell` runs, and Approve, Stop and Resume run `sous2 approve`, `stop`
+   and `resume`. The page shows what the command printed under the box. The HTTP status is 200
+   for exit code 0, 400 for a wrong call, and 409 for the rest.
+8. **Answer and Send back point the box at the member that asks.** They send nothing themselves,
+   since the person has to say what to change. The box sent to nobody in particular goes where
+   `sous2 tell` without a member sends it.
+9. **The server listens on 127.0.0.1, at port 4318 or the next free one of the 19 after it.**
+   `--port N` takes N or fails, and `--port 0` takes any free port. It answers only when the Host
+   names 127.0.0.1 or localhost with its port. A post must send JSON of at most 1 MB, and an
+   Origin, when the browser sends one, must be the page's own. So another site cannot post to it.
+10. **Text from agents never runs as HTML.** The page escapes it, then reads Markdown: paragraphs,
+    headings, lists, quotes, code, bold, italics and links to http and https only. A single line
+    break stays a line break, as agents write it.
+11. **A command that failed shows under the next handoff on the same route.** Until one goes
+    through, it is a line of its own in the thread. Each command line says passed or failed, how
+    long it took and the command, and a click shows its output.
+12. **The lit boxes of the graph are the members whose turn runs, and the person while a member
+    waits for it.** With neither, the members whose work goes on next are lit. Nothing is lit in a
+    run that is done. A member that asks the person without a route to the person gets a dashed
+    arrow to the person's box while its question waits.
+13. **The home page groups a run with its helpers.** A tree is under "Needs you" when any run of
+    it needs the person, under "Running" when its top run runs, and under "Finished" otherwise,
+    stopped and interrupted runs too. A helper's row is under its starter's row.
+14. **Stop shows on a run that runs or waits, and asks to confirm.** Resume shows on a run that is
+    stopped, failed or interrupted. A run that is done has neither, and no box.
+15. **A member's transcript shows each tool's input and output cut to 4000 characters,** on a click.
+    The files keep them whole.
+16. **The one-line texts drop the Markdown marks.** A run's row, its question and its live line
+    show the words without stars, backticks or link addresses.
+17. **A member's turn count counts the turn that runs.**
+18. **`sous2 help` stays at 24 lines.** A step 1 test holds it there, so the line for `serve`
+    took the place of a blank line.
 
 ## Still open
 

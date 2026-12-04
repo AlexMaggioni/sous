@@ -4,7 +4,7 @@
 // helpers show under it.
 
 import { dirname } from "node:path";
-import { alive, readMembers, readRecord, readThread, runPaths, type Message, type RunPaths, type RunRecord, type ThreadItem } from "./store.js";
+import { alive, readMembers, readMessages, readRecord, readThread, runPaths, type Message, type RunPaths, type RunRecord, type ThreadItem } from "./store.js";
 import { PERSON } from "./workflow.js";
 
 /** A run's status, or interrupted when the record says running and its worker is gone. */
@@ -31,12 +31,29 @@ export function threadLine(item: ThreadItem): string {
   return `#${item.seq} ${item.from} -> ${item.to}${how.length ? ` (${how.join(", ")})` : ""}: ${oneLine(item.text)}`;
 }
 
+/** For each member, its last message to the person that nobody answered yet, in the thread's order. */
+function unanswered(run: RunPaths): Message[] {
+  const last = new Map<string, Message>();
+  for (const m of readMessages(run)) if (m.to === PERSON && !m.read) last.set(m.from, m);
+  return [...last.values()].sort((a, b) => a.seq - b.seq);
+}
+
 /** The question the person has to answer: the last message to the person that nobody answered yet. */
 export function openQuestion(run: RunPaths): Message | undefined {
-  return readThread(run)
-    .filter(isMessage)
-    .filter((m) => m.to === PERSON && !m.read)
-    .at(-1);
+  return unanswered(run).at(-1);
+}
+
+/**
+ * Each member's question that waits for the person, whatever the run's status: a run whose helper
+ * runs still runs while a member waits for the person. A run that is done asks nothing.
+ */
+export function openQuestions(run: RunPaths): Message[] {
+  return readRecord(run)?.status === "done" ? [] : unanswered(run);
+}
+
+/** The run needs the person: a member waits for an answer or an approval, or the run waits. */
+export function needsYou(run: RunPaths): boolean {
+  return openQuestions(run).length > 0 || shownStatus(readRecord(run)!) === "waiting";
 }
 
 /** The question a waiting run asks, as text. */
@@ -50,9 +67,12 @@ const asked = (open: Message) => `${open.approval ? "waits for your approval" : 
 /** What `sous2 status --json` prints for a run. */
 export function statusJson(run: RunPaths): Record<string, unknown> {
   const record = readRecord(run)!;
-  const members = Object.fromEntries(Object.entries(readMembers(run)).map(([name, state]) => [name, { sessionId: state.sessionId, running: state.running === true, turns: state.turns ?? 0 }]));
-  const open = record.status === "waiting" ? openQuestion(run) : undefined;
-  return { ...record, status: shownStatus(record), ...(open ? { question: open.text, ...(open.approval ? { approval: true } : {}) } : {}), members, thread: readThread(run) };
+  const questions = openQuestions(run);
+  const asks = (open: Message | undefined) => (open ? { question: open.text, ...(open.approval ? { approval: true } : {}) } : {});
+  const members = Object.fromEntries(
+    Object.entries(readMembers(run)).map(([name, state]) => [name, { sessionId: state.sessionId, running: state.running === true, turns: state.turns ?? 0, ...asks(questions.find((m) => m.from === name)) }]),
+  );
+  return { ...record, status: shownStatus(record), ...asks(questions.at(-1)), members, thread: readThread(run) };
 }
 
 /** What `sous2 status <run>` prints. */
@@ -74,9 +94,10 @@ export function statusText(run: RunPaths): string {
   });
   if (helpers.length) lines.push("helpers:", ...helpers);
   lines.push("", ...readThread(run).map(threadLine));
-  const open = status === "waiting" ? openQuestion(run) : undefined;
+  const questions = openQuestions(run);
   if (status === "done") lines.push("", `result: ${record.result ?? ""}`);
-  if (status === "waiting") lines.push("", open ? asked(open) : "waits for you");
+  if (questions.length) lines.push("", ...questions.map((open) => `${open.from} ${asked(open)}`));
+  else if (status === "waiting") lines.push("", "waits for you");
   if (status === "failed" || status === "stopped") lines.push("", `${status}: ${record.reason ?? ""}`);
   if (status === "interrupted") lines.push("", "interrupted: the worker ended without writing how the run ended. Its worker.log may say why.");
   return lines.join("\n");
@@ -86,10 +107,10 @@ export function statusText(run: RunPaths): string {
 export function listLine(run: RunPaths, depth = 0, name?: string): string {
   const record = readRecord(run)!;
   const status = shownStatus(record);
-  const open = status === "waiting" ? openQuestion(run) : undefined;
+  const open = openQuestions(run).at(-1);
   let said = status === "done" ? record.result : status === "failed" || status === "stopped" ? record.reason : record.brief;
-  if (open) said = open.approval ? `for approval: ${open.text}` : open.text;
   if (status === "running" && record.limit) said = `waiting for the usage limit until ${record.limit.until}`;
+  if (open) said = open.approval ? `for approval: ${open.text}` : open.text;
   return `${"  ".repeat(depth)}${record.id}  ${status.padEnd(11)}  ${oneLine(`${name !== undefined ? `${name}: ` : ""}${said ?? ""}`, 70)}`;
 }
 

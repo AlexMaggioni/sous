@@ -7,11 +7,12 @@ import { join, resolve } from "node:path";
 import { createHarness } from "@sous-run/harnesses";
 import { runByHand } from "./command.js";
 import { runEnv } from "./env.js";
-import { helperTree, stopTree } from "./helpers.js";
+import { helperTree, stopTree, topRuns } from "./helpers.js";
 import { endLeftovers, launchRun, loadWorkflow, sleep, startWorker } from "./runs.js";
 import { homePaths, readConfig, VERSION, type HomePaths } from "./home.js";
 import { memberPlaceId, removePlace } from "./place.js";
-import { listLine, logEntries, openQuestion, question, shownStatus, statusJson, statusText, threadLine, type Shown } from "./show.js";
+import { serve, type Answer, type PageAction } from "./serve.js";
+import { listLine, logEntries, needsYou, openQuestion, question, shownStatus, statusJson, statusText, threadLine, type Shown } from "./show.js";
 import {
   alive,
   appendBrief,
@@ -45,7 +46,7 @@ const HELP = `sous2 runs a team of agent sessions that hand work to each other, 
     --set <member>.effort=<level> or <member>.model=<name>, on run and on resume
     --env-file <path>     variables for each turn and route command, read again each time
   sous2 wait <run> [--timeout N] [--json]   wait for the run to end, N seconds at most
-  sous2 status [run] [--json]           runs and their helpers, waiting first, or one run's thread
+  sous2 status [run] [--json]           runs and helpers, what needs you first, or one run's thread
   sous2 log <run> [-f]                  the messages in full, -f follows the run
   sous2 tell <run> [member] "<text>"    answer a question, or tell a member, also mid-turn
   sous2 approve <run> [member]          approve what waits for your approval
@@ -53,8 +54,8 @@ const HELP = `sous2 runs a team of agent sessions that hand work to each other, 
   sous2 stop <run>, sous2 resume <run>  stop and keep the sessions; go on after a stop or a kill
   sous2 discard <run>                   delete a run that ended, its worktrees and its branches
   sous2 check <workflow> [--input value]    name the problems of a workflow file
+  sous2 serve [--port N] [--no-open]    a page of the runs, to watch, answer and approve them
   sous2 version, sous2 help
-
 Members hand on with handoff(to, message), and start(name, prompt) starts a helper run.
 Agent files: .claude/agents/<name>.md, ~/.claude/agents/<name>.md, .codex/agents/<name>.toml.
 Exit codes of wait and run --wait: 0 done, 1 failed, 2 wrong call or unknown run,
@@ -298,11 +299,16 @@ function send(run: RunPaths, to: string | undefined, text: string, io: Io): numb
 function tell(home: HomePaths, args: string[], io: Io): number {
   const [id, ...rest] = parseArgs(args, {}).positionals;
   if (id === undefined || rest.length === 0) throw new Usage('sous2 tell takes a run, a member if you like, and the message: sous2 tell <run> [member] "<message>".');
+  const member = rest.length > 1 ? rest.shift()! : undefined;
+  return tellRun(home, id, member, rest.join(" "), io);
+}
+
+/** What sous2 tell does once its args are read. The page's box and its Send back call it too. */
+function tellRun(home: HomePaths, id: string, member: string | undefined, message: string, io: Io): number {
   const run = oneRun(home, [id], "tell");
   const record = readRecord(run)!;
-  const member = rest.length > 1 ? rest.shift()! : undefined;
   if (member !== undefined && !Object.hasOwn(record.team.members, member)) throw new Usage(`Run ${id} has no member ${member}. Its members: ${membersOf(record.team)}.`);
-  const text = rest.join(" ").trim();
+  const text = message.trim();
   if (!text) throw new Usage("The message is empty.");
   return send(run, member, text, io);
 }
@@ -506,16 +512,11 @@ async function discard(home: HomePaths, args: string[], io: Io): Promise<number>
   return 0;
 }
 
-/** The runs no other run started, each followed by its helpers, indented. Waiting trees come first. */
+/** The runs no other run started, each followed by its helpers, indented. The trees that need the person come first. */
 function listTrees(home: HomePaths): string[] {
-  const runs = listRuns(home).map((id) => runPaths(home, id));
-  const tops = runs.filter((run) => {
-    const parent = readRecord(run)!.parent;
-    return parent === undefined || !readRecord(runPaths(home, parent.run));
-  });
-  const trees = tops.map((run) => [{ run, depth: 0, name: undefined as string | undefined }, ...helperTree(run).map(({ run: child, helper, depth }) => ({ run: child, depth, name: helper.name }))]);
-  const waits = (tree: typeof trees[number]) => tree.some(({ run }) => shownStatus(readRecord(run)!) === "waiting");
-  return [...trees.filter(waits), ...trees.filter((tree) => !waits(tree))].flat().map(({ run, depth, name }) => listLine(run, depth, name));
+  const trees = topRuns(home).map((run) => [{ run, depth: 0, name: undefined as string | undefined }, ...helperTree(run).map(({ run: child, helper, depth }) => ({ run: child, depth, name: helper.name }))]);
+  const needs = (tree: typeof trees[number]) => tree.some(({ run }) => needsYou(run));
+  return [...trees.filter(needs), ...trees.filter((tree) => !needs(tree))].flat().map(({ run, depth, name }) => listLine(run, depth, name));
 }
 
 function status(home: HomePaths, args: string[], io: Io): number {
@@ -523,8 +524,7 @@ function status(home: HomePaths, args: string[], io: Io): number {
   if (parsed.positionals.length === 0) {
     if (parsed.flags.json) {
       const runs = listRuns(home).map((id) => runPaths(home, id));
-      const waits = (run: RunPaths) => shownStatus(readRecord(run)!) === "waiting";
-      io.out(JSON.stringify([...runs.filter(waits), ...runs.filter((run) => !waits(run))].map(statusJson), null, 2));
+      io.out(JSON.stringify([...runs.filter(needsYou), ...runs.filter((run) => !needsYou(run))].map(statusJson), null, 2));
       return 0;
     }
     const lines = listTrees(home);
@@ -593,6 +593,13 @@ async function command(name: string, args: string[], home: HomePaths, io: Io): P
       return discard(home, args, io);
     case "check":
       return check(home, args, cwd, io.out);
+    case "serve": {
+      const parsed = parseArgs(args, { port: true, "no-open": false });
+      if (parsed.positionals.length) throw new Usage("sous2 serve takes no run. Its page lists them all.");
+      const port = parsed.flags.port === undefined ? undefined : Number(parsed.flags.port);
+      if (port !== undefined && !(Number.isInteger(port) && port >= 0 && port <= 65535)) throw new Usage("--port takes a port number from 0 to 65535.");
+      return serve(home, { port, open: !parsed.flags["no-open"] }, (action) => pageAction(home, action), io);
+    }
     case "version":
       io.out(VERSION);
       return 0;
@@ -609,14 +616,31 @@ async function command(name: string, args: string[], home: HomePaths, io: Io): P
   }
 }
 
-/** Runs one sous2 command and gives its exit code. */
-export async function main(argv: string[]): Promise<number> {
-  const io: Io = { out: (text) => process.stdout.write(`${text}\n`), err: (text) => process.stderr.write(`${text}\n`) };
-  const [name = "help", ...args] = argv;
+/** Runs a command and gives its exit code: 2 for a wrong call and 1 for any other problem, with the reason on err. */
+async function guarded(io: Io, run: () => number | Promise<number>): Promise<number> {
   try {
-    return await command(name, args, homePaths(), io);
+    return await run();
   } catch (error) {
     io.err(`sous2: ${error instanceof Error ? error.message : String(error)}`);
     return error instanceof Usage ? 2 : 1;
   }
+}
+
+/** Does what a button or the box of the page asks, with the code of the command of the same name, and gives what it printed. */
+async function pageAction(home: HomePaths, action: PageAction): Promise<Answer> {
+  const out: string[] = [];
+  const err: string[] = [];
+  const io: Io = { out: (text) => out.push(text), err: (text) => err.push(text) };
+  const code = await guarded(io, () => {
+    if (action.act === "tell") return tellRun(home, action.run, action.member, action.text, io);
+    return command(action.act, [action.run, ...(action.act === "approve" && action.member !== undefined ? [action.member] : [])], home, io);
+  });
+  return { code, out: out.join("\n"), err: err.join("\n") };
+}
+
+/** Runs one sous2 command and gives its exit code. */
+export async function main(argv: string[]): Promise<number> {
+  const io: Io = { out: (text) => process.stdout.write(`${text}\n`), err: (text) => process.stderr.write(`${text}\n`) };
+  const [name = "help", ...args] = argv;
+  return guarded(io, () => command(name, args, homePaths(), io));
 }

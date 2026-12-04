@@ -103,6 +103,11 @@ export interface World {
   turns(): FakeLine[];
   /** Wait until `check` gives true, polling, or fail after `timeoutMs`. */
   until(what: string, check: () => boolean, timeoutMs?: number): Promise<void>;
+  /**
+   * Start `sous2 serve --no-open --port 0` in the project, and give the page's address once it
+   * prints it. The server runs until the world closes.
+   */
+  serve(): Promise<string>;
   /** Kill what the world started: sous2 commands still running and the run workers. */
   close(): void;
 }
@@ -143,12 +148,18 @@ export function world(t: { after(fn: () => void): void }, rules: FakeRule[] = []
     writeFileSync(file, text);
   };
 
-  const sous2With = (extra: { env?: Record<string, string>; timeoutMs?: number; cwd?: string }, ...args: string[]) => {
+  /** Starts sous2 with these args in the world, as a child the world kills when it closes. */
+  const spawnSous2 = (extra: { env?: Record<string, string>; cwd?: string }, args: string[]) => {
     const env: NodeJS.ProcessEnv = { ...process.env };
     for (const name of DROPPED) delete env[name];
     Object.assign(env, { SOUS2_HOME: home, FAKE_LOG: logFile, FAKE_RULES: rulesFile }, extra.env);
     const child = spawn(process.execPath, ["--import", TSX, BIN, ...args], { cwd: extra.cwd ?? projectDir, env, stdio: ["ignore", "pipe", "pipe"] });
     running.add(child);
+    return child;
+  };
+
+  const sous2With = (extra: { env?: Record<string, string>; timeoutMs?: number; cwd?: string }, ...args: string[]) => {
+    const child = spawnSous2(extra, args);
     let stdout = "";
     let stderr = "";
     child.stdout!.setEncoding("utf8").on("data", (chunk: string) => (stdout += chunk));
@@ -179,6 +190,28 @@ export function world(t: { after(fn: () => void): void }, rules: FakeRule[] = []
             return system === undefined ? line : { ...line, system };
           })
       : [];
+
+  const serve = () => {
+    const child = spawnSous2({}, ["serve", "--no-open", "--port", "0"]);
+    let stdout = "";
+    let stderr = "";
+    return new Promise<string>((ready, fail) => {
+      const timer = setTimeout(() => fail(new Error(`sous2 serve printed no address in 30 seconds.\nstdout:\n${stdout}\nstderr:\n${stderr}`)), 30_000);
+      child.stdout!.setEncoding("utf8").on("data", (chunk: string) => {
+        stdout += chunk;
+        const url = /http:\/\/127\.0\.0\.1:\d+\//.exec(stdout)?.[0];
+        if (url === undefined) return;
+        clearTimeout(timer);
+        ready(url);
+      });
+      child.stderr!.setEncoding("utf8").on("data", (chunk: string) => (stderr += chunk));
+      child.on("close", (code) => {
+        clearTimeout(timer);
+        running.delete(child);
+        fail(new Error(`sous2 serve ended with code ${code} before it printed its address.\nstdout:\n${stdout}\nstderr:\n${stderr}`));
+      });
+    });
+  };
 
   const close = () => {
     for (const child of running) child.kill("SIGKILL");
@@ -222,6 +255,7 @@ export function world(t: { after(fn: () => void): void }, rules: FakeRule[] = []
         await new Promise((r) => setTimeout(r, 50));
       }
     },
+    serve,
     close,
   };
 }

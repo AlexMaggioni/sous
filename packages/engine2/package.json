@@ -12,7 +12,8 @@
     "sous2": "./dist/bin.js"
   },
   "files": [
-    "dist"
+    "dist",
+    "page"
   ],
   "scripts": {
     "build": "tsc -b",

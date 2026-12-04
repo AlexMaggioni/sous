@@ -18,7 +18,7 @@ import { dirname } from "node:path";
 import type { StartArgs } from "./endpoint.js";
 import type { HomePaths } from "./home.js";
 import { launchRun, loadWorkflow, stopRun } from "./runs.js";
-import { appendMessage, locked, newRunId, readRecord, runPaths, updateRecord, type Helper, type RunPaths, type RunRecord } from "./store.js";
+import { appendMessage, listRuns, locked, newRunId, readRecord, runPaths, updateRecord, type Helper, type RunPaths, type RunRecord } from "./store.js";
 import { replies, type Reply } from "./words.js";
 import { DONE, PERSON, type Team } from "./workflow.js";
 
@@ -148,12 +148,27 @@ export function deliverHelpers(run: RunPaths): boolean {
   return sent;
 }
 
-/** The run's helpers, each with its own helpers after it, depth first, with their depth under the run. Helpers whose run is gone are left out. */
-export function helperTree(run: RunPaths, depth = 1): Array<{ run: RunPaths; helper: Helper; depth: number }> {
+/** The run's own helpers, in the order they started, each with its run. Helpers whose run is gone are left out. */
+export function helpersOf(run: RunPaths): Array<{ run: RunPaths; helper: Helper }> {
   return (readRecord(run)?.helpers ?? []).flatMap((helper) => {
     const child = helperRun(run, helper.id);
-    return readRecord(child) ? [{ run: child, helper, depth }, ...helperTree(child, depth + 1)] : [];
+    return readRecord(child) ? [{ run: child, helper }] : [];
   });
+}
+
+/** The run's helpers, each with its own helpers after it, depth first, with their depth under the run. Helpers whose run is gone are left out. */
+export function helperTree(run: RunPaths, depth = 1): Array<{ run: RunPaths; helper: Helper; depth: number }> {
+  return helpersOf(run).flatMap(({ run: child, helper }) => [{ run: child, helper, depth }, ...helperTree(child, depth + 1)]);
+}
+
+/** The runs no other run started, newest first. A helper whose starter is gone is one of them. */
+export function topRuns(home: Pick<HomePaths, "runs">): RunPaths[] {
+  return listRuns(home)
+    .map((id) => runPaths(home, id))
+    .filter((run) => {
+      const parent = readRecord(run)?.parent;
+      return parent === undefined || !readRecord(runPaths(home, parent.run));
+    });
 }
 
 /** Stops the run, then each of its helpers, so none of them goes on without the others. */

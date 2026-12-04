@@ -2,8 +2,7 @@
 
 The second engine, `sous2`. A run is a team of agent sessions that hand work to each other with
 the tool `handoff(to, message)`. `docs/features/teams/DESIGN.md` is the design. This package has
-its step 1, the loop, step 2, the person, and step 3, helpers and setup. It does not have the page
-yet.
+its step 1, the loop, step 2, the person, step 3, helpers and setup, and step 4, the page.
 
 The home is `~/.sous2`, and `SOUS2_HOME` moves it. A run's files are in `<home>/runs/<run>`:
 
@@ -13,7 +12,7 @@ The home is `~/.sous2`, and `SOUS2_HOME` moves it. A run's files are in `<home>/
   question a hands-off run refused, and per note from sous2, such as a file it could not copy.
 - `members.json`, each member's session id, turns, whether a turn runs, whether its cut work goes
   on, whether it waits for its helpers, its own worktree, and whether the person holds its session.
-- `transcripts/<member>.jsonl`, what each session said and did.
+- `transcripts/<member>.jsonl`, what each session said and did, each line with the member's turn.
 - `worker.log`, what the worker printed.
 - `lock`, there while a process changes the run's files.
 
@@ -35,6 +34,25 @@ Each run has a notes file, `.sous/notes.md` in its folder. Every member's system
   new worktree.
 - When a run makes a new worktree and the project has an agent named `setup`, setup runs there
   first and gets the tests to run. It hands to the person when it cannot.
+
+## The page
+
+`sous2 serve [--port N] [--no-open]` serves a page of the runs at `http://127.0.0.1:4318`, or the
+next free port, and opens it in the browser. `--port 0` takes any free port. It prints the address
+and runs until Ctrl-C.
+
+- The home page lists the runs in three groups, newest first: what needs you, what runs, and what
+  finished. A helper's row is under its starter's.
+- A run's page shows its status, result, folder and branch, with Stop or Resume. Below is the
+  thread: each message with its Markdown, each route command under the handoff it guards, and a
+  live line for each member whose turn runs. A box under the thread tells any member, and a member
+  that waits for you gets Answer, or Approve and Send back. The side has the team as a graph, with
+  the member that holds the work lit, and each member with its helpers.
+- A member's name opens its transcript, turn by turn.
+
+The page reads its own address again each second and swaps the parts that changed, so it keeps the
+place the person reads at. Each read reads the run files again. Its buttons and box run the code of
+`sous2 tell`, `approve`, `stop` and `resume`. The server answers only at 127.0.0.1 or localhost.
 
 ## Commands
 
@@ -71,5 +89,10 @@ The package depends only on `@sous-run/harnesses`, yaml and smol-toml.
 - `place.ts`: the git worktrees a run works in, the copied files and the notes file.
 - `env.ts`: the variables of `--env-file` and `.sous/secrets.env`.
 - `command.ts`: a route's command, and the program `sous2 join` opens.
-- `show.ts`: what status and log print.
+- `show.ts`: what status and log print, and the questions that wait for the person.
+- `serve.ts`: `sous2 serve`, the http server of the page and its actions.
+- `page.ts`: the page's HTML, made from the run files at each read.
+- `graph.ts`: the team as an SVG graph.
+- `markdown.ts`: the Markdown of the messages and transcripts, as safe HTML.
+- `../page/`: the page's stylesheet and its script, served as they are.
 - `home.ts`: the home folder and its config.

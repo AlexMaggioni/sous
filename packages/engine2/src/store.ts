@@ -7,7 +7,8 @@
 //   { note }, such as a file that `copy` could not find. One message, flagged brief, is the brief.
 // - members.json: each member's session id and program, whether a turn of it runs, and whether the
 //   person holds its session.
-// - transcripts/<member>.jsonl: each member's history entries, as the harness gives them.
+// - transcripts/<member>.jsonl: each member's history entries, as the harness gives them, each with
+//   the number of the turn it came from.
 // - worker.log: what the worker printed.
 // - lock: there while a process changes the run's files. It holds that process's id, the time it
 //   took the lock and a count. The process writes it to lock.<pid>.tmp first.
@@ -15,7 +16,7 @@
 // The worker and the commands both write a run's files, so every change goes through locked().
 
 import { randomBytes } from "node:crypto";
-import { appendFileSync, existsSync, linkSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, closeSync, existsSync, fstatSync, linkSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { HomePaths } from "./home.js";
 import { PERSON, type Team } from "./workflow.js";
@@ -154,7 +155,10 @@ export interface MemberState {
   running?: boolean;
   /** The session got the brief, so later turns in it do not repeat it. */
   briefed?: boolean;
+  /** The turns that ended. */
   turns?: number;
+  /** The number of the member's latest turn, from 1, with the turns a stop or a limit cut. */
+  turn?: number;
   /** The member's work was cut, so its next turn is `Continue the task.` in its session. */
   goOn?: boolean;
   /** The member's running work holds an accepted handoff. */
@@ -465,4 +469,53 @@ export function updateMember(run: RunPaths, name: string, change: (state: Member
 
 export function appendTranscript(run: RunPaths, member: string, entry: unknown): void {
   appendFileSync(join(run.transcripts, `${member}.jsonl`), `${JSON.stringify(entry)}\n`);
+}
+
+/** A line of a member's transcript: an entry of its program's history, and the turn it came from. */
+export interface TranscriptLine {
+  role: "user" | "assistant" | "tool";
+  kind: "text" | "toolCall" | "toolResult" | "error";
+  text: string;
+  toolName?: string;
+  isError?: boolean;
+  /** The id of the program's own subagent, when the line came from one. */
+  subagent?: string;
+  /** Milliseconds since the epoch. */
+  at: number;
+  /** The member's turn, from 1. A transcript written before turns were counted has none. */
+  turn?: number;
+}
+
+/**
+ * The member's transcript, oldest first. With `tailBytes`, only the lines in that many bytes at the
+ * end of the file, which is enough to tell what a running turn does now. A line that does not parse,
+ * such as one the worker is writing, is left out.
+ */
+export function readTranscript(run: RunPaths, member: string, tailBytes?: number): TranscriptLine[] {
+  const file = join(run.transcripts, `${member}.jsonl`);
+  if (!existsSync(file)) return [];
+  let text: string;
+  if (tailBytes === undefined) text = readFileSync(file, "utf8");
+  else {
+    const fd = openSync(file, "r");
+    try {
+      const size = fstatSync(fd).size;
+      const start = Math.max(0, size - tailBytes);
+      const buffer = Buffer.alloc(size - start);
+      readSync(fd, buffer, 0, buffer.length, start);
+      text = buffer.toString("utf8");
+      // The first line may start in the middle, so it goes.
+      if (start > 0) text = text.slice(text.indexOf("\n") + 1);
+    } finally {
+      closeSync(fd);
+    }
+  }
+  return text.split("\n").flatMap((line) => {
+    if (!line) return [];
+    try {
+      return [JSON.parse(line) as TranscriptLine];
+    } catch {
+      return [];
+    }
+  });
 }

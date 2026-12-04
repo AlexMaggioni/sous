@@ -302,6 +302,9 @@ async function work(name: string, record: RunRecord, one: Live, options: LoopOpt
         one.send = undefined;
         await Promise.all(one.steering.splice(0));
       };
+      // Each line of the transcript carries its turn, so the page tells the running turn's lines
+      // from the ones before it.
+      const turn = updateMember(run, name, (s) => (s.turn = (s.turn ?? 0) + 1)).turn!;
       try {
         const result = await harness.run(step, {
           session: (id) => (sessionId = id),
@@ -319,7 +322,7 @@ async function work(name: string, record: RunRecord, one: Live, options: LoopOpt
             one.cuttable = true;
           },
           steer: (send) => (one.send = send),
-          history: (entry) => appendTranscript(run, name, entry),
+          history: (entry) => appendTranscript(run, name, { turn, ...entry }),
         });
         await ended();
         locked(run, () => {
