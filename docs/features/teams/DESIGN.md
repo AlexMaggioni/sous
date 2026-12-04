@@ -655,6 +655,24 @@ The design was silent on these, and step 2 took the simplest choice that fits th
     `tickets/` or over Linear keys starts the runs, one `sous2 run factory --ticket` each. The
     input takes the ticket's text or a Linear key, which the members read through their Linear
     tools. With a key, the commit's title is the key.
+11. **The build is a planner and a lead, and each ticket is a helper run of `build-ticket`.** That
+    workflow says `place: worktree`, so each ticket gets a worktree branched from the run's
+    branch. The lead lands each ticket with `scripts/land.sh`, through its own shell tool. The
+    lead's instructions are an agent file, `build-lead`, in the example's `.claude/agents`, since
+    the old workflow kept them in its code.
+12. **The stage's test command comes from `STAGE_TEST` in the run's `--env-file`.** A helper gets
+    only its workflow's default inputs, but it keeps its starter's env file. The lead checks the
+    variable before the first ticket and asks the person when it is not set.
+13. **A ticket's commit title is the first line of the reviewer's message to `done`,** the
+    ticket's id and title, since a helper workflow gets nothing from its starter but the prompt.
+14. **A stuck implementer hands to `done` a message that starts with "Stuck:",** and the lead
+    parks the ticket and skips the tickets that need it. No fresh implementer takes a ticket in
+    the same folder, since each helper run has a folder of its own.
+15. **The reviewer of `build-ticket` is not fresh,** as each ticket of the old workflow had one
+    reviewer for all its rounds.
+16. **The verifiers are agent helpers in the run's folder,** so the proofs land there.
+    `scripts/commit-proofs.sh` commits the proofs folder before a fix ticket starts, so its
+    worktree has their scripts, and again on the route to `done`.
 
 ## Still open
 

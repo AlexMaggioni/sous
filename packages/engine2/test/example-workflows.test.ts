@@ -38,19 +38,30 @@ const WORKFLOWS: Array<[example: string, name: string, inputs: string[]]> = [
   ["textkit", "ticket", ["--ticket", "TK-1"]],
   ["textkit", "emails", []],
   ["textkit", "factory", ["--ticket", "TK-3"]],
+  ["build", "build", ["--design", "docs/stage-1.md"]],
+  ["build", "build-ticket", []],
 ];
 
-/** The test's own variables, without the one that would make a `node --test` a script runs think it is inside this test. */
+/** The test's own variables, without those a script reads, and without the one that would make a
+ *  `node --test` a script runs think it is inside this test. */
 function scriptEnv(extra: Record<string, string> = {}): NodeJS.ProcessEnv {
-  const env: NodeJS.ProcessEnv = { ...process.env, ...extra };
-  delete env.NODE_TEST_CONTEXT;
-  return env;
+  const env: NodeJS.ProcessEnv = { ...process.env };
+  for (const name of Object.keys(env)) if (name.startsWith("SOUS_INPUT_") || name === "STAGE_TEST" || name === "NODE_TEST_CONTEXT") delete env[name];
+  return { ...env, ...extra };
+}
+
+type Context = { after(fn: () => void): void };
+
+/** A new empty folder in the temp HOME, removed when the test ends. */
+function tempDir(t: Context, prefix: string): string {
+  const dir = mkdtempSync(join(homedir(), `${prefix}-`));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  return dir;
 }
 
 /** A copy of an example folder in a new git repository with one commit, removed when the test ends. */
-function exampleRepo(t: { after(fn: () => void): void }, example: string): string {
-  const dir = mkdtempSync(join(homedir(), `${example}-`));
-  t.after(() => rmSync(dir, { recursive: true, force: true }));
+function exampleRepo(t: Context, example: string): string {
+  const dir = tempDir(t, example);
   cpSync(join(EXAMPLES, example), dir, { recursive: true });
   git(dir, "init", "--quiet", "--initial-branch=main");
   git(dir, "config", "user.name", "Test");
@@ -134,6 +145,111 @@ test("textkit's save-drafts.sh saves the message to drafts.md and refuses an emp
   assert.equal(saved.code, 0, saved.out);
   assert.equal(saved.out, `Saved the drafts to ${realpathSync(dir)}/drafts.md. Nothing was sent.\n`);
   assert.equal(readFileSync(join(dir, "drafts.md"), "utf8"), drafts);
+});
+
+test("build's stage-tests.sh runs STAGE_TEST from the env file, and fails when it is not set", (t) => {
+  const dir = exampleRepo(t, "build");
+  const unset = script(dir, "scripts/stage-tests.sh");
+  assert.equal(unset.code, 1, unset.out);
+  assert.match(unset.out, /^STAGE_TEST is not set\./);
+
+  const passing = script(dir, "scripts/stage-tests.sh", { env: { STAGE_TEST: "echo all 4 tests pass" } });
+  assert.equal(passing.code, 0, passing.out);
+  assert.equal(passing.out, "all 4 tests pass\n");
+
+  const failing = script(dir, "scripts/stage-tests.sh", { env: { STAGE_TEST: "echo 1 test fails; exit 2" } });
+  assert.equal(failing.code, 2, failing.out);
+  assert.match(failing.out, /1 test fails/);
+});
+
+test("build's commit-ticket.sh commits the ticket's work titled with the message's first line, once the stage's tests pass", (t) => {
+  const dir = exampleRepo(t, "build");
+  const first = git(dir, "rev-parse", "HEAD");
+  writeFileSync(join(dir, "parse.js"), "export const parse = () => ({});\n");
+  const review = "T3 Parse the config file\n\nWarning: parse could name the file it read.\n";
+
+  const empty = script(dir, "scripts/commit-ticket.sh", { input: "\n\n", env: { STAGE_TEST: "true" } });
+  assert.equal(empty.code, 1, empty.out);
+  assert.match(empty.out, /^The message is empty\./);
+
+  const failing = script(dir, "scripts/commit-ticket.sh", { input: review, env: { STAGE_TEST: "echo 1 test fails; exit 1" } });
+  assert.equal(failing.code, 1, failing.out);
+  assert.match(failing.out, /1 test fails\nThe stage's tests fail, so nothing was committed\./);
+  assert.equal(git(dir, "rev-parse", "HEAD"), first);
+
+  const committed = script(dir, "scripts/commit-ticket.sh", { input: review, env: { STAGE_TEST: "true" } });
+  assert.equal(committed.code, 0, committed.out);
+  const folder = realpathSync(dir);
+  assert.equal(
+    committed.out,
+    `Committed ${git(dir, "rev-parse", "--short", "HEAD")}: T3 Parse the config file\nThe ticket's work is on the branch main in ${folder}.\nLand it with: scripts/land.sh ${folder}\n`,
+  );
+  assert.equal(git(dir, "log", "-1", "--format=%s"), "T3 Parse the config file");
+  assert.equal(git(dir, "show", "--name-only", "--format=", "HEAD"), "parse.js");
+});
+
+test("build's land.sh rebases a ticket's branch on the run's branch and fast-forwards to it, and leaves a conflict as it was", (t) => {
+  const dir = exampleRepo(t, "build");
+  const commit = (cwd: string, file: string, text: string, title: string) => {
+    writeFileSync(join(cwd, file), text);
+    git(cwd, "add", file);
+    git(cwd, "commit", "--quiet", "-m", title);
+  };
+  const tree1 = join(tempDir(t, "tree"), "t1");
+  git(dir, "worktree", "add", "--quiet", "-b", "ticket-1", tree1);
+  commit(tree1, "one.txt", "one\n", "T1 Add one");
+  commit(dir, "other.txt", "other\n", "Another ticket landed");
+  const before = git(dir, "rev-parse", "HEAD");
+
+  const landed = script(dir, "scripts/land.sh", { args: [tree1] });
+  assert.equal(landed.code, 0, landed.out);
+  assert.equal(landed.out, `Landed ticket-1: ${git(dir, "rev-parse", "--short", "HEAD")} T1 Add one\n`);
+  assert.equal(git(dir, "rev-parse", "HEAD"), git(tree1, "rev-parse", "HEAD"));
+  assert.equal(git(dir, "rev-parse", "HEAD~1"), before, "the ticket's commit sits on what had landed before");
+
+  const tree2 = join(tempDir(t, "tree"), "t2");
+  git(dir, "worktree", "add", "--quiet", "-b", "ticket-2", tree2);
+  commit(tree2, "one.txt", "two\n", "T2 Change one");
+  commit(dir, "one.txt", "three\n", "T3 Change one too");
+  const main = git(dir, "rev-parse", "HEAD");
+  const ticket = git(tree2, "rev-parse", "HEAD");
+
+  const conflict = script(dir, "scripts/land.sh", { args: [tree2] });
+  assert.equal(conflict.code, 1, conflict.out);
+  assert.equal(conflict.out, `The branch ticket-2 does not rebase on ${main} without a conflict, so it did not land.\nRebase it in ${tree2} with: git rebase ${main}\n`);
+  assert.equal(git(dir, "rev-parse", "HEAD"), main);
+  assert.equal(git(tree2, "rev-parse", "HEAD"), ticket);
+  assert.equal(git(tree2, "status", "--porcelain"), "", "no rebase is left half done");
+
+  writeFileSync(join(tree2, "loose.txt"), "not committed\n");
+  const loose = script(dir, "scripts/land.sh", { args: [tree2] });
+  assert.equal(loose.code, 1, loose.out);
+  assert.match(loose.out, /has changes that are not committed, so it did not land\./);
+});
+
+test("build's commit-proofs.sh commits only the proofs folder, and nothing when it is missing or unchanged", (t) => {
+  const dir = exampleRepo(t, "build");
+  const first = git(dir, "rev-parse", "HEAD");
+  const none = script(dir, "scripts/commit-proofs.sh");
+  assert.equal(none.code, 0, none.out);
+  assert.equal(none.out, "There is no folder proofs, so there are no proofs to commit.\n");
+
+  writeFileSync(join(dir, "loose.txt"), "not a proof\n");
+  cpSync(join(dir, "scripts"), join(dir, "proofs"), { recursive: true });
+  const committed = script(dir, "scripts/commit-proofs.sh");
+  assert.equal(committed.code, 0, committed.out);
+  assert.equal(committed.out, `Committed the proofs in proofs: ${git(dir, "rev-parse", "--short", "HEAD")}\n`);
+  assert.equal(git(dir, "log", "-1", "--format=%s"), "The proofs of the stage's gates");
+  assert.ok(git(dir, "show", "--name-only", "--format=", "HEAD").split("\n").every((file) => file.startsWith("proofs/")));
+  assert.equal(git(dir, "status", "--porcelain"), "?? loose.txt");
+
+  const again = script(dir, "scripts/commit-proofs.sh");
+  assert.equal(again.out, "The proofs in proofs have not changed, so there is nothing to commit.\n");
+
+  writeFileSync(join(dir, "loose.txt"), "a gate's evidence\n");
+  const named = script(dir, "scripts/commit-proofs.sh", { env: { SOUS_INPUT_PROOFS: "." }, args: ["proofs"] });
+  assert.match(named.out, /have not changed/, "the argument wins over the input");
+  assert.notEqual(git(dir, "rev-parse", "HEAD"), first);
 });
 
 test("textkit's ticket.md runs from its start to done: the tests gate the reviewer, and the route to done commits the ticket", async (t) => {
