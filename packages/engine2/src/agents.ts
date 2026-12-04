@@ -96,6 +96,11 @@ function readCodexAgent(file: string): ResolvedAgent {
   });
 }
 
+/** True when the project itself has an agent of this name: .claude/agents/<name>.md or .codex/agents/<name>.toml. */
+export function projectHasAgent(name: string, projectDir: string): boolean {
+  return existsSync(join(projectDir, ".claude", "agents", `${name}.md`)) || existsSync(join(projectDir, ".codex", "agents", `${name}.toml`));
+}
+
 /** The agent file of a name, read, or a plain Claude Code session when there is none. A file that does not parse throws, naming it. */
 export function resolveAgent(name: string, projectDir: string): ResolvedAgent {
   const home = userHome();

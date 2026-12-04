@@ -1,17 +1,19 @@
-// A process that changes a run's record once through updateRecord, for the lock tests.
-// Usage: lock-holder.ts <home> <run id> stall|hold.
+// A process that changes a run's record once through updateRecord, or holds its lock, for the lock
+// tests. Usage: lock-holder.ts <home> <run id> stall|hold|until [file].
 //
 // - stall: the first file this process writes whose name starts with the lock's stalls for 1.5
 //   seconds once the file exists, before its text is in. It prints "stalled" then. Its change adds
 //   one to inputs.count.
 // - hold: it prints "holding" inside its change and waits there for a minute.
+// - until: it takes the run's lock, prints "holding", and lets go once `file` exists, or after 8
+//   seconds, before the lock would count as left behind. It changes nothing.
 
 import fs from "node:fs";
 import { syncBuiltinESMExports } from "node:module";
 import { homePaths } from "../../src/home.js";
-import { runPaths, updateRecord } from "../../src/store.js";
+import { locked, runPaths, updateRecord } from "../../src/store.js";
 
-const [home, id, mode] = process.argv.slice(2);
+const [home, id, mode, file] = process.argv.slice(2);
 const run = runPaths(homePaths(home!), id!);
 const pause = new Int32Array(new SharedArrayBuffer(4));
 // The parent reads these lines while this process waits, so they skip the stream's buffer.
@@ -33,6 +35,15 @@ if (mode === "stall") {
   // The named imports of node:fs in store.ts follow its exports once they are synced.
   Object.assign(fs, { writeFileSync: slow });
   syncBuiltinESMExports();
+}
+
+if (mode === "until") {
+  locked(run, () => {
+    say("holding");
+    const end = Date.now() + 8000;
+    while (!fs.existsSync(file!) && Date.now() < end) Atomics.wait(pause, 0, 0, 20);
+  });
+  process.exit(0);
 }
 
 updateRecord(run, (record) => {

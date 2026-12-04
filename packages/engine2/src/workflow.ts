@@ -13,6 +13,8 @@ import { parse as parseYaml } from "yaml";
 export const PERSON = "person";
 /** The end of the run. The message handed to done is the run's result. */
 export const DONE = "done";
+/** The member that readies a run's new worktree before the team, when the project has an agent of this name. */
+export const SETUP = "setup";
 
 export interface Route {
   /** A shell command that runs when the handoff is called. The handoff goes through only when it passes. */
@@ -290,4 +292,12 @@ export function findWorkflow(name: string, projectDir: string, homeWorkflows: st
   }
   if (!/^[A-Za-z0-9._-]+$/.test(name)) return undefined;
   return [join(projectDir, ".sous", "workflows", `${name}.md`), join(homeWorkflows, `${name}.md`)].find((file) => existsSync(file));
+}
+
+/**
+ * Puts the setup member first in the team. It hands to the team's start member, which is also where
+ * a handoff with no `to` goes, or to the person, as every member may.
+ */
+export function addSetup(team: Team): void {
+  team.members = { [SETUP]: { agent: SETUP, fresh: false, to: { [team.start]: {} }, next: team.start }, ...team.members };
 }

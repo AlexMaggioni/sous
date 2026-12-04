@@ -1,9 +1,11 @@
 // The loop of a run: who works next, each member's turns, and the handoff tool's rules.
 //
-// - A member works when a message waits for it, unread, and its sender's turn has ended, or when
-//   its work was cut and goes on. Its work is turns in one session until a turn holds an accepted
-//   handoff. A turn that ends without one is followed by CONTINUE in the same session.
+// - A member works when messages wait for it, unread, and the turn of each one's sender has ended,
+//   or when its work was cut and goes on. Its work is turns in one session until a turn holds an
+//   accepted handoff. A turn that ends without one is followed by CONTINUE in the same session.
 // - A fresh member starts a new session for each piece of work, and the new session gets the brief.
+//   The setup member never gets it: it readies the worktree, and its handoff to the start member
+//   brings the brief to the team.
 // - An accepted handoff is written when the tool is called. Its receiver starts only after the
 //   sender's turn ends.
 // - A message from the person to a member whose turn runs is steered into that turn.
@@ -23,6 +25,7 @@ import { commandEnv, runEnv } from "./env.js";
 import { notesPath } from "./place.js";
 import {
   alive,
+  appendBrief,
   appendFailedCommand,
   appendMessage,
   appendRefused,
@@ -41,7 +44,7 @@ import {
   type RunRecord,
 } from "./store.js";
 import { deliveredText, replies, systemWords, turnPrompt, type Reply } from "./words.js";
-import { DONE, PERSON } from "./workflow.js";
+import { DONE, PERSON, SETUP } from "./workflow.js";
 
 /** How a run's loop ended. idle: nothing runs, nothing is held, and no member has work. */
 export type Outcome = { status: "done"; result: string } | { status: "idle" } | { status: "failed"; reason: string } | { status: "stopped" };
@@ -159,7 +162,8 @@ export async function runLoop(options: LoopOptions): Promise<Outcome> {
         steer(name, one, messages, run);
         continue;
       }
-      if (!state?.goOn && !messages.some((m) => m.to === name && !m.read && !jobs.has(m.from))) continue;
+      const unread = messages.filter((m) => m.to === name && !m.read);
+      if (!state?.goOn && (unread.length === 0 || unread.some((m) => jobs.has(m.from)))) continue;
       const job = work(name, record, one, options).then(
         () => jobs.delete(name),
         (error: unknown) => {
@@ -245,7 +249,8 @@ async function work(name: string, record: RunRecord, one: Live, options: LoopOpt
       // run before the turn takes its messages, so a resume after the fix goes on as before.
       const env = runEnv(record);
       const waiting = readMessages(run).filter((m) => m.to === name && !m.read);
-      const shaped = turnPrompt(waiting, saved.briefed === true, record.brief, { goOn: saved.goOn === true, takesNote: (prompt) => harness.takesNote?.(prompt) ?? true });
+      const brief = record.setup && name === SETUP ? undefined : record.brief;
+      const shaped = turnPrompt(waiting, saved.briefed === true, brief, { goOn: saved.goOn === true, takesNote: (prompt) => harness.takesNote?.(prompt) ?? true });
       if (saved.goOn) goOn(false);
       const cut = new AbortController();
       const turnSignal = AbortSignal.any([signal, cut.signal]);
@@ -392,6 +397,7 @@ async function handoff(name: string, args: HandoffArgs, record: RunRecord, one: 
   const target = to;
   locked(run, () => {
     appendMessage(run, name, target, message, { command: result, approval });
+    if (target === record.team.start) appendBrief(run, record);
     updateMember(run, name, (s) => (s.handed = true));
   });
   one.handed = true;

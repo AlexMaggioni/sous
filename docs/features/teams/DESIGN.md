@@ -486,6 +486,21 @@ The design was silent on these, and step 2 took the simplest choice that fits th
    `.sous/config.json` add up. Only a new worktree gets copies. A missing path is a note from
    sous2 in the thread, `sous: The project has no <path>, so sous2 did not copy it into the
    worktree.`
+9. **sous2 adds the member setup only when the project itself has the agent.** That is
+   `.claude/agents/setup.md` or `.codex/agents/setup.toml` in the project, not one in the home
+   folder, so a person's own agents do not change every project's runs. The run must make a new
+   worktree, and the team must have no member named setup. Setup goes first, keeps one session,
+   and routes to the start member, which is also where a handoff with no `to` goes, or to the
+   person. `--set setup.<key>` works on it as on any member.
+10. **Setup never gets the brief, and the brief is a message of its own.** Setup's first message
+    is from the person and holds the setup prompt. The brief is a message from the person to the
+    start member, flagged brief in the thread. sous2 adds it once, right after the first message
+    that reaches the start member, from setup's handoff under the same lock or from `sous2 tell`.
+    The start member's turn gets the brief as its exact prompt, and the messages before it go in
+    the note, which ends "The message below is the brief of this run, from person."
+11. **A member starts only when none of its unread messages comes from a member whose turn still
+    runs.** Before, one finished sender was enough. Now the brief, which follows setup's handoff,
+    waits with it until setup's turn ends.
 
 ## Still open
 

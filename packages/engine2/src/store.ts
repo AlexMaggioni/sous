@@ -4,7 +4,7 @@
 // - messages.jsonl: the thread, append-only. A line is a message, a read marker { read: seq }, a
 //   route's command that failed { failed: { run, code, output, ms }, from, to }, or a question to
 //   the person that a hands-off run refused { nobody: question, from }, or a note from sous2 itself
-//   { note }, such as a file that `copy` could not find.
+//   { note }, such as a file that `copy` could not find. One message, flagged brief, is the brief.
 // - members.json: each member's session id and program, whether a turn of it runs, and whether the
 //   person holds its session.
 // - transcripts/<member>.jsonl: each member's history entries, as the harness gives them.
@@ -18,7 +18,7 @@ import { randomBytes } from "node:crypto";
 import { appendFileSync, existsSync, linkSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { HomePaths } from "./home.js";
-import type { Team } from "./workflow.js";
+import { PERSON, type Team } from "./workflow.js";
 
 export interface RunPaths {
   id: string;
@@ -76,6 +76,8 @@ export interface RunRecord {
   limit?: { member: string; until: string };
   /** The absolute path of the file `sous2 run --env-file` named. Each turn and command reads it. */
   envFile?: string;
+  /** sous2 added the member setup, which readies the new worktree before the team starts. */
+  setup?: true;
 }
 
 /** A route's command result, kept on the message it let through or on a line of its own when it failed. */
@@ -100,6 +102,8 @@ export interface Message {
   approval?: true;
   /** It went into a turn that ran, rather than starting a turn of its own. */
   steered?: true;
+  /** The run's brief, to the start member, whose turn gets it as its exact prompt. */
+  brief?: true;
 }
 
 /** A route's command that failed, so no message went. */
@@ -316,7 +320,7 @@ export function listRuns(home: HomePaths): string[] {
 }
 
 type Line =
-  | { seq: number; from: string; to: string; text: string; command?: CommandResult; approval?: true; at: string }
+  | { seq: number; from: string; to: string; text: string; command?: CommandResult; approval?: true; brief?: true; at: string }
   | { read: number; steered?: true; at: string }
   | { failed: CommandResult; from: string; to: string; at: string }
   | Refused
@@ -362,12 +366,33 @@ export function readThread(run: RunPaths): ThreadItem[] {
 }
 
 /** Adds a message to the thread and gives it. The lock makes seq the count plus one. */
-export function appendMessage(run: RunPaths, from: string, to: string, text: string, extra: { command?: CommandResult; approval?: boolean } = {}): Message {
+export function appendMessage(run: RunPaths, from: string, to: string, text: string, extra: { command?: CommandResult; approval?: boolean; brief?: boolean } = {}): Message {
   return locked(run, () => {
     const seq = lines(run).filter((line) => "seq" in line).length + 1;
-    const line = { seq, from, to, text, ...(extra.command ? { command: extra.command } : {}), ...(extra.approval ? { approval: true as const } : {}), at: new Date().toISOString() };
+    const line = {
+      seq,
+      from,
+      to,
+      text,
+      ...(extra.command ? { command: extra.command } : {}),
+      ...(extra.approval ? { approval: true as const } : {}),
+      ...(extra.brief ? { brief: true as const } : {}),
+      at: new Date().toISOString(),
+    };
     append(run, line);
     return { ...line, read: false };
+  });
+}
+
+/**
+ * Adds the brief, from the person, as a message to the team's start member, unless the thread has
+ * it already. A run starts with it, or, when setup readies the worktree first, adds it right after
+ * the first message that reaches the start member.
+ */
+export function appendBrief(run: RunPaths, record: Pick<RunRecord, "team" | "brief">): void {
+  locked(run, () => {
+    if (readMessages(run).some((m) => m.brief)) return;
+    appendMessage(run, PERSON, record.team.start, record.brief, { brief: true });
   });
 }
 

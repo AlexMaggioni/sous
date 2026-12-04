@@ -48,6 +48,17 @@ export function systemWords(name: string, member: Member, notes: string, oversee
   return lines.join("\n");
 }
 
+/** The first message to the setup member, from the person, which names the team's start member. */
+export function setupPrompt(start: string): string {
+  return [
+    "Get this new worktree ready for the team.",
+    "Read the project's own instructions, such as README.md, AGENTS.md or CLAUDE.md, and get the project's tests to run here.",
+    "A new worktree lacks the files git ignores, such as .env.",
+    `When the tests run, hand to ${start} with what you did and how to run them.`,
+    `If you cannot get them to run, hand to ${PERSON} with the reason.`,
+  ].join(" ");
+}
+
 /** A reply to a handoff call. */
 export interface Reply {
   text: string;
@@ -95,32 +106,37 @@ export interface TurnPrompt {
 const briefPart = (brief: string) => `The brief of this run, from the person who started it:\n\n${brief}`;
 
 /**
- * A turn's prompt and note. The start member's first turn gets the brief alone, exactly as typed.
- * Any other turn gets the last waiting message as the prompt, and a note with the brief when the
- * session has not had it, the earlier waiting messages, and who the last one is from. A turn with
- * no waiting message is told to continue, or with goOn to continue the task it was cut in.
+ * A turn's prompt and note. The brief, the message flagged brief that the start member gets, is its
+ * turn's prompt exactly as typed, and the messages that came before it go in the note. Any other
+ * turn gets the last waiting message as the prompt, and a note with the brief when the session has
+ * not had it, the earlier waiting messages, and who the last one is from. A turn with no waiting
+ * message is told to continue, or with goOn to continue the task it was cut in.
+ *
+ * brief is undefined for the setup member, which readies the worktree and never gets the brief.
  *
  * takesNote says whether the program keeps the note of a prompt. When it drops it, such as for
  * Codex's /compact, the earlier waiting messages go first in a turn of their own, and the prompt
  * then goes alone.
  */
-export function turnPrompt(waiting: Message[], briefed: boolean, brief: string, options: { goOn?: boolean; takesNote?: (prompt: string) => boolean } = {}): TurnPrompt {
+export function turnPrompt(waiting: Message[], briefed: boolean, brief: string | undefined, options: { goOn?: boolean; takesNote?: (prompt: string) => boolean } = {}): TurnPrompt {
   const last = waiting.at(-1);
+  const giveBrief = !briefed && brief !== undefined;
   if (!last) {
     const prompt = options.goOn ? CONTINUE_TASK : CONTINUE;
-    return briefed ? { prompt, seqs: [], briefed } : { prompt, note: briefPart(brief), seqs: [], briefed: true };
+    return giveBrief ? { prompt, note: briefPart(brief), seqs: [], briefed: true } : { prompt, seqs: [], briefed };
   }
-  if (waiting.length === 1 && last.seq === 1) return { prompt: last.text, seqs: [1], briefed: true };
-  const prompt = deliveredText(last);
+  const prompt = last.brief ? last.text : deliveredText(last);
+  const earlier = waiting.slice(0, -1);
+  if (earlier.length === 0 && last.brief) return { prompt, seqs: [last.seq], briefed: true };
   if (options.takesNote?.(prompt) === false) {
-    if (waiting.length > 1) return turnPrompt(waiting.slice(0, -1), briefed, brief, options);
+    if (earlier.length > 0) return turnPrompt(earlier, briefed, brief, options);
     return { prompt, seqs: [last.seq], briefed };
   }
   const parts: string[] = [];
-  if (!briefed) parts.push(briefPart(brief));
-  for (const message of waiting.slice(0, -1)) {
-    if (message.seq !== 1) parts.push(`An earlier message to you, from ${message.from}:\n\n${deliveredText(message)}`);
+  if (giveBrief && !last.brief) parts.push(briefPart(brief));
+  for (const message of earlier) {
+    if (!message.brief) parts.push(`An earlier message to you, from ${message.from}:\n\n${deliveredText(message)}`);
   }
-  parts.push(`The message below is from ${last.from}.`);
-  return { prompt, note: parts.join("\n\n---\n\n"), seqs: waiting.map((m) => m.seq), briefed: true };
+  parts.push(last.brief ? `The message below is the brief of this run, from ${last.from}.` : `The message below is from ${last.from}.`);
+  return { prompt, note: parts.join("\n\n---\n\n"), seqs: waiting.map((m) => m.seq), briefed: giveBrief || last.brief ? true : briefed };
 }

@@ -4,10 +4,16 @@
 // finds the run changed meanwhile goes away.
 
 import assert from "node:assert/strict";
-import { rmSync } from "node:fs";
+import { spawn } from "node:child_process";
+import { readdirSync, rmSync, writeFileSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
 import { test } from "node:test";
+import { fileURLToPath } from "node:url";
 import { readMessages } from "../src/store.js";
-import { alive, processes, recordOf, runOf, start, world } from "./helpers/world.js";
+import { alive, processes, recordOf, runOf, start, world, type World } from "./helpers/world.js";
+
+const HOLDER = resolve(dirname(fileURLToPath(import.meta.url)), "helpers/lock-holder.ts");
+const TSX = import.meta.resolve("tsx");
 
 /** The ids of the live processes that run the worker of run `id`. */
 const workers = (id: string) => processes((command) => command.includes(`_worker ${id}`));
@@ -18,6 +24,25 @@ function kill(target: number): void {
   } catch {
     // It has ended.
   }
+}
+
+/**
+ * Takes the run's lock in a process of its own and gives a function that lets go of it. Each
+ * process that waits for the lock meanwhile has its lock.<pid>.tmp file in the run's folder.
+ */
+async function holdLock(t: { after(fn: () => void): void }, w: World, id: string): Promise<() => void> {
+  const release = join(w.dir, `release-${id}`);
+  const child = spawn(process.execPath, ["--import", TSX, HOLDER, w.home, id, "until", release], { stdio: ["ignore", "pipe", "inherit"] });
+  t.after(() => child.kill("SIGKILL"));
+  let out = "";
+  await new Promise<void>((ready, failed) => {
+    child.stdout!.on("data", (chunk: Buffer) => {
+      out += chunk.toString();
+      if (out.includes("holding\n")) ready();
+    });
+    child.on("close", (code) => failed(new Error(`The lock holder ended with code ${code} before it took the lock.`)));
+  });
+  return () => writeFileSync(release, "");
 }
 
 for (const round of [1, 2, 3, 4]) {
@@ -35,7 +60,14 @@ for (const round of [1, 2, 3, 4]) {
     process.kill(worker, "SIGKILL");
     await w.until("the worker to end", () => !alive(worker), 10_000);
 
-    const [resumed, stopped] = await Promise.all([w.sous2("resume", id), w.sous2("stop", id)]);
+    // Both commands read the run as interrupted before either changes it: each waits for the
+    // lock the test holds, and the test lets go only once both wait.
+    const letGo = await holdLock(t, w, id);
+    const both = Promise.all([w.sous2("resume", id), w.sous2("stop", id)]);
+    const waiters = () => readdirSync(runOf(w, id).dir).filter((name) => /^lock\.\d+\.tmp$/.test(name)).length;
+    await w.until("sous2 resume and sous2 stop to wait for the run's lock", () => waiters() === 2, 7_000);
+    letGo();
+    const [resumed, stopped] = await both;
     const said = `resume: ${resumed.code} ${resumed.stdout}${resumed.stderr}\nstop: ${stopped.code} ${stopped.stdout}${stopped.stderr}`;
     assert.equal(stopped.code, 0, said);
     assert.equal(stopped.stdout.trim(), `Run ${id} is stopped.`, said);

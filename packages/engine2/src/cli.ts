@@ -5,15 +5,16 @@
 import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { createHarness } from "@sous-run/harnesses";
-import { resolveAgent } from "./agents.js";
+import { projectHasAgent, resolveAgent } from "./agents.js";
 import { runByHand } from "./command.js";
 import { runEnv } from "./env.js";
 import { endLeftovers, sleep, startWorker, stopRun } from "./runs.js";
 import { ensureHome, homePaths, readConfig, VERSION, type HomePaths } from "./home.js";
-import { copyInto, createNotes, makePlace, projectCopy, removePlace } from "./place.js";
+import { copyInto, createNotes, makePlace, projectCopy, removePlace, topOf } from "./place.js";
 import { listLine, logEntries, openQuestion, question, shownStatus, statusJson, statusText, threadLine, type Shown } from "./show.js";
 import {
   alive,
+  appendBrief,
   appendMessage,
   appendNote,
   createRun,
@@ -32,9 +33,9 @@ import {
   type RunPaths,
   type RunRecord,
 } from "./store.js";
-import { APPROVED } from "./words.js";
+import { APPROVED, setupPrompt } from "./words.js";
 import { runWorker } from "./worker.js";
-import { bindInputs, DONE, findWorkflow, parseWorkflow, PERSON, promptTeam, teamOfNames, type Team } from "./workflow.js";
+import { addSetup, bindInputs, DONE, findWorkflow, parseWorkflow, PERSON, promptTeam, SETUP, teamOfNames, type Team } from "./workflow.js";
 
 const HELP = `sous2 runs a team of agent sessions that hand work to each other, in the background.
 
@@ -212,12 +213,18 @@ function teamOf(home: HomePaths, parsed: Parsed, cwd: string) {
   return { team, place: "worktree" as const, copy: [] as string[], brief, inputs: {} };
 }
 
-/** Makes the run's record, its notes file, its first message and its place, and starts its worker. */
+/**
+ * Makes the run's record, its notes file, its first message and its place, and starts its worker.
+ * In a new worktree of a project with an agent named setup, the member setup gets the first message
+ * and the start member gets the brief once setup hands to it.
+ */
 function startRun(home: HomePaths, parsed: Parsed, cwd: string): RunPaths {
   const { team, place, copy, brief, inputs, workflow } = teamOf(home, parsed, cwd);
   const envFile = typeof parsed.flags["env-file"] === "string" ? resolve(cwd, parsed.flags["env-file"]) : undefined;
   if (envFile !== undefined && !existsSync(envFile)) throw new Usage(`--env-file names ${envFile}, and there is no such file.`);
   const copied = [...copy, ...projectCopy(cwd)];
+  const setup = place === "worktree" && topOf(cwd) !== undefined && !Object.hasOwn(team.members, SETUP) && projectHasAgent(SETUP, cwd);
+  if (setup) addSetup(team);
   const overseer = typeof parsed.flags.overseer === "string" ? parsed.flags.overseer : undefined;
   if (overseer !== undefined) {
     if (Object.hasOwn(team.members, OVERSEER)) throw new Usage(`The team has a member named ${OVERSEER}, so --overseer cannot add one.`);
@@ -238,10 +245,12 @@ function startRun(home: HomePaths, parsed: Parsed, cwd: string): RunPaths {
   if (parsed.flags["hands-off"]) record.handsOff = true;
   if (overseer !== undefined) record.overseer = OVERSEER;
   if (envFile !== undefined) record.envFile = envFile;
+  if (setup) record.setup = true;
   createRun(run, record);
   createNotes(made.folder);
   for (const path of missing) appendNote(run, `The project has no ${path}, so sous2 did not copy it into the worktree.`);
-  appendMessage(run, PERSON, team.start, brief);
+  if (setup) appendMessage(run, PERSON, SETUP, setupPrompt(team.start));
+  else appendBrief(run, record);
   startWorker(run, cwd);
   return run;
 }
@@ -309,6 +318,7 @@ function send(run: RunPaths, to: string | undefined, text: string, io: Io): numb
     if (status === "done" || readMessages(run).some((m) => m.to === DONE)) throw new Problem(`Run ${record.id} is done, so no member reads a message to it.`);
     const target = to ?? receiverOf(run, record);
     appendMessage(run, PERSON, target, text);
+    if (target === record.team.start) appendBrief(run, record);
     answer(run, target);
     if (status === "waiting") startWorker(run, record.projectDir);
     if (status === "waiting" || status === "running") io.out(`Sent to ${target}.`);
