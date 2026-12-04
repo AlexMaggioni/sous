@@ -1,8 +1,10 @@
 // What sous2 status and sous2 log print. A message is one line in the short thread and its whole
 // text in the log. A route's command shows as passed or failed, a question a hands-off run
-// refused shows as one nobody answered, and a note from sous2 itself shows as from sous.
+// refused shows as one nobody answered, and a note from sous2 itself shows as from sous. A run's
+// helpers show under it.
 
-import { alive, readMembers, readRecord, readThread, type Message, type RunPaths, type RunRecord, type ThreadItem } from "./store.js";
+import { dirname } from "node:path";
+import { alive, readMembers, readRecord, readThread, runPaths, type Message, type RunPaths, type RunRecord, type ThreadItem } from "./store.js";
 import { PERSON } from "./workflow.js";
 
 /** A run's status, or interrupted when the record says running and its worker is gone. */
@@ -58,12 +60,18 @@ export function statusText(run: RunPaths): string {
   const record = readRecord(run)!;
   const status = shownStatus(record);
   const lines = [`${record.id}  ${status}${record.workflow ? `  ${record.workflow.name}` : ""}`, `folder: ${record.folder}${record.branch ? ` (branch ${record.branch})` : ""}`];
+  if (record.parent) lines.push(`helper ${record.parent.name} of ${record.parent.member} in run ${record.parent.run}`);
   const members = readMembers(run);
   const working = Object.keys(members).filter((name) => members[name]!.running);
   const held = Object.keys(members).filter((name) => members[name]!.hold && alive(members[name]!.hold!.pid));
   if (status === "running" && working.length) lines.push(`working: ${working.join(", ")}`);
   if (held.length) lines.push(`held by the person: ${held.join(", ")}`);
   if (status === "running" && record.limit) lines.push(`${record.limit.member}: waiting for the usage limit until ${record.limit.until}`);
+  const helpers = (record.helpers ?? []).flatMap((helper) => {
+    const child = readRecord(runPaths({ runs: dirname(run.dir) }, helper.id));
+    return child ? [`  ${helper.name}  ${helper.id}  ${shownStatus(child)}`] : [];
+  });
+  if (helpers.length) lines.push("helpers:", ...helpers);
   lines.push("", ...readThread(run).map(threadLine));
   const open = status === "waiting" ? openQuestion(run) : undefined;
   if (status === "done") lines.push("", `result: ${record.result ?? ""}`);
@@ -73,15 +81,15 @@ export function statusText(run: RunPaths): string {
   return lines.join("\n");
 }
 
-/** One line of `sous2 status` for a run. */
-export function listLine(run: RunPaths): string {
+/** One line of `sous2 status` for a run. A helper's line is indented by its depth, with its name before what it says. */
+export function listLine(run: RunPaths, depth = 0, name?: string): string {
   const record = readRecord(run)!;
   const status = shownStatus(record);
   const open = status === "waiting" ? openQuestion(run) : undefined;
   let said = status === "done" ? record.result : status === "failed" || status === "stopped" ? record.reason : record.brief;
   if (open) said = open.approval ? `for approval: ${open.text}` : open.text;
   if (status === "running" && record.limit) said = `waiting for the usage limit until ${record.limit.until}`;
-  return `${record.id}  ${status.padEnd(11)}  ${oneLine(said ?? "", 70)}`;
+  return `${"  ".repeat(depth)}${record.id}  ${status.padEnd(11)}  ${oneLine(`${name !== undefined ? `${name}: ` : ""}${said ?? ""}`, 70)}`;
 }
 
 /** The thread in full, for `sous2 log`, from the item at `from`. */

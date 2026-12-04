@@ -9,9 +9,12 @@
 // When the loop is idle, the worker closes the programs and looks once more under the run's lock: a
 // tell or a join that came meanwhile gives the loop work again. Otherwise the run waits for the
 // person, or fails since no member has work.
+//
+// A run that ends done or failed stops the helpers it still has, since nobody waits for them.
 
 import { createHarness, type Harness } from "@sous-run/harnesses";
 import { openEndpoint, type Endpoint } from "./endpoint.js";
+import { stopHelpers } from "./helpers.js";
 import { readConfig, type HomePaths } from "./home.js";
 import { hasWork, runLoop, type Outcome } from "./loop.js";
 import { readNotes } from "./place.js";
@@ -85,7 +88,7 @@ export async function runWorker(home: HomePaths, id: string): Promise<void> {
     while (ending === undefined) {
       let outcome: Outcome;
       try {
-        outcome = await runLoop({ run, endpoint, harness, signal: controller.signal, notes: () => readNotes(record.folder) });
+        outcome = await runLoop({ home, run, endpoint, harness, signal: controller.signal, notes: () => readNotes(record.folder) });
       } catch (error) {
         outcome = controller.signal.aborted ? { status: "stopped" } : { status: "failed", reason: error instanceof Error ? error.message : String(error) };
       }
@@ -109,6 +112,7 @@ export async function runWorker(home: HomePaths, id: string): Promise<void> {
     if (ended.status === "failed") r.reason = ended.reason;
     if (ended.status === "stopped") r.reason = `The worker got ${signalName}, from sous2 stop or by hand.`;
   });
+  if (ended.status === "done" || ended.status === "failed") await stopHelpers(run);
 }
 
 /**

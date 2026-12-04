@@ -15,6 +15,8 @@ export const PERSON = "person";
 export const DONE = "done";
 /** The member that readies a run's new worktree before the team, when the project has an agent of this name. */
 export const SETUP = "setup";
+/** The member --overseer adds, which answers the team's questions in the person's place. */
+export const OVERSEER = "overseer";
 
 export interface Route {
   /** A shell command that runs when the handoff is called. The handoff goes through only when it passes. */
@@ -34,6 +36,8 @@ export interface Member {
   to: Record<string, Route>;
   /** The route a handoff with no `to` takes, when the member has one. */
   next?: string;
+  /** false: the member has no start tool, so it starts no helpers. */
+  helpers?: false;
 }
 
 export interface Team {
@@ -53,8 +57,10 @@ export interface Workflow {
   name: string;
   file: string;
   inputs: Record<string, InputSpec>;
-  /** worktree: a new git worktree for the run. folder: the project folder. */
+  /** worktree: a new git worktree for the run. folder: the project folder. worktree when the file does not say. */
   place: "worktree" | "folder";
+  /** The file names its place. A helper works in its starter's folder unless its workflow says worktree. */
+  placeSaid: boolean;
   /** Files git ignores to copy from the project into a new worktree, by their path from the project. */
   copy: string[];
   team: Team;
@@ -63,7 +69,7 @@ export interface Workflow {
 }
 
 const TOP_KEYS = ["name", "description", "inputs", "place", "copy", "start", "team"];
-const MEMBER_KEYS = ["agent", "model", "effort", "fresh", "to"];
+const MEMBER_KEYS = ["agent", "model", "effort", "fresh", "helpers", "to"];
 const ROUTE_KEYS = ["run", "approval"];
 const INPUT_KEYS = ["type", "required", "default", "description"];
 const RESERVED = [PERSON, DONE];
@@ -197,7 +203,9 @@ function readMember(name: string, value: unknown, problems: string[]): Member {
   if (value !== null && value !== undefined && !isMap(value)) problems.push(`Member ${name} must be a map of options.`);
   unknownKeys(`Member ${name}`, options, MEMBER_KEYS, problems);
   if (options.fresh !== undefined && typeof options.fresh !== "boolean") problems.push(`\`fresh\` of ${name} must be true or false.`);
+  if (options.helpers !== undefined && typeof options.helpers !== "boolean") problems.push(`\`helpers\` of ${name} must be true or false.`);
   const member: Member = { fresh: options.fresh === true, to: readRoutes(name, options.to, problems) };
+  if (options.helpers === false) member.helpers = false;
   for (const key of ["agent", "model", "effort"] as const) {
     const value = text(`\`${key}\` of ${name}`, options[key], problems);
     if (value !== undefined) member[key] = value;
@@ -262,7 +270,7 @@ export function parseWorkflow(source: string, file: string): { workflow?: Workfl
   }
   const name = text("`name`", data.name, problems) ?? basename(file).replace(/\.md$/, "");
   if (problems.length) return { inputs, problems: [...new Set(problems)] };
-  return { workflow: { name, file, inputs, place: place as Workflow["place"], copy, team, brief }, inputs, problems };
+  return { workflow: { name, file, inputs, place: place as Workflow["place"], placeSaid: data.place !== undefined, copy, team, brief }, inputs, problems };
 }
 
 /** The run's inputs: the given ones over the defaults, the brief they fill, and what is missing or unknown. */

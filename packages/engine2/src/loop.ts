@@ -14,14 +14,21 @@
 //   person lets go.
 // - A turn cut by a stop, a hold or a usage limit leaves goOn set, so the member's next turn is
 //   `Continue the task.` in its session. A usage limit waits for its reset inside the work.
-// - A message to done, once its sender's turn ended, ends the run. With nothing running and nothing
-//   held, the loop is idle, and the worker decides whether the run waits for the person.
+// - A member may start helpers with the tool start, unless it sets `helpers: false`. The loop sends
+//   each helper's ending to its starter as a message from the helper. A member whose turn ends with
+//   no handoff and no waiting message while its helpers run stops working, marked waits, and goes
+//   on when a helper's message comes, instead of being told to continue.
+// - A message to done, once its sender's turn ended, ends the run. With nothing running, nothing
+//   held and no helper pending, the loop is idle, and the worker decides whether the run waits for
+//   the person.
 
 import { randomUUID } from "node:crypto";
 import type { Harness, HarnessFailure, Steer, Step } from "@sous-run/harnesses";
 import { runCommand } from "./command.js";
-import type { Endpoint, HandoffArgs } from "./endpoint.js";
+import type { Endpoint, HandoffArgs, StartArgs } from "./endpoint.js";
 import { commandEnv, runEnv } from "./env.js";
+import { deliverHelpers, pendingHelpers, startHelper } from "./helpers.js";
+import type { HomePaths } from "./home.js";
 import { notesPath } from "./place.js";
 import {
   alive,
@@ -50,6 +57,7 @@ import { DONE, PERSON, SETUP } from "./workflow.js";
 export type Outcome = { status: "done"; result: string } | { status: "idle" } | { status: "failed"; reason: string } | { status: "stopped" };
 
 export interface LoopOptions {
+  home: HomePaths;
   run: RunPaths;
   endpoint: Endpoint;
   /** The harness of a program, made once. */
@@ -115,12 +123,13 @@ function pause(ms: number, signal?: AbortSignal): Promise<void> {
   });
 }
 
-/** True when a member has work to start or a hold to wait out, so the run must not end yet. */
+/** True when a member has work to start or a hold to wait out, or a helper is pending, so the run must not end yet. */
 export function hasWork(run: RunPaths): boolean {
   const record = readRecord(run)!;
   const members = readMembers(run);
   const unread = readMessages(run).filter((m) => !m.read);
-  return Object.keys(record.team.members).some((name) => held(members[name]) || members[name]?.goOn === true || unread.some((m) => m.to === name));
+  if (pendingHelpers(run).size > 0) return true;
+  return Object.keys(record.team.members).some((name) => held(members[name]) || members[name]?.goOn === true || members[name]?.waits === true || unread.some((m) => m.to === name));
 }
 
 /** Runs the team until the run ends, fails, is stopped, or has nothing to do. */
@@ -146,6 +155,8 @@ export async function runLoop(options: LoopOptions): Promise<Outcome> {
       if (thread.some((item) => "nobody" in item)) result += `\n\nNotes:\n${options.notes().trim() || "(The notes file is empty.)"}`;
       return { status: "done", result };
     }
+    if (deliverHelpers(run)) continue;
+    const pending = pendingHelpers(run);
     const members = readMembers(run);
     let holding = false;
     for (const name of names) {
@@ -163,7 +174,9 @@ export async function runLoop(options: LoopOptions): Promise<Outcome> {
         continue;
       }
       const unread = messages.filter((m) => m.to === name && !m.read);
-      if (!state?.goOn && (unread.length === 0 || unread.some((m) => jobs.has(m.from)))) continue;
+      // A member that waits for its helpers goes on once none is pending, as after any turn.
+      const goesOn = state?.goOn === true || (state?.waits === true && !pending.has(name));
+      if (!goesOn && (unread.length === 0 || unread.some((m) => jobs.has(m.from)))) continue;
       const job = work(name, record, one, options).then(
         () => jobs.delete(name),
         (error: unknown) => {
@@ -173,7 +186,7 @@ export async function runLoop(options: LoopOptions): Promise<Outcome> {
       );
       jobs.set(name, job);
     }
-    if (jobs.size === 0 && !holding) return { status: "idle" };
+    if (jobs.size === 0 && !holding && pending.size === 0) return { status: "idle" };
     await Promise.race([...jobs.values(), pause(POLL_MS)]);
   }
 }
@@ -218,19 +231,23 @@ async function work(name: string, record: RunRecord, one: Live, options: LoopOpt
   const agent = agentOf(record, name);
   const harness = options.harness(agent.program);
   const before = readMembers(run)[name] ?? {};
-  if (member.fresh && !before.goOn) {
+  if (member.fresh && !before.goOn && !before.waits) {
     if (before.sessionId) await harness.release(before.sessionId);
     updateMember(run, name, (s) => {
       delete s.sessionId;
       s.briefed = false;
     });
   }
-  if (!one.url) Object.assign(one, options.endpoint.session((args) => handoff(name, args, record, one, options)));
+  if (!one.url) {
+    const start = member.helpers === false ? {} : { start: async (args: StartArgs) => startTool(name, args, record, one, options) };
+    Object.assign(one, options.endpoint.session({ handoff: (args) => handoff(name, args, record, one, options), ...start }));
+  }
   one.handed = false;
   one.turn = true;
   updateMember(run, name, (s) => {
     s.running = true;
     s.handed = false;
+    delete s.waits;
   });
   const goOn = (on: boolean): void => {
     updateMember(run, name, (s) => {
@@ -248,7 +265,13 @@ async function work(name: string, record: RunRecord, one: Live, options: LoopOpt
       // Read at each turn, so a resume gets the file as it is now. A file that is gone fails the
       // run before the turn takes its messages, so a resume after the fix goes on as before.
       const env = runEnv(record);
+      // The helpers first: a helper's message that comes after this look is in the waiting ones.
+      const helping = pendingHelpers(run).has(name);
       const waiting = readMessages(run).filter((m) => m.to === name && !m.read);
+      if (waiting.length === 0 && !saved.goOn && helping) {
+        updateMember(run, name, (s) => (s.waits = true));
+        return;
+      }
       const brief = record.setup && name === SETUP ? undefined : record.brief;
       const shaped = turnPrompt(waiting, saved.briefed === true, brief, { goOn: saved.goOn === true, takesNote: (prompt) => harness.takesNote?.(prompt) ?? true });
       if (saved.goOn) goOn(false);
@@ -260,7 +283,7 @@ async function work(name: string, record: RunRecord, one: Live, options: LoopOpt
         prompt: shaped.prompt,
         cwd: record.folder,
         hold: true,
-        protocol: { url: one.url!, token: one.token!, instructions: systemWords(name, member, notesPath(record.folder), name === record.overseer) },
+        protocol: { url: one.url!, token: one.token!, instructions: systemWords(name, member, notesPath(record.folder), { overseer: name === record.overseer, starter: record.parent?.member }) },
         signal: turnSignal,
       };
       if (shaped.note !== undefined) step.note = shaped.note;
@@ -334,6 +357,13 @@ async function work(name: string, record: RunRecord, one: Live, options: LoopOpt
     one.cuttable = false;
     updateMember(run, name, (s) => (s.running = false));
   }
+}
+
+/** The start tool: starts a helper while the member's turn runs and has not handed off. */
+function startTool(name: string, args: StartArgs, record: RunRecord, one: Live, options: LoopOptions): Reply {
+  if (!one.turn || one.signal?.aborted) return replies.startNoTurn();
+  if (one.handed) return replies.startAfterHandoff();
+  return startHelper(options.home, options.run, name, record.folder, args);
 }
 
 /** The member that sent the last message to `name`: where an overseer's answer goes by default. */

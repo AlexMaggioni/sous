@@ -501,6 +501,56 @@ The design was silent on these, and step 2 took the simplest choice that fits th
 11. **A member starts only when none of its unread messages comes from a member whose turn still
     runs.** Before, one finished sender was enough. Now the brief, which follows setup's handoff,
     waits with it until setup's turn ends.
+12. **A helper's name stands for a saved workflow, then an agent, then a plain session.** The
+    workflow is looked up in the starter's project, then in the home. Its brief comes first and
+    the prompt after it, and its inputs take their defaults, since `start` gives none. A workflow
+    with problems, such as a required input, does not start, and the reply names the problems.
+    Otherwise the helper is one member, named after its agent, that hands to `done`, with the
+    prompt as its brief.
+13. **A helper's name takes letters, digits, dashes and underscores,** and `person` and `done` are
+    refused. When a member or another helper of the run has the name, the helper gets the name with
+    `-2`, then `-3` and on. The reply to `start` gives the name, and the helper's message comes
+    from it.
+14. **A helper is a run of its own.** The starter's record lists it under `helpers`, with its id,
+    its name and the member that started it, and the helper's record names its `parent`. Its brief
+    is a message from the person, and its words say that its handoff to `done` goes to the member
+    that started it. It keeps its starter's `--hands-off`, overseer and `--env-file`. A helper may
+    start helpers of its own.
+15. **A helper works in its starter's folder and shares the notes file there.** Only a workflow
+    that says `place: worktree` gives it a new worktree, branched from the HEAD of that folder, so
+    the starter's uncommitted work is not in it. A workflow that names no place works in the
+    folder, though a run of it from the command line gets a worktree. A helper's new worktree gets
+    the project's copies and setup, as any run's does.
+16. **The starter's worker delivers a helper's ending.** A helper that ends done sends its result,
+    and one that fails sends `The helper <name> failed: <reason>`, as a message from the helper to
+    the member that started it. A stopped helper sends nothing until it is resumed and ends. sous2
+    keeps the end time of the ending it sent, so each ending arrives once, and a helper that ends
+    again after a resume sends its new ending.
+17. **A helper is pending until its ending arrives,** also while it waits for the person, is
+    stopped or is interrupted. A helper whose run was discarded is not. When a member's turn ends
+    with no handoff and no message waits for it, a pending helper makes the member wait for the
+    helper's message instead of getting `Continue, or hand off when you are done.` With no helper
+    pending, rule 3 holds.
+18. **A run with a pending helper stays running,** also while one of its members waits for the
+    person, since its worker delivers the helper's ending. `sous2 wait` on it goes on waiting until
+    no helper is pending. The status list puts a run first when any run of its tree waits for the
+    person.
+19. **`start` works only inside the member's turn and before its handoff.** A helper whose worker
+    could not start has a failed run, which the reply reports, so its ending is not sent again. A
+    helper whose run could not be made at all is taken off the list.
+20. **A run that ends done or failed stops its helpers,** and theirs, since nobody reads their
+    endings any more. Their reason is the one of any stop.
+21. **`stop`, `resume` and `discard` of a run go down its helpers.** `stop` stops the run, then its
+    helpers, and prints a line for each. `resume` resumes the run with its `--set`, then each
+    helper that is stopped or interrupted. A helper that cannot go on is a line on stderr and exit
+    code 1, while the run goes on. `discard` refuses while any run of the tree runs, then deletes
+    the helpers, the deepest first, each with its worktree, then the run. A helper's own id works
+    with each command and acts on that helper and its own helpers.
+22. **`sous2 status` lists only the runs no other run started, each with its helpers under it.** A
+    helper's line is indented two spaces for each level, with its name before what it says. A
+    helper whose starter was discarded is listed at the top. `sous2 status <run>` lists the run's
+    helpers with their status, and a helper's own status names its starter. `--json` stays a flat
+    list of every run, each record with its `helpers` and `parent`.
 
 ## Still open
 

@@ -78,6 +78,21 @@ export interface RunRecord {
   envFile?: string;
   /** sous2 added the member setup, which readies the new worktree before the team starts. */
   setup?: true;
+  /** The helper runs the members started, in order. delivered: the end time of the helper's ending its starter got. */
+  helpers?: Helper[];
+  /** For a helper run: the run and the member that started it, and the helper's name there. */
+  parent?: { run: string; member: string; name: string };
+}
+
+/** A helper run a member started with the start tool. */
+export interface Helper {
+  id: string;
+  /** The helper's name in its starter's run: the name it was started with, or that name and a number. */
+  name: string;
+  /** The member that started it, which gets its result. */
+  member: string;
+  /** The endedAt of the helper's last ending that went to the member as a message. */
+  delivered?: string;
 }
 
 /** A route's command result, kept on the message it let through or on a line of its own when it failed. */
@@ -146,9 +161,12 @@ export interface MemberState {
   commandPid?: number;
   /** The person holds the session, from sous2 join in process pid. given: the worker let it go. */
   hold?: { pid: number; given?: boolean };
+  /** The member's work ended without a handoff while its helpers ran. It goes on with their results. */
+  waits?: true;
 }
 
-export function runPaths(home: HomePaths, id: string): RunPaths {
+/** The paths of run `id` in the home's runs folder. A helper's run is next to its starter's. */
+export function runPaths(home: Pick<HomePaths, "runs">, id: string): RunPaths {
   const dir = join(home.runs, id);
   return {
     id,
@@ -305,7 +323,7 @@ export function updateRecord(run: RunPaths, change: (record: RunRecord) => void)
 }
 
 /** The ids of the runs, newest first by the start time in milliseconds, then by id. */
-export function listRuns(home: HomePaths): string[] {
+export function listRuns(home: Pick<HomePaths, "runs">): string[] {
   if (!existsSync(home.runs)) return [];
   const started = (id: string) => {
     const createdAt = readRecord(runPaths(home, id))?.createdAt;

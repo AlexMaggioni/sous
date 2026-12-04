@@ -1,5 +1,6 @@
-// The run's MCP endpoint: one HTTP server on 127.0.0.1 that serves the handoff tool to each member
-// on a path and a token of its own. Trimmed from packages/engine/src/protocol/endpoint.ts.
+// The run's MCP endpoint: one HTTP server on 127.0.0.1 that serves the tools handoff and start to
+// each member on a path and a token of its own. A member with `helpers: false` gets no start tool,
+// and a call to it is refused. Trimmed from packages/engine/src/protocol/endpoint.ts.
 //
 // It speaks MCP over HTTP with plain JSON answers: each POST carries one JSON-RPC message and gets
 // one JSON body back. Claude Code first sends `server/discover`, and a 400 makes it fall back to
@@ -11,7 +12,7 @@ import { randomBytes, timingSafeEqual } from "node:crypto";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
 import { VERSION } from "./home.js";
-import type { Reply } from "./words.js";
+import { replies, type Reply } from "./words.js";
 
 /** The arguments of a handoff call, as the program sent them. */
 export interface HandoffArgs {
@@ -19,9 +20,21 @@ export interface HandoffArgs {
   message?: unknown;
 }
 
+/** The arguments of a start call, as the program sent them. */
+export interface StartArgs {
+  name?: unknown;
+  prompt?: unknown;
+}
+
+/** What answers a member's tool calls. Without start, the member has no start tool. */
+export interface Tools {
+  handoff(args: HandoffArgs): Promise<Reply>;
+  start?(args: StartArgs): Promise<Reply>;
+}
+
 export interface Endpoint {
   /** A member's session on the endpoint: its url and token, which work until close(). */
-  session(onCall: (args: HandoffArgs) => Promise<Reply>): { url: string; token: string };
+  session(tools: Tools): { url: string; token: string };
   close(): Promise<void>;
 }
 
@@ -44,9 +57,24 @@ const HANDOFF_TOOL = {
   },
 };
 
+const START_TOOL = {
+  name: "start",
+  description:
+    "Start a helper for a side task. It answers at once with the helper's name, and the helper works on its own meanwhile. Its result comes to you as a message from it. To wait for the results of your helpers, end your turn without a handoff.",
+  inputSchema: {
+    type: "object",
+    properties: {
+      name: { type: "string", description: "A saved workflow, an agent, or a name of your choosing for a plain session." },
+      prompt: { type: "string", description: "The helper's task, with all it needs to know." },
+    },
+    required: ["name", "prompt"],
+    additionalProperties: false,
+  },
+};
+
 interface LiveSession {
   token: Buffer;
-  onCall: (args: HandoffArgs) => Promise<Reply>;
+  tools: Tools;
 }
 
 type JsonRpc = { jsonrpc: "2.0"; id?: string | number | null; method?: string; params?: unknown };
@@ -98,10 +126,10 @@ export async function openEndpoint(): Promise<Endpoint> {
   server.unref();
 
   return {
-    session(onCall) {
+    session(tools) {
       const id = randomBytes(16).toString("hex");
       const token = randomBytes(32).toString("base64url");
-      live.set(id, { token: Buffer.from(token), onCall });
+      live.set(id, { token: Buffer.from(token), tools });
       return { url: `http://127.0.0.1:${port}/mcp/${id}`, token };
     },
     close() {
@@ -122,17 +150,17 @@ async function answer(session: LiveSession, method: string, params: unknown): Pr
     case "ping":
       return { result: {} };
     case "tools/list":
-      return { result: { tools: [HANDOFF_TOOL] } };
+      return { result: { tools: session.tools.start ? [HANDOFF_TOOL, START_TOOL] : [HANDOFF_TOOL] } };
     case "tools/call": {
+      const { handoff, start } = session.tools;
+      const args = (typeof p.arguments === "object" && p.arguments !== null ? p.arguments : {}) as HandoffArgs & StartArgs;
       let reply: Reply;
-      if (p.name !== HANDOFF_TOOL.name) reply = { text: `sous has no tool ${String(p.name)}. Its one tool is handoff.`, accepted: false };
-      else {
-        const args = (typeof p.arguments === "object" && p.arguments !== null ? p.arguments : {}) as HandoffArgs;
-        try {
-          reply = await session.onCall(args);
-        } catch (error) {
-          return { error: { code: -32603, message: error instanceof Error ? error.message : String(error) } };
-        }
+      try {
+        if (p.name === HANDOFF_TOOL.name) reply = await handoff(args);
+        else if (p.name === START_TOOL.name) reply = start ? await start(args) : replies.noHelpers();
+        else reply = { text: `sous has no tool ${String(p.name)}. Its tools are ${start ? "handoff and start" : "handoff alone"}.`, accepted: false };
+      } catch (error) {
+        return { error: { code: -32603, message: error instanceof Error ? error.message : String(error) } };
       }
       return { result: { content: [{ type: "text", text: reply.text }], ...(reply.accepted ? {} : { isError: true }) } };
     }

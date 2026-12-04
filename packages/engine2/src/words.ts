@@ -1,5 +1,5 @@
-// What sous2 says to the agents: the system words of a member's session, the replies of the
-// handoff tool, and the note that frames a turn's prompt. It decides from what it is given.
+// What sous2 says to the agents: the system words of a member's session, the replies of the tools
+// handoff and start, and the note that frames a turn's prompt. It decides from what it is given.
 
 import type { CommandResult, Message } from "./store.js";
 import { DONE, PERSON, type Member } from "./workflow.js";
@@ -16,8 +16,9 @@ const NOBODY = "Nobody is available. Decide yourself, write what you assumed in 
 /** What sous2 approve sends from the person. */
 export const APPROVED = "Approved.";
 
-/** The tool's name on Claude Code. On Codex the server and the tool are named the same. */
+/** The tools' names on Claude Code. On Codex the server and the tool are named the same. */
 const TOOL = "mcp__sous__handoff";
+const START = "mcp__sous__start";
 
 const list = (names: string[]) => names.join(", ");
 
@@ -26,9 +27,10 @@ const targetsOf = (member: Member): string[] => [...Object.keys(member.to).filte
 
 /**
  * The lines sous2 adds to the member's system prompt. notes is the path of the run's notes file.
- * overseer: the member answers the team's questions in the person's place.
+ * overseer: the member answers the team's questions in the person's place. starter: in a helper
+ * run, the member that started it, which gets the run's result.
  */
-export function systemWords(name: string, member: Member, notes: string, overseer = false): string {
+export function systemWords(name: string, member: Member, notes: string, options: { overseer?: boolean; starter?: string } = {}): string {
   const routes = Object.entries(member.to)
     .filter(([to]) => to !== PERSON)
     .map(([to, route]) => `- ${to}${route.run ? `, once the command \`${route.run}\` passes` : ""}`);
@@ -40,9 +42,16 @@ export function systemWords(name: string, member: Member, notes: string, oversee
     ...routes,
     `- ${PERSON}, to ask the person who started the run.${approval}`,
   ];
-  if (overseer) lines.push("You answer the team's questions in the place of the person who started the run. A question comes to you as a message. Leave out `to` to send your answer back to the member that asked.");
+  if (options.overseer) lines.push("You answer the team's questions in the place of the person who started the run. A question comes to you as a message. Leave out `to` to send your answer back to the member that asked.");
   else if (member.next) lines.push(`Leave out \`to\` to hand to ${member.next}.`);
-  if (Object.hasOwn(member.to, DONE)) lines.push(`A handoff to ${DONE} ends the run, and its message is the run's result.`);
+  if (Object.hasOwn(member.to, DONE)) {
+    lines.push(options.starter ? `A handoff to ${DONE} ends this helper run, and its message goes to ${options.starter}, which started it, as the result.` : `A handoff to ${DONE} ends the run, and its message is the run's result.`);
+  }
+  if (member.helpers !== false) {
+    lines.push(
+      `For a side task, start a helper with the tool ${START}(name, prompt). name is a saved workflow, an agent, or a name of your choosing for a plain session, and prompt is its task. The tool answers at once with the helper's name. The helper's result comes to you as a message from it. To wait for the results of your helpers, end your turn without a handoff.`,
+    );
+  }
   lines.push(`The notes file of the run is ${notes}. Write your decisions and assumptions there, in one or two lines each, and read what the others wrote.`);
   lines.push("Call handoff once, when your part is done, then end your turn.");
   return lines.join("\n");
@@ -85,6 +94,16 @@ export const replies = {
   outside: (to: string, member: Member) => refused(`You cannot hand to ${to}. You can hand to: ${list(targetsOf(member))}.`),
   commandFailed: (to: string, command: CommandResult) =>
     refused(`The handoff to ${to} did not go through: its command \`${command.run}\` failed with exit code ${command.code}. Its output:\n${command.output || "(none)"}\nFix the cause and call handoff again.`),
+  started: (name: string): Reply => ({
+    text: `Started the helper ${name}. Its result comes to you as a message from ${name}. Go on with your work, or end your turn without a handoff to wait for the result.`,
+    accepted: true,
+  }),
+  noHelpers: () => refused("You have no tool start, since your member sets helpers: false. Do the side task yourself."),
+  startAfterHandoff: () => refused("You handed off already in this turn, so you cannot start a helper now. End your turn now."),
+  startNoTurn: () => refused("No turn of yours runs now, so you cannot start a helper."),
+  startArgs: () => refused("Name the helper in `name`, with letters, digits, dashes and underscores, and write its task in `prompt`."),
+  startReserved: (name: string) => refused(`${name} is where handoffs go, not a helper. Choose another name.`),
+  startFailed: (name: string, reason: string) => refused(`The helper ${name} did not start: ${reason}`),
 };
 
 /** A message as its receiver reads it: the text, then the output of the route's command when it had one. */

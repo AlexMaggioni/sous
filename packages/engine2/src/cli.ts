@@ -2,26 +2,23 @@
 // Only the worker runs agents, apart from sous2 join, which opens one member's session in the
 // person's terminal.
 
-import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { createHarness } from "@sous-run/harnesses";
-import { projectHasAgent, resolveAgent } from "./agents.js";
 import { runByHand } from "./command.js";
 import { runEnv } from "./env.js";
-import { endLeftovers, sleep, startWorker, stopRun } from "./runs.js";
-import { ensureHome, homePaths, readConfig, VERSION, type HomePaths } from "./home.js";
-import { copyInto, createNotes, makePlace, projectCopy, removePlace, topOf } from "./place.js";
+import { helperTree, stopTree } from "./helpers.js";
+import { endLeftovers, launchRun, loadWorkflow, sleep, startWorker } from "./runs.js";
+import { homePaths, readConfig, VERSION, type HomePaths } from "./home.js";
+import { removePlace } from "./place.js";
 import { listLine, logEntries, openQuestion, question, shownStatus, statusJson, statusText, threadLine, type Shown } from "./show.js";
 import {
   alive,
   appendBrief,
   appendMessage,
-  appendNote,
-  createRun,
   listRuns,
   locked,
   markRead,
-  newRunId,
   readMembers,
   readMessages,
   readRecord,
@@ -33,9 +30,9 @@ import {
   type RunPaths,
   type RunRecord,
 } from "./store.js";
-import { APPROVED, setupPrompt } from "./words.js";
+import { APPROVED } from "./words.js";
 import { runWorker } from "./worker.js";
-import { addSetup, bindInputs, DONE, findWorkflow, parseWorkflow, PERSON, promptTeam, SETUP, teamOfNames, type Team } from "./workflow.js";
+import { DONE, OVERSEER, PERSON, promptTeam, teamOfNames, type Team } from "./workflow.js";
 
 const HELP = `sous2 runs a team of agent sessions that hand work to each other, in the background.
 
@@ -61,9 +58,6 @@ Members hand work on with the tool handoff(to, message), in a new git worktree o
 Agent files: .claude/agents/<name>.md, ~/.claude/agents/<name>.md, .codex/agents/<name>.toml.
 Exit codes of wait and run --wait: 0 done, 1 failed, 2 wrong call or unknown run,
 3 waits for the person, 4 stopped, 5 --timeout passed. check exits 1 on a problem.`;
-
-/** The member --overseer adds. */
-const OVERSEER = "overseer";
 
 /** The effort levels each program takes, as the harnesses check them. */
 const EFFORTS: Record<ResolvedAgent["program"], string[]> = {
@@ -168,19 +162,10 @@ function applySettings(team: Team, settings: Setting[]): void {
   for (const { member, key, value } of settings) team.members[member]![key] = value;
 }
 
-/** The workflow a name stands for, with its inputs bound, or the problems that keep it from running. */
-function loadWorkflow(home: HomePaths, name: string, given: Record<string, string>, cwd: string) {
-  const file = findWorkflow(name, cwd, home.workflows);
-  if (!file) return undefined;
-  const parsed = parseWorkflow(readFileSync(file, "utf8"), file);
-  const bound = bindInputs({ name: parsed.workflow?.name ?? name, inputs: parsed.inputs, brief: parsed.workflow?.brief ?? "" }, given);
-  return { file, workflow: parsed.workflow, problems: [...parsed.problems, ...bound.problems], brief: bound.brief, inputs: bound.inputs };
-}
-
 function check(home: HomePaths, args: string[], cwd: string, out: (text: string) => void): number {
   const parsed = parseArgs(args, {}, true);
   if (parsed.positionals.length !== 1) throw new Usage("sous2 check takes one workflow: a name or a path to a .md file.");
-  const loaded = loadWorkflow(home, parsed.positionals[0]!, parsed.inputs, cwd);
+  const loaded = loadWorkflow(parsed.positionals[0]!, parsed.inputs, cwd, home.workflows);
   if (!loaded) throw new Usage(`There is no workflow ${parsed.positionals[0]} in .sous/workflows or ${home.workflows}.`);
   if (loaded.problems.length === 0) {
     out(`${loaded.file} is fine.`);
@@ -193,7 +178,7 @@ function check(home: HomePaths, args: string[], cwd: string, out: (text: string)
 
 /** The team, brief and place a run starts with, from a workflow, --team or a prompt. */
 function teamOf(home: HomePaths, parsed: Parsed, cwd: string) {
-  const loaded = typeof parsed.flags.team === "string" || !parsed.positionals[0] ? undefined : loadWorkflow(home, parsed.positionals[0], parsed.inputs, cwd);
+  const loaded = typeof parsed.flags.team === "string" || !parsed.positionals[0] ? undefined : loadWorkflow(parsed.positionals[0], parsed.inputs, cwd, home.workflows);
   if (loaded) {
     if (parsed.positionals.length > 1) throw new Usage(`A workflow takes its inputs as --name value, not as more words: ${parsed.positionals.slice(1).join(" ")}`);
     if (loaded.problems.length || !loaded.workflow) throw new Problem(`${loaded.file}:\n${loaded.problems.map((p) => `- ${p}`).join("\n")}`);
@@ -213,46 +198,28 @@ function teamOf(home: HomePaths, parsed: Parsed, cwd: string) {
   return { team, place: "worktree" as const, copy: [] as string[], brief, inputs: {} };
 }
 
-/**
- * Makes the run's record, its notes file, its first message and its place, and starts its worker.
- * In a new worktree of a project with an agent named setup, the member setup gets the first message
- * and the start member gets the brief once setup hands to it.
- */
+/** Starts the run sous2 run names, in a new worktree of the project or in the project folder. */
 function startRun(home: HomePaths, parsed: Parsed, cwd: string): RunPaths {
   const { team, place, copy, brief, inputs, workflow } = teamOf(home, parsed, cwd);
   const envFile = typeof parsed.flags["env-file"] === "string" ? resolve(cwd, parsed.flags["env-file"]) : undefined;
   if (envFile !== undefined && !existsSync(envFile)) throw new Usage(`--env-file names ${envFile}, and there is no such file.`);
-  const copied = [...copy, ...projectCopy(cwd)];
-  const setup = place === "worktree" && topOf(cwd) !== undefined && !Object.hasOwn(team.members, SETUP) && projectHasAgent(SETUP, cwd);
-  if (setup) addSetup(team);
   const overseer = typeof parsed.flags.overseer === "string" ? parsed.flags.overseer : undefined;
-  if (overseer !== undefined) {
-    if (Object.hasOwn(team.members, OVERSEER)) throw new Usage(`The team has a member named ${OVERSEER}, so --overseer cannot add one.`);
-    team.members[OVERSEER] = { agent: overseer, fresh: false, to: Object.fromEntries(Object.keys(team.members).map((name) => [name, {}])) };
-  }
-  const agents: Record<string, ResolvedAgent> = {};
-  for (const [name, member] of Object.entries(team.members)) agents[name] = resolveAgent(member.agent ?? name, cwd);
-  applySettings(team, readSettings(parsed.many.set ?? [], team, agents));
-
-  ensureHome(home);
-  const id = newRunId();
-  const run = runPaths(home, id);
-  const made = makePlace(id, cwd, home.worktrees, place);
-  const missing = made.place === "worktree" ? copyInto(cwd, made.folder, copied) : [];
-  const record: RunRecord = { id, status: "running", createdAt: new Date().toISOString(), projectDir: cwd, folder: made.folder, place: made.place, inputs, brief, team, agents };
-  if (made.branch) record.branch = made.branch;
-  if (workflow) record.workflow = workflow;
-  if (parsed.flags["hands-off"]) record.handsOff = true;
-  if (overseer !== undefined) record.overseer = OVERSEER;
-  if (envFile !== undefined) record.envFile = envFile;
-  if (setup) record.setup = true;
-  createRun(run, record);
-  createNotes(made.folder);
-  for (const path of missing) appendNote(run, `The project has no ${path}, so sous2 did not copy it into the worktree.`);
-  if (setup) appendMessage(run, PERSON, SETUP, setupPrompt(team.start));
-  else appendBrief(run, record);
-  startWorker(run, cwd);
-  return run;
+  if (overseer !== undefined && Object.hasOwn(team.members, OVERSEER)) throw new Usage(`The team has a member named ${OVERSEER}, so --overseer cannot add one.`);
+  return launchRun({
+    home,
+    projectDir: cwd,
+    from: cwd,
+    place,
+    team,
+    brief,
+    inputs,
+    copy,
+    ...(workflow ? { workflow } : {}),
+    ...(parsed.flags["hands-off"] ? { handsOff: true } : {}),
+    ...(overseer !== undefined ? { overseer } : {}),
+    ...(envFile !== undefined ? { envFile } : {}),
+    settle: (settled, agents) => applySettings(settled, readSettings(parsed.many.set ?? [], settled, agents)),
+  });
 }
 
 const EXIT: Record<Shown, number> = { done: 0, failed: 1, interrupted: 1, running: 5, waiting: 3, stopped: 4 };
@@ -465,18 +432,18 @@ function pick<T extends Record<string, string | undefined>>(fields: T): Partial<
   return Object.fromEntries(Object.entries(fields).filter(([, value]) => value !== undefined)) as Partial<Record<keyof T, string>>;
 }
 
-async function resume(home: HomePaths, args: string[], io: Io): Promise<number> {
-  const parsed = parseArgs(args, { set: "many" });
-  const run = oneRun(home, parsed.positionals, "resume");
+/**
+ * Resumes one run with the settings, and throws when it cannot go on. The record is read again
+ * under the lock: another resume, a tell or a join may have started a worker since the caller
+ * looked, and a stop may have stopped the run. Of a stop and a resume at once, the stop wins.
+ */
+async function resumeOne(run: RunPaths, settings: Setting[]): Promise<void> {
   const record = readRecord(run)!;
   const status = shownStatus(record);
   if (status === "done") throw new Problem(`Run ${record.id} is done, so there is nothing to resume.`);
   if (status === "running") throw new Problem(`Run ${record.id} runs already.`);
-  const settings = readSettings(parsed.many.set ?? [], record.team, record.agents);
   if (status === "interrupted") await endLeftovers(run, record.pid);
   locked(run, () => {
-    // Another resume, a tell or a join may have started a worker since the status above, and a
-    // stop may have stopped the run. Of a stop and a resume at once, the stop wins.
     const again = readRecord(run)!;
     const now = shownStatus(again);
     if (now === "running" || now === "done") throw new Problem(`Run ${record.id} ${now === "done" ? "is done, so there is nothing to resume" : "runs already"}.`);
@@ -489,30 +456,74 @@ async function resume(home: HomePaths, args: string[], io: Io): Promise<number> 
     });
     startWorker(run, record.projectDir);
   });
+}
+
+/** Resumes the run, then each of its helpers that was stopped or interrupted. --set is the run's own. */
+async function resume(home: HomePaths, args: string[], io: Io): Promise<number> {
+  const parsed = parseArgs(args, { set: "many" });
+  const run = oneRun(home, parsed.positionals, "resume");
+  const record = readRecord(run)!;
+  const status = shownStatus(record);
+  if (status === "done") throw new Problem(`Run ${record.id} is done, so there is nothing to resume.`);
+  if (status === "running") throw new Problem(`Run ${record.id} runs already.`);
+  await resumeOne(run, readSettings(parsed.many.set ?? [], record.team, record.agents));
   io.out(`Run ${record.id} goes on.`);
+  let code = 0;
+  for (const { run: child, helper } of helperTree(run)) {
+    if (!["stopped", "interrupted"].includes(shownStatus(readRecord(child)!))) continue;
+    try {
+      await resumeOne(child, []);
+      io.out(`Its helper ${helper.name}, run ${child.id}, goes on.`);
+    } catch (error) {
+      if (!(error instanceof Problem)) throw error;
+      io.err(`sous2: ${error.message}`);
+      code = 1;
+    }
+  }
+  return code;
+}
+
+/** Deletes the run and its helpers, each with its worktree and branch. None of them may run. */
+async function discard(home: HomePaths, args: string[], io: Io): Promise<number> {
+  const run = oneRun(home, parseArgs(args, {}).positionals, "discard");
+  const tree = [...helperTree(run).reverse(), { run, helper: undefined }];
+  for (const { run: one, helper } of tree) {
+    if (shownStatus(readRecord(one)!) === "running") throw new Problem(`${helper ? `Its helper ${helper.name}, run ${one.id},` : `Run ${one.id}`} runs. Stop the run first with sous2 stop ${run.id}.`);
+  }
+  for (const { run: one, helper } of tree) {
+    const record = readRecord(one)!;
+    if (shownStatus(record) === "interrupted") await endLeftovers(one, record.pid);
+    if (record.place === "worktree") removePlace(record.projectDir, home.worktrees, record.id, record.branch);
+    rmSync(one.dir, { recursive: true, force: true });
+    const what = record.place === "worktree" ? `, with its worktree and its branch ${record.branch ?? ""}` : "";
+    io.out(helper ? `Its helper ${helper.name}, run ${record.id}, is gone${what}.` : `Run ${record.id} is gone${what}.`);
+  }
   return 0;
 }
 
-async function discard(home: HomePaths, args: string[], io: Io): Promise<number> {
-  const run = oneRun(home, parseArgs(args, {}).positionals, "discard");
-  const record = readRecord(run)!;
-  const status = shownStatus(record);
-  if (status === "running") throw new Problem(`Run ${record.id} runs. Stop it first with sous2 stop ${record.id}.`);
-  if (status === "interrupted") await endLeftovers(run, record.pid);
-  if (record.place === "worktree") removePlace(record.projectDir, home.worktrees, record.id, record.branch);
-  rmSync(run.dir, { recursive: true, force: true });
-  io.out(`Run ${record.id} is gone${record.place === "worktree" ? `, with its worktree and its branch ${record.branch ?? ""}` : ""}.`);
-  return 0;
+/** The runs no other run started, each followed by its helpers, indented. Waiting trees come first. */
+function listTrees(home: HomePaths): string[] {
+  const runs = listRuns(home).map((id) => runPaths(home, id));
+  const tops = runs.filter((run) => {
+    const parent = readRecord(run)!.parent;
+    return parent === undefined || !readRecord(runPaths(home, parent.run));
+  });
+  const trees = tops.map((run) => [{ run, depth: 0, name: undefined as string | undefined }, ...helperTree(run).map(({ run: child, helper, depth }) => ({ run: child, depth, name: helper.name }))]);
+  const waits = (tree: typeof trees[number]) => tree.some(({ run }) => shownStatus(readRecord(run)!) === "waiting");
+  return [...trees.filter(waits), ...trees.filter((tree) => !waits(tree))].flat().map(({ run, depth, name }) => listLine(run, depth, name));
 }
 
 function status(home: HomePaths, args: string[], io: Io): number {
   const parsed = parseArgs(args, { json: false });
   if (parsed.positionals.length === 0) {
-    const runs = listRuns(home).map((id) => runPaths(home, id));
-    const waits = (run: RunPaths) => shownStatus(readRecord(run)!) === "waiting";
-    const ordered = [...runs.filter(waits), ...runs.filter((run) => !waits(run))];
-    if (parsed.flags.json) io.out(JSON.stringify(ordered.map(statusJson), null, 2));
-    else io.out(ordered.length ? ordered.map(listLine).join("\n") : "No runs yet. Start one with sous2 run.");
+    if (parsed.flags.json) {
+      const runs = listRuns(home).map((id) => runPaths(home, id));
+      const waits = (run: RunPaths) => shownStatus(readRecord(run)!) === "waiting";
+      io.out(JSON.stringify([...runs.filter(waits), ...runs.filter((run) => !waits(run))].map(statusJson), null, 2));
+      return 0;
+    }
+    const lines = listTrees(home);
+    io.out(lines.length ? lines.join("\n") : "No runs yet. Start one with sous2 run.");
     return 0;
   }
   const run = oneRun(home, parsed.positionals, "status");
@@ -566,8 +577,9 @@ async function command(name: string, args: string[], home: HomePaths, io: Io): P
       return joinRun(home, args, io);
     case "stop": {
       const run = oneRun(home, parseArgs(args, {}).positionals, "stop");
-      await stopRun(run);
+      await stopTree(run);
       io.out(`Run ${run.id} is ${shownStatus(readRecord(run)!)}.`);
+      for (const { run: child, helper } of helperTree(run)) io.out(`Its helper ${helper.name}, run ${child.id}, is ${shownStatus(readRecord(child)!)}.`);
       return 0;
     }
     case "resume":
