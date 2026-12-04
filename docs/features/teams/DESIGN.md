@@ -673,6 +673,31 @@ The design was silent on these, and step 2 took the simplest choice that fits th
 16. **The verifiers are agent helpers in the run's folder,** so the proofs land there.
     `scripts/commit-proofs.sh` commits the proofs folder before a fix ticket starts, so its
     worktree has their scripts, and again on the route to `done`.
+17. **implement-ticket locks the tests in a commit.** `scripts/lock-tests.sh` runs on the test
+    writer's route to the implementer. The first time, it commits every change. The ref
+    `refs/worktree/sous2/tests/<run>` names that commit, so a lock counts only in its own run and
+    goes away with the worktree. A later handoff from the test writer adds to the same commit the
+    locked files as they are now and the files it staged. The implementer does not commit, so the
+    tests' commit stays the branch's last. `scripts/checks.sh` compares the locked files with it.
+18. **The reviewer and the verifier may hand to the test writer,** for a case that no test
+    catches, as the old flow sent a missing test to the test writer. The sketch in "The workflow
+    file" had no such route and no verifier.
+19. **The person stands in for the test judge.** An implementer that finds a locked test wrong
+    hands to the person with the evidence. The person tells the test writer to change the test,
+    and its next handoff locks the change.
+20. **`scripts/open-pr.sh` takes the pull request from the message to `done`:** the first line is
+    the title, the rest the body. It commits the rest of the work with the title, so the pull
+    request has two commits, the tests and the work. The branch is the title in lower case with
+    dashes, as the old workflow made it from the key and the title.
+21. **The `base` input is only the pull request's target.** A run starts from the folder's
+    checked-out commit, so the person checks out the base branch first. Empty means the default
+    branch that `gh repo view` names.
+22. **The `qa` input's three modes live in the brief.** The reviewer reads the mode and hands to
+    the verifier or to `done`. The verifier keeps its proofs under `~/.local/state/sous-proofs`,
+    outside the repository, as the old default did.
+23. **The owner's agents say to report through a report tool.** The brief tells each member to
+    hand off instead, with the report as the message, and to read the ticket through its own
+    Linear tools.
 
 ## Still open
 

@@ -4,7 +4,7 @@
 
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { cpSync, existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { test } from "node:test";
@@ -40,6 +40,7 @@ const WORKFLOWS: Array<[example: string, name: string, inputs: string[]]> = [
   ["textkit", "factory", ["--ticket", "TK-3"]],
   ["build", "build", ["--design", "docs/stage-1.md"]],
   ["build", "build-ticket", []],
+  ["implement-ticket", "implement-ticket", ["--ticket", "IE-1"]],
 ];
 
 /** The test's own variables, without those a script reads, and without the one that would make a
@@ -250,6 +251,140 @@ test("build's commit-proofs.sh commits only the proofs folder, and nothing when 
   const named = script(dir, "scripts/commit-proofs.sh", { env: { SOUS_INPUT_PROOFS: "." }, args: ["proofs"] });
   assert.match(named.out, /have not changed/, "the argument wins over the input");
   assert.notEqual(git(dir, "rev-parse", "HEAD"), first);
+});
+
+/** The variables sous2 gives implement-ticket's scripts in one run, with a test command that needs answer.txt to hold 42. */
+const TICKET_ENV = { SOUS2_RUN_ID: "20261204-101500-ab12", SOUS_INPUT_TICKET: "IE-1", SOUS_INPUT_TEST: "bash test/answer.sh" };
+/** The test writer's test of IE-1. */
+const ANSWER_TEST = 'grep -qsx 42 answer.txt || { echo "answer.txt does not hold 42"; exit 1; }\n';
+
+test("implement-ticket's lock-tests.sh commits the test writer's tests, and checks.sh refuses a change to them or a failing test command", (t) => {
+  const dir = exampleRepo(t, "implement-ticket");
+  const first = git(dir, "rev-parse", "HEAD");
+  const env = TICKET_ENV;
+
+  const unlocked = script(dir, "scripts/checks.sh", { env });
+  assert.equal(unlocked.code, 1, unlocked.out);
+  assert.match(unlocked.out, /^No tests are locked in this run\./);
+  const nothing = script(dir, "scripts/lock-tests.sh", { env });
+  assert.equal(nothing.code, 1, nothing.out);
+  assert.match(nothing.out, /^There is nothing to lock\./);
+
+  mkdirSync(join(dir, "test"));
+  writeFileSync(join(dir, "test", "answer.sh"), ANSWER_TEST);
+  const locked = script(dir, "scripts/lock-tests.sh", { env });
+  assert.equal(locked.code, 0, locked.out);
+  const lock = git(dir, "rev-parse", "HEAD");
+  assert.equal(locked.out, `Locked the tests in ${git(dir, "rev-parse", "--short", "HEAD")}.\nThe locked files:\n  test/answer.sh\n`);
+  assert.equal(git(dir, "rev-parse", "HEAD~1"), first);
+  assert.equal(git(dir, "log", "-1", "--format=%s"), "Tests for IE-1");
+  assert.equal(git(dir, "rev-parse", `refs/worktree/sous2/tests/${env.SOUS2_RUN_ID}`), lock);
+
+  const failing = script(dir, "scripts/checks.sh", { env });
+  assert.equal(failing.code, 1, failing.out);
+  assert.equal(failing.out, "answer.txt does not hold 42\n");
+  writeFileSync(join(dir, "answer.txt"), "42\n");
+  const passing = script(dir, "scripts/checks.sh", { env });
+  assert.equal(passing.code, 0, passing.out);
+
+  writeFileSync(join(dir, "test", "answer.sh"), "exit 0\n");
+  const changed = script(dir, "scripts/checks.sh", { env });
+  assert.equal(changed.code, 1, changed.out);
+  assert.match(changed.out, new RegExp(`^These locked tests changed:\n  test/answer\\.sh\nPut each back with: git checkout ${lock} -- <file>\n`));
+  rmSync(join(dir, "test", "answer.sh"));
+  assert.equal(script(dir, "scripts/checks.sh", { env }).code, 1, "a deleted locked test is a change too");
+  git(dir, "checkout", lock, "--", "test/answer.sh");
+  assert.equal(script(dir, "scripts/checks.sh", { env }).code, 0, "the test put back passes the checks");
+  assert.equal(script(dir, "scripts/checks.sh", { env: { ...env, SOUS2_RUN_ID: "20261204-101500-cd34" } }).code, 1, "another run has no tests locked");
+
+  // Later the test writer changes a locked test and stages a new one, while the implementer's answer.txt is not committed.
+  writeFileSync(join(dir, "test", "answer.sh"), `${ANSWER_TEST}echo checked\n`);
+  writeFileSync(join(dir, "test", "more.sh"), "grep -q 4 answer.txt\n");
+  git(dir, "add", "test/more.sh");
+  const relocked = script(dir, "scripts/lock-tests.sh", { env });
+  assert.equal(relocked.code, 0, relocked.out);
+  assert.equal(relocked.out, `Locked the tests again in ${git(dir, "rev-parse", "--short", "HEAD")}.\nThe locked files:\n  test/answer.sh\n  test/more.sh\n`);
+  assert.equal(git(dir, "rev-parse", "HEAD~1"), first, "the tests stay one commit");
+  assert.equal(git(dir, "rev-parse", `refs/worktree/sous2/tests/${env.SOUS2_RUN_ID}`), git(dir, "rev-parse", "HEAD"));
+  assert.equal(git(dir, "status", "--porcelain"), "?? answer.txt", "the implementer's work stays out of the tests");
+  writeFileSync(join(dir, "test", "more.sh"), "exit 0\n");
+  assert.match(script(dir, "scripts/checks.sh", { env }).out, /^These locked tests changed:\n  test\/more\.sh\n/);
+  git(dir, "checkout", "HEAD", "--", "test/more.sh");
+
+  const same = script(dir, "scripts/lock-tests.sh", { env });
+  assert.equal(same.code, 0, same.out);
+  assert.match(same.out, /^The locked tests have not changed\.\n/);
+
+  git(dir, "add", "answer.txt");
+  git(dir, "commit", "--quiet", "-m", "The implementer's commit");
+  const moved = script(dir, "scripts/lock-tests.sh", { env });
+  assert.equal(moved.code, 1, moved.out);
+  assert.match(moved.out, /^The branch has commits after the tests' commit /);
+});
+
+test("implement-ticket's open-pr.sh commits the work titled with the message's first line, pushes it and opens the pull request with the rest as its body", (t) => {
+  const dir = exampleRepo(t, "implement-ticket");
+  const env = TICKET_ENV;
+  mkdirSync(join(dir, "test"));
+  writeFileSync(join(dir, "test", "answer.sh"), ANSWER_TEST);
+  assert.equal(script(dir, "scripts/lock-tests.sh", { env }).code, 0);
+  const tests = git(dir, "rev-parse", "HEAD");
+
+  // A gh that answers the default branch and records the arguments of pr create.
+  const bin = tempDir(t, "bin");
+  const ghLog = join(bin, "pr-create.args");
+  writeFileSync(
+    join(bin, "gh"),
+    [
+      "#!/usr/bin/env bash",
+      'case "$1 $2" in',
+      '  "repo view") echo main ;;',
+      `  "pr create") printf '%s\\0' "$@" > ${JSON.stringify(ghLog)}; echo "Creating a pull request"; echo https://github.com/acme/app/pull/7 ;;`,
+      "  *) exit 1 ;;",
+      "esac",
+      "",
+    ].join("\n"),
+    { mode: 0o755 },
+  );
+  const withGh = { ...env, PATH: `${bin}:${process.env.PATH}` };
+  const message = "IE-1: Answer with 42\n\nanswer.txt holds 42.\n\n- AC1: test/answer.sh\n";
+  const ghArgs = () => readFileSync(ghLog, "utf8").split("\0").slice(0, -1);
+
+  const empty = script(dir, "scripts/open-pr.sh", { input: "\n \n", env: withGh });
+  assert.equal(empty.code, 1, empty.out);
+  assert.match(empty.out, /^The message is empty\./);
+
+  const failing = script(dir, "scripts/open-pr.sh", { input: message, env: withGh });
+  assert.equal(failing.code, 1, failing.out);
+  assert.equal(failing.out, "answer.txt does not hold 42\nThe checks fail, so nothing was committed or pushed.\n");
+  assert.equal(git(dir, "rev-parse", "HEAD"), tests);
+
+  writeFileSync(join(dir, "answer.txt"), "42\n");
+  const noRemote = script(dir, "scripts/open-pr.sh", { input: message, env: withGh });
+  assert.equal(noRemote.code, 1, noRemote.out);
+  assert.match(noRemote.out, /The push of ie-1-answer-with-42 failed, so no pull request was opened\.\n$/);
+  assert.equal(existsSync(ghLog), false);
+
+  const origin = tempDir(t, "origin");
+  git(origin, "init", "--quiet", "--bare");
+  git(dir, "remote", "add", "origin", origin);
+  const opened = script(dir, "scripts/open-pr.sh", { input: message, env: withGh });
+  assert.equal(opened.code, 0, opened.out);
+  const head = git(dir, "rev-parse", "HEAD");
+  assert.equal(
+    opened.out,
+    `Pushed ${git(dir, "rev-parse", "--short", "HEAD")} to the branch ie-1-answer-with-42.\nOpened the pull request into main: https://github.com/acme/app/pull/7\n`,
+  );
+  assert.equal(git(dir, "log", "-1", "--format=%s"), "IE-1: Answer with 42");
+  assert.equal(git(dir, "rev-parse", "HEAD~1"), tests, "the work's commit sits on the tests' commit");
+  assert.equal(git(dir, "show", "--name-only", "--format=", "HEAD"), "answer.txt");
+  assert.equal(git(origin, "rev-parse", "refs/heads/ie-1-answer-with-42"), head);
+  assert.deepEqual(ghArgs(), ["pr", "create", "--head", "ie-1-answer-with-42", "--base", "main", "--title", "IE-1: Answer with 42", "--body", "answer.txt holds 42.\n\n- AC1: test/answer.sh"]);
+
+  const based = script(dir, "scripts/open-pr.sh", { input: message, env: { ...withGh, SOUS_INPUT_BASE: "release" } });
+  assert.equal(based.code, 0, based.out);
+  assert.equal(git(dir, "rev-parse", "HEAD"), head, "nothing new to commit");
+  assert.equal(ghArgs()[5], "release");
 });
 
 test("textkit's ticket.md runs from its start to done: the tests gate the reviewer, and the route to done commits the ticket", async (t) => {
