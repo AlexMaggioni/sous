@@ -148,7 +148,6 @@ export function updateRecord(run: RunPaths, change: (record: RunRecord) => void)
   return record;
 }
 
-/** The ids of every run, newest first. */
 /** The ids of the runs, newest first by the start time in milliseconds, then by id. */
 export function listRuns(home: HomePaths): string[] {
   if (!existsSync(home.runs)) return [];
