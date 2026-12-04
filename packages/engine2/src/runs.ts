@@ -133,6 +133,7 @@ export function launchRun(launch: Launch): RunPaths {
   const made = makePlace(id, launch.from, home.worktrees, launch.place);
   const missing = made.place === "worktree" ? copyInto(projectDir, made.folder, copied) : [];
   const record: RunRecord = { id, status: "running", createdAt: new Date().toISOString(), projectDir, folder: made.folder, place: made.place, inputs: launch.inputs, brief: launch.brief, team, agents };
+  if (copied.length) record.copy = [...new Set(copied)];
   if (made.branch) record.branch = made.branch;
   if (launch.workflow) record.workflow = launch.workflow;
   if (launch.handsOff) record.handsOff = true;

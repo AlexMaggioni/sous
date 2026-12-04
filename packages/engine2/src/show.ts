@@ -67,6 +67,7 @@ export function statusText(run: RunPaths): string {
   if (status === "running" && working.length) lines.push(`working: ${working.join(", ")}`);
   if (held.length) lines.push(`held by the person: ${held.join(", ")}`);
   if (status === "running" && record.limit) lines.push(`${record.limit.member}: waiting for the usage limit until ${record.limit.until}`);
+  for (const [name, state] of Object.entries(members)) if (state.folder && state.folder !== record.folder) lines.push(`${name} works in ${state.folder}${state.branch ? ` (branch ${state.branch})` : ""}`);
   const helpers = (record.helpers ?? []).flatMap((helper) => {
     const child = readRecord(runPaths({ runs: dirname(run.dir) }, helper.id));
     return child ? [`  ${helper.name}  ${helper.id}  ${shownStatus(child)}`] : [];

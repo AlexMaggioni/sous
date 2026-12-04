@@ -38,6 +38,8 @@ export interface Member {
   next?: string;
   /** false: the member has no start tool, so it starts no helpers. */
   helpers?: false;
+  /** worktree: the member works in a worktree of its own, branched from the run's folder at its first turn. */
+  place?: "worktree";
 }
 
 export interface Team {
@@ -69,7 +71,7 @@ export interface Workflow {
 }
 
 const TOP_KEYS = ["name", "description", "inputs", "place", "copy", "start", "team"];
-const MEMBER_KEYS = ["agent", "model", "effort", "fresh", "helpers", "to"];
+const MEMBER_KEYS = ["agent", "model", "effort", "fresh", "helpers", "place", "to"];
 const ROUTE_KEYS = ["run", "approval"];
 const INPUT_KEYS = ["type", "required", "default", "description"];
 const RESERVED = [PERSON, DONE];
@@ -206,6 +208,8 @@ function readMember(name: string, value: unknown, problems: string[]): Member {
   if (options.helpers !== undefined && typeof options.helpers !== "boolean") problems.push(`\`helpers\` of ${name} must be true or false.`);
   const member: Member = { fresh: options.fresh === true, to: readRoutes(name, options.to, problems) };
   if (options.helpers === false) member.helpers = false;
+  if (options.place !== undefined && options.place !== "worktree" && options.place !== "folder") problems.push(`\`place\` of ${name} must be worktree or folder.`);
+  if (options.place === "worktree") member.place = "worktree";
   for (const key of ["agent", "model", "effort"] as const) {
     const value = text(`\`${key}\` of ${name}`, options[key], problems);
     if (value !== undefined) member[key] = value;

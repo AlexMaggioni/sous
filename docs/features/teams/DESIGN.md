@@ -551,6 +551,18 @@ The design was silent on these, and step 2 took the simplest choice that fits th
     helper whose starter was discarded is listed at the top. `sous2 status <run>` lists the run's
     helpers with their status, and a helper's own status names its starter. `--json` stays a flat
     list of every run, each record with its `helpers` and `parent`.
+23. **A member with `place: worktree` gets the branch `sous2/<run>-<member>`,** in a worktree of
+    that name in the home's worktrees folder. sous2 makes it from the HEAD of the run's folder when
+    the member's first turn starts, so it has what the members before it committed, and not their
+    uncommitted work. The member keeps it for the whole run, also when `fresh` gives it a new
+    session. Its turns, its routes' commands, `sous2 join` and the helpers it starts work there.
+    Outside a repository the member works in the run's folder. In the worktree's name, a
+    character of the member's name other than a letter, digit, dash or underscore becomes a dash.
+24. **A member in its own worktree still shares the run's notes file,** in the run's folder. Its
+    worktree gets the run's copies, taken from the run's folder, and has no setup turn. The record
+    keeps the copy list for this. sous2 merges nothing between the branches, and the members decide
+    what goes from one to the other. `sous2 status <run>` names the member's folder and branch, and
+    `sous2 discard` deletes the worktree and the branch with the run's.
 
 ## Still open
 

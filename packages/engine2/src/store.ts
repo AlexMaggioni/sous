@@ -82,6 +82,8 @@ export interface RunRecord {
   helpers?: Helper[];
   /** For a helper run: the run and the member that started it, and the helper's name there. */
   parent?: { run: string; member: string; name: string };
+  /** The files git ignores that a new worktree gets: the workflow's `copy` and the project's. */
+  copy?: string[];
 }
 
 /** A helper run a member started with the start tool. */
@@ -163,6 +165,9 @@ export interface MemberState {
   hold?: { pid: number; given?: boolean };
   /** The member's work ended without a handoff while its helpers ran. It goes on with their results. */
   waits?: true;
+  /** The member's own folder, from `place: worktree`, made at its first turn, and the worktree's branch. */
+  folder?: string;
+  branch?: string;
 }
 
 /** The paths of run `id` in the home's runs folder. A helper's run is next to its starter's. */
@@ -439,6 +444,11 @@ export function markRead(run: RunPaths, seqs: number[], steered = false): void {
 export function readMembers(run: RunPaths): Record<string, MemberState> {
   if (!existsSync(run.members)) return {};
   return JSON.parse(readFileSync(run.members, "utf8")) as Record<string, MemberState>;
+}
+
+/** Where the member works: its own worktree once `place: worktree` made it, else the run's folder. */
+export function memberFolder(run: RunPaths, record: RunRecord, name: string): string {
+  return readMembers(run)[name]?.folder ?? record.folder;
 }
 
 /** Changes a member's state under the run's lock and gives the new one. */

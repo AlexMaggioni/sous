@@ -10,7 +10,7 @@ import { runEnv } from "./env.js";
 import { helperTree, stopTree } from "./helpers.js";
 import { endLeftovers, launchRun, loadWorkflow, sleep, startWorker } from "./runs.js";
 import { homePaths, readConfig, VERSION, type HomePaths } from "./home.js";
-import { removePlace } from "./place.js";
+import { memberPlaceId, removePlace } from "./place.js";
 import { listLine, logEntries, openQuestion, question, shownStatus, statusJson, statusText, threadLine, type Shown } from "./show.js";
 import {
   alive,
@@ -19,6 +19,7 @@ import {
   listRuns,
   locked,
   markRead,
+  memberFolder,
   readMembers,
   readMessages,
   readRecord,
@@ -388,7 +389,8 @@ async function joinRun(home: HomePaths, args: string[], io: Io): Promise<number>
     const found = harness.find();
     if (!("path" in found)) throw new Problem(found.problem);
     const settings = record.team.members[member]!;
-    const step = { sessionId: readMembers(run)[member]!.sessionId!, cwd: record.folder, ...pick({ model: settings.model ?? agent.model, effort: settings.effort ?? agent.effort, instructions: agent.instructions }) };
+    const folder = memberFolder(run, record, member);
+    const step = { sessionId: readMembers(run)[member]!.sessionId!, cwd: folder, ...pick({ model: settings.model ?? agent.model, effort: settings.effort ?? agent.effort, instructions: agent.instructions }) };
     const write = (name: string, text: string) => {
       const file = join(run.dir, name);
       writeFileSync(file, text, { mode: 0o600 });
@@ -402,7 +404,7 @@ async function joinRun(home: HomePaths, args: string[], io: Io): Promise<number>
     process.on("SIGINT", ignore);
     opened = true;
     try {
-      const code = await runByHand(found.path, program.args, record.folder, { ...runEnv(record), ...program.env });
+      const code = await runByHand(found.path, program.args, folder, { ...runEnv(record), ...program.env });
       // The program a forwarded signal ended gives 130. The join reports the signal it got.
       return ended ? SIGNAL_CODES[ended] : code;
     } finally {
@@ -493,6 +495,9 @@ async function discard(home: HomePaths, args: string[], io: Io): Promise<number>
   for (const { run: one, helper } of tree) {
     const record = readRecord(one)!;
     if (shownStatus(record) === "interrupted") await endLeftovers(one, record.pid);
+    for (const [name, state] of Object.entries(readMembers(one))) {
+      if (state.branch) removePlace(record.projectDir, home.worktrees, memberPlaceId(record.id, name), state.branch);
+    }
     if (record.place === "worktree") removePlace(record.projectDir, home.worktrees, record.id, record.branch);
     rmSync(one.dir, { recursive: true, force: true });
     const what = record.place === "worktree" ? `, with its worktree and its branch ${record.branch ?? ""}` : "";

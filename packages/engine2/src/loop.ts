@@ -29,16 +29,18 @@ import type { Endpoint, HandoffArgs, StartArgs } from "./endpoint.js";
 import { commandEnv, runEnv } from "./env.js";
 import { deliverHelpers, pendingHelpers, startHelper } from "./helpers.js";
 import type { HomePaths } from "./home.js";
-import { notesPath } from "./place.js";
+import { copyInto, makePlace, memberPlaceId, notesPath } from "./place.js";
 import {
   alive,
   appendBrief,
   appendFailedCommand,
   appendMessage,
+  appendNote,
   appendRefused,
   appendTranscript,
   locked,
   markRead,
+  memberFolder,
   readMembers,
   readMessages,
   readRecord,
@@ -272,6 +274,7 @@ async function work(name: string, record: RunRecord, one: Live, options: LoopOpt
         updateMember(run, name, (s) => (s.waits = true));
         return;
       }
+      const folder = ownFolder(name, record, options);
       const brief = record.setup && name === SETUP ? undefined : record.brief;
       const shaped = turnPrompt(waiting, saved.briefed === true, brief, { goOn: saved.goOn === true, takesNote: (prompt) => harness.takesNote?.(prompt) ?? true });
       if (saved.goOn) goOn(false);
@@ -281,7 +284,7 @@ async function work(name: string, record: RunRecord, one: Live, options: LoopOpt
       let sessionId = saved.sessionId;
       const step: Step = {
         prompt: shaped.prompt,
-        cwd: record.folder,
+        cwd: folder,
         hold: true,
         protocol: { url: one.url!, token: one.token!, instructions: systemWords(name, member, notesPath(record.folder), { overseer: name === record.overseer, starter: record.parent?.member }) },
         signal: turnSignal,
@@ -363,7 +366,27 @@ async function work(name: string, record: RunRecord, one: Live, options: LoopOpt
 function startTool(name: string, args: StartArgs, record: RunRecord, one: Live, options: LoopOptions): Reply {
   if (!one.turn || one.signal?.aborted) return replies.startNoTurn();
   if (one.handed) return replies.startAfterHandoff();
-  return startHelper(options.home, options.run, name, record.folder, args);
+  return startHelper(options.home, options.run, name, memberFolder(options.run, record, name), args);
+}
+
+/**
+ * Where the member's turn runs. A member with `place: worktree` gets its worktree at its first turn,
+ * branched from the run's folder as it is then, with the run's copies taken from that folder.
+ * Outside a repository it works in the run's folder.
+ */
+function ownFolder(name: string, record: RunRecord, options: LoopOptions): string {
+  const { run } = options;
+  if (record.team.members[name]!.place !== "worktree") return record.folder;
+  const saved = readMembers(run)[name]?.folder;
+  if (saved !== undefined) return saved;
+  const made = makePlace(memberPlaceId(record.id, name), record.folder, options.home.worktrees, "worktree");
+  const missing = made.place === "worktree" ? copyInto(record.folder, made.folder, record.copy ?? []) : [];
+  for (const path of missing) appendNote(run, `The run's folder has no ${path}, so sous2 did not copy it into the worktree of ${name}.`);
+  updateMember(run, name, (s) => {
+    s.folder = made.folder;
+    if (made.branch) s.branch = made.branch;
+  });
+  return made.folder;
 }
 
 /** The member that sent the last message to `name`: where an overseer's answer goes by default. */
@@ -404,7 +427,7 @@ async function handoff(name: string, args: HandoffArgs, record: RunRecord, one: 
     one.checking = true;
     try {
       result = await runCommand(command, {
-        cwd: record.folder,
+        cwd: memberFolder(run, record, name),
         stdin: message,
         inputs: record.inputs,
         runId: record.id,

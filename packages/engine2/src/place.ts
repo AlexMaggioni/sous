@@ -5,6 +5,9 @@
 // A new worktree lacks the files git ignores. `copy:` in the workflow and in the project's
 // .sous/config.json lists those to copy from the project into it.
 //
+// A member with `place: worktree` gets a worktree of its own on the branch sous2/<run>-<member>,
+// made from the HEAD of the run's folder at its first turn.
+//
 // The notes file, .sous/notes.md in the run's folder, is where the members write their decisions
 // and assumptions. A .sous/.gitignore next to it keeps it out of the agents' commits.
 
@@ -49,6 +52,9 @@ export function makePlace(id: string, projectDir: string, worktrees: string, wan
   }
   return { folder: join(dir, relative(top, projectDir)), place: "worktree", branch };
 }
+
+/** The name of a member's own worktree and of its branch after sous2/: the run's id and the member's name. */
+export const memberPlaceId = (runId: string, member: string): string => `${runId}-${member.replace(/[^A-Za-z0-9_-]/g, "-")}`;
 
 /** The notes file of a run that works in `folder`. */
 export const notesPath = (folder: string): string => join(folder, ".sous", "notes.md");
