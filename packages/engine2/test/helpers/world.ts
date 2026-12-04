@@ -8,11 +8,14 @@
 //
 // Modeled on packages/cli/test/helpers/fake-world.ts.
 
+import assert from "node:assert/strict";
 import { execFileSync, spawn, type ChildProcess } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { dirname, join, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
+import { homePaths } from "../../src/home.js";
+import { readMessages, readRecord, runPaths, type RunPaths, type RunRecord } from "../../src/store.js";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const FAKES = resolve(HERE, "../../../../test/fakes");
@@ -225,4 +228,45 @@ export function world(t: { after(fn: () => void): void }, rules: FakeRule[] = []
 /** A handoff call for a fake rule. */
 export function handoff(message: string, to?: string): { tool: string; args: Record<string, unknown> } {
   return { tool: "handoff", args: to === undefined ? { message } : { to, message } };
+}
+
+/** The files of a run in the world's home. */
+export function runOf(w: World, id: string): RunPaths {
+  return runPaths(homePaths(w.home), id);
+}
+
+/** The run's record as sous2 wrote it. */
+export function recordOf(w: World, id: string): RunRecord {
+  const record = readRecord(runOf(w, id));
+  assert.ok(record, `run ${id} has a record`);
+  return record;
+}
+
+/** The run's messages as [seq, from, to, text] rows. */
+export function thread(w: World, id: string): Array<[number, string, string, string]> {
+  return readMessages(runOf(w, id)).map((m) => [m.seq, m.from, m.to, m.text]);
+}
+
+/** Starts a run with --wait --json and gives what it printed. */
+export async function runToEnd(w: World, ...args: string[]): Promise<{ id: string; status: string; result?: string; reason?: string }> {
+  const ran = await w.sous2("run", "--wait", "--json", ...args);
+  assert.equal(ran.code, 0, `sous2 run failed.\nstdout:\n${ran.stdout}\nstderr:\n${ran.stderr}`);
+  return JSON.parse(ran.stdout) as { id: string; status: string; result?: string };
+}
+
+/** Starts a run without waiting and gives its id. */
+export async function start(w: World, ...args: string[]): Promise<string> {
+  const started = await w.sous2("run", ...args);
+  assert.equal(started.code, 0, `sous2 run failed.\nstdout:\n${started.stdout}\nstderr:\n${started.stderr}`);
+  return started.stdout.trim();
+}
+
+/** True while a process with this id lives. */
+export function alive(pid: number): boolean {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch {
+    return false;
+  }
 }

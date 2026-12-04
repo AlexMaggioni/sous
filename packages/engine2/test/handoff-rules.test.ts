@@ -6,16 +6,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { homePaths } from "../src/home.js";
 import { readMessages, runPaths } from "../src/store.js";
-import { handoff, world } from "./helpers/world.js";
-
-function alive(pid: number): boolean {
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch {
-    return false;
-  }
-}
+import { alive, handoff, world } from "./helpers/world.js";
 
 test("a handoff outside the routes is refused and its reply names the routes, a missing `to` with two routes too, and a second handoff in a turn is refused", async (t) => {
   const w = world(t, [

@@ -1,16 +1,53 @@
-// The worker: `sous2 _worker <run>`, started detached by `sous2 run`. It runs the loop and writes
-// how the run ended. SIGTERM or SIGINT stop it: the turns stop, the programs close, and the run is
-// stopped with its folder and its sessions kept. A program failure ends the run as failed, with the
-// reason.
+// The worker: `sous2 _worker <run>`, started detached by `sous2 run`, `tell`, `approve`, `join` and
+// `resume`. It runs the loop and writes how the run ended. SIGTERM or SIGINT stop it: the turns
+// stop, the programs close, and the run is stopped with its folder and its sessions kept. A program
+// failure ends the run as failed, with the reason.
+//
+// A worker that starts after a kill or a stop finds members whose turn was cut. Each of them goes on
+// in its session with `Continue the task.`, unless its turn held an accepted handoff.
+//
+// When the loop is idle, the worker closes the programs and looks once more under the run's lock: a
+// tell or a join that came meanwhile gives the loop work again. Otherwise the run waits for the
+// person, or fails since no member has work.
 
 import { createHarness, type Harness } from "@sous-run/harnesses";
 import { openEndpoint, type Endpoint } from "./endpoint.js";
 import { readConfig, type HomePaths } from "./home.js";
-import { runLoop, type Outcome } from "./loop.js";
-import { runPaths, updateRecord } from "./store.js";
+import { hasWork, runLoop, type Outcome } from "./loop.js";
+import { readNotes } from "./place.js";
+import { locked, readMembers, readMessages, readRecord, runPaths, updateMember, updateRecord, type RunPaths, type RunRecord } from "./store.js";
+import { PERSON } from "./workflow.js";
 
-/** The longest the worker waits for the programs to close at the end. */
+/** The longest the worker waits for the programs to close. */
 const RELEASE_MS = 10_000;
+
+/** How the run ended, or that it waits for the person. */
+type Ending = Exclude<Outcome, { status: "idle" }> | { status: "waiting" };
+
+/** Marks the turns that a kill or a stop cut, so each member goes on in its session. */
+function pickUp(run: RunPaths): void {
+  locked(run, () => {
+    updateRecord(run, (record) => {
+      record.pid = process.pid;
+      record.status = "running";
+      delete record.limit;
+    });
+    for (const [name, state] of Object.entries(readMembers(run))) {
+      if (!state.running) continue;
+      updateMember(run, name, (s) => {
+        s.running = false;
+        if (!s.handed) s.goOn = true;
+      });
+    }
+  });
+}
+
+/** Closes the programs that turns kept open for the members' sessions. */
+async function closePrograms(run: RunPaths, record: RunRecord, harness: (program: "claude" | "codex") => Harness): Promise<void> {
+  const members = readMembers(run);
+  const closing = Object.entries(members).flatMap(([name, state]) => (state.sessionId ? [harness(record.agents[name]?.program ?? "claude").release(state.sessionId)] : []));
+  await Promise.race([Promise.allSettled(closing), new Promise((resolve) => setTimeout(resolve, RELEASE_MS).unref())]);
+}
 
 export async function runWorker(home: HomePaths, id: string): Promise<void> {
   const run = runPaths(home, id);
@@ -22,13 +59,11 @@ export async function runWorker(home: HomePaths, id: string): Promise<void> {
   };
   process.on("SIGTERM", stop);
   process.on("SIGINT", stop);
-  updateRecord(run, (record) => {
-    record.pid = process.pid;
-    record.status = "running";
-  });
+  pickUp(run);
+  const record = readRecord(run)!;
   const harnesses = new Map<"claude" | "codex", Harness>();
   let endpoint: Endpoint | undefined;
-  let outcome: Outcome;
+  let ending: Ending | undefined;
   try {
     const config = readConfig(home);
     endpoint = await openEndpoint();
@@ -41,17 +76,48 @@ export async function runWorker(home: HomePaths, id: string): Promise<void> {
       }
       return made;
     };
-    outcome = await runLoop({ run, endpoint, harness, signal: controller.signal });
+    while (ending === undefined) {
+      let outcome: Outcome;
+      try {
+        outcome = await runLoop({ run, endpoint, harness, signal: controller.signal, notes: () => readNotes(record.folder) });
+      } catch (error) {
+        outcome = controller.signal.aborted ? { status: "stopped" } : { status: "failed", reason: error instanceof Error ? error.message : String(error) };
+      }
+      await closePrograms(run, record, harness);
+      if (outcome.status !== "idle") ending = outcome;
+      else if (!controller.signal.aborted) ending = finish(run);
+      else ending = { status: "stopped" };
+    }
   } catch (error) {
-    outcome = controller.signal.aborted ? { status: "stopped" } : { status: "failed", reason: error instanceof Error ? error.message : String(error) };
+    ending = controller.signal.aborted ? { status: "stopped" } : { status: "failed", reason: error instanceof Error ? error.message : String(error) };
   }
-  await Promise.race([Promise.allSettled([...harnesses.values()].map((harness) => harness.release())), new Promise((resolve) => setTimeout(resolve, RELEASE_MS).unref())]);
   await endpoint?.close();
-  updateRecord(run, (record) => {
-    record.status = outcome.status;
-    if (outcome.status !== "waiting") record.endedAt = new Date().toISOString();
-    if (outcome.status === "done") record.result = outcome.result;
-    if (outcome.status === "failed") record.reason = outcome.reason;
-    if (outcome.status === "stopped") record.reason = `The worker got ${signalName}, from sous2 stop or by hand.`;
+  // finish() wrote a waiting run already, and a tell may have started the next worker since.
+  const ended = ending;
+  if (ended.status === "waiting") return;
+  updateRecord(run, (r) => {
+    delete r.limit;
+    r.status = ended.status;
+    r.endedAt = new Date().toISOString();
+    if (ended.status === "done") r.result = ended.result;
+    if (ended.status === "failed") r.reason = ended.reason;
+    if (ended.status === "stopped") r.reason = `The worker got ${signalName}, from sous2 stop or by hand.`;
+  });
+}
+
+/**
+ * Decides, under the run's lock, what an idle loop means. A message or a join that came since the
+ * loop last looked gives undefined, so the loop runs again. A run that waits is written here, under
+ * the same lock a tell takes, so a tell either finds it waiting and starts a worker, or finds it
+ * running and is picked up by this one.
+ */
+function finish(run: RunPaths): Ending | undefined {
+  return locked(run, () => {
+    if (hasWork(run)) return undefined;
+    if (readMessages(run).some((m) => m.to === PERSON && !m.read)) {
+      updateRecord(run, (r) => (r.status = "waiting"));
+      return { status: "waiting" };
+    }
+    return { status: "failed", reason: "No member has a message to work on, and no message went to done or to the person." };
   });
 }

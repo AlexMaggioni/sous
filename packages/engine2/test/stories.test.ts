@@ -7,21 +7,9 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { homePaths } from "../src/home.js";
 import { readMessages, runPaths } from "../src/store.js";
-import { handoff, world, type World } from "./helpers/world.js";
+import { handoff, runToEnd, thread, world } from "./helpers/world.js";
 
 const CONTINUE = "Continue, or hand off when you are done.";
-
-/** The run's messages as [seq, from, to, text] rows. */
-function thread(w: World, id: string): Array<[number, string, string, string]> {
-  return readMessages(runPaths(homePaths(w.home), id)).map((m) => [m.seq, m.from, m.to, m.text]);
-}
-
-/** Starts a run with --wait --json and gives what it printed. */
-async function runToEnd(w: World, ...args: string[]): Promise<{ id: string; status: string; result?: string; reason?: string }> {
-  const ran = await w.sous2("run", "--wait", "--json", ...args);
-  assert.equal(ran.code, 0, `sous2 run failed.\nstdout:\n${ran.stdout}\nstderr:\n${ran.stderr}`);
-  return JSON.parse(ran.stdout) as { id: string; status: string; result?: string };
-}
 
 test("story 1: a prompt alone runs one session to its handoff to done, and the prompt reaches the program as typed", async (t) => {
   const prompt = `Fix the flaky date test in "src/date.ts": it fails after 23:00 when $TZ is set.`;

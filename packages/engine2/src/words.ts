@@ -7,6 +7,15 @@ import { DONE, PERSON, type Member } from "./workflow.js";
 /** The prompt of a turn that follows a turn with no accepted handoff. */
 const CONTINUE = "Continue, or hand off when you are done.";
 
+/** The prompt of a turn that goes on with work a stop, a kill, a usage limit or the person cut. */
+const CONTINUE_TASK = "Continue the task.";
+
+/** What a hands-off run answers to a question to the person. */
+const NOBODY = "Nobody is available. Decide yourself, write what you assumed in the notes, and go on.";
+
+/** What sous2 approve sends from the person. */
+export const APPROVED = "Approved.";
+
 /** The tool's name on Claude Code. On Codex the server and the tool are named the same. */
 const TOOL = "mcp__sous__handoff";
 
@@ -15,18 +24,26 @@ const list = (names: string[]) => names.join(", ");
 /** Every name a member may hand to: its routes, then the person. */
 const targetsOf = (member: Member): string[] => [...Object.keys(member.to).filter((name) => name !== PERSON), PERSON];
 
-/** The lines sous2 adds to the member's system prompt. */
-export function systemWords(name: string, member: Member): string {
-  const routes = Object.entries(member.to).map(([to, route]) => `- ${to}${route.run ? `, once the command \`${route.run}\` passes` : ""}`);
+/**
+ * The lines sous2 adds to the member's system prompt. notes is the path of the run's notes file.
+ * overseer: the member answers the team's questions in the person's place.
+ */
+export function systemWords(name: string, member: Member, notes: string, overseer = false): string {
+  const routes = Object.entries(member.to)
+    .filter(([to]) => to !== PERSON)
+    .map(([to, route]) => `- ${to}${route.run ? `, once the command \`${route.run}\` passes` : ""}`);
+  const approval = member.to[PERSON]?.approval ? " The person must approve what you hand there before you go on, so hand your draft there and wait for the answer." : "";
   const lines = [
     `You are ${name}, one member of a team of agent sessions in a sous run.`,
     `Work moves only through the tool ${TOOL}(to, message). The text of your turn is not passed on: the message is all the receiver gets.`,
     "You can hand to:",
     ...routes,
-    `- ${PERSON}, to ask the person who started the run.`,
+    `- ${PERSON}, to ask the person who started the run.${approval}`,
   ];
-  if (member.next) lines.push(`Leave out \`to\` to hand to ${member.next}.`);
+  if (overseer) lines.push("You answer the team's questions in the place of the person who started the run. A question comes to you as a message. Leave out `to` to send your answer back to the member that asked.");
+  else if (member.next) lines.push(`Leave out \`to\` to hand to ${member.next}.`);
   if (Object.hasOwn(member.to, DONE)) lines.push(`A handoff to ${DONE} ends the run, and its message is the run's result.`);
+  lines.push(`The notes file of the run is ${notes}. Write your decisions and assumptions there, in one or two lines each, and read what the others wrote.`);
   lines.push("Call handoff once, when your part is done, then end your turn.");
   return lines.join("\n");
 }
@@ -45,6 +62,10 @@ export const replies = {
     if (to === PERSON) return { text: "Handed to the person, who will read your message. End your turn now.", accepted: true };
     return { text: `Handed to ${to}. End your turn now: nothing you write after this reaches anyone.`, accepted: true };
   },
+  approval: (): Reply => ({ text: "Handed to the person for approval. End your turn now. Their answer comes as your next prompt.", accepted: true }),
+  overseer: (): Reply => ({ text: "Handed to the overseer, who answers in the person's place. End your turn now. The answer comes as your next prompt.", accepted: true }),
+  nobody: () => refused(NOBODY),
+  cut: (to: string) => refused(`The handoff to ${to} did not go through: the run was stopped while its command ran.`),
   second: () => refused("You handed off already in this turn, and a turn hands off once. End your turn now."),
   noTurn: () => refused("No turn of yours runs now, so there is nothing to hand off."),
   busy: () => refused("Your other handoff call is still being checked. Wait for its reply."),
@@ -63,21 +84,43 @@ export function deliveredText(message: Pick<Message, "text" | "command">): strin
   return `${message.text}\n\nThe command \`${command.run}\` passed. ${output}`;
 }
 
+/** A turn's prompt, its note, the messages it carries, and whether the session has the brief after it. */
+export interface TurnPrompt {
+  prompt: string;
+  note?: string;
+  seqs: number[];
+  briefed: boolean;
+}
+
+const briefPart = (brief: string) => `The brief of this run, from the person who started it:\n\n${brief}`;
+
 /**
  * A turn's prompt and note. The start member's first turn gets the brief alone, exactly as typed.
  * Any other turn gets the last waiting message as the prompt, and a note with the brief when the
  * session has not had it, the earlier waiting messages, and who the last one is from. A turn with
- * no waiting message is told to continue.
+ * no waiting message is told to continue, or with goOn to continue the task it was cut in.
+ *
+ * takesNote says whether the program keeps the note of a prompt. When it drops it, such as for
+ * Codex's /compact, the earlier waiting messages go first in a turn of their own, and the prompt
+ * then goes alone.
  */
-export function turnPrompt(waiting: Message[], briefed: boolean, brief: string): { prompt: string; note?: string } {
+export function turnPrompt(waiting: Message[], briefed: boolean, brief: string, options: { goOn?: boolean; takesNote?: (prompt: string) => boolean } = {}): TurnPrompt {
   const last = waiting.at(-1);
-  if (!last) return { prompt: CONTINUE };
-  if (waiting.length === 1 && last.seq === 1) return { prompt: last.text };
+  if (!last) {
+    const prompt = options.goOn ? CONTINUE_TASK : CONTINUE;
+    return briefed ? { prompt, seqs: [], briefed } : { prompt, note: briefPart(brief), seqs: [], briefed: true };
+  }
+  if (waiting.length === 1 && last.seq === 1) return { prompt: last.text, seqs: [1], briefed: true };
+  const prompt = deliveredText(last);
+  if (options.takesNote?.(prompt) === false) {
+    if (waiting.length > 1) return turnPrompt(waiting.slice(0, -1), briefed, brief, options);
+    return { prompt, seqs: [last.seq], briefed };
+  }
   const parts: string[] = [];
-  if (!briefed) parts.push(`The brief of this run, from the person who started it:\n\n${brief}`);
+  if (!briefed) parts.push(briefPart(brief));
   for (const message of waiting.slice(0, -1)) {
     if (message.seq !== 1) parts.push(`An earlier message to you, from ${message.from}:\n\n${deliveredText(message)}`);
   }
   parts.push(`The message below is from ${last.from}.`);
-  return { prompt: deliveredText(last), note: parts.join("\n\n---\n\n") };
+  return { prompt, note: parts.join("\n\n---\n\n"), seqs: waiting.map((m) => m.seq), briefed: true };
 }

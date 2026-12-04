@@ -1,6 +1,7 @@
 # Teams: a simpler sous
 
-Status: being built in steps in `packages/engine2`. Step 1, the loop, is built.
+Status: being built in steps in `packages/engine2`. Step 1, the loop, and step 2, the person, are
+built.
 
 ## Why
 
@@ -374,6 +375,64 @@ The design was silent on these, and step 1 took the simplest choice that fits th
 15. **A second handoff in a turn is refused.** The reply tells the agent to end its turn.
 16. **The receiver starts after the sender's turn ends.** The message is written when the tool is
     called, but its receiver does not start until the sender's turn is over.
+
+## Decided while building step 2
+
+The design was silent on these, and step 2 took the simplest choice that fits the model.
+
+1. **A lock on a run's files.** The worker and the commands both write a run's files. Each change
+   takes the file `lock` in the run's folder, which holds the process id. A lock whose process
+   died is removed.
+2. **Holds live in `members.json`.** `sous2 join` writes a hold with its process id, and the worker
+   looks for holds every 200 ms. A hold whose process died counts as gone.
+3. **Join cuts a turn once the program has the prompt**, so the session holds it. The worker then
+   closes the program and marks the hold given, and join opens the session.
+4. **The joined session has no handoff tool.** Join passes the agent's instructions, model and
+   effort, and needs no terminal check. The member hands off in its next turn.
+5. **Join refuses a run that is done and a member with no session.** In an interrupted run it ends
+   what the worker left first. It exits with the program's exit code.
+6. **Leaving a joined session.** Join marks the member's questions to the person answered and sets
+   the member to go on, also when it had handed off. It starts a worker only when the run waited
+   for the person. A stopped run goes on at `sous2 resume`.
+7. **Only the person's messages are steered into a running turn.** A message from a member waits
+   for the receiver's next turn, as in step 1.
+8. **A tell to a done run is refused.** A tell to a stopped, failed or interrupted run is written
+   and waits for `sous2 resume`.
+9. **Who gets a tell with no member.** The member whose question waits, else a member whose turn
+   runs, else the receiver of the last message, else its sender, else the start member.
+10. **`sous2 resume` works on failed and waiting runs too.** It refuses a run that is done and one
+    whose worker lives.
+11. **Every run has a notes file**, since every member's system words name it. When a hands-off
+    run refused a question and the file is empty, the result says `(The notes file is empty.)`
+    under `Notes:`.
+12. **`--set` writes the team member's model or effort.** It checks an effort against the
+    program's list: low, medium, high, xhigh and max for Claude Code, and none, minimal, low,
+    medium, high and xhigh for Codex. It does not check a model name.
+13. **The wait for a usage limit.** The member goes on 5 seconds after the reset. When the reset
+    time has passed it waits 60 seconds, and with no reset time 30 minutes. Status shows the time
+    in ISO form.
+14. **The status list puts the waiting runs first**, then the rest newest first.
+15. **The overseer is a member named `overseer`.** It keeps one session, gets the brief with its
+    first question, and may hand to every other member. With no `to`, its answer goes to the
+    member that asked last. `--overseer` refuses a team that has a member named `overseer`. The
+    overseer may still hand to the person.
+16. **A command cut by a stop is no failed command.** No line is written, and the agent's reply
+    says the run was stopped. After resume the agent calls handoff again, and the command runs
+    again.
+17. **`sous2 approve` with nothing to approve exits 1.** It takes a member when two wait.
+18. **The session id is saved when the program has the prompt**, not when the program names it. A
+    kill before that leaves the message unread, and resume sends it again in a new session.
+19. **A prompt that drops its note.** When the last waiting message is one the program runs
+    without its note, such as Codex's `/compact`, the earlier messages go first in a turn of their
+    own.
+20. **The worker closes the programs before it writes how the run ended.** When the loop has no
+    work, it looks once more under the lock, so a tell that came meanwhile is not lost.
+21. **A failed turn sets the member to go on**, so a resume after a failure sends
+    `Continue the task.`
+22. **`approval` is allowed only on a route to the person.** check names it on any other route.
+23. **A usage limit after an accepted handoff ends the member's work.** The handoff stands.
+24. **`sous2 stop` on an interrupted run** ends the dead worker's process group, which holds its
+    programs, and each route command's group: SIGTERM, then SIGKILL after 3 seconds.
 
 ## Still open
 

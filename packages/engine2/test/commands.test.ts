@@ -18,6 +18,14 @@ test("sous2 help fits one screen and documents wait's exit codes", async (t) => 
   for (const code of ["0", "1", "2", "3", "4", "5"]) assert.match(help.stdout, new RegExp(`\\b${code}\\b`));
 });
 
+test("sous2 help names the commands and flags that bring the person in", async (t) => {
+  const w = world(t);
+  const help = await w.sous2("help");
+  assert.equal(help.code, 0, help.stderr);
+  for (const command of ["tell", "approve", "join", "resume", "discard"]) assert.match(help.stdout, new RegExp(`sous2 ${command}\\b`));
+  for (const flag of ["--hands-off", "--overseer", "--set"]) assert.match(help.stdout, new RegExp(flag));
+});
+
 test("sous2 version prints the version", async (t) => {
   const w = world(t);
   const version = await w.sous2("version");

@@ -1,9 +1,13 @@
 // Where a run's members work. In a git repository, a new worktree on the branch sous2/<run>, in
-// <home>/worktrees/<run>, made from HEAD. It stays when the run ends. Outside a repository, or with
-// `place: folder`, the project folder itself.
+// <home>/worktrees/<run>, made from HEAD. It stays when the run ends, until sous2 discard. Outside a
+// repository, or with `place: folder`, the project folder itself.
+//
+// The notes file, .sous/notes.md in the run's folder, is where the members write their decisions
+// and assumptions.
 
 import { execFileSync } from "node:child_process";
-import { join, relative } from "node:path";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { dirname, join, relative } from "node:path";
 
 export interface Place {
   folder: string;
@@ -40,4 +44,35 @@ export function makePlace(id: string, projectDir: string, worktrees: string, wan
     throw new Error(`Could not make the run's worktree in ${dir}: ${said}`);
   }
   return { folder: join(dir, relative(top, projectDir)), place: "worktree", branch };
+}
+
+/** The notes file of a run that works in `folder`. */
+export const notesPath = (folder: string): string => join(folder, ".sous", "notes.md");
+
+/** Makes the notes file empty, when the folder has none. */
+export function createNotes(folder: string): void {
+  const file = notesPath(folder);
+  if (existsSync(file)) return;
+  mkdirSync(dirname(file), { recursive: true });
+  writeFileSync(file, "");
+}
+
+/** What the notes file says, or "" when it is gone. */
+export function readNotes(folder: string): string {
+  const file = notesPath(folder);
+  return existsSync(file) ? readFileSync(file, "utf8") : "";
+}
+
+/** Deletes the run's worktree and its branch. A worktree or a branch that is gone already is fine. */
+export function removePlace(projectDir: string, worktrees: string, id: string, branch: string | undefined): void {
+  const top = topOf(projectDir);
+  if (top === undefined) return;
+  try {
+    if (existsSync(join(worktrees, id))) git(top, "worktree", "remove", "--force", join(worktrees, id));
+    git(top, "worktree", "prune");
+    if (branch && git(top, "branch", "--list", branch)) git(top, "branch", "-D", branch);
+  } catch (error) {
+    const said = (error as { stderr?: string }).stderr?.trim() || (error as Error).message;
+    throw new Error(`Could not delete the run's worktree ${join(worktrees, id)} or its branch: ${said}`);
+  }
 }

@@ -17,6 +17,8 @@ export const DONE = "done";
 export interface Route {
   /** A shell command that runs when the handoff is called. The handoff goes through only when it passes. */
   run?: string;
+  /** On a route to the person: the person must approve, so even a hands-off run waits there. */
+  approval?: boolean;
 }
 
 export interface Member {
@@ -58,7 +60,7 @@ export interface Workflow {
 
 const TOP_KEYS = ["name", "description", "inputs", "place", "start", "team"];
 const MEMBER_KEYS = ["agent", "model", "effort", "fresh", "to"];
-const ROUTE_KEYS = ["run"];
+const ROUTE_KEYS = ["run", "approval"];
 const INPUT_KEYS = ["type", "required", "default", "description"];
 const RESERVED = [PERSON, DONE];
 const FRONTMATTER = /^﻿?---[ \t]*\r?\n([\s\S]*?)\r?\n---[ \t]*(?:\r?\n([\s\S]*))?$/;
@@ -156,6 +158,11 @@ function readRoutes(name: string, value: unknown, problems: string[]): Record<st
       unknownKeys(`The route from ${name} to ${target}`, options, ROUTE_KEYS, problems);
       const run = text(`\`run\` on the route from ${name} to ${target}`, options.run, problems);
       if (run !== undefined && run.trim()) route.run = run;
+      if (options.approval !== undefined) {
+        if (typeof options.approval !== "boolean") problems.push(`\`approval\` on the route from ${name} to ${target} must be true or false.`);
+        else if (target !== PERSON) problems.push(`\`approval\` goes only on a route to ${PERSON}, not on the route from ${name} to ${target}.`);
+        else if (options.approval) route.approval = true;
+      }
     }
     to[target] = route;
   }
