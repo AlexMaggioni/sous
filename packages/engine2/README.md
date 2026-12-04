@@ -1,98 +1,64 @@
 # @sous-run/engine2
 
 The second engine, `sous2`. A run is a team of agent sessions that hand work to each other with
-the tool `handoff(to, message)`. `docs/features/teams/DESIGN.md` is the design. This package has
-its step 1, the loop, step 2, the person, step 3, helpers and setup, and step 4, the page.
+the tool `handoff(to, message)`. Work moves only on a handoff, and a turn that ends without one is
+told to continue. `docs/features/teams/DESIGN.md` is the design. This package holds its steps 1
+to 4: the loop, the person, helpers and setup, and the page. `sous2 help` lists the commands.
 
-The home is `~/.sous2`, and `SOUS2_HOME` moves it. A run's files are in `<home>/runs/<run>`:
+```
+pnpm install && pnpm build && alias sous2="node $PWD/packages/engine2/dist/bin.js"
+sous2 run "Fix the failing date test."   # one session in a new worktree
+sous2 run ticket --ticket TK-1           # .sous/workflows/ticket.md, a team with routes
+sous2 status                             # what needs you first, then what runs
+sous2 serve                              # the page, at http://127.0.0.1:4318
+```
 
-- `run.json`, the record: status, team, brief, folder, options, result or reason. A run lists the
-  helpers its members started, and a helper's record names the run and member that started it.
-- `messages.jsonl`, the thread: one line per message, per read marker, per failed command, per
-  question a hands-off run refused, and per note from sous2, such as a file it could not copy.
-- `members.json`, each member's session id, turns, whether a turn runs, whether its cut work goes
-  on, whether it waits for its helpers, its own worktree, and whether the person holds its session.
-- `transcripts/<member>.jsonl`, what each session said and did, each line with the member's turn.
-- `worker.log`, what the worker printed.
-- `lock`, there while a process changes the run's files.
+## A run
 
-Each run has a notes file, `.sous/notes.md` in its folder. Every member's system words name it. A
-`.sous/.gitignore` next to it keeps it out of the agents' commits.
+- The home is `~/.sous2`, and `SOUS2_HOME` moves it. A run's files are in `<home>/runs/<run>`:
+  `run.json` (the record), `messages.jsonl` (the thread), `members.json` (each member's session
+  and turns), `transcripts/<member>.jsonl`, `worker.log`, and `lock` while a process writes.
+- A worker process runs each run in the background. `stop` keeps the sessions, `resume` goes on
+  after a stop or a kill, and `discard` deletes a run that ended, with its worktrees.
+- The person answers with `tell`, approves a route marked `approval: true` with `approve`, and
+  opens a member's own session with `join`. `--hands-off` has members decide and note what they
+  assumed, and `--overseer <agent>` lets an agent answer in the person's place.
+- The members share the brief and a notes file, `.sous/notes.md`, which `.sous/.gitignore` keeps
+  out of their commits.
 
 ## Helpers and setup
 
-- A member starts a helper with the tool `start(name, prompt)`, unless it sets `helpers: false`.
-  The name is a saved workflow, an agent, or a plain session. The helper is a run of its own in
-  the member's folder, or in a new worktree when its workflow says `place: worktree`. Its result
-  comes back to the member as a message from the helper. A member whose turn ends without a
-  handoff while its helpers run waits for their messages.
-- A member with `place: worktree` works in a worktree of its own, branched from the run's folder
-  at its first turn.
-- `sous2 run --env-file <path>` gives each turn and route command the file's variables, also
-  after a resume. The project's `.sous/secrets.env` reaches route commands only.
-- `copy:` in a workflow, or in the project's `.sous/config.json`, copies files git ignores into a
-  new worktree.
-- When a run makes a new worktree and the project has an agent named `setup`, setup runs there
-  first and gets the tests to run. It hands to the person when it cannot.
+- `start(name, prompt)` starts a helper: a saved workflow, an agent, or a plain session. It is a
+  run of its own, and its result comes back to its starter as a message. `helpers: false` turns
+  the tool off for a member.
+- A run works in a new worktree, unless its workflow says `place: folder`. A helper works in its
+  starter's folder, unless its workflow says `place: worktree`. A member with `place: worktree`
+  gets a worktree of its own. When a run makes a new worktree and the project has an agent named
+  `setup`, setup runs there first and gets the tests to run.
+- `copy:` lists files git ignores to copy into a new worktree. `--env-file` reaches each turn and
+  route command. `.sous/secrets.env` reaches route commands only.
 
 ## The page
 
-`sous2 serve [--port N] [--no-open]` serves a page of the runs at `http://127.0.0.1:4318`, or the
-next free port, and opens it in the browser. `--port 0` takes any free port. It prints the address
-and runs until Ctrl-C.
+`sous2 serve [--port N] [--no-open]` shows the runs in three groups: what needs you, what runs and
+what finished. A run's page is its thread, with each route command under its handoff, a live line
+for each turn that runs, the team as a graph, each member's transcript, and a box to tell or answer
+a member. Approve, Send back, Stop and Resume run the commands' own code. The page reads the run
+files again each second and keeps the reader's place.
 
-- The home page lists the runs in three groups, newest first: what needs you, what runs, and what
-  finished. A helper's row is under its starter's.
-- A run's page shows its status, result, folder and branch, with Stop or Resume. Below is the
-  thread: each message with its Markdown, each route command under the handoff it guards, and a
-  live line for each member whose turn runs. A box under the thread tells any member, and a member
-  that waits for you gets Answer, or Approve and Send back. The side has the team as a graph, with
-  the member that holds the work lit, and each member with its helpers.
-- A member's name opens its transcript, turn by turn.
+## Tests
 
-The page reads its own address again each second and swaps the parts that changed, so it keeps the
-place the person reads at. Each read reads the run files again. Its buttons and box run the code of
-`sous2 tell`, `approve`, `stop` and `resume`. The server answers only at 127.0.0.1 or localhost.
-
-## Commands
-
-`sous2 help` lists the commands. The person's commands:
-
-- `sous2 tell <run> [member] "<text>"` answers a question, sends a draft back, or reaches a member
-  mid-turn. A tell to a stopped run waits for `sous2 resume`.
-- `sous2 approve <run>` sends `Approved.` to a route marked `approval: true`.
-- `sous2 join <run> <member>` opens the member's session in the terminal. The member goes on with
-  `Continue the task.` when the person leaves it.
-- `sous2 resume <run>` goes on after a stop or a kill, and `sous2 discard <run>` deletes a run that
-  ended, with its worktrees and branches. `stop`, `resume` and `discard` act on the run's helpers
-  too, and `sous2 status` lists them under their run.
-- `sous2 run --hands-off`, `--overseer <agent>` and `--set <member>.effort=<level>` change who
-  answers and how a member runs.
-
-The package depends only on `@sous-run/harnesses`, yaml and smol-toml.
+`pnpm --filter @sous-run/engine2 test` runs the 16 stories of the design on the fake programs in
+`test/fakes`, with no credentials. The same stories run on the real `claude`, on Haiku at low
+effort, with `SOUS2_LIVE=1`. The header of `test/live/stories.test.ts` shows how.
 
 ## Files
 
-- `cli.ts`: the commands.
-- `runs.ts`: starting a run in its place, and starting and stopping its worker.
-- `worker.ts`: `sous2 _worker <run>`. It picks up cut turns, runs the loop and writes how the run
-  ended.
-- `loop.ts`: who works next, each member's turns, steering, holds, the usage limit, and the rules
-  of the tools.
-- `helpers.ts`: starting helpers, sending their results to their starters, and the tree of a
-  run's helpers.
-- `endpoint.ts`: the MCP server that serves the tools handoff and start to each member.
-- `words.ts`: every text sous2 sends to an agent.
-- `workflow.ts`: the workflow file, the one-prompt team and the `--team` chain.
-- `agents.ts`: a member's agent file.
-- `store.ts`: the run's files and their lock.
-- `place.ts`: the git worktrees a run works in, the copied files and the notes file.
-- `env.ts`: the variables of `--env-file` and `.sous/secrets.env`.
-- `command.ts`: a route's command, and the program `sous2 join` opens.
-- `show.ts`: what status and log print, and the questions that wait for the person.
-- `serve.ts`: `sous2 serve`, the http server of the page and its actions.
-- `page.ts`: the page's HTML, made from the run files at each read.
-- `graph.ts`: the team as an SVG graph.
-- `markdown.ts`: the Markdown of the messages and transcripts, as safe HTML.
-- `../page/`: the page's stylesheet and its script, served as they are.
-- `home.ts`: the home folder and its config.
+`cli.ts` has the commands. `runs.ts` starts a run and its worker, and `worker.ts` is the worker.
+`loop.ts` runs the turns and the rules of the tools, which `endpoint.ts` serves over MCP.
+`helpers.ts` starts helpers. `words.ts` has every text sent to an agent. `workflow.ts` reads the
+workflow file, and `agents.ts` an agent file. `store.ts` keeps the run files under their lock.
+`place.ts` makes worktrees, `env.ts` reads the env files, and `command.ts` runs a route's command.
+`show.ts` prints status and log. `serve.ts`, `page.ts`, `graph.ts`, `markdown.ts` and `../page/`
+make the page. `home.ts` reads the home and its config. The package depends only on
+`@sous-run/harnesses`, yaml and smol-toml.
