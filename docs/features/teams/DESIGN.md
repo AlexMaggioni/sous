@@ -603,7 +603,8 @@ The design was silent on these, and step 2 took the simplest choice that fits th
    `--port N` takes N or fails, and `--port 0` takes any free port. It answers only when the Host
    names 127.0.0.1 or localhost with its port. A post must send JSON of at most 1 MB, and an
    Origin, when the browser sends one, must be the page's own. So another site cannot post to it.
-   A path with a `%` that starts no escape gets 400.
+   A path with a `%` that starts no escape gets 400. A path that starts with `//` is a path, not
+   a host.
 10. **Text from agents never runs as HTML.** The page escapes it, then reads Markdown: paragraphs,
     headings, lists, quotes, code, bold, italics and links to http and https only. A single line
     break stays a line break, as agents write it.
@@ -647,7 +648,13 @@ The design was silent on these, and step 2 took the simplest choice that fits th
     change together, so the page never shows a member at work with its last turn's lines. Before,
     a member that took the work back showed its old turn's last line until the new turn was
     counted. A member whose work returns before a turn, since the person holds it or it waits for
-    its helpers, no longer counts as running for that moment.
+    its helpers, no longer counts as running for that moment. The same change takes the member's
+    `goOn` and its wait for helpers. A worker killed before that change leaves them in place, and
+    one killed after it leaves the member marked running, which the next worker turns into `goOn`.
+    Either way the member goes on with `Continue the task.` Before, `goOn` went in a change of its
+    own ahead of the turn's, and a worker killed between the two lost the cut turn, so the run
+    failed since no member had work. A test kills the worker after each of its saves of
+    `members.json` from the resume to the counted turn.
 
 ## Decided while writing the workflow files
 

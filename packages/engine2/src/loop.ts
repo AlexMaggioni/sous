@@ -246,10 +246,9 @@ async function work(name: string, record: RunRecord, one: Live, options: LoopOpt
   }
   one.handed = false;
   one.turn = true;
-  updateMember(run, name, (s) => {
-    s.handed = false;
-    delete s.waits;
-  });
+  // The member keeps its goOn and its wait for helpers until the change that counts its turn, so
+  // a worker killed before that change leaves them, and the next worker goes on where this one was.
+  updateMember(run, name, (s) => (s.handed = false));
   const goOn = (on: boolean): void => {
     updateMember(run, name, (s) => {
       if (on) s.goOn = true;
@@ -260,7 +259,11 @@ async function work(name: string, record: RunRecord, one: Live, options: LoopOpt
     while (!one.handed) {
       const saved = readMembers(run)[name] ?? {};
       if (held(saved)) {
-        goOn(true);
+        // After the hold the member goes on in its session, so it no longer waits for helpers.
+        updateMember(run, name, (s) => {
+          s.goOn = true;
+          delete s.waits;
+        });
         return;
       }
       // Read at each turn, so a resume gets the file as it is now. A file that is gone fails the
@@ -276,7 +279,6 @@ async function work(name: string, record: RunRecord, one: Live, options: LoopOpt
       const folder = ownFolder(name, record, options);
       const brief = record.setup && name === SETUP ? undefined : record.brief;
       const shaped = turnPrompt(waiting, saved.briefed === true, brief, { goOn: saved.goOn === true, takesNote: (prompt) => harness.takesNote?.(prompt) ?? true });
-      if (saved.goOn) goOn(false);
       const cut = new AbortController();
       const turnSignal = AbortSignal.any([signal, cut.signal]);
       Object.assign(one, { cut, signal: turnSignal, cuttable: false, seqs: new Set(shaped.seqs) });
@@ -303,10 +305,14 @@ async function work(name: string, record: RunRecord, one: Live, options: LoopOpt
       };
       // Each line of the transcript carries its turn, so the page tells the running turn's lines
       // from the ones before it. The member runs from the same change, so the page never shows
-      // it at work with the last turn's lines.
+      // it at work with the last turn's lines. The same change takes its goOn and its wait for
+      // helpers: a worker killed before it leaves them, and one killed after finds it running.
+      // Either way the next worker goes on with the turn.
       const turn = updateMember(run, name, (s) => {
         s.running = true;
         s.turn = (s.turn ?? 0) + 1;
+        if (saved.goOn) delete s.goOn;
+        delete s.waits;
       }).turn!;
       try {
         const result = await harness.run(step, {
