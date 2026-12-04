@@ -147,7 +147,8 @@ The home is `~/.sous`, or the folder `SOUS_HOME` names.
 | `workflows/` | the workflows every project can run |
 
 sous 0.1.0 kept other files in the same home. This sous leaves them as they are and ignores them.
-The [changelog](CHANGELOG.md) says what changed.
+The [changelog](CHANGELOG.md) says what changed, and how to stop the 0.1.0 service and
+`sous serve` before you upgrade.
 
 ## Documentation
 

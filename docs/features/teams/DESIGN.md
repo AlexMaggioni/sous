@@ -800,8 +800,11 @@ choice 2 of 2026-12-03 names. The design was silent on these, and the switch too
    `mwr2y79g-vaba0h`, never matches a new one, such as `20261204-123728-bcdf`, so an old id and
    the old `runs/projects/` folder are no run. Each command says there is no such run and exits 2,
    and the page gives 404. An old worktree in `worktrees/` and its branch `sous/<old id>` stay
-   until the person deletes them. The changelog tells the person to finish old runs and to run
-   `sous daemon uninstall` with 0.1.0 before they upgrade.
+   until the person deletes them. The changelog tells the person, with 0.1.0 and before they
+   upgrade, to finish old runs, to run `sous daemon stop` and then `sous daemon uninstall`, and to
+   stop each `sous serve`. It also says how to stop an old service or `sous serve` that still runs
+   after the upgrade, by the `pid` field of `~/.sous/daemon.pid`, and how to remove a service file
+   left installed, since launchd or systemd would start `sous daemon run` every 10 seconds.
 5. **One test runs the built `sous` in a home that 0.1.0 left.** `old-home.test.ts` fills a temp
    home with made-up copies of the old files, runs `dist/cli.js` through every command and the
    page, and checks that every old file and folder is as it was. `world(t, rules, { built: true })`
@@ -830,6 +833,14 @@ choice 2 of 2026-12-03 names. The design was silent on these, and the switch too
 12. **The skill stays at `packages/cli/skill/sous/SKILL.md`, and no command installs it.** The
     package ships it, and the README says to link the folder into `~/.claude/skills/sous`. It and
     `sous help` each fit on one screen.
+13. **The new runs keep `worktrees/<run>` and `sous/<run>`, though a 0.1.0 service that still
+    runs would delete them.** Each hour that service removes the clean worktrees in
+    `~/.sous/worktrees` whose branch is merged into the project's branch, in each project a 0.1.0
+    run used. A new run's worktree has no commit of its own at first, so it is one of them. Another
+    folder for the new worktrees would keep them clear of that cleanup. But the old service would
+    still start schedules, triggers and resumes on the old code, so only stopping it makes the
+    upgrade safe, and the changelog's upgrade steps stop it. The names stay as this design, the
+    READMEs and the tests give them.
 
 ## Still open
 

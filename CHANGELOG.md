@@ -3,8 +3,8 @@
 ## 0.2.0 (unreleased)
 
 A breaking release. sous is a new engine. It runs a team of agent sessions that hand work to each
-other, in place of the JavaScript workflows of steps that 0.1.0 ran. Finish your old runs before
-you upgrade, as the last part says.
+other, in place of the JavaScript workflows of steps that 0.1.0 ran. Finish your old runs and stop
+the 0.1.0 service before you upgrade, as the last part says.
 
 ### What a run is
 
@@ -72,11 +72,34 @@ an unknown run, 3 waits for the person, 4 stopped, 5 `--timeout` passed. In 0.1.
 
 ### Upgrading from 0.1.0
 
-- Finish, stop or discard your 0.1.0 runs first. This sous cannot show, resume or discard them.
-- If you ran `sous daemon install`, run `sous daemon uninstall` with 0.1.0 before you upgrade.
-  This sous has no `daemon` command, so the service it left would fail at each login. The service
-  is `~/Library/LaunchAgents/run.sous.daemon.plist` on macOS and `sous.service` of
-  `systemctl --user` on Linux.
+Do these with 0.1.0, before you upgrade, in this order:
+
+1. Finish, stop or discard your 0.1.0 runs. This sous cannot show, resume or discard them.
+2. Run `sous daemon stop`. Then, if you ran `sous daemon install`, run `sous daemon uninstall`.
+   `uninstall` stops only a service that launchd or systemd started, not one that
+   `sous daemon start` started.
+3. Stop each `sous serve` of 0.1.0, with Ctrl-C in its terminal.
+
+A 0.1.0 service or `sous serve` that still runs after the upgrade keeps running the old code, and
+this sous has no `daemon` command to stop it. Each hour the old service removes the clean worktrees
+in `~/.sous/worktrees` whose branch is merged into the project's branch, in each project a 0.1.0
+run used, and deletes the merged `sous/*` branches. A new run's worktree has no commit of its own
+at first, so the old service deletes it and its branch, and `sous tell` and `sous resume` then
+fail. Stop the old processes by hand:
+
+- `~/.sous/daemon.pid` is a JSON file, and its `pid` field holds the service's process id. Run
+  `kill <pid>`.
+- `ps -ax -o pid,command | grep sous` lists the processes of sous. Run `kill <pid>` on each
+  `sous serve` you started before the upgrade, and on a `daemon run` that the pid file does not
+  name.
+- A service file that is still installed starts `sous daemon run` at each login. This sous exits 2
+  on that call, and launchd or systemd starts it again every 10 seconds. On macOS, run
+  `launchctl bootout gui/$(id -u)/run.sous.daemon` and delete
+  `~/Library/LaunchAgents/run.sous.daemon.plist`. On Linux, run
+  `systemctl --user disable --now sous.service` and delete `~/.config/systemd/user/sous.service`.
+
+What this sous does with what 0.1.0 left:
+
 - This sous shares the home, `~/.sous`, with 0.1.0. It reads `claudePath` and `codexPath` from
   `config.json`, its own runs under `runs/<id>/run.json` and the `.md` workflows. It leaves every
   other file and folder of 0.1.0 as it is and ignores it: the old runs under `runs/projects/`,
