@@ -1,6 +1,6 @@
 // What sous2 status and sous2 log print. A message is one line in the short thread and its whole
-// text in the log. A route's command shows as passed or failed, and a question a hands-off run
-// refused shows as one nobody answered.
+// text in the log. A route's command shows as passed or failed, a question a hands-off run
+// refused shows as one nobody answered, and a note from sous2 itself shows as from sous.
 
 import { alive, readMembers, readRecord, readThread, type Message, type RunPaths, type RunRecord, type ThreadItem } from "./store.js";
 import { PERSON } from "./workflow.js";
@@ -22,6 +22,7 @@ const isMessage = (item: ThreadItem): item is Message => "seq" in item;
 
 /** One line of the short thread. */
 export function threadLine(item: ThreadItem): string {
+  if ("note" in item) return `   sous: ${oneLine(item.note)}`;
   if ("nobody" in item) return `   ${item.from} -> ${PERSON}, nobody is available: ${oneLine(item.nobody)}`;
   if (!isMessage(item)) return `   ${item.from} -> ${item.to}: the command \`${oneLine(item.command.run, 50)}\` failed with exit code ${item.command.code}`;
   const how = [item.command ? "the command passed" : "", item.steered ? "delivered mid-turn" : "", item.approval ? "for approval" : ""].filter(Boolean);
@@ -89,6 +90,7 @@ export function logEntries(run: RunPaths, from = 0): { text: string; count: numb
   const text = items
     .slice(from)
     .map((item) => {
+      if ("note" in item) return `-- sous  ${item.at}\n${item.note}\n`;
       if ("nobody" in item) return `-- ${item.from} -> ${PERSON}, nobody is available  ${item.at}\n${item.nobody}\n`;
       if (!isMessage(item)) return `-- ${item.from} -> ${item.to}: the command \`${item.command.run}\` failed with exit code ${item.command.code}\n${item.command.output}\n`;
       const command = item.command ? `\n\n[the command \`${item.command.run}\` passed]\n${item.command.output}` : "";

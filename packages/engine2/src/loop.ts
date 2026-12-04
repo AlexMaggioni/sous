@@ -19,6 +19,7 @@ import { randomUUID } from "node:crypto";
 import type { Harness, HarnessFailure, Steer, Step } from "@sous-run/harnesses";
 import { runCommand } from "./command.js";
 import type { Endpoint, HandoffArgs } from "./endpoint.js";
+import { commandEnv, runEnv } from "./env.js";
 import { notesPath } from "./place.js";
 import {
   alive,
@@ -240,6 +241,9 @@ async function work(name: string, record: RunRecord, one: Live, options: LoopOpt
         goOn(true);
         return;
       }
+      // Read at each turn, so a resume gets the file as it is now. A file that is gone fails the
+      // run before the turn takes its messages, so a resume after the fix goes on as before.
+      const env = runEnv(record);
       const waiting = readMessages(run).filter((m) => m.to === name && !m.read);
       const shaped = turnPrompt(waiting, saved.briefed === true, record.brief, { goOn: saved.goOn === true, takesNote: (prompt) => harness.takesNote?.(prompt) ?? true });
       if (saved.goOn) goOn(false);
@@ -255,6 +259,7 @@ async function work(name: string, record: RunRecord, one: Live, options: LoopOpt
         signal: turnSignal,
       };
       if (shaped.note !== undefined) step.note = shaped.note;
+      if (Object.keys(env).length) step.env = env;
       if (saved.sessionId) step.resume = saved.sessionId;
       const model = member.model ?? agent.model;
       const effort = member.effort ?? agent.effort;
@@ -368,6 +373,7 @@ async function handoff(name: string, args: HandoffArgs, record: RunRecord, one: 
         stdin: message,
         inputs: record.inputs,
         runId: record.id,
+        env: commandEnv(record),
         signal: turnSignal,
         onStart: (pid) => updateMember(run, name, (s) => (s.commandPid = pid)),
       });

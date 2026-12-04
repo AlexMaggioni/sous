@@ -2,12 +2,16 @@
 // <home>/worktrees/<run>, made from HEAD. It stays when the run ends, until sous2 discard. Outside a
 // repository, or with `place: folder`, the project folder itself.
 //
+// A new worktree lacks the files git ignores. `copy:` in the workflow and in the project's
+// .sous/config.json lists those to copy from the project into it.
+//
 // The notes file, .sous/notes.md in the run's folder, is where the members write their decisions
-// and assumptions.
+// and assumptions. A .sous/.gitignore next to it keeps it out of the agents' commits.
 
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
+import { readCopy } from "./workflow.js";
 
 export interface Place {
   folder: string;
@@ -20,7 +24,7 @@ function git(cwd: string, ...args: string[]): string {
 }
 
 /** The repository's top folder, or undefined when the folder is in none. */
-function topOf(dir: string): string | undefined {
+export function topOf(dir: string): string | undefined {
   try {
     return git(dir, "rev-parse", "--show-toplevel");
   } catch {
@@ -49,12 +53,48 @@ export function makePlace(id: string, projectDir: string, worktrees: string, wan
 /** The notes file of a run that works in `folder`. */
 export const notesPath = (folder: string): string => join(folder, ".sous", "notes.md");
 
-/** Makes the notes file empty, when the folder has none. */
+/**
+ * Makes the notes file empty, when the folder has none. A .sous/.gitignore that names the notes
+ * file and itself keeps both out of a `git add -A`, and changes no setting of the repository. A
+ * .sous/.gitignore the project has already stays as it is.
+ */
 export function createNotes(folder: string): void {
   const file = notesPath(folder);
-  if (existsSync(file)) return;
   mkdirSync(dirname(file), { recursive: true });
-  writeFileSync(file, "");
+  const ignore = join(dirname(file), ".gitignore");
+  if (!existsSync(ignore)) writeFileSync(ignore, "notes.md\n.gitignore\n");
+  if (!existsSync(file)) writeFileSync(file, "");
+}
+
+/** The `copy` list of the project's .sous/config.json, or none. A file that is wrong throws, naming it. */
+export function projectCopy(projectDir: string): string[] {
+  const file = join(projectDir, ".sous", "config.json");
+  if (!existsSync(file)) return [];
+  let data: unknown;
+  try {
+    data = JSON.parse(readFileSync(file, "utf8"));
+  } catch (error) {
+    throw new Error(`${file} is not JSON: ${(error as Error).message}`);
+  }
+  const problems: string[] = [];
+  const copy = readCopy(`\`copy\` in ${file}`, (data as { copy?: unknown } | null)?.copy, problems);
+  if (problems.length) throw new Error(problems.join("\n"));
+  return copy;
+}
+
+/** Copies each path, a file or a folder, from the project into the run's folder. Gives the paths the project lacks. */
+export function copyInto(projectDir: string, folder: string, paths: string[]): string[] {
+  const missing: string[] = [];
+  for (const path of new Set(paths)) {
+    const from = join(projectDir, path);
+    if (!existsSync(from)) {
+      missing.push(path);
+      continue;
+    }
+    mkdirSync(dirname(join(folder, path)), { recursive: true });
+    cpSync(from, join(folder, path), { recursive: true });
+  }
+  return missing;
 }
 
 /** What the notes file says, or "" when it is gone. */

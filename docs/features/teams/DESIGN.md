@@ -468,6 +468,24 @@ The design was silent on these, and step 2 took the simplest choice that fits th
    set, then in `~/.claude/agents`.** The home folder still counts when the variable is set.
 4. **`sous2 run --wait` takes `--timeout`.** Without `--wait`, `--timeout` stays a workflow
    input, as it was.
+5. **A `.sous/.gitignore` keeps the notes out of the agents' commits.** sous2 writes it next to
+   the notes file, naming `notes.md` and itself, when the folder has none. No git setting of the
+   repository changes. A `.sous/.gitignore` the project has already stays as it is, and then the
+   project decides.
+6. **The run keeps the path of `--env-file`, not its variables.** Each turn and each route command
+   reads the file when it starts, so the variables never land in the run's files, and a fixed
+   file counts on resume. A file that is gone fails the turn that reads it, and the run with it. A
+   missing file at `sous2 run` is a wrong call. Node 24 checks an `--env-file` in any place on its
+   command line itself, so there it exits 9 with its own message before sous2 starts.
+7. **Variables a route's command gets, last one wins:** the person's environment,
+   `.sous/secrets.env` in the project, the run's `--env-file`, then `SOUS2_RUN_ID` and the inputs.
+   A turn gets the person's environment and the `--env-file`. `sous2 join` gives the program the
+   `--env-file` too.
+8. **`copy` takes paths from the project's folder, files or folders.** A path outside the project,
+   absolute or through `..`, is a problem `sous2 check` names. The workflow's list and the one in
+   `.sous/config.json` add up. Only a new worktree gets copies. A missing path is a note from
+   sous2 in the thread, `sous: The project has no <path>, so sous2 did not copy it into the
+   worktree.`
 
 ## Still open
 

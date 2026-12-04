@@ -53,12 +53,14 @@ export interface Workflow {
   inputs: Record<string, InputSpec>;
   /** worktree: a new git worktree for the run. folder: the project folder. */
   place: "worktree" | "folder";
+  /** Files git ignores to copy from the project into a new worktree, by their path from the project. */
+  copy: string[];
   team: Team;
   /** The body, with {{name}} where an input goes. */
   brief: string;
 }
 
-const TOP_KEYS = ["name", "description", "inputs", "place", "start", "team"];
+const TOP_KEYS = ["name", "description", "inputs", "place", "copy", "start", "team"];
 const MEMBER_KEYS = ["agent", "model", "effort", "fresh", "to"];
 const ROUTE_KEYS = ["run", "approval"];
 const INPUT_KEYS = ["type", "required", "default", "description"];
@@ -103,6 +105,25 @@ function text(where: string, value: unknown, problems: string[]): string | undef
   if (typeof value === "string" || typeof value === "number") return String(value);
   problems.push(`${where} must be a text.`);
   return undefined;
+}
+
+/**
+ * A `copy` list: paths from the project's folder. A path outside the project, absolute or through
+ * .., is a problem. `where` names the list, such as `copy` or `copy` in .sous/config.json.
+ */
+export function readCopy(where: string, value: unknown, problems: string[]): string[] {
+  if (value === undefined || value === null) return [];
+  if (!Array.isArray(value)) {
+    problems.push(`${where} must be a list of paths, such as [.env].`);
+    return [];
+  }
+  const paths: string[] = [];
+  for (const item of value) {
+    if (typeof item !== "string" || !item.trim()) problems.push(`${where} lists something that is not a path.`);
+    else if (isAbsolute(item) || item.split(/[\\/]/).includes("..")) problems.push(`${where} lists ${item}, which is outside the project. List paths from the project's folder, such as .env.`);
+    else paths.push(item.trim());
+  }
+  return paths;
 }
 
 function readInputs(value: unknown, problems: string[]): Record<string, InputSpec> {
@@ -229,6 +250,7 @@ export function parseWorkflow(source: string, file: string): { workflow?: Workfl
   unknownKeys("The frontmatter", data, TOP_KEYS, problems);
   const place = data.place ?? "worktree";
   if (place !== "worktree" && place !== "folder") problems.push("`place` must be worktree or folder.");
+  const copy = readCopy("`copy`", data.copy, problems);
   const inputs = readInputs(data.inputs, problems);
   const team = readTeam(data.team, data.start, problems);
   const brief = (match[2] ?? "").trim();
@@ -238,7 +260,7 @@ export function parseWorkflow(source: string, file: string): { workflow?: Workfl
   }
   const name = text("`name`", data.name, problems) ?? basename(file).replace(/\.md$/, "");
   if (problems.length) return { inputs, problems: [...new Set(problems)] };
-  return { workflow: { name, file, inputs, place: place as Workflow["place"], team, brief }, inputs, problems };
+  return { workflow: { name, file, inputs, place: place as Workflow["place"], copy, team, brief }, inputs, problems };
 }
 
 /** The run's inputs: the given ones over the defaults, the brief they fill, and what is missing or unknown. */

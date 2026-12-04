@@ -1,5 +1,6 @@
-// A route's command. It runs in bash in the run's folder, with the message on stdin and each input
-// as SOUS_INPUT_<NAME>, in a process group of its own so a stop ends what it started. Trimmed from
+// A route's command. It runs in bash in the member's folder, with the message on stdin, the run's
+// variables and each input as SOUS_INPUT_<NAME>, in a process group of its own so a stop ends what
+// it started. Trimmed from
 // runProcess in packages/engine/src/code-steps.ts.
 //
 // Also the program sous2 join opens in the person's terminal.
@@ -20,10 +21,10 @@ const inputVariable = (name: string) => `SOUS_INPUT_${name.toUpperCase().replace
  */
 export function runCommand(
   run: string,
-  options: { cwd: string; stdin: string; inputs: Record<string, string>; runId: string; signal?: AbortSignal; onStart?: (pid: number) => void },
+  options: { cwd: string; stdin: string; inputs: Record<string, string>; runId: string; env?: Record<string, string>; signal?: AbortSignal; onStart?: (pid: number) => void },
 ): Promise<CommandResult> {
   const started = Date.now();
-  const env: NodeJS.ProcessEnv = { ...process.env, SOUS2_RUN_ID: options.runId };
+  const env: NodeJS.ProcessEnv = { ...process.env, ...options.env, SOUS2_RUN_ID: options.runId };
   for (const [name, value] of Object.entries(options.inputs)) env[inputVariable(name)] = value;
   return new Promise((resolve) => {
     const child = spawn("bash", ["-c", run], { cwd: options.cwd, env, stdio: ["pipe", "pipe", "pipe"], detached: true });

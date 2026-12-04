@@ -2,18 +2,20 @@
 // Only the worker runs agents, apart from sous2 join, which opens one member's session in the
 // person's terminal.
 
-import { readFileSync, rmSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { join, resolve } from "node:path";
 import { createHarness } from "@sous-run/harnesses";
 import { resolveAgent } from "./agents.js";
 import { runByHand } from "./command.js";
+import { runEnv } from "./env.js";
 import { endLeftovers, sleep, startWorker, stopRun } from "./runs.js";
 import { ensureHome, homePaths, readConfig, VERSION, type HomePaths } from "./home.js";
-import { createNotes, makePlace, removePlace } from "./place.js";
+import { copyInto, createNotes, makePlace, projectCopy, removePlace } from "./place.js";
 import { listLine, logEntries, openQuestion, question, shownStatus, statusJson, statusText, threadLine, type Shown } from "./show.js";
 import {
   alive,
   appendMessage,
+  appendNote,
   createRun,
   listRuns,
   locked,
@@ -86,7 +88,7 @@ interface Parsed {
 /** What a flag takes: true a value, false none, many a value each time it comes. */
 type Flags = Record<string, boolean | "many">;
 
-const RUN_FLAGS: Flags = { wait: false, json: false, team: true, "hands-off": false, overseer: true, set: "many" };
+const RUN_FLAGS: Flags = { wait: false, json: false, team: true, "hands-off": false, overseer: true, set: "many", "env-file": true };
 
 /** The args of sous2 run. With --wait, --timeout is the wait's, as in sous2 wait, not an input. */
 function runArgs(args: string[]): Parsed {
@@ -195,7 +197,7 @@ function teamOf(home: HomePaths, parsed: Parsed, cwd: string) {
     if (parsed.positionals.length > 1) throw new Usage(`A workflow takes its inputs as --name value, not as more words: ${parsed.positionals.slice(1).join(" ")}`);
     if (loaded.problems.length || !loaded.workflow) throw new Problem(`${loaded.file}:\n${loaded.problems.map((p) => `- ${p}`).join("\n")}`);
     const workflow: RunRecord["workflow"] = { name: loaded.workflow.name, file: loaded.file };
-    return { team: loaded.workflow.team, place: loaded.workflow.place, brief: loaded.brief, inputs: loaded.inputs, workflow };
+    return { team: loaded.workflow.team, place: loaded.workflow.place, copy: loaded.workflow.copy, brief: loaded.brief, inputs: loaded.inputs, workflow };
   }
   const brief = parsed.positionals.join(" ").trim();
   if (!brief) throw new Usage("sous2 run needs a prompt or a workflow. See sous2 help.");
@@ -207,12 +209,15 @@ function teamOf(home: HomePaths, parsed: Parsed, cwd: string) {
     if (!made.team) throw new Usage(made.problems.join("\n"));
     team = made.team;
   }
-  return { team, place: "worktree" as const, brief, inputs: {} };
+  return { team, place: "worktree" as const, copy: [] as string[], brief, inputs: {} };
 }
 
 /** Makes the run's record, its notes file, its first message and its place, and starts its worker. */
 function startRun(home: HomePaths, parsed: Parsed, cwd: string): RunPaths {
-  const { team, place, brief, inputs, workflow } = teamOf(home, parsed, cwd);
+  const { team, place, copy, brief, inputs, workflow } = teamOf(home, parsed, cwd);
+  const envFile = typeof parsed.flags["env-file"] === "string" ? resolve(cwd, parsed.flags["env-file"]) : undefined;
+  if (envFile !== undefined && !existsSync(envFile)) throw new Usage(`--env-file names ${envFile}, and there is no such file.`);
+  const copied = [...copy, ...projectCopy(cwd)];
   const overseer = typeof parsed.flags.overseer === "string" ? parsed.flags.overseer : undefined;
   if (overseer !== undefined) {
     if (Object.hasOwn(team.members, OVERSEER)) throw new Usage(`The team has a member named ${OVERSEER}, so --overseer cannot add one.`);
@@ -226,13 +231,16 @@ function startRun(home: HomePaths, parsed: Parsed, cwd: string): RunPaths {
   const id = newRunId();
   const run = runPaths(home, id);
   const made = makePlace(id, cwd, home.worktrees, place);
+  const missing = made.place === "worktree" ? copyInto(cwd, made.folder, copied) : [];
   const record: RunRecord = { id, status: "running", createdAt: new Date().toISOString(), projectDir: cwd, folder: made.folder, place: made.place, inputs, brief, team, agents };
   if (made.branch) record.branch = made.branch;
   if (workflow) record.workflow = workflow;
   if (parsed.flags["hands-off"]) record.handsOff = true;
   if (overseer !== undefined) record.overseer = OVERSEER;
+  if (envFile !== undefined) record.envFile = envFile;
   createRun(run, record);
   createNotes(made.folder);
+  for (const path of missing) appendNote(run, `The project has no ${path}, so sous2 did not copy it into the worktree.`);
   appendMessage(run, PERSON, team.start, brief);
   startWorker(run, cwd);
   return run;
@@ -417,7 +425,7 @@ async function joinRun(home: HomePaths, args: string[], io: Io): Promise<number>
     process.on("SIGINT", ignore);
     opened = true;
     try {
-      const code = await runByHand(found.path, program.args, record.folder, program.env);
+      const code = await runByHand(found.path, program.args, record.folder, { ...runEnv(record), ...program.env });
       // The program a forwarded signal ended gives 130. The join reports the signal it got.
       return ended ? SIGNAL_CODES[ended] : code;
     } finally {

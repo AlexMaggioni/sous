@@ -3,7 +3,8 @@
 // - run.json: the run's record, rewritten whole through a temp file and a rename.
 // - messages.jsonl: the thread, append-only. A line is a message, a read marker { read: seq }, a
 //   route's command that failed { failed: { run, code, output, ms }, from, to }, or a question to
-//   the person that a hands-off run refused { nobody: question, from }.
+//   the person that a hands-off run refused { nobody: question, from }, or a note from sous2 itself
+//   { note }, such as a file that `copy` could not find.
 // - members.json: each member's session id and program, whether a turn of it runs, and whether the
 //   person holds its session.
 // - transcripts/<member>.jsonl: each member's history entries, as the harness gives them.
@@ -73,6 +74,8 @@ export interface RunRecord {
   overseer?: string;
   /** A member that waits for its program's usage limit to reset, and until when. */
   limit?: { member: string; until: string };
+  /** The absolute path of the file `sous2 run --env-file` named. Each turn and command reads it. */
+  envFile?: string;
 }
 
 /** A route's command result, kept on the message it let through or on a line of its own when it failed. */
@@ -114,7 +117,13 @@ export interface Refused {
   at: string;
 }
 
-export type ThreadItem = Message | FailedCommand | Refused;
+/** Something sous2 itself says in the thread, such as a file it could not copy. */
+export interface Note {
+  note: string;
+  at: string;
+}
+
+export type ThreadItem = Message | FailedCommand | Refused | Note;
 
 export interface MemberState {
   sessionId?: string;
@@ -310,7 +319,8 @@ type Line =
   | { seq: number; from: string; to: string; text: string; command?: CommandResult; approval?: true; at: string }
   | { read: number; steered?: true; at: string }
   | { failed: CommandResult; from: string; to: string; at: string }
-  | Refused;
+  | Refused
+  | Note;
 
 function lines(run: RunPaths): Line[] {
   if (!existsSync(run.messages)) return [];
@@ -346,7 +356,7 @@ export function readThread(run: RunPaths): ThreadItem[] {
   return all.flatMap((line): ThreadItem[] => {
     if ("seq" in line) return [message(line)];
     if ("failed" in line) return [{ from: line.from, to: line.to, command: line.failed, at: line.at }];
-    if ("nobody" in line) return [line];
+    if ("nobody" in line || "note" in line) return [line];
     return [];
   });
 }
@@ -368,6 +378,11 @@ export function appendFailedCommand(run: RunPaths, from: string, to: string, com
 /** Records a question to the person that nobody was there to answer. */
 export function appendRefused(run: RunPaths, from: string, question: string): void {
   locked(run, () => append(run, { nobody: question, from, at: new Date().toISOString() }));
+}
+
+/** Adds a note from sous2 itself to the thread. */
+export function appendNote(run: RunPaths, note: string): void {
+  locked(run, () => append(run, { note, at: new Date().toISOString() }));
 }
 
 /** Marks the messages read, each once. steered: they went into a turn that ran. */
