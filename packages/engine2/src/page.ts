@@ -350,9 +350,14 @@ ${side(run, record, status)}
 
 // A member's transcript.
 
-/** One line of a transcript: a prompt, a text, a tool call and its input, a tool's result, or an error. */
-function transcriptLine(line: TranscriptLine): string {
+/**
+ * One line of a transcript: a prompt, a text, a tool call and its input, a tool's result, or an
+ * error. Its id is its place in the transcript, which only grows, so a refresh of the page finds
+ * the same line by it.
+ */
+function transcriptLine(line: TranscriptLine, at: number): string {
   const sub = line.subagent ? '<span class="tag">subagent</span> ' : "";
+  const id = `line-${at}`;
   if (line.kind === "toolCall") {
     const { tool, what } = toolSummary(line);
     let input = line.text;
@@ -361,14 +366,14 @@ function transcriptLine(line: TranscriptLine): string {
     } catch {
       // The input is not JSON, so it shows as it came.
     }
-    return `<details class="line call"><summary>${sub}<span class="tool">${escapeHtml(tool)}</span> <code>${escapeHtml(what)}</code></summary><pre>${escapeHtml(cut(input, 4000))}</pre></details>`;
+    return `<details class="line call" id="${id}"><summary>${sub}<span class="tool">${escapeHtml(tool)}</span> <code>${escapeHtml(what)}</code></summary><pre>${escapeHtml(cut(input, 4000))}</pre></details>`;
   }
   if (line.kind === "toolResult") {
     const lines = line.text.split("\n").length;
-    return `<details class="line result${line.isError ? " error" : ""}"><summary>${sub}${line.isError ? "error" : "result"}, ${lines} ${lines === 1 ? "line" : "lines"}</summary><pre>${escapeHtml(cut(line.text, 4000))}</pre></details>`;
+    return `<details class="line result${line.isError ? " error" : ""}" id="${id}"><summary>${sub}${line.isError ? "error" : "result"}, ${lines} ${lines === 1 ? "line" : "lines"}</summary><pre>${escapeHtml(cut(line.text, 4000))}</pre></details>`;
   }
-  if (line.kind === "error") return `<p class="line error">${sub}${escapeHtml(line.text)}</p>`;
-  return `<div class="line ${line.role === "user" ? "prompt" : "text"}">${sub}<div class="md">${markdown(line.text)}</div></div>`;
+  if (line.kind === "error") return `<p class="line error" id="${id}">${sub}${escapeHtml(line.text)}</p>`;
+  return `<div class="line ${line.role === "user" ? "prompt" : "text"}" id="${id}">${sub}<div class="md">${markdown(line.text)}</div></div>`;
 }
 
 /** The text cut to `width` characters, its lines kept. */
@@ -382,12 +387,10 @@ export function transcriptPage(home: Home, id: string, member: string): string |
   const record = readRecord(run);
   if (!record || !Object.hasOwn(record.team.members, member)) return undefined;
   const status = shownStatus(record);
-  const turns = new Map<string, string[]>();
-  for (const line of readTranscript(run, member)) {
-    const turn = line.turn === undefined ? "Before turns were counted" : `Turn ${line.turn}`;
-    turns.set(turn, [...(turns.get(turn) ?? []), transcriptLine(line)]);
-  }
-  const body = [...turns].map(([turn, lines]) => `<h2 class="turn">${turn}</h2>\n${lines.join("\n")}`).join("\n");
+  const turns = new Map<number | undefined, string[]>();
+  readTranscript(run, member).forEach((line, at) => turns.set(line.turn, [...(turns.get(line.turn) ?? []), transcriptLine(line, at)]));
+  const heading = (turn: number | undefined) => (turn === undefined ? '<h2 class="turn" id="turn-before">Before turns were counted</h2>' : `<h2 class="turn" id="turn-${turn}">Turn ${turn}</h2>`);
+  const body = [...turns].map(([turn, lines]) => `${heading(turn)}\n${lines.join("\n")}`).join("\n");
   const state = readMembers(run)[member];
   const now = state?.running && status === "running" ? `\n${liveLine(run, record, member, state)}` : "";
   return shell(

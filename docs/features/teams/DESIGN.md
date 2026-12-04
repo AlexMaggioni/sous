@@ -625,6 +625,16 @@ The design was silent on these, and step 2 took the simplest choice that fits th
 17. **A member's turn count counts the turn that runs.**
 18. **`sous2 help` stays at 24 lines.** A step 1 test holds it there, so the line for `serve`
     took the place of a blank line.
+19. **Each line and turn of a transcript page has an id from its place.** The ids are `line-<n>`,
+    the line's place in the member's transcript from 0, and `turn-<n>`, or `turn-before` for the
+    lines before turns were counted. The file only grows, so a refresh finds the same line by its
+    id. It reopens a line the person opened and keeps the line they read in place.
+20. **The element a refresh keeps in place holds the top of the window.** It is the innermost
+    element with an id whose box holds the window's top edge, or else the first one whose top is
+    inside the window. It is never an element below the window. Lines added above such an element
+    move it, and the reader would move with it. Before, the page took the first element whose top
+    was below the window's top edge, which on a transcript was the live line at its end, so each
+    new line pushed the reader down.
 
 ## Decided while writing the workflow files
 

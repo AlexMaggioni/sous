@@ -7,13 +7,20 @@ const box = document.getElementById("box");
 const note = document.getElementById("note");
 let last = "";
 
-/** The element the reader looks at: the first one in a live part whose top is in the window. */
+/**
+ * The element the reader looks at, in a live part: the innermost one that holds the top of the
+ * window, or else the first one whose top is in the window. It never takes an element below the
+ * window: lines added above that element move it, and the reader would move with it.
+ */
 function anchor() {
+  let holding;
+  let first;
   for (const element of document.querySelectorAll("[data-live] [id]")) {
-    const top = element.getBoundingClientRect().top;
-    if (top >= 0) return { id: element.id, top };
+    const { top, bottom } = element.getBoundingClientRect();
+    if (top <= 0 && bottom > 0) holding = { id: element.id, top };
+    else if (!first && top > 0 && top < window.innerHeight) first = { id: element.id, top };
   }
-  return undefined;
+  return holding ?? first;
 }
 
 /** Swaps the live parts that changed, keeping open details and the place in the page. */
