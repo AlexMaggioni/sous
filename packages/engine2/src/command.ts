@@ -1,11 +1,13 @@
 // A route's command. It runs in bash in the member's folder, with the message on stdin, the run's
 // variables and each input as SOUS_INPUT_<NAME>, in a process group of its own so a stop ends what
-// it started. Trimmed from
+// it started. The command waits until its starter has recorded the group, so a starter killed
+// before that leaves nothing running. Trimmed from
 // runProcess in packages/engine/src/code-steps.ts.
 //
 // Also the program sous2 join opens in the person's terminal.
 
 import { spawn } from "node:child_process";
+import type { Writable } from "node:stream";
 import type { CommandResult } from "./store.js";
 
 /** The most output kept, from the end. */
@@ -16,8 +18,16 @@ const tail = (text: string) => (text.length > KEEP ? text.slice(-KEEP) : text);
 const inputVariable = (name: string) => `SOUS_INPUT_${name.toUpperCase().replace(/[^A-Z0-9]/g, "_")}`;
 
 /**
+ * The shell that starts a command. It waits for the line "go" on fd 3, then execs bash on the
+ * command, $1, so the command keeps the shell's pid and group. When the starter dies before it
+ * writes the line, fd 3 ends and the shell exits with 130 without running the command.
+ */
+const GATE = 'IFS= read -r go <&3 && [ "$go" = go ] || exit 130; exec 3<&-; exec bash -c "$1"';
+
+/**
  * Runs the command to its end and gives its exit code and output, stdout then stderr. A stop kills
- * its group and gives code 130. onStart gets the group's id once it runs.
+ * its group and gives code 130. onStart gets the group's id before the command runs, and the
+ * command runs only once onStart has returned. When onStart throws, the command never runs.
  */
 export function runCommand(
   run: string,
@@ -27,7 +37,9 @@ export function runCommand(
   const env: NodeJS.ProcessEnv = { ...process.env, ...options.env, SOUS2_RUN_ID: options.runId };
   for (const [name, value] of Object.entries(options.inputs)) env[inputVariable(name)] = value;
   return new Promise((resolve) => {
-    const child = spawn("bash", ["-c", run], { cwd: options.cwd, env, stdio: ["pipe", "pipe", "pipe"], detached: true });
+    const child = spawn("bash", ["-c", GATE, "bash", run], { cwd: options.cwd, env, stdio: ["pipe", "pipe", "pipe", "pipe"], detached: true });
+    const gate = child.stdio[3] as Writable;
+    gate.on("error", () => {});
     let stdout = "";
     let stderr = "";
     const done = (code: number, extra = "") => {
@@ -51,8 +63,17 @@ export function runCommand(
       }, 3000).unref();
     };
     options.signal?.addEventListener("abort", stop, { once: true });
-    if (child.pid !== undefined) options.onStart?.(child.pid);
-    if (options.signal?.aborted) stop();
+    try {
+      if (child.pid !== undefined) options.onStart?.(child.pid);
+    } catch (error) {
+      gate.end();
+      options.signal?.removeEventListener("abort", stop);
+      throw error;
+    }
+    if (options.signal?.aborted) {
+      gate.end();
+      stop();
+    } else gate.end("go\n");
     child.stdout.setEncoding("utf8").on("data", (chunk: string) => (stdout = tail(stdout + chunk)));
     child.stderr.setEncoding("utf8").on("data", (chunk: string) => (stderr = tail(stderr + chunk)));
     child.stdin.on("error", () => {});

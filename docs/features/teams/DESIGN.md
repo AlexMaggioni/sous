@@ -635,6 +635,13 @@ The design was silent on these, and step 2 took the simplest choice that fits th
     move it, and the reader would move with it. Before, the page took the first element whose top
     was below the window's top edge, which on a transcript was the live line at its end, so each
     new line pushed the reader down.
+21. **A route's command runs only once its process is on record.** The worker starts bash with a
+    gate that waits for the line `go` on fd 3. It records the process group in `members.json`
+    under the run's lock, then writes the line, and the gate execs bash on the command, which
+    keeps the pid and the group. A worker killed before it writes the line closes fd 3, and the
+    gate exits with 130 without running the command. So `sous2 stop` finds each command that ran.
+    Before, the command ran from the spawn, and a worker killed while it waited for the lock left
+    a command that no stop could find.
 
 ## Decided while writing the workflow files
 
