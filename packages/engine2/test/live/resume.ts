@@ -119,19 +119,21 @@ export async function story10(t: TestContext) {
   const person = w.terminal();
   person.start(w.projectDir, `${sous2Line("join", id, "agent")}; echo "JOIN EXIT $?"; sleep 600`);
   // A folder claude has never seen shows the trust question first, and the person answers yes once.
-  // Claude Code puts the cursor on "No, exit" above "Yes".
-  const answered = new Set<string>();
+  // Claude Code puts the cursor on "No, exit" above "Yes". The question can show before it takes
+  // keys, so the person moves to Yes and confirms from what the screen shows, two seconds apart.
+  let keyedAt = 0;
   await w.until(
     "the session's history on the person's screen",
     () => {
       const screen = person.screen();
       if (/wait\.sh/.test(screen) && !/trust/i.test(screen)) return true;
-      if (answered.has(screen)) return false;
+      if (!/trust/i.test(screen) || Date.now() - keyedAt < 2_000) return false;
       const numbered = /(\d)\.\s*Yes/m.exec(screen);
-      if (numbered && /trust/i.test(screen)) person.keys(numbered[1]!, "Enter");
-      else if (/❯\s*No\b[^\n]*\n\s*Yes/.test(screen)) person.keys("Down", "Enter");
+      if (numbered) person.keys(numbered[1]!, "Enter");
+      else if (/❯\s*Yes/.test(screen)) person.keys("Enter");
+      else if (/❯\s*No\b/.test(screen)) person.keys("Down");
       else return false;
-      answered.add(screen);
+      keyedAt = Date.now();
       return false;
     },
     120_000,

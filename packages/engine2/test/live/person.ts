@@ -224,8 +224,8 @@ export async function story11(t: TestContext) {
     "the transcript shows the message inside the turn",
   );
   assert.ok(
-    sessionById(w, sessionOf(w, id, "agent")).texts.some((text) => text.includes("Keep the code word OWL.")),
-    "claude's own session holds the message",
+    sessionById(w, sessionOf(w, id, "agent")).queued.includes("Keep the code word OWL."),
+    "claude's own session holds the message, taken in during the running turn",
   );
   assert.match((await w.sous2("status", id)).stdout, /^#2 person -> agent \(delivered mid-turn\): Keep the code word OWL\.$/m);
   assert.equal(readThread(run).length, 3);

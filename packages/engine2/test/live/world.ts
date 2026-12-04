@@ -8,7 +8,7 @@
 
 import assert from "node:assert/strict";
 import { execFileSync, spawn, spawnSync, type ChildProcess } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, statSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import type { TestContext } from "node:test";
@@ -124,6 +124,8 @@ export interface Session {
   subagent: boolean;
   /** The text of each user message, in order: prompts, notes and lines the person typed. */
   texts: string[];
+  /** The text of each message claude took in during a running turn, which it keeps as a queued_command attachment. */
+  queued: string[];
   /** The model of each answer, but the program's own synthetic ones. */
   models: string[];
 }
@@ -179,22 +181,30 @@ export function git(cwd: string, ...args: string[]): string {
 
 function readSession(file: string, subagent: boolean): Session {
   const texts: string[] = [];
+  const queued: string[] = [];
   const models: string[] = [];
   for (const text of readFileSync(file, "utf8").split("\n")) {
     if (!text.trim()) continue;
-    let line: { type?: string; isMeta?: boolean; message?: { role?: string; model?: string; content?: unknown } };
+    let line: {
+      type?: string;
+      isMeta?: boolean;
+      message?: { role?: string; model?: string; content?: unknown };
+      attachment?: { type?: string; prompt?: Array<{ type?: string; text?: string }> };
+    };
     try {
       line = JSON.parse(text) as typeof line;
     } catch {
       continue;
     }
+    if (line.type === "attachment" && line.attachment?.type === "queued_command")
+      for (const block of line.attachment.prompt ?? []) if (block.type === "text" && typeof block.text === "string") queued.push(block.text);
     if (line.type === "assistant" && line.message?.model && line.message.model !== "<synthetic>") models.push(line.message.model);
     if (line.type !== "user" || line.isMeta || line.message?.role !== "user") continue;
     const content = line.message.content;
     if (typeof content === "string") texts.push(content);
     else if (Array.isArray(content)) for (const block of content as Array<{ type?: string; text?: string }>) if (block.type === "text" && typeof block.text === "string") texts.push(block.text);
   }
-  return { id: file.split("/").at(-1)!.replace(/\.jsonl$/, ""), file, subagent, texts, models };
+  return { id: file.split("/").at(-1)!.replace(/\.jsonl$/, ""), file, subagent, texts, queued, models };
 }
 
 /** Each .jsonl file under the folder, searched depth first, with whether it is a subagent's. */
@@ -294,8 +304,13 @@ export function liveWorld(t: TestContext): LiveWorld {
       if (out.status !== 0) throw new Error(`tmux ${args[0]} failed: ${out.stderr}`);
       return out.stdout;
     };
+    // tmux leaves its socket file behind when its server is killed, so stop removes it.
+    let socketPath: string | undefined;
     const one: Terminal = {
-      start: (cwd, line) => void run("new-session", "-d", "-s", "person", "-x", "200", "-y", "50", "-c", cwd, line),
+      start: (cwd, line) => {
+        run("new-session", "-d", "-s", "person", "-x", "200", "-y", "50", "-c", cwd, line);
+        socketPath = run("display-message", "-p", "#{socket_path}").trim();
+      },
       screen: () => run("capture-pane", "-p", "-t", "person"),
       type: async (text) => {
         run("send-keys", "-t", "person", "-l", text);
@@ -303,7 +318,10 @@ export function liveWorld(t: TestContext): LiveWorld {
         run("send-keys", "-t", "person", "Enter");
       },
       keys: (...keys) => void run("send-keys", "-t", "person", ...keys),
-      stop: () => void spawnSync("tmux", ["-L", socket, "kill-server"], { env }),
+      stop: () => {
+        spawnSync("tmux", ["-L", socket, "kill-server"], { env });
+        if (socketPath) rmSync(socketPath, { force: true });
+      },
     };
     terminals.push(one);
     return one;
