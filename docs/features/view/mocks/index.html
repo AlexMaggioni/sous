@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>sous page mocks</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500&family=Newsreader:opsz,wght@6..72,500&display=swap">
+<link rel="stylesheet" href="shared/tokens.css">
+<style>
+  main { max-width: 760px; margin: 0 auto; padding: 48px 16px 80px; }
+  h1 { font: 500 28px/1.2 var(--serif); margin: 0 0 8px; }
+  h2 { font: 500 15px/1.4 var(--sans); margin: 0 0 4px; }
+  p { margin: 0 0 12px; color: var(--text-muted); max-width: 64ch; }
+  .lead { font-size: 14px; color: var(--text); }
+  ol { list-style: none; padding: 0; margin: 32px 0; }
+  li { padding: 16px 0; border-top: 1px solid var(--border); }
+  li:last-child { border-bottom: 1px solid var(--border); }
+  a { color: inherit; }
+  .open { font-family: var(--mono); font-size: 12px; margin-left: 8px; color: var(--text-muted); }
+  ul.same { margin: 0 0 12px; padding-left: 18px; color: var(--text-muted); }
+  ul.same li { border: 0; padding: 2px 0; }
+</style>
+</head>
+<body>
+<main>
+  <h1>The sous page, four proposals</h1>
+  <p class="lead">Static mocks to compare directions before any code. They share the same sample data, colors and fonts, so what differs is the layout and how a run reads.</p>
+  <p>Each mock has a small dashed box at the bottom right. It is not part of the design. It lists every screen and switches light and dark.</p>
+
+  <ol id="list"></ol>
+
+  <h2>What every proposal keeps</h2>
+  <ul class="same">
+    <li>Two modes: Run (home, runs, start) and Build (workflows, agents, skills, MCP servers).</li>
+    <li>A run shows what needs you, the thread with a box to write in, and the team graph.</li>
+    <li>A member's panel opens without moving the page, with Message and a Join split button.</li>
+    <li>The branch name only, no diff. No transcript page. No cost, tokens or timeline.</li>
+  </ul>
+  <p>Tell me what you prefer in each, even one part of one, and I will merge them into one direction for the next round.</p>
+</main>
+<script>
+  const proposals = [
+    { folder: "a-rail", name: "A. Rail and list", text: "Closest to the old view. An icon rail, a list column, then the run. The thread on the left and a fixed right column with the graph on top and the member's panel under it." },
+    { folder: "b-stage", name: "B. Graph stage", text: "One sidebar with a Run and Build switch. On a run the team graph is a wide band at the top, and the thread reads below it. A member opens as a card on its node." },
+    { folder: "c-chat", name: "C. Chat with the team", text: "Runs listed like conversations. A run reads as a chat, with the team as a strip of members in the header and a drawer for a member." },
+    { folder: "d-lanes", name: "D. Lanes", text: "The thread and the graph in one view: a lane per member, each message an arrow from sender to receiver, in order going down." },
+  ];
+  document.getElementById("list").innerHTML = proposals
+    .map((p) => `<li><h2><a href="${p.folder}/index.html#home">${p.name}</a><span class="open">${p.folder}/</span></h2><p>${p.text}</p></li>`)
+    .join("");
+</script>
+</body>
+</html>
