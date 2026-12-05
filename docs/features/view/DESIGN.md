@@ -221,7 +221,7 @@ The page's routes are path routes in TanStack Router, written as code routes.
 | --- | --- |
 | Home | `/` |
 | Start a run | `/start?size=session\|team\|workflow&workflow=<name>&project=<name>` |
-| Run, in each of its states | `/runs/$id`, with `?from=<a>&to=<b>` to filter by a route |
+| Run, in each of its states | `/runs/$id`, with `?from=<a>&to=<b>` to filter by a route, or `?member=<name>` to filter by a member with the card closed |
 | Run, a member's card | `/runs/$id/$member`, which opens the card and filters to the member |
 | Workflow | `/workflows`, `/workflows/$name?project=<name>` |
 | Agents, and one agent | `/agents`, `/agents/$name?project=<name>` |
@@ -233,9 +233,11 @@ serve folder's file, else the user's, else the first other project's by name.
 
 **Selection.** A click on a member node goes to `/runs/$id/$member`, which opens its card and
 filters the thread at once. A second click on it, Escape, the card's close button or a click on
-the empty canvas goes to `/runs/$id`, which clears both. A route filter sets `?from&to`. Each of
-these uses `replace: true`, so no filter adds a history entry and Back leaves the run page. A link
-to `/runs/$id/$member` opens the card. The Join menu opens only on a click of Join.
+the empty canvas goes to `/runs/$id`, which clears both. A route filter sets `?from&to`. On a
+phone, the card's "See its messages" closes the sheet and goes to `/runs/$id?member=<name>`, which
+keeps the member filter with no card. Each of these uses `replace: true`, so no filter adds a
+history entry and Back leaves the run page. A link to `/runs/$id/$member` opens the card. The Join
+menu opens only on a click of Join's "Open with" arrow.
 
 The server answers these requests.
 
@@ -354,9 +356,12 @@ process, since the page asks each second. The sidebar groups runs by `project.na
 - The answer is `Started run <id>.` with `run` set, and the page opens `/runs/<id>`.
 
 **B6. Join.**
-- `show.ts joinRefusal(run, record, member)` checks before the app opens that the member exists,
-  the run is not done, the member has a session and no live process holds it. `Join.can` and
-  `why` come from it, and `joinFromPage` refuses with it.
+- `show.ts joinRefusal(run, record, member)` gives `Join.can` and `why`, and `joinFromPage` refuses
+  with it before the app opens. `can` is false only when the member does not exist, the run is
+  done, the member has no session yet, or a live join already holds it (`MemberState.hold` with a
+  live pid). A working member can be joined, since `sous join` sets the hold and waits for the
+  turn to end (`main.ts joinRun`, `waitForSession`). So Join is enabled in every state but not
+  started, as in E.
 - `joinRun` keeps its own checks, its `endLeftovers` for an interrupted run and its locked hold
   check. The app runs `sous join`, so those checks still decide, and a race shows their refusal in
   the app.
@@ -499,8 +504,10 @@ div that scrolls natively as E's does.
   `preventScrolling={false}` lets the wheel scroll the canvas. `autoPanOnNodeFocus`,
   `nodesDraggable`, `nodesConnectable`, `nodesFocusable` and `elementsSelectable` are false, and
   there is no `fitView`.
-- The layout runs again when the team changes or when a label's text or count changes, since E's
-  `labelWidth` sets the lanes. Its cache key is the routes with their labels and counts.
+- The layout runs again when the team changes or when a label's text, count or `failLast`
+  changes, since E's `labelWidth` sets the lanes. Its cache key is the routes with their labels,
+  counts and `failLast`. A label shows its fail icon and gets its 20 extra px only when `failLast`
+  is true.
 - After a run's first layout, `center.ts centerGraph(canvas)` scrolls the canvas once so the lit
   node, else the asking node, sits in its middle, as E's `centerGraph` does.
 - A node renders a `<button>`, so each node is one tab stop.
@@ -538,9 +545,17 @@ label, and `member-node.tsx` lights both members of the route, or the row's memb
   note. Send back posts `TellRequest { text: note, member }`. With no note it posts nothing and
   sets E's placeholder.
 - Message mode sends to the chips in one POST with `members`. @ opens the cmdk list, and each pick
-  becomes a chip.
+  becomes a chip. Focus stays in the textarea. While the list is open, the box handles ArrowUp,
+  ArrowDown, Enter, Tab and Escape itself and drives cmdk's controlled `value`, with
+  `shouldFilter={false}` and the box's own prefix filter.
 - In a session the box has no @ list, no removable chip and no "Write to someone else". Its hint is
   "⌘Enter sends."
+
+**Toasts and posts.** `ui/toast.tsx` shows these texts, word for word. "Command copied" after
+Copy command, which also closes the Join menu. E's "Copied" label swap is not kept. "Branch name
+copied" after the copy button by the run head's branch. "Sent to everyone" after a send to
+@everyone. No other send shows a toast. A POST whose `Answer.code` is not 0 shows its `err` as a
+toast. While a POST is out, its button is disabled. After it, the page invalidates the run query.
 
 **Prefs.** `shell/prefs.ts` keeps five values in localStorage through `storage.ts`, whose every
 read and write sits in a try and catch, so a private window keeps them for the visit only. They
@@ -554,6 +569,8 @@ navigation closes it. A run shows its Tabs, and cards open as a Drawer from the 
 **Disabled actions.** E's Edit and New agent are buttons with `aria-disabled="true"` inside
 `ui/hint.tsx`, a Base UI Tooltip with E's title (decision 28). The avatar swatches use the same
 hint and show E's 7 colors, the ones a pick uses. Stone is for setup, and the line accepts all 8.
+When `Join.can` is false, the Join button is `aria-disabled` in the same Tooltip, which shows
+`Join.why`.
 
 ## 6. What comes back from `a3294b40^`
 
@@ -568,7 +585,7 @@ hint and show E's 7 colors, the ones a pick uses. Stone is for setup, and the li
 | `src/main.tsx`, `router.tsx`, `api/client.ts`, `queries.ts`, `send.ts`, `ui/markdown.tsx`, `relative-time.tsx`, `copy.tsx`, `shell/prefs.ts`, `lists/run-groups.ts` | rewrite, with the old file as a reference | each imports a file this table drops. The font imports, react-markdown with remark-gfm, the fetch errors, and the grouping and folding carry over |
 | `src/api/contract.ts`, `live.ts`, `seen-from.ts`, `src/graph/` | drop | the old engine's data, its event stream and its steps model |
 | the rest of `src/shell/`, `src/ui/` and `lists/`, `kit/`, `plan/`, `pages/`, `start/`, `styles/`, `motion.ts`, `status.ts`, `sections.ts` | drop | built on @ui-sdk, shiki or lucide, or for the old rail and list column |
-| `scripts/check-tokens.mjs`, `scripts/shot.mjs` | adapt | the new `src/styles` without Tailwind rules. Shots use the playwright library on E's screens at both sizes and themes |
+| `scripts/check-tokens.mjs`, `scripts/shot.mjs` | adapt | the new `src/styles` without Tailwind rules. Shots use the playwright library on E's screens at both sizes and themes. The shot of a member's card with the Join menu opens `/runs/r-7k2m/reviewer` and clicks Join's "Open with" arrow |
 | `e2e/`, `playwright.config.ts`, `test/helpers/run-page.tsx` | drop | browser stories move to `packages/cli/test/browser` |
 | `test/setup.ts` | adapt | jest-dom, plus stubs for ResizeObserver and `scrollIntoView` |
 | view `DESIGN.md`, `PRODUCT.md`, `README.md` | drop | PLAN.md and this file replace them |
@@ -609,8 +626,8 @@ and mouse, run-groups, and prefs with a localStorage that throws.
 
 | File | Gates | Checks |
 | --- | --- | --- |
-| `screens.test.ts` | 1 | a shot of every screen at 1440x900 and 375x812, light and dark, into `docs/proof/view/` beside E's |
-| `run-page.test.ts` | 2, 3, 4, 5 | the graph as base, fold and rail, the strip and its count, avatars and chips, hover lighting, filters by click and by Enter on an edge, Show all, Back after a filter, the box's modes, the @ list by mouse and keys, a send to several, approve with a note, send back, the card on `/runs/r-7k2m/reviewer` and its Join menu reached by clicking Join, Copy command and its toast |
+| `screens.test.ts` | 1 | a shot of every screen at 1440x900 and 375x812, light and dark, into `docs/proof/view/` beside E's. The screen of a member's card with the Join menu opens `/runs/r-7k2m/reviewer` and clicks Join's "Open with" arrow |
+| `run-page.test.ts` | 2, 3, 4, 5 | the graph as base, fold and rail, the strip and its count, avatars and chips, hover lighting, filters by click and by Enter on an edge, Show all, Back after a filter, the box's modes, the @ list by mouse and keys, a send to several, approve with a note, send back, the card on `/runs/r-7k2m/reviewer` and its Join menu reached by clicking the "Open with" arrow, Copy command and its "Command copied" toast |
 | `panels.test.ts` | 2 | each panel of section 5 opens with the window, `main` and `#canvas` scroll unchanged |
 | `home-sidebar.test.ts` | 6, 10 | Run and Build, group by, folds kept after a reload, needs cards, and a Start of each size in a chosen project that opens its page |
 | `build-pages.test.ts` | 7, 8 | the workflow, agent, skill and MCP pages, the disabled hints, a half-bad avatar line shown the same on the agent page and on a run, and `sous check` naming it |
@@ -778,6 +795,34 @@ Each is a choice made here without the owner. PLAN.md's decision log has one lin
     `lib/elk.bundled.js`.
 28. Decision: E's disabled Edit and New agent are `aria-disabled` buttons in a Base UI Tooltip.
     Reason: a disabled button gets no hover or focus, so its title would never show.
+29. Decision: `?member=<name>` on the run route filters by a member with the card closed, and the
+    phone's "See its messages" goes there. Reason: E's button hides the sheet and keeps the
+    filter, and `/runs/$id/$member` always opens the card.
+30. Decision: the toasts are "Command copied", "Branch name copied", "Sent to everyone" and a
+    refused POST's `err`, and E's "Copied" label swap is not kept. Reason: Copy command closes the
+    menu, so a label in it would not show, and gate 5 asks for a toast.
+31. Decision: Join is enabled in every state but not started, and `can` is false only for a
+    missing member, a done run, a member with no session or a live join. Reason: `sous join` sets
+    the hold and waits for a working member's turn to end.
+32. Decision: a note entry is one centered gray line that matches no filter and lights nothing. A
+    refused entry is one compact gray row that lights its sender and matches a member filter on
+    it. Reason: E draws neither, a note has no sender, and a refused handoff has no route.
+33. Decision: the thread scrolls to its end when it opens, and on a new entry only when it was
+    within 40 px of the end. Reason: the page redraws each second (decision 1), and E's scroll on
+    each redraw would pull a reader away from older messages.
+34. Decision: Start preselects `here`, and its agent select and chips list the user agents and
+    the picked project's agents. Reason: `sous serve` starts in the folder the person works in,
+    and `resolveAgent` finds no other project's agents.
+35. Decision: a helper card says "Working on its task." while the helper works, and a member with
+    no model shows "The program's default model". Reason: E has only a done helper and a fixed
+    model, and the record names no default.
+36. Decision: E's lane numbers bind only a port of `graph()`. ELK's layout is held to no
+    difference a person would notice against E's shots, with back edges in lanes on the left,
+    skips on the right, and helpers and the person in a column on the right. Reason: ELK places
+    lanes by its own rules, and gate 1 compares shots.
+37. Decision: focus stays in the textarea while the @ list is open, and the box drives cmdk's
+    controlled `value` with `shouldFilter={false}`. Reason: cmdk's own keys work only from its
+    input, and the person keeps typing in the box.
 
 ## 11. E behavior checklist
 
@@ -787,7 +832,8 @@ builds it. Texts are E's, word for word. The build-planner makes tickets from th
 ### shell/shell.tsx, topbar.tsx, router.tsx, pages/not-found.tsx
 - A navigation remembers the last Run and Build page (prefs), clears the selection, resets the
   phone tab and closes the phone sidebar.
-- `/runs/$id/$member` opens that member's card. The Join menu opens only on a click of Join.
+- `/runs/$id/$member` opens that member's card. `/runs/$id?member=<name>` filters to the member
+  with the card closed. The Join menu opens only on a click of Join's "Open with" arrow.
 - Escape closes the open menu, else the selection and card, else the drawer. Cmd or Ctrl+Enter
   clicks Send, Send answer or Approve. A click outside closes a menu.
 - An unknown name shows E's "No such run", workflow, agent, skill or server page.
@@ -802,9 +848,9 @@ builds it. Texts are E's, word for word. The build-planner makes tickets from th
   time, else the start, else the end. A row has the run icon, the title and E's `shortAge`.
 - Project groups fold, and a folded group still shows its waiting runs. A group head has a titled
   needs dot and a count. Status groups are Needs you, Running and Finished.
-- Build mode lists Workflows ("1 warning" when the check has problems), Agents (an avatar of 18,
-  the model without "-codex", and a disabled "New agent" with its hint), Skills and MCP, each
-  group with a count.
+- Build mode lists Workflows (E's "1 warning", or the count, when `warnings` is not empty), Agents
+  (an avatar of 18, the model without "-codex", and a disabled "New agent" with its hint), Skills
+  and MCP, each group with a count.
 - The side list keeps its scroll position as the page redraws.
 
 ### ui/icons.tsx, ui/avatar.tsx
@@ -817,14 +863,19 @@ builds it. Texts are E's, word for word. The build-planner makes tickets from th
 ### pages/run.tsx, run-head.tsx
 - Actions are Stop for a running or waiting run, Discard for a done one, and Resume and Discard
   otherwise. Discard asks first (decision 19).
-- The meta line has the status, the id, the branch with a copy button or "Works in folder", the
-  Workflow link, "One session" or the team, the Project and Started.
+- The meta line has the status, E's "Waits for you to leave the session" when the holder is
+  joined, the id, the branch with a copy button or "Works in folder", the Workflow link, "One
+  session" or the team, the Project and Started. The branch copy shows the toast "Branch name
+  copied".
 - On a phone the tabs are Team or Session, and Thread with a count and a dot for an open need. The
   Thread tab scrolls the thread to the bottom.
 - Opening the thread sets the Thread tab on a phone, else unfolds the pane, and focuses the box
   with `preventScroll`.
 
 ### graph/layout.ts
+- The numbers below bind only a port of E's `graph()`. ELK's layout is held to no difference a
+  person would notice against E's shots, with back edges in lanes on the left, skips on the right,
+  and helpers and the person in a column on the right (decision 36).
 - Sizes are E's. Members are 212x70 and 60 apart, setup is 180x52 and done 88x34. Helpers (148
   wide) and "you" (92 wide) are 36 tall and 12 apart. The padding is 28.
 - A forward and back pair between neighbors sits 14 each side of the middle. Back skips take lanes
@@ -832,14 +883,15 @@ builds it. Texts are E's, word for word. The build-planner makes tickets from th
   apart.
 - Helpers and "you" sit beside their member, in a column at
   `max(NW + 64, laneMaxX + 32, NW + personLw + 44)`.
-- `labelWidth` is `run.length * 7.3 + 12` for a command, else 62 for an approval, plus 20 for a
-  fail and 24 for a count.
+- `labelWidth` is `run.length * 7.3 + 12` for a command, else 62 for an approval, plus 20 when
+  `failLast` is true and 24 for a count.
 
 ### graph/team-graph.tsx, member-node.tsx, route-edge.tsx, center.ts
 - Edges are ask (the open route to you), idle-person (a route to you never taken), last and taken,
   with E's four arrowheads. Helper edges run from the member that started the helper.
 - A route label is a button "Route a to b" with the command or "approval", a fail icon titled "The
-  last attempt failed", and a count titled "Taken N time(s)", from `routeStats`.
+  last attempt failed" when `failLast` is true, and a count titled "Taken N time(s)", from
+  `routeStats`.
 - Nodes are notstarted, working, asking, joined, lit (the holder) or setup, with the state icon and
   E's `memberLine`. On a workflow page the line is the model and effort, setup's "built in" line,
   or the "no agent file" line.
@@ -850,30 +902,44 @@ builds it. Texts are E's, word for word. The build-planner makes tickets from th
   filter. The done, "you" and helper nodes open their cards. A click on the empty canvas clears.
 
 ### graph/strip.tsx, chat/pane.tsx
+- The strip shows on desktop only while the pane is folded, and on a phone on the Team tab. A
+  click on it opens the pane, or the Thread tab on a phone, and focuses the box.
 - With a need, the strip has the asker's avatar, its ask, the time, the first line, and Review or
   Answer, plus the count when there are several. Otherwise it has the last message as "X to Y"
   and "Open the thread".
 - The pane's head has "Thread", a count, and "Fold the thread". The rail has "Open the thread", a
-  count, a needs button, and up to 3 recent speakers.
-- The pane keeps the box's text through a fold, and scrolls to the bottom when it opens.
+  count titled "N messages", a needs button titled "X waits for you", and up to 3 recent speakers,
+  each titled with its name.
+- The pane keeps the box's text through a fold. The thread scrolls to its end when it opens, and
+  on a new entry only when it was within 40 px of the end.
 
 ### chat/thread.tsx, entry.tsx, filter-bar.tsx
 - A brief is mine, with "The full brief" toggle when the full text is much longer.
 - A setup entry is a line from setup on the setup to start route. A helper entry says "X started a
   helper, Y, to <task>" and lights both members.
 - A failed entry says the handoff did not go through and the work stayed, with the gate line.
+- A note entry is one centered gray line with its text. It matches no filter and lights nothing.
+- A refused entry is one compact gray row, "<from> handed off to <nobody>, who is not in this
+  run." Hovering it lights the from node, and it matches a member filter on from.
 - An open question or approval has the asks style and its tag, and an open approval shows the
   draft. A closed one shows its tag and text.
 - An answer is mine. An approved entry is "You approved the draft of X." and the note. A result has
   its gate line and the result box. Any other message from the person is mine, and one from a
   helper has the helper tag.
-- Names are buttons, chips show the receivers, and "You to" heads my messages.
+- Names are buttons, chips show the receivers, and "You to" heads my messages. An entry with
+  `everyone` true shows E's one "everyone" chip with the avatar stack.
 - A gate line says "passed in X" or "failed", and toggles its output with `aria-expanded`.
-- A member filter shows "Only what X sent or got", and a route filter "Only a to b" with the
-  route's rule and count. "Show all" clears. An empty filter says nothing is on it yet.
-- The end line names a done, failed or stopped run with its reason, and says Resume goes on.
-- The live line says "X is <now>", or "X is working", with typing dots that stop under reduced
-  motion.
+- A member filter shows "Only what X sent or got". A route filter shows "Only", a's chip, an
+  arrow and b's chip, then the rule, "`cmd` must pass first.", "You approve each handoff.", "A
+  question for you." or "No command on this route.", then "Not taken yet", "Taken once" or "Taken
+  N times" from `taken`, with ", and N attempt(s) failed" from `failed`, and a period. "Show all"
+  clears. An empty filter says "Nothing on this route yet." or "Nothing on this member yet."
+- The end line is E's `endLine`. Done says "The run is done. The last message is its result.",
+  failed "The run failed. <reason>", and stopped "<reason> Resume starts it again from where it
+  stopped." An interrupted run has none, as in E.
+- The live line says "X is <now>" from `MemberView.now`, or "X is working", with typing dots that
+  stop under reduced motion.
+- The end and live lines hide while a filter is on.
 - Hovering a row lights its arrow and both members, or its members when it has no route.
 - E's joinedBar is not built (decision 15).
 
@@ -886,17 +952,20 @@ builds it. Texts are E's, word for word. The build-planner makes tickets from th
 - Question mode has "Answer", the asker's chip, "Write to someone else", its placeholder and hint,
   and "Send answer". "Write to someone else" drops the chip and leaves the mode, and "Back to"
   returns.
-- Approval mode has the chip, "waits for your approval", the note placeholder, "Approve runs `cmd`
-  next." when `Need.next` is set, Send back and Approve.
+- Approval mode has the chip, "waits for your approval", "Write to someone else", the note
+  placeholder, "Approve runs `cmd` next." when `Need.next` is set, Send back and Approve.
 - Message mode hints "Type @ to add a member, or @everyone.", or "⌘Enter sends." in a session, and
-  has Send.
+  has Send. A send to @everyone shows the toast "Sent to everyone", and no other send shows one.
+- Any refused POST, with `Answer.code` not 0, shows its `err` as a toast. A button is disabled
+  while its POST is out, and after it the page invalidates the run query.
 - An empty send or answer focuses the box. Send back with no note sets the placeholder "Write what
   should change, then send it back."
 - `@` at the start or after a space opens the list, except in a session. The list heads "Send to",
   then everyone and each member with its `memberLine`. It filters by prefix and leaves out names
   already picked. Its footer says "Each one you add gets the message."
 - A pick removes the typed `@query`. Everyone replaces the chips, and any other pick removes
-  everyone. The arrows wrap, Enter or Tab picks, and Escape closes.
+  everyone. Focus stays in the textarea. The arrows wrap, Enter or Tab picks, and Escape closes
+  (decision 37).
 
 ### pages/solo-card.tsx, member/card.tsx, end-card.tsx, helper-card.tsx, join.tsx
 - A session's one card has the agent, or "a plain Claude Code session", the state line, the last
@@ -906,14 +975,20 @@ builds it. Texts are E's, word for word. The build-planner makes tickets from th
   to", with the person as "you".
 - On a run, Now has E's text for each state, then the last text, Agent ("built in", a link, or
   none), Model, Session, and Helpers as buttons that open their cards.
-- On a phone, "See its messages" filters to the member and opens the Thread tab.
+- A member with no model shows "The program's default model" in its Model row.
+- On a phone, "See its messages" closes the sheet, goes to `/runs/$id?member=<name>` and opens the
+  Thread tab.
 - The Join actions show unless the run ended. Message (none for a helper) sets the box's receiver
-  and opens the thread. "Join in app" is disabled before the member starts. Its menu "Open with"
-  lists each app with "last used ✓", then "Copy command", and a copy shows a toast.
+  and opens the thread. "Join in app" is enabled in every state but not started. When `Join.can`
+  is false it is `aria-disabled` in a Tooltip that shows `why`. Its menu "Open with" lists each
+  app with "last used ✓", then "Copy command", which closes the menu and shows the toast "Command
+  copied".
+- A joined member's card shows only Message. E's "I left the session" is not built (decision 15).
 - The done card has the result, or how a handoff to done ends the run.
 - The "you" card names who waits, says the box takes the answer, and lists each open need with
   "Approve or send back" or "Answer". With none, it says how a member reaches you.
 - The helper card says "helper of X", its Now, the last text or result, the Session id, and Join.
+  Its Now is "Done. It sent its result to X.", or "Working on its task." while the helper works.
 - A card sits right of its node, else left, else below or above, inside the canvas, and follows
   scroll and resize. At 760 wide or less it is a sheet. The Join menu opens upward when low.
 
@@ -923,33 +998,39 @@ builds it. Texts are E's, word for word. The build-planner makes tickets from th
 - A needs card has the title link, the project, the avatar and the ask. A question card has its
   placeholder, "Send answer" and "The run goes on as soon as you answer." An approval card has the
   draft, Approve, Send back and "Approve runs `cmd` next."
-- A running row says "X is <now>" and "project, started <ago>". A finished row says "project,
-  <status> <ago>" and the result or reason.
+- A running row says "X is <now>" from `holder.now` and "project, started <ago>". A finished row
+  says "project, <status> <ago>" and the result or reason.
 
 ### pages/start.tsx, workflow.tsx
-- Start's project select lists the known projects, with the worktree hint. The sizes are a toggle
-  with E's text for each.
+- Start's project select lists the known projects with `here` picked, and the worktree hint. The
+  sizes are a toggle with E's text for each.
 - Session has the prompt and the agent select with "None, a plain Claude Code session". Team has
-  the agent chips, "Add an agent", the hint (decision 8) and the brief. Workflow has the select,
-  the description, "See its team", and the inputs with required, the default and the description
-  as placeholder. Start says "Runs in the background. Its page opens."
+  the agent chips, "Add an agent", the hint (decision 8) and the brief. The agent select and the
+  chips list the user agents and the picked project's agents, and change with the project select
+  (decision 34). Workflow has the select, the description, "See its team", and the inputs with
+  required and the default. Each input's description is both its placeholder and a hint under
+  the field. Start says "Runs in the background. Its page opens."
 - A workflow page's head has the name, a disabled Edit with its hint, and the description. Its meta
-  has the file, the project or "any", where it works, and the `sous check` result.
-- Its tabs are Team and Details. Details has Start with the inputs and "in <project>", or the
+  has the file, the project or "any", where it works, and the `sous check` result, which counts
+  `warnings`. The triage workflow's missing agent file is a warning, so its team still shows.
+- On desktop, Details is a side pane headed "Workflow", as in E. The Team and Details tabs show
+  only at 760 wide or less. Details has Start with the inputs and "in <project>", or the
   project select (decision 26), the Brief with `{{name}}` marked, the check, Last runs or "No runs
   yet.", and the source with line numbers.
 
 ### pages/agent.tsx, avatar-block.tsx, catalog-list.tsx, skill.tsx, mcp.tsx
 - An agent page's head has an avatar of 36 and a disabled Edit. Its rows are Avatar, Runs on,
   Model, Effort, Tools ("all" or the list), Skills (chips that link, or text), MCP servers (chips,
-  or "none") and File, then the Instructions. Used by lists the workflows, or says a team of agent
-  names can still start it.
+  or "none") and File, then the Instructions. Used by lists each workflow of `usedBy` with its
+  description, or says "No workflow uses it yet. A team of agent names can still start it."
 - The avatar block says "shape, color", with ", picked from the name" for a picked key. It shows
   the line in Claude syntax `avatar: { shape: x, color: y }` or Codex syntax
   `avatar = { shape = "x", color = "y" }`, the 5 shapes and 7 colors as swatches with their hint,
   and E's text on where the avatar shows.
 - List rows show a workflow's project or "every project", an agent's program and model with a
-  disabled "New agent", who uses a skill or "no agent lists it", and an MCP server's kind, address
-  (decision 12) and where.
-- A skill page has File and Used by, or E's text for none. An MCP page has Kind, Address, Scope,
-  Secrets (the env, or "none") and Used by, or "No agent lists it."
+  disabled "New agent", a skill's "used by" and the agent names of `usedBy` or "no agent lists
+  it", and an MCP server's kind, address (decision 12) and where.
+- A skill page has File and Used by, the agent chips of `usedBy` with their avatars, or "No agent
+  lists it. Agents with every skill, such as Codex ones, still load it." An MCP page has Kind,
+  Address, Scope, Secrets (the env, or "none") and Used by, the agent chips with their avatars, or
+  "No agent lists it."

@@ -306,3 +306,12 @@ Choices made while building, without the owner. Add one line each, with the reas
 - Decision: a user workflow's page has a project select. Reason: E says "in the project you pick".
 - Decision: elkjs 0.13.0. Reason: the newest release before 2026-11-21 with `lib/elk.bundled.js`.
 - Decision: disabled Edit and New agent are `aria-disabled` buttons in a Tooltip. Reason: a disabled button shows no title.
+- Decision: `?member=<name>` filters a run by a member with the card closed, and the phone's "See its messages" goes there. Reason: `/runs/$id/$member` always opens the card.
+- Decision: the toasts are "Command copied", "Branch name copied", "Sent to everyone" and a refused POST's `err`, and E's "Copied" label swap goes. Reason: Copy command closes the menu, and gate 5 asks for a toast.
+- Decision: Join is enabled in every state but not started. Reason: `sous join` sets the hold and waits for a working member's turn to end.
+- Decision: a note entry is a centered gray line that matches no filter, and a refused entry is a gray row that matches a member filter on its sender. Reason: E draws neither, and neither has a route.
+- Decision: the thread scrolls to its end when it opens, and on a new entry only within 40 px of the end. Reason: the page redraws each second, which would pull a reader away from older messages.
+- Decision: Start preselects `here`, and its agent lists hold the user agents and the picked project's agents. Reason: `resolveAgent` finds no other project's agents.
+- Decision: a working helper's card says "Working on its task.", and a member with no model shows "The program's default model". Reason: E has only a done helper and a fixed model.
+- Decision: E's lane numbers bind only a port of `graph()`, and ELK is held to no difference a person would notice against E's shots. Reason: ELK places lanes by its own rules, and gate 1 compares shots.
+- Decision: focus stays in the textarea while the @ list is open, and the box drives cmdk's controlled `value` with `shouldFilter={false}`. Reason: cmdk's own keys work only from its input.
