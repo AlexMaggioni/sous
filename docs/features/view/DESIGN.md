@@ -1,0 +1,949 @@
+# Design of the new sous page
+
+This file is stage 1 of `PLAN.md`. It gives the JSON the page reads, the routes, the backend
+changes, the files, the tests and the commit order for mock E. PLAN.md holds the goal, the owner's
+decisions and the gates. Paths in `packages/cli/src` are named without that prefix. Section 10
+lists the choices made here without the owner. Section 11 lists each behavior of E's `app.js` with
+the file that builds it.
+
+## 1. The JSON contract
+
+The types live in `packages/view/src/api/contract.ts`. It imports nothing, so no `.ts` path
+reaches cli's `tsc` through it. cli imports them with `import type ... from "@sous-run/view"`, so
+nothing of the view ships in cli's code. Each comment names the cli source as file and function,
+and "new Bn" names the change in section 3 that makes it. `api.ts` is a new cli file (B8).
+
+```ts
+export type RunStatus = "running" | "waiting" | "done" | "failed" | "stopped" | "interrupted"; // show.ts shownStatus
+export type Program = "claude" | "codex"; // store.ts ResolvedAgent.program
+// new, api.ts sizeOf. workflow when RunRecord.workflow is set, session for one member besides setup and overseer.
+export type Size = "session" | "team" | "workflow";
+export type Shape = "circle" | "square" | "hex" | "blob" | "drop"; // new B1, avatar.ts SHAPES
+export type Color = "sage" | "lavender" | "teal" | "rose" | "olive" | "sand" | "slate" | "stone"; // new B1, avatar.ts COLORS
+// new, api.ts memberWord, E's eight member states. The rules follow the block.
+export type MemberWord = "working" | "asking" | "done" | "idle" | "joined" | "failed" | "stopped" | "not started";
+
+// new B1. picked says, for each key, that avatar.ts pickAvatar chose it from the agent's name.
+export interface Avatar { shape: Shape; color: Color; picked: { shape: boolean; color: boolean } }
+export interface MemberAvatar { member: string; agent: string; avatar: Avatar } // new B1, in team order
+export interface Project { name: string; dir: string } // new B4
+export interface Answer { code: number; out: string; err: string; run?: string } // serve.ts Answer, run new B5
+export interface Missing { error: string } // new B8, the body of a 404 from /api
+export interface Join { run: string; member: string; can: boolean; why?: string; command: string } // new B6
+
+export interface Home { // GET /api/home
+  version: string; // home.ts VERSION
+  here: Project; // new B4, the folder sous serve started in
+  projects: Project[]; // new B4, api.ts knownProjects, here first
+  runs: RunRow[]; // helpers.ts topRuns, newest first
+}
+export interface RunRow {
+  id: string; createdAt: string; endedAt?: string; result?: string; reason?: string; // RunRecord
+  title: string; what: string; // api.ts titleOf and rowWhat
+  status: RunStatus; // show.ts shownStatus
+  size: Size;
+  project: Project; // new B4, of RunRecord.projectDir
+  needsYou: boolean; // show.ts needsYou
+  needs: Need[]; // show.ts openQuestions, oldest seq first
+  holder?: { member: string; state: MemberWord; now?: string }; // new, api.ts holderOf
+  avatars: MemberAvatar[]; // new B1
+  helpers: HelperRow[]; // helpers.ts helperTree
+}
+// show.ts openQuestions, kind from Message.approval. next is new, the run command of the asker's
+// route to done, for the hint "Approve runs <next> next."
+export interface Need { member: string; kind: "question" | "approval"; seq: number; text: string; at: string; next?: string }
+export interface HelperRow {
+  id: string; name: string; member: string; // store.ts Helper. member started it.
+  status: RunStatus; needsYou: boolean; depth: number; // of the helper run, depth from helperTree
+  task: string; result?: string; // new, the helper run's RunRecord.brief and result
+  last?: string; // new, api.ts lastSaid of the helper run's team.start
+  joined: boolean; // new, that member's MemberState.hold has a live pid
+  join: Join; // new B6
+}
+
+export interface Run extends RunRow { // GET /api/runs/<id>
+  // RunRecord's fields of the same name
+  folder: string; place: "worktree" | "folder"; branch?: string; brief: string; handsOff: boolean;
+  workflow?: { name: string; file: string }; inputs: Record<string, string>;
+  limit?: { member: string; until: string }; parent?: { run: string; member: string; name: string };
+  team?: TeamGraph; // new, api.ts graphOf. None for a session (decision 8).
+  members: MemberView[]; // workflow.ts Team.members, setup first
+  thread: ThreadEntry[]; // store.ts readThread, through api.ts threadOf
+  can: { tell: boolean; stop: boolean; resume: boolean; discard: boolean }; // new, api.ts actionsOf
+}
+export interface TeamGraph {
+  start: string; members: string[]; // workflow.ts Team.start and the Team.members keys, setup first
+  routes: RouteView[]; // new, api.ts graphOf (decision 8)
+  asked: string[]; // new, members with an approval route or a message to the person
+}
+// workflow.ts Route. to is a member, PERSON or DONE, and run is the gate command. next is true when
+// Member.next names it. taken, failed and last are new, from api.ts routeStats.
+export interface RouteView { from: string; to: string; run?: string; approval: boolean; next: boolean; taken: number; failed: number; last: boolean }
+export interface MemberView {
+  name: string; agent: string; // the Team.members key, and Member.agent, else the name
+  agentFile: boolean; program: Program; // RunRecord.agents[name].file is set, and its program
+  model?: string; effort?: string; fresh: boolean; // the Member's, else the agent's, as loop.ts picks them
+  avatar: Avatar; // new B1, RunRecord.agents[name].avatar, else pickAvatar(agent)
+  state: MemberWord; // new, api.ts memberWord
+  lit: boolean; // api.ts litOf
+  now?: { tool?: string; text: string }; // api.ts liveLine and toolSummary
+  last?: string; // new, api.ts lastSaid, the member's last text in its transcript
+  turns: number; // api.ts turnCount
+  session?: string; branch?: string; // MemberState.sessionId, and MemberState.branch, else RunRecord.branch
+  folder: string; // store.ts memberFolder
+  setup: boolean; // RunRecord.setup, and the name is workflow.ts SETUP
+  join: Join; // new B6
+}
+
+export type ThreadEntry = MessageEntry | FailedEntry | RefusedEntry | NoteEntry | HelperEntry;
+export interface MessageEntry {
+  kind: "brief" | "setup" | "message" | "question" | "approval" | "answer" | "approved" | "result"; // new, api.ts kindOf
+  seq: number; seqs: number[]; // Message.seq of the first line, and of every line of a group (B3)
+  from: string; to: string[]; // Message.from, and Message.to of every line of a group
+  text: string; // Message.text. For approved, only the note.
+  at: string; steered: boolean; // Message.at and steered
+  read: boolean; // Message.read, true when every line is read
+  check?: Check; // Message.command
+}
+export interface Check { command: string; code: number; output: string; ms: number } // store.ts CommandResult, command is its run
+export interface FailedEntry { kind: "failed"; from: string; to: string; check: Check; at: string } // store.ts FailedCommand
+export interface RefusedEntry { kind: "refused"; from: string; nobody: string; at: string } // store.ts Refused
+export interface NoteEntry { kind: "note"; text: string; at: string } // store.ts Note, what sous itself says
+export interface HelperEntry { kind: "helper"; helper: HelperRow; at: string } // RunRecord.helpers, at is the helper run's createdAt
+
+// GET /api/workflows and /api/workflows/<name>?project=<name>
+export interface InputSpec { name: string; type?: string; required: boolean; default?: string; description?: string } // workflow.ts
+export interface WorkflowRow {
+  name: string; file: string; // workflow.ts parseWorkflow, Workflow.name, else the basename, and the path
+  project?: Project; // new B4, the known project whose .sous/workflows holds it. None for <home>/workflows.
+  description?: string; // new B2, Workflow.description
+  members: MemberAvatar[]; // Workflow.team, avatars from the agent files (B1)
+  problems: string[]; // parseWorkflow's problems and each member's agentProblems (B1)
+  lastRun?: { id: string; status: RunStatus; at: string }; // new, the newest run of this file
+}
+export interface WorkflowMember extends MemberAvatar {
+  agentFile: boolean; description?: string; // agents.ts resolveAgent found a file, and its description (B2)
+  model?: string; effort?: string; fresh: boolean; // the Member's, else the agent file's
+  setup: boolean; // the name is workflow.ts SETUP
+  to: string[]; // the Member.to keys, with person and done
+}
+export interface WorkflowView extends WorkflowRow {
+  members: WorkflowMember[];
+  inputs: InputSpec[]; place: "worktree" | "folder"; copy: string[]; // the Workflow's
+  brief: string; // Workflow.brief, with {{name}} left in
+  team?: TeamGraph; // api.ts graphOf, every route and no counts. None when the file has problems.
+  runs: RunRow[]; // the last five runs of this file
+  source: string; // the file's text, through redactKnownCredentials (decision 25)
+}
+
+// GET /api/agents and /api/agents/<name>?project=<name>
+export interface AgentRow {
+  name: string; program: Program; file: string; // as agents.ts resolveAgent finds the file
+  project?: Project; // new B4, none for the user folders
+  description?: string; // new B2
+  avatar: Avatar; // new B1
+  model?: string; effort?: string; // ResolvedAgent
+  usedBy: string[]; // new, workflows with a member whose agent is this one
+}
+export interface AgentView extends AgentRow {
+  tools?: { allow?: string[]; deny?: string[] }; // ResolvedAgent.tools
+  skills?: string[]; // new B2, shown only, none when the file has no line
+  mcpServers: string[]; // new B2, agents.ts serverNames, or the keys of Codex mcp_servers
+  avatarLine?: string; // new B1, the line as the file writes it
+  instructions?: string; // ResolvedAgent.instructions, through redactKnownCredentials
+  problems: string[]; // new B1, agents.ts agentProblems
+}
+
+// GET /api/skills and /api/skills/<name>?project=<name>, new, catalog.ts. name is the front
+// matter's, else the folder's. program is claude for .claude/skills, codex for .agents/skills.
+export interface SkillRow { name: string; description?: string; file: string; project?: Project; program: Program }
+export interface SkillView extends SkillRow { body: string; usedBy: string[] } // body through redactKnownCredentials
+
+// GET /api/mcp and /api/mcp/<name>, new, catalog.ts. kind is the type key, else stdio. address is
+// the command and its args, or the url. address, env and headers come masked (section 4).
+export interface McpConfig {
+  program: Program; scope: "project" | "local" | "user"; project?: Project; file: string;
+  kind: "stdio" | "http" | "sse"; address: string; env: Record<string, string>; headers: Record<string, string>;
+}
+export interface McpRow { name: string; configs: McpConfig[] } // in the order a program reads them
+export interface McpView extends McpRow { usedBy: string[] } // agents whose mcpServers names it
+
+// POST /runs, POST /runs/<id>/<act>, GET /api/join-apps
+export type StartRequest = { project: string } & ( // project is a known project's dir (B5)
+  | { size: "session"; prompt: string; agent?: string }
+  | { size: "team"; agents: string[]; brief: string }
+  | { size: "workflow"; workflow: string; inputs: Record<string, string> }
+);
+export interface TellRequest { text: string; member?: string; members?: string[] } // serve.ts actionOf, members new B3
+export interface ApproveRequest { member?: string; note?: string } // serve.ts actionOf, note new B9
+export type AppId = "paradev" | "terminal" | "iterm" | "ghostty";
+export interface JoinApp { id: AppId; name: string } // new B6, command.ts joinApps
+export interface JoinApps { apps: JoinApp[] }
+export interface JoinRequest { member: string; app: AppId } // new B6, posted to /runs/<Join.run>/join
+```
+
+Live events have no type, since the page asks for the run again each second (decision 1).
+
+**Member states.** `api.ts memberWord` gives E's eight states, the first that fits, with E's
+icons, node styles and card texts (section 11). A member is joined when `MemberState.hold` has a
+live pid, asking when an open question to the person is from it, and working when `running` or
+`waits` is set. It is failed or stopped when it took the last turn of a run that failed, or that
+stopped or was interrupted. It is not started with no turn, and done when the run ended or when it
+is setup and has had its turn (decision 18). Any other member is idle. `api.ts holderOf` is E's
+holder, the joined member, else the first working or asking one.
+
+**Thread kinds.** `api.ts kindOf` walks the messages in seq order and tracks each member's open
+questions to the person. Only `main.ts answer()` marks them read, and every send from the person
+to a member calls it, so the person's message to a member closes that member's questions.
+
+A brief has `Message.brief` set. A setup entry is from the setup member, drawn on the setup to
+start route. A message to the person is a question, or an approval when `Message.approval` is set,
+and opens a question of its sender. An answer is from the person to a member with an open question.
+An approved entry is an answer to an open approval whose text is `Approved.`, alone or with a blank
+line and a note. A result goes to `done`. Any other is a message. A group entry (B3) takes the kind
+of its first line, and an entry is pending while `read` is false.
+
+**Several open questions.** The box takes the oldest need by seq, unless the person picked another
+on the "you" card. The strip and the "you" node show the count when there is more than one. The
+"you" card lists each need with its member, its words and its action.
+
+## 2. Routes
+
+The page's routes are path routes in TanStack Router, written as code routes.
+
+| Screen in PLAN.md | Route |
+| --- | --- |
+| Home | `/` |
+| Start a run | `/start?size=session\|team\|workflow&workflow=<name>&project=<name>` |
+| Run, in each of its states | `/runs/$id`, with `?from=<a>&to=<b>` to filter by a route |
+| Run, a member's card | `/runs/$id/$member`, which opens the card and filters to the member |
+| Workflow | `/workflows`, `/workflows/$name?project=<name>` |
+| Agents, and one agent | `/agents`, `/agents/$name?project=<name>` |
+| Skills, and one skill | `/skills`, `/skills/$name?project=<name>` |
+| MCP servers, and one server | `/mcp`, `/mcp/$name` |
+
+`?project` picks a row when two places hold the same name. Without it a detail page shows the
+serve folder's file, else the user's, else the first other project's by name.
+
+**Selection.** A click on a member node goes to `/runs/$id/$member`, which opens its card and
+filters the thread at once. A second click on it, Escape, the card's close button or a click on
+the empty canvas goes to `/runs/$id`, which clears both. A route filter sets `?from&to`. Each of
+these uses `replace: true`, so no filter adds a history entry and Back leaves the run page. A link
+to `/runs/$id/$member` opens the card. The Join menu opens only on a click of Join.
+
+The server answers these requests.
+
+| Method and path | Body | Answer |
+| --- | --- | --- |
+| GET `/api/home` | | `Home` |
+| GET `/api/runs/<id>` | | `Run`, or 404 `Missing` |
+| GET `/api/<kind>` and `/api/<kind>/<name>?project=<name>`, for workflows, agents, skills and mcp | | the kind's `Row[]` and `View` |
+| GET `/api/join-apps` | | `JoinApps` |
+| POST `/runs/<id>/tell` and `/runs/<id>/approve` | `TellRequest`, `ApproveRequest` | `Answer`, kept, with `members` and `note` new |
+| POST `/runs/<id>/stop` and `/runs/<id>/resume` | `{}` | `Answer`, kept |
+| POST `/runs/<id>/discard` | `{}` | `Answer`, new, the code of `sous discard` |
+| POST `/runs/<id>/join` | `JoinRequest` | `Answer`, new B6 |
+| POST `/runs` | `StartRequest` | `Answer` with `run`, new B5 |
+
+**A POST** keeps today's checks in `serve.ts`, in today's order.
+
+1. The Host check, else 403. `partsOf` splits the path, else 400.
+2. A sent Origin must be the page's own, else 403.
+3. The content type must match `^application\/json\b`, else 415 "A post sends JSON."
+4. New. POST `/runs` is matched here. It reads the body with `bodyOf`, checks it with a new
+   `startOf` and runs `startFromPage`. It names no run, so it skips steps 5 and 6.
+5. The path must be `runs/<id>/<act>`, with an id that matches `NAME` and an act of tell, approve,
+   stop, resume, discard or join, else 404. Discard and join are new.
+6. `readRecord` must find the run, else 404.
+7. `bodyOf` reads a JSON object of 1 MB at most, else 400. `actionOf` checks it, else 400.
+8. `perform` runs the act. `statusOf` maps its code, 0 to 200, 2 to 400 and any other to 409.
+
+**A GET**, after the Host check, goes in this order.
+
+1. `/api/...` answers JSON from `api.ts` or `catalog.ts`. An unknown path answers 404 `Missing`.
+2. `/assets/<file>` answers a file from the view folder's `assets/`. The name must match
+   `^[\w.-]+$` and hold no `..`. A `TYPES` map gives its type. js is `text/javascript;
+   charset=utf-8`, css `text/css; charset=utf-8`, woff2 `font/woff2`, woff `font/woff`, svg
+   `image/svg+xml`, png `image/png` and json `application/json`. Any other ending answers 404.
+3. A file at the top of the view folder, such as `favicon.svg`, answers by its exact name.
+4. `/favicon.ico` answers 204. `/page.css` and `/page.js` stay until stage 7.
+5. Any other GET answers `index.html`, and the page itself shows "No such run".
+6. When no view folder has an `index.html`, step 5 answers 503 "The page is not built. Run pnpm
+   build."
+
+Steps 2 and 3 answer through a new `file(response, type, body: Buffer, cache)`, since `reply()`
+sends a string. It writes `{ ...HEADERS, "content-type": type, "cache-control": cache }`, so the
+cache line replaces the `no-store` of `HEADERS`. Vite puts a hash in each asset name, so step 2
+sends `public, max-age=31536000, immutable`. Steps 3 and 5 send `no-store`. Every answer keeps the
+CSP, nosniff, DENY and no-referrer of `HEADERS`.
+
+**CSP and Vite.** The CSP stays as it is. Vite builds with `base: "/"`,
+`build.assetsInlineLimit: 0` so no font becomes a `data:` URL, and
+`build.modulePreload.polyfill: false`, so `index.html` holds no inline script or style. The
+fontsource CSS names a woff2 and a woff file for each face, and both land in `assets/`. React's
+`style` props write through the CSSOM, which `style-src 'self'` allows.
+
+**The old page beside the new one.** Until stage 7, `sous serve --new-page` serves the new page,
+and the old page stays the default. `main.ts command` parses the hidden flag with `port` and
+`no-open`. Without it, `/`, `/runs/<id>` and `/runs/<id>/members/<m>` answer the old HTML, so
+`page.test.ts` and the live page stories keep passing. Stage 7 removes the flag and the old page.
+
+## 3. Backend changes
+
+**B1. The avatar line.**
+- New `avatar.ts`, pure, imports the avatar types from the contract. It holds `SHAPES` in E's
+  order (circle, square, hex, blob, drop), `PICKED` with E's seven colors (sage, lavender, teal,
+  rose, olive, sand, slate), and `COLORS`, which adds stone. `pickAvatar(name)` is E's
+  `pickAvatar`, with the same hash. `readAvatar(value, name)` gives `{ avatar, problem? }`. A
+  missing key is picked from the name. A wrong value is a problem, and that key is picked.
+  `avatar.picked` marks each picked key.
+- `agents.ts readClaudeAgent` reads `avatar: { shape, color }` from the front matter, and
+  `readCodexAgent` reads `avatar = { shape = "x", color = "y" }`. `readAvatar`'s avatar goes on
+  `ResolvedAgent.avatar` for every file, picked keys included. New `agentProblems(file)` gives the
+  problem to `check` and the catalog.
+- `store.ts ResolvedAgent` gains `avatar?: Avatar`. `run.json` keeps `agents`, so a run shows the
+  avatar it started with, and a half-bad line, such as a good shape and a wrong color, shows the
+  same on the run and on the agent page. A run from before this change has no field, and `api.ts`
+  uses `pickAvatar(agent)` (decision 6). `loop.ts` picks agent fields by name, so a session does
+  not change.
+- `main.ts check` adds each member's agent file problems to a workflow's check. A name with no
+  workflow but an agent file checks that agent (decision 7).
+
+**B2. The skills line and descriptions, shown only.** `catalog.ts` reads `skills` (a list) and
+`description` from a Claude agent's front matter and a Codex TOML. They do not go on
+`ResolvedAgent`, so a session loads skills as now. `agents.ts` exports `serverNames` and
+`splitFrontmatter` for the catalog. `workflow.ts parseWorkflow` keeps `description` on `Workflow`,
+which `TOP_KEYS` allows today and drops.
+
+**B3. Several members per tell.**
+- `store.ts Message` and its line gain `group?: number`, which `appendMessage` takes in `extra`.
+  `readMessages` spreads each line, so the field comes through.
+- `main.ts send` takes a list of targets. Inside one `locked()` it refuses a done run, appends the
+  first line with no group and each other line with `group` set to the first line's `seq`, appends
+  the brief once when start is a target, calls `answer` for each target, and calls `startWorker`
+  once. One target writes the same line as today.
+- `main.ts tell` reads `sous tell <run> a,b "<message>"`. A comma is safe since `NAME` has none.
+  `tellRun` checks each name. `serve.ts actionOf` lets tell take `members` or `member`. The page
+  sends @everyone as every member except setup.
+- `api.ts threadOf` merges the lines whose `group` is a `seq` into that entry, with every `to`.
+
+**B4. Projects.** `api.ts knownProjects(here, records)` gives the serve folder first, then each
+distinct `RunRecord.projectDir` of the top runs that still exists on disk, sorted by name. That dir
+is the folder `findWorkflow` and `resolveAgent` read, so the catalog and Start use it as it is.
+`projectOf(dir, top)` names a project by the basename of `place.ts topOf(dir)`, or of the dir
+outside git. `serve.ts` passes a `topOf` that keeps each answer per folder for the life of the
+process, since the page asks each second. The sidebar groups runs by `project.name`.
+
+**B5. Start in three sizes, in a known project.**
+- `serve.ts` takes POST `/runs`. `serve()` takes the full `HomePaths` and `{ port, open, cwd,
+  newPage, view? }`, and `main.ts command` passes `process.cwd()` as `cwd`.
+- `main.ts startFromPage(home, request, projects)` refuses a `project` that is no known project's
+  dir. A workflow start refuses a name that `findWorkflow(name, project, home.workflows)` does not
+  find, with "No workflow <name> in <project> or in <home>/workflows." Without that, `teamOf`
+  would start a session whose prompt is the name.
+- It builds a `Parsed` and calls `startRun(home, parsed, project)`. Session sets `flags.team` to
+  the agent, or to `agent` when none is picked, so a prompt is never read as a workflow name.
+  `teamOfNames(["agent"])` equals `promptTeam()`. Team sets `flags.team` to the names joined by
+  commas and the brief as the positional. Workflow sets the name as the positional and `inputs`.
+- The answer is `Started run <id>.` with `run` set, and the page opens `/runs/<id>`.
+
+**B6. Join.**
+- `show.ts joinRefusal(run, record, member)` checks before the app opens that the member exists,
+  the run is not done, the member has a session and no live process holds it. `Join.can` and
+  `why` come from it, and `joinFromPage` refuses with it.
+- `joinRun` keeps its own checks, its `endLeftovers` for an interrupted run and its locked hold
+  check. The app runs `sous join`, so those checks still decide, and a race shows their refusal in
+  the app.
+- A helper joins by `Join.run`, the helper run's id, which `oneRun` finds since helper runs sit in
+  the same runs folder, and `Join.member`, that run's `team.start`.
+- `command.ts joinApps()` lists the apps found. Terminal is
+  `/System/Applications/Utilities/Terminal.app`. iTerm and Ghostty are in `/Applications` or in
+  `~/Applications`, from `home.ts userHome`. paradev is on `PATH` or at `~/.paradev/bin/paradev`.
+  A pure `foundApps(exists, home, path)` holds these rules.
+- `command.ts openIn(app, folder, line)` opens the app. For paradev it runs `worktrees open --path
+  <folder> --quiet`, which prints the workspace id, then `terminals create --workspace <id> --local
+  --command "<line>" --quiet`. Terminal and iTerm run `osascript`. Ghostty runs `open -na Ghostty
+  --args --working-directory=<folder> -e <line>`. Stage 3 tries each with the real app once.
+- `line` is `SOUS_HOME='<home>' '<node>' '<cli.js>' join <run> <member>`, with `process.execPath`
+  and the path of `dist/cli.js` (decision 16). "Copy command" is always `sous join <run> <member>`.
+- With `SOUS_JOIN_LOG=<file>` set, as in tests, `joinApps` lists all four, and `openIn` appends
+  `{ app, folder, line }` to the file as a JSON line and opens nothing.
+
+**B7. Live updates.** No server change. Each GET reads the run files again, and the page polls
+(decision 1).
+
+**B8. The API.** New `api.ts` builds `Home`, `RunRow` and `Run` from the run store. It keeps its own
+text and number versions of `page.ts`'s HTML helpers, and `page.ts` stays as it is until stage 7.
+`titleOf`, `toolSummary` and `turnCount` (a number) are pure copies. These read the run store:
+`rowWhat` (`openQuestions`), `groupOf` (`helpersOf`, `needsYou`, `readRecord`), `liveLine`
+(`readTranscript`), `liveLines` (`readMembers`), `litOf` (`readMembers`, `openQuestions`,
+`readMessages`) and `asks`. New are `memberWord`, `holderOf`, `kindOf`, `routeStats`, `lastSaid`
+(`readTranscript`), `graphOf` and `knownProjects`. `PageAction` gains `members`, `note`, `start`,
+`join` and `discard`, and `main.ts pageAction` runs `discard` through `command`.
+
+**B9. Approve with a note.**
+- `main.ts approve` reads `--note <text>` with `parseArgs(args, { note: true })`. With no note, or
+  a blank one, it sends `Approved.` as today. Otherwise it sends `Approved.`, a blank line and the
+  trimmed note. `sous help` names the option.
+- That text is the member's next prompt exactly, as for any message from the person, and the
+  turn's note says "The message below is from person." (`words.ts turnPrompt`).
+- `serve.ts actionOf` takes `note`, and `pageAction` passes it as `--note`.
+- Send back is a `TellRequest` with the note as `text` and the asker as `member`. The page refuses
+  an empty note before it posts. Home's needs cards send the same two requests as the box.
+
+## 4. Catalog sources
+
+New `catalog.ts` reads the files on each GET, for each known project (B4) and for the user. It
+touches the machine, so it gets a TOUCHES_MACHINE row. A project row names it in `project`. A user
+row has none, and the page shows "every project".
+
+| Kind | Each known project | User | Comes from |
+| --- | --- | --- | --- |
+| Workflows | `.sous/workflows/*.md` | `<home>/workflows/*.md` | `workflow.ts parseWorkflow`, in `findWorkflow`'s order |
+| Agents | `.claude/agents/*.md`, `.codex/agents/*.toml` | the Claude login folder's `agents`, `~/.claude/agents`, `~/.codex/agents` | `agents.ts resolveAgent`'s folders and order. The first file of a name in a place wins. |
+| Skills | `.claude/skills/*/SKILL.md`, `.agents/skills/*/SKILL.md` | `createHarness(x).places().skills` for claude and codex | the old `skills.ts` folder list, without rulesync |
+| MCP | `.mcp.json` (project), the Claude config's `projects[<dir>].mcpServers` (local), `.codex/config.toml` | the Claude config's `mcpServers`, the Codex `config.toml`'s `mcp_servers` | the old `mcpSources`, without rulesync |
+
+- `places()` in `harnesses/src/types.ts` gains `mcp: string`, the Claude config file or the Codex
+  `config.toml`, set by `claudePlaces` and `codexPlaces`. The architecture test allows the config
+  folder variables only in the harnesses, so `catalog.ts` names neither, even in a comment.
+- New `redact.ts`, pure, is the old engine's `redact.ts` from `a3294b40^`, with `redactText` and
+  `redactKnownCredentials`. `catalog.ts` ports the old `catalog/mcp.ts` masking whole. `hide` runs
+  `redactText` on each part outside a `${VAR}` and writes `••••` for `[REDACTED]`. `hideUrl` also
+  hides a url's user, password and query values. `hideArgs` hides the arg after a flag that
+  `SECRET_FLAG` matches, such as `--token`. `maskValue` shows an env or header value that only
+  names variables as written, and any other as `••••`, plus its last 4 characters when it has 16
+  or more. Every string of an MCP entry goes through them.
+- A workflow's source, an agent's instructions and a skill's body go through
+  `redactKnownCredentials` (decision 25).
+- A project workflow's member uses that project's agent of its name, else the user agent, as
+  `resolveAgent` picks with the project as its folder. A user workflow uses the user agent. A
+  skill is used by each agent whose skills line names it, and an MCP server by each agent whose
+  `mcpServers` names it.
+- `WorkflowView.team` adds setup with `workflow.ts addSetup`, as `runs.ts launchRun` does, when the
+  place is worktree and the project, or the serve folder for a user workflow, has a setup agent.
+- No source holds an MCP server's tools. The list shows the first config's `kind` and masked
+  `address` where E shows a tool count, and the server page has no Tools row (decision 12).
+
+## 5. Components and files
+
+```
+packages/view/
+  package.json  index.html  vite.config.ts  tsconfig.json  tsconfig.node.json  public/favicon.svg
+  scripts/check-tokens.mjs  scripts/shot.mjs
+  src/
+    main.tsx              fonts, styles, QueryClient, CSPProvider, Toast.Provider, RouterProvider
+    router.tsx            the routes of section 2
+    api/contract.ts  client.ts  queries.ts
+    styles/tokens.css  style.css  flow.css
+    shell/shell.tsx  topbar.tsx  sidebar.tsx  run-groups.ts  prefs.ts
+    pages/home.tsx  needs-card.tsx  start.tsx  run.tsx  run-head.tsx  solo-card.tsx  workflow.tsx
+          catalog-list.tsx  agent.tsx  avatar-block.tsx  skill.tsx  mcp.tsx  not-found.tsx
+    graph/layout.ts  center.ts  team-graph.tsx  member-node.tsx  route-edge.tsx  strip.tsx
+    chat/pane.tsx  thread.tsx  entry.tsx  filter-bar.tsx  box.tsx  mention.tsx  recipients.ts
+    member/card.tsx  end-card.tsx  helper-card.tsx  join.tsx
+    ui/avatar.tsx  icons.tsx  markdown.tsx  toast.tsx  copy.tsx  relative-time.tsx  use-media.ts
+       panel.ts  hint.tsx
+    storage.ts  theme.ts  visible.ts  format.ts
+  test/setup.ts  test/*.test.tsx
+```
+
+| Part | Files | Library |
+| --- | --- | --- |
+| Routes, search filters | `router.tsx` | `@tanstack/react-router` 1.170.46, code routes |
+| Data, polling, sends | `api/client.ts`, `api/queries.ts` | `@tanstack/react-query` 5.108.2 |
+| Sidebar switch and group by | `shell/sidebar.tsx` | Base UI ToggleGroup, and Collapsible for groups |
+| Sidebar on a phone | `shell/shell.tsx`, `shell/topbar.tsx` | Base UI Drawer from the left |
+| Team graph | `graph/team-graph.tsx`, `member-node.tsx`, `route-edge.tsx` | `@xyflow/react` 13.0.2, custom nodes and edges |
+| Layout | `graph/layout.ts` | `elkjs` 0.13.0 `lib/elk.bundled.js`, loaded by `import()` on first use |
+| Peek strip, chat fold | `graph/strip.tsx`, `chat/pane.tsx` | none, E's CSS |
+| Thread, hover, filters | `chat/thread.tsx`, `entry.tsx`, `filter-bar.tsx` | `react-markdown` 10.1.0, `remark-gfm` 4.0.1 |
+| The box and @ list | `chat/box.tsx`, `chat/mention.tsx` | `cmdk` 1.1.1 inside a Base UI Popover |
+| Member, end and helper cards | `member/*.tsx` | Base UI Popover above 760 wide, Base UI Drawer at 760 or less |
+| Join split button | `member/join.tsx` | Base UI Menu |
+| Toasts | `ui/toast.tsx` | Base UI Toast |
+| Discard confirm, phone tabs | `pages/run-head.tsx`, `pages/run.tsx` | Base UI AlertDialog and Tabs |
+| Start | `pages/start.tsx` | Base UI ToggleGroup, Select, and Combobox for agent chips |
+| Disabled actions, swatches | `ui/hint.tsx` | Base UI Tooltip |
+| Avatars, icons | `ui/avatar.tsx`, `ui/icons.tsx` | none, E's SVG |
+| Fonts | `main.tsx` | `@fontsource/ibm-plex-sans` and `-mono` `latin-400.css` and `latin-500.css`, `@fontsource-variable/newsreader/opsz.css`, all 5.3.0 |
+
+React and React DOM are 19.3.1, Vite 8.3.8, `@vitejs/plugin-react` 6.3.0, `@base-ui/react` 1.9.0,
+and `@types/react` and `@types/react-dom` 19.3.0. Each is pinned exactly, was published before
+2026-11-21, and runs on Node 24.2.0 and on CI's Node 24. No `engines` field changes.
+
+**Styles.** `tokens.css` is `mocks/shared/tokens.css` without its Google Fonts note, plus E's own
+tokens from E's `:root` and dark blocks. These are `--band`, `--side-w`, `--pane-w`, the eight
+`--av-*` colors and `--av-fg`, each in the light block, the `prefers-color-scheme` dark block and
+the `[data-theme="dark"]` block. E's raw colors become tokens too, `--shadow-raised`
+(`rgba(20, 16, 14, 0.1)`), `--shadow-pop` (0.14), `--shadow-menu` (0.12) and `--scrim` (0.28).
+`style.css` is E's `style.css` with those values replaced by tokens, and Base UI parts styled by
+their `data-` attributes. `flow.css` sets React Flow's look over `@xyflow/react/base.css`, which
+`main.tsx` imports as a file. No code adds a `<style>` tag. `main.tsx` wraps the app in
+`CSPProvider` with `disableStyleElements`, and `style.css` covers what Base UI's ScrollArea and
+Select tags did. `check-tokens.mjs` keeps its rule against a raw color outside `tokens.css` and
+drops its Tailwind rules.
+
+**The graph.** `team-graph.tsx` draws the graph at zoom 1 and its natural size inside `#canvas`, a
+div that scrolls natively as E's does.
+- `layout.ts layoutTeam(team, labels)` returns node boxes, edge paths, label boxes, and the
+  graph's width and height in pixels. React Flow gets that size as its style, with
+  `defaultViewport={{ x: 0, y: 0, zoom: 1 }}`, `minZoom={1}`, `maxZoom={1}`, and `panOnDrag`,
+  `panOnScroll`, `zoomOnScroll`, `zoomOnPinch` and `zoomOnDoubleClick` false.
+  `preventScrolling={false}` lets the wheel scroll the canvas. `autoPanOnNodeFocus`,
+  `nodesDraggable`, `nodesConnectable`, `nodesFocusable` and `elementsSelectable` are false, and
+  there is no `fitView`.
+- The layout runs again when the team changes or when a label's text or count changes, since E's
+  `labelWidth` sets the lanes. Its cache key is the routes with their labels and counts.
+- After a run's first layout, `center.ts centerGraph(canvas)` scrolls the canvas once so the lit
+  node, else the asking node, sits in its middle, as E's `centerGraph` does.
+- A node renders a `<button>`, so each node is one tab stop.
+- A route with no label is a focusable edge, with `focusable: true`, `ariaLabel: "Route a to b"`,
+  and a `domAttributes.onKeyDown` that filters by the route on Enter or Space. A labeled route
+  draws its label as a `<button aria-label="Route a to b">` in `EdgeLabelRenderer`, and its edge
+  has `focusable: false`, so each route is one tab stop.
+
+**Panels.** No panel scrolls or moves the page. `ui/panel.ts focusQuiet` is the function each panel
+gives Base UI as `initialFocus` and `finalFocus`. It finds the target, the panel's first control or
+the element that opened it, calls `.focus({ preventScroll: true })` on it, and returns false so
+Base UI moves no focus.
+
+| Panel | Base UI part | Settings |
+| --- | --- | --- |
+| Member, end and helper cards, above 760 wide | Popover | `Root modal={false}`. `Positioner` anchored to the node, `side="right"`, `align="start"`, `sideOffset={12}`, `collisionBoundary` the `#canvas-wrap` element, `collisionPadding={8}`, `collisionAvoidance={{ side: "flip", align: "shift", fallbackAxisSide: "end" }}`, `positionMethod="fixed"`. `Popup` focus is `focusQuiet` |
+| Join menu | Menu | `Root modal={false}`. `Positioner side="bottom" align="end"`, the same boundary and padding, `collisionAvoidance={{ side: "flip" }}`, so it opens upward near the bottom. `Popup` focus is `focusQuiet` |
+| The @ list | Popover | `Root modal={false}`, anchored to the textarea, `Popup initialFocus={false} finalFocus={false}`, so focus stays in the box |
+| Cards at 760 wide or less | Drawer | `swipeDirection="down"`, `Popup` focus is `focusQuiet` |
+| Sidebar at 760 wide or less | Drawer | `swipeDirection="left"`, `Drawer.Backdrop` as the scrim, `Popup` focus is `focusQuiet` |
+| Discard confirm | AlertDialog | `Popup` focus is `focusQuiet` |
+| Hints | Tooltip | takes no focus |
+
+A browser check opens each panel and compares `window.scrollX` and `scrollY`, and the
+`scrollLeft` and `scrollTop` of `main` and `#canvas`, before and after (section 7).
+
+**Hover.** The run page keeps the hovered route, or the hovered members, in one React state.
+`entry.tsx` sets it on hover and focus of a row, the route for a row with one, else the row's
+members, as for a helper's start or an approved line. `route-edge.tsx` lights the arrow and its
+label, and `member-node.tsx` lights both members of the route, or the row's members.
+
+**The box** has three modes, plus the session box.
+- Question mode answers the need it holds with `TellRequest { text, member: asker }`.
+- Approval mode approves with `ApproveRequest { member, note }`, the box's text as the optional
+  note. Send back posts `TellRequest { text: note, member }`. With no note it posts nothing and
+  sets E's placeholder.
+- Message mode sends to the chips in one POST with `members`. @ opens the cmdk list, and each pick
+  becomes a chip.
+- In a session the box has no @ list, no removable chip and no "Write to someone else". Its hint is
+  "⌘Enter sends."
+
+**Prefs.** `shell/prefs.ts` keeps five values in localStorage through `storage.ts`, whose every
+read and write sits in a try and catch, so a private window keeps them for the visit only. They
+are `sous.groupBy` (project or status), `sous.folded` (a JSON list of folded groups),
+`sous.lastRun` and `sous.lastBuild` (the last path of each mode, for the sidebar switch), and
+`sous.joinApp` (the last Join app, for the split button and its "last used ✓" mark).
+
+**Phone.** At 760 wide or less, the topbar's menu button opens the sidebar Drawer, and a
+navigation closes it. A run shows its Tabs, and cards open as a Drawer from the bottom.
+
+**Disabled actions.** E's Edit and New agent are buttons with `aria-disabled="true"` inside
+`ui/hint.tsx`, a Base UI Tooltip with E's title (decision 28). The avatar swatches use the same
+hint and show E's 7 colors, the ones a pick uses. Stone is for setup, and the line accepts all 8.
+
+## 6. What comes back from `a3294b40^`
+
+| Old file | Choice | Why |
+| --- | --- | --- |
+| view `tsconfig.json` | keep | `allowImportingTsExtensions`, which the unused-export check needs |
+| view `tsconfig.node.json` | adapt | `include` holds only `vite.config.ts`, since `playwright.config.ts` and `e2e/` go. `types: ["node"]` comes from view's own `@types/node` 22.20.0 devDependency |
+| view `vite.config.ts`, `index.html`, `public/favicon.svg` | adapt | `base: "/"`, no inlined assets, no Tailwind, a dev proxy, no inline script |
+| view `package.json` | adapt | the libraries of section 5. @ui-sdk, lucide, shiki, Tailwind and react-virtual go |
+| `src/storage.ts`, `theme.ts`, `visible.ts`, `ui/use-media.ts` | keep | they import nothing that goes. `visible.ts` shows hidden characters in a member's text |
+| `src/format.ts` | keep | minus `formatTokens`, `formatCost` and any other export nothing calls |
+| `src/main.tsx`, `router.tsx`, `api/client.ts`, `queries.ts`, `send.ts`, `ui/markdown.tsx`, `relative-time.tsx`, `copy.tsx`, `shell/prefs.ts`, `lists/run-groups.ts` | rewrite, with the old file as a reference | each imports a file this table drops. The font imports, react-markdown with remark-gfm, the fetch errors, and the grouping and folding carry over |
+| `src/api/contract.ts`, `live.ts`, `seen-from.ts`, `src/graph/` | drop | the old engine's data, its event stream and its steps model |
+| the rest of `src/shell/`, `src/ui/` and `lists/`, `kit/`, `plan/`, `pages/`, `start/`, `styles/`, `motion.ts`, `status.ts`, `sections.ts` | drop | built on @ui-sdk, shiki or lucide, or for the old rail and list column |
+| `scripts/check-tokens.mjs`, `scripts/shot.mjs` | adapt | the new `src/styles` without Tailwind rules. Shots use the playwright library on E's screens at both sizes and themes |
+| `e2e/`, `playwright.config.ts`, `test/helpers/run-page.tsx` | drop | browser stories move to `packages/cli/test/browser` |
+| `test/setup.ts` | adapt | jest-dom, plus stubs for ResizeObserver and `scrollIntoView` |
+| view `DESIGN.md`, `PRODUCT.md`, `README.md` | drop | PLAN.md and this file replace them |
+| cli `src/serve/server.ts` | adapt | `viewFolder`, `TYPES` and the immutable cache move into `serve.ts`. The token cookie goes |
+| cli `src/serve/live.ts`, `call.ts`, `errors.ts`, `routes.ts`, `runs.ts`, `workflows.ts`, `catalog.ts` | drop | built on the old engine's calls and events. Polling replaces `live.ts` |
+| engine `src/redact.ts` | keep | pure, as cli `redact.ts` |
+| engine `catalog/mcp.ts` | adapt | its masking whole, on `redact.ts`. rulesync and the tool counts go |
+| engine `catalog/skills.ts`, `files.ts`, `used-by.ts`, `agent-page.ts` | adapt | the folder lists without rulesync, and usedBy on today's team model |
+| engine `catalog/types.ts` | drop | `contract.ts` replaces it |
+| cli `scripts/pack.mjs` | adapt | the view copy of section 9 |
+
+## 7. Tests
+
+**View tests** live in `packages/view/test/*.test.tsx`. vitest 5.1.1 runs them on jsdom 29.1.1, with
+`@testing-library/react` 16.3.3, `@testing-library/dom` 10.4.2, `@testing-library/user-event`
+14.6.13 and `@testing-library/jest-dom` 8.0.0. jsdom 30 and later need Node 24.15. The test script
+is `node ../../test/with-temp-home.mjs vitest run && node scripts/check-tokens.mjs`. They cover the
+layout's order and lanes, the thread's merge and kinds, the box's modes, the @ list by keyboard
+and mouse, run-groups, and prefs with a localStorage that throws.
+
+**cli unit tests** run under node:test in `packages/cli/test`, as today.
+
+| File | What it checks |
+| --- | --- |
+| `avatar.test.ts` | a table of names and the avatar E's `pickAvatar` gives each, and `readAvatar`'s problems and picked keys |
+| `agent-avatar.test.ts` | the line in a Claude file and a Codex file, the stored avatar on a run, and `sous check` naming a bad line |
+| `tell-many.test.ts` | `sous tell <run> a,b` writes the group, starts one worker and makes one thread entry |
+| `approve-note.test.ts` | `sous approve --note` sends `Approved.`, a blank line and the note, and the member's next prompt is that text |
+| `api.test.ts` | `Home` and `Run` from fixture runs, with known projects, size, needs, holder, the eight member states, the thread kinds and route counts |
+| `serve-page.test.ts` | assets with their types and cache, woff and woff2, the index fallback, a refused `..`, the 503 page, the CSP on every answer, the POST order, `/api` 404s, and the old routes without `--new-page`. It calls `serve()` in the test process with a temporary `view` folder |
+| `catalog.test.ts` | each source folder in two projects and the user scope, which file wins, masking, redaction and usedBy |
+| `redact.test.ts` | the old engine's redaction cases |
+| `join-page.test.ts` | the `SOUS_JOIN_LOG` lines, the app list, a helper's join and the refusals |
+| `start-page.test.ts` | the three sizes started through POST `/runs` in a chosen project on the fake program, and the refusals |
+
+**Browser stories** live in `packages/cli/test/browser/*.test.ts`. They use the playwright library's
+`chromium.launch()` under node:test, with `@axe-core/playwright` (decision 20).
+
+| File | Gates | Checks |
+| --- | --- | --- |
+| `screens.test.ts` | 1 | a shot of every screen at 1440x900 and 375x812, light and dark, into `docs/proof/view/` beside E's |
+| `run-page.test.ts` | 2, 3, 4, 5 | the graph as base, fold and rail, the strip and its count, avatars and chips, hover lighting, filters by click and by Enter on an edge, Show all, Back after a filter, the box's modes, the @ list by mouse and keys, a send to several, approve with a note, send back, the card on `/runs/r-7k2m/reviewer` and its Join menu reached by clicking Join, Copy command and its toast |
+| `panels.test.ts` | 2 | each panel of section 5 opens with the window, `main` and `#canvas` scroll unchanged |
+| `home-sidebar.test.ts` | 6, 10 | Run and Build, group by, folds kept after a reload, needs cards, and a Start of each size in a chosen project that opens its page |
+| `build-pages.test.ts` | 7, 8 | the workflow, agent, skill and MCP pages, the disabled hints, a half-bad avatar line shown the same on the agent page and on a run, and `sous check` naming it |
+| `live.test.ts` | 9 | a message, a status change and a typing line each show within two seconds |
+| `phone.test.ts` | 11 | tabs, the sidebar drawer, the card sheet, no sideways scroll |
+| `a11y.test.ts` | 12 | axe on every screen in both themes, keyboard paths, visible focus |
+
+Gate 13 is these files running in `pnpm test` and in CI.
+
+- `test/helpers/fixture-home.ts` makes E's three projects, `billing-api`, `web` and `sous`, as git
+  folders with one commit in the temp dir. Each holds E's project files, such as
+  `implement-ticket.md` in billing-api's `.sous/workflows`, and `release-notes.md`, `writer.md`,
+  the release-notes skill and the slack `.mcp.json` in web. The temp HOME and the temp Claude
+  config hold E's user files, the triage workflow, the implementer, reviewer and verifier agents,
+  the Codex fixer, the user skills, and linear and github. The runs are E's, with E's ids, and each
+  `projectDir` is its project's folder. A running run and a held member use `process.pid`, so
+  `alive()` holds while the test runs.
+- `test/helpers/live-fixture.ts liveRun(world, id)` changes a running run while the page is open.
+  `say(from, to, text)` appends a message with `store.ts appendMessage`, `setStatus(status)`
+  changes the record with `updateRecord`, and `typing(member, text)` sets the member running with
+  `updateMember` and appends a transcript line with `appendTranscript`, which `liveLine` reads.
+- `test/helpers/browser.ts` opens a page at 1440x900 or 375x812, light or dark. It fails a story on
+  a CSP violation in the console, and runs axe, failing on a serious or critical issue.
+- `serve(args: string[] = [])` in both `test/helpers/world.ts` and `test/live/world.ts` adds `args`
+  after `serve --no-open --port 0`, so stories start `--new-page` with the world's fake programs.
+- `test/with-temp-home.mjs` sets `PLAYWRIGHT_BROWSERS_PATH`, when it is unset, to the real home's
+  browser cache. That is `~/Library/Caches/ms-playwright` on macOS, and `ms-playwright` in
+  `$XDG_CACHE_HOME` or `~/.cache` on Linux. Tests only read there.
+- `ci.yml` and `release.yml` run `pnpm --filter @sous-run/cli exec playwright install --with-deps
+  chromium` after `pnpm install` and before `pnpm test`.
+- With no Chromium, a story fails and names that command (decision 14).
+
+**The live story** goes in `test/live/stories.test.ts` behind `SOUS_LIVE`, on Haiku at low effort.
+A workflow's member asks the person. The story opens the page, answers in the box, and waits for
+the member's next turn and the run going on.
+
+cli's devDependencies gain `@sous-run/view` `workspace:*`, `playwright` 1.65.1 and
+`@axe-core/playwright` 4.14.0.
+
+## 8. Architecture test rows
+
+These are the exact changes to `test/architecture.test.mjs`. Each is a commit of its own, before the
+code that needs it. Between a table commit and its code commit the test is red, so the branch is
+pushed only after the code commit.
+
+Commit 1 comes before the skeleton of stage 2.
+
+```js
+const PACKAGES = ["cli", "harnesses", "view"];
+
+// cli imports only view's types, from view's contract.
+const MAY_IMPORT = {
+  cli: { ours: ["harnesses", "view"], outside: ["yaml", "smol-toml"] },
+  harnesses: { ours: [], outside: ["@anthropic-ai/claude-agent-sdk", "typebox", "yaml", "smol-toml"] },
+  view: {
+    ours: [],
+    outside: [
+      "react", "react-dom", "@tanstack/react-router", "@tanstack/react-query", "@base-ui/react",
+      "@xyflow/react", "elkjs", "cmdk", "react-markdown", "remark-gfm",
+      "@fontsource/ibm-plex-sans", "@fontsource/ibm-plex-mono", "@fontsource-variable/newsreader",
+    ],
+  },
+};
+```
+
+`CALLERS` stays `{ harnesses: "cli" }` (decision 13). Commit 2 comes before `catalog.ts` and adds
+the line `"packages/cli/src/catalog.ts",` to `TOUCHES_MACHINE`. No `HOMES` row changes, since
+`catalog.ts` and `command.ts` take the home from `home.ts userHome` and the config files from
+`places()`. The code commits follow the rest of the test.
+- view's package name is `@sous-run/view`, and its test script runs `../../test/with-temp-home.mjs`.
+- View imports name their `.ts` or `.tsx` file, so the unused-export check resolves them.
+- view's `dependencies` are only the `outside` names. Vite, vitest, the test tools and the type
+  packages are devDependencies.
+- The Inside table of `packages/cli/README.md` gains `src/api.ts`, `src/catalog.ts`,
+  `src/avatar.ts` and `src/redact.ts`.
+
+## 9. Build order
+
+- view is `private` and not in `scripts/release.mjs`'s `PUBLISHED`. Its `exports` are
+  `{ ".": { "types": "./src/api/contract.ts" }, "./package.json": "./package.json" }`. Its scripts
+  are `build: vite build`, `typecheck: tsc -p tsconfig.json && tsc -p tsconfig.node.json` and the
+  test script of section 7.
+- cli lists `@sous-run/view` in `devDependencies`, so `pnpm -r run build` builds view first. cli's
+  `tsc -b` reads the contract through the type import, as the old cli did with the same tsconfig.
+- `serve.ts viewFolder()` takes the first folder with an `index.html`. The test option `view` comes
+  first, then `<cli>/view` (the packed copy), then `packages/view/dist`, found by
+  `createRequire(import.meta.url).resolve("@sous-run/view/package.json")`. An installed cli has no
+  view package, so the resolve fails quietly and only the packed copy counts.
+- `scripts/pack.mjs` (prepack) fails when `../view/dist/index.html` is missing, and copies
+  `../view/dist` to `packages/cli/view`. `pack.mjs clean` (postpack) removes it. cli's `files`
+  gains `view`, and stage 7 drops `page`. `.gitignore` gains `packages/cli/view/`.
+- In dev, `vite` serves the page and proxies `/api` and every POST to `sous serve --new-page` on
+  4318. The proxy sets the Host and removes the Origin header, which the server would refuse. A GET
+  for a page stays with Vite.
+- Stage 2 checks that `pnpm install` with pnpm 10 gives a working `vite build`. pnpm 10 runs no
+  install script unless `onlyBuiltDependencies` lists the package.
+
+## 10. Decisions
+
+Each is a choice made here without the owner. PLAN.md's decision log has one line for each.
+
+1. Decision: the page polls the open run and home each second while the tab shows
+   (`refetchInterval: 1000`), and invalidates both after a POST. Catalog queries refetch on focus.
+   Reason: the old `live.ts` read the deleted engine, a second leaves slack under gate 9, and
+   structural sharing keeps unchanged data from redrawing.
+2. Decision: a send to several writes one line per member, each after the first with `group` set
+   to the first line's `seq`. Reason: grouping by text or by adjacent lines breaks when the brief
+   falls between them or a member sends the same words twice.
+3. Decision: the new page is behind `sous serve --new-page` until stage 7. Reason: the old page's
+   tests must pass until the switch.
+4. Decision: path routes with `base: "/"`, not the old hash routes. Reason: the server falls back
+   to `index.html`, and `base: "./"` breaks nested paths.
+5. Decision: the known projects are the serve folder and each top run's `projectDir` that still
+   exists. The catalog reads each and the user scope, and Start uses the one picked. Reason: E
+   shows several projects, and the runs record the folders sous ran in.
+6. Decision: a run shows the avatars stored when it started, and an older run picks from the
+   agent's name. Reason: a half-bad line then shows the same on runs and on the agent page.
+7. Decision: `sous check` checks a workflow's agent files, and an agent file when no workflow has
+   the name. Reason: gate 8 needs check to name a bad line, and check reads only workflows today.
+8. Decision: a workflow's graph draws every route, a team run the `next` routes and each route
+   taken or failed, and a session no graph but E's soloCard. The team hint says any member may
+   hand to any other. Reason: `teamOfNames` links every member to every other, and E's hint does
+   not match the code.
+9. Decision: Base UI Toast and Drawer, not sonner and vaul. Reason: both add a `<style>` tag that
+   the CSP blocks, and vaul's README says it is unmaintained.
+10. Decision: `CSPProvider` with `disableStyleElements`. Reason: ScrollArea and Select add style
+    tags otherwise.
+11. Decision: ELK runs on the main thread from `elk.bundled.js`, behind `layoutTeam()`. If stage
+    4's shots miss E, port E's `graph()` behind the same function. Reason: a team has about ten
+    nodes, and the bundled file needs no worker and no eval.
+12. Decision: the MCP list shows the kind and masked address in place of a tool count, no catalog
+    reads rulesync, and a name in several files lists each config. Reason: no file sous reads
+    holds a server's tools, and one config would hide a Codex server of the same name.
+13. Decision: no `CALLERS` row for view. Reason: cli imports only types, and the row would force
+    imports cli does not use.
+14. Decision: with no Chromium, the stories fail and name the install command. Reason: a skipped
+    story would pass a broken page.
+15. Decision: a member shows joined while its hold's pid lives, with no leave button. Reason: the
+    pid ends when the person leaves, and the page sees it within a second.
+16. Decision: the join line runs node on the server's own `dist/cli.js` with `SOUS_HOME` set, and
+    Copy command stays `sous join <run> <member>`. Reason: an app opened from the Dock may not
+    have `sous` on its `PATH`, and a dev build must join through its own code.
+17. Decision: E's thread kinds come from record fields, as section 1 lists. Reason: the record has
+    no such kinds.
+18. Decision: setup shows done after its turn, also in a running run. Reason: E's data shows it,
+    and setup's work ends with its handoff to the start member.
+19. Decision: Discard asks in an AlertDialog first. Reason: `sous discard` deletes the run's files
+    and worktree, and Discard sits beside Resume.
+20. Decision: browser stories use the playwright library under node:test. Reason: cli's tests
+    already run there on a temporary HOME, so `pnpm test` keeps one runner.
+21. Decision: panels focus with `preventScroll`, stay inside the canvas, and Popover and Menu are
+    not modal. Reason: gate 2 says no panel moves the page, and a plain focus scrolls.
+22. Decision: localStorage keeps five prefs, each access in a try and catch. Reason: gate 6 says
+    the browser remembers the choice, and a private window can throw.
+23. Decision: Approve takes an optional note, sent as `Approved.`, a blank line and the note, and
+    Send back is a tell to the asker. Reason: gate 4 asks for a note on both, and the member reads
+    the note in the approval's prompt.
+24. Decision: filters and the member route replace the history entry. Reason: Back should leave
+    the run page, not undo a click.
+25. Decision: port the old redaction and MCP masking whole, and redact workflow sources, agent
+    instructions and skill bodies. Reason: those files may hold a token.
+26. Decision: a user workflow's page has a select of the known projects. Reason: E says "in the
+    project you pick" for a workflow with no project.
+27. Decision: elkjs 0.13.0. Reason: it is the newest release before 2026-11-21 with
+    `lib/elk.bundled.js`.
+28. Decision: E's disabled Edit and New agent are `aria-disabled` buttons in a Base UI Tooltip.
+    Reason: a disabled button gets no hover or focus, so its title would never show.
+
+## 11. E behavior checklist
+
+Each bullet is a behavior of `mocks/e-graph-chat/app.js` and the file in `packages/view/src` that
+builds it. Texts are E's, word for word. The build-planner makes tickets from this list.
+
+### shell/shell.tsx, topbar.tsx, router.tsx, pages/not-found.tsx
+- A navigation remembers the last Run and Build page (prefs), clears the selection, resets the
+  phone tab and closes the phone sidebar.
+- `/runs/$id/$member` opens that member's card. The Join menu opens only on a click of Join.
+- Escape closes the open menu, else the selection and card, else the drawer. Cmd or Ctrl+Enter
+  clicks Send, Send answer or Approve. A click outside closes a menu.
+- An unknown name shows E's "No such run", workflow, agent, skill or server page.
+- The topbar's "Open the sidebar" opens the drawer, its where label names the page or the run,
+  and its needs count links home, titled "N runs need you".
+- E's mock control, the sample state switch, is not built.
+
+### shell/sidebar.tsx, run-groups.ts
+- The Run and Build switch opens the last page of that mode.
+- Run mode has Home with a needs count, "Start a run", and "Runs by" with project and status.
+- Runs sort waiting first, then running, then the rest, then by age. The age is the oldest need's
+  time, else the start, else the end. A row has the run icon, the title and E's `shortAge`.
+- Project groups fold, and a folded group still shows its waiting runs. A group head has a titled
+  needs dot and a count. Status groups are Needs you, Running and Finished.
+- Build mode lists Workflows ("1 warning" when the check has problems), Agents (an avatar of 18,
+  the model without "-codex", and a disabled "New agent" with its hint), Skills and MCP, each
+  group with a count.
+- The side list keeps its scroll position as the page redraws.
+
+### ui/icons.tsx, ui/avatar.tsx
+- Run icons and words for each status, with "Needs you" for waiting.
+- Member icons by state. Working uses running, asking uses waiting, not started is a dashed
+  circle, and the others have their own.
+- An avatar is its shape in its color. You, done, setup (stone), a helper (a dashed circle) and
+  @everyone have E's own drawings. The letter shows at size 18 or more. `avStack` shows up to 3.
+
+### pages/run.tsx, run-head.tsx
+- Actions are Stop for a running or waiting run, Discard for a done one, and Resume and Discard
+  otherwise. Discard asks first (decision 19).
+- The meta line has the status, the id, the branch with a copy button or "Works in folder", the
+  Workflow link, "One session" or the team, the Project and Started.
+- On a phone the tabs are Team or Session, and Thread with a count and a dot for an open need. The
+  Thread tab scrolls the thread to the bottom.
+- Opening the thread sets the Thread tab on a phone, else unfolds the pane, and focuses the box
+  with `preventScroll`.
+
+### graph/layout.ts
+- Sizes are E's. Members are 212x70 and 60 apart, setup is 180x52 and done 88x34. Helpers (148
+  wide) and "you" (92 wide) are 36 tall and 12 apart. The padding is 28.
+- A forward and back pair between neighbors sits 14 each side of the middle. Back skips take lanes
+  on the left from `min(0, minX) - 26`, and forward skips on the right from `gapMaxX + 26`, 30
+  apart.
+- Helpers and "you" sit beside their member, in a column at
+  `max(NW + 64, laneMaxX + 32, NW + personLw + 44)`.
+- `labelWidth` is `run.length * 7.3 + 12` for a command, else 62 for an approval, plus 20 for a
+  fail and 24 for a count.
+
+### graph/team-graph.tsx, member-node.tsx, route-edge.tsx, center.ts
+- Edges are ask (the open route to you), idle-person (a route to you never taken), last and taken,
+  with E's four arrowheads. Helper edges run from the member that started the helper.
+- A route label is a button "Route a to b" with the command or "approval", a fail icon titled "The
+  last attempt failed", and a count titled "Taken N time(s)", from `routeStats`.
+- Nodes are notstarted, working, asking, joined, lit (the holder) or setup, with the state icon and
+  E's `memberLine`. On a workflow page the line is the model and effort, setup's "built in" line,
+  or the "no agent file" line.
+- The done node lights when the run is done. The "you" node asks while a need is open, with the
+  count when there are several. A helper node has its avatar, name, and "helper" or "joined".
+- The canvas hint differs on a run and on a workflow. `centerGraph` runs when a run opens.
+- A click on a node toggles its card and filter, and one on a label or edge toggles the route
+  filter. The done, "you" and helper nodes open their cards. A click on the empty canvas clears.
+
+### graph/strip.tsx, chat/pane.tsx
+- With a need, the strip has the asker's avatar, its ask, the time, the first line, and Review or
+  Answer, plus the count when there are several. Otherwise it has the last message as "X to Y"
+  and "Open the thread".
+- The pane's head has "Thread", a count, and "Fold the thread". The rail has "Open the thread", a
+  count, a needs button, and up to 3 recent speakers.
+- The pane keeps the box's text through a fold, and scrolls to the bottom when it opens.
+
+### chat/thread.tsx, entry.tsx, filter-bar.tsx
+- A brief is mine, with "The full brief" toggle when the full text is much longer.
+- A setup entry is a line from setup on the setup to start route. A helper entry says "X started a
+  helper, Y, to <task>" and lights both members.
+- A failed entry says the handoff did not go through and the work stayed, with the gate line.
+- An open question or approval has the asks style and its tag, and an open approval shows the
+  draft. A closed one shows its tag and text.
+- An answer is mine. An approved entry is "You approved the draft of X." and the note. A result has
+  its gate line and the result box. Any other message from the person is mine, and one from a
+  helper has the helper tag.
+- Names are buttons, chips show the receivers, and "You to" heads my messages.
+- A gate line says "passed in X" or "failed", and toggles its output with `aria-expanded`.
+- A member filter shows "Only what X sent or got", and a route filter "Only a to b" with the
+  route's rule and count. "Show all" clears. An empty filter says nothing is on it yet.
+- The end line names a done, failed or stopped run with its reason, and says Resume goes on.
+- The live line says "X is <now>", or "X is working", with typing dots that stop under reduced
+  motion.
+- Hovering a row lights its arrow and both members, or its members when it has no route.
+- E's joinedBar is not built (decision 15).
+
+### chat/box.tsx, mention.tsx, recipients.ts
+- The default receiver is the asker, else the holder unless it is setup, else the first member.
+- The To row has the label, the chips, an @ button "Add a member", and "Back to the approval" or
+  "Back to your answer" after a switch.
+- The placeholder names the chips or says to type @. A closed box says the run is done, or to
+  resume it.
+- Question mode has "Answer", the asker's chip, "Write to someone else", its placeholder and hint,
+  and "Send answer". "Write to someone else" drops the chip and leaves the mode, and "Back to"
+  returns.
+- Approval mode has the chip, "waits for your approval", the note placeholder, "Approve runs `cmd`
+  next." when `Need.next` is set, Send back and Approve.
+- Message mode hints "Type @ to add a member, or @everyone.", or "⌘Enter sends." in a session, and
+  has Send.
+- An empty send or answer focuses the box. Send back with no note sets the placeholder "Write what
+  should change, then send it back."
+- `@` at the start or after a space opens the list, except in a session. The list heads "Send to",
+  then everyone and each member with its `memberLine`. It filters by prefix and leaves out names
+  already picked. Its footer says "Each one you add gets the message."
+- A pick removes the typed `@query`. Everyone replaces the chips, and any other pick removes
+  everyone. The arrows wrap, Enter or Tab picks, and Escape closes.
+
+### pages/solo-card.tsx, member/card.tsx, end-card.tsx, helper-card.tsx, join.tsx
+- A session's one card has the agent, or "a plain Claude Code session", the state line, the last
+  text or "Nothing yet.", and the Join actions unless the run ended.
+- On a workflow, a member card has the agent's description, setup's "Built in" text or the "No
+  agent file" text, then Agent, Model, Session ("a fresh one each turn" when fresh) and "Hands
+  to", with the person as "you".
+- On a run, Now has E's text for each state, then the last text, Agent ("built in", a link, or
+  none), Model, Session, and Helpers as buttons that open their cards.
+- On a phone, "See its messages" filters to the member and opens the Thread tab.
+- The Join actions show unless the run ended. Message (none for a helper) sets the box's receiver
+  and opens the thread. "Join in app" is disabled before the member starts. Its menu "Open with"
+  lists each app with "last used ✓", then "Copy command", and a copy shows a toast.
+- The done card has the result, or how a handoff to done ends the run.
+- The "you" card names who waits, says the box takes the answer, and lists each open need with
+  "Approve or send back" or "Answer". With none, it says how a member reaches you.
+- The helper card says "helper of X", its Now, the last text or result, the Session id, and Join.
+- A card sits right of its node, else left, else below or above, inside the canvas, and follows
+  scroll and resize. At 760 wide or less it is a sheet. The Join menu opens upward when low.
+
+### pages/home.tsx, needs-card.tsx
+- The head has "Start a run". Needs you, Running and Finished each have a count, and an empty Needs
+  you says "Nothing needs you."
+- A needs card has the title link, the project, the avatar and the ask. A question card has its
+  placeholder, "Send answer" and "The run goes on as soon as you answer." An approval card has the
+  draft, Approve, Send back and "Approve runs `cmd` next."
+- A running row says "X is <now>" and "project, started <ago>". A finished row says "project,
+  <status> <ago>" and the result or reason.
+
+### pages/start.tsx, workflow.tsx
+- Start's project select lists the known projects, with the worktree hint. The sizes are a toggle
+  with E's text for each.
+- Session has the prompt and the agent select with "None, a plain Claude Code session". Team has
+  the agent chips, "Add an agent", the hint (decision 8) and the brief. Workflow has the select,
+  the description, "See its team", and the inputs with required, the default and the description
+  as placeholder. Start says "Runs in the background. Its page opens."
+- A workflow page's head has the name, a disabled Edit with its hint, and the description. Its meta
+  has the file, the project or "any", where it works, and the `sous check` result.
+- Its tabs are Team and Details. Details has Start with the inputs and "in <project>", or the
+  project select (decision 26), the Brief with `{{name}}` marked, the check, Last runs or "No runs
+  yet.", and the source with line numbers.
+
+### pages/agent.tsx, avatar-block.tsx, catalog-list.tsx, skill.tsx, mcp.tsx
+- An agent page's head has an avatar of 36 and a disabled Edit. Its rows are Avatar, Runs on,
+  Model, Effort, Tools ("all" or the list), Skills (chips that link, or text), MCP servers (chips,
+  or "none") and File, then the Instructions. Used by lists the workflows, or says a team of agent
+  names can still start it.
+- The avatar block says "shape, color", with ", picked from the name" for a picked key. It shows
+  the line in Claude syntax `avatar: { shape: x, color: y }` or Codex syntax
+  `avatar = { shape = "x", color = "y" }`, the 5 shapes and 7 colors as swatches with their hint,
+  and E's text on where the avatar shows.
+- List rows show a workflow's project or "every project", an agent's program and model with a
+  disabled "New agent", who uses a skill or "no agent lists it", and an MCP server's kind, address
+  (decision 12) and where.
+- A skill page has File and Used by, or E's text for none. An MCP page has Kind, Address, Scope,
+  Secrets (the env, or "none") and Used by, or "No agent lists it."

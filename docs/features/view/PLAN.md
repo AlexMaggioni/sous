@@ -76,9 +76,10 @@ with `colorScheme` light and dark.
   Plex Mono.
 - One standout per page. On a run and a workflow it is the graph. Nothing else glows or moves,
   except the running spinner and the typing dots, and both stop under reduced motion.
-- Avatars come from a small muted palette: sage, lavender, teal, rose, olive, sand, slate, stone.
-  The shapes are blob, hex, square, drop and circle. An agent with no avatar line gets a shape and
-  color picked from its name, so it stays the same on every load.
+- Avatars come from a small muted palette. A pick from the name uses E's seven colors: sage,
+  lavender, teal, rose, olive, sand and slate. Stone is for setup, and an avatar line accepts all
+  eight. The shapes are blob, hex, square, drop and circle. An agent with no avatar line gets a
+  shape and color picked from its name, so it stays the same on every load.
 - Copy is plain: sentence case, no emojis, no em dashes, the words of `rules/unslop.md`.
 - Every action works from the keyboard, and focus is always visible.
 
@@ -93,22 +94,24 @@ and whether it is maintained before adding it.
 | The page | React, Vite, `@vitejs/plugin-react` | The libraries below are React. The old view at `a3294b40^` used the same. |
 | Routes and data | `@tanstack/react-router`, `@tanstack/react-query` | The old view's shell used them. Keep them if the shell comes back whole. |
 | Menus, popovers, tabs, toggle groups, tooltips, dialogs | Base UI | Behavior only: keyboard, focus, accessibility. The styles are E's. |
-| The team graph | `@xyflow/react` (React Flow) | Nodes are our cards, edges our arrows. Clicks, hover, focus and fit-to-view come with it. Dragging nodes and wheel zoom are off. |
-| Graph layout | `elkjs`, layered | Places members top to bottom in workflow order, and routes back edges and skips. Run it off the main thread if it is slow. |
+| The team graph | `@xyflow/react` (React Flow) | Nodes are our cards, edges our arrows. Clicks, hover and focus come with it. The graph sits at zoom 1 in a canvas that scrolls, with no fit-to-view, dragging or wheel zoom. |
+| Graph layout | `elkjs`, layered | Places members top to bottom in workflow order, and routes back edges and skips. It runs on the main thread from `elk.bundled.js`. |
 | The @ list in the box | `cmdk` | Arrow keys, Enter and filtering in the list. |
-| Member card on a phone | `vaul` | A bottom sheet that drags down to close. If it is no longer maintained, use Base UI's dialog as a plain sheet. |
-| Toasts ("Command copied", "Sent to everyone") | `sonner` | Stacking and timing done right. |
+| Member card and sidebar on a phone | Base UI Drawer | A sheet that swipes to close. vaul is unmaintained and adds a `<style>` tag. |
+| Toasts ("Command copied", "Sent to everyone") | Base UI Toast | Stacking and timing, with no `<style>` tag as sonner adds. |
 | Message bodies and agent instructions | `react-markdown`, `remark-gfm` | Members write markdown. |
 | Fonts | `@fontsource/ibm-plex-sans`, `@fontsource/ibm-plex-mono`, `@fontsource-variable/newsreader` | The page's security policy allows only its own origin, so fonts ship with the page. |
-| Tests | `vitest`, `@testing-library/react`, `jsdom`, `@playwright/test`, `@axe-core/playwright` | Unit tests, browser stories and accessibility checks. |
+| Tests | `vitest`, `@testing-library/react`, `@testing-library/dom`, `jsdom`, the `playwright` library under node:test, `@axe-core/playwright` | Unit tests, browser stories and accessibility checks. The stories run in cli's node:test, not `@playwright/test`. |
 
 Not used: Tailwind (E's plain CSS is already proven at both widths and in both themes), shadcn
 (we would restyle its default look away), NumberFlow (no numbers to animate), Magic UI,
 Aceternity, RareUI and 21st.dev (one standout per page), an icon library (port E's inline icons).
 
-The page's security policy is `default-src 'self'; style-src 'self'` (`packages/cli/src/serve.ts`).
-React's style props are allowed. A library that adds a `<style>` tag at runtime is blocked, so
-import its CSS as a file. Check Sonner and Vaul for this.
+The page's security policy is `default-src 'self'; style-src 'self'; script-src 'self'; img-src
+'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'`
+(`packages/cli/src/serve.ts`). React's style props are allowed. A library that adds a `<style>`
+tag at runtime is blocked, so import its CSS as a file. Base UI adds such tags for ScrollArea and
+Select unless the app sits in its `CSPProvider` with `disableStyleElements`.
 
 ### The graph: test ELK first
 
@@ -275,4 +278,31 @@ Each gate is done when the verifier's script for it passes and its evidence is i
 
 Choices made while building, without the owner. Add one line each, with the reason.
 
-- (none yet)
+- Decision: the page polls the open run and home each second. Reason: the old event stream read the deleted engine, and a second meets gate 9.
+- Decision: a send to several writes one line per member, grouped by the first line's `seq`. Reason: grouping by text or by adjacent lines breaks.
+- Decision: the new page is behind `sous serve --new-page` until stage 7. Reason: the old page's tests must pass until the switch.
+- Decision: path routes with `base: "/"`. Reason: the server falls back to `index.html`, and `base: "./"` breaks nested paths.
+- Decision: the known projects are the serve folder and each top run's project folder. Reason: E shows several projects, and runs record them.
+- Decision: a run shows the avatars stored when it started, and an older run picks from the name. Reason: a half-bad line shows the same everywhere.
+- Decision: `sous check` also checks agent files. Reason: gate 8 needs it to name a bad avatar line.
+- Decision: a session has no graph and shows E's soloCard, a team run draws `next` and taken routes, and the team hint says any member may hand to any other. Reason: a team links every member to every other.
+- Decision: Base UI Toast and Drawer, not sonner and vaul. Reason: both add a `<style>` tag the CSP blocks, and vaul is unmaintained.
+- Decision: `CSPProvider` with `disableStyleElements`. Reason: ScrollArea and Select add style tags otherwise.
+- Decision: ELK on the main thread from `elk.bundled.js`. Reason: a team has about ten nodes, and that file needs no worker or eval.
+- Decision: the MCP list shows the kind and masked address, not tools, and no catalog reads rulesync. Reason: no file sous reads holds a server's tools.
+- Decision: no `CALLERS` row for view. Reason: cli imports only its types.
+- Decision: without Chromium the browser stories fail. Reason: a skipped story would pass a broken page.
+- Decision: joined lasts while the hold's pid lives, with no leave button. Reason: the pid ends when the person leaves.
+- Decision: the join line runs node on the server's `dist/cli.js`. Reason: an app opened from the Dock may not have `sous` on its PATH.
+- Decision: E's thread kinds come from record fields. Reason: the record has no such kinds.
+- Decision: setup shows done after its turn, also in a running run. Reason: E's data shows it, and setup's work ends with its handoff.
+- Decision: Discard asks first. Reason: it deletes the run's files and worktree.
+- Decision: browser stories use the playwright library under node:test. Reason: one runner for `pnpm test`, on the temporary HOME.
+- Decision: panels focus with `preventScroll`, stay in the canvas and are not modal. Reason: gate 2 says no panel moves the page.
+- Decision: localStorage prefs, each access in a try and catch. Reason: a private window can throw.
+- Decision: Approve takes an optional note, and Send back is a tell to the asker. Reason: gate 4 asks for a note on both.
+- Decision: filters and the member route replace the history entry. Reason: Back should leave the run page.
+- Decision: port the old redaction and run it over the file texts the catalog sends. Reason: those files may hold a token.
+- Decision: a user workflow's page has a project select. Reason: E says "in the project you pick".
+- Decision: elkjs 0.13.0. Reason: the newest release before 2026-11-21 with `lib/elk.bundled.js`.
+- Decision: disabled Edit and New agent are `aria-disabled` buttons in a Tooltip. Reason: a disabled button shows no title.
