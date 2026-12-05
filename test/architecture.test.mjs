@@ -29,8 +29,8 @@ const ts = createRequire(import.meta.url)("typescript");
 const SCOPE = "@sous-run";
 
 /** The only packages. cli is the sous command: it runs the runs and serves their page. harnesses
- *  runs a session on Claude Code or Codex. */
-const PACKAGES = ["cli", "harnesses"];
+ *  runs a session on Claude Code or Codex. view is the page that sous serve sends. */
+const PACKAGES = ["cli", "harnesses", "view"];
 
 /** Old folder names of the table's packages, while the refactor moves them. Empty at the end. */
 const OLD_NAMES = {};
@@ -41,8 +41,17 @@ const OLD_NAMES = {};
  * harnesses import nothing of ours.
  */
 const MAY_IMPORT = {
-  cli: { ours: ["harnesses"], outside: ["yaml", "smol-toml"] },
+  // cli imports only view's types, from view's contract.
+  cli: { ours: ["harnesses", "view"], outside: ["yaml", "smol-toml"] },
   harnesses: { ours: [], outside: ["@anthropic-ai/claude-agent-sdk", "typebox", "yaml", "smol-toml"] },
+  view: {
+    ours: [],
+    outside: [
+      "react", "react-dom", "@tanstack/react-router", "@tanstack/react-query", "@base-ui/react",
+      "@xyflow/react", "elkjs", "cmdk", "react-markdown", "remark-gfm",
+      "@fontsource/ibm-plex-sans", "@fontsource/ibm-plex-mono", "@fontsource-variable/newsreader",
+    ],
+  },
 };
 
 /** No file of any package imports these. */
