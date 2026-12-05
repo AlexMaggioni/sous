@@ -12,31 +12,37 @@
   h2 { font: 500 15px/1.4 var(--sans); margin: 0 0 4px; }
   p { margin: 0 0 12px; color: var(--text-muted); max-width: 64ch; }
   .lead { font-size: 14px; color: var(--text); }
-  ol { list-style: none; padding: 0; margin: 32px 0; }
+  ol { list-style: none; padding: 0; margin: 12px 0 32px; }
   li { padding: 16px 0; border-top: 1px solid var(--border); }
   li:last-child { border-bottom: 1px solid var(--border); }
   a { color: inherit; }
   .open { font-family: var(--mono); font-size: 12px; margin-left: 8px; color: var(--text-muted); }
   ul.same { margin: 0 0 12px; padding-left: 18px; color: var(--text-muted); }
+  main > h2 { margin-top: 32px; font-size: 13px; color: var(--text-muted); }
   ul.same li { border: 0; padding: 2px 0; }
 </style>
 </head>
 <body>
 <main>
-  <h1>The sous page, four proposals</h1>
+  <h1>The sous page, mocks</h1>
   <p class="lead">Static mocks to compare directions before any code. They share the same sample data, colors and fonts, so what differs is the layout and how a run reads.</p>
-  <p>Each mock has a small dashed box at the bottom right. It is not part of the design. It lists every screen and switches light and dark.</p>
+  <p>Each mock has a small dashed box in a corner. It is not part of the design. It lists every screen and switches light and dark.</p>
 
+  <h2>Round 2</h2>
+  <p>B, reworked from your answers. Each agent has an avatar set by a line in its agent file. @ names one member, several, or @everyone. The graph is the base of a run page, and the thread is a chat pane beside it that folds to a thin rail. The Run sidebar groups runs by project or by status.</p>
+  <ol id="round2"></ol>
+
+  <h2>Round 1</h2>
   <ol id="list"></ol>
 
-  <h2>What every proposal keeps</h2>
+  <h2>What every mock keeps</h2>
   <ul class="same">
     <li>Two modes: Run (home, runs, start) and Build (workflows, agents, skills, MCP servers).</li>
     <li>A run shows what needs you, the thread with a box to write in, and the team graph.</li>
     <li>A member's panel opens without moving the page, with Message and a Join split button.</li>
     <li>The branch name only, no diff. No transcript page. No cost, tokens or timeline.</li>
   </ul>
-  <p>Tell me what you prefer in each, even one part of one, and I will merge them into one direction for the next round.</p>
+  <p>Tell me what to change in E, even one part of one screen, and I will fold it into the next round.</p>
 </main>
 <script>
   const proposals = [
@@ -45,9 +51,12 @@
     { folder: "c-chat", name: "C. Chat with the team", text: "Runs listed like conversations. A run reads as a chat, with the team as a strip of members in the header and a drawer for a member." },
     { folder: "d-lanes", name: "D. Lanes", text: "The thread and the graph in one view: a lane per member, each message an arrow from sender to receiver, in order going down." },
   ];
-  document.getElementById("list").innerHTML = proposals
-    .map((p) => `<li><h2><a href="${p.folder}/index.html#home">${p.name}</a><span class="open">${p.folder}/</span></h2><p>${p.text}</p></li>`)
-    .join("");
+  const round2 = [
+    { folder: "e-graph-chat", name: "E. Graph and chat", text: "The team graph fills the run page, top to bottom. The thread is a chat pane on the right: avatars, \"to\" chips, your messages on the right. Hover a message to light its arrow, click an arrow or a member to read only those messages. When a member asks you, the box becomes the answer box. Fold the pane and a strip on the graph still shows what needs you. On a phone, Team and Thread are two tabs." },
+  ];
+  const item = (p) => `<li><h2><a href="${p.folder}/index.html#home">${p.name}</a><span class="open">${p.folder}/</span></h2><p>${p.text}</p></li>`;
+  document.getElementById("round2").innerHTML = round2.map(item).join("");
+  document.getElementById("list").innerHTML = proposals.map(item).join("");
 </script>
 </body>
 </html>
