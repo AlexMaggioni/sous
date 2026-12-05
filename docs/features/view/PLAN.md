@@ -1,0 +1,278 @@
+# The new sous page: goal, plan and process
+
+This file is the brief for building the page `sous serve` opens. It holds what the owner decided,
+the libraries, the process to follow, the stages and the gates that say the work is done. Read it
+before each stage. When the code and this file disagree, check the code, then fix this file.
+
+## Goal
+
+Replace the server-rendered page in `packages/cli` with a React page that looks and works like
+mock E (`docs/features/view/mocks/e-graph-chat/`). E is the spec. It is done when every gate at
+the end of this file holds, `pnpm test` passes, and a pull request is open with CI green. Nobody
+merges it but the owner.
+
+## What the owner decided
+
+These come from the owner's reviews of the mocks, on 2026-12-04 and 2026-12-05. Do not reopen them.
+
+- The UI stays simple. No timeline, no plan (steps) view, no cost or token numbers, no transcript
+  page, no diff. The run page shows the branch name only.
+- Two modes in one sidebar, with a switch. Run has home, the runs and Start. Build has workflows,
+  agents, skills and MCP servers.
+- The team graph is the base of a run page. The thread is a chat pane beside it that folds to a
+  thin rail. When it is folded, a strip on the graph still shows what needs the person.
+- Each agent has an avatar, a shape and a muted color, never copper. A line in the agent file sets
+  it. The same avatar shows on the graph, in the thread, in the box and in the sidebar.
+- In the thread, the sender's avatar and name sit on the left with "to" chips. The person's own
+  messages sit on the right. A gate command is one line under its message. A failed handoff is one
+  compact gray row.
+- @ in the box names one member, several, or @everyone.
+- When a member asks the person, the box becomes the answer box.
+- Hovering a message lights its arrow on the graph. Clicking an arrow shows only that route's
+  messages. Clicking a member shows only its messages and opens its card.
+- A member's card has Message and a Join split button. Join opens the member's session with
+  paradev, Terminal, Ghostty or iTerm, and "Copy command" is always there.
+- A panel that opens on a click never scrolls or moves the page.
+- The Run sidebar groups runs by project or by status, with a switch.
+- Home lists what needs the person first.
+- Creating and editing agents, skills, MCP servers and workflows show as disabled hints. They come
+  later.
+- It works at 1440 and at 375 wide, in light and dark.
+
+## The spec: mock E
+
+Open `docs/features/view/mocks/e-graph-chat/index.html` from file://. The dashed box in a corner
+lists every screen and switches light and dark. These are the screens to build, with the mock
+route for each:
+
+| Screen | Mock route |
+|---|---|
+| Home | `#home` |
+| Start a run (one session, a team of agents, a workflow) | `#start` |
+| Run, a member asks a question | `#run/r-7k2m` |
+| Run, a member's card with the Join menu | `#run/r-7k2m/reviewer` |
+| Run, running | `#run/r-3f9a` |
+| Run, waiting for approval | `#run/r-2b7e` |
+| Run, one session | `#run/r-8c1d` |
+| Run, done | `#run/r-9d4c` |
+| Run, failed | `#run/r-1c5f` |
+| Workflow | `#workflow/implement-ticket` |
+| Agents, and one agent | `#agents`, `#agent/implementer` |
+| Skills, and one skill | `#skills`, `#skill/writing-tests` |
+| MCP servers, and one server | `#mcp`, `#mcp/linear` |
+
+The mock's sample data is `mocks/shared/data.js` plus `e-graph-chat/data-extra.js`. Its colors
+are `mocks/shared/tokens.css`. Its styles are `e-graph-chat/style.css`. Its behavior is
+`e-graph-chat/app.js`.
+
+To screenshot a mock screen or a page, run Playwright's Chromium headless at 1440x900 and 375x812,
+with `colorScheme` light and dark.
+
+## UI rules
+
+- Flat and neutral. Copper means only "needs you". Blue means running, red means failed. The
+  primary button is ink.
+- Font weights 400 and 500 only. Titles are Newsreader 24/500. Body is IBM Plex Sans, code IBM
+  Plex Mono.
+- One standout per page. On a run and a workflow it is the graph. Nothing else glows or moves,
+  except the running spinner and the typing dots, and both stop under reduced motion.
+- Avatars come from a small muted palette: sage, lavender, teal, rose, olive, sand, slate, stone.
+  The shapes are blob, hex, square, drop and circle. An agent with no avatar line gets a shape and
+  color picked from its name, so it stays the same on every load.
+- Copy is plain: sentence case, no emojis, no em dashes, the words of `rules/unslop.md`.
+- Every action works from the keyboard, and focus is always visible.
+
+## Libraries
+
+Name the library for each part in every ticket, so no builder writes its own menu, sheet or
+toast. Pin exact versions, as `packages/cli` does. Check each package's page for its current name
+and whether it is maintained before adding it.
+
+| Part | Library | Why |
+|---|---|---|
+| The page | React, Vite, `@vitejs/plugin-react` | The libraries below are React. The old view at `a3294b40^` used the same. |
+| Routes and data | `@tanstack/react-router`, `@tanstack/react-query` | The old view's shell used them. Keep them if the shell comes back whole. |
+| Menus, popovers, tabs, toggle groups, tooltips, dialogs | Base UI | Behavior only: keyboard, focus, accessibility. The styles are E's. |
+| The team graph | `@xyflow/react` (React Flow) | Nodes are our cards, edges our arrows. Clicks, hover, focus and fit-to-view come with it. Dragging nodes and wheel zoom are off. |
+| Graph layout | `elkjs`, layered | Places members top to bottom in workflow order, and routes back edges and skips. Run it off the main thread if it is slow. |
+| The @ list in the box | `cmdk` | Arrow keys, Enter and filtering in the list. |
+| Member card on a phone | `vaul` | A bottom sheet that drags down to close. If it is no longer maintained, use Base UI's dialog as a plain sheet. |
+| Toasts ("Command copied", "Sent to everyone") | `sonner` | Stacking and timing done right. |
+| Message bodies and agent instructions | `react-markdown`, `remark-gfm` | Members write markdown. |
+| Fonts | `@fontsource/ibm-plex-sans`, `@fontsource/ibm-plex-mono`, `@fontsource-variable/newsreader` | The page's security policy allows only its own origin, so fonts ship with the page. |
+| Tests | `vitest`, `@testing-library/react`, `jsdom`, `@playwright/test`, `@axe-core/playwright` | Unit tests, browser stories and accessibility checks. |
+
+Not used: Tailwind (E's plain CSS is already proven at both widths and in both themes), shadcn
+(we would restyle its default look away), NumberFlow (no numbers to animate), Magic UI,
+Aceternity, RareUI and 21st.dev (one standout per page), an icon library (port E's inline icons).
+
+The page's security policy is `default-src 'self'; style-src 'self'` (`packages/cli/src/serve.ts`).
+React's style props are allowed. A library that adds a `<style>` tag at runtime is blocked, so
+import its CSS as a file. Check Sonner and Vaul for this.
+
+### The graph: test ELK first
+
+The first graph ticket lays out E's sample teams with ELK and compares the screenshots with E's.
+E puts back edges in their own lanes on the left, forward skips on the right, helpers and the
+person in a column on the right, and a forward and back pair side by side. If ELK cannot get
+close, port E's own layout function (`graph()` in `e-graph-chat/app.js`, a pure function from a
+team to positions) and keep React Flow for drawing and clicks. Write the result in the decision
+log below.
+
+## How the code fits
+
+- A new package `packages/view` holds the page. `packages/cli` serves its built files and a JSON
+  API. Before PR #9 it worked this way: `packages/cli/scripts/pack.mjs` copied `view/dist` into
+  `packages/cli/view`, and the cli package's `files` listed `view`. Bring that back.
+- The architecture test (`test/architecture.test.mjs`) needs a `view` row and a cli row that may
+  import `view`. Change the tables in a commit of their own, before the code that needs them.
+  Before PR #9, the cli row was `{ ours: ["engine", "view"] }`, and the view package exported its
+  API contract types from `src/api/contract.ts`.
+- From the old view at `a3294b40^:packages/view`, keep what `docs/features/teams/DESIGN.md`
+  planned to keep (the shell and the parts) and still fits. Write the pages new from E, since the
+  run data changed with the teams switch. The old graph code drew the old steps model and does
+  not carry over.
+- The server keeps its POST actions (`tell`, `approve`, `stop`, `resume` in `serve.ts`) and adds
+  GET routes for JSON, a start action, and live updates. The old server had live updates in
+  `a3294b40^:packages/cli/src/serve/live.ts`. Check whether it fits.
+- Browser stories live in `packages/cli/test`, since cli serves the page and owns the run store.
+  They run on a fixture home whose runs match E's sample runs, so each screenshot compares with
+  the same mock screen. Fixture builders go in `packages/cli/test/helpers/`.
+- CI does not install a browser today (`.github/workflows/ci.yml` and `release.yml`). Add a step
+  that installs Chromium for Playwright before `pnpm test`.
+
+## Backend work the page needs
+
+- **Avatar line.** `packages/cli/src/agents.ts` reads `avatar: { shape, color }` from an agent
+  file's front matter. A missing or bad line falls back to the pick from the name, and
+  `sous check` names a bad line.
+- **Skills line, shown only.** The agent page shows the `skills:` line of an agent file. Making a
+  session load only those skills is a separate change, not part of this goal.
+- **Several members.** `sous tell <run> [member]` reaches one member. A message to several members
+  or to everyone sends one tell per member, and the thread shows it once, with all its "to" chips.
+- **Projects.** A run's project is the repository it works in. The data contract names it, so the
+  sidebar can group by it.
+- **Start.** The page starts the three sizes of run, as `sous run` does: one session from a
+  prompt, a team from agent names in order, and a saved workflow with its inputs.
+- **Join.** `sous join <run> <member>` opens a member's session and the run goes on when the person
+  leaves. Every "Open with" choice runs that same command, so sous keeps its join rules:
+  - paradev: `paradev worktrees open --path <worktree>` gives the workspace, then
+    `paradev terminals create --workspace <id> --local --command "sous join <run> <member>"`.
+    Check the commands with `--help` first (`~/.paradev/bin/paradev`, v2.0.12 on 2026-12-05).
+  - Terminal, iTerm and Ghostty: open the app on that command. List only the apps found on the
+    machine.
+  - "Copy command" copies `sous join <run> <member>`, always.
+
+## Process
+
+### For any new screen, now and later
+
+1. Mock first, in `docs/features/view/mocks/`, as static HTML on the shared data and tokens. The
+   owner picks or adjusts. No code before that.
+2. The picked mock is the spec. Take its screenshots at 1440 and 375, light and dark.
+3. Build with the library table above. Name the library in the ticket.
+4. Screenshot the real page on the fixture home at the same sizes, and compare side by side with
+   the mock. Fix every difference that a person would notice, or write down why it differs.
+5. Run the axe check and a keyboard pass.
+
+### For this build
+
+- Each stage: the build-planner agent turns the stage into tickets. Each ticket gets an
+  implementer (tests first, locked once they fail for the right reason) and a reviewer. They
+  loop until no blocker is left. Warnings and nits never start another round. After three
+  rounds, the lead decides.
+- When a stage's tickets are in, one review of the whole stage's change, then `pnpm test`, then a
+  commit. Never weaken a test. No limit on how many agents run at once. A test that fails under
+  load runs again alone before it counts as a failure.
+- The verifier proves each gate with a script that reruns with no agent, and records its
+  evidence in `docs/proof/view/`.
+- The lead does the QA that would need the owner: the page through a browser, Join through the
+  apps. Opening a real app happens once, at the end, and gets closed after.
+- When E cannot be built as drawn, or the data does not exist, pick the simplest choice that keeps
+  E's look, write it in the decision log, and go on. The owner reads the log at the end.
+- Tests follow `AGENTS.md`: deterministic, no credentials, on a temporary HOME. The one live
+  story runs on Haiku at low effort, with a small budget.
+
+## Stages
+
+0. **Branch.** Start branch `view-page` from `view-mocks`, so the mocks and this file come along.
+   Commit this file.
+1. **Design.** Write `docs/features/view/DESIGN.md`: the JSON contract (home, run, workflow,
+   agents, skills, MCP servers, live events, start), the routes, the components and the files,
+   and what comes back from `a3294b40^`. The fact-checker tests it against the code, and the
+   gate-checker reads it cold. Fix what they find.
+2. **Skeleton.** The architecture test change, alone. Then `packages/view` with Vite, React,
+   fonts, E's tokens and CSS, the shell (sidebar and topbar), and cli serving the built page, its
+   assets and the JSON API, with `pack.mjs` copying the build. CI installs Chromium.
+3. **Backend.** The avatar line, the skills line on the agent data, tells to several members,
+   projects, the start action, the Join commands, live updates.
+4. **Run pages.** The graph test first, then the graph, the chat pane and its fold and peek strip,
+   the thread, filters and hover, the box in its three modes with @ and @everyone, the member
+   card with Join, Stop and Resume, home, the sidebar by project or status, Start.
+5. **Build pages.** Workflow, agents and agent, skills and skill, MCP servers and server, with
+   create and edit as disabled hints.
+6. **Phone and checks.** The Team and Thread tabs, the bottom sheet, no sideways scroll at 375,
+   the axe and keyboard checks, the proof screenshots next to E's.
+7. **Switch.** Remove the old page (`packages/cli/src/page.ts`, `packages/cli/page/`, the
+   transcript page) and its tests that only test it. Update the README's "The page" section, the
+   sous skill in `packages/cli/skill/sous`, and add a `## <version> (unreleased)` entry to
+   `CHANGELOG.md`. Run the live story. Push the branch and open the pull request.
+
+## Gates
+
+Each gate is done when the verifier's script for it passes and its evidence is in
+`docs/proof/view/`.
+
+1. Every screen in the spec table exists, and its screenshots at 1440x900 and 375x812, light and
+   dark, sit next to E's in the proof folder with no difference a person would notice, or a
+   written reason.
+2. A run page shows the graph as its base. The chat pane folds to a rail and opens again. Folded,
+   a strip on the graph shows what needs the person, with its action. No panel scrolls or moves
+   the page.
+3. The thread shows avatars, "to" chips, the person's messages on the right, a gate command as
+   one line, and a failed handoff as one gray row. Hovering a message lights its arrow. Clicking
+   an arrow or a member filters the thread, and "Show all" clears the filter.
+4. The box answers a question, approves or sends back with a note, and sends a message. In the @
+   list, one member, several, or everyone can be picked by mouse and keyboard. A message to
+   several members reaches each one, and the thread shows it once.
+5. A member's card opens on its node, or as a sheet on a phone. Join opens `sous join` in paradev
+   or an installed terminal app. "Copy command" copies the command, and a toast says so.
+6. The sidebar switches between Run and Build. Runs group by project or by status. Groups fold,
+   and the browser remembers the choice.
+7. The Build pages show a workflow with its graph and details, an agent with its avatar, model,
+   effort, tools, skills, MCP servers, file, instructions and the workflows that use it, a skill,
+   and an MCP server. Create and edit show as disabled hints.
+8. An agent file's avatar line sets the avatar everywhere. A missing line gives a stable pick from
+   the name. `sous check` names a bad line.
+9. A running run's page shows a new message, a status change or a typing line within two seconds,
+   with no reload.
+10. Start begins each of the three sizes of run, and the new run's page opens.
+11. At 375 wide, Team and Thread are tabs, and nothing scrolls the page sideways.
+12. axe finds no serious or critical issue on any screen. Every action works from the keyboard,
+    and focus is always visible.
+13. The browser stories run in `pnpm test` on a temporary HOME, with no credentials, locally and
+    in CI. The live story on Haiku at low effort starts a run whose member asks, answers from the
+    page, and sees the run go on.
+14. The old page and the transcript page are gone. The README, the sous skill and the changelog
+    describe the new page.
+15. `pnpm test` passes. The branch is pushed, a pull request is open on `AlexMaggioni/sous`, and
+    the "Build & test" check is green. It is not merged.
+
+## Repository rules that apply
+
+- `AGENTS.md` holds the rest. The two packages become three. The architecture tables change only
+  in their own commit, never to turn a red test green. Tests never write into the real home
+  folder. A helper that two test files need goes in that package's `test/helpers/`. Docs stay
+  plain and short.
+- `main` takes only pull requests. Push the branch, then open the pull request with
+  `GH_TOKEN=$(gh auth token -u AlexMaggioni) gh pr create -R AlexMaggioni/sous`. Leave the active
+  gh account alone.
+- Commit messages end with the co-author line the session gives. Never commit
+  `docs/features/view/.DS_Store`.
+- Never use a bare `git stash`.
+
+## Decision log
+
+Choices made while building, without the owner. Add one line each, with the reason.
+
+- (none yet)
