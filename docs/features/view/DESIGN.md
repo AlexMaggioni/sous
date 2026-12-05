@@ -45,7 +45,7 @@ export interface RunRow {
   project: Project; // new B4, of RunRecord.projectDir
   needsYou: boolean; // show.ts needsYou
   needs: Need[]; // show.ts openQuestions, oldest seq first
-  holder?: { member: string; state: MemberWord; now?: string }; // new, api.ts holderOf
+  holder?: { member: string; state: MemberWord; now?: string }; // new, api.ts holderOf, now as in MemberView
   avatars: MemberAvatar[]; // new B1
   helpers: HelperRow[]; // helpers.ts helperTree
 }
@@ -77,8 +77,10 @@ export interface TeamGraph {
   asked: string[]; // new, members with an approval route or a message to the person
 }
 // workflow.ts Route. to is a member, PERSON or DONE, and run is the gate command. next is true when
-// Member.next names it. taken, failed and last are new, from api.ts routeStats.
-export interface RouteView { from: string; to: string; run?: string; approval: boolean; next: boolean; taken: number; failed: number; last: boolean }
+// Member.next names it. taken, failed, last and failLast are new, from api.ts routeStats. last marks
+// the route of the run's newest entry. failLast is true when the route's newest entry is a failed
+// check, as E's graph() sets it, and only then does the label show its fail icon.
+export interface RouteView { from: string; to: string; run?: string; approval: boolean; next: boolean; taken: number; failed: number; last: boolean; failLast: boolean }
 export interface MemberView {
   name: string; agent: string; // the Team.members key, and Member.agent, else the name
   agentFile: boolean; program: Program; // RunRecord.agents[name].file is set, and its program
@@ -86,7 +88,7 @@ export interface MemberView {
   avatar: Avatar; // new B1, RunRecord.agents[name].avatar, else pickAvatar(agent)
   state: MemberWord; // new, api.ts memberWord
   lit: boolean; // api.ts litOf
-  now?: { tool?: string; text: string }; // api.ts liveLine and toolSummary
+  now?: string; // api.ts liveLine, page.ts's typing line as one string, E's "X is <now>"
   last?: string; // new, api.ts lastSaid, the member's last text in its transcript
   turns: number; // api.ts turnCount
   session?: string; branch?: string; // MemberState.sessionId, and MemberState.branch, else RunRecord.branch
@@ -103,6 +105,7 @@ export interface MessageEntry {
   text: string; // Message.text. For approved, only the note.
   at: string; steered: boolean; // Message.at and steered
   read: boolean; // Message.read, true when every line is read
+  everyone: boolean; // new, a group whose to holds every member but setup, drawn as E's one "everyone" chip
   check?: Check; // Message.command
 }
 export interface Check { command: string; code: number; output: string; ms: number } // store.ts CommandResult, command is its run
@@ -118,7 +121,8 @@ export interface WorkflowRow {
   project?: Project; // new B4, the known project whose .sous/workflows holds it. None for <home>/workflows.
   description?: string; // new B2, Workflow.description
   members: MemberAvatar[]; // Workflow.team, avatars from the agent files (B1)
-  problems: string[]; // parseWorkflow's problems and each member's agentProblems (B1)
+  problems: string[]; // parseWorkflow's problems. With any, the workflow has no team.
+  warnings: string[]; // each member's agentProblems (B1), and a member with no agent file. The team stays.
   lastRun?: { id: string; status: RunStatus; at: string }; // new, the newest run of this file
 }
 export interface WorkflowMember extends MemberAvatar {
@@ -131,7 +135,7 @@ export interface WorkflowView extends WorkflowRow {
   members: WorkflowMember[];
   inputs: InputSpec[]; place: "worktree" | "folder"; copy: string[]; // the Workflow's
   brief: string; // Workflow.brief, with {{name}} left in
-  team?: TeamGraph; // api.ts graphOf, every route and no counts. None when the file has problems.
+  team?: TeamGraph; // api.ts graphOf, every route and no counts. None when problems is not empty.
   runs: RunRow[]; // the last five runs of this file
   source: string; // the file's text, through redactKnownCredentials (decision 25)
 }
@@ -143,8 +147,10 @@ export interface AgentRow {
   description?: string; // new B2
   avatar: Avatar; // new B1
   model?: string; effort?: string; // ResolvedAgent
-  usedBy: string[]; // new, workflows with a member whose agent is this one
+  usedBy: UsedBy[]; // new, workflows with a member whose agent is this one
 }
+export interface UsedBy { name: string; description?: string; project?: Project } // a workflow, as WorkflowRow names it
+export interface AgentChip { name: string; avatar: Avatar; project?: Project } // an agent, as AgentRow names it
 export interface AgentView extends AgentRow {
   tools?: { allow?: string[]; deny?: string[] }; // ResolvedAgent.tools
   skills?: string[]; // new B2, shown only, none when the file has no line
@@ -156,8 +162,8 @@ export interface AgentView extends AgentRow {
 
 // GET /api/skills and /api/skills/<name>?project=<name>, new, catalog.ts. name is the front
 // matter's, else the folder's. program is claude for .claude/skills, codex for .agents/skills.
-export interface SkillRow { name: string; description?: string; file: string; project?: Project; program: Program }
-export interface SkillView extends SkillRow { body: string; usedBy: string[] } // body through redactKnownCredentials
+export interface SkillRow { name: string; description?: string; file: string; project?: Project; program: Program; usedBy: AgentChip[] }
+export interface SkillView extends SkillRow { body: string } // body through redactKnownCredentials
 
 // GET /api/mcp and /api/mcp/<name>, new, catalog.ts. kind is the type key, else stdio. address is
 // the command and its args, or the url. address, env and headers come masked (section 4).
@@ -166,7 +172,7 @@ export interface McpConfig {
   kind: "stdio" | "http" | "sse"; address: string; env: Record<string, string>; headers: Record<string, string>;
 }
 export interface McpRow { name: string; configs: McpConfig[] } // in the order a program reads them
-export interface McpView extends McpRow { usedBy: string[] } // agents whose mcpServers names it
+export interface McpView extends McpRow { usedBy: AgentChip[] } // agents whose mcpServers names it
 
 // POST /runs, POST /runs/<id>/<act>, GET /api/join-apps
 export type StartRequest = { project: string } & ( // project is a known project's dir (B5)
