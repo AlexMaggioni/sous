@@ -1,7 +1,39 @@
 # Reference
 
-The details of sous that the [README](../README.md) leaves out. `sous help` lists the commands,
-and [the design](features/teams/DESIGN.md) records each choice.
+The details of sous that the [README](../README.md) leaves out. [The design](features/teams/DESIGN.md)
+records each choice.
+
+## Commands
+
+Everything your agent and the page do is a command you can type. `sous help` lists each flag.
+
+| Command | What it does |
+| --- | --- |
+| `sous run "<prompt>"` | starts one session. `--team a,b` starts a chain of agents |
+| `sous run <workflow> --<input> <value>` | starts a workflow |
+| `sous status [run]` | lists what needs you first, then what runs, or shows one run's thread |
+| `sous log <run> [-f]` | prints the messages in full, and `-f` follows the run |
+| `sous wait <run> [--timeout N]` | waits for the run, and its exit code says why it returned |
+| `sous tell <run> [member] "<text>"` | answers a question, or tells members something, also while a turn runs |
+| `sous approve <run> [member] [--note "<text>"]` | approves what waits for you |
+| `sous join <run> <member>` | opens the member's own session in your terminal |
+| `sous stop <run>`, `sous resume <run>` | stops a run and keeps its sessions, and goes on after a stop, a failure or a kill |
+| `sous discard <run>` | deletes a run that ended, with its worktrees and branches |
+| `sous check <workflow or agent>` | names the problems of a workflow or agent file |
+| `sous serve [--port N] [--no-open]` | opens the page |
+
+`--json` on `run`, `status` and `wait` prints JSON for an agent to read. `--wait` on `run`
+follows the run and prints its result.
+
+## How a run works
+
+A run is a list of messages and a loop. A member gets a turn when a message waits for it. Its
+prompt is the brief, then the messages that wait. The turn runs in the member's own session,
+through the Claude Agent SDK on your Claude Code, or through `codex app-server`. When a turn ends
+without a handoff, sous tells the member to continue. It never guesses that an agent is done.
+
+Everything is a file under `~/.sous`. No service runs between runs. Each run has one worker
+process, and `sous resume` starts a new one from the files.
 
 ## Install
 
@@ -55,8 +87,9 @@ Implement this ticket: {{ticket}}
 ```
 
 A member is the agent file of the same name: `<name>.md` in `.claude/agents/` of the project or of
-your home folder, else `<name>.toml` in `.codex/agents/` of the same two. A name with no file runs
-as a plain session.
+your home folder, else `<name>.toml` in `.codex/agents/` of the same two. A `.md` file runs on
+Claude Code and a `.toml` file on Codex. A name with no file runs as a plain Claude Code session,
+so a member runs on Codex only when it has a Codex agent file.
 
 Member options:
 
@@ -75,7 +108,6 @@ Route options:
 | --- | --- |
 | `run` | the command that runs when the handoff is called. It gets the message on stdin and each input as `SOUS_INPUT_<NAME>`. When it fails, its output goes back to the member in the same turn |
 | `approval` | on a route to the person: a person must approve, also in a hands-off run |
-| `result` | on a route to `done`: a JSON schema the message must fit, for a caller that reads the result with code |
 
 `sous check <workflow>` names the problems of a file and of its members' agent files before you
 run it, such as a bad avatar line. `sous check <agent>` checks one agent file when no workflow has
@@ -96,6 +128,24 @@ A worker process runs each run in the background. `sous stop` stops it and keeps
 `sous resume` goes on after a stop or a kill, and `sous discard` deletes a run that ended, with its
 worktrees and branches. The members share the brief and a notes file, `.sous/notes.md`, which
 `.sous/.gitignore` keeps out of their commits.
+
+## What members may do
+
+Nobody watches a member, so it never stops at a permission prompt.
+
+- A Claude Code member loads your user, project and local settings. sous turns on Claude Code's
+  auto mode when the model offers it, and allows each tool request unless the agent file's
+  `tools` or `disallowedTools` refuse the tool.
+- A Codex member works in Codex's workspace-write sandbox, with network access off. sous accepts
+  its requests to run a command or change a file unless the agent file's tool lists refuse them.
+- A worktree keeps a run's changes off your checkout. It is not a sandbox, and a Claude Code
+  member's commands can reach the rest of your machine.
+- sous never commits, merges or pushes. A member or a route's command does, on the run's branch.
+- `--env-file <path>` reaches each turn and route command. `.sous/secrets.env` reaches route
+  commands only, never a session.
+
+To keep a member away from a tool, name it in the agent file's `disallowedTools`, or leave it out
+of `tools`.
 
 ## Helpers and setup
 

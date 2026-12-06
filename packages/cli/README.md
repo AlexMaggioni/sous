@@ -1,14 +1,15 @@
 # @sous-run/cli
 
-The `sous` command. sous gives a task to a team of agents. Each member is a real Claude Code or
-Codex session, with your agent files, your skills and your login. The members hand the work to
-each other with the tool `handoff(to, message)`, your tests can check each handoff, and a member
-asks you when it needs a decision. The run goes on in the background after you close the
-terminal, in a git worktree on a branch of its own.
+The `sous` command. sous orchestrates teams of coding agents. You choose the members, say who may
+hand work to whom, and set what must hold before work moves on. The agents handle the rest. They
+message each other, pass work back and forth, and come to you when they need a decision. Each
+member is a real Claude Code or Codex session, and a team works in the background, in a git
+worktree on a branch of its own.
 
 sous is an agent-native CLI. The package carries a skill, in `skill/sous`, so the agent you
-already work with starts the runs, waits for them and brings you their questions. The
-repository's README shows how to give it to Claude Code or Codex.
+already work with starts the teams, follows them and brings you their questions. The
+[repository's README](https://github.com/AlexMaggioni/sous#readme) shows how to give it to Claude
+Code or Codex.
 
 You need git, Node.js 22 or newer, and Claude Code 2.1.330 or newer or Codex 0.169.x, logged in.
 
