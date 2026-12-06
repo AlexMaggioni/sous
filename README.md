@@ -27,7 +27,7 @@ in a new git worktree, so its changes wait on the branch `sous/<run>` for your r
 sous run "Fix the failing date test."   # one session in a new worktree
 sous run ticket --ticket TK-1           # .sous/workflows/ticket.md, a team with routes
 sous status                             # what needs you first, then what runs
-sous serve                              # the page, at http://127.0.0.1:4318
+sous serve                              # a page to watch and answer the runs
 ```
 
 ## Install
@@ -85,13 +85,15 @@ your home folder, else `<name>.toml` in `.codex/agents/` of the same two. A name
 as a plain session. A route's `run` command runs when the handoff is called, with the message on
 stdin. When it fails, its output goes back to the member in the same turn. `approval: true` on a
 route to the person makes the run wait for your approval. `sous check <workflow>` names the
-problems of a file before you run it.
+problems of a file and of its members' agent files before you run it, such as a bad avatar line.
+`sous check <agent>` checks one agent file when no workflow has that name.
 
 The person is a member too:
 
 - `sous tell <run> [member] "<text>"` answers a question or tells a member something, also while
-  its turn runs.
-- `sous approve <run>` approves what waits for your approval.
+  its turn runs. `sous tell <run> a,b "<text>"` tells each of a and b the same text.
+- `sous approve <run>` approves what waits for your approval. `--note "<text>"` sends the note
+  with it, after `Approved.` and a blank line, and the member reads both as its next prompt.
 - `sous join <run> <member>` opens the member's own session in your terminal. The run goes on when
   you leave.
 - `--hands-off` has the members decide and note what they assumed, and `--overseer <agent>` lets
@@ -118,10 +120,35 @@ worktrees and branches. The members share the brief and a notes file, `.sous/not
 
 ## The page
 
-`sous serve [--port N] [--no-open]` shows the runs in three groups: what needs you, what runs and
-what finished. A run's page is its thread, with each route command under its handoff, a live line
-for each turn that runs, the team as a graph, each member's transcript, and a box to tell or answer
-a member. Approve, Send back, Stop and Resume run the commands' own code.
+`sous serve [--port N] [--no-open]` opens a page of the runs, at http://127.0.0.1:4318. Its sidebar
+has two modes. Run has Home, which lists what needs you first, Start a run, and the runs, grouped
+by project or by status. Build shows the workflows, agents, skills and MCP servers of your projects
+and your home folder. A click on a group's head folds it, and the page remembers it. Creating and
+editing them come later.
+
+- A run's page is its team as a graph, with the thread beside it. The thread folds to a thin rail,
+  and a strip on the graph then shows what needs you, or else the last message. Click a route or a
+  member to see only its messages. The page reads the run again each second.
+- The box under the thread answers a question, approves, or sends the work back with a note. Else
+  it writes to the members you name with @: one, several or `@everyone`.
+- A member's card has Message and Join. Join opens `sous join` in paradev, Terminal, iTerm or
+  Ghostty, whichever this machine has, and Copy command copies the command. The run's head has
+  Stop, Resume and Discard.
+- Start begins the three sizes of run: one session from a prompt, a team from agent names, or a
+  workflow with its inputs.
+- Each agent has an avatar, a shape in a muted color, on the graph, in the thread and in the
+  sidebar. `avatar: { shape: hex, color: teal }` in an agent file sets it, or
+  `avatar = { shape = "hex", color = "teal" }` in a Codex file. Without the line, sous picks one
+  from the name. The shapes are circle, square, hex, blob and drop, and the colors sage,
+  lavender, teal, rose, olive, sand, slate and stone.
+- A skill's page shows its SKILL.md as rendered Markdown, and an agent's page shows its
+  instructions the same way.
+- Cmd+K (Ctrl+K) searches runs, workflows, agents, skills and MCP servers by name, title, project
+  and description. Enter opens the one you pick. Cmd+B (Ctrl+B) hides the sidebar, and the page
+  remembers it.
+
+The page works at 1440 pixels wide and on a phone, in light and dark. Its motion is short, and it
+keeps the fades and drops the movement when the system asks for reduced motion.
 
 ## From an agent session
 
@@ -166,8 +193,9 @@ The [changelog](CHANGELOG.md) says what changed, and how to stop the 0.1.0 servi
 | --- | --- |
 | [`packages/cli`](packages/cli) | the `sous` command: runs, their workers, the tools the agents call, and the page |
 | [`packages/harnesses`](packages/harnesses) | runs a turn on Claude Code, through the Claude Agent SDK, or on Codex, through `codex app-server` |
+| [`packages/view`](packages/view) | the page `sous serve` sends, in React. It is private, and the cli package carries its build |
 
-An architecture test keeps the two in line: what each may import, which outside libraries it uses
+An architecture test keeps the three in line: what each may import, which outside libraries it uses
 and what it exports.
 
 ## Development
@@ -188,7 +216,8 @@ run `pnpm setup` once and open a new shell. To update the build, run `git pull`,
 
 Run `pnpm test` from the repository root. It builds every package, type-checks them, then runs the
 architecture test and every package's tests. It needs no credentials and starts no real agent.
-The runs use the fake programs in `test/fakes`. The cli's stories also run on the real `claude`, on
+The runs use the fake programs in `test/fakes`. The page's browser stories need Chromium, which
+`pnpm --filter @sous-run/cli exec playwright install chromium` installs once. The cli's stories also run on the real `claude`, on
 Haiku at low effort, with `SOUS_LIVE=1`. The header of `packages/cli/test/live/stories.test.ts`
 shows how.
 

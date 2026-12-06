@@ -743,8 +743,10 @@ The design was silent on these, and step 2 took the simplest choice that fits th
 
 1. **The live stories live in `packages/engine2/test/live/`.** `stories.test.ts` names the 16
    stories in order, and `person.ts`, `resume.ts` and `team.ts` hold most of their bodies, with
-   `world.ts` and `page.ts` as helpers. Only `stories.test.ts` ends in `.test.ts`, so the
-   package's test command finds it, and it skips with a reason unless `SOUS2_LIVE=1` is set.
+   `world.ts` and `page.ts` as helpers. Stage 7 of the new page added story 17, the page's live
+   story, to `stories.test.ts`, and the stories now read the page's JSON with `test/helpers/api.ts`
+   in place of `page.ts`. Only `stories.test.ts` ends in `.test.ts`, so the package's test command
+   finds it, and it skips with a reason unless `SOUS2_LIVE=1` is set.
 2. **Each named member has an agent file in the project's `.claude/agents` with `model: haiku`
    and `effort: low`.** The person's own agents folder may hold an agent of the same name, such
    as `implementer` or `reviewer`, and the project's file comes first. A prompt run's `agent`
@@ -764,7 +766,9 @@ The design was silent on these, and step 2 took the simplest choice that fits th
 6. **Story 9 runs live on a faked limit.** An account cannot reach its usage limit on demand, so
    a proxy fakes one, as item 11 says. Its fake twin in `test/resume.test.ts` proves it too.
 7. **Story 5 sends its second answer with the page's own POST to `/runs/<id>/tell`,** the call
-   the box makes, as the fake twin does. The live stories open no browser.
+   the box makes, as the fake twin does. It reads the run's row in `/api/home`, and story 15 reads
+   `/api/runs/<id>`, both as JSON. Story 17 opens the run's page in Chromium. A workflow's member
+   asks the person, the person answers in the box, and the member's next turn gets the answer.
 8. **Story 10 answers the trust question once and leaves with `/exit`.** The member's worktree is
    new to claude, so the interactive session asks first, as in the harnesses' live join test.
    The question can show before it takes keys, so the person moves to Yes and confirms from what

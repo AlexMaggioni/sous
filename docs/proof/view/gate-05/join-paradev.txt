@@ -1,0 +1,29 @@
+Join in paradev, the lead's QA on 2026-12-06 with paradev 2.0.12 (~/.paradev/bin/paradev).
+The live run is 20261206-003217-86c3, workflow hello, member greeter, on Haiku at low effort.
+
+1. The page's Join menu, paradev, with the code of stage 7. The page's toast:
+
+   sous: ~/.paradev/bin/paradev worktrees failed: Error: Missing required option: --project
+
+   POST /runs/20261206-003217-86c3/join answered 409. Nothing opened.
+
+2. The fixed openIn (decision 170), called with the real paradev on the folder of the paradev
+   workspace that tracks the sous worktree (project sous), and the line the server builds:
+
+   SOUS_HOME=<the run's home> '<node>' '<packages/cli/dist/cli.js>' join 20261206-003217-86c3 greeter
+
+   paradev terminals list, before: 1 terminal (27762154..., the workspace's own).
+   paradev terminals list, after:  2 terminals, the new one cf04b4b9-f6bc-4c18-8700-3e940cc82954.
+   Processes in the new terminal:
+     node .../packages/cli/dist/cli.js join 20261206-003217-86c3 greeter
+       claude --resume aa23aca5-a47b-4540-9817-b74f6f337c23 --model haiku --effort low ...
+   The page's card for greeter: "you are in this session", Now "You are in this session. The run
+   waits for you to leave."
+
+3. paradev terminals close --terminal cf04b4b9-f6bc-4c18-8700-3e940cc82954: "disposed". The join
+   and claude processes ended, the terminal list was back to the one terminal, and greeter went
+   on working. The lead then stopped the run.
+
+The first try, before the --json change, failed at terminals create: paradev printed JSON from
+worktrees open even with --quiet, as it does under an agent's environment, so the workspace id
+sous read was the whole JSON text. Decision 170 reads workspace.id from --json instead.

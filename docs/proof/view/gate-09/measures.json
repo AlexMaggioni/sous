@@ -1,0 +1,64 @@
+{
+  "url": "http://127.0.0.1:54897/runs/r-3f9a",
+  "bar": 2000,
+  "measures": [
+    {
+      "case": "a new message",
+      "ms": 1284,
+      "bar": 2000,
+      "passed": true
+    },
+    {
+      "case": "a typing line",
+      "ms": 782,
+      "bar": 2000,
+      "passed": true
+    },
+    {
+      "case": "a newer typing line",
+      "ms": 1283,
+      "bar": 2000,
+      "passed": true
+    },
+    {
+      "case": "a member's status: idle to working",
+      "ms": 782,
+      "bar": 2000,
+      "passed": true
+    },
+    {
+      "case": "a member's status: working to idle",
+      "ms": 1286,
+      "bar": 2000,
+      "passed": true
+    },
+    {
+      "case": "a member's status: idle to joined",
+      "ms": 781,
+      "bar": 2000,
+      "passed": true
+    },
+    {
+      "case": "a member's status: joined to idle",
+      "ms": 783,
+      "bar": 2000,
+      "passed": true
+    },
+    {
+      "case": "the run's status: running to needs you",
+      "ms": 1284,
+      "bar": 2000,
+      "passed": true
+    },
+    {
+      "case": "the run's status: needs you to running",
+      "ms": 783,
+      "bar": 2000,
+      "passed": true
+    }
+  ],
+  "navigations": [],
+  "documents": [],
+  "mark": "kept",
+  "urlAfter": "http://127.0.0.1:54897/runs/r-3f9a"
+}

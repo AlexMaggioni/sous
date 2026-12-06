@@ -1,11 +1,12 @@
 // The live stories where the person answers: 5, 6, 7 and 11. stories.test.ts runs them. Their fake
-// twins are in test/person.test.ts and test/page.test.ts.
+// twins are in test/person.test.ts and test/page-actions.test.ts.
 
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { TestContext } from "node:test";
-import { element, page, pageWhen, post, visible } from "./page.js";
+import type { Home, Run } from "@sous-run/view";
+import { api, apiWhen, post } from "../helpers/api.js";
 import { HAIKU_OPTIONS, NOBODY, addWaitScript, assertHaiku, called, haikuAgent, liveWorld, onHaiku, recordOf, report, runOf, sessionById, sessionOf, thread, turnsOf } from "./world.js";
 import { readMessages, readThread } from "../../src/store.js";
 
@@ -41,17 +42,26 @@ export async function story5(t: TestContext) {
   assert.match(again.stdout, /FRUIT\?/);
   assert.match((await w.sous("status", id)).stdout, /^#3 person -> agent: TEAL$/m);
 
-  // The second comes from the page: the run shows under what needs the person, and its box sends the answer.
+  // The second comes from the page: the run's row says it needs the person, with the question,
+  // the run's own JSON gives the box its question, and the box's POST sends the answer.
   const url = await w.serve();
-  const home = await page(url, "/");
-  const needs = element(home, "needs");
-  assert.ok(needs, "the home page has a group of runs that need the person");
-  assert.match(needs, new RegExp(`href="/runs/${id}"`));
-  assert.match(visible(needs), /FRUIT\?/);
-  assert.doesNotMatch(element(home, "finished") ?? "", new RegExp(id), "the run that waits for the person is not under finished");
-  const shown = await page(url, `/runs/${id}`);
-  assert.match(visible(element(shown, "ask-agent")!), /^agent waits for you\b.*FRUIT\?/);
-  assert.match(element(shown, "box")!, /<textarea\b[^>]*\bname="text"/, "the page has a box to answer in");
+  const home = await api<Home>(url, "/api/home");
+  const row = home.runs.find((one) => one.id === id);
+  assert.ok(row, `/api/home lists run ${id}`);
+  assert.equal(row.needsYou, true, "the run that waits for the person needs the person");
+  assert.deepEqual(
+    row.needs.map((need) => [need.member, need.kind]),
+    [["agent", "question"]],
+  );
+  assert.match(row.needs[0]!.text, /FRUIT\?/);
+  const done = home.runs.find((one) => one.id === other.id);
+  assert.ok(done, `/api/home lists run ${other.id}`);
+  assert.equal(done.needsYou, false, "the run that ended needs nobody");
+  assert.equal(done.status, "done");
+  const shown = await api<Run>(url, `/api/runs/${id}`);
+  assert.equal(shown.status, "waiting");
+  assert.match(shown.needs[0]?.text ?? "", /FRUIT\?/);
+  assert.equal(shown.can.tell, true, "the page has a box to answer in");
   const sent = await post(url, `/runs/${id}/tell`, { text: "MANGO" });
   assert.equal(sent.status, 200, JSON.stringify(sent.json));
   assert.equal(sent.json.out.trim(), "Sent to agent.");
@@ -88,8 +98,11 @@ export async function story5(t: TestContext) {
   assert.ok(texts.includes("TEAL") && texts.includes("MANGO"), "both answers reached the one session");
   assert.equal(texts.filter((text) => text.includes(prompt)).length, 1, "the brief reached the session once");
 
-  const after = await pageWhen(url, "/", "the run to show as finished", (html) => (element(html, "finished") ?? "").includes(`href="/runs/${id}"`));
-  assert.equal(element(after, "needs"), undefined, "nothing needs the person any more");
+  const after = await apiWhen<Home>(url, "/api/home", "the run to show as done", (json) => json.runs.find((one) => one.id === id)?.status === "done", 180_000);
+  const finished = after.runs.find((one) => one.id === id)!;
+  assert.equal(finished.needsYou, false, "nothing needs the person any more");
+  assert.deepEqual(finished.needs, []);
+  assert.match(finished.result ?? "", /PICKED/);
   assertHaiku(t, w, id, other.id);
 }
 

@@ -1,0 +1,101 @@
+/*
+ * The colors and type every mock starts from: the old view's tokens (docs/features/view/DESIGN.md
+ * at a3294b40^). A proposal may change them, and says so on the index page when it does.
+ * The theme follows the system. html[data-theme="light"|"dark"] forces one, for the toggle.
+ * Fonts: add this to the page's head:
+ * <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500&family=Newsreader:opsz,wght@6..72,500&display=swap">
+ */
+:root {
+  --bg: #fafaf8;
+  --bg-side: #eceae8;
+  --bg-rail: #e3e0dd;
+  --bg-raised: #ffffff;
+  --bg-hover: rgba(44, 42, 40, 0.05);
+  --bg-selected: rgba(44, 42, 40, 0.09);
+  --border: #e2e0de;
+  --border-strong: #d8d6d4;
+  --edge: #a19e9b;
+  --text: #2c2a28;
+  --text-muted: #625f5d;
+  --icon-muted: #7a7774;
+  --run: #3580c2;
+  --run-tint: rgba(53, 128, 194, 0.12);
+  --fail: #9f2f2d;
+  --fail-tint: rgba(159, 47, 45, 0.12);
+  --needs: #b5602a;
+  --needs-text: #9a4a1e;
+  --needs-tint: rgba(181, 96, 42, 0.12);
+  --pass: #3d7a4f;
+  --ink: #2c2a28;
+  --on-ink: #fafaf8;
+  --sans: "IBM Plex Sans", -apple-system, "Segoe UI", Helvetica, Arial, sans-serif;
+  --mono: "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, monospace;
+  --serif: "Newsreader", Georgia, serif;
+  --r-control: 6px;
+  --r-panel: 8px;
+  color-scheme: light;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #151110;
+    --bg-side: #1a1716;
+    --bg-rail: #2f2b2a;
+    --bg-raised: #201e1c;
+    --bg-hover: rgba(234, 232, 230, 0.05);
+    --bg-selected: rgba(234, 232, 230, 0.08);
+    --border: #2a2827;
+    --border-strong: #3a3837;
+    --edge: #5a5754;
+    --text: #eae8e6;
+    --text-muted: #a8a5a3;
+    --icon-muted: #8a8683;
+    --run: #8ec5f0;
+    --run-tint: rgba(142, 197, 240, 0.12);
+    --fail: #ec7d78;
+    --fail-tint: rgba(236, 125, 120, 0.12);
+    --needs: #db8550;
+    --needs-text: #db8550;
+    --needs-tint: rgba(219, 133, 80, 0.12);
+    --pass: #7fbf8f;
+    --ink: #eae8e6;
+    --on-ink: #151110;
+    color-scheme: dark;
+  }
+}
+
+:root[data-theme="dark"] {
+  --bg: #151110;
+  --bg-side: #1a1716;
+  --bg-rail: #2f2b2a;
+  --bg-raised: #201e1c;
+  --bg-hover: rgba(234, 232, 230, 0.05);
+  --bg-selected: rgba(234, 232, 230, 0.08);
+  --border: #2a2827;
+  --border-strong: #3a3837;
+  --edge: #5a5754;
+  --text: #eae8e6;
+  --text-muted: #a8a5a3;
+  --icon-muted: #8a8683;
+  --run: #8ec5f0;
+  --run-tint: rgba(142, 197, 240, 0.12);
+  --fail: #ec7d78;
+  --fail-tint: rgba(236, 125, 120, 0.12);
+  --needs: #db8550;
+  --needs-text: #db8550;
+  --needs-tint: rgba(219, 133, 80, 0.12);
+  --pass: #7fbf8f;
+  --ink: #eae8e6;
+  --on-ink: #151110;
+  color-scheme: dark;
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+body {
+  background: var(--bg);
+  color: var(--text);
+  font: 400 13px/1.45 var(--sans);
+  -webkit-font-smoothing: antialiased;
+}
+code, kbd, pre, .mono { font-family: var(--mono); font-size: 12px; font-variant-numeric: tabular-nums; }

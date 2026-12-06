@@ -28,7 +28,7 @@
   },
   "files": [
     "dist",
-    "page",
+    "view",
     "skill",
     "README.md",
     "LICENSE",
@@ -48,5 +48,10 @@
     "@sous-run/harnesses": "workspace:*",
     "smol-toml": "1.9.1",
     "yaml": "2.9.0"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "4.14.0",
+    "@sous-run/view": "workspace:*",
+    "playwright": "1.65.1"
   }
 }

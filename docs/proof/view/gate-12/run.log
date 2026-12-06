@@ -1,0 +1,339 @@
+== bash -c cd packages/cli && node ../../test/with-temp-home.mjs ../../node_modules/.bin/tsx --test test/browser/a11y.test.ts
+▶ axe passes on every screen
+  ✔ home at desktop in light (586.420958ms)
+  ✔ home at desktop in dark (428.830417ms)
+  ✔ home at phone in light (374.893542ms)
+  ✔ home at phone in dark (376.603375ms)
+  ✔ r-7k2m at desktop in light (577.849917ms)
+  ✔ r-7k2m at desktop in dark (581.183875ms)
+  ✔ r-7k2m at phone in light (467.704458ms)
+  ✔ r-7k2m at phone in dark (461.656708ms)
+  ✔ r-7k2m/reviewer at desktop in light (727.235083ms)
+  ✔ r-7k2m/reviewer at desktop in dark (725.101875ms)
+  ✔ r-7k2m/reviewer at phone in light (547.852959ms)
+  ✔ r-7k2m/reviewer at phone in dark (538.430125ms)
+  ✔ r-3f9a at desktop in light (481.447625ms)
+  ✔ r-3f9a at desktop in dark (492.84ms)
+  ✔ r-3f9a at phone in light (429.796791ms)
+  ✔ r-3f9a at phone in dark (431.960708ms)
+  ✔ r-2b7e at desktop in light (466.107542ms)
+  ✔ r-2b7e at desktop in dark (463.858666ms)
+  ✔ r-2b7e at phone in light (400.679834ms)
+  ✔ r-2b7e at phone in dark (383.634ms)
+  ✔ r-8c1d at desktop in light (423.017666ms)
+  ✔ r-8c1d at desktop in dark (423.101ms)
+  ✔ r-8c1d at phone in light (353.776041ms)
+  ✔ r-8c1d at phone in dark (355.479875ms)
+  ✔ r-9d4c at desktop in light (480.189416ms)
+  ✔ r-9d4c at desktop in dark (473.983959ms)
+  ✔ r-9d4c at phone in light (401.484292ms)
+  ✔ r-9d4c at phone in dark (392.163542ms)
+  ✔ r-1c5f at desktop in light (502.909125ms)
+  ✔ r-1c5f at desktop in dark (505.402833ms)
+  ✔ r-1c5f at phone in light (420.8305ms)
+  ✔ r-1c5f at phone in dark (437.854458ms)
+  ✔ start at desktop in light (391.501583ms)
+  ✔ start at desktop in dark (387.487875ms)
+  ✔ start at phone in light (348.625875ms)
+  ✔ start at phone in dark (337.560666ms)
+  ✔ workflow/implement-ticket at desktop in light (445.97175ms)
+  ✔ workflow/implement-ticket at desktop in dark (452.113083ms)
+  ✔ workflow/implement-ticket at phone in light (401.674791ms)
+  ✔ workflow/implement-ticket at phone in dark (387.801875ms)
+  ✔ agent/implementer at desktop in light (425.129167ms)
+  ✔ agent/implementer at desktop in dark (420.401209ms)
+  ✔ agent/implementer at phone in light (377.656125ms)
+  ✔ agent/implementer at phone in dark (373.670667ms)
+  ✔ agents at desktop in light (408.856667ms)
+  ✔ agents at desktop in dark (388.934292ms)
+  ✔ agents at phone in light (346.613125ms)
+  ✔ agents at phone in dark (342.118125ms)
+  ✔ skills at desktop in light (381.188792ms)
+  ✔ skills at desktop in dark (392.487292ms)
+  ✔ skills at phone in light (336.604959ms)
+  ✔ skills at phone in dark (338.380584ms)
+  ✔ skill/writing-tests at desktop in light (381.763042ms)
+  ✔ skill/writing-tests at desktop in dark (382.763584ms)
+  ✔ skill/writing-tests at phone in light (329.009375ms)
+  ✔ skill/writing-tests at phone in dark (329.246667ms)
+  ✔ mcp at desktop in light (384.821792ms)
+  ✔ mcp at desktop in dark (375.336792ms)
+  ✔ mcp at phone in light (335.788208ms)
+  ✔ mcp at phone in dark (325.620125ms)
+  ✔ mcp/linear at desktop in light (395.788ms)
+  ✔ mcp/linear at desktop in dark (377.002833ms)
+  ✔ mcp/linear at phone in light (337.77075ms)
+  ✔ mcp/linear at phone in dark (332.056916ms)
+  ✔ workflows at desktop in light (388.452625ms)
+  ✔ workflows at desktop in dark (387.644625ms)
+  ✔ workflows at phone in light (330.612625ms)
+  ✔ workflows at phone in dark (333.278708ms)
+✔ axe passes on every screen (28528.853541ms)
+▶ axe passes with each panel open
+  ✔ the sidebar drawer at 375 in light (495.100292ms)
+  ✔ the card sheet at 375 in light (399.82825ms)
+  ✔ the card, the Join menu and the toast at 1440 in light (1530.988209ms)
+  ✔ the @ list at 1440 in light (566.710333ms)
+  ✔ the Discard dialog at 1440 in light (486.765375ms)
+  ✔ a hint at 1440 in light (1239.527625ms)
+  ✔ the sidebar drawer at 375 in dark (460.920875ms)
+  ✔ the card sheet at 375 in dark (398.6865ms)
+  ✔ the card, the Join menu and the toast at 1440 in dark (1493.791791ms)
+  ✔ the @ list at 1440 in dark (574.930584ms)
+  ✔ the Discard dialog at 1440 in dark (476.812083ms)
+  ✔ a hint at 1440 in dark (1236.681709ms)
+✔ axe passes with each panel open (9373.12625ms)
+▶ focus is always visible
+  ✔ home at desktop (167.370958ms)
+  ✔ home at phone (145.904167ms)
+  ✔ r-7k2m at desktop (392.422333ms)
+  ✔ r-7k2m at phone (163.35175ms)
+  ✔ r-7k2m/reviewer at desktop (440.521375ms)
+  ✔ r-7k2m/reviewer at phone (313.090959ms)
+  ✔ r-3f9a at desktop (193.880208ms)
+  ✔ r-3f9a at phone (157.463709ms)
+  ✔ r-2b7e at desktop (191.28575ms)
+  ✔ r-2b7e at phone (142.64625ms)
+  ✔ r-8c1d at desktop (174.092458ms)
+  ✔ r-8c1d at phone (124.087208ms)
+  ✔ r-9d4c at desktop (260.99025ms)
+  ✔ r-9d4c at phone (148.484709ms)
+  ✔ r-1c5f at desktop (258.203958ms)
+  ✔ r-1c5f at phone (151.936459ms)
+  ✔ start at desktop (126.51675ms)
+  ✔ start at phone (121.189583ms)
+  ✔ workflow/implement-ticket at desktop (184.561167ms)
+  ✔ workflow/implement-ticket at phone (137.472833ms)
+  ✔ agent/implementer at desktop (168.071416ms)
+  ✔ agent/implementer at phone (139.787041ms)
+  ✔ agents at desktop (165.249416ms)
+  ✔ agents at phone (136.399375ms)
+  ✔ skills at desktop (162.519333ms)
+  ✔ skills at phone (124.270166ms)
+  ✔ skill/writing-tests at desktop (161.446166ms)
+  ✔ skill/writing-tests at phone (128.144542ms)
+  ✔ mcp at desktop (151.439833ms)
+  ✔ mcp at phone (124.995333ms)
+  ✔ mcp/linear at desktop (162.708042ms)
+  ✔ mcp/linear at phone (120.974625ms)
+  ✔ workflows at desktop (164.741958ms)
+  ✔ workflows at phone (131.233167ms)
+✔ focus is always visible (6038.759333ms)
+ℹ tests 117
+ℹ suites 0
+ℹ pass 117
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 45200.018292
+== bash -c cd packages/cli && node ../../test/with-temp-home.mjs ../../node_modules/.bin/tsx --test test/browser/a11y-keys.test.ts
+▶ every action works from the keyboard
+  ✔ the sidebar link to a run (305.67575ms)
+  ✔ a member node opens its card, and Escape closes it (210.2605ms)
+  ✔ an edge with Enter filters, then Show all (587.239ms)
+  ✔ the pane folds and unfolds (241.492417ms)
+  ✔ the @ list picks a member, and Send sends (333.520083ms)
+  ✔ approve with a note, and send back (1393.984209ms)
+  ✔ Join's arrow opens the menu, and Copy command shows the toast (202.733625ms)
+  ✔ Start begins a run of each size (820.4415ms)
+  ✔ the phone tabs move with the arrow keys (193.029584ms)
+  ✔ the phone menu button opens the sidebar, and its link opens a run (471.249625ms)
+  ✔ a catalog list opens its item (590.370708ms)
+  ✔ a Build sidebar row opens its page (173.546584ms)
+  ✔ a workflow page's member node opens its card, and Escape goes back (206.861959ms)
+  ✔ a workflow page's Start begins a run (339.63ms)
+  ✔ Escape closes the menu, then the card and its filter, then the route's filter (321.173084ms)
+  ✔ Escape on a phone closes the menu, then the sheet, then the drawer (569.470292ms)
+  ✔ Stop, then Discard with its dialog (388.865042ms)
+✔ every action works from the keyboard (7350.788459ms)
+ℹ tests 18
+ℹ suites 0
+ℹ pass 18
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 8508.083625
+== bash -c cd packages/cli && node ../../test/with-temp-home.mjs ../../node_modules/.bin/tsx --test ../../docs/proof/view/gate-12-check.ts
+home at desktop in light: 32 stops, 0 without a visible focus
+▶ focus shows on every stop of every screen, in both themes
+  ✔ home at desktop in light (371.808583ms)
+home at desktop in dark: 32 stops, 0 without a visible focus
+  ✔ home at desktop in dark (196.515959ms)
+home at phone in light: 18 stops, 0 without a visible focus
+  ✔ home at phone in light (190.504292ms)
+home at phone in dark: 18 stops, 0 without a visible focus
+  ✔ home at phone in dark (189.251375ms)
+r-7k2m at desktop in light: 65 stops, 0 without a visible focus
+  ✔ r-7k2m at desktop in light (414.69325ms)
+r-7k2m at desktop in dark: 65 stops, 0 without a visible focus
+  ✔ r-7k2m at desktop in dark (433.496084ms)
+r-7k2m at phone in light: 20 stops, 0 without a visible focus
+  ✔ r-7k2m at phone in light (195.335292ms)
+r-7k2m at phone in dark: 20 stops, 0 without a visible focus
+  ✔ r-7k2m at phone in dark (202.681417ms)
+r-7k2m/reviewer at desktop in light: 63 stops, 0 without a visible focus
+  ✔ r-7k2m/reviewer at desktop in light (480.962791ms)
+r-7k2m/reviewer at desktop in dark: 63 stops, 0 without a visible focus
+  ✔ r-7k2m/reviewer at desktop in dark (473.036292ms)
+r-7k2m/reviewer at phone in light: 28 stops, 0 without a visible focus
+  ✔ r-7k2m/reviewer at phone in light (307.497083ms)
+r-7k2m/reviewer at phone in dark: 28 stops, 0 without a visible focus
+  ✔ r-7k2m/reviewer at phone in dark (309.653666ms)
+r-3f9a at desktop in light: 41 stops, 0 without a visible focus
+  ✔ r-3f9a at desktop in light (248.761708ms)
+r-3f9a at desktop in dark: 41 stops, 0 without a visible focus
+  ✔ r-3f9a at desktop in dark (236.75325ms)
+r-3f9a at phone in light: 17 stops, 0 without a visible focus
+  ✔ r-3f9a at phone in light (176.229458ms)
+r-3f9a at phone in dark: 17 stops, 0 without a visible focus
+  ✔ r-3f9a at phone in dark (200.75075ms)
+r-2b7e at desktop in light: 33 stops, 0 without a visible focus
+  ✔ r-2b7e at desktop in light (232.8035ms)
+r-2b7e at desktop in dark: 33 stops, 0 without a visible focus
+  ✔ r-2b7e at desktop in dark (221.037875ms)
+r-2b7e at phone in light: 10 stops, 0 without a visible focus
+  ✔ r-2b7e at phone in light (169.452791ms)
+r-2b7e at phone in dark: 10 stops, 0 without a visible focus
+  ✔ r-2b7e at phone in dark (167.765292ms)
+r-8c1d at desktop in light: 27 stops, 0 without a visible focus
+  ✔ r-8c1d at desktop in light (215.042709ms)
+r-8c1d at desktop in dark: 27 stops, 0 without a visible focus
+  ✔ r-8c1d at desktop in dark (192.614042ms)
+r-8c1d at phone in light: 9 stops, 0 without a visible focus
+  ✔ r-8c1d at phone in light (184.070166ms)
+r-8c1d at phone in dark: 9 stops, 0 without a visible focus
+  ✔ r-8c1d at phone in dark (172.1965ms)
+r-9d4c at desktop in light: 40 stops, 0 without a visible focus
+  ✔ r-9d4c at desktop in light (290.989875ms)
+r-9d4c at desktop in dark: 40 stops, 0 without a visible focus
+  ✔ r-9d4c at desktop in dark (277.887125ms)
+r-9d4c at phone in light: 12 stops, 0 without a visible focus
+  ✔ r-9d4c at phone in light (191.525042ms)
+r-9d4c at phone in dark: 12 stops, 0 without a visible focus
+  ✔ r-9d4c at phone in dark (168.442084ms)
+r-1c5f at desktop in light: 48 stops, 0 without a visible focus
+  ✔ r-1c5f at desktop in light (307.632416ms)
+r-1c5f at desktop in dark: 48 stops, 0 without a visible focus
+  ✔ r-1c5f at desktop in dark (298.302375ms)
+r-1c5f at phone in light: 18 stops, 0 without a visible focus
+  ✔ r-1c5f at phone in light (180.617084ms)
+r-1c5f at phone in dark: 18 stops, 0 without a visible focus
+  ✔ r-1c5f at phone in dark (177.688166ms)
+start at desktop in light: 19 stops, 0 without a visible focus
+  ✔ start at desktop in light (160.957167ms)
+start at desktop in dark: 23 stops, 0 without a visible focus
+  ✔ start at desktop in dark (164.22425ms)
+start at phone in light: 9 stops, 0 without a visible focus
+  ✔ start at phone in light (157.5425ms)
+start at phone in dark: 9 stops, 0 without a visible focus
+  ✔ start at phone in dark (149.402916ms)
+workflow/implement-ticket at desktop in light: 41 stops, 0 without a visible focus
+  ✔ workflow/implement-ticket at desktop in light (224.722458ms)
+workflow/implement-ticket at desktop in dark: 41 stops, 0 without a visible focus
+  ✔ workflow/implement-ticket at desktop in dark (205.11375ms)
+workflow/implement-ticket at phone in light: 11 stops, 0 without a visible focus
+  ✔ workflow/implement-ticket at phone in light (171.77175ms)
+workflow/implement-ticket at phone in dark: 11 stops, 0 without a visible focus
+  ✔ workflow/implement-ticket at phone in dark (180.440375ms)
+agent/implementer at desktop in light: 31 stops, 0 without a visible focus
+  ✔ agent/implementer at desktop in light (202.183625ms)
+agent/implementer at desktop in dark: 31 stops, 0 without a visible focus
+  ✔ agent/implementer at desktop in dark (197.07975ms)
+agent/implementer at phone in light: 8 stops, 0 without a visible focus
+  ✔ agent/implementer at phone in light (176.467208ms)
+agent/implementer at phone in dark: 8 stops, 0 without a visible focus
+  ✔ agent/implementer at phone in dark (174.830791ms)
+agents at desktop in light: 32 stops, 0 without a visible focus
+  ✔ agents at desktop in light (195.101208ms)
+agents at desktop in dark: 32 stops, 0 without a visible focus
+  ✔ agents at desktop in dark (193.9995ms)
+agents at phone in light: 9 stops, 0 without a visible focus
+  ✔ agents at phone in light (172.298584ms)
+agents at phone in dark: 9 stops, 0 without a visible focus
+  ✔ agents at phone in dark (171.921292ms)
+skills at desktop in light: 31 stops, 0 without a visible focus
+  ✔ skills at desktop in light (196.681583ms)
+skills at desktop in dark: 31 stops, 0 without a visible focus
+  ✔ skills at desktop in dark (189.564667ms)
+skills at phone in light: 8 stops, 0 without a visible focus
+  ✔ skills at phone in light (143.966834ms)
+skills at phone in dark: 8 stops, 0 without a visible focus
+  ✔ skills at phone in dark (143.137125ms)
+skill/writing-tests at desktop in light: 26 stops, 0 without a visible focus
+  ✔ skill/writing-tests at desktop in light (186.440333ms)
+skill/writing-tests at desktop in dark: 26 stops, 0 without a visible focus
+  ✔ skill/writing-tests at desktop in dark (190.541958ms)
+skill/writing-tests at phone in light: 3 stops, 0 without a visible focus
+  ✔ skill/writing-tests at phone in light (139.449625ms)
+skill/writing-tests at phone in dark: 3 stops, 0 without a visible focus
+  ✔ skill/writing-tests at phone in dark (139.478583ms)
+mcp at desktop in light: 28 stops, 0 without a visible focus
+  ✔ mcp at desktop in light (189.728667ms)
+mcp at desktop in dark: 28 stops, 0 without a visible focus
+  ✔ mcp at desktop in dark (187.0375ms)
+mcp at phone in light: 5 stops, 0 without a visible focus
+  ✔ mcp at phone in light (140.809417ms)
+mcp at phone in dark: 5 stops, 0 without a visible focus
+  ✔ mcp at phone in dark (140.587208ms)
+mcp/linear at desktop in light: 26 stops, 0 without a visible focus
+  ✔ mcp/linear at desktop in light (194.232208ms)
+mcp/linear at desktop in dark: 26 stops, 0 without a visible focus
+  ✔ mcp/linear at desktop in dark (189.89575ms)
+mcp/linear at phone in light: 3 stops, 0 without a visible focus
+  ✔ mcp/linear at phone in light (139.008625ms)
+mcp/linear at phone in dark: 3 stops, 0 without a visible focus
+  ✔ mcp/linear at phone in dark (139.735958ms)
+workflows at desktop in light: 28 stops, 0 without a visible focus
+  ✔ workflows at desktop in light (185.820584ms)
+workflows at desktop in dark: 28 stops, 0 without a visible focus
+  ✔ workflows at desktop in dark (189.219958ms)
+workflows at phone in light: 5 stops, 0 without a visible focus
+  ✔ workflows at phone in light (141.253792ms)
+workflows at phone in dark: 5 stops, 0 without a visible focus
+  ✔ workflows at phone in dark (140.754458ms)
+✔ focus shows on every stop of every screen, in both themes (14284.10125ms)
+the card: 39 stops in 40 presses, 0 without a visible focus
+▶ focus shows inside each open panel, in both themes
+  ✔ the card at 1440 in light (311.120542ms)
+the sheet: 18 stops, 0 without a visible focus
+the drawer: 16 stops, 0 without a visible focus
+  ✔ the sheet and the drawer at 375 in light (327.379875ms)
+the Join menu: 4 stops, 0 without a visible focus
+  ✔ the Join menu at 1440 in light (281.606584ms)
+the Discard dialog: 9 stops in 10 presses, 0 without a visible focus
+  ✔ the Discard dialog at 1440 in light (276.120333ms)
+  ✔ the @ list at 1440 in light (288.793208ms)
+the card: 39 stops in 40 presses, 0 without a visible focus
+  ✔ the card at 1440 in dark (330.549625ms)
+the sheet: 23 stops, 0 without a visible focus
+the drawer: 16 stops, 0 without a visible focus
+  ✔ the sheet and the drawer at 375 in dark (318.758ms)
+the Join menu: 4 stops, 0 without a visible focus
+  ✔ the Join menu at 1440 in dark (299.249458ms)
+the Discard dialog: 9 stops in 10 presses, 0 without a visible focus
+  ✔ the Discard dialog at 1440 in dark (275.704667ms)
+  ✔ the @ list at 1440 in dark (287.878292ms)
+✔ focus shows inside each open panel, in both themes (2997.62075ms)
+▶ the actions a11y-keys.test.ts leaves out work from the keyboard
+  ✔ gate 3: a row's focus lights its arrow, and its avatar filters by member (492.787959ms)
+  ✔ gate 5: the card's Message at 1440 (232.786041ms)
+  ✔ gate 5: Join's main button and an app in the Join menu (270.295958ms)
+  ✔ gate 4: the @ button, everyone, a chip removed, and a send to everyone (502.868792ms)
+  ✔ gate 6: the Run and Build switch, the grouping and a fold (175.707666ms)
+  ✔ gate 7: Used by, and the hints of Edit and New agent on focus (328.554042ms)
+  ✔ on a phone: the strip, the sheet's See its messages, and the workflow's Details tab (337.605791ms)
+  ✔ home: approve from a needs card (236.672541ms)
+  ✔ gates 2 and 4: the folded strip's Answer, the box's switches, and the answer (1016.009709ms)
+✔ the actions a11y-keys.test.ts leaves out work from the keyboard (3593.829042ms)
+ℹ tests 90
+ℹ suites 0
+ℹ pass 90
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 22012.65
+gate 12: passed
+exit 0

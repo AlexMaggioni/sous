@@ -4,10 +4,15 @@
 // before that leaves nothing running. Trimmed from runProcess in the old engine's code-steps.ts,
 // which the switch deleted.
 //
-// Also the program sous join opens in the person's terminal.
+// Also the program sous join opens in the person's terminal, and the app the page's Join opens on
+// a line that runs sous join.
 
-import { spawn } from "node:child_process";
+import type { AppId, JoinApp } from "@sous-run/view";
+import { execFile, spawn } from "node:child_process";
+import { appendFileSync, existsSync, realpathSync } from "node:fs";
+import { delimiter, dirname, join } from "node:path";
 import type { Writable } from "node:stream";
+import { userHome } from "./home.js";
 import type { CommandResult } from "./store.js";
 
 /** The most output kept, from the end. */
@@ -103,4 +108,126 @@ export function runByHand(path: string, args: string[], cwd: string, env: Record
     });
     child.on("close", (code, signal) => done(code ?? (signal ? 130 : 1)));
   });
+}
+
+/** Each app the page's Join can open, with the name the page shows, in the order it lists them. */
+const APPS: Record<AppId, string> = { paradev: "paradev", terminal: "Terminal", iterm: "iTerm", ghostty: "Ghostty" };
+
+/** One word for sh, in single quotes. */
+export const shellWord = (word: string) => `'${word.replaceAll("'", "'\\''")}'`;
+
+/** Text in an AppleScript string, its backslashes and quotes escaped. */
+const scriptText = (text: string) => `"${text.replaceAll("\\", "\\\\").replaceAll('"', '\\"')}"`;
+
+/** paradev on PATH, else at ~/.paradev/bin/paradev, or undefined when neither is there. */
+function paradevAt(exists: (path: string) => boolean, home: string, path: string): string | undefined {
+  const onPath = path
+    .split(delimiter)
+    .filter(Boolean)
+    .map((folder) => join(folder, "paradev"))
+    .find(exists);
+  const own = join(home, ".paradev", "bin", "paradev");
+  return onPath ?? (exists(own) ? own : undefined);
+}
+
+/**
+ * The apps found, by `exists`, the person's home folder and PATH. Terminal is in
+ * /System/Applications/Utilities. iTerm and Ghostty are in /Applications or in ~/Applications.
+ * paradev is on PATH or at ~/.paradev/bin/paradev.
+ */
+function foundApps(exists: (path: string) => boolean, home: string, path: string): AppId[] {
+  const app = (name: string) => [join("/Applications", name), join(home, "Applications", name)].some(exists);
+  const found: Record<AppId, boolean> = {
+    paradev: paradevAt(exists, home, path) !== undefined,
+    terminal: exists("/System/Applications/Utilities/Terminal.app"),
+    iterm: app("iTerm.app"),
+    ghostty: app("Ghostty.app"),
+  };
+  return (Object.keys(APPS) as AppId[]).filter((id) => found[id]);
+}
+
+/** The apps the page's Join can open on this machine. With SOUS_JOIN_LOG set, as in tests, all four. */
+export function joinApps(): JoinApp[] {
+  const ids = process.env.SOUS_JOIN_LOG ? (Object.keys(APPS) as AppId[]) : foundApps(existsSync, userHome(), process.env.PATH ?? "");
+  return ids.map((id) => ({ id, name: APPS[id] }));
+}
+
+/** Runs a program to its end and gives what it printed, or fails with what it said. */
+function run(program: string, args: string[]): Promise<string> {
+  return new Promise((resolve, reject) => {
+    execFile(program, args, { encoding: "utf8", timeout: 60_000 }, (error, stdout, stderr) => {
+      if (error) reject(new Error(`${program} ${args[0] ?? ""} failed: ${(stderr || error.message).trim()}`));
+      else resolve(stdout);
+    });
+  });
+}
+
+/** `path` with its links resolved, or `path` as it is when it is not there. */
+function real(path: string): string {
+  try {
+    return realpathSync(path);
+  } catch {
+    return path;
+  }
+}
+
+/**
+ * The id of the project paradev has for `folder`: the one whose folder is the main checkout of
+ * folder's git repository, or folder itself outside git. paradev's `worktrees open` needs it. It
+ * fails with what to do when paradev has no such project.
+ */
+async function paradevProject(paradev: string, folder: string): Promise<string> {
+  const common = await run("git", ["-C", folder, "rev-parse", "--path-format=absolute", "--git-common-dir"]).catch(() => "");
+  const main = real(common.trim() ? dirname(common.trim()) : folder);
+  const printed = await run(paradev, ["projects", "list", "--local", "--json"]);
+  const listed = parsed(printed);
+  if (!Array.isArray(listed)) throw new Error(`paradev projects list printed no list of projects: ${printed.trim().split("\n")[0]?.slice(0, 80) ?? ""}`);
+  const projects = listed as { id?: unknown; path?: unknown }[];
+  const project = projects.find((one) => typeof one.path === "string" && real(one.path) === main);
+  if (typeof project?.id !== "string") throw new Error(`paradev has no project for ${main}. Add the project in paradev, or join in another app.`);
+  return project.id;
+}
+
+/** `printed` as JSON, or undefined when it is not JSON. */
+function parsed(printed: string): unknown {
+  try {
+    return JSON.parse(printed);
+  } catch {
+    return undefined;
+  }
+}
+
+/** The workspace's id in what `paradev worktrees open --json` printed, or undefined. */
+function workspaceId(printed: string): string | undefined {
+  const id = (parsed(printed) as { workspace?: { id?: unknown } } | null | undefined)?.workspace?.id;
+  return typeof id === "string" && id ? id : undefined;
+}
+
+/**
+ * Opens `app` in `folder` on `line`, a shell command. Each app runs the line through a shell. With
+ * SOUS_JOIN_LOG set, it appends { app, folder, line } to that file as a JSON line and opens
+ * nothing.
+ */
+export async function openIn(app: AppId, folder: string, line: string): Promise<void> {
+  const log = process.env.SOUS_JOIN_LOG;
+  if (log) {
+    appendFileSync(log, `${JSON.stringify({ app, folder, line })}\n`);
+    return;
+  }
+  const typed = `cd ${shellWord(folder)} && ${line}`;
+  if (app === "ghostty") {
+    await run("open", ["-na", "Ghostty", "--args", `--working-directory=${folder}`, "-e", "/bin/sh", "-c", line]);
+  } else if (app === "terminal") {
+    await run("osascript", ["-e", `tell application "Terminal" to do script ${scriptText(typed)}`, "-e", 'tell application "Terminal" to activate']);
+  } else if (app === "iterm") {
+    await run("osascript", ["-e", 'tell application "iTerm"', "-e", "activate", "-e", "set newWindow to (create window with default profile)", "-e", `tell current session of newWindow to write text ${scriptText(typed)}`, "-e", "end tell"]);
+  } else {
+    const paradev = paradevAt(existsSync, userHome(), process.env.PATH ?? "");
+    if (!paradev) throw new Error("paradev is not on PATH or at ~/.paradev/bin/paradev.");
+    const project = await paradevProject(paradev, folder);
+    // --json, as paradev prints JSON under an agent's environment even with --quiet.
+    const workspace = workspaceId(await run(paradev, ["worktrees", "open", "--project", project, "--path", folder, "--json"]));
+    if (!workspace) throw new Error(`paradev gave no workspace for ${folder}.`);
+    await run(paradev, ["terminals", "create", "--workspace", workspace, "--local", "--command", line, "--cwd", folder, "--quiet"]);
+  }
 }

@@ -1,0 +1,94 @@
+== cli: build pages browser story and catalog tests
+▶ the Build pages show a workflow, an agent, the agents list, skills and MCP servers, with their hints
+  ✔ in light (3857.539042ms)
+  ✔ in dark (3613.331459ms)
+✔ the Build pages show a workflow, an agent, the agents list, skills and MCP servers, with their hints (8296.800167ms)
+▶ an avatar line sets the avatar everywhere the agent shows, a missing line picks from the name, and sous check names a bad line
+  ✔ in light (1723.4875ms)
+  ✔ in dark (1737.876ms)
+✔ an avatar line sets the avatar everywhere the agent shows, a missing line picks from the name, and sous check names a bad line (4524.430791ms)
+✔ the five sources come in the order a program reads them: Claude's local, project and user, then Codex's project and user (74.683917ms)
+✔ a name in two files is one row with two configs, and the rows come by name (58.636208ms)
+✔ kind is the type key, else http for a url, else stdio, and address is the command and its args, or the url (59.114666ms)
+✔ masking: a ${VAR} shows as written, a long secret shows its last 4, a short value hides, and a url's user, password and query and the value after --token hide (58.820291ms)
+✔ a value exactly 16 characters long shows its last 4, and one of 15 hides whole (56.401666ms)
+✔ usedBy: the agents whose mcpServers line names the server, a Claude file's front matter and a Codex file's mcp_servers (66.669125ms)
+✔ the old cases: every file's servers are rows, and a file that does not parse is skipped (62.448542ms)
+✔ the old cases: no row or view holds a secret whole (54.976125ms)
+✔ the old cases: a reference stays whole and a literal is masked, in env, headers, args and a url's query (64.525417ms)
+✔ an address keeps a host of three parts, an IP, a version and a file name, while a signed token, a long token and the secret of a command written as a list hide (58.126834ms)
+✔ the old cases: a Claude server comes from the project's entry in the Claude config and from its top level (59.322416ms)
+✔ the old cases: a name no file has gives no view, and each planted name gives one (76.573458ms)
+✔ sous serve answers GET /api/mcp and /api/mcp/<name>, and a 404 Missing for a name no file has (80.876584ms)
+✔ a user workflow's setup member takes the serve folder's setup agent file (49.261ms)
+✔ each workflow folder gives rows: each known project's .sous/workflows and the home's workflows (75.152708ms)
+✔ each agent folder gives rows: the project's .claude and .codex agents, the config folder's, ~/.claude's and ~/.codex's (61.475834ms)
+✔ each skill folder gives rows: the project's .claude/skills and .agents/skills, and each program's own skills folder (61.062541ms)
+✔ an agent or workflow entry that is a folder is skipped, and the other rows and every view still answer (71.064959ms)
+✔ the first file of a name in a place wins, so .claude beats .codex and the config folder beats ~/.claude (63.092583ms)
+✔ a config folder that is ~/.claude gives each user agent once (57.765708ms)
+✔ ?project picks a row, and without it the serve folder's file wins, then the user's, then another project's (119.640125ms)
+✔ ?project=~ picks the user's row, and none when only a project has the name (87.891709ms)
+✔ a workflow with a problem has the parser's problems and no team (57.818584ms)
+✔ a bad avatar line, an agent file that does not parse and a member with no agent file are warnings, and the team stays (71.146834ms)
+✔ lastRun and the last five runs of a workflow come from the runs of its file (104.859125ms)
+✔ a token in an agent's instructions, a workflow's source or a skill's body comes back redacted (69.517166ms)
+✔ a skill's name comes from its front matter, else from its folder, and its view has its body (61.745042ms)
+✔ usedBy: an agent lists the workflows whose members use it, and a skill the agents whose skills line names it (68.674333ms)
+✔ an agent's view gives its file's lines: a Claude file's front matter and a Codex file's TOML (55.332667ms)
+✔ an agent file that does not parse is a row with a problem, and an avatar line that is no object is a problem (68.462708ms)
+✔ a worktree workflow's view adds setup when its project has a setup agent, with its members, inputs and every route (89.342459ms)
+✔ sous serve answers one GET per catalog route, and a 404 Missing for a name it does not have (104.414125ms)
+✔ sous serve answers ?project=~ with the user's row, and a 404 Missing for a name only a project has (63.50125ms)
+▶ sous serve in the fixture home lists E's workflows, agents, skills and MCP servers
+  ✔ the workflows are E's: implement-ticket in billing-api, release-notes in web, and triage in the home with the warning about triager (65.494666ms)
+  ✔ the agents are E's five, with E's avatars and programs (6.862125ms)
+  ✔ the agents are E's, the user's ones from the user folder (4.714083ms)
+  ✔ the skills are E's six, release-notes in web and the rest the user's (3.828292ms)
+  ✔ the MCP servers are E's linear and github for the user, and slack in web (2.7865ms)
+  ✔ the MCP servers' addresses are E's, and slack's env is masked (2.206083ms)
+  ✔ implement-ticket's view lists its four fixture runs, newest first (19.734208ms)
+✔ sous serve in the fixture home lists E's workflows, agents, skills and MCP servers (923.271542ms)
+ℹ tests 47
+ℹ suites 0
+ℹ pass 47
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 13339.332375
+== cli: build pages browser story and catalog tests: passed
+== view: workflow, details, agent, skill and MCP, catalog list, disabled look
+
+ RUN  v5.1.1 /Users/alexmaggioni/.paradev/worktrees/sous/tried-use-sous-had-e9b17178/packages/view
+
+
+ Test Files  6 passed (6)
+      Tests  64 passed (64)
+   Start at  00:54:30
+   Duration  2.77s (tests 50%, import 23%, environment 20%, setup 5%, transform 2%, worker 1%)
+
+== view: workflow, details, agent, skill and MCP, catalog list, disabled look: passed
+== gate-07-check: writer's MCP servers, a Codex agent, the disabled hints, screenshots
+writer Avatar: W drop, rose avatar: { shape: drop, color: rose } W W W W W The avatar line of the agent file sets it. It shows on the graph, in the thread and in the box. Picking it here comes with editing.
+writer Runs on: Claude Code
+writer Model: sonnet
+writer Effort: low
+writer Tools: Read, Grep, Bash(git log:*)
+writer Skills: release-notes
+writer MCP servers: slack
+writer File: ~/code/web/.claude/agents/writer.md
+✔ writer lists its MCP server slack as a link, and its skill (707.713542ms)
+✔ codex-fixer runs on Codex, and no workflow uses it (108.9615ms)
+✔ the workflow page's Edit is a disabled hint, by mouse and by keyboard (489.991833ms)
+✔ the agent page's Edit and the agents list's New agent go nowhere on a click (1681.359708ms)
+ℹ tests 4
+ℹ suites 0
+ℹ pass 4
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 3983.932459
+== gate-07-check: writer's MCP servers, a Codex agent, the disabled hints, screenshots: passed
+gate 7: passed

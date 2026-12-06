@@ -1,0 +1,147 @@
+== cli test/browser/run-page.test.ts (hover lights the arrow, an arrow click filters, Show all)
+✔ the run page filters, folds and posts in light (4017.202083ms)
+✔ the run page filters, folds and posts in dark (3828.907958ms)
+ℹ tests 2
+ℹ suites 0
+ℹ pass 2
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 8386.230417
+   ok
+== view test/thread.test.tsx (chips, .msg.me, gate line, failed row, route filter, hover)
+
+ RUN  v5.1.1 /Users/alexmaggioni/.paradev/worktrees/sous/tried-use-sous-had-e9b17178/packages/view
+
+Not implemented: Window's scrollTo() method
+Not implemented: Window's scrollTo() method
+Not implemented: Window's scrollTo() method
+Not implemented: Window's scrollTo() method
+Not implemented: Window's scrollTo() method
+Not implemented: Window's scrollTo() method
+Not implemented: Window's scrollTo() method
+Not implemented: Window's scrollTo() method
+Not implemented: Window's scrollTo() method
+Not implemented: Window's scrollTo() method
+Not implemented: Window's scrollTo() method
+Not implemented: Window's scrollTo() method
+
+ Test Files  1 passed (1)
+      Tests  11 passed (11)
+   Start at  00:41:10
+   Duration  2.19s (tests 55%, environment 21%, import 18%, setup 5%, transform 2%)
+
+   ok
+== view test/entry-text.test.tsx (briefs, drafts and setup notes)
+
+ RUN  v5.1.1 /Users/alexmaggioni/.paradev/worktrees/sous/tried-use-sous-had-e9b17178/packages/view
+
+Not implemented: Window's scrollTo() method
+Not implemented: Window's scrollTo() method
+Not implemented: Window's scrollTo() method
+Not implemented: Window's scrollTo() method
+Not implemented: Window's scrollTo() method
+Not implemented: Window's scrollTo() method
+Not implemented: Window's scrollTo() method
+Not implemented: Window's scrollTo() method
+Not implemented: Window's scrollTo() method
+Not implemented: Window's scrollTo() method
+Not implemented: Window's scrollTo() method
+Not implemented: Window's scrollTo() method
+
+ Test Files  1 passed (1)
+      Tests  11 passed (11)
+   Start at  00:41:13
+   Duration  1.80s (tests 60%, import 19%, environment 15%, setup 4%, transform 2%)
+
+   ok
+== view test/run-page.test.tsx (a member click filters the thread)
+
+ RUN  v5.1.1 /Users/alexmaggioni/.paradev/worktrees/sous/tried-use-sous-had-e9b17178/packages/view
+
+Not implemented: Window's scrollTo() method
+Not implemented: Window's scrollTo() method
+Not implemented: Window's scrollTo() method
+Not implemented: Window's scrollTo() method
+Not implemented: Window's scrollTo() method
+Not implemented: Window's scrollTo() method
+Not implemented: Window's scrollTo() method
+Not implemented: Window's scrollTo() method
+Not implemented: Window's scrollTo() method
+Not implemented: Window's scrollTo() method
+Not implemented: Window's scrollTo() method
+Not implemented: Window's scrollTo() method
+Not implemented: Window's scrollTo() method
+Not implemented: Window's scrollTo() method
+Not implemented: Window's scrollTo() method
+Not implemented: Window's scrollTo() method
+Not implemented: Window's scrollTo() method
+Not implemented: Window's scrollTo() method
+Not implemented: Window's scrollTo() method
+Not implemented: Window's scrollTo() method
+Not implemented: Window's scrollTo() method
+Not implemented: Window's scrollTo() method
+Not implemented: Window's scrollTo() method
+Not implemented: Window's scrollTo() method
+Not implemented: Window's scrollTo() method
+Not implemented: Window's scrollTo() method
+Not implemented: Window's scrollTo() method
+Not implemented: Window's scrollTo() method
+Not implemented: Window's scrollTo() method
+Not implemented: Window's scrollTo() method
+Not implemented: Window's scrollTo() method
+Not implemented: Window's scrollTo() method
+Not implemented: Window's scrollTo() method
+Not implemented: Window's scrollTo() method
+Not implemented: Window's scrollTo() method
+Not implemented: Window's scrollTo() method
+Not implemented: Window's scrollTo() method
+Not implemented: Window's scrollTo() method
+Not implemented: Window's scrollTo() method
+Not implemented: Window's scrollTo() method
+Not implemented: Window's scrollTo() method
+Not implemented: Window's scrollTo() method
+
+ Test Files  1 passed (1)
+      Tests  17 passed (17)
+   Start at  00:41:15
+   Duration  3.31s (tests 78%, import 10%, environment 8%, setup 2%, transform 1%)
+
+   ok
+== view test/team-graph.test.tsx (a lit route, a click on a node or an arrow selects it)
+
+ RUN  v5.1.1 /Users/alexmaggioni/.paradev/worktrees/sous/tried-use-sous-had-e9b17178/packages/view
+
+
+ Test Files  1 passed (1)
+      Tests  20 passed (20)
+   Start at  00:41:18
+   Duration  1.02s (tests 43%, environment 30%, import 18%, setup 7%, transform 2%)
+
+   ok
+== gate-03-check.ts (each case measured in Chromium, light and dark)
+✔ each member's message has its avatar, and each message its to chips (light) (771.077333ms)
+✔ the person's messages sit on the right, the members' on the left (light) (556.424791ms)
+✔ a gate command is one line under its message (light) (623.567083ms)
+✔ a failed handoff is one gray row (light) (1244.990208ms)
+✔ hovering a message lights its arrow, and leaving lights nothing (light) (672.865709ms)
+✔ clicking a member's node or its name filters the thread, and Show all clears it (light) (1129.697917ms)
+✔ Show all clears a member filter given in the address (light) (182.8415ms)
+✔ each member's message has its avatar, and each message its to chips (dark) (631.25175ms)
+✔ the person's messages sit on the right, the members' on the left (dark) (562.770042ms)
+✔ a gate command is one line under its message (dark) (619.364875ms)
+✔ a failed handoff is one gray row (dark) (1239.679334ms)
+✔ hovering a message lights its arrow, and leaving lights nothing (dark) (688.037708ms)
+✔ clicking a member's node or its name filters the thread, and Show all clears it (dark) (1129.735792ms)
+✔ Show all clears a member filter given in the address (dark) (180.425667ms)
+ℹ tests 14
+ℹ suites 0
+ℹ pass 14
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 11553.825708
+   ok
+== gate 3: passed

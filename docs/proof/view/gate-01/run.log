@@ -1,0 +1,329 @@
+== screens.test.ts with SOUS_PROOF_DIR=docs/proof/view
+▶ every screen renders at both sizes in both themes
+  ✔ home at desktop in light (705.083042ms)
+  ✔ home at desktop in dark (540.29275ms)
+  ✔ home at phone in light (527.25025ms)
+  ✔ home at phone in dark (531.052667ms)
+  ✔ r-7k2m at desktop in light (585.436ms)
+  ✔ r-7k2m at desktop in dark (569.964458ms)
+  ✔ r-7k2m at phone in light (562.758208ms)
+  ✔ r-7k2m at phone in dark (546.815875ms)
+  ✔ r-7k2m/reviewer at desktop in light (720.046666ms)
+  ✔ r-7k2m/reviewer at desktop in dark (749.912584ms)
+  ✔ r-7k2m/reviewer at phone in light (689.281417ms)
+  ✔ r-7k2m/reviewer at phone in dark (703.65425ms)
+  ✔ r-3f9a at desktop in light (567.666042ms)
+  ✔ r-3f9a at desktop in dark (556.309458ms)
+  ✔ r-3f9a at phone in light (528.996375ms)
+  ✔ r-3f9a at phone in dark (530.836875ms)
+  ✔ r-2b7e at desktop in light (561.440292ms)
+  ✔ r-2b7e at desktop in dark (562.05025ms)
+  ✔ r-2b7e at phone in light (528.198583ms)
+  ✔ r-2b7e at phone in dark (528.735667ms)
+  ✔ r-8c1d at desktop in light (560.829292ms)
+  ✔ r-8c1d at desktop in dark (555.253584ms)
+  ✔ r-8c1d at phone in light (527.825916ms)
+  ✔ r-8c1d at phone in dark (529.633708ms)
+  ✔ r-9d4c at desktop in light (568.487583ms)
+  ✔ r-9d4c at desktop in dark (561.122792ms)
+  ✔ r-9d4c at phone in light (561.955625ms)
+  ✔ r-9d4c at phone in dark (545.040375ms)
+  ✔ r-1c5f at desktop in light (576.229791ms)
+  ✔ r-1c5f at desktop in dark (581.676166ms)
+  ✔ r-1c5f at phone in light (545.16075ms)
+  ✔ r-1c5f at phone in dark (525.731833ms)
+  ✔ start at desktop in light (569.539416ms)
+  ✔ start at desktop in dark (556.172041ms)
+  ✔ start at phone in light (528.34575ms)
+  ✔ start at phone in dark (528.05625ms)
+  ✔ workflow/implement-ticket at desktop in light (575.214375ms)
+  ✔ workflow/implement-ticket at desktop in dark (576.473125ms)
+  ✔ workflow/implement-ticket at phone in light (545.916208ms)
+  ✔ workflow/implement-ticket at phone in dark (573.363ms)
+  ✔ agent/implementer at desktop in light (540.742416ms)
+  ✔ agent/implementer at desktop in dark (561.381125ms)
+  ✔ agent/implementer at phone in light (528.156791ms)
+  ✔ agent/implementer at phone in dark (510.374792ms)
+  ✔ agents at desktop in light (537.132958ms)
+  ✔ agents at desktop in dark (536.119542ms)
+  ✔ agents at phone in light (510.492208ms)
+  ✔ agents at phone in dark (509.816125ms)
+  ✔ skills at desktop in light (537.610917ms)
+  ✔ skills at desktop in dark (552.528584ms)
+  ✔ skills at phone in light (510.680209ms)
+  ✔ skills at phone in dark (526.242667ms)
+  ✔ skill/writing-tests at desktop in light (537.313042ms)
+  ✔ skill/writing-tests at desktop in dark (554.268084ms)
+  ✔ skill/writing-tests at phone in light (526.602334ms)
+  ✔ skill/writing-tests at phone in dark (510.587875ms)
+  ✔ mcp at desktop in light (516.895916ms)
+  ✔ mcp at desktop in dark (539.495916ms)
+  ✔ mcp at phone in light (506.440417ms)
+  ✔ mcp at phone in dark (508.354625ms)
+  ✔ mcp/linear at desktop in light (538.211083ms)
+  ✔ mcp/linear at desktop in dark (556.205792ms)
+  ✔ mcp/linear at phone in light (510.616833ms)
+  ✔ mcp/linear at phone in dark (509.318583ms)
+  ✔ workflows at desktop in light (538.215375ms)
+  ✔ workflows at desktop in dark (557.098416ms)
+  ✔ workflows at phone in light (511.311541ms)
+  ✔ workflows at phone in dark (507.312375ms)
+✔ every screen renders at both sizes in both themes (37716.901917ms)
+▶ E's screens shoot with its fonts
+  ✔ home at desktop in light (716.2555ms)
+  ✔ home at desktop in dark (638.808666ms)
+  ✔ home at phone in light (629.153959ms)
+  ✔ home at phone in dark (607.42975ms)
+  ✔ r-7k2m at desktop in light (653.424416ms)
+  ✔ r-7k2m at desktop in dark (646.905958ms)
+  ✔ r-7k2m at phone in light (606.721416ms)
+  ✔ r-7k2m at phone in dark (623.60025ms)
+  ✔ r-7k2m/reviewer at desktop in light (662.405792ms)
+  ✔ r-7k2m/reviewer at desktop in dark (662.186875ms)
+  ✔ r-7k2m/reviewer at phone in light (642.185375ms)
+  ✔ r-7k2m/reviewer at phone in dark (657.121416ms)
+  ✔ r-3f9a at desktop in light (639.690667ms)
+  ✔ r-3f9a at desktop in dark (625.675709ms)
+  ✔ r-3f9a at phone in light (607.528166ms)
+  ✔ r-3f9a at phone in dark (608.631625ms)
+  ✔ r-2b7e at desktop in light (647.828291ms)
+  ✔ r-2b7e at desktop in dark (621.07725ms)
+  ✔ r-2b7e at phone in light (628.371ms)
+  ✔ r-2b7e at phone in dark (613.8445ms)
+  ✔ r-8c1d at desktop in light (650.19875ms)
+  ✔ r-8c1d at desktop in dark (633.858375ms)
+  ✔ r-8c1d at phone in light (621.859042ms)
+  ✔ r-8c1d at phone in dark (607.8085ms)
+  ✔ r-9d4c at desktop in light (632.488667ms)
+  ✔ r-9d4c at desktop in dark (624.584583ms)
+  ✔ r-9d4c at phone in light (617.517042ms)
+  ✔ r-9d4c at phone in dark (614.0945ms)
+  ✔ r-1c5f at desktop in light (636.840916ms)
+  ✔ r-1c5f at desktop in dark (621.613083ms)
+  ✔ r-1c5f at phone in light (590.549667ms)
+  ✔ r-1c5f at phone in dark (588.268416ms)
+  ✔ start at desktop in light (617.346041ms)
+  ✔ start at desktop in dark (615.769833ms)
+  ✔ start at phone in light (609.032666ms)
+  ✔ start at phone in dark (607.51025ms)
+  ✔ workflow/implement-ticket at desktop in light (626.061417ms)
+  ✔ workflow/implement-ticket at desktop in dark (625.138083ms)
+  ✔ workflow/implement-ticket at phone in light (591.257833ms)
+  ✔ workflow/implement-ticket at phone in dark (606.863875ms)
+  ✔ agent/implementer at desktop in light (639.818792ms)
+  ✔ agent/implementer at desktop in dark (639.7655ms)
+  ✔ agent/implementer at phone in light (605.269333ms)
+  ✔ agent/implementer at phone in dark (605.61125ms)
+  ✔ agents at desktop in light (630.622167ms)
+  ✔ agents at desktop in dark (631.753833ms)
+  ✔ agents at phone in light (604.14ms)
+  ✔ agents at phone in dark (626.015041ms)
+  ✔ skills at desktop in light (600.590167ms)
+  ✔ skills at desktop in dark (617.511417ms)
+  ✔ skills at phone in light (606.008916ms)
+  ✔ skills at phone in dark (603.87275ms)
+  ✔ skill/writing-tests at desktop in light (627.759166ms)
+  ✔ skill/writing-tests at desktop in dark (614.042167ms)
+  ✔ skill/writing-tests at phone in light (603.996292ms)
+  ✔ skill/writing-tests at phone in dark (599.802166ms)
+  ✔ mcp at desktop in light (614.889708ms)
+  ✔ mcp at desktop in dark (598.294292ms)
+  ✔ mcp at phone in light (614.581708ms)
+  ✔ mcp at phone in dark (634.670875ms)
+  ✔ mcp/linear at desktop in light (595.8335ms)
+  ✔ mcp/linear at desktop in dark (644.80625ms)
+  ✔ mcp/linear at phone in light (621.284584ms)
+  ✔ mcp/linear at phone in dark (602.545959ms)
+✔ E's screens shoot with its fonts (39863.3265ms)
+✔ screens.md lists every screen (1.3365ms)
+ℹ tests 135
+ℹ suites 0
+ℹ pass 135
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 78671.793
+   ok
+== every spec screen has its page and E shots on disk
+spec route #home: in screens.md
+spec route #start: in screens.md
+spec route #run/r-7k2m: in screens.md
+spec route #run/r-7k2m/reviewer: in screens.md
+spec route #run/r-3f9a: in screens.md
+spec route #run/r-2b7e: in screens.md
+spec route #run/r-8c1d: in screens.md
+spec route #run/r-9d4c: in screens.md
+spec route #run/r-1c5f: in screens.md
+spec route #workflow/implement-ticket: in screens.md
+spec route #agents: in screens.md
+spec route #agent/implementer: in screens.md
+spec route #skills: in screens.md
+spec route #skill/writing-tests: in screens.md
+spec route #mcp: in screens.md
+spec route #mcp/linear: in screens.md
+home: 4 page shots and 4 E shots on disk
+r-7k2m: 4 page shots and 4 E shots on disk
+r-7k2m/reviewer: 4 page shots and 4 E shots on disk
+r-3f9a: 4 page shots and 4 E shots on disk
+r-2b7e: 4 page shots and 4 E shots on disk
+r-8c1d: 4 page shots and 4 E shots on disk
+r-9d4c: 4 page shots and 4 E shots on disk
+r-1c5f: 4 page shots and 4 E shots on disk
+start: 4 page shots and 4 E shots on disk
+workflow/implement-ticket: 4 page shots and 4 E shots on disk
+agent/implementer: 4 page shots and 4 E shots on disk
+agents: 4 page shots and 4 E shots on disk
+skills: 4 page shots and 4 E shots on disk
+skill/writing-tests: 4 page shots and 4 E shots on disk
+mcp: 4 page shots and 4 E shots on disk
+mcp/linear: 4 page shots and 4 E shots on disk
+workflows: 4 page shots and 0 E shots on disk
+   ok
+== gate-01-check.ts: Start as one session and as a team, and the review of every pair
+✔ start-session on the page at desktop in light (704.913375ms)
+✔ start-session on E at desktop in light (615.473125ms)
+✔ start-session on the page at desktop in dark (513.06125ms)
+✔ start-session on E at desktop in dark (606.064292ms)
+✔ start-session on the page at phone in light (496.725459ms)
+✔ start-session on E at phone in light (655.980875ms)
+✔ start-session on the page at phone in dark (491.157667ms)
+✔ start-session on E at phone in dark (577.429042ms)
+✔ start-team on the page at desktop in light (540.164167ms)
+✔ start-team on E at desktop in light (609.158333ms)
+✔ start-team on the page at desktop in dark (538.759583ms)
+✔ start-team on E at desktop in dark (590.043417ms)
+✔ start-team on the page at phone in light (522.062541ms)
+✔ start-team on E at phone in light (589.566208ms)
+✔ start-team on the page at phone in dark (497.132167ms)
+✔ start-team on E at phone in dark (581.877834ms)
+✔ every pair of shots on disk has a review row (0.954ms)
+✔ review of agent-implementer-desktop-dark.png (67.712209ms)
+✔ review of agent-implementer-desktop-light.png (24.166625ms)
+✔ review of agent-implementer-phone-dark.png (7.37025ms)
+✔ review of agent-implementer-phone-light.png (7.347667ms)
+✔ review of agents-desktop-dark.png (22.703667ms)
+✔ review of agents-desktop-light.png (20.643875ms)
+✔ review of agents-phone-dark.png (6.960416ms)
+✔ review of agents-phone-light.png (6.47725ms)
+✔ review of home-desktop-dark.png (21.47775ms)
+✔ review of home-desktop-light.png (21.087792ms)
+✔ review of home-phone-dark.png (7.743916ms)
+✔ review of home-phone-light.png (7.637459ms)
+✔ review of mcp-desktop-dark.png (16.729375ms)
+✔ review of mcp-desktop-light.png (16.377666ms)
+✔ review of mcp-linear-desktop-dark.png (16.366333ms)
+✔ review of mcp-linear-desktop-light.png (18.149625ms)
+✔ review of mcp-linear-phone-dark.png (4.835833ms)
+✔ review of mcp-linear-phone-light.png (3.93725ms)
+✔ review of mcp-phone-dark.png (4.114291ms)
+✔ review of mcp-phone-light.png (4.107667ms)
+✔ review of r-1c5f-desktop-dark.png (25.089209ms)
+✔ review of r-1c5f-desktop-light.png (24.969875ms)
+✔ review of r-1c5f-phone-dark.png (7.234833ms)
+✔ review of r-1c5f-phone-light.png (7.028ms)
+✔ review of r-2b7e-desktop-dark.png (21.359625ms)
+✔ review of r-2b7e-desktop-light.png (21.415458ms)
+✔ review of r-2b7e-phone-dark.png (6.293042ms)
+✔ review of r-2b7e-phone-light.png (5.555667ms)
+✔ review of r-3f9a-desktop-dark.png (23.010167ms)
+✔ review of r-3f9a-desktop-light.png (24.613ms)
+✔ review of r-3f9a-phone-dark.png (7.325584ms)
+✔ review of r-3f9a-phone-light.png (7.095625ms)
+✔ review of r-7k2m-desktop-dark.png (28.027666ms)
+✔ review of r-7k2m-desktop-light.png (28.403125ms)
+✔ review of r-7k2m-phone-dark.png (8.081084ms)
+✔ review of r-7k2m-phone-light.png (8.106833ms)
+✔ review of r-7k2m-reviewer-desktop-dark.png (30.086834ms)
+✔ review of r-7k2m-reviewer-desktop-light.png (29.684459ms)
+✔ review of r-7k2m-reviewer-phone-dark.png (9.343125ms)
+✔ review of r-7k2m-reviewer-phone-light.png (7.460875ms)
+✔ review of r-8c1d-desktop-dark.png (18.593625ms)
+✔ review of r-8c1d-desktop-light.png (18.820583ms)
+✔ review of r-8c1d-phone-dark.png (5.960125ms)
+✔ review of r-8c1d-phone-light.png (6.642041ms)
+✔ review of r-9d4c-desktop-dark.png (25.995625ms)
+✔ review of r-9d4c-desktop-light.png (23.783875ms)
+✔ review of r-9d4c-phone-dark.png (7.249167ms)
+✔ review of r-9d4c-phone-light.png (6.849792ms)
+✔ review of skill-writing-tests-desktop-dark.png (21.695042ms)
+✔ review of skill-writing-tests-desktop-light.png (21.036959ms)
+✔ review of skill-writing-tests-phone-dark.png (6.404833ms)
+✔ review of skill-writing-tests-phone-light.png (5.564291ms)
+✔ review of skills-desktop-dark.png (20.156917ms)
+✔ review of skills-desktop-light.png (21.783666ms)
+✔ review of skills-phone-dark.png (7.670917ms)
+✔ review of skills-phone-light.png (6.509958ms)
+✔ review of start-desktop-dark.png (18.501375ms)
+✔ review of start-desktop-light.png (18.658208ms)
+✔ review of start-phone-dark.png (6.712167ms)
+✔ review of start-phone-light.png (6.682667ms)
+✔ review of workflow-implement-ticket-desktop-dark.png (27.583833ms)
+✔ review of workflow-implement-ticket-desktop-light.png (26.54625ms)
+✔ review of workflow-implement-ticket-phone-dark.png (10.027042ms)
+✔ review of workflow-implement-ticket-phone-light.png (7.139958ms)
+✔ review of start-session-desktop-dark.png (18.300458ms)
+✔ review of start-session-desktop-light.png (17.793583ms)
+✔ review of start-session-phone-dark.png (5.794917ms)
+✔ review of start-session-phone-light.png (5.811625ms)
+✔ review of start-team-desktop-dark.png (17.520666ms)
+✔ review of start-team-desktop-light.png (16.985125ms)
+✔ review of start-team-phone-dark.png (5.91475ms)
+✔ review of start-team-phone-light.png (5.714ms)
+ℹ tests 89
+ℹ suites 0
+ℹ pass 89
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 11498.677792
+   ok
+== Start's session and team shots on disk
+docs/proof/view/gate-01/e/start-session-desktop-light.png
+docs/proof/view/gate-01/page/start-session-desktop-light.png
+docs/proof/view/gate-01/e/start-session-desktop-dark.png
+docs/proof/view/gate-01/page/start-session-desktop-dark.png
+docs/proof/view/gate-01/e/start-session-phone-light.png
+docs/proof/view/gate-01/page/start-session-phone-light.png
+docs/proof/view/gate-01/e/start-session-phone-dark.png
+docs/proof/view/gate-01/page/start-session-phone-dark.png
+docs/proof/view/gate-01/e/start-team-desktop-light.png
+docs/proof/view/gate-01/page/start-team-desktop-light.png
+docs/proof/view/gate-01/e/start-team-desktop-dark.png
+docs/proof/view/gate-01/page/start-team-desktop-dark.png
+docs/proof/view/gate-01/e/start-team-phone-light.png
+docs/proof/view/gate-01/page/start-team-phone-light.png
+docs/proof/view/gate-01/e/start-team-phone-dark.png
+docs/proof/view/gate-01/page/start-team-phone-dark.png
+   ok
+== message-text.test.ts
+✔ a heading in a message is the message's own size, in bold (948.754292ms)
+✔ two blocks of a message sit one empty line apart, and a list adds nothing under it (139.31225ms)
+✔ r-3f9a's whole brief shows its paragraphs one empty line apart (211.182083ms)
+✔ r-2b7e's pending draft shows its text as written, as Home's approval card does (261.04875ms)
+✔ r-7k2m's reviewer message shows '1.' on the line under 'first:', at the paragraph's left edge (141.542375ms)
+ℹ tests 5
+ℹ suites 0
+ℹ pass 5
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 2136.764292
+   ok
+== home-paths.test.ts
+✔ on r-2b7e at 375, Works in stays on one line and its folder reads ~/code/web (280.55025ms)
+✔ on r-2b7e at 1440, the run head's meta is one row (142.374125ms)
+✔ on the workflow page at 375, the file reads ~/... and wraps inside the window (136.551459ms)
+✔ on the workflow page at 1440, each Start input sits under its label at the field's full width (143.76725ms)
+ℹ tests 4
+ℹ suites 0
+ℹ pass 4
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 1822.751125
+   ok
+gate 01: all steps passed

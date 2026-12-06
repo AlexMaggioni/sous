@@ -2,17 +2,19 @@
 // Only the worker runs agents, apart from sous join, which opens one member's session in the
 // person's terminal.
 
+import type { AppId, Project, StartRequest } from "@sous-run/view";
 import { existsSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { createHarness } from "@sous-run/harnesses";
-import { runByHand } from "./command.js";
+import { agentProblems, resolveAgent } from "./agents.js";
+import { joinApps, openIn, runByHand, shellWord } from "./command.js";
 import { runEnv } from "./env.js";
 import { helperTree, stopTree, topRuns } from "./helpers.js";
 import { endLeftovers, launchRun, loadWorkflow, sleep, startWorker } from "./runs.js";
 import { homePaths, readConfig, VERSION, type HomePaths } from "./home.js";
 import { memberPlaceId, removePlace } from "./place.js";
 import { serve, type Answer, type PageAction } from "./serve.js";
-import { listLine, logEntries, needsYou, openQuestion, question, shownStatus, statusJson, statusText, threadLine, type Shown } from "./show.js";
+import { joinRefusal, listLine, logEntries, needsYou, openQuestion, question, shownStatus, statusJson, statusText, threadLine, type Shown } from "./show.js";
 import {
   alive,
   appendBrief,
@@ -34,7 +36,7 @@ import {
 } from "./store.js";
 import { APPROVED } from "./words.js";
 import { runWorker } from "./worker.js";
-import { DONE, findOldWorkflow, OVERSEER, PERSON, promptTeam, teamOfNames, type Team } from "./workflow.js";
+import { DONE, findOldWorkflow, findWorkflow, OVERSEER, PERSON, promptTeam, teamOfNames, type Team } from "./workflow.js";
 
 const HELP = `sous runs a team of agent sessions that hand work to each other, in the background.
 
@@ -48,12 +50,12 @@ const HELP = `sous runs a team of agent sessions that hand work to each other, i
   sous wait <run> [--timeout N] [--json]   wait for the run to end, N seconds at most
   sous status [run] [--json]           runs and helpers, what needs you first, or one run's thread
   sous log <run> [-f]                  the messages in full, -f follows the run
-  sous tell <run> [member] "<text>"    answer a question, or tell a member, also mid-turn
-  sous approve <run> [member]          approve what waits for your approval
+  sous tell <run> [member|a,b] "<text>"   answer a question, or tell members, also mid-turn
+  sous approve <run> [member] [--note "<text>"]   approve what waits for you, with a note
   sous join <run> <member>             open the member's session here; it goes on when you leave
   sous stop <run>, sous resume <run>   stop and keep the sessions; go on after a stop or a kill
   sous discard <run>                   delete a run that ended, its worktrees and its branches
-  sous check <workflow> [--input value]    name the problems of a workflow file
+  sous check <workflow|agent> [--input value]    name the problems of a workflow or agent file
   sous serve [--port N] [--no-open]    a page of the runs, to watch, answer and approve them
   sous version, sous help
 Members hand on with handoff(to, message), and start(name, prompt) starts a helper run.
@@ -164,20 +166,35 @@ function applySettings(team: Team, settings: Setting[]): void {
   for (const { member, key, value } of settings) team.members[member]![key] = value;
 }
 
+/**
+ * sous check: the problems of a workflow file and of its members' agent files, or, when no
+ * workflow has the name, of the agent file of that name. A bad avatar line is a problem here, and
+ * sous run still starts with it.
+ */
 function check(home: HomePaths, args: string[], cwd: string, out: (text: string) => void): number {
   const parsed = parseArgs(args, {}, true);
   if (parsed.positionals.length !== 1) throw new Usage("sous check takes one workflow: a name or a path to a .md file.");
-  const loaded = loadWorkflow(parsed.positionals[0]!, parsed.inputs, cwd, home.workflows);
-  if (!loaded) {
-    refuseOldWorkflow(parsed.positionals[0]!, cwd, home);
-    throw new Usage(`There is no workflow ${parsed.positionals[0]} in .sous/workflows or ${home.workflows}.`);
+  const name = parsed.positionals[0]!;
+  const loaded = loadWorkflow(name, parsed.inputs, cwd, home.workflows);
+  if (loaded) {
+    const members = Object.entries(loaded.workflow?.team.members ?? {});
+    const files = new Set(members.flatMap(([member, { agent }]) => resolveAgent(agent ?? member, cwd).file ?? []));
+    return report(loaded.file, [...loaded.problems, ...[...files].flatMap(agentProblems)], out);
   }
-  if (loaded.problems.length === 0) {
-    out(`${loaded.file} is fine.`);
+  const agent = resolveAgent(name, cwd).file;
+  if (agent !== undefined) return report(agent, agentProblems(agent), out);
+  refuseOldWorkflow(name, cwd, home);
+  throw new Usage(`There is no workflow ${name} in .sous/workflows or ${home.workflows}.`);
+}
+
+/** Says the file is fine and gives 0, or lists its problems and gives 1. */
+function report(file: string, problems: string[], out: (text: string) => void): number {
+  if (problems.length === 0) {
+    out(`${file} is fine.`);
     return 0;
   }
-  out(`${loaded.file} has ${loaded.problems.length === 1 ? "a problem" : `${loaded.problems.length} problems`}:`);
-  for (const problem of loaded.problems) out(`- ${problem}`);
+  out(`${file} has ${problems.length === 1 ? "a problem" : `${problems.length} problems`}:`);
+  for (const problem of problems) out(`- ${problem}`);
   return 1;
 }
 
@@ -234,6 +251,53 @@ function startRun(home: HomePaths, parsed: Parsed, cwd: string): RunPaths {
   });
 }
 
+/** A workflow's name in a start from the page: one word, never a path. */
+const WORKFLOW_NAME = /^\w[\w.-]*$/;
+
+/**
+ * Starts the run the page's Start asks for, in a known project's folder, as sous run would there.
+ * A session's team is its agent, or agent when none is picked, so its prompt is never read as a
+ * workflow's name. A team is a chain of its agents with the brief. A workflow must be found by
+ * name in the project or in the home's workflows.
+ */
+function startFromPage(home: HomePaths, request: StartRequest, projects: Project[]): RunPaths {
+  const project = projects.find((known) => known.dir === request.project);
+  if (!project) throw new Usage(`There is no known project at ${request.project}.`);
+  const parsed: Parsed = { positionals: [], flags: {}, many: {}, inputs: {} };
+  if (request.size === "session") {
+    parsed.flags.team = request.agent ?? "agent";
+    parsed.positionals.push(request.prompt);
+  } else if (request.size === "team") {
+    parsed.flags.team = request.agents.join(",");
+    parsed.positionals.push(request.brief);
+  } else {
+    if (!WORKFLOW_NAME.test(request.workflow) || request.workflow.endsWith(".md") || !findWorkflow(request.workflow, project.dir, home.workflows)) {
+      throw new Usage(`No workflow ${request.workflow} in ${project.dir} or in ${home.workflows}.`);
+    }
+    parsed.positionals.push(request.workflow);
+    parsed.inputs = { ...request.inputs };
+  }
+  return startRun(home, parsed, project.dir);
+}
+
+/**
+ * Opens the page's Join: the app runs sous join for the member in the member's folder. The line
+ * runs this sous as startWorker starts a worker, node with its flags on this cli file, with
+ * SOUS_HOME set, so an app opened from the Dock needs no sous on its PATH. joinRefusal refuses
+ * first, and sous join keeps its own checks.
+ */
+async function joinFromPage(home: HomePaths, id: string, member: string, app: AppId): Promise<string> {
+  const found = joinApps().find((known) => known.id === app);
+  if (!found) throw new Usage(`No app ${app}.`);
+  const run = oneRun(home, [id], "join");
+  const record = readRecord(run)!;
+  const refusal = joinRefusal(run, record, member);
+  if (!refusal.can) throw Object.hasOwn(record.team.members, member) ? new Problem(refusal.why) : new Usage(refusal.why);
+  const line = [`SOUS_HOME=${shellWord(resolve(home.home))}`, ...[process.execPath, ...process.execArgv, process.argv[1]!].map(shellWord), "join", id, member].join(" ");
+  await openIn(app, memberFolder(run, record, member), line);
+  return `Opened the session of ${member} in ${found.name}.`;
+}
+
 const EXIT: Record<Shown, number> = { done: 0, failed: 1, interrupted: 1, running: 5, waiting: 3, stopped: 4 };
 
 /** Waits until the run is no longer running, or the timeout passes. Each new thread line goes to `each`. */
@@ -285,23 +349,30 @@ function receiverOf(run: RunPaths, record: RunRecord): string {
   return record.team.start;
 }
 
+/** Names as a sentence lists them: a, b and c. */
+const listed = (names: string[]) => (names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names.at(-1)}` : names[0]!);
+
 /**
- * Sends a message from the person to a member. A run that waits goes on, a running one gets it in
- * the member's turn or next turn, and one that stopped keeps it for sous resume.
+ * Sends a message from the person to members, or to the receiver when `to` is undefined. A run that
+ * waits goes on, a running one gets it in the member's turn or next turn, and one that stopped keeps
+ * it for sous resume. A send to several writes one line per member, each after the first with group
+ * set to the first line's seq, and starts one worker.
  */
-function send(run: RunPaths, to: string | undefined, text: string, io: Io): number {
+function send(run: RunPaths, to: string[] | undefined, text: string, io: Io): number {
   return locked(run, () => {
     const record = readRecord(run)!;
     const status = shownStatus(record);
     // A run whose handoff to done went through is done, also while its worker closes the programs.
     if (status === "done" || readMessages(run).some((m) => m.to === DONE)) throw new Problem(`Run ${record.id} is done, so no member reads a message to it.`);
-    const target = to ?? receiverOf(run, record);
-    appendMessage(run, PERSON, target, text);
-    if (target === record.team.start) appendBrief(run, record);
-    answer(run, target);
+    const targets = to ?? [receiverOf(run, record)];
+    const first = appendMessage(run, PERSON, targets[0]!, text);
+    for (const target of targets.slice(1)) appendMessage(run, PERSON, target, text, { group: first.seq });
+    if (targets.includes(record.team.start)) appendBrief(run, record);
+    for (const target of targets) answer(run, target);
     if (status === "waiting") startWorker(run, record.projectDir);
-    if (status === "waiting" || status === "running") io.out(`Sent to ${target}.`);
-    else io.out(`Sent to ${target}. Run ${record.id} is ${status}, so the message waits for sous resume ${record.id}.`);
+    const names = listed(targets);
+    if (status === "waiting" || status === "running") io.out(`Sent to ${names}.`);
+    else io.out(`Sent to ${names}. Run ${record.id} is ${status}, so the message waits for sous resume ${record.id}.`);
     return 0;
   });
 }
@@ -309,30 +380,36 @@ function send(run: RunPaths, to: string | undefined, text: string, io: Io): numb
 function tell(home: HomePaths, args: string[], io: Io): number {
   const [id, ...rest] = parseArgs(args, {}).positionals;
   if (id === undefined || rest.length === 0) throw new Usage('sous tell takes a run, a member if you like, and the message: sous tell <run> [member] "<message>".');
-  const member = rest.length > 1 ? rest.shift()! : undefined;
-  return tellRun(home, id, member, rest.join(" "), io);
+  // A comma is safe to split on, since no member's name has one.
+  const members = rest.length > 1 ? rest.shift()!.split(",") : undefined;
+  return tellRun(home, id, members, rest.join(" "), io);
 }
 
 /** What sous tell does once its args are read. The page's box and its Send back call it too. */
-function tellRun(home: HomePaths, id: string, member: string | undefined, message: string, io: Io): number {
+function tellRun(home: HomePaths, id: string, list: string[] | undefined, message: string, io: Io): number {
   const run = oneRun(home, [id], "tell");
+  const members = list && [...new Set(list)];
   const record = readRecord(run)!;
-  if (member !== undefined && !Object.hasOwn(record.team.members, member)) throw new Usage(`Run ${id} has no member ${member}. Its members: ${membersOf(record.team)}.`);
+  if (members !== undefined && members.length === 0) throw new Usage("Name a member to tell, or none.");
+  for (const member of members ?? []) if (!Object.hasOwn(record.team.members, member)) throw new Usage(`Run ${id} has no member ${member}. Its members: ${membersOf(record.team)}.`);
   const text = message.trim();
   if (!text) throw new Usage("The message is empty.");
-  return send(run, member, text, io);
+  return send(run, members, text, io);
 }
 
+/** sous approve: sends Approved., or Approved., a blank line and the trimmed --note when it has text. */
 function approve(home: HomePaths, args: string[], io: Io): number {
-  const [id, member, ...extra] = parseArgs(args, {}).positionals;
+  const parsed = parseArgs(args, { note: true });
+  const [id, member, ...extra] = parsed.positionals;
   if (id === undefined || extra.length) throw new Usage("sous approve takes a run, and a member when more than one waits: sous approve <run> [member].");
+  const note = typeof parsed.flags.note === "string" ? parsed.flags.note.trim() : "";
   const run = oneRun(home, [id], "approve");
   return locked(run, () => {
     const open = readMessages(run).filter((m) => m.to === PERSON && !m.read && m.approval && (member === undefined || m.from === member));
     if (open.length === 0) throw new Problem(`Nothing in run ${id} waits for your approval${member === undefined ? "" : ` from ${member}`}.`);
     const senders = [...new Set(open.map((m) => m.from))];
     if (senders.length > 1) throw new Usage(`${senders.slice(0, -1).join(", ")} and ${senders.at(-1)} wait for your approval in run ${id}. Name one: sous approve ${id} <member>.`);
-    return send(run, senders[0]!, APPROVED, io);
+    return send(run, [senders[0]!], note ? `${APPROVED}\n\n${note}` : APPROVED, io);
   });
 }
 
@@ -608,7 +685,7 @@ async function command(name: string, args: string[], home: HomePaths, io: Io): P
       if (parsed.positionals.length) throw new Usage("sous serve takes no run. Its page lists them all.");
       const port = parsed.flags.port === undefined ? undefined : Number(parsed.flags.port);
       if (port !== undefined && !(Number.isInteger(port) && port >= 0 && port <= 65535)) throw new Usage("--port takes a port number from 0 to 65535.");
-      return serve(home, { port, open: !parsed.flags["no-open"] }, (action) => pageAction(home, action), io);
+      return serve(home, { port, open: !parsed.flags["no-open"], cwd: process.cwd() }, (action) => pageAction(home, action), io);
     }
     case "version":
       io.out(VERSION);
@@ -641,11 +718,21 @@ async function pageAction(home: HomePaths, action: PageAction): Promise<Answer> 
   const out: string[] = [];
   const err: string[] = [];
   const io: Io = { out: (text) => out.push(text), err: (text) => err.push(text) };
-  const code = await guarded(io, () => {
-    if (action.act === "tell") return tellRun(home, action.run, action.member, action.text, io);
-    return command(action.act, [action.run, ...(action.act === "approve" && action.member !== undefined ? [action.member] : [])], home, io);
+  let run: string | undefined;
+  const code = await guarded(io, async () => {
+    if (action.act === "join") {
+      io.out(await joinFromPage(home, action.run, action.member, action.app));
+      return 0;
+    }
+    if (action.act === "start") {
+      run = startFromPage(home, action.request, action.projects).id;
+      io.out(`Started run ${run}.`);
+      return 0;
+    }
+    if (action.act === "tell") return tellRun(home, action.run, action.members ?? (action.member === undefined ? undefined : [action.member]), action.text, io);
+    return command(action.act, [action.run, ...(action.act === "approve" ? [...(action.member !== undefined ? [action.member] : []), ...(action.note !== undefined ? ["--note", action.note] : [])] : [])], home, io);
   });
-  return { code, out: out.join("\n"), err: err.join("\n") };
+  return { code, out: out.join("\n"), err: err.join("\n"), ...(run !== undefined ? { run } : {}) };
 }
 
 /** Runs one sous command and gives its exit code. */

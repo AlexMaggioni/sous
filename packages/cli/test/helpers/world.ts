@@ -85,6 +85,8 @@ export interface World {
   /** The sous home, given to sous as SOUS_HOME. */
   home: string;
   logFile: string;
+  /** Env that each sous the world starts from now on gets, under a call's own env, such as a fixture's HOME. */
+  env: Record<string, string>;
   /** Write a workflow to the project's .sous/workflows/<name>.md. */
   workflow(name: string, text: string): void;
   /** Write an agent file: .claude/agents/<name>.md, or .codex/agents/<name>.toml for codex. */
@@ -105,10 +107,10 @@ export interface World {
   /** Wait until `check` gives true, polling, or fail after `timeoutMs`. */
   until(what: string, check: () => boolean, timeoutMs?: number): Promise<void>;
   /**
-   * Start `sous serve --no-open --port 0` in the project, and give the page's address once it
-   * prints it. The server runs until the world closes.
+   * Start `sous serve --no-open --port 0` in `cwd`, the project by default, with `args` after it,
+   * and give the page's address once it prints it. The server runs until the world closes.
    */
-  serve(): Promise<string>;
+  serve(args?: string[], cwd?: string): Promise<string>;
   /** Kill what the world started: sous commands still running and the run workers. */
   close(): void;
 }
@@ -143,6 +145,7 @@ export function world(t: { after(fn: () => void): void }, rules: FakeRule[] = []
   const rulesFile = join(dir, "rules.json");
   writeFileSync(rulesFile, JSON.stringify(rules));
   const running = new Set<ChildProcess>();
+  const worldEnv: Record<string, string> = {};
 
   const write = (path: string, text: string) => {
     const file = join(projectDir, path);
@@ -154,7 +157,7 @@ export function world(t: { after(fn: () => void): void }, rules: FakeRule[] = []
   const spawnSous = (extra: { env?: Record<string, string>; cwd?: string }, args: string[]) => {
     const env: NodeJS.ProcessEnv = { ...process.env };
     for (const name of DROPPED) delete env[name];
-    Object.assign(env, { SOUS_HOME: home, FAKE_LOG: logFile, FAKE_RULES: rulesFile }, extra.env);
+    Object.assign(env, worldEnv, { SOUS_HOME: home, FAKE_LOG: logFile, FAKE_RULES: rulesFile }, extra.env);
     const command = options.built ? [BUILT, ...args] : ["--import", TSX, BIN, ...args];
     const child = spawn(process.execPath, command, { cwd: extra.cwd ?? projectDir, env, stdio: ["ignore", "pipe", "pipe"] });
     running.add(child);
@@ -194,8 +197,8 @@ export function world(t: { after(fn: () => void): void }, rules: FakeRule[] = []
           })
       : [];
 
-  const serve = () => {
-    const child = spawnSous({}, ["serve", "--no-open", "--port", "0"]);
+  const serve = (args: string[] = [], cwd?: string) => {
+    const child = spawnSous(cwd === undefined ? {} : { cwd }, ["serve", "--no-open", "--port", "0", ...args]);
     let stdout = "";
     let stderr = "";
     return new Promise<string>((ready, fail) => {
@@ -219,13 +222,14 @@ export function world(t: { after(fn: () => void): void }, rules: FakeRule[] = []
   const close = () => {
     for (const child of running) child.kill("SIGKILL");
     // Each worker starts detached, as the leader of a process group that holds the fakes it starts.
+    // A fixture's running run names the test's own process as its worker, which stays.
     const runs = join(home, "runs");
     if (!existsSync(runs)) return;
     for (const id of readdirSync(runs)) {
       const file = join(runs, id, "run.json");
       if (!existsSync(file)) continue;
       const pid = (JSON.parse(readFileSync(file, "utf8")) as { pid?: number }).pid;
-      if (pid === undefined) continue;
+      if (pid === undefined || pid === process.pid) continue;
       for (const target of [-pid, pid]) {
         try {
           process.kill(target, "SIGKILL");
@@ -242,6 +246,7 @@ export function world(t: { after(fn: () => void): void }, rules: FakeRule[] = []
     projectDir,
     home,
     logFile,
+    env: worldEnv,
     workflow: (name, text) => write(join(".sous", "workflows", `${name}.md`), text),
     agent: (name, text, program = "claude") => write(program === "claude" ? join(".claude", "agents", `${name}.md`) : join(".codex", "agents", `${name}.toml`), text),
     write,

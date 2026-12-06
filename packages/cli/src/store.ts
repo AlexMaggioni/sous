@@ -15,6 +15,7 @@
 //
 // The worker and the commands both write a run's files, so every change goes through locked().
 
+import type { Avatar } from "@sous-run/view";
 import { randomBytes } from "node:crypto";
 import { appendFileSync, closeSync, existsSync, fstatSync, linkSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -43,6 +44,8 @@ export interface ResolvedAgent {
   model?: string;
   effort?: string;
   tools?: { allow?: string[]; deny?: string[] };
+  /** The agent file's avatar, from avatar.ts readAvatar, picked keys included. run.json keeps it, so a run shows the avatar it started with. */
+  avatar?: Avatar;
 }
 
 export interface RunRecord {
@@ -122,6 +125,8 @@ export interface Message {
   steered?: true;
   /** The run's brief, to the start member, whose turn gets it as its exact prompt. */
   brief?: true;
+  /** One of a send to several members: the seq of the send's first line, on each line after it. */
+  group?: number;
 }
 
 /** A route's command that failed, so no message went. */
@@ -347,7 +352,7 @@ export function listRuns(home: Pick<HomePaths, "runs">): string[] {
 }
 
 type Line =
-  | { seq: number; from: string; to: string; text: string; command?: CommandResult; approval?: true; brief?: true; at: string }
+  | { seq: number; from: string; to: string; text: string; command?: CommandResult; approval?: true; brief?: true; group?: number; at: string }
   | { read: number; steered?: true; at: string }
   | { failed: CommandResult; from: string; to: string; at: string }
   | Refused
@@ -393,7 +398,7 @@ export function readThread(run: RunPaths): ThreadItem[] {
 }
 
 /** Adds a message to the thread and gives it. The lock makes seq the count plus one. */
-export function appendMessage(run: RunPaths, from: string, to: string, text: string, extra: { command?: CommandResult; approval?: boolean; brief?: boolean } = {}): Message {
+export function appendMessage(run: RunPaths, from: string, to: string, text: string, extra: { command?: CommandResult; approval?: boolean; brief?: boolean; group?: number } = {}): Message {
   return locked(run, () => {
     const seq = lines(run).filter((line) => "seq" in line).length + 1;
     const line = {
@@ -404,6 +409,7 @@ export function appendMessage(run: RunPaths, from: string, to: string, text: str
       ...(extra.command ? { command: extra.command } : {}),
       ...(extra.approval ? { approval: true as const } : {}),
       ...(extra.brief ? { brief: true as const } : {}),
+      ...(extra.group !== undefined ? { group: extra.group } : {}),
       at: new Date().toISOString(),
     };
     append(run, line);

@@ -43,9 +43,11 @@ export function codexLogin(env: Record<string, string | undefined> = process.env
 }
 
 /** Where Codex looks for user skills. Codex reads ~/.agents/skills whatever CODEX_HOME says, with
- *  the home from env's HOME. */
+ *  the home from env's HOME. mcp is the config.toml it keeps its MCP servers in, inside CODEX_HOME
+ *  when that is set, else in ~/.codex. */
 export function codexPlaces(env: Record<string, string | undefined> = process.env) {
-  return { skills: join(env.HOME || homedir(), ".agents", "skills") };
+  const home = env.HOME || homedir();
+  return { skills: join(home, ".agents", "skills"), mcp: join(env.CODEX_HOME || join(home, ".codex"), "config.toml") };
 }
 
 /**

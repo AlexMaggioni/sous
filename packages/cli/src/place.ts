@@ -12,7 +12,7 @@
 // and assumptions. A .sous/.gitignore next to it keeps it out of the agents' commits.
 
 import { execFileSync } from "node:child_process";
-import { cpSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
 import { readCopy } from "./workflow.js";
 
@@ -32,6 +32,15 @@ export function topOf(dir: string): string | undefined {
     return git(dir, "rev-parse", "--show-toplevel");
   } catch {
     return undefined;
+  }
+}
+
+/** The folder exists, as a folder. */
+export function isFolder(dir: string): boolean {
+  try {
+    return statSync(dir).isDirectory();
+  } catch {
+    return false;
   }
 }
 

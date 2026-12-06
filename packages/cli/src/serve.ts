@@ -1,26 +1,37 @@
-// sous serve: the page on 127.0.0.1. Each read of a page reads the run files again, so the page
-// sees what the workers and the commands wrote, and its script reads it again each second. A
-// button or the box posts JSON, and the server does what the command of the same name does.
+// sous serve: the built page of packages/view on 127.0.0.1. It serves the page's JSON under /api,
+// its files from the view folder, and index.html for any other path, where the page's router takes
+// it. Each read of the JSON reads the run files again, so the page sees what the workers and the
+// commands wrote. A button or the box posts JSON, and the server does what the command of the same
+// name does.
 //
 // Only the page itself may call the server: it answers only when the Host header names 127.0.0.1
 // or localhost with its port, a post must say it sends JSON, which a form on another site cannot
 // send without asking first, and an Origin, when the browser sends one, must be the page's own.
 
 import { spawn } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync, statSync } from "node:fs";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
+import { createRequire } from "node:module";
+import { dirname, extname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import type { AppId, JoinApps, Project, StartRequest } from "@sous-run/view";
+import { homeOf, knownProjects, projectOf, runOf } from "./api.js";
+import { agentRows, agentView, mcpRows, mcpView, skillRows, skillView, workflowRows, workflowView } from "./catalog.js";
+import { joinApps } from "./command.js";
+import { topRuns } from "./helpers.js";
 import type { HomePaths } from "./home.js";
-import { homePage, missingPage, runPage, transcriptPage } from "./page.js";
 import { readRecord, runPaths } from "./store.js";
 
 /** What a button or the box asks for, as the command of the same name. */
-export type PageAction = { act: "tell"; run: string; member?: string; text: string } | { act: "approve"; run: string; member?: string } | { act: "stop" | "resume"; run: string };
+export type PageAction = { act: "tell"; run: string; member?: string; members?: string[]; text: string } | { act: "approve"; run: string; member?: string; note?: string } | { act: "stop" | "resume" | "discard"; run: string } | { act: "start"; request: StartRequest; projects: Project[] } | { act: "join"; run: string; member: string; app: AppId };
 
 /** What the command printed, and its exit code. */
 export interface Answer {
   code: number;
   out: string;
   err: string;
+  /** The run a start made. */
+  run?: string;
 }
 
 /** The port sous serve takes when --port does not name one. When it is in use, the next free one up to 20 ports later. */
@@ -30,11 +41,6 @@ const BODY_LIMIT = 1024 * 1024;
 /** A run id or a member's name in an address. */
 const NAME = /^\w[\w.-]*$/;
 
-const ASSETS: Record<string, { file: string; type: string }> = {
-  "/page.css": { file: "page.css", type: "text/css; charset=utf-8" },
-  "/page.js": { file: "page.js", type: "text/javascript; charset=utf-8" },
-};
-
 const HEADERS = {
   "content-security-policy": "default-src 'self'; style-src 'self'; script-src 'self'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
   "x-content-type-options": "nosniff",
@@ -43,13 +49,82 @@ const HEADERS = {
   "cache-control": "no-store",
 };
 
+/** The type of a file of the view folder, by its ending. A file of any other ending is not served. */
+const TYPES: Record<string, string> = {
+  ".js": "text/javascript; charset=utf-8",
+  ".css": "text/css; charset=utf-8",
+  ".woff2": "font/woff2",
+  ".woff": "font/woff",
+  ".svg": "image/svg+xml",
+  ".png": "image/png",
+  ".json": "application/json",
+};
+
+/** Vite puts a hash in each asset's name, so a browser may keep one for good. */
+const IMMUTABLE = "public, max-age=31536000, immutable";
+/** A name of a file in the view folder. It holds no slash, and no .. either. */
+const FILE = /^[\w.-]+$/;
+
 function reply(response: ServerResponse, status: number, type: string, body: string): void {
   response.writeHead(status, { ...HEADERS, "content-type": type });
   response.end(body);
 }
 
+/** A file of the view folder. The cache line replaces the no-store of HEADERS, and the rest stay. */
+function file(response: ServerResponse, type: string, body: Buffer, cache: string): void {
+  response.writeHead(200, { ...HEADERS, "content-type": type, "cache-control": cache });
+  response.end(body);
+}
+
+/**
+ * The folder of the built page. When the `view` option is given, it is the only folder looked at,
+ * so a test can name one with no page. Otherwise the first that holds an index.html: the view/
+ * folder a packed sous carries next to its dist/, then packages/view/dist of a build of the
+ * repository. Undefined when none holds an index.html.
+ */
+function viewFolder(view: string | undefined): string | undefined {
+  const built = (folder: string) => existsSync(join(folder, "index.html"));
+  if (view !== undefined) return built(view) ? view : undefined;
+  const carried = join(dirname(fileURLToPath(import.meta.url)), "..", "view");
+  if (built(carried)) return carried;
+  try {
+    const dist = join(dirname(createRequire(import.meta.url).resolve("@sous-run/view/package.json")), "dist");
+    return built(dist) ? dist : undefined;
+  } catch {
+    // A packed sous without its view folder, and no view package beside it: the page is not built.
+    return undefined;
+  }
+}
+
+/** The file `name` of `folder`, when it is a file whose ending TYPES knows, with its type. */
+function viewFile(folder: string, name: string): { type: string; body: Buffer } | undefined {
+  const type = TYPES[extname(name)];
+  if (!type || !FILE.test(name) || name.includes("..")) return undefined;
+  const path = join(folder, name);
+  if (!statSync(path, { throwIfNoEntry: false })?.isFile()) return undefined;
+  return { type, body: readFileSync(path) };
+}
+
 const json = (response: ServerResponse, status: number, answer: Answer) => reply(response, status, "application/json; charset=utf-8", JSON.stringify(answer));
 const refuse = (response: ServerResponse, status: number, err: string) => json(response, status, { code: 2, out: "", err });
+const data = (response: ServerResponse, status: number, body: unknown) => reply(response, status, "application/json; charset=utf-8", JSON.stringify(body));
+
+/** The catalog's calls: GET /api/<kind> lists its rows, and GET /api/<kind>/<name>?project=<dir> gives one row's view. */
+const CATALOG: Record<string, { rows(home: HomePaths, cwd: string): unknown; view(home: HomePaths, cwd: string, name: string, project?: string): unknown }> = {
+  workflows: { rows: workflowRows, view: workflowView },
+  agents: { rows: agentRows, view: agentView },
+  skills: { rows: skillRows, view: skillView },
+  mcp: { rows: mcpRows, view: mcpView },
+};
+
+/** Answers a catalog call, with a 404 Missing for a name the catalog does not have. */
+function catalog(response: ServerResponse, home: HomePaths, cwd: string, kind: string, name: string | undefined, project: string | undefined): void {
+  const { rows, view } = CATALOG[kind]!;
+  if (name === undefined) return data(response, 200, rows(home, cwd));
+  const found = view(home, cwd, name, project);
+  if (found !== undefined) return data(response, 200, found);
+  return data(response, 404, { error: `There is no ${kind === "mcp" ? "MCP server" : kind.slice(0, -1)} ${name}${project === undefined || kind === "mcp" ? "" : ` in ${project}`}.` });
+}
 
 /** The body of a post, as JSON, or undefined when it is too long or not an object. */
 async function bodyOf(request: IncomingMessage): Promise<Record<string, unknown> | undefined> {
@@ -68,6 +143,14 @@ async function bodyOf(request: IncomingMessage): Promise<Record<string, unknown>
   }
 }
 
+/** The members a tell posts, undefined for none, or the reason they are wrong. */
+function membersOf(members: unknown): string[] | undefined | string {
+  if (members === undefined) return undefined;
+  if (!Array.isArray(members) || members.length === 0) return "The members are not a list of members' names.";
+  if (!members.every((name): name is string => typeof name === "string" && NAME.test(name))) return "The members are not a list of members' names.";
+  return members;
+}
+
 /** The action a post asks for, or the reason it is wrong. */
 function actionOf(act: string, run: string, body: Record<string, unknown>): PageAction | string {
   const member = body.member;
@@ -75,10 +158,48 @@ function actionOf(act: string, run: string, body: Record<string, unknown>): Page
   const named = typeof member === "string" && member !== "" ? { member } : {};
   if (act === "tell") {
     if (typeof body.text !== "string" || !body.text.trim()) return "The message is empty.";
-    return { act, run, ...named, text: body.text.trim() };
+    const members = membersOf(body.members);
+    if (typeof members === "string") return members;
+    if (members && "member" in named) return "Name the member or the members, not both.";
+    return { act, run, ...named, ...(members ? { members } : {}), text: body.text.trim() };
   }
-  if (act === "approve") return { act, run, ...named };
-  return { act: act as "stop" | "resume", run };
+  if (act === "approve") {
+    if (body.note !== undefined && typeof body.note !== "string") return "The note is not text.";
+    return { act, run, ...named, ...(typeof body.note === "string" ? { note: body.note } : {}) };
+  }
+  if (act === "join") {
+    if (typeof member !== "string" || !NAME.test(member)) return "The member is not a member's name.";
+    const app = joinApps().find((known) => known.id === body.app);
+    if (!app) return `No app ${String(body.app)}.`;
+    return { act, run, member, app: app.id };
+  }
+  return { act: act as "stop" | "resume" | "discard", run };
+}
+
+/** A name of an agent or a workflow in a start: one word, no comma, no slash. */
+const isName = (value: unknown): value is string => typeof value === "string" && NAME.test(value);
+
+/** The start POST /runs asks for, or the reason it is wrong. startFromPage checks the project and the workflow. */
+function startOf(body: Record<string, unknown>): StartRequest | string {
+  const project = body.project;
+  if (typeof project !== "string" || !project) return "The project is not a project's folder.";
+  if (body.size === "session") {
+    if (typeof body.prompt !== "string" || !body.prompt.trim()) return "The prompt is empty.";
+    if (body.agent !== undefined && body.agent !== "" && !isName(body.agent)) return "The agent is not an agent's name.";
+    return { project, size: "session", prompt: body.prompt.trim(), ...(isName(body.agent) ? { agent: body.agent } : {}) };
+  }
+  if (body.size === "team") {
+    if (!Array.isArray(body.agents) || body.agents.length === 0 || !body.agents.every(isName)) return "The agents are not a list of agents' names.";
+    if (typeof body.brief !== "string" || !body.brief.trim()) return "The brief is empty.";
+    return { project, size: "team", agents: body.agents, brief: body.brief.trim() };
+  }
+  if (body.size === "workflow") {
+    if (typeof body.workflow !== "string" || !body.workflow) return "The workflow is not a workflow's name.";
+    const inputs = body.inputs ?? {};
+    if (!inputs || typeof inputs !== "object" || Array.isArray(inputs) || !Object.values(inputs).every((value) => typeof value === "string")) return "The inputs are not names with text values.";
+    return { project, size: "workflow", workflow: body.workflow, inputs: inputs as Record<string, string> };
+  }
+  return "The size is not session, team or workflow.";
 }
 
 /** The code's HTTP status: 200 when it worked, 400 for a wrong call, 409 when the run is not in a state to do it. */
@@ -119,10 +240,12 @@ function partsOf(path: string): string[] | undefined {
 }
 
 /**
- * Serves the page for the home until Ctrl-C or a stop signal, and gives the exit code. perform
- * does what a button or the box asks, as the commands do.
+ * Serves the page for the home until Ctrl-C, a stop signal or an abort of `signal`, and gives the
+ * exit code. perform does what a button or the box asks, as the commands do. It serves the built
+ * page of the view folder, with `cwd` as the project of /api/home, and `view` names that folder in
+ * place of the one sous carries or builds.
  */
-export async function serve(home: Pick<HomePaths, "runs">, options: { port?: number; open: boolean }, perform: (action: PageAction) => Promise<Answer>, io: { out(text: string): void; err(text: string): void }): Promise<number> {
+export async function serve(home: HomePaths, options: { port?: number; open: boolean; cwd: string; view?: string; signal?: AbortSignal }, perform: (action: PageAction) => Promise<Answer>, io: { out(text: string): void; err(text: string): void }): Promise<number> {
   let port = options.port ?? PORT;
   const hosts = () => [`127.0.0.1:${port}`, `localhost:${port}`];
 
@@ -138,8 +261,17 @@ export async function serve(home: Pick<HomePaths, "runs">, options: { port?: num
       const origin = request.headers.origin;
       if (origin !== undefined && !hosts().some((host) => origin === `http://${host}`)) return refuse(response, 403, "Only the page itself may post here.");
       if (!/^application\/json\b/.test(request.headers["content-type"] ?? "")) return refuse(response, 415, "A post sends JSON.");
+      if (parts.length === 1 && parts[0] === "runs") {
+        const body = await bodyOf(request);
+        if (!body) return refuse(response, 400, "The body is not a JSON object of at most 1 MB.");
+        const start = startOf(body);
+        if (typeof start === "string") return refuse(response, 400, start);
+        const records = topRuns(home).flatMap((run) => readRecord(run) ?? []);
+        const answer = await perform({ act: "start", request: start, projects: knownProjects(projectOf(options.cwd), records) });
+        return json(response, statusOf(answer.code), answer);
+      }
       const [runs, id, act, ...rest] = parts;
-      if (runs !== "runs" || !id || !NAME.test(id) || !["tell", "approve", "stop", "resume"].includes(act ?? "") || rest.length) return refuse(response, 404, "There is no such action.");
+      if (runs !== "runs" || !id || !NAME.test(id) || !["tell", "approve", "stop", "resume", "discard", "join"].includes(act ?? "") || rest.length) return refuse(response, 404, "There is no such action.");
       if (!readRecord(runPaths(home, id))) return refuse(response, 404, `There is no run ${id}.`);
       const body = await bodyOf(request);
       if (!body) return refuse(response, 400, "The body is not a JSON object of at most 1 MB.");
@@ -149,21 +281,32 @@ export async function serve(home: Pick<HomePaths, "runs">, options: { port?: num
       return json(response, statusOf(answer.code), answer);
     }
     if (request.method !== "GET" && request.method !== "HEAD") return reply(response, 405, "text/plain; charset=utf-8", "The page only reads and posts.");
-    const asset = ASSETS[path];
-    if (asset) return reply(response, 200, asset.type, readFileSync(new URL(`../page/${asset.file}`, import.meta.url), "utf8"));
+    if (parts[0] === "api" && Object.hasOwn(CATALOG, parts[1] ?? "") && parts.length <= 3) return catalog(response, home, options.cwd, parts[1]!, parts[2], new URL(target.startsWith("/") ? `http://127.0.0.1${target}` : target, "http://127.0.0.1").searchParams.get("project") ?? undefined);
+    return page(parts, path, response);
+  }
+
+  /** A GET of the page, in the order of DESIGN.md section 2. */
+  function page(parts: string[], path: string, response: ServerResponse): void {
+    const [first, second, third, ...rest] = parts;
+    if (first === "api") {
+      if (second === "home" && third === undefined) return data(response, 200, homeOf(home, options.cwd));
+      if (second === "join-apps" && third === undefined) return data(response, 200, { apps: joinApps() } satisfies JoinApps);
+      if (second === "runs" && third !== undefined && rest.length === 0) {
+        const run = runOf(home, third);
+        return run ? data(response, 200, run) : data(response, 404, { error: `There is no run ${third}.` });
+      }
+      return data(response, 404, { error: "There is no such call." });
+    }
+    const folder = viewFolder(options.view);
+    if (first === "assets") {
+      const found = folder && second !== undefined && third === undefined ? viewFile(join(folder, "assets"), second) : undefined;
+      return found ? file(response, found.type, found.body, IMMUTABLE) : reply(response, 404, "text/plain; charset=utf-8", "There is no such file.");
+    }
+    const top = folder && first !== undefined && second === undefined ? viewFile(folder, first) : undefined;
+    if (top) return file(response, top.type, top.body, "no-store");
     if (path === "/favicon.ico") return reply(response, 204, "text/plain", "");
-    const html = "text/html; charset=utf-8";
-    if (parts.length === 0) return reply(response, 200, html, homePage(home));
-    const [runs, id, members, member, ...rest] = parts;
-    if (runs === "runs" && id && NAME.test(id) && members === undefined) {
-      const page = runPage(home, id);
-      return page ? reply(response, 200, html, page) : reply(response, 404, html, missingPage(`There is no run ${id}.`));
-    }
-    if (runs === "runs" && id && NAME.test(id) && members === "members" && member && NAME.test(member) && rest.length === 0) {
-      const page = transcriptPage(home, id, member);
-      return page ? reply(response, 200, html, page) : reply(response, 404, html, missingPage(`Run ${id} has no member ${member}.`));
-    }
-    return reply(response, 404, html, missingPage("There is no such page."));
+    if (!folder) return reply(response, 503, "text/plain; charset=utf-8", "The page is not built. Run pnpm build.");
+    return file(response, "text/html; charset=utf-8", readFileSync(join(folder, "index.html")), "no-store");
   }
 
   const server = createServer((request, response) => {
@@ -191,10 +334,15 @@ export async function serve(home: Pick<HomePaths, "runs">, options: { port?: num
   if (options.open) openBrowser(url);
   return new Promise((resolve) => {
     const stop = () => {
+      process.off("SIGINT", stop);
+      process.off("SIGTERM", stop);
+      options.signal?.removeEventListener("abort", stop);
       server.closeAllConnections();
       server.close(() => resolve(0));
     };
     process.once("SIGINT", stop);
     process.once("SIGTERM", stop);
+    if (options.signal?.aborted) stop();
+    else options.signal?.addEventListener("abort", stop, { once: true });
   });
 }

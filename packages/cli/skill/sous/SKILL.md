@@ -33,6 +33,10 @@ back. Never answer or approve with a choice you made. If the user is away, say t
 them, and stop. `sous join <run> <member>` opens the member's session in a terminal, so give that
 command to the user to type.
 
+`sous serve` opens a page in the browser where the user sees each run, answers, approves, sends
+the work back, stops, resumes and joins a member. When a run waits for the user, give them that
+command to type too.
+
 ## When it ends
 
 Done means a member handed to done, not that the work is right. Read `result`, `sous log <run>`

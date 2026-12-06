@@ -1,0 +1,106 @@
+== cli: test/browser/home-sidebar.test.ts and test/start-page.test.ts
+▶ the sidebar switches between Run and Build, and keeps its grouping and its folds through a reload
+  ✔ in light (1567.977459ms)
+  ✔ in dark (1423.851042ms)
+✔ the sidebar switches between Run and Build, and keeps its grouping and its folds through a reload (3923.967167ms)
+▶ Start begins a session, a team and a workflow, and each new run's page opens and shows in the sidebar
+  ✔ in light (2173.400667ms)
+  ✔ in dark (2351.776834ms)
+✔ Start begins a session, a team and a workflow, and each new run's page opens and shows in the sidebar (5390.252792ms)
+✔ a session with no agent answers Started run <id>. with run set, its team equals promptTeam(), and its size is session (375.629ms)
+✔ a session with agent writer has that member (356.728666ms)
+✔ a session whose prompt equals a workflow's name stays a session (366.334292ms)
+✔ team [a, b] makes a chain starting at a, with the brief (385.609334ms)
+✔ a workflow start binds its inputs, and its size is workflow (369.777792ms)
+✔ a second git folder made known by a sous run there shows in /api/home projects after here, and a start with its dir sets projectDir to it (759.253333ms)
+✔ POST /runs refuses an unknown project dir, a missing workflow, a bad size, an empty prompt and an empty agents list with 400, and starts nothing (323.150125ms)
+✔ POST /runs answers 415 to a body that is not JSON and 403 to a foreign Origin (288.977667ms)
+✔ POST discard answers 409 on a running run and keeps it, and 200 on an ended run, whose folder is then gone and whose API answers 404 (1617.220333ms)
+ℹ tests 15
+ℹ suites 0
+ℹ pass 15
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 9833.175875
+== view: test/start.test.tsx
+
+ RUN  v5.1.1 /Users/alexmaggioni/.paradev/worktrees/sous/tried-use-sous-had-e9b17178/packages/view
+
+Not implemented: Window's scrollTo() method
+Not implemented: Window's scrollTo() method
+Not implemented: Window's scrollTo() method
+Not implemented: Window's scrollTo() method
+Not implemented: Window's scrollTo() method
+Not implemented: Window's scrollTo() method
+Not implemented: Window's scrollTo() method
+Not implemented: Window's scrollTo() method
+Not implemented: Window's scrollTo() method
+Not implemented: Window's scrollTo() method
+Not implemented: Window's scrollTo() method
+Not implemented: Window's scrollTo() method
+Not implemented: Window's scrollTo() method
+Not implemented: Window's scrollTo() method
+Not implemented: Window's scrollTo() method
+Not implemented: Window's scrollTo() method
+Not implemented: Window's scrollTo() method
+Not implemented: Window's scrollTo() method
+Not implemented: Window's scrollTo() method
+
+ Test Files  1 passed (1)
+      Tests  15 passed (15)
+   Start at  00:25:29
+   Duration  3.72s (tests 69%, environment 14%, import 13%, setup 3%, transform 2%)
+
+== gate-10-check.ts: the three starts once more, with screenshots
+[
+  {
+    "size": "session",
+    "id": "20261206-002535-0b36",
+    "address": "/runs/20261206-002535-0b36",
+    "recordSize": "session",
+    "title": "Gate 10: fix the failing date test",
+    "heading": true,
+    "inSidebar": true,
+    "turnRan": true,
+    "statusAfterTurn": "running"
+  },
+  {
+    "size": "team",
+    "id": "20261206-002536-f73b",
+    "address": "/runs/20261206-002536-f73b",
+    "recordSize": "team",
+    "title": "Gate 10: retry failed webhooks with backoff",
+    "heading": true,
+    "inSidebar": true,
+    "turnRan": true,
+    "statusAfterTurn": "running"
+  },
+  {
+    "size": "workflow",
+    "id": "20261206-002536-8752",
+    "address": "/runs/20261206-002536-8752",
+    "recordSize": "workflow",
+    "title": "implement-ticket BILL-142",
+    "heading": true,
+    "inSidebar": true,
+    "turnRan": true,
+    "statusAfterTurn": "running"
+  }
+]
+▶ gate 10: Start begins a session, a team and a workflow, and opens each new run's page
+  ✔ Start begins a session run and opens its page (0.79625ms)
+  ✔ Start begins a team run and opens its page (0.056125ms)
+  ✔ Start begins a workflow run and opens its page (0.044292ms)
+  ✔ the three runs are three new runs (0.041834ms)
+✔ gate 10: Start begins a session, a team and a workflow, and opens each new run's page (2927.689542ms)
+ℹ tests 5
+ℹ suites 0
+ℹ pass 5
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 3393.578208
+gate 10: passed

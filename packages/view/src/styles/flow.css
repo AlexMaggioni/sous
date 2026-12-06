@@ -1,0 +1,38 @@
+/* The page's rules for React Flow's nodes, edges and labels, after @xyflow/react/dist/base.css.
+   style.css stays E's word for word, so what the team graph needs beyond it goes here. base.css
+   sits in @layer xyflow, so each rule here wins over it. */
+
+/* E's arrowheads live in a zero-size svg that takes no room. */
+.graph svg.markers { position: absolute; left: 0; top: 0; width: 0; height: 0; overflow: hidden; }
+
+/* The canvas's band shows through: React Flow paints no background, in either theme. */
+.graph .react-flow { --xy-background-color: transparent; background: transparent; color: inherit; }
+
+/* The handles only let React Flow draw the edges. Nobody sees or drags them. */
+.graph .react-flow__handle { visibility: hidden; pointer-events: none; background: none; border: 0; }
+
+/* E's edge rules, which style.css writes for svg.edges, on React Flow's edges. */
+.graph .react-flow__edge .hit { stroke: transparent; stroke-width: 14; fill: none; pointer-events: stroke; cursor: pointer; }
+.graph .react-flow__edge .e { fill: none; stroke: var(--edge); stroke-width: 1.25; transition: stroke var(--dur-color) var(--ease-out); }
+.graph .react-flow__edge .e.taken { stroke: var(--icon-muted); }
+.graph .react-flow__edge .e.last { stroke: var(--text); stroke-width: 1.5; }
+.graph .react-flow__edge .e.ask { stroke: var(--needs); stroke-dasharray: 4 3; stroke-width: 1.5; }
+.graph .react-flow__edge .e.idle-person, .graph .react-flow__edge .e.helper { stroke: var(--edge); stroke-dasharray: 2 3; }
+.graph .react-flow__edge .e.on, .graph .react-flow__edge .e.hl { stroke: var(--text); stroke-width: 2.25; stroke-dasharray: none; }
+
+/* A route with no label has a stop at its label's place, which nobody sees until it has the focus.
+   Its focus shows on the arrow as E's .on, and as a small ring at the route's middle. */
+.graph .react-flow__edge .e.focus { stroke: var(--text); stroke-width: 2.25; stroke-dasharray: none; }
+.graph .route-stop { position: absolute; width: 12px; height: 12px; transform: translate(-50%, -50%); border-radius: 50%; pointer-events: none; outline: none; }
+.graph .route-stop:focus-visible { outline: 2px solid var(--text); outline-offset: 1px; }
+
+/* style.css draws a field's focus as its border's colour and takes its outline away. A ring of the
+   same colour shows that focus as a ring too. In the box, the ring lies on the box's border. */
+.cbox textarea:focus-visible { box-shadow: 0 0 0 1px var(--edge); border-radius: var(--r-panel); }
+.needs-card textarea:focus-visible, .field textarea:focus-visible, .field input:focus-visible, .field select:focus-visible { box-shadow: 0 0 0 1px var(--edge); }
+
+/* React Flow's viewport lets clicks through, so each label in its portal takes them back. */
+.graph .react-flow__viewport-portal .elabel { pointer-events: all; }
+
+/* "you" counts its open needs, as a label counts its route. */
+.node.person .cnt { min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: var(--bg-raised); border: 1px solid var(--border-strong); font-size: 11px; font-weight: 400; line-height: 16px; text-align: center; color: var(--text); font-variant-numeric: tabular-nums; }

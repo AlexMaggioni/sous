@@ -1,0 +1,82 @@
+== cli: avatar, avatar line, agent avatar, and the build pages browser story
+✔ a Claude file's avatar line lands on run.json and on the run's member and avatars (755.453334ms)
+✔ a Codex file's avatar line lands on run.json and on the run's member and avatars (737.250958ms)
+✔ a half-bad line shows its good shape and a color picked from the name on the run (750.96575ms)
+✔ a run.json agent with no avatar field shows the pick from the agent's name, and one with the field shows it (13.698833ms)
+✔ sous check of a workflow names a member's bad avatar line, and sous run still starts it (548.225917ms)
+✔ sous check of an agent with no workflow of that name says a good file is fine and names a bad file's problem (685.767291ms)
+✔ sous check of a name that is no workflow and no agent keeps its message and exit code (273.979042ms)
+✔ a missing line gives the pick from the name, both keys picked, and no problem (0.599875ms)
+✔ a line with a good shape and color gives that avatar with nothing picked, stone included (0.087833ms)
+✔ a missing key is picked from the name, with no problem (0.059333ms)
+✔ a key with a wrong value is picked from the name and gives a problem that names the value and the list (0.058333ms)
+✔ a value that is no object gives a problem and both keys picked (0.0565ms)
+✔ pickAvatar gives the shape and color E's pickAvatar gives each name, both marked picked (0.744083ms)
+✔ two calls on the same name give the same avatar (0.064125ms)
+▶ the Build pages show a workflow, an agent, the agents list, skills and MCP servers, with their hints
+  ✔ in light (3978.346084ms)
+  ✔ in dark (3775.925625ms)
+✔ the Build pages show a workflow, an agent, the agents list, skills and MCP servers, with their hints (8565.366125ms)
+▶ an avatar line sets the avatar everywhere the agent shows, a missing line picks from the name, and sous check names a bad line
+  ✔ in light (1887.517166ms)
+  ✔ in dark (1861.312417ms)
+✔ an avatar line sets the avatar everywhere the agent shows, a missing line picks from the name, and sous check names a bad line (4877.255458ms)
+ℹ tests 20
+ℹ suites 0
+ℹ pass 20
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 13955.562375
+== cli: avatar, avatar line, agent avatar, and the build pages browser story: passed
+== view: avatar
+
+ RUN  v5.1.1 /Users/alexmaggioni/.paradev/worktrees/sous/tried-use-sous-had-e9b17178/packages/view
+
+
+ Test Files  1 passed (1)
+      Tests  16 passed (16)
+   Start at  00:26:54
+   Duration  530ms (environment 74%, setup 18%, tests 6%, transform 1%, import 1%)
+
+== view: avatar: passed
+== gate-08-check: a whole line in every place reviewer shows, and sous check on bad lines
+reviewer in the agent page's head: var(--av-lavender) <path d="M12 1.9l8.8 5.05v10.1L12 22.1l-
+reviewer in the Build sidebar's row: var(--av-lavender) <path d="M12 1.9l8.8 5.05v10.1L12 22.1l-
+reviewer in the agents list's row: var(--av-lavender) <path d="M12 1.9l8.8 5.05v10.1L12 22.1l-
+reviewer in the skill page's Used by chip: var(--av-lavender) <path d="M12 1.9l8.8 5.05v10.1L12 22.1l-
+reviewer in the home's needs card: var(--av-lavender) <path d="M12 1.9l8.8 5.05v10.1L12 22.1l-
+reviewer in the run's graph node: var(--av-lavender) <path d="M12 1.9l8.8 5.05v10.1L12 22.1l-
+reviewer in the thread's message from reviewer: var(--av-lavender) <path d="M12 1.9l8.8 5.05v10.1L12 22.1l-
+reviewer in a "to" chip naming reviewer: var(--av-lavender) <path d="M12 1.9l8.8 5.05v10.1L12 22.1l-
+reviewer in the box's recipient chip: var(--av-lavender) <path d="M12 1.9l8.8 5.05v10.1L12 22.1l-
+reviewer in the @ list's reviewer: var(--av-lavender) <path d="M12 1.9l8.8 5.05v10.1L12 22.1l-
+reviewer in the member card: var(--av-lavender) <path d="M12 1.9l8.8 5.05v10.1L12 22.1l-
+✔ reviewer's whole avatar line shows the same lavender hex everywhere the page draws reviewer, also after a reload (2203.438833ms)
+$ sous check etcher
+/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-test-home-hXBWcR/sous-world-a4c6lf/project/.claude/agents/etcher.md has a problem:
+- /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-test-home-hXBWcR/sous-world-a4c6lf/project/.claude/agents/etcher.md: avatar shape "star" is not one of circle, square, hex, blob, drop.
+exit 1
+$ sous check carver
+/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-test-home-hXBWcR/sous-world-a4c6lf/project/.claude/agents/carver.md has a problem:
+- /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-test-home-hXBWcR/sous-world-a4c6lf/project/.claude/agents/carver.md: avatar shape "star" is not one of circle, square, hex, blob, drop. avatar color "pink" is not one of sage, lavender, teal, rose, olive, sand, slate, stone.
+exit 1
+$ sous check gilder
+/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-test-home-hXBWcR/sous-world-a4c6lf/project/.codex/agents/gilder.toml has a problem:
+- /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-test-home-hXBWcR/sous-world-a4c6lf/project/.codex/agents/gilder.toml: avatar color "gold" is not one of sage, lavender, teal, rose, olive, sand, slate, stone.
+exit 1
+$ sous check inker
+/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-test-home-hXBWcR/sous-world-a4c6lf/project/.claude/agents/inker.md is fine.
+exit 0
+✔ sous check names a bad shape, a line with both keys bad and a Codex file's bad color, and says a good file is fine (892.9235ms)
+ℹ tests 2
+ℹ suites 0
+ℹ pass 2
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 3576.623541
+== gate-08-check: a whole line in every place reviewer shows, and sous check on bad lines: passed
+gate 8: passed

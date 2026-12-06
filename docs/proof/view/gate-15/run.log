@@ -1,0 +1,30 @@
+# gate 15, branch view-page, commit 55a92df7, 2026-12-06T06:09:12Z
+## pnpm test
+     ℹ pass 14
+     ℹ fail 0
+     packages/view test:       Tests  380 passed (380)
+     packages/harnesses test: ℹ pass 356
+     packages/harnesses test: ℹ fail 0
+     packages/cli test: ℹ pass 559
+     packages/cli test: ℹ fail 0
+ok   pnpm test exits 0 (full log in docs/proof/view/gate-15/pnpm-test.log)
+## The branch is pushed
+ok   origin/view-page is this commit
+## The pull request
+hint: if you need to wait for this pull request to be reviewed, merged, or closed before continuing, use this instead of polling:
+    gh event listen --resource https://github.com/AlexMaggioni/sous/pull/11 --event com.github.pull_request.review.submitted.v1,com.github.pull_request.state.changed.v1
+  - It prints the first event as a JSON line on stdout and exits; run it again to wait for the next one.
+  - Add `--timeout` to stop waiting after a while, for example `--timeout 30m`; it then exits with status 8.
+  - Events carry no details; read the pull request to see what changed.
+  - It misses changes made before it starts, so read the pull request once it is running.
+  - See `gh event listen --help` for other event types.
+  - Event subscriptions are in preview and may not be enabled for your account.
+     https://github.com/AlexMaggioni/sous/pull/11
+ok   the pull request is open
+ok   it is not merged
+ok   it asks to merge view-page into main
+ok   its head is this commit
+## The Build & test check
+     COMPLETED SUCCESS https://github.com/AlexMaggioni/sous/actions/runs/47615652337/job/145975080660
+ok   Build & test completed with success on this commit
+gate 15: every check passed

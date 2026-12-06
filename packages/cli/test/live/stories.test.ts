@@ -1,4 +1,5 @@
-// The 16 user stories of docs/features/teams/DESIGN.md on the real claude, with your own login.
+// The 16 user stories of docs/features/teams/DESIGN.md, and the live story of the page in
+// docs/features/view/DESIGN.md as story 17, on the real claude, with your own login.
 // Each story runs the built sous command as a process in a new temporary project with a new
 // temporary SOUS_HOME, and checks what a person would see: the exit code of sous wait, status,
 // log, the result, and the files in the run's folder. It allows for the model's wording: it checks
@@ -12,17 +13,19 @@
 //   pnpm --filter @sous-run/cli build
 //   cd packages/cli && env -u CLAUDECODE -u CLAUDE_CODE_SESSION_ID SOUS_LIVE=1 ../../node_modules/.bin/tsx --test test/live/stories.test.ts
 //
-// It finds claude on PATH, or at SOUS_LIVE_CLAUDE. Story 10 needs tmux. Story 9 sends its member's
-// requests through limit-proxy.ts, a proxy on 127.0.0.1 that fakes the usage limit. Claude keeps the
-// sessions under your CLAUDE_CONFIG_DIR, or ~/.claude, as a session you open by hand. The stories
-// run one at a time, each with a few minutes to end. This file holds stories 1 to 4 and 16. The
-// others are in person.ts, resume.ts and team.ts next to it.
+// It finds claude on PATH, or at SOUS_LIVE_CLAUDE. Story 10 needs tmux. Story 17 answers in the
+// page in Chromium, which `pnpm --filter @sous-run/cli exec playwright install chromium` installs.
+// Story 9 sends its member's requests through limit-proxy.ts, a proxy on 127.0.0.1 that fakes the
+// usage limit. Claude keeps the sessions under your CLAUDE_CONFIG_DIR, or ~/.claude, as a session
+// you open by hand. The stories run one at a time, each with a few minutes to end. This file holds
+// stories 1 to 4, 16 and 17. The others are in person.ts, resume.ts and team.ts next to it.
 
 import assert from "node:assert/strict";
 import { existsSync, realpathSync } from "node:fs";
 import { join } from "node:path";
-import { describe, test, type TestContext } from "node:test";
+import { after, describe, test, type TestContext } from "node:test";
 import { readMessages } from "../../src/store.js";
+import { closeBrowser, open } from "../helpers/browser.js";
 import { story11, story5, story6, story7 } from "./person.js";
 import { story10, story14, story8, story9 } from "./resume.js";
 import { story12, story13, story15 } from "./team.js";
@@ -278,6 +281,67 @@ async function story16(t: TestContext) {
   assertHaiku(t, w, run.id);
 }
 
+async function story17(t: TestContext) {
+  const w = liveWorld(t);
+  w.agent(
+    "picker",
+    haikuAgent(
+      "picker",
+      [
+        "You are the picker of a test team. Do these two steps, one turn each.",
+        'Step 1: call the tool mcp__sous__handoff with to "person" and message "COLOR?", then end your turn.',
+        'Step 2: when the answer comes, call the tool mcp__sous__handoff with to "done" and message "PICKED <the answer>", with the answer in place of the brackets, then end your turn.',
+        ONLY,
+      ].join("\n"),
+    ),
+  );
+  w.workflow("color", ["---", "team:", "  picker:", ...HAIKU_OPTIONS, "    to: [person, done]", "---", "Pick a color. Follow your own instructions exactly.", ""].join("\n"));
+
+  const id = await w.start("color");
+  const asked = await w.wait(id);
+  assert.equal(asked.code, 3, asked.stdout + asked.stderr);
+  assert.match(asked.stdout, /COLOR\?/);
+
+  // The person opens the run's page, and answers as the strip and the box ask.
+  const url = await w.serve();
+  const story = await open(new URL(`/runs/${id}`, url).href, "desktop", "light");
+  const { page } = story;
+  await page.getByRole("button", { name: "Fold the thread" }).click();
+  const strip = page.locator("#canvas-wrap button.peek.needs");
+  await strip.waitFor({ state: "visible" });
+  assert.match((await strip.textContent()) ?? "", /picker asks you[\s\S]*COLOR\?[\s\S]*Answer/);
+  await strip.click();
+  await page.locator('#composer textarea[aria-label="Your answer"]:focus').waitFor({ state: "attached" });
+  await page.getByRole("textbox", { name: "Your answer" }).fill("TEAL");
+  await page.getByRole("button", { name: "Send answer" }).click();
+
+  // The answer starts the picker's next turn, and the run goes on to done.
+  await w.until("the picker's next turn, with TEAL in its prompt", () => (turnsOf(w, id, "picker")[1]?.prompt ?? "").includes("TEAL"));
+  const ended = await w.wait(id);
+  assert.equal(ended.code, 0, ended.stdout + ended.stderr);
+  const result = ended.stdout.trim();
+  assert.match(result, /PICKED TEAL/);
+  report(t, id, result);
+  await page.locator("#pane .msg.result", { hasText: "PICKED TEAL" }).waitFor({ state: "visible" });
+
+  const rows = thread(w, id);
+  assert.deepEqual(
+    rows.map(([seq, from, to]) => [seq, from, to]),
+    [
+      [1, "person", "picker"],
+      [2, "picker", "person"],
+      [3, "person", "picker"],
+      [4, "picker", "done"],
+    ],
+  );
+  assert.equal(rows[2]![3], "TEAL", "the box sent the answer as typed");
+  assert.equal(turnsOf(w, id, "picker").length, 2, "the answer started one turn");
+  assertHaiku(t, w, id);
+  await story.close();
+}
+
+after(closeBrowser);
+
 describe("the stories on the real claude", { skip: process.env.SOUS_LIVE === "1" ? false : "set SOUS_LIVE=1 to run the stories on the real claude, with your own login" }, () => {
   test("story 1: a prompt alone runs one session to its handoff to done", STORY, story1);
   test("story 2: a team from two names passes work down the chain and ends", STORY, story2);
@@ -293,6 +357,7 @@ describe("the stories on the real claude", { skip: process.env.SOUS_LIVE === "1"
   test("story 12: a member starts two helpers and gets both results", STORY, story12);
   test("story 13: the setup agent meets a missing .env and hands to the person with the reason", STORY, story13);
   test("story 14: sous stop, then sous resume, in the same folder with the same sessions", STORY, story14);
-  test("story 15: the page shows the thread, the live turn, and a command's line", STORY, story15);
+  test("story 15: the page's JSON gives the thread, the live turn, a command's line and the team's routes", STORY, story15);
   test("story 16: a turn that ends without a handoff is continued, not passed on", STORY, story16);
+  test("story 17: a workflow's member asks the person, who answers from the page, and the run goes on", STORY, story17);
 });

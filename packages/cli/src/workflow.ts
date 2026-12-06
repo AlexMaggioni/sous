@@ -58,6 +58,8 @@ export interface InputSpec {
 export interface Workflow {
   name: string;
   file: string;
+  /** The frontmatter's description, shown on the page. */
+  description?: string;
   inputs: Record<string, InputSpec>;
   /** worktree: a new git worktree for the run. folder: the project folder. worktree when the file does not say. */
   place: "worktree" | "folder";
@@ -273,8 +275,9 @@ export function parseWorkflow(source: string, file: string): { workflow?: Workfl
     if (!Object.hasOwn(inputs, name!)) problems.push(`The brief uses {{${name}}}, which is not a declared input.`);
   }
   const name = text("`name`", data.name, problems) ?? basename(file).replace(/\.md$/, "");
+  const description = text("`description`", data.description, problems);
   if (problems.length) return { inputs, problems: [...new Set(problems)] };
-  return { workflow: { name, file, inputs, place: place as Workflow["place"], placeSaid: data.place !== undefined, copy, team, brief }, inputs, problems };
+  return { workflow: { name, file, ...(description === undefined ? {} : { description }), inputs, place: place as Workflow["place"], placeSaid: data.place !== undefined, copy, team, brief }, inputs, problems };
 }
 
 /** The run's inputs: the given ones over the defaults, the brief they fill, and what is missing or unknown. */

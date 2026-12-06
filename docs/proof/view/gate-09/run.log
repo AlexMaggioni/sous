@@ -1,0 +1,106 @@
+== cli: test/browser/live.test.ts
+✔ r-3f9a's page takes in its changes live in light (7384.619333ms)
+✔ r-3f9a's page takes in its changes live in dark (7206.477833ms)
+ℹ tests 2
+ℹ suites 0
+ℹ pass 2
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 15077.747792
+== gate-09-check.ts: each change timed from the write, and no navigation
+a new message: 1284 ms (bar 2000 ms)
+a typing line: 782 ms (bar 2000 ms)
+a newer typing line: 1283 ms (bar 2000 ms)
+a member's status: idle to working: 782 ms (bar 2000 ms)
+a member's status: working to idle: 1286 ms (bar 2000 ms)
+a member's status: idle to joined: 781 ms (bar 2000 ms)
+a member's status: joined to idle: 783 ms (bar 2000 ms)
+the run's status: running to needs you: 1284 ms (bar 2000 ms)
+the run's status: needs you to running: 783 ms (bar 2000 ms)
+{
+  "url": "http://127.0.0.1:54897/runs/r-3f9a",
+  "bar": 2000,
+  "measures": [
+    {
+      "case": "a new message",
+      "ms": 1284,
+      "bar": 2000,
+      "passed": true
+    },
+    {
+      "case": "a typing line",
+      "ms": 782,
+      "bar": 2000,
+      "passed": true
+    },
+    {
+      "case": "a newer typing line",
+      "ms": 1283,
+      "bar": 2000,
+      "passed": true
+    },
+    {
+      "case": "a member's status: idle to working",
+      "ms": 782,
+      "bar": 2000,
+      "passed": true
+    },
+    {
+      "case": "a member's status: working to idle",
+      "ms": 1286,
+      "bar": 2000,
+      "passed": true
+    },
+    {
+      "case": "a member's status: idle to joined",
+      "ms": 781,
+      "bar": 2000,
+      "passed": true
+    },
+    {
+      "case": "a member's status: joined to idle",
+      "ms": 783,
+      "bar": 2000,
+      "passed": true
+    },
+    {
+      "case": "the run's status: running to needs you",
+      "ms": 1284,
+      "bar": 2000,
+      "passed": true
+    },
+    {
+      "case": "the run's status: needs you to running",
+      "ms": 783,
+      "bar": 2000,
+      "passed": true
+    }
+  ],
+  "navigations": [],
+  "documents": [],
+  "mark": "kept",
+  "urlAfter": "http://127.0.0.1:54897/runs/r-3f9a"
+}
+▶ gate 9: r-3f9a's page shows each change within the bar, with no reload
+  ✔ a new message shows within 2000 ms (1.417417ms)
+  ✔ a typing line shows within 2000 ms (0.081ms)
+  ✔ a newer typing line shows within 2000 ms (0.044375ms)
+  ✔ a member's status: idle to working shows within 2000 ms (0.031792ms)
+  ✔ a member's status: working to idle shows within 2000 ms (0.031958ms)
+  ✔ a member's status: idle to joined shows within 2000 ms (0.023875ms)
+  ✔ a member's status: joined to idle shows within 2000 ms (0.025ms)
+  ✔ the run's status: running to needs you shows within 2000 ms (0.060958ms)
+  ✔ the run's status: needs you to running shows within 2000 ms (0.078875ms)
+  ✔ the page never reloaded or navigated (0.462792ms)
+✔ gate 9: r-3f9a's page shows each change within the bar, with no reload (10249.700458ms)
+ℹ tests 11
+ℹ suites 0
+ℹ pass 11
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 10717.039833
+gate 9: passed

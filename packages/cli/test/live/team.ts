@@ -1,11 +1,12 @@
-// The live stories of helpers, setup and the page: 12, 13 and 15. stories.test.ts runs them. Their
-// fake twins are in test/helper-runs.test.ts, test/setup.test.ts and test/page.test.ts.
+// The live stories of helpers, setup and the page's JSON: 12, 13 and 15. stories.test.ts runs them.
+// Their fake twins are in test/helper-runs.test.ts, test/setup.test.ts and test/page-actions.test.ts.
 
 import assert from "node:assert/strict";
 import { copyFileSync, existsSync, readFileSync, realpathSync } from "node:fs";
 import { join } from "node:path";
 import type { TestContext } from "node:test";
-import { element, page, pageWhen, visible } from "./page.js";
+import type { Home, Run } from "@sous-run/view";
+import { api, apiWhen } from "../helpers/api.js";
 import { CONTINUE, GATED_IMPLEMENTER, ONLY, addWaitScript, assertHaiku, gated, haikuAgent, liveWorld, onHaiku, recordOf, report, runOf, sessionById, sessionOf, thread, turnsOf } from "./world.js";
 import { readMessages, readTranscript } from "../../src/store.js";
 
@@ -201,57 +202,65 @@ export async function story15(t: TestContext) {
   const id = await w.start("gated");
   const url = await w.serve();
 
-  // While the reviewer's turn runs, a live line under its name says what it does now.
-  const running = await pageWhen(url, `/runs/${id}`, "the reviewer's live line", (html) => /wait\.sh/.test(element(html, "live-reviewer") ?? ""), 240_000);
-  assert.match(visible(element(running, "live-reviewer")!), /^reviewer\b/);
-  assert.equal(element(running, "live-implementer"), undefined, "the implementer's turn has ended, so it has no live line");
+  // While the reviewer's turn runs, its member has a now line that says what it does, and it is lit.
+  const member = (run: Run, name: string) => run.members.find((one) => one.name === name);
+  const running = await apiWhen<Run>(url, `/api/runs/${id}`, "the reviewer's now line", (run) => /wait\.sh/.test(member(run, "reviewer")?.now ?? ""), 240_000);
+  assert.equal(member(running, "reviewer")!.lit, true, "the reviewer holds the work while its turn runs");
+  assert.equal(member(running, "implementer")!.now, undefined, "the implementer's turn has ended, so it has no now line");
+  assert.equal(member(running, "implementer")!.lit, false);
 
-  // Each handoff is a message with who, to whom and the text, and the route's command shows under
-  // it: the run that failed, then the one that passed, each with its time, and its output a click away.
-  assert.match(visible(element(running, "m1")!), /^person to implementer\b.*\bFollow your own instructions exactly\.$/);
-  const handed = element(running, "m2")!;
-  assert.match(visible(handed), /^implementer to reviewer\b.*READY-WITH-FILE/);
-  const checks = [...handed.matchAll(/<li class="check (failed|passed)">([\s\S]*?)<\/li>/g)].map((match) => ({ how: match[1]!, html: match[2]! }));
-  assert.deepEqual(
-    checks.map((check) => check.how),
-    ["failed", "passed"],
-  );
-  for (const check of checks) {
-    const summary = /<summary>([\s\S]*?)<\/summary>/.exec(check.html)?.[1] ?? "";
-    assert.match(visible(summary), /test -f fixed\.txt/, "the line names the command");
-    assert.match(visible(summary), /\b\d+ ms\b|\b\d+\.\d s\b/, "the line gives the command's time");
-    assert.match(check.html, /^<details\b/, "the output opens on a click");
+  // Each handoff is an entry with who, to whom and the text. The route's command shows on it: the
+  // run that failed as an entry of its own, then the one that passed on the handoff, each with its
+  // command, its time and its output.
+  const [brief, failed, handed, ...rest] = running.thread;
+  assert.equal(rest.length, 0, JSON.stringify(running.thread, null, 2));
+  assert.ok(brief!.kind === "brief", JSON.stringify(brief));
+  assert.equal(brief.from, "person");
+  assert.deepEqual(brief.to, ["implementer"]);
+  assert.match(brief.text, /Follow your own instructions exactly\.$/);
+  assert.ok(failed!.kind === "failed", JSON.stringify(failed));
+  assert.deepEqual([failed.from, failed.to], ["implementer", "reviewer"]);
+  assert.ok(handed!.kind === "message", JSON.stringify(handed));
+  assert.equal(handed.from, "implementer");
+  assert.deepEqual(handed.to, ["reviewer"]);
+  assert.match(handed.text, /READY-WITH-FILE/);
+  assert.ok(handed.check, "the handoff carries the command that passed");
+  for (const check of [failed.check, handed.check]) {
+    assert.match(check.command, /test -f fixed\.txt/, "the entry names the command");
+    assert.ok(Number.isInteger(check.ms) && check.ms >= 0, `the entry gives the command's time: ${check.ms}`);
   }
-  assert.match(visible(/<summary>([\s\S]*?)<\/summary>/.exec(checks[0]!.html)![1]!), /failed with exit code 1/);
-  assert.match(checks[0]!.html, /<\/summary>[\s\S]*fixed\.txt is missing/);
-  assert.match(visible(/<summary>([\s\S]*?)<\/summary>/.exec(checks[1]!.html)![1]!), /passed/);
-  assert.match(checks[1]!.html, /<\/summary>[\s\S]*checks passed: 12 tests/);
+  assert.equal(failed.check.code, 1, "the first command failed with exit code 1");
+  assert.match(failed.check.output, /fixed\.txt is missing/);
+  assert.equal(handed.check.code, 0, "the second command passed");
+  assert.match(handed.check.output, /checks passed: 12 tests/);
 
-  // The team, with the reviewer lit while it works.
-  const graph = element(running, "graph")!;
-  assert.match(graph, /^<svg\b/);
-  assert.match(graph, /<g class="node lit" id="node-reviewer"/);
-  assert.match(graph, /<g class="node" id="node-implementer"/);
+  // The team's graph has the workflow's two routes.
   assert.deepEqual(
-    [...graph.matchAll(/<path class="route" data-from="([^"]+)" data-to="([^"]+)"/g)].map((match) => [match[1], match[2]]),
+    running.team?.routes.map((route) => [route.from, route.to]),
     [
       ["implementer", "reviewer"],
       ["reviewer", "done"],
     ],
   );
 
-  // A click on a member opens its transcript, by turn.
-  assert.match(element(running, "member-reviewer")!, new RegExp(`href="/runs/${id}/members/reviewer"`));
-  const transcript = visible(element(await page(url, `/runs/${id}/members/reviewer`), "transcript")!);
-  assert.match(transcript, /^Turn 1\b.*READY-WITH-FILE.*wait\.sh/);
-
-  // The turn ends: its live line goes, and the thread shows the handoff to done.
-  const done = await pageWhen(url, `/runs/${id}`, "the run to end", (html) => /<main id="live" data-status="done"/.test(html), 240_000);
-  assert.equal(element(done, "live-reviewer"), undefined);
-  assert.match(visible(element(done, "m3")!), /^reviewer to done\b.*APPROVED-15/);
-  assert.doesNotMatch(element(done, "graph")!, /class="node lit"/, "no member holds the work of a run that is done");
-  assert.match(visible(element(done, "head")!), /\bdone\b.*APPROVED-15/, "the result is at the top");
-  assert.match(element(await page(url, "/"), "finished")!, new RegExp(`href="/runs/${id}"`));
+  // The turn ends: no member has a now line or is lit, the thread ends with the handoff to done,
+  // and the result is the run's.
+  const done = await apiWhen<Run>(url, `/api/runs/${id}`, "the run to end", (run) => run.status === "done", 240_000);
+  assert.deepEqual(
+    done.members.filter((one) => one.now !== undefined || one.lit).map((one) => one.name),
+    [],
+    "no member holds the work of a run that is done",
+  );
+  const last = done.thread.at(-1)!;
+  assert.ok(last.kind === "result", JSON.stringify(last));
+  assert.deepEqual([last.from, last.to], ["reviewer", ["done"]]);
+  assert.match(last.text, /APPROVED-15/);
+  assert.match(done.result ?? "", /APPROVED-15/, "the run has the result");
+  const home = await api<Home>(url, "/api/home");
+  const row = home.runs.find((one) => one.id === id);
+  assert.ok(row, `/api/home lists run ${id}`);
+  assert.equal(row.status, "done", "/api/home lists the run as done");
+  assert.equal(row.needsYou, false);
   report(t, id, recordOf(w, id).result ?? "");
   assertHaiku(t, w, id);
 }

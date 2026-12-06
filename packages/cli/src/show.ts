@@ -130,3 +130,18 @@ export function logEntries(run: RunPaths, from = 0): { text: string; count: numb
     .join("\n");
   return { text, count: items.length };
 }
+
+/**
+ * Whether the page may open a join of the member, and why not, in the words of sous join. Only a
+ * missing member, a done run, a member with no session yet and a live join refuse. A working
+ * member can be joined, since sous join waits for its turn to end.
+ */
+export function joinRefusal(run: RunPaths, record: RunRecord, member: string): { can: true } | { can: false; why: string } {
+  const id = record.id;
+  if (!Object.hasOwn(record.team.members, member)) return { can: false, why: `Run ${id} has no member ${member}. Its members: ${Object.keys(record.team.members).join(", ")}.` };
+  if (shownStatus(record) === "done") return { can: false, why: `Run ${id} is done, so its members take no more turns. sous status ${id} --json gives their session ids.` };
+  const state = readMembers(run)[member];
+  if (!state?.sessionId) return { can: false, why: `${member} has no session in run ${id} yet, so there is nothing to join.` };
+  if (state.hold && alive(state.hold.pid)) return { can: false, why: `Process ${state.hold.pid} holds the session of ${member} already.` };
+  return { can: true };
+}

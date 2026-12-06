@@ -1,0 +1,1487 @@
+
+> sous@ test /Users/alexmaggioni/.paradev/worktrees/sous/tried-use-sous-had-e9b17178
+> pnpm build && pnpm typecheck && pnpm test:architecture && pnpm -r test
+
+
+> sous@ build /Users/alexmaggioni/.paradev/worktrees/sous/tried-use-sous-had-e9b17178
+> pnpm -r run build
+
+Scope: 3 of 4 workspace projects
+packages/view build$ vite build
+packages/harnesses build$ tsc -b
+packages/harnesses build: Done
+packages/view build: vite v8.3.8 building client environment for production...
+packages/view build: transforming...
+packages/view build: ✓ 1054 modules transformed.
+packages/view build: rendering chunks...
+packages/view build: computing gzip size...
+packages/view build: dist/index.html                                                   0.50 kB │ gzip:   0.30 kB
+packages/view build: dist/assets/ibm-plex-mono-latin-400-normal-CvHOgSBP.woff         13.14 kB
+packages/view build: dist/assets/ibm-plex-mono-latin-500-normal-CB9ihrfo.woff         13.15 kB
+packages/view build: dist/assets/ibm-plex-mono-latin-400-normal-DMJ8VG8y.woff2        14.70 kB
+packages/view build: dist/assets/ibm-plex-mono-latin-500-normal-DSY6xOcd.woff2        14.88 kB
+packages/view build: dist/assets/ibm-plex-sans-latin-400-normal-CYLoc0-x.woff         22.10 kB
+packages/view build: dist/assets/ibm-plex-sans-latin-400-normal-CDDApCn2.woff2        22.58 kB
+packages/view build: dist/assets/ibm-plex-sans-latin-500-normal-BgVn5rGT.woff         23.91 kB
+packages/view build: dist/assets/ibm-plex-sans-latin-500-normal-6ng42L7E.woff2        24.18 kB
+packages/view build: dist/assets/newsreader-vietnamese-opsz-normal-BjhtXyW2.woff2     27.24 kB
+packages/view build: dist/assets/newsreader-latin-ext-opsz-normal-BQn1nviT.woff2      86.60 kB
+packages/view build: dist/assets/newsreader-latin-opsz-normal-s-izfB6B.woff2         132.00 kB
+packages/view build: dist/assets/index-1SjBd0J0.css                                   47.19 kB │ gzip:   9.67 kB
+packages/view build: dist/assets/index-ieVl-t2e.js                                 1,153.23 kB │ gzip: 373.18 kB
+packages/view build: [plugin builtin:vite-reporter] 
+packages/view build: (!) Some chunks are larger than 500 kB after minification. Consider:
+packages/view build: - Using dynamic import() to code-split the application
+packages/view build: - Use build.rolldownOptions.output.codeSplitting to improve chunking: https://rolldown.rs/reference/OutputOptions.codeSplitting
+packages/view build: - Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.
+packages/view build: [33m[MODULE_LEVEL_DIRECTIVE] [0mThe semantics of the module level directive "use no memo" in "../../node_modules/.pnpm/react-compiler-runtime@1.0.0_react@19.3.1/node_modules/react-compiler-runtime/dist/index.js" may not be preserved when bundling.
+packages/view build:     [38;5;246m╭[0m[38;5;246m─[0m[38;5;246m[[0m ../../node_modules/.pnpm/react-compiler-runtime@1.0.0_react@19.3.1/node_modules/react-compiler-runtime/dist/index.js:14:1 [38;5;246m][0m
+packages/view build:     [38;5;246m│[0m
+packages/view build:  [38;5;246m14 │[0m "use no memo";
+packages/view build:  [38;5;240m   │[0m ───────┬──────  
+packages/view build:  [38;5;240m   │[0m        ╰──────── module level directive may not be preserved
+packages/view build:  [38;5;240m   │[0m 
+packages/view build:  [38;5;240m   │[0m [38;5;115mHelp[0m: For more information, see https://rolldown.rs/in-depth/directives#other-directives
+packages/view build: [38;5;246m────╯[0m
+packages/view build: ✓ built in 196ms
+packages/view build: Done
+packages/cli build$ tsc -b
+packages/cli build: Done
+
+> sous@ typecheck /Users/alexmaggioni/.paradev/worktrees/sous/tried-use-sous-had-e9b17178
+> pnpm -r run typecheck
+
+Scope: 3 of 4 workspace projects
+packages/harnesses typecheck$ tsc -p tsconfig.test.json
+packages/view typecheck$ tsc -p tsconfig.json && tsc -p tsconfig.node.json
+packages/harnesses typecheck: Done
+packages/view typecheck: Done
+packages/cli typecheck$ tsc -p tsconfig.test.json
+packages/cli typecheck: Done
+
+> sous@ test:architecture /Users/alexmaggioni/.paradev/worktrees/sous/tried-use-sous-had-e9b17178
+> node --test test/architecture.test.mjs
+
+✔ only the table's packages exist, under our scope (0.340583ms)
+✔ each package imports only what the table allows (0.0455ms)
+✔ no source file imports itself at run time through others (0.034542ms)
+✔ only the files the table lists touch the machine (0.036208ms)
+✔ each idea lives in its one home (0.048417ms)
+✔ no file reaches at run time what the table keeps from it (0.034542ms)
+✔ each package exports only what its caller imports (0.052833ms)
+✔ both adapters exist and pass one contract test (0.02575ms)
+✔ each test file imports a run-time value of the code it tests (0.037375ms)
+✔ each package runs its tests on a temporary home (0.056792ms)
+✔ each exported value has an importer (0.033417ms)
+✔ each exported value has an importer in the source, not only in tests (0.036958ms)
+✔ each file and function stays under its line cap (0.023875ms)
+✔ the cli README names each top-level file and folder of its src (0.027917ms)
+ℹ tests 14
+ℹ suites 0
+ℹ pass 14
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 694.7875
+Scope: 3 of 4 workspace projects
+packages/harnesses test$ node ../../test/with-temp-home.mjs tsx --test "test/**/*.test.ts"
+packages/view test$ node ../../test/with-temp-home.mjs vitest run && node scripts/check-tokens.mjs
+packages/view test:  RUN  v5.1.1 /Users/alexmaggioni/.paradev/worktrees/sous/tried-use-sous-had-e9b17178/packages/view
+packages/harnesses test: (node:72015) [CLAUDE_SDK_CAN_USE_TOOL_SHADOWED] Warning: canUseTool will not be invoked for: mcp__sous. Bare allowedTools entries auto-approve the whole tool before the callback is consulted. To gate every tool call, use a PreToolUse hook; or remove the bare names from allowedTools so they fall through to canUseTool. Allow rules from settings files can also shadow the callback but are not visible here.
+packages/harnesses test: (Use `node --trace-warnings ...` to show where the warning was created)
+packages/harnesses test: ✔ leaves Agent and Task off --disallowedTools on a step with no protocol, and keeps a sous tool on it (93.011292ms)
+packages/harnesses test: ✔ leaves sous's own tools, Agent and ToolSearch off --disallowedTools on a protocol step (85.946166ms)
+packages/harnesses test: (node:72016) [CLAUDE_SDK_CAN_USE_TOOL_SHADOWED] Warning: canUseTool will not be invoked for: Read, Task. Bare allowedTools entries auto-approve the whole tool before the callback is consulted. To gate every tool call, use a PreToolUse hook; or remove the bare names from allowedTools so they fall through to canUseTool. Allow rules from settings files can also shadow the callback but are not visible here.
+packages/harnesses test: (Use `node --trace-warnings ...` to show where the warning was created)
+packages/harnesses test: (node:72016) [CLAUDE_SDK_CAN_USE_TOOL_SHADOWED] Warning: canUseTool will not be invoked: permissionMode 'bypassPermissions' auto-approves every tool call (except explicit deny rules) before the callback is consulted. To gate every tool call, use a PreToolUse hook instead.
+packages/harnesses test: ✔ passes Agent, Task, SubagentHandback and ToolSearch on a step with no protocol and an allow list in auto (132.68125ms)
+packages/harnesses test: ✔ passes Agent, Task, SubagentHandback and ToolSearch on a step with no protocol and an allow list in bypassPermissions (55.944541ms)
+packages/harnesses test: (node:72017) [CLAUDE_SDK_CAN_USE_TOOL_SHADOWED] Warning: canUseTool will not be invoked for: mcp__sous. Bare allowedTools entries auto-approve the whole tool before the callback is consulted. To gate every tool call, use a PreToolUse hook; or remove the bare names from allowedTools so they fall through to canUseTool. Allow rules from settings files can also shadow the callback but are not visible here.
+packages/harnesses test: (Use `node --trace-warnings ...` to show where the warning was created)
+packages/harnesses test: ▶ a kept Claude Code session whose turns differ only in the stop hook
+packages/harnesses test:   ✔ runs a turn with no stop hook after one with it in the same program, and refuses a stop only in the turn that has it (189.72725ms)
+packages/harnesses test: (node:72017) [CLAUDE_SDK_CAN_USE_TOOL_SHADOWED] Warning: canUseTool will not be invoked for: mcp__sous. Bare allowedTools entries auto-approve the whole tool before the callback is consulted. To gate every tool call, use a PreToolUse hook; or remove the bare names from allowedTools so they fall through to canUseTool. Allow rules from settings files can also shadow the callback but are not visible here.
+packages/harnesses test:   ✔ runs a turn with the stop hook after one with none in the same program, and refuses a stop only in the turn that has it (79.728459ms)
+packages/harnesses test: ✔ a kept Claude Code session whose turns differ only in the stop hook (269.946875ms)
+packages/view test: Not implemented: Window's scrollTo() method
+packages/view test: Not implemented: Window's scrollTo() method
+packages/view test: Not implemented: Window's scrollTo() method
+packages/view test: Not implemented: Window's scrollTo() method
+packages/view test: Not implemented: Window's scrollTo() method
+packages/view test: Not implemented: Window's scrollTo() method
+packages/view test: Not implemented: Window's scrollTo() method
+packages/view test: Not implemented: Window's scrollTo() method
+packages/view test: Not implemented: Window's scrollTo() method
+packages/view test: Not implemented: Window's scrollTo() method
+packages/view test: Not implemented: Window's scrollTo() method
+packages/view test: Not implemented: Window's scrollTo() method
+packages/view test: Not implemented: Window's scrollTo() method
+packages/view test: Not implemented: Window's scrollTo() method
+packages/view test: Not implemented: Window's scrollTo() method
+packages/view test: Not implemented: Window's scrollTo() method
+packages/view test: Not implemented: Window's scrollTo() method
+packages/view test: Not implemented: Window's scrollTo() method
+packages/view test: Not implemented: Window's scrollTo() method
+packages/view test: Not implemented: Window's scrollTo() method
+packages/view test: Not implemented: Window's scrollTo() method
+packages/view test: Not implemented: Window's scrollTo() method
+packages/view test: Not implemented: Window's scrollTo() method
+packages/view test: Not implemented: Window's scrollTo() method
+packages/view test: Not implemented: Window's scrollTo() method
+packages/view test: Not implemented: Window's scrollTo() method
+packages/view test: Not implemented: Window's scrollTo() method
+packages/view test: Not implemented: Window's scrollTo() method
+packages/view test: Not implemented: Window's scrollTo() method
+packages/view test: Not implemented: Window's scrollTo() method
+packages/view test: Not implemented: Window's scrollTo() method
+packages/view test: Not implemented: Window's scrollTo() method
+packages/view test: Not implemented: Window's scrollTo() method
+packages/view test: Not implemented: Window's scrollTo() method
+packages/view test: Not implemented: Window's scrollTo() method
+packages/view test: Not implemented: Window's scrollTo() method
+packages/view test: Not implemented: Window's scrollTo() method
+packages/view test: Not implemented: Window's scrollTo() method
+packages/view test: Not implemented: Window's scrollTo() method
+packages/view test: Not implemented: Window's scrollTo() method
+packages/view test: Not implemented: Window's scrollTo() method
+packages/view test: Not implemented: Window's scrollTo() method
+packages/view test: Not implemented: Window's scrollTo() method
+packages/view test: Not implemented: Window's scrollTo() method
+packages/view test: Not implemented: Window's scrollTo() method
+packages/view test: Not implemented: Window's scrollTo() method
+packages/view test: Not implemented: Window's scrollTo() method
+packages/view test: Not implemented: Window's scrollTo() method
+packages/view test: Not implemented: Window's scrollTo() method
+packages/view test: Not implemented: Window's scrollTo() method
+packages/view test: Not implemented: Window's scrollTo() method
+packages/view test: Not implemented: Window's scrollTo() method
+packages/view test: Not implemented: Window's scrollTo() method
+packages/view test: Not implemented: Window's scrollTo() method
+packages/view test: Not implemented: Window's scrollTo() method
+packages/view test: Not implemented: Window's scrollTo() method
+packages/view test: Not implemented: Window's scrollTo() method
+packages/view test: Not implemented: Window's scrollTo() method
+packages/view test: Not implemented: Window's scrollTo() method
+packages/view test: Not implemented: Window's scrollTo() method
+packages/view test: Not implemented: Window's scrollTo() method
+packages/view test: Not implemented: Window's scrollTo() method
+packages/view test: Not implemented: Window's scrollTo() method
+packages/view test: Not implemented: Window's scrollTo() method
+packages/view test: Not implemented: Window's scrollTo() method
+packages/view test: Not implemented: Window's scrollTo() method
+packages/view test: Not implemented: Window's scrollTo() method
+packages/view test: Not implemented: Window's scrollTo() method
+packages/view test: Not implemented: Window's scrollTo() method
+packages/view test: Not implemented: Window's scrollTo() method
+packages/view test: Not implemented: Window's scrollTo() method
+packages/view test: Not implemented: Window's scrollTo() method
+packages/view test: Not implemented: Window's scrollTo() method
+packages/view test: Not implemented: Window's scrollTo() method
+packages/view test: Not implemented: Window's scrollTo() method
+packages/view test: Not implemented: Window's scrollTo() method
+packages/view test: Not implemented: Window's scrollTo() method
+packages/view test: Not implemented: Window's scrollTo() method
+packages/view test: Not implemented: Window's scrollTo() method
+packages/view test: Not implemented: Window's scrollTo() method
+packages/view test: Not implemented: Window's scrollTo() method
+packages/view test: Not implemented: Window's scrollTo() method
+packages/view test: Not implemented: Window's scrollTo() method
+packages/view test: Not implemented: Window's scrollTo() method
+packages/view test: Not implemented: Window's scrollTo() method
+packages/view test: Not implemented: Window's scrollTo() method
+packages/view test: Not implemented: Window's scrollTo() method
+packages/view test: Not implemented: Window's scrollTo() method
+packages/view test: Not implemented: Window's scrollTo() method
+packages/view test: Not implemented: Window's scrollTo() method
+packages/view test: Not implemented: Window's scrollTo() method
+packages/view test: Not implemented: Window's scrollTo() method
+packages/view test: Not implemented: Window's scrollTo() method
+packages/view test: Not implemented: Window's scrollTo() method
+packages/view test: Not implemented: Window's scrollTo() method
+packages/view test: Not implemented: Window's scrollTo() method
+packages/view test: Not implemented: Window's scrollTo() method
+packages/view test: Not implemented: Window's scrollTo() method
+packages/view test: Not implemented: Window's scrollTo() method
+packages/view test: Not implemented: Window's scrollTo() method
+packages/view test: Not implemented: Window's scrollTo() method
+packages/view test: Not implemented: Window's scrollTo() method
+packages/view test: Not implemented: Window's scrollTo() method
+packages/view test: Not implemented: Window's scrollTo() method
+packages/view test: Not implemented: Window's scrollTo() method
+packages/view test: Not implemented: Window's scrollTo() method
+packages/view test: Not implemented: Window's scrollTo() method
+packages/view test: Not implemented: Window's scrollTo() method
+packages/view test: Not implemented: Window's scrollTo() method
+packages/view test: Not implemented: Window's scrollTo() method
+packages/view test: Not implemented: Window's scrollTo() method
+packages/view test: Not implemented: Window's scrollTo() method
+packages/view test: Not implemented: Window's scrollTo() method
+packages/view test: Not implemented: Window's scrollTo() method
+packages/view test: Not implemented: Window's scrollTo() method
+packages/view test: Not implemented: Window's scrollTo() method
+packages/view test: Not implemented: Window's scrollTo() method
+packages/view test: Not implemented: Window's scrollTo() method
+packages/view test: Not implemented: Window's scrollTo() method
+packages/view test: Not implemented: Window's scrollTo() method
+packages/view test: Not implemented: Window's scrollTo() method
+packages/view test: Not implemented: Window's scrollTo() method
+packages/view test: Not implemented: Window's scrollTo() method
+packages/view test: Not implemented: Window's scrollTo() method
+packages/view test: Not implemented: Window's scrollTo() method
+packages/view test: Not implemented: Window's scrollTo() method
+packages/view test: Not implemented: Window's scrollTo() method
+packages/view test: Not implemented: Window's scrollTo() method
+packages/view test: Not implemented: Window's scrollTo() method
+packages/view test: Not implemented: Window's scrollTo() method
+packages/view test: Not implemented: Window's scrollTo() method
+packages/view test: Not implemented: Window's scrollTo() method
+packages/view test: Not implemented: Window's scrollTo() method
+packages/view test: Not implemented: Window's scrollTo() method
+packages/view test: Not implemented: Window's scrollTo() method
+packages/view test: Not implemented: Window's scrollTo() method
+packages/view test: Not implemented: Window's scrollTo() method
+packages/view test: Not implemented: Window's scrollTo() method
+packages/view test: Not implemented: Window's scrollTo() method
+packages/view test: Not implemented: Window's scrollTo() method
+packages/view test: Not implemented: Window's scrollTo() method
+packages/view test: Not implemented: Window's scrollTo() method
+packages/view test: Not implemented: Window's scrollTo() method
+packages/view test: Not implemented: Window's scrollTo() method
+packages/view test: Not implemented: Window's scrollTo() method
+packages/view test: Not implemented: Window's scrollTo() method
+packages/view test: Not implemented: Window's scrollTo() method
+packages/view test: Not implemented: Window's scrollTo() method
+packages/view test: Not implemented: Window's scrollTo() method
+packages/view test: Not implemented: Window's scrollTo() method
+packages/view test: Not implemented: Window's scrollTo() method
+packages/view test: Not implemented: Window's scrollTo() method
+packages/view test: Not implemented: Window's scrollTo() method
+packages/view test: Not implemented: Window's scrollTo() method
+packages/view test: Not implemented: Window's scrollTo() method
+packages/view test: Not implemented: Window's scrollTo() method
+packages/view test: Not implemented: Window's scrollTo() method
+packages/view test: Not implemented: Window's scrollTo() method
+packages/view test: Not implemented: Window's scrollTo() method
+packages/view test: Not implemented: Window's scrollTo() method
+packages/view test: Not implemented: Window's scrollTo() method
+packages/view test: Not implemented: Window's scrollTo() method
+packages/view test: Not implemented: Window's scrollTo() method
+packages/view test: Not implemented: Window's scrollTo() method
+packages/view test: Not implemented: Window's scrollTo() method
+packages/view test: Not implemented: Window's scrollTo() method
+packages/view test: Not implemented: Window's scrollTo() method
+packages/view test: Not implemented: Window's scrollTo() method
+packages/view test: Not implemented: Window's scrollTo() method
+packages/view test: Not implemented: Window's scrollTo() method
+packages/view test: Not implemented: Window's scrollTo() method
+packages/view test: Not implemented: Window's scrollTo() method
+packages/view test: Not implemented: Window's scrollTo() method
+packages/view test: Not implemented: Window's scrollTo() method
+packages/view test: Not implemented: Window's scrollTo() method
+packages/view test: Not implemented: Window's scrollTo() method
+packages/view test: Not implemented: Window's scrollTo() method
+packages/view test: Not implemented: Window's scrollTo() method
+packages/view test: Not implemented: Window's scrollTo() method
+packages/view test: Not implemented: Window's scrollTo() method
+packages/view test: Not implemented: Window's scrollTo() method
+packages/view test: Not implemented: Window's scrollTo() method
+packages/view test: Not implemented: Window's scrollTo() method
+packages/view test: Not implemented: Window's scrollTo() method
+packages/view test: Not implemented: Window's scrollTo() method
+packages/view test: Not implemented: Window's scrollTo() method
+packages/view test: Not implemented: Window's scrollTo() method
+packages/view test: Not implemented: Window's scrollTo() method
+packages/view test: Not implemented: Window's scrollTo() method
+packages/view test: Not implemented: Window's scrollTo() method
+packages/view test: Not implemented: Window's scrollTo() method
+packages/view test: Not implemented: Window's scrollTo() method
+packages/view test: Not implemented: Window's scrollTo() method
+packages/view test: Not implemented: Window's scrollTo() method
+packages/view test: Not implemented: Window's scrollTo() method
+packages/view test: Not implemented: Window's scrollTo() method
+packages/view test: Not implemented: Window's scrollTo() method
+packages/view test: Not implemented: Window's scrollTo() method
+packages/view test: Not implemented: Window's scrollTo() method
+packages/view test: Not implemented: Window's scrollTo() method
+packages/view test: Not implemented: Window's scrollTo() method
+packages/view test: Not implemented: Window's scrollTo() method
+packages/view test: Not implemented: Window's scrollTo() method
+packages/view test: Not implemented: Window's scrollTo() method
+packages/view test: Not implemented: Window's scrollTo() method
+packages/view test: Not implemented: Window's scrollTo() method
+packages/view test: Not implemented: Window's scrollTo() method
+packages/view test: Not implemented: Window's scrollTo() method
+packages/view test: Not implemented: Window's scrollTo() method
+packages/view test: Not implemented: Window's scrollTo() method
+packages/view test: Not implemented: Window's scrollTo() method
+packages/view test: Not implemented: Window's scrollTo() method
+packages/view test: Not implemented: Window's scrollTo() method
+packages/view test: Not implemented: Window's scrollTo() method
+packages/view test: Not implemented: Window's scrollTo() method
+packages/view test: Not implemented: Window's scrollTo() method
+packages/view test: Not implemented: Window's scrollTo() method
+packages/view test: Not implemented: Window's scrollTo() method
+packages/view test: Not implemented: Window's scrollTo() method
+packages/view test: Not implemented: Window's scrollTo() method
+packages/view test: Not implemented: Window's scrollTo() method
+packages/view test: Not implemented: Window's scrollTo() method
+packages/view test: Not implemented: Window's scrollTo() method
+packages/view test: Not implemented: Window's scrollTo() method
+packages/view test: Not implemented: Window's scrollTo() method
+packages/view test: Not implemented: Window's scrollTo() method
+packages/view test: Not implemented: Window's scrollTo() method
+packages/view test: Not implemented: Window's scrollTo() method
+packages/view test: Not implemented: Window's scrollTo() method
+packages/view test: Not implemented: Window's scrollTo() method
+packages/view test: Not implemented: Window's scrollTo() method
+packages/view test: Not implemented: Window's scrollTo() method
+packages/view test: Not implemented: Window's scrollTo() method
+packages/view test: Not implemented: Window's scrollTo() method
+packages/view test: Not implemented: Window's scrollTo() method
+packages/view test: Not implemented: Window's scrollTo() method
+packages/view test: Not implemented: Window's scrollTo() method
+packages/view test: Not implemented: Window's scrollTo() method
+packages/view test: Not implemented: Window's scrollTo() method
+packages/view test: Not implemented: Window's scrollTo() method
+packages/view test: Not implemented: Window's scrollTo() method
+packages/view test: Not implemented: Window's scrollTo() method
+packages/view test: Not implemented: Window's scrollTo() method
+packages/view test: Not implemented: Window's scrollTo() method
+packages/view test: Not implemented: Window's scrollTo() method
+packages/view test: Not implemented: Window's scrollTo() method
+packages/view test:  Test Files  42 passed (42)
+packages/view test:       Tests  380 passed (380)
+packages/view test:    Start at  01:09:17
+packages/view test:    Duration  9.97s (tests 32%, import 32%, environment 26%, setup 6%, transform 4%)
+packages/view test: Environment  jsdom was created 42 times · 31.63s total, 26% of tracked time
+packages/view test:              create it once per worker with pool: 'vmThreads' (keeps per-file isolation) or isolate: false (shares it across files)
+packages/view test:              learn more: https://vitest.dev/guide/improving-performance#test-environments
+packages/view test: check-tokens: every color comes from the tokens.
+packages/view test: Done
+packages/harnesses test: ▶ the result that answers a Claude Code step's prompt
+packages/harnesses test:   ✔ a kept program's next step reads past a late turn of the program's own, whose result names no prompt, to its prompt's answer (12183.450542ms)
+packages/harnesses test:   ✔ a step whose prompt never gets its answer fails, and does not take the answer of a turn the program started by itself (6109.906042ms)
+packages/harnesses test: (node:72018) [CLAUDE_SDK_CAN_USE_TOOL_SHADOWED] Warning: canUseTool will not be invoked for: mcp__sous. Bare allowedTools entries auto-approve the whole tool before the callback is consulted. To gate every tool call, use a PreToolUse hook; or remove the bare names from allowedTools so they fall through to canUseTool. Allow rules from settings files can also shadow the callback but are not visible here.
+packages/harnesses test: (Use `node --trace-warnings ...` to show where the warning was created)
+packages/harnesses test:   ✔ a tell sent while a subagent holds the turn gets its answer, however long its turn takes to start (7067.096833ms)
+packages/harnesses test:   ✔ a result that names its prompt in user_message_uuid alone answers it, and the step ends with its report (90.537917ms)
+packages/harnesses test:   ✔ a tell's turn that names the tell in user_message_uuid alone is not a turn the program started by itself (1040.488ms)
+packages/harnesses test:   ✔ a result that names neither uuid answers the prompt when no subagent ran (44.110625ms)
+packages/harnesses test:   ✔ a result that names neither uuid answers the prompt after a foreground subagent (31.57575ms)
+packages/harnesses test:   ✔ a kept program's next step whose result names its prompt in user_message_uuid alone reads past the late turn of the program's own that an earlier step's background subagent left (6086.213541ms)
+packages/harnesses test:   ✔ on a program that names its prompts, a turn it starts by itself for a finished command, with no subagent, does not answer the next step's prompt (541.151375ms)
+packages/harnesses test:   ✔ a tell whose command Claude Code ends is no longer waiting for a turn (0.321875ms)
+packages/harnesses test: ✔ the result that answers a Claude Code step's prompt (33196.024708ms)
+packages/harnesses test: (node:72019) [CLAUDE_SDK_CAN_USE_TOOL_SHADOWED] Warning: canUseTool will not be invoked for: mcp__sous. Bare allowedTools entries auto-approve the whole tool before the callback is consulted. To gate every tool call, use a PreToolUse hook; or remove the bare names from allowedTools so they fall through to canUseTool. Allow rules from settings files can also shadow the callback but are not visible here.
+packages/harnesses test: (Use `node --trace-warnings ...` to show where the warning was created)
+packages/harnesses test: ▶ a Claude Code step with sous's protocol
+packages/harnesses test:   ✔ lists the sous server with alwaysLoad and initialize delivery (373.759583ms)
+packages/harnesses test: (node:72019) [CLAUDE_SDK_CAN_USE_TOOL_SHADOWED] Warning: canUseTool will not be invoked for: Read, mcp__sous. Bare allowedTools entries auto-approve the whole tool before the callback is consulted. To gate every tool call, use a PreToolUse hook; or remove the bare names from allowedTools so they fall through to canUseTool. Allow rules from settings files can also shadow the callback but are not visible here.
+packages/harnesses test:   ✔ keeps Agent in the tools and names mcp__sous in allowedTools when the step limits its tools (174.325709ms)
+packages/harnesses test: (node:72019) [CLAUDE_SDK_CAN_USE_TOOL_SHADOWED] Warning: canUseTool will not be invoked for: mcp__sous. Bare allowedTools entries auto-approve the whole tool before the callback is consulted. To gate every tool call, use a PreToolUse hook; or remove the bare names from allowedTools so they fall through to canUseTool. Allow rules from settings files can also shadow the callback but are not visible here.
+packages/harnesses test: (node:72019) [CLAUDE_SDK_CAN_USE_TOOL_SHADOWED] Warning: canUseTool will not be invoked for: mcp__sous. Bare allowedTools entries auto-approve the whole tool before the callback is consulted. To gate every tool call, use a PreToolUse hook; or remove the bare names from allowedTools so they fall through to canUseTool. Allow rules from settings files can also shadow the callback but are not visible here.
+packages/harnesses test:   ✔ puts the system words for report alone in the system prompt (202.785875ms)
+packages/harnesses test: (node:72019) [CLAUDE_SDK_CAN_USE_TOOL_SHADOWED] Warning: canUseTool will not be invoked for: mcp__sous. Bare allowedTools entries auto-approve the whole tool before the callback is consulted. To gate every tool call, use a PreToolUse hook; or remove the bare names from allowedTools so they fall through to canUseTool. Allow rules from settings files can also shadow the callback but are not visible here.
+packages/harnesses test:   ✔ sends no outputFormat (153.906333ms)
+packages/harnesses test: (node:72019) [CLAUDE_SDK_CAN_USE_TOOL_SHADOWED] Warning: canUseTool will not be invoked for: mcp__sous. Bare allowedTools entries auto-approve the whole tool before the callback is consulted. To gate every tool call, use a PreToolUse hook; or remove the bare names from allowedTools so they fall through to canUseTool. Allow rules from settings files can also shadow the callback but are not visible here.
+packages/harnesses test:   ✔ refuses a stop with no report once, then passes the second stop (56.43775ms)
+packages/harnesses test: (node:72019) [CLAUDE_SDK_CAN_USE_TOOL_SHADOWED] Warning: canUseTool will not be invoked for: mcp__sous. Bare allowedTools entries auto-approve the whole tool before the callback is consulted. To gate every tool call, use a PreToolUse hook; or remove the bare names from allowedTools so they fall through to canUseTool. Allow rules from settings files can also shadow the callback but are not visible here.
+packages/harnesses test:   ✔ passes a stop after an accepted report (155.782667ms)
+packages/harnesses test: (node:72019) [CLAUDE_SDK_CAN_USE_TOOL_SHADOWED] Warning: canUseTool will not be invoked for: mcp__sous. Bare allowedTools entries auto-approve the whole tool before the callback is consulted. To gate every tool call, use a PreToolUse hook; or remove the bare names from allowedTools so they fall through to canUseTool. Allow rules from settings files can also shadow the callback but are not visible here.
+packages/harnesses test:   ✔ does not pass a stop after a refused report (199.883667ms)
+packages/harnesses test: (node:72019) [CLAUDE_SDK_CAN_USE_TOOL_SHADOWED] Warning: canUseTool will not be invoked for: mcp__sous. Bare allowedTools entries auto-approve the whole tool before the callback is consulted. To gate every tool call, use a PreToolUse hook; or remove the bare names from allowedTools so they fall through to canUseTool. Allow rules from settings files can also shadow the callback but are not visible here.
+packages/harnesses test:   ✔ refuses a stop once in each turn of a kept program (54.730875ms)
+packages/harnesses test: (node:72019) [CLAUDE_SDK_CAN_USE_TOOL_SHADOWED] Warning: canUseTool will not be invoked for: mcp__sous. Bare allowedTools entries auto-approve the whole tool before the callback is consulted. To gate every tool call, use a PreToolUse hook; or remove the bare names from allowedTools so they fall through to canUseTool. Allow rules from settings files can also shadow the callback but are not visible here.
+packages/harnesses test: (node:72019) [CLAUDE_SDK_CAN_USE_TOOL_SHADOWED] Warning: canUseTool will not be invoked for: mcp__sous. Bare allowedTools entries auto-approve the whole tool before the callback is consulted. To gate every tool call, use a PreToolUse hook; or remove the bare names from allowedTools so they fall through to canUseTool. Allow rules from settings files can also shadow the callback but are not visible here.
+packages/harnesses test:   ✔ runs a turn with another token in a new program (256.174166ms)
+packages/harnesses test: (node:72019) [CLAUDE_SDK_CAN_USE_TOOL_SHADOWED] Warning: canUseTool will not be invoked for: Read, mcp__sous. Bare allowedTools entries auto-approve the whole tool before the callback is consulted. To gate every tool call, use a PreToolUse hook; or remove the bare names from allowedTools so they fall through to canUseTool. Allow rules from settings files can also shadow the callback but are not visible here.
+packages/harnesses test:   ✔ passes mcp__sous__report, Agent, Task, SubagentHandback and ToolSearch through PreToolUse in auto (115.806041ms)
+packages/harnesses test: (node:72019) [CLAUDE_SDK_CAN_USE_TOOL_SHADOWED] Warning: canUseTool will not be invoked for: Read, mcp__sous. Bare allowedTools entries auto-approve the whole tool before the callback is consulted. To gate every tool call, use a PreToolUse hook; or remove the bare names from allowedTools so they fall through to canUseTool. Allow rules from settings files can also shadow the callback but are not visible here.
+packages/harnesses test:   ✔ denies a tool outside the step's list in auto (92.672417ms)
+packages/harnesses test: (node:72019) [CLAUDE_SDK_CAN_USE_TOOL_SHADOWED] Warning: canUseTool will not be invoked: permissionMode 'bypassPermissions' auto-approves every tool call (except explicit deny rules) before the callback is consulted. To gate every tool call, use a PreToolUse hook instead.
+packages/harnesses test:   ✔ passes mcp__sous__report, Agent, Task, SubagentHandback and ToolSearch through PreToolUse in bypassPermissions (173.497625ms)
+packages/harnesses test: (node:72019) [CLAUDE_SDK_CAN_USE_TOOL_SHADOWED] Warning: canUseTool will not be invoked: permissionMode 'bypassPermissions' auto-approves every tool call (except explicit deny rules) before the callback is consulted. To gate every tool call, use a PreToolUse hook instead.
+packages/harnesses test:   ✔ denies a tool outside the step's list in bypassPermissions (120.240083ms)
+packages/harnesses test: (node:72019) [CLAUDE_SDK_CAN_USE_TOOL_SHADOWED] Warning: canUseTool will not be invoked for: Read, mcp__sous. Bare allowedTools entries auto-approve the whole tool before the callback is consulted. To gate every tool call, use a PreToolUse hook; or remove the bare names from allowedTools so they fall through to canUseTool. Allow rules from settings files can also shadow the callback but are not visible here.
+packages/harnesses test: (node:72019) [CLAUDE_SDK_CAN_USE_TOOL_SHADOWED] Warning: canUseTool will not be invoked for: Read, mcp__sous. Bare allowedTools entries auto-approve the whole tool before the callback is consulted. To gate every tool call, use a PreToolUse hook; or remove the bare names from allowedTools so they fall through to canUseTool. Allow rules from settings files can also shadow the callback but are not visible here.
+packages/harnesses test:   ✔ passes mcp__sous__report, Agent, Task, SubagentHandback and ToolSearch through PreToolUse in default (132.80175ms)
+packages/harnesses test:   ✔ denies a tool outside the step's list in default (117.572334ms)
+packages/harnesses test: (node:72019) [CLAUDE_SDK_CAN_USE_TOOL_SHADOWED] Warning: canUseTool will not be invoked: permissionMode 'bypassPermissions' auto-approves every tool call (except explicit deny rules) before the callback is consulted. To gate every tool call, use a PreToolUse hook instead.
+packages/harnesses test:   ✔ denies a tool on the step's deny list, and AskUserQuestion when the step has no ask, in bypassPermissions (121.442416ms)
+packages/harnesses test: (node:72019) [CLAUDE_SDK_CAN_USE_TOOL_SHADOWED] Warning: canUseTool will not be invoked for: mcp__sous. Bare allowedTools entries auto-approve the whole tool before the callback is consulted. To gate every tool call, use a PreToolUse hook; or remove the bare names from allowedTools so they fall through to canUseTool. Allow rules from settings files can also shadow the callback but are not visible here.
+packages/harnesses test:   ✔ notes that Claude Code refuses AskUserQuestion in dontAsk when the step sets ask (118.374541ms)
+packages/harnesses test:   ✔ refuses a subagent's report and start in the PreToolUse hook, and passes its say (0.374875ms)
+packages/harnesses test: ✔ a Claude Code step with sous's protocol (2621.807166ms)
+packages/harnesses test: ✔ a step with a kept-out list gets the sandbox with the list in denyWrite, allowWrite / and no unsandboxed retry (144.82825ms)
+packages/harnesses test: ✔ each kept-out path gets an Edit deny rule after the step's own deny entries, and none names the home folder (45.897291ms)
+packages/harnesses test: ✔ a kept-out entry that holds a path the step must write fails the turn before the program starts, naming both (4.681875ms)
+packages/harnesses test: ✔ a step without a kept-out list gets no sandbox and no Edit rule, as today (50.689459ms)
+packages/harnesses test: ✔ a turn with another kept-out list does not run in a kept program, and one with the same list does (110.646834ms)
+packages/harnesses test: (node:72021) [CLAUDE_SDK_CAN_USE_TOOL_SHADOWED] Warning: canUseTool will not be invoked for: mcp__sous. Bare allowedTools entries auto-approve the whole tool before the callback is consulted. To gate every tool call, use a PreToolUse hook; or remove the bare names from allowedTools so they fall through to canUseTool. Allow rules from settings files can also shadow the callback but are not visible here.
+packages/harnesses test: (Use `node --trace-warnings ...` to show where the warning was created)
+packages/harnesses test: ✔ runs sous's endpoint over a server named sous in the person's own config (219.421083ms)
+packages/harnesses test: ▶ a Claude Code step whose program starts subagents
+packages/harnesses test:   ✔ a background subagent holds the turn until it ends, and the turn the program starts by itself is folded in (180.2565ms)
+packages/harnesses test:   ✔ subagent text never becomes the step's text (104.188458ms)
+packages/harnesses test:   ✔ a held step's next turn reads its own result, not a late own turn (112.649833ms)
+packages/harnesses test:   ✔ a foreground subagent ends inside the turn, with ownTurns 0 (64.832542ms)
+packages/harnesses test:   ✔ a subagent that fails is recorded with ended failed, and the turn ends after the grace (5124.757542ms)
+packages/harnesses test:   ✔ a stopped step closes the program while its subagent runs (2346.148708ms)
+packages/harnesses test:   ✔ a stop while a background subagent runs ends the step as stopped, though the subagent and the program's own turn end after it (64.876125ms)
+packages/harnesses test:   ✔ a stop after a background subagent ended, before the program's own turn, ends the step as stopped (123.917292ms)
+packages/harnesses test:   ✔ a stop while a foreground subagent runs keeps the answer of the turn that completes after it, as a turn with no subagent does (73.375584ms)
+packages/harnesses test: (node:72022) [CLAUDE_SDK_CAN_USE_TOOL_SHADOWED] Warning: canUseTool will not be invoked for: mcp__sous. Bare allowedTools entries auto-approve the whole tool before the callback is consulted. To gate every tool call, use a PreToolUse hook; or remove the bare names from allowedTools so they fall through to canUseTool. Allow rules from settings files can also shadow the callback but are not visible here.
+packages/harnesses test: (Use `node --trace-warnings ...` to show where the warning was created)
+packages/harnesses test:   ✔ a running background Bash task does not hold the turn, and the program is not kept (98.301458ms)
+packages/harnesses test:   ✔ a subagent's report is refused by the PreToolUse hook (106.12675ms)
+packages/harnesses test: (node:72022) [CLAUDE_SDK_CAN_USE_TOOL_SHADOWED] Warning: canUseTool will not be invoked for: mcp__sous. Bare allowedTools entries auto-approve the whole tool before the callback is consulted. To gate every tool call, use a PreToolUse hook; or remove the bare names from allowedTools so they fall through to canUseTool. Allow rules from settings files can also shadow the callback but are not visible here.
+packages/harnesses test:   ✔ a subagent's start is refused by the PreToolUse hook (96.536292ms)
+packages/harnesses test: (node:72022) [CLAUDE_SDK_CAN_USE_TOOL_SHADOWED] Warning: canUseTool will not be invoked for: mcp__sous. Bare allowedTools entries auto-approve the whole tool before the callback is consulted. To gate every tool call, use a PreToolUse hook; or remove the bare names from allowedTools so they fall through to canUseTool. Allow rules from settings files can also shadow the callback but are not visible here.
+packages/harnesses test:   ✔ a subagent's refused report does not pass the Stop hook (61.682167ms)
+packages/harnesses test: (node:72022) [CLAUDE_SDK_CAN_USE_TOOL_SHADOWED] Warning: canUseTool will not be invoked for: mcp__sous. Bare allowedTools entries auto-approve the whole tool before the callback is consulted. To gate every tool call, use a PreToolUse hook; or remove the bare names from allowedTools so they fall through to canUseTool. Allow rules from settings files can also shadow the callback but are not visible here.
+packages/harnesses test:   ✔ the Stop hook refuses at most once per program turn (105.608167ms)
+packages/harnesses test: (node:72022) [CLAUDE_SDK_CAN_USE_TOOL_SHADOWED] Warning: canUseTool will not be invoked for: mcp__sous. Bare allowedTools entries auto-approve the whole tool before the callback is consulted. To gate every tool call, use a PreToolUse hook; or remove the bare names from allowedTools so they fall through to canUseTool. Allow rules from settings files can also shadow the callback but are not visible here.
+packages/harnesses test:   ✔ the Stop hook passes a stop while a subagent runs, and the program's own turn reports (155.0495ms)
+packages/harnesses test: (node:72022) [CLAUDE_SDK_CAN_USE_TOOL_SHADOWED] Warning: canUseTool will not be invoked for: Read, mcp__sous. Bare allowedTools entries auto-approve the whole tool before the callback is consulted. To gate every tool call, use a PreToolUse hook; or remove the bare names from allowedTools so they fall through to canUseTool. Allow rules from settings files can also shadow the callback but are not visible here.
+packages/harnesses test:   ✔ with an allow list of Read, a Write from the step and one from its subagent are refused, and mcp__sous__report, Agent and ToolSearch pass, in auto (98.572875ms)
+packages/harnesses test: (node:72022) [CLAUDE_SDK_CAN_USE_TOOL_SHADOWED] Warning: canUseTool will not be invoked: permissionMode 'bypassPermissions' auto-approves every tool call (except explicit deny rules) before the callback is consulted. To gate every tool call, use a PreToolUse hook instead.
+packages/harnesses test:   ✔ with an allow list of Read, a Write from the step and one from its subagent are refused, and mcp__sous__report, Agent and ToolSearch pass, in bypassPermissions (100.904042ms)
+packages/harnesses test: (node:72022) [CLAUDE_SDK_CAN_USE_TOOL_SHADOWED] Warning: canUseTool will not be invoked for: Read, mcp__sous. Bare allowedTools entries auto-approve the whole tool before the callback is consulted. To gate every tool call, use a PreToolUse hook; or remove the bare names from allowedTools so they fall through to canUseTool. Allow rules from settings files can also shadow the callback but are not visible here.
+packages/harnesses test: (node:72022) [CLAUDE_SDK_CAN_USE_TOOL_SHADOWED] Warning: canUseTool will not be invoked for: Read. Bare allowedTools entries auto-approve the whole tool before the callback is consulted. To gate every tool call, use a PreToolUse hook; or remove the bare names from allowedTools so they fall through to canUseTool. Allow rules from settings files can also shadow the callback but are not visible here.
+packages/harnesses test:   ✔ with an allow list of Read, a Write from the step and one from its subagent are refused, and mcp__sous__report, Agent and ToolSearch pass, in default (90.267208ms)
+packages/harnesses test:   ✔ tools keeps Agent when the step has an allow list (41.532125ms)
+packages/harnesses test:   ✔ a kept program's next step folds in a late turn of the program's own and answers its own prompt (6100.110667ms)
+packages/harnesses test:   ✔ a tell sent while a subagent holds the turn is folded in, and its turn is not one the program started by itself (1055.369125ms)
+packages/harnesses test:   ✔ usage sums the program's turns, with the last turn's cost (128.195292ms)
+packages/harnesses test:   ✔ an ambient background task does not hold the turn, and the program is not kept either (62.099166ms)
+packages/harnesses test: ✔ a Claude Code step whose program starts subagents (16496.963416ms)
+packages/harnesses test: ▶ the Stop hook of a Claude Code step
+packages/harnesses test:   ✔ a report call from a subagent's frames never counts as the step's report, even with no refusal (0.230667ms)
+packages/harnesses test: ✔ the Stop hook of a Claude Code step (0.272625ms)
+packages/harnesses test: ▶ the children of a Codex step
+packages/harnesses test:   ✔ a known child's next turn holds the step again, until that turn completes (0.745542ms)
+packages/harnesses test:   ✔ an interacted activity that names an ended child holds the step again (0.079208ms)
+packages/harnesses test:   ✔ an interacted activity's completion after the child's turn has ended runs no child again (0.074417ms)
+packages/harnesses test:   ✔ a turn/completed that corrects an earlier end sends the event again (0.060084ms)
+packages/harnesses test:   ✔ an agent state notFound ends the child as stopped (0.07375ms)
+packages/harnesses test:   ✔ a late subAgentActivity started of the parent's earlier turn starts no child (0.063042ms)
+packages/harnesses test:   ✔ a late item of the parent's earlier turn changes neither the step's text nor its history (0.180209ms)
+packages/harnesses test: ✔ the children of a Codex step (1.698208ms)
+packages/harnesses test: ▶ a contextCompaction item in a Codex turn
+packages/harnesses test:   ✔ after the agent's message keeps the agent's text as the answer (0.804084ms)
+packages/harnesses test:   ✔ before the agent's message leaves the agent's text as the answer (0.06225ms)
+packages/harnesses test:   ✔ alone gives the turn no text and puts no agent text in the history (0.281125ms)
+packages/harnesses test: ✔ a contextCompaction item in a Codex turn (1.567333ms)
+packages/harnesses test: ▶ a goal turn that started before the pause landed
+packages/harnesses test:   ✔ ends, interrupted, before the step does, also when the pause's reply comes before its turn/started (527.846167ms)
+packages/harnesses test:   ✔ gives the answer of that turn when its report is the done report that counts (111.378417ms)
+packages/harnesses test: ✔ a goal turn that started before the pause landed (639.9195ms)
+packages/harnesses test: ▶ a pause that Codex refuses
+packages/harnesses test:   ✔ interrupts the goal's next turn, as a stop does, and the result says the pause failed (100.205167ms)
+packages/harnesses test: ✔ a pause that Codex refuses (100.324125ms)
+packages/harnesses test: ▶ a Codex goal turn that reported done
+packages/harnesses test:   ✔ pauses the goal, and the step ends completed with that turn's answer before the next turn starts (118.369875ms)
+packages/harnesses test:   ✔ interrupts a goal turn that started before the pause landed, and the step still ends completed (118.164875ms)
+packages/harnesses test: ✔ a Codex goal turn that reported done (237.016958ms)
+packages/harnesses test: ▶ a Codex goal turn that did not report done
+packages/harnesses test:   ✔ lets the goal run its turns until Codex marks it met, and nothing pauses it (54.937584ms)
+packages/harnesses test: ✔ a Codex goal turn that did not report done (55.0395ms)
+packages/harnesses test: ▶ the goal methods on the fake codex
+packages/harnesses test:   ✔ thread/goal/set answers the goal, get reads it, and clear clears it (47.2445ms)
+packages/harnesses test:   ✔ thread/settings/update takes the model, effort and policies of later turns (37.126542ms)
+packages/harnesses test:   ✔ skills/list names the repo skills under each cwd (42.290167ms)
+packages/harnesses test:   ✔ review/start answers with its turn and the thread, and thread/compact/start with nothing (41.526458ms)
+packages/harnesses test: ✔ the goal methods on the fake codex (169.051959ms)
+packages/harnesses test: ▶ /goal on codex
+packages/harnesses test:   ✔ runs the goal's turns with no turn/start and gives one answer, the last turn's (129.572417ms)
+packages/harnesses test:   ✔ a message sent during a goal's turn goes to that turn (112.107792ms)
+packages/harnesses test:   ✔ a stop interrupts the turn and pauses the goal (106.208833ms)
+packages/harnesses test:   ✔ a stop whose interrupt comes once the goal's turn has answered still stops the step (103.15075ms)
+packages/harnesses test:   ✔ a stop closes the turn's seam at once, so a message after it reaches no turn (108.856ms)
+packages/harnesses test:   ✔ a question during a goal ends the step with the question (86.6935ms)
+packages/harnesses test:   ✔ a note goes after the objective, since a goal has no other input (44.522542ms)
+packages/harnesses test:   ✔ /goal alone reports the goal, /goal clear clears it, and neither runs a turn (65.32675ms)
+packages/harnesses test: ✔ /goal on codex (757.165958ms)
+packages/harnesses test: ▶ other slash commands on codex
+packages/harnesses test:   ✔ a skill skills/list names goes as $name and the skill item (63.901667ms)
+packages/harnesses test:   ✔ a command Codex does not have fails the step and names it (55.763209ms)
+packages/harnesses test:   ✔ a prompt that starts with a path goes as text (42.998708ms)
+packages/harnesses test:   ✔ /review reviews the changes, or follows its own instructions, and answers with the review (99.196208ms)
+packages/harnesses test:   ✔ a custom review takes the note after its instructions, and /review alone or /compact says it dropped the note (211.325208ms)
+packages/harnesses test:   ✔ /goal alone and /goal clear say they dropped the note, and /goal and /review say they dropped the images (174.395583ms)
+packages/harnesses test:   ✔ /compact compacts the thread (100.709666ms)
+packages/harnesses test:   ✔ /prompts:<name> sends the prompt file's text with its arguments (88.447834ms)
+packages/harnesses test: ✔ other slash commands on codex (837.160708ms)
+packages/harnesses test: ▶ a Codex step with a sandbox
+packages/harnesses test:   ✔ agent-full-access starts app-server with the sous profile: :root write, SOUS_HOME read, the step's folders and requests write, network on, policy never (114.319166ms)
+packages/harnesses test:   ✔ workspace-write extends :workspace with the granular policy, sandbox_approval and request_permissions off (53.262959ms)
+packages/harnesses test:   ✔ agent extends :workspace with the granular policy, sandbox_approval and request_permissions off (58.644667ms)
+packages/harnesses test:   ✔ a step with no mode runs under agent's profile (56.766875ms)
+packages/harnesses test:   ✔ thread/start carries no sandbox and turn/start no sandboxPolicy (341.09ms)
+packages/harnesses test:   ✔ read-only stays as today: no -c flags, the read-only sandbox and policy (49.771875ms)
+packages/harnesses test:   ✔ a step without a list starts app-server with no -c flags (218.736042ms)
+packages/harnesses test:   ✔ a turn with another list does not run in a kept app-server (111.027459ms)
+packages/harnesses test:   ✔ a kept-out entry that holds a path the step must write fails the turn before app-server starts, naming both (2.518458ms)
+packages/harnesses test:   ✔ a step under a profile grants no extra rights Codex asks for (50.2265ms)
+packages/harnesses test: ✔ a Codex step with a sandbox (1057.298958ms)
+packages/harnesses test: ▶ a Codex step with sous's endpoint
+packages/harnesses test:   ✔ puts mcp_servers.sous with approve and a bearer env var in thread/start's config (327.060875ms)
+packages/harnesses test:   ✔ sends bypass_hook_trust on thread/start, thread/resume and thread/fork (714.2075ms)
+packages/harnesses test:   ✔ counts a blocked hook/completed as one refused stop (170.664958ms)
+packages/harnesses test:   ✔ blocks a stop with no report, then passes (420.967417ms)
+packages/harnesses test:   ✔ lets the stop pass when the endpoint answers without reported: false (194.950584ms)
+packages/harnesses test:   ✔ counts a blocked stop only from the thread's own hooks, never from a person's (0.165792ms)
+packages/harnesses test:   ✔ leaves hooks and bypass_hook_trust out of start, resume and fork without a stop hook (331.922416ms)
+packages/harnesses test:   ✔ accepts Codex's approval request for a sous tool, whatever the step's lists say (94.581958ms)
+packages/harnesses test:   ✔ lets the stop pass when the endpoint cannot answer, so no stop counts as refused (150.79675ms)
+packages/harnesses test:   ✔ fails at the start, naming the server, when the person's sous server has a command (42.821042ms)
+packages/harnesses test:   ✔ keeps a person's server named other than sous as it is (152.237542ms)
+packages/harnesses test:   ✔ runs sous's server in place of a person's sous server that sets no key of its own, and of a step's (246.095125ms)
+packages/harnesses test:   ✔ gives sous's words after the step's instructions in the developer instructions (215.3165ms)
+packages/harnesses test: ✔ a Codex step with sous's endpoint (3063.21025ms)
+packages/harnesses test: ▶ the folder of gates
+packages/harnesses test:   ✔ a symlink at its name leads the sweep nowhere (352.893334ms)
+packages/harnesses test:   ✔ a folder of this user's that others can write into is closed to them (229.233042ms)
+packages/harnesses test:   ✔ a file at its name does not stop the step (318.985333ms)
+packages/harnesses test: ✔ the folder of gates (902.283125ms)
+packages/harnesses test: ▶ the sweep of the folder of gates
+packages/harnesses test:   ✔ passes over a dead process's entry that another user owns (423.60875ms)
+packages/harnesses test: ✔ the sweep of the folder of gates (424.036041ms)
+packages/harnesses test: ▶ the stop gate of a Codex step
+packages/harnesses test:   ✔ starts without listing the system's temp folder (373.126125ms)
+packages/harnesses test: ✔ the stop gate of a Codex step (373.603ms)
+packages/harnesses test: ▶ the stop gate of a Codex step
+packages/harnesses test:   ✔ a kept program's second step refuses its own unreported stop once, and release() removes the gate (453.856833ms)
+packages/harnesses test:   ✔ a kept program's gate goes when its server dies (339.878916ms)
+packages/harnesses test:   ✔ a gate folder whose sous process has died goes when the next gate starts (229.176792ms)
+packages/harnesses test: ✔ the stop gate of a Codex step (1023.474167ms)
+packages/harnesses test: ▶ a Codex step whose subagent runs on
+packages/harnesses test:   ✔ a child sent a second task holds the step until that task's turn ends (442.725875ms)
+packages/harnesses test:   ✔ an interacted activity that completes after the child's turn has ended lets the step end (55.332833ms)
+packages/harnesses test:   ✔ the parent's own unreported stop passes the Stop hook while a child runs (409.588667ms)
+packages/harnesses test:   ✔ a child's stop that names the parent's thread and turn passes the Stop hook, and the parent's own is still refused once (239.96275ms)
+packages/harnesses test:   ✔ a child's declined command is logged as the child's (46.93525ms)
+packages/harnesses test: ✔ a Codex step whose subagent runs on (1195.180334ms)
+packages/harnesses test: ▶ a Codex step whose model starts a subagent
+packages/harnesses test:   ✔ a spawned agent is recorded with its thread id, and ends completed (136.31875ms)
+packages/harnesses test:   ✔ the child's agent message never becomes the step's text (260.406709ms)
+packages/harnesses test:   ✔ a child's call is in toolCalls with subagent set to its thread id (116.715584ms)
+packages/harnesses test:   ✔ the step's turn ends only after the child ends (358.283542ms)
+packages/harnesses test:   ✔ a held thread's next turn reads its own turn/completed, not a late own turn (48.794333ms)
+packages/harnesses test:   ✔ a child's MCP elicitation is checked against the child's tool (105.998791ms)
+packages/harnesses test:   ✔ a child thread's stop passes the Stop hook, and the parent's own stop with no report is still refused once (252.613375ms)
+packages/harnesses test:   ✔ a child's usage adds to the step's (100.9535ms)
+packages/harnesses test:   ✔ a stop while a child runs ends the step as stopped (67.362541ms)
+packages/harnesses test:   ✔ a stop that comes before the parent's turn/completed ends the step as stopped while a child runs (70.057625ms)
+packages/harnesses test: ✔ a Codex step whose model starts a subagent (1518.458375ms)
+packages/harnesses test: ▶ the claude adapter
+packages/harnesses test:   ✔ starts a session, resumes it, and names an unknown one (207.73725ms)
+packages/harnesses test:   ✔ gives the reset time of a usage limit, also before the first answer (91.382083ms)
+packages/harnesses test:   ✔ stops a step mid-turn (49.033125ms)
+packages/harnesses test:   ✔ stops a step asked to stop before its turn starts (45.654458ms)
+packages/harnesses test:   ✔ replaces a configured MCP server of the same name for one step (94.235667ms)
+packages/harnesses test:   ✔ applies the tool deny list (43.838ms)
+packages/harnesses test:   ✔ reports usage after a failed turn as input plus output plus cache (51.229208ms)
+packages/harnesses test:   ✔ fails a step whose program exits mid-turn as a failure a retry can fix (44.194792ms)
+packages/harnesses test:   ✔ names an auth failure (50.201791ms)
+packages/harnesses test:   ✔ refuses a version it does not support (149.460917ms)
+packages/harnesses test:   ✔ lists models without a turn (38.26225ms)
+packages/harnesses test: ✔ the claude adapter (866.111ms)
+packages/harnesses test: ▶ the codex adapter
+packages/harnesses test:   ✔ starts a session, resumes it, and names an unknown one (211.476125ms)
+packages/harnesses test:   ✔ gives the reset time of a usage limit, also before the first answer (141.382542ms)
+packages/harnesses test:   ✔ stops a step mid-turn (106.047833ms)
+packages/harnesses test:   ✔ stops a step asked to stop before its turn starts (42.34975ms)
+packages/harnesses test:   ✔ replaces a configured MCP server of the same name for one step (87.72875ms)
+packages/harnesses test:   ✔ applies the tool deny list (55.056458ms)
+packages/harnesses test:   ✔ reports usage after a failed turn as input plus output plus cache (56.2345ms)
+packages/harnesses test:   ✔ fails a step whose program exits mid-turn as a failure a retry can fix (52.652583ms)
+packages/harnesses test:   ✔ names an auth failure (53.93075ms)
+packages/harnesses test:   ✔ refuses a version it does not support (155.268833ms)
+packages/harnesses test:   ✔ lists models without a turn (38.568458ms)
+packages/harnesses test: ✔ the codex adapter (1001.300042ms)
+packages/harnesses test: (node:72153) [CLAUDE_SDK_CAN_USE_TOOL_SHADOWED] Warning: canUseTool will not be invoked: permissionMode 'bypassPermissions' auto-approves every tool call (except explicit deny rules) before the callback is consulted. To gate every tool call, use a PreToolUse hook instead.
+packages/harnesses test: (Use `node --trace-warnings ...` to show where the warning was created)
+packages/harnesses test: ▶ the claude adapter's permission mode
+packages/harnesses test:   ✔ passes the mode on to the program (43.564292ms)
+packages/harnesses test:   ✔ lets bypassPermissions skip the permission checks (44.800083ms)
+packages/harnesses test:   ✔ names a mode it does not know and keeps the user's default (46.20875ms)
+packages/harnesses test:   ✔ leaves the user's default when the step names no mode (49.881375ms)
+packages/harnesses test: ✔ the claude adapter's permission mode (184.721917ms)
+packages/harnesses test: ▶ the codex adapter's mode
+packages/harnesses test:   ✔ runs a read-only step in the read-only sandbox (49.756375ms)
+packages/harnesses test:   ✔ runs an agent-full-access step with no sandbox and no approvals (43.064917ms)
+packages/harnesses test:   ✔ names a mode it does not know and runs in agent mode (49.900458ms)
+packages/harnesses test: ✔ the codex adapter's mode (142.871417ms)
+packages/harnesses test: ▶ the codex adapter's answers to requests in the middle of a turn
+packages/harnesses test:   ✔ runs a command no list refuses (51.627583ms)
+packages/harnesses test:   ✔ declines a command the allow list leaves out (43.312417ms)
+packages/harnesses test:   ✔ applies a file change no list refuses (49.762667ms)
+packages/harnesses test:   ✔ declines a file change when Edit is on the deny list (60.7595ms)
+packages/harnesses test:   ✔ declines a file change when Write is on the deny list (44.856333ms)
+packages/harnesses test:   ✔ grants a network right for the turn (44.361125ms)
+packages/harnesses test:   ✔ grants file rights for the turn, since the lists act on the actions and not on the rights (42.426667ms)
+packages/harnesses test:   ✔ grants nothing when the request asks for nothing (46.548416ms)
+packages/harnesses test:   ✔ runs an MCP tool no list refuses (48.894416ms)
+packages/harnesses test:   ✔ declines an MCP tool on the deny list, named from the tool the server runs (52.656541ms)
+packages/harnesses test:   ✔ declines a question from an MCP server, since no one is there to answer (65.982708ms)
+packages/harnesses test:   ✔ answers the model's own question with an error that tells it to ask in its answer (60.308333ms)
+packages/harnesses test: ✔ the codex adapter's answers to requests in the middle of a turn (612.14475ms)
+packages/harnesses test: ▶ the claude adapter's steer seam
+packages/harnesses test:   ✔ delivers a tell sent during a tool call, in the same turn (105.171292ms)
+packages/harnesses test:   ✔ sends a repeated id once, and answers it with the first one's outcome (96.708208ms)
+packages/harnesses test:   ✔ answers ended to a tell after the result, and sends nothing (67.000708ms)
+packages/harnesses test:   ✔ closes the seam in the stop itself, so a tell after a stop ends and sends nothing (68.688209ms)
+packages/harnesses test: ✔ the claude adapter's steer seam (337.740917ms)
+packages/harnesses test: ▶ the codex adapter's steer seam
+packages/harnesses test:   ✔ delivers a tell sent during a tool call, in the same turn (92.813917ms)
+packages/harnesses test:   ✔ sends a repeated id once, and answers it with the first one's outcome (119.148708ms)
+packages/harnesses test:   ✔ answers ended to a tell after the result, and sends nothing (91.884042ms)
+packages/harnesses test:   ✔ closes the seam in the stop itself, so a tell after a stop ends and sends nothing (94.619625ms)
+packages/harnesses test: ✔ the codex adapter's steer seam (398.639667ms)
+packages/harnesses test: ▶ the codex adapter's steer seam, when Codex refuses
+packages/harnesses test:   ✔ answers not_steerable during a turn Codex cannot steer (89.142167ms)
+packages/harnesses test:   ✔ answers not_steerable on a Codex without turn/steer, with one note (97.281209ms)
+packages/harnesses test:   ✔ answers ended when the turn ends before Codex takes the tell (108.4935ms)
+packages/harnesses test: ✔ the codex adapter's steer seam, when Codex refuses (295.119334ms)
+packages/harnesses test: ▶ the codex adapter's steer seam, when the turn ends before turn/start answers
+packages/harnesses test:   ✔ keeps the turn's answer and opens no seam (58.084541ms)
+packages/harnesses test: ✔ the codex adapter's steer seam, when the turn ends before turn/start answers (58.181416ms)
+packages/harnesses test: ▶ the claude adapter's steer seam, on what Claude Code does
+packages/harnesses test:   ✔ answers ended to a tell still waiting when the result comes (3115.988416ms)
+packages/harnesses test:   ✔ sends every tell with priority next (109.6315ms)
+packages/harnesses test:   ✔ the fake fails loudly on a message with priority now or later (80.799459ms)
+packages/harnesses test:   ✔ turns on auto mode when the step names no mode and the model offers it (135.649542ms)
+packages/harnesses test: ✔ the claude adapter's steer seam, on what Claude Code does (3442.304833ms)
+packages/harnesses test: ▶ the login variables
+packages/harnesses test:   ✔ name each program's folder variable and the folder it uses (0.155208ms)
+packages/harnesses test:   ✔ put an account on an environment (0.07375ms)
+packages/harnesses test: ✔ the login variables (0.265959ms)
+packages/harnesses test: ▶ the skill places
+packages/harnesses test:   ✔ Claude keeps its skills, settings and MCP config where CLAUDE_CONFIG_DIR moves them (0.070875ms)
+packages/harnesses test:   ✔ Codex reads skills from ~/.agents/skills, whatever CODEX_HOME says, and its MCP config from CODEX_HOME (0.047834ms)
+packages/harnesses test:   ✔ both take the home from the env they are given (0.037833ms)
+packages/harnesses test: ✔ the skill places (0.185208ms)
+packages/harnesses test: ▶ the claude adapter's delivered mark
+packages/harnesses test:   ✔ comes once, after the session, while the turn still runs (240.648708ms)
+packages/harnesses test:   ✔ comes on each turn of a held program (53.536166ms)
+packages/harnesses test:   ✔ comes for a turn whose program dies mid-turn (43.308583ms)
+packages/harnesses test:   ✔ does not come when the program never reads the prompt (38.827292ms)
+packages/harnesses test: ✔ the claude adapter's delivered mark (377.430084ms)
+packages/harnesses test: ▶ the codex adapter's delivered mark
+packages/harnesses test:   ✔ comes once, after the session, while the turn still runs (99.404208ms)
+packages/harnesses test:   ✔ comes on each turn of a held program (44.025375ms)
+packages/harnesses test:   ✔ comes for a turn whose program dies mid-turn (46.568833ms)
+packages/harnesses test:   ✔ does not come when the program never reads the prompt (45.41075ms)
+packages/harnesses test: ✔ the codex adapter's delivered mark (235.63875ms)
+packages/harnesses test: ▶ a stop at the session event
+packages/harnesses test:   ✔ on Claude Code still marks the turn, since the prompt went in before init (51.933916ms)
+packages/harnesses test:   ✔ on Codex gives no mark, since turn/start never went (44.290541ms)
+packages/harnesses test: ✔ a stop at the session event (96.350917ms)
+packages/harnesses test: ▶ the fake claude's rules
+packages/harnesses test:   ✔ recall answers with the canary words of the same session only (386.962083ms)
+packages/harnesses test:   ✔ a resume reports the session's whole cost so far, as Claude Code does, and a new session starts at its own (192.435791ms)
+packages/harnesses test:   ✔ a fork starts with its parent's transcript, and the parent never learns the fork's words (201.6905ms)
+packages/harnesses test:   ✔ files and run make a turn's edits in its folder before it answers, and a failed command does not stop the turn (119.464166ms)
+packages/harnesses test:   ✔ slash matches a prompt that starts with / only (132.806333ms)
+packages/harnesses test:   ✔ status answers the status schema with the given statuses in turn (133.108875ms)
+packages/harnesses test:   ✔ system and session matchers pick the rule for one session (259.672583ms)
+packages/harnesses test:   ✔ a session matcher takes a regex on the id (142.833667ms)
+packages/harnesses test:   ✔ goal plays its model turns with Stop hook feedback between them, and sends one result (50.126042ms)
+packages/harnesses test:   ✔ goal shows its turns in the step's history, and a prompt that is not /goal plays one turn (97.400708ms)
+packages/harnesses test:   ✔ goal with a schema ends after one model turn and answers working (47.529584ms)
+packages/harnesses test:   ✔ by hand appends the person's line, exits 0 without reading stdin, and recall sees it (128.003917ms)
+packages/harnesses test:   ✔ by hand without FAKE_PERSON types a line with KESTREL-5150, which recall sees (134.447916ms)
+packages/harnesses test:   ✔ by hand on an unknown session fails as a real resume does (38.056542ms)
+packages/harnesses test:   ✔ ask sends a can_use_tool request for AskUserQuestion and ends a deny with interrupt as Claude Code 2.1.332 does (48.267625ms)
+packages/harnesses test:   ✔ ask goes on to its answer after a deny without interrupt (43.075042ms)
+packages/harnesses test:   ✔ ask does not ask when the tool is disallowed, as the model never sees it (43.312541ms)
+packages/harnesses test:   ✔ uuids names the prompt in user_message_uuid alone, or in neither field, and the init lists no uuids (100.832833ms)
+packages/harnesses test: ✔ the fake claude's rules (2301.284166ms)
+packages/harnesses test: ▶ the fake claude's subagents
+packages/harnesses test:   ✔ a subagent rule sends task_started, SubagentStart with the task id, and its calls with the Agent call's id as parent (77.456458ms)
+packages/harnesses test:   ✔ the PreToolUse input of a subagent's call carries agent_id (88.721292ms)
+packages/harnesses test:   ✔ a background subagent ends after the result, then the program starts a turn by itself (126.901375ms)
+packages/harnesses test:   ✔ a background subagent with no ownTurn ends after the result, and no turn follows (440.392584ms)
+packages/harnesses test:   ✔ a background subagent's Agent call carries run_in_background beside its description, type and prompt (69.937166ms)
+packages/harnesses test:   ✔ callsBeforeResult plays that many of a background subagent's calls before the parent's result, and the rest after (122.065792ms)
+packages/harnesses test:   ✔ an interrupt while a background subagent waits stops it at once: killed, stopped, and no turn follows (371.472292ms)
+packages/harnesses test:   ✔ when the prompt stream closes while a background subagent waits, the program plays it and its turn to the end before it exits (384.946833ms)
+packages/harnesses test:   ✔ a goal rule's background subagent starts in the goal's first model turn, plays after the goal's result, and the program then starts a turn by itself (123.053125ms)
+packages/harnesses test: ✔ the fake claude's subagents (1805.270583ms)
+packages/harnesses test: ▶ the fake codex's rules
+packages/harnesses test:   ✔ recall answers with the canary words of the same thread only (284.443083ms)
+packages/harnesses test:   ✔ files and run make a turn's edits in its folder before it answers, and a failed command does not stop the turn (129.213583ms)
+packages/harnesses test:   ✔ status answers the status schema with the given statuses in turn (112.074875ms)
+packages/harnesses test:   ✔ system and session matchers pick the rule for one thread (224.422333ms)
+packages/harnesses test:   ✔ a session matcher takes a regex on the thread id (156.858042ms)
+packages/harnesses test:   ✔ a fork gets a new id and its parent's words, and the parent never learns the fork's (232.457792ms)
+packages/harnesses test:   ✔ codex resume by hand appends the person's line, exits 0 without reading stdin, and recall sees it (133.973416ms)
+packages/harnesses test:   ✔ codex resume by hand without FAKE_PERSON types a line with KESTREL-5150, which recall sees (136.933084ms)
+packages/harnesses test:   ✔ ask sends requestUserInput, and after a refusal the turn waits for turn/interrupt and ends interrupted (47.646792ms)
+packages/harnesses test:   ✔ ask goes on to its answer when the client answers requestUserInput with an error (38.589458ms)
+packages/harnesses test:   ✔ codex resume on an unknown thread fails, and other subcommands still exit 2 (80.505459ms)
+packages/harnesses test:   ✔ a goal rule of 3 plays three turns with no turn/start, and the goal ends complete (63.4475ms)
+packages/harnesses test:   ✔ a goal with no goal rule plays one turn that ends complete, and a plain turn plays no goal (105.200625ms)
+packages/harnesses test:   ✔ lateReply runs the turn to its end before it answers turn/start (39.343375ms)
+packages/harnesses test: ✔ the fake codex's rules (1786.504375ms)
+packages/harnesses test: ▶ the fake codex's subagents
+packages/harnesses test:   ✔ a subagent rule plays the child as spike S5 recorded: subAgentActivity, the child's turn on its own thread, and the wait (105.2235ms)
+packages/harnesses test:   ✔ a background subagent goes on after the parent's turn ends, and its subAgentActivity completed comes late with the old turn id (156.108958ms)
+packages/harnesses test:   ✔ lateInNextTurn holds the late subAgentActivity completed until the next turn starts, with the first turn's id (314.262458ms)
+packages/harnesses test:   ✔ a child's approval request carries the child's thread and turn ids and _meta.tool_name, after its waitingOnApproval status (78.371541ms)
+packages/harnesses test:   ✔ a turn/interrupt after a background child's parent turn completed finds no turn, and the child plays out (382.448917ms)
+packages/harnesses test:   ✔ a turn/steer after a background child's parent turn completed fails with no active turn, as 0.169.0 does (368.395083ms)
+packages/harnesses test:   ✔ a turn/steer while a foreground child waits finds the parent's turn (682.685375ms)
+packages/harnesses test:   ✔ a turn/interrupt while a foreground child waits stops the child, then ends the parent's turn as interrupted (82.4125ms)
+packages/harnesses test: ✔ the fake codex's subagents (2170.344458ms)
+packages/harnesses test: ▶ the stand-ins' scripted tool calls
+packages/harnesses test:   ✔ claude makes a rule's calls to the step's http server with its headers, logs each reply, and answers (234.80125ms)
+packages/harnesses test:   ✔ claude reads a server from --mcp-config as a file, logs a refused call's status and a closed server's error, and goes on (210.820958ms)
+packages/harnesses test:   ✔ codex asks the client about a call to a server with no approval setting, and calls only when the client accepts (450.6215ms)
+packages/harnesses test:   ✔ codex asks nothing about a server or a tool set to approve, reads -c overrides and a bearer token variable, and refuses under never (142.74975ms)
+packages/harnesses test: ✔ the stand-ins' scripted tool calls (1039.559ms)
+packages/harnesses test: ▶ what the stand-ins' calls tell the server
+packages/harnesses test:   ✔ claude opens with server/discover, falls back to initialize on its 400, and names each call's tool_use in _meta (98.573ms)
+packages/harnesses test:   ✔ codex sends no server/discover, and its tools/call carries the call, thread and turn ids in _meta as 0.169.0 does (137.762583ms)
+packages/harnesses test: ✔ what the stand-ins' calls tell the server (236.476667ms)
+packages/harnesses test: ▶ the stand-ins' stop hooks
+packages/harnesses test:   ✔ claude calls the client's Stop hook, and a block makes the turn go on with the rule that matches its reason (116.681083ms)
+packages/harnesses test:   ✔ claude ends the turn when the Stop hook lets it, and a hook that always blocks cannot keep the turn going forever (94.938084ms)
+packages/harnesses test:   ✔ codex runs a thread's Stop hook command under bypass_hook_trust, and a block goes on in the same turn (178.731541ms)
+packages/harnesses test:   ✔ codex does not run a thread's Stop hook without bypass_hook_trust (61.5905ms)
+packages/harnesses test: ✔ the stand-ins' stop hooks (452.29675ms)
+packages/harnesses test: ▶ the claude stand-in's PreToolUse hook
+packages/harnesses test:   ✔ claude runs a rule's built-in calls when no hook is registered: Write writes its file and Read reads it (45.935375ms)
+packages/harnesses test:   ✔ claude asks a registered PreToolUse hook before each scripted call, and a deny refuses the call (102.986125ms)
+packages/harnesses test:   ✔ claude asks only the PreToolUse hooks whose matcher fits the tool, and a block decision refuses too (42.516ms)
+packages/harnesses test: ✔ the claude stand-in's PreToolUse hook (191.622209ms)
+packages/harnesses test: ▶ the claude stand-in as Claude Code 2.1.332
+packages/harnesses test:   ✔ a Stop hook's continuation rule matches the feedback text the model sees, and the log keeps it as the prompt (56.676167ms)
+packages/harnesses test:   ✔ a call to any built-in tool keeps its own name: no mcp__ prefix and no MCP request (55.224042ms)
+packages/harnesses test:   ✔ a call a PreToolUse hook denies gets the tool_result "PreToolUse:<tool> hook error: <reason>" (50.130166ms)
+packages/harnesses test:   ✔ server/discover falls back to initialize after a 403, and ends the call after a 404 (111.145875ms)
+packages/harnesses test:   ✔ dontAsk denies an MCP tool that allowedTools does not name, and runs it when allowedTools names its server or the tool (256.695375ms)
+packages/harnesses test:   ✔ dontAsk denies Write and a Bash touch that allowedTools does not name, runs Read and a Bash echo, and runs all four when allowedTools names Write and Bash (116.861333ms)
+packages/harnesses test:   ✔ a Stop hook that blocks past the fake's cap fails the turn with an error that names the cap (42.865209ms)
+packages/harnesses test: ✔ the claude stand-in as Claude Code 2.1.332 (689.906708ms)
+packages/harnesses test: ▶ the codex stand-in as Codex 0.169.0
+packages/harnesses test:   ✔ the approval request for a call carries the tool's name, description, params and persist in _meta, as spike S5 recorded (74.791833ms)
+packages/harnesses test:   ✔ a Stop hook that blocks past the fake's cap fails the turn with an error that names the cap (103.94625ms)
+packages/harnesses test: ✔ the codex stand-in as Codex 0.169.0 (178.881416ms)
+packages/harnesses test: ▶ installed programs
+packages/harnesses test:   ✔ take the first program on PATH, passing over wrapper scripts, and name the other copies (2.091916ms)
+packages/harnesses test:   ✔ count the official npm launcher as the program, and keep the path as found (1.290166ms)
+packages/harnesses test:   ✔ skip files that can't run, and look in the usual install folders after PATH (1.53325ms)
+packages/harnesses test:   ✔ take the adapter's variable first, then the configured path, and refuse a given path that is not a program (1.504334ms)
+packages/harnesses test:   ✔ say how to install the program when none is found, and which wrappers they passed over (0.949083ms)
+packages/harnesses test:   ✔ read the version a program prints (207.557ms)
+packages/harnesses test: ✔ installed programs (215.493125ms)
+packages/harnesses test: ▶ a fork on claude
+packages/harnesses test:   ✔ starts a new session that knows the parent's messages (150.80325ms)
+packages/harnesses test:   ✔ leaves the parent's session as it was (187.475166ms)
+packages/harnesses test:   ✔ runs in its own folder (112.975125ms)
+packages/harnesses test:   ✔ without resume fails before the program starts (1.171708ms)
+packages/harnesses test:   ✔ of a missing session names the session it could not fork (40.505291ms)
+packages/harnesses test:   ✔ never takes the parent's held program, which stays held for the parent (112.00075ms)
+packages/harnesses test: ✔ a fork on claude (605.905792ms)
+packages/harnesses test: ▶ a fork on codex
+packages/harnesses test:   ✔ starts a new session that knows the parent's messages (142.451625ms)
+packages/harnesses test:   ✔ leaves the parent's session as it was (202.603042ms)
+packages/harnesses test:   ✔ runs in its own folder (86.778917ms)
+packages/harnesses test:   ✔ without resume fails before the program starts (0.676333ms)
+packages/harnesses test:   ✔ of a missing session names the session it could not fork (47.341ms)
+packages/harnesses test:   ✔ never takes the parent's held program, which stays held for the parent (92.61525ms)
+packages/harnesses test: ✔ a fork on codex (572.786959ms)
+packages/harnesses test: ▶ claude joinArgs
+packages/harnesses test:   ✔ a bare step resumes the session and passes nothing else (0.603375ms)
+packages/harnesses test:   ✔ passes the model, effort, mode and instructions (0.060167ms)
+packages/harnesses test:   ✔ the SDK's default mode is manual on the command line (0.049792ms)
+packages/harnesses test:   ✔ bypassPermissions also allows skipping permissions (0.040458ms)
+packages/harnesses test:   ✔ an unknown mode or effort becomes a note and no flag (0.054625ms)
+packages/harnesses test:   ✔ MCP servers go in a private file that --mcp-config names (0.143917ms)
+packages/harnesses test: ✔ claude joinArgs (1.383917ms)
+packages/harnesses test: ▶ codex joinArgs
+packages/harnesses test:   ✔ a bare step resumes the thread in its folder, in the default mode it ran in (0.128834ms)
+packages/harnesses test:   ✔ passes the model and effort (0.057958ms)
+packages/harnesses test:   ✔ each mode gets the sandbox and approval flags runCodex sets on the thread (0.068542ms)
+packages/harnesses test:   ✔ an unknown mode opens in the default mode the step ran in, with a note (0.048959ms)
+packages/harnesses test:   ✔ instructions go in developer_instructions as a TOML string (0.041333ms)
+packages/harnesses test:   ✔ MCP servers go in one TOML table, with quoted keys where a bare key cannot hold the name (0.261375ms)
+packages/harnesses test:   ✔ MCP servers with no env or headers get only the merge note (0.052667ms)
+packages/harnesses test: ✔ codex joinArgs (0.774166ms)
+packages/harnesses test: ▶ codex joinNotes
+packages/harnesses test:   ✔ notes a configured MCP server named sous that sets a key sous's server does not (114.068375ms)
+packages/harnesses test:   ✔ notes nothing for a config with no server named sous, a sous that sets only sous's keys, or a join with no endpoint (99.101917ms)
+packages/harnesses test: ✔ codex joinNotes (213.688458ms)
+packages/harnesses test: ▶ claude joinArgs with a protocol
+packages/harnesses test:   ✔ the joined Claude session's mcp.json names sous with a header that reads the token from the env, and holds no token (0.662833ms)
+packages/harnesses test:   ✔ sous's tools run without asking, as on a step (0.068209ms)
+packages/harnesses test:   ✔ sous's lines follow the step's instructions in the system prompt (0.066375ms)
+packages/harnesses test:   ✔ the step's own servers stay beside sous's, and a server of the step named sous does not run (0.100292ms)
+packages/harnesses test: ✔ claude joinArgs with a protocol (1.327083ms)
+packages/harnesses test: ▶ codex joinArgs with a protocol
+packages/harnesses test:   ✔ the joined Codex command line holds no token (0.237583ms)
+packages/harnesses test:   ✔ sous's lines alone make the developer instructions of a step that had none (0.053625ms)
+packages/harnesses test:   ✔ the step's own servers share the one table with sous's, and a server of the step named sous does not run (0.183417ms)
+packages/harnesses test: ✔ codex joinArgs with a protocol (0.551625ms)
+packages/harnesses test: ﹣ a fork, live (0.254041ms) # set SOUS_LIVE_FORK=1 to run
+packages/harnesses test: ﹣ one program per step, live (0.247584ms) # set SOUS_LIVE_HOLD=1 to run
+packages/harnesses test: ﹣ the native question, live (0.23975ms) # set SOUS_LIVE_QUESTION=1 to run
+packages/harnesses test: ﹣ a person steps into a step's session by hand (0.237625ms) # set SOUS_LIVE_JOIN=1 to run
+packages/harnesses test: ﹣ slash prompts on Claude Code (0.250708ms) # set SOUS_LIVE_SLASH=1 to run
+packages/harnesses test: ▶ the native question on claude
+packages/harnesses test:   ✔ with ask, the turn ends on the question and the result gives it in asked (141.474583ms)
+packages/harnesses test:   ✔ a turn that asked counts what its messages spent (43.62525ms)
+packages/harnesses test:   ✔ with ask and hold, a turn that asked closes its program (88.891792ms)
+packages/harnesses test:   ✔ without ask, the question tool stays off as before and the turn answers (40.762ms)
+packages/harnesses test: ✔ the native question on claude (315.844584ms)
+packages/harnesses test: ▶ the native question on codex
+packages/harnesses test:   ✔ with ask, the turn ends on the question and the result gives it in asked (150.488875ms)
+packages/harnesses test:   ✔ a turn that asked counts what its messages spent (59.23825ms)
+packages/harnesses test:   ✔ with ask and hold, a turn that asked closes its program (122.431416ms)
+packages/harnesses test:   ✔ without ask, the question tool stays off as before and the turn answers (53.792875ms)
+packages/harnesses test: ✔ the native question on codex (386.932459ms)
+packages/harnesses test: ▶ a step's program gets no output schema
+packages/harnesses test:   ✔ sends no outputFormat on Claude Code (156.030834ms)
+packages/harnesses test:   ✔ sends no outputSchema on Codex (95.429ms)
+packages/harnesses test: ✔ a step's program gets no output schema (251.967625ms)
+packages/harnesses test: ▶ the claude adapter's note
+packages/harnesses test:   ✔ goes as a text before the prompt in the same message, and a rule sees it (110.223875ms)
+packages/harnesses test:   ✔ leaves the command last, so a rule on the command still matches with a note (48.078791ms)
+packages/harnesses test:   ✔ leaves a step without a note as one text (41.05775ms)
+packages/harnesses test: ✔ the claude adapter's note (199.887041ms)
+packages/harnesses test: ▶ the codex adapter's note
+packages/harnesses test:   ✔ goes as a text before the prompt in the same message, and a rule sees it (84.879375ms)
+packages/harnesses test:   ✔ leaves the command last, so a rule on the command still matches with a note (65.996167ms)
+packages/harnesses test:   ✔ leaves a step without a note as one text (53.628667ms)
+packages/harnesses test: ✔ the codex adapter's note (204.683791ms)
+packages/harnesses test: ▶ the claude adapter, stopped as its turn ends
+packages/harnesses test:   ✔ keeps the answer of a turn that ended before the stop (117.791459ms)
+packages/harnesses test: ✔ the claude adapter, stopped as its turn ends (118.241792ms)
+packages/harnesses test: ▶ the codex adapter, stopped as its turn ends
+packages/harnesses test:   ✔ keeps the answer of a turn that ended before the stop (160.577375ms)
+packages/harnesses test: ✔ the codex adapter, stopped as its turn ends (160.694084ms)
+packages/harnesses test: ▶ the claude adapter
+packages/harnesses test:   ✔ puts the step's env in the program's environment (130.412666ms)
+packages/harnesses test: ✔ the claude adapter (134.728667ms)
+packages/harnesses test: ▶ the codex adapter
+packages/harnesses test:   ✔ puts the step's env in the program's environment (114.1075ms)
+packages/harnesses test: ✔ the codex adapter (114.237791ms)
+packages/harnesses test: ✔ lets every tool run when the step has no lists, or empty ones (0.3785ms)
+packages/harnesses test: ✔ refuses a tool on the deny list and lets another run (0.101875ms)
+packages/harnesses test: ✔ refuses a tool a non-empty allow list does not name (0.047167ms)
+packages/harnesses test: ✔ refuses a tool on both lists, since the deny list wins (0.073875ms)
+packages/harnesses test: ✔ matches names without case, and when one name holds the other (0.06625ms)
+packages/harnesses test: ✔ reads a tool name without its rule (0.036875ms)
+packages/harnesses test: ✔ splits an MCP tool entry into its server and tool (0.351167ms)
+packages/harnesses test: ℹ tests 356
+packages/harnesses test: ℹ suites 69
+packages/harnesses test: ℹ pass 356
+packages/harnesses test: ℹ fail 0
+packages/harnesses test: ℹ cancelled 0
+packages/harnesses test: ℹ skipped 0
+packages/harnesses test: ℹ todo 0
+packages/harnesses test: ℹ duration_ms 33860.06
+packages/harnesses test: Done
+packages/cli test$ node ../../test/with-temp-home.mjs tsx --test "test/**/*.test.ts"
+packages/cli test: ✔ a Claude file's avatar line lands on run.json and on the run's member and avatars (1135.366167ms)
+packages/cli test: ✔ a Codex file's avatar line lands on run.json and on the run's member and avatars (1400.274791ms)
+packages/cli test: ✔ a half-bad line shows its good shape and a color picked from the name on the run (2145.284334ms)
+packages/cli test: ✔ a run.json agent with no avatar field shows the pick from the agent's name, and one with the field shows it (37.811042ms)
+packages/cli test: ✔ sous check of a workflow names a member's bad avatar line, and sous run still starts it (1524.566625ms)
+packages/cli test: ✔ sous check of an agent with no workflow of that name says a good file is fine and names a bad file's problem (2050.815ms)
+packages/cli test: ✔ sous check of a name that is no workflow and no agent keeps its message and exit code (923.4085ms)
+packages/cli test: ✔ an agent file in $CLAUDE_CONFIG_DIR/agents gives the member its instructions (1095.800958ms)
+packages/cli test: ✔ with $CLAUDE_CONFIG_DIR set, an agent file only in ~/.claude/agents is still found (1191.147667ms)
+packages/cli test: ✔ a member whose agent names a server in mcpServers calls that server's tools, and no other server's (1092.379083ms)
+packages/cli test: ✔ the allow list gains mcp__<server> for each server mcpServers names, by name or inline, and only when there is a tools list (117.20475ms)
+packages/cli test: ✔ an empty runs folder gives no rows, and here is the project of the folder sous serve started in (49.113917ms)
+packages/cli test: ✔ a top run whose member asks the person needs you, with one need (24.871333ms)
+packages/cli test: ✔ a helper run is not a top row, and shows under the run that started it (30.080875ms)
+packages/cli test: ✔ runOf gives undefined for an unknown run (1.137417ms)
+packages/cli test: ✔ a run with a brief and a tell gives thread entries in seq order, a brief and a message, with from and to (30.8785ms)
+packages/cli test: ✔ each of the eight member states comes from the run files (39.8815ms)
+packages/cli test: ✔ a failed check then a pass on a route counts one failure, and only a failed newest entry sets failLast (27.4635ms)
+packages/cli test: ✔ a member's Join can start once the member has a session, and its command is sous join <run> <member> (22.149542ms)
+packages/cli test: ✔ a workflow run's title is its workflow's name and its first input's value, or the name alone when that value is empty (24.534958ms)
+packages/cli test: ✔ any other run's title is its brief's first sentence, without one trailing period (34.179417ms)
+packages/cli test: ✔ a workflow run's title takes the first input sous recorded, which leaves out an optional input the run did not get (27.084ms)
+packages/cli test: ✔ a brief's first sentence ends only where the word before its mark has a letter and no period of its own (30.6385ms)
+packages/cli test: ✔ the thread leaves out the setup prompt sous wrote for the person, and keeps what the person later tells setup (22.847459ms)
+packages/cli test: ✔ without setup on the record, a person's message with the setup prompt's text stays in the thread (21.656167ms)
+packages/cli test: ✔ a working member's now words its latest tool call as E does, and any other tool as using <tool> (30.622708ms)
+packages/cli test: ✔ sous approve --note sends Approved., a blank line and the trimmed note, as the member's next prompt, and the thread entry holds only the note (2062.546667ms)
+packages/cli test: ✔ sous approve with a blank note or none sends Approved. alone, and sous help names --note (7220.746625ms)
+packages/cli test: ✔ POST approve with a note writes the same text as sous approve --note (4632.051166ms)
+packages/cli test: ✔ a need's next is undefined when the asker has no route to done (2725.254959ms)
+packages/cli test: ✔ a missing line gives the pick from the name, both keys picked, and no problem (0.744834ms)
+packages/cli test: ✔ a line with a good shape and color gives that avatar with nothing picked, stone included (0.104958ms)
+packages/cli test: ✔ a missing key is picked from the name, with no problem (0.06925ms)
+packages/cli test: ✔ a key with a wrong value is picked from the name and gives a problem that names the value and the list (0.069958ms)
+packages/cli test: ✔ a value that is no object gives a problem and both keys picked (0.063958ms)
+packages/cli test: ✔ pickAvatar gives the shape and color E's pickAvatar gives each name, both marked picked (0.650792ms)
+packages/cli test: ✔ two calls on the same name give the same avatar (0.059791ms)
+packages/cli test: ▶ every action works from the keyboard
+packages/cli test:   ✔ the sidebar link to a run (958.724667ms)
+packages/cli test:   ✔ a member node opens its card, and Escape closes it (488.562333ms)
+packages/cli test:   ✔ an edge with Enter filters, then Show all (1275.970917ms)
+packages/cli test:   ✔ the pane folds and unfolds (533.522542ms)
+packages/cli test:   ✔ the @ list picks a member, and Send sends (703.329292ms)
+packages/cli test:   ✔ approve with a note, and send back (2005.353458ms)
+packages/cli test:   ✔ Join's arrow opens the menu, and Copy command shows the toast (401.710083ms)
+packages/cli test:   ✔ Start begins a run of each size (1872.730917ms)
+packages/cli test:   ✔ the phone tabs move with the arrow keys (311.505583ms)
+packages/cli test:   ✔ the phone menu button opens the sidebar, and its link opens a run (604.5235ms)
+packages/cli test:   ✔ a catalog list opens its item (1748.654333ms)
+packages/cli test:   ✔ a Build sidebar row opens its page (313.315375ms)
+packages/cli test:   ✔ a workflow page's member node opens its card, and Escape goes back (482.35875ms)
+packages/cli test:   ✔ a workflow page's Start begins a run (913.445875ms)
+packages/cli test:   ✔ Escape closes the menu, then the card and its filter, then the route's filter (605.4995ms)
+packages/cli test:   ✔ Escape on a phone closes the menu, then the sheet, then the drawer (801.890792ms)
+packages/cli test:   ✔ Stop, then Discard with its dialog (719.186875ms)
+packages/cli test: ✔ every action works from the keyboard (14742.280875ms)
+packages/cli test: ▶ axe passes on every screen
+packages/cli test:   ✔ home at desktop in light (1439.294666ms)
+packages/cli test:   ✔ home at desktop in dark (701.769208ms)
+packages/cli test:   ✔ home at phone in light (501.400417ms)
+packages/cli test:   ✔ home at phone in dark (491.702625ms)
+packages/cli test:   ✔ r-7k2m at desktop in light (825.002375ms)
+packages/cli test:   ✔ r-7k2m at desktop in dark (790.407583ms)
+packages/cli test:   ✔ r-7k2m at phone in light (625.83125ms)
+packages/cli test:   ✔ r-7k2m at phone in dark (890.813875ms)
+packages/cli test:   ✔ r-7k2m/reviewer at desktop in light (1230.55875ms)
+packages/cli test:   ✔ r-7k2m/reviewer at desktop in dark (1312.614625ms)
+packages/cli test:   ✔ r-7k2m/reviewer at phone in light (888.686375ms)
+packages/cli test:   ✔ r-7k2m/reviewer at phone in dark (883.525917ms)
+packages/cli test:   ✔ r-3f9a at desktop in light (792.968166ms)
+packages/cli test:   ✔ r-3f9a at desktop in dark (785.376666ms)
+packages/cli test:   ✔ r-3f9a at phone in light (723.438542ms)
+packages/cli test:   ✔ r-3f9a at phone in dark (748.141958ms)
+packages/cli test:   ✔ r-2b7e at desktop in light (729.165875ms)
+packages/cli test:   ✔ r-2b7e at desktop in dark (770.927541ms)
+packages/cli test:   ✔ r-2b7e at phone in light (480.195ms)
+packages/cli test:   ✔ r-2b7e at phone in dark (452.113375ms)
+packages/cli test:   ✔ r-8c1d at desktop in light (544.026875ms)
+packages/cli test:   ✔ r-8c1d at desktop in dark (541.354084ms)
+packages/cli test:   ✔ r-8c1d at phone in light (481.204583ms)
+packages/cli test:   ✔ r-8c1d at phone in dark (432.585416ms)
+packages/cli test:   ✔ r-9d4c at desktop in light (624.497042ms)
+packages/cli test:   ✔ r-9d4c at desktop in dark (589.793292ms)
+packages/cli test:   ✔ r-9d4c at phone in light (548.820375ms)
+packages/cli test:   ✔ r-9d4c at phone in dark (477.716125ms)
+packages/cli test:   ✔ r-1c5f at desktop in light (598.465042ms)
+packages/cli test:   ✔ r-1c5f at desktop in dark (610.186667ms)
+packages/cli test:   ✔ r-1c5f at phone in light (587.241958ms)
+packages/cli test:   ✔ r-1c5f at phone in dark (509.706167ms)
+packages/cli test:   ✔ start at desktop in light (478.899208ms)
+packages/cli test:   ✔ start at desktop in dark (527.713916ms)
+packages/cli test:   ✔ start at phone in light (398.934209ms)
+packages/cli test:   ✔ start at phone in dark (393.010333ms)
+packages/cli test:   ✔ workflow/implement-ticket at desktop in light (620.825959ms)
+packages/cli test:   ✔ workflow/implement-ticket at desktop in dark (576.885291ms)
+packages/cli test:   ✔ workflow/implement-ticket at phone in light (520.687583ms)
+packages/cli test:   ✔ workflow/implement-ticket at phone in dark (499.290042ms)
+packages/cli test:   ✔ agent/implementer at desktop in light (540.199125ms)
+packages/cli test:   ✔ agent/implementer at desktop in dark (539.073375ms)
+packages/cli test:   ✔ agent/implementer at phone in light (441.049667ms)
+packages/cli test:   ✔ agent/implementer at phone in dark (482.312917ms)
+packages/cli test:   ✔ agents at desktop in light (540.398625ms)
+packages/cli test:   ✔ agents at desktop in dark (508.562666ms)
+packages/cli test:   ✔ agents at phone in light (488.708917ms)
+packages/cli test:   ✔ agents at phone in dark (534.049916ms)
+packages/cli test:   ✔ skills at desktop in light (447.540541ms)
+packages/cli test:   ✔ skills at desktop in dark (468.705125ms)
+packages/cli test:   ✔ skills at phone in light (434.786958ms)
+packages/cli test:   ✔ skills at phone in dark (459.992417ms)
+packages/cli test:   ✔ skill/writing-tests at desktop in light (474.844ms)
+packages/cli test:   ✔ skill/writing-tests at desktop in dark (514.018167ms)
+packages/cli test:   ✔ skill/writing-tests at phone in light (449.299ms)
+packages/cli test:   ✔ skill/writing-tests at phone in dark (427.383417ms)
+packages/cli test:   ✔ mcp at desktop in light (466.993625ms)
+packages/cli test:   ✔ mcp at desktop in dark (496.343541ms)
+packages/cli test:   ✔ mcp at phone in light (401.036459ms)
+packages/cli test:   ✔ mcp at phone in dark (434.91725ms)
+packages/cli test:   ✔ mcp/linear at desktop in light (469.277083ms)
+packages/cli test:   ✔ mcp/linear at desktop in dark (496.231708ms)
+packages/cli test:   ✔ mcp/linear at phone in light (382.117292ms)
+packages/cli test:   ✔ mcp/linear at phone in dark (430.101917ms)
+packages/cli test:   ✔ workflows at desktop in light (438.927541ms)
+packages/cli test:   ✔ workflows at desktop in dark (433.5765ms)
+packages/cli test:   ✔ workflows at phone in light (367.80125ms)
+packages/cli test:   ✔ workflows at phone in dark (346.521667ms)
+packages/cli test: ✔ axe passes on every screen (39547.071209ms)
+packages/cli test: ▶ axe passes with each panel open
+packages/cli test:   ✔ the sidebar drawer at 375 in light (520.24975ms)
+packages/cli test:   ✔ the card sheet at 375 in light (422.84175ms)
+packages/cli test:   ✔ the card, the Join menu and the toast at 1440 in light (1618.104292ms)
+packages/cli test:   ✔ the @ list at 1440 in light (597.747416ms)
+packages/cli test:   ✔ the Discard dialog at 1440 in light (497.811875ms)
+packages/cli test:   ✔ a hint at 1440 in light (1254.748583ms)
+packages/cli test:   ✔ the sidebar drawer at 375 in dark (483.121667ms)
+packages/cli test:   ✔ the card sheet at 375 in dark (416.9235ms)
+packages/cli test:   ✔ the card, the Join menu and the toast at 1440 in dark (1491.563417ms)
+packages/cli test:   ✔ the @ list at 1440 in dark (572.855708ms)
+packages/cli test:   ✔ the Discard dialog at 1440 in dark (480.942958ms)
+packages/cli test:   ✔ a hint at 1440 in dark (1252.658291ms)
+packages/cli test: ✔ axe passes with each panel open (9623.727958ms)
+packages/cli test: ▶ focus is always visible
+packages/cli test:   ✔ home at desktop (169.60925ms)
+packages/cli test:   ✔ home at phone (156.6775ms)
+packages/cli test:   ✔ r-7k2m at desktop (422.966375ms)
+packages/cli test:   ✔ r-7k2m at phone (171.067333ms)
+packages/cli test:   ✔ r-7k2m/reviewer at desktop (473.527ms)
+packages/cli test:   ✔ r-7k2m/reviewer at phone (283.155792ms)
+packages/cli test:   ✔ r-3f9a at desktop (225.052208ms)
+packages/cli test:   ✔ r-3f9a at phone (161.320292ms)
+packages/cli test:   ✔ r-2b7e at desktop (199.334291ms)
+packages/cli test:   ✔ r-2b7e at phone (149.675ms)
+packages/cli test:   ✔ r-8c1d at desktop (181.719792ms)
+packages/cli test:   ✔ r-8c1d at phone (138.420542ms)
+packages/cli test:   ✔ r-9d4c at desktop (272.978375ms)
+packages/cli test:   ✔ r-9d4c at phone (153.207166ms)
+packages/cli test:   ✔ r-1c5f at desktop (278.083917ms)
+packages/cli test:   ✔ r-1c5f at phone (169.147958ms)
+packages/cli test:   ✔ start at desktop (151.517792ms)
+packages/cli test:   ✔ start at phone (121.731458ms)
+packages/cli test:   ✔ workflow/implement-ticket at desktop (190.824834ms)
+packages/cli test:   ✔ workflow/implement-ticket at phone (145.486875ms)
+packages/cli test:   ✔ agent/implementer at desktop (172.870458ms)
+packages/cli test:   ✔ agent/implementer at phone (142.576917ms)
+packages/cli test:   ✔ agents at desktop (175.035042ms)
+packages/cli test:   ✔ agents at phone (142.923625ms)
+packages/cli test:   ✔ skills at desktop (156.424583ms)
+packages/cli test:   ✔ skills at phone (135.580959ms)
+packages/cli test:   ✔ skill/writing-tests at desktop (156.309291ms)
+packages/cli test:   ✔ skill/writing-tests at phone (127.455042ms)
+packages/cli test:   ✔ mcp at desktop (162.193417ms)
+packages/cli test:   ✔ mcp at phone (130.619166ms)
+packages/cli test:   ✔ mcp/linear at desktop (156.71375ms)
+packages/cli test:   ✔ mcp/linear at phone (126.825458ms)
+packages/cli test:   ✔ workflows at desktop (173.581833ms)
+packages/cli test:   ✔ workflows at phone (126.211792ms)
+packages/cli test: ✔ focus is always visible (6302.15225ms)
+packages/cli test: ▶ the Build pages show a workflow, an agent, the agents list, skills and MCP servers, with their hints
+packages/cli test:   ✔ in light (6573.171292ms)
+packages/cli test:   ✔ in dark (6645.8295ms)
+packages/cli test: ✔ the Build pages show a workflow, an agent, the agents list, skills and MCP servers, with their hints (14685.490333ms)
+packages/cli test: ▶ an avatar line sets the avatar everywhere the agent shows, a missing line picks from the name, and sous check names a bad line
+packages/cli test:   ✔ in light (2302.475458ms)
+packages/cli test:   ✔ in dark (2347.265917ms)
+packages/cli test: ✔ an avatar line sets the avatar everywhere the agent shows, a missing line picks from the name, and sous check names a bad line (7916.5835ms)
+packages/cli test: ✔ on r-2b7e at 375, Works in stays on one line and its folder reads ~/code/web (835.527042ms)
+packages/cli test: ✔ on r-2b7e at 1440, the run head's meta is one row (232.195459ms)
+packages/cli test: ✔ on the workflow page at 375, the file reads ~/... and wraps inside the window (294.253334ms)
+packages/cli test: ✔ on the workflow page at 1440, each Start input sits under its label at the field's full width (349.45175ms)
+packages/cli test: ▶ the sidebar switches between Run and Build, and keeps its grouping and its folds through a reload
+packages/cli test:   ✔ in light (2745.2255ms)
+packages/cli test:   ✔ in dark (2037.093125ms)
+packages/cli test: ✔ the sidebar switches between Run and Build, and keeps its grouping and its folds through a reload (6361.742416ms)
+packages/cli test: ▶ Start begins a session, a team and a workflow, and each new run's page opens and shows in the sidebar
+packages/cli test:   ✔ in light (4265.65025ms)
+packages/cli test:   ✔ in dark (3956.172959ms)
+packages/cli test: ✔ Start begins a session, a team and a workflow, and each new run's page opens and shows in the sidebar (10934.705875ms)
+packages/cli test: ✔ r-3f9a's page takes in its changes live in light (8562.93725ms)
+packages/cli test: ✔ r-3f9a's page takes in its changes live in dark (9298.897334ms)
+packages/cli test: ✔ a heading in a message is the message's own size, in bold (2218.640417ms)
+packages/cli test: ✔ two blocks of a message sit one empty line apart, and a list adds nothing under it (186.063583ms)
+packages/cli test: ✔ r-3f9a's whole brief shows its paragraphs one empty line apart (316.998375ms)
+packages/cli test: ✔ r-2b7e's pending draft shows its text as written, as Home's approval card does (379.987ms)
+packages/cli test: ✔ r-7k2m's reviewer message shows '1.' on the line under 'first:', at the paragraph's left edge (216.273667ms)
+packages/cli test: ▶ the member card opens beside its node or as a sheet, and its Join menu copies and joins with no scroll
+packages/cli test:   ✔ desktop in light (3227.5945ms)
+packages/cli test:   ✔ desktop in dark (2698.789834ms)
+packages/cli test:   ✔ phone in light (2029.776291ms)
+packages/cli test:   ✔ phone in dark (1946.39925ms)
+packages/cli test: ✔ the member card opens beside its node or as a sheet, and its Join menu copies and joins with no scroll (11441.017708ms)
+packages/cli test: ✔ on a short window the member card, its Open with arrow and the Join menu stay inside the window (3605.598209ms)
+packages/cli test: ▶ a run shows Team and Thread tabs
+packages/cli test:   ✔ light (704.520041ms)
+packages/cli test:   ✔ dark (370.412833ms)
+packages/cli test: ✔ a run shows Team and Thread tabs (2820.821292ms)
+packages/cli test: ▶ the Thread tab shows the thread at its bottom
+packages/cli test:   ✔ light (590.0625ms)
+packages/cli test:   ✔ dark (575.745375ms)
+packages/cli test: ✔ the Thread tab shows the thread at its bottom (1166.349792ms)
+packages/cli test: ▶ the strip opens the thread
+packages/cli test:   ✔ light (265.666167ms)
+packages/cli test:   ✔ dark (256.138291ms)
+packages/cli test: ✔ the strip opens the thread (522.21475ms)
+packages/cli test: ▶ the card is a sheet and See its messages opens the thread
+packages/cli test:   ✔ light (738.600959ms)
+packages/cli test:   ✔ dark (784.264583ms)
+packages/cli test: ✔ the card is a sheet and See its messages opens the thread (1523.336416ms)
+packages/cli test: ▶ Message opens the thread with the receiver set
+packages/cli test:   ✔ light (350.541292ms)
+packages/cli test:   ✔ dark (426.51575ms)
+packages/cli test: ✔ Message opens the thread with the receiver set (777.282916ms)
+packages/cli test: ▶ a new run starts on Team
+packages/cli test:   ✔ light (410.050792ms)
+packages/cli test:   ✔ dark (386.843375ms)
+packages/cli test: ✔ a new run starts on Team (797.14525ms)
+packages/cli test: ▶ the sidebar is a drawer
+packages/cli test:   ✔ light (867.744792ms)
+packages/cli test:   ✔ dark (810.839291ms)
+packages/cli test: ✔ the sidebar is a drawer (1678.911292ms)
+packages/cli test: ▶ the workflow page has Team and Details tabs
+packages/cli test:   ✔ light (735.853416ms)
+packages/cli test:   ✔ dark (547.308417ms)
+packages/cli test: ✔ the workflow page has Team and Details tabs (1283.823583ms)
+packages/cli test: ▶ no panel moves the page on a phone
+packages/cli test:   ✔ light (2581.8325ms)
+packages/cli test:   ✔ dark (2516.188458ms)
+packages/cli test: ✔ no panel moves the page on a phone (5098.521084ms)
+packages/cli test: ✔ the run page filters, folds and posts in light (7537.520209ms)
+packages/cli test: ✔ the run page filters, folds and posts in dark (8123.302167ms)
+packages/cli test: ▶ every screen renders at both sizes in both themes
+packages/cli test:   ✔ home at desktop in light (861.878291ms)
+packages/cli test:   ✔ home at desktop in dark (573.820666ms)
+packages/cli test:   ✔ home at phone in light (565.584125ms)
+packages/cli test:   ✔ home at phone in dark (494.240208ms)
+packages/cli test:   ✔ r-7k2m at desktop in light (566.623459ms)
+packages/cli test:   ✔ r-7k2m at desktop in dark (535.9015ms)
+packages/cli test:   ✔ r-7k2m at phone in light (504.275667ms)
+packages/cli test:   ✔ r-7k2m at phone in dark (521.93475ms)
+packages/cli test:   ✔ r-7k2m/reviewer at desktop in light (686.892041ms)
+packages/cli test:   ✔ r-7k2m/reviewer at desktop in dark (683.825375ms)
+packages/cli test:   ✔ r-7k2m/reviewer at phone in light (691.533625ms)
+packages/cli test:   ✔ r-7k2m/reviewer at phone in dark (707.230209ms)
+packages/cli test:   ✔ r-3f9a at desktop in light (583.382208ms)
+packages/cli test:   ✔ r-3f9a at desktop in dark (533.436ms)
+packages/cli test:   ✔ r-3f9a at phone in light (489.225875ms)
+packages/cli test:   ✔ r-3f9a at phone in dark (490.161042ms)
+packages/cli test:   ✔ r-2b7e at desktop in light (501.771375ms)
+packages/cli test:   ✔ r-2b7e at desktop in dark (523.735666ms)
+packages/cli test:   ✔ r-2b7e at phone in light (474.670583ms)
+packages/cli test:   ✔ r-2b7e at phone in dark (480.35975ms)
+packages/cli test:   ✔ r-8c1d at desktop in light (497.787667ms)
+packages/cli test:   ✔ r-8c1d at desktop in dark (516.872875ms)
+packages/cli test:   ✔ r-8c1d at phone in light (480.432084ms)
+packages/cli test:   ✔ r-8c1d at phone in dark (473.38275ms)
+packages/cli test:   ✔ r-9d4c at desktop in light (509.747709ms)
+packages/cli test:   ✔ r-9d4c at desktop in dark (505.830875ms)
+packages/cli test:   ✔ r-9d4c at phone in light (483.180833ms)
+packages/cli test:   ✔ r-9d4c at phone in dark (500.502042ms)
+packages/cli test:   ✔ r-1c5f at desktop in light (489.905084ms)
+packages/cli test:   ✔ r-1c5f at desktop in dark (489.156375ms)
+packages/cli test:   ✔ r-1c5f at phone in light (487.026125ms)
+packages/cli test:   ✔ r-1c5f at phone in dark (471.389958ms)
+packages/cli test:   ✔ start at desktop in light (490.708583ms)
+packages/cli test:   ✔ start at desktop in dark (493.486416ms)
+packages/cli test:   ✔ start at phone in light (459.585583ms)
+packages/cli test:   ✔ start at phone in dark (455.236042ms)
+packages/cli test:   ✔ workflow/implement-ticket at desktop in light (542.878625ms)
+packages/cli test:   ✔ workflow/implement-ticket at desktop in dark (554.681042ms)
+packages/cli test:   ✔ workflow/implement-ticket at phone in light (472.726084ms)
+packages/cli test:   ✔ workflow/implement-ticket at phone in dark (474.255125ms)
+packages/cli test:   ✔ agent/implementer at desktop in light (486.128042ms)
+packages/cli test:   ✔ agent/implementer at desktop in dark (476.670959ms)
+packages/cli test:   ✔ agent/implementer at phone in light (444.707ms)
+packages/cli test:   ✔ agent/implementer at phone in dark (449.975375ms)
+packages/cli test:   ✔ agents at desktop in light (463.476125ms)
+packages/cli test:   ✔ agents at desktop in dark (462.76775ms)
+packages/cli test:   ✔ agents at phone in light (455.747292ms)
+packages/cli test:   ✔ agents at phone in dark (454.635583ms)
+packages/cli test:   ✔ skills at desktop in light (482.937417ms)
+packages/cli test:   ✔ skills at desktop in dark (533.562792ms)
+packages/cli test:   ✔ skills at phone in light (439.838958ms)
+packages/cli test:   ✔ skills at phone in dark (445.217208ms)
+packages/cli test:   ✔ skill/writing-tests at desktop in light (463.235792ms)
+packages/cli test:   ✔ skill/writing-tests at desktop in dark (485.44125ms)
+packages/cli test:   ✔ skill/writing-tests at phone in light (505.226542ms)
+packages/cli test:   ✔ skill/writing-tests at phone in dark (456.965292ms)
+packages/cli test:   ✔ mcp at desktop in light (490.053666ms)
+packages/cli test:   ✔ mcp at desktop in dark (477.636708ms)
+packages/cli test:   ✔ mcp at phone in light (454.901542ms)
+packages/cli test:   ✔ mcp at phone in dark (443.990375ms)
+packages/cli test:   ✔ mcp/linear at desktop in light (481.628541ms)
+packages/cli test:   ✔ mcp/linear at desktop in dark (500.208541ms)
+packages/cli test:   ✔ mcp/linear at phone in light (469.203ms)
+packages/cli test:   ✔ mcp/linear at phone in dark (451.87875ms)
+packages/cli test:   ✔ workflows at desktop in light (463.096125ms)
+packages/cli test:   ✔ workflows at desktop in dark (466.360375ms)
+packages/cli test:   ✔ workflows at phone in light (442.175167ms)
+packages/cli test:   ✔ workflows at phone in dark (438.00025ms)
+packages/cli test: ✔ every screen renders at both sizes in both themes (34504.468708ms)
+packages/cli test: ﹣ E's screens shoot with its fonts (0.044625ms) # E loads its fonts over the network, so its shots run only when SOUS_PROOF_DIR is set
+packages/cli test: ✔ screens.md lists every screen (1.119542ms)
+packages/cli test: ▶ the page loads, switches to Build and passes axe at both sizes in both themes
+packages/cli test:   ✔ desktop in light (807.26325ms)
+packages/cli test:   ✔ desktop in dark (552.842792ms)
+packages/cli test:   ✔ phone in light (580.49675ms)
+packages/cli test:   ✔ phone in dark (667.644708ms)
+packages/cli test: ✔ the page loads, switches to Build and passes axe at both sizes in both themes (3451.898666ms)
+packages/cli test: ▶ no screen scrolls sideways at 375
+packages/cli test:   ✔ home in light (559.606083ms)
+packages/cli test:   ✔ home in dark (214.015125ms)
+packages/cli test:   ✔ r-7k2m in light (242.31975ms)
+packages/cli test:   ✔ r-7k2m in dark (219.221916ms)
+packages/cli test:   ✔ r-7k2m/reviewer in light (365.239042ms)
+packages/cli test:   ✔ r-7k2m/reviewer in dark (369.57775ms)
+packages/cli test:   ✔ r-3f9a in light (179.781875ms)
+packages/cli test:   ✔ r-3f9a in dark (168.994959ms)
+packages/cli test:   ✔ r-2b7e in light (178.104334ms)
+packages/cli test:   ✔ r-2b7e in dark (208.97875ms)
+packages/cli test:   ✔ r-8c1d in light (219.119792ms)
+packages/cli test:   ✔ r-8c1d in dark (212.990292ms)
+packages/cli test:   ✔ r-9d4c in light (174.268458ms)
+packages/cli test:   ✔ r-9d4c in dark (165.726959ms)
+packages/cli test:   ✔ r-1c5f in light (210.524375ms)
+packages/cli test:   ✔ r-1c5f in dark (175.605375ms)
+packages/cli test:   ✔ start in light (198.722375ms)
+packages/cli test:   ✔ start in dark (299.178833ms)
+packages/cli test:   ✔ workflow/implement-ticket in light (233.594708ms)
+packages/cli test:   ✔ workflow/implement-ticket in dark (222.625334ms)
+packages/cli test:   ✔ agent/implementer in light (185.384916ms)
+packages/cli test:   ✔ agent/implementer in dark (239.364875ms)
+packages/cli test:   ✔ agents in light (211.587417ms)
+packages/cli test:   ✔ agents in dark (166.914125ms)
+packages/cli test:   ✔ skills in light (149.620167ms)
+packages/cli test:   ✔ skills in dark (224.921834ms)
+packages/cli test:   ✔ skill/writing-tests in light (248.262833ms)
+packages/cli test:   ✔ skill/writing-tests in dark (139.661708ms)
+packages/cli test:   ✔ mcp in light (161.497708ms)
+packages/cli test:   ✔ mcp in dark (217.996958ms)
+packages/cli test:   ✔ mcp/linear in light (211.788542ms)
+packages/cli test:   ✔ mcp/linear in dark (167.33825ms)
+packages/cli test:   ✔ workflows in light (179.343917ms)
+packages/cli test:   ✔ workflows in dark (148.207083ms)
+packages/cli test: ✔ no screen scrolls sideways at 375 (7530.415667ms)
+packages/cli test: ✔ the five sources come in the order a program reads them: Claude's local, project and user, then Codex's project and user (168.9835ms)
+packages/cli test: ✔ a name in two files is one row with two configs, and the rows come by name (132.587041ms)
+packages/cli test: ✔ kind is the type key, else http for a url, else stdio, and address is the command and its args, or the url (123.187958ms)
+packages/cli test: ✔ masking: a ${VAR} shows as written, a long secret shows its last 4, a short value hides, and a url's user, password and query and the value after --token hide (123.490625ms)
+packages/cli test: ✔ a value exactly 16 characters long shows its last 4, and one of 15 hides whole (173.323708ms)
+packages/cli test: ✔ usedBy: the agents whose mcpServers line names the server, a Claude file's front matter and a Codex file's mcp_servers (175.485334ms)
+packages/cli test: ✔ the old cases: every file's servers are rows, and a file that does not parse is skipped (201.619084ms)
+packages/cli test: ✔ the old cases: no row or view holds a secret whole (156.601166ms)
+packages/cli test: ✔ the old cases: a reference stays whole and a literal is masked, in env, headers, args and a url's query (157.648666ms)
+packages/cli test: ✔ an address keeps a host of three parts, an IP, a version and a file name, while a signed token, a long token and the secret of a command written as a list hide (133.079291ms)
+packages/cli test: ✔ the old cases: a Claude server comes from the project's entry in the Claude config and from its top level (174.315334ms)
+packages/cli test: ✔ the old cases: a name no file has gives no view, and each planted name gives one (281.408417ms)
+packages/cli test: ✔ sous serve answers GET /api/mcp and /api/mcp/<name>, and a 404 Missing for a name no file has (207.008958ms)
+packages/cli test: ✔ a user workflow's setup member takes the serve folder's setup agent file (139.773417ms)
+packages/cli test: ✔ each workflow folder gives rows: each known project's .sous/workflows and the home's workflows (387.120083ms)
+packages/cli test: ✔ each agent folder gives rows: the project's .claude and .codex agents, the config folder's, ~/.claude's and ~/.codex's (219.335292ms)
+packages/cli test: ✔ each skill folder gives rows: the project's .claude/skills and .agents/skills, and each program's own skills folder (161.975625ms)
+packages/cli test: ✔ an agent or workflow entry that is a folder is skipped, and the other rows and every view still answer (232.588958ms)
+packages/cli test: ✔ the first file of a name in a place wins, so .claude beats .codex and the config folder beats ~/.claude (152.03575ms)
+packages/cli test: ✔ a config folder that is ~/.claude gives each user agent once (250.288833ms)
+packages/cli test: ✔ ?project picks a row, and without it the serve folder's file wins, then the user's, then another project's (324.802458ms)
+packages/cli test: ✔ ?project=~ picks the user's row, and none when only a project has the name (310.839666ms)
+packages/cli test: ✔ a workflow with a problem has the parser's problems and no team (147.064708ms)
+packages/cli test: ✔ a bad avatar line, an agent file that does not parse and a member with no agent file are warnings, and the team stays (240.004583ms)
+packages/cli test: ✔ lastRun and the last five runs of a workflow come from the runs of its file (278.126708ms)
+packages/cli test: ✔ a token in an agent's instructions, a workflow's source or a skill's body comes back redacted (186.019209ms)
+packages/cli test: ✔ a skill's name comes from its front matter, else from its folder, and its view has its body (267.727583ms)
+packages/cli test: ✔ usedBy: an agent lists the workflows whose members use it, and a skill the agents whose skills line names it (333.804125ms)
+packages/cli test: ✔ an agent's view gives its file's lines: a Claude file's front matter and a Codex file's TOML (342.259584ms)
+packages/cli test: ✔ an agent file that does not parse is a row with a problem, and an avatar line that is no object is a problem (159.757458ms)
+packages/cli test: ✔ a worktree workflow's view adds setup when its project has a setup agent, with its members, inputs and every route (202.762458ms)
+packages/cli test: ✔ sous serve answers one GET per catalog route, and a 404 Missing for a name it does not have (206.452125ms)
+packages/cli test: ✔ sous serve answers ?project=~ with the user's row, and a 404 Missing for a name only a project has (243.087959ms)
+packages/cli test: ✔ a worker killed before it records its route's command leaves no command running after sous stop (3954.363917ms)
+packages/cli test: ✔ sous help fits one screen and documents wait's exit codes (1123.061292ms)
+packages/cli test: ✔ sous help names the commands and flags that bring the person in (884.032167ms)
+packages/cli test: ✔ sous version prints the version (676.742334ms)
+packages/cli test: ✔ a wrong call exits 2 with a reason, and wait on an unknown run exits 2 (1109.058083ms)
+packages/cli test: ✔ wait --timeout exits 5 while the run goes on (2548.683958ms)
+packages/cli test: ✔ run <workflow> --wait --timeout takes the timeout as wait does, not as an input (2058.220458ms)
+packages/cli test: ✔ sous status lists the newest run first, also for runs started in the same second (383.848375ms)
+packages/cli test: ✔ a worker killed while it saves a member's first session leaves the message unread, and after sous resume the member gets it (8243.923625ms)
+packages/cli test: ✔ --env-file variables reach a turn and a route command after a stop and a resume (3419.748958ms)
+packages/cli test: ✔ sous run --env-file refuses a file that is not there, and starts no run (488.366625ms)
+packages/cli test: ✔ .sous/secrets.env reaches a route's command and not the agent's session (1332.880458ms)
+packages/cli test: ✔ each example workflow passes the real sous check (3111.789291ms)
+packages/cli test: ✔ each route command of an example workflow is an executable script of its example, with a comment at its top (12.316708ms)
+packages/cli test: ✔ textkit's tests.sh runs the --test command, npm test by default, and fails when the tests fail (1294.079667ms)
+packages/cli test: ✔ textkit's commit.sh commits only when the tests pass, titles the commit with the ticket's first line, and says when nothing changed (1619.216083ms)
+packages/cli test: ✔ textkit's save-drafts.sh saves the message to drafts.md and refuses an empty one (348.466ms)
+packages/cli test: ✔ build's stage-tests.sh runs STAGE_TEST from the env file, and fails when it is not set (272.876584ms)
+packages/cli test: ✔ build's commit-ticket.sh commits the ticket's work titled with the message's first line, once the stage's tests pass (885.635875ms)
+packages/cli test: ✔ build's land.sh rebases a ticket's branch on the run's branch and fast-forwards to it, and leaves a conflict as it was (1186.778125ms)
+packages/cli test: ✔ build's commit-proofs.sh commits only the proofs folder, and nothing when it is missing or unchanged (643.929042ms)
+packages/cli test: ✔ implement-ticket's lock-tests.sh commits the test writer's tests, and checks.sh refuses a change to them or a failing test command (1718.93925ms)
+packages/cli test: ✔ implement-ticket's open-pr.sh commits the work titled with the message's first line, pushes it and opens the pull request with the rest as its body (1810.176583ms)
+packages/cli test: ✔ textkit's ticket.md runs from its start to done: the tests gate the reviewer, and the route to done commits the ticket (3181.982625ms)
+packages/cli test: ▶ sous serve in the fixture home lists E's workflows, agents, skills and MCP servers
+packages/cli test:   ✔ the workflows are E's: implement-ticket in billing-api, release-notes in web, and triage in the home with the warning about triager (132.111625ms)
+packages/cli test:   ✔ the agents are E's five, with E's avatars and programs (13.318916ms)
+packages/cli test:   ✔ the agents are E's, the user's ones from the user folder (36.9755ms)
+packages/cli test:   ✔ the skills are E's six, release-notes in web and the rest the user's (7.303834ms)
+packages/cli test:   ✔ the MCP servers are E's linear and github for the user, and slack in web (3.945708ms)
+packages/cli test:   ✔ the MCP servers' addresses are E's, and slack's env is masked (3.084042ms)
+packages/cli test:   ✔ implement-ticket's view lists its four fixture runs, newest first (50.945959ms)
+packages/cli test: ✔ sous serve in the fixture home lists E's workflows, agents, skills and MCP servers (1909.051791ms)
+packages/cli test: ▶ GET /api/home of sous serve in E's here project gives E's runs, statuses, projects and needs
+packages/cli test:   ✔ here is billing-api, and the projects are E's three, here first (0.668834ms)
+packages/cli test:   ✔ the runs are E's eight, newest first, with E's statuses, projects and start times (0.115625ms)
+packages/cli test:   ✔ r-7k2m's needs hold the reviewer's question (0.0685ms)
+packages/cli test:   ✔ r-2b7e's need is the writer's approval, with the command that runs next (0.068667ms)
+packages/cli test:   ✔ each avatar comes from its agent file, as E draws it (0.057041ms)
+packages/cli test: ✔ GET /api/home of sous serve in E's here project gives E's runs, statuses, projects and needs (1782.868459ms)
+packages/cli test: ✔ liveRun changes r-3f9a as runOf reads it: a message, a member's status and a typing line (1249.85875ms)
+packages/cli test: ✔ the fixture runs' threads hold no message from the person to setup, so r-7k2m's thread has E's nine entries (1298.884917ms)
+packages/cli test: ✔ the fixture runs' titles: a workflow run names its first input, any other run its brief's first sentence (1137.03075ms)
+packages/cli test: ✔ the fixture reads as E: implement-ticket's route to the reviewer runs pnpm test, r-6e0b's brief opens with E's title, and r-8c1d's agent is reading (1037.505459ms)
+packages/cli test: ✔ liveRun's setStatus moves a joined member to idle, then to working (1288.192791ms)
+packages/cli test: ✔ a handoff outside the routes is refused and its reply names the routes, a missing `to` with two routes too, and a second handoff in a turn is refused (1584.733167ms)
+packages/cli test: ✔ a handoff to the person is kept as a message, and the run says it waits for the person (2204.475167ms)
+packages/cli test: ✔ sous stop mid-turn ends the worker and the program, sets stopped, and keeps the folder and the session (2006.063416ms)
+packages/cli test: ✔ story 12: a member starts two helpers, gets both results as messages, and hands to done with an answer that uses both (3089.54375ms)
+packages/cli test: ✔ a member with helpers: false gets no start tool, and a call to it is refused (1598.293375ms)
+packages/cli test: ✔ sous stop, resume and discard of a run act on its helpers too (3768.912125ms)
+packages/cli test: ✔ a helper whose workflow says place: worktree works in a new worktree branched from its starter's folder (2890.707958ms)
+packages/cli test: ✔ sous stop also stops the helper that a helper starts while the stop runs (3283.425333ms)
+packages/cli test: ✔ Home's userHome is the HOME sous serve runs with, and here keeps its whole dir (22.211875ms)
+packages/cli test: ✔ GET /api/join-apps lists all four apps with SOUS_JOIN_LOG set (668.947208ms)
+packages/cli test: ✔ a join with Terminal answers 200 and logs the member's folder and a line that runs sous join with SOUS_HOME set (1936.84525ms)
+packages/cli test: ✔ the logged line runs this sous: with the member swapped for nobody, sh -c exits 2 with has no member nobody (1655.958292ms)
+packages/cli test: ✔ a working member can be joined (1624.007209ms)
+packages/cli test: ✔ a join of a member the run does not have is refused and opens nothing (745.829083ms)
+packages/cli test: ✔ a done run's member cannot be joined, and the API says why (1761.022042ms)
+packages/cli test: ✔ a member with no session yet cannot be joined, and the API says why (1271.70575ms)
+packages/cli test: ✔ a member a live join holds cannot be joined again, and the API says why (1769.301417ms)
+packages/cli test: ✔ a helper's join names the helper run and its start member, and opens that member's folder (2384.447583ms)
+packages/cli test: ✔ a join with an app that is not one of the four answers 400 with No app <name>. (1888.766625ms)
+packages/cli test: ✔ Join in paradev opens the worktree in the project paradev has for its main checkout, then a terminal on the line (376.426125ms)
+packages/cli test: ✔ Join in paradev of a folder in a project paradev does not have fails with what to do, and opens nothing (273.240125ms)
+packages/cli test: ✔ Join in paradev of a folder outside git opens it in the project paradev has for that folder (327.145791ms)
+packages/cli test: ✔ Join in paradev fails naming paradev's projects list when it prints no list, and opens nothing (330.010042ms)
+packages/cli test: ✔ story 10: sous join ends the running turn, opens the session in the terminal, and the member goes on after (2142.084208ms)
+packages/cli test: ✔ a message that arrives while the person holds a session waits until the person leaves (3679.673625ms)
+packages/cli test: ✔ sous join refuses a member with no session and a run that ended (1955.327209ms)
+packages/cli test: ✔ a join that gets SIGTERM ends the program it opened, lets go of the session, and the member goes on (2661.31225ms)
+packages/cli test: ✔ the limit starts at the first message that holds the word, rejects every message until the reset, and forwards the rest (4433.549917ms)
+packages/cli test: ✔ an answer the API cuts mid-stream ends in an error at the client, not a hang or a clean end (106.062458ms)
+packages/cli test: ✔ an answer the API resets mid-stream ends in an error at the client, not a clean end (109.889542ms)
+packages/cli test: ✔ an API that cannot be reached gives the client a 502 (3.86675ms)
+packages/cli test: ﹣ the stories on the real claude (0.610916ms) # set SOUS_LIVE=1 to run the stories on the real claude, with your own login
+packages/cli test: ✔ a process that stalls while it makes the run's lock keeps it, and no change runs beside its own (1698.709916ms)
+packages/cli test: ✔ a lock held for 10 seconds counts as left behind, so a change goes through while its holder still lives (10191.04625ms)
+packages/cli test: ✔ plain takes the Markdown marks out of a text for a one-line summary (0.631542ms)
+packages/cli test: ✔ a member with place: worktree works in a worktree of its own, branched from the run's folder at its first turn (2555.258583ms)
+packages/cli test: ✔ the built sous works in a home the old sous left, and leaves every old file and folder as it was (7304.654667ms)
+packages/cli test: ✔ a .js or .mjs name is refused only when it names a file where the old sous found workflows (4270.354292ms)
+packages/cli test: ✔ the copy puts the built page's index.html and assets/*.js in the target, in place of an older copy (13.352167ms)
+packages/cli test: ✔ the copy fails with a message naming the missing index.html, and copies nothing (4.591708ms)
+packages/cli test: ✔ the clean removes the target and all it holds, and a missing target is no error (1.82425ms)
+packages/cli test: ✔ the cli package lists the copied view folder among the files it publishes (0.143125ms)
+packages/cli test: ✔ the cli package publishes no page folder (0.096541ms)
+packages/cli test: ✔ story 15 on the API: the thread with a command that failed and then passed under its handoff, the live turn, the team's routes with the member at work lit, and the result (1522.957834ms)
+packages/cli test: ✔ the live line shows only the turn that runs: a new turn with nothing to show yet does not show the last turn's tool call (1313.459292ms)
+packages/cli test: ✔ story 5, the page half: an agent asks the person, the run shows under what needs you, and the answer from the page's box reaches the agent in its session (2545.425834ms)
+packages/cli test: ✔ Approve and Send back on a route that waits for approval do what sous approve and sous tell to the writer do (3450.116ms)
+packages/cli test: ✔ Stop and Resume on the page do what sous stop and sous resume do (2647.80625ms)
+packages/cli test: ✔ a member that waits for the person while its helper runs shows under what needs you, and sous status says so too (2829.779083ms)
+packages/cli test: ✔ a path with a % that starts no escape gets 400, for a page and for a post (507.583625ms)
+packages/cli test: ✔ a path that starts with // is a path, not a host (1487.872209ms)
+packages/cli test: ✔ story 5: an agent asks the person, sous tell answers, and the agent goes on in the same session with the answer as its prompt (4318.099709ms)
+packages/cli test: ✔ story 6: a hands-off run answers a question by itself, and the result lists what the agent assumed (1544.692084ms)
+packages/cli test: ✔ story 7: a hands-off run parks on a route that needs approval, and sous approve lets it go on to done (2926.17425ms)
+packages/cli test: ✔ sous tell sends a draft that waits for approval back, and approve refuses a run with nothing to approve (4328.273708ms)
+packages/cli test: ✔ sous approve with no member refuses when two members wait for approval, and names them (2909.460709ms)
+packages/cli test: ✔ --overseer answers a question in the person's place, with the brief, and the asker goes on in its session (1026.327125ms)
+packages/cli test: ✔ --overseer never answers a route that needs approval: the run still waits for the person (780.563333ms)
+packages/cli test: ✔ story 11: sous tell reaches an agent while its turn runs, and the program reads it in that turn (1415.026334ms)
+packages/cli test: ▶ redactKnownCredentials
+packages/cli test:   ✔ hides a secret assigned to any name that holds a secret word, and leaves other names alone (0.694125ms)
+packages/cli test:   ✔ hides a secret in a URL's query, which the name before the URL's colon would swallow (0.058458ms)
+packages/cli test:   ✔ redacts every credential form of a known shape (0.098417ms)
+packages/cli test:   ✔ keeps an opaque token, a version, a file name, a domain and a commit hash, which have no known shape (0.047083ms)
+packages/cli test:   ✔ passes plain text through untouched (0.038667ms)
+packages/cli test: ✔ redactKnownCredentials (1.339958ms)
+packages/cli test: ▶ a private key whose END line is gone
+packages/cli test:   ✔ is hidden to the end of the text (0.0555ms)
+packages/cli test:   ✔ leaves the text after a whole key alone (0.033042ms)
+packages/cli test: ✔ a private key whose END line is gone (0.141041ms)
+packages/cli test: ✔ a worker killed at any save between sous resume and the new turn leaves the cut member to go on with Continue the task (6962.225958ms)
+packages/cli test: ℹ killed after save 1: {"goOn":true,"running":false,"turn":1}
+packages/cli test: ℹ killed after save 2: {"running":true,"turn":2}
+packages/cli test: ✔ two sous resume at once on an interrupted run start one worker, and sous stop ends it (5964.009667ms)
+packages/cli test: ✔ story 8: the worker is killed mid-turn, and sous resume goes on in the same session with Continue the task (2577.831709ms)
+packages/cli test: ✔ a handoff written before the worker is killed reaches its receiver once after sous resume (2634.982208ms)
+packages/cli test: ✔ story 14: sous stop, then sous resume, in the same folder with the same session, and the run ends (4410.546834ms)
+packages/cli test: ✔ a stop during a route's command is no failed command, and after resume the handoff goes through (3334.905334ms)
+packages/cli test: ✔ sous stop on an interrupted run ends what its worker left, such as a route's command (1905.020834ms)
+packages/cli test: ✔ each waiting message reaches a Codex session before it is marked read, also when the last one is a slash command that drops the note (2330.6965ms)
+packages/cli test: ✔ story 9: a usage limit makes the run wait until the reset, and the member then goes on in its session (6713.490667ms)
+packages/cli test: ✔ sous stop during the wait for a usage limit stops the run (1355.575083ms)
+packages/cli test: ✔ a receiver's turn starts only after its sender's turn ends (2341.2045ms)
+packages/cli test: ✔ --set changes a member's effort or model from its next turn, on run and on resume (1970.061792ms)
+packages/cli test: ✔ --set with an unknown member, key or level is refused before a run starts (1148.853333ms)
+packages/cli test: ✔ sous discard refuses a running run, and after a stop deletes its worktree, branch and folder (1477.077666ms)
+packages/cli test: ✔ the assets answer with their types and the immutable cache (75.1765ms)
+packages/cli test: ✔ an asset of another type, a name with .., or a name outside the safe letters answers 404 (16.805458ms)
+packages/cli test: ✔ a file at the top of the view folder answers by its name, and /favicon.ico answers 204 (6.833583ms)
+packages/cli test: ✔ any other path answers index.html with no-store (5.658167ms)
+packages/cli test: ✔ with no index.html the page answers 503 and says to build it (4.265167ms)
+packages/cli test: ✔ /api/home answers the Home JSON (60.422584ms)
+packages/cli test: ✔ /api/runs/<id> answers the run, and an unknown run or /api path answers 404 Missing (68.625417ms)
+packages/cli test: ✔ a post keeps its checks in order: Host, then Origin, then the content type (6.361209ms)
+packages/cli test: ✔ a plain sous serve serves the built page and its API (583.401666ms)
+packages/cli test: ✔ the old page's addresses answer the new page (627.382167ms)
+packages/cli test: ✔ sous serve --new-page exits 2 as an unknown flag (542.972792ms)
+packages/cli test: ✔ story 13: setup finds no .env in the new worktree, asks the person, and hands to the team once the person put it there (3151.380709ms)
+packages/cli test: ✔ story 13: with copy: [.env] the worktree has the file, and setup hands straight to the team (1554.147375ms)
+packages/cli test: ✔ a hands-off run answers setup's question as it does any member's (1732.510875ms)
+packages/cli test: ✔ a run in the project folder has no setup turn, also with a setup agent (1053.217792ms)
+packages/cli test: ✔ a session with no agent answers Started run <id>. with run set, its team equals promptTeam(), and its size is session (945.833584ms)
+packages/cli test: ✔ a session with agent writer has that member (752.125667ms)
+packages/cli test: ✔ a session whose prompt equals a workflow's name stays a session (819.11025ms)
+packages/cli test: ✔ team [a, b] makes a chain starting at a, with the brief (823.608875ms)
+packages/cli test: ✔ a workflow start binds its inputs, and its size is workflow (672.408291ms)
+packages/cli test: ✔ a second git folder made known by a sous run there shows in /api/home projects after here, and a start with its dir sets projectDir to it (1363.432458ms)
+packages/cli test: ✔ POST /runs refuses an unknown project dir, a missing workflow, a bad size, an empty prompt and an empty agents list with 400, and starts nothing (670.896834ms)
+packages/cli test: ✔ POST /runs answers 415 to a body that is not JSON and 403 to a foreign Origin (461.28975ms)
+packages/cli test: ✔ POST discard answers 409 on a running run and keeps it, and 200 on an ended run, whose folder is then gone and whose API answers 404 (2504.69325ms)
+packages/cli test: ✔ sous stop and sous resume at once on an interrupted run agree, round 1 (3947.824625ms)
+packages/cli test: ✔ sous stop and sous resume at once on an interrupted run agree, round 2 (3695.162875ms)
+packages/cli test: ✔ sous stop and sous resume at once on an interrupted run agree, round 3 (3069.071417ms)
+packages/cli test: ✔ sous stop and sous resume at once on an interrupted run agree, round 4 (2737.716416ms)
+packages/cli test: ✔ a worker that cannot start leaves the run failed with the reason, not running forever (1159.53725ms)
+packages/cli test: ✔ record changes from several processes at once all land (3175.882208ms)
+packages/cli test: ✔ story 1: a prompt alone runs one session to its handoff to done, and the prompt reaches the program as typed (2048.106459ms)
+packages/cli test: ✔ story 2: a team from two names passes the work down the chain and ends (1509.023083ms)
+packages/cli test: ✔ story 3: the reviewer hands back, the implementer answers in its session, and a fresh reviewer finishes in a new one (1463.015583ms)
+packages/cli test: ✔ story 4: a route's command fails, the agent gets its output in the same turn, fixes it, and the handoff goes through (1699.267334ms)
+packages/cli test: ✔ story 16: a turn that ends without a handoff is continued in the same session, and nothing is passed on until the handoff (1136.749042ms)
+packages/cli test: ✔ sous tell <run> writer,editor writes a group of two lines, starts one worker, each member's next turn gets the text, and the API shows one entry to everyone (3946.600209ms)
+packages/cli test: ✔ sous tell to a list with an unknown name exits 2 and writes nothing, and a done run refuses a tell to several (2527.347583ms)
+packages/cli test: ✔ a tell to several that names the start member before it has the brief appends the brief once (1030.891459ms)
+packages/cli test: ✔ everyone is true only for a group of two or more lines that reaches every member but setup (48.785541ms)
+packages/cli test: ✔ POST tell takes members and answers Sent to writer and editor., and refuses members with member or an empty list (1026.814875ms)
+packages/cli test: ✔ sous check names each problem of a bad file, and passes a good one (1443.857875ms)
+packages/cli test: ✔ a good file gives its team, routes, inputs and brief (4.686709ms)
+packages/cli test: ✔ place: folder is kept, and the name defaults to the file's (0.693917ms)
+packages/cli test: ✔ check names a file with no frontmatter (0.057625ms)
+packages/cli test: ✔ check names frontmatter that is not YAML (0.270583ms)
+packages/cli test: ✔ check names an unknown key at the top (0.495417ms)
+packages/cli test: ✔ check names an unknown key on a member (0.439458ms)
+packages/cli test: ✔ check names an unknown route option (0.455375ms)
+packages/cli test: ✔ check names an unknown member in a route (0.929584ms)
+packages/cli test: ✔ check names no start (0.561708ms)
+packages/cli test: ✔ check names a start that is not a member (0.386625ms)
+packages/cli test: ✔ check names a member with no routes (1.32325ms)
+packages/cli test: ✔ check names no route to done (0.352542ms)
+packages/cli test: ✔ check names fresh that is not true or false (0.315333ms)
+packages/cli test: ✔ check names to that is neither a list nor a map (0.273875ms)
+packages/cli test: ✔ check names a brief that names an input it does not declare (0.268875ms)
+packages/cli test: ✔ check names a brief that names constructor, which it does not declare (0.246958ms)
+packages/cli test: ✔ check names a member named done (0.228625ms)
+packages/cli test: ✔ check names an unknown place (0.278916ms)
+packages/cli test: ✔ binding inputs names a missing required input and an unknown one (0.339208ms)
+packages/cli test: ✔ a commit in a run's worktree leaves the notes file out, and the person's git settings stay as they were (1495.610833ms)
+packages/cli test: ✔ copy: in a workflow copies the files git ignores into the new worktree, and a missing one is a line in the thread (2007.628834ms)
+packages/cli test: ✔ copy in the project's .sous/config.json copies files into the worktree of any run (1178.907167ms)
+packages/cli test: ✔ sous check refuses a copy entry outside the project (355.481667ms)
+packages/cli test: ℹ tests 560
+packages/cli test: ℹ suites 3
+packages/cli test: ℹ pass 559
+packages/cli test: ℹ fail 0
+packages/cli test: ℹ cancelled 0
+packages/cli test: ℹ skipped 1
+packages/cli test: ℹ todo 0
+packages/cli test: ℹ duration_ms 59200.298708
+packages/cli test: Done
