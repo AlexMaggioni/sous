@@ -44,7 +44,7 @@ export interface RunRow {
   status: RunStatus; // show.ts shownStatus
   size: Size;
   project: Project; // new B4, of RunRecord.projectDir
-  needsYou: boolean; // the run or one of its helpers needs the person, as page.ts groupOf
+  needsYou: boolean; // the run or one of its helpers needs the person, as the old page's groupOf did
   needs: Need[]; // show.ts openQuestions, oldest seq first
   holder?: { member: string; state: MemberWord; now?: string }; // new, api.ts holderOf, now as in MemberView
   avatars: MemberAvatar[]; // new B1
@@ -89,7 +89,7 @@ export interface MemberView {
   avatar: Avatar; // new B1, RunRecord.agents[name].avatar, else pickAvatar(agent)
   state: MemberWord; // new, api.ts memberWord
   lit: boolean; // api.ts litOf
-  now?: string; // api.ts liveLine, page.ts's typing line as one string, E's "X is <now>"
+  now?: string; // api.ts liveLine, the old page's typing line as one string, E's "X is <now>"
   last?: string; // new, api.ts lastSaid, the member's last text in its transcript
   turns: number; // api.ts turnCount
   session?: string; branch?: string; // MemberState.sessionId, and MemberState.branch, else RunRecord.branch
@@ -278,7 +278,7 @@ The server answers these requests.
    charset=utf-8`, css `text/css; charset=utf-8`, woff2 `font/woff2`, woff `font/woff`, svg
    `image/svg+xml`, png `image/png` and json `application/json`. Any other ending answers 404.
 3. A file at the top of the view folder, such as `favicon.svg`, answers by its exact name.
-4. `/favicon.ico` answers 204. `/page.css` and `/page.js` stay until stage 7.
+4. `/favicon.ico` answers 204. Since stage 7, `/page.css` and `/page.js` answer as step 5 does.
 5. Any other GET answers `index.html`, and the page itself shows "No such run".
 6. When no view folder has an `index.html`, step 5 answers 503 "The page is not built. Run pnpm
    build."
@@ -295,10 +295,9 @@ CSP, nosniff, DENY and no-referrer of `HEADERS`.
 fontsource CSS names a woff2 and a woff file for each face, and both land in `assets/`. React's
 `style` props write through the CSSOM, which `style-src 'self'` allows.
 
-**The old page beside the new one.** Until stage 7, `sous serve --new-page` serves the new page,
-and the old page stays the default. `main.ts command` parses the hidden flag with `port` and
-`no-open`. Without it, `/`, `/runs/<id>` and `/runs/<id>/members/<m>` answer the old HTML, so
-`page.test.ts` and the live page stories keep passing. Stage 7 removes the flag and the old page.
+**The old page beside the new one.** Until stage 7, `sous serve --new-page` served the new page,
+and the old page stayed the default. Stage 7 removed the old page, its transcript page and the
+flag, so `sous serve` serves only the new page and `--new-page` is an unknown flag.
 
 ## 3. Backend changes
 
@@ -349,7 +348,7 @@ second, and checks that a folder exists with `place.ts isFolder`. The sidebar gr
 
 **B5. Start in three sizes, in a known project.**
 - `serve.ts` takes POST `/runs`. `serve()` takes the full `HomePaths` and `{ port, open, cwd,
-  newPage, view? }`, and `main.ts command` passes `process.cwd()` as `cwd`.
+  view? }`, and `main.ts command` passes `process.cwd()` as `cwd`.
 - `main.ts startFromPage(home, request, projects)` refuses a `project` that is no known project's
   dir. A workflow start refuses a name that `findWorkflow(name, project, home.workflows)` does not
   find, with "No workflow <name> in <project> or in <home>/workflows." Without that, `teamOf`
@@ -392,7 +391,7 @@ second, and checks that a folder exists with `place.ts isFolder`. The sidebar gr
 (decision 1).
 
 **B8. The API.** New `api.ts` builds `Home`, `RunRow` and `Run` from the run store. It keeps its own
-text and number versions of `page.ts`'s HTML helpers, and `page.ts` stays as it is until stage 7.
+text and number versions of the old `page.ts`'s HTML helpers. Stage 7 removed `page.ts`.
 `turnCount` (a number) is a pure copy. `titleOf` and `toolSummary` started as copies, and
 stage 6 changed both: a title is the workflow's name and first input or the brief's first
 sentence, and a tool reads as E's words, such as "reading <file>". These read the run store:
@@ -616,7 +615,8 @@ When `Join.can` is false, the Join button is `aria-disabled` in the same Tooltip
 14.6.13 and `@testing-library/jest-dom` 8.0.0. jsdom 30 and later need Node 24.15. The test script
 is `node ../../test/with-temp-home.mjs vitest run && node scripts/check-tokens.mjs`. They cover the
 layout's order and lanes, the thread's merge and kinds, the box's modes, the @ list by keyboard
-and mouse, run-groups, and prefs with a localStorage that throws.
+and mouse, run-groups, prefs with a localStorage that throws, and HTML and `javascript:` links in
+an agent's Markdown showing as text.
 
 **cli unit tests** run under node:test in `packages/cli/test`, as today.
 
@@ -627,12 +627,13 @@ and mouse, run-groups, and prefs with a localStorage that throws.
 | `tell-many.test.ts` | `sous tell <run> a,b` writes the group, starts one worker and makes one thread entry |
 | `approve-note.test.ts` | `sous approve --note` sends `Approved.`, a blank line and the note, and the member's next prompt is that text |
 | `api.test.ts` | `Home` and `Run` from fixture runs, with known projects, size, needs, holder, the eight member states, the thread kinds and route counts |
-| `serve-page.test.ts` | assets with their types and cache, woff and woff2, the index fallback, a refused `..`, the 503 page, the CSP on every answer, the POST order, `/api` 404s, and the old routes without `--new-page`. It calls `serve()` in the test process with a temporary `view` folder |
+| `serve-page.test.ts` | assets with their types and cache, woff and woff2, the index fallback, a refused `..`, the 503 page, the CSP on every answer, the POST order, `/api` 404s, a plain `sous serve`, and the old page's addresses answering `index.html`. It calls `serve()` in the test process with a temporary `view` folder |
 | `catalog.test.ts` | each source folder in two projects and the user scope, which file wins, masking, redaction and usedBy |
 | `redact.test.ts` | the old engine's redaction cases |
 | `join-page.test.ts` | the `SOUS_JOIN_LOG` lines, the app list, a helper's join and the refusals |
 | `start-page.test.ts` | the three sizes started through POST `/runs` in a chosen project on the fake program, and the refusals |
 | `home-folder.test.ts` | GET `/api/home` names `userHome`, the HOME sous serve runs with, and every path field keeps its whole path |
+| `page-actions.test.ts` | the old page's action stories on the JSON: story 15, the live line, story 5's page half, Approve and Send back with a late approve's 409, Stop and Resume, a member waiting while its helper runs, and bad paths |
 
 **Browser stories** live in `packages/cli/test/browser/*.test.ts`. They use the playwright library's
 `chromium.launch()` under node:test, with `@axe-core/playwright` (decision 20).
@@ -668,7 +669,7 @@ Gate 13 is these files running in `pnpm test` and in CI.
 - `test/helpers/browser.ts` opens a page at 1440x900 or 375x812, light or dark. It fails a story on
   a CSP violation in the console, and runs axe, failing on a serious or critical issue.
 - `serve(args: string[] = [])` in both `test/helpers/world.ts` and `test/live/world.ts` adds `args`
-  after `serve --no-open --port 0`, so stories start `--new-page` with the world's fake programs.
+  after `serve --no-open --port 0`, so stories start `sous serve` with the world's fake programs.
 - `test/with-temp-home.mjs` sets `PLAYWRIGHT_BROWSERS_PATH`, when it is unset, to the real home's
   browser cache. That is `~/Library/Caches/ms-playwright` on macOS, and `ms-playwright` in
   `$XDG_CACHE_HOME` or `~/.cache` on Linux. Tests only read there.
@@ -677,8 +678,9 @@ Gate 13 is these files running in `pnpm test` and in CI.
 - With no Chromium, a story fails and names that command (decision 14).
 
 **The live story** goes in `test/live/stories.test.ts` behind `SOUS_LIVE`, on Haiku at low effort.
-A workflow's member asks the person. The story opens the page, answers in the box, and waits for
-the member's next turn and the run going on.
+A workflow's member asks the person. The story opens the page, folds the thread, opens the box from
+the strip and answers there, then waits for the run to end with the answer and checks the thread
+and the member's two turns.
 
 cli's devDependencies gain `@sous-run/view` `workspace:*`, `playwright` 1.65.1 and
 `@axe-core/playwright` 4.14.0.
@@ -735,8 +737,8 @@ the line `"packages/cli/src/catalog.ts",` to `TOUCHES_MACHINE`. No `HOMES` row c
   view package, so the resolve fails quietly and only the packed copy counts.
 - `scripts/pack.mjs` (prepack) fails when `../view/dist/index.html` is missing, and copies
   `../view/dist` to `packages/cli/view`. `pack.mjs clean` (postpack) removes it. cli's `files`
-  gains `view`, and stage 7 drops `page`. `.gitignore` gains `packages/cli/view/`.
-- In dev, `vite` serves the page and proxies `/api` and every POST to `sous serve --new-page` on
+  gains `view`, and stage 7 dropped `page`. `.gitignore` gains `packages/cli/view/`.
+- In dev, `vite` serves the page and proxies `/api` and every POST to `sous serve` on
   4318. The proxy sets the Host and removes the Origin header, which the server would refuse. A GET
   for a page stays with Vite.
 - Stage 2 checks that `pnpm install` with pnpm 10 gives a working `vite build`. pnpm 10 runs no
@@ -754,7 +756,7 @@ Each is a choice made here without the owner. PLAN.md's decision log has one lin
    to the first line's `seq`. Reason: grouping by text or by adjacent lines breaks when the brief
    falls between them or a member sends the same words twice.
 3. Decision: the new page is behind `sous serve --new-page` until stage 7. Reason: the old page's
-   tests must pass until the switch.
+   tests must pass until the switch. Stage 7 removed the flag.
 4. Decision: path routes with `base: "/"`, not the old hash routes. Reason: the server falls back
    to `index.html`, and `base: "./"` breaks nested paths.
 5. Decision: the known projects are the serve folder and each top run's `projectDir` that still
@@ -1173,6 +1175,54 @@ Decided while building stage 6:
 151. Decision: a list item whose first block is a paragraph shows that paragraph inline, so the
     item's marker sits on the paragraph's first line. Reason: with markers inside the list,
     Chromium draws the marker on a line of its own above a block paragraph, 21.7 px above the text.
+
+Decided while building stage 7:
+
+152. Decision: `sous serve --new-page` exits 2 as an unknown flag, like any flag sous does not
+    take. Reason: the flag was never released, so nothing needs it to keep working.
+153. Decision: the old page's addresses, /page.js, /page.css and a member's transcript address,
+    answer 200 with index.html like any other page path, and the page shows its not-found text.
+    Reason: one rule for every address that is not the API or an asset, and an old link lands on
+    the page.
+154. Decision: the switch's tests start a real `sous serve` with no flag and compare the body with
+    the view's built index.html, so they need `pnpm build` first. Reason: that way main.ts's flag
+    handling is tested too, and the page served is the one that ships.
+155. Decision: markdown.ts keeps only `plain`, which takes the Markdown marks out of a one-line
+    summary in the page's JSON. Reason: the page draws a whole message's Markdown itself, and no
+    other caller used the HTML helpers.
+156. Decision: the cli build stays a plain `tsc -b`, which leaves an old dist/page.js in a checkout
+    built before the switch. Reason: a release builds in CI from a fresh checkout, where no old
+    file exists, and a clean step would slow every local build.
+157. Decision: the page goes into the changelog's 0.2.0 (unreleased) section as a "### The page"
+    part, with no new version header, and `resume --note` stays among the gone flags while `approve
+    --note` is listed as new. Reason: 0.2.0 is not released, and 0.1.0's resume took --note.
+158. Decision: the README and the changelog say the strip on the graph shows what needs the person,
+    or else the last message. Reason: that is what graph/strip.tsx shows.
+159. Decision: the sous skill tells the agent to give the user `sous serve` to type when a run
+    waits for them, and not to run it. Reason: serve runs until stopped, as the skill already says
+    of `sous join`.
+160. Decision: AGENTS.md and the README's package table name `view` as the third package. Reason:
+    the architecture test has three packages since stage 2, and the prose said two.
+161. Decision: the old page's action tests read GET /api/home and /api/runs/<id> and post tell,
+    approve, stop and resume as the page does, in page-actions.test.ts, and page.test.ts goes. The
+    checks of HTML markup (bold and list tags, a command's output behind a click, the SVG) go,
+    since the view's tests check that drawing. Reason: ruling Q4, and the JSON holds every value
+    the HTML showed.
+162. Decision: the run's approval need stands for the page's Approve and Send back buttons, since
+    the run's `can` flags have no approve flag. Reason: the page shows those buttons for an
+    approval need.
+163. Decision: the fake tests and the live stories read the JSON with one helper,
+    test/helpers/api.ts, and the live stories' page.ts goes. Reason: AGENTS.md puts a helper two
+    test files need in test/helpers/.
+164. Decision: live story 5 reads the run's needsYou and needs in /api/home where it read the
+    "needs you" group. Reason: the JSON lists runs newest first, and the page groups them itself.
+165. Decision: live story 17 folds the thread, checks the strip's question, opens the box from the
+    strip and answers there, on desktop in the light theme. It also checks the thread's four
+    messages and that the picker took two turns. Reason: the strip and the box are the two places
+    the page asks the person.
+166. Decision: the view's test/markdown-inert.test.tsx checks that HTML in what an agent writes
+    shows as text and a javascript: link gets no address, in the page's Markdown component. Reason:
+    the old markdown() test checked that, and stage 7 removed it with that code.
 
 ## 11. E behavior checklist
 

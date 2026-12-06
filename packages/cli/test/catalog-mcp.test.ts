@@ -366,7 +366,7 @@ test("the old cases: a name no file has gives no view, and each planted name giv
   assert.equal(mcpView(f.home, f.billing, "nope"), undefined);
 });
 
-// Through sous serve --new-page.
+// Through sous serve.
 
 /** What the server answered, its body read as JSON. */
 interface Got {
@@ -406,7 +406,7 @@ test("sous serve answers GET /api/mcp and /api/mcp/<name>, and a 404 Missing for
       lines.push(text);
     },
   };
-  const done = serve(f.home, { port: 0, open: false, cwd: f.billing, newPage: true, view: join(f.dir, "view"), signal: controller.signal }, async () => ({ code: 0, out: "", err: "" }), io);
+  const done = serve(f.home, { port: 0, open: false, cwd: f.billing, view: join(f.dir, "view"), signal: controller.signal }, async () => ({ code: 0, out: "", err: "" }), io);
   t.after(async () => {
     controller.abort();
     const ended = await Promise.race([done, wait(5000, "still serving", { ref: false })]);

@@ -681,12 +681,11 @@ async function command(name: string, args: string[], home: HomePaths, io: Io): P
     case "check":
       return check(home, args, cwd, io.out);
     case "serve": {
-      // --new-page serves the new page of packages/view. sous help leaves it out until it replaces the old page.
-      const parsed = parseArgs(args, { port: true, "no-open": false, "new-page": false });
+      const parsed = parseArgs(args, { port: true, "no-open": false });
       if (parsed.positionals.length) throw new Usage("sous serve takes no run. Its page lists them all.");
       const port = parsed.flags.port === undefined ? undefined : Number(parsed.flags.port);
       if (port !== undefined && !(Number.isInteger(port) && port >= 0 && port <= 65535)) throw new Usage("--port takes a port number from 0 to 65535.");
-      return serve(home, { port, open: !parsed.flags["no-open"], cwd: process.cwd(), newPage: Boolean(parsed.flags["new-page"]) }, (action) => pageAction(home, action), io);
+      return serve(home, { port, open: !parsed.flags["no-open"], cwd: process.cwd() }, (action) => pageAction(home, action), io);
     }
     case "version":
       io.out(VERSION);

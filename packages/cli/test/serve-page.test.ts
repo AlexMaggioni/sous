@@ -1,18 +1,21 @@
-// sous serve --new-page: the built page from a view folder, its assets with their types and
-// cache, the JSON under /api, and the old page when the flag is off. Each test runs serve() in this
-// process on a temporary home and view folder, and stops it with its signal.
+// sous serve: the built page from a view folder, its assets with their types and cache, and the
+// JSON under /api. Most tests run serve() in this process on a temporary home and view folder, and
+// stop it with its signal. The tests of a plain sous serve start the command in a world, with the
+// page pnpm build makes.
 
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { request } from "node:http";
+import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { setTimeout as wait } from "node:timers/promises";
 import { ensureHome, homePaths, VERSION, type HomePaths } from "../src/home.js";
 import { serve } from "../src/serve.js";
 import { createRun, runPaths } from "../src/store.js";
 import { teamOfNames } from "../src/workflow.js";
+import { world } from "./helpers/world.js";
 
 const CSP = "default-src 'self'; style-src 'self'; script-src 'self'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'";
 const IMMUTABLE = "public, max-age=31536000, immutable";
@@ -36,7 +39,7 @@ interface Got {
  * index.html, assets of each kind and a favicon.svg. The server stops, and its promise must give 0,
  * when the test ends.
  */
-async function served(t: { after(fn: () => Promise<void> | void): void }, options: { newPage: boolean; index?: boolean }): Promise<Served> {
+async function served(t: { after(fn: () => Promise<void> | void): void }, options: { index?: boolean } = {}): Promise<Served> {
   const dir = mkdtempSync(join(tmpdir(), "sous-serve-page-"));
   const home = ensureHome(homePaths(join(dir, "home")));
   const view = join(dir, "view");
@@ -62,7 +65,7 @@ async function served(t: { after(fn: () => Promise<void> | void): void }, option
       lines.push(text);
     },
   };
-  const done = serve(home, { port: 0, open: false, cwd: dir, newPage: options.newPage, view, signal: controller.signal }, async () => ({ code: 0, out: "", err: "" }), io);
+  const done = serve(home, { port: 0, open: false, cwd: dir, view, signal: controller.signal }, async () => ({ code: 0, out: "", err: "" }), io);
   t.after(async () => {
     controller.abort();
     const ended = await Promise.race([done, wait(5000, "still serving", { ref: false })]);
@@ -93,7 +96,7 @@ function safe(got: Got, path: string): void {
   assert.equal(got.headers["referrer-policy"], "no-referrer", `${path} has no-referrer`);
 }
 
-/** A running run in the home, so the old page and the JSON have one to show. */
+/** A running run in the home, so the JSON has one to show. */
 function makeRun(home: HomePaths, id: string, projectDir: string): void {
   const { team } = teamOfNames(["builder"]);
   assert.ok(team);
@@ -113,7 +116,7 @@ function makeRun(home: HomePaths, id: string, projectDir: string): void {
 }
 
 test("the assets answer with their types and the immutable cache", async (t) => {
-  const { port } = await served(t, { newPage: true });
+  const { port } = await served(t);
   const types: Record<string, string> = {
     "a.js": "text/javascript; charset=utf-8",
     "a.css": "text/css; charset=utf-8",
@@ -131,7 +134,7 @@ test("the assets answer with their types and the immutable cache", async (t) => 
 });
 
 test("an asset of another type, a name with .., or a name outside the safe letters answers 404", async (t) => {
-  const { port } = await served(t, { newPage: true });
+  const { port } = await served(t);
   for (const path of ["/assets/x.exe", "/assets/a..js", "/assets/..%2Fa.js", "/assets/a%20b.js", "/assets/a%24.js", "/assets/nope.js"]) {
     const got = await ask(port, path);
     assert.equal(got.status, 404, path);
@@ -140,7 +143,7 @@ test("an asset of another type, a name with .., or a name outside the safe lette
 });
 
 test("a file at the top of the view folder answers by its name, and /favicon.ico answers 204", async (t) => {
-  const { port } = await served(t, { newPage: true });
+  const { port } = await served(t);
   const icon = await ask(port, "/favicon.svg");
   assert.equal(icon.status, 200);
   assert.equal(icon.headers["content-type"], "image/svg+xml");
@@ -152,7 +155,7 @@ test("a file at the top of the view folder answers by its name, and /favicon.ico
 });
 
 test("any other path answers index.html with no-store", async (t) => {
-  const { port } = await served(t, { newPage: true });
+  const { port } = await served(t);
   for (const path of ["/", "/runs/x/y", "/runs/r-7k2m", "/workflows", "/nowhere/at/all"]) {
     const got = await ask(port, path);
     assert.equal(got.status, 200, path);
@@ -164,7 +167,7 @@ test("any other path answers index.html with no-store", async (t) => {
 });
 
 test("with no index.html the page answers 503 and says to build it", async (t) => {
-  const { port } = await served(t, { newPage: true, index: false });
+  const { port } = await served(t, { index: false });
   for (const path of ["/", "/runs/x/y"]) {
     const got = await ask(port, path);
     assert.equal(got.status, 503, path);
@@ -174,7 +177,7 @@ test("with no index.html the page answers 503 and says to build it", async (t) =
 });
 
 test("/api/home answers the Home JSON", async (t) => {
-  const { port, dir, home } = await served(t, { newPage: true });
+  const { port, dir, home } = await served(t);
   makeRun(home, "r-home1", dir);
   const got = await ask(port, "/api/home");
   assert.equal(got.status, 200);
@@ -193,7 +196,7 @@ test("/api/home answers the Home JSON", async (t) => {
 });
 
 test("/api/runs/<id> answers the run, and an unknown run or /api path answers 404 Missing", async (t) => {
-  const { port, dir, home } = await served(t, { newPage: true });
+  const { port, dir, home } = await served(t);
   makeRun(home, "r-run1", dir);
   const run = await ask(port, "/api/runs/r-run1");
   assert.equal(run.status, 200);
@@ -210,40 +213,66 @@ test("/api/runs/<id> answers the run, and an unknown run or /api path answers 40
 });
 
 test("a post keeps its checks in order: Host, then Origin, then the content type", async (t) => {
-  for (const newPage of [true, false]) {
-    const { port } = await served(t, { newPage });
-    const host = await ask(port, "/runs/r-x/stop", { method: "POST", headers: { host: "evil.example", origin: "http://evil.example", "content-type": "text/plain" }, body: "{}" });
-    assert.equal(host.status, 403, `Host first, newPage ${newPage}`);
-    safe(host, "Host");
-    const origin = await ask(port, "/runs/r-x/stop", { method: "POST", headers: { origin: "http://evil.example", "content-type": "text/plain" }, body: "{}" });
-    assert.equal(origin.status, 403, `Origin second, newPage ${newPage}`);
-    assert.match(origin.body, /Only the page itself may post here\./);
-    const type = await ask(port, "/runs/r-x/stop", { method: "POST", headers: { origin: `http://127.0.0.1:${port}`, "content-type": "text/plain" }, body: "{}" });
-    assert.equal(type.status, 415, `content type third, newPage ${newPage}`);
-    assert.match(type.body, /A post sends JSON\./);
+  const { port } = await served(t);
+  const host = await ask(port, "/runs/r-x/stop", { method: "POST", headers: { host: "evil.example", origin: "http://evil.example", "content-type": "text/plain" }, body: "{}" });
+  assert.equal(host.status, 403, "Host first");
+  safe(host, "Host");
+  const origin = await ask(port, "/runs/r-x/stop", { method: "POST", headers: { origin: "http://evil.example", "content-type": "text/plain" }, body: "{}" });
+  assert.equal(origin.status, 403, "Origin second");
+  assert.match(origin.body, /Only the page itself may post here\./);
+  const type = await ask(port, "/runs/r-x/stop", { method: "POST", headers: { origin: `http://127.0.0.1:${port}`, "content-type": "text/plain" }, body: "{}" });
+  assert.equal(type.status, 415, "content type third");
+  assert.match(type.body, /A post sends JSON\./);
+});
+
+/** The index.html that pnpm build makes in packages/view/dist, the page a plain sous serve answers. */
+function builtIndex(): string {
+  const dist = join(dirname(createRequire(import.meta.url).resolve("@sous-run/view/package.json")), "dist");
+  return readFileSync(join(dist, "index.html"), "utf8");
+}
+
+test("a plain sous serve serves the built page and its API", async (t) => {
+  const w = world(t);
+  w.agent("writer", "You write the notes.\n");
+  const url = await w.serve();
+  const top = await fetch(url);
+  assert.equal(top.status, 200);
+  assert.equal(top.headers.get("content-type"), "text/html; charset=utf-8");
+  assert.equal(await top.text(), builtIndex());
+  const home = await fetch(new URL("api/home", url));
+  assert.equal(home.status, 200);
+  assert.match(home.headers.get("content-type") ?? "", /^application\/json/);
+  const body = (await home.json()) as { version: string; here: { dir: string }; runs: unknown[] };
+  assert.equal(body.version, VERSION);
+  assert.equal(body.here.dir, w.projectDir);
+  assert.deepEqual(body.runs, []);
+  const agents = await fetch(new URL("api/agents", url));
+  assert.equal(agents.status, 200);
+  assert.match(agents.headers.get("content-type") ?? "", /^application\/json/);
+  const rows = (await agents.json()) as Array<{ name: string }>;
+  assert.ok(
+    rows.some((row) => row.name === "writer"),
+    `the agents are ${JSON.stringify(rows.map((row) => row.name))}`,
+  );
+});
+
+test("the old page's addresses answer the new page", async (t) => {
+  const w = world(t);
+  makeRun(homePaths(w.home), "r-old1", w.projectDir);
+  const url = await w.serve();
+  const index = builtIndex();
+  for (const path of ["page.js", "page.css", "runs/r-old1/members/builder"]) {
+    const got = await fetch(new URL(path, url));
+    assert.equal(got.status, 200, path);
+    assert.equal(got.headers.get("content-type"), "text/html; charset=utf-8", path);
+    assert.equal(await got.text(), index, path);
   }
 });
 
-test("without newPage, the old page answers / and /runs/<id>, and /api/home answers as before", async (t) => {
-  const { port, dir, home } = await served(t, { newPage: false });
-  makeRun(home, "r-old1", dir);
-  const top = await ask(port, "/");
-  assert.equal(top.status, 200);
-  assert.equal(top.headers["content-type"], "text/html; charset=utf-8");
-  assert.notEqual(top.body, INDEX);
-  assert.match(top.body, /\/page\.js/);
-  const run = await ask(port, "/runs/r-old1");
-  assert.equal(run.status, 200);
-  assert.match(run.body, /r-old1/);
-  assert.notEqual(run.body, INDEX);
-  const api = await ask(port, "/api/home");
-  assert.equal(api.status, 404);
-  assert.equal(api.headers["content-type"], "text/html; charset=utf-8");
-  assert.match(api.body, /There is no such page\./);
-  const asset = await ask(port, "/assets/a.js");
-  assert.equal(asset.status, 404);
-  assert.equal(asset.headers["content-type"], "text/html; charset=utf-8");
-  const icon = await ask(port, "/favicon.svg");
-  assert.equal(icon.status, 404);
-  assert.equal((await ask(port, "/favicon.ico")).status, 204);
+test("sous serve --new-page exits 2 as an unknown flag", async (t) => {
+  const w = world(t);
+  const refused = await w.sousWith({ timeoutMs: 15_000 }, "serve", "--no-open", "--port", "0", "--new-page");
+  assert.equal(refused.code, 2, refused.stdout + refused.stderr);
+  assert.match(refused.stderr, /Unknown flag --new-page\./);
+  assert.equal(refused.stdout, "");
 });

@@ -280,7 +280,7 @@ Choices made while building, without the owner. Add one line each, with the reas
 
 - Decision: the page polls the open run and home each second. Reason: the old event stream read the deleted engine, and a second meets gate 9.
 - Decision: a send to several writes one line per member, grouped by the first line's `seq`. Reason: grouping by text or by adjacent lines breaks.
-- Decision: the new page is behind `sous serve --new-page` until stage 7. Reason: the old page's tests must pass until the switch.
+- Decision: the new page is behind `sous serve --new-page` until stage 7. Reason: the old page's tests must pass until the switch. Stage 7 removed the flag.
 - Decision: path routes with `base: "/"`. Reason: the server falls back to `index.html`, and `base: "./"` breaks nested paths.
 - Decision: the known projects are the serve folder and each top run's project folder. Reason: E shows several projects, and runs record them.
 - Decision: a run shows the avatars stored when it started, and an older run picks from the name. Reason: a half-bad line shows the same everywhere.
@@ -434,3 +434,18 @@ Choices made while building, without the owner. Add one line each, with the reas
 - Decision: the MCP page's Used by row sits in the last config's list, once. Reason: E has it in the one list, and the separate section added a gap above it.
 - Decision: a relative SOUS_PROOF_DIR is read from the repository root. Reason: the package's test script runs in packages/cli, so docs/proof/view would have landed in packages/cli.
 - Decision: a list item whose first block is a paragraph shows that paragraph inline, so the item's marker sits on the paragraph's first line. Reason: with markers inside the list, Chromium draws the marker on a line of its own above a block paragraph, 21.7 px above the text.
+- Decision: `sous serve --new-page` exits 2 as an unknown flag, like any flag sous does not take. Reason: the flag was never released, so nothing needs it to keep working.
+- Decision: the old page's addresses, /page.js, /page.css and a member's transcript address, answer 200 with index.html like any other page path, and the page shows its not-found text. Reason: one rule for every address that is not the API or an asset, and an old link lands on the page.
+- Decision: the switch's tests start a real `sous serve` with no flag and compare the body with the view's built index.html, so they need `pnpm build` first. Reason: that way main.ts's flag handling is tested too, and the page served is the one that ships.
+- Decision: markdown.ts keeps only `plain`, which takes the Markdown marks out of a one-line summary in the page's JSON. Reason: the page draws a whole message's Markdown itself, and no other caller used the HTML helpers.
+- Decision: the cli build stays a plain `tsc -b`, which leaves an old dist/page.js in a checkout built before the switch. Reason: a release builds in CI from a fresh checkout, where no old file exists, and a clean step would slow every local build.
+- Decision: the page goes into the changelog's 0.2.0 (unreleased) section as a "### The page" part, with no new version header, and `resume --note` stays among the gone flags while `approve --note` is listed as new. Reason: 0.2.0 is not released, and 0.1.0's resume took --note.
+- Decision: the README and the changelog say the strip on the graph shows what needs the person, or else the last message. Reason: that is what graph/strip.tsx shows.
+- Decision: the sous skill tells the agent to give the user `sous serve` to type when a run waits for them, and not to run it. Reason: serve runs until stopped, as the skill already says of `sous join`.
+- Decision: AGENTS.md and the README's package table name `view` as the third package. Reason: the architecture test has three packages since stage 2, and the prose said two.
+- Decision: the old page's action tests read GET /api/home and /api/runs/<id> and post tell, approve, stop and resume as the page does, in page-actions.test.ts, and page.test.ts goes. The checks of HTML markup (bold and list tags, a command's output behind a click, the SVG) go, since the view's tests check that drawing. Reason: ruling Q4, and the JSON holds every value the HTML showed.
+- Decision: the run's approval need stands for the page's Approve and Send back buttons, since the run's `can` flags have no approve flag. Reason: the page shows those buttons for an approval need.
+- Decision: the fake tests and the live stories read the JSON with one helper, test/helpers/api.ts, and the live stories' page.ts goes. Reason: AGENTS.md puts a helper two test files need in test/helpers/.
+- Decision: live story 5 reads the run's needsYou and needs in /api/home where it read the "needs you" group. Reason: the JSON lists runs newest first, and the page groups them itself.
+- Decision: live story 17 folds the thread, checks the strip's question, opens the box from the strip and answers there, on desktop in the light theme. It also checks the thread's four messages and that the picker took two turns. Reason: the strip and the box are the two places the page asks the person.
+- Decision: the view's test/markdown-inert.test.tsx checks that HTML in what an agent writes shows as text and a javascript: link gets no address, in the page's Markdown component. Reason: the old markdown() test checked that, and stage 7 removed it with that code.

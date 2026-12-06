@@ -10,9 +10,9 @@ import type { AgentRow, McpRow, SkillRow, WorkflowRow, WorkflowView } from "@sou
 import { SETUP } from "../src/workflow.js";
 import { fixtureHome } from "./helpers/fixture-home.js";
 
-test("sous serve --new-page in the fixture home lists E's workflows, agents, skills and MCP servers", async (t) => {
+test("sous serve in the fixture home lists E's workflows, agents, skills and MCP servers", async (t) => {
   const fixture = fixtureHome(t);
-  const url = await fixture.world.serve(["--new-page"], fixture.here);
+  const url = await fixture.world.serve([], fixture.here);
   const get = async <T>(path: string): Promise<T> => {
     const answer = await fetch(new URL(path, url));
     assert.equal(answer.status, 200, path);

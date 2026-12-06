@@ -49,7 +49,7 @@ test("the member card opens beside its node or as a sheet, and its Join menu cop
   const w = fixture.world;
   const logFile = join(w.dir, "join.log");
   w.env.SOUS_JOIN_LOG = logFile;
-  const url = await w.serve(["--new-page"], fixture.here);
+  const url = await w.serve([], fixture.here);
   // With SOUS_JOIN_LOG set, the server offers every app sous knows, so the story can pick Terminal.
   const saved = process.env.SOUS_JOIN_LOG;
   process.env.SOUS_JOIN_LOG = logFile;

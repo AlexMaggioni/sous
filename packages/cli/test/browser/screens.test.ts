@@ -1,4 +1,4 @@
-// The proof story of the new page (PLAN.md gate 1). It starts `sous serve --new-page` on the fixture
+// The proof story of the page (PLAN.md gate 1). It starts `sous serve` on the fixture
 // home (helpers/fixture-home.ts) and shoots every screen of helpers/screens.ts at 1440x900 and
 // 375x812, in the light and the dark theme, with reduced motion and the clock at FIXTURE_NOW, so
 // the ages read as E's. Each screen shows its data, and its page has no console error, page error
@@ -93,7 +93,7 @@ async function shoot(story: Story, screen: Screen, file: string): Promise<void> 
 }
 
 const fixture = fixtureHome({ after });
-const url = await fixture.world.serve(["--new-page"], fixture.here);
+const url = await fixture.world.serve([], fixture.here);
 
 test("every screen renders at both sizes in both themes", async (t) => {
   const screens = SCREENS(fixture);

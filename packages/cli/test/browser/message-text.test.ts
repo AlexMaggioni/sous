@@ -77,12 +77,12 @@ function oneLineApart(found: Blocks, above: Block, below: Block, what: string): 
 
 let served: Promise<string> | undefined;
 
-/** The address of `sous serve --new-page` on E's fixture home, with SAID from r-3f9a's implementer to its reviewer. */
+/** The address of `sous serve` on E's fixture home, with SAID from r-3f9a's implementer to its reviewer. */
 function server(): Promise<string> {
   served ??= (async () => {
     const fixture = fixtureHome({ after: (end) => void ends.push(end) });
     appendMessage(runOf(fixture.world, "r-3f9a"), "implementer", "reviewer", SAID);
-    return fixture.world.serve(["--new-page"], fixture.here);
+    return fixture.world.serve([], fixture.here);
   })();
   return served;
 }

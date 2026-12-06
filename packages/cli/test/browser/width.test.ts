@@ -1,4 +1,4 @@
-// The width story of the new page (PLAN.md gate 11). It starts `sous serve --new-page` on the
+// The width story of the page (PLAN.md gate 11). It starts `sous serve` on the
 // fixture home (helpers/fixture-home.ts) and opens every screen of helpers/screens.ts at 375x812,
 // in the light and the dark theme, with reduced motion and the clock at FIXTURE_NOW. Once the
 // screen shows its data and took its step, nothing scrolls the page sideways: the document, the
@@ -30,7 +30,7 @@ const SIDEWAYS = `[document.documentElement, document.body, document.querySelect
   .map((el) => \`\${el.tagName.toLowerCase()}\${el.id ? "#" + el.id : ""}\${[...el.classList].map((name) => "." + name).join("")} \${el.scrollWidth}/\${el.clientWidth}\`)`;
 
 const fixture = fixtureHome({ after });
-const url = await fixture.world.serve(["--new-page"], fixture.here);
+const url = await fixture.world.serve([], fixture.here);
 
 test("no screen scrolls sideways at 375", async (t) => {
   const screens = SCREENS(fixture);

@@ -7,8 +7,10 @@ import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
 import { test } from "node:test";
+import type { Home } from "@sous-run/view";
 import { homePaths } from "../src/home.js";
 import { listRuns } from "../src/store.js";
+import { api, get } from "./helpers/api.js";
 import { handoff, world, type World } from "./helpers/world.js";
 
 const OLD_ID = "mwr2y79g-vaba0h";
@@ -64,12 +66,6 @@ function snapshot(home: string): Map<string, string | null> {
   };
   walk(home);
   return found;
-}
-
-/** The page at `path`: its status and its text. */
-async function get(url: string, path: string): Promise<{ status: number; text: string }> {
-  const response = await fetch(new URL(path, url));
-  return { status: response.status, text: await response.text() };
 }
 
 test("the built sous works in a home the old sous left, and leaves every old file and folder as it was", async (t) => {
@@ -149,15 +145,14 @@ test("the built sous works in a home the old sous left, and leaves every old fil
   assert.equal((JSON.parse(answered.stdout) as { result?: string }).result, "Dates are ISO now.");
   assert.deepEqual(listRuns(homePaths(w.home)).sort(), [fixed.id, asked].sort(), "sous lists only its own runs");
 
-  // The page lists the new runs and none of the old ones, and has no page for an old id.
+  // The page's JSON lists the new runs and none of the old ones, and has no run for an old id.
   const url = await w.serve();
-  const home = await get(url, "/");
-  assert.equal(home.status, 200, home.text);
-  assert.match(home.text, new RegExp(fixed.id));
-  assert.doesNotMatch(home.text, new RegExp(OLD_ID));
-  assert.equal((await get(url, `/runs/${fixed.id}`)).status, 200);
-  assert.equal((await get(url, `/runs/${OLD_ID}`)).status, 404);
-  assert.equal((await get(url, "/runs/projects")).status, 404);
+  const home = await api<Home>(url, "/api/home");
+  assert.deepEqual(home.runs.map((row) => row.id).sort(), [fixed.id, asked].sort());
+  assert.doesNotMatch(JSON.stringify(home), new RegExp(OLD_ID));
+  assert.equal((await get(url, `/api/runs/${fixed.id}`)).status, 200);
+  assert.equal((await get(url, `/api/runs/${OLD_ID}`)).status, 404);
+  assert.equal((await get(url, "/api/runs/projects")).status, 404);
 
   // discard deletes the new run's worktree and branch, and keeps the old run's.
   const discarded = await w.sous("discard", fixed.id);

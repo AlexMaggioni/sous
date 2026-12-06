@@ -1,9 +1,9 @@
-// The keyboard story of the new page (PLAN.md gate 12): every action works from the keyboard. Each
+// The keyboard story of the page (PLAN.md gate 12): every action works from the keyboard. Each
 // path starts on a page the story opens, then uses only Tab, Shift+Tab, Enter, Space, the arrow keys
 // and Escape, and types into a box where the action needs words. Each path checks its result: the
 // page it opens, the panel it shows or closes, or what lands in the run's store.
 //
-// It starts `sous serve --new-page` on a fixture home of its own (helpers/fixture-home.ts), at
+// It starts `sous serve` on a fixture home of its own (helpers/fixture-home.ts), at
 // 1440x900 or 375x812 in the light theme with reduced motion. The paths stop and discard r-7k2m,
 // last, and start runs that the world's fake programs run, so the file keeps its world apart from
 // a11y.test.ts's.
@@ -23,7 +23,7 @@ after(closeBrowser);
 
 const fixture = fixtureHome({ after });
 const w = fixture.world;
-const url = await w.serve(["--new-page"], fixture.here);
+const url = await w.serve([], fixture.here);
 const home = homePaths(w.home);
 const billing = encodeURIComponent(fixture.here);
 

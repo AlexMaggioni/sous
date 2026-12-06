@@ -1,5 +1,5 @@
 // The fixture home of the browser stories: E's three projects and E's eight runs, written through
-// the run store, served by `sous serve --new-page` from E's here project, and changed while the
+// the run store, served by `sous serve` from E's here project, and changed while the
 // page is open through liveRun.
 
 import assert from "node:assert/strict";
@@ -31,9 +31,9 @@ const WRITER_DRAFT =
 
 const minutesBefore = (minutes: number) => new Date(FIXTURE_NOW - minutes * 60_000).toISOString();
 
-test("GET /api/home of sous serve --new-page in E's here project gives E's runs, statuses, projects and needs", async (t) => {
+test("GET /api/home of sous serve in E's here project gives E's runs, statuses, projects and needs", async (t) => {
   const fixture = fixtureHome(t);
-  const url = await fixture.world.serve(["--new-page"], fixture.here);
+  const url = await fixture.world.serve([], fixture.here);
   const answer = await fetch(new URL("api/home", url));
   assert.equal(answer.status, 200);
   const home = (await answer.json()) as Home;

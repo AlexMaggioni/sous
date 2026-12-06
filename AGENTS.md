@@ -13,9 +13,9 @@ The code and its tests are the current state. When prose and code disagree, fix 
 
 ## Rules
 
-- The repository has two packages: `cli` (the `sous` command and its page) and `harnesses` (a
-  turn on Claude Code or Codex). The architecture test keeps their imports, outside libraries and
-  exports in line.
+- The repository has three packages: `cli` (the `sous` command, which serves the page),
+  `harnesses` (a turn on Claude Code or Codex) and `view` (the page `sous serve` sends). The
+  architecture test keeps their imports, outside libraries and exports in line.
 - The architecture test lives in `test/architecture.test.mjs`. Change its tables only in a commit
   of their own, and never to turn a red test green.
 - Keep the default tests deterministic and free of credentials. Live tests stay behind their

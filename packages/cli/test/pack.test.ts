@@ -82,3 +82,9 @@ test("the cli package lists the copied view folder among the files it publishes"
   assert.equal(manifest.version, VERSION, "this is the package the cli reports");
   assert.ok(manifest.files.includes("view"), `files is ${JSON.stringify(manifest.files)}`);
 });
+
+test("the cli package publishes no page folder", () => {
+  const manifest = JSON.parse(readFileSync(join(CLI, "package.json"), "utf8")) as { files: string[] };
+  assert.ok(!manifest.files.includes("page"), `files is ${JSON.stringify(manifest.files)}`);
+  assert.equal(existsSync(join(CLI, "page")), false, "the cli folder holds no page folder");
+});

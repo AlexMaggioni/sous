@@ -1,4 +1,4 @@
-// The screens of the new page that the stage 6 stories walk: mock E's 16 screens, as its mock
+// The screens of the page that the stage 6 stories walk: mock E's 16 screens, as its mock
 // control lists them, and /workflows, which E has no screen for. Each screen names the page's path
 // on the fixture home (helpers/fixture-home.ts), E's hash, a selector that is visible once the
 // screen shows its data, and an optional step that brings the screen to the state E's control

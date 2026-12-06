@@ -1,4 +1,4 @@
-// The smoke story of the new page. It starts `sous serve --new-page` in a world on the fake
+// The smoke story of the page. It starts `sous serve` in a world on the fake
 // programs, with the page pnpm build makes in packages/view/dist, and opens / in Chromium at both
 // sizes in both themes. Each page loads with no console error, page error or CSP violation, shows
 // the Run and Build switch, opens the Workflows page on Build, keeps to its width on a phone, and
@@ -16,11 +16,11 @@ after(closeBrowser);
 const SIZES: Size[] = ["desktop", "phone"];
 const THEMES: Theme[] = ["light", "dark"];
 
-test("the new page loads, switches to Build and passes axe at both sizes in both themes", async (t) => {
+test("the page loads, switches to Build and passes axe at both sizes in both themes", async (t) => {
   const w = world(t);
   // The story runs on a home with no run, so the page shows the shell and its placeholders.
   assert.deepEqual(homeOf(homePaths(w.home), w.projectDir).runs, []);
-  const url = await w.serve(["--new-page"]);
+  const url = await w.serve();
 
   for (const size of SIZES) {
     for (const theme of THEMES) {

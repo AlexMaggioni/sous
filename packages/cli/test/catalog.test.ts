@@ -642,7 +642,7 @@ test("a worktree workflow's view adds setup when its project has a setup agent, 
   );
 });
 
-// Through sous serve --new-page.
+// Through sous serve.
 
 /** What the server answered, its body read as JSON. */
 interface Got {
@@ -685,7 +685,7 @@ test("sous serve answers one GET per catalog route, and a 404 Missing for a name
       lines.push(text);
     },
   };
-  const done = serve(f.home, { port: 0, open: false, cwd: f.billing, newPage: true, view: join(f.dir, "view"), signal: controller.signal }, async () => ({ code: 0, out: "", err: "" }), io);
+  const done = serve(f.home, { port: 0, open: false, cwd: f.billing, view: join(f.dir, "view"), signal: controller.signal }, async () => ({ code: 0, out: "", err: "" }), io);
   t.after(async () => {
     controller.abort();
     const ended = await Promise.race([done, wait(5000, "still serving", { ref: false })]);
@@ -738,7 +738,7 @@ test("sous serve answers ?project=~ with the user's row, and a 404 Missing for a
     },
     err() {},
   };
-  const done = serve(f.home, { port: 0, open: false, cwd: f.billing, newPage: true, view: join(f.dir, "view"), signal: controller.signal }, async () => ({ code: 0, out: "", err: "" }), io);
+  const done = serve(f.home, { port: 0, open: false, cwd: f.billing, view: join(f.dir, "view"), signal: controller.signal }, async () => ({ code: 0, out: "", err: "" }), io);
   t.after(async () => {
     controller.abort();
     assert.equal(await Promise.race([done, wait(5000, "still serving", { ref: false })]), 0);

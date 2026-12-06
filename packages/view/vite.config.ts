@@ -1,7 +1,7 @@
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "vitest/config";
 
-// In dev, Vite serves the page, and /api and every POST go to `sous serve --new-page` on 4318. A
+// In dev, Vite serves the page, and /api and every POST go to `sous serve` on 4318. A
 // GET for a page stays with Vite. The server refuses a Host other than its own and any Origin, so
 // the proxy sets the Host and removes the Origin.
 const sous = "http://127.0.0.1:4318";

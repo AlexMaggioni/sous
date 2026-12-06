@@ -1,13 +1,12 @@
-// sous serve: the page on 127.0.0.1. Each read of a page reads the run files again, so the page
-// sees what the workers and the commands wrote, and its script reads it again each second. A
-// button or the box posts JSON, and the server does what the command of the same name does.
+// sous serve: the built page of packages/view on 127.0.0.1. It serves the page's JSON under /api,
+// its files from the view folder, and index.html for any other path, where the page's router takes
+// it. Each read of the JSON reads the run files again, so the page sees what the workers and the
+// commands wrote. A button or the box posts JSON, and the server does what the command of the same
+// name does.
 //
 // Only the page itself may call the server: it answers only when the Host header names 127.0.0.1
 // or localhost with its port, a post must say it sends JSON, which a form on another site cannot
 // send without asking first, and an Origin, when the browser sends one, must be the page's own.
-//
-// With --new-page it serves the built page of packages/view instead: its JSON under /api, its
-// files from the view folder, and index.html for any other path, where the page's router takes it.
 
 import { spawn } from "node:child_process";
 import { existsSync, readFileSync, statSync } from "node:fs";
@@ -21,7 +20,6 @@ import { agentRows, agentView, mcpRows, mcpView, skillRows, skillView, workflowR
 import { joinApps } from "./command.js";
 import { topRuns } from "./helpers.js";
 import type { HomePaths } from "./home.js";
-import { homePage, missingPage, runPage, transcriptPage } from "./page.js";
 import { readRecord, runPaths } from "./store.js";
 
 /** What a button or the box asks for, as the command of the same name. */
@@ -42,11 +40,6 @@ const TRIES = 20;
 const BODY_LIMIT = 1024 * 1024;
 /** A run id or a member's name in an address. */
 const NAME = /^\w[\w.-]*$/;
-
-const ASSETS: Record<string, { file: string; type: string }> = {
-  "/page.css": { file: "page.css", type: "text/css; charset=utf-8" },
-  "/page.js": { file: "page.js", type: "text/javascript; charset=utf-8" },
-};
 
 const HEADERS = {
   "content-security-policy": "default-src 'self'; style-src 'self'; script-src 'self'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
@@ -248,11 +241,11 @@ function partsOf(path: string): string[] | undefined {
 
 /**
  * Serves the page for the home until Ctrl-C, a stop signal or an abort of `signal`, and gives the
- * exit code. perform does what a button or the box asks, as the commands do. With `newPage` it
- * serves the built page of the view folder, with `cwd` as the project of /api/home, and `view`
- * names that folder in place of the one sous carries or builds.
+ * exit code. perform does what a button or the box asks, as the commands do. It serves the built
+ * page of the view folder, with `cwd` as the project of /api/home, and `view` names that folder in
+ * place of the one sous carries or builds.
  */
-export async function serve(home: HomePaths, options: { port?: number; open: boolean; cwd: string; newPage: boolean; view?: string; signal?: AbortSignal }, perform: (action: PageAction) => Promise<Answer>, io: { out(text: string): void; err(text: string): void }): Promise<number> {
+export async function serve(home: HomePaths, options: { port?: number; open: boolean; cwd: string; view?: string; signal?: AbortSignal }, perform: (action: PageAction) => Promise<Answer>, io: { out(text: string): void; err(text: string): void }): Promise<number> {
   let port = options.port ?? PORT;
   const hosts = () => [`127.0.0.1:${port}`, `localhost:${port}`];
 
@@ -288,26 +281,11 @@ export async function serve(home: HomePaths, options: { port?: number; open: boo
       return json(response, statusOf(answer.code), answer);
     }
     if (request.method !== "GET" && request.method !== "HEAD") return reply(response, 405, "text/plain; charset=utf-8", "The page only reads and posts.");
-    if (options.newPage && parts[0] === "api" && Object.hasOwn(CATALOG, parts[1] ?? "") && parts.length <= 3) return catalog(response, home, options.cwd, parts[1]!, parts[2], new URL(target.startsWith("/") ? `http://127.0.0.1${target}` : target, "http://127.0.0.1").searchParams.get("project") ?? undefined);
-    if (options.newPage) return page(parts, path, response);
-    const asset = ASSETS[path];
-    if (asset) return reply(response, 200, asset.type, readFileSync(new URL(`../page/${asset.file}`, import.meta.url), "utf8"));
-    if (path === "/favicon.ico") return reply(response, 204, "text/plain", "");
-    const html = "text/html; charset=utf-8";
-    if (parts.length === 0) return reply(response, 200, html, homePage(home));
-    const [runs, id, members, member, ...rest] = parts;
-    if (runs === "runs" && id && NAME.test(id) && members === undefined) {
-      const page = runPage(home, id);
-      return page ? reply(response, 200, html, page) : reply(response, 404, html, missingPage(`There is no run ${id}.`));
-    }
-    if (runs === "runs" && id && NAME.test(id) && members === "members" && member && NAME.test(member) && rest.length === 0) {
-      const page = transcriptPage(home, id, member);
-      return page ? reply(response, 200, html, page) : reply(response, 404, html, missingPage(`Run ${id} has no member ${member}.`));
-    }
-    return reply(response, 404, html, missingPage("There is no such page."));
+    if (parts[0] === "api" && Object.hasOwn(CATALOG, parts[1] ?? "") && parts.length <= 3) return catalog(response, home, options.cwd, parts[1]!, parts[2], new URL(target.startsWith("/") ? `http://127.0.0.1${target}` : target, "http://127.0.0.1").searchParams.get("project") ?? undefined);
+    return page(parts, path, response);
   }
 
-  /** A GET of the new page, in the order of DESIGN.md section 2. */
+  /** A GET of the page, in the order of DESIGN.md section 2. */
   function page(parts: string[], path: string, response: ServerResponse): void {
     const [first, second, third, ...rest] = parts;
     if (first === "api") {
@@ -327,8 +305,6 @@ export async function serve(home: HomePaths, options: { port?: number; open: boo
     const top = folder && first !== undefined && second === undefined ? viewFile(folder, first) : undefined;
     if (top) return file(response, top.type, top.body, "no-store");
     if (path === "/favicon.ico") return reply(response, 204, "text/plain", "");
-    const asset = ASSETS[path];
-    if (asset) return reply(response, 200, asset.type, readFileSync(new URL(`../page/${asset.file}`, import.meta.url), "utf8"));
     if (!folder) return reply(response, 503, "text/plain; charset=utf-8", "The page is not built. Run pnpm build.");
     return file(response, "text/html; charset=utf-8", readFileSync(join(folder, "index.html")), "no-store");
   }

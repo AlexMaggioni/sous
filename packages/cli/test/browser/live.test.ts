@@ -33,7 +33,7 @@ for (const theme of THEMES) {
     const fixture = fixtureHome(t);
     const w = fixture.world;
     const live = liveRun(w, "r-3f9a");
-    const url = await w.serve(["--new-page"], fixture.here);
+    const url = await w.serve([], fixture.here);
     const story = await open(new URL("/runs/r-3f9a", url).href, "desktop", theme);
     const { page } = story;
     const pane = page.locator("#pane");

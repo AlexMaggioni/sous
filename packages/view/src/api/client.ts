@@ -1,6 +1,6 @@
 import type { Answer, Missing } from "./contract.ts";
 
-// The one way the page reads from and posts to `sous serve --new-page`.
+// The one way the page reads from and posts to `sous serve`.
 
 /**
  * A read or post that sous serve refused, with its words for it, such as a Missing body's error,

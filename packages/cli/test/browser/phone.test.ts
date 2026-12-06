@@ -25,11 +25,11 @@ after(async () => {
 
 let served: Promise<{ fixture: Fixture; url: string }> | undefined;
 
-/** E's fixture home and the address of its `sous serve --new-page`, made on the first call. */
+/** E's fixture home and the address of its `sous serve`, made on the first call. */
 function server(): Promise<{ fixture: Fixture; url: string }> {
   served ??= (async () => {
     const fixture = fixtureHome({ after: (end) => void ends.push(end) });
-    const url = await fixture.world.serve(["--new-page"], fixture.here);
+    const url = await fixture.world.serve([], fixture.here);
     return { fixture, url };
   })();
   return served;

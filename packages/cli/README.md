@@ -36,8 +36,9 @@ at low effort, with `SOUS_LIVE=1`. The header of `test/live/stories.test.ts` sho
 
 ## Inside
 
-The package depends only on `@sous-run/harnesses`, yaml and smol-toml. `page/` holds the page's
-stylesheet and script, and `skill/sous/` the skill an agent reads to drive sous.
+The package depends only on `@sous-run/harnesses`, yaml and smol-toml. `skill/sous/` holds the
+skill an agent reads to drive sous. A packed sous also carries `view/`, the built page of
+`packages/view`, which `scripts/pack.mjs` copies in before the pack.
 
 | File | What it holds |
 | --- | --- |
@@ -58,10 +59,8 @@ stylesheet and script, and `skill/sous/` the skill an agent reads to drive sous.
 | `src/command.ts` | a route's command, and the program `sous join` opens |
 | `src/show.ts` | what `sous status` and `sous log` print |
 | `src/serve.ts` | `sous serve`, the page's server |
-| `src/page.ts` | the HTML of the runs page, a run's page and a member's transcript |
-| `src/api.ts` | the JSON the new page reads: the runs and their projects, and one run with its team and thread |
-| `src/catalog.ts` | the JSON of the new page's workflows, agents, skills and MCP servers, from each known project and the user's folders |
+| `src/api.ts` | the JSON the page reads: the runs and their projects, and one run with its team and thread |
+| `src/catalog.ts` | the JSON of the page's workflows, agents, skills and MCP servers, from each known project and the user's folders |
 | `src/redact.ts` | hiding the credentials in the text the catalog sends |
 | `src/avatar.ts` | an agent's avatar, a shape and a color picked from its name |
-| `src/graph.ts` | the team as an SVG graph |
-| `src/markdown.ts` | the Markdown the page shows, escaped |
+| `src/markdown.ts` | the Markdown marks taken out of a one-line summary |

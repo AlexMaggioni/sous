@@ -1,5 +1,5 @@
 // The Build pages' stories (PLAN.md gates 7 and 8, with gate 12's axe and keyboard on their
-// screens). Each test starts `sous serve --new-page` with the page pnpm build makes, and opens it in
+// screens). Each test starts `sous serve` with the page pnpm build makes, and opens it in
 // Chromium at 1440x900 in the light and the dark theme. Each screen passes axe, and each page closes
 // with no console error, page error or CSP violation.
 //
@@ -276,7 +276,7 @@ async function mcpScreens(page: Page, url: string, fixture: Fixture): Promise<vo
 
 test("the Build pages show a workflow, an agent, the agents list, skills and MCP servers, with their hints", async (t) => {
   const fixture = fixtureHome(t);
-  const url = await fixture.world.serve(["--new-page"], fixture.here);
+  const url = await fixture.world.serve([], fixture.here);
 
   for (const theme of THEMES) {
     await t.test(`in ${theme}`, async () => {
@@ -398,7 +398,7 @@ test("an avatar line sets the avatar everywhere the agent shows, a missing line 
 
   const run = await runToEnd(w, "--team", "painter,sketcher", "Paint the fence.");
   assert.equal(run.status, "done", JSON.stringify(run));
-  const url = await w.serve(["--new-page"]);
+  const url = await w.serve();
 
   for (const theme of THEMES) {
     await t.test(`in ${theme}`, async () => {

@@ -1,6 +1,6 @@
 // B6 in docs/features/view/DESIGN.md: Join from the page. POST /runs/<id>/join opens an app on the
 // line that runs sous join for the member, and GET /api/join-apps lists the apps. Each test sets
-// SOUS_JOIN_LOG before it starts sous serve --new-page, so the server lists all four apps and
+// SOUS_JOIN_LOG before it starts sous serve, so the server lists all four apps and
 // writes each open as a JSON line to that file instead of opening an app.
 
 import assert from "node:assert/strict";
@@ -19,7 +19,7 @@ interface Logged {
   line: string;
 }
 
-/** A world with a writer and an editor agent, served with --new-page and a join log of its own. */
+/** A world with a writer and an editor agent, served with sous serve and a join log of its own. */
 async function served(t: { after(fn: () => void): void }): Promise<{ w: World; url: string; logFile: string }> {
   const w = world(t, [
     { match: "^Write the notes\\.$", hold: "never-made", calls: [], answer: "Working." },
@@ -33,7 +33,7 @@ async function served(t: { after(fn: () => void): void }): Promise<{ w: World; u
   w.agent("reader", "You read the notes.\n");
   const logFile = join(w.dir, "join.log");
   process.env.SOUS_JOIN_LOG = logFile;
-  const url = await w.serve(["--new-page"]);
+  const url = await w.serve();
   return { w, url, logFile };
 }
 

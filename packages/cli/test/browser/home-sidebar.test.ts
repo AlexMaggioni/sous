@@ -1,5 +1,5 @@
 // The stories of Home, the sidebar and Start (PLAN.md gates 6 and 10). Each test starts
-// `sous serve --new-page` in E's here project of the fixture home (helpers/fixture-home.ts), with
+// `sous serve` in E's here project of the fixture home (helpers/fixture-home.ts), with
 // the page pnpm build makes, and opens it in Chromium at 1440x900 in the light and the dark theme.
 // Each screen passes axe, and each page closes with no console error, page error or CSP violation.
 //
@@ -50,7 +50,7 @@ async function shown(page: Page, ids: string[]): Promise<boolean[]> {
 
 test("the sidebar switches between Run and Build, and keeps its grouping and its folds through a reload", async (t) => {
   const fixture = fixtureHome(t);
-  const url = await fixture.world.serve(["--new-page"], fixture.here);
+  const url = await fixture.world.serve([], fixture.here);
   const home = await homeAt(url);
   const billing = home.projects.find((project) => project.dir === fixture.here);
   assert.ok(billing, "billing-api is a known project");
@@ -152,7 +152,7 @@ async function startRun(page: Page): Promise<string> {
 test("Start begins a session, a team and a workflow, and each new run's page opens and shows in the sidebar", async (t) => {
   const fixture = fixtureHome(t);
   const w = fixture.world;
-  const url = await w.serve(["--new-page"], fixture.here);
+  const url = await w.serve([], fixture.here);
   const home = homePaths(w.home);
 
   for (const theme of THEMES) {

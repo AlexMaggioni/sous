@@ -31,6 +31,9 @@ the 0.1.0 service before you upgrade, as the last part says.
   or a kill, with each member's session.
 - Members are agent files: `.claude/agents/<name>.md` in the project or the home folder, else
   `.codex/agents/<name>.toml`. A name with no file runs as a plain session.
+- An agent file's avatar line, `avatar: { shape: hex, color: teal }`, or
+  `avatar = { shape = "hex", color = "teal" }` in a Codex file, sets the agent's avatar on the
+  page. Without the line, sous picks one from the name. `sous check` names a bad line.
 
 ### Commands
 
@@ -39,18 +42,40 @@ the 0.1.0 service before you upgrade, as the last part says.
   `<member>.effort=<level>`, and `--env-file <path>`.
 - `sous wait <run> [--timeout N] [--json]`.
 - `sous status [run] [--json]` and `sous log <run> [-f]`.
-- `sous tell <run> [member] "<text>"`, `sous approve <run> [member]` and
-  `sous join <run> <member>`.
+- `sous tell <run> [member] "<text>"`, and `sous tell <run> a,b "<text>"`, which tells each of the
+  members the same text. The page's thread shows it once.
+- `sous approve <run> [member] [--note "<text>"]`, which sends the note after `Approved.` and a
+  blank line, and `sous join <run> <member>`.
 - `sous stop <run>`, `sous resume <run>` and `sous discard <run>`.
-- `sous check <workflow>`.
-- `sous serve [--port N] [--no-open]`, a page of the runs with each run's thread, its team as a
-  graph, each member's transcript, and a box to tell or answer a member.
+- `sous check <workflow>`, with the problems of its members' agent files, and
+  `sous check <agent>` for an agent file when no workflow has that name.
+- `sous serve [--port N] [--no-open]`, the page below.
 - `sous version` and `sous help`.
 
 The exit codes of `sous wait` and `sous run --wait` changed: 0 done, 1 failed, 2 a wrong call or
 an unknown run, 3 waits for the person, 4 stopped, 5 `--timeout` passed. In 0.1.0, 2 was paused,
 3 stopped and 4 waits for an answer. `wait --json` prints
 `{ id, status, result, reason, question }`.
+
+### The page
+
+- `sous serve` opens a page of the runs in the browser. Its sidebar has two modes. Run has Home,
+  which lists what needs you first, Start a run, and the runs, grouped by status or by project, the
+  repository each run works in. Build shows the workflows, agents, skills and MCP servers of your
+  projects and your home folder.
+- A run's page is its team as a graph, with the thread beside it, which folds to a thin rail. The
+  page reads the run again each second, so a new message, a status change or what a member does
+  now shows with no reload.
+- The box answers a question, approves, sends the work back with a note, or writes to one member,
+  several or `@everyone`, named with @.
+- A member's card has Message and Join. Join opens `sous join <run> <member>` in paradev,
+  Terminal, iTerm or Ghostty, whichever the machine has. Copy command copies that command.
+- Start begins a run of each size, in the folder `sous serve` started in or in the project of an
+  earlier run, and opens its page.
+- An agent's page shows its avatar, model, effort, tools, MCP servers, the workflows that use it,
+  and the `skills:` line of its file. A session loads its skills as before, whatever the line says.
+- There is no page for a member's transcript. The page works at 1440 pixels wide and on a phone,
+  in light and dark.
 
 ### Gone
 
@@ -61,8 +86,8 @@ an unknown run, 3 waits for the person, 4 stopped, 5 `--timeout` passed. In 0.1.
   `doctor`, `guide`, `skill`, `hook` and `update`, and `sous --version`. `sous tell` with a note
   sends work back, and the page's Send back does the same.
 - The flags `--place`, `--model`, `--concurrency`, `--budget`, `--event`, `--latest`, `--same`,
-  `--note`, `--dry-run`, `--answers` and `status --since` and `--line`, and the `next` calls in
-  each JSON reply.
+  `--dry-run` and `--answers`, `resume --note`, and `status --since` and `--line`, and the `next`
+  calls in each JSON reply.
 - Agents and MCP servers from rulesync. Generate the agents into `.claude/agents` with
   `npx rulesync generate`.
 - The `config.json` keys other than `claudePath` and `codexPath`, notifications, and the home's

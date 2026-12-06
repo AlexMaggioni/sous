@@ -1,5 +1,5 @@
-// The home folder's paths on the served page (stage 6, F6 and F12). It starts `sous serve
-// --new-page` on the fixture home (helpers/fixture-home.ts), whose projects sit under the server's
+// The home folder's paths on the served page (stage 6, F6 and F12). It starts `sous serve` on
+// the fixture home (helpers/fixture-home.ts), whose projects sit under the server's
 // HOME, as E's ~/code/<project> do. A path under HOME reads "~/...": r-2b7e's Works in at 375 keeps
 // its label on one line and shows ~/code/web, its meta stays one row at 1440, and the workflow
 // page's file reads ~/... and wraps inside 375. The workflow page's Start fields stack each label
@@ -16,7 +16,7 @@ import { FIXTURE_NOW, fixtureHome } from "../helpers/fixture-home.js";
 after(closeBrowser);
 
 const fixture = fixtureHome({ after });
-const url = await fixture.world.serve(["--new-page"], fixture.here);
+const url = await fixture.world.serve([], fixture.here);
 
 /** How each page runs: no motion, and the clock at the fixture's now. */
 const OPTIONS = { reducedMotion: true, now: FIXTURE_NOW };

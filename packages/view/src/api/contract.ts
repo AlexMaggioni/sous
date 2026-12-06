@@ -1,7 +1,7 @@
-// The JSON the page reads from `sous serve --new-page`, as section 1 of
-// docs/features/view/DESIGN.md gives it. It imports nothing. cli takes these types with
-// `import type ... from "@sous-run/view"`, so nothing of the view ships in cli's code. Each comment
-// names the cli source as file and function, and "new Bn" names the backend change that makes it.
+// The JSON the page reads from `sous serve`, as section 1 of docs/features/view/DESIGN.md gives
+// it. It imports nothing. cli takes these types with `import type ... from "@sous-run/view"`, so
+// nothing of the view ships in cli's code. Each comment names the cli source as file and function,
+// and "new Bn" names the backend change that makes it.
 
 export type RunStatus = "running" | "waiting" | "done" | "failed" | "stopped" | "interrupted"; // show.ts shownStatus
 export type Program = "claude" | "codex"; // store.ts ResolvedAgent.program
@@ -33,7 +33,7 @@ export interface RunRow {
   status: RunStatus; // show.ts shownStatus
   size: Size;
   project: Project; // new B4, of RunRecord.projectDir
-  needsYou: boolean; // the run or one of its helpers needs the person, as page.ts groupOf
+  needsYou: boolean; // the run or one of its helpers needs the person, api.ts groupOf
   needs: Need[]; // show.ts openQuestions, oldest seq first
   holder?: { member: string; state: MemberWord; now?: string }; // new, api.ts holderOf, now as in MemberView
   avatars: MemberAvatar[]; // new B1
@@ -78,7 +78,7 @@ export interface MemberView {
   avatar: Avatar; // new B1, RunRecord.agents[name].avatar, else pickAvatar(agent)
   state: MemberWord; // new, api.ts memberWord
   lit: boolean; // api.ts litOf
-  now?: string; // api.ts liveLine, page.ts's typing line as one string, E's "X is <now>"
+  now?: string; // api.ts liveLine, one string, E's "X is <now>"
   last?: string; // new, api.ts lastSaid, the member's last text in its transcript
   turns: number; // api.ts turnCount
   session?: string; branch?: string; // MemberState.sessionId, and MemberState.branch, else RunRecord.branch

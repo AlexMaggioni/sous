@@ -1,5 +1,5 @@
-// The accessibility story of the new page (PLAN.md gate 12): axe on every screen, axe with each
-// panel open, and focus that shows on every tab stop. It starts `sous serve --new-page` on the
+// The accessibility story of the page (PLAN.md gate 12): axe on every screen, axe with each
+// panel open, and focus that shows on every tab stop. It starts `sous serve` on the
 // fixture home (helpers/fixture-home.ts) and opens every screen of helpers/screens.ts at 1440x900
 // and 375x812, with reduced motion and the clock at FIXTURE_NOW.
 //
@@ -33,7 +33,7 @@ const THEMES: Theme[] = ["light", "dark"];
 const OPTIONS = { reducedMotion: true, now: FIXTURE_NOW };
 
 const fixture = fixtureHome({ after });
-const url = await fixture.world.serve(["--new-page"], fixture.here);
+const url = await fixture.world.serve([], fixture.here);
 const home = homePaths(fixture.world.home);
 
 /** Opens `path` of the served page at `size` in `theme`. */

@@ -45,7 +45,7 @@ for (const theme of THEMES) {
   test(`the run page filters, folds and posts in ${theme}`, async (t) => {
     const fixture = fixtureHome(t);
     const w = fixture.world;
-    const url = await w.serve(["--new-page"], fixture.here);
+    const url = await w.serve([], fixture.here);
     const story = await open(new URL("/runs/r-7k2m", url).href, "desktop", theme);
     const { page } = story;
     const pane = page.locator("#pane");

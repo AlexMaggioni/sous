@@ -1,6 +1,6 @@
 // B4, B5 and B8's discard in docs/features/view/DESIGN.md: POST /runs starts a run in a known
 // project in one of three sizes, and POST /runs/<id>/discard deletes a run that ended. Each test
-// runs sous serve --new-page as a process of its own, since a start spawns the worker by
+// runs sous serve as a process of its own, since a start spawns the worker by
 // process.argv[1].
 
 import assert from "node:assert/strict";
@@ -48,7 +48,7 @@ async function apiRun(url: string, id: string): Promise<Run> {
   return json;
 }
 
-/** A world with a writer and an editor agent, and a workflow notes with an input topic, served with --new-page. */
+/** A world with a writer and an editor agent, and a workflow notes with an input topic, served with sous serve. */
 async function served(t: { after(fn: () => void): void }): Promise<{ w: World; url: string }> {
   const w = world(t, [
     { match: "^Finish it\\.$", calls: [handoff("Finished.")], answer: "Done." },
@@ -57,7 +57,7 @@ async function served(t: { after(fn: () => void): void }): Promise<{ w: World; u
   w.agent("writer", "You write the notes.\n");
   w.agent("editor", "You edit the notes.\n");
   w.workflow("notes", ["---", "name: notes", "inputs:", "  topic: { type: string, required: true }", "start: writer", "team:", "  writer:", "    to: [done]", "---", "Write about {{topic}}.", ""].join("\n"));
-  const url = await w.serve(["--new-page"]);
+  const url = await w.serve();
   return { w, url };
 }
 

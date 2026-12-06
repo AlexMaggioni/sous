@@ -1,7 +1,6 @@
-// The JSON the new page reads, made from the run files at each read: Home for GET /api/home and
-// Run for GET /api/runs/<id>. The types are the view package's contract, section 1 of
-// docs/features/view/DESIGN.md. This file keeps its own text and number versions of page.ts's
-// helpers, so page.ts stays as it is until the old page goes.
+// The JSON the page reads, made from the run files at each read: Home for GET /api/home and Run for
+// GET /api/runs/<id>. The types are the view package's contract, section 1 of
+// docs/features/view/DESIGN.md.
 //
 // A member's avatar is the one run.json stored when the run started, else, for a run from before
 // avatar lines, the pick from the agent's name.
@@ -43,7 +42,7 @@ const RUN_ID = /^[A-Za-z0-9][A-Za-z0-9_-]*$/;
 /** How much of a transcript's end tells what a member does now and what it said last. */
 const TAIL = 64 * 1024;
 
-// Text, as page.ts writes it.
+// Text.
 
 /** The text on one line, cut to `width` characters. */
 function flat(text: string, width: number): string {

@@ -1,4 +1,4 @@
-// The JSON the new page reads: Home and Run, built from fixture runs written with the run store's
+// The JSON the page reads: Home and Run, built from fixture runs written with the run store's
 // own functions in a temp folder.
 
 import assert from "node:assert/strict";
