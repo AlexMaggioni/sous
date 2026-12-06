@@ -1,9 +1,10 @@
-import type { EnsureQueryDataOptions, QueryClient, QueryKey } from "@tanstack/react-query";
+import type { FetchQueryOptions, QueryClient, QueryKey } from "@tanstack/react-query";
 import { createRootRouteWithContext, createRoute, createRouter, defaultStringifySearch, useMatch } from "@tanstack/react-router";
 import type { Size } from "./api/contract.ts";
 import {
   agentQuery,
   agentsQuery,
+  EACH_SECOND,
   homeQuery,
   mcpQuery,
   mcpServerQuery,
@@ -43,14 +44,18 @@ interface Context {
 /** How long a loader waits for its read before its page shows anyway. */
 const PATIENCE_MS = 1000;
 
-/** Reads `options` into the page's cache, for PATIENCE_MS at most, and never fails. */
-async function preload<Data, Key extends QueryKey>(queries: QueryClient | undefined, options: EnsureQueryDataOptions<Data, Error, Data, Key>): Promise<void> {
+/**
+ * Reads `options` into the page's cache, for PATIENCE_MS at most, and never fails. An answer in the
+ * cache that is a second old or more is read again, so a page that shows again, such as a run the
+ * person left and comes back to, opens on what it holds now rather than on what it held then.
+ */
+async function preload<Data, Key extends QueryKey>(queries: QueryClient | undefined, options: FetchQueryOptions<Data, Error, Data, Key>): Promise<void> {
   if (!queries) return;
   let patience: ReturnType<typeof setTimeout> | undefined;
   const waited = new Promise<void>((done) => {
     patience = setTimeout(done, PATIENCE_MS);
   });
-  await Promise.race([queries.ensureQueryData(options).then(
+  await Promise.race([queries.fetchQuery({ ...options, staleTime: EACH_SECOND }).then(
     () => undefined,
     () => undefined,
   ), waited]);
@@ -108,11 +113,18 @@ const runRoute = createRoute({
   getParentRoute: () => root,
   path: "/runs/$id",
   validateSearch: (search: Record<string, unknown>): RunSearch => strings(search, ["from", "to", "member"]),
-  loader: ({ context, params }) => preload(context.queries, runQuery(params.id)),
+  // The loader notes when the visit started, as it judges the cached run's age then, and RunPage
+  // counts the run current from that time (RunPage's `visited`).
+  loader: async ({ context, params }) => {
+    const visited = Date.now();
+    await preload(context.queries, runQuery(params.id));
+    return { visited };
+  },
   component: function Run() {
     const { id } = runRoute.useParams();
+    const { visited } = runRoute.useLoaderData();
     const member = useMatch({ from: memberRoute.id, shouldThrow: false })?.params.member;
-    return <RunPage key={id} id={id} member={member} search={runRoute.useSearch()} />;
+    return <RunPage key={id} id={id} member={member} search={runRoute.useSearch()} visited={visited} />;
   },
 });
 const memberRoute = createRoute({ getParentRoute: () => runRoute, path: "$member", component: () => null });
@@ -228,8 +240,17 @@ const routeTree = root.addChildren([
 const stringifySearch = (search: Record<string, unknown>) => defaultStringifySearch(search).replaceAll("%7E", "~");
 
 // A preload's answer lives in the query cache, so the router keeps no loader answer of its own
-// and runs a route's loader again on each visit, which finds the cache's answer.
-export const router = createRouter({ routeTree, context: {}, defaultPreload: "intent", defaultPreloadStaleTime: 0, stringifySearch });
+// and runs a route's loader again on each visit, which finds the cache's answer. A visit waits for
+// that loader, for PATIENCE_MS at most, even to a page the router still holds from a visit before,
+// so a page the person comes back to opens on what it holds now (preload).
+export const router = createRouter({
+  routeTree,
+  context: {},
+  defaultPreload: "intent",
+  defaultPreloadStaleTime: 0,
+  defaultStaleReloadMode: "blocking",
+  stringifySearch,
+});
 
 declare module "@tanstack/react-router" {
   interface Register {

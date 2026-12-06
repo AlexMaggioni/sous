@@ -6,7 +6,7 @@ import { ariaShortcut, isShortcut, shortcutLabel } from "../ui/keys.ts";
 import { focusQuiet } from "../ui/panel.ts";
 import { PHONE, useMedia } from "../ui/use-media.ts";
 import { keepSideHidden, readSideHidden, rememberPage } from "./prefs.ts";
-import { SearchPalette } from "./search.tsx";
+import { SearchPalette, usePrefetchSearch } from "./search.tsx";
 import { Sidebar } from "./sidebar.tsx";
 import { Topbar } from "./topbar.tsx";
 
@@ -63,6 +63,9 @@ export function Shell() {
   useEffect(() => {
     if (shown !== undefined) rememberPage(shown);
   }, [shown]);
+
+  // Once the first page shows, the palette's lists are read while the browser is idle.
+  usePrefetchSearch(shown !== undefined);
 
   // A phone keeps its drawer, whatever the kept choice says.
   const hiding = !phone && hidden;

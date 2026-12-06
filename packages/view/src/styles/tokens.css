@@ -70,6 +70,7 @@
   --dur-msg: 200ms;
   --dur-toast: 200ms;
   --dur-pane: 200ms;
+  --dur-side: 200ms;
   /* Base UI sets these on its parts as they open, fold or follow a swipe. Here are their values
      where no part sets them: a popup grows from its center, a fold takes its content's height,
      and a sheet has not moved. */

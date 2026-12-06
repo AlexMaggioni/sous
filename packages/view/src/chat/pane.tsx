@@ -24,6 +24,8 @@ export interface PaneProps {
    * while the pane is not folded.
    */
   shown?: boolean;
+  /** Whether `run` was read as the page opened or after, as Thread's `current`. Without it, it was. */
+  current?: boolean;
   /** Folds the pane to its rail, or opens it again. */
   onFold: () => void;
   onSelect: (selection: Selection) => void;
@@ -42,7 +44,7 @@ function speakersOf(run: Run): string[] {
 }
 
 /** E's paneHtml: the pane, and the rail style.css shows in its place while .pane-closed is set. */
-export function Pane({ run, selection, aim, folded, shown = !folded, onFold, onSelect, onHover }: PaneProps) {
+export function Pane({ run, selection, aim, folded, shown = !folded, current = true, onFold, onSelect, onHover }: PaneProps) {
   const fold = useRef<HTMLButtonElement>(null);
   const open = useRef<HTMLButtonElement>(null);
   const moved = useRef(false);
@@ -80,7 +82,7 @@ export function Pane({ run, selection, aim, folded, shown = !folded, onFold, onS
           </button>
         </div>
         <FilterBar run={run} selection={selection} onSelect={onSelect} />
-        <Thread run={run} selection={selection} shown={shown} onSelect={onSelect} onHover={onHover} />
+        <Thread run={run} selection={selection} shown={shown} current={current} onSelect={onSelect} onHover={onHover} />
         <Box run={run} aim={aim} />
       </aside>
       <aside className="rail" aria-label="Thread, folded">

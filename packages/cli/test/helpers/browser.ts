@@ -93,20 +93,36 @@ export async function open(url: string, size: Size, theme: Theme, options: OpenO
 }
 
 /**
- * After two frames, so a transition that a change just started has begun, waits for each animation
- * and transition of the page that ends, and says how many still run. A loop that runs forever, such
- * as a spinner, never ends and is left out. A string, as this package's TypeScript has no DOM types.
+ * Waits until the page is still, and says whether it got there within 5 seconds. First it waits
+ * until Base UI marks no part as starting or ending (data-starting-style, data-ending-style), as a
+ * part's transition starts only once that mark goes. Then it counts the animations and transitions
+ * that end and still run, two frames apart, waiting for each it finds, and is done once two counts
+ * in a row find none and no mark. A loop that runs forever, such as a spinner, never ends and is
+ * left out. A string, as this package's TypeScript has no DOM types.
  */
-const SETTLE = `new Promise((frame) => requestAnimationFrame(() => requestAnimationFrame(frame)))
-  .then(() => {
-    const ending = () => document.getAnimations().filter((each) => each.playState !== "finished" && each.effect?.getComputedTiming().iterations !== Infinity);
-    return Promise.all(ending().map((each) => each.finished.catch(() => undefined))).then(() => ending().length);
-  })`;
+const SETTLE = `(async () => {
+  const frames = () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+  const marked = () => document.querySelector("[data-starting-style], [data-ending-style]") !== null;
+  const ending = () => document.getAnimations().filter((each) => each.playState === "running" && each.effect?.getComputedTiming().iterations !== Infinity);
+  const until = performance.now() + 5000;
+  await frames();
+  while (marked() && performance.now() < until) await frames();
+  let quiet = 0;
+  while (quiet < 2 && performance.now() < until) {
+    await frames();
+    const running = ending();
+    if (running.length === 0 && !marked()) quiet += 1;
+    else {
+      quiet = 0;
+      await Promise.all(running.map((each) => each.finished.catch(() => undefined)));
+    }
+  }
+  return quiet >= 2;
+})()`;
 
-/** Waits until no animation or transition of the page that ends still runs, for a measure or a shot. */
+/** Waits until no animation or transition of the page that ends still runs, nor is about to start, for a measure or a shot. */
 export async function settled(page: Page): Promise<void> {
-  for (let round = 0; round < 10; round += 1) if ((await page.evaluate(SETTLE)) === 0) return;
-  assert.fail(`The page at ${page.url()} kept starting animations.`);
+  assert.ok(await page.evaluate(SETTLE), `The page at ${page.url()} kept starting animations.`);
 }
 
 /**

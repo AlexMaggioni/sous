@@ -56,15 +56,25 @@ svg.av { flex: none; display: inline-block; vertical-align: middle; overflow: vi
 .nav-item.disabled { color: var(--text-muted); cursor: default; }
 .nav-item.disabled:hover { background: none; }
 
-/* Not in E: the sidebar hides above 760 wide. .app's data-side is the one place that says so, and
-   nothing moves as it changes. The Show button sits at the main area's top left, and the pages'
-   tops make room for it. */
+/* Not in E: the sidebar hides above 760 wide. .app's data-side is the one place that says so. As
+   it changes, the sidebar's column narrows to 0 or widens back. The sidebar keeps its full width
+   and sits at the column's right end, and .app clips what passes its left edge, so the sidebar
+   moves with the column through layout alone: its text never wraps, and its right edge is the
+   column's on every frame, even when a second press midway turns the slide back. It turns visible
+   as it starts to show, and invisible once its slide out ends, which takes it out of the tab order
+   and the accessibility tree. The Show button sits at the main area's top left, and the pages'
+   tops make room for it on the same curve and duration as the column, so their text moves
+   smoothly. */
 .side-top .hide-side { margin-left: auto; margin-right: -6px; }
 .side-search { padding: 0 8px 6px; }
 .side-search kbd { font: inherit; font-size: 12px; }
-.app[data-side="hidden"] { grid-template-columns: minmax(0, 1fr); }
-.app[data-side="hidden"] > .side { display: none; }
+.app[data-side] { overflow-x: clip; transition: grid-template-columns var(--dur-side) var(--ease-out); }
+.app[data-side] > .side { width: var(--side-w); justify-self: unsafe end; }
+.app[data-side="hidden"] { grid-template-columns: 0px minmax(0, 1fr); }
+.app[data-side="hidden"] > .side { visibility: hidden; transition: visibility var(--dur-side) var(--ease-out); }
 .show-side { position: absolute; top: 16px; left: 12px; z-index: 10; }
+.app[data-side] :is(.page, .run-top) { transition: padding-left var(--dur-side) var(--ease-out); }
+.app[data-side] .canvas-hint { transition: left var(--dur-side) var(--ease-out); }
 .app[data-side="hidden"] :is(.page, .run-top) { padding-left: 56px; }
 .app[data-side="hidden"] .canvas-hint { left: 56px; }
 
@@ -543,6 +553,8 @@ a.chip:hover { background: var(--bg-selected); }
   .msgs { padding: 12px 16px 10px; }
 
   .pop, .pop.small { left: 0 !important; right: 0; top: auto !important; bottom: 0; width: auto; border-radius: 14px 14px 0 0; border-bottom: 0; padding: 8px 16px 20px; max-height: 82vh; overflow: auto; }
+  /* A dialog is a sheet from the bottom too, so the translate that centers it at a wider width goes. */
+  .pop.dialog { translate: none; }
   .pop::before { content: ""; display: block; width: 36px; height: 4px; border-radius: 2px; background: var(--border-strong); margin: 0 auto 10px; }
   .pop .split .menu { top: auto; bottom: calc(100% + 6px); }
   .pop-actions .btn { height: 40px; }
@@ -568,13 +580,21 @@ a.chip:hover { background: var(--bg-selected); }
 .menu.mention [data-highlighted] { background: var(--bg-selected); }
 
 /* The search palette: a Dialog's popup that holds cmdk's parts, which cmdk marks with its own
-   attributes. A row that the keyboard reaches is highlighted as a menu's. It has no motion. Its
-   scrim and popup sit above every other layer: cards 40, menus and selects 50, tooltips and toasts 60. */
-.sheet-scrim.palette-scrim { z-index: 70; }
-.menu.palette { position: fixed; z-index: 71; top: 12vh; left: 50%; transform: translateX(-50%); width: min(560px, calc(100vw - 32px)); padding: 0; overflow: hidden; }
+   attributes. A row that the keyboard reaches is highlighted as a menu's. It opens from the
+   keyboard, so it has no motion: it and its scrim show and leave at once, at full size and
+   opacity, where a menu or a dialog would grow or fade. Margins center it, so it needs no
+   transform. Its scrim and popup sit above every other layer: cards 40, menus and selects 50,
+   tooltips and toasts 60. */
+.sheet-scrim.palette-scrim { z-index: 70; transition: none; }
+.sheet-scrim.palette-scrim[data-starting-style], .sheet-scrim.palette-scrim[data-ending-style] { opacity: 1; }
+.menu.palette { position: fixed; z-index: 71; top: 12vh; left: 0; right: 0; margin-inline: auto; width: min(560px, calc(100vw - 32px)); padding: 0; overflow: hidden; transition: none; }
+.menu.palette[data-starting-style], .menu.palette[data-ending-style] { opacity: 1; transform: none; }
 .palette-field { border-bottom: 1px solid var(--border); padding: 0 12px; }
 .palette-field input { display: block; width: 100%; height: 44px; border: 0; background: none; outline: none; }
 .palette-list { max-height: min(420px, 60vh); overflow-y: auto; padding: 4px; }
+/* Once a list it shows was on its way during this open, the list keeps its full height until the
+   palette closes, so it neither grows nor shrinks as the lists come. */
+.palette-list[data-held] { min-height: min(420px, 60vh); }
 .palette [cmdk-group-heading] { font-size: 12px; color: var(--text-muted); padding: 8px 8px 4px; }
 .palette [cmdk-item] { display: flex; align-items: center; gap: 8px; min-height: 32px; padding: 4px 8px; border-radius: 5px; cursor: pointer; white-space: nowrap; }
 .palette [cmdk-item] svg { color: var(--icon-muted); }
@@ -607,6 +627,7 @@ a.chip:hover { background: var(--bg-selected); }
   .toast[data-starting-style] { transform: none; }
   .btn:not(:disabled):not([aria-disabled="true"]):active, .icon-btn:not(:disabled):active { transform: none; }
   .fold { transition: none; }
+  .app[data-side], .app[data-side] > .side, .app[data-side] :is(.page, .run-top), .app[data-side] .canvas-hint { transition: none; }
   @starting-style { .pop.enter { transform: none; } }
   @starting-style { .msgs .arrived { transform: none; } }
   @media (min-width: 761px) {

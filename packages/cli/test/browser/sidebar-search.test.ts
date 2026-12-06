@@ -17,7 +17,7 @@ import type { Locator, Page } from "playwright";
 import type { AgentRow, Home, WorkflowRow } from "@sous-run/view";
 import { homeOf } from "../../src/api.js";
 import { homePaths } from "../../src/home.js";
-import { axe, closeBrowser, open, type Theme } from "../helpers/browser.js";
+import { axe, closeBrowser, open, settled, type Theme } from "../helpers/browser.js";
 import { fixtureHome } from "../helpers/fixture-home.js";
 
 after(closeBrowser);
@@ -104,6 +104,8 @@ test("the sidebar hides and shows by its buttons and by the shortcut, and keeps 
       // The Hide button hides it, and the focus goes to Show.
       await hideButton(page).click();
       assert.equal(await sideState(page), "hidden");
+      // The sidebar slides out, and shows until its slide ends.
+      await settled(page);
       assert.equal(await page.locator("#side").isVisible(), false);
       assert.ok(await focused(showButton(page)), "Show has the focus");
       const main = await page.locator("main").boundingBox();

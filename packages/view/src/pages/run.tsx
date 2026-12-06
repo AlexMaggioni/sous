@@ -3,7 +3,7 @@ import { useNavigate } from "@tanstack/react-router";
 import { type MouseEvent, useEffect, useRef, useState } from "react";
 import { SousError } from "../api/client.ts";
 import type { Run } from "../api/contract.ts";
-import { runQuery, useDiscarding } from "../api/queries.ts";
+import { EACH_SECOND, runQuery, useDiscarding } from "../api/queries.ts";
 import { Pane } from "../chat/pane.tsx";
 import { Strip } from "../graph/strip.tsx";
 import { TeamGraph } from "../graph/team-graph.tsx";
@@ -59,11 +59,20 @@ function selectionOf(run: Run, member: string | undefined, search: RunSearch): S
   return null;
 }
 
-/** The run page of /runs/$id, and of /runs/$id/$member with that member's card open. */
-export function RunPage({ id, member, search }: { id: string; member?: string; search: RunSearch }) {
+/**
+ * The run page of /runs/$id, and of /runs/$id/$member with that member's card open. `visited` is
+ * when the visit started, in Date.now's milliseconds, as the route's loader noted it before its
+ * read.
+ */
+export function RunPage({ id, member, search, visited }: { id: string; member?: string; search: RunSearch; visited: number }) {
   // A run whose discard is posted is read no more (useDiscarding).
   const discarding = useDiscarding(id);
   const run = useQuery(discarding ? { ...runQuery(id), refetchInterval: false } : runQuery(id));
+  // The run is current once its answer is at most a second older than the visit, as the loader
+  // reads it again when it is older then (router.tsx preload), and keeps it when it is not. An
+  // older answer is the one the cache kept from a visit before, so the thread fades in none of
+  // what the next read adds (Thread's `current`).
+  const current = run.dataUpdatedAt >= visited - EACH_SECOND;
   const navigate = useNavigate();
   // The fold is not kept across visits (Q17).
   const [folded, setFolded] = useState(false);
@@ -178,7 +187,7 @@ export function RunPage({ id, member, search }: { id: string; member?: string; s
         </div>
       </section>
       <div className="pane-slot" id="pane-slot">
-        <Pane run={shown} selection={selection} aim={aim} folded={folded} shown={threadShown} onFold={() => setFolded((was) => !was)} onSelect={select} onHover={setLit} />
+        <Pane run={shown} selection={selection} aim={aim} folded={folded} shown={threadShown} current={current} onFold={() => setFolded((was) => !was)} onSelect={select} onHover={setLit} />
       </div>
       {member ? <MemberCard run={shown} member={member} enter={openedWith === undefined} onClose={closeCard} onOpenThread={openThread} onMessage={message} /> : null}
     </div>

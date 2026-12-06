@@ -43,7 +43,8 @@ function RunItem({ run, now }: { run: RunRow; now: number }) {
 /** A project's group. Its head folds it, and a folded project still shows the runs that need the person. */
 function ProjectGroup({ group, now, onFold }: { group: RunGroup; now: number; onFold: (folded: boolean) => void }) {
   const { waiting } = group;
-  // The waiting runs come first in shown and stay when folded. The panel holds the rest.
+  // The waiting runs come first and stay when folded. The panel holds the rest whether folded or
+  // not, so it folds shut over its height before Base UI hides it.
   return (
     <Collapsible.Root className="group" open={!group.folded} onOpenChange={(open) => onFold(!open)}>
       {/* The spaces between the parts keep the head's name readable, "web 1 run needs you 3". A
@@ -56,11 +57,11 @@ function ProjectGroup({ group, now, onFold }: { group: RunGroup; now: number; on
         {waiting ? <span className="pdot" title={`${waiting} ${waiting === 1 ? "run needs" : "runs need"} you`} /> : null}{" "}
         <span className="n">{group.runs.length}</span>
       </Collapsible.Trigger>
-      {group.shown.slice(0, waiting).map((run) => (
+      {group.runs.slice(0, waiting).map((run) => (
         <RunItem key={run.id} run={run} now={now} />
       ))}
       <Collapsible.Panel className="fold">
-        {group.shown.slice(waiting).map((run) => (
+        {group.runs.slice(waiting).map((run) => (
           <RunItem key={run.id} run={run} now={now} />
         ))}
       </Collapsible.Panel>

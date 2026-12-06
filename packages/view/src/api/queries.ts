@@ -21,7 +21,8 @@ import type {
 // The reads the page polls. The page asks again each second, so a run's page shows what changed
 // with no event stream (DESIGN.md decision 1).
 
-const EACH_SECOND = 1000;
+/** How often, in ms, the page reads a poll again, and how old an answer may be before a page that opens reads it again. */
+export const EACH_SECOND = 1000;
 
 /**
  * A route's loader reads a page's query before the page shows (router.tsx). The page then finds

@@ -136,13 +136,14 @@ test("at 375 wide the topbar's search button opens the palette, and so does the 
   expect(screen.getByRole("dialog", { name: "Search" })).toBeInTheDocument();
 });
 
-test("the Build lists load when the palette opens, not before", async () => {
+test("the Build lists load once the first page has shown, after its home, with the palette never opened", async () => {
   await openPage("/", "Home");
-  const user = userEvent.setup();
   const lists = ["/api/workflows", "/api/agents", "/api/skills", "/api/mcp"];
-  expect(fetched.filter((path) => lists.includes(path))).toEqual([]);
-  await search(user, "");
   await waitFor(() => expect(lists.every((path) => fetched.includes(path))).toBe(true));
+  expect(palette()).toBeNull();
+  // The page read its home before any list.
+  expect(fetched.indexOf("/api/home")).toBeGreaterThanOrEqual(0);
+  expect(fetched.slice(0, fetched.indexOf("/api/home") + 1).filter((path) => lists.includes(path))).toEqual([]);
 });
 
 test("with an empty query it lists the runs that need you, then the newest, then the Build groups, 5 each at most", async () => {

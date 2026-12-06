@@ -2,13 +2,19 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test } from "vitest";
+import "../src/styles/tokens.css";
+import "../src/styles/style.css";
 
 // The page's motion, as src/styles/style.css writes it on the curves and durations of
-// src/styles/tokens.css. vitest gives a CSS import no text, so the tests read the files from disk.
+// src/styles/tokens.css. Both load as main.tsx loads them, but vitest gives a CSS import no text,
+// even with ?raw, so the tests read the files from disk, as tokens.test.ts does.
 //
 // The rules: no ease-in curve and no scale(0). No transition or animation runs over 300 ms, but a
 // loop that runs forever, such as the spinner, is no transition. A transition moves only transform,
-// opacity, height, a color or grid-template-columns. A transform that moves, a translate or a scale
+// opacity, height, a color or grid-template-columns, or flips visibility, which does not move but
+// keeps a part that hides visible until its slide ends. As the sidebar slides, the pages' tops make
+// room for the Show button with it: .page's and .run-top's padding-left and .canvas-hint's left move
+// there alone, and not at all with reduced motion. A transform that moves, a translate or a scale
 // in a state that starts, ends or presses, has an override under prefers-reduced-motion: reduce,
 // in the same at-rules, that sets a transform that does not move.
 const styles = join(import.meta.dirname, "..", "src", "styles");
@@ -121,13 +127,32 @@ test("no transition or animation runs over 300 ms, but a loop that runs forever"
   expect(long).toEqual([]);
 });
 
-test("a transition moves only transform, opacity, height, a color or grid-template-columns", () => {
-  const allowed = new Set(["transform", "opacity", "height", "color", "background-color", "border-color", "outline-color", "stroke", "fill", "grid-template-columns"]);
+/** The rules beside the sidebar that may move a property of layout, each with that property alone. */
+const BESIDE_SIDE = new Map([
+  [".app[data-side] :is(.page, .run-top)", "padding-left"],
+  [".app[data-side] .canvas-hint", "left"],
+]);
+
+test("a transition moves only transform, opacity, height, a color or grid-template-columns, or flips visibility, but beside the sidebar", () => {
+  const allowed = new Set(["transform", "opacity", "height", "color", "background-color", "border-color", "outline-color", "stroke", "fill", "grid-template-columns", "visibility"]);
   const moved = declsOf(/^transition(-property)?$/).flatMap(({ rule, name, value }) =>
     value === "none" ? [] : splitTop(value).map((part) => ({ rule, property: name === "transition" ? (part.split(/\s+/)[0] as string) : part })),
   );
   expect(moved.length).toBeGreaterThan(0);
-  expect(moved.filter(({ property }) => !allowed.has(property)).map(({ rule, property }) => `${where(rule)}: ${property}`)).toEqual([]);
+  const beside = ({ rule, property }: { rule: Rule; property: string }) => rule.at.length === 0 && BESIDE_SIDE.get(rule.selector) === property;
+  expect(moved.filter((each) => !allowed.has(each.property) && !beside(each)).map(({ rule, property }) => `${where(rule)}: ${property}`)).toEqual([]);
+});
+
+test("with reduced motion the pages' tops make room for the Show button at once", () => {
+  const stopped = (selector: string) =>
+    rules.some(
+      (rule) =>
+        rule.at.length === 1 &&
+        REDUCED.test(rule.at[0] as string) &&
+        splitTop(rule.selector).includes(selector) &&
+        rule.decls.some(([name, value]) => name === "transition" && value === "none"),
+    );
+  expect([...BESIDE_SIDE.keys()].filter((selector) => !stopped(selector))).toEqual([]);
 });
 
 test("a transform that moves in a starting, ending or pressed state has a reduced-motion override", () => {

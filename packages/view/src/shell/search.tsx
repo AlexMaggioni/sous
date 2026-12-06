@@ -1,8 +1,8 @@
 import { Dialog } from "@base-ui/react/dialog";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { Command, defaultFilter } from "cmdk";
-import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import type { AgentRow, McpRow, Project, RunRow, SkillRow, WorkflowRow } from "../api/contract.ts";
 import { agentsQuery, homeQuery, mcpQuery, placeOf, skillsQuery, workflowsQuery } from "../api/queries.ts";
 import { AvatarSvg } from "../ui/avatar.tsx";
@@ -12,8 +12,10 @@ import { focusQuiet } from "../ui/panel.ts";
 // The search palette: a Base UI Dialog that holds a cmdk Command, over runs, workflows, agents,
 // skills and MCP servers. The palette ranks the rows with cmdk's score, and cmdk handles the arrow
 // keys and Enter.
-// The Build lists load when the palette opens, since its content mounts only then. It has no
-// motion: it shows and goes at once.
+// The shell reads the Build lists once its first page shows, when the browser is idle
+// (usePrefetchSearch), so the palette's first open shows them at once. A list that has not come
+// when it opens keeps the list at its full height, so the palette does not grow under the pointer.
+// It has no motion: it shows and goes at once.
 
 /** The input's name, which also says what the palette searches. */
 const SEARCH_LABEL = "Search runs, workflows, agents, skills and MCP servers";
@@ -79,15 +81,46 @@ function ranked(groups: FoundGroup[], query: string): FoundGroup[] {
     .map((one) => one.group);
 }
 
-/** The palette's groups, from what has loaded: all of them for a query, ranked, else each group's first rows. */
-function useGroups(close: () => void, query: string): FoundGroup[] {
+/**
+ * Reads the Build lists the palette shows into the page's cache, once `ready` turns true, as when
+ * the first page has shown, and the browser is next idle. It reads them once, and never holds up a
+ * page.
+ */
+export function usePrefetchSearch(ready: boolean): void {
+  const queries = useQueryClient();
+  const done = useRef(false);
+  useEffect(() => {
+    if (!ready || done.current) return;
+    const read = () => {
+      done.current = true;
+      void queries.prefetchQuery(workflowsQuery());
+      void queries.prefetchQuery(agentsQuery());
+      void queries.prefetchQuery(skillsQuery());
+      void queries.prefetchQuery(mcpQuery());
+    };
+    if (typeof requestIdleCallback === "function") {
+      const idle = requestIdleCallback(read, { timeout: 2000 });
+      return () => cancelIdleCallback(idle);
+    }
+    const timer = setTimeout(read, 0);
+    return () => clearTimeout(timer);
+  }, [ready, queries]);
+}
+
+/**
+ * The palette's groups, from what has loaded: all of them for a query, ranked, else each group's
+ * first rows. `loading` says a list has not come yet.
+ */
+function useGroups(close: () => void, query: string): { groups: FoundGroup[]; loading: boolean } {
   const empty = !query;
   const navigate = useNavigate();
-  const runs = useQuery(homeQuery()).data?.runs ?? [];
-  const workflows = useQuery(workflowsQuery()).data ?? [];
-  const agents = useQuery(agentsQuery()).data ?? [];
-  const skills = useQuery(skillsQuery()).data ?? [];
-  const servers = useQuery(mcpQuery()).data ?? [];
+  const reads = [useQuery(homeQuery()), useQuery(workflowsQuery()), useQuery(agentsQuery()), useQuery(skillsQuery()), useQuery(mcpQuery())] as const;
+  const loading = reads.some((read) => read.isPending);
+  const runs = reads[0].data?.runs ?? [];
+  const workflows = reads[1].data ?? [];
+  const agents = reads[2].data ?? [];
+  const skills = reads[3].data ?? [];
+  const servers = reads[4].data ?? [];
   const go = (to: () => Promise<void>) => () => {
     close();
     void to();
@@ -153,19 +186,23 @@ function useGroups(close: () => void, query: string): FoundGroup[] {
     { heading: "Skills", rows: skillRows },
     { heading: "MCP servers", rows: serverRows },
   ];
-  if (!empty) return ranked(groups, query);
-  return groups.map((group) => ({ ...group, rows: group.rows.slice(0, EMPTY_CAP) })).filter((group) => group.rows.length > 0);
+  if (!empty) return { groups: ranked(groups, query), loading };
+  return { groups: groups.map((group) => ({ ...group, rows: group.rows.slice(0, EMPTY_CAP) })).filter((group) => group.rows.length > 0), loading };
 }
 
 /**
- * The palette's field and list. It mounts while the palette is open, so its reads start then. The
- * highlight goes to the first row whenever the query or the first row changes, as when a list
- * loads after the person typed.
+ * The palette's field and list. It mounts while the palette is open, and reads each list the cache
+ * lacks. Once a list was on its way during this open, the list keeps its full height (style.css)
+ * until the palette closes, so it neither grows nor shrinks as the lists come, even empty. The
+ * highlight goes to the first row whenever the query or the first row changes, as when a list loads
+ * after the person typed.
  */
 function Results({ close, input }: { close: () => void; input: React.RefObject<HTMLInputElement | null> }) {
   const [query, setQuery] = useState("");
   const typed = query.trim();
-  const groups = useGroups(close, typed);
+  const { groups, loading } = useGroups(close, typed);
+  const [held, setHeld] = useState(loading);
+  if (loading && !held) setHeld(true);
   const first = groups[0]?.rows[0]?.key ?? "";
   const [highlight, setHighlight] = useState(first);
   useLayoutEffect(() => setHighlight(first), [first, typed]);
@@ -179,7 +216,7 @@ function Results({ close, input }: { close: () => void; input: React.RefObject<H
       <div role="status" className="palette-empty">
         {typed && groups.length === 0 ? `Nothing matches "${typed}".` : null}
       </div>
-      <Command.List label="Results" className="palette-list">
+      <Command.List label="Results" className="palette-list" data-held={held ? "" : undefined}>
         {groups.map((group) => (
           <Command.Group key={group.heading} heading={group.heading}>
             {group.rows.map((row) => (
