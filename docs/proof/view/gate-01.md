@@ -29,6 +29,14 @@ opened with agents picked would start agents the person did not choose.
 - On the phone, the missing chip row moves the hint, Brief and Start 33 px higher. On the desktop
   the layout does not move, but the chips are absent.
 
+The round after the build (decisions 180 to 214) moved 16 pairs by more than the 1.5 point
+tolerance, so the check failed them until a person read them again. A diff of each page shot
+against its last committed version found that every desktop shot changed only in the sidebar, the
+248 px on the left, and every phone shot only in the topbar, the 48 px at the top. The skill and
+agent pages also changed in their Instructions section, which now shows a Markdown document. I read
+those pairs, added the reasons to every row of the review, and took that run's shares as the shares
+when read. The table below has the shares of the next run, which passed.
+
 ## Cases
 
 | Case | Check | Result |
@@ -47,27 +55,30 @@ over 40). The shares come from the run recorded below, in
 I read every pair, desktop and phone, light and dark, and the reasons are in the last column and in
 [gate-01-review.tsv](gate-01-review.tsv). "Padding" below is the owner-check item "The phone topbar
 padding (8 px against E's 96 px)", which moves the topbar title and count right on every phone shot.
+"Search" is decision 187, from the round after the build: on the desktop the sidebar's top has the
+Search row and the Hide button, so its lists sit 42 px lower, and on the phone the topbar has a
+Search button with the waiting count left of it.
 
 | Screen | Desktop light | Desktop dark | Phone light | Phone dark | What differs, and its reason |
 | --- | --- | --- | --- | --- | --- |
-| Home `#home` | named, 0.96% | named, 0.96% | named, 11.61% | named, 10.96% | Sidebar project groups sort by name (117); run titles (120); the pending draft is plain text (118, 137); padding |
-| Start, a workflow `#start` | named, 2.18% | named, 2.16% | named, 5.19% | named, 5.12% | Selects show Base UI's chevron, 2 px shorter, text 4 px left (owner-check stage 6); sidebar order and titles (117, 120); padding |
-| Start, one session | named, 1.66% | named, 1.65% | named, 3.35% | named, 3.31% | The same as Start, a workflow |
-| Start, a team of agents | named, 1.72% | named, 1.71% | named, 6.00% | named, 6.01% | No implementer and reviewer chips, as the form opens with no agent picked (169); the hint's words (8), the chevron (owner-check stage 6), sidebar (117, 120), padding |
-| Run asks `#run/r-7k2m` | named, 1.83% | named, 1.82% | named, 13.79% | named, 8.74% | Run title (120), which fits one line on the phone so the parts below sit higher; sidebar (117, 120); padding |
-| Run card and Join `#run/r-7k2m/reviewer` | named, 2.39% | named, 2.13% | named, 6.87% | named, 6.45% | The Join menu lists only the apps found here, no Ghostty, so it is shorter (owner-check stage 6, decision 40); run title (120); sidebar (117); padding |
-| Run running `#run/r-3f9a` | named, 2.20% | named, 2.09% | named, 13.88% | named, 8.66% | Setup's note above the brief (145) in sous's words (127, 148); the brief's first paragraph (125); "17m ago" against "18m" (owner-check stage 6); run title (120); sidebar (117); padding |
-| Run waiting `#run/r-2b7e` | named, 3.78% | named, 3.36% | named, 0.91% | named, 0.90% | The one-paragraph brief shows whole with no toggle (125, 136); run title (120); sidebar (117); padding |
-| Run one session `#run/r-8c1d` | named, 1.57% | named, 1.58% | named, 0.14% | named, 0.13% | Sidebar (117, 120); padding |
-| Run done `#run/r-9d4c` | named, 1.54% | named, 1.55% | named, 0.24% | named, 0.23% | Sidebar (117, 120); padding, and E cuts the topbar title where the page shows it whole |
-| Run failed `#run/r-1c5f` | named, 3.78% | named, 3.70% | named, 1.55% | named, 1.53% | Run title (120); setup's note (145, 127, 148); the brief's toggle (125); sidebar (117); padding |
-| Workflow `#workflow/implement-ticket` | named, 1.23% | named, 1.23% | named, 0.10% | named, 0.09% | Build lists sort by name (117) and list setup, 6 agents against 5 (146); Last runs newest first (79) with run titles (120); padding |
-| Agents `#agents` | named, 2.18% | named, 2.17% | named, 7.68% | named, 7.66% | Sorted by name (117), setup listed (146); padding |
-| Agent `#agent/implementer` | named, 1.56% | named, 1.56% | named, 0.11% | named, 0.11% | Build list (117, 146); padding |
-| Skills `#skills` | named, 1.77% | named, 1.76% | named, 5.23% | named, 5.19% | Sorted by name (117), Build list (146); padding |
-| Skill `#skill/writing-tests` | named, 1.60% | named, 1.60% | named, 0.07% | named, 0.07% | Build list (117, 146); padding |
-| MCP servers `#mcp` | named, 1.03% | named, 1.03% | named, 1.41% | named, 1.40% | Sorted by name (117); a row shows its kind, not a tool count (85, owner-check stage 6); padding |
-| MCP server `#mcp/linear` | named, 1.81% | named, 1.81% | named, 0.91% | named, 0.90% | No Tools row (owner-check stage 6); the topbar names the server (119); Build list (117, 146); padding |
+| Home `#home` | named, 2.60% | named, 2.12% | named, 11.63% | named, 10.99% | Sidebar project groups sort by name (117); run titles (120); the pending draft is plain text (118, 137); padding; search |
+| Start, a workflow `#start` | named, 3.95% | named, 3.46% | named, 5.21% | named, 5.14% | Selects show Base UI's chevron, 2 px shorter, text 4 px left (owner-check stage 6); sidebar order and titles (117, 120); padding; search |
+| Start, one session | named, 3.44% | named, 2.95% | named, 3.37% | named, 3.33% | The same as Start, a workflow |
+| Start, a team of agents | named, 3.50% | named, 3.01% | named, 6.02% | named, 6.03% | No implementer and reviewer chips, as the form opens with no agent picked (169); the hint's words (8), the chevron (owner-check stage 6), sidebar (117, 120), padding; search |
+| Run asks `#run/r-7k2m` | named, 3.66% | named, 3.19% | named, 13.82% | named, 8.76% | Run title (120), which fits one line on the phone so the parts below sit higher; sidebar (117, 120); padding; search |
+| Run card and Join `#run/r-7k2m/reviewer` | named, 4.23% | named, 3.50% | named, 6.89% | named, 6.47% | The Join menu lists only the apps found here, no Ghostty, so it is shorter (owner-check stage 6, decision 40); run title (120); sidebar (117); padding; search |
+| Run running `#run/r-3f9a` | named, 4.06% | named, 3.49% | named, 13.90% | named, 8.68% | Setup's note above the brief (145) in sous's words (127, 148); the brief's first paragraph (125); "17m ago" against "18m" (owner-check stage 6); run title (120); sidebar (117); padding; search |
+| Run waiting `#run/r-2b7e` | named, 4.93% | named, 4.06% | named, 0.93% | named, 0.93% | The one-paragraph brief shows whole with no toggle (125, 136); run title (120); sidebar (117); padding; search |
+| Run one session `#run/r-8c1d` | named, 2.64% | named, 2.18% | named, 0.16% | named, 0.15% | Sidebar (117, 120); padding; search |
+| Run done `#run/r-9d4c` | named, 2.60% | named, 2.15% | named, 0.22% | named, 0.22% | Sidebar (117, 120); padding, and E cuts the topbar title where the page shows it whole; search |
+| Run failed `#run/r-1c5f` | named, 5.70% | named, 5.16% | named, 1.57% | named, 1.55% | Run title (120); setup's note (145, 127, 148); the brief's toggle (125); sidebar (117); padding; search |
+| Workflow `#workflow/implement-ticket` | named, 3.17% | named, 2.81% | named, 0.12% | named, 0.12% | Build lists sort by name (117) and list setup, 6 agents against 5 (146); Last runs newest first (79) with run titles (120); padding; search |
+| Agents `#agents` | named, 3.33% | named, 2.97% | named, 7.71% | named, 7.68% | Sorted by name (117), setup listed (146); padding; search |
+| Agent `#agent/implementer` | named, 4.26% | named, 3.85% | named, 0.14% | named, 0.13% | The instructions as a document, so Used by sits 9 px higher (180 to 184); Build list (117, 146); padding; search |
+| Skills `#skills` | named, 2.92% | named, 2.56% | named, 5.25% | named, 5.21% | Sorted by name (117), Build list (146); padding; search |
+| Skill `#skill/writing-tests` | named, 4.39% | named, 4.87% | named, 5.21% | named, 7.39% | SKILL.md's body as a document (180 to 186); Build list (117, 146); padding; search |
+| MCP servers `#mcp` | named, 2.17% | named, 1.82% | named, 1.43% | named, 1.42% | Sorted by name (117); a row shows its kind, not a tool count (85, owner-check stage 6); padding; search |
+| MCP server `#mcp/linear` | named, 2.96% | named, 2.61% | named, 0.93% | named, 0.93% | No Tools row (owner-check stage 6); the topbar names the server (119); Build list (117, 146); padding; search |
 | Workflows `/workflows` | page only | page only | page only | page only | Not in the spec table and E has no such screen; shot for the record |
 
 The links to each pair are in [screens.md](screens.md) (shots in [e/](e/) and [page/](page/)), and
@@ -104,7 +115,7 @@ It runs `screens.test.ts` with `SOUS_PROOF_DIR=docs/proof/view`, checks the shot
 
 ## Last lines of the run
 
-On commit 9c8797f3:
+On commit d3d2e5c4, after the round after the build:
 
 ```
 == screens.test.ts with SOUS_PROOF_DIR=docs/proof/view
@@ -123,5 +134,8 @@ gate 01: all steps passed
 ```
 
 From the log: `screens.test.ts` ran 135 tests and `gate-01-check.ts` 89, each with no failure. The
-largest move of a share since its pair was read is 0.53 points (agent-implementer-desktop-dark), under
-the 1.5 limit.
+largest move of a share since its pair was read is 0.52 points (r-1c5f-phone-dark, where E's own shot
+changed between runs), under the 1.5 limit.
+
+Gates 2 to 12 and 14 ran again on d3d2e5c4 and passed. Their folders keep the build's runs, which
+their pages quote.
