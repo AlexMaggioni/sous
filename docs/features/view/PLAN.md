@@ -319,3 +319,11 @@ Choices made while building, without the owner. Add one line each, with the reas
 - Decision: the phone topbar keeps 8 px on its right, not E's 96 px. Reason: E's 96 px made room for the mock's theme control, which the page does not have.
 - Decision: a top run's `needsYou` follows `page.ts groupOf` (the run or a helper), and its `needs` holds only its own questions, while a helper's shows on its helper row. Reason: a `Need` names no run, and the page answers a helper's question on the helper.
 - Decision: a project's key is its folder, and its name is only shown. Reason: two projects can share a folder name.
+- Decision: an MCP string hides a dotted token only when it starts with `eyJ` (DESIGN decision 25, amended). Reason: the old rule hid `mcp.linear.app`, which E shows.
+- Decision: every Join app runs the line through a shell, and the line passes `process.execArgv`. Reason: the line sets `SOUS_HOME` and quotes its paths, and `startWorker` passes the node options.
+- Decision: the Join apps are listed as paradev, Terminal, iTerm, Ghostty, and a join answers "Opened the session of <member> in <App>.". Reason: E names no order, and the answer names what opened.
+- Decision: a bad avatar line makes `sous check` exit 1 but does not refuse `sous run`, and the page shows it as a warning. Reason: an avatar is only a picture.
+- Decision: `everyone` is true only for a group of two or more lines that reaches every member but setup. Reason: a send to a session's one member is not E's "everyone" chip.
+- Decision: a workflow missing a required input answers 409, as `sous run` exits 1. Reason: `teamOf` throws the same problem for both.
+- Decision: the MCP rows follow the order the programs read their files, and a name in several files is one row with a config for each. Reason: E shows one row a name.
+- Decision: an agent or workflow entry that is a folder is skipped, and an MCP 404 names no project. Reason: reading a folder made every catalog GET answer 500, and `mcpView` reads every file.

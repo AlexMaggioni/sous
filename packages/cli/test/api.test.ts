@@ -184,13 +184,14 @@ test("a failed check then a pass on a route counts one failure, and only a faile
   assert.deepEqual(route("reviewer", "implementer"), { taken: 1, failed: 1, last: true, failLast: true });
 });
 
-test("a member's Join cannot start yet, and its command is sous join <run> <member>", (t) => {
+test("a member's Join can start once the member has a session, and its command is sous join <run> <member>", (t) => {
   const { home } = place(t);
   const run = makeRun(home, "r-2b7e", chain("implementer", "reviewer"));
   member(run, "reviewer", { turns: 1, turn: 1, sessionId: "s-1" });
 
   const reviewer = runOf(home, "r-2b7e")!.members.find((m) => m.name === "reviewer")!;
-  assert.equal(reviewer.join.can, false);
+  assert.equal(reviewer.join.can, true);
+  assert.equal(reviewer.join.why, undefined);
   assert.equal(reviewer.join.run, "r-2b7e");
   assert.equal(reviewer.join.member, "reviewer");
   assert.equal(reviewer.join.command, "sous join r-2b7e reviewer");

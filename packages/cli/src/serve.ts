@@ -15,19 +15,25 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import { createRequire } from "node:module";
 import { dirname, extname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { homeOf, runOf } from "./api.js";
+import type { AppId, JoinApps, Project, StartRequest } from "@sous-run/view";
+import { homeOf, knownProjects, projectOf, runOf } from "./api.js";
+import { agentRows, agentView, mcpRows, mcpView, skillRows, skillView, workflowRows, workflowView } from "./catalog.js";
+import { joinApps } from "./command.js";
+import { topRuns } from "./helpers.js";
 import type { HomePaths } from "./home.js";
 import { homePage, missingPage, runPage, transcriptPage } from "./page.js";
 import { readRecord, runPaths } from "./store.js";
 
 /** What a button or the box asks for, as the command of the same name. */
-export type PageAction = { act: "tell"; run: string; member?: string; text: string } | { act: "approve"; run: string; member?: string } | { act: "stop" | "resume"; run: string };
+export type PageAction = { act: "tell"; run: string; member?: string; members?: string[]; text: string } | { act: "approve"; run: string; member?: string; note?: string } | { act: "stop" | "resume" | "discard"; run: string } | { act: "start"; request: StartRequest; projects: Project[] } | { act: "join"; run: string; member: string; app: AppId };
 
 /** What the command printed, and its exit code. */
 export interface Answer {
   code: number;
   out: string;
   err: string;
+  /** The run a start made. */
+  run?: string;
 }
 
 /** The port sous serve takes when --port does not name one. When it is in use, the next free one up to 20 ports later. */
@@ -110,6 +116,23 @@ const json = (response: ServerResponse, status: number, answer: Answer) => reply
 const refuse = (response: ServerResponse, status: number, err: string) => json(response, status, { code: 2, out: "", err });
 const data = (response: ServerResponse, status: number, body: unknown) => reply(response, status, "application/json; charset=utf-8", JSON.stringify(body));
 
+/** The catalog's calls: GET /api/<kind> lists its rows, and GET /api/<kind>/<name>?project=<dir> gives one row's view. */
+const CATALOG: Record<string, { rows(home: HomePaths, cwd: string): unknown; view(home: HomePaths, cwd: string, name: string, project?: string): unknown }> = {
+  workflows: { rows: workflowRows, view: workflowView },
+  agents: { rows: agentRows, view: agentView },
+  skills: { rows: skillRows, view: skillView },
+  mcp: { rows: mcpRows, view: mcpView },
+};
+
+/** Answers a catalog call, with a 404 Missing for a name the catalog does not have. */
+function catalog(response: ServerResponse, home: HomePaths, cwd: string, kind: string, name: string | undefined, project: string | undefined): void {
+  const { rows, view } = CATALOG[kind]!;
+  if (name === undefined) return data(response, 200, rows(home, cwd));
+  const found = view(home, cwd, name, project);
+  if (found !== undefined) return data(response, 200, found);
+  return data(response, 404, { error: `There is no ${kind === "mcp" ? "MCP server" : kind.slice(0, -1)} ${name}${project === undefined || kind === "mcp" ? "" : ` in ${project}`}.` });
+}
+
 /** The body of a post, as JSON, or undefined when it is too long or not an object. */
 async function bodyOf(request: IncomingMessage): Promise<Record<string, unknown> | undefined> {
   const chunks: Buffer[] = [];
@@ -127,6 +150,14 @@ async function bodyOf(request: IncomingMessage): Promise<Record<string, unknown>
   }
 }
 
+/** The members a tell posts, undefined for none, or the reason they are wrong. */
+function membersOf(members: unknown): string[] | undefined | string {
+  if (members === undefined) return undefined;
+  if (!Array.isArray(members) || members.length === 0) return "The members are not a list of members' names.";
+  if (!members.every((name): name is string => typeof name === "string" && NAME.test(name))) return "The members are not a list of members' names.";
+  return members;
+}
+
 /** The action a post asks for, or the reason it is wrong. */
 function actionOf(act: string, run: string, body: Record<string, unknown>): PageAction | string {
   const member = body.member;
@@ -134,10 +165,48 @@ function actionOf(act: string, run: string, body: Record<string, unknown>): Page
   const named = typeof member === "string" && member !== "" ? { member } : {};
   if (act === "tell") {
     if (typeof body.text !== "string" || !body.text.trim()) return "The message is empty.";
-    return { act, run, ...named, text: body.text.trim() };
+    const members = membersOf(body.members);
+    if (typeof members === "string") return members;
+    if (members && "member" in named) return "Name the member or the members, not both.";
+    return { act, run, ...named, ...(members ? { members } : {}), text: body.text.trim() };
   }
-  if (act === "approve") return { act, run, ...named };
-  return { act: act as "stop" | "resume", run };
+  if (act === "approve") {
+    if (body.note !== undefined && typeof body.note !== "string") return "The note is not text.";
+    return { act, run, ...named, ...(typeof body.note === "string" ? { note: body.note } : {}) };
+  }
+  if (act === "join") {
+    if (typeof member !== "string" || !NAME.test(member)) return "The member is not a member's name.";
+    const app = joinApps().find((known) => known.id === body.app);
+    if (!app) return `No app ${String(body.app)}.`;
+    return { act, run, member, app: app.id };
+  }
+  return { act: act as "stop" | "resume" | "discard", run };
+}
+
+/** A name of an agent or a workflow in a start: one word, no comma, no slash. */
+const isName = (value: unknown): value is string => typeof value === "string" && NAME.test(value);
+
+/** The start POST /runs asks for, or the reason it is wrong. startFromPage checks the project and the workflow. */
+function startOf(body: Record<string, unknown>): StartRequest | string {
+  const project = body.project;
+  if (typeof project !== "string" || !project) return "The project is not a project's folder.";
+  if (body.size === "session") {
+    if (typeof body.prompt !== "string" || !body.prompt.trim()) return "The prompt is empty.";
+    if (body.agent !== undefined && body.agent !== "" && !isName(body.agent)) return "The agent is not an agent's name.";
+    return { project, size: "session", prompt: body.prompt.trim(), ...(isName(body.agent) ? { agent: body.agent } : {}) };
+  }
+  if (body.size === "team") {
+    if (!Array.isArray(body.agents) || body.agents.length === 0 || !body.agents.every(isName)) return "The agents are not a list of agents' names.";
+    if (typeof body.brief !== "string" || !body.brief.trim()) return "The brief is empty.";
+    return { project, size: "team", agents: body.agents, brief: body.brief.trim() };
+  }
+  if (body.size === "workflow") {
+    if (typeof body.workflow !== "string" || !body.workflow) return "The workflow is not a workflow's name.";
+    const inputs = body.inputs ?? {};
+    if (!inputs || typeof inputs !== "object" || Array.isArray(inputs) || !Object.values(inputs).every((value) => typeof value === "string")) return "The inputs are not names with text values.";
+    return { project, size: "workflow", workflow: body.workflow, inputs: inputs as Record<string, string> };
+  }
+  return "The size is not session, team or workflow.";
 }
 
 /** The code's HTTP status: 200 when it worked, 400 for a wrong call, 409 when the run is not in a state to do it. */
@@ -199,8 +268,17 @@ export async function serve(home: HomePaths, options: { port?: number; open: boo
       const origin = request.headers.origin;
       if (origin !== undefined && !hosts().some((host) => origin === `http://${host}`)) return refuse(response, 403, "Only the page itself may post here.");
       if (!/^application\/json\b/.test(request.headers["content-type"] ?? "")) return refuse(response, 415, "A post sends JSON.");
+      if (parts.length === 1 && parts[0] === "runs") {
+        const body = await bodyOf(request);
+        if (!body) return refuse(response, 400, "The body is not a JSON object of at most 1 MB.");
+        const start = startOf(body);
+        if (typeof start === "string") return refuse(response, 400, start);
+        const records = topRuns(home).flatMap((run) => readRecord(run) ?? []);
+        const answer = await perform({ act: "start", request: start, projects: knownProjects(projectOf(options.cwd), records) });
+        return json(response, statusOf(answer.code), answer);
+      }
       const [runs, id, act, ...rest] = parts;
-      if (runs !== "runs" || !id || !NAME.test(id) || !["tell", "approve", "stop", "resume"].includes(act ?? "") || rest.length) return refuse(response, 404, "There is no such action.");
+      if (runs !== "runs" || !id || !NAME.test(id) || !["tell", "approve", "stop", "resume", "discard", "join"].includes(act ?? "") || rest.length) return refuse(response, 404, "There is no such action.");
       if (!readRecord(runPaths(home, id))) return refuse(response, 404, `There is no run ${id}.`);
       const body = await bodyOf(request);
       if (!body) return refuse(response, 400, "The body is not a JSON object of at most 1 MB.");
@@ -210,6 +288,7 @@ export async function serve(home: HomePaths, options: { port?: number; open: boo
       return json(response, statusOf(answer.code), answer);
     }
     if (request.method !== "GET" && request.method !== "HEAD") return reply(response, 405, "text/plain; charset=utf-8", "The page only reads and posts.");
+    if (options.newPage && parts[0] === "api" && Object.hasOwn(CATALOG, parts[1] ?? "") && parts.length <= 3) return catalog(response, home, options.cwd, parts[1]!, parts[2], new URL(target.startsWith("/") ? `http://127.0.0.1${target}` : target, "http://127.0.0.1").searchParams.get("project") ?? undefined);
     if (options.newPage) return page(parts, path, response);
     const asset = ASSETS[path];
     if (asset) return reply(response, 200, asset.type, readFileSync(new URL(`../page/${asset.file}`, import.meta.url), "utf8"));
@@ -233,6 +312,7 @@ export async function serve(home: HomePaths, options: { port?: number; open: boo
     const [first, second, third, ...rest] = parts;
     if (first === "api") {
       if (second === "home" && third === undefined) return data(response, 200, homeOf(home, options.cwd));
+      if (second === "join-apps" && third === undefined) return data(response, 200, { apps: joinApps() } satisfies JoinApps);
       if (second === "runs" && third !== undefined && rest.length === 0) {
         const run = runOf(home, third);
         return run ? data(response, 200, run) : data(response, 404, { error: `There is no run ${third}.` });

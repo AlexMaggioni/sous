@@ -60,6 +60,8 @@ stylesheet and script, and `skill/sous/` the skill an agent reads to drive sous.
 | `src/serve.ts` | `sous serve`, the page's server |
 | `src/page.ts` | the HTML of the runs page, a run's page and a member's transcript |
 | `src/api.ts` | the JSON the new page reads: the runs and their projects, and one run with its team and thread |
+| `src/catalog.ts` | the JSON of the new page's workflows, agents, skills and MCP servers, from each known project and the user's folders |
+| `src/redact.ts` | hiding the credentials in the text the catalog sends |
 | `src/avatar.ts` | an agent's avatar, a shape and a color picked from its name |
 | `src/graph.ts` | the team as an SVG graph |
 | `src/markdown.ts` | the Markdown the page shows, escaped |

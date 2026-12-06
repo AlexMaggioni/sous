@@ -46,10 +46,15 @@ export function claudeLogin(env: Record<string, string | undefined> = process.en
   return { variable: "CLAUDE_CONFIG_DIR", ...(value ? { value } : {}), folder: value ?? join(homedir(), ".claude"), ...(token ? { token } : {}) };
 }
 
-/** Where Claude Code looks for skills and its settings file in env, HOME included. */
+/**
+ * Where Claude Code looks for skills and its settings file in env, HOME included. mcp is the
+ * .claude.json it keeps its MCP servers in: inside CLAUDE_CONFIG_DIR when that is set, else in
+ * the home, next to the .claude folder rather than in it.
+ */
 export function claudePlaces(env: Record<string, string | undefined> = process.env) {
-  const folder = env.CLAUDE_CONFIG_DIR || join(env.HOME || homedir(), ".claude");
-  return { skills: join(folder, "skills"), settings: join(folder, "settings.json") };
+  const home = env.HOME || homedir();
+  const folder = env.CLAUDE_CONFIG_DIR || join(home, ".claude");
+  return { skills: join(folder, "skills"), settings: join(folder, "settings.json"), mcp: join(env.CLAUDE_CONFIG_DIR || home, ".claude.json") };
 }
 
 /**

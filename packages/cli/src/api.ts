@@ -3,9 +3,12 @@
 // docs/features/view/DESIGN.md. This file keeps its own text and number versions of page.ts's
 // helpers, so page.ts stays as it is until the old page goes.
 //
-// Some fields wait for later backend work and have a fixed value until then. Join cannot start,
-// a run's avatars are picked from the agent's name, a need has no next command, and no entry is
-// a group, so none goes to everyone.
+// A member's avatar is the one run.json stored when the run started, else, for a run from before
+// avatar lines, the pick from the agent's name.
+//
+// Some fields wait for later backend work and have a fixed value until then.
+//
+// A send from the person to several members is one entry, with each line's seq and each member.
 
 import type { Check, HelperRow, Home, Join, MemberAvatar, MemberView, MemberWord, MessageEntry, Need, Project, RouteView, Run, RunRow, Size, TeamGraph, ThreadEntry } from "@sous-run/view";
 import { basename } from "node:path";
@@ -14,7 +17,7 @@ import { helpersOf, helperTree, topRuns } from "./helpers.js";
 import { VERSION, type HomePaths } from "./home.js";
 import { plain } from "./markdown.js";
 import { isFolder, topOf } from "./place.js";
-import { needsYou, openQuestions, shownStatus, type Shown } from "./show.js";
+import { joinRefusal, needsYou, openQuestions, shownStatus, type Shown } from "./show.js";
 import {
   alive,
   readMembers,
@@ -116,9 +119,12 @@ function liveLines(run: RunPaths, status: Shown, states: Record<string, MemberSt
   return lines;
 }
 
-/** The questions to the person, oldest first, each as a need. */
-function asks(run: RunPaths): Need[] {
-  return openQuestions(run).map((open) => ({ member: open.from, kind: open.approval ? "approval" : "question", seq: open.seq, text: open.text, at: open.at }));
+/** The questions to the person, oldest first, each as a need. next is the run command of the asker's route to done. */
+function asks(run: RunPaths, record: RunRecord): Need[] {
+  return openQuestions(run).map((open) => {
+    const next = record.team.members[open.from]?.to[DONE]?.run;
+    return { member: open.from, kind: open.approval ? "approval" : "question", seq: open.seq, text: open.text, at: open.at, ...(next !== undefined ? { next } : {}) };
+  });
 }
 
 /** The members that hold the work: those at work, and the person while a member waits for an answer. Else those whose work goes on next. */
@@ -200,7 +206,7 @@ function memberWord(name: string, facts: Facts): MemberWord {
 }
 
 /** The members in team order, setup first. */
-function memberOrder(record: RunRecord): string[] {
+function memberOrder(record: Pick<RunRecord, "team" | "workflow">): string[] {
   const names = Object.keys(record.team.members);
   return names.includes(SETUP) ? [SETUP, ...names.filter((name) => name !== SETUP)] : names;
 }
@@ -212,10 +218,13 @@ function holderOf(facts: Facts, words: Map<string, MemberWord>): RunRow["holder"
   return member === undefined ? undefined : { member, state: words.get(member)!, now: facts.now.get(member) };
 }
 
-/** A member's Join. Joining from the page comes in a later stage. */
-const joinOf = (run: string, member: string): Join => ({ run, member, can: false, why: "Join comes later.", command: `sous join ${run} ${member}` });
+/** A member's Join, with why it cannot start when joinRefusal refuses. */
+const joinOf = (run: RunPaths, record: RunRecord, member: string): Join => ({ run: record.id, member, ...joinRefusal(run, record, member), command: `sous join ${record.id} ${member}` });
 
 const agentOf = (record: RunRecord, name: string) => record.team.members[name]?.agent ?? name;
+
+/** A member's avatar: the one its agent file gave when the run started, else the pick from its agent's name. */
+const avatarOf = (record: RunRecord, name: string) => record.agents[name]?.avatar ?? pickAvatar(agentOf(record, name));
 
 function memberView(facts: Facts, name: string, word: MemberWord, lit: Set<string>): MemberView {
   const { run, record } = facts;
@@ -231,7 +240,7 @@ function memberView(facts: Facts, name: string, word: MemberWord, lit: Set<strin
     model: member.model ?? resolved?.model,
     effort: member.effort ?? resolved?.effort,
     fresh: member.fresh,
-    avatar: pickAvatar(agent),
+    avatar: avatarOf(record, name),
     state: word,
     lit: lit.has(name),
     now: facts.now.get(name),
@@ -241,7 +250,7 @@ function memberView(facts: Facts, name: string, word: MemberWord, lit: Set<strin
     branch: state.branch ?? record.branch,
     folder: state.folder ?? record.folder,
     setup: Boolean(record.setup) && name === SETUP,
-    join: joinOf(record.id, name),
+    join: joinOf(run, record, name),
   };
 }
 
@@ -279,15 +288,31 @@ function kindOf(message: Message, record: RunRecord, open: Map<string, boolean>)
 
 const checkOf = (command: CommandResult): Check => ({ command: command.run, code: command.code, output: command.output, ms: command.ms });
 
-/** The thread as the page draws it, with each helper's start at its run's start time. */
+/** A group of two or more lines that reaches every member but setup, drawn as one everyone chip. */
+const toEveryone = (entry: MessageEntry, record: RunRecord) =>
+  entry.seqs.length > 1 && Object.keys(record.team.members).every((name) => name === SETUP || entry.to.includes(name));
+
+/**
+ * The thread as the page draws it, with each helper's start at its run's start time. A line whose
+ * group is a seq joins that line's entry, which keeps the first line's kind and text (B3).
+ */
 function threadOf(run: RunPaths, record: RunRecord): ThreadEntry[] {
   const open = new Map<string, boolean>();
-  const entries = readThread(run).map((item): ThreadEntry => {
-    if ("note" in item) return { kind: "note", text: item.note, at: item.at };
-    if ("nobody" in item) return { kind: "refused", from: item.from, nobody: item.nobody, at: item.at };
-    if (!("seq" in item)) return { kind: "failed", from: item.from, to: item.to, check: checkOf(item.command), at: item.at };
+  const heads = new Map<number, MessageEntry>();
+  const entries = readThread(run).flatMap((item): ThreadEntry[] => {
+    if ("note" in item) return [{ kind: "note", text: item.note, at: item.at }];
+    if ("nobody" in item) return [{ kind: "refused", from: item.from, nobody: item.nobody, at: item.at }];
+    if (!("seq" in item)) return [{ kind: "failed", from: item.from, to: item.to, check: checkOf(item.command), at: item.at }];
     const kind = kindOf(item, record, open);
-    return {
+    const head = item.group === undefined ? undefined : heads.get(item.group);
+    if (head) {
+      head.seqs.push(item.seq);
+      head.to.push(item.to);
+      head.read &&= item.read;
+      head.everyone = toEveryone(head, record);
+      return [];
+    }
+    const entry: MessageEntry = {
       kind,
       seq: item.seq,
       seqs: [item.seq],
@@ -300,6 +325,8 @@ function threadOf(run: RunPaths, record: RunRecord): ThreadEntry[] {
       everyone: false,
       check: item.command && checkOf(item.command),
     };
+    heads.set(item.seq, entry);
+    return [entry];
   });
   for (const { run: child, helper } of helpersOf(run)) {
     const at = readRecord(child)!.createdAt;
@@ -322,7 +349,7 @@ interface RouteStats {
 }
 
 /** E's routeStats: for each route of a member, how often it was taken and how often its check failed, and the route of the newest entry that took one. */
-function routeStats(thread: ThreadEntry[], record: RunRecord): { stats: Map<string, RouteStats>; last?: string } {
+function routeStats(thread: ThreadEntry[], record: Pick<RunRecord, "team" | "workflow">): { stats: Map<string, RouteStats>; last?: string } {
   const members = record.team.members;
   const known = (to: string) => Object.hasOwn(members, to) || to === DONE || to === PERSON;
   const stats = new Map<string, RouteStats>();
@@ -353,7 +380,7 @@ function routeStats(thread: ThreadEntry[], record: RunRecord): { stats: Map<stri
 }
 
 /** A run's size: a workflow, a session of one member besides setup and the overseer, or a team. */
-function sizeOf(record: RunRecord): Size {
+function sizeOf(record: Pick<RunRecord, "team" | "workflow">): Size {
   if (record.workflow) return "workflow";
   return Object.keys(record.team.members).filter((name) => name !== SETUP && name !== OVERSEER).length === 1 ? "session" : "team";
 }
@@ -362,7 +389,7 @@ function sizeOf(record: RunRecord): Size {
  * The team as a graph (decision 8). A session has none. A workflow draws every route, and a team
  * run its next routes and each route taken or failed.
  */
-function graphOf(record: RunRecord, thread: ThreadEntry[]): TeamGraph | undefined {
+export function graphOf(record: Pick<RunRecord, "team" | "workflow">, thread: ThreadEntry[]): TeamGraph | undefined {
   const size = sizeOf(record);
   if (size === "session") return undefined;
   const { stats, last } = routeStats(thread, record);
@@ -390,13 +417,13 @@ function graphOf(record: RunRecord, thread: ThreadEntry[]): TeamGraph | undefine
 const tops = new Map<string, string | undefined>();
 
 /** A project: the folder, named by its repository's top folder, or by itself outside git. */
-function projectOf(dir: string): Project {
+export function projectOf(dir: string): Project {
   if (!tops.has(dir)) tops.set(dir, topOf(dir));
   return { name: basename(tops.get(dir) ?? dir), dir };
 }
 
 /** The serve folder first, then each other folder a top run started in that still exists, by name. */
-function knownProjects(here: Project, records: RunRecord[]): Project[] {
+export function knownProjects(here: Project, records: RunRecord[]): Project[] {
   const dirs = [...new Set(records.map((record) => record.projectDir))].filter((dir) => dir !== here.dir && isFolder(dir));
   return [here, ...dirs.map(projectOf).sort((a, b) => a.name.localeCompare(b.name) || a.dir.localeCompare(b.dir))];
 }
@@ -418,13 +445,13 @@ function helperRow(child: RunPaths, helper: Helper, depth: number): HelperRow {
     result: record.result,
     last: lastSaid(child, start),
     joined: hold !== undefined && alive(hold.pid),
-    join: joinOf(record.id, start),
+    join: joinOf(child, record, start),
   };
 }
 
 function rowOf(facts: Facts, words: Map<string, MemberWord>): RunRow {
   const { run, record, status } = facts;
-  const avatars: MemberAvatar[] = memberOrder(record).map((member) => ({ member, agent: agentOf(record, member), avatar: pickAvatar(agentOf(record, member)) }));
+  const avatars: MemberAvatar[] = memberOrder(record).map((member) => ({ member, agent: agentOf(record, member), avatar: avatarOf(record, member) }));
   return {
     id: record.id,
     createdAt: record.createdAt,
@@ -437,7 +464,7 @@ function rowOf(facts: Facts, words: Map<string, MemberWord>): RunRow {
     size: sizeOf(record),
     project: projectOf(record.projectDir),
     needsYou: groupOf(run) === "needs",
-    needs: asks(run),
+    needs: asks(run, record),
     holder: holderOf(facts, words),
     avatars,
     helpers: helperTree(run).map(({ run: child, helper, depth }) => helperRow(child, helper, depth)),
@@ -445,6 +472,12 @@ function rowOf(facts: Facts, words: Map<string, MemberWord>): RunRow {
 }
 
 const wordsOf = (facts: Facts) => new Map(memberOrder(facts.record).map((name) => [name, memberWord(name, facts)]));
+
+/** A run's row, as GET /api/home lists it. The catalog lists a workflow's runs with it. */
+export function runRow(run: RunPaths, record: RunRecord): RunRow {
+  const facts = factsOf(run, record);
+  return rowOf(facts, wordsOf(facts));
+}
 
 /** GET /api/home: the runs no other run started, newest first, and the known projects. */
 export function homeOf(home: HomePaths, cwd: string): Home {

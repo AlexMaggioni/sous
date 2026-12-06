@@ -676,18 +676,18 @@ describe("the skill places", () => {
   const codex = createHarness("codex", { env: {} });
   const home = process.env.HOME!;
 
-  test("Claude keeps its skills and settings in its folder, which CLAUDE_CONFIG_DIR moves", () => {
-    assert.deepEqual(claude.places({}), { skills: join(home, ".claude", "skills"), settings: join(home, ".claude", "settings.json") });
-    assert.deepEqual(claude.places({ CLAUDE_CONFIG_DIR: "/a" }), { skills: join("/a", "skills"), settings: join("/a", "settings.json") });
+  test("Claude keeps its skills, settings and MCP config where CLAUDE_CONFIG_DIR moves them", () => {
+    assert.deepEqual(claude.places({}), { skills: join(home, ".claude", "skills"), settings: join(home, ".claude", "settings.json"), mcp: join(home, ".claude.json") });
+    assert.deepEqual(claude.places({ CLAUDE_CONFIG_DIR: "/a" }), { skills: join("/a", "skills"), settings: join("/a", "settings.json"), mcp: join("/a", ".claude.json") });
   });
 
-  test("Codex reads skills from ~/.agents/skills, whatever CODEX_HOME says", () => {
-    assert.deepEqual(codex.places({}), { skills: join(home, ".agents", "skills") });
-    assert.deepEqual(codex.places({ CODEX_HOME: "/b" }), { skills: join(home, ".agents", "skills") });
+  test("Codex reads skills from ~/.agents/skills, whatever CODEX_HOME says, and its MCP config from CODEX_HOME", () => {
+    assert.deepEqual(codex.places({}), { skills: join(home, ".agents", "skills"), mcp: join(home, ".codex", "config.toml") });
+    assert.deepEqual(codex.places({ CODEX_HOME: "/b" }), { skills: join(home, ".agents", "skills"), mcp: join("/b", "config.toml") });
   });
 
   test("both take the home from the env they are given", () => {
-    assert.deepEqual(claude.places({ HOME: "/h" }), { skills: join("/h", ".claude", "skills"), settings: join("/h", ".claude", "settings.json") });
-    assert.deepEqual(codex.places({ HOME: "/h" }), { skills: join("/h", ".agents", "skills") });
+    assert.deepEqual(claude.places({ HOME: "/h" }), { skills: join("/h", ".claude", "skills"), settings: join("/h", ".claude", "settings.json"), mcp: join("/h", ".claude.json") });
+    assert.deepEqual(codex.places({ HOME: "/h" }), { skills: join("/h", ".agents", "skills"), mcp: join("/h", ".codex", "config.toml") });
   });
 });

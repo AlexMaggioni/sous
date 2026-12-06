@@ -85,13 +85,15 @@ your home folder, else `<name>.toml` in `.codex/agents/` of the same two. A name
 as a plain session. A route's `run` command runs when the handoff is called, with the message on
 stdin. When it fails, its output goes back to the member in the same turn. `approval: true` on a
 route to the person makes the run wait for your approval. `sous check <workflow>` names the
-problems of a file before you run it.
+problems of a file and of its members' agent files before you run it, such as a bad avatar line.
+`sous check <agent>` checks one agent file when no workflow has that name.
 
 The person is a member too:
 
 - `sous tell <run> [member] "<text>"` answers a question or tells a member something, also while
-  its turn runs.
-- `sous approve <run>` approves what waits for your approval.
+  its turn runs. `sous tell <run> a,b "<text>"` tells each of a and b the same text.
+- `sous approve <run>` approves what waits for your approval. `--note "<text>"` sends the note
+  with it, after `Approved.` and a blank line, and the member reads both as its next prompt.
 - `sous join <run> <member>` opens the member's own session in your terminal. The run goes on when
   you leave.
 - `--hands-off` has the members decide and note what they assumed, and `--overseer <agent>` lets

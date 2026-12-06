@@ -374,10 +374,13 @@ second, and checks that a folder exists with `place.ts isFolder`. The sidebar gr
   A pure `foundApps(exists, home, path)` holds these rules.
 - `command.ts openIn(app, folder, line)` opens the app. For paradev it runs `worktrees open --path
   <folder> --quiet`, which prints the workspace id, then `terminals create --workspace <id> --local
-  --command "<line>" --quiet`. Terminal and iTerm run `osascript`. Ghostty runs `open -na Ghostty
-  --args --working-directory=<folder> -e <line>`. Stage 3 tries each with the real app once.
-- `line` is `SOUS_HOME='<home>' '<node>' '<cli.js>' join <run> <member>`, with `process.execPath`
-  and the path of `dist/cli.js` (decision 16). "Copy command" is always `sous join <run> <member>`.
+  --command "<line>" --cwd <folder> --quiet`. Terminal and iTerm run `osascript`, which types
+  `cd '<folder>' && <line>` into a new window. Ghostty runs `open -na Ghostty --args
+  --working-directory=<folder> -e /bin/sh -c <line>`. The lead tries each with the real app once,
+  at the end.
+- `line` is `SOUS_HOME='<home>' '<node>' <node options> '<cli.js>' join <run> <member>`, with
+  `process.execPath`, `process.execArgv` and the path of `dist/cli.js` (decision 16), as
+  `runs.ts startWorker` builds its spawn. "Copy command" is always `sous join <run> <member>`.
 - With `SOUS_JOIN_LOG=<file>` set, as in tests, `joinApps` lists all four, and `openIn` appends
   `{ app, folder, line }` to the file as a JSON line and opens nothing.
 
@@ -420,10 +423,11 @@ row has none, and the page shows "every project".
   `config.toml`, set by `claudePlaces` and `codexPlaces`. The architecture test allows the config
   folder variables only in the harnesses, so `catalog.ts` names neither, even in a comment.
 - New `redact.ts`, pure, is the old engine's `redact.ts` from `a3294b40^`, with `redactText` and
-  `redactKnownCredentials`. `catalog.ts` ports the old `catalog/mcp.ts` masking whole. `hide` runs
+  `redactKnownCredentials`. `redactText` hides only signed dotted tokens, the ones that start with
+  `eyJ`, so a host of three parts shows (decision 25). `catalog.ts` ports the old `catalog/mcp.ts` masking whole. `hide` runs
   `redactText` on each part outside a `${VAR}` and writes `••••` for `[REDACTED]`. `hideUrl` also
   hides a url's user, password and query values. `hideArgs` hides the arg after a flag that
-  `SECRET_FLAG` matches, such as `--token`. `maskValue` shows an env or header value that only
+  `SECRET_FLAG` matches, such as `--token`, in `args` and in a `command` written as a list. `maskValue` shows an env or header value that only
   names variables as written, and any other as `••••`, plus its last 4 characters when it has 16
   or more. Every string of an MCP entry goes through them.
 - A workflow's source, an agent's instructions and a skill's body go through
@@ -790,7 +794,9 @@ Each is a choice made here without the owner. PLAN.md's decision log has one lin
 24. Decision: filters and the member route replace the history entry. Reason: Back should leave
     the run page, not undo a click.
 25. Decision: port the old redaction and MCP masking whole, and redact workflow sources, agent
-    instructions and skill bodies. Reason: those files may hold a token.
+    instructions and skill bodies. Reason: those files may hold a token. Amended in stage 3: an
+    MCP string hides a dotted token only when it starts with `eyJ`, not any three dotted parts.
+    Reason: the old rule hid hosts such as `mcp.linear.app` and `127.0.0.1`, which E shows.
 26. Decision: a user workflow's page has a select of the known projects. Reason: E says "in the
     project you pick" for a workflow with no project.
 27. Decision: elkjs 0.12.1. Reason: npm marks 0.13.0 deprecated, 0.12.2 came out after
@@ -825,6 +831,38 @@ Each is a choice made here without the owner. PLAN.md's decision log has one lin
 37. Decision: focus stays in the textarea while the @ list is open, and the box drives cmdk's
     controlled `value` with `shouldFilter={false}`. Reason: cmdk's own keys work only from its
     input, and the person keeps typing in the box.
+
+Decided while building stage 3:
+
+38. Decision: every Join app runs the line through a shell. Ghostty runs `/bin/sh -c <line>`, and
+    Terminal and iTerm type `cd '<folder>' && <line>`. Reason: the line sets `SOUS_HOME` and quotes
+    its paths, which only a shell reads.
+39. Decision: the join line passes `process.execArgv` too. Reason: `startWorker` does, and a cli
+    started through a loader such as tsx needs it.
+40. Decision: the Join apps are listed as paradev, Terminal, iTerm, Ghostty, and a join answers
+    "Opened the session of <member> in <App>.". A missing member or app is a 400, and the other
+    refusals are a 409. Reason: those are `statusOf`'s codes for a wrong request and a run's state.
+41. Decision: a bad avatar line makes `sous check` exit 1 naming the file and the value, does not
+    refuse `sous run`, and is a warning on the page. Reason: an avatar is only a picture, and gate
+    8 asks `sous check` to name it.
+42. Decision: `everyone` is true only for a group of two or more lines that reaches every member
+    but setup. Reason: a send to the one member of a session is not E's "everyone" chip.
+43. Decision: a start refuses a workflow name that is not a valid name, and a workflow missing a
+    required input answers 409, as `sous run` exits 1. Reason: `teamOf` throws the same problem
+    for both commands, and the Start dialog shows the text either way.
+44. Decision: the MCP rows read Claude's local entry then `.mcp.json` for each known project, the
+    serve folder first, then Claude's own config, then each project's `.codex/config.toml`, then
+    Codex's own. A name in several files is one row with a config for each. A Codex entry with a
+    `url` is http. Reason: that is the order the programs read them, and E shows one row a name.
+45. Decision: a skill's and an MCP server's "Used by" match agent rows by name, an agent file that
+    does not parse is a row with a problem, and the user agent folders are read once each by real
+    path. Reason: the Claude config folder can be `~/.claude` itself.
+46. Decision: `knownProjects` checks folders with `place.ts isFolder` itself, and `api.ts` takes no
+    `exists` argument. Reason: `isFolder` is pure enough for the tests, which make real folders.
+47. Decision: an agent or workflow entry that is a folder is skipped. Reason: reading it threw,
+    and every catalog GET answered 500.
+48. Decision: an MCP 404 names no project. Reason: `mcpView` reads every file, so a `?project`
+    filters nothing.
 
 ## 11. E behavior checklist
 
