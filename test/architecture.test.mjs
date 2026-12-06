@@ -48,7 +48,7 @@ const MAY_IMPORT = {
     ours: [],
     outside: [
       "react", "react-dom", "@tanstack/react-router", "@tanstack/react-query", "@base-ui/react",
-      "@xyflow/react", "elkjs", "cmdk", "react-markdown", "remark-gfm",
+      "@xyflow/react", "cmdk", "react-markdown", "remark-gfm",
       "@fontsource/ibm-plex-sans", "@fontsource/ibm-plex-mono", "@fontsource-variable/newsreader",
     ],
   },
