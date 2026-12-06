@@ -9,7 +9,8 @@ import { PHONE, useMedia } from "../ui/use-media.ts";
 // moves up as far as it must to stay inside the canvas, as E's place() keeps it in the window. At
 // 760 or less it is a Drawer from the bottom. Only Escape, or a swipe on a phone, dismisses it
 // from outside: a click outside it, such as on another node, selects that instead. The card's
-// first button or link takes focus when it opens, with no scroll.
+// first button or link takes focus when it opens, with no scroll. A card that `enter`s grows in
+// as it opens (style.css .pop.enter): Base UI plays no open transition for a popup that mounts open.
 
 /** The graph node of `id`, a .react-flow__node with that data-id, else the canvas. */
 function nodeOf(id: string): HTMLElement | null {
@@ -53,9 +54,14 @@ export function useCardPlace(id: string): CardPlace {
  */
 const CARD = { position: "static", maxHeight: "var(--available-height)", overflowY: "auto" } as const;
 
-/** The card's frame at `place`, which `titleId` names. `onDismiss` runs on Escape, or on a swipe on a phone. */
-export function CardPanel(props: { place: CardPlace; className: string; titleId: string; onDismiss: () => void; children: ReactNode }) {
-  const { place, className, titleId, onDismiss, children } = props;
+/**
+ * The card's frame at `place`, which `titleId` names. `onDismiss` runs on Escape, or on a swipe on a
+ * phone. With `enter`, the default, it grows in as it opens. A card that shows as its page opens
+ * passes false, so it shows still.
+ */
+export function CardPanel(props: { place: CardPlace; className: string; titleId: string; enter?: boolean; onDismiss: () => void; children: ReactNode }) {
+  const { place, titleId, enter = true, onDismiss, children } = props;
+  const className = enter ? `${props.className} enter` : props.className;
   const popup = useRef<HTMLDivElement>(null);
   const first = focusQuiet(() => popup.current?.querySelector<HTMLElement>("button, a"));
 

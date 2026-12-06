@@ -59,7 +59,7 @@ function ProjectGroup({ group, now, onFold }: { group: RunGroup; now: number; on
       {group.shown.slice(0, waiting).map((run) => (
         <RunItem key={run.id} run={run} now={now} />
       ))}
-      <Collapsible.Panel>
+      <Collapsible.Panel className="fold">
         {group.shown.slice(waiting).map((run) => (
           <RunItem key={run.id} run={run} now={now} />
         ))}

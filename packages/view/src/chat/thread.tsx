@@ -1,14 +1,18 @@
-import { useLayoutEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { Run } from "../api/contract.ts";
 import type { Selection } from "../pages/run.tsx";
-import { EndLine, Entry, LiveLine, type RowProps } from "./entry.tsx";
+import { Arrived, EndLine, Entry, LiveLine, type RowProps } from "./entry.tsx";
 import { selMatches } from "./filter-bar.tsx";
 
 // E's .msgs: the entries the selection keeps, then the end and live lines while nothing is
-// selected. Decision 33: the list keeps to its foot while the reader is within 40 px of it.
+// selected. Decision 33: the list keeps to its foot while the reader is within 40 px of it. An
+// entry that arrives while the thread shows fades in; the entries it opened with do not.
 
 /** How near the foot, in px, the reader is still at the foot. */
 const PINNED_PX = 40;
+
+/** How long, in ms, an entry counts as just arrived: longer than style.css's fade of it. */
+const ARRIVING_MS = 400;
 
 /**
  * The thread of a run, under `selection`. `shown` tells it the thread shows: the pane is open, or a
@@ -20,6 +24,15 @@ export function Thread({ run, selection, shown: drawn, onSelect, onHover }: RowP
   // Each entry keeps its place in the whole thread as its key, so a filter moves no row's state.
   const shown = run.thread.map((entry, place) => ({ entry, place })).filter(({ entry }) => selMatches(entry, selection));
   const key = selection ? JSON.stringify(selection) : "";
+  // The entries from `seen` on arrived after the thread first showed, so they fade in. Once the
+  // thread has had no new entry for ARRIVING_MS, they count as seen, so a row that shows again,
+  // as on the Thread tab or with no filter, does not fade in twice.
+  const [seen, setSeen] = useState(run.thread.length);
+  useEffect(() => {
+    if (seen >= run.thread.length) return;
+    const timer = setTimeout(() => setSeen(run.thread.length), ARRIVING_MS);
+    return () => clearTimeout(timer);
+  }, [seen, run.thread.length]);
 
   // Showing the thread, as opening the pane or choosing the Thread tab, or changing the selection
   // goes to the foot.
@@ -44,7 +57,9 @@ export function Thread({ run, selection, shown: drawn, onSelect, onHover }: RowP
   return (
     <div className="msgs" ref={list} onScroll={onScroll}>
       {shown.map(({ entry, place }) => (
-        <Entry key={place} run={run} entry={entry} onSelect={onSelect} onHover={onHover} />
+        <Arrived.Provider key={place} value={place >= seen}>
+          <Entry run={run} entry={entry} onSelect={onSelect} onHover={onHover} />
+        </Arrived.Provider>
       ))}
       {selection && shown.length === 0 ? (
         <p className="muted empty">Nothing on this {"from" in selection ? "route" : "member"} yet.</p>

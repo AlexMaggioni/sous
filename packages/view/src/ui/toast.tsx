@@ -1,8 +1,8 @@
 import { Toast } from "@base-ui/react/toast";
 import { useCallback, type CSSProperties, type ReactNode } from "react";
 
-// The page's toasts, a Base UI Toast. E has none, and style.css has no rule for them, so they take
-// their look from the tokens through style props, which the CSP allows.
+// The page's toasts, a Base UI Toast. E has none, so they take their look from the tokens through
+// style props, which the CSP allows. style.css's .toast rises in and fades out.
 
 /** The toasts of decision 30, word for word. The fourth is a refused POST's err. */
 export const TOASTS = {
@@ -39,7 +39,7 @@ const toast: CSSProperties = {
 function List() {
   const { toasts } = Toast.useToastManager();
   return toasts.map((item) => (
-    <Toast.Root key={item.id} toast={item} style={toast}>
+    <Toast.Root key={item.id} toast={item} className="toast" style={toast}>
       <Toast.Title render={<p />}>{item.title}</Toast.Title>
     </Toast.Root>
   ));

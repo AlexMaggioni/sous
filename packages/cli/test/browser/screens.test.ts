@@ -22,7 +22,7 @@ import { after, test } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { homeOf } from "../../src/api.js";
 import { homePaths } from "../../src/home.js";
-import { closeBrowser, open, type Size, type Story, type Theme } from "../helpers/browser.js";
+import { closeBrowser, open, settled, type Size, type Story, type Theme } from "../helpers/browser.js";
 import { FIXTURE_NOW, fixtureHome } from "../helpers/fixture-home.js";
 import { SCREENS, type Screen } from "../helpers/screens.js";
 
@@ -87,6 +87,8 @@ async function shoot(story: Story, screen: Screen, file: string): Promise<void> 
   if (screen.step) await screen.step(page);
   await page.evaluate("document.fonts.ready.then(() => true)");
   await page.waitForTimeout(SETTLE);
+  // Reduced motion keeps the fades, so a panel that opens in a step may still be fading in.
+  await settled(page);
   mkdirSync(dirname(file), { recursive: true });
   await page.screenshot({ path: file });
   assert.ok(statSync(file).size > 0, `The shot ${file} is empty.`);

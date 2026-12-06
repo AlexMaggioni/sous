@@ -51,8 +51,7 @@ function Discard({ run }: { run: Run }) {
       <AlertDialog.Portal>
         <AlertDialog.Backdrop className="sheet-scrim" />
         <AlertDialog.Popup
-          className="pop small"
-          style={{ left: "50%", top: "30%", transform: "translateX(-50%)" }}
+          className="pop small dialog"
           initialFocus={focusQuiet(() => cancel.current)}
           finalFocus={focusQuiet(() => trigger.current)}
         >

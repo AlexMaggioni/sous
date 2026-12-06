@@ -80,7 +80,7 @@ a.group-h:hover, button.group-h:hover { background: var(--bg-hover); }
 .group-h .n { font-weight: 400; }
 .group-h.proj { padding-left: 4px; }
 .group-h.proj .n { margin-left: auto; }
-.group-h .chev { display: inline-flex; color: var(--icon-muted); transition: transform 0.12s; }
+.group-h .chev { display: inline-flex; color: var(--icon-muted); transition: transform var(--dur-chev) var(--ease-out); }
 .group-h .chev.shut { transform: rotate(-90deg); }
 .group-h .pn { color: var(--text); }
 .group-h .pdot { width: 7px; height: 7px; border-radius: 50%; background: var(--needs); }
@@ -123,7 +123,7 @@ a.group-h:hover, button.group-h:hover { background: var(--bg-hover); }
 .graph svg.edges { position: absolute; left: 0; top: 0; overflow: visible; pointer-events: none; }
 .graph .origin { position: absolute; }
 svg.edges .hit { stroke: transparent; stroke-width: 14; fill: none; pointer-events: stroke; cursor: pointer; }
-svg.edges .e { fill: none; stroke: var(--edge); stroke-width: 1.25; transition: stroke 0.1s; }
+svg.edges .e { fill: none; stroke: var(--edge); stroke-width: 1.25; transition: stroke var(--dur-color) var(--ease-out); }
 svg.edges .e.taken { stroke: var(--icon-muted); }
 svg.edges .e.last { stroke: var(--text); stroke-width: 1.5; }
 svg.edges .e.ask { stroke: var(--needs); stroke-dasharray: 4 3; stroke-width: 1.5; }
@@ -250,7 +250,7 @@ button.who:hover { background: var(--bg-selected); }
 .gate { display: inline-flex; align-items: center; gap: 8px; height: 26px; padding: 0 8px; margin-left: -8px; border-radius: var(--r-control); color: var(--text-muted); font-size: 12px; }
 .gate:hover { background: var(--bg-selected); }
 .gate .cmd { font-family: var(--mono); font-size: 12px; color: var(--text); }
-.gate .chev { color: var(--icon-muted); transition: transform 0.12s; display: inline-flex; }
+.gate .chev { color: var(--icon-muted); transition: transform var(--dur-chev) var(--ease-out); display: inline-flex; }
 .gate[aria-expanded="true"] .chev { transform: rotate(90deg); }
 .gate .ok { color: var(--icon-muted); display: inline-flex; }
 .gate .bad { color: var(--fail); display: inline-flex; }
@@ -440,6 +440,55 @@ a.chip:hover { background: var(--bg-selected); }
 @keyframes blink { 0%, 80%, 100% { opacity: 0.25; } 40% { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .spin, .typing i { animation: none; } }
 
+/* A card, a menu, a select or the @ list grows from where it opens, from --transform-origin that
+   Base UI's positioner sets, and fades. It leaves faster than it came. */
+.pop, .menu { transform-origin: var(--transform-origin); transition: opacity var(--dur-pop) var(--ease-out), transform var(--dur-pop) var(--ease-out); }
+.pop[data-starting-style], .pop[data-ending-style], .menu[data-starting-style], .menu[data-ending-style] { opacity: 0; transform: scale(0.96); }
+.pop[data-ending-style], .menu[data-ending-style] { transition-duration: var(--dur-exit); }
+/* A graph's card mounts open, so Base UI marks no start. One that opens on a click grows in from
+   its first style (member/card-panel.tsx). */
+@starting-style { .pop.enter { opacity: 0; transform: scale(0.96); } }
+
+/* A dialog, such as Discard's, grows at the window's center. translate keeps it centered, so the
+   scale has transform to itself. Its backdrop fades. */
+.pop.dialog { left: 50%; top: 30%; translate: -50% 0; transform-origin: 50% 50%; transition-duration: var(--dur-dialog); }
+.pop.dialog[data-ending-style] { transition-duration: var(--dur-exit); }
+.sheet-scrim { transition: opacity var(--dur-dialog) var(--ease-out); }
+.sheet-scrim[data-starting-style], .sheet-scrim[data-ending-style] { opacity: 0; }
+.sheet-scrim[data-ending-style] { transition-duration: var(--dur-exit); }
+
+/* A hint fades in, and shows at once when Base UI moves it from one trigger to the next. */
+.tip { transition: opacity var(--dur-hint) var(--ease-out); }
+.tip[data-starting-style], .tip[data-ending-style] { opacity: 0; }
+.tip[data-instant] { transition: none; }
+
+/* A toast rises a little as it comes, and fades as it goes. */
+.toast { transition: opacity var(--dur-toast) var(--ease-out), transform var(--dur-toast) var(--ease-out); }
+.toast[data-starting-style] { opacity: 0; transform: translateY(8px); }
+.toast[data-ending-style] { opacity: 0; transition-duration: var(--dur-exit); }
+
+/* A button gives a little under the press. A row, a link or a field does not. */
+.btn, .icon-btn { transition: transform var(--dur-press) var(--ease-out); }
+.btn:not(:disabled):not([aria-disabled="true"]):active, .icon-btn:not(:disabled):active { transform: scale(0.97); }
+
+/* A project group of the sidebar folds and unfolds its height. Base UI sets the height. The clip
+   leaves room for a focus ring. */
+.fold { height: var(--collapsible-panel-height); overflow: clip; overflow-clip-margin: 4px; transition: height var(--dur-fold) var(--ease-out); }
+.fold[data-starting-style], .fold[data-ending-style] { height: 0; }
+
+/* A message that arrives while the page is open fades in and rises (chat/thread.tsx marks it
+   arrived). One that was there as the page opened shows still. */
+.msgs .arrived { transition: opacity var(--dur-msg) var(--ease-out), transform var(--dur-msg) var(--ease-out); }
+@starting-style { .msgs .arrived { opacity: 0; transform: translateY(4px); } }
+
+/* The pane slides in a little as it opens after a fold (pages/run.tsx), and not as the page opens.
+   The slot clips the slide, so it widens nothing. */
+@media (min-width: 761px) {
+  .runview.pane-reopened .pane-slot { overflow-x: clip; }
+  .runview.pane-reopened .pane { transition: opacity var(--dur-pane) var(--ease-out), transform var(--dur-pane) var(--ease-out); }
+  @starting-style { .runview.pane-reopened .pane { opacity: 0; transform: translateX(8px); } }
+}
+
 /* ---------- mid widths: a narrower pane ---------- */
 @media (max-width: 1180px) {
   /* The theme blocks of tokens.css set both too, so this matches them as well, and wins by order. */
@@ -453,7 +502,7 @@ a.chip:hover { background: var(--bg-selected); }
   .topbar .where { flex: 1; min-width: 0; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .topbar .needs-n { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; color: var(--needs-text); font-size: 12px; padding: 4px 8px; }
   .topbar .icon-btn { width: 40px; height: 40px; }
-  .side { position: fixed; top: 0; bottom: 0; left: 0; width: 288px; z-index: 30; transform: translateX(-100%); transition: transform 0.18s; }
+  .side { position: fixed; top: 0; bottom: 0; left: 0; width: 288px; z-index: 30; transform: translateX(-100%); transition: transform var(--dur-sheet) var(--ease-drawer), opacity var(--dur-sheet) var(--ease-drawer); }
   .app.drawer .side { transform: none; }
   .app.drawer .scrim { display: block; position: fixed; inset: 0; z-index: 29; background: var(--scrim); }
   .nav-item { height: 40px; }
@@ -541,6 +590,31 @@ a.chip:hover { background: var(--bg-selected); }
      closes. */
   .side[data-open] { transform: none; }
   .side[data-starting-style], .side[data-ending-style] { transform: translateX(-100%); }
-  .scrim[data-open], .scrim[data-ending-style] { display: block; position: fixed; inset: 0; z-index: 29; background: var(--scrim); transition: opacity 0.18s; }
+  .scrim[data-open], .scrim[data-ending-style] { display: block; position: fixed; inset: 0; z-index: 29; background: var(--scrim); transition: opacity var(--dur-sheet) var(--ease-out); }
   .scrim[data-starting-style], .scrim[data-ending-style] { opacity: 0; }
+
+  /* The member card is a sheet from the bottom. It follows a swipe, and slides on the drawer's
+     curve as it opens and closes. */
+  .pop[data-swipe-direction="down"] { transform: translateY(var(--drawer-swipe-movement-y, 0px)); transition: transform var(--dur-sheet) var(--ease-drawer), opacity var(--dur-sheet) var(--ease-drawer); }
+  .pop[data-swipe-direction="down"][data-starting-style], .pop[data-swipe-direction="down"][data-ending-style] { opacity: 1; transform: translateY(100%); }
+  .pop[data-swiping] { transition: none; }
+  @starting-style { .pop.enter[data-swipe-direction="down"] { opacity: 1; transform: translateY(100%); } }
+}
+
+/* With reduced motion, what moves only fades: no slide, no scale, no fold. */
+@media (prefers-reduced-motion: reduce) {
+  .pop[data-starting-style], .pop[data-ending-style], .menu[data-starting-style], .menu[data-ending-style] { transform: none; }
+  .toast[data-starting-style] { transform: none; }
+  .btn:not(:disabled):not([aria-disabled="true"]):active, .icon-btn:not(:disabled):active { transform: none; }
+  .fold { transition: none; }
+  @starting-style { .pop.enter { transform: none; } }
+  @starting-style { .msgs .arrived { transform: none; } }
+  @media (min-width: 761px) {
+    @starting-style { .runview.pane-reopened .pane { transform: none; } }
+  }
+  @media (max-width: 760px) {
+    .side[data-starting-style], .side[data-ending-style] { opacity: 0; transform: none; }
+    .pop[data-swipe-direction="down"][data-starting-style], .pop[data-swipe-direction="down"][data-ending-style] { opacity: 0; transform: none; }
+    @starting-style { .pop.enter[data-swipe-direction="down"] { opacity: 0; transform: none; } }
+  }
 }

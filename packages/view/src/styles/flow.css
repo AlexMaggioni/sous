@@ -13,7 +13,7 @@
 
 /* E's edge rules, which style.css writes for svg.edges, on React Flow's edges. */
 .graph .react-flow__edge .hit { stroke: transparent; stroke-width: 14; fill: none; pointer-events: stroke; cursor: pointer; }
-.graph .react-flow__edge .e { fill: none; stroke: var(--edge); stroke-width: 1.25; transition: stroke 0.1s; }
+.graph .react-flow__edge .e { fill: none; stroke: var(--edge); stroke-width: 1.25; transition: stroke var(--dur-color) var(--ease-out); }
 .graph .react-flow__edge .e.taken { stroke: var(--icon-muted); }
 .graph .react-flow__edge .e.last { stroke: var(--text); stroke-width: 1.5; }
 .graph .react-flow__edge .e.ask { stroke: var(--needs); stroke-dasharray: 4 3; stroke-width: 1.5; }

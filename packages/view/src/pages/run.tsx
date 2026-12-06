@@ -67,6 +67,14 @@ export function RunPage({ id, member, search }: { id: string; member?: string; s
   const navigate = useNavigate();
   // The fold is not kept across visits (Q17).
   const [folded, setFolded] = useState(false);
+  // Once folded, the pane slides in as it opens again (style.css .pane-reopened). As the page
+  // opens it shows still.
+  const [wasFolded, setWasFolded] = useState(false);
+  if (folded && !wasFolded) setWasFolded(true);
+  // The card the page opened with shows still. Once the route's member changes, each card that
+  // opens grows in.
+  const [openedWith, setOpenedWith] = useState(member);
+  if (openedWith !== undefined && member !== openedWith) setOpenedWith(undefined);
   // The tab starts on Team and keeps through the run's own routes. A new run is a new RunPage
   // (router.tsx keys it by its id), so it starts on Team again, as E's render resets it.
   const [tab, setTab] = useState<RunTab>("team");
@@ -150,7 +158,7 @@ export function RunPage({ id, member, search }: { id: string; member?: string; s
     select(null);
   };
   return (
-    <div className={`runview${folded ? " pane-closed" : ""} tab-${tab}`} id="runview">
+    <div className={`runview${folded ? " pane-closed" : ""}${wasFolded ? " pane-reopened" : ""} tab-${tab}`} id="runview">
       <section className="stage">
         <RunHead run={shown} tab={tab} onTab={setTab} />
         <div className="canvas-wrap" id="canvas-wrap">
@@ -172,7 +180,7 @@ export function RunPage({ id, member, search }: { id: string; member?: string; s
       <div className="pane-slot" id="pane-slot">
         <Pane run={shown} selection={selection} aim={aim} folded={folded} shown={threadShown} onFold={() => setFolded((was) => !was)} onSelect={select} onHover={setLit} />
       </div>
-      {member ? <MemberCard run={shown} member={member} onClose={closeCard} onOpenThread={openThread} onMessage={message} /> : null}
+      {member ? <MemberCard run={shown} member={member} enter={openedWith === undefined} onClose={closeCard} onOpenThread={openThread} onMessage={message} /> : null}
     </div>
   );
 }

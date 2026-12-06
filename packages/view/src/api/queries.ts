@@ -23,6 +23,16 @@ import type {
 
 const EACH_SECOND = 1000;
 
+/**
+ * A route's loader reads a page's query before the page shows (router.tsx). The page then finds
+ * the answer it just got, and reads again only once it is a second old, so a click reads once. A
+ * read that failed in the loader is not tried again as the page mounts: the loader tried it.
+ */
+const ONCE = {
+  refetchOnMount: (query: { state: { dataUpdatedAt: number; errorUpdatedAt: number } }) => Date.now() - Math.max(query.state.dataUpdatedAt, query.state.errorUpdatedAt) >= EACH_SECOND,
+  retryOnMount: false,
+} as const;
+
 /** GET /api/home: the version, the projects and the top runs. */
 export const homeQuery = () => queryOptions({ queryKey: ["home"], queryFn: () => getJson<Home>("/api/home"), refetchInterval: EACH_SECOND });
 
@@ -38,7 +48,7 @@ export function useShortPath(): (path: string) => string {
 
 /** GET /api/runs/<id>: one run, or a SousError with the 404's text. */
 export const runQuery = (id: string) =>
-  queryOptions({ queryKey: ["run", id], queryFn: () => getJson<Run>(`/api/runs/${encodeURIComponent(id)}`), refetchInterval: EACH_SECOND });
+  queryOptions({ queryKey: ["run", id], queryFn: () => getJson<Run>(`/api/runs/${encodeURIComponent(id)}`), refetchInterval: EACH_SECOND, ...ONCE });
 
 // The catalog's reads. They have no refetchInterval: a Build page reads again when the window
 // comes back into focus, and not on a timer (DESIGN.md decision 1). Start and the Build pages share
@@ -68,32 +78,32 @@ const thingPath = (kind: string, name: string, project?: string) =>
 const retryUnanswered = (failures: number, error: Error) => !(error instanceof SousError && error.status !== undefined) && failures < 3;
 
 /** GET /api/workflows: every workflow of the known projects and of the user. */
-export const workflowsQuery = () => queryOptions({ queryKey: ["workflows"], queryFn: () => getJson<WorkflowRow[]>("/api/workflows") });
+export const workflowsQuery = () => queryOptions({ queryKey: ["workflows"], queryFn: () => getJson<WorkflowRow[]>("/api/workflows"), ...ONCE });
 
 /** GET /api/workflows/<name>[?project=<dir>]: one workflow, or a SousError with the 404's status. */
 export const workflowQuery = (name: string, project?: string) =>
-  queryOptions({ queryKey: ["workflow", name, project ?? null], queryFn: () => getJson<WorkflowView>(thingPath("workflows", name, project)), retry: retryUnanswered });
+  queryOptions({ queryKey: ["workflow", name, project ?? null], queryFn: () => getJson<WorkflowView>(thingPath("workflows", name, project)), retry: retryUnanswered, ...ONCE });
 
 /** GET /api/agents: every agent of the known projects and of the user. */
-export const agentsQuery = () => queryOptions({ queryKey: ["agents"], queryFn: () => getJson<AgentRow[]>("/api/agents") });
+export const agentsQuery = () => queryOptions({ queryKey: ["agents"], queryFn: () => getJson<AgentRow[]>("/api/agents"), ...ONCE });
 
 /** GET /api/agents/<name>[?project=<dir>]: one agent, or a SousError with the 404's status. */
 export const agentQuery = (name: string, project?: string) =>
-  queryOptions({ queryKey: ["agent", name, project ?? null], queryFn: () => getJson<AgentView>(thingPath("agents", name, project)), retry: retryUnanswered });
+  queryOptions({ queryKey: ["agent", name, project ?? null], queryFn: () => getJson<AgentView>(thingPath("agents", name, project)), retry: retryUnanswered, ...ONCE });
 
 /** GET /api/skills: every skill of the known projects and of the user. */
-export const skillsQuery = () => queryOptions({ queryKey: ["skills"], queryFn: () => getJson<SkillRow[]>("/api/skills") });
+export const skillsQuery = () => queryOptions({ queryKey: ["skills"], queryFn: () => getJson<SkillRow[]>("/api/skills"), ...ONCE });
 
 /** GET /api/skills/<name>[?project=<dir>]: one skill, or a SousError with the 404's status. */
 export const skillQuery = (name: string, project?: string) =>
-  queryOptions({ queryKey: ["skill", name, project ?? null], queryFn: () => getJson<SkillView>(thingPath("skills", name, project)), retry: retryUnanswered });
+  queryOptions({ queryKey: ["skill", name, project ?? null], queryFn: () => getJson<SkillView>(thingPath("skills", name, project)), retry: retryUnanswered, ...ONCE });
 
 /** GET /api/mcp: every MCP server of the known projects and of the user, by name. */
-export const mcpQuery = () => queryOptions({ queryKey: ["mcp"], queryFn: () => getJson<McpRow[]>("/api/mcp") });
+export const mcpQuery = () => queryOptions({ queryKey: ["mcp"], queryFn: () => getJson<McpRow[]>("/api/mcp"), ...ONCE });
 
 /** GET /api/mcp/<name>: one MCP server with all its configs, or a SousError with the 404's status. */
 export const mcpServerQuery = (name: string) =>
-  queryOptions({ queryKey: ["mcp-server", name], queryFn: () => getJson<McpView>(thingPath("mcp", name)), retry: retryUnanswered });
+  queryOptions({ queryKey: ["mcp-server", name], queryFn: () => getJson<McpView>(thingPath("mcp", name)), retry: retryUnanswered, ...ONCE });
 
 /**
  * POST /runs with a StartRequest, from Start or a workflow's Start (G8). Once it settles, the home

@@ -92,8 +92,29 @@ export async function open(url: string, size: Size, theme: Theme, options: OpenO
   };
 }
 
-/** Runs axe on the page, and fails on each serious or critical issue, naming it and where it is. */
+/**
+ * After two frames, so a transition that a change just started has begun, waits for each animation
+ * and transition of the page that ends, and says how many still run. A loop that runs forever, such
+ * as a spinner, never ends and is left out. A string, as this package's TypeScript has no DOM types.
+ */
+const SETTLE = `new Promise((frame) => requestAnimationFrame(() => requestAnimationFrame(frame)))
+  .then(() => {
+    const ending = () => document.getAnimations().filter((each) => each.playState !== "finished" && each.effect?.getComputedTiming().iterations !== Infinity);
+    return Promise.all(ending().map((each) => each.finished.catch(() => undefined))).then(() => ending().length);
+  })`;
+
+/** Waits until no animation or transition of the page that ends still runs, for a measure or a shot. */
+export async function settled(page: Page): Promise<void> {
+  for (let round = 0; round < 10; round += 1) if ((await page.evaluate(SETTLE)) === 0) return;
+  assert.fail(`The page at ${page.url()} kept starting animations.`);
+}
+
+/**
+ * Runs axe on the page once its transitions have ended, and fails on each serious or critical
+ * issue, naming it and where it is. A panel that still fades in would read as low contrast.
+ */
 export async function axe(page: Page): Promise<void> {
+  await settled(page);
   const { violations } = await new AxeBuilder({ page }).analyze();
   const bad = violations
     .filter((violation) => violation.impact === "serious" || violation.impact === "critical")

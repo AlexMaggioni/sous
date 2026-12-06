@@ -1,4 +1,4 @@
-import { useId, useState, type ReactNode } from "react";
+import { createContext, useContext, useId, useState, type ReactNode } from "react";
 import type { Avatar, Check, MessageEntry, Run, ThreadEntry } from "../api/contract.ts";
 import { formatDuration } from "../format.ts";
 import type { Lit, Selection } from "../pages/run.tsx";
@@ -194,11 +194,21 @@ function When({ at }: { at?: string }) {
   );
 }
 
+/**
+ * Whether the entry arrived while the run's page was open. Thread sets it for a short while after
+ * the entry first shows, and the row then has the class arrived, which style.css fades in.
+ */
+export const Arrived = createContext(false);
+
+/** `className`, with arrived added when the row's entry just arrived. */
+const arrivedTo = (className: string, arrived: boolean) => (arrived ? `${className} arrived` : className);
+
 /** E's line(): an icon, a gray line of text and its time. */
 function Line(props: { icon?: ReactNode; at?: string; className?: string; lit?: Lit; onHover?: RowProps["onHover"]; children: ReactNode }) {
   const { icon, at, className, lit = null, onHover, children } = props;
+  const arrived = useContext(Arrived);
   return (
-    <div className={className ? `line ${className}` : "line"} {...litData(lit)} {...(onHover && lit ? lights(onHover, lit) : {})}>
+    <div className={arrivedTo(className ? `line ${className}` : "line", arrived)} {...litData(lit)} {...(onHover && lit ? lights(onHover, lit) : {})}>
       <span className="lic">{icon}</span>
       <div className="lt">{children}</div>
       <When at={at} />
@@ -219,8 +229,9 @@ function MsgFrom(props: RowProps & { entry: MessageEntry; className?: string; ta
   const { run, entry, className, tag, onSelect, onHover, children } = props;
   const lit = litOf(run, entry);
   const avatar = <NameAvatar run={run} name={entry.from} size={28} />;
+  const arrived = useContext(Arrived);
   return (
-    <div className={className ? `msg ${className}` : "msg"} {...litData(lit)} {...lights(onHover, lit)}>
+    <div className={arrivedTo(className ? `msg ${className}` : "msg", arrived)} {...litData(lit)} {...lights(onHover, lit)}>
       {isMember(run, entry.from) ? (
         <button type="button" className="av-b" aria-label={entry.from} onClick={() => onSelect({ member: entry.from })}>
           {avatar}
@@ -245,8 +256,9 @@ function MsgFrom(props: RowProps & { entry: MessageEntry; className?: string; ta
 /** E's msgMine: the person's own message, on the right in a bubble, headed "You to". */
 function MsgMine({ run, entry, tag, onHover, children }: RowProps & { entry: MessageEntry; tag?: string; children: ReactNode }) {
   const lit = litOf(run, entry);
+  const arrived = useContext(Arrived);
   return (
-    <div className="msg me" {...litData(lit)} {...lights(onHover, lit)}>
+    <div className={arrivedTo("msg me", arrived)} {...litData(lit)} {...lights(onHover, lit)}>
       <div className="mh">
         <span className="to-l">You to</span>
         <ToChips run={run} to={entry.to} everyone={entry.everyone} />
@@ -334,6 +346,7 @@ function Message(props: RowProps & { entry: MessageEntry }) {
 /** E's threadItem: one entry of the thread as its row. */
 export function Entry(props: RowProps & { entry: ThreadEntry }) {
   const { run, entry, onSelect, onHover } = props;
+  const arrived = useContext(Arrived);
   switch (entry.kind) {
     case "failed":
       return (
@@ -358,7 +371,7 @@ export function Entry(props: RowProps & { entry: ThreadEntry }) {
     case "note":
       // Decision 32: what sous itself says, one centered gray line that lights nothing.
       return (
-        <div className="line note" style={{ justifyContent: "center", textAlign: "center" }}>
+        <div className={arrivedTo("line note", arrived)} style={{ justifyContent: "center", textAlign: "center" }}>
           {visibleLines(entry.text)}
         </div>
       );

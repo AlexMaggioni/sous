@@ -1,5 +1,18 @@
-import { createRootRoute, createRoute, createRouter, defaultStringifySearch, useMatch } from "@tanstack/react-router";
+import type { EnsureQueryDataOptions, QueryClient, QueryKey } from "@tanstack/react-query";
+import { createRootRouteWithContext, createRoute, createRouter, defaultStringifySearch, useMatch } from "@tanstack/react-router";
 import type { Size } from "./api/contract.ts";
+import {
+  agentQuery,
+  agentsQuery,
+  homeQuery,
+  mcpQuery,
+  mcpServerQuery,
+  runQuery,
+  skillQuery,
+  skillsQuery,
+  workflowQuery,
+  workflowsQuery,
+} from "./api/queries.ts";
 import { AgentPage } from "./pages/agent.tsx";
 import { CatalogList, type ListKind } from "./pages/catalog-list.tsx";
 import { HomePage } from "./pages/home.tsx";
@@ -13,8 +26,36 @@ import { Shell } from "./shell/shell.tsx";
 
 // The routes of DESIGN.md section 2, as code routes on paths from /. A path that names no route
 // shows the not-found page in the shell.
+//
+// A page's route reads the page's query in its loader, so a click keeps the page that shows until
+// the next one has its answer, and a hover on a link reads it before the click (defaultPreload
+// "intent"). The loader waits at most PATIENCE_MS: a slow read then shows its page, which waits
+// for the answer as it did before. A loader never throws: a read that failed shows on its page.
+// The root reads /api/home the same way, in parallel with the page's loader, so a page shows
+// each path under the person's home folder as ~/... from its first paint (useShortPath). The home
+// page has no loader of its own, as the root's reads what it shows.
 
-const root = createRootRoute({ component: Shell, notFoundComponent: NotFound });
+/** What the routes share: the page's query client, which main.tsx gives the router. */
+interface Context {
+  queries?: QueryClient;
+}
+
+/** How long a loader waits for its read before its page shows anyway. */
+const PATIENCE_MS = 1000;
+
+/** Reads `options` into the page's cache, for PATIENCE_MS at most, and never fails. */
+async function preload<Data, Key extends QueryKey>(queries: QueryClient | undefined, options: EnsureQueryDataOptions<Data, Error, Data, Key>): Promise<void> {
+  if (!queries) return;
+  let patience: ReturnType<typeof setTimeout> | undefined;
+  const waited = new Promise<void>((done) => {
+    patience = setTimeout(done, PATIENCE_MS);
+  });
+  await Promise.race([queries.ensureQueryData(options).then(
+    () => undefined,
+    () => undefined,
+  ), waited]);
+  clearTimeout(patience);
+}
 
 /** The search of /start: the size picked, and the workflow and project to start with. */
 interface StartSearch {
@@ -41,6 +82,13 @@ function strings<K extends string>(search: Record<string, unknown>, keys: readon
   return kept as Partial<Record<K, string>>;
 }
 
+/** The shell, which reads /api/home before its first page shows, for PATIENCE_MS at most. */
+const root = createRootRouteWithContext<Context>()({
+  component: Shell,
+  notFoundComponent: NotFound,
+  loader: ({ context }) => preload(context.queries, homeQuery()),
+});
+
 const homeRoute = createRoute({ getParentRoute: () => root, path: "/", component: HomePage });
 
 const startRoute = createRoute({
@@ -60,6 +108,7 @@ const runRoute = createRoute({
   getParentRoute: () => root,
   path: "/runs/$id",
   validateSearch: (search: Record<string, unknown>): RunSearch => strings(search, ["from", "to", "member"]),
+  loader: ({ context, params }) => preload(context.queries, runQuery(params.id)),
   component: function Run() {
     const { id } = runRoute.useParams();
     const member = useMatch({ from: memberRoute.id, shouldThrow: false })?.params.member;
@@ -86,13 +135,32 @@ function thingSearch(search: Record<string, unknown>): ThingSearch {
   return kept;
 }
 
+/** Reads a Build list into the page's cache, as preload does. */
+const LISTS: Record<ListKind, (queries?: QueryClient) => Promise<void>> = {
+  workflows: (queries) => preload(queries, workflowsQuery()),
+  agents: (queries) => preload(queries, agentsQuery()),
+  skills: (queries) => preload(queries, skillsQuery()),
+  mcp: (queries) => preload(queries, mcpQuery()),
+};
+
 /** A Build list, such as /agents. */
-const list = (kind: ListKind) => createRoute({ getParentRoute: () => root, path: `/${kind}`, component: () => <CatalogList key={kind} kind={kind} /> });
+const list = (kind: ListKind) =>
+  createRoute({
+    getParentRoute: () => root,
+    path: `/${kind}`,
+    loader: ({ context }) => LISTS[kind](context.queries),
+    component: () => <CatalogList key={kind} kind={kind} />,
+  });
+
+/** The project a Build page's loader reads with, as its search names it. */
+const byProject = ({ search }: { search: ThingSearch }) => ({ project: search.project });
 
 const workflowRoute = createRoute({
   getParentRoute: () => root,
   path: "/workflows/$name",
   validateSearch: thingSearch,
+  loaderDeps: byProject,
+  loader: ({ context, params, deps }) => preload(context.queries, workflowQuery(params.name, deps.project)),
   component: function Workflow() {
     const { name } = workflowRoute.useParams();
     const { project } = workflowRoute.useSearch();
@@ -104,6 +172,8 @@ const agentRoute = createRoute({
   getParentRoute: () => root,
   path: "/agents/$name",
   validateSearch: thingSearch,
+  loaderDeps: byProject,
+  loader: ({ context, params, deps }) => preload(context.queries, agentQuery(params.name, deps.project)),
   component: function Agent() {
     const { name } = agentRoute.useParams();
     const { project } = agentRoute.useSearch();
@@ -115,6 +185,8 @@ const skillRoute = createRoute({
   getParentRoute: () => root,
   path: "/skills/$name",
   validateSearch: thingSearch,
+  loaderDeps: byProject,
+  loader: ({ context, params, deps }) => preload(context.queries, skillQuery(params.name, deps.project)),
   component: function Skill() {
     const { name } = skillRoute.useParams();
     const { project } = skillRoute.useSearch();
@@ -127,6 +199,7 @@ const mcpRoute = createRoute({
   getParentRoute: () => root,
   path: "/mcp/$name",
   validateSearch: (search: Record<string, unknown>) => strings(search, []),
+  loader: ({ context, params }) => preload(context.queries, mcpServerQuery(params.name)),
   component: function Mcp() {
     const { name } = mcpRoute.useParams();
     return <McpPage key={name} name={name} />;
@@ -154,7 +227,9 @@ const routeTree = root.addChildren([
  */
 const stringifySearch = (search: Record<string, unknown>) => defaultStringifySearch(search).replaceAll("%7E", "~");
 
-export const router = createRouter({ routeTree, stringifySearch });
+// A preload's answer lives in the query cache, so the router keeps no loader answer of its own
+// and runs a route's loader again on each visit, which finds the cache's answer.
+export const router = createRouter({ routeTree, context: {}, defaultPreload: "intent", defaultPreloadStaleTime: 0, stringifySearch });
 
 declare module "@tanstack/react-router" {
   interface Register {

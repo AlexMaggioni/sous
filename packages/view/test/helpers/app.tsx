@@ -119,7 +119,7 @@ export function openAt(path: string, home: Home = homeWith([]), serves: Serves =
   render(
     <QueryClientProvider client={queries}>
       <Toasts>
-        <RouterProvider router={router} />
+        <RouterProvider router={router} context={{ queries }} />
       </Toasts>
     </QueryClientProvider>,
   );

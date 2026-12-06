@@ -16,6 +16,7 @@ import { createRoot } from "react-dom/client";
 import { router } from "./router.tsx";
 import { Toasts } from "./ui/toast.tsx";
 
+// The routes read through it too: a loader reads a page's query before the page shows.
 const queries = new QueryClient();
 
 const root = document.getElementById("root");
@@ -28,7 +29,7 @@ createRoot(root).render(
     <CSPProvider disableStyleElements>
       <QueryClientProvider client={queries}>
         <Toasts>
-          <RouterProvider router={router} />
+          <RouterProvider router={router} context={{ queries }} />
         </Toasts>
       </QueryClientProvider>
     </CSPProvider>

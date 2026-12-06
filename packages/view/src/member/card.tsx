@@ -144,10 +144,18 @@ function MemberBody(props: {
 /**
  * E's member card of `member` on `run`, which closes back to /runs/$id. E's openThread is
  * `onOpenThread`: the person card's Answer calls it with focus on the box, as the strip does, and
- * "See its messages" without. A member's Message calls `onMessage` with its name.
+ * "See its messages" without. A member's Message calls `onMessage` with its name. With `enter`,
+ * the default, the card grows in as it opens (CardPanel).
  */
-export function MemberCard(props: { run: Run; member: string; onClose: () => void; onOpenThread: (focus: boolean) => void; onMessage: (member: string) => void }) {
-  const { run, member, onClose, onOpenThread, onMessage } = props;
+export function MemberCard(props: {
+  run: Run;
+  member: string;
+  enter?: boolean;
+  onClose: () => void;
+  onOpenThread: (focus: boolean) => void;
+  onMessage: (member: string) => void;
+}) {
+  const { run, member, enter, onClose, onOpenThread, onMessage } = props;
   const place = useCardPlace(member);
   const titleId = useId();
 
@@ -191,7 +199,7 @@ export function MemberCard(props: { run: Run; member: string; onClose: () => voi
     body = <HelperCard helper={helper} ended={ENDED.includes(run.status)} titleId={titleId} boundary={menuBoundary} onClose={() => close()} />;
   else return null;
   return (
-    <CardPanel place={place} className={end ? "pop small" : "pop"} titleId={titleId} onDismiss={() => close()}>
+    <CardPanel place={place} className={end ? "pop small" : "pop"} titleId={titleId} enter={enter} onDismiss={() => close()}>
       {body}
     </CardPanel>
   );

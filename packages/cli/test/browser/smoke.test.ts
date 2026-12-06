@@ -48,6 +48,8 @@ test("the page loads, switches to Build and passes axe at both sizes in both the
         await page.waitForURL((address) => address.pathname === "/workflows");
         const heading = page.getByRole("heading", { level: 1 });
         await heading.waitFor({ state: "visible" });
+        // The address changes first, and Home shows until the Workflows page has its list.
+        await heading.filter({ hasNotText: /^Home$/ }).waitFor({ state: "visible" });
         assert.match((await heading.textContent()) ?? "", /Workflows/);
 
         await story.close();

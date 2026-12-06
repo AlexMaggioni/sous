@@ -52,6 +52,30 @@
   --shadow-pop: rgba(20, 16, 14, 0.14);
   --shadow-menu: rgba(20, 16, 14, 0.12);
   --scrim: rgba(20, 16, 14, 0.28);
+  /* Motion: the curves and the durations of style.css's transitions. --ease-out is for most
+     things, --ease-in-out for something that moves across the screen, and --ease-drawer for a
+     sheet. Nothing runs over 300 ms, and an exit is faster than its entry. */
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
+  --dur-color: 100ms;
+  --dur-chev: 120ms;
+  --dur-press: 140ms;
+  --dur-hint: 125ms;
+  --dur-pop: 180ms;
+  --dur-exit: 140ms;
+  --dur-dialog: 220ms;
+  --dur-sheet: 260ms;
+  --dur-fold: 200ms;
+  --dur-msg: 200ms;
+  --dur-toast: 200ms;
+  --dur-pane: 200ms;
+  /* Base UI sets these on its parts as they open, fold or follow a swipe. Here are their values
+     where no part sets them: a popup grows from its center, a fold takes its content's height,
+     and a sheet has not moved. */
+  --transform-origin: 50% 50%;
+  --collapsible-panel-height: auto;
+  --drawer-swipe-movement-y: 0px;
   color-scheme: light;
 }
 

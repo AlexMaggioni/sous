@@ -2,7 +2,7 @@ import { Tooltip } from "@base-ui/react/tooltip";
 import type { CSSProperties, ReactElement } from "react";
 
 // A hint on hover and on focus, a Base UI Tooltip (decision 28). It takes no focus, so it moves
-// nothing on the page. style.css has no rule for it, so it takes its look from the tokens.
+// nothing on the page. It takes its look from the tokens, and style.css's .tip fades it in.
 
 const popup: CSSProperties = {
   zIndex: 60,
@@ -31,7 +31,7 @@ export function Hint({ text, children }: { text: string; children: ReactElement 
       <Tooltip.Trigger render={children} />
       <Tooltip.Portal>
         <Tooltip.Positioner side="top" sideOffset={6}>
-          <Tooltip.Popup style={popup}>{text}</Tooltip.Popup>
+          <Tooltip.Popup className="tip" style={popup}>{text}</Tooltip.Popup>
         </Tooltip.Positioner>
       </Tooltip.Portal>
     </Tooltip.Root>
