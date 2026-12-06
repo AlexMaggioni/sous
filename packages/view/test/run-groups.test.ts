@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import type { Need, Project, RunRow, RunStatus } from "../src/api/contract.ts";
-import { ageOf, groupRuns, shortAge, type RunGroup } from "../src/shell/run-groups.ts";
+import { ageOf, foldKey, groupRuns, shortAge, type RunGroup } from "../src/shell/run-groups.ts";
 import { runRow } from "./helpers/app.tsx";
 
 // E's eight runs of shared/data.js, as /api/home lists them: newest first. E's times are minutes
@@ -56,7 +56,6 @@ test("by project, E's runs group in E's project order, waiting first, then runni
     expect(group.runs).toHaveLength(own.length);
     expect(group.waiting).toBe(own.filter((run) => run.status === "waiting").length);
     expect(group.folded).toBe(false);
-    expect(group.shown).toEqual(group.runs);
   }
   expect(ids(named(groups, "billing-api")!.runs)).toEqual(["r-7k2m", "r-3f9a", "r-4a2c", "r-1c5f"]);
   expect(ids(named(groups, "web")!.runs)).toEqual(["r-2b7e", "r-8c1d", "r-6e0b"]);
@@ -78,19 +77,30 @@ test("by status, the groups are Needs you, Running and Finished, each in E's ord
     ["Running", ["r-8c1d", "r-3f9a"]],
     ["Finished", ["r-9d4c", "r-4a2c", "r-6e0b", "r-1c5f"]],
   ]);
-  for (const group of groups) expect(group.shown).toEqual(group.runs);
+  for (const group of groups) expect(group.folded).toBe(false);
 });
 
-test("a folded project still shows its waiting runs and counts all of its runs, and the others stay open", () => {
+test("a folded project counts all of its runs and keeps its waiting count, and the others stay open", () => {
   const groups = groupRuns(eRuns, projects, "project", [billing.dir, sous.dir], NOW);
   const folded = named(groups, "billing-api")!;
   expect(folded.folded).toBe(true);
-  expect(ids(folded.shown)).toEqual(["r-7k2m"]);
+  expect(folded.waiting).toBe(1);
   expect(folded.runs).toHaveLength(eRuns.filter((run) => run.project.dir === billing.dir).length);
-  expect(named(groups, "sous")!.shown).toEqual([]);
+  expect(named(groups, "sous")!.folded).toBe(true);
   const open = named(groups, "web")!;
   expect(open.folded).toBe(false);
-  expect(ids(open.shown)).toEqual(["r-2b7e", "r-8c1d", "r-6e0b"]);
+  expect(ids(open.runs)).toEqual(["r-2b7e", "r-8c1d", "r-6e0b"]);
+});
+
+test("a status group folds by status:<key>, and a project's dir folds no status group", () => {
+  const groups = groupRuns(eRuns, projects, "status", ["status:running", billing.dir], NOW);
+  expect(groups.map((group) => [group.key, group.folded])).toEqual([
+    ["needs", false],
+    ["running", true],
+    ["finished", false],
+  ]);
+  expect(foldKey("status", "needs")).toBe("status:needs");
+  expect(foldKey("project", billing.dir)).toBe(billing.dir);
 });
 
 test("projects group by their dir and show their name, and a project the home does not know comes last", () => {

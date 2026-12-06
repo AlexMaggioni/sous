@@ -40,18 +40,18 @@ const home = homeWith([
 test("the switch moves Run to Build and back, and opens the last page of each mode", async () => {
   windowOf(1440);
   const user = userEvent.setup();
-  openAt("/runs/r-7k2m?member=reviewer", home);
+  openAt("/runs/r-7k2m?member=reviewer", home, { gets: catalogPaths() });
   await runPage("r-7k2m", { member: "reviewer" });
   expect(screen.getByRole("button", { name: "Run" })).toHaveAttribute("aria-pressed", "true");
 
-  // Build has no last page yet, so it opens its first page.
+  // Build has no last page yet and no page of its own, so it opens the first workflow.
   await user.click(screen.getByRole("button", { name: "Build" }));
-  await heading("Workflows");
-  expect(pathNow()).toBe("/workflows");
+  await heading("implement-ticket");
+  expect(pathNow()).toBe("/workflows/implement-ticket?project=%2Fwork%2Fbilling-api");
   expect(screen.getByRole("button", { name: "Build" })).toHaveAttribute("aria-pressed", "true");
 
-  await user.click(screen.getByRole("link", { name: "Agents" }));
-  await heading("Agents");
+  await router.navigate({ href: "/agents/reviewer" });
+  await heading("reviewer");
 
   // Run opens the run it left, with its search.
   await user.click(screen.getByRole("button", { name: "Run" }));
@@ -60,8 +60,27 @@ test("the switch moves Run to Build and back, and opens the last page of each mo
   expect(router.state.location.href).toBe("/runs/r-7k2m?member=reviewer");
 
   await user.click(screen.getByRole("button", { name: "Build" }));
-  await heading("Agents");
-  expect(pathNow()).toBe("/agents");
+  await heading("reviewer");
+  expect(pathNow()).toBe("/agents/reviewer");
+});
+
+test("with nothing in Build, the switch shows the Build lists over the open page, and Run shows its own again", async () => {
+  windowOf(1440);
+  const user = userEvent.setup();
+  const empty = { "/api/workflows": [], "/api/agents": [], "/api/skills": [], "/api/mcp": [] };
+  openAt("/runs/r-7k2m", home, { gets: empty });
+  await runPage("r-7k2m");
+  const side = within(await sidebar());
+
+  await user.click(screen.getByRole("button", { name: "Build" }));
+  await waitFor(() => expect(screen.getByRole("button", { name: "Build" })).toHaveAttribute("aria-pressed", "true"));
+  expect(await side.findByRole("button", { name: "Workflows 0" })).toBeInTheDocument();
+  expect(side.queryByRole("link", { name: "Fix the invoice filter" })).toBeNull();
+  expect(pathNow()).toBe("/runs/r-7k2m");
+
+  await user.click(screen.getByRole("button", { name: "Run" }));
+  expect(await side.findByRole("link", { name: "Fix the invoice filter" })).toBeInTheDocument();
+  expect(pathNow()).toBe("/runs/r-7k2m");
 });
 
 test("the switch opens / for a Run mode it never visited", async () => {
@@ -78,11 +97,11 @@ test("the switch opens / for a Run mode it never visited", async () => {
 test("the switch never reopens a path that matched the not-found page", async () => {
   windowOf(1440);
   const user = userEvent.setup();
-  openAt("/nowhere", home);
+  openAt("/nowhere", home, { gets: catalogPaths() });
   await heading("No such page");
 
   await user.click(screen.getByRole("button", { name: "Build" }));
-  await heading("Workflows");
+  await heading("implement-ticket");
   await user.click(screen.getByRole("button", { name: "Run" }));
   await heading("Home");
   expect(pathNow()).toBe("/");
@@ -91,13 +110,13 @@ test("the switch never reopens a path that matched the not-found page", async ()
 test("after a good run page, the switch skips a later not-found path and reopens the run page", async () => {
   windowOf(1440);
   const user = userEvent.setup();
-  openAt("/runs/r-7k2m", home);
+  openAt("/runs/r-7k2m", home, { gets: catalogPaths() });
   await runPage("r-7k2m");
   await router.navigate({ href: "/nowhere" });
   await heading("No such page");
 
   await user.click(screen.getByRole("button", { name: "Build" }));
-  await heading("Workflows");
+  await heading("implement-ticket");
   await user.click(screen.getByRole("button", { name: "Run" }));
   await runPage("r-7k2m");
   expect(pathNow()).toBe("/runs/r-7k2m");
@@ -115,7 +134,7 @@ test.each(["/runs/r-7k2m", "/runs/r-7k2m/reviewer", "/runs/r-7k2m?member=x", "/r
   },
 );
 
-test("Run mode lists Home, Start a run and each run, and Build mode links its four pages with their counts", async () => {
+test("Run mode lists Home, Start a run and each run, and Build mode heads its four lists with their counts", async () => {
   windowOf(1440);
   const user = userEvent.setup();
   openAt("/", home, { gets: catalogPaths() });
@@ -127,18 +146,15 @@ test("Run mode lists Home, Start a run and each run, and Build mode links its fo
   }
 
   await user.click(screen.getByRole("button", { name: "Build" }));
-  await heading("Workflows");
-  const build = within(screen.getByRole("complementary"));
-  for (const [name, href] of [
-    [`Workflows ${workflowRows.length}`, "/workflows"],
-    [`Agents ${agentRows.length}`, "/agents"],
-    [`Skills ${skillRows.length}`, "/skills"],
-    [`MCP servers ${mcpRows.length}`, "/mcp"],
-  ]) {
-    const link = await build.findByRole("link", { name });
-    expect(link).toHaveAttribute("href", href);
-    expect(link.textContent).toBe(name);
+  await heading("implement-ticket");
+  const build = within(await sidebar());
+  // Each head is the button that folds its list. No head links to a page.
+  for (const name of [`Workflows ${workflowRows.length}`, `Agents ${agentRows.length}`, `Skills ${skillRows.length}`, `MCP servers ${mcpRows.length}`]) {
+    const head = await build.findByRole("button", { name });
+    expect(head.textContent).toBe(` ${name}`);
+    expect(head).toHaveAttribute("aria-expanded", "true");
   }
+  for (const name of ["Workflows", "Agents", "Skills", "MCP servers"]) expect(build.queryByRole("link", { name: new RegExp(`^${name}`) })).toBeNull();
   expect(build.queryByRole("link", { name: "Fix the invoice filter" })).toBeNull();
 });
 
@@ -147,13 +163,9 @@ test.each([
   ["/start", "Start a run"],
   ["/runs/r-7k2m", "Fix the invoice filter"],
   ["/runs/r-7k2m/reviewer", "Fix the invoice filter"],
-  ["/workflows", "Workflows"],
   ["/workflows/implement-ticket", "implement-ticket"],
-  ["/agents", "Agents"],
   ["/agents/reviewer", "reviewer"],
-  ["/skills", "Skills"],
   ["/skills/release-notes", "release-notes"],
-  ["/mcp", "MCP servers"],
   ["/mcp/linear", "linear"],
 ])("at %s the where label reads %s", async (path, label) => {
   windowOf(375);
@@ -163,7 +175,7 @@ test.each([
 
 test("with two runs that need the person, the needs count reads 2 and links home", async () => {
   windowOf(375);
-  openAt("/agents", home);
+  openAt("/agents/reviewer", home);
   const count = await (await where()).findByTitle("2 runs need you");
   expect(count.textContent).toBe("2");
   expect(count).toHaveAttribute("href", "/");

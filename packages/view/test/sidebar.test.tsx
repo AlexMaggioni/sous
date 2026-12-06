@@ -42,11 +42,11 @@ test("switching to status and folding a project survive a remount of the page", 
   expect(head).toHaveAttribute("aria-expanded", "true");
   expect(side.getByRole("link", { name: "TK-139 Retry webhooks" })).toBeInTheDocument();
 
-  // Folding billing-api hides its running run and keeps the run that needs the person.
+  // Folding billing-api hides all of its runs, the one that needs the person too.
   await user.click(head);
   expect(head).toHaveAttribute("aria-expanded", "false");
   expect(side.queryByRole("link", { name: "TK-139 Retry webhooks" })).toBeNull();
-  expect(side.getByRole("link", { name: "TK-142 Add CSV export" })).toBeInTheDocument();
+  expect(side.queryByRole("link", { name: "TK-142 Add CSV export" })).toBeNull();
 
   await user.click(side.getByRole("button", { name: "status" }));
   expect(await side.findByText("Needs you")).toBeInTheDocument();
@@ -61,11 +61,20 @@ test("switching to status and folding a project survive a remount of the page", 
   expect(side.getByText("Running")).toBeInTheDocument();
   expect(side.getByText("Finished")).toBeInTheDocument();
 
+  // A status group folds too, and the fold is kept beside the project's.
+  const needsHead = await projectHead(side, "Needs you");
+  expect(needsHead).toHaveAttribute("aria-expanded", "true");
+  expect(side.getByRole("link", { name: "TK-142 Add CSV export" })).toBeInTheDocument();
+  await user.click(needsHead);
+  expect(needsHead).toHaveAttribute("aria-expanded", "false");
+  expect(side.queryByRole("link", { name: "TK-142 Add CSV export" })).toBeNull();
+  expect(readFolded()).toEqual([billing.dir, "status:needs"]);
+
   await user.click(side.getByRole("button", { name: "project" }));
   expect(await projectHead(side, "billing-api")).toHaveAttribute("aria-expanded", "false");
   expect(await projectHead(side, "web")).toHaveAttribute("aria-expanded", "true");
   expect(side.queryByRole("link", { name: "TK-139 Retry webhooks" })).toBeNull();
-  expect(side.getByRole("link", { name: "TK-142 Add CSV export" })).toBeInTheDocument();
+  expect(side.queryByRole("link", { name: "TK-142 Add CSV export" })).toBeNull();
   expect(side.getByRole("link", { name: "Upgrade to Node 24" })).toBeInTheDocument();
 });
 

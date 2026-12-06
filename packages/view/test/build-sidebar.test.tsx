@@ -13,6 +13,9 @@ afterEach(() => {
   localStorage.clear();
 });
 
+/** A Build path whose page is no row of the lists, so no row is on. */
+const NO_ROW = "/mcp/nope";
+
 // The sidebar alone, in Build mode at `path`, with E's catalog served.
 async function buildSidebarAt(path: string, gets: Record<string, unknown> = catalogPaths()) {
   const { container } = await renderAt(<Sidebar />, path, catalogHome, { gets });
@@ -44,7 +47,7 @@ const rows: Array<[string, Array<{ name: string; project?: Project }>]> = [
 ];
 
 test("each catalog row is listed, a project's row links with ?project=<dir> and a user's with ?project=~", async () => {
-  const { container } = await buildSidebarAt("/workflows");
+  const { container } = await buildSidebarAt(NO_ROW);
   for (const [kind, list] of rows) {
     for (const row of list) {
       const link = linkAt(container, hrefOf(kind, row.name, row.project));
@@ -58,7 +61,7 @@ test("each catalog row is listed, a project's row links with ?project=<dir> and 
 });
 
 test("a workflow with a warning shows 1 warning with its title, and one without shows none", async () => {
-  const { container } = await buildSidebarAt("/workflows");
+  const { container } = await buildSidebarAt(NO_ROW);
   const triage = linkAt(container, hrefOf("workflows", "triage"));
   expect(within(triage).getByText("1 warning")).toHaveAttribute("title", "sous check has a warning");
   const ticket = linkAt(container, hrefOf("workflows", "implement-ticket", billing));
@@ -66,13 +69,13 @@ test("a workflow with a warning shows 1 warning with its title, and one without 
 });
 
 test("an agent row shows its model without -codex", async () => {
-  const { container } = await buildSidebarAt("/agents");
+  const { container } = await buildSidebarAt(NO_ROW);
   expect(within(linkAt(container, hrefOf("agents", "codex-fixer"))).getByText("gpt-5.5")).toBeInTheDocument();
   expect(within(linkAt(container, hrefOf("agents", "reviewer"))).getByText("opus")).toBeInTheDocument();
 });
 
 test("each agent row draws E's avatar of 18 in its shape and color", async () => {
-  const { container } = await buildSidebarAt("/agents");
+  const { container } = await buildSidebarAt(NO_ROW);
   for (const row of agentRows) {
     const drawn = linkAt(container, hrefOf("agents", row.name, row.project)).querySelector("svg.av");
     const { container: own } = render(<AvatarSvg spec={row.avatar} letter={row.name.charAt(0).toUpperCase()} size={18} />);
@@ -83,7 +86,7 @@ test("each agent row draws E's avatar of 18 in its shape and color", async () =>
 
 test("New agent is disabled, shows its hint on keyboard focus, and goes nowhere", async () => {
   const user = userEvent.setup();
-  const { side } = await buildSidebarAt("/agents");
+  const { side } = await buildSidebarAt(NO_ROW);
   const button = side.getByRole("button", { name: /New agent/ });
   expect(button).toHaveAttribute("aria-disabled", "true");
   expect(within(button).getByText("later")).toBeInTheDocument();
@@ -123,7 +126,7 @@ test("a user's row links with ?project=~ and a project's row with its dir, and o
   const clicks = userEvent.setup();
   const projectReviewer: AgentRow = { ...(agentRows.find((row) => row.name === "reviewer") as AgentRow), project: web, file: `${web.dir}/.claude/agents/reviewer.md` };
   const gets = { ...catalogPaths(), "/api/agents": [...agentRows, projectReviewer] };
-  const { container } = await buildSidebarAt("/agents", gets);
+  const { container } = await buildSidebarAt(NO_ROW, gets);
   const user = linkAt(container, "/agents/reviewer?project=~");
   const project = linkAt(container, `/agents/reviewer?project=${encodeURIComponent(web.dir)}`);
 
@@ -145,9 +148,29 @@ test("a workflow with problems shows 2 problems titled sous check failed, and on
     if (row.name === "triage") return { ...row, warnings: [...row.warnings, "the agent triager names no model"] };
     return row;
   });
-  const { container } = await buildSidebarAt("/workflows", gets);
+  const { container } = await buildSidebarAt(NO_ROW, gets);
   const release = linkAt(container, hrefOf("workflows", "release-notes", web));
   expect(within(release).getByText("2 problems")).toHaveAttribute("title", "sous check failed");
   const triage = linkAt(container, hrefOf("workflows", "triage"));
   expect(within(triage).getByText("2 warnings")).toHaveAttribute("title", "sous check has 2 warnings");
+});
+
+test("a click on a Build list's head folds its rows and opens them again, no head links to a page, and the fold is kept", async () => {
+  const user = userEvent.setup();
+  const { container, side } = await buildSidebarAt(NO_ROW);
+  const head = side.getByRole("button", { name: `Workflows ${workflowRows.length}` });
+  expect(head).toHaveAttribute("aria-expanded", "true");
+  await user.click(head);
+  expect(head).toHaveAttribute("aria-expanded", "false");
+  expect([...container.querySelectorAll("a")].filter((link) => link.getAttribute("href")?.startsWith("/workflows/"))).toEqual([]);
+  expect(linkAt(container, hrefOf("agents", "reviewer"))).toBeInTheDocument();
+  expect(localStorage.getItem("sous.folded")).toBe(JSON.stringify(["build:workflows"]));
+  for (const page of ["/workflows", "/agents", "/skills", "/mcp"]) {
+    expect([...container.querySelectorAll("a")].filter((link) => link.getAttribute("href") === page)).toEqual([]);
+  }
+
+  await user.click(head);
+  expect(head).toHaveAttribute("aria-expanded", "true");
+  await waitFor(() => expect(linkAt(container, hrefOf("workflows", "triage"))).toBeInTheDocument());
+  expect(localStorage.getItem("sous.folded")).toBe(JSON.stringify([]));
 });

@@ -8,7 +8,8 @@
 // billing-api", its last runs and its numbered source, which shows its focus when Tab reaches it.
 // A click or Enter on reviewer opens its card, whose Agent link opens the agent. The reviewer's
 // page, opened by the URL a link to it has (?project=~), shows each row, its instructions and the
-// workflow that uses it. The agents list shows the New agent hint. The skill and MCP pages show
+// workflow that uses it. The sidebar's Agents head folds its six rows and opens them again, and its
+// New agent shows its hint. The skill and MCP pages show
 // their rows, slack's secret masked. Tab reaches the sidebar's New agent, Edit and the swatches,
 // and each shows its hint with its focus visible.
 //
@@ -207,14 +208,21 @@ async function agentScreen(page: Page, url: string, fixture: Fixture): Promise<v
   await axe(page);
 }
 
-/** The agents list with its rows and the New agent hint. */
-async function agentsScreen(page: Page, url: string): Promise<void> {
-  await page.goto(new URL("/agents", url).href);
-  const main = page.locator("#main");
-  await main.getByRole("heading", { level: 1, name: "Agents" }).waitFor({ state: "visible" });
-  await main.locator(`a.row[href="/agents/reviewer?project=~"]`).waitFor({ state: "visible" });
-  assert.equal(await main.locator("a.row").count(), 6, "the list shows E's five agents and setup");
-  const newAgent = main.getByRole("button", { name: /New agent/ });
+/** The sidebar's Agents list: its rows, its head that folds them, and the New agent hint. The list has no page of its own. */
+async function agentsList(page: Page, url: string): Promise<void> {
+  await page.goto(new URL("/agents/reviewer?project=~", url).href);
+  const side = page.locator("#side");
+  const rows = side.locator('a.nav-item[href^="/agents/"]');
+  await rows.first().waitFor({ state: "visible" });
+  assert.equal(await rows.count(), 6, "the sidebar lists E's five agents and setup");
+  const head = side.getByRole("button", { name: "Agents 6", exact: true });
+  await head.click();
+  await rows.first().waitFor({ state: "hidden" });
+  assert.equal(await head.getAttribute("aria-expanded"), "false");
+  await head.click();
+  await rows.first().waitFor({ state: "visible" });
+  assert.equal(await head.getAttribute("aria-expanded"), "true");
+  const newAgent = side.getByRole("button", { name: /New agent/ });
   assert.equal(await newAgent.getAttribute("aria-disabled"), "true");
   await newAgent.hover();
   await hintShows(page, "Creating agents from the page comes later");
@@ -283,7 +291,7 @@ async function mcpScreens(page: Page, url: string, fixture: Fixture): Promise<vo
   await axe(page);
 }
 
-test("the Build pages show a workflow, an agent, the agents list, skills and MCP servers, with their hints", async (t) => {
+test("the Build pages show a workflow, an agent, the sidebar's agents, skills and MCP servers, with their hints", async (t) => {
   const fixture = fixtureHome(t);
   const url = await fixture.world.serve([], fixture.here);
 
@@ -293,7 +301,7 @@ test("the Build pages show a workflow, an agent, the agents list, skills and MCP
       const { page } = story;
       await workflowScreen(page, url, fixture);
       await agentScreen(page, url, fixture);
-      await agentsScreen(page, url);
+      await agentsList(page, url);
       await skillScreens(page, url, fixture);
       await mcpScreens(page, url, fixture);
       await story.close();

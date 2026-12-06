@@ -15,14 +15,15 @@ test.each([
   ["/", "Home"],
   ["/start", "Start a run"],
   ["/start?size=workflow&workflow=implement-ticket&project=web", "Start a run"],
-  ["/workflows", "Workflows"],
   ["/workflows/implement-ticket?project=%2Fwork%2Fbilling-api", "implement-ticket"],
-  ["/agents", "Agents"],
   ["/agents/reviewer", "reviewer"],
-  ["/skills", "Skills"],
   ["/skills/release-notes?project=%2Fwork%2Fweb", "release-notes"],
-  ["/mcp", "MCP servers"],
   ["/mcp/linear", "linear"],
+  // The Build lists have no page of their own: the sidebar holds them.
+  ["/workflows", "No such page"],
+  ["/agents", "No such page"],
+  ["/skills", "No such page"],
+  ["/mcp", "No such page"],
 ])("%s renders its page, %s", async (path, heading) => {
   openAt(path, catalogHome, { gets: catalogPaths() });
   const main = await screen.findByRole("main");

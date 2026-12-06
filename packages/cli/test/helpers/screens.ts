@@ -1,5 +1,6 @@
 // The screens of the page that the stage 6 stories walk: mock E's 16 screens, as its mock
-// control lists them, and /workflows, which E has no screen for. Each screen names the page's path
+// control lists them, except its three Build lists, agents, skills and mcp. The page has no list
+// pages. The sidebar holds the lists, and each head folds its list. Each screen names the page's path
 // on the fixture home (helpers/fixture-home.ts), E's hash, a selector that is visible once the
 // screen shows its data, and an optional step that brings the screen to the state E's control
 // names.
@@ -26,7 +27,7 @@ export interface Screen {
 }
 
 /**
- * The screens, in E's order, then /workflows. The workflow, agent and skill screens use the URL
+ * The screens, in E's order, with no Build list. The workflow, agent and skill screens use the URL
  * their sidebar row links to: implement-ticket with billing-api's dir, and implementer and
  * writing-tests with ~, as they are the user's.
  */
@@ -46,20 +47,13 @@ export function SCREENS(fixture: Pick<Fixture, "projects">): Screen[] {
     { name: "start", path: "/start", hash: "start", ready: 'h1:text-is("Start a run")' },
     { name: "workflow/implement-ticket", path: `/workflows/implement-ticket?project=${billing}`, hash: "workflow/implement-ticket", ready: NODE },
     { name: "agent/implementer", path: "/agents/implementer?project=~", hash: "agent/implementer", ready: 'h1:text-is("implementer")' },
-    { name: "agents", path: "/agents", hash: "agents", ready: ROW },
-    { name: "skills", path: "/skills", hash: "skills", ready: ROW },
     { name: "skill/writing-tests", path: "/skills/writing-tests?project=~", hash: "skill/writing-tests", ready: 'h1:text-is("writing-tests")' },
-    { name: "mcp", path: "/mcp", hash: "mcp", ready: ROW },
     { name: "mcp/linear", path: "/mcp/linear", hash: "mcp/linear", ready: 'h1:text-is("linear")' },
-    { name: "workflows", path: "/workflows", ready: ROW },
   ];
 }
 
 /** A member's node of a graph, on a run or a workflow. */
 const NODE = "#canvas .node[data-member]";
-
-/** A row of a Build list. */
-const ROW = "#main .row";
 
 /** How long E's Join menu step waits for E to draw the menu it opens from its hash. */
 const E_MENU = 2000;

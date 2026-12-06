@@ -39,7 +39,9 @@ svg.av { flex: none; display: inline-block; vertical-align: middle; overflow: vi
 .side { background: var(--bg-side); border-right: 1px solid var(--border); display: flex; flex-direction: column; min-height: 0; }
 .side-top { display: flex; align-items: center; gap: 8px; padding: 14px 16px 10px; }
 .brand { display: flex; align-items: center; gap: 8px; font-weight: 500; }
-.logo { width: 20px; height: 20px; border-radius: 5px; background: var(--ink); color: var(--on-ink); display: grid; place-items: center; font: 500 15px/1 var(--serif); padding-bottom: 2px; }
+.logo { width: 20px; height: 20px; flex: none; }
+.logo .f { fill: var(--mark-front); }
+.logo .b { fill: var(--mark-back); }
 
 .seg { margin: 2px 12px 10px; display: grid; grid-template-columns: 1fr 1fr; background: var(--bg-hover); border-radius: 7px; padding: 2px; }
 .seg button { height: 26px; border-radius: 5px; color: var(--text-muted); font-weight: 500; text-align: center; }
@@ -89,6 +91,7 @@ a.group-h:hover, button.group-h:hover { background: var(--bg-hover); }
 .group-h.needs { color: var(--needs-text); }
 .group-h .n { font-weight: 400; }
 .group-h.proj { padding-left: 4px; }
+.group-h.status, .group-h.build { padding-left: 4px; }
 .group-h.proj .n { margin-left: auto; }
 .group-h .chev { display: inline-flex; color: var(--icon-muted); transition: transform var(--dur-chev) var(--ease-out); }
 .group-h .chev.shut { transform: rotate(-90deg); }
@@ -195,8 +198,6 @@ svg.edges .e.on, svg.edges .e.hl { stroke: var(--text); stroke-width: 2.25; stro
 .pane-slot { display: flex; min-height: 0; height: 100%; border-left: 1px solid var(--border); background: var(--bg); }
 .pane { width: var(--pane-w); display: flex; flex-direction: column; min-height: 0; height: 100%; }
 .rail { display: none; width: 52px; flex-direction: column; align-items: center; gap: 8px; padding: 10px 0; }
-.runview.pane-closed .pane { display: none; }
-.runview.pane-closed .rail { display: flex; }
 .rail-n { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 6px 4px; border-radius: var(--r-control); color: var(--text-muted); font-size: 11px; }
 .rail-n:hover { background: var(--bg-hover); }
 .rail-needs { width: 28px; height: 28px; display: grid; place-items: center; border-radius: 50%; background: var(--needs-tint); }
@@ -477,11 +478,17 @@ a.chip:hover { background: var(--bg-selected); }
 .toast[data-starting-style] { opacity: 0; transform: translateY(8px); }
 .toast[data-ending-style] { opacity: 0; transition-duration: var(--dur-exit); }
 
-/* A button gives a little under the press. A row, a link or a field does not. */
-.btn, .icon-btn { transition: transform var(--dur-press) var(--ease-out); }
-.btn:not(:disabled):not([aria-disabled="true"]):active, .icon-btn:not(:disabled):active { transform: scale(0.97); }
+/* Every control answers the pointer the same way. Its colors change on --dur-color as the pointer
+   comes and goes, and it gives a little under the press. A wide row gives less, as the same scale
+   moves its ends further. A disabled control does not press. A graph's node, an arrow's label and
+   the strip only change their colors, as a transform places the label and the strip. */
+:where(.btn, .icon-btn, .seg button, .mini-seg button, .qbar button, .tabs button, .rail-n, .rail-needs, .rchip .x, .add-to, a.chip, button.who, .nav-item, .group-h, .gate, .menu button, a.row, .peek, .node, .elabel) {
+  transition: transform var(--dur-press) var(--ease-out), background-color var(--dur-color) var(--ease-out), color var(--dur-color) var(--ease-out), border-color var(--dur-color) var(--ease-out), opacity var(--dur-color) var(--ease-out);
+}
+:where(.btn, .icon-btn, .seg button, .mini-seg button, .qbar button, .tabs button, .rail-n, .rail-needs, .rchip .x, .add-to, a.chip, button.who):not(:disabled):not([aria-disabled="true"]):active { transform: scale(0.97); }
+:where(.nav-item, button.group-h, a.group-h, .gate, .menu button, a.row):not(:disabled):not([aria-disabled="true"]):active { transform: scale(0.985); }
 
-/* A project group of the sidebar folds and unfolds its height. Base UI sets the height. The clip
+/* A group of the sidebar folds and unfolds its height. Base UI sets the height. The clip
    leaves room for a focus ring. */
 .fold { height: var(--collapsible-panel-height); overflow: clip; overflow-clip-margin: 4px; transition: height var(--dur-fold) var(--ease-out); }
 .fold[data-starting-style], .fold[data-ending-style] { height: 0; }
@@ -491,12 +498,19 @@ a.chip:hover { background: var(--bg-selected); }
 .msgs .arrived { transition: opacity var(--dur-msg) var(--ease-out), transform var(--dur-msg) var(--ease-out); }
 @starting-style { .msgs .arrived { opacity: 0; transform: translateY(4px); } }
 
-/* The pane slides in a little as it opens after a fold (pages/run.tsx), and not as the page opens.
-   The slot clips the slide, so it widens nothing. */
+/* Above 760 wide the pane folds to its rail, and opens again, as its column narrows and widens.
+   The slot clips the pane, which keeps its width, so its lines do not wrap again on the way. The
+   pane fades out as it folds and stays visible until the fold ends. The rail lies over the slot's
+   left edge and fades in. Each shows at once as it comes, so the focus can move to it, and hides
+   once it has faded. Nothing moves as the page opens. */
 @media (min-width: 761px) {
-  .runview.pane-reopened .pane-slot { overflow-x: clip; }
-  .runview.pane-reopened .pane { transition: opacity var(--dur-pane) var(--ease-out), transform var(--dur-pane) var(--ease-out); }
-  @starting-style { .runview.pane-reopened .pane { opacity: 0; transform: translateX(8px); } }
+  .runview { grid-template-columns: minmax(0, 1fr) calc(var(--pane-w) + 1px); transition: grid-template-columns var(--dur-pane) var(--ease-out); }
+  .runview.pane-closed { grid-template-columns: minmax(0, 1fr) 53px; }
+  .runview .pane-slot { position: relative; overflow-x: clip; }
+  .runview .pane { flex: none; transition: opacity var(--dur-pane) var(--ease-out); }
+  .runview.pane-closed .pane { opacity: 0; visibility: hidden; transition: opacity var(--dur-pane) var(--ease-out), visibility var(--dur-pane) var(--ease-out); }
+  .runview .rail { display: flex; position: absolute; top: 0; bottom: 0; left: 0; background: var(--bg); opacity: 0; visibility: hidden; transition: opacity var(--dur-pane) var(--ease-out), visibility var(--dur-pane) var(--ease-out); }
+  .runview.pane-closed .rail { opacity: 1; visibility: visible; transition: opacity var(--dur-pane) var(--ease-out); }
 }
 
 /* ---------- mid widths: a narrower pane ---------- */
@@ -625,13 +639,14 @@ a.chip:hover { background: var(--bg-selected); }
 @media (prefers-reduced-motion: reduce) {
   .pop[data-starting-style], .pop[data-ending-style], .menu[data-starting-style], .menu[data-ending-style] { transform: none; }
   .toast[data-starting-style] { transform: none; }
-  .btn:not(:disabled):not([aria-disabled="true"]):active, .icon-btn:not(:disabled):active { transform: none; }
+  :where(.btn, .icon-btn, .seg button, .mini-seg button, .qbar button, .tabs button, .rail-n, .rail-needs, .rchip .x, .add-to, a.chip, button.who):not(:disabled):not([aria-disabled="true"]):active { transform: none; }
+  :where(.nav-item, button.group-h, a.group-h, .gate, .menu button, a.row):not(:disabled):not([aria-disabled="true"]):active { transform: none; }
   .fold { transition: none; }
   .app[data-side], .app[data-side] > .side, .app[data-side] :is(.page, .run-top), .app[data-side] .canvas-hint { transition: none; }
   @starting-style { .pop.enter { transform: none; } }
   @starting-style { .msgs .arrived { transform: none; } }
   @media (min-width: 761px) {
-    @starting-style { .runview.pane-reopened .pane { transform: none; } }
+    .runview { transition: none; }
   }
   @media (max-width: 760px) {
     .side[data-starting-style], .side[data-ending-style] { opacity: 0; transform: none; }

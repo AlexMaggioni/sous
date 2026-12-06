@@ -289,28 +289,8 @@ test("every action works from the keyboard", async (t) => {
     await story.close();
   });
 
-  await t.test("a catalog list opens its item", async () => {
-    const story = await openAt("/workflows");
-    const { page } = story;
-    const lists: Array<[string, string, string]> = [
-      ["/workflows", "implement-ticket", "/workflows/implement-ticket"],
-      ["/agents", "reviewer", "/agents/reviewer"],
-      ["/skills", "reviewing", "/skills/reviewing"],
-      ["/mcp", "linear", "/mcp/linear"],
-    ];
-    for (const [list, name, path] of lists) {
-      await page.goto(new URL(list, url).href);
-      const row = page.locator("#main a.row", { has: page.locator(".t", { hasText: new RegExp(`^${name}$`) }) }).first();
-      await tabTo(page, row, `${name}'s row on ${list}`);
-      await page.keyboard.press("Enter");
-      await page.waitForURL((address) => address.pathname === path);
-      await page.getByRole("heading", { level: 1, name }).waitFor({ state: "visible" });
-    }
-    await story.close();
-  });
-
   await t.test("a Build sidebar row opens its page", async () => {
-    const story = await openAt("/workflows");
+    const story = await openAt(`/workflows/implement-ticket?project=${billing}`);
     const { page } = story;
     await tabTo(page, page.locator('#side a[href^="/agents/reviewer?"]'), "the sidebar's reviewer row");
     await page.keyboard.press("Enter");

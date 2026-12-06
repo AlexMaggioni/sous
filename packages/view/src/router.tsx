@@ -1,21 +1,8 @@
 import type { FetchQueryOptions, QueryClient, QueryKey } from "@tanstack/react-query";
 import { createRootRouteWithContext, createRoute, createRouter, defaultStringifySearch, useMatch } from "@tanstack/react-router";
 import type { Size } from "./api/contract.ts";
-import {
-  agentQuery,
-  agentsQuery,
-  EACH_SECOND,
-  homeQuery,
-  mcpQuery,
-  mcpServerQuery,
-  runQuery,
-  skillQuery,
-  skillsQuery,
-  workflowQuery,
-  workflowsQuery,
-} from "./api/queries.ts";
+import { agentQuery, EACH_SECOND, homeQuery, mcpServerQuery, runQuery, skillQuery, workflowQuery } from "./api/queries.ts";
 import { AgentPage } from "./pages/agent.tsx";
-import { CatalogList, type ListKind } from "./pages/catalog-list.tsx";
 import { HomePage } from "./pages/home.tsx";
 import { McpPage } from "./pages/mcp.tsx";
 import { NotFound } from "./pages/not-found.tsx";
@@ -147,23 +134,6 @@ function thingSearch(search: Record<string, unknown>): ThingSearch {
   return kept;
 }
 
-/** Reads a Build list into the page's cache, as preload does. */
-const LISTS: Record<ListKind, (queries?: QueryClient) => Promise<void>> = {
-  workflows: (queries) => preload(queries, workflowsQuery()),
-  agents: (queries) => preload(queries, agentsQuery()),
-  skills: (queries) => preload(queries, skillsQuery()),
-  mcp: (queries) => preload(queries, mcpQuery()),
-};
-
-/** A Build list, such as /agents. */
-const list = (kind: ListKind) =>
-  createRoute({
-    getParentRoute: () => root,
-    path: `/${kind}`,
-    loader: ({ context }) => LISTS[kind](context.queries),
-    component: () => <CatalogList key={kind} kind={kind} />,
-  });
-
 /** The project a Build page's loader reads with, as its search names it. */
 const byProject = ({ search }: { search: ThingSearch }) => ({ project: search.project });
 
@@ -222,13 +192,9 @@ const routeTree = root.addChildren([
   homeRoute,
   startRoute,
   runRoute.addChildren([memberRoute]),
-  list("workflows"),
   workflowRoute,
-  list("agents"),
   agentRoute,
-  list("skills"),
   skillRoute,
-  list("mcp"),
   mcpRoute,
 ]);
 

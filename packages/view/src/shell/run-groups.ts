@@ -10,9 +10,13 @@ export interface RunGroup {
   key: string; // the project's dir, or needs, running or finished
   title: string; // the project's name, or the status group's
   runs: RunRow[]; // every run of the group, in the order the sidebar lists them
-  shown: RunRow[]; // the runs the sidebar shows: all of them, or a folded project's waiting runs
   waiting: number; // how many runs of the group need the person. They come first in runs.
-  folded: boolean; // a project in the folded list. A status group never folds.
+  folded: boolean; // whether its fold key is in the folded list. A folded group shows none of its runs.
+}
+
+/** The key that folds a group in the folded list: a project's dir, or status:<key> for a status group. */
+export function foldKey(by: GroupBy, key: string): string {
+  return by === "project" ? key : `status:${key}`;
 }
 
 const MIN = 60_000;
@@ -45,14 +49,14 @@ function sorted(runs: RunRow[], now: number): RunRow[] {
 /**
  * The sidebar's groups of `runs`, with no empty group. By project, each project is a group keyed
  * by its dir and titled by its name, in the order of `projects` (the home's known projects), then
- * any other project of a run in the order its first run comes. A project whose dir is in `folded`
- * shows only its waiting runs. By status, the groups are Needs you, Running and Finished.
+ * any other project of a run in the order its first run comes. By status, the groups are Needs you,
+ * Running and Finished. A group whose foldKey is in `folded` is folded.
  */
 export function groupRuns(runs: RunRow[], projects: Project[], by: GroupBy, folded: string[], now: number): RunGroup[] {
-  const group = (key: string, title: string, list: RunRow[], fold: boolean): RunGroup => {
+  const group = (key: string, title: string, list: RunRow[]): RunGroup => {
     const ordered = sorted(list, now);
-    const waiting = ordered.filter((run) => rank(run) === 0);
-    return { key, title, runs: ordered, shown: fold ? waiting : ordered, waiting: waiting.length, folded: fold };
+    const waiting = ordered.filter((run) => rank(run) === 0).length;
+    return { key, title, runs: ordered, waiting, folded: folded.includes(foldKey(by, key)) };
   };
   let groups: RunGroup[];
   if (by === "project") {
@@ -63,14 +67,13 @@ export function groupRuns(runs: RunRow[], projects: Project[], by: GroupBy, fold
         project.dir,
         project.name,
         runs.filter((run) => run.project.dir === project.dir),
-        folded.includes(project.dir),
       ),
     );
   } else {
     groups = [
-      group("needs", "Needs you", runs.filter((run) => rank(run) === 0), false),
-      group("running", "Running", runs.filter((run) => rank(run) === 1), false),
-      group("finished", "Finished", runs.filter((run) => rank(run) === 2), false),
+      group("needs", "Needs you", runs.filter((run) => rank(run) === 0)),
+      group("running", "Running", runs.filter((run) => rank(run) === 1)),
+      group("finished", "Finished", runs.filter((run) => rank(run) === 2)),
     ];
   }
   return groups.filter((one) => one.runs.length > 0);

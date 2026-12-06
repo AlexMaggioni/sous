@@ -1,7 +1,7 @@
 // The smoke story of the page. It starts `sous serve` in a world on the fake
 // programs, with the page pnpm build makes in packages/view/dist, and opens / in Chromium at both
 // sizes in both themes. Each page loads with no console error, page error or CSP violation, shows
-// the Run and Build switch, opens the Workflows page on Build, keeps to its width on a phone, and
+// the Run and Build switch, shows the Build lists on Build, keeps to its width on a phone, and
 // passes axe.
 
 import assert from "node:assert/strict";
@@ -45,12 +45,13 @@ test("the page loads, switches to Build and passes axe at both sizes in both the
         await build.waitFor({ state: "visible" });
         await build.click();
 
-        await page.waitForURL((address) => address.pathname === "/workflows");
-        const heading = page.getByRole("heading", { level: 1 });
-        await heading.waitFor({ state: "visible" });
-        // The address changes first, and Home shows until the Workflows page has its list.
-        await heading.filter({ hasNotText: /^Home$/ }).waitFor({ state: "visible" });
-        assert.match((await heading.textContent()) ?? "", /Workflows/);
+        // Build has no page of its own, and this world has no workflow, agent, skill or MCP server,
+        // so the switch shows the Build lists over Home and the address stays. On a phone the open
+        // drawer hides the main area from the accessibility tree, so Home's heading is read by its tag.
+        await side.getByRole("button", { name: "Workflows 0", exact: true }).waitFor({ state: "visible" });
+        assert.equal(await build.getAttribute("aria-pressed"), "true");
+        assert.equal(new URL(page.url()).pathname, "/");
+        assert.equal(await page.locator("#main h1").textContent(), "Home");
 
         await story.close();
       });

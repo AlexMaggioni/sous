@@ -69,6 +69,9 @@ const FONTS = `document.fonts.load("500 24px Newsreader").then(
 /** The clock and the motion preference of a page, as [Date.now(), reduced motion]. */
 const CLOCK = `[Date.now(), matchMedia("(prefers-reduced-motion: reduce)").matches]`;
 
+/** E's screens of a Build list, which the page has no page for. */
+const LISTS = ["agents", "skills", "mcp"];
+
 /** The screen's names in mock E's control, from E's app.js, in E's order, as `run/r-7k2m`. */
 function eHashes(): string[] {
   const app = readFileSync(join(MOCK, "app.js"), "utf8");
@@ -99,12 +102,12 @@ const url = await fixture.world.serve([], fixture.here);
 
 test("every screen renders at both sizes in both themes", async (t) => {
   const screens = SCREENS(fixture);
-  // The list is E's 16 screens, by E's hashes, in E's order, then /workflows with no E screen.
+  // The list is E's 16 screens, by E's hashes, in E's order, except E's three Build lists. The
+  // page has no list pages, as the sidebar holds the lists.
   assert.deepEqual(
     screens.map((screen) => screen.hash),
-    [...eHashes(), undefined],
+    eHashes().filter((hash) => !LISTS.includes(hash)),
   );
-  assert.equal(screens.at(-1)!.path, "/workflows");
   // Each run screen opens a run of the fixture.
   const runs = homeOf(homePaths(fixture.world.home), fixture.here).runs.map((row) => row.id);
   const opened = screens.flatMap((screen) => /^\/runs\/([^/?]+)/.exec(screen.path)?.[1] ?? []);

@@ -23,6 +23,38 @@ function notFound(matches: AnyRouteMatch[]): boolean {
   return matches.at(-1)?.routeId === rootRouteId || matches.some((match) => match.status === "notFound");
 }
 
+/** What makes a page another one: its path, but each route of a run is its run's one page. */
+function pageOf(matches: AnyRouteMatch[]): string | undefined {
+  const match = matches.at(-1);
+  if (!match) return undefined;
+  const { id } = match.params as { id?: string };
+  return match.routeId.startsWith("/runs/") && id ? `run ${id}` : match.pathname;
+}
+
+/** A CSS time in milliseconds: 180ms or .18s, as the build may write either. NaN for anything else. */
+function ms(time: string): number {
+  const value = Number.parseFloat(time);
+  return /ms\s*$/.test(time) ? value : /s\s*$/.test(time) ? value * 1000 : Number.NaN;
+}
+
+/**
+ * The page that comes in fades in and rises 4 px, on --dur-page and --ease-out of tokens.css. With
+ * reduced motion it only fades. The Show button keeps still. A browser with no Web Animations, or
+ * no tokens, shows the page still.
+ */
+function enter(main: HTMLElement | null) {
+  if (!main) return;
+  const tokens = getComputedStyle(document.documentElement);
+  const duration = ms(tokens.getPropertyValue("--dur-page"));
+  const easing = tokens.getPropertyValue("--ease-out").trim();
+  if (!duration || !easing) return;
+  const still = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+  const frames = still ? [{ opacity: 0 }, { opacity: 1 }] : [{ opacity: 0, transform: "translateY(4px)" }, { opacity: 1, transform: "none" }];
+  for (const child of main.children) {
+    if (child instanceof HTMLElement && !child.classList.contains("show-side") && typeof child.animate === "function") child.animate(frames, { duration, easing });
+  }
+}
+
 /** Whether the focus is inside `element`. */
 const holdsFocus = (element: Element | null) => !!element && element.contains(document.activeElement);
 
@@ -35,7 +67,11 @@ export function Shell() {
   // The page the router shows, once it has loaded it, unless that is the not-found page. While a
   // navigation loads, the location and the matches may each belong to a different page.
   const shown = useRouterState({ select: (state) => (state.status === "idle" && !notFound(state.matches) ? state.location.href : undefined) });
+  // The page the router renders, which changes once the next page has loaded.
+  const page = useRouterState({ select: (state) => pageOf(state.matches) });
   const app = useRef<HTMLDivElement>(null);
+  const main = useRef<HTMLElement>(null);
+  const lastPage = useRef(page);
   const menu = useRef<HTMLButtonElement>(null);
   const popup = useRef<HTMLDivElement>(null);
   const side = useRef<HTMLElement>(null);
@@ -52,6 +88,14 @@ export function Shell() {
   useEffect(() => {
     if (router.history.location.href !== router.state.location.href) void router.load();
   }, [router]);
+
+  // Another page comes in with a short fade (enter). The first page shows still.
+  useLayoutEffect(() => {
+    if (page === lastPage.current) return;
+    const first = lastPage.current === undefined;
+    lastPage.current = page;
+    if (!first) enter(main.current);
+  }, [page]);
 
   // A navigation closes the drawer.
   useEffect(() => {
@@ -151,7 +195,7 @@ export function Shell() {
           <Sidebar onSearch={openSearch} onHide={() => sideTo(true)} hideRef={hideButton} />
         </aside>
       )}
-      <main className="main" id="main">
+      <main className="main" id="main" ref={main}>
         {hiding ? (
           <button
             type="button"

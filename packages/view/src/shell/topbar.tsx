@@ -12,10 +12,6 @@ import { ariaShortcut } from "../ui/keys.ts";
 const PAGES: Record<string, string> = {
   "/": "Home",
   "/start": "Start a run",
-  "/workflows": "Workflows",
-  "/agents": "Agents",
-  "/skills": "Skills",
-  "/mcp": "MCP servers",
 };
 
 /** E's whereLabel: the page's name, the run's title, or the name a Build page shows. */

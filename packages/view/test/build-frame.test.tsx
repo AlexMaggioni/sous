@@ -15,18 +15,13 @@ afterEach(() => {
 const main = async () => within(await screen.findByRole("main"));
 const reads = (path: string) => fetched.filter((one) => one === path).length;
 
-// Each Build list reads its list and shows E's head with its h1.
-test.each([
-  ["/workflows", "/api/workflows", "Workflows"],
-  ["/agents", "/api/agents", "Agents"],
-  ["/skills", "/api/skills", "Skills"],
-  ["/mcp", "/api/mcp", "MCP servers"],
-])("%s reads %s and shows E's head, %s", async (path, read, heading) => {
+// A Build list has no page of its own: its path shows the not-found page, and the sidebar still
+// reads every list.
+test.each([["/workflows"], ["/agents"], ["/skills"], ["/mcp"]])("%s shows the not-found page, and the sidebar reads the lists", async (path) => {
   openAt(path, catalogHome, { gets: catalogPaths() });
-  const h1 = await (await main()).findByRole("heading", { level: 1, name: heading });
-  expect(h1.closest(".head")).not.toBeNull();
-  await waitFor(() => expect(fetched).toContain(read));
-  expect(router.state.matches.at(-1)?.routeId).toBe(path);
+  expect(await (await main()).findByRole("heading", { level: 1, name: "No such page" })).toBeInTheDocument();
+  for (const read of ["/api/workflows", "/api/agents", "/api/skills", "/api/mcp"]) await waitFor(() => expect(fetched).toContain(read));
+  expect(router.state.matches.at(-1)?.routeId).not.toBe(path);
 });
 
 // Each Build detail page reads its thing and shows its name as E's h1.
@@ -85,10 +80,10 @@ test.each([
   expect(page.queryByText(/No such/)).toBeNull();
 });
 
-test("a Build page reads its list again when the window comes back into focus, and not on a timer", async () => {
+test("a Build page's sidebar reads its list again when the window comes back into focus, and not on a timer", async () => {
   vi.useFakeTimers({ shouldAdvanceTime: true });
-  openAt("/agents", catalogHome, { gets: catalogPaths() });
-  await (await main()).findByRole("heading", { level: 1, name: "Agents" });
+  openAt("/agents/reviewer", catalogHome, { gets: catalogPaths() });
+  await (await main()).findByRole("heading", { level: 1, name: "reviewer" });
   await waitFor(() => expect(reads("/api/agents")).toBeGreaterThan(0));
   const before = reads("/api/agents");
 

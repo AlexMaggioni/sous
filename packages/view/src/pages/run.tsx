@@ -76,10 +76,6 @@ export function RunPage({ id, member, search, visited }: { id: string; member?: 
   const navigate = useNavigate();
   // The fold is not kept across visits (Q17).
   const [folded, setFolded] = useState(false);
-  // Once folded, the pane slides in as it opens again (style.css .pane-reopened). As the page
-  // opens it shows still.
-  const [wasFolded, setWasFolded] = useState(false);
-  if (folded && !wasFolded) setWasFolded(true);
   // The card the page opened with shows still. Once the route's member changes, each card that
   // opens grows in.
   const [openedWith, setOpenedWith] = useState(member);
@@ -167,7 +163,7 @@ export function RunPage({ id, member, search, visited }: { id: string; member?: 
     select(null);
   };
   return (
-    <div className={`runview${folded ? " pane-closed" : ""}${wasFolded ? " pane-reopened" : ""} tab-${tab}`} id="runview">
+    <div className={`runview${folded ? " pane-closed" : ""} tab-${tab}`} id="runview">
       <section className="stage">
         <RunHead run={shown} tab={tab} onTab={setTab} />
         <div className="canvas-wrap" id="canvas-wrap">

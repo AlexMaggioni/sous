@@ -4,8 +4,8 @@
 // Each screen passes axe, and each page closes with no console error, page error or CSP violation.
 //
 // Gate 6: the Run and Build switch goes to each mode and back to the last page of the other, the
-// grouping by status survives a reload, and a folded project survives a reload and still shows the
-// runs that need the person.
+// grouping by status survives a reload, and a folded project hides all its runs, the waiting ones
+// too, and stays folded through a reload.
 //
 // Gate 10: Start begins a session with an agent, a team of two agents with a brief, and the
 // implement-ticket workflow with its inputs. Each time the page opens /runs/<new id>, the run is in
@@ -60,8 +60,12 @@ test("the sidebar switches between Run and Build, and keeps its grouping and its
   const billingRuns = home.runs.filter((run) => run.project.dir === fixture.here);
   const billingWaiting = billingRuns.filter((run) => run.needsYou).map((run) => run.id);
   const billingRest = billingRuns.filter((run) => !run.needsYou).map((run) => run.id);
-  // The fold shows something only when the project has runs on both sides of it.
+  const billingAll = [...billingWaiting, ...billingRest];
+  const otherRuns = home.runs.filter((run) => run.project.dir !== fixture.here).map((run) => run.id);
+  // The fold hides a waiting run too, so the project needs one, and another project's runs show
+  // that the list has loaded.
   assert.ok(billingWaiting.length > 0 && billingRest.length > 0, "billing-api has a waiting run and another run");
+  assert.ok(otherRuns.length > 0, "another project has a run");
 
   for (const theme of THEMES) {
     await t.test(`in ${theme}`, async () => {
@@ -71,22 +75,22 @@ test("the sidebar switches between Run and Build, and keeps its grouping and its
       await runLink(page, billingWaiting[0]!).waitFor({ state: "visible" });
       await axe(page);
 
-      // The switch: Build opens its first page, Run comes back to Home, and each goes back to the
-      // last page the person saw in it.
+      // The switch: Build opens the first workflow, as it has no page of its own, Run comes back
+      // to Home, and each goes back to the last page the person saw in it.
       const run = side.getByRole("button", { name: "Run", exact: true });
       const build = side.getByRole("button", { name: "Build", exact: true });
       await build.click();
-      await page.waitForURL((address) => address.pathname === "/workflows");
+      await page.waitForURL((address) => address.pathname === "/workflows/implement-ticket");
       assert.equal(await build.getAttribute("aria-pressed"), "true");
-      await side.getByRole("link", { name: "Agents" }).click();
-      await page.waitForURL((address) => address.pathname === "/agents");
+      await side.locator('a[href^="/agents/reviewer?"]').click();
+      await page.waitForURL((address) => address.pathname === "/agents/reviewer");
       await run.click();
       await page.waitForURL((address) => address.pathname === "/");
       assert.equal(await run.getAttribute("aria-pressed"), "true");
       await side.getByRole("link", { name: "Start a run" }).click();
       await page.waitForURL((address) => address.pathname === "/start");
       await build.click();
-      await page.waitForURL((address) => address.pathname === "/agents");
+      await page.waitForURL((address) => address.pathname === "/agents/reviewer");
       await run.click();
       await page.waitForURL((address) => address.pathname === "/start");
       await side.getByRole("link", { name: "Home" }).click();
@@ -104,22 +108,23 @@ test("the sidebar switches between Run and Build, and keeps its grouping and its
       assert.deepEqual(await groupHeads(page), byStatus, "the grouping by status survives a reload");
       assert.equal(await statusToggle.getAttribute("aria-pressed"), "true");
 
-      // By project: fold billing-api. Its waiting runs stay, the rest go, and so after a reload.
+      // By project: fold billing-api. All its runs go, the waiting ones too, and so after a
+      // reload. Another project's runs stay.
       await side.getByRole("button", { name: "project", exact: true }).click();
       const head = side.locator(".group-h.proj", { hasText: billing.name });
       await head.waitFor({ state: "visible" });
-      assert.deepEqual(await shown(page, [...billingWaiting, ...billingRest]), [...billingWaiting, ...billingRest].map(() => true), "an open project shows each of its runs");
+      assert.deepEqual(await shown(page, billingAll), billingAll.map(() => true), "an open project shows each of its runs");
       await head.click();
-      await runLink(page, billingRest[0]!).waitFor({ state: "hidden" });
+      await runLink(page, billingWaiting[0]!).waitFor({ state: "hidden" });
+      await runLink(page, billingRest.at(-1)!).waitFor({ state: "hidden" });
       assert.equal(await head.getAttribute("aria-expanded"), "false");
-      assert.deepEqual(await shown(page, billingWaiting), billingWaiting.map(() => true), "a folded project shows its waiting runs");
-      assert.deepEqual(await shown(page, billingRest), billingRest.map(() => false), "a folded project hides its other runs");
+      assert.deepEqual(await shown(page, billingAll), billingAll.map(() => false), "a folded project hides all its runs, the waiting ones too");
+      assert.deepEqual(await shown(page, otherRuns), otherRuns.map(() => true), "another project's runs stay");
       await axe(page);
       await page.reload({ waitUntil: "load" });
-      await runLink(page, billingWaiting[0]!).waitFor({ state: "visible" });
+      await runLink(page, otherRuns[0]!).waitFor({ state: "visible" });
       assert.equal(await head.getAttribute("aria-expanded"), "false", "the fold survives a reload");
-      assert.deepEqual(await shown(page, billingWaiting), billingWaiting.map(() => true), "after a reload the folded project shows its waiting runs");
-      assert.deepEqual(await shown(page, billingRest), billingRest.map(() => false), "after a reload the folded project hides its other runs");
+      assert.deepEqual(await shown(page, billingAll), billingAll.map(() => false), "after a reload the folded project hides all its runs");
 
       await story.close();
     });
