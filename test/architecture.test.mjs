@@ -139,6 +139,7 @@ const TOUCHES_MACHINE = [
   "packages/harnesses/src/codex/run.ts",
   "packages/harnesses/src/lookup.ts",
   "packages/cli/src/agents.ts",
+  "packages/cli/src/catalog.ts",
   "packages/cli/src/main.ts",
   "packages/cli/src/command.ts",
   "packages/cli/src/endpoint.ts",
