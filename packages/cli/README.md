@@ -6,6 +6,10 @@ each other with the tool `handoff(to, message)`, your tests can check each hando
 asks you when it needs a decision. The run goes on in the background after you close the
 terminal, in a git worktree on a branch of its own.
 
+sous is an agent-native CLI. The package carries a skill, in `skill/sous`, so the agent you
+already work with starts the runs, waits for them and brings you their questions. The
+repository's README shows how to give it to Claude Code or Codex.
+
 You need git, Node.js 22 or newer, and Claude Code 2.1.330 or newer or Codex 0.169.x, logged in.
 
 ```sh

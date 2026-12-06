@@ -23,65 +23,55 @@
   </picture>
 </p>
 
-sous gives a task to a team of agents. Each member is a real Claude Code or Codex session, with
-your agent files, your skills and your login. The members hand the work to each other, your tests
-can check each handoff, and a member asks you when it needs a decision. The run goes on after you
-close the terminal, and its work waits for your review on a branch of its own.
+sous gives a task to a team of agents. Each member is a real Claude Code or Codex session. The
+members hand the work to each other, your tests check each handoff, and a member asks you when it
+needs a decision. The run goes on after you close the terminal, and its work waits for your
+review on a branch of its own.
 
-```sh
-sous run "Fix the failing date test."   # one session in a new worktree
-sous run ticket --ticket TK-1           # a team, from .sous/workflows/ticket.md
-sous status                             # what needs you first, then what runs
-sous serve                              # a page to watch and answer the runs
-```
+sous is an agent-native CLI. It comes with a skill, so the agent you already work with starts
+the runs, waits for them and brings you their questions.
 
 ## Why sous
 
-- **A second agent reviews the work.** One session that writes a change also judges it. In a sous
-  team a reviewer reads the change in a session of its own, and `fresh: true` gives it a new
-  session at each handoff, so it never reads its own last review.
-- **Your tests guard each handoff.** A route between two members can run a command, such as
-  `pnpm test`. When the command fails, its output goes back to the member in the same turn, and
-  the work does not move on.
-- **It runs without you and asks when it needs you.** A worker process runs each run in the
-  background. A member that needs a decision hands to you, and `sous status` and the page list
-  what waits for you first.
-- **Your checkout stays as it is.** A run works in a git worktree of its own, on the branch
-  `sous/<run>`, so several runs work on one project at once.
-- **It uses what you have.** A member is an agent file in `.claude/agents` or `.codex/agents`, and
-  one team can mix both. A workflow is one Markdown file. sous runs the Claude Code and Codex on
-  your machine with the logins they have, so there is no service to host and no key to add.
+- **A second agent reviews the work.** A reviewer reads each change in a session of its own.
+- **Your tests guard each handoff.** When they fail, the work goes back before it moves on.
+- **It asks when it needs you.** A run works in the background until a member has a question.
+- **Your checkout stays as it is.** Each run works in a git worktree, on a branch of its own.
+- **It uses what you have.** Your agent files, your skills, and the Claude Code and Codex logins
+  on your machine. There is no service to host and no key to add.
 
-## Quickstart
+## Get started
 
-You need git, Node.js 22 or newer, and at least one of these, logged in:
+You need git, Node.js 22 or newer, and Claude Code 2.1.330 or newer or Codex 0.169.x, logged in.
 
-- Claude Code 2.1.330 or newer
-- Codex 0.169.x
+Install sous, and give its skill to your agent:
 
 ```sh
 npm install --global @sous-run/cli
+
+# Claude Code
+mkdir -p ~/.claude/skills
+ln -s "$(npm root --global)/@sous-run/cli/skill/sous" ~/.claude/skills/sous
+
+# Codex
+mkdir -p ~/.agents/skills
+ln -s "$(npm root --global)/@sous-run/cli/skill/sous" ~/.agents/skills/sous
 ```
 
-In a git repository, give a task to one session and follow it:
+Then ask your agent, in a project:
 
-```sh
-cd your-project
-sous run "Fix the failing date test." --wait
+```text
+Use sous to fix the failing date test, with an implementer and a reviewer.
+Run the ticket workflow on TK-142 with sous, and tell me when it needs me.
+What are my sous runs doing?
+Write a sous workflow for our release notes, with a writer and my approval at the end.
 ```
 
-`--wait` follows the run and prints its result. Without it, `sous run` returns at once and the
-run goes on in the background. The change is in the worktree `~/.sous/worktrees/<run>`, on the
-branch `sous/<run>`.
+Your agent starts the run and tells you its id. It waits in the background, shows you each
+question in full, and passes your answer on. It never answers or approves for you. When the run
+ends, it reads the result and the diff, and reports what it checked.
 
-Give the next task to a team. Each name is an agent file, and a name with no file runs as a plain
-session:
-
-```sh
-sous run --team implementer,reviewer "Add a --json flag to the export command."
-```
-
-Then open the page to watch the runs and answer them:
+To watch the runs yourself, open the page:
 
 ```sh
 sous serve
@@ -89,12 +79,54 @@ sous serve
 
 If you use sous 0.1.0, do the [upgrade steps](CHANGELOG.md#upgrading-from-010) with 0.1.0 first.
 
-## What you can do
+## What you get
 
-### Describe a team in one Markdown file
+### One place for what needs you
 
-A workflow names the members and the routes between them in its frontmatter. Its body is the
-brief every member gets.
+Home lists each question and each approval, across your projects. Answer in the box, approve, or
+send the work back with a note. The run goes on as soon as you answer.
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/home-dark.png">
+    <img src="docs/assets/home-light.png" alt="Home: a reviewer's question with an answer box, and a writer's draft with Approve and Send back" width="920">
+  </picture>
+</p>
+
+### A team you can step into
+
+A run's page draws the team as a graph, with the thread beside it. Click a member to see what it
+does now, its agent and its model. Join opens the member's own Claude Code or Codex session in
+your terminal, and the run goes on when you leave.
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/member-dark.png">
+    <img src="docs/assets/member-light.png" alt="A run's page with the reviewer's card open: what it does now, its agent, its model, and the Message and Join buttons" width="920">
+  </picture>
+</p>
+
+### Three sizes of run
+
+Start one session from a prompt, a team from the names of your agents, or a workflow with its
+inputs. Your agent starts the same three through the skill.
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/start-dark.png">
+    <img src="docs/assets/start-light.png" alt="Start a run: the tabs One session, A team of agents and A workflow, with the workflow's inputs" width="920">
+  </picture>
+</p>
+
+The page also shows the workflows, agents, skills and MCP servers of your projects, and Cmd+K
+searches them and the runs. It works on a phone, in light and dark.
+
+## In detail
+
+### A workflow is one Markdown file
+
+Its frontmatter names the members and the routes between them. Its body is the brief every
+member gets.
 
 ```md
 ---
@@ -125,121 +157,69 @@ flowchart LR
   verifier -- "scripts/commit.sh" --> done([done])
 ```
 
-Save it as `.sous/workflows/ticket.md` in the project, or in `~/.sous/workflows/` for every
-project. `sous check` names the problems of the file and of its members' agent files before you
-run it.
+- A member is the agent file of the same name, in `.claude/agents` or `.codex/agents`. One team
+  can mix both.
+- A member passes the work on with the tool `handoff(to, message)`, and only to the members its
+  routes name. A handoff to `done` ends the run with its message as the result.
+- `run` on a route names a command that runs at the handoff. On the route to the reviewer it
+  runs the tests, and a failure goes back to the implementer in the same turn. On the route to
+  `done` it commits the change.
+- `fresh: true` gives a member a new session at each handoff, so a reviewer never reads its own
+  last review.
+- A route to `person` with `approval: true` waits for your approval.
 
-```sh
-sous check ticket --ticket TK-1
-sous run ticket --ticket TK-1
-```
+The file lives in `.sous/workflows/` of the project, or in `~/.sous/workflows/` for every
+project. The [examples](examples/README.md) have workflows to run and copy.
 
-A member passes the work on with the tool `handoff(to, message)`. Work moves only on a handoff, a
-member may hand only to the members its routes name, and a handoff to `done` ends the run with
-its message as the result. The [examples](examples/README.md) have workflows to run and copy: a
-ticket team, an email sorter that waits for your approval, and a build that starts a helper run
-for each ticket.
+### Where a run works
 
-### Check each handoff with a command
+A run starts in a new git worktree, on the branch `sous/<run>`, so several runs work on one
+project at once. When the project has an agent named `setup`, it runs first in the new worktree
+and gets the tests to run. A member starts a helper run for a side task with the tool
+`start(name, prompt)`, and the helper's result comes back to it as a message.
 
-`run` on a route names a command that runs when the member calls the handoff, with the message on
-stdin. The command is any program, so it is a gate or an exact action:
+### The commands
 
-- On the route to the reviewer, it runs the tests, and a failure goes back to the implementer in
-  the same turn.
-- On the route to `done`, it commits, pushes and opens the pull request.
+Everything your agent and the page do is a command you can type.
 
-### Answer, approve or step in
+| Command | What it does |
+| --- | --- |
+| `sous run "<prompt>"` | starts one session. `--team a,b` starts a chain of agents |
+| `sous run <workflow> --<input> <value>` | starts a workflow |
+| `sous status` | lists what needs you first, then what runs |
+| `sous tell <run> "<text>"` | answers a question, or tells a member something while its turn runs |
+| `sous approve <run>` | approves what waits for you, with `--note` to add a note |
+| `sous join <run> <member>` | opens the member's own session in your terminal |
+| `sous log <run> -f` | follows the run's messages |
+| `sous stop <run>`, `sous resume <run>` | stops a run and keeps its sessions, and goes on after a stop, a failure or a kill |
+| `sous discard <run>` | deletes a run that ended, with its worktrees and branches |
+| `sous check <workflow>` | names the problems of a workflow and of its agent files |
+| `sous wait <run>` | waits for the run, and its exit code says why it returned |
+| `sous serve` | opens the page at http://127.0.0.1:4318 |
 
-You are a member of the team. A member hands to you to ask a question, and a route with
-`approval: true` waits for your approval.
-
-```sh
-sous status                                # what needs you first, then what runs
-sous tell <run> "Only the invoices in the current filter."
-sous approve <run> --note "Ship it."
-sous join <run> reviewer                   # open the reviewer's own session in your terminal
-```
-
-`sous tell` also reaches a member while its turn runs. After `sous join` you talk to the member
-in its own Claude Code or Codex session, and the run goes on when you leave. For a run that
-nobody watches, `--hands-off` has the members decide and note what they assumed, and
+`--json` on `run`, `status` and `wait` prints JSON for an agent to read. For a run that nobody
+watches, `--hands-off` has the members decide and note what they assumed, and
 `--overseer <agent>` has an agent answer in your place.
 
-### Watch and answer from a page
+### How it works
 
-`sous serve` opens a page of your runs at http://127.0.0.1:4318.
+A run is a list of messages and a loop. A member gets a turn when a message waits for it, and
+the turn runs in its own session, through the Claude Agent SDK on your Claude Code, or through
+`codex app-server`. When a turn ends without a handoff, sous tells the member to continue. It
+never guesses that an agent is done.
 
-- Home lists what needs you first, across every project.
-- A run's page draws its team as a graph, with the thread beside it. Click a member or a route to
-  read only its messages.
-- The box under the thread answers a question, approves, or sends the work back with a note. It
-  also writes to the members you name with @.
-- Start begins a run from a prompt, from agent names or from a workflow with its inputs.
-- Join opens a member's session in paradev, Terminal, iTerm or Ghostty.
-- Build shows the workflows, agents, skills and MCP servers of your projects and your home
-  folder.
-- Cmd+K searches the runs and everything in Build.
-
-The page works on a phone, in light and dark.
-
-### Work on a branch of its own
-
-A run starts in a new git worktree, so it never touches the files you have open. When the project
-has an agent named `setup`, it runs first in the new worktree and gets the tests to run. `copy:`
-in a workflow lists the files git ignores, such as `.env`, to bring into the worktree. A workflow
-that should work in the project folder says `place: folder`.
-
-### Start helpers for side tasks
-
-A member starts a helper with the tool `start(name, prompt)`. The name is a saved workflow, an
-agent, or neither, for a plain session. The helper is a run of its own, and its result comes back
-to the member as a message. The lead of the build example starts one helper run per ticket this
-way, each in a worktree of its own.
-
-### Stop a run and go on later
-
-`sous stop <run>` stops a run and keeps its sessions. `sous resume <run>` goes on after a stop, a
-failure or a kill, with each member's session, and no message is read twice. `sous log <run> -f`
-follows the messages, and `sous discard <run>` deletes a run that ended, with its worktrees and
-branches.
-
-### Drive sous from an agent
-
-An agent starts a run through its shell and waits for it:
-
-```sh
-sous run ticket --ticket "Fix the empty count" --json   # prints { "id": ... }
-sous wait <run> --json
-```
-
-The exit code of `sous wait` says why it returned, such as 0 for done and 3 when the run waits
-for the person. The skill in [`packages/cli/skill/sous`](packages/cli/skill/sous/SKILL.md) tells
-an agent how to start, watch and answer runs. Link that folder into `~/.claude/skills/sous` to
-give it to Claude Code.
-
-## How it works
-
-A run is a list of messages and a loop. A member gets a turn when a message waits for it. Its
-prompt is the brief, then the messages that wait. The turn runs in the member's own session,
-through the Claude Agent SDK on your Claude Code, or through `codex app-server`. sous gives each
-member two tools, `handoff` and `start`. When a turn ends without a handoff, sous tells the
-member to continue. It never guesses that an agent is done.
-
-Everything is a file under `~/.sous`: the run's record, its thread, each member's session and
-transcript, and the worktrees. No service runs between runs. Each run has one worker process, and
-`sous resume` starts a new one from the files.
+Everything is a file under `~/.sous`: each run's record, its thread, its members' sessions and
+transcripts, and the worktrees. No service runs between runs. Each run has one worker process,
+and `sous resume` starts a new one from the files.
 
 ## Documentation
 
 - [The examples](examples/README.md) are workflows to run and copy.
-- [The reference](docs/reference.md) has the options of a workflow, where a run works, the page,
-  the exit codes and the files.
+- [The reference](docs/reference.md) has the options of a workflow, the page, the exit codes and
+  the files.
 - [The design](docs/features/teams/DESIGN.md) says how a run works and records each choice made
   while building it.
 - [The changelog](CHANGELOG.md) lists what each version changed.
-
-`sous help` lists the commands.
 
 ## Contributing
 

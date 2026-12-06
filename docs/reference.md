@@ -154,7 +154,13 @@ sous wait <run> --json
 `sous wait` and `sous run --wait` exit 0 when the run is done, 1 when it failed, 2 on a wrong call
 or an unknown run, 3 when it waits for the person, 4 when it was stopped, and 5 when `--timeout`
 passed. The skill in [`packages/cli/skill/sous`](../packages/cli/skill/sous/SKILL.md) tells an
-agent how to drive sous. Link that folder into `~/.claude/skills/sous` to give it to Claude Code.
+agent how to drive sous. The installed package carries it, so link it into your agent's skills
+folder:
+
+```sh
+ln -s "$(npm root --global)/@sous-run/cli/skill/sous" ~/.claude/skills/sous   # Claude Code
+ln -s "$(npm root --global)/@sous-run/cli/skill/sous" ~/.agents/skills/sous   # Codex
+```
 
 ## Files
 
