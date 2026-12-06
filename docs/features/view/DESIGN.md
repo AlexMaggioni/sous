@@ -749,7 +749,8 @@ the line `"packages/cli/src/catalog.ts",` to `TOUCHES_MACHINE`. No `HOMES` row c
 
 ## 10. Decisions
 
-Each is a choice made here without the owner. PLAN.md's decision log has one line for each.
+Each is a choice made here without the owner. PLAN.md's decision log has a line for each. Decisions
+172 to 179 were in that log from stages 2 and 4, and were numbered here only after the build.
 
 1. Decision: the page polls the open run and home each second while the tab shows
    (`refetchInterval: 1000`), and invalidates both after a POST. Catalog queries refetch on focus.
@@ -1254,6 +1255,30 @@ Decided while checking the gates:
     `--available-height`, and scrolls when its content is taller. Reason: at 1100x640 no side of
     reviewer's node had room, so the card went under the node and ran past the window's foot,
     out of reach. E's place() keeps the card in the window the same way.
+172. Decision (stage 2): the `view` option of `serve()`, when given, is the only folder checked
+    for the page. Reason: the 503 test needs a folder with no `index.html`, and `pnpm build` makes
+    `packages/view/dist`.
+173. Decision (stage 2): the phone topbar keeps 8 px on its right, not E's 96 px. Reason: E's 96
+    px made room for the mock's theme control, which the page does not have.
+174. Decision (stage 2): a top run's `needsYou` follows the old page's `groupOf`, true when the run
+    or one of its helpers needs the person. Its `needs` holds only its own questions, and a
+    helper's show on its helper row. Reason: a `Need` names no run, and the page answers a
+    helper's question on the helper.
+175. Decision (stage 2): a project's key is its folder, and its name is only shown. Reason: two
+    projects can share a folder name.
+176. Decision (stage 4): `ui/icons.tsx` keeps one check, one x and one down chevron in a shared
+    part. Reason: two lanes each added `CheckIcon`, and the merged build failed on the duplicate
+    export.
+177. Decision (stage 4): `format.ts` gains `formatDuration`, ported from `a3294b40^`. Reason: the
+    gate line's "passed in 41s" needs it.
+178. Decision (stage 4): a style prop stands in where E's `style.css` has no rule, such as the
+    card's position and width in its portal. Reason: `style.css` is E's file as it is, and the CSP
+    allows style props.
+179. Decision (stage 4): kept as built: ask edges follow `team.asked` order, the sidebar's status
+    groups sort by age, the run row's age is `aria-hidden`, `sous.folded` is never pruned, the
+    prefs reset in a private window, the view chunk is over 500 kB, and the slack token in the MCP
+    address shows as `••••` where E shows `xoxb-••••••••`. Reason: each matches E or costs nothing
+    a person sees, and none is a gate. The masking hides a token's kind on purpose.
 
 ## 11. E behavior checklist
 

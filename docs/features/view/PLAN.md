@@ -326,6 +326,8 @@ Choices made while building, without the owner. Add one line each, with the reas
 - Decision: `everyone` is true only for a group of two or more lines that reaches every member but setup. Reason: a send to a session's one member is not E's "everyone" chip.
 - Decision: a workflow missing a required input answers 409, as `sous run` exits 1. Reason: `teamOf` throws the same problem for both.
 - Decision: the MCP rows follow the order the programs read their files, and a name in several files is one row with a config for each. Reason: E shows one row a name.
+- Decision: a skill's and an MCP server's "Used by" match agent rows by name, an agent file that does not parse is a row with a problem, and the user agent folders are read once each by real path. Reason: the Claude config folder can be `~/.claude` itself.
+- Decision: `knownProjects` checks folders with `place.ts isFolder` itself, and `api.ts` takes no `exists` argument. Reason: `isFolder` is pure enough for the tests, which make real folders.
 - Decision: an agent or workflow entry that is a folder is skipped, and an MCP 404 names no project. Reason: reading a folder made every catalog GET answer 500, and `mcpView` reads every file.
 - Decision: the graph's layout is a port of E's `graph()`, and elkjs is removed. Reason: ELK's layered run put reviewer above setup and moved verifier and done off the column, and one partition per member moved the column and put the helper 130 px below its member.
 - Decision: the overseer is off the graph, the @ list and @everyone, and its thread entries use the helper avatar kind. Reason: E has no overseer, and the person never hands it work.
