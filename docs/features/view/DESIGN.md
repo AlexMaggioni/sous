@@ -375,10 +375,12 @@ second, and checks that a folder exists with `place.ts isFolder`. The sidebar gr
   `/System/Applications/Utilities/Terminal.app`. iTerm and Ghostty are in `/Applications` or in
   `~/Applications`, from `home.ts userHome`. paradev is on `PATH` or at `~/.paradev/bin/paradev`.
   A pure `foundApps(exists, home, path)` holds these rules.
-- `command.ts openIn(app, folder, line)` opens the app. For paradev it runs `worktrees open --path
-  <folder> --quiet`, which prints the workspace id, then `terminals create --workspace <id> --local
-  --command "<line>" --cwd <folder> --quiet`. Terminal and iTerm run `osascript`, which types
-  `cd '<folder>' && <line>` into a new window. Ghostty runs `open -na Ghostty --args
+- `command.ts openIn(app, folder, line)` opens the app. For paradev it finds the project whose
+  folder in `projects list --local --json` is the main checkout of `<folder>`, or `<folder>`
+  itself outside git. It runs `worktrees open --project <id> --path <folder> --json` and reads
+  `workspace.id` from what it prints, then runs `terminals create --workspace <id> --local
+  --command "<line>" --cwd <folder> --quiet` (decision 170). Terminal and iTerm run `osascript`,
+  which types `cd '<folder>' && <line>` into a new window. Ghostty runs `open -na Ghostty --args
   --working-directory=<folder> -e /bin/sh -c <line>`. The lead tries each with the real app once,
   at the end.
 - `line` is `SOUS_HOME='<home>' '<node>' <node options> '<cli.js>' join <run> <member>`, with
@@ -519,7 +521,8 @@ div that scrolls natively as E's does.
   counts and `failLast`. A label shows its fail icon and gets its 20 extra px only when `failLast`
   is true.
 - After a run's first layout, `center.ts centerGraph(canvas)` scrolls the canvas once so the lit
-  node, else the asking node, sits in its middle, as E's `centerGraph` does.
+  node, else the asking node, sits in its middle, as E's `centerGraph` does. It scrolls nothing
+  when an element in the canvas already has the focus (decision 167).
 - A node renders a `<button>`, so each node is one tab stop.
 - A route with no label is a focusable edge, with `focusable: true`, `ariaLabel: "Route a to b"`,
   and a `domAttributes.onKeyDown` that filters by the route on Enter or Space. A labeled route
@@ -533,7 +536,7 @@ Base UI moves no focus.
 
 | Panel | Base UI part | Settings |
 | --- | --- | --- |
-| Member, end and helper cards, above 760 wide | Popover | `Root modal={false}`. `Positioner` anchored to the node, `side="right"`, `align="start"`, `sideOffset={12}`, `collisionBoundary` the `#canvas-wrap` element, `collisionPadding={8}`, `collisionAvoidance={{ side: "flip", align: "shift", fallbackAxisSide: "end" }}`, `positionMethod="fixed"`. `Popup` focus is `focusQuiet` |
+| Member, end and helper cards, above 760 wide | Popover | `Root modal={false}`. `Positioner` anchored to the node, `side="right"`, `align="start"`, `sideOffset={12}`, `collisionBoundary` the `#canvas-wrap` element, `collisionPadding={8}`, `collisionAvoidance={{ side: "flip", align: "shift", fallbackAxisSide: "end" }}`, `sticky`, `positionMethod="fixed"`. `Popup` has `max-height: var(--available-height)` and scrolls (decision 171). `Popup` focus is `focusQuiet` |
 | Join menu | Menu | `Root modal={false}`. `Positioner side="bottom" align="end"`, the same boundary and padding, `collisionAvoidance={{ side: "flip" }}`, so it opens upward near the bottom. `Popup` focus is `focusQuiet` |
 | The @ list | Popover | `Root modal={false}`, anchored to the textarea, `Popup initialFocus={false} finalFocus={false}`, so focus stays in the box |
 | Cards at 760 wide or less | Drawer | `swipeDirection="down"`, `Popup` focus is `focusQuiet` |
@@ -1223,6 +1226,34 @@ Decided while building stage 7:
 166. Decision: the view's test/markdown-inert.test.tsx checks that HTML in what an agent writes
     shows as text and a javascript: link gets no address, in the page's Markdown component. Reason:
     the old markdown() test checked that, and stage 7 removed it with that code.
+
+Decided while checking the gates:
+
+167. Decision: `centerGraph` scrolls nothing when an element in the canvas has the focus. Reason:
+    on a busy machine, Tab reached r-2b7e's "you" node at 375 before the frame that centers the
+    graph, and the centering then scrolled the canvas to another node and left the focus out of
+    view.
+168. Decision: the agent page's Tools row leaves out `mcp__<server>` for each server of the MCP
+    servers row, unless the allow list names nothing else. Reason: sous adds those entries to the
+    file's list so the session can use the servers' tools, and E's Tools row shows the file's list,
+    such as writer's "Read, Grep, Bash(git log:*)". An `mcp__<server>` entry the file lists itself
+    is left out too, and the MCP servers row still names that server.
+169. Decision: Start's "A team of agents" form opens with no agent picked. Reason: E's form opens
+    with implementer and reviewer, which are its sample data. A form that opened with agents the
+    person did not pick would start agents they did not choose.
+170. Decision: Join in paradev first finds paradev's project for the member's folder: the one in
+    `paradev projects list --local --json` whose folder is the main checkout of the folder's git
+    repository, or the folder itself outside git. It passes that id as `--project` to `worktrees
+    open`, with `--json`, and reads the workspace's id from the JSON. With no such project it
+    fails with "paradev has no project for <main checkout>. Add the project in paradev, or join in
+    another app.". When the list is not JSON, it fails with "paradev projects list printed no list
+    of projects:" and the first line paradev printed. Reason: the lead's
+    QA with paradev 2.0.12 found that `worktrees open` needs `--project`, and that paradev prints
+    JSON under an agent's environment even with `--quiet`.
+171. Decision: the card beside a node has `sticky` on its positioner and a `max-height` of
+    `--available-height`, and scrolls when its content is taller. Reason: at 1100x640 no side of
+    reviewer's node had room, so the card went under the node and ran past the window's foot,
+    out of reach. E's place() keeps the card in the window the same way.
 
 ## 11. E behavior checklist
 

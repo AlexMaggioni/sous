@@ -122,3 +122,30 @@ test("the member card opens beside its node or as a sheet, and its Join menu cop
     }
   }
 });
+
+test("on a short window the member card, its Open with arrow and the Join menu stay inside the window", async (t) => {
+  const fixture = fixtureHome(t);
+  const url = await fixture.world.serve([], fixture.here);
+  const story = await open(new URL("/runs/r-7k2m", url).href, "desktop", "light");
+  const { page } = story;
+  // 1100x640: no room beside the node at the left or the right, and little room under it.
+  await page.setViewportSize({ width: 1100, height: 640 });
+  const node = page.locator('#canvas .node[data-member="reviewer"]');
+  await node.waitFor({ state: "visible" });
+  await node.click();
+  const card = page.getByRole("dialog");
+  await card.getByRole("heading", { level: 3, name: "reviewer" }).waitFor({ state: "visible" });
+  await page.waitForTimeout(400);
+  const box = await card.boundingBox();
+  assert.ok(box, "The card has a box.");
+  assert.ok(box.y >= 0 && box.y + box.height <= 640, `The card at y ${box.y} to ${box.y + box.height} runs out of the 640 high window.`);
+
+  const arrow = card.getByRole("button", { name: "Open with" });
+  await arrow.click();
+  await page.locator("#join-menu").waitFor({ state: "visible" });
+  const at = await arrow.boundingBox();
+  assert.ok(at && at.y >= 0 && at.y + at.height <= 640, `The Open with arrow at y ${at?.y} is outside the 640 high window.`);
+  const menu = await page.locator("#join-menu").boundingBox();
+  assert.ok(menu && menu.y >= 0 && menu.y + menu.height <= 640, `The Join menu at y ${menu?.y} to ${menu ? menu.y + menu.height : "?"} runs out of the 640 high window.`);
+  await story.close();
+});

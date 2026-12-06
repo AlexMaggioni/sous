@@ -303,6 +303,37 @@ test("centerGraph scrolls a graph wider than its canvas by E's offset to the lit
   expect(narrow.scrollTop).toBe(0);
 });
 
+test("centerGraph leaves the canvas where it is when a node in it has the focus, so Tab's scroll to that node stays", () => {
+  const box = new DOMRect(100, 50, 400, 300);
+  const canvas = canvasOf(box, { width: 900, height: 900 }, [
+    { className: "node lit", box: new DOMRect(600, 420, 212, 70) },
+    { className: "node end person asking", box: new DOMRect(150, 90, 212, 70) },
+  ]);
+  const you = canvas.querySelector<HTMLButtonElement>(".node.end");
+  you?.focus();
+  expect(document.activeElement).toBe(you);
+  centerGraph(canvas);
+  expect(canvas.scrollLeft).toBe(0);
+  expect(canvas.scrollTop).toBe(0);
+  canvas.remove();
+});
+
+test("centerGraph still scrolls to the lit node when the focus is outside the canvas", () => {
+  const box = new DOMRect(100, 50, 400, 300);
+  const lit = new DOMRect(600, 420, 212, 70);
+  const canvas = canvasOf(box, { width: 900, height: 900 }, [{ className: "node lit", box: lit }]);
+  const outside = document.createElement("a");
+  outside.href = "/runs";
+  document.body.append(outside);
+  outside.focus();
+  expect(document.activeElement).toBe(outside);
+  centerGraph(canvas);
+  expect(canvas.scrollLeft).toBe(offset(lit.left, lit.width, box.left, box.width));
+  expect(canvas.scrollTop).toBe(offset(lit.top, lit.height, box.top, box.height));
+  canvas.remove();
+  outside.remove();
+});
+
 test("the done node whose card is open is .sel, and a second click on it opens it again, as E's end click does", async () => {
   const user = userEvent.setup();
   const onSelect = draw(r7k2m, { selection: { member: "done" } });

@@ -14,9 +14,14 @@ import { isMissing, NoSuch, ReadFailed } from "./not-found.tsx";
 /**
  * The Tools row (G13): the mono list of `allow`, or "all but" the mono list of `deny`, or "all"
  * when the file sets neither. With both, the allow list comes first and the deny list follows it.
+ * The allow list leaves out mcp__<server> for each of `servers`, which the MCP servers row names:
+ * sous adds those to the file's list, and E shows the file's list. An allow list of only those
+ * shows as it is.
  */
-function Tools({ tools }: { tools: AgentView["tools"] }) {
-  const allow = tools?.allow?.length ? tools.allow.join(", ") : undefined;
+function Tools({ tools, servers }: { tools: AgentView["tools"]; servers: readonly string[] }) {
+  const own = tools?.allow?.filter((tool) => !servers.some((server) => tool === `mcp__${server}`));
+  const listed = own?.length ? own : tools?.allow;
+  const allow = listed?.length ? listed.join(", ") : undefined;
   const deny = tools?.deny?.length ? tools.deny.join(", ") : undefined;
   if (!allow && !deny) return <>all</>;
   return (
@@ -142,7 +147,7 @@ function Agent({ agent, short }: { agent: AgentView; short: (path: string) => st
             <dd>{agent.effort ?? "default"}</dd>
             <dt>Tools</dt>
             <dd>
-              <Tools tools={agent.tools} />
+              <Tools tools={agent.tools} servers={agent.mcpServers} />
             </dd>
             <dt>Skills</dt>
             <dd>

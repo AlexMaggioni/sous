@@ -9,8 +9,8 @@
 
 import type { AppId, JoinApp } from "@sous-run/view";
 import { execFile, spawn } from "node:child_process";
-import { appendFileSync, existsSync } from "node:fs";
-import { delimiter, join } from "node:path";
+import { appendFileSync, existsSync, realpathSync } from "node:fs";
+import { delimiter, dirname, join } from "node:path";
 import type { Writable } from "node:stream";
 import { userHome } from "./home.js";
 import type { CommandResult } from "./store.js";
@@ -162,6 +162,47 @@ function run(program: string, args: string[]): Promise<string> {
   });
 }
 
+/** `path` with its links resolved, or `path` as it is when it is not there. */
+function real(path: string): string {
+  try {
+    return realpathSync(path);
+  } catch {
+    return path;
+  }
+}
+
+/**
+ * The id of the project paradev has for `folder`: the one whose folder is the main checkout of
+ * folder's git repository, or folder itself outside git. paradev's `worktrees open` needs it. It
+ * fails with what to do when paradev has no such project.
+ */
+async function paradevProject(paradev: string, folder: string): Promise<string> {
+  const common = await run("git", ["-C", folder, "rev-parse", "--path-format=absolute", "--git-common-dir"]).catch(() => "");
+  const main = real(common.trim() ? dirname(common.trim()) : folder);
+  const printed = await run(paradev, ["projects", "list", "--local", "--json"]);
+  const listed = parsed(printed);
+  if (!Array.isArray(listed)) throw new Error(`paradev projects list printed no list of projects: ${printed.trim().split("\n")[0]?.slice(0, 80) ?? ""}`);
+  const projects = listed as { id?: unknown; path?: unknown }[];
+  const project = projects.find((one) => typeof one.path === "string" && real(one.path) === main);
+  if (typeof project?.id !== "string") throw new Error(`paradev has no project for ${main}. Add the project in paradev, or join in another app.`);
+  return project.id;
+}
+
+/** `printed` as JSON, or undefined when it is not JSON. */
+function parsed(printed: string): unknown {
+  try {
+    return JSON.parse(printed);
+  } catch {
+    return undefined;
+  }
+}
+
+/** The workspace's id in what `paradev worktrees open --json` printed, or undefined. */
+function workspaceId(printed: string): string | undefined {
+  const id = (parsed(printed) as { workspace?: { id?: unknown } } | null | undefined)?.workspace?.id;
+  return typeof id === "string" && id ? id : undefined;
+}
+
 /**
  * Opens `app` in `folder` on `line`, a shell command. Each app runs the line through a shell. With
  * SOUS_JOIN_LOG set, it appends { app, folder, line } to that file as a JSON line and opens
@@ -183,7 +224,9 @@ export async function openIn(app: AppId, folder: string, line: string): Promise<
   } else {
     const paradev = paradevAt(existsSync, userHome(), process.env.PATH ?? "");
     if (!paradev) throw new Error("paradev is not on PATH or at ~/.paradev/bin/paradev.");
-    const workspace = (await run(paradev, ["worktrees", "open", "--path", folder, "--quiet"])).trim().split("\n").at(-1)?.trim();
+    const project = await paradevProject(paradev, folder);
+    // --json, as paradev prints JSON under an agent's environment even with --quiet.
+    const workspace = workspaceId(await run(paradev, ["worktrees", "open", "--project", project, "--path", folder, "--json"]));
     if (!workspace) throw new Error(`paradev gave no workspace for ${folder}.`);
     await run(paradev, ["terminals", "create", "--workspace", workspace, "--local", "--command", line, "--cwd", folder, "--quiet"]);
   }

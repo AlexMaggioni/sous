@@ -5,9 +5,11 @@ import { focusQuiet } from "../ui/panel.ts";
 import { PHONE, useMedia } from "../ui/use-media.ts";
 
 // The frame of a card on a graph, a run's or a workflow's. Above 760 wide the card is a Popover
-// beside its graph node. At 760 or less it is a Drawer from the bottom. Only Escape, or a swipe
-// on a phone, dismisses it from outside: a click outside it, such as on another node, selects that
-// instead. The card's first button or link takes focus when it opens, with no scroll.
+// beside its graph node. When the canvas has no room beside the node, it goes under the node and
+// moves up as far as it must to stay inside the canvas, as E's place() keeps it in the window. At
+// 760 or less it is a Drawer from the bottom. Only Escape, or a swipe on a phone, dismisses it
+// from outside: a click outside it, such as on another node, selects that instead. The card's
+// first button or link takes focus when it opens, with no scroll.
 
 /** The graph node of `id`, a .react-flow__node with that data-id, else the canvas. */
 function nodeOf(id: string): HTMLElement | null {
@@ -45,6 +47,12 @@ export function useCardPlace(id: string): CardPlace {
   return { anchor, boundary, phone };
 }
 
+/**
+ * The card's own style beside a node. The card is no taller than the canvas has room for, and
+ * scrolls when its content is taller.
+ */
+const CARD = { position: "static", maxHeight: "var(--available-height)", overflowY: "auto" } as const;
+
 /** The card's frame at `place`, which `titleId` names. `onDismiss` runs on Escape, or on a swipe on a phone. */
 export function CardPanel(props: { place: CardPlace; className: string; titleId: string; onDismiss: () => void; children: ReactNode }) {
   const { place, className, titleId, onDismiss, children } = props;
@@ -77,11 +85,12 @@ export function CardPanel(props: { place: CardPlace; className: string; titleId:
           collisionBoundary={place.boundary ?? "clipping-ancestors"}
           collisionPadding={8}
           collisionAvoidance={{ side: "flip", align: "shift", fallbackAxisSide: "end" }}
+          sticky
           positionMethod="fixed"
           style={{ zIndex: 40 }}
         >
           {/* style.css makes .pop fixed. Here the positioner places it, so the popup stays in its flow. */}
-          <Popover.Popup ref={popup} className={className} style={{ position: "static" }} aria-labelledby={titleId} initialFocus={first} finalFocus={false}>
+          <Popover.Popup ref={popup} className={className} style={CARD} aria-labelledby={titleId} initialFocus={first} finalFocus={false}>
             {children}
           </Popover.Popup>
         </Popover.Positioner>

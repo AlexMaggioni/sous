@@ -115,6 +115,20 @@ test("writer's MCP chip links to /mcp/slack, and its skill chip to the skill of 
   expect(linkAt(row(container, "Skills"), `/skills/release-notes?project=${placeOf(web)}`)).toHaveClass("chip");
 });
 
+test("writer's Tools row shows the tools its file lists, as E does, and leaves mcp__slack to the MCP servers row", async () => {
+  const writer = view("writer");
+  expect(writer.tools?.allow).toContain("mcp__slack");
+  const { container } = await agentPage(writer);
+  const tools = row(container, "Tools");
+  expect(tools).toHaveTextContent(/^Read, Grep, Bash\(git log:\*\)$/);
+  expect(within(tools).getByText("Read, Grep, Bash(git log:*)")).toHaveClass("mono");
+});
+
+test("a Tools row whose allow list names only its MCP servers' tools still shows them", async () => {
+  const { container } = await agentPage({ ...view("writer"), tools: { allow: ["mcp__slack"] } });
+  expect(row(container, "Tools")).toHaveTextContent(/^mcp__slack$/);
+});
+
 test("a Claude agent with deny, no skills line, no model and no effort", async () => {
   const { skills: _skills, model: _model, effort: _effort, ...rest } = view("reviewer");
   const { container } = await agentPage({ ...rest, tools: { deny: ["Bash", "WebFetch"] } });
