@@ -304,7 +304,7 @@ Choices made while building, without the owner. Add one line each, with the reas
 - Decision: filters and the member route replace the history entry. Reason: Back should leave the run page.
 - Decision: port the old redaction and run it over the file texts the catalog sends. Reason: those files may hold a token.
 - Decision: a user workflow's page has a project select. Reason: E says "in the project you pick".
-- Decision: elkjs 0.13.0. Reason: the newest release before 2026-11-21 with `lib/elk.bundled.js`.
+- Decision: elkjs 0.12.1. Reason: npm marks 0.13.0 deprecated, 0.12.2 came out after 2026-11-21, and 0.12.1 has `lib/elk.bundled.js`.
 - Decision: disabled Edit and New agent are `aria-disabled` buttons in a Tooltip. Reason: a disabled button shows no title.
 - Decision: `?member=<name>` filters a run by a member with the card closed, and the phone's "See its messages" goes there. Reason: `/runs/$id/$member` always opens the card.
 - Decision: the toasts are "Command copied", "Branch name copied", "Sent to everyone" and a refused POST's `err`, and E's "Copied" label swap goes. Reason: Copy command closes the menu, and gate 5 asks for a toast.
@@ -315,3 +315,7 @@ Choices made while building, without the owner. Add one line each, with the reas
 - Decision: a working helper's card says "Working on its task.", and a member with no model shows "The program's default model". Reason: E has only a done helper and a fixed model.
 - Decision: E's lane numbers bind only a port of `graph()`, and ELK is held to no difference a person would notice against E's shots. Reason: ELK places lanes by its own rules, and gate 1 compares shots.
 - Decision: focus stays in the textarea while the @ list is open, and the box drives cmdk's controlled `value` with `shouldFilter={false}`. Reason: cmdk's own keys work only from its input.
+- Decision: the `view` option of `serve()` is the only folder checked when given. Reason: the 503 test needs a folder with no `index.html`, and `pnpm build` makes `packages/view/dist`.
+- Decision: the phone topbar keeps 8 px on its right, not E's 96 px. Reason: E's 96 px made room for the mock's theme control, which the page does not have.
+- Decision: a top run's `needsYou` follows `page.ts groupOf` (the run or a helper), and its `needs` holds only its own questions, while a helper's shows on its helper row. Reason: a `Need` names no run, and the page answers a helper's question on the helper.
+- Decision: a project's key is its folder, and its name is only shown. Reason: two projects can share a folder name.

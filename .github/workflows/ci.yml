@@ -20,6 +20,7 @@ jobs:
           node-version: 24
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @sous-run/cli exec playwright install --with-deps chromium
       - run: pnpm build
       - run: pnpm typecheck
       - run: pnpm test

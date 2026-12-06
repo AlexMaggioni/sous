@@ -33,6 +33,7 @@ jobs:
           cache: pnpm
           registry-url: https://registry.npmjs.org
       - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @sous-run/cli exec playwright install --with-deps chromium
       - name: Check the tag against the packages
         id: version
         run: |

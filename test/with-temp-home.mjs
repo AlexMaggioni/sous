@@ -9,13 +9,18 @@
 // then reads empty login folders. A test gives the same result on every machine and under every
 // login. SOUS_LIVE is removed too, so a package's test command never runs the live stories.
 //
+// Before HOME moves, PLAYWRIGHT_BROWSERS_PATH, when it is unset, points at the real home's browser
+// cache, so the browser stories find the Chromium that `playwright install` put there. That is
+// ~/Library/Caches/ms-playwright on macOS, and ms-playwright in $XDG_CACHE_HOME or ~/.cache on
+// Linux. Tests only read there.
+//
 // To run one test file, put the same command in front of it, from the package folder:
 //
 //   node ../../test/with-temp-home.mjs ../../node_modules/.bin/tsx --test test/some.test.ts
 
 import { spawn } from "node:child_process";
 import { mkdtempSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { homedir, platform, tmpdir } from "node:os";
 import { join } from "node:path";
 
 const [command, ...args] = process.argv.slice(2);
@@ -24,9 +29,16 @@ if (!command) {
   process.exit(2);
 }
 
+/** Where `playwright install` keeps its browsers for the real home. */
+function browserCache() {
+  if (platform() === "darwin") return join(homedir(), "Library", "Caches", "ms-playwright");
+  return join(process.env.XDG_CACHE_HOME || join(homedir(), ".cache"), "ms-playwright");
+}
+
 const home = mkdtempSync(join(tmpdir(), "sous-test-home-"));
 const env = {
   ...process.env,
+  PLAYWRIGHT_BROWSERS_PATH: process.env.PLAYWRIGHT_BROWSERS_PATH || browserCache(),
   HOME: home,
   CLAUDE_CONFIG_DIR: join(home, ".claude"),
   CODEX_HOME: join(home, ".codex"),

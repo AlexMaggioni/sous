@@ -9,3 +9,4 @@ CLAUDE.local.md
 # Copied in when @sous-run/cli is packed (packages/cli/scripts/pack.mjs)
 packages/cli/LICENSE
 packages/cli/NOTICE
+packages/cli/view/

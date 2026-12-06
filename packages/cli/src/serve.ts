@@ -5,10 +5,17 @@
 // Only the page itself may call the server: it answers only when the Host header names 127.0.0.1
 // or localhost with its port, a post must say it sends JSON, which a form on another site cannot
 // send without asking first, and an Origin, when the browser sends one, must be the page's own.
+//
+// With --new-page it serves the built page of packages/view instead: its JSON under /api, its
+// files from the view folder, and index.html for any other path, where the page's router takes it.
 
 import { spawn } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync, statSync } from "node:fs";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
+import { createRequire } from "node:module";
+import { dirname, extname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { homeOf, runOf } from "./api.js";
 import type { HomePaths } from "./home.js";
 import { homePage, missingPage, runPage, transcriptPage } from "./page.js";
 import { readRecord, runPaths } from "./store.js";
@@ -43,13 +50,65 @@ const HEADERS = {
   "cache-control": "no-store",
 };
 
+/** The type of a file of the view folder, by its ending. A file of any other ending is not served. */
+const TYPES: Record<string, string> = {
+  ".js": "text/javascript; charset=utf-8",
+  ".css": "text/css; charset=utf-8",
+  ".woff2": "font/woff2",
+  ".woff": "font/woff",
+  ".svg": "image/svg+xml",
+  ".png": "image/png",
+  ".json": "application/json",
+};
+
+/** Vite puts a hash in each asset's name, so a browser may keep one for good. */
+const IMMUTABLE = "public, max-age=31536000, immutable";
+/** A name of a file in the view folder. It holds no slash, and no .. either. */
+const FILE = /^[\w.-]+$/;
+
 function reply(response: ServerResponse, status: number, type: string, body: string): void {
   response.writeHead(status, { ...HEADERS, "content-type": type });
   response.end(body);
 }
 
+/** A file of the view folder. The cache line replaces the no-store of HEADERS, and the rest stay. */
+function file(response: ServerResponse, type: string, body: Buffer, cache: string): void {
+  response.writeHead(200, { ...HEADERS, "content-type": type, "cache-control": cache });
+  response.end(body);
+}
+
+/**
+ * The folder of the built page. When the `view` option is given, it is the only folder looked at,
+ * so a test can name one with no page. Otherwise the first that holds an index.html: the view/
+ * folder a packed sous carries next to its dist/, then packages/view/dist of a build of the
+ * repository. Undefined when none holds an index.html.
+ */
+function viewFolder(view: string | undefined): string | undefined {
+  const built = (folder: string) => existsSync(join(folder, "index.html"));
+  if (view !== undefined) return built(view) ? view : undefined;
+  const carried = join(dirname(fileURLToPath(import.meta.url)), "..", "view");
+  if (built(carried)) return carried;
+  try {
+    const dist = join(dirname(createRequire(import.meta.url).resolve("@sous-run/view/package.json")), "dist");
+    return built(dist) ? dist : undefined;
+  } catch {
+    // A packed sous without its view folder, and no view package beside it: the page is not built.
+    return undefined;
+  }
+}
+
+/** The file `name` of `folder`, when it is a file whose ending TYPES knows, with its type. */
+function viewFile(folder: string, name: string): { type: string; body: Buffer } | undefined {
+  const type = TYPES[extname(name)];
+  if (!type || !FILE.test(name) || name.includes("..")) return undefined;
+  const path = join(folder, name);
+  if (!statSync(path, { throwIfNoEntry: false })?.isFile()) return undefined;
+  return { type, body: readFileSync(path) };
+}
+
 const json = (response: ServerResponse, status: number, answer: Answer) => reply(response, status, "application/json; charset=utf-8", JSON.stringify(answer));
 const refuse = (response: ServerResponse, status: number, err: string) => json(response, status, { code: 2, out: "", err });
+const data = (response: ServerResponse, status: number, body: unknown) => reply(response, status, "application/json; charset=utf-8", JSON.stringify(body));
 
 /** The body of a post, as JSON, or undefined when it is too long or not an object. */
 async function bodyOf(request: IncomingMessage): Promise<Record<string, unknown> | undefined> {
@@ -119,10 +178,12 @@ function partsOf(path: string): string[] | undefined {
 }
 
 /**
- * Serves the page for the home until Ctrl-C or a stop signal, and gives the exit code. perform
- * does what a button or the box asks, as the commands do.
+ * Serves the page for the home until Ctrl-C, a stop signal or an abort of `signal`, and gives the
+ * exit code. perform does what a button or the box asks, as the commands do. With `newPage` it
+ * serves the built page of the view folder, with `cwd` as the project of /api/home, and `view`
+ * names that folder in place of the one sous carries or builds.
  */
-export async function serve(home: Pick<HomePaths, "runs">, options: { port?: number; open: boolean }, perform: (action: PageAction) => Promise<Answer>, io: { out(text: string): void; err(text: string): void }): Promise<number> {
+export async function serve(home: HomePaths, options: { port?: number; open: boolean; cwd: string; newPage: boolean; view?: string; signal?: AbortSignal }, perform: (action: PageAction) => Promise<Answer>, io: { out(text: string): void; err(text: string): void }): Promise<number> {
   let port = options.port ?? PORT;
   const hosts = () => [`127.0.0.1:${port}`, `localhost:${port}`];
 
@@ -149,6 +210,7 @@ export async function serve(home: Pick<HomePaths, "runs">, options: { port?: num
       return json(response, statusOf(answer.code), answer);
     }
     if (request.method !== "GET" && request.method !== "HEAD") return reply(response, 405, "text/plain; charset=utf-8", "The page only reads and posts.");
+    if (options.newPage) return page(parts, path, response);
     const asset = ASSETS[path];
     if (asset) return reply(response, 200, asset.type, readFileSync(new URL(`../page/${asset.file}`, import.meta.url), "utf8"));
     if (path === "/favicon.ico") return reply(response, 204, "text/plain", "");
@@ -164,6 +226,31 @@ export async function serve(home: Pick<HomePaths, "runs">, options: { port?: num
       return page ? reply(response, 200, html, page) : reply(response, 404, html, missingPage(`Run ${id} has no member ${member}.`));
     }
     return reply(response, 404, html, missingPage("There is no such page."));
+  }
+
+  /** A GET of the new page, in the order of DESIGN.md section 2. */
+  function page(parts: string[], path: string, response: ServerResponse): void {
+    const [first, second, third, ...rest] = parts;
+    if (first === "api") {
+      if (second === "home" && third === undefined) return data(response, 200, homeOf(home, options.cwd));
+      if (second === "runs" && third !== undefined && rest.length === 0) {
+        const run = runOf(home, third);
+        return run ? data(response, 200, run) : data(response, 404, { error: `There is no run ${third}.` });
+      }
+      return data(response, 404, { error: "There is no such call." });
+    }
+    const folder = viewFolder(options.view);
+    if (first === "assets") {
+      const found = folder && second !== undefined && third === undefined ? viewFile(join(folder, "assets"), second) : undefined;
+      return found ? file(response, found.type, found.body, IMMUTABLE) : reply(response, 404, "text/plain; charset=utf-8", "There is no such file.");
+    }
+    const top = folder && first !== undefined && second === undefined ? viewFile(folder, first) : undefined;
+    if (top) return file(response, top.type, top.body, "no-store");
+    if (path === "/favicon.ico") return reply(response, 204, "text/plain", "");
+    const asset = ASSETS[path];
+    if (asset) return reply(response, 200, asset.type, readFileSync(new URL(`../page/${asset.file}`, import.meta.url), "utf8"));
+    if (!folder) return reply(response, 503, "text/plain; charset=utf-8", "The page is not built. Run pnpm build.");
+    return file(response, "text/html; charset=utf-8", readFileSync(join(folder, "index.html")), "no-store");
   }
 
   const server = createServer((request, response) => {
@@ -191,10 +278,15 @@ export async function serve(home: Pick<HomePaths, "runs">, options: { port?: num
   if (options.open) openBrowser(url);
   return new Promise((resolve) => {
     const stop = () => {
+      process.off("SIGINT", stop);
+      process.off("SIGTERM", stop);
+      options.signal?.removeEventListener("abort", stop);
       server.closeAllConnections();
       server.close(() => resolve(0));
     };
     process.once("SIGINT", stop);
     process.once("SIGTERM", stop);
+    if (options.signal?.aborted) stop();
+    else options.signal?.addEventListener("abort", stop, { once: true });
   });
 }

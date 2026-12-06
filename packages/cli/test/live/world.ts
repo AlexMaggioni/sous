@@ -177,8 +177,8 @@ export interface LiveWorld {
   /** sous run --wait --json, and what it printed. */
   runToEnd(...args: string[]): Promise<{ id: string; status: string; result?: string; reason?: string }>;
   until(what: string, check: () => boolean, timeoutMs?: number): Promise<void>;
-  /** Starts sous serve --no-open --port 0, and gives the page's address once it prints it. */
-  serve(): Promise<string>;
+  /** Starts sous serve --no-open --port 0 with `args` after it, and gives the page's address once it prints it. */
+  serve(args?: string[]): Promise<string>;
   /** A tmux server of the world's own. The world stops it when it closes. */
   terminal(): Terminal;
   /** Every session claude kept for a folder inside the world. */
@@ -306,8 +306,8 @@ export function liveWorld(t: TestContext): LiveWorld {
   const sous = (...args: string[]) => sousWith(COMMAND_MS, args);
   const longWait = (WAIT_S + 30) * 1000;
 
-  const serve = () => {
-    const child = spawnSous(["serve", "--no-open", "--port", "0"]);
+  const serve = (args: string[] = []) => {
+    const child = spawnSous(["serve", "--no-open", "--port", "0", ...args]);
     let stdout = "";
     let stderr = "";
     return new Promise<string>((ready, fail) => {

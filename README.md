@@ -188,7 +188,8 @@ run `pnpm setup` once and open a new shell. To update the build, run `git pull`,
 
 Run `pnpm test` from the repository root. It builds every package, type-checks them, then runs the
 architecture test and every package's tests. It needs no credentials and starts no real agent.
-The runs use the fake programs in `test/fakes`. The cli's stories also run on the real `claude`, on
+The runs use the fake programs in `test/fakes`. The page's browser stories need Chromium, which
+`pnpm --filter @sous-run/cli exec playwright install chromium` installs once. The cli's stories also run on the real `claude`, on
 Haiku at low effort, with `SOUS_LIVE=1`. The header of `packages/cli/test/live/stories.test.ts`
 shows how.
 

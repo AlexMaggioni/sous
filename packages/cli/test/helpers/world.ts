@@ -105,10 +105,11 @@ export interface World {
   /** Wait until `check` gives true, polling, or fail after `timeoutMs`. */
   until(what: string, check: () => boolean, timeoutMs?: number): Promise<void>;
   /**
-   * Start `sous serve --no-open --port 0` in the project, and give the page's address once it
-   * prints it. The server runs until the world closes.
+   * Start `sous serve --no-open --port 0` in the project, with `args` after it, such as
+   * `--new-page`, and give the page's address once it prints it. The server runs until the world
+   * closes.
    */
-  serve(): Promise<string>;
+  serve(args?: string[]): Promise<string>;
   /** Kill what the world started: sous commands still running and the run workers. */
   close(): void;
 }
@@ -194,8 +195,8 @@ export function world(t: { after(fn: () => void): void }, rules: FakeRule[] = []
           })
       : [];
 
-  const serve = () => {
-    const child = spawnSous({}, ["serve", "--no-open", "--port", "0"]);
+  const serve = (args: string[] = []) => {
+    const child = spawnSous({}, ["serve", "--no-open", "--port", "0", ...args]);
     let stdout = "";
     let stderr = "";
     return new Promise<string>((ready, fail) => {

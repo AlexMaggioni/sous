@@ -43,7 +43,7 @@ export interface RunRow {
   status: RunStatus; // show.ts shownStatus
   size: Size;
   project: Project; // new B4, of RunRecord.projectDir
-  needsYou: boolean; // show.ts needsYou
+  needsYou: boolean; // the run or one of its helpers needs the person, as page.ts groupOf
   needs: Need[]; // show.ts openQuestions, oldest seq first
   holder?: { member: string; state: MemberWord; now?: string }; // new, api.ts holderOf, now as in MemberView
   avatars: MemberAvatar[]; // new B1
@@ -69,7 +69,7 @@ export interface Run extends RunRow { // GET /api/runs/<id>
   team?: TeamGraph; // new, api.ts graphOf. None for a session (decision 8).
   members: MemberView[]; // workflow.ts Team.members, setup first
   thread: ThreadEntry[]; // store.ts readThread, through api.ts threadOf
-  can: { tell: boolean; stop: boolean; resume: boolean; discard: boolean }; // new, api.ts actionsOf
+  can: { tell: boolean; stop: boolean; resume: boolean; discard: boolean }; // new, built in api.ts runOf
 }
 export interface TeamGraph {
   start: string; members: string[]; // workflow.ts Team.start and the Team.members keys, setup first
@@ -338,9 +338,10 @@ which `TOP_KEYS` allows today and drops.
 **B4. Projects.** `api.ts knownProjects(here, records)` gives the serve folder first, then each
 distinct `RunRecord.projectDir` of the top runs that still exists on disk, sorted by name. That dir
 is the folder `findWorkflow` and `resolveAgent` read, so the catalog and Start use it as it is.
-`projectOf(dir, top)` names a project by the basename of `place.ts topOf(dir)`, or of the dir
-outside git. `serve.ts` passes a `topOf` that keeps each answer per folder for the life of the
-process, since the page asks each second. The sidebar groups runs by `project.name`.
+`projectOf(dir)` names a project by the basename of `place.ts topOf(dir)`, or of the dir outside
+git. `api.ts` keeps each `topOf` answer for the life of the process, since the page asks each
+second, and checks that a folder exists with `place.ts isFolder`. The sidebar groups runs by
+`project.dir` and shows `project.name`, so two folders with the same name stay apart.
 
 **B5. Start in three sizes, in a known project.**
 - `serve.ts` takes POST `/runs`. `serve()` takes the full `HomePaths` and `{ port, open, cwd,
@@ -466,7 +467,7 @@ packages/view/
 | Sidebar switch and group by | `shell/sidebar.tsx` | Base UI ToggleGroup, and Collapsible for groups |
 | Sidebar on a phone | `shell/shell.tsx`, `shell/topbar.tsx` | Base UI Drawer from the left |
 | Team graph | `graph/team-graph.tsx`, `member-node.tsx`, `route-edge.tsx` | `@xyflow/react` 13.0.2, custom nodes and edges |
-| Layout | `graph/layout.ts` | `elkjs` 0.13.0 `lib/elk.bundled.js`, loaded by `import()` on first use |
+| Layout | `graph/layout.ts` | `elkjs` 0.12.1 `lib/elk.bundled.js`, loaded by `import()` on first use |
 | Peek strip, chat fold | `graph/strip.tsx`, `chat/pane.tsx` | none, E's CSS |
 | Thread, hover, filters | `chat/thread.tsx`, `entry.tsx`, `filter-bar.tsx` | `react-markdown` 10.1.0, `remark-gfm` 4.0.1 |
 | The box and @ list | `chat/box.tsx`, `chat/mention.tsx` | `cmdk` 1.1.1 inside a Base UI Popover |
@@ -712,8 +713,9 @@ the line `"packages/cli/src/catalog.ts",` to `TOUCHES_MACHINE`. No `HOMES` row c
   test script of section 7.
 - cli lists `@sous-run/view` in `devDependencies`, so `pnpm -r run build` builds view first. cli's
   `tsc -b` reads the contract through the type import, as the old cli did with the same tsconfig.
-- `serve.ts viewFolder()` takes the first folder with an `index.html`. The test option `view` comes
-  first, then `<cli>/view` (the packed copy), then `packages/view/dist`, found by
+- `serve.ts viewFolder()` takes the first folder with an `index.html`. The test option `view`, when
+  given, is the only folder checked, so a test can see the 503 on a built repository. Without it,
+  `<cli>/view` (the packed copy) comes first, then `packages/view/dist`, found by
   `createRequire(import.meta.url).resolve("@sous-run/view/package.json")`. An installed cli has no
   view package, so the resolve fails quietly and only the packed copy counts.
 - `scripts/pack.mjs` (prepack) fails when `../view/dist/index.html` is missing, and copies
@@ -791,8 +793,8 @@ Each is a choice made here without the owner. PLAN.md's decision log has one lin
     instructions and skill bodies. Reason: those files may hold a token.
 26. Decision: a user workflow's page has a select of the known projects. Reason: E says "in the
     project you pick" for a workflow with no project.
-27. Decision: elkjs 0.13.0. Reason: it is the newest release before 2026-11-21 with
-    `lib/elk.bundled.js`.
+27. Decision: elkjs 0.12.1. Reason: npm marks 0.13.0 deprecated, 0.12.2 came out after
+    2026-11-21, and 0.12.1 has `lib/elk.bundled.js`.
 28. Decision: E's disabled Edit and New agent are `aria-disabled` buttons in a Base UI Tooltip.
     Reason: a disabled button gets no hover or focus, so its title would never show.
 29. Decision: `?member=<name>` on the run route filters by a member with the card closed, and the

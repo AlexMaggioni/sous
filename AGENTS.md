@@ -37,7 +37,8 @@ The code and its tests are the current state. When prose and code disagree, fix 
 - While iterating, run one package's tests, for example `pnpm --filter @sous-run/cli test`. That
   does not type-check. `pnpm typecheck` does.
 - Before pushing, run `pnpm test`. It builds every package, type-checks them, then runs every
-  test.
+  test. The page's browser stories need Chromium once:
+  `pnpm --filter @sous-run/cli exec playwright install chromium`.
 - `pnpm install` sets `core.hooksPath` to `.githooks`. The pre-push hook there runs `pnpm test`
   and stops the push when it fails. It skips deleted branches and pushes with no new commit.
   `git push --no-verify` skips it.
