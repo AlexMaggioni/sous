@@ -23,6 +23,21 @@ const where = async () => within(await screen.findByRole("banner"));
 const heading = async (name: string) => within(await screen.findByRole("main")).findByRole("heading", { level: 1, name });
 const pathNow = () => window.location.pathname + window.location.search;
 
+/**
+ * The run page of `id` shows: the route /runs/$id matched with `id` and `search`, and the run head
+ * names the id.
+ */
+async function runPage(id: string, search: Record<string, string> = {}) {
+  await within(await screen.findByRole("main")).findByText(id, { selector: ".run-top .meta .mono" });
+  const match = router.state.matches.at(-1);
+  expect(match?.routeId).toBe("/runs/$id");
+  expect(match?.params).toEqual({ id });
+  expect(match?.search).toEqual(search);
+}
+
+// The sidebar. At a run's page the thread pane and its rail are labeled asides too.
+const sidebar = () => screen.findByRole("complementary", { name: "Sidebar" });
+
 const home = homeWith([
   runRow("r-7k2m", "Fix the invoice filter", "waiting"),
   runRow("r-4j9p", "Release notes for 0.9", "running"),
@@ -34,7 +49,7 @@ test("the switch moves Run to Build and back, and opens the last page of each mo
   windowOf(1440);
   const user = userEvent.setup();
   openAt("/runs/r-7k2m?member=reviewer", home);
-  await heading("Run, id r-7k2m");
+  await runPage("r-7k2m", { member: "reviewer" });
   expect(screen.getByRole("button", { name: "Run" })).toHaveAttribute("aria-pressed", "true");
 
   // Build has no last page yet, so it opens its first page.
@@ -48,7 +63,7 @@ test("the switch moves Run to Build and back, and opens the last page of each mo
 
   // Run opens the run it left, with its search.
   await user.click(screen.getByRole("button", { name: "Run" }));
-  await heading("Run, id r-7k2m");
+  await runPage("r-7k2m", { member: "reviewer" });
   expect(pathNow()).toBe("/runs/r-7k2m?member=reviewer");
   expect(router.state.location.href).toBe("/runs/r-7k2m?member=reviewer");
 
@@ -85,14 +100,14 @@ test("after a good run page, the switch skips a later not-found path and reopens
   windowOf(1440);
   const user = userEvent.setup();
   openAt("/runs/r-7k2m", home);
-  await heading("Run, id r-7k2m");
+  await runPage("r-7k2m");
   await router.navigate({ href: "/nowhere" });
   await heading("No such page");
 
   await user.click(screen.getByRole("button", { name: "Build" }));
   await heading("Workflows");
   await user.click(screen.getByRole("button", { name: "Run" }));
-  await heading("Run, id r-7k2m");
+  await runPage("r-7k2m");
   expect(pathNow()).toBe("/runs/r-7k2m");
 });
 
@@ -101,7 +116,7 @@ test.each(["/runs/r-7k2m", "/runs/r-7k2m/reviewer", "/runs/r-7k2m?member=x", "/r
   async (path) => {
     windowOf(1440);
     openAt(path, home);
-    const side = within(await screen.findByRole("complementary"));
+    const side = within(await sidebar());
     expect(await side.findByRole("link", { name: "Fix the invoice filter" })).toHaveClass("on");
     expect(side.getByRole("link", { name: "Release notes for 0.9" })).not.toHaveClass("on");
     expect(side.getByRole("link", { name: /^Home/ })).not.toHaveClass("on");
@@ -169,7 +184,7 @@ test("at 375 wide the menu button opens the sidebar drawer, and a navigation clo
   const user = userEvent.setup();
   openAt("/", home);
   await heading("Home");
-  expect(screen.queryByRole("link", { name: "Start a run" })).toBeNull();
+  expect(screen.queryAllByRole("link", { name: "Start a run" }).filter((link) => !screen.getByRole("main").contains(link))).toEqual([]);
 
   await user.click(screen.getByRole("button", { name: "Open the sidebar" }));
   const drawer = await screen.findByRole("dialog");

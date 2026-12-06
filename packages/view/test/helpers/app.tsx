@@ -1,9 +1,12 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { QueryClient, QueryClientProvider, focusManager } from "@tanstack/react-query";
 import { RouterProvider } from "@tanstack/react-router";
-import { render } from "@testing-library/react";
-import { vi } from "vitest";
-import type { Home, Missing, RunRow, RunStatus } from "../../src/api/contract.ts";
+import { type RenderResult, render, waitFor } from "@testing-library/react";
+import type { ReactNode } from "react";
+import { expect, vi } from "vitest";
+import type { Answer, Home, Missing, RunRow, RunStatus } from "../../src/api/contract.ts";
 import { router } from "../../src/router.tsx";
+import { Toasts } from "../../src/ui/toast.tsx";
+import { runs } from "./runs.ts";
 
 const web = { name: "web", dir: "/work/web" };
 
@@ -29,28 +32,103 @@ export function homeWith(runs: RunRow[]): Home {
   return { version: "0.9.0", here: web, projects: [web], runs };
 }
 
-/** Makes fetch answer /api/home with `home`, and every other path with a 404 Missing. */
-function serve(home: Home): void {
+/** A POST the page sent: its path, its content-type and its body read as JSON. */
+export interface Post {
+  path: string;
+  contentType: string | null;
+  body: unknown;
+}
+
+/** The POSTs the page sent since the last openAt, oldest first. */
+export const posts: Post[] = [];
+
+let refusal: string | undefined;
+
+/** Makes sous serve refuse each POST after this, until the next openAt, with code 1 and `err`. */
+export function refusePosts(err: string): void {
+  refusal = err;
+}
+
+/** More of what sous serve answers: the body of each GET at its path with its search, and the run a code 0 POST started. */
+export interface Serves {
+  gets?: Record<string, unknown>;
+  run?: string;
+}
+
+const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
+
+/**
+ * Makes fetch answer /api/home with `home`, /api/runs/<id> with E's run of that id (helpers/runs.ts),
+ * a path of `serves.gets` with its body, every other GET with a 404 Missing, and every POST with an
+ * Answer of code 0 that names `serves.run`, or the refusal refusePosts set, and records the POST.
+ */
+function serve(home: Home, serves: Serves): void {
+  posts.length = 0;
+  refusal = undefined;
   vi.stubGlobal(
     "fetch",
-    vi.fn(async (input: RequestInfo | URL) => {
+    vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const path = String(input);
+      if (init?.method === "POST") {
+        const text = typeof init.body === "string" ? init.body : "";
+        posts.push({ path, contentType: new Headers(init.headers).get("content-type"), body: JSON.parse(text || "null") as unknown });
+        const started = serves.run === undefined ? {} : { run: serves.run };
+        const answer: Answer = refusal === undefined ? { code: 0, out: "", err: "", ...started } : { code: 1, out: "", err: refusal };
+        // serve.ts statusOf: code 0 is 200, 2 is 400, and any other is 409.
+        return json(answer.code === 0 ? 200 : 409, answer);
+      }
       const missing: Missing = { error: `Nothing at ${path}.` };
-      const [status, body] = path === "/api/home" ? [200, home] : [404, missing];
-      return new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
+      if (path === "/api/home") return json(200, home);
+      if (serves.gets && Object.hasOwn(serves.gets, path)) return json(200, serves.gets[path]);
+      const run = /^\/api\/runs\/([^/]+)$/.exec(path);
+      const found = run ? runs[decodeURIComponent(run[1] ?? "")] : undefined;
+      return found ? json(200, found) : json(404, missing);
     }),
   );
 }
 
-/** Opens the page at `path`, as a browser would, with sous serve answering `home`. */
-export function openAt(path: string, home: Home = homeWith([])): void {
-  serve(home);
+/** Opens the page at `path`, as a browser would, with sous serve answering `home`, E's runs and `serves`. */
+export function openAt(path: string, home: Home = homeWith([]), serves: Serves = {}): void {
+  serve(home, serves);
   // The router loads the new location when RouterProvider mounts.
   router.history.push(path);
   const queries = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
     <QueryClientProvider client={queries}>
-      <RouterProvider router={router} />
+      <Toasts>
+        <RouterProvider router={router} />
+      </Toasts>
     </QueryClientProvider>,
   );
+}
+
+/** Renders `ui` alone, with the page's query client and toasts around it, as main.tsx gives them. */
+export function renderInPage(ui: ReactNode): RenderResult {
+  const queries = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  return render(
+    <QueryClientProvider client={queries}>
+      <Toasts>{ui}</Toasts>
+    </QueryClientProvider>,
+  );
+}
+
+/**
+ * Holds the page's one-second poll still: the page counts as unfocused until the returned undo runs,
+ * so only a send or a mount asks sous serve again.
+ */
+export function holdPolls(): () => void {
+  focusManager.setFocused(false);
+  return () => focusManager.setFocused(undefined);
+}
+
+/** How many times the page asked sous serve for /api/home since the last openAt. */
+export function homeReads(): number {
+  return vi.mocked(fetch).mock.calls.filter(([input, init]) => String(input) === "/api/home" && init?.method !== "POST").length;
+}
+
+/** Waits until the page has read /api/home and no read follows within 50 ms, and returns how many reads there were. */
+export async function settledHomeReads(): Promise<number> {
+  await waitFor(() => expect(homeReads()).toBeGreaterThan(0));
+  await new Promise((done) => setTimeout(done, 50));
+  return homeReads();
 }

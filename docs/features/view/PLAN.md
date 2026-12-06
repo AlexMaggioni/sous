@@ -95,7 +95,7 @@ and whether it is maintained before adding it.
 | Routes and data | `@tanstack/react-router`, `@tanstack/react-query` | The old view's shell used them. Keep them if the shell comes back whole. |
 | Menus, popovers, tabs, toggle groups, tooltips, dialogs | Base UI | Behavior only: keyboard, focus, accessibility. The styles are E's. |
 | The team graph | `@xyflow/react` (React Flow) | Nodes are our cards, edges our arrows. Clicks, hover and focus come with it. The graph sits at zoom 1 in a canvas that scrolls, with no fit-to-view, dragging or wheel zoom. |
-| Graph layout | `elkjs`, layered | Places members top to bottom in workflow order, and routes back edges and skips. It runs on the main thread from `elk.bundled.js`. |
+| Graph layout | none, a port of E's `graph()` | Places members top to bottom in workflow order, and routes back edges and skips as E does. ELK was tried first and could not place E's lanes (decision log). |
 | The @ list in the box | `cmdk` | Arrow keys, Enter and filtering in the list. |
 | Member card and sidebar on a phone | Base UI Drawer | A sheet that swipes to close. vaul is unmaintained and adds a `<style>` tag. |
 | Toasts ("Command copied", "Sent to everyone") | Base UI Toast | Stacking and timing, with no `<style>` tag as sonner adds. |
@@ -120,7 +120,7 @@ E puts back edges in their own lanes on the left, forward skips on the right, he
 person in a column on the right, and a forward and back pair side by side. If ELK cannot get
 close, port E's own layout function (`graph()` in `e-graph-chat/app.js`, a pure function from a
 team to positions) and keep React Flow for drawing and clicks. Write the result in the decision
-log below.
+log below. Stage 4 ported `graph()`; the log says why.
 
 ## How the code fits
 
@@ -211,7 +211,7 @@ log below.
    projects, the start action, the Join commands, live updates.
 4. **Run pages.** The graph test first, then the graph, the chat pane and its fold and peek strip,
    the thread, filters and hover, the box in its three modes with @ and @everyone, the member
-   card with Join, Stop and Resume, home, the sidebar by project or status, Start.
+   card with Join, the run head's Stop and Resume, home, the sidebar by project or status, Start.
 5. **Build pages.** Workflow, agents and agent, skills and skill, MCP servers and server, with
    create and edit as disabled hints.
 6. **Phone and checks.** The Team and Thread tabs, the bottom sheet, no sideways scroll at 375,
@@ -288,7 +288,7 @@ Choices made while building, without the owner. Add one line each, with the reas
 - Decision: a session has no graph and shows E's soloCard, a team run draws `next` and taken routes, and the team hint says any member may hand to any other. Reason: a team links every member to every other.
 - Decision: Base UI Toast and Drawer, not sonner and vaul. Reason: both add a `<style>` tag the CSP blocks, and vaul is unmaintained.
 - Decision: `CSPProvider` with `disableStyleElements`. Reason: ScrollArea and Select add style tags otherwise.
-- Decision: ELK on the main thread from `elk.bundled.js`. Reason: a team has about ten nodes, and that file needs no worker or eval.
+- Decision: ELK on the main thread from `elk.bundled.js`. Reason: a team has about ten nodes, and that file needs no worker or eval. Replaced in stage 4 by the port of `graph()`.
 - Decision: the MCP list shows the kind and masked address, not tools, and no catalog reads rulesync. Reason: no file sous reads holds a server's tools.
 - Decision: no `CALLERS` row for view. Reason: cli imports only its types.
 - Decision: without Chromium the browser stories fail. Reason: a skipped story would pass a broken page.
@@ -304,7 +304,7 @@ Choices made while building, without the owner. Add one line each, with the reas
 - Decision: filters and the member route replace the history entry. Reason: Back should leave the run page.
 - Decision: port the old redaction and run it over the file texts the catalog sends. Reason: those files may hold a token.
 - Decision: a user workflow's page has a project select. Reason: E says "in the project you pick".
-- Decision: elkjs 0.12.1. Reason: npm marks 0.13.0 deprecated, 0.12.2 came out after 2026-11-21, and 0.12.1 has `lib/elk.bundled.js`.
+- Decision: elkjs 0.12.1. Reason: npm marks 0.13.0 deprecated, 0.12.2 came out after 2026-11-21, and 0.12.1 has `lib/elk.bundled.js`. Replaced in stage 4: the view package no longer depends on elkjs.
 - Decision: disabled Edit and New agent are `aria-disabled` buttons in a Tooltip. Reason: a disabled button shows no title.
 - Decision: `?member=<name>` filters a run by a member with the card closed, and the phone's "See its messages" goes there. Reason: `/runs/$id/$member` always opens the card.
 - Decision: the toasts are "Command copied", "Branch name copied", "Sent to everyone" and a refused POST's `err`, and E's "Copied" label swap goes. Reason: Copy command closes the menu, and gate 5 asks for a toast.
@@ -313,7 +313,7 @@ Choices made while building, without the owner. Add one line each, with the reas
 - Decision: the thread scrolls to its end when it opens, and on a new entry only within 40 px of the end. Reason: the page redraws each second, which would pull a reader away from older messages.
 - Decision: Start preselects `here`, and its agent lists hold the user agents and the picked project's agents. Reason: `resolveAgent` finds no other project's agents.
 - Decision: a working helper's card says "Working on its task.", and a member with no model shows "The program's default model". Reason: E has only a done helper and a fixed model.
-- Decision: E's lane numbers bind only a port of `graph()`, and ELK is held to no difference a person would notice against E's shots. Reason: ELK places lanes by its own rules, and gate 1 compares shots.
+- Decision: E's lane numbers bind the port of `graph()`. Reason: gate 1 compares shots.
 - Decision: focus stays in the textarea while the @ list is open, and the box drives cmdk's controlled `value` with `shouldFilter={false}`. Reason: cmdk's own keys work only from its input.
 - Decision: the `view` option of `serve()` is the only folder checked when given. Reason: the 503 test needs a folder with no `index.html`, and `pnpm build` makes `packages/view/dist`.
 - Decision: the phone topbar keeps 8 px on its right, not E's 96 px. Reason: E's 96 px made room for the mock's theme control, which the page does not have.
@@ -327,3 +327,32 @@ Choices made while building, without the owner. Add one line each, with the reas
 - Decision: a workflow missing a required input answers 409, as `sous run` exits 1. Reason: `teamOf` throws the same problem for both.
 - Decision: the MCP rows follow the order the programs read their files, and a name in several files is one row with a config for each. Reason: E shows one row a name.
 - Decision: an agent or workflow entry that is a folder is skipped, and an MCP 404 names no project. Reason: reading a folder made every catalog GET answer 500, and `mcpView` reads every file.
+- Decision: the graph's layout is a port of E's `graph()`, and elkjs is removed. Reason: ELK's layered run put reviewer above setup and moved verifier and done off the column, and one partition per member moved the column and put the helper 130 px below its member.
+- Decision: the overseer is off the graph, the @ list and @everyone, and its thread entries use the helper avatar kind. Reason: E has no overseer, and the person never hands it work.
+- Decision: Stop, Resume and Discard sit in the run head, and a member's card has Message and Join, or only Message when joined. Reason: E puts them in `runHead`, the contract has no stop for one member, and E's `joinActions` gives every member but a helper Message.
+- Decision: the solo card says "the <agent> agent" when an agent file started the session, and E's "a plain Claude Code session" otherwise. Reason: a session started from an agent file is not plain.
+- Decision: `/runs/$id` is the parent route of `/runs/$id/$member`. Reason: as siblings, opening or closing a card remounted the run page and lost the pane's fold and the node to focus.
+- Decision: only a member node filters the thread. A click on done, "you" or a helper clears the filter, opens its card and marks its node, and Escape clears the card and the filter at once. Reason: E's end and helper clicks and its Escape call `clearSel`.
+- Decision: Home shows one needs card a run with its oldest need and a muted "1 of N", and "Needs you" counts the cards. Reason: E counts waiting runs and shows one card a run.
+- Decision: Home's head has "Start a run" at every width. Reason: E's CSS hides it nowhere.
+- Decision: when the clipboard refuses, Copy command's toast says "Could not copy. The command is sous join <run> <member>.". Reason: the person still needs the command.
+- Decision: a session's solo card has E's Join actions. Reason: E's `soloCard` calls `joinActions`.
+- Decision: Start lists a workflow name once, the project's winning, and focuses the agent select when a team has no agent. Reason: `findWorkflow` picks the project's file first.
+- Decision: the refused row is "<from> asked you, but nobody could answer, so it went on alone." with the question below it. Reason: `RefusedEntry.nobody` holds the question, not a member name.
+- Decision: `ui/icons.tsx` keeps one check, one x and one down chevron in a shared part. Reason: two lanes each added `CheckIcon`, and the merged build failed on the duplicate export.
+- Decision: `format.ts` gains `formatDuration`, ported from `a3294b40^`. Reason: the gate line's "passed in 41s" needs it.
+- Decision: a style prop stands in where E's `style.css` has no rule, such as the card's position and width in its portal. Reason: `style.css` is E's file verbatim, and the CSP allows style props.
+- Decision: a route label's name is "Route <from> to <to>" and the label's visible words, read from a hidden span, with the visible words hidden from screen readers. Reason: E's aria-label leaves out the visible words, which axe's label-content-name-mismatch fails.
+- Decision: the route stops render after the nodes through React Flow's `ViewportPortal`. Reason: E's Tab order reaches the nodes first.
+- Decision: the Join menu passes Base UI's `initialFocus` untyped. Reason: Base UI 1.9.0 reads it at run time but leaves it out of `Menu.Popup`'s type.
+- Decision: the overseer's helpers are off the graph with it. Reason: a helper's edge needs its parent's node.
+- Decision: Start's agent chips are a group, not a list. Reason: E puts "Add an agent" among the chips, and a list holds only list items.
+- Decision: the rail's needs button folds the pane as its count does, and the person card's Answer opens the thread and focuses the box as the strip does. Reason: E's `data-act` values.
+- Decision: kept as built: ask edges follow `team.asked` order, the sidebar's status groups sort by age, the run row's age is `aria-hidden`, `sous.folded` is never pruned, the prefs reset in a private window, the view chunk is over 500 kB, and the slack token in the MCP address shows as `••••` where E shows `xoxb-••••••••`. Reason: each matches E or costs nothing a person sees, and none is a gate; the masking hides a token's kind on purpose.
+- Decision: Home's needs cards come only from running and waiting runs, so a stopped run with an open question shows once, under Finished. Reason: E builds needs only from waiting runs.
+- Decision: a running session with no holder says "<member> is idle". Reason: E's `runRow` gives every single run a line.
+- Decision: Start stays disabled until the picked workflow's inputs have loaded. Reason: an early click posted no inputs and got a 409.
+- Decision: Start for a team with no agent anywhere shows the toast "No agents found. Add one to .claude/agents.". Reason: the disabled select can't take focus, and E has no such case.
+- Decision: a click in `#canvas` clears the card and the filter unless it lands on a node, a route, the card or a button. Reason: E's handler clears on any other click there.
+- Decision: Message leaves an open @ list or approval note open. Reason: closing them pushed `box.tsx` past the 250-line cap, and both close on Escape.
+- Decision: the @ list is named "Mention someone". Reason: its popup is a dialog, and axe fails a dialog with no name.

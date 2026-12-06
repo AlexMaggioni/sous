@@ -1,6 +1,6 @@
-import type { Missing } from "./contract.ts";
+import type { Answer, Missing } from "./contract.ts";
 
-// The one way the page reads from `sous serve --new-page`.
+// The one way the page reads from and posts to `sous serve --new-page`.
 
 /** A read that sous serve refused, with its words for it, such as a Missing body's error. */
 export class SousError extends Error {
@@ -25,4 +25,22 @@ export async function getJson<T>(path: string): Promise<T> {
   }
   if (body === NO_BODY) throw new SousError("The server answered without JSON.");
   return body as T;
+}
+
+/**
+ * POSTs `body` as JSON to `path`, such as /runs/<id>/stop, and returns sous serve's Answer. serve.ts
+ * refuses a POST whose content-type is not application/json. Any answer but a 2xx throws a
+ * SousError with the Answer's err, else with the status.
+ */
+export async function postJson(path: string, body: unknown): Promise<Answer> {
+  const response = await fetch(path, {
+    method: "POST",
+    headers: { "content-type": "application/json", accept: "application/json" },
+    body: JSON.stringify(body),
+  });
+  const answer = (await response.json().catch(() => NO_BODY)) as unknown;
+  const sent = answer === NO_BODY ? undefined : (answer as Partial<Answer> | null);
+  if (!response.ok) throw new SousError(sent?.err?.trim() || `sous serve answered ${response.status}.`);
+  if (answer === NO_BODY) throw new SousError("The server answered without JSON.");
+  return answer as Answer;
 }

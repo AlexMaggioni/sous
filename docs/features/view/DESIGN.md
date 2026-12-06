@@ -471,7 +471,7 @@ packages/view/
 | Sidebar switch and group by | `shell/sidebar.tsx` | Base UI ToggleGroup, and Collapsible for groups |
 | Sidebar on a phone | `shell/shell.tsx`, `shell/topbar.tsx` | Base UI Drawer from the left |
 | Team graph | `graph/team-graph.tsx`, `member-node.tsx`, `route-edge.tsx` | `@xyflow/react` 13.0.2, custom nodes and edges |
-| Layout | `graph/layout.ts` | `elkjs` 0.12.1 `lib/elk.bundled.js`, loaded by `import()` on first use |
+| Layout | `graph/layout.ts` | none, a port of E's `graph()` (decision 49) |
 | Peek strip, chat fold | `graph/strip.tsx`, `chat/pane.tsx` | none, E's CSS |
 | Thread, hover, filters | `chat/thread.tsx`, `entry.tsx`, `filter-bar.tsx` | `react-markdown` 10.1.0, `remark-gfm` 4.0.1 |
 | The box and @ list | `chat/box.tsx`, `chat/mention.tsx` | `cmdk` 1.1.1 inside a Base UI Popover |
@@ -502,7 +502,7 @@ drops its Tailwind rules.
 
 **The graph.** `team-graph.tsx` draws the graph at zoom 1 and its natural size inside `#canvas`, a
 div that scrolls natively as E's does.
-- `layout.ts layoutTeam(team, labels)` returns node boxes, edge paths, label boxes, and the
+- `layout.ts layoutTeam(team, labels, helpers)` draws the depth-1 helpers and returns node boxes, edge paths, label boxes, and the
   graph's width and height in pixels. React Flow gets that size as its style, with
   `defaultViewport={{ x: 0, y: 0, zoom: 1 }}`, `minZoom={1}`, `maxZoom={1}`, and `panOnDrag`,
   `panOnScroll`, `zoomOnScroll`, `zoomOnPinch` and `zoomOnDoubleClick` false.
@@ -691,7 +691,7 @@ const MAY_IMPORT = {
     ours: [],
     outside: [
       "react", "react-dom", "@tanstack/react-router", "@tanstack/react-query", "@base-ui/react",
-      "@xyflow/react", "elkjs", "cmdk", "react-markdown", "remark-gfm",
+      "@xyflow/react", "cmdk", "react-markdown", "remark-gfm",
       "@fontsource/ibm-plex-sans", "@fontsource/ibm-plex-mono", "@fontsource-variable/newsreader",
     ],
   },
@@ -763,7 +763,7 @@ Each is a choice made here without the owner. PLAN.md's decision log has one lin
     tags otherwise.
 11. Decision: ELK runs on the main thread from `elk.bundled.js`, behind `layoutTeam()`. If stage
     4's shots miss E, port E's `graph()` behind the same function. Reason: a team has about ten
-    nodes, and the bundled file needs no worker and no eval.
+    nodes, and the bundled file needs no worker and no eval. Replaced in stage 4 by decision 49.
 12. Decision: the MCP list shows the kind and masked address in place of a tool count, no catalog
     reads rulesync, and a name in several files lists each config. Reason: no file sous reads
     holds a server's tools, and one config would hide a Codex server of the same name.
@@ -800,7 +800,8 @@ Each is a choice made here without the owner. PLAN.md's decision log has one lin
 26. Decision: a user workflow's page has a select of the known projects. Reason: E says "in the
     project you pick" for a workflow with no project.
 27. Decision: elkjs 0.12.1. Reason: npm marks 0.13.0 deprecated, 0.12.2 came out after
-    2026-11-21, and 0.12.1 has `lib/elk.bundled.js`.
+    2026-11-21, and 0.12.1 has `lib/elk.bundled.js`. Replaced in stage 4 by decision 49, and the
+    view package no longer depends on elkjs.
 28. Decision: E's disabled Edit and New agent are `aria-disabled` buttons in a Base UI Tooltip.
     Reason: a disabled button gets no hover or focus, so its title would never show.
 29. Decision: `?member=<name>` on the run route filters by a member with the card closed, and the
@@ -814,7 +815,8 @@ Each is a choice made here without the owner. PLAN.md's decision log has one lin
     the hold and waits for a working member's turn to end.
 32. Decision: a note entry is one centered gray line that matches no filter and lights nothing. A
     refused entry is one compact gray row that lights its sender and matches a member filter on
-    it. Reason: E draws neither, a note has no sender, and a refused handoff has no route.
+    it. Reason: E draws neither, a note has no sender, and a question nobody could answer has no
+    route.
 33. Decision: the thread scrolls to its end when it opens, and on a new entry only when it was
     within 40 px of the end. Reason: the page redraws each second (decision 1), and E's scroll on
     each redraw would pull a reader away from older messages.
@@ -824,10 +826,8 @@ Each is a choice made here without the owner. PLAN.md's decision log has one lin
 35. Decision: a helper card says "Working on its task." while the helper works, and a member with
     no model shows "The program's default model". Reason: E has only a done helper and a fixed
     model, and the record names no default.
-36. Decision: E's lane numbers bind only a port of `graph()`. ELK's layout is held to no
-    difference a person would notice against E's shots, with back edges in lanes on the left,
-    skips on the right, and helpers and the person in a column on the right. Reason: ELK places
-    lanes by its own rules, and gate 1 compares shots.
+36. Decision: `layout.ts` is a port of E's `graph()`, and E's lane numbers bind it. Reason: gate 1
+    compares shots, and ELK could not place E's lanes (decision 49).
 37. Decision: focus stays in the textarea while the @ list is open, and the box drives cmdk's
     controlled `value` with `shouldFilter={false}`. Reason: cmdk's own keys work only from its
     input, and the person keeps typing in the box.
@@ -863,6 +863,84 @@ Decided while building stage 3:
     and every catalog GET answered 500.
 48. Decision: an MCP 404 names no project. Reason: `mcpView` reads every file, so a `?project`
     filters nothing.
+
+Decided while building stage 4:
+
+49. Decision: `layout.ts` is a port of E's `graph()`, and the view package does not depend on
+    elkjs. Reason: ELK's layered run put reviewer above setup and moved verifier and done off the
+    column, and one partition per member moved the column from x 28 to 125 and put the helper
+    130 px below its member.
+50. Decision: the overseer is off the graph, the @ list and @everyone, and its thread entries use
+    the helper avatar kind. A session's solo card shows `team.start`. Reason: E has no overseer,
+    and the person never hands it work.
+51. Decision: Stop, Resume and Discard sit in the run head. A member's card has Message and Join,
+    and a joined member's card has only Message (decision 15). Reason: E puts them in `runHead`,
+    the contract has only `Run.can.stop` and `Run.can.resume`, with no stop for one member, and
+    E's `joinActions` gives every member that is not a helper Message. Stage 4 first built Join
+    alone, and its stage review put Message back.
+52. Decision: the solo card says "the <agent> agent" when an agent file started the session, and
+    E's "a plain Claude Code session" otherwise. Reason: E's sample has no agent file, and a
+    session started from one is not plain.
+53. Decision: `/runs/$id` is the parent route of `/runs/$id/$member`. Reason: as sibling routes,
+    opening or closing a card remounted the run page, which lost the pane's fold and the node to
+    focus on close.
+54. Decision: only a member node filters the thread. A click on done, "you" or a helper clears
+    the filter, opens that node's card and marks the node `.sel`, and a second click keeps the
+    card open. A helper's card route is its own id. Escape and Close clear the card and any filter
+    at once. Reason: E's end and helper clicks call `clearSel` before `openPop`, `markGraph` marks
+    an open end or helper card's node, and E's Escape calls `clearSel` too.
+55. Decision: Home shows one needs card a run, holding its oldest need, with a muted "1 of N" when
+    it has more, and "Needs you" counts the cards. A run whose only need sits in a helper stays
+    under Running. Reason: E counts waiting runs and shows one card a run.
+56. Decision: Home's head has "Start a run" at every width. Reason: E's CSS hides it nowhere.
+57. Decision: when the clipboard is missing or refuses, Copy command shows "Could not copy. The
+    command is sous join <run> <member>.". Reason: gate 5 asks for a toast, and the person still
+    needs the command.
+58. Decision: a session's solo card has E's Join actions for its member. Reason: E's `soloCard`
+    calls `joinActions`.
+59. Decision: Start lists a workflow name once, and when the picked project and the user both have
+    it, the project's wins. With no agent picked for a team, Start focuses the agent select.
+    Reason: `findWorkflow` picks the project's file first, and a duplicate row starts the same
+    file.
+60. Decision: the refused row is "<from> asked you, but nobody could answer, so it went on alone."
+    with the question below it, and decision 32's reason is amended. Reason: `RefusedEntry.nobody`
+    holds the question (`show.ts`), not a member name.
+61. Decision: a route label's name is one sentence the page does not show: "Route <from> to <to>",
+    then what the label shows, such as "pnpm test", "approval", "the last attempt failed" and
+    "taken 2 times". The visible words are hidden from screen readers. A route with no label keeps
+    "Route <from> to <to>" on its hidden stop. Reason: E's aria-label names only the route, and
+    axe's label-content-name-mismatch fails a name that leaves out the label's visible words.
+62. Decision: the route stops render after the nodes, through React Flow's `ViewportPortal`, so
+    Tab reaches the nodes first. Reason: E's DOM has the nodes before the labels.
+63. Decision: the Join menu passes Base UI's `initialFocus` without its type. Reason: Base UI
+    1.9.0 reads `initialFocus` on `Menu.Popup` at run time but leaves it out of the type, and the
+    menu must open with no scroll as the card does. The Join tests fail if an update drops it.
+64. Decision: the overseer's helpers are off the graph with it. Reason: a helper's edge starts at
+    its parent's node, and decision 50 drops the overseer's.
+65. Decision: Start's agent chips are a group named "Agents, in order", not a list. Reason: E puts
+    "Add an agent" among the chips, and a list may hold only list items.
+66. Decision: the rail's needs button folds and unfolds the pane as its count does. The strip and
+    the person card's Answer open the pane and focus the box. Reason: E gives the rail's buttons
+    `data-act="pane"` and the strip and the person card's button `data-act="open-thread"`.
+67. Decision: Home builds its needs cards only from running and waiting runs. A stopped run with an
+    open question shows once, under Finished. Reason: E builds needs only from waiting runs, and
+    `stopAsSeen` leaves a stopped run's question open, so it showed in two lists.
+68. Decision: a running session with no holder says "<member> is idle" with its avatar. Its member
+    is the first in `RunRow.avatars` that is not setup or the overseer. Reason: E's `runRow` gives
+    every single run a line, as "agent is ...", and a session's member has a name.
+69. Decision: Start stays disabled until the picked workflow's inputs have loaded. Reason: a click
+    before then posted no inputs and got a 409 toast.
+70. Decision: when neither the picked project nor the user has an agent, Start for a team shows the
+    toast "No agents found. Add one to .claude/agents." and posts nothing. Reason: the agent select
+    is disabled then, so decision 59's focus does nothing, and E has no such case.
+71. Decision: a click in `#canvas` clears the card and the filter unless it lands on a node, a
+    route's label, edge or stop, the card, or a button. Reason: E's handler clears on any other
+    click in `#canvas`, and returns first for an element that acts on its own.
+72. Decision: Message leaves an open @ list or approval note as it is, and only sets the box's mode
+    and receiver. Reason: E rebuilds the box, which closes both, but resetting them pushed
+    `box.tsx` past the architecture test's 250 lines, and both close on Escape.
+73. Decision: the @ list is named "Mention someone", on cmdk's listbox and on Base UI's popup.
+    Reason: the popup is a dialog, and axe fails a dialog with no name. E's list has none.
 
 ## 11. E behavior checklist
 
@@ -913,9 +991,7 @@ builds it. Texts are E's, word for word. The build-planner makes tickets from th
   with `preventScroll`.
 
 ### graph/layout.ts
-- The numbers below bind only a port of E's `graph()`. ELK's layout is held to no difference a
-  person would notice against E's shots, with back edges in lanes on the left, skips on the right,
-  and helpers and the person in a column on the right (decision 36).
+- `layoutTeam` is a port of E's `graph()`, and the numbers below bind it (decision 36).
 - Sizes are E's. Members are 212x70 and 60 apart, setup is 180x52 and done 88x34. Helpers (148
   wide) and "you" (92 wide) are 36 tall and 12 apart. The padding is 28.
 - A forward and back pair between neighbors sits 14 each side of the middle. Back skips take lanes
@@ -959,8 +1035,9 @@ builds it. Texts are E's, word for word. The build-planner makes tickets from th
   helper, Y, to <task>" and lights both members.
 - A failed entry says the handoff did not go through and the work stayed, with the gate line.
 - A note entry is one centered gray line with its text. It matches no filter and lights nothing.
-- A refused entry is one compact gray row, "<from> handed off to <nobody>, who is not in this
-  run." Hovering it lights the from node, and it matches a member filter on from.
+- A refused entry is one compact gray row, "<from> asked you, but nobody could answer, so it went
+  on alone.", with the question below it in gray. `RefusedEntry.nobody` holds the question
+  (`show.ts`). Hovering it lights the from node, and it matches a member filter on from.
 - An open question or approval has the asks style and its tag, and an open approval shows the
   draft. A closed one shows its tag and text.
 - An answer is mine. An approved entry is "You approved the draft of X." and the note. A result has

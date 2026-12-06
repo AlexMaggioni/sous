@@ -1,8 +1,9 @@
 import type { ReactNode } from "react";
-import type { RunStatus } from "../api/contract.ts";
+import type { MemberWord, RunStatus } from "../api/contract.ts";
 
-// The icons of E's app.js that the shell draws, as inline SVG. Each is decorative, so the text
-// beside it names the thing.
+// The icons of E's app.js, as inline SVG. Each is decorative, so the text beside it names the
+// thing. The shared icons come first. Each part of the run page and the Build pages adds its own
+// icons under its comment at the end of the file.
 
 /** E's svg(): a 14 by 14 stroke icon in the current color. */
 function Stroke({ children, className = "ico" }: { children: ReactNode; className?: string }) {
@@ -72,7 +73,8 @@ function FailedIcon() {
   );
 }
 
-function StoppedIcon() {
+/** The stopped square, also on the run head's Stop. */
+export function StoppedIcon() {
   return (
     <svg className="ico" viewBox="0 0 14 14" fill="none" stroke="var(--icon-muted)" strokeWidth="1.5" aria-hidden="true">
       <rect x="3.75" y="3.75" width="6.5" height="6.5" rx="1" />
@@ -102,3 +104,126 @@ export function RunIcon({ status }: { status: RunStatus }) {
   const Icon = RUN_ICONS[status];
   return <Icon />;
 }
+
+function IdleIcon() {
+  return (
+    <svg className="ico" viewBox="0 0 14 14" fill="none" stroke="var(--icon-muted)" strokeWidth="1.5" aria-hidden="true">
+      <circle cx="7" cy="7" r="4" />
+    </svg>
+  );
+}
+
+function NotStartedIcon() {
+  return (
+    <svg className="ico" viewBox="0 0 14 14" fill="none" stroke="var(--icon-muted)" strokeWidth="1.3" strokeDasharray="2 2.2" aria-hidden="true">
+      <circle cx="7" cy="7" r="4.6" />
+    </svg>
+  );
+}
+
+function JoinedIcon() {
+  return (
+    <Stroke>
+      <rect x="1.75" y="2.75" width="10.5" height="8.5" rx="1.5" />
+      <path d="M4.25 6l1.75 1.5-1.75 1.5M7.5 9h2.25" />
+    </Stroke>
+  );
+}
+
+const MEMBER_ICONS: Record<MemberWord, () => ReactNode> = {
+  working: RunningIcon,
+  asking: WaitingIcon,
+  done: DoneIcon,
+  idle: IdleIcon,
+  "not started": NotStartedIcon,
+  failed: FailedIcon,
+  stopped: StoppedIcon,
+  joined: JoinedIcon,
+};
+
+/** E's memberIconKey: the icon of a member's state. Working spins, and asking is the copper dot. */
+export function MemberIcon({ state }: { state: MemberWord }) {
+  const Icon = MEMBER_ICONS[state];
+  return <Icon />;
+}
+
+export function CopyIcon() {
+  return (
+    <Stroke>
+      <rect x="4.75" y="4.75" width="7" height="7" rx="1.25" />
+      <path d="M9.25 4.75V3a.75.75 0 0 0-.75-.75H3a.75.75 0 0 0-.75.75v5.5c0 .41.34.75.75.75h1.75" />
+    </Stroke>
+  );
+}
+
+/** A check: a gate that passed, an approved draft and the last used Join app. */
+export function CheckIcon() {
+  return (
+    <Stroke>
+      <path d="M2.75 7.4l2.9 2.85 5.6-6.1" />
+    </Stroke>
+  );
+}
+
+/** E's x: removes a chip in the box or on Start, and closes a card. */
+export function XIcon() {
+  return (
+    <Stroke>
+      <path d="M3.75 3.75l6.5 6.5M10.25 3.75l-6.5 6.5" />
+    </Stroke>
+  );
+}
+
+/** E's chev, pointing down: the Join split button's arrow, a select's arrow and a project's fold. */
+export function ChevronIcon() {
+  return (
+    <Stroke>
+      <path d="M3.75 5.5L7 8.75l3.25-3.25" />
+    </Stroke>
+  );
+}
+
+// ── graph ───────────────────────────────────────────────────────────────────────────────────────
+
+// ── chat ────────────────────────────────────────────────────────────────────────────────────────
+
+/** The pane's fold and open button. */
+export function PanelIcon() {
+  return (
+    <Stroke>
+      <rect x="1.75" y="2.25" width="10.5" height="9.5" rx="1.5" />
+      <path d="M8.25 2.25v9.5" />
+    </Stroke>
+  );
+}
+
+/** The chevron of a gate line, which turns while its output shows. */
+export function ChevRightIcon() {
+  return (
+    <Stroke>
+      <path d="M5.5 3.75L8.75 7 5.5 10.25" />
+    </Stroke>
+  );
+}
+
+/** The arrow between a route filter's two chips. */
+export function ArrowIcon() {
+  return (
+    <Stroke>
+      <path d="M2.5 7h9M8.5 4l3 3-3 3" />
+    </Stroke>
+  );
+}
+
+/** The rail's message count. */
+export function ChatIcon() {
+  return (
+    <Stroke>
+      <path d="M2.25 3.5c0-.69.56-1.25 1.25-1.25h7c.69 0 1.25.56 1.25 1.25v5c0 .69-.56 1.25-1.25 1.25H6.25L3.5 11.75V9.75h0c-.69 0-1.25-.56-1.25-1.25z" />
+    </Stroke>
+  );
+}
+
+// ── member ──────────────────────────────────────────────────────────────────────────────────────
+
+// ── pages ───────────────────────────────────────────────────────────────────────────────────────

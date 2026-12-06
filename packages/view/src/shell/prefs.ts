@@ -1,7 +1,8 @@
 import { readStored, store } from "../storage.ts";
 
-// The last page of each sidebar mode, so the Run and Build switch goes back to it. This browser
-// keeps them through storage.ts.
+// The sidebar's choices: the last page of each mode, so the Run and Build switch goes back to it,
+// how the runs group, and which projects are folded. This browser keeps them through storage.ts,
+// so a browser whose storage throws keeps none of them and reads the defaults.
 
 /** The sidebar's two modes. Build holds the workflow, agent, skill and MCP pages. Run holds the rest. */
 export type Mode = "run" | "build";
@@ -22,4 +23,33 @@ export function lastPage(mode: Mode): string {
 /** Keeps `href`, a path with its search, as the last page of its mode. */
 export function rememberPage(href: string): void {
   store(KEYS[modeOf(href)], href);
+}
+
+/** How the sidebar groups the runs: by their project, or by Needs you, Running and Finished. */
+export type GroupBy = "project" | "status";
+
+const GROUP_BY = "sous.groupBy";
+const FOLDED = "sous.folded";
+
+/** How the sidebar groups the runs, project when nothing is kept. */
+export function readGroupBy(): GroupBy {
+  return readStored(GROUP_BY) === "status" ? "status" : "project";
+}
+
+export function keepGroupBy(by: GroupBy): void {
+  store(GROUP_BY, by);
+}
+
+/** The dirs of the folded projects, none when nothing is kept or the kept value is not a list of strings. */
+export function readFolded(): string[] {
+  try {
+    const list: unknown = JSON.parse(readStored(FOLDED) ?? "[]");
+    return Array.isArray(list) ? list.filter((dir): dir is string => typeof dir === "string") : [];
+  } catch {
+    return [];
+  }
+}
+
+export function keepFolded(dirs: string[]): void {
+  store(FOLDED, JSON.stringify(dirs));
 }

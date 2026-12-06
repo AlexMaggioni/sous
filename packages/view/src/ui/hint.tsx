@@ -1,0 +1,32 @@
+import { Tooltip } from "@base-ui/react/tooltip";
+import type { CSSProperties, ReactElement } from "react";
+
+// A hint on hover and on focus, a Base UI Tooltip (decision 28). It takes no focus, so it moves
+// nothing on the page. style.css has no rule for it, so it takes its look from the tokens.
+
+const popup: CSSProperties = {
+  zIndex: 60,
+  maxWidth: 280,
+  padding: "5px 8px",
+  borderRadius: "var(--r-control)",
+  background: "var(--bg-raised)",
+  border: "1px solid var(--border-strong)",
+  boxShadow: "0 4px 14px var(--shadow-menu)",
+  color: "var(--text)",
+  fontSize: 12,
+  lineHeight: 1.4,
+};
+
+/** Shows `text` beside `children`, the element that triggers it, such as a button. */
+export function Hint({ text, children }: { text: string; children: ReactElement }) {
+  return (
+    <Tooltip.Root>
+      <Tooltip.Trigger render={children} />
+      <Tooltip.Portal>
+        <Tooltip.Positioner side="top" sideOffset={6}>
+          <Tooltip.Popup style={popup}>{text}</Tooltip.Popup>
+        </Tooltip.Positioner>
+      </Tooltip.Portal>
+    </Tooltip.Root>
+  );
+}

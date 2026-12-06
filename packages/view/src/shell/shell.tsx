@@ -1,6 +1,7 @@
 import { Drawer } from "@base-ui/react/drawer";
 import { Outlet, rootRouteId, useRouter, useRouterState, type AnyRouteMatch } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
+import { focusQuiet } from "../ui/panel.ts";
 import { useMedia } from "../ui/use-media.ts";
 import { rememberPage } from "./prefs.ts";
 import { Sidebar } from "./sidebar.tsx";
@@ -10,14 +11,6 @@ import { Topbar } from "./topbar.tsx";
 // a Drawer from the left, which the topbar's menu button opens and any navigation closes.
 
 const PHONE = "(max-width: 760px)";
-
-/** A focus function for a Base UI panel: it focuses the target with no scroll, and tells Base UI to move no focus. */
-function quietly(target: () => HTMLElement | null | undefined) {
-  return () => {
-    target()?.focus({ preventScroll: true });
-    return false;
-  };
-}
 
 /** Whether the matches show the not-found page: no route but the root matched, or a route said not found. */
 function notFound(matches: AnyRouteMatch[]): boolean {
@@ -67,8 +60,8 @@ export function Shell() {
                 className="side"
                 id="side"
                 aria-label="Sidebar"
-                initialFocus={quietly(() => popup.current?.querySelector<HTMLElement>("a, button"))}
-                finalFocus={quietly(() => menu.current)}
+                initialFocus={focusQuiet(() => popup.current?.querySelector<HTMLElement>("a, button"))}
+                finalFocus={focusQuiet(() => menu.current)}
               >
                 <Sidebar />
               </Drawer.Popup>
@@ -76,7 +69,7 @@ export function Shell() {
           </Drawer.Portal>
         </Drawer.Root>
       ) : (
-        <aside className="side" id="side">
+        <aside className="side" id="side" aria-label="Sidebar">
           <Sidebar />
         </aside>
       )}
