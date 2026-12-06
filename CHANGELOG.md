@@ -74,6 +74,14 @@ an unknown run, 3 waits for the person, 4 stopped, 5 `--timeout` passed. In 0.1.
   earlier run, and opens its page.
 - An agent's page shows its avatar, model, effort, tools, MCP servers, the workflows that use it,
   and the `skills:` line of its file. A session loads its skills as before, whatever the line says.
+- A skill's page shows its SKILL.md as rendered Markdown. An agent's instructions render the same
+  way, where they were plain text.
+- Cmd+K (Ctrl+K), or the sidebar's Search row, opens a search of runs, workflows, agents, skills
+  and MCP servers. On a desktop, Cmd+B (Ctrl+B) or the sidebar's button hides the sidebar, and the
+  browser remembers it.
+- Popups, sheets, folds, the sidebar and new messages move on short transitions, and reduced motion
+  keeps only the fades. Hovering a link reads its page's data, and a page stays until the next one
+  is ready.
 - There is no page for a member's transcript. The page works at 1440 pixels wide and on a phone,
   in light and dark.
 

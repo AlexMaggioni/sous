@@ -98,3 +98,28 @@ and in PLAN.md's decision log.
   average was 54 on 14 cores: 558 passed and 1 failed. Eight other runs of `pnpm test` on that
   commit passed, and so did CI. The run's full log was not kept, so the test is not known. A
   story that waits on a timer under load is the likely kind, as with decision 167.
+
+## From the round after the build
+
+- Cmd+K and Cmd+B work from inside a field, the box included, as in Linear and Slack (decision
+  195).
+- The palette's order. The name counts most, then the title, the project and the description, and
+  a group sorts by its best row (decision 188). Try the queries you use.
+- While the sidebar is hidden, each page starts 56 px from the left, to leave room for the Show
+  button (decision 194).
+- The motion's durations come from Emil Kowalski's rules, and no person has judged them on the
+  page (decision 200). Open a card, a menu, a dialog and the phone sheet, fold the pane, a project
+  group and the sidebar, and watch a message arrive.
+- The member card closes with no motion (decision 202).
+- A graph member does not glide when the graph changes, which the plan had listed (decision 208).
+- A link the pointer rests on reads its page ahead, and a visit to a page whose data is a second
+  old or more waits for one read, up to a second (decision 210). On a slow disk, a click can wait.
+- The page reads the four Build lists once it is idle after the first page, for the palette, even
+  when the person never searches (decision 212).
+- At 800 wide, a run page's header wraps onto fewer lines as the sidebar slides away, so the graph
+  below it moves up by as much as 104 px in one frame. The main area's width causes it, not the
+  slide's padding.
+- A message written within a second of a hover can still fade in after the click, since an answer
+  under a second old counts as current (decision 207).
+- On a home with nothing in it, a palette that opened before its lists came stays 467 px tall and
+  empty until it closes (decision 212).

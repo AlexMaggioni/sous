@@ -751,6 +751,9 @@ the line `"packages/cli/src/catalog.ts",` to `TOUCHES_MACHINE`. No `HOMES` row c
 
 Each is a choice made here without the owner. PLAN.md's decision log has a line for each. Decisions
 172 to 179 were in that log from stages 2 and 4, and were numbered here only after the build.
+Decisions 180 and up come from the round after the build, when the owner tried the page on
+2026-12-06 and asked for documents, search, a hiding sidebar and motion (PLAN.md, "What the owner
+decided").
 
 1. Decision: the page polls the open run and home each second while the tab shows
    (`refetchInterval: 1000`), and invalidates both after a POST. Catalog queries refetch on focus.
@@ -1279,6 +1282,145 @@ Decided while checking the gates:
     prefs reset in a private window, the view chunk is over 500 kB, and the slack token in the MCP
     address shows as `••••` where E shows `xoxb-••••••••`. Reason: each matches E or costs nothing
     a person sees, and none is a gate. The masking hides a token's kind on purpose.
+180. Decision (polish): a document is a `variant="doc"` prop on `Markdown`. Its plugin only shows
+    hidden characters, also those written as character references, and the chat variant is
+    untouched. Reason: the thread must render exactly as before, and a document needs real
+    headings, lists and tables.
+181. Decision (polish): a document's headings keep their Markdown levels, so a body's `#` is an h1
+    under the section's h2. Reason: the author's levels carry the document's outline, and axe
+    passes.
+182. Decision (polish): a document's code block and table box take the focus with Tab, and a table
+    sits in a `div.doc-table` that scrolls sideways. Reason: axe's scrollable-region-focusable rule
+    fails a scrolling box the keyboard can't reach, and the table element keeps its meaning.
+183. Decision (polish): a document's text is 14 px at a line height of 1.6, as `.pre` was. Headings
+    are 20, 17 and 15 px for h1 to h3 and 14 px below, at weight 500, and bold text is 500 too.
+    Reason: the page loads Plex Sans only at 400 and 500, so a heavier weight is a faked bold.
+184. Decision (polish): inline code sits on `--bg-selected`, a code block and a table's header on
+    `--band`, and table borders and the blockquote rule use `--border-strong`. Long words wrap, but
+    a table's cells don't, so a wide table scrolls inside its box. Reason: colors come from the
+    tokens, and nothing scrolls the page sideways at 375.
+185. Decision (polish): the skill page leaves Instructions out when the body is empty or only
+    whitespace. The agent page keeps its section when the instructions are empty, as before.
+    Reason: an empty box under a skill says nothing, and the agent page's section is E's.
+186. Decision (polish): the cli fixture's writing-tests skill has a Markdown body with a heading, a
+    nested list, a code block, a table and a bold word (`WRITING_TESTS_BODY`), and width.test.ts
+    checks it at 1440 and 375 in both themes. The view fixture keeps its plain sentence. Reason:
+    the story needs each part of a document, and the long line and the wide table test the scroll
+    at 375.
+187. Decision (polish): the sidebar's Search row sits above the Run and Build switch. On a phone, a
+    Search button at the topbar's right end opens the palette, and the waiting count moves left of
+    it. Reason: the search covers both modes, and a phone's sidebar is a closed drawer.
+188. Decision (polish): the palette ranks its rows itself, scored by cmdk's own `defaultFilter` with
+    the name as the main value and the other words worth less. Groups sort by their best row, and
+    ties keep Runs, Workflows, Agents, Skills, MCP servers. Reason: cmdk sorts the rows inside a
+    group but never reorders the groups, so "writ" put a run above the writer agent.
+189. Decision (polish): the palette's highlight returns to the first row when the query or the first
+    row changes, and cmdk's Vim keys are off. Reason: Ctrl+K would otherwise move the highlight.
+190. Decision (polish): an empty query shows at most 5 rows a group, with the runs that need you
+    first. Reason: the needs come first everywhere on the page.
+191. Decision (polish): the search never reads a message's or a need's text. A row that belongs to no
+    single project reads "every project", and a middle dot separates the project from the
+    description. Reason: the owner limited the search to names, titles, projects and
+    descriptions.
+192. Decision (polish): 'Nothing matches "<query>".' sits outside the results list, in a
+    `role="status"` region that is always there. Reason: axe fails a list that holds anything but
+    its rows, and a screen reader hears the region change.
+193. Decision (polish): the sidebar's choice is stored as "hidden" under `sous.sideHidden`, and
+    showing it removes the key. The hidden sidebar is inert. Reason: inert takes it out of the tab
+    order and the accessibility tree.
+194. Decision (polish): while the sidebar is hidden, `.page`, `.run-top` and `.canvas-hint` start 56
+    px from the left, the Show button's room. Reason: the button then covers no title, control or
+    text on any page at 1440, 1180 and 800.
+195. Decision (polish): one window keydown listener handles Cmd+K and Cmd+B, and both work from a
+    field, as in Linear and Slack. Cmd+K works on a phone, and Cmd+B does nothing there. Reason: a
+    person writing in the box should not have to leave it to search.
+196. Decision (polish): the shortcuts do nothing while an input method composes, or while the @ list
+    is open, which marks its popup `data-takes-keys`. They still prevent the browser's default
+    then. Reason: the review found Cmd+K over an open @ list left the list drawn above the
+    palette, and off a Mac Ctrl+K would move the focus to the address bar.
+197. Decision (polish): a shortcut goes by the typed letter when it is Latin, and else by
+    `event.code`. Reason: Dvorak keeps its own B, and a Russian layout uses the B key's place.
+198. Decision (polish): the palette's scrim is at z-index 70 and its popup at 71, above the tooltips
+    and toasts at 60, so a toast that appears while the palette is open sits under the scrim.
+    Reason: no popup may draw over the palette.
+199. Decision (polish): tokens.css holds three curves with the values of Emil Kowalski's rules,
+    `--ease-out`, `--ease-in-out` and `--ease-drawer`, and each duration as a token. Nothing eases
+    in. Reason: the owner pointed to those rules, and an ease-in starts slow, so the page answers
+    late.
+200. Decision (polish): a press takes 140 ms, a hint 125 ms, a popover or a menu 180 ms, a dialog
+    220 ms and a sheet 260 ms. A fold, a message, a toast, the pane and the sidebar take 200 ms. An
+    exit takes 140 ms, a color change 100 ms and a chevron 120 ms. The 300 ms limit leaves out the
+    loops, the spinner and the typing dots. Reason: each answer to the person stays under 300 ms,
+    and an exit is quicker than its entry.
+201. Decision (polish): a popup starts at scale 0.96 and opacity 0 and grows from
+    `--transform-origin`, which Base UI's positioner sets on the trigger's side. A dialog stays
+    centered with `translate: -50% 0`, which leaves `transform` to the scale, and its backdrop
+    fades. On a phone a dialog is a sheet from the bottom, with no translate. Reason: a popup that
+    grows from scale 0 jumps, and one that grows from its trigger shows where it came from. The
+    review found the translate put the phone's Discard sheet half off the screen.
+202. Decision (polish): the member card enters with a `.enter` class and `@starting-style`. A card
+    that is open as the page loads shows still, and the card closes with no motion. Reason: Base UI
+    plays no open transition for a popup that mounts open, and closing the card changes the address,
+    so React removes it before an exit could play.
+203. Decision (polish): a phone sheet slides on `--ease-drawer` and follows a swipe through
+    `--drawer-swipe-movement-y`. Reason: Base UI's drawer sets that variable as the finger moves, so
+    the sheet stays under the finger.
+204. Decision (polish): the pane slides in only when it opens again after a fold (`.pane-reopened`),
+    and `.pane-slot` clips the slide. Reason: a pane that is open as the page loads must not move.
+205. Decision (polish): a project group in the sidebar folds both ways on its height. Its panel
+    always holds the group's runs that don't wait for the person, and the waiting runs stay outside
+    it. Reason: the review found the group shut in one frame, because the panel emptied before Base
+    UI could close it.
+206. Decision (polish): the sidebar slides away. Its column narrows from `--side-w` to 0 in 200 ms
+    on `--ease-out` and clips the sidebar, which keeps its full width at the column's right edge
+    (`justify-self: unsafe end`). The pages' 56 px of left padding and the canvas hint move on the
+    same curve and duration. The sidebar turns invisible as its slide out ends and stays inert, and
+    it turns visible as it starts to show. A second Cmd+B midway turns the slide back from where it
+    is. Under reduced motion all of it changes at once, and the Show button always shows at once.
+    Reason: the sidebar follows its column through layout alone, so its edge stays at the column's,
+    its text never wraps, and the title moves with it with no jump. The review found that a sidebar
+    moved by a transform of its own left its column by up to 83 px when the slide turned back.
+    Visibility takes it out of the tab order once it is gone, where decision 193's build used
+    `display: none`.
+207. Decision (polish): a message that arrives while the page is open fades and rises in. Every
+    entry past the thread's length at the page's first current read fades in, and once no new entry
+    has come for 400 ms they count as seen. A read is current when it is at most a second older than
+    the visit, the moment its route's loader started. Reason: the review found a message written
+    while the person was on another run faded in on their return, because the page first showed the
+    thread the cache held.
+208. Decision (polish): nothing moves on a page load, a page change or a hover, and the graph, the
+    search palette, the tabs and the segmented toggles stay still. The palette and its scrim show
+    and leave at once, and margins center the palette. Reason: the owner's plan left page changes,
+    hovers and the palette still, and the palette opens from the keyboard. The plan's gliding graph
+    member is left out, because the graph's edges are drawn paths that cannot follow a node as it
+    glides.
+209. Decision (polish): reduced motion keeps the fades and drops every translate and scale, the
+    project fold, the sidebar's slide, the spinner and the typing dots. Reason: a fade moves nothing
+    on the screen.
+210. Decision (polish): each route's loader reads its page's data before the page shows, for 1000 ms
+    at most, and a link the pointer rests on reads ahead (`defaultPreload: "intent"`). A loader
+    reads again an answer a second old or more, and a visit waits for its loader even to a page the
+    router still holds (`defaultStaleReloadMode: "blocking"`). A page's query refetches on mount
+    only data older than a second, and doesn't retry on mount. A failed read shows on its page as
+    before. Reason: a page no longer shows an empty frame first, and a page the person comes back to
+    opens on what it holds now, not on what it held then.
+211. Decision (polish): the root route reads `/api/home` too, and the router takes the query client
+    through its context (`createRootRouteWithContext`), which main.tsx and the tests' app helper
+    pass. Reason: `useShortPath` needs the home folder before the page shows, or a path shows in
+    full, and the loaders fill the same cache the pages read.
+212. Decision (polish): the shell reads the workflow, agent, skill and MCP lists when the browser is
+    first idle after the first page shows (`usePrefetchSearch`), and holds up no page. Once a list
+    it shows has not come as it opens, the palette's list keeps its full height until it closes.
+    Reason: on its first open the palette grew from 244 to 467 px as the lists came, and on an empty
+    home it then shrank to 55 px, which is the kind of jump the owner asked to remove.
+213. Decision (polish): Base UI's CSS variables get defaults in tokens.css. Reason: the tokens test
+    requires every variable style.css reads to be defined there.
+214. Decision (polish): the stories call `settled(page)` before they look or run axe. It waits until
+    no Base UI part is starting or ending, then for two rounds, two frames apart, with no running
+    animation, loops left out. `motion-css.test.ts` allows `visibility` as a transition property,
+    and `padding-left` and `left` in the two rules that move the page tops. Reason: the review found
+    axe checked the Discard dialog at opacity 0 on some runs. Visibility flips and moves nothing,
+    and the page tops have to move with the column.
 
 ## 11. E behavior checklist
 
@@ -1486,6 +1628,8 @@ builds it. Texts are E's, word for word. The build-planner makes tickets from th
   disabled "New agent", a skill's "used by" and the agent names of `usedBy` or "no agent lists
   it", and an MCP server's kinds and its first config's address (decision 12).
 - A skill page has File and Used by, the agent chips of `usedBy` with their avatars, or "No agent
-  lists it. Agents with every skill, such as Codex ones, still load it." An MCP page has Kind,
+  lists it. Agents with every skill, such as Codex ones, still load it." Unlike E, Instructions
+  then shows SKILL.md's body as a Markdown document, and an agent's Instructions use the same
+  document (decisions 180 to 186). An MCP page has Kind,
   Address, Scope, Secrets (the env, or "none") and Used by, the agent chips with their avatars, or
   "No agent lists it."

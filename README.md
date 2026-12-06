@@ -140,8 +140,14 @@ and your home folder. Creating and editing them come later.
   `avatar = { shape = "hex", color = "teal" }` in a Codex file. Without the line, sous picks one
   from the name. The shapes are circle, square, hex, blob and drop, and the colors sage,
   lavender, teal, rose, olive, sand, slate and stone.
+- A skill's page shows its SKILL.md as rendered Markdown, and an agent's page shows its
+  instructions the same way.
+- Cmd+K (Ctrl+K) searches runs, workflows, agents, skills and MCP servers by name, title, project
+  and description. Enter opens the one you pick. Cmd+B (Ctrl+B) hides the sidebar, and the page
+  remembers it.
 
-The page works at 1440 pixels wide and on a phone, in light and dark.
+The page works at 1440 pixels wide and on a phone, in light and dark. Its motion is short, and it
+keeps the fades and drops the movement when the system asks for reduced motion.
 
 ## From an agent session
 

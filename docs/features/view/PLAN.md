@@ -39,6 +39,19 @@ These come from the owner's reviews of the mocks, on 2026-12-04 and 2026-12-05. 
   later.
 - It works at 1440 and at 375 wide, in light and dark.
 
+The owner tried the built page on 2026-12-06 and asked for four more things, built with no mock:
+
+- A skill's page shows SKILL.md's body as rendered Markdown, and only SKILL.md, not the skill
+  folder's other files. An agent's instructions render the same way. A workflow's source stays
+  raw.
+- On a desktop, the sidebar hides fully and comes back, with a button at each end and Cmd+B. The
+  browser keeps the choice. A phone keeps its drawer.
+- Cmd+K opens a search of runs, workflows, agents, skills and MCP servers by name, title, project
+  and description, and a Search row in the sidebar opens it too.
+- Motion and smoothness, after Emil Kowalski's skills (github.com/emilkowalski/skills). Short
+  transitions where they show what changed, and pages that no longer pop in while their data
+  loads. The owner left the motion's details to the build.
+
 ## The spec: mock E
 
 Open `docs/features/view/mocks/e-graph-chat/index.html` from file://. The dashed box in a corner
@@ -74,8 +87,14 @@ with `colorScheme` light and dark.
   primary button is ink.
 - Font weights 400 and 500 only. Titles are Newsreader 24/500. Body is IBM Plex Sans, code IBM
   Plex Mono.
-- One standout per page. On a run and a workflow it is the graph. Nothing else glows or moves,
-  except the running spinner and the typing dots, and both stop under reduced motion.
+- One standout per page. On a run and a workflow it is the graph. Nothing else glows.
+- Motion only shows what changed: a popup grows from its trigger, a sheet slides in, a fold opens,
+  the sidebar slides away, a button gives under a press, and a message that arrives fades in. It is
+  CSS on the tokens' curves (`--ease-out`, `--ease-in-out`, `--ease-drawer`), moves only transform,
+  opacity, a fold's height, and the sidebar's column with the page tops beside it, and stays under
+  300 ms. Nothing eases in, and nothing grows from scale 0. Nothing moves on a page load, a page
+  change, a hover or the search palette. Reduced motion keeps the fades and drops the movement, and
+  stops the running spinner and the typing dots.
 - Avatars come from a small muted palette. A pick from the name uses E's seven colors: sage,
   lavender, teal, rose, olive, sand and slate. Stone is for setup, and an avatar line accepts all
   eight. The shapes are blob, hex, square, drop and circle. An agent with no avatar line gets a
@@ -456,3 +475,38 @@ Choices made while building, without the owner. Add one line each, with the reas
 - Decision: Start's "A team of agents" form opens with no agent picked. Reason: E's form opens with implementer and reviewer, which are its sample data. A form that opened with agents the person did not pick would start agents they did not choose.
 - Decision: Join in paradev finds paradev's project for the member's folder, the one in `paradev projects list --local --json` whose folder is the main checkout of the folder's repository or the folder itself outside git, passes it as `--project` to `worktrees open` with `--json`, and reads the workspace's id from the JSON. With no such project it fails with what to do. Reason: the lead's QA with paradev 2.0.12 found that `worktrees open` needs `--project`, and that paradev prints JSON under an agent's environment even with `--quiet`.
 - Decision: the card beside a node has `sticky` on its positioner and a `max-height` of `--available-height`, and scrolls when its content is taller. Reason: at 1100x640 no side of reviewer's node had room, so the card went under the node and ran past the window's foot, out of reach. E's place() keeps the card in the window the same way.
+- Decision: a document is a `variant="doc"` prop on `Markdown`, and the chat variant is untouched. Reason: the thread must render as before, and a document needs real headings, lists and tables.
+- Decision: a document's headings keep their Markdown levels. Reason: the author's levels carry the outline, and axe passes.
+- Decision: a document's code block and table box take the focus with Tab, and a table scrolls in a `div.doc-table`. Reason: axe fails a scrolling box the keyboard can't reach.
+- Decision: a document's text is 14 px at 1.6, its headings 20, 17, 15 and 14 px, and every heading and bold word is weight 500. Reason: the page loads Plex Sans only at 400 and 500.
+- Decision: a document's code and tables use `--bg-selected`, `--band` and `--border-strong`, and a wide table scrolls inside its box. Reason: tokens only, and no sideways page scroll at 375.
+- Decision: the skill page leaves Instructions out when the body is empty, and the agent page keeps its section. Reason: an empty box under a skill says nothing.
+- Decision: the cli fixture's writing-tests skill has a full Markdown body, checked by width.test.ts at 1440 and 375. Reason: the story needs each part of a document.
+- Decision: the Search row sits above the Run and Build switch, and a phone has a Search button at the topbar's right end. Reason: the search covers both modes, and a phone's sidebar is a closed drawer.
+- Decision: the palette ranks its rows and groups itself, with cmdk's `defaultFilter` as the score. Reason: cmdk never reorders the groups.
+- Decision: the palette's highlight returns to the first row when the query changes, and cmdk's Vim keys are off. Reason: Ctrl+K would move the highlight.
+- Decision: an empty query shows at most 5 rows a group, the runs that need you first. Reason: the needs come first everywhere on the page.
+- Decision: the search never reads a message's or a need's text. Reason: the owner limited it to names, titles, projects and descriptions.
+- Decision: "Nothing matches" is a `role="status"` region outside the list. Reason: axe fails a list with anything but rows, and a screen reader hears it.
+- Decision: the sidebar's choice is "hidden" under `sous.sideHidden`, and the hidden sidebar is inert. Reason: inert takes it out of the tab order and the accessibility tree.
+- Decision: with the sidebar hidden, `.page`, `.run-top` and `.canvas-hint` start 56 px from the left. Reason: the Show button then covers nothing.
+- Decision: Cmd+K and Cmd+B work from a field, and Cmd+B does nothing on a phone. Reason: a person writing should not have to leave the box to search.
+- Decision: the shortcuts do nothing while an input method composes or the @ list is open, but still prevent the browser's default. Reason: the @ list drew over the palette, and Ctrl+K would reach the address bar.
+- Decision: a shortcut goes by the typed letter when it is Latin, else by `event.code`. Reason: Dvorak keeps its B, and a Russian layout uses the B key's place.
+- Decision: the palette's scrim and popup sit at z-index 70 and 71, above everything else. Reason: no popup may draw over the palette.
+- Decision: the curves are `--ease-out`, `--ease-in-out` and `--ease-drawer`, each duration is a token, and nothing eases in. Reason: Emil Kowalski's rules, which the owner pointed to.
+- Decision: the durations run from 100 to 260 ms, an exit is 140 ms, and the 300 ms limit leaves out the spinner and the typing dots. Reason: each answer to the person stays under 300 ms.
+- Decision: a popup grows from scale 0.96 at its trigger's side, a dialog keeps `translate: -50% 0` for its centering, and a phone's dialog has none. Reason: no scale from 0, and the translate put the phone's sheet half off the screen.
+- Decision: the member card enters with `.enter` and `@starting-style`, shows still on page load, and closes with no motion. Reason: Base UI plays no transition for a popup that mounts open, and the route change removes the card.
+- Decision: a phone sheet slides on `--ease-drawer` and follows a swipe. Reason: Base UI sets `--drawer-swipe-movement-y` as the finger moves.
+- Decision: the pane slides in only when it opens again after a fold. Reason: nothing moves on a page load.
+- Decision: a project group's panel always holds its runs that don't wait, so it folds shut on its height too. Reason: the panel emptied before Base UI could close it.
+- Decision: the sidebar slides away. Its column narrows to 0 and clips it at full width, the page tops move with it, and it turns invisible at the end and stays inert. Reason: its edge stays at the column's, and its text never wraps.
+- Decision: a message fades in when it is past the thread's length at the page's first current read, one at most a second older than the visit. Reason: a message written while the person was away faded in on their return.
+- Decision: nothing moves on a page load, a page change or a hover, nor the graph, the palette, the tabs and the toggles. Reason: the owner's plan, and the graph's edges cannot follow a gliding node.
+- Decision: reduced motion keeps the fades and drops the rest. Reason: a fade moves nothing on the screen.
+- Decision: loaders read a page's data first, for 1000 ms at most, a hovered link reads ahead, and a visit reads again an answer a second old. Reason: no empty frame first, and a page shows what it holds now.
+- Decision: the root route reads `/api/home`, and the router gets the query client from its context. Reason: short paths need the home folder before the page shows.
+- Decision: the shell reads the palette's four lists when the browser is idle after the first page, and the palette keeps its full height for an open that began before one came. Reason: the palette grew on its first open.
+- Decision: Base UI's CSS variables get defaults in tokens.css. Reason: the tokens test.
+- Decision: the stories wait for `settled(page)` before they look or run axe, and motion-css allows `visibility`, and the page tops' padding. Reason: axe checked a dialog at opacity 0.
