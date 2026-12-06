@@ -94,3 +94,7 @@ and in PLAN.md's decision log.
   drift check without a second reading.
 - `test/with-temp-home.mjs` removes CLAUDE_CODE_OAUTH_TOKEN but passes ANTHROPIC_API_KEY through.
   With that key set, a default test that reached Claude would use it.
+- One cli test failed once on commit 3a9dec01, in a rerun of gate-15.sh while the machine's load
+  average was 54 on 14 cores: 558 passed and 1 failed. Eight other runs of `pnpm test` on that
+  commit passed, and so did CI. The run's full log was not kept, so the test is not known. A
+  story that waits on a timer under load is the likely kind, as with decision 167.
