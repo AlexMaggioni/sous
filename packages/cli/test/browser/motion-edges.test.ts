@@ -1,6 +1,6 @@
 // Motion at its edges, on the fixture home in the light theme. settled() returns only once a dialog
 // that just opened has come to rest, with or without reduced motion. A project group of the
-// sidebar folds shut and opens again over its height, and its waiting runs stay. A message written
+// sidebar folds shut and opens again over its height, its waiting runs with it. A message written
 // while the person was on another run shows still when they come back, as it was there when the
 // page opened. At 375 the Discard dialog stays inside the window while it opens and at rest. The
 // search palette keeps its height while it is open, as the lists it shows come after it opened. As
@@ -83,15 +83,15 @@ interface FoldFrame {
   outside: number;
 }
 
-test("a project group folds shut and opens again over its height, and keeps its waiting runs", async (t) => {
+test("a project group folds shut and opens again over its height, and its waiting runs fold with it", async (t) => {
   const fixture = fixtureHome(t);
   const url = await fixture.world.serve([], fixture.here);
   const story = await open(url, "desktop", "light");
   const { page } = story;
   await page.locator("#main").getByRole("heading", { level: 1, name: "Home" }).waitFor({ state: "visible" });
-  // The first project with runs in its fold and a waiting run outside it.
+  // The first project with a waiting run, as its head's dot says, and another run, all in its fold.
   const marked = (await page.evaluate(`(() => {
-    const group = [...document.querySelectorAll("#side .group")].find((each) => each.querySelector(".fold .nav-item") && each.querySelector(":scope > .nav-item"));
+    const group = [...document.querySelectorAll("#side .group")].find((each) => each.querySelector(".group-h.proj .pdot") && each.querySelectorAll(".fold .nav-item").length > 1);
     if (!group) return false;
     group.setAttribute("data-probe", "");
     return true;
@@ -99,7 +99,8 @@ test("a project group folds shut and opens again over its height, and keeps its 
   assert.ok(marked, "The sidebar has a project with a waiting run and other runs.");
   await settled(page);
   const full = (await page.evaluate(`Math.round(document.querySelector("[data-probe] .fold").getBoundingClientRect().height)`)) as number;
-  const waiting = (await page.evaluate(`document.querySelectorAll("[data-probe] > .nav-item").length`)) as number;
+  const outside = (await page.evaluate(`document.querySelectorAll("[data-probe] > .nav-item").length`)) as number;
+  assert.equal(outside, 0, "No run of the group is outside its fold.");
   assert.ok(full > 0, `The open fold is ${full} px high.`);
 
   for (const [what, from, to] of [["folds shut", full, 0], ["opens again", 0, full]] as const) {
@@ -111,7 +112,7 @@ test("a project group folds shut and opens again over its height, and keeps its 
     const between = frames.filter((frame) => frame.height > 0 && frame.height < full).map((frame) => frame.height);
     assert.ok(between.length >= 3, `The group ${what} in ${between.length} frames between 0 and ${full} px: ${JSON.stringify(frames.map((frame) => frame.height))}.`);
     assert.equal(frames.at(-1)?.height, to, `The group ${what} to ${frames.at(-1)?.height} px, from ${from}.`);
-    assert.deepEqual([...new Set(frames.map((frame) => frame.outside))], [waiting], `The waiting runs did not stay as the group ${what}.`);
+    assert.deepEqual([...new Set(frames.map((frame) => frame.outside))], [0], `A run showed outside the fold as the group ${what}.`);
   }
   await story.close();
 });
