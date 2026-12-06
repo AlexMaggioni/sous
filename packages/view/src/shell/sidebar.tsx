@@ -4,15 +4,17 @@ import { ToggleGroup } from "@base-ui/react/toggle-group";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
 import { useId, useState } from "react";
-import type { RunRow } from "../api/contract.ts";
-import { homeQuery } from "../api/queries.ts";
-import { ChevronIcon, HomeIcon, PlusIcon, RunIcon } from "../ui/icons.tsx";
+import type { Avatar, Project, RunRow, WorkflowRow } from "../api/contract.ts";
+import { agentsQuery, homeQuery, mcpQuery, placeOf, skillsQuery, workflowsQuery } from "../api/queries.ts";
+import { AvatarSvg } from "../ui/avatar.tsx";
+import { Hint } from "../ui/hint.tsx";
+import { ChevronIcon, FlowIcon, HomeIcon, PlugIcon, PlusIcon, RunIcon, SkillIcon } from "../ui/icons.tsx";
 import { keepFolded, keepGroupBy, lastPage, modeOf, readFolded, readGroupBy, type GroupBy, type Mode } from "./prefs.ts";
 import { ageOf, groupRuns, shortAge, type RunGroup } from "./run-groups.ts";
 
 // E's sidebar: the brand, the Run and Build switch, and the list of the mode. Run mode lists Home,
-// Start a run, and the runs by project or by status, as run-groups.ts groups them. The Build lists'
-// counts come with their ticket.
+// Start a run, and the runs by project or by status, as run-groups.ts groups them. Build mode lists
+// the catalog: the workflows, the agents, the skills and the MCP servers, each with its count.
 
 const on = (state: { pressed: boolean }) => (state.pressed ? "on" : "");
 
@@ -138,20 +140,116 @@ function RunMode() {
   );
 }
 
+/** E's group head of a Build list: its link, and its count once the list has loaded. */
+function BuildHead({ to, label, count }: { to: "/workflows" | "/agents" | "/skills" | "/mcp"; label: string; count?: number }) {
+  return (
+    <Link className="group-h" to={to}>
+      {label}
+      {count === undefined ? null : (
+        <>
+          {" "}
+          <span className="n">{count}</span>
+        </>
+      )}
+    </Link>
+  );
+}
+
+/**
+ * The words of a workflow's warning slot, and their title (G9). A workflow with problems shows
+ * "N problems". One with warnings shows "1 warning" or "N warnings". One with neither shows none.
+ */
+function checkOf(row: WorkflowRow): { words: string; title: string } | undefined {
+  const problems = row.problems.length;
+  if (problems) return { words: `${problems} ${problems === 1 ? "problem" : "problems"}`, title: "sous check failed" };
+  const warnings = row.warnings.length;
+  if (warnings === 1) return { words: "1 warning", title: "sous check has a warning" };
+  if (warnings) return { words: `${warnings} warnings`, title: `sous check has ${warnings} warnings` };
+  return undefined;
+}
+
+/**
+ * What a row of a Build list links to: its page, with ?project=<dir> for a project's thing (G1) and
+ * ?project=~ for the user's, so every row has a URL of its own.
+ */
+interface Thing {
+  name: string;
+  project?: Project;
+}
+
+// A row is on at its own page only: the same name and the same project, so a user's agent and a
+// project's agent of one name are never on together (G16).
+const exactly = { exact: true, includeSearch: true } as const;
+
+/** The name of a row, as E's sidebar shows it. */
+const nameOf = (thing: Thing) => <span className="t">{thing.name}</span>;
+
+/** An agent row's avatar, E's av() at 18 with the name's first letter. */
+const avatarOf = (name: string, avatar: Avatar) => <AvatarSvg spec={avatar} letter={name.charAt(0).toUpperCase()} size={18} />;
+
+// The button's look is the span's of E: the flex row fills the sidebar's width, as a link's does.
+const wide = { width: "100%" } as const;
+
 function BuildMode() {
+  const workflows = useQuery(workflowsQuery()).data;
+  const agents = useQuery(agentsQuery()).data;
+  const skills = useQuery(skillsQuery()).data;
+  const servers = useQuery(mcpQuery()).data;
+  const search = (thing: Thing) => ({ project: placeOf(thing.project) });
+  const key = (thing: Thing) => `${thing.name}\n${placeOf(thing.project)}`;
   return (
     <>
-      <div className="group">
-        <Link className="group-h" to="/workflows">Workflows</Link>
+      <div className="group" style={{ marginTop: 4 }}>
+        <BuildHead to="/workflows" label="Workflows" count={workflows?.length} />
+        {workflows?.map((row) => {
+          const check = checkOf(row);
+          return (
+            <Link key={key(row)} className="nav-item" to="/workflows/$name" params={{ name: row.name }} search={search(row)} activeProps={{ className: "on" }} activeOptions={exactly}>
+              <FlowIcon />
+              {nameOf(row)}
+              {check ? (
+                <span className="age" title={check.title}>
+                  {check.words}
+                </span>
+              ) : null}
+            </Link>
+          );
+        })}
       </div>
       <div className="group">
-        <Link className="group-h" to="/agents">Agents</Link>
+        <BuildHead to="/agents" label="Agents" count={agents?.length} />
+        {agents?.map((row) => (
+          <Link key={key(row)} className="nav-item" to="/agents/$name" params={{ name: row.name }} search={search(row)} activeProps={{ className: "on" }} activeOptions={exactly}>
+            {avatarOf(row.name, row.avatar)}
+            {nameOf(row)}
+            {row.model ? <span className="age">{row.model.replace("-codex", "")}</span> : null}
+          </Link>
+        ))}
+        <Hint text="Creating agents from the page comes later">
+          <button type="button" className="nav-item disabled" style={wide} aria-disabled="true" onClick={(event) => event.preventDefault()}>
+            <PlusIcon />
+            <span>New agent</span>
+            <span className="age">later</span>
+          </button>
+        </Hint>
       </div>
       <div className="group">
-        <Link className="group-h" to="/skills">Skills</Link>
+        <BuildHead to="/skills" label="Skills" count={skills?.length} />
+        {skills?.map((row) => (
+          <Link key={key(row)} className="nav-item" to="/skills/$name" params={{ name: row.name }} search={search(row)} activeProps={{ className: "on" }} activeOptions={exactly}>
+            <SkillIcon />
+            {nameOf(row)}
+          </Link>
+        ))}
       </div>
       <div className="group">
-        <Link className="group-h" to="/mcp">MCP servers</Link>
+        <BuildHead to="/mcp" label="MCP servers" count={servers?.length} />
+        {servers?.map((row) => (
+          <Link key={row.name} className="nav-item" to="/mcp/$name" params={{ name: row.name }} activeProps={{ className: "on" }} activeOptions={exactly}>
+            <PlugIcon />
+            {nameOf(row)}
+          </Link>
+        ))}
       </div>
     </>
   );

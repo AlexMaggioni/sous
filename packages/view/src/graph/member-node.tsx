@@ -3,7 +3,8 @@ import type { Avatar, MemberWord } from "../api/contract.ts";
 import { AvatarSvg } from "../ui/avatar.tsx";
 import { MemberIcon, RunIcon } from "../ui/icons.tsx";
 
-// A box on the team graph, as E's graph() draws it: a member, done, "you", or a helper. Each is one
+// A box on the team graph, as E's graph() draws it: a member, done, "you", or a helper, and on a
+// workflow's graph a member with E's sub line in place of a state. Each is one
 // <button>, so each is one tab stop. React Flow places it; the handles only let React Flow draw the
 // edges, which take their paths from layoutTeam, so flow.css hides them.
 
@@ -22,6 +23,8 @@ export type MemberNodeData = {
 } & (
   /** lit is the member that holds the work (E's holder), and line E's memberLine. */
   | { kind: "member"; state: MemberWord; lit: boolean; setup: boolean; avatar: Avatar; line: string }
+  /** A member of a workflow, which has no state: sub is E's line of its agent (app.js:303). */
+  | { kind: "workflow"; setup: boolean; avatar: Avatar; sub: string }
   | { kind: "done"; lit: boolean }
   /** needs counts the open needs; "you" asks while one is open. */
   | { kind: "person"; needs: number }
@@ -41,6 +44,8 @@ function classOf(data: MemberNodeData): string {
     if (state === "joined") cls.push("joined");
     if (lit) cls.push("lit");
     if (setup) cls.push("setup");
+  } else if (data.kind === "workflow") {
+    if (data.setup) cls.push("setup");
   } else if (data.kind === "done") cls.push("end", ...(data.lit ? ["done-lit"] : []));
   else if (data.kind === "person") cls.push("end", "person", ...(data.needs > 0 ? ["asking"] : []));
   else cls.push("helper", ...(data.joined ? ["joined"] : []));
@@ -51,7 +56,7 @@ function classOf(data: MemberNodeData): string {
 
 /** E's data attributes: data-member, data-end or data-helper, and data-name. */
 function marksOf(data: MemberNodeData): Record<string, string> {
-  if (data.kind === "member") return { "data-member": data.name, "data-name": data.name };
+  if (data.kind === "member" || data.kind === "workflow") return { "data-member": data.name, "data-name": data.name };
   if (data.kind === "helper") return { "data-helper": data.id, "data-name": data.name };
   return { "data-end": data.kind, "data-name": data.kind };
 }
@@ -70,6 +75,20 @@ function Inside({ data }: { data: MemberNodeData }) {
           <span className="ns">
             <MemberIcon state={data.state} />
             <span>{data.line}</span>
+          </span>
+        </>
+      );
+    }
+    case "workflow": {
+      const { setup, name } = data;
+      return (
+        <>
+          <span className="nt">
+            <AvatarSvg spec={setup ? { kind: "setup" } : data.avatar} letter={name.charAt(0).toUpperCase()} size={setup ? 20 : 24} />
+            <span className="nn">{name}</span>
+          </span>
+          <span className="ns">
+            <span>{data.sub}</span>
           </span>
         </>
       );

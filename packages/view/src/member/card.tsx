@@ -1,38 +1,21 @@
-import { Drawer } from "@base-ui/react/drawer";
-import { Popover } from "@base-ui/react/popover";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useId, type ReactNode } from "react";
 import type { MemberView, Run } from "../api/contract.ts";
 import { ENDED, memberLine } from "../pages/solo-card.tsx";
 import { AvatarSvg } from "../ui/avatar.tsx";
 import { MemberIcon } from "../ui/icons.tsx";
 import { focusQuiet } from "../ui/panel.ts";
-import { useMedia } from "../ui/use-media.ts";
+import { CardPanel, controlOf, useCardPlace } from "./card-panel.tsx";
 import { EndCard } from "./end-card.tsx";
 import { CardHead } from "./head.tsx";
 import { HelperCard } from "./helper-card.tsx";
 import { JoinActions } from "./join.tsx";
 
 // E's cards on the run page: a member's popMember, the end nodes' popEnd and a helper's popHelper.
-// The route's $member names the card: a member's name, "done", "person", or a helper's id. Above
-// 760 wide the card is a Popover beside its graph node. At 760 or less it is a Drawer from the
-// bottom. A member's card has Message and Join, a helper's Join only. Escape, Close or a swipe gives
-// focus back to the node, with no scroll, and closes the card.
-
-const PHONE = "(max-width: 760px)";
-
-
-/** The graph node of `id`, a .react-flow__node with that data-id, else the canvas. */
-function nodeOf(id: string): HTMLElement | null {
-  const nodes = document.querySelectorAll<HTMLElement>("#canvas .react-flow__node");
-  return [...nodes].find((node) => node.dataset.id === id) ?? document.getElementById("canvas");
-}
-
-/** The control of the graph node `id`: its button, else the node, else the canvas. */
-function controlOf(id: string): HTMLElement | null {
-  const node = nodeOf(id);
-  return node?.querySelector<HTMLElement>("button") ?? node;
-}
+// The route's $member names the card: a member's name, "done", "person", or a helper's id. The
+// card sits in card-panel.tsx's frame: a Popover beside its graph node above 760 wide, a Drawer
+// from the bottom at 760 or less. A member's card has Message and Join, a helper's Join only.
+// Escape, Close or a swipe gives focus back to the node, with no scroll, and closes the card.
 
 /** E's Now of a member: what it does, or why it waits. */
 function nowOf(run: Run, member: MemberView): string {
@@ -53,12 +36,15 @@ function nowOf(run: Run, member: MemberView): string {
   }
 }
 
-/** E's Agent row: built in for setup, a link to the agent's page, or the agent's name. */
+/**
+ * E's Agent row: built in for setup, a link to the agent's page with the run's project dir (sous
+ * serve answers it with that project's agent, else the user's), or the agent's name.
+ */
 function agentOf(run: Run, member: MemberView): ReactNode {
   if (member.setup) return "built in";
   if (member.agentFile)
     return (
-      <Link to="/agents/$name" params={{ name: member.agent }}>
+      <Link to="/agents/$name" params={{ name: member.agent }} search={{ project: run.project.dir }}>
         {member.agent}
       </Link>
     );
@@ -162,19 +148,8 @@ function MemberBody(props: {
  */
 export function MemberCard(props: { run: Run; member: string; onClose: () => void; onOpenThread: (focus: boolean) => void; onMessage: (member: string) => void }) {
   const { run, member, onClose, onOpenThread, onMessage } = props;
-  const phone = useMedia(PHONE);
+  const place = useCardPlace(member);
   const titleId = useId();
-  const popup = useRef<HTMLDivElement>(null);
-  // The node and the canvas come from the graph, which may draw after the card. Each render, as
-  // when the run reads again each second, finds them again.
-  const [anchor, setAnchor] = useState<HTMLElement | null>(null);
-  const [boundary, setBoundary] = useState<HTMLElement | null>(null);
-  useLayoutEffect(() => {
-    const node = nodeOf(member);
-    if (node !== anchor) setAnchor(node);
-    const wrap = document.getElementById("canvas-wrap");
-    if (wrap !== boundary) setBoundary(wrap);
-  });
 
   /** Closes the card and gives focus, with no scroll, to its node, or to `target`, such as the box. */
   const close = (target: () => HTMLElement | null = () => controlOf(member)) => {
@@ -185,7 +160,7 @@ export function MemberCard(props: { run: Run; member: string; onClose: () => voi
   const view = run.members.find((each) => each.name === member);
   const helper = run.helpers.find((each) => each.id === member);
   const end = member === "done" || member === "person" ? member : undefined;
-  const menuBoundary = phone ? null : boundary;
+  const menuBoundary = place.phone ? null : place.boundary;
   let body: ReactNode;
   if (view)
     body = (
@@ -215,44 +190,9 @@ export function MemberCard(props: { run: Run; member: string; onClose: () => voi
   else if (helper)
     body = <HelperCard helper={helper} ended={ENDED.includes(run.status)} titleId={titleId} boundary={menuBoundary} onClose={() => close()} />;
   else return null;
-  const className = end ? "pop small" : "pop";
-  const first = focusQuiet(() => popup.current?.querySelector<HTMLElement>("button, a"));
-
-  if (phone) {
-    return (
-      <Drawer.Root open onOpenChange={(open) => (open ? undefined : close())} swipeDirection="down">
-        <Drawer.Portal>
-          <Drawer.Backdrop className="sheet-scrim" />
-          <Drawer.Viewport>
-            <Drawer.Popup ref={popup} className={className} aria-labelledby={titleId} initialFocus={first} finalFocus={false}>
-              {body}
-            </Drawer.Popup>
-          </Drawer.Viewport>
-        </Drawer.Portal>
-      </Drawer.Root>
-    );
-  }
   return (
-    // Only Escape closes the card. A click outside it, such as on another node, selects that instead.
-    <Popover.Root open modal={false} onOpenChange={(open, details) => (open || details.reason !== "escape-key" ? undefined : close())}>
-      <Popover.Portal>
-        <Popover.Positioner
-          anchor={anchor}
-          side="right"
-          align="start"
-          sideOffset={12}
-          collisionBoundary={boundary ?? "clipping-ancestors"}
-          collisionPadding={8}
-          collisionAvoidance={{ side: "flip", align: "shift", fallbackAxisSide: "end" }}
-          positionMethod="fixed"
-          style={{ zIndex: 40 }}
-        >
-          {/* style.css makes .pop fixed. Here the positioner places it, so the popup stays in its flow. */}
-          <Popover.Popup ref={popup} className={className} style={{ position: "static" }} aria-labelledby={titleId} initialFocus={first} finalFocus={false}>
-            {body}
-          </Popover.Popup>
-        </Popover.Positioner>
-      </Popover.Portal>
-    </Popover.Root>
+    <CardPanel place={place} className={end ? "pop small" : "pop"} titleId={titleId} onDismiss={() => close()}>
+      {body}
+    </CardPanel>
   );
 }

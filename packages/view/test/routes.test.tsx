@@ -2,28 +2,29 @@ import { screen, waitFor, within } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
 import { router } from "../src/router.tsx";
 import { openAt } from "./helpers/app.tsx";
+import { catalogHome, catalogPaths } from "./helpers/catalog.ts";
 
 afterEach(() => {
   vi.unstubAllGlobals();
   localStorage.clear();
 });
 
-// Each route of DESIGN.md section 2 but the run's, and the h1 its page shows. A placeholder's h1 is
-// the screen, then each param.
+// Each route of DESIGN.md section 2 but the run's, and the h1 its page shows. A Build detail
+// page's h1 is the name of the thing it reads, from E's catalog.
 test.each([
   ["/", "Home"],
   ["/start", "Start a run"],
   ["/start?size=workflow&workflow=implement-ticket&project=web", "Start a run"],
   ["/workflows", "Workflows"],
-  ["/workflows/implement-ticket?project=billing-api", "Workflow, name implement-ticket"],
+  ["/workflows/implement-ticket?project=%2Fwork%2Fbilling-api", "implement-ticket"],
   ["/agents", "Agents"],
-  ["/agents/reviewer", "Agent, name reviewer"],
+  ["/agents/reviewer", "reviewer"],
   ["/skills", "Skills"],
-  ["/skills/release-notes", "Skill, name release-notes"],
+  ["/skills/release-notes?project=%2Fwork%2Fweb", "release-notes"],
   ["/mcp", "MCP servers"],
-  ["/mcp/linear", "MCP server, name linear"],
-])("%s renders its placeholder, %s", async (path, heading) => {
-  openAt(path);
+  ["/mcp/linear", "linear"],
+])("%s renders its page, %s", async (path, heading) => {
+  openAt(path, catalogHome, { gets: catalogPaths() });
   const main = await screen.findByRole("main");
   expect(await within(main).findByRole("heading", { level: 1, name: heading })).toBeInTheDocument();
   expect(within(main).getAllByRole("heading", { level: 1 })).toHaveLength(1);
@@ -63,6 +64,27 @@ test.each([
   await screen.findByRole("main");
   await waitFor(() => expect(router.state.matches.at(-1)?.routeId).toBe(routeId));
   expect(router.state.matches.at(-1)?.search).toEqual(search);
+});
+
+// A Build detail route reads ?project, a known project's dir, as a string, and drops every other
+// key and a value that is not a string. /mcp/$name reads no search.
+test.each([
+  ["/workflows/triage?project=%2Fwork%2Fweb", "/workflows/$name", { name: "triage" }, { project: "/work/web" }],
+  ["/agents/writer?project=%2Fwork%2Fweb", "/agents/$name", { name: "writer" }, { project: "/work/web" }],
+  ["/skills/release-notes?project=%2Fwork%2Fweb", "/skills/$name", { name: "release-notes" }, { project: "/work/web" }],
+  ["/workflows/triage?project=%2Fwork%2Fweb&other=1", "/workflows/$name", { name: "triage" }, { project: "/work/web" }],
+  ["/agents/writer?project=%2Fwork%2Fweb&member=x", "/agents/$name", { name: "writer" }, { project: "/work/web" }],
+  ["/skills/release-notes?other=1", "/skills/$name", { name: "release-notes" }, {}],
+  ["/agents/reviewer", "/agents/$name", { name: "reviewer" }, {}],
+  ["/agents/reviewer?project=42", "/agents/$name", { name: "reviewer" }, {}],
+  ["/mcp/linear?project=x", "/mcp/$name", { name: "linear" }, {}],
+])("%s matches %s with its params and its project", async (path, routeId, params, search) => {
+  openAt(path, catalogHome, { gets: catalogPaths() });
+  await screen.findByRole("main");
+  await waitFor(() => expect(router.state.matches.at(-1)?.routeId).toBe(routeId));
+  const match = router.state.matches.at(-1);
+  expect(match?.params).toEqual(params);
+  expect(match?.search).toEqual(search);
 });
 
 test.each(["/nowhere", "/runs", "/runs/r-7k2m/reviewer/more", "/workflow/implement-ticket"])(

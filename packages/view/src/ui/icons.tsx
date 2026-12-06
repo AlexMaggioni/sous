@@ -65,7 +65,8 @@ function DoneIcon() {
   );
 }
 
-function FailedIcon() {
+/** E's failed x: a failed run or member, and a workflow's sous check line with a warning or a problem. */
+export function FailedIcon() {
   return (
     <svg className="ico" viewBox="0 0 14 14" fill="none" stroke="var(--fail)" strokeWidth="1.6" strokeLinecap="round" aria-hidden="true">
       <path d="M3.5 3.5l7 7M10.5 3.5l-7 7" />
@@ -227,3 +228,38 @@ export function ChatIcon() {
 // ── member ──────────────────────────────────────────────────────────────────────────────────────
 
 // ── pages ───────────────────────────────────────────────────────────────────────────────────────
+
+// ── build ───────────────────────────────────────────────────────────────────────────────────────
+
+/** A workflow's row in the Build sidebar. */
+export function FlowIcon() {
+  return (
+    <Stroke>
+      <rect x="1.75" y="2" width="4" height="3.5" rx=".75" />
+      <rect x="8.25" y="8.5" width="4" height="3.5" rx=".75" />
+      <path d="M3.75 5.5v2.25c0 1 .75 1.75 1.75 1.75h2.75" />
+    </Stroke>
+  );
+}
+
+/** A skill's row in the Build sidebar, and a skill's chip. */
+export function SkillIcon() {
+  return (
+    <Stroke>
+      <path d="M2.75 2.75h3.5c.7 0 .75.5.75 1.25v7.25c0-.6-.4-1-1-1H2.75z" />
+      <path d="M11.25 2.75h-3.5c-.7 0-.75.5-.75 1.25v7.25c0-.6.4-1 1-1h3.25z" />
+    </Stroke>
+  );
+}
+
+/** An MCP server's row in the Build sidebar, and a server's chip. */
+export function PlugIcon() {
+  return (
+    <Stroke>
+      <path d="M5 2v2.5M9 2v2.5M3.75 4.5h6.5v2.25a3.25 3.25 0 0 1-6.5 0zM7 10v2.25" />
+    </Stroke>
+  );
+}
+
+// ── build: workflow ─────────────────────────────────────────────────────────────────────────────
+// The workflow page's sous check line uses CheckIcon and FailedIcon, above.

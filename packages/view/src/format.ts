@@ -1,5 +1,12 @@
+import type { Program } from "./api/contract.ts";
+
 // One format per unit, the same everywhere. A later ticket brings back the other formats of
 // a3294b40^'s format.ts when it calls them.
+
+const PROGRAMS: Record<Program, string> = { claude: "Claude Code", codex: "Codex" };
+
+/** A program as E's pages name it: Claude Code or Codex. */
+export const programName = (program: Program): string => PROGRAMS[program];
 
 const SEC = 1000;
 const MIN = 60 * SEC;

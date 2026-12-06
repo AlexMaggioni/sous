@@ -1,11 +1,10 @@
 import { Toggle } from "@base-ui/react/toggle";
 import { ToggleGroup } from "@base-ui/react/toggle-group";
-import { queryOptions, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { useId, useRef, useState, type FormEvent } from "react";
-import { getJson, postJson } from "../api/client.ts";
-import type { AgentRow, Home, Size, StartRequest, WorkflowRow, WorkflowView } from "../api/contract.ts";
-import { homeQuery } from "../api/queries.ts";
+import type { AgentRow, Home, Size, StartRequest, WorkflowRow } from "../api/contract.ts";
+import { agentsQuery, homeQuery, placeOf, useStartRun, workflowQuery, workflowsQuery } from "../api/queries.ts";
 import { AvatarSvg } from "../ui/avatar.tsx";
 import { PlusIcon, XIcon } from "../ui/icons.tsx";
 import { useToast } from "../ui/toast.tsx";
@@ -27,17 +26,6 @@ const SIZES: Array<{ size: Size; label: string; text: string }> = [
 
 const NO_AGENT = "None, a plain Claude Code session";
 const NO_AGENTS = "No agents found. Add one to .claude/agents.";
-
-/** GET /api/workflows: every workflow of the known projects and of the user. */
-const workflowsQuery = () => queryOptions({ queryKey: ["workflows"], queryFn: () => getJson<WorkflowRow[]>("/api/workflows") });
-/** GET /api/agents: every agent of the known projects and of the user. */
-const agentsQuery = () => queryOptions({ queryKey: ["agents"], queryFn: () => getJson<AgentRow[]>("/api/agents") });
-/** GET /api/workflows/<name>?project=<dir>: the workflow of that name that a start in `dir` runs. */
-const workflowQuery = (name: string, dir: string) =>
-  queryOptions({
-    queryKey: ["workflow", name, dir],
-    queryFn: () => getJson<WorkflowView>(`/api/workflows/${encodeURIComponent(name)}?project=${encodeURIComponent(dir)}`),
-  });
 
 /** A row of the user's, or of the project at `dir`, as resolveAgent and findWorkflow read them. */
 const usable = (dir: string) => (row: { project?: { dir: string } }) => !row.project || row.project.dir === dir;
@@ -94,7 +82,6 @@ export function StartPage() {
 function StartForm({ home, size }: { home: Home; size: Size }) {
   const search = useSearch({ from: "/start" });
   const navigate = useNavigate();
-  const queries = useQueryClient();
   const toast = useToast();
   const ids = useId();
   const [prompt, setPrompt] = useState("");
@@ -122,15 +109,7 @@ function StartForm({ home, size }: { home: Home; size: Size }) {
   const valueOf = (name: string) => inputs[`${flow?.file}:${name}`] ?? specs.find((each) => each.name === name)?.default ?? "";
 
   const set = (next: { project?: string; workflow?: string }) => void navigate({ to: "/start", search: (prev) => ({ ...prev, ...next }), replace: true });
-  const start = useMutation({
-    mutationFn: (request: StartRequest) => postJson("/runs", request),
-    onSuccess: (answer) => {
-      if (answer.run) void navigate({ to: "/runs/$id", params: { id: answer.run } });
-      else toast(answer.out.trim() || "sous serve started no run.");
-    },
-    onError: (error) => toast(error.message),
-    onSettled: () => queries.invalidateQueries({ queryKey: homeQuery().queryKey }),
-  });
+  const start = useStartRun();
 
   /** The request of the form, or none after it focuses the first field it needs. */
   const request = (): StartRequest | undefined => {
@@ -156,7 +135,14 @@ function StartForm({ home, size }: { home: Home; size: Size }) {
   const submit = (event: FormEvent) => {
     event.preventDefault();
     const sent = request();
-    if (sent && !start.isPending) start.mutate(sent);
+    if (sent && !start.isPending)
+      start.mutate(sent, {
+        onSuccess: (answer) => {
+          if (answer.run) void navigate({ to: "/runs/$id", params: { id: answer.run } });
+          else toast(answer.out.trim() || "sous serve started no run.");
+        },
+        onError: (error) => toast(error.message),
+      });
   };
 
   /**
@@ -253,7 +239,7 @@ function StartForm({ home, size }: { home: Home; size: Size }) {
             {flow ? (
               <span className="hint">
                 {flow.description ? `${sentence(flow.description)} ` : null}
-                <Link to="/workflows/$name" params={{ name: flow.name }} search={flow.project ? { project: flow.project.dir } : {}} style={{ textDecoration: "underline" }}>
+                <Link to="/workflows/$name" params={{ name: flow.name }} search={{ project: placeOf(flow.project) }} style={{ textDecoration: "underline" }}>
                   See its team
                 </Link>
               </span>

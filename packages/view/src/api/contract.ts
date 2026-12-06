@@ -103,7 +103,7 @@ export interface RefusedEntry { kind: "refused"; from: string; nobody: string; a
 export interface NoteEntry { kind: "note"; text: string; at: string } // store.ts Note, what sous itself says
 export interface HelperEntry { kind: "helper"; helper: HelperRow; at: string } // RunRecord.helpers, at is the helper run's createdAt
 
-// GET /api/workflows and /api/workflows/<name>?project=<name>
+// GET /api/workflows and /api/workflows/<name>?project=<dir>
 export interface InputSpec { name: string; type?: string; required: boolean; default?: string; description?: string } // workflow.ts
 export interface WorkflowRow {
   name: string; file: string; // workflow.ts parseWorkflow, Workflow.name, else the basename, and the path
@@ -129,7 +129,7 @@ export interface WorkflowView extends WorkflowRow {
   source: string; // the file's text, through redactKnownCredentials (decision 25)
 }
 
-// GET /api/agents and /api/agents/<name>?project=<name>
+// GET /api/agents and /api/agents/<name>?project=<dir>
 export interface AgentRow {
   name: string; program: Program; file: string; // as agents.ts resolveAgent finds the file
   project?: Project; // new B4, none for the user folders
@@ -149,7 +149,7 @@ export interface AgentView extends AgentRow {
   problems: string[]; // new B1, agents.ts agentProblems
 }
 
-// GET /api/skills and /api/skills/<name>?project=<name>, new, catalog.ts. name is the front
+// GET /api/skills and /api/skills/<name>?project=<dir>, new, catalog.ts. name is the front
 // matter's, else the folder's. program is claude for .claude/skills, codex for .agents/skills.
 export interface SkillRow { name: string; description?: string; file: string; project?: Project; program: Program; usedBy: AgentChip[] }
 export interface SkillView extends SkillRow { body: string } // body through redactKnownCredentials

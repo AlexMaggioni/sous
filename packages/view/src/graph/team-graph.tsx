@@ -1,18 +1,18 @@
-import { Position, ReactFlow, ViewportPortal } from "@xyflow/react";
+import { Position } from "@xyflow/react";
 import { useEffect, useMemo, useRef, useState } from "react";
-import type { Avatar, RouteView, Run } from "../api/contract.ts";
+import type { Avatar, Run, WorkflowView } from "../api/contract.ts";
 import type { Lit, Selection } from "../pages/run.tsx";
 import { memberLine } from "../pages/solo-card.tsx";
 import { centerGraph } from "./center.ts";
+import { FlowGraph, labelWidth } from "./flow-graph.tsx";
 import { type LayoutEdge, type LayoutNode, layoutTeam, type TeamLayout } from "./layout.ts";
-import { MemberNode, type MemberNodeData, type MemberNodeType } from "./member-node.tsx";
-import { Markers, markerOf, RouteEdge, type RouteEdgeData, type RouteEdgeType, RouteStops } from "./route-edge.tsx";
+import type { MemberNodeData, MemberNodeType } from "./member-node.tsx";
+import { markerOf, type RouteEdgeData, type RouteEdgeType } from "./route-edge.tsx";
+import { workflowFlow, workflowLabels } from "./workflow-flow.ts";
 
-// The team graph of a run: layoutTeam places it as E's graph() does, and React Flow draws it at
-// zoom 1 and its natural size inside #canvas, which scrolls natively (DESIGN section 5). Nothing
-// pans, zooms, drags or selects inside React Flow; a click on a node or a route calls onSelect.
-// The route stops, each route's label button or its hidden stop, sit in React Flow's viewport
-// portal, which comes after the nodes, so Tab reaches every node before any route, as in E.
+// The team graph of a run, and the graph of a workflow's team: layoutTeam places each as E's
+// graph() does, and FlowGraph draws it. On a run a click on a node or a route calls onSelect. A
+// workflow's graph has no state classes or counts, and only a click on a node selects.
 
 export interface TeamGraphProps {
   run: Run;
@@ -24,23 +24,8 @@ export interface TeamGraphProps {
   onSelect: (selection: Selection) => void;
 }
 
-const nodeTypes = { member: MemberNode };
 /** The member the graph leaves out, with its arrows and its helpers (Q8). */
 const OVERSEER = "overseer";
-const edgeTypes = { route: RouteEdge };
-
-/**
- * E's labelWidth, which guesses the width from the text: 7.3 px a character of a command and 12
- * more, else 62 for "approval", plus 20 for the fail icon and 24 for the count.
- */
-function labelWidth(route: Pick<RouteView, "run" | "approval" | "failLast" | "taken">): number {
-  let w = 0;
-  if (route.run) w += route.run.length * 7.3 + 12;
-  else if (route.approval) w += 62;
-  if (route.failLast) w += 20;
-  if (route.taken) w += 24;
-  return w;
-}
 
 /**
  * How often `member` wrote to the person. A member in team.asked with no route there has asked at
@@ -210,39 +195,22 @@ export function TeamGraph({ run, selection, lit, onSelect }: TeamGraphProps) {
   }, [layout, run.id]);
 
   if (!layout || !flow) return <div className="graph" />;
-  return (
-    <div className="graph" ref={root} style={{ width: layout.width, height: layout.height }}>
-      <Markers />
-      <ReactFlow
-        nodes={flow.nodes}
-        edges={flow.edges}
-        nodeTypes={nodeTypes}
-        edgeTypes={edgeTypes}
-        defaultViewport={{ x: 0, y: 0, zoom: 1 }}
-        minZoom={1}
-        maxZoom={1}
-        panOnDrag={false}
-        panOnScroll={false}
-        zoomOnScroll={false}
-        zoomOnPinch={false}
-        zoomOnDoubleClick={false}
-        preventScrolling={false}
-        autoPanOnNodeFocus={false}
-        nodesDraggable={false}
-        nodesConnectable={false}
-        nodesFocusable={false}
-        edgesFocusable={false}
-        elementsSelectable={false}
-        // The node's button takes the click, and React Flow passes it on here. With no click
-        // handler React Flow turns the node's pointer events off.
-        onNodeClick={(_, node) => node.data.onClick()}
-        onPaneClick={() => onSelect(null)}
-        proOptions={{ hideAttribution: true }}
-      >
-        <ViewportPortal>
-          <RouteStops edges={flow.edges} onFocus={setFocused} />
-        </ViewportPortal>
-      </ReactFlow>
-    </div>
-  );
+  return <FlowGraph layout={layout} nodes={flow.nodes} edges={flow.edges} onPaneClick={() => onSelect(null)} onFocusRoute={setFocused} graphRef={root} />;
+}
+
+export interface WorkflowGraphProps {
+  workflow: WorkflowView;
+  /** The member, done or person whose card is open, or null. */
+  selection: string | null;
+  /** A click on a node, which toggles its card, or on the empty graph, with null. */
+  onSelect: (selection: string | null) => void;
+}
+
+/** E's graph of a workflow's team, with no run: no helpers, no state classes and no counts. */
+export function WorkflowGraph({ workflow, selection, onSelect }: WorkflowGraphProps) {
+  const { team } = workflow;
+  const layout = useMemo(() => (team ? layoutTeam(team, workflowLabels(team), []) : null), [team]);
+  const flow = useMemo(() => (layout ? workflowFlow(workflow, layout, selection, onSelect) : null), [workflow, layout, selection, onSelect]);
+  if (!layout || !flow) return <div className="graph" />;
+  return <FlowGraph layout={layout} nodes={flow.nodes} edges={flow.edges} onPaneClick={() => onSelect(null)} onFocusRoute={() => undefined} />;
 }

@@ -354,5 +354,38 @@ Choices made while building, without the owner. Add one line each, with the reas
 - Decision: Start stays disabled until the picked workflow's inputs have loaded. Reason: an early click posted no inputs and got a 409.
 - Decision: Start for a team with no agent anywhere shows the toast "No agents found. Add one to .claude/agents.". Reason: the disabled select can't take focus, and E has no such case.
 - Decision: a click in `#canvas` clears the card and the filter unless it lands on a node, a route, the card or a button. Reason: E's handler clears on any other click there.
-- Decision: Message leaves an open @ list or approval note open. Reason: closing them pushed `box.tsx` past the 250-line cap, and both close on Escape.
+- Decision: Message leaves an open @ list or approval note open. Reason: closing them pushed `Box` past the 250-line cap for a function, and both close on Escape.
 - Decision: the @ list is named "Mention someone". Reason: its popup is a dialog, and axe fails a dialog with no name.
+- Decision: `?project` is the project's dir, URL-encoded, and `~` names the user's row, so every Build row links with it. Reason: with no `?project` sous serve answers with the serve folder's row first, so a user's agent that shares a name with the serve folder's had no URL.
+- Decision: a catalog detail read that sous serve answered, such as a 404, does not retry, and a read with no answer retries up to 3 times. Reason: "No such agent" showed only after about 7 s of retries.
+- Decision: a Build group's count shows once its list has loaded, and an agent with no model shows nothing in the age slot. Reason: E's counts come from loaded data, and E's agents all have a model.
+- Decision: a workflow's warning slot says "N problems" titled "sous check failed", "1 warning" titled "sous check has a warning", or "N warnings" titled "sous check has N warnings". Reason: G9, with E's title for one warning.
+- Decision: Start re-reads Home after a post without waiting for it, so its button enables before Home is read again. Reason: the post's answer is what Start acts on, and Start leaves the page on success.
+- Decision: a workflow's last runs list newest first by start time. Reason: the contract and `listRuns` sort that way, though E lists r-7k2m before r-3f9a.
+- Decision: triage's warning keeps catalog.ts's sentence, "The member triager has no agent file triager, so it runs as a plain Claude Code session.". Reason: E's line is the mock's wording, and the code's names the file.
+- Decision: the router writes `~` in a search as it is, not as `%7E`. Reason: URLSearchParams escapes it, and `?project=~` should read as typed.
+- Decision: an MCP row links with no `?project`. Reason: sous serve has one MCP page a name, with every config of that name.
+- Decision: a typed detail URL with no `?project` shows the serve folder's thing, else the user's, else the first other project's, and turns no sidebar row on. Reason: every row of the page links with `?project`, and a typed URL names no row.
+- Decision: a link from a run or a workflow to an agent, a workflow or a skill carries the dir it runs in, and sous serve answers with that project's thing, else the user's. Reason: that is the order a start resolves in, and the run knows its project, not the file's place. The sidebar row turns on only when that project holds the thing.
+- Decision: an MCP list row shows the distinct kinds and the first config's address, with no scope. Reason: G14 and DESIGN section 4 name only those; a server's page lists each config's scope.
+- Decision: an agent list row with no model shows only its program. Reason: E's row is "<program>, <model>", and "default" belongs on the agent page (G13).
+- Decision: a failed list read shows its message above an empty list. Reason: E has no such case, and the frame keeps its head.
+- Decision: the Tools row shows "all" for no tools line or an empty allow list, the allow list, "all but" the deny list, or both as "<allow>, not <deny>". Reason: G13 covers allow and deny alone.
+- Decision: an empty skills line shows a muted "none", and an agent with no instructions shows an empty box. Reason: E has neither case.
+- Decision: the agent page's "sous check" section shows only when the agent has problems. Reason: E's workflow page does the same.
+- Decision: the avatar swatches are named "Avatar shapes and colors". Reason: G12 asks for a name and gives none.
+- Decision: the MCP page shows each config as its own block, then one Used by block for the server. Reason: Used by belongs to the name, not to a config.
+- Decision: a project or local MCP config with no project shows the bare scope word. Reason: the contract allows it, and E has no such case.
+- Decision: on the workflow page a route label is a focusable button that selects nothing, and a click on it closes the card. Reason: E's route labels are buttons, and E's click handler filters by route only on a run page.
+- Decision: the workflow card shows Model only for a member with an agent file, and its Agent row says "built in" for setup. Reason: E's popMember on a workflow.
+- Decision: on the workflow page, done and "you" open E's end cards with no run. Reason: E's click handler opens popEnd on a workflow page too.
+- Decision: a workflow with problems shows an empty canvas. Reason: G9, and the contract sends no team.
+- Decision: a route's run command shows as the file writes it, with input placeholders left in. Reason: the workflow page shows the file, not a run.
+- Decision: the workflow page's Details tab sets the runview's tab-thread class, and the Team and Details tabs show only at 760 wide or less. Reason: `style.css` hides the canvas or the pane only by tab-team and tab-thread, as E's setTab does.
+- Decision: a user's workflow gets a Project select above Start, with here picked, and Start waits for Home. Reason: E's "in the project you pick" needs a place to pick it, and a start needs a project.
+- Decision: the workflow's Start leaves blank inputs out of the post and checks no required input first. Reason: Start's rule, and G8.
+- Decision: an input shows its description as its placeholder and as a hint below it. Reason: DESIGN section 11 asks for the hint, though E's pane has none.
+- Decision: a workflow's warnings show as written, and the last runs' ages are read when the page draws. Reason: the contract's warnings carry no "warning: " prefix, and the catalog reads do not poll.
+- Decision: the workflow page's source box takes focus with the Tab key and shows the focus ring. Reason: axe's scrollable-region-focusable rule fails a box that scrolls and cannot take focus, and E's box scrolls.
+- Decision: the build pages' browser story checks no sidebar row for a name that the user and a project share. Reason: E's catalog has no such pair, and the fixture holds E's catalog; the view's tests cover the pair with their own data.
+- Decision: the build pages' story starts a team of painter and sketcher, so gate 8 checks painter's avatar on its agent page, its sidebar row, its graph node and its thread message, and sketcher's pick on its page, its row and its node, at first and after a reload. Reason: gate 8 says "everywhere", and a session draws no graph node.

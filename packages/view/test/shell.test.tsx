@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, expect, test, vi } from "vitest";
 import { router } from "../src/router.tsx";
 import { homeWith, openAt, runRow } from "./helpers/app.tsx";
+import { agentRows, catalogPaths, mcpRows, skillRows, workflowRows } from "./helpers/catalog.ts";
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -75,8 +76,8 @@ test("the switch moves Run to Build and back, and opens the last page of each mo
 test("the switch opens / for a Run mode it never visited", async () => {
   windowOf(1440);
   const user = userEvent.setup();
-  openAt("/agents/reviewer", home);
-  await heading("Agent, name reviewer");
+  openAt("/agents/reviewer", home, { gets: catalogPaths() });
+  await heading("reviewer");
   expect(screen.getByRole("button", { name: "Build" })).toHaveAttribute("aria-pressed", "true");
   await user.click(screen.getByRole("button", { name: "Run" }));
   await heading("Home");
@@ -123,10 +124,10 @@ test.each(["/runs/r-7k2m", "/runs/r-7k2m/reviewer", "/runs/r-7k2m?member=x", "/r
   },
 );
 
-test("Run mode lists Home, Start a run and each run, and Build mode links its four pages with no counts", async () => {
+test("Run mode lists Home, Start a run and each run, and Build mode links its four pages with their counts", async () => {
   windowOf(1440);
   const user = userEvent.setup();
-  openAt("/", home);
+  openAt("/", home, { gets: catalogPaths() });
   const side = within(await screen.findByRole("complementary"));
   expect(side.getByRole("link", { name: /^Home/ })).toHaveAttribute("href", "/");
   expect(side.getByRole("link", { name: "Start a run" })).toHaveAttribute("href", "/start");
@@ -137,8 +138,13 @@ test("Run mode lists Home, Start a run and each run, and Build mode links its fo
   await user.click(screen.getByRole("button", { name: "Build" }));
   await heading("Workflows");
   const build = within(screen.getByRole("complementary"));
-  for (const [name, href] of [["Workflows", "/workflows"], ["Agents", "/agents"], ["Skills", "/skills"], ["MCP servers", "/mcp"]]) {
-    const link = build.getByRole("link", { name });
+  for (const [name, href] of [
+    [`Workflows ${workflowRows.length}`, "/workflows"],
+    [`Agents ${agentRows.length}`, "/agents"],
+    [`Skills ${skillRows.length}`, "/skills"],
+    [`MCP servers ${mcpRows.length}`, "/mcp"],
+  ]) {
+    const link = await build.findByRole("link", { name });
     expect(link).toHaveAttribute("href", href);
     expect(link.textContent).toBe(name);
   }

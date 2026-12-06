@@ -274,6 +274,36 @@ test("?project picks a row, and without it the serve folder's file wins, then th
   assert.equal(skillView(f.home, f.billing, "nobody"), undefined);
 });
 
+test("?project=~ picks the user's row, and none when only a project has the name", (t) => {
+  const f = fixture(t);
+  const agents = {
+    billing: put(join(f.billing, ".claude", "agents", "reviewer.md"), claude([])),
+    user: put(join(f.user, ".claude", "agents", "reviewer.md"), claude([])),
+  };
+  put(join(f.billing, ".claude", "agents", "builder.md"), claude([]));
+  assert.equal(agentView(f.home, f.billing, "reviewer")?.file, agents.billing);
+  assert.equal(agentView(f.home, f.billing, "reviewer", "~")?.file, agents.user);
+  assert.equal(agentView(f.home, f.billing, "builder", "~"), undefined);
+
+  const workflows = {
+    billing: put(join(f.billing, ".sous", "workflows", "deploy.md"), flow(["reviewer"])),
+    user: put(join(f.home.workflows, "deploy.md"), flow(["reviewer"])),
+  };
+  put(join(f.web, ".sous", "workflows", "ship.md"), flow(["reviewer"]));
+  assert.equal(workflowView(f.home, f.billing, "deploy")?.file, workflows.billing);
+  assert.equal(workflowView(f.home, f.billing, "deploy", "~")?.file, workflows.user);
+  assert.equal(workflowView(f.home, f.billing, "ship", "~"), undefined);
+
+  const skills = {
+    billing: put(join(f.billing, ".claude", "skills", "notes", "SKILL.md"), skill([])),
+    user: put(join(f.config, "skills", "notes", "SKILL.md"), skill([])),
+  };
+  put(join(f.billing, ".agents", "skills", "changelog", "SKILL.md"), skill([]));
+  assert.equal(skillView(f.home, f.billing, "notes")?.file, skills.billing);
+  assert.equal(skillView(f.home, f.billing, "notes", "~")?.file, skills.user);
+  assert.equal(skillView(f.home, f.billing, "changelog", "~"), undefined);
+});
+
 test("a workflow with a problem has the parser's problems and no team", (t) => {
   const f = fixture(t);
   const source = ["---", "team:", "  implementer:", "    to: [nobody]", "---", "Do it.", ""].join("\n");
@@ -688,5 +718,39 @@ test("sous serve answers one GET per catalog route, and a 404 Missing for a name
     const body = got.body as { error?: unknown };
     assert.equal(typeof body.error, "string", path);
     assert.deepEqual(Object.keys(body), ["error"], path);
+  }
+});
+
+test("sous serve answers ?project=~ with the user's row, and a 404 Missing for a name only a project has", async (t) => {
+  const f = fixture(t);
+  put(join(f.billing, ".claude", "agents", "reviewer.md"), claude([]));
+  const user = put(join(f.user, ".claude", "agents", "reviewer.md"), claude([]));
+  put(join(f.billing, ".sous", "workflows", "deploy.md"), flow(["reviewer"]));
+  put(join(f.billing, ".claude", "skills", "notes", "SKILL.md"), skill([]));
+
+  const controller = new AbortController();
+  let address: (port: number) => void = () => {};
+  const listening = new Promise<number>((resolve) => (address = resolve));
+  const io = {
+    out(text: string) {
+      const port = /127\.0\.0\.1:(\d+)/.exec(text);
+      if (port) address(Number(port[1]));
+    },
+    err() {},
+  };
+  const done = serve(f.home, { port: 0, open: false, cwd: f.billing, newPage: true, view: join(f.dir, "view"), signal: controller.signal }, async () => ({ code: 0, out: "", err: "" }), io);
+  t.after(async () => {
+    controller.abort();
+    assert.equal(await Promise.race([done, wait(5000, "still serving", { ref: false })]), 0);
+  });
+  const port = await listening;
+
+  const mine = await get(port, "/api/agents/reviewer?project=~");
+  assert.equal(mine.status, 200);
+  assert.equal((mine.body as { file: string }).file, user);
+  for (const path of ["/api/agents/nobody?project=~", "/api/workflows/deploy?project=~", "/api/skills/notes?project=~"]) {
+    const got = await get(port, path);
+    assert.equal(got.status, 404, path);
+    assert.deepEqual(Object.keys(got.body as object), ["error"], path);
   }
 });

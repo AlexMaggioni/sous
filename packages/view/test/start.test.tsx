@@ -189,6 +189,12 @@ test("a workflow name in both the user's folder and the project is listed once, 
   expect(offered).toEqual(["implement-ticket", "release-notes"]);
 });
 
+test("a user's workflow links to its page with ?project=~", async () => {
+  const main = await start("?size=workflow&workflow=release-notes");
+  await waitFor(() => expect(main.getByRole("combobox", { name: "Workflow" })).toHaveTextContent("release-notes"));
+  expect(main.getByRole("link", { name: "See its team" })).toHaveAttribute("href", "/workflows/release-notes?project=~");
+});
+
 test("A team with no agent picked focuses Add an agent and posts nothing", async () => {
   const user = userEvent.setup();
   const main = await start("?size=team");

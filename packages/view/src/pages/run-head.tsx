@@ -79,13 +79,17 @@ function Discard({ run }: { run: Run }) {
   );
 }
 
-/** What the run is: its workflow, one session, or its team. */
+/**
+ * What the run is: its workflow, one session, or its team. The workflow links with the run's
+ * project dir, which sous serve answers with that project's workflow, else the user's, the order a
+ * start resolves in.
+ */
 function What({ run }: { run: Run }) {
   if (run.workflow) {
     return (
       <span className="opt">
         Workflow{" "}
-        <Link to="/workflows/$name" params={{ name: run.workflow.name }}>
+        <Link to="/workflows/$name" params={{ name: run.workflow.name }} search={{ project: run.project.dir }}>
           <b>{run.workflow.name}</b>
         </Link>
       </span>

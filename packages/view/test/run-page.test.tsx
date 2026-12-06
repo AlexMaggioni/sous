@@ -343,3 +343,22 @@ test("Message on a session's solo card opens the folded pane, focuses the box to
   expect(chips()).toEqual(["agent"]);
   await waitFor(() => expect(screen.getByRole("textbox", { name: "Message" })).toHaveFocus());
 });
+
+/** The hrefs of the page's links to `path`, with whatever search each carries. */
+const hrefsTo = (path: string) =>
+  [...document.querySelectorAll("a")].map((link) => link.getAttribute("href") ?? "").filter((href) => href.split("?")[0] === path);
+
+test("the run head's workflow link opens the workflow with the run's project as ?project", async () => {
+  openAt("/runs/r-7k2m");
+  await paneOf();
+  const workflow = `/workflows/${r7k2m.workflow?.name}`;
+  await waitFor(() => expect(hrefsTo(workflow)).toEqual([`${workflow}?project=${encodeURIComponent(r7k2m.project.dir)}`]));
+});
+
+test("a member card's Agent link opens the agent with the run's project as ?project", async () => {
+  openAt("/runs/r-7k2m/reviewer");
+  const card = await screen.findByRole("dialog");
+  await within(card).findByRole("heading", { level: 3, name: "reviewer" });
+  const agent = within(card).getByRole("link", { name: "reviewer" });
+  expect(agent).toHaveAttribute("href", `/agents/reviewer?project=${encodeURIComponent(r7k2m.project.dir)}`);
+});

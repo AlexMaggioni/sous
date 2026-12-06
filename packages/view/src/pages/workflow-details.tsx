@@ -1,0 +1,200 @@
+import { useQuery } from "@tanstack/react-query";
+import { Link, useNavigate } from "@tanstack/react-router";
+import { Fragment, useId, useState, type FormEvent } from "react";
+import type { InputSpec, RunRow, WorkflowView } from "../api/contract.ts";
+import { homeQuery, useStartRun } from "../api/queries.ts";
+import { shortAge } from "../shell/run-groups.ts";
+import { FailedIcon, RunIcon } from "../ui/icons.tsx";
+import { useToast } from "../ui/toast.tsx";
+import { StartSelect } from "./start-select.tsx";
+
+// E's details pane of a workflow (app.js:741-749), headed "Workflow": Start with the inputs, the
+// brief, sous check, the last runs and the source file. Above 760 wide it sits beside the stage,
+// and at 760 or less it is the page's Details tab.
+
+/**
+ * E's Start of a workflow. Each input has its name, "required" when it is, its default as the value,
+ * and its description as the placeholder and the hint. A project's workflow starts in its project.
+ * A user's workflow starts in the project the select picks, the folder sous serve started in at
+ * first. Start posts a workflow StartRequest with each input that is not blank, and checks no
+ * required input first: sous serve refuses a start that lacks one, and its err shows as a toast
+ * (G8). Start is disabled while the post is out, and the answer's run opens.
+ */
+function StartSection({ workflow }: { workflow: WorkflowView }) {
+  const home = useQuery(homeQuery()).data;
+  const navigate = useNavigate();
+  const toast = useToast();
+  const ids = useId();
+  const start = useStartRun();
+  const [values, setValues] = useState<Record<string, string>>({});
+  const [picked, setPicked] = useState<string | null>(null);
+
+  const projects = home?.projects ?? [];
+  const chosen = picked !== null && projects.some((project) => project.dir === picked) ? picked : home?.here.dir;
+  const dir = workflow.project?.dir ?? chosen;
+  const valueOf = (input: InputSpec) => values[input.name] ?? input.default ?? "";
+
+  const submit = (event: FormEvent) => {
+    event.preventDefault();
+    if (dir === undefined || start.isPending) return;
+    const inputs: Record<string, string> = {};
+    for (const input of workflow.inputs) {
+      const value = valueOf(input).trim();
+      if (value) inputs[input.name] = value;
+    }
+    start.mutate(
+      { project: dir, size: "workflow", workflow: workflow.name, inputs },
+      {
+        onSuccess: (answer) => {
+          if (answer.run) void navigate({ to: "/runs/$id", params: { id: answer.run } });
+          else toast(answer.out.trim() || "sous serve started no run.");
+        },
+        onError: (error) => toast(error.message),
+      },
+    );
+  };
+
+  return (
+    <form className="sec first" id="wf-start" onSubmit={submit}>
+      <h2>Start</h2>
+      {workflow.inputs.map((input) => (
+        <div key={input.name} className="field stack">
+          <label htmlFor={`${ids}-${input.name}`}>
+            {input.name} {input.required ? <span className="req">required</span> : null}
+          </label>
+          <input
+            id={`${ids}-${input.name}`}
+            value={valueOf(input)}
+            placeholder={input.description}
+            onChange={(event) => setValues({ ...values, [input.name]: event.target.value })}
+          />
+          {input.description ? <span className="hint">{input.description}</span> : null}
+        </div>
+      ))}
+      {workflow.project || !home ? null : (
+        <div className="field stack">
+          <StartSelect
+            label="Project"
+            value={chosen ?? null}
+            choices={projects.map((project) => ({ value: project.dir, label: project.name }))}
+            onChange={(value) => value && setPicked(value)}
+          />
+        </div>
+      )}
+      <div className="form-foot">
+        <button type="submit" className="btn ink sm" disabled={start.isPending || dir === undefined}>
+          Start
+        </button>
+        <span className="muted">in {workflow.project?.name ?? "the project you pick"}</span>
+      </div>
+    </form>
+  );
+}
+
+/** E's brief, with each {{name}} marked as a placeholder. */
+function Brief({ brief }: { brief: string }) {
+  // split with a capture keeps each {{name}} at an odd index.
+  const parts = brief.split(/(\{\{\w+\}\})/);
+  return (
+    <div className="sec">
+      <h2>Brief</h2>
+      <div className="box pre">
+        {parts.map((part, at) =>
+          at % 2 === 1 ? (
+            <span key={at} className="ph">
+              {part}
+            </span>
+          ) : (
+            <Fragment key={at}>{part}</Fragment>
+          ),
+        )}
+      </div>
+    </div>
+  );
+}
+
+/** E's sous check section: each problem, then each warning. A workflow with neither has none. */
+function Check({ workflow }: { workflow: WorkflowView }) {
+  const lines = [...workflow.problems, ...workflow.warnings];
+  if (lines.length === 0) return null;
+  return (
+    <div className="sec">
+      <h2>sous check</h2>
+      {lines.map((line, at) => (
+        <div key={at} className="check-line">
+          <FailedIcon />
+          <span>{line}</span>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/** The whole minutes before `now` of a run's end, else of its start, as E's last runs age a run. */
+const minutesSince = (run: RunRow, now: number) => Math.max(0, Math.floor((now - Date.parse(run.endedAt ?? run.createdAt)) / 60_000));
+
+/** E's last runs of the file: each run's icon, title and short age, linking to its page. */
+function LastRuns({ workflow }: { workflow: WorkflowView }) {
+  const now = Date.now();
+  return (
+    <div className="sec">
+      <h2>
+        Last runs <span className="n">{workflow.runs.length}</span>
+      </h2>
+      <div className="rows">
+        {workflow.runs.length === 0 ? <p className="muted">No runs yet.</p> : null}
+        {workflow.runs.map((run) => (
+          <Link key={run.id} className="row" to="/runs/$id" params={{ id: run.id }}>
+            <RunIcon status={run.status} />
+            <span className="t">{run.title}</span>
+            <span className="r">{shortAge(minutesSince(run, now))}</span>
+          </Link>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/**
+ * E's source file, each line numbered from 1. A long line scrolls the pre sideways, so the pre
+ * takes the focus, and the arrow keys scroll it (gate 12, axe's scrollable-region-focusable).
+ */
+function Source({ source }: { source: string }) {
+  const lines = source.replace(/\n$/, "").split("\n");
+  return (
+    <div className="sec">
+      <h2>Source file</h2>
+      <div className="box">
+        <pre className="code" tabIndex={0}>
+          {lines.map((line, at) => (
+            <Fragment key={at}>
+              {at > 0 ? "\n" : null}
+              <span className="ln">{at + 1}</span>
+              {line}
+            </Fragment>
+          ))}
+        </pre>
+      </div>
+    </div>
+  );
+}
+
+/** E's details pane of a workflow, in its pane slot. */
+export function WorkflowDetails({ workflow }: { workflow: WorkflowView }) {
+  return (
+    <div className="pane-slot">
+      <aside className="pane details" aria-label="Workflow details">
+        <div className="pane-head">
+          <h2>Workflow</h2>
+        </div>
+        <div className="details-body">
+          <StartSection workflow={workflow} />
+          <Brief brief={workflow.brief} />
+          <Check workflow={workflow} />
+          <LastRuns workflow={workflow} />
+          {workflow.source ? <Source source={workflow.source} /> : null}
+        </div>
+      </aside>
+    </div>
+  );
+}

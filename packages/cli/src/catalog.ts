@@ -47,14 +47,19 @@ function sorted<T extends { name: string; project?: Project }>(places: Places, r
   return rows.sort((a, b) => a.name.localeCompare(b.name) || orderOf(places, a.project) - orderOf(places, b.project));
 }
 
+/** The ?project of the user's row. A project's dir is an absolute path, so it is never "~". */
+const USER_PLACE = "~";
+
 /**
- * The row of a detail page. ?project takes that project's row, else the user's, and a dir no known
- * project has gives none. Without it, the serve folder's row, else the user's, else the first other
- * project's by name.
+ * The row of a detail page. ?project=~ takes the user's row, or none when the user has no row of
+ * that name. Any other ?project takes that project's row, else the user's, and a dir no known
+ * project has gives none. Without ?project, as a typed URL has it, the serve folder's row, else the
+ * user's, else the first other project's by name.
  */
 function pickRow<T extends { name: string; project?: Project }>(places: Places, rows: T[], name: string, project: string | undefined): T | undefined {
   const named = rows.filter((row) => row.name === name);
   const user = named.find((row) => !row.project);
+  if (project === USER_PLACE) return user;
   if (project !== undefined) return named.find((row) => row.project?.dir === project) ?? (places.projects.some((one) => one.dir === project) ? user : undefined);
   return named.find((row) => row.project?.dir === places.here.dir) ?? user ?? named[0];
 }

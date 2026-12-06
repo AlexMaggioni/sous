@@ -1,15 +1,18 @@
-import { createRootRoute, createRoute, createRouter, useMatch, useParams } from "@tanstack/react-router";
+import { createRootRoute, createRoute, createRouter, defaultStringifySearch, useMatch } from "@tanstack/react-router";
 import type { Size } from "./api/contract.ts";
+import { AgentPage } from "./pages/agent.tsx";
+import { CatalogList, type ListKind } from "./pages/catalog-list.tsx";
 import { HomePage } from "./pages/home.tsx";
+import { McpPage } from "./pages/mcp.tsx";
 import { NotFound } from "./pages/not-found.tsx";
-import { Placeholder } from "./pages/placeholder.tsx";
 import { RunPage, type RunSearch } from "./pages/run.tsx";
+import { SkillPage } from "./pages/skill.tsx";
 import { StartPage } from "./pages/start.tsx";
+import { WorkflowPage } from "./pages/workflow.tsx";
 import { Shell } from "./shell/shell.tsx";
 
-// The routes of DESIGN.md section 2, as code routes on paths from /. A Build screen is a
-// placeholder until its stage builds it. A path that names no route shows the not-found page in
-// the shell.
+// The routes of DESIGN.md section 2, as code routes on paths from /. A path that names no route
+// shows the not-found page in the shell.
 
 const root = createRootRoute({ component: Shell, notFoundComponent: NotFound });
 
@@ -65,38 +68,93 @@ const runRoute = createRoute({
 });
 const memberRoute = createRoute({ getParentRoute: () => runRoute, path: "$member", component: () => null });
 
-/** A Build screen with no params. */
-function page<P extends string>(path: P, screen: string) {
-  return createRoute({ getParentRoute: () => root, path, component: () => <Placeholder screen={screen} /> });
+/** The search of a Build page that names one thing: the dir of the project whose thing it is, or ~ for the user's (G1). */
+interface ThingSearch {
+  project?: string;
 }
 
-/** A Build page that names one thing, such as /agents/$name. */
-function named<P extends `/${string}/$name`>(path: P, screen: string) {
-  return createRoute({
-    getParentRoute: () => root,
-    path,
-    component: function Named() {
-      const { name = "" } = useParams({ strict: false });
-      return <Placeholder screen={screen} params={{ name }} />;
-    },
-  });
+/**
+ * The search of /workflows/$name, /agents/$name and /skills/$name. ?project is kept only as a
+ * string that is not empty: the router reads ?project=42 as the number 42, which names no dir, so
+ * it is dropped, as is every other key.
+ */
+function thingSearch(search: Record<string, unknown>): ThingSearch {
+  const kept: Record<string, string | undefined> = {};
+  for (const key of Object.keys(search)) kept[key] = undefined;
+  const { project } = search;
+  kept.project = typeof project === "string" && project !== "" ? project : undefined;
+  return kept;
 }
+
+/** A Build list, such as /agents. */
+const list = (kind: ListKind) => createRoute({ getParentRoute: () => root, path: `/${kind}`, component: () => <CatalogList key={kind} kind={kind} /> });
+
+const workflowRoute = createRoute({
+  getParentRoute: () => root,
+  path: "/workflows/$name",
+  validateSearch: thingSearch,
+  component: function Workflow() {
+    const { name } = workflowRoute.useParams();
+    const { project } = workflowRoute.useSearch();
+    return <WorkflowPage key={`${name}\n${project ?? ""}`} name={name} project={project} />;
+  },
+});
+
+const agentRoute = createRoute({
+  getParentRoute: () => root,
+  path: "/agents/$name",
+  validateSearch: thingSearch,
+  component: function Agent() {
+    const { name } = agentRoute.useParams();
+    const { project } = agentRoute.useSearch();
+    return <AgentPage key={`${name}\n${project ?? ""}`} name={name} project={project} />;
+  },
+});
+
+const skillRoute = createRoute({
+  getParentRoute: () => root,
+  path: "/skills/$name",
+  validateSearch: thingSearch,
+  component: function Skill() {
+    const { name } = skillRoute.useParams();
+    const { project } = skillRoute.useSearch();
+    return <SkillPage key={`${name}\n${project ?? ""}`} name={name} project={project} />;
+  },
+});
+
+// An MCP server has one page for all its configs, so /mcp/$name takes no search.
+const mcpRoute = createRoute({
+  getParentRoute: () => root,
+  path: "/mcp/$name",
+  validateSearch: (search: Record<string, unknown>) => strings(search, []),
+  component: function Mcp() {
+    const { name } = mcpRoute.useParams();
+    return <McpPage key={name} name={name} />;
+  },
+});
 
 const routeTree = root.addChildren([
   homeRoute,
   startRoute,
   runRoute.addChildren([memberRoute]),
-  page("/workflows", "Workflows"),
-  named("/workflows/$name", "Workflow"),
-  page("/agents", "Agents"),
-  named("/agents/$name", "Agent"),
-  page("/skills", "Skills"),
-  named("/skills/$name", "Skill"),
-  page("/mcp", "MCP servers"),
-  named("/mcp/$name", "MCP server"),
+  list("workflows"),
+  workflowRoute,
+  list("agents"),
+  agentRoute,
+  list("skills"),
+  skillRoute,
+  list("mcp"),
+  mcpRoute,
 ]);
 
-export const router = createRouter({ routeTree });
+/**
+ * The search of a URL the page makes, as TanStack Router writes it, but with "~" as it is. ~ needs
+ * no escape in a URL, and URLSearchParams writes it as %7E, so a user's row would link with
+ * ?project=%7E. A "%7E" of the text itself is written as %257E, so only a tilde changes.
+ */
+const stringifySearch = (search: Record<string, unknown>) => defaultStringifySearch(search).replaceAll("%7E", "~");
+
+export const router = createRouter({ routeTree, stringifySearch });
 
 declare module "@tanstack/react-router" {
   interface Register {

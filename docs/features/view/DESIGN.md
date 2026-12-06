@@ -114,7 +114,7 @@ export interface RefusedEntry { kind: "refused"; from: string; nobody: string; a
 export interface NoteEntry { kind: "note"; text: string; at: string } // store.ts Note, what sous itself says
 export interface HelperEntry { kind: "helper"; helper: HelperRow; at: string } // RunRecord.helpers, at is the helper run's createdAt
 
-// GET /api/workflows and /api/workflows/<name>?project=<name>
+// GET /api/workflows and /api/workflows/<name>?project=<dir>
 export interface InputSpec { name: string; type?: string; required: boolean; default?: string; description?: string } // workflow.ts
 export interface WorkflowRow {
   name: string; file: string; // workflow.ts parseWorkflow, Workflow.name, else the basename, and the path
@@ -140,7 +140,7 @@ export interface WorkflowView extends WorkflowRow {
   source: string; // the file's text, through redactKnownCredentials (decision 25)
 }
 
-// GET /api/agents and /api/agents/<name>?project=<name>
+// GET /api/agents and /api/agents/<name>?project=<dir>
 export interface AgentRow {
   name: string; program: Program; file: string; // as agents.ts resolveAgent finds the file
   project?: Project; // new B4, none for the user folders
@@ -160,7 +160,7 @@ export interface AgentView extends AgentRow {
   problems: string[]; // new B1, agents.ts agentProblems
 }
 
-// GET /api/skills and /api/skills/<name>?project=<name>, new, catalog.ts. name is the front
+// GET /api/skills and /api/skills/<name>?project=<dir>, new, catalog.ts. name is the front
 // matter's, else the folder's. program is claude for .claude/skills, codex for .agents/skills.
 export interface SkillRow { name: string; description?: string; file: string; project?: Project; program: Program; usedBy: AgentChip[] }
 export interface SkillView extends SkillRow { body: string } // body through redactKnownCredentials
@@ -220,16 +220,19 @@ The page's routes are path routes in TanStack Router, written as code routes.
 | Screen in PLAN.md | Route |
 | --- | --- |
 | Home | `/` |
-| Start a run | `/start?size=session\|team\|workflow&workflow=<name>&project=<name>` |
+| Start a run | `/start?size=session\|team\|workflow&workflow=<name>&project=<dir>` |
 | Run, in each of its states | `/runs/$id`, with `?from=<a>&to=<b>` to filter by a route, or `?member=<name>` to filter by a member with the card closed |
 | Run, a member's card | `/runs/$id/$member`, which opens the card and filters to the member |
-| Workflow | `/workflows`, `/workflows/$name?project=<name>` |
-| Agents, and one agent | `/agents`, `/agents/$name?project=<name>` |
-| Skills, and one skill | `/skills`, `/skills/$name?project=<name>` |
+| Workflow | `/workflows`, `/workflows/$name?project=<dir>` |
+| Agents, and one agent | `/agents`, `/agents/$name?project=<dir>` |
+| Skills, and one skill | `/skills`, `/skills/$name?project=<dir>` |
 | MCP servers, and one server | `/mcp`, `/mcp/$name` |
 
-`?project` picks a row when two places hold the same name. Without it a detail page shows the
-serve folder's file, else the user's, else the first other project's by name.
+`?project` is the project's dir, URL-encoded, or `~` for the user's, and picks a row when two
+places hold the same name. Every Build row links with it, and a link from a run or a workflow
+carries the dir it runs in, which sous serve answers with that project's file, else the user's. A
+typed URL without it shows the serve folder's file, else the user's, else the first other
+project's by name.
 
 **Selection.** A click on a member node goes to `/runs/$id/$member`, which opens its card and
 filters the thread at once. A second click on it, Escape, the card's close button or a click on
@@ -245,7 +248,7 @@ The server answers these requests.
 | --- | --- | --- |
 | GET `/api/home` | | `Home` |
 | GET `/api/runs/<id>` | | `Run`, or 404 `Missing` |
-| GET `/api/<kind>` and `/api/<kind>/<name>?project=<name>`, for workflows, agents, skills and mcp | | the kind's `Row[]` and `View` |
+| GET `/api/<kind>` and `/api/<kind>/<name>?project=<dir>`, for workflows, agents, skills and mcp | | the kind's `Row[]` and `View` |
 | GET `/api/join-apps` | | `JoinApps` |
 | POST `/runs/<id>/tell` and `/runs/<id>/approve` | `TellRequest`, `ApproveRequest` | `Answer`, kept, with `members` and `note` new |
 | POST `/runs/<id>/stop` and `/runs/<id>/resume` | `{}` | `Answer`, kept |
@@ -937,10 +940,98 @@ Decided while building stage 4:
     route's label, edge or stop, the card, or a button. Reason: E's handler clears on any other
     click in `#canvas`, and returns first for an element that acts on its own.
 72. Decision: Message leaves an open @ list or approval note as it is, and only sets the box's mode
-    and receiver. Reason: E rebuilds the box, which closes both, but resetting them pushed
-    `box.tsx` past the architecture test's 250 lines, and both close on Escape.
+    and receiver. Reason: E rebuilds the box, which closes both, but resetting them pushed `Box`
+    past the architecture test's cap of 250 lines for a function, and both close on Escape.
 73. Decision: the @ list is named "Mention someone", on cmdk's listbox and on Base UI's popup.
     Reason: the popup is a dialog, and axe fails a dialog with no name. E's list has none.
+
+Decided while building stage 5:
+
+74. Decision: `?project` is the project's dir, URL-encoded, and `~` names the user's row, so every
+    Build row links with it. Reason: with no `?project` sous serve answers with the serve folder's
+    row first, so a user's agent that shares a name with the serve folder's had no URL.
+75. Decision: a catalog detail read that sous serve answered, such as a 404, does not retry, and a
+    read with no answer retries up to 3 times. Reason: "No such agent" showed only after about 7 s
+    of retries.
+76. Decision: a Build group's count shows once its list has loaded, and an agent with no model
+    shows nothing in the age slot. Reason: E's counts come from loaded data, and E's agents all
+    have a model.
+77. Decision: a workflow's warning slot says "N problems" titled "sous check failed", "1 warning"
+    titled "sous check has a warning", or "N warnings" titled "sous check has N warnings". Reason:
+    G9, with E's title for one warning.
+78. Decision: Start re-reads Home after a post without waiting for it, so its button enables before
+    Home is read again. Reason: the post's answer is what Start acts on, and Start leaves the page
+    on success.
+79. Decision: a workflow's last runs list newest first by start time. Reason: the contract and
+    `listRuns` sort that way, though E lists r-7k2m before r-3f9a.
+80. Decision: triage's warning keeps catalog.ts's sentence, "The member triager has no agent file
+    triager, so it runs as a plain Claude Code session.". Reason: E's line is the mock's wording,
+    and the code's names the file.
+81. Decision: the router writes `~` in a search as it is, not as `%7E`. Reason: URLSearchParams
+    escapes it, and `?project=~` should read as typed.
+82. Decision: an MCP row links with no `?project`. Reason: sous serve has one MCP page a name, with
+    every config of that name.
+83. Decision: a typed detail URL with no `?project` shows the serve folder's thing, else the
+    user's, else the first other project's, and turns no sidebar row on. Reason: every row of the
+    page links with `?project`, and a typed URL names no row.
+84. Decision: a link from a run or a workflow to an agent, a workflow or a skill carries the dir it
+    runs in, and sous serve answers with that project's thing, else the user's. Reason: that is the
+    order a start resolves in, and the run knows its project, not the file's place. The sidebar row
+    turns on only when that project holds the thing.
+85. Decision: an MCP list row shows the distinct kinds and the first config's address, with no
+    scope. Reason: G14 and DESIGN section 4 name only those; a server's page lists each config's
+    scope.
+86. Decision: an agent list row with no model shows only its program. Reason: E's row is
+    "<program>, <model>", and "default" belongs on the agent page (G13).
+87. Decision: a failed list read shows its message above an empty list. Reason: E has no such case,
+    and the frame keeps its head.
+88. Decision: the Tools row shows "all" for no tools line or an empty allow list, the allow list,
+    "all but" the deny list, or both as "<allow>, not <deny>". Reason: G13 covers allow and deny
+    alone.
+89. Decision: an empty skills line shows a muted "none", and an agent with no instructions shows an
+    empty box. Reason: E has neither case.
+90. Decision: the agent page's "sous check" section shows only when the agent has problems. Reason:
+    E's workflow page does the same.
+91. Decision: the avatar swatches are named "Avatar shapes and colors". Reason: G12 asks for a name
+    and gives none.
+92. Decision: the MCP page shows each config as its own block, then one Used by block for the
+    server. Reason: Used by belongs to the name, not to a config.
+93. Decision: a project or local MCP config with no project shows the bare scope word. Reason: the
+    contract allows it, and E has no such case.
+94. Decision: on the workflow page a route label is a focusable button that selects nothing, and a
+    click on it closes the card. Reason: E's route labels are buttons, and E's click handler
+    filters by route only on a run page.
+95. Decision: the workflow card shows Model only for a member with an agent file, and its Agent row
+    says "built in" for setup. Reason: E's popMember on a workflow.
+96. Decision: on the workflow page, done and "you" open E's end cards with no run. Reason: E's
+    click handler opens popEnd on a workflow page too.
+97. Decision: a workflow with problems shows an empty canvas. Reason: G9, and the contract sends no
+    team.
+98. Decision: a route's run command shows as the file writes it, with input placeholders left in.
+    Reason: the workflow page shows the file, not a run.
+99. Decision: the workflow page's Details tab sets the runview's tab-thread class, and the Team and
+    Details tabs show only at 760 wide or less. Reason: `style.css` hides the canvas or the pane
+    only by tab-team and tab-thread, as E's setTab does.
+100. Decision: a user's workflow gets a Project select above Start, with here picked, and Start
+    waits for Home. Reason: E's "in the project you pick" needs a place to pick it, and a start
+    needs a project.
+101. Decision: the workflow's Start leaves blank inputs out of the post and checks no required
+    input first. Reason: Start's rule, and G8.
+102. Decision: an input shows its description as its placeholder and as a hint below it. Reason:
+    DESIGN section 11 asks for the hint, though E's pane has none.
+103. Decision: a workflow's warnings show as written, and the last runs' ages are read when the
+    page draws. Reason: the contract's warnings carry no "warning: " prefix, and the catalog reads
+    do not poll.
+104. Decision: the workflow page's source box takes focus with the Tab key and shows the focus
+    ring. Reason: axe's scrollable-region-focusable rule fails a box that scrolls and cannot take
+    focus, and E's box scrolls.
+105. Decision: the build pages' browser story checks no sidebar row for a name that the user and a
+    project share. Reason: E's catalog has no such pair, and the fixture holds E's catalog; the
+    view's tests cover the pair with their own data.
+106. Decision: the build pages' story starts a team of painter and sketcher, so gate 8 checks
+    painter's avatar on its agent page, its sidebar row, its graph node and its thread message, and
+    sketcher's pick on its page, its row and its node, at first and after a reload. Reason: gate 8
+    says "everywhere", and a session draws no graph node.
 
 ## 11. E behavior checklist
 
@@ -1146,7 +1237,7 @@ builds it. Texts are E's, word for word. The build-planner makes tickets from th
   and E's text on where the avatar shows.
 - List rows show a workflow's project or "every project", an agent's program and model with a
   disabled "New agent", a skill's "used by" and the agent names of `usedBy` or "no agent lists
-  it", and an MCP server's kind, address (decision 12) and where.
+  it", and an MCP server's kinds and its first config's address (decision 12).
 - A skill page has File and Used by, the agent chips of `usedBy` with their avatars, or "No agent
   lists it. Agents with every skill, such as Codex ones, still load it." An MCP page has Kind,
   Address, Scope, Secrets (the env, or "none") and Used by, the agent chips with their avatars, or
