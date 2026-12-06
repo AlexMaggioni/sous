@@ -174,9 +174,13 @@ async function agentScreen(page: Page, url: string, fixture: Fixture): Promise<v
   const file = join(fixture.user, ".claude", "agents", "reviewer.md");
   assert.equal(rowOf(rows, "File"), `~${file.slice(fixture.user.length)}`);
 
-  // The instructions are the file's body, and Used by lists implement-ticket in billing-api.
+  // The instructions are the file's body, rendered as a document: each of its paragraphs is a p
+  // with its whole text, and the document holds nothing else. Used by lists implement-ticket in
+  // billing-api.
   const body = readFileSync(file, "utf8").split("---\n").slice(2).join("---\n").trim();
-  assert.equal((await main.locator(".box.pre").innerText()).trim(), body);
+  const instructions = main.locator(".sec", { has: page.getByRole("heading", { level: 2, name: "Instructions" }) }).locator(".doc");
+  assert.deepEqual(await instructions.locator(":scope > *").allInnerTexts(), body.split("\n\n"));
+  assert.equal(await instructions.locator(":scope > :not(p)").count(), 0, "the agent's document is its paragraphs only");
   await main.getByRole("heading", { level: 2, name: /^Used by/ }).waitFor({ state: "visible" });
   assert.equal(squash(await main.getByRole("heading", { level: 2, name: /^Used by/ }).textContent()), "Used by 1");
   const used = main.locator("a.row", { hasText: "implement-ticket" });
@@ -230,6 +234,11 @@ async function skillScreens(page: Page, url: string, fixture: Fixture): Promise<
     ["Used by", "R reviewer"],
   ]);
   assert.equal(await main.getByRole("link", { name: "reviewer" }).getAttribute("href"), "/agents/reviewer?project=~");
+  // Below the rows, the Instructions section shows SKILL.md's body as a document of one paragraph.
+  const skillBody = readFileSync(join(fixture.user, ".claude", "skills", "reviewing", "SKILL.md"), "utf8").split("---\n").slice(2).join("---\n").trim();
+  const instructions = main.locator(".sec", { has: page.getByRole("heading", { level: 2, name: "Instructions" }) }).locator(".doc");
+  assert.deepEqual(await instructions.locator(":scope > *").allInnerTexts(), [skillBody]);
+  assert.equal(await instructions.locator(":scope > :not(p)").count(), 0, "the skill's document is its one paragraph");
   await axe(page);
 
   await page.goto(new URL("/skills/security-review?project=~", url).href);

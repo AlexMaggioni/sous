@@ -181,10 +181,37 @@ function claudeAgent(fields: Record<string, string>, body: string): string {
 /** A SKILL.md with its name and description. */
 const skill = (name: string, description: string, body: string) => `---\nname: ${name}\ndescription: ${description}\n---\n${body}\n`;
 
+/**
+ * The body of writing-tests: E's line under a heading, with one bold word, then a nested list, a
+ * code block and a table, so the skill page shows a Markdown document. The code line and the table's paths are
+ * wider than a phone, so each scrolls inside its own box at 375.
+ */
+export const WRITING_TESTS_BODY = [
+  "# Writing tests",
+  "",
+  "Write each test the ticket lists **before** the code, and see it fail for the reason the ticket expects.",
+  "",
+  "## Steps",
+  "",
+  "1. Read the ticket and the docstrings it names.",
+  "2. Write the tests, then run them:",
+  "   - each fails for a missing behavior",
+  "   - none fails for an import error",
+  "",
+  "```sh",
+  "node ../../test/with-temp-home.mjs ../../node_modules/.bin/tsx --test test/browser/width.test.ts",
+  "```",
+  "",
+  "| Check | Command | File |",
+  "| --- | --- | --- |",
+  "| Types | `pnpm typecheck` | `packages/view/tsconfig.json` |",
+  "| Width | `tsx --test` | `packages/cli/test/browser/width.test.ts` |",
+].join("\n");
+
 /** E's user skills, by name: the description and the body. */
 const USER_SKILLS: Record<string, [string, string]> = {
   implementing: ["How the implementer makes a ticket's tests pass and answers review blockers", "Make the ticket's tests pass, keep the rest green, and fix each blocker the reviewer names."],
-  "writing-tests": ["How a ticket's tests are written, labeled and judged", "Write each test the ticket lists before the code, and see it fail for the reason the ticket expects."],
+  "writing-tests": ["How a ticket's tests are written, labeled and judged", WRITING_TESTS_BODY],
   reviewing: ["What counts as a blocker in a change, and how to report it", "A blocker is a bug, a missing test or a broken contract. Name the file and the line."],
   "qa-proof": ["How to prove a case on the running result with a script that reruns", "Run each case on the running result with a script, and write what it ran and what it printed."],
   "security-review": ["Review the pending changes for security problems", "Read the pending changes for injection, leaked secrets and missing checks on input."],

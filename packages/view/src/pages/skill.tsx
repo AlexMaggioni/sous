@@ -3,10 +3,13 @@ import { Link } from "@tanstack/react-router";
 import type { AgentChip as Chip } from "../api/contract.ts";
 import { placeOf, skillQuery, useShortPath } from "../api/queries.ts";
 import { AvatarSvg } from "../ui/avatar.tsx";
+import { Markdown } from "../ui/markdown.tsx";
 import { isMissing, NoSuch, ReadFailed } from "./not-found.tsx";
 
 // E's pageSkill (app.js:779-783): one skill, read as the user's or, with ?project, the project's.
-// It shows the skill's description, its File as served (G15) and Used by. Its body is not shown (G10).
+// It shows the skill's description, its File as served (G15) and Used by. Unlike E (G10), the
+// owner asked to see the body: SKILL.md's text after its front matter shows under Instructions,
+// rendered as a Markdown document. The skill folder's other files do not show.
 
 /**
  * E's agentChip: a link to the agent's page with its 18 px avatar and its name. The link carries
@@ -60,6 +63,14 @@ export function SkillPage({ name, project }: { name: string; project?: string })
             </dd>
           </dl>
         </div>
+        {skill.body.trim() ? (
+          <div className="sec">
+            <h2>Instructions</h2>
+            <Markdown variant="doc" className="box">
+              {skill.body}
+            </Markdown>
+          </div>
+        ) : null}
       </div>
     </div>
   );

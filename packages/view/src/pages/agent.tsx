@@ -6,6 +6,7 @@ import { programName } from "../format.ts";
 import { AvatarSvg } from "../ui/avatar.tsx";
 import { DISABLED_BTN, Hint } from "../ui/hint.tsx";
 import { PlugIcon, RunIcon, SkillIcon } from "../ui/icons.tsx";
+import { Markdown } from "../ui/markdown.tsx";
 import { AvatarBlock } from "./avatar-block.tsx";
 import { isMissing, NoSuch, ReadFailed } from "./not-found.tsx";
 
@@ -163,7 +164,9 @@ function Agent({ agent, short }: { agent: AgentView; short: (path: string) => st
         </div>
         <div className="sec">
           <h2>Instructions</h2>
-          <div className="box pre">{agent.instructions ?? ""}</div>
+          <Markdown variant="doc" className="box">
+            {agent.instructions ?? ""}
+          </Markdown>
         </div>
         <UsedBy agent={agent} />
         <Check problems={agent.problems} />

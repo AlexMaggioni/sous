@@ -1,10 +1,10 @@
 import { screen, within } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
-import type { McpConfig, McpView, Project } from "../src/api/contract.ts";
+import type { McpConfig, McpView, Project, SkillView } from "../src/api/contract.ts";
 import { McpPage } from "../src/pages/mcp.tsx";
 import { SkillPage } from "../src/pages/skill.tsx";
 import { renderAt } from "./helpers/app.tsx";
-import { avatars, catalogHome, catalogPaths, mcpViews, skillViews, web } from "./helpers/catalog.ts";
+import { avatars, catalogHome, catalogPaths, detailPath, mcpViews, skillViews, web } from "./helpers/catalog.ts";
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -161,4 +161,65 @@ test("a local config shows local to web, and lists its env lines, then its heade
   const config = blockWith(await blocksOf(container, "mixed"), "Kind");
   expect(valueOf(config, "Scope")).toHaveTextContent(/^local to web$/);
   expect([...valueOf(config, "Secrets").children].map((line) => line.textContent)).toEqual(["TOKEN=tk-••••••••", "X-Key=xk-••••••••"]);
+});
+
+/** The skill page of reviewing with `body` as its body, served at its path with no search. */
+async function skillWithBody(body: string) {
+  const skill: SkillView = { ...(skillViews.reviewing as SkillView), body };
+  const { container } = await renderAt(<SkillPage name="reviewing" />, "/skills/reviewing", catalogHome, {
+    gets: { ...catalogPaths(), [detailPath("skills", "reviewing")]: skill },
+  });
+  await within(container).findByRole("heading", { level: 1, name: "reviewing" });
+  await within(container).findByText("File");
+  return container;
+}
+
+/** The .sec of the page whose h2 is `title`, or undefined when none is. */
+const sectionOf = (container: HTMLElement, title: string) =>
+  [...container.querySelectorAll(".sec")].find((sec) => sec.querySelector(":scope > h2")?.textContent === title) as HTMLElement | undefined;
+
+/** The text of each element `selector` under `box`, in order. */
+const textsOf = (box: Element, selector: string) => [...box.querySelectorAll(selector)].map((found) => found.textContent);
+
+test("a skill's body shows under Instructions, after File and Used by, with its heading, list, code block and table as elements", async () => {
+  const body = [
+    "# Reviewing",
+    "Read the diff, then the code around each change.",
+    "## What blocks",
+    "- a bug\n- a missing test\n- a broken contract",
+    "```sh\ngit diff main...HEAD\n```",
+    "| Kind | Where |\n| --- | --- |\n| bug | the file and the line |",
+  ].join("\n\n");
+  const container = await skillWithBody(`${body}\n`);
+  const instructions = sectionOf(container, "Instructions");
+  expect(instructions, "an Instructions section").toBeDefined();
+  const sections = [...container.querySelectorAll(".sec")];
+  const rows = sections.findIndex((sec) => sec.querySelector("dl.kv.wide"));
+  expect(rows).toBeGreaterThanOrEqual(0);
+  expect(sections.indexOf(instructions as HTMLElement)).toBe(rows + 1);
+  const doc = (instructions as HTMLElement).querySelector(".doc") as HTMLElement;
+  expect(doc).not.toBeNull();
+  expect(within(doc).getByRole("heading", { level: 1, name: "Reviewing" })).toBeInTheDocument();
+  expect(within(doc).getByRole("heading", { level: 2, name: "What blocks" })).toBeInTheDocument();
+  expect(textsOf(doc, "p")).toEqual(["Read the diff, then the code around each change."]);
+  expect(textsOf(doc, "ul > li")).toEqual(["a bug", "a missing test", "a broken contract"]);
+  expect(textsOf(doc, "pre > code")).toEqual(["git diff main...HEAD\n"]);
+  expect(textsOf(doc, "th")).toEqual(["Kind", "Where"]);
+  expect(textsOf(doc, "td")).toEqual(["bug", "the file and the line"]);
+});
+
+test.each(["", " \n\t\n"])("a skill's body of %j shows no Instructions section", async (body) => {
+  const container = await skillWithBody(body);
+  expect(container.querySelector("dl.kv.wide")).not.toBeNull();
+  expect(sectionOf(container, "Instructions")).toBeUndefined();
+  expect(container.querySelector(".doc")).toBeNull();
+});
+
+test("raw HTML in a skill's body shows as text", async () => {
+  const container = await skillWithBody('Run it.\n\n<script>alert("hi")</script>\n\n<img src=x onerror=alert(1)>\n');
+  const doc = sectionOf(container, "Instructions")?.querySelector(".doc");
+  expect(doc).toBeInstanceOf(HTMLElement);
+  expect(doc?.querySelector("script, img, [onerror]")).toBeNull();
+  expect(doc?.textContent).toContain('<script>alert("hi")</script>');
+  expect(doc?.textContent).toContain("<img src=x onerror=alert(1)>");
 });

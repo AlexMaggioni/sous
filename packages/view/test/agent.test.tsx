@@ -85,14 +85,40 @@ test("reviewer shows its rows, its skill chip, no MCP server, its file, its inst
   expect(mcp.querySelector("a")).toBeNull();
   expect(row(container, "File")).toHaveTextContent(reviewer.file.replace(catalogHome.userHome, "~"));
 
-  const instructions = section(main, "Instructions").querySelector(".box.pre");
-  expect(instructions?.textContent).toBe(reviewer.instructions);
+  // The instructions render as a document: each paragraph of the file is a p with its whole text,
+  // and the document holds nothing else.
+  const instructions = section(main, "Instructions").querySelector(".doc");
+  expect(instructions).not.toBeNull();
+  expect(instructions?.querySelector(".pre")).toBeNull();
+  expect([...(instructions?.querySelectorAll(":scope > *") ?? [])].map((el) => [el.tagName, el.textContent])).toEqual(
+    reviewer.instructions?.split("\n\n").map((text) => ["P", text]),
+  );
 
   const usedBy = section(main, "Used by 1");
   const workflow = linkAt(usedBy, `/workflows/implement-ticket?project=${placeOf(billing)}`);
   expect(within(workflow).getByText("implement-ticket")).toBeInTheDocument();
   expect(within(workflow).getByText(reviewer.usedBy[0]?.description as string)).toBeInTheDocument();
   expect(main.queryByRole("heading", { level: 2, name: "sous check" })).toBeNull();
+});
+
+test("implementer's instructions render as a document: its numbered steps are an ol, between its two paragraphs", async () => {
+  const implementer = view("implementer");
+  const { main } = await agentPage(implementer);
+  const instructions = section(main, "Instructions");
+  const doc = instructions.querySelector(".doc") as HTMLElement;
+  expect(doc).not.toBeNull();
+  const [first, steps, last] = (implementer.instructions as string).split("\n\n") as [string, string, string];
+  // The document is exactly the first paragraph, the list and the last paragraph.
+  expect([...doc.querySelectorAll(":scope > *")].map((el) => el.tagName)).toEqual(["P", "OL", "P"]);
+  expect([...doc.querySelectorAll(":scope > p")].map((p) => p.textContent)).toEqual([first, last]);
+  const items = [...doc.querySelectorAll(":scope > ol > li")].map((li) => li.textContent);
+  expect(items).toEqual(steps.split("\n").map((line) => line.replace(/^\d+\. /, "")));
+  // The section keeps its place: after the rows, before Used by.
+  const page = instructions.closest(".page") as HTMLElement;
+  const sections = [...page.querySelectorAll(":scope > .sec")];
+  const rows = sections.findIndex((sec) => sec.querySelector(":scope > dl.kv.wide"));
+  expect(rows).toBeGreaterThanOrEqual(0);
+  expect(sections.slice(rows + 1).map((sec) => sec.querySelector(":scope > h2")?.textContent)).toEqual(["Instructions", "Used by 1"]);
 });
 
 test("codex-fixer runs on Codex with every tool, Codex's skills text, and no workflow that uses it", async () => {

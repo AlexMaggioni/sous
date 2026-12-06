@@ -105,6 +105,19 @@ const rehypeVisible = () => (tree: MdNode) => {
   walk(tree, false);
 };
 
+/**
+ * A document's plugin: Markdown turns a character reference into its character while it parses,
+ * so each text node of the parsed tree is escaped again, as rehypeVisible does. It adds no style:
+ * the .doc rules of style.css give the document its look.
+ */
+const rehypeVisibleText = () => (tree: MdNode) => {
+  const walk = (node: MdNode) => {
+    if (node.type === "text" && node.value !== undefined) node.value = visibleLines(node.value);
+    for (const child of node.children ?? []) walk(child);
+  };
+  walk(tree);
+};
+
 const COMPONENTS: Components = {
   // A task list item wraps its checkbox and its text in a label, so the checkbox has a name. Each
   // item keeps the style rehypeVisible gives it.
@@ -127,13 +140,40 @@ const COMPONENTS: Components = {
 };
 
 /**
- * `children` rendered as markdown in a div of `className`, such as E's .mt or .rbox. Each hidden
- * character shows as its code (visible.ts), since an agent may have written the text.
+ * A document's parts: the thread's, and a code block and a table that each scroll sideways inside
+ * their own box. Each such box takes the focus with the Tab key, so the keyboard can scroll it and
+ * axe's scrollable-region-focusable rule holds, as on the workflow page's source.
  */
-export function Markdown({ children, className }: { children: string; className?: string }) {
+const DOC_COMPONENTS: Components = {
+  ...COMPONENTS,
+  pre({ children }) {
+    return <pre tabIndex={0}>{children}</pre>;
+  },
+  table({ children }) {
+    return (
+      <div className="doc-table" tabIndex={0}>
+        <table>{children}</table>
+      </div>
+    );
+  },
+};
+
+/**
+ * `children` rendered as markdown in a div of `className`. Each hidden character shows as its code
+ * (visible.ts), since an agent may have written the text, and raw HTML stays text in both variants.
+ *
+ * The chat variant, the default, is a message of the thread, in a div such as E's .mt or .rbox. It
+ * has E's plain chat look, which rehypeVisible gives through style props.
+ *
+ * The doc variant is a document, such as a skill's body or an agent's instructions, in a div of
+ * .doc and `className`. Its elements carry no style of their own, and the .doc rules of style.css
+ * give the headings their steps, the lists their markers and the code and tables their boxes.
+ */
+export function Markdown({ children, className, variant = "chat" }: { children: string; className?: string; variant?: "chat" | "doc" }) {
+  const doc = variant === "doc";
   return (
-    <div className={className}>
-      <ReactMarkdown remarkPlugins={[remarkGfm]} rehypePlugins={[rehypeVisible]} components={COMPONENTS}>
+    <div className={doc ? ["doc", className].filter(Boolean).join(" ") : className}>
+      <ReactMarkdown remarkPlugins={[remarkGfm]} rehypePlugins={[doc ? rehypeVisibleText : rehypeVisible]} components={doc ? DOC_COMPONENTS : COMPONENTS}>
         {visibleLines(children.replace(/\r\n?/g, "\n"))}
       </ReactMarkdown>
     </div>
