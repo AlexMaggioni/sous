@@ -1,0 +1,17 @@
+$ cd packages/cli && env -u CLAUDECODE -u CLAUDE_CODE_SESSION_ID SOUS_LIVE=1 ../../node_modules/.bin/tsx --test --test-name-pattern "story 17" test/live/stories.test.ts
+# commit 59878ea8, 2026-12-06T05:20:17Z
+▶ the stories on the real claude
+  ✔ story 17: a workflow's member asks the person, who answers from the page, and the run goes on (17317.898666ms)
+  ℹ world: /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-live-zzUCVc
+  ℹ run 20261206-002018-6d68: PICKED TEAL
+  ℹ models: 1 sessions, 5 answers, all on claude-haiku-5-5; 2 tool calls, none to advisor
+✔ the stories on the real claude (17318.665625ms)
+ℹ tests 1
+ℹ suites 1
+ℹ pass 1
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 17778.934541
+exit 0

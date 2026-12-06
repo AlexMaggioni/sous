@@ -1,0 +1,88 @@
+# gate 14, commit 59878ea8, 2026-12-06T05:26:01Z
+## The old page's files are gone
+ok   packages/cli/src/page.ts does not exist
+ok   packages/cli/src/graph.ts does not exist
+ok   packages/cli/page does not exist
+ok   packages/cli/test/page.test.ts does not exist
+ok   packages/cli/test/page-place.test.ts does not exist
+ok   packages/cli/test/live/page.ts does not exist
+ok   packages/cli/dist/page.js does not exist
+ok   packages/cli/dist/graph.js does not exist
+ok   git tracks no file named page.ts or graph.ts, and nothing in a page/ folder of the cli
+## No file under packages/ names them
+ok   no import of ./page.js or ./graph.js
+ok   no mention of page.ts or graph.ts
+ok   no mention of the page folder's page/page.js or page/page.css
+ok   no transcript page
+     files: ["dist","view","skill","README.md","LICENSE","NOTICE"]
+ok   the cli package's files list has no page folder
+## The tests: old addresses answer the new page, --new-page exits 2, no page folder ships
+✔ the assets answer with their types and the immutable cache (37.094542ms)
+✔ an asset of another type, a name with .., or a name outside the safe letters answers 404 (309.755042ms)
+✔ a file at the top of the view folder answers by its name, and /favicon.ico answers 204 (10.413166ms)
+✔ any other path answers index.html with no-store (13.842584ms)
+✔ with no index.html the page answers 503 and says to build it (8.564875ms)
+✔ /api/home answers the Home JSON (193.0235ms)
+✔ /api/runs/<id> answers the run, and an unknown run or /api path answers 404 Missing (379.363708ms)
+✔ a post keeps its checks in order: Host, then Origin, then the content type (11.14975ms)
+✔ a plain sous serve serves the built page and its API (2615.960209ms)
+✔ the old page's addresses answer the new page (1089.297709ms)
+✔ sous serve --new-page exits 2 as an unknown flag (1364.935292ms)
+ℹ tests 11
+ℹ suites 0
+ℹ pass 11
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 7014.754167
+ok   serve-page.test.ts
+✔ the copy puts the built page's index.html and assets/*.js in the target, in place of an older copy (40.658916ms)
+✔ the copy fails with a message naming the missing index.html, and copies nothing (11.704375ms)
+✔ the clean removes the target and all it holds, and a missing target is no error (27.10675ms)
+✔ the cli package lists the copied view folder among the files it publishes (0.734208ms)
+✔ the cli package publishes no page folder (0.334167ms)
+ℹ tests 5
+ℹ suites 0
+ℹ pass 5
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 383.968167
+ok   pack.test.ts
+ok   serve-page.test.ts holds the old-address test and the --new-page test
+ok   pack.test.ts holds the no-page-folder test
+## The built command, by hand: old addresses answer index.html, --new-page exits 2
+     GET /page.js -> 200 text/html; charset=utf-8
+     GET /page.css -> 200 text/html; charset=utf-8
+     GET /runs/r1/members/builder -> 200 text/html; charset=utf-8
+     sous serve --new-page -> exit 2: sous: Unknown flag --new-page. See sous help.
+ok   dist/cli.js serve
+## The docs describe the new page
+ok   README: serve in the quick start
+ok   README: the sidebar's two modes
+ok   README: Build
+ok   README: the run's page
+ok   README: the box
+ok   README: the card and Join
+ok   README: Start
+ok   README: avatars
+ok   README: sizes and themes
+ok   README: the view package
+ok   skill: the page
+ok   skill: the page's actions
+ok   changelog: The page section of 0.2.0
+ok   changelog: serve
+ok   changelog: the run's page
+ok   changelog: the box
+ok   changelog: Join
+ok   changelog: Start
+ok   changelog: the agent page
+ok   changelog: no transcript page
+## The old page's words are gone from the docs
+ok   README.md: no member's transcript page, no three groups, no SVG graph
+ok   packages/cli/skill/sous/SKILL.md: no member's transcript page, no three groups, no SVG graph
+ok   packages/cli/README.md: no member's transcript page, no three groups, no SVG graph
+ok   changelog 0.2.0: the old serve line is gone
+gate 14: every check passed

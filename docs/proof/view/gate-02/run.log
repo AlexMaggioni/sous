@@ -1,0 +1,141 @@
+== cli test/browser/run-page.test.ts (the graph, the fold to the rail, the strip's Answer)
+✔ the run page filters, folds and posts in light (4049.092916ms)
+✔ the run page filters, folds and posts in dark (3811.107875ms)
+ℹ tests 2
+ℹ suites 0
+ℹ pass 2
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 8380.457666
+   ok
+== cli test/browser/panels.test.ts (the card beside its node, the Join menu with no scroll)
+▶ the member card opens beside its node or as a sheet, and its Join menu copies and joins with no scroll
+  ✔ desktop in light (2158.922334ms)
+  ✔ desktop in dark (1893.969333ms)
+  ✔ phone in light (1495.819542ms)
+  ✔ phone in dark (1493.7775ms)
+✔ the member card opens beside its node or as a sheet, and its Join menu copies and joins with no scroll (7823.323334ms)
+ℹ tests 5
+ℹ suites 0
+ℹ pass 5
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 8308.315958
+   ok
+== cli test/browser/phone.test.ts (the phone's tabs, sheet, drawer and menu leave the page still)
+▶ a run shows Team and Thread tabs
+  ✔ light (393.74725ms)
+  ✔ dark (255.464083ms)
+✔ a run shows Team and Thread tabs (1463.449458ms)
+▶ the Thread tab shows the thread at its bottom
+  ✔ light (515.346041ms)
+  ✔ dark (488.474834ms)
+✔ the Thread tab shows the thread at its bottom (1004.066625ms)
+▶ the strip opens the thread
+  ✔ light (182.214ms)
+  ✔ dark (183.186291ms)
+✔ the strip opens the thread (365.64425ms)
+▶ the card is a sheet and See its messages opens the thread
+  ✔ light (672.49525ms)
+  ✔ dark (653.374375ms)
+✔ the card is a sheet and See its messages opens the thread (1326.130292ms)
+▶ Message opens the thread with the receiver set
+  ✔ light (259.997333ms)
+  ✔ dark (261.185ms)
+✔ Message opens the thread with the receiver set (521.38ms)
+▶ a new run starts on Team
+  ✔ light (290.269792ms)
+  ✔ dark (290.763959ms)
+✔ a new run starts on Team (581.243333ms)
+▶ the sidebar is a drawer
+  ✔ light (841.357416ms)
+  ✔ dark (824.264875ms)
+✔ the sidebar is a drawer (1665.822167ms)
+▶ the workflow page has Team and Details tabs
+  ✔ light (309.642583ms)
+  ✔ dark (323.641041ms)
+✔ the workflow page has Team and Details tabs (633.507ms)
+▶ no panel moves the page on a phone
+  ✔ light (2392.478125ms)
+  ✔ dark (2396.711625ms)
+✔ no panel moves the page on a phone (4789.425375ms)
+ℹ tests 27
+ℹ suites 0
+ℹ pass 27
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 12806.573334
+   ok
+== view test/run-frame.test.tsx (the fold adds .pane-closed, the rail opens it, no scroll)
+
+ RUN  v5.1.1 /Users/alexmaggioni/.paradev/worktrees/sous/tried-use-sous-had-e9b17178/packages/view
+
+Not implemented: Window's scrollTo() method
+Not implemented: Window's scrollTo() method
+Not implemented: Window's scrollTo() method
+Not implemented: Window's scrollTo() method
+Not implemented: Window's scrollTo() method
+Not implemented: Window's scrollTo() method
+Not implemented: Window's scrollTo() method
+Not implemented: Window's scrollTo() method
+Not implemented: Window's scrollTo() method
+Not implemented: Window's scrollTo() method
+Not implemented: Window's scrollTo() method
+Not implemented: Window's scrollTo() method
+
+ Test Files  1 passed (1)
+      Tests  11 passed (11)
+   Start at  00:41:31
+   Duration  1.84s (tests 60%, import 18%, environment 16%, setup 4%, transform 2%)
+
+   ok
+== view test/pane.test.tsx (the rail's needs button and count unfold the pane)
+
+ RUN  v5.1.1 /Users/alexmaggioni/.paradev/worktrees/sous/tried-use-sous-had-e9b17178/packages/view
+
+
+ Test Files  1 passed (1)
+      Tests  4 passed (4)
+   Start at  00:41:34
+   Duration  944ms (import 37%, environment 30%, tests 22%, setup 7%, transform 4%)
+
+   ok
+== view test/team-graph.test.tsx (the graph's nodes and routes)
+
+ RUN  v5.1.1 /Users/alexmaggioni/.paradev/worktrees/sous/tried-use-sous-had-e9b17178/packages/view
+
+
+ Test Files  1 passed (1)
+      Tests  20 passed (20)
+   Start at  00:41:35
+   Duration  984ms (tests 45%, environment 30%, import 17%, setup 6%, transform 2%)
+
+   ok
+== gate-02-check.ts (the graph as base, the rail, both strips, every panel still at two sizes)
+✔ the stillness check fails on a scroll of the canvas and on a move of the sidebar (1301.017708ms)
+✔ the graph is the run page's base (light) (511.606166ms)
+✔ the rail's Open the thread opens the folded pane again (light) (594.224792ms)
+✔ folded, the strip on the graph shows what needs the person with its action (light) (1067.090458ms)
+✔ no panel scrolls or moves the page at 1440x900 (light) (10536.307916ms)
+✔ no panel scrolls or moves the page at 1100x760 (light) (10524.91275ms)
+✔ the graph is the run page's base (dark) (501.516292ms)
+✔ the rail's Open the thread opens the folded pane again (dark) (577.774666ms)
+✔ folded, the strip on the graph shows what needs the person with its action (dark) (1014.981667ms)
+✔ no panel scrolls or moves the page at 1440x900 (dark) (10623.495042ms)
+✔ no panel scrolls or moves the page at 1100x760 (dark) (10577.661875ms)
+ℹ tests 11
+ℹ suites 0
+ℹ pass 11
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 49028.403583
+   ok
+== gate 2: passed

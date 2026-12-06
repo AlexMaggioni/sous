@@ -1,0 +1,160 @@
+== cli test/browser/panels.test.ts (card beside its node, sheet on a phone, Join menu, Copy command toast, Join logged, the card on a short window)
+▶ the member card opens beside its node or as a sheet, and its Join menu copies and joins with no scroll
+  ✔ desktop in light (2053.493375ms)
+  ✔ desktop in dark (1861.141875ms)
+  ✔ phone in light (1478.226417ms)
+  ✔ phone in dark (1529.078708ms)
+✔ the member card opens beside its node or as a sheet, and its Join menu copies and joins with no scroll (7534.961833ms)
+✔ on a short window the member card, its Open with arrow and the Join menu stay inside the window (1353.868458ms)
+ℹ tests 6
+ℹ suites 0
+ℹ pass 6
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 9310.729417
+   ok
+== cli test/browser/phone.test.ts (the card is a sheet from the bottom)
+▶ a run shows Team and Thread tabs
+  ✔ light (361.026334ms)
+  ✔ dark (210.847083ms)
+✔ a run shows Team and Thread tabs (1208.946125ms)
+▶ the Thread tab shows the thread at its bottom
+  ✔ light (498.602084ms)
+  ✔ dark (480.331375ms)
+✔ the Thread tab shows the thread at its bottom (979.3315ms)
+▶ the strip opens the thread
+  ✔ light (191.298416ms)
+  ✔ dark (184.872791ms)
+✔ the strip opens the thread (376.576417ms)
+▶ the card is a sheet and See its messages opens the thread
+  ✔ light (660.630375ms)
+  ✔ dark (637.44025ms)
+✔ the card is a sheet and See its messages opens the thread (1298.329375ms)
+▶ Message opens the thread with the receiver set
+  ✔ light (242.838875ms)
+  ✔ dark (242.737417ms)
+✔ Message opens the thread with the receiver set (485.79025ms)
+▶ a new run starts on Team
+  ✔ light (272.449167ms)
+  ✔ dark (272.391917ms)
+✔ a new run starts on Team (545.048042ms)
+▶ the sidebar is a drawer
+  ✔ light (852.007042ms)
+  ✔ dark (853.07225ms)
+✔ the sidebar is a drawer (1705.403959ms)
+▶ the workflow page has Team and Details tabs
+  ✔ light (323.4905ms)
+  ✔ dark (292.631292ms)
+✔ the workflow page has Team and Details tabs (616.492792ms)
+▶ no panel moves the page on a phone
+  ✔ light (2501.116959ms)
+  ✔ dark (2485.232375ms)
+✔ no panel moves the page on a phone (4986.707542ms)
+ℹ tests 27
+ℹ suites 0
+ℹ pass 27
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 12629.411209
+   ok
+== cli test/join-page.test.ts (POST /runs/<id>/join, the logged line runs sous join, GET /api/join-apps)
+✔ GET /api/join-apps lists all four apps with SOUS_JOIN_LOG set (249.09775ms)
+✔ a join with Terminal answers 200 and logs the member's folder and a line that runs sous join with SOUS_HOME set (862.542708ms)
+✔ the logged line runs this sous: with the member swapped for nobody, sh -c exits 2 with has no member nobody (1025.697167ms)
+✔ a working member can be joined (723.072042ms)
+✔ a join of a member the run does not have is refused and opens nothing (456.096875ms)
+✔ a done run's member cannot be joined, and the API says why (868.873792ms)
+✔ a member with no session yet cannot be joined, and the API says why (728.194542ms)
+✔ a member a live join holds cannot be joined again, and the API says why (861.3295ms)
+✔ a helper's join names the helper run and its start member, and opens that member's folder (982.31825ms)
+✔ a join with an app that is not one of the four answers 400 with No app <name>. (856.971167ms)
+ℹ tests 10
+ℹ suites 0
+ℹ pass 10
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 7741.653083
+   ok
+== cli test/join-paradev.test.ts (Join in paradev passes the project and reads the workspace from --json)
+✔ Join in paradev opens the worktree in the project paradev has for its main checkout, then a terminal on the line (246.056334ms)
+✔ Join in paradev of a folder in a project paradev does not have fails with what to do, and opens nothing (168.134334ms)
+✔ Join in paradev of a folder outside git opens it in the project paradev has for that folder (206.357209ms)
+✔ Join in paradev fails naming paradev's projects list when it prints no list, and opens nothing (161.004834ms)
+ℹ tests 4
+ℹ suites 0
+ℹ pass 4
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 896.113583
+   ok
+== view test/card.test.tsx (the card, Join, the app menu, Copy command writes the command and toasts)
+
+ RUN  v5.1.1 /Users/alexmaggioni/.paradev/worktrees/sous/tried-use-sous-had-e9b17178/packages/view
+
+Not implemented: Window's scrollTo() method
+Not implemented: Window's scrollTo() method
+Not implemented: Window's scrollTo() method
+Not implemented: Window's scrollTo() method
+Not implemented: Window's scrollTo() method
+Not implemented: Window's scrollTo() method
+Not implemented: Window's scrollTo() method
+Not implemented: Window's scrollTo() method
+Not implemented: Window's scrollTo() method
+Not implemented: Window's scrollTo() method
+Not implemented: Window's scrollTo() method
+Not implemented: Window's scrollTo() method
+Not implemented: Window's scrollTo() method
+Not implemented: Window's scrollTo() method
+
+ Test Files  1 passed (1)
+      Tests  11 passed (11)
+   Start at  00:53:58
+   Duration  2.91s (tests 71%, environment 14%, import 10%, setup 3%, transform 2%)
+
+   ok
+== view test/join.test.tsx (Copy command with no clipboard, menu focus)
+
+ RUN  v5.1.1 /Users/alexmaggioni/.paradev/worktrees/sous/tried-use-sous-had-e9b17178/packages/view
+
+
+ Test Files  1 passed (1)
+      Tests  4 passed (4)
+   Start at  00:54:01
+   Duration  1.05s (tests 33%, import 30%, environment 26%, setup 6%, transform 4%)
+
+   ok
+== gate-05-check.ts (clipboard in Chromium, main Join in paradev, installed apps listed)
+desktop light: clipboard holds "sous join r-7k2m reviewer", toast "Command copied" shown
+desktop light: Join logged {"app":"paradev","folder":"/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-test-home-agNQP5/sous-world-qLphIT/home/worktrees/r-7k2m","line":"SOUS_HOME='/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-test-home-agNQP5/sous-world-qLphIT/home' '/opt/homebrew/Cellar/node/24.2.0/bin/node' '--import' 'file:///Users/alexmaggioni/.paradev/worktrees/sous/tried-use-sous-had-e9b17178/node_modules/.pnpm/tsx@4.22.4/node_modules/tsx/dist/loader.mjs' '/Users/alexmaggioni/.paradev/worktrees/sous/tried-use-sous-had-e9b17178/packages/cli/src/cli.ts' join r-7k2m reviewer"}
+▶ Copy command puts the join command on the clipboard and a toast says so, and Join opens sous join in paradev
+  ✔ desktop in light (1145.919333ms)
+desktop dark: clipboard holds "sous join r-7k2m reviewer", toast "Command copied" shown
+desktop dark: Join logged {"app":"paradev","folder":"/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-test-home-agNQP5/sous-world-qLphIT/home/worktrees/r-7k2m","line":"SOUS_HOME='/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-test-home-agNQP5/sous-world-qLphIT/home' '/opt/homebrew/Cellar/node/24.2.0/bin/node' '--import' 'file:///Users/alexmaggioni/.paradev/worktrees/sous/tried-use-sous-had-e9b17178/node_modules/.pnpm/tsx@4.22.4/node_modules/tsx/dist/loader.mjs' '/Users/alexmaggioni/.paradev/worktrees/sous/tried-use-sous-had-e9b17178/packages/cli/src/cli.ts' join r-7k2m reviewer"}
+  ✔ desktop in dark (996.181833ms)
+phone light: clipboard holds "sous join r-7k2m reviewer", toast "Command copied" shown
+phone light: Join logged {"app":"paradev","folder":"/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-test-home-agNQP5/sous-world-qLphIT/home/worktrees/r-7k2m","line":"SOUS_HOME='/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-test-home-agNQP5/sous-world-qLphIT/home' '/opt/homebrew/Cellar/node/24.2.0/bin/node' '--import' 'file:///Users/alexmaggioni/.paradev/worktrees/sous/tried-use-sous-had-e9b17178/node_modules/.pnpm/tsx@4.22.4/node_modules/tsx/dist/loader.mjs' '/Users/alexmaggioni/.paradev/worktrees/sous/tried-use-sous-had-e9b17178/packages/cli/src/cli.ts' join r-7k2m reviewer"}
+  ✔ phone in light (5230.727792ms)
+phone dark: clipboard holds "sous join r-7k2m reviewer", toast "Command copied" shown
+phone dark: Join logged {"app":"paradev","folder":"/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-test-home-agNQP5/sous-world-qLphIT/home/worktrees/r-7k2m","line":"SOUS_HOME='/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-test-home-agNQP5/sous-world-qLphIT/home' '/opt/homebrew/Cellar/node/24.2.0/bin/node' '--import' 'file:///Users/alexmaggioni/.paradev/worktrees/sous/tried-use-sous-had-e9b17178/node_modules/.pnpm/tsx@4.22.4/node_modules/tsx/dist/loader.mjs' '/Users/alexmaggioni/.paradev/worktrees/sous/tried-use-sous-had-e9b17178/packages/cli/src/cli.ts' join r-7k2m reviewer"}
+  ✔ phone in dark (5231.917541ms)
+✔ Copy command puts the join command on the clipboard and a toast says so, and Join opens sous join in paradev (13289.108125ms)
+installed: paradev, terminal, iterm; listed: paradev (paradev), terminal (Terminal), iterm (iTerm)
+✔ with no SOUS_JOIN_LOG, GET /api/join-apps lists the apps installed on this machine (282.963125ms)
+ℹ tests 6
+ℹ suites 0
+ℹ pass 6
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 14019.184458
+   ok
+== gate 5: passed

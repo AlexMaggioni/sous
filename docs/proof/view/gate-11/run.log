@@ -1,0 +1,149 @@
+== bash -c cd packages/cli && node ../../test/with-temp-home.mjs ../../node_modules/.bin/tsx --test test/browser/phone.test.ts
+▶ a run shows Team and Thread tabs
+  ✔ light (368.493208ms)
+  ✔ dark (224.459833ms)
+✔ a run shows Team and Thread tabs (1345.116875ms)
+▶ the Thread tab shows the thread at its bottom
+  ✔ light (513.710709ms)
+  ✔ dark (499.356042ms)
+✔ the Thread tab shows the thread at its bottom (1013.479ms)
+▶ the strip opens the thread
+  ✔ light (189.142833ms)
+  ✔ dark (160.58825ms)
+✔ the strip opens the thread (350.155ms)
+▶ the card is a sheet and See its messages opens the thread
+  ✔ light (653.178041ms)
+  ✔ dark (635.878417ms)
+✔ the card is a sheet and See its messages opens the thread (1289.311209ms)
+▶ Message opens the thread with the receiver set
+  ✔ light (238.148625ms)
+  ✔ dark (239.002166ms)
+✔ Message opens the thread with the receiver set (477.397584ms)
+▶ a new run starts on Team
+  ✔ light (269.352833ms)
+  ✔ dark (252.111167ms)
+✔ a new run starts on Team (521.711209ms)
+▶ the sidebar is a drawer
+  ✔ light (845.331ms)
+  ✔ dark (835.048167ms)
+✔ the sidebar is a drawer (1680.712625ms)
+▶ the workflow page has Team and Details tabs
+  ✔ light (314.786417ms)
+  ✔ dark (283.218334ms)
+✔ the workflow page has Team and Details tabs (598.445083ms)
+▶ no panel moves the page on a phone
+  ✔ light (2324.11775ms)
+  ✔ dark (2471.710416ms)
+✔ no panel moves the page on a phone (4796.08275ms)
+ℹ tests 27
+ℹ suites 0
+ℹ pass 27
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 12512.250167
+== bash -c cd packages/cli && node ../../test/with-temp-home.mjs ../../node_modules/.bin/tsx --test test/browser/width.test.ts
+▶ no screen scrolls sideways at 375
+  ✔ home in light (297.219209ms)
+  ✔ home in dark (121.804041ms)
+  ✔ r-7k2m in light (136.999958ms)
+  ✔ r-7k2m in dark (135.4365ms)
+  ✔ r-7k2m/reviewer in light (255.722834ms)
+  ✔ r-7k2m/reviewer in dark (266.452375ms)
+  ✔ r-3f9a in light (132.608042ms)
+  ✔ r-3f9a in dark (128.712791ms)
+  ✔ r-2b7e in light (126.118084ms)
+  ✔ r-2b7e in dark (126.12175ms)
+  ✔ r-8c1d in light (120.012542ms)
+  ✔ r-8c1d in dark (122.482ms)
+  ✔ r-9d4c in light (137.111125ms)
+  ✔ r-9d4c in dark (140.052916ms)
+  ✔ r-1c5f in light (143.256625ms)
+  ✔ r-1c5f in dark (135.514584ms)
+  ✔ start in light (127.359916ms)
+  ✔ start in dark (120.602ms)
+  ✔ workflow/implement-ticket in light (140.673083ms)
+  ✔ workflow/implement-ticket in dark (128.666459ms)
+  ✔ agent/implementer in light (123.27575ms)
+  ✔ agent/implementer in dark (122.649375ms)
+  ✔ agents in light (121.643375ms)
+  ✔ agents in dark (127.203208ms)
+  ✔ skills in light (123.441666ms)
+  ✔ skills in dark (120.346083ms)
+  ✔ skill/writing-tests in light (121.29975ms)
+  ✔ skill/writing-tests in dark (123.669292ms)
+  ✔ mcp in light (123.585625ms)
+  ✔ mcp in dark (122.441458ms)
+  ✔ mcp/linear in light (120.460167ms)
+  ✔ mcp/linear in dark (122.829958ms)
+  ✔ workflows in light (121.226875ms)
+  ✔ workflows in dark (122.267042ms)
+✔ no screen scrolls sideways at 375 (4799.152ms)
+ℹ tests 35
+ℹ suites 0
+ℹ pass 35
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 5888.699375
+== bash -c cd packages/cli && node ../../test/with-temp-home.mjs ../../node_modules/.bin/tsx --test ../../docs/proof/view/gate-11-check.ts
+▶ the Thread tab of each run at 375 in light
+  ✔ r-7k2m (764.259833ms)
+  ✔ r-3f9a (583.49725ms)
+  ✔ r-2b7e (603.786166ms)
+  ✔ r-8c1d (566.03725ms)
+  ✔ r-9d4c (594.127208ms)
+  ✔ r-1c5f (589.904ms)
+✔ the Thread tab of each run at 375 in light (3702.348042ms)
+▶ the thread under a filter at 375 in light
+  ✔ route (348.430792ms)
+  ✔ member (350.576041ms)
+✔ the thread under a filter at 375 in light (699.310208ms)
+✔ the box at 375 in light (696.911041ms)
+▶ the sidebar drawer at 375 in light
+  ✔ /runs/r-7k2m (630.774792ms)
+  ✔ /workflows (570.475708ms)
+✔ the sidebar drawer at 375 in light (1201.468791ms)
+✔ the Discard dialog and the toast at 375 in light (695.54575ms)
+▶ Start's three sizes at 375 in light
+  ✔ One session (497.611209ms)
+  ✔ A team of agents (746.725667ms)
+  ✔ A workflow (602.141583ms)
+✔ Start's three sizes at 375 in light (1846.792875ms)
+✔ the workflow page's Details tab at 375 in light (516.09075ms)
+▶ the Thread tab of each run at 375 in dark
+  ✔ r-7k2m (620.728458ms)
+  ✔ r-3f9a (584.959792ms)
+  ✔ r-2b7e (565.9895ms)
+  ✔ r-8c1d (558.735292ms)
+  ✔ r-9d4c (627.411625ms)
+  ✔ r-1c5f (592.097917ms)
+✔ the Thread tab of each run at 375 in dark (3550.305292ms)
+▶ the thread under a filter at 375 in dark
+  ✔ route (349.382792ms)
+  ✔ member (360.547458ms)
+✔ the thread under a filter at 375 in dark (710.090625ms)
+✔ the box at 375 in dark (706.923042ms)
+▶ the sidebar drawer at 375 in dark
+  ✔ /runs/r-7k2m (645.792375ms)
+  ✔ /workflows (605.894583ms)
+✔ the sidebar drawer at 375 in dark (1251.896875ms)
+✔ the Discard dialog and the toast at 375 in dark (719.57375ms)
+▶ Start's three sizes at 375 in dark
+  ✔ One session (499.376375ms)
+  ✔ A team of agents (750.31125ms)
+  ✔ A workflow (586.01175ms)
+✔ Start's three sizes at 375 in dark (1835.933916ms)
+✔ the workflow page's Details tab at 375 in dark (514.238875ms)
+ℹ tests 40
+ℹ suites 0
+ℹ pass 40
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 19706.28875
+gate 11: passed
+exit 0

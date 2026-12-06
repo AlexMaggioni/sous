@@ -1,0 +1,404 @@
+# gate 13, commit 59878ea8, 2026-12-06T05:22:53Z
+## How pnpm test reaches the browser stories
+ok   root pnpm test builds, type-checks and runs each package's test script
+ok   the cli's test script starts tsx --test on test/**/*.test.ts through with-temp-home.mjs
+     13 browser stories, 0 missing from the glob
+ok   that glob takes in every file of test/browser
+ok   with-temp-home.mjs points HOME at a new temp folder
+ok   with-temp-home.mjs points the login folders into it
+ok   with-temp-home.mjs removes the Claude token and SOUS_LIVE
+ok   the live stories skip unless SOUS_LIVE=1
+## CI
+     install at line 23, pnpm test at line 26
+ok   CI installs Chromium, then runs pnpm test
+ok   CI gives the job no secret and no token
+## The check: HOME, login folders and the server's HOME during a browser story
+✔ HOME is a new temp folder, not the real home (0.428417ms)
+✔ no Claude token, and the login folders sit in the temp HOME with no credentials (0.344209ms)
+✔ a browser story runs on the temp HOME, and its sous serve has that HOME (506.042333ms)
+ℹ sous serve pid 98781 on port 49485, HOME=/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-test-home-ycCd8J
+ℹ tests 3
+ℹ suites 0
+ℹ pass 3
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 906.752375
+ok   gate-13-check.ts
+## The browser stories, as pnpm test runs them, with no Claude or Anthropic credential in the shell
+▶ every action works from the keyboard
+  ✔ the sidebar link to a run (1014.544083ms)
+  ✔ a member node opens its card, and Escape closes it (1155.411959ms)
+  ✔ an edge with Enter filters, then Show all (2105.153292ms)
+  ✔ the pane folds and unfolds (625.50375ms)
+  ✔ the @ list picks a member, and Send sends (1041.18325ms)
+  ✔ approve with a note, and send back (3431.767875ms)
+  ✔ Join's arrow opens the menu, and Copy command shows the toast (328.927458ms)
+  ✔ Start begins a run of each size (1899.148958ms)
+  ✔ the phone tabs move with the arrow keys (415.182583ms)
+  ✔ the phone menu button opens the sidebar, and its link opens a run (547.411625ms)
+  ✔ a catalog list opens its item (2587.135291ms)
+  ✔ a Build sidebar row opens its page (428.10875ms)
+  ✔ a workflow page's member node opens its card, and Escape goes back (668.525125ms)
+  ✔ a workflow page's Start begins a run (779.133208ms)
+  ✔ Escape closes the menu, then the card and its filter, then the route's filter (534.337375ms)
+  ✔ Escape on a phone closes the menu, then the sheet, then the drawer (717.584583ms)
+  ✔ Stop, then Discard with its dialog (632.27925ms)
+✔ every action works from the keyboard (18921.798ms)
+▶ axe passes on every screen
+  ✔ home at desktop in light (2822.752875ms)
+  ✔ home at desktop in dark (816.404959ms)
+  ✔ home at phone in light (732.160833ms)
+  ✔ home at phone in dark (794.06925ms)
+  ✔ r-7k2m at desktop in light (1523.739542ms)
+  ✔ r-7k2m at desktop in dark (1103.225583ms)
+  ✔ r-7k2m at phone in light (731.269708ms)
+  ✔ r-7k2m at phone in dark (597.714833ms)
+  ✔ r-7k2m/reviewer at desktop in light (1062.984791ms)
+  ✔ r-7k2m/reviewer at desktop in dark (1034.745042ms)
+  ✔ r-7k2m/reviewer at phone in light (836.571583ms)
+  ✔ r-7k2m/reviewer at phone in dark (724.915667ms)
+  ✔ r-3f9a at desktop in light (1101.135291ms)
+  ✔ r-3f9a at desktop in dark (1344.79ms)
+  ✔ r-3f9a at phone in light (822.5315ms)
+  ✔ r-3f9a at phone in dark (685.021292ms)
+  ✔ r-2b7e at desktop in light (826.695417ms)
+  ✔ r-2b7e at desktop in dark (646.68875ms)
+  ✔ r-2b7e at phone in light (596.551209ms)
+  ✔ r-2b7e at phone in dark (445.271167ms)
+  ✔ r-8c1d at desktop in light (462.444542ms)
+  ✔ r-8c1d at desktop in dark (458.51875ms)
+  ✔ r-8c1d at phone in light (379.896667ms)
+  ✔ r-8c1d at phone in dark (380.523166ms)
+  ✔ r-9d4c at desktop in light (519.678292ms)
+  ✔ r-9d4c at desktop in dark (523.404166ms)
+  ✔ r-9d4c at phone in light (433.124792ms)
+  ✔ r-9d4c at phone in dark (440.536875ms)
+  ✔ r-1c5f at desktop in light (582.5175ms)
+  ✔ r-1c5f at desktop in dark (576.03425ms)
+  ✔ r-1c5f at phone in light (460.535458ms)
+  ✔ r-1c5f at phone in dark (465.1655ms)
+  ✔ start at desktop in light (425.831125ms)
+  ✔ start at desktop in dark (442.818959ms)
+  ✔ start at phone in light (378.058292ms)
+  ✔ start at phone in dark (387.898667ms)
+  ✔ workflow/implement-ticket at desktop in light (496.386291ms)
+  ✔ workflow/implement-ticket at desktop in dark (518.027583ms)
+  ✔ workflow/implement-ticket at phone in light (464.51425ms)
+  ✔ workflow/implement-ticket at phone in dark (464.654ms)
+  ✔ agent/implementer at desktop in light (520.675ms)
+  ✔ agent/implementer at desktop in dark (541.84625ms)
+  ✔ agent/implementer at phone in light (445.376875ms)
+  ✔ agent/implementer at phone in dark (424.218166ms)
+  ✔ agents at desktop in light (529.713125ms)
+  ✔ agents at desktop in dark (545.15025ms)
+  ✔ agents at phone in light (431.294583ms)
+  ✔ agents at phone in dark (439.79625ms)
+  ✔ skills at desktop in light (491.572208ms)
+  ✔ skills at desktop in dark (511.358875ms)
+  ✔ skills at phone in light (432.557208ms)
+  ✔ skills at phone in dark (447.335ms)
+  ✔ skill/writing-tests at desktop in light (552.851833ms)
+  ✔ skill/writing-tests at desktop in dark (433.74925ms)
+  ✔ skill/writing-tests at phone in light (349.263375ms)
+  ✔ skill/writing-tests at phone in dark (349.34225ms)
+  ✔ mcp at desktop in light (402.33875ms)
+  ✔ mcp at desktop in dark (406.094167ms)
+  ✔ mcp at phone in light (346.646792ms)
+  ✔ mcp at phone in dark (326.542791ms)
+  ✔ mcp/linear at desktop in light (413.36425ms)
+  ✔ mcp/linear at desktop in dark (417.570292ms)
+  ✔ mcp/linear at phone in light (360.111417ms)
+  ✔ mcp/linear at phone in dark (380.291667ms)
+  ✔ workflows at desktop in light (425.56025ms)
+  ✔ workflows at desktop in dark (410.627167ms)
+  ✔ workflows at phone in light (364.2635ms)
+  ✔ workflows at phone in dark (350.835459ms)
+✔ axe passes on every screen (40576.114333ms)
+▶ axe passes with each panel open
+  ✔ the sidebar drawer at 375 in light (500.715667ms)
+  ✔ the card sheet at 375 in light (436.498583ms)
+  ✔ the card, the Join menu and the toast at 1440 in light (1556.019042ms)
+  ✔ the @ list at 1440 in light (647.313042ms)
+  ✔ the Discard dialog at 1440 in light (522.8215ms)
+  ✔ a hint at 1440 in light (1330.288292ms)
+  ✔ the sidebar drawer at 375 in dark (551.686208ms)
+  ✔ the card sheet at 375 in dark (447.829083ms)
+  ✔ the card, the Join menu and the toast at 1440 in dark (1682.746917ms)
+  ✔ the @ list at 1440 in dark (619.781292ms)
+  ✔ the Discard dialog at 1440 in dark (493.520917ms)
+  ✔ a hint at 1440 in dark (1255.067542ms)
+✔ axe passes with each panel open (10060.697333ms)
+▶ focus is always visible
+  ✔ home at desktop (178.05675ms)
+  ✔ home at phone (153.91425ms)
+  ✔ r-7k2m at desktop (400.554333ms)
+  ✔ r-7k2m at phone (168.187666ms)
+  ✔ r-7k2m/reviewer at desktop (482.647334ms)
+  ✔ r-7k2m/reviewer at phone (322.41075ms)
+  ✔ r-3f9a at desktop (217.974333ms)
+  ✔ r-3f9a at phone (183.61975ms)
+  ✔ r-2b7e at desktop (210.353084ms)
+  ✖ r-2b7e at phone (165.667334ms)
+  ✔ r-8c1d at desktop (196.5495ms)
+  ✔ r-8c1d at phone (131.760834ms)
+  ✔ r-9d4c at desktop (285.474917ms)
+  ✔ r-9d4c at phone (165.518ms)
+  ✔ r-1c5f at desktop (281.623791ms)
+  ✔ r-1c5f at phone (164.006583ms)
+  ✔ start at desktop (151.902083ms)
+  ✔ start at phone (127.179583ms)
+  ✔ workflow/implement-ticket at desktop (216.695333ms)
+  ✔ workflow/implement-ticket at phone (152.317791ms)
+  ✔ agent/implementer at desktop (174.176125ms)
+  ✔ agent/implementer at phone (146.334709ms)
+  ✔ agents at desktop (165.601041ms)
+  ✔ agents at phone (144.268666ms)
+  ✔ skills at desktop (179.154167ms)
+  ✔ skills at phone (139.297333ms)
+  ✔ skill/writing-tests at desktop (162.476167ms)
+  ✔ skill/writing-tests at phone (127.382084ms)
+  ✔ mcp at desktop (157.252209ms)
+  ✔ mcp at phone (130.021ms)
+  ✔ mcp/linear at desktop (161.074166ms)
+  ✔ mcp/linear at phone (127.780709ms)
+  ✔ workflows at desktop (167.609459ms)
+  ✔ workflows at phone (129.516917ms)
+✖ focus is always visible (6469.751541ms)
+▶ the Build pages show a workflow, an agent, the agents list, skills and MCP servers, with their hints
+  ✔ in light (9277.304417ms)
+  ✔ in dark (7232.286125ms)
+✔ the Build pages show a workflow, an agent, the agents list, skills and MCP servers, with their hints (19034.954125ms)
+▶ an avatar line sets the avatar everywhere the agent shows, a missing line picks from the name, and sous check names a bad line
+  ✔ in light (1905.740084ms)
+  ✔ in dark (1942.978875ms)
+✔ an avatar line sets the avatar everywhere the agent shows, a missing line picks from the name, and sous check names a bad line (6452.883125ms)
+✔ on r-2b7e at 375, Works in stays on one line and its folder reads ~/code/web (1288.882666ms)
+✔ on r-2b7e at 1440, the run head's meta is one row (238.743458ms)
+✔ on the workflow page at 375, the file reads ~/... and wraps inside the window (554.065209ms)
+✔ on the workflow page at 1440, each Start input sits under its label at the field's full width (1115.352375ms)
+▶ the sidebar switches between Run and Build, and keeps its grouping and its folds through a reload
+  ✔ in light (4172.504542ms)
+  ✔ in dark (3009.490917ms)
+✔ the sidebar switches between Run and Build, and keeps its grouping and its folds through a reload (10332.8245ms)
+▶ Start begins a session, a team and a workflow, and each new run's page opens and shows in the sidebar
+  ✔ in light (4601.715875ms)
+  ✔ in dark (4113.332875ms)
+✔ Start begins a session, a team and a workflow, and each new run's page opens and shows in the sidebar (10447.83575ms)
+✔ r-3f9a's page takes in its changes live in light (12372.11325ms)
+✔ r-3f9a's page takes in its changes live in dark (9883.613042ms)
+✔ a heading in a message is the message's own size, in bold (3274.211833ms)
+✔ two blocks of a message sit one empty line apart, and a list adds nothing under it (356.528334ms)
+✔ r-3f9a's whole brief shows its paragraphs one empty line apart (646.015667ms)
+✔ r-2b7e's pending draft shows its text as written, as Home's approval card does (654.981041ms)
+✔ r-7k2m's reviewer message shows '1.' on the line under 'first:', at the paragraph's left edge (393.973541ms)
+▶ the member card opens beside its node or as a sheet, and its Join menu copies and joins with no scroll
+  ✔ desktop in light (4883.792875ms)
+  ✔ desktop in dark (3356.693625ms)
+  ✔ phone in light (1776.494083ms)
+  ✔ phone in dark (1870.677041ms)
+✔ the member card opens beside its node or as a sheet, and its Join menu copies and joins with no scroll (14244.20975ms)
+▶ a run shows Team and Thread tabs
+  ✔ light (1324.025042ms)
+  ✔ dark (924.041792ms)
+✔ a run shows Team and Thread tabs (4316.249166ms)
+▶ the Thread tab shows the thread at its bottom
+  ✔ light (989.815541ms)
+  ✔ dark (657.163375ms)
+✔ the Thread tab shows the thread at its bottom (1647.423708ms)
+▶ the strip opens the thread
+  ✔ light (308.480625ms)
+  ✔ dark (344.117041ms)
+✔ the strip opens the thread (653.05875ms)
+▶ the card is a sheet and See its messages opens the thread
+  ✔ light (862.374083ms)
+  ✔ dark (947.707875ms)
+✔ the card is a sheet and See its messages opens the thread (1811.306584ms)
+▶ Message opens the thread with the receiver set
+  ✔ light (423.650375ms)
+  ✔ dark (479.399625ms)
+✔ Message opens the thread with the receiver set (903.590833ms)
+▶ a new run starts on Team
+  ✔ light (424.120875ms)
+  ✔ dark (567.784166ms)
+✔ a new run starts on Team (992.349708ms)
+▶ the sidebar is a drawer
+  ✔ light (927.333375ms)
+  ✔ dark (746.125959ms)
+✔ the sidebar is a drawer (1674.004291ms)
+▶ the workflow page has Team and Details tabs
+  ✔ light (547.343208ms)
+  ✔ dark (529.127583ms)
+✔ the workflow page has Team and Details tabs (1080.060959ms)
+▶ no panel moves the page on a phone
+  ✔ light (2641.958459ms)
+  ✔ dark (2868.786083ms)
+✔ no panel moves the page on a phone (5511.266458ms)
+✔ the run page filters, folds and posts in light (10404.875291ms)
+✔ the run page filters, folds and posts in dark (7926.164ms)
+▶ every screen renders at both sizes in both themes
+  ✔ home at desktop in light (1148.481584ms)
+  ✔ home at desktop in dark (603.966917ms)
+  ✔ home at phone in light (740.549583ms)
+  ✔ home at phone in dark (644.694ms)
+  ✔ r-7k2m at desktop in light (609.64725ms)
+  ✔ r-7k2m at desktop in dark (618.2785ms)
+  ✔ r-7k2m at phone in light (761.035084ms)
+  ✔ r-7k2m at phone in dark (660.925834ms)
+  ✔ r-7k2m/reviewer at desktop in light (857.84775ms)
+  ✔ r-7k2m/reviewer at desktop in dark (770.290417ms)
+  ✔ r-7k2m/reviewer at phone in light (679.694167ms)
+  ✔ r-7k2m/reviewer at phone in dark (623.705958ms)
+  ✔ r-3f9a at desktop in light (569.848792ms)
+  ✔ r-3f9a at desktop in dark (538.838875ms)
+  ✔ r-3f9a at phone in light (526.483833ms)
+  ✔ r-3f9a at phone in dark (547.125459ms)
+  ✔ r-2b7e at desktop in light (556.510458ms)
+  ✔ r-2b7e at desktop in dark (539.664792ms)
+  ✔ r-2b7e at phone in light (512.469792ms)
+  ✔ r-2b7e at phone in dark (580.408ms)
+  ✔ r-8c1d at desktop in light (696.411666ms)
+  ✔ r-8c1d at desktop in dark (648.713041ms)
+  ✔ r-8c1d at phone in light (605.557792ms)
+  ✔ r-8c1d at phone in dark (545.438333ms)
+  ✔ r-9d4c at desktop in light (556.637208ms)
+  ✔ r-9d4c at desktop in dark (531.074209ms)
+  ✔ r-9d4c at phone in light (509.388167ms)
+  ✔ r-9d4c at phone in dark (527.387833ms)
+  ✔ r-1c5f at desktop in light (526.859166ms)
+  ✔ r-1c5f at desktop in dark (524.284291ms)
+  ✔ r-1c5f at phone in light (458.416417ms)
+  ✔ r-1c5f at phone in dark (464.851292ms)
+  ✔ start at desktop in light (471.294667ms)
+  ✔ start at desktop in dark (452.309458ms)
+  ✔ start at phone in light (444.764167ms)
+  ✔ start at phone in dark (441.673959ms)
+  ✔ workflow/implement-ticket at desktop in light (494.739ms)
+  ✔ workflow/implement-ticket at desktop in dark (493.5595ms)
+  ✔ workflow/implement-ticket at phone in light (477.617375ms)
+  ✔ workflow/implement-ticket at phone in dark (443.785791ms)
+  ✔ agent/implementer at desktop in light (457.695292ms)
+  ✔ agent/implementer at desktop in dark (448.902042ms)
+  ✔ agent/implementer at phone in light (427.692834ms)
+  ✔ agent/implementer at phone in dark (447.170959ms)
+  ✔ agents at desktop in light (451.514541ms)
+  ✔ agents at desktop in dark (443.121417ms)
+  ✔ agents at phone in light (441.785833ms)
+  ✔ agents at phone in dark (432.687917ms)
+  ✔ skills at desktop in light (446.745875ms)
+  ✔ skills at desktop in dark (460.437833ms)
+  ✔ skills at phone in light (439.854416ms)
+  ✔ skills at phone in dark (448.381333ms)
+  ✔ skill/writing-tests at desktop in light (584.242708ms)
+  ✔ skill/writing-tests at desktop in dark (480.154833ms)
+  ✔ skill/writing-tests at phone in light (436.817667ms)
+  ✔ skill/writing-tests at phone in dark (460.089125ms)
+  ✔ mcp at desktop in light (491.334209ms)
+  ✔ mcp at desktop in dark (502.812209ms)
+  ✔ mcp at phone in light (458.293917ms)
+  ✔ mcp at phone in dark (459.894917ms)
+  ✔ mcp/linear at desktop in light (505.921708ms)
+  ✔ mcp/linear at desktop in dark (529.385875ms)
+  ✔ mcp/linear at phone in light (481.359334ms)
+  ✔ mcp/linear at phone in dark (450.402417ms)
+  ✔ workflows at desktop in light (441.525917ms)
+  ✔ workflows at desktop in dark (432.795583ms)
+  ✔ workflows at phone in light (414.254041ms)
+  ✔ workflows at phone in dark (440.147167ms)
+✔ every screen renders at both sizes in both themes (36531.948459ms)
+﹣ E's screens shoot with its fonts (0.03525ms) # E loads its fonts over the network, so its shots run only when SOUS_PROOF_DIR is set
+✔ screens.md lists every screen (1.34175ms)
+▶ the page loads, switches to Build and passes axe at both sizes in both themes
+  ✔ desktop in light (671.648083ms)
+  ✔ desktop in dark (534.764916ms)
+  ✔ phone in light (759.619084ms)
+  ✔ phone in dark (1166.336666ms)
+✔ the page loads, switches to Build and passes axe at both sizes in both themes (3582.514625ms)
+▶ no screen scrolls sideways at 375
+  ✔ home in light (948.263958ms)
+  ✔ home in dark (261.834625ms)
+  ✔ r-7k2m in light (544.253875ms)
+  ✔ r-7k2m in dark (465.811083ms)
+  ✔ r-7k2m/reviewer in light (792.57875ms)
+  ✔ r-7k2m/reviewer in dark (343.308125ms)
+  ✔ r-3f9a in light (217.665333ms)
+  ✔ r-3f9a in dark (262.35125ms)
+  ✔ r-2b7e in light (225.213375ms)
+  ✔ r-2b7e in dark (331.196375ms)
+  ✔ r-8c1d in light (230.463167ms)
+  ✔ r-8c1d in dark (203.382084ms)
+  ✔ r-9d4c in light (337.494917ms)
+  ✔ r-9d4c in dark (245.49925ms)
+  ✔ r-1c5f in light (323.627875ms)
+  ✔ r-1c5f in dark (260.317583ms)
+  ✔ start in light (269.755917ms)
+  ✔ start in dark (197.428125ms)
+  ✔ workflow/implement-ticket in light (267.388834ms)
+  ✔ workflow/implement-ticket in dark (258.508458ms)
+  ✔ agent/implementer in light (228.10625ms)
+  ✔ agent/implementer in dark (231.9655ms)
+  ✔ agents in light (215.539209ms)
+  ✔ agents in dark (181.0985ms)
+  ✔ skills in light (158.253625ms)
+  ✔ skills in dark (158.097625ms)
+  ✔ skill/writing-tests in light (146.917792ms)
+  ✔ skill/writing-tests in dark (153.685792ms)
+  ✔ mcp in light (141.486541ms)
+  ✔ mcp in dark (185.0115ms)
+  ✔ mcp/linear in light (147.116375ms)
+  ✔ mcp/linear in dark (175.908708ms)
+  ✔ workflows in light (186.141125ms)
+  ✔ workflows in dark (172.492708ms)
+✔ no screen scrolls sideways at 375 (9689.554542ms)
+ℹ tests 303
+ℹ suites 0
+ℹ pass 300
+ℹ fail 2
+ℹ cancelled 0
+ℹ skipped 1
+ℹ todo 0
+ℹ duration_ms 60370.214916
+
+✖ failing tests:
+
+test at test/browser/a11y.test.ts:16:444
+✖ r-2b7e at phone (165.667334ms)
+  AssertionError [ERR_ASSERTION]: On r-2b7e at phone, the focus does not show on these stops.
+  + actual - expected
+  
+  + [
+  +   'button.node.end.person.asking "you" is outside the viewport'
+  + ]
+  - []
+  
+      at TestContext.<anonymous> (/Users/alexmaggioni/.paradev/worktrees/sous/tried-use-sous-had-e9b17178/packages/cli/test/browser/a11y.test.ts:197:16)
+      at async Test.run (node:internal/test_runner/test:1069:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:752:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: [ 'button.node.end.person.asking "you" is outside the viewport' ],
+    expected: [],
+    operator: 'deepStrictEqual'
+  }
+FAIL packages/cli/test/browser/*.test.ts
+## Live story 17
+ok   the live story 17 log exists
+ok   story 17 passed, and was the one test run
+ok   every answer of the run came from Haiku
+ok   the run ended with the page's answer
+ok   the log ends with exit 0
+       ℹ run 20261206-002018-6d68: PICKED TEAL
+       ℹ models: 1 sessions, 5 answers, all on claude-haiku-5-5; 2 tool calls, none to advisor
+     ✔ the stories on the real claude (17318.665625ms)
+     ℹ tests 1
+     ℹ suites 1
+     ℹ pass 1
+     ℹ fail 0
+     ℹ cancelled 0
+     ℹ skipped 0
+     ℹ todo 0
+     ℹ duration_ms 17778.934541
+     exit 0
+gate 13: a check failed
+exit 1

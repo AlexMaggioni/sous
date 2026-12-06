@@ -1,0 +1,83 @@
+== cli test/browser/home-sidebar.test.ts (switch, by status and by project, fold, reload)
+▶ the sidebar switches between Run and Build, and keeps its grouping and its folds through a reload
+  ✔ in light (1546.871625ms)
+  ✔ in dark (1438.8975ms)
+✔ the sidebar switches between Run and Build, and keeps its grouping and its folds through a reload (3894.63575ms)
+▶ Start begins a session, a team and a workflow, and each new run's page opens and shows in the sidebar
+  ✔ in light (2782.629ms)
+  ✔ in dark (2817.443417ms)
+✔ Start begins a session, a team and a workflow, and each new run's page opens and shows in the sidebar (6756.85625ms)
+ℹ tests 6
+ℹ suites 0
+ℹ pass 6
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 11212.109208
+   ok
+== view test/sidebar.test.tsx (status and folds survive a remount, storage that throws)
+
+ RUN  v5.1.1 /Users/alexmaggioni/.paradev/worktrees/sous/tried-use-sous-had-e9b17178/packages/view
+
+Not implemented: Window's scrollTo() method
+Not implemented: Window's scrollTo() method
+
+ Test Files  1 passed (1)
+      Tests  2 passed (2)
+   Start at  00:23:32
+   Duration  1.65s (environment 32%, import 31%, tests 25%, setup 7%, transform 5%)
+
+   ok
+== view test/build-sidebar.test.tsx (the Build sidebar's lists)
+
+ RUN  v5.1.1 /Users/alexmaggioni/.paradev/worktrees/sous/tried-use-sous-had-e9b17178/packages/view
+
+
+ Test Files  1 passed (1)
+      Tests  9 passed (9)
+   Start at  00:23:34
+   Duration  1.67s (tests 52%, import 22%, environment 18%, setup 4%, transform 3%)
+
+   ok
+== view test/run-groups.test.ts (groups by project and by status, a folded project)
+
+ RUN  v5.1.1 /Users/alexmaggioni/.paradev/worktrees/sous/tried-use-sous-had-e9b17178/packages/view
+
+
+ Test Files  1 passed (1)
+      Tests  5 passed (5)
+   Start at  00:23:36
+   Duration  948ms (environment 39%, import 39%, setup 8%, tests 7%, transform 6%)
+
+   ok
+== view test/prefs.test.ts (last page of each mode, storage that throws)
+
+ RUN  v5.1.1 /Users/alexmaggioni/.paradev/worktrees/sous/tried-use-sous-had-e9b17178/packages/view
+
+
+ Test Files  1 passed (1)
+      Tests  4 passed (4)
+   Start at  00:23:37
+   Duration  435ms (environment 77%, setup 17%, transform 4%, tests 1%, worker 1%, import 1%)
+
+   ok
+== gate-06-check.ts (a second tab, an unfold through a reload, Build's last page after a reload)
+light: second tab groups by status: Needs you 2 | Running 2 | Finished 4
+light: after reloads, billing-api folded and web open in both tabs
+light: Build went back to /skills after a reload
+✔ the sidebar's choices hold in a second tab and through reloads in light (1901.2165ms)
+dark: second tab groups by status: Needs you 2 | Running 2 | Finished 4
+dark: after reloads, billing-api folded and web open in both tabs
+dark: Build went back to /skills after a reload
+✔ the sidebar's choices hold in a second tab and through reloads in dark (1932.567083ms)
+ℹ tests 2
+ℹ suites 0
+ℹ pass 2
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 4315.503791
+   ok
+== gate 6: passed

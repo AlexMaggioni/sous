@@ -1,0 +1,117 @@
+== cli test/browser/run-page.test.ts (answer, approve with a note, a send to two shown once)
+✔ the run page filters, folds and posts in light (4052.246917ms)
+✔ the run page filters, folds and posts in dark (3856.455416ms)
+ℹ tests 2
+ℹ suites 0
+ℹ pass 2
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 8407.150417
+   ok
+== view test/box.test.tsx (each mode of the box, the @ list by mouse and keyboard)
+
+ RUN  v5.1.1 /Users/alexmaggioni/.paradev/worktrees/sous/tried-use-sous-had-e9b17178/packages/view
+
+Not implemented: Window's scrollTo() method
+Not implemented: Window's scrollTo() method
+Not implemented: Window's scrollTo() method
+Not implemented: Window's scrollTo() method
+Not implemented: Window's scrollTo() method
+Not implemented: Window's scrollTo() method
+Not implemented: Window's scrollTo() method
+Not implemented: Window's scrollTo() method
+Not implemented: Window's scrollTo() method
+Not implemented: Window's scrollTo() method
+Not implemented: Window's scrollTo() method
+Not implemented: Window's scrollTo() method
+Not implemented: Window's scrollTo() method
+Not implemented: Window's scrollTo() method
+Not implemented: Window's scrollTo() method
+Not implemented: Window's scrollTo() method
+Not implemented: Window's scrollTo() method
+
+ Test Files  1 passed (1)
+      Tests  15 passed (15)
+   Start at  00:41:10
+   Duration  3.40s (tests 71%, environment 13%, import 11%, setup 3%, transform 2%)
+
+   ok
+== view test/box-pending.test.tsx (no second post while one is out)
+
+ RUN  v5.1.1 /Users/alexmaggioni/.paradev/worktrees/sous/tried-use-sous-had-e9b17178/packages/view
+
+Not implemented: Window's scrollTo() method
+Not implemented: Window's scrollTo() method
+
+ Test Files  1 passed (1)
+      Tests  2 passed (2)
+   Start at  00:41:14
+   Duration  1.19s (tests 38%, import 29%, environment 24%, setup 5%, transform 3%)
+
+   ok
+== cli test/tell-many.test.ts (a tell to two reaches each member's next turn, one entry)
+✔ sous tell <run> writer,editor writes a group of two lines, starts one worker, each member's next turn gets the text, and the API shows one entry to everyone (2076.512584ms)
+✔ sous tell to a list with an unknown name exits 2 and writes nothing, and a done run refuses a tell to several (1792.355334ms)
+✔ a tell to several that names the start member before it has the brief appends the brief once (959.161542ms)
+✔ everyone is true only for a group of two or more lines that reaches every member but setup (40.053792ms)
+✔ POST tell takes members and answers Sent to writer and editor., and refuses members with member or an empty list (981.567459ms)
+ℹ tests 5
+ℹ suites 0
+ℹ pass 5
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 6071.864291
+   ok
+== cli test/approve-note.test.ts (approve with a note is the member's next prompt)
+✔ sous approve --note sends Approved., a blank line and the trimmed note, as the member's next prompt, and the thread entry holds only the note (1386.460208ms)
+✔ sous approve with a blank note or none sends Approved. alone, and sous help names --note (2439.823083ms)
+✔ POST approve with a note writes the same text as sous approve --note (1359.757ms)
+✔ a need's next is undefined when the asker has no route to done (723.050584ms)
+ℹ tests 4
+ℹ suites 0
+ℹ pass 4
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 6122.338334
+   ok
+== cli test/page-actions.test.ts (the page's answer, approve and send back reach the agent)
+✔ story 15 on the API: the thread with a command that failed and then passed under its handoff, the live turn, the team's routes with the member at work lit, and the result (852.368833ms)
+✔ the live line shows only the turn that runs: a new turn with nothing to show yet does not show the last turn's tool call (825.473292ms)
+✔ story 5, the page half: an agent asks the person, the run shows under what needs you, and the answer from the page's box reaches the agent in its session (1338.184041ms)
+✔ Approve and Send back on a route that waits for approval do what sous approve and sous tell to the writer do (1757.081708ms)
+✔ Stop and Resume on the page do what sous stop and sous resume do (1295.290333ms)
+✔ a member that waits for the person while its helper runs shows under what needs you, and sous status says so too (1432.18875ms)
+✔ a path with a % that starts no escape gets 400, for a page and for a post (258.957041ms)
+✔ a path that starts with // is a path, not a host (945.534958ms)
+ℹ tests 8
+ℹ suites 0
+ℹ pass 8
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 8854.930541
+   ok
+== gate-04-check.ts (from the page in Chromium to each member's next prompt)
+✔ the box answers the writer's question, and the writer's next prompt is the answer (1638.239667ms)
+✔ by mouse, one member and then a second; the send reaches each, and shows once (746.517375ms)
+✔ by mouse, everyone; the send reaches each, shows once, and says so in a toast (735.34475ms)
+✔ by keyboard, everyone, then one member in its place, then a second; the send reaches each, and shows once (651.893667ms)
+✔ the page logged no console error, page error or CSP violation through the sends (2.596667ms)
+✔ the box sends back with a note, then approves with a note, and the writer's next prompts are those texts (3732.18525ms)
+ℹ tests 6
+ℹ suites 0
+ℹ pass 6
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 7956.075166
+   ok
+== gate 4: passed
