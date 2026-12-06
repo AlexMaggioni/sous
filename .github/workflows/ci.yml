@@ -1,8 +1,11 @@
 name: CI
 
-# Runs on pull requests and by hand only, to save Actions minutes on a private repo.
+# Runs on pull requests, on each push to main, and by hand. The run on main is the one the
+# README's badge shows.
 on:
   pull_request:
+  push:
+    branches: [main]
   workflow_dispatch: {}
 
 jobs:
