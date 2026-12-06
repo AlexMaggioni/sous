@@ -62,7 +62,7 @@ an unknown run, 3 waits for the person, 4 stopped, 5 `--timeout` passed. In 0.1.
 - `sous serve` opens a page of the runs in the browser. Its sidebar has two modes. Run has Home,
   which lists what needs you first, Start a run, and the runs, grouped by status or by project, the
   repository each run works in. Build shows the workflows, agents, skills and MCP servers of your
-  projects and your home folder.
+  projects and your home folder. A click on a group's head folds it, and the page remembers it.
 - A run's page is its team as a graph, with the thread beside it, which folds to a thin rail. The
   page reads the run again each second, so a new message, a status change or what a member does
   now shows with no reload.
@@ -79,8 +79,8 @@ an unknown run, 3 waits for the person, 4 stopped, 5 `--timeout` passed. In 0.1.
 - Cmd+K (Ctrl+K), or the sidebar's Search row, opens a search of runs, workflows, agents, skills
   and MCP servers. On a desktop, Cmd+B (Ctrl+B) or the sidebar's button hides the sidebar, and the
   browser remembers it.
-- Popups, sheets, folds, the sidebar and new messages move on short transitions, and reduced motion
-  keeps only the fades. Hovering a link reads its page's data, and a page stays until the next one
+- Popups, sheets, folds, the sidebar, the thread's fold, page changes, buttons and new messages
+  move on short transitions, and reduced motion keeps only the fades. Hovering a link reads its page's data, and a page stays until the next one
   is ready.
 - There is no page for a member's transcript. The page works at 1440 pixels wide and on a phone,
   in light and dark.

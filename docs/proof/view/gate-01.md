@@ -37,6 +37,13 @@ agent pages also changed in their Instructions section, which now shows a Markdo
 those pairs, added the reasons to every row of the review, and took that run's shares as the shares
 when read. The table below has the shares of the next run, which passed.
 
+The second round after the build (decisions 215 to 221) was not run through this gate again, as
+the owner asked to QA it by hand. It changes two things the shots show. The page has no list
+pages of agents, skills and MCP servers, so 3 of the 16 screens are gone with decision 220 as their
+reason, and `screens.test.ts` now walks 13. Every shot's sidebar changes too: the sous mark
+replaces E's "s" tile (decision 217), and each group head has a fold chevron (decision 219). A
+rerun of `gate-01.sh` will fail on these until its route list and the review take the reasons.
+
 ## Cases
 
 | Case | Check | Result |

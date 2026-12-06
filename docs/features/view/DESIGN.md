@@ -224,10 +224,10 @@ The page's routes are path routes in TanStack Router, written as code routes.
 | Start a run | `/start?size=session\|team\|workflow&workflow=<name>&project=<dir>` |
 | Run, in each of its states | `/runs/$id`, with `?from=<a>&to=<b>` to filter by a route, or `?member=<name>` to filter by a member with the card closed |
 | Run, a member's card | `/runs/$id/$member`, which opens the card and filters to the member |
-| Workflow | `/workflows`, `/workflows/$name?project=<dir>` |
-| Agents, and one agent | `/agents`, `/agents/$name?project=<dir>` |
-| Skills, and one skill | `/skills`, `/skills/$name?project=<dir>` |
-| MCP servers, and one server | `/mcp`, `/mcp/$name` |
+| Workflow | `/workflows/$name?project=<dir>` |
+| Agent | `/agents/$name?project=<dir>` |
+| Skill | `/skills/$name?project=<dir>` |
+| MCP server | `/mcp/$name` |
 
 `?project` is the project's dir, URL-encoded, or `~` for the user's, and picks a row when two
 places hold the same name. Every Build row links with it, and a link from a run or a workflow
@@ -461,7 +461,7 @@ packages/view/
     styles/tokens.css  style.css  flow.css
     shell/shell.tsx  topbar.tsx  sidebar.tsx  run-groups.ts  prefs.ts
     pages/home.tsx  needs-card.tsx  start.tsx  run.tsx  run-head.tsx  solo-card.tsx  workflow.tsx
-          catalog-list.tsx  agent.tsx  avatar-block.tsx  skill.tsx  mcp.tsx  not-found.tsx
+          agent.tsx  avatar-block.tsx  skill.tsx  mcp.tsx  not-found.tsx
     graph/layout.ts  center.ts  team-graph.tsx  member-node.tsx  route-edge.tsx  strip.tsx
     chat/pane.tsx  thread.tsx  entry.tsx  filter-bar.tsx  box.tsx  mention.tsx  recipients.ts
     member/card.tsx  end-card.tsx  helper-card.tsx  join.tsx
@@ -1421,6 +1421,37 @@ Decided while checking the gates:
     and `padding-left` and `left` in the two rules that move the page tops. Reason: the review found
     axe checked the Discard dialog at opacity 0 on some runs. Visibility flips and moves nothing,
     and the page tops have to move with the column.
+215. Decision (second round): above 760 wide the thread pane folds to its rail, and opens again, as
+    the run view's second column narrows to 53 px and widens back, on `--dur-pane` and
+    `--ease-out`. The slot clips the pane, which keeps its width and fades. The rail lies over the
+    slot's left edge and fades in. This replaces decision 204. Reason: the owner found the fold had
+    no motion.
+216. Decision (second round): a page that comes in fades in and rises 4 px in 180 ms
+    (`--dur-page`) on `--ease-out`. shell/shell.tsx runs it with `element.animate` on the main
+    area's children, as the CSP blocks injected styles. Reduced motion keeps only the fade. The
+    first page and a move between one run's routes show still. This replaces decision 208's still
+    page change. Reason: the owner asked for a smoother page change. shell.tsx reads the token's
+    unit, as the build writes `180ms` as `.18s`.
+217. Decision (second round): the sidebar's logo and the favicon are the sous mark of
+    `docs/brand/`, in its two coppers, `--mark-front` and `--mark-back`, with the lighter pair in
+    the dark theme. Reason: the owner asked for the real logo in place of E's "s" tile.
+218. Decision (second round): every control answers the pointer the same way. Its colors change on
+    `--dur-color`, and it scales to 0.97 under the press, a wide row to 0.985. A disabled control
+    does not press. A graph's node and an arrow's label only change their colors, as a transform
+    places them. Reason: the owner asked that every button move, and the same way.
+219. Decision (second round): every group of the sidebar folds from its head: a project, a status
+    group and a Build list. A folded group shows none of its rows, a waiting run included. The
+    fold keys in `sous.folded` are the project's dir, `status:<group>` and `build:<list>`. This
+    replaces decision 205's waiting runs outside the panel. Reason: the owner asked to fold each
+    group, and found a folded project still showed runs.
+220. Decision (second round): the page has no Build list pages. `/workflows`, `/agents`, `/skills`
+    and `/mcp` show the not-found page, and a Build list's head is one button that folds the list.
+    Reason: the owner said the lists need no page of their own, and a click on Workflows should
+    only fold it.
+221. Decision (second round): the Build switch opens the last Build page, else the first workflow,
+    agent, skill or MCP server, in that order. With nothing in Build, it shows the empty lists over
+    the open page and keeps the address. A list path kept in `sous.lastBuild` counts as none.
+    Reason: Build has no page of its own now, and an older page may have kept `/workflows`.
 
 ## 11. E behavior checklist
 
@@ -1440,12 +1471,14 @@ builds it. Texts are E's, word for word. The build-planner makes tickets from th
 - E's mock control, the sample state switch, is not built.
 
 ### shell/sidebar.tsx, run-groups.ts
-- The Run and Build switch opens the last page of that mode.
+- The Run and Build switch opens the last page of that mode. Build has no page of its own
+  (decision 221).
 - Run mode has Home with a needs count, "Start a run", and "Runs by" with project and status.
 - Runs sort waiting first, then running, then the rest, then by age. The age is the oldest need's
   time, else the start, else the end. A row has the run icon, the title and E's `shortAge`.
-- Project groups fold, and a folded group still shows its waiting runs. A group head has a titled
-  needs dot and a count. Status groups are Needs you, Running and Finished.
+- Every group folds from its head, and a folded group shows none of its rows (decision 219). A
+  project head has a titled needs dot and a count. Status groups are Needs you, Running and
+  Finished.
 - Build mode lists Workflows (E's "1 warning", or the count, when `warnings` is not empty), Agents
   (an avatar of 18, the model without "-codex", and a disabled "New agent" with its hint), Skills
   and MCP, each group with a count.
@@ -1615,7 +1648,7 @@ builds it. Texts are E's, word for word. The build-planner makes tickets from th
   project select (decision 26), the Brief with `{{name}}` marked, the check, Last runs or "No runs
   yet.", and the source with line numbers.
 
-### pages/agent.tsx, avatar-block.tsx, catalog-list.tsx, skill.tsx, mcp.tsx
+### pages/agent.tsx, avatar-block.tsx, skill.tsx, mcp.tsx
 - An agent page's head has an avatar of 36 and a disabled Edit. Its rows are Avatar, Runs on,
   Model, Effort, Tools ("all" or the list), Skills (chips that link, or text), MCP servers (chips,
   or "none") and File, then the Instructions. Used by lists each workflow of `usedBy` with its
@@ -1624,9 +1657,8 @@ builds it. Texts are E's, word for word. The build-planner makes tickets from th
   the line in Claude syntax `avatar: { shape: x, color: y }` or Codex syntax
   `avatar = { shape = "x", color = "y" }`, the 5 shapes and 7 colors as swatches with their hint,
   and E's text on where the avatar shows.
-- List rows show a workflow's project or "every project", an agent's program and model with a
-  disabled "New agent", a skill's "used by" and the agent names of `usedBy` or "no agent lists
-  it", and an MCP server's kinds and its first config's address (decision 12).
+- E's list pages of agents, skills and MCP servers are not built. The sidebar holds the lists
+  (decision 220).
 - A skill page has File and Used by, the agent chips of `usedBy` with their avatars, or "No agent
   lists it. Agents with every skill, such as Codex ones, still load it." Unlike E, Instructions
   then shows SKILL.md's body as a Markdown document, and an agent's Instructions use the same

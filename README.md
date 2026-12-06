@@ -123,7 +123,8 @@ worktrees and branches. The members share the brief and a notes file, `.sous/not
 `sous serve [--port N] [--no-open]` opens a page of the runs, at http://127.0.0.1:4318. Its sidebar
 has two modes. Run has Home, which lists what needs you first, Start a run, and the runs, grouped
 by project or by status. Build shows the workflows, agents, skills and MCP servers of your projects
-and your home folder. Creating and editing them come later.
+and your home folder. A click on a group's head folds it, and the page remembers it. Creating and
+editing them come later.
 
 - A run's page is its team as a graph, with the thread beside it. The thread folds to a thin rail,
   and a strip on the graph then shows what needs you, or else the last message. Click a route or a

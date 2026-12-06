@@ -510,3 +510,9 @@ Choices made while building, without the owner. Add one line each, with the reas
 - Decision: the shell reads the palette's four lists when the browser is idle after the first page, and the palette keeps its full height for an open that began before one came. Reason: the palette grew on its first open.
 - Decision: Base UI's CSS variables get defaults in tokens.css. Reason: the tokens test.
 - Decision: the stories wait for `settled(page)` before they look or run axe, and motion-css allows `visibility`, and the page tops' padding. Reason: axe checked a dialog at opacity 0.
+- Decision: the thread pane folds as its column narrows to the rail, and fades. Reason: the owner found the fold had no motion.
+- Decision: a page that comes in fades in and rises 4 px in 180 ms, and only fades with reduced motion. Reason: the owner asked for a smoother page change.
+- Decision: the sidebar's logo and the favicon are the sous mark of docs/brand. Reason: the owner asked for the real logo.
+- Decision: every control changes its colors on --dur-color and scales a little under the press. Reason: the owner asked that every button move, and the same way.
+- Decision: every sidebar group folds from its head, and a folded project hides its waiting runs too. Reason: the owner asked for it.
+- Decision: the Build lists have no page, and a Build head folds its list. The Build switch opens the last Build page, else the first workflow. Reason: the owner said the lists need no page of their own.
