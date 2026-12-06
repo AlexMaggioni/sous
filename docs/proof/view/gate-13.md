@@ -1,6 +1,6 @@
 # Gate 13: the browser stories in pnpm test, and the live story
 
-Verdict: passed locally. The CI case waits for the lead's run after the pull request, under "CI" below.
+Verdict: passed, locally and in CI.
 
 > 13. The browser stories run in `pnpm test` on a temporary HOME, with no credentials, locally and
 > in CI. The live story on Haiku at low effort starts a run whose member asks, answers from the
@@ -24,7 +24,7 @@ Its own check is `docs/proof/view/gate-13-check.ts`.
 | They run on a temporary HOME | `test/with-temp-home.mjs` sets HOME to `mkdtempSync(join(tmpdir(), "sous-test-home-"))`, and CLAUDE_CONFIG_DIR, CODEX_HOME and XDG_CONFIG_HOME inside it. `world()` in `test/helpers/world.ts` throws when HOME is not in the temp folder, so a story run outside the wrapper fails. gate-13-check.ts, "HOME is a new temp folder, not the real home", and "a browser story runs on the temp HOME, and its sous serve has that HOME": it reads the environment of the `sous serve` process that listens on the story's port (`lsof`, then `ps eww`) and finds the same temp HOME, then opens the page in Chromium | passed |
 | With no credentials | The wrapper deletes CLAUDE_CODE_OAUTH_TOKEN and SOUS_LIVE. gate-13-check.ts, "no Claude token, and the login folders sit in the temp HOME with no credentials": no token in the test or in `sous serve`, and no credentials file in the temp Claude or Codex folder. The stories run on the fake programs (`world()` writes `claudePath` and `codexPath` to `test/fakes`). gate-13.sh runs the stories with CLAUDE_CODE_OAUTH_TOKEN and ANTHROPIC_API_KEY unset | passed |
 | Locally: they run and pass | gate-13.sh runs `test/browser/*.test.ts` through the wrapper, as the cli's test script does: 303 tests, 302 pass, 0 fail, 1 skipped. The skip is screens.test.ts "E's screens shoot with its fonts", which runs only with SOUS_PROOF_DIR set (decision 108). The page's own shots run | passed, 57.7 s |
-| In CI | `.github/workflows/ci.yml` runs `pnpm --filter @sous-run/cli exec playwright install --with-deps chromium` (line 23) before `pnpm test` (line 26), and names no secret or token. The run itself is the lead's, below | the lead's CI run |
+| In CI | `.github/workflows/ci.yml` runs `pnpm --filter @sous-run/cli exec playwright install --with-deps chromium` (line 23) before `pnpm test` (line 26), and names no secret or token. The run on pull request 11 is below | passed |
 | The live story on Haiku at low effort | `docs/proof/view/gate-13/live-story-17.log`, the lead's run of story 17 at commit 59878ea8. The story's agent file and workflow set `model` and `effort` to Haiku and low, and `assertHaiku` asserts both on the run's record, and that every answer in the sessions claude kept came from a Haiku model: "1 sessions, 5 answers, all on claude-haiku-5-5" | passed |
 | Its member asks | story 17 waits for exit code 3 and `COLOR?` in `sous wait`'s output | passed |
 | The person answers from the page | story 17 opens `/runs/<id>` in Chromium, folds the thread, checks the strip reads "picker asks you ... COLOR? ... Answer", clicks it, types TEAL in "Your answer" and clicks "Send answer". The thread's third message is TEAL, from the person to the picker | passed |
@@ -86,3 +86,25 @@ gate-13-check.ts was also run once outside the wrapper, on the real HOME, to see
 all three of its tests failed ("HOME is the real home").
 
 ## CI
+
+The "Build & test" check of pull request 11 ran on commit 55a92df7 and passed in 9m1s:
+https://github.com/AlexMaggioni/sous/actions/runs/47615652337/job/145975080660
+
+Its log shows the browser stories ran on the runner's Chromium, with no secret:
+
+```
+##[group]Run pnpm --filter @sous-run/cli exec playwright install --with-deps chromium
+packages/view test:       Tests  380 passed (380)
+packages/harnesses test: ℹ pass 356
+packages/cli test: ✔ every screen renders at both sizes in both themes (61793.526778ms)
+packages/cli test: ✔ axe passes on every screen (138219.153755ms)
+packages/cli test: ✔ focus is always visible (22652.394119ms)
+packages/cli test: ✔ on a short window the member card, its Open with arrow and the Join menu stay inside the window (2817.750059ms)
+packages/cli test: ℹ tests 560
+packages/cli test: ℹ pass 559
+packages/cli test: ℹ fail 0
+packages/cli test: ℹ skipped 1
+```
+
+The skip is the same as locally: screens.test.ts "E's screens shoot with its fonts", which runs only
+with SOUS_PROOF_DIR set (decision 108).
