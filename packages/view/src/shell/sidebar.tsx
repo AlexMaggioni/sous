@@ -3,16 +3,17 @@ import { Toggle } from "@base-ui/react/toggle";
 import { ToggleGroup } from "@base-ui/react/toggle-group";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
-import { useId, useState } from "react";
+import { useId, useState, type Ref } from "react";
 import type { Avatar, Project, RunRow, WorkflowRow } from "../api/contract.ts";
 import { agentsQuery, homeQuery, mcpQuery, placeOf, skillsQuery, workflowsQuery } from "../api/queries.ts";
 import { AvatarSvg } from "../ui/avatar.tsx";
 import { Hint } from "../ui/hint.tsx";
-import { ChevronIcon, FlowIcon, HomeIcon, PlugIcon, PlusIcon, RunIcon, SkillIcon } from "../ui/icons.tsx";
+import { ChevronIcon, FlowIcon, HomeIcon, PlugIcon, PlusIcon, RunIcon, SearchIcon, SidebarIcon, SkillIcon } from "../ui/icons.tsx";
+import { ariaShortcut, shortcutLabel } from "../ui/keys.ts";
 import { keepFolded, keepGroupBy, lastPage, modeOf, readFolded, readGroupBy, type GroupBy, type Mode } from "./prefs.ts";
 import { ageOf, groupRuns, shortAge, type RunGroup } from "./run-groups.ts";
 
-// E's sidebar: the brand, the Run and Build switch, and the list of the mode. Run mode lists Home,
+// E's sidebar: the brand, the Search row, the Run and Build switch, and the list of the mode. Run mode lists Home,
 // Start a run, and the runs by project or by status, as run-groups.ts groups them. Build mode lists
 // the catalog: the workflows, the agents, the skills and the MCP servers, each with its count.
 
@@ -255,8 +256,12 @@ function BuildMode() {
   );
 }
 
-/** The sidebar's content. The switch opens the last page of the other mode, else its first page. */
-export function Sidebar() {
+/**
+ * The sidebar's content. The switch opens the last page of the other mode, else its first page.
+ * With onHide the top row has a Hide button, which hideRef points at. With onSearch the Search row
+ * opens the search palette.
+ */
+export function Sidebar({ onHide, hideRef, onSearch }: { onHide?: () => void; hideRef?: Ref<HTMLButtonElement>; onSearch?: () => void } = {}) {
   const mode = useRouterState({ select: (state) => modeOf(state.location.pathname) });
   const navigate = useNavigate();
   const pick = (value: unknown[]) => {
@@ -272,7 +277,31 @@ export function Sidebar() {
           </span>
           sous
         </Link>
+        {onHide ? (
+          <button
+            type="button"
+            className="icon-btn hide-side"
+            aria-label="Hide the sidebar"
+            title={`Hide the sidebar (${shortcutLabel("B")})`}
+            aria-keyshortcuts={ariaShortcut("B")}
+            onClick={onHide}
+            ref={hideRef}
+          >
+            <SidebarIcon />
+          </button>
+        ) : null}
       </div>
+      {onSearch ? (
+        <div className="side-search">
+          <button type="button" className="nav-item" style={wide} aria-keyshortcuts={ariaShortcut("K")} onClick={onSearch}>
+            <SearchIcon />
+            <span>Search</span>
+            <kbd className="age" aria-hidden="true">
+              {shortcutLabel("K")}
+            </kbd>
+          </button>
+        </div>
+      ) : null}
       <ToggleGroup className="seg" aria-label="Sidebar mode" value={[mode]} onValueChange={pick}>
         <Toggle className={on} value="run">
           Run

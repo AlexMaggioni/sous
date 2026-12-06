@@ -4,21 +4,12 @@ import { afterEach, expect, test, vi } from "vitest";
 import { router } from "../src/router.tsx";
 import { homeWith, openAt, runRow } from "./helpers/app.tsx";
 import { agentRows, catalogPaths, mcpRows, skillRows, workflowRows } from "./helpers/catalog.ts";
+import { windowOf } from "./helpers/window.ts";
 
 afterEach(() => {
   vi.unstubAllGlobals();
   localStorage.clear();
 });
-
-/** A window this many pixels wide: matchMedia answers min-width and max-width queries for it. */
-function windowOf(width: number): void {
-  vi.stubGlobal("matchMedia", (query: string) => {
-    const min = /min-width:\s*(\d+)px/.exec(query);
-    const max = /max-width:\s*(\d+)px/.exec(query);
-    const matches = (!min || width >= Number(min[1])) && (!max || width <= Number(max[1]));
-    return { matches, media: query, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {}, onchange: null, dispatchEvent: () => false };
-  });
-}
 
 const where = async () => within(await screen.findByRole("banner"));
 const heading = async (name: string) => within(await screen.findByRole("main")).findByRole("heading", { level: 1, name });

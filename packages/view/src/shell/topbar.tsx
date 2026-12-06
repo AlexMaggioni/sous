@@ -3,9 +3,11 @@ import { Link, useMatches, useParams } from "@tanstack/react-router";
 import type { Ref } from "react";
 import { homeQuery } from "../api/queries.ts";
 import type { RunRow } from "../api/contract.ts";
-import { MenuIcon, WaitingIcon } from "../ui/icons.tsx";
+import { MenuIcon, SearchIcon, WaitingIcon } from "../ui/icons.tsx";
+import { ariaShortcut } from "../ui/keys.ts";
 
-// E's topbar, shown at 760 wide or less: the menu button, the where label and the needs count.
+// E's topbar, shown at 760 wide or less: the menu button, the where label, the needs count and
+// the search button.
 
 const PAGES: Record<string, string> = {
   "/": "Home",
@@ -22,8 +24,11 @@ function whereLabel(routeId: string | undefined, params: { id?: string; name?: s
   return (routeId && PAGES[routeId]) ?? params.name ?? "sous";
 }
 
-/** The topbar. With onMenu it shows E's "Open the sidebar" button, which menuRef points at. */
-export function Topbar({ onMenu, menuRef }: { onMenu?: () => void; menuRef?: Ref<HTMLButtonElement> }) {
+/**
+ * The topbar. With onMenu it shows E's "Open the sidebar" button, which menuRef points at. With
+ * onSearch it shows a Search button after the where label, which opens the search palette.
+ */
+export function Topbar({ onMenu, menuRef, onSearch }: { onMenu?: () => void; menuRef?: Ref<HTMLButtonElement>; onSearch?: () => void }) {
   const home = useQuery(homeQuery()).data;
   const routeId = useMatches({ select: (matches) => matches.at(-1)?.routeId });
   const params = useParams({ strict: false });
@@ -41,6 +46,11 @@ export function Topbar({ onMenu, menuRef }: { onMenu?: () => void; menuRef?: Ref
           <WaitingIcon />
           {needs}
         </Link>
+      ) : null}
+      {onSearch ? (
+        <button type="button" className="icon-btn search-btn" aria-label="Search" aria-keyshortcuts={ariaShortcut("K")} onClick={onSearch}>
+          <SearchIcon className="ico16" />
+        </button>
       ) : null}
     </header>
   );

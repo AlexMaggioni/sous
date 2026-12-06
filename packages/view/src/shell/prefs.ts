@@ -1,8 +1,9 @@
 import { readStored, store } from "../storage.ts";
 
 // The sidebar's choices: the last page of each mode, so the Run and Build switch goes back to it,
-// how the runs group, and which projects are folded. This browser keeps them through storage.ts,
-// so a browser whose storage throws keeps none of them and reads the defaults.
+// how the runs group, which projects are folded, and whether the sidebar is hidden above 760 wide.
+// This browser keeps them through storage.ts, so a browser whose storage throws keeps none of them
+// and reads the defaults.
 
 /** The sidebar's two modes. Build holds the workflow, agent, skill and MCP pages. Run holds the rest. */
 export type Mode = "run" | "build";
@@ -52,4 +53,16 @@ export function readFolded(): string[] {
 
 export function keepFolded(dirs: string[]): void {
   store(FOLDED, JSON.stringify(dirs));
+}
+
+const SIDE_HIDDEN = "sous.sideHidden";
+
+/** Whether the person hid the sidebar above 760 wide. False when nothing is kept or storage throws. */
+export function readSideHidden(): boolean {
+  return readStored(SIDE_HIDDEN) === "hidden";
+}
+
+/** Keeps whether the sidebar is hidden. Showing it forgets the key, as shown is the default. */
+export function keepSideHidden(hidden: boolean): void {
+  store(SIDE_HIDDEN, hidden ? "hidden" : undefined);
 }

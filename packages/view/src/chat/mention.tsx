@@ -105,6 +105,8 @@ export function MentionList(props: {
             style={POPUP}
             initialFocus={false}
             finalFocus={false}
+            // The list takes the keys while it is open, so the page's shortcuts leave them alone.
+            data-takes-keys=""
             // A press in the list keeps the focus in the textarea.
             onMouseDown={(event) => event.preventDefault()}
           >

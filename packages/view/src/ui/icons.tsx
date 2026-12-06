@@ -184,6 +184,26 @@ export function ChevronIcon() {
   );
 }
 
+/** The sidebar's hide button and the main area's show button: a frame with the sidebar's column on its left. */
+export function SidebarIcon() {
+  return (
+    <Stroke>
+      <rect x="1.75" y="2.25" width="10.5" height="9.5" rx="1.5" />
+      <path d="M5.25 2.25v9.5" />
+    </Stroke>
+  );
+}
+
+/** A magnifier: the sidebar's Search row and the phone topbar's search button. */
+export function SearchIcon({ className }: { className?: string }) {
+  return (
+    <Stroke className={className}>
+      <circle cx="6.25" cy="6.25" r="3.75" />
+      <path d="M9 9l2.75 2.75" />
+    </Stroke>
+  );
+}
+
 // ── graph ───────────────────────────────────────────────────────────────────────────────────────
 
 // ── chat ────────────────────────────────────────────────────────────────────────────────────────
