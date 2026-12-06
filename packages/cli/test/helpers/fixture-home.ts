@@ -3,7 +3,8 @@
 //
 // fixtureHome(t) makes a world (helpers/world.ts) and, in its folder:
 //
-// - E's three projects, billing-api, web and sous, as git folders in code/, each with one commit.
+// - E's three projects, billing-api, web and sous, as git folders in user/code/, each with one
+//   commit. They sit under HOME, as E's ~/code/<project> do, so the page shows ~/code/<project>.
 //   billing-api holds the implement-ticket workflow and the setup agent, and web holds the
 //   release-notes workflow, the writer agent, the release-notes skill and the slack server in
 //   .mcp.json. The sous home holds the triage workflow.
@@ -119,7 +120,7 @@ start: implementer
 team:
   implementer:
     to:
-      reviewer: { run: "{{test}}" }
+      reviewer: { run: pnpm test }
   reviewer:
     fresh: true
     to: [implementer, verifier]
@@ -528,7 +529,7 @@ const RUNS: RunSpec[] = [
     team: () => ({ team: promptTeam() }),
     place: "worktree",
     inputs: {},
-    brief: "Upgrade the project to Node 24 and fix what breaks.",
+    brief: "Upgrade to Node 24.\n\nFix what breaks along the way.",
     reason: "Stopped by you.",
     steps: [{ at: 300, brief: true }],
     members: { agent: { turns: 0, cut: true, last: { at: 281, text: "Node 24 drops the punycode module. Two dependencies still import it." } } },
@@ -640,8 +641,8 @@ function appendBriefSeq(run: RunPaths, record: RunRecord): number {
 /** E's projects, user files and eight runs in a new world. The world closes when the test `t` ends. */
 export function fixtureHome(t: { after(fn: () => void): void }): Fixture {
   const w = world(t);
-  const projects = Object.fromEntries(PROJECTS.map((name) => [name, join(w.dir, "code", name)])) as Record<ProjectName, string>;
   const user = join(w.dir, "user");
+  const projects = Object.fromEntries(PROJECTS.map((name) => [name, join(user, "code", name)])) as Record<ProjectName, string>;
   writeFiles(w, projects, user);
   Object.assign(w.env, userEnv(user));
   const home = ensureHome(homePaths(w.home));

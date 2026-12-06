@@ -1,4 +1,5 @@
-import { type QueryClient, queryOptions, useMutation, useQueryClient } from "@tanstack/react-query";
+import { type QueryClient, queryOptions, useIsMutating, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { shortPath } from "../format.ts";
 import { getJson, postJson, SousError } from "./client.ts";
 import type {
   AgentRow,
@@ -24,6 +25,16 @@ const EACH_SECOND = 1000;
 
 /** GET /api/home: the version, the projects and the top runs. */
 export const homeQuery = () => queryOptions({ queryKey: ["home"], queryFn: () => getJson<Home>("/api/home"), refetchInterval: EACH_SECOND });
+
+/**
+ * A function that shows a path as format.ts shortPath does, under the person's home folder of
+ * /api/home. Until home loads, it shows each path whole. A link, a ?project and a post keep the
+ * whole path, so only the text a page shows goes through it.
+ */
+export function useShortPath(): (path: string) => string {
+  const { data: home } = useQuery({ ...homeQuery(), select: (answer: Home) => answer.userHome });
+  return (path) => shortPath(path, home);
+}
 
 /** GET /api/runs/<id>: one run, or a SousError with the 404's text. */
 export const runQuery = (id: string) =>
@@ -129,14 +140,30 @@ export function useApprove(id: string) {
   });
 }
 
+/** The key of the mutation of `act` on the run of `id`. */
+const actKey = (id: string, act: RunAct) => ["run-act", id, act];
+
 /**
  * POST /runs/<id>/<act> with an empty JSON body. Once it settles, the run and home queries read
- * again, so the page shows the new status. A refused act rejects with sous serve's err.
+ * again, so the page shows the new status. A discard that lands reads home only: the run is gone,
+ * and a read of it would answer 404. A refused act rejects with sous serve's err.
  */
 export function useRunAct(id: string, act: RunAct) {
   const queries = useQueryClient();
   return useMutation({
+    mutationKey: actKey(id, act),
     mutationFn: () => postJson(`/runs/${encodeURIComponent(id)}/${act}`, {}),
-    onSettled: () => readAgain(queries, id),
+    onSettled: (_answer, error) =>
+      act === "discard" && !error ? queries.invalidateQueries({ queryKey: homeQuery().queryKey }) : readAgain(queries, id),
   });
 }
+
+/**
+ * True while a discard of the run of `id` is posted. The run's page stops polling the run then,
+ * since sous discard deletes it and the next read would answer 404. The page goes home once the
+ * discard lands, within the second before the poll would start again.
+ */
+export const useDiscarding = (id: string): boolean => useIsMutating({ mutationKey: actKey(id, "discard") }) > 0;
+
+/** Drops the run of `id` from the cache, once the page left it after its discard. */
+export const forgetRun = (queries: QueryClient, id: string) => queries.removeQueries({ queryKey: runQuery(id).queryKey });

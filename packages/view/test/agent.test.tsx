@@ -83,7 +83,7 @@ test("reviewer shows its rows, its skill chip, no MCP server, its file, its inst
   const mcp = row(container, "MCP servers");
   expect(mcp).toHaveTextContent(/^none$/);
   expect(mcp.querySelector("a")).toBeNull();
-  expect(row(container, "File")).toHaveTextContent(reviewer.file);
+  expect(row(container, "File")).toHaveTextContent(reviewer.file.replace(catalogHome.userHome, "~"));
 
   const instructions = section(main, "Instructions").querySelector(".box.pre");
   expect(instructions?.textContent).toBe(reviewer.instructions);

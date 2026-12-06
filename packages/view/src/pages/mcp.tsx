@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
+import type { ReactNode } from "react";
 import type { McpConfig } from "../api/contract.ts";
 import { mcpServerQuery } from "../api/queries.ts";
 import { isMissing, NoSuch, ReadFailed } from "./not-found.tsx";
@@ -6,7 +7,8 @@ import { UsedByChips } from "./skill.tsx";
 
 // E's pageMcp (app.js:784-789): one MCP server with every config of that name, without E's Tools
 // row (decision 12). Each config has its own dl, in the order sous serve sends them, and the
-// agents that list the server come last, once.
+// agents that list the server are the last row of the last config's dl, once, as E's Used by sits
+// in the dl with Secrets.
 
 /** Where a config is read from: "user", "project web" or "local to web" (G14). */
 function scopeOf(config: McpConfig): string {
@@ -27,8 +29,8 @@ function Secrets({ config }: { config: McpConfig }) {
   );
 }
 
-/** One config's block: Kind, Address, Scope and Secrets. */
-function ConfigBlock({ config }: { config: McpConfig }) {
+/** One config's block: Kind, Address, Scope and Secrets, then `children`, such as Used by. */
+function ConfigBlock({ config, children }: { config: McpConfig; children?: ReactNode }) {
   return (
     <div className="sec">
       <dl className="kv wide">
@@ -42,6 +44,7 @@ function ConfigBlock({ config }: { config: McpConfig }) {
         <dd>
           <Secrets config={config} />
         </dd>
+        {children}
       </dl>
     </div>
   );
@@ -61,16 +64,17 @@ export function McpPage({ name }: { name: string }) {
         </div>
         {server.configs.map((config, at) => (
           // The configs are a fixed list in the order served, so a config's place is its key.
-          <ConfigBlock key={at} config={config} />
+          <ConfigBlock key={at} config={config}>
+            {at === server.configs.length - 1 ? (
+              <>
+                <dt>Used by</dt>
+                <dd>
+                  <UsedByChips chips={server.usedBy} none="No agent lists it." />
+                </dd>
+              </>
+            ) : null}
+          </ConfigBlock>
         ))}
-        <div className="sec">
-          <dl className="kv wide">
-            <dt>Used by</dt>
-            <dd>
-              <UsedByChips chips={server.usedBy} none="No agent lists it." />
-            </dd>
-          </dl>
-        </div>
       </div>
     </div>
   );

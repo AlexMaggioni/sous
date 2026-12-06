@@ -9,7 +9,8 @@ import { test } from "node:test";
 import { homeOf, runOf } from "../src/api.js";
 import { ensureHome, homePaths, VERSION, type HomePaths } from "../src/home.js";
 import { appendFailedCommand, appendMessage, appendTranscript, createRun, runPaths, updateMember, type MemberState, type RunPaths, type RunRecord } from "../src/store.js";
-import { addSetup, DONE, PERSON, teamOfNames, type Team } from "../src/workflow.js";
+import { addSetup, bindInputs, DONE, PERSON, SETUP, teamOfNames, type Team } from "../src/workflow.js";
+import { setupPrompt } from "../src/words.js";
 import { git } from "./helpers/world.js";
 
 /** A temp folder with an empty sous home in it. It goes when the test ends. */
@@ -195,4 +196,141 @@ test("a member's Join can start once the member has a session, and its command i
   assert.equal(reviewer.join.run, "r-2b7e");
   assert.equal(reviewer.join.member, "reviewer");
   assert.equal(reviewer.join.command, "sous join r-2b7e reviewer");
+});
+
+/** The title of each top run on Home, by run id. */
+const titles = (home: HomePaths, dir: string) => Object.fromEntries(homeOf(home, dir).runs.map((row) => [row.id, row.title]));
+
+test("a workflow run's title is its workflow's name and its first input's value, or the name alone when that value is empty", (t) => {
+  const { dir, home } = place(t);
+  const flow = (name: string) => ({ workflow: { name, file: `/w/${name}.md` } });
+  makeRun(home, "r-ticket", chain("implementer"), { ...flow("implement-ticket"), inputs: { ticket: "TK-142", test: "pnpm test" } });
+  makeRun(home, "r-notes", chain("writer"), { ...flow("release-notes"), inputs: { since: "v2.3.0" } });
+  makeRun(home, "r-none", chain("triager"), { ...flow("triage"), inputs: {} });
+  makeRun(home, "r-empty", chain("implementer"), { ...flow("implement-ticket"), inputs: { ticket: "", test: "pnpm test" } });
+
+  assert.deepEqual(titles(home, dir), { "r-ticket": "implement-ticket TK-142", "r-notes": "release-notes v2.3.0", "r-none": "triage", "r-empty": "implement-ticket" });
+  assert.equal(runOf(home, "r-ticket")!.title, "implement-ticket TK-142");
+});
+
+test("any other run's title is its brief's first sentence, without one trailing period", (t) => {
+  const { dir, home } = place(t);
+  const briefs: Record<string, string> = {
+    "r-one": "Fix the failing date test.",
+    "r-two": "Show the queue position in sous status. A run that waits for a slot should say where it stands in the queue.",
+    "r-ask": "\n\nWhy does the export time out? Look at the logs first.\nThen fix it.",
+    "r-bang": "Ship it! Then tell the team.",
+    "r-line": "Upgrade to Node 24\nand fix what breaks.",
+    "r-dots": "Bump the version to v2.3.0 and tag it..",
+  };
+  for (const [id, brief] of Object.entries(briefs)) makeRun(home, id, chain("agent"), { brief });
+  const long = "word ".repeat(30).trim();
+  makeRun(home, "r-long", chain("agent"), { brief: long });
+
+  assert.deepEqual(titles(home, dir), {
+    "r-one": "Fix the failing date test",
+    "r-two": "Show the queue position in sous status",
+    "r-ask": "Why does the export time out?",
+    "r-bang": "Ship it!",
+    "r-line": "Upgrade to Node 24",
+    "r-dots": "Bump the version to v2.3.0 and tag it.",
+    "r-long": `${long.slice(0, 77)}...`,
+  });
+});
+
+test("a workflow run's title takes the first input sous recorded, which leaves out an optional input the run did not get", (t) => {
+  const { dir, home } = place(t);
+  const notes = { name: "release-notes", brief: "Write the notes since {{since}} for {{channel}}.", inputs: { since: { required: false }, channel: { required: false, default: "#releases" } } };
+  const { inputs, problems } = bindInputs(notes, {});
+  assert.deepEqual(problems, []);
+  makeRun(home, "r-notes", chain("writer"), { workflow: { name: "release-notes", file: "/w/release-notes.md" }, inputs });
+
+  assert.deepEqual(titles(home, dir), { "r-notes": "release-notes #releases" });
+});
+
+test("a brief's first sentence ends only where the word before its mark has a letter and no period of its own", (t) => {
+  const { dir, home } = place(t);
+  const briefs: Record<string, string> = {
+    "r-step": "1. Read the ticket. Then open a PR.",
+    "r-eg": "Use e.g. the queue.",
+    "r-ie": "Fix the bug in date.ts, i.e. the week parse. Then run the tests.",
+    "r-wait": "Wait... then retry.",
+    "r-ask": "Is it done? Check.",
+    "r-two": "Show the queue position in sous status. A run that waits for a slot should say where it stands in the queue.",
+  };
+  for (const [id, brief] of Object.entries(briefs)) makeRun(home, id, chain("agent"), { brief });
+  const long = `Use ${"e.g. ".repeat(30)}the queue.`;
+  makeRun(home, "r-long", chain("agent"), { brief: long });
+
+  assert.deepEqual(titles(home, dir), {
+    "r-step": "1. Read the ticket",
+    "r-eg": "Use e.g. the queue",
+    "r-ie": "Fix the bug in date.ts, i.e. the week parse",
+    "r-wait": "Wait... then retry",
+    "r-ask": "Is it done?",
+    "r-two": "Show the queue position in sous status",
+    "r-long": `${long.slice(0, 77)}...`,
+  });
+});
+
+test("the thread leaves out the setup prompt sous wrote for the person, and keeps what the person later tells setup", (t) => {
+  const { home } = place(t);
+  const team = chain("implementer", "reviewer");
+  addSetup(team);
+  const run = makeRun(home, "r-7k2m", team, { setup: true });
+  appendMessage(run, PERSON, SETUP, setupPrompt(team.start));
+  appendMessage(run, SETUP, "implementer", "Installed the packages; pnpm test runs.");
+  appendMessage(run, PERSON, "implementer", "Add a CSV export.", { brief: true });
+  appendMessage(run, PERSON, SETUP, "Copy .env.example to .env too.");
+
+  const answer = runOf(home, "r-7k2m")!;
+  assert.deepEqual(
+    answer.thread.map((entry) => (entry.kind === "note" || entry.kind === "refused" || entry.kind === "failed" || entry.kind === "helper" ? { kind: entry.kind } : { kind: entry.kind, seq: entry.seq, from: entry.from, to: entry.to })),
+    [
+      { kind: "setup", seq: 2, from: SETUP, to: ["implementer"] },
+      { kind: "brief", seq: 3, from: PERSON, to: ["implementer"] },
+      { kind: "message", seq: 4, from: PERSON, to: [SETUP] },
+    ],
+  );
+  const route = answer.team!.routes.find((one) => one.from === SETUP && one.to === "implementer");
+  assert.equal(route?.taken, 1);
+  assert.equal(route?.last, true);
+});
+
+test("without setup on the record, a person's message with the setup prompt's text stays in the thread", (t) => {
+  const { home } = place(t);
+  const team = chain("setup", "implementer");
+  const run = makeRun(home, "r-plain", team);
+  appendMessage(run, PERSON, "setup", setupPrompt(team.start));
+
+  const thread = runOf(home, "r-plain")!.thread;
+  assert.equal(thread.length, 1);
+  assert.equal(thread[0]!.kind, "message");
+});
+
+test("a working member's now words its latest tool call as E does, and any other tool as using <tool>", (t) => {
+  const { home } = place(t);
+  const run = makeRun(home, "r-now", chain("implementer"));
+  member(run, "implementer", { turns: 0, turn: 1, running: true });
+  const now = () => runOf(home, "r-now")!.members.find((one) => one.name === "implementer")?.now;
+  // Claude Code writes a call's input as JSON. Codex writes its shell command's text as it is.
+  const json = (input: Record<string, unknown>) => JSON.stringify(input);
+  const cases: Array<[string, string, string]> = [
+    ["Read", json({ file_path: "src/lib/date.test.ts" }), "reading src/lib/date.test.ts"],
+    ["Write", json({ file_path: "src/webhooks/retry.ts", content: "export {};" }), "writing src/webhooks/retry.ts"],
+    ["Edit", json({ file_path: "src/webhooks/retry.ts", old_string: "a", new_string: "b" }), "editing src/webhooks/retry.ts"],
+    ["MultiEdit", json({ file_path: "src/lib/date.ts", edits: [{ old_string: "a", new_string: "b" }] }), "editing src/lib/date.ts"],
+    ["Bash", json({ command: "pnpm test -- webhooks", description: "Run the webhook tests" }), "running pnpm test -- webhooks"],
+    ["Grep", json({ pattern: "formatDay", path: "src" }), "searching formatDay"],
+    ["Glob", json({ pattern: "src/**/*.test.ts" }), "searching src/**/*.test.ts"],
+    ["WebFetch", json({ url: "https://nodejs.org/en/blog/release/v24.0.0", prompt: "What changed?" }), "fetching https://nodejs.org/en/blog/release/v24.0.0"],
+    ["WebSearch", json({ query: "node 24 punycode" }), "searching the web for node 24 punycode"],
+    ["Bash", "pnpm test", "running pnpm test"],
+    ["mcp__linear__get_issue", json({ query: "TK-139" }), "using get_issue: TK-139"],
+    ["TodoWrite", json({ todos: [] }), "using TodoWrite"],
+  ];
+  cases.forEach(([toolName, text, expected], index) => {
+    appendTranscript(run, "implementer", { role: "assistant", kind: "toolCall", toolName, text, at: 1000 + index, turn: 1 });
+    assert.equal(now(), expected, toolName);
+  });
 });

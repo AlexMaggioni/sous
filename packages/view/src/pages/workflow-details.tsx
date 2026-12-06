@@ -3,7 +3,7 @@ import { Link, useNavigate } from "@tanstack/react-router";
 import { Fragment, useId, useState, type FormEvent } from "react";
 import type { InputSpec, RunRow, WorkflowView } from "../api/contract.ts";
 import { homeQuery, useStartRun } from "../api/queries.ts";
-import { shortAge } from "../shell/run-groups.ts";
+import { formatAgo } from "../format.ts";
 import { FailedIcon, RunIcon } from "../ui/icons.tsx";
 import { useToast } from "../ui/toast.tsx";
 import { StartSelect } from "./start-select.tsx";
@@ -14,7 +14,8 @@ import { StartSelect } from "./start-select.tsx";
 
 /**
  * E's Start of a workflow. Each input has its name, "required" when it is, its default as the value,
- * and its description as the placeholder and the hint. A project's workflow starts in its project.
+ * and its description as the placeholder. Each field stacks its label above its input, as E's do,
+ * with no hint line. A project's workflow starts in its project.
  * A user's workflow starts in the project the select picks, the folder sous serve started in at
  * first. Start posts a workflow StartRequest with each input that is not blank, and checks no
  * required input first: sous serve refuses a start that lacks one, and its err shows as a toast
@@ -68,7 +69,6 @@ function StartSection({ workflow }: { workflow: WorkflowView }) {
             placeholder={input.description}
             onChange={(event) => setValues({ ...values, [input.name]: event.target.value })}
           />
-          {input.description ? <span className="hint">{input.description}</span> : null}
         </div>
       ))}
       {workflow.project || !home ? null : (
@@ -91,10 +91,42 @@ function StartSection({ workflow }: { workflow: WorkflowView }) {
   );
 }
 
-/** E's brief, with each {{name}} marked as a placeholder. */
+/** A heading as Markdown reads one: "#" to "######", then a space or the line's end. */
+const HEADING = /^#{1,6}(?:\s|$)/;
+
+/** A line that Markdown keeps on its own line: a list item, "-", "*", "+" or "1." and a space, or a heading. */
+const OWN_LINE = /^(?:[-*+]|\d+\.)\s|^#{1,6}(?:\s|$)/;
+
+/**
+ * `brief`'s paragraphs as Markdown reads them. A blank line, or several, with spaces or none, ends a
+ * paragraph, and the paragraphs come back with one blank line between them. Inside a paragraph each
+ * line loses its spaces at both ends, and one newline reads as a space. A list item or a heading
+ * starts its own line, and a heading ends its line. The text keeps each {{name}} as it is. Fenced
+ * code is not read: its lines join as any paragraph's do.
+ */
+function briefText(brief: string): string {
+  const paragraphs = brief.replace(/\r\n?/g, "\n").trim().split(/\n[ \t]*(?:\n[ \t]*)+/);
+  return paragraphs
+    .map((paragraph) => {
+      const lines = paragraph.split("\n").map((line) => line.trim());
+      let text = "";
+      let heading = false;
+      for (const line of lines) {
+        if (line === "") continue;
+        if (text === "") text = line;
+        else text += heading || OWN_LINE.test(line) ? `\n${line}` : ` ${line}`;
+        heading = HEADING.test(line);
+      }
+      return text;
+    })
+    .filter((text) => text !== "")
+    .join("\n\n");
+}
+
+/** E's brief, its paragraphs joined as briefText says, with each {{name}} marked as a placeholder. */
 function Brief({ brief }: { brief: string }) {
   // split with a capture keeps each {{name}} at an odd index.
-  const parts = brief.split(/(\{\{\w+\}\})/);
+  const parts = briefText(brief).split(/(\{\{\w+\}\})/);
   return (
     <div className="sec">
       <h2>Brief</h2>
@@ -130,10 +162,7 @@ function Check({ workflow }: { workflow: WorkflowView }) {
   );
 }
 
-/** The whole minutes before `now` of a run's end, else of its start, as E's last runs age a run. */
-const minutesSince = (run: RunRow, now: number) => Math.max(0, Math.floor((now - Date.parse(run.endedAt ?? run.createdAt)) / 60_000));
-
-/** E's last runs of the file: each run's icon, title and short age, linking to its page. */
+/** E's last runs of the file: each run's icon, title and E's ago of its end, else of its start, linking to its page. */
 function LastRuns({ workflow }: { workflow: WorkflowView }) {
   const now = Date.now();
   return (
@@ -147,7 +176,7 @@ function LastRuns({ workflow }: { workflow: WorkflowView }) {
           <Link key={run.id} className="row" to="/runs/$id" params={{ id: run.id }}>
             <RunIcon status={run.status} />
             <span className="t">{run.title}</span>
-            <span className="r">{shortAge(minutesSince(run, now))}</span>
+            <span className="r">{formatAgo(Date.parse(run.endedAt ?? run.createdAt), now)}</span>
           </Link>
         ))}
       </div>

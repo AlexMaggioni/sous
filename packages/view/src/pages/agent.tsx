@@ -1,10 +1,10 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import type { AgentView } from "../api/contract.ts";
-import { agentQuery, placeOf } from "../api/queries.ts";
+import { agentQuery, placeOf, useShortPath } from "../api/queries.ts";
 import { programName } from "../format.ts";
 import { AvatarSvg } from "../ui/avatar.tsx";
-import { Hint } from "../ui/hint.tsx";
+import { DISABLED_BTN, Hint } from "../ui/hint.tsx";
 import { PlugIcon, RunIcon, SkillIcon } from "../ui/icons.tsx";
 import { AvatarBlock } from "./avatar-block.tsx";
 import { isMissing, NoSuch, ReadFailed } from "./not-found.tsx";
@@ -110,7 +110,7 @@ function Check({ problems }: { problems: string[] }) {
 }
 
 /** E's agent page for a read agent: the head with a disabled Edit, the rows, Instructions, Used by and the check. */
-function Agent({ agent }: { agent: AgentView }) {
+function Agent({ agent, short }: { agent: AgentView; short: (path: string) => string }) {
   return (
     <div className="scroll">
       <div className="page narrow">
@@ -121,7 +121,7 @@ function Agent({ agent }: { agent: AgentView }) {
           <h1>{agent.name}</h1>
           <div className="actions">
             <Hint text="Editing from the page comes later">
-              <button type="button" className="btn" aria-disabled="true" onClick={(event) => event.preventDefault()}>
+              <button type="button" className="btn" aria-disabled="true" style={DISABLED_BTN} onClick={(event) => event.preventDefault()}>
                 Edit
               </button>
             </Hint>
@@ -153,7 +153,7 @@ function Agent({ agent }: { agent: AgentView }) {
               <Servers names={agent.mcpServers} />
             </dd>
             <dt>File</dt>
-            <dd className="mono">{agent.file}</dd>
+            <dd className="mono">{short(agent.file)}</dd>
           </dl>
         </div>
         <div className="sec">
@@ -170,7 +170,9 @@ function Agent({ agent }: { agent: AgentView }) {
 /** The page at /agents/$name[?project=<dir or ~>]. */
 export function AgentPage({ name, project }: { name: string; project?: string }) {
   const read = useQuery(agentQuery(name, project));
+  // The home folder loads beside the agent, so its File shows as ~/... from the first draw.
+  const short = useShortPath();
   if (read.error) return isMissing(read.error) ? <NoSuch what="agent" /> : <ReadFailed error={read.error} />;
   if (!read.data) return null;
-  return <Agent agent={read.data} />;
+  return <Agent agent={read.data} short={short} />;
 }

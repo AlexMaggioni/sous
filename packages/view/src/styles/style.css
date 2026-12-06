@@ -450,6 +450,9 @@ a.chip:hover { background: var(--bg-selected); }
   .pop-actions .split { flex: 1; }
   .pop-actions .split .main-b { flex: 1; justify-content: center; }
   .see-msgs { margin-top: 12px; }
+  /* Not in E: a row's right column, such as a Used by row's description, takes at most half the
+     width and ends in an ellipsis, so it scrolls nothing sideways. */
+  .row .r { max-width: 50vw; overflow: hidden; text-overflow: ellipsis; }
 }
 
 /* ---------- Base UI parts ----------

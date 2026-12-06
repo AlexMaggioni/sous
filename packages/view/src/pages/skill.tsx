@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import type { AgentChip as Chip } from "../api/contract.ts";
-import { placeOf, skillQuery } from "../api/queries.ts";
+import { placeOf, skillQuery, useShortPath } from "../api/queries.ts";
 import { AvatarSvg } from "../ui/avatar.tsx";
 import { isMissing, NoSuch, ReadFailed } from "./not-found.tsx";
 
@@ -39,6 +39,7 @@ export function UsedByChips({ chips, none }: { chips: Chip[]; none: string }) {
 /** The page at /skills/$name[?project=<dir or ~>]. */
 export function SkillPage({ name, project }: { name: string; project?: string }) {
   const read = useQuery(skillQuery(name, project));
+  const short = useShortPath();
   if (read.error) return isMissing(read.error) ? <NoSuch what="skill" /> : <ReadFailed error={read.error} />;
   const skill = read.data;
   if (!skill) return null;
@@ -52,7 +53,7 @@ export function SkillPage({ name, project }: { name: string; project?: string })
         <div className="sec">
           <dl className="kv wide">
             <dt>File</dt>
-            <dd className="mono">{skill.file}</dd>
+            <dd className="mono">{short(skill.file)}</dd>
             <dt>Used by</dt>
             <dd>
               <UsedByChips chips={skill.usedBy} none="No agent lists it. Agents with every skill, such as Codex ones, still load it." />

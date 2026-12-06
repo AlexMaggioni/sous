@@ -7,6 +7,7 @@ import { test } from "node:test";
 import type { Home } from "@sous-run/view";
 import { runOf } from "../src/api.js";
 import { homePaths } from "../src/home.js";
+import { PERSON, SETUP } from "../src/workflow.js";
 import { FIXTURE_NOW, fixtureHome } from "./helpers/fixture-home.js";
 import { liveRun } from "./helpers/live-fixture.js";
 
@@ -107,7 +108,7 @@ test("liveRun changes r-3f9a as runOf reads it: a message, a member's status and
   live.setStatus("reviewer", "idle");
   assert.equal(member("reviewer")?.state, "idle");
 
-  assert.equal(member("implementer")?.now, "using Bash: pnpm test -- webhooks");
+  assert.equal(member("implementer")?.now, "running pnpm test -- webhooks");
   live.typing("implementer", "Writing the test for the dead state.");
   assert.equal(member("implementer")?.now, "writing: Writing the test for the dead state.");
   assert.equal(runOf(home, "r-3f9a")!.holder?.now, "writing: Writing the test for the dead state.");
@@ -115,4 +116,42 @@ test("liveRun changes r-3f9a as runOf reads it: a message, a member's status and
   live.setStatus("verifier", "joined");
   assert.equal(member("verifier")?.state, "joined");
   assert.equal(runOf(home, "r-3f9a")!.holder?.member, "verifier");
+});
+
+test("the fixture runs' threads hold no message from the person to setup, so r-7k2m's thread has E's nine entries", (t) => {
+  const fixture = fixtureHome(t);
+  const home = homePaths(fixture.world.home);
+  assert.equal(runOf(home, "r-7k2m")!.thread.length, 9);
+  for (const [id] of E_RUNS) {
+    const toSetup = runOf(home, id)!.thread.filter((entry) => "from" in entry && entry.from === PERSON && "to" in entry && Array.isArray(entry.to) && entry.to.includes(SETUP));
+    assert.deepEqual(toSetup, [], `${id}'s thread has a message from the person to setup`);
+  }
+});
+
+test("the fixture runs' titles: a workflow run names its first input, any other run its brief's first sentence", (t) => {
+  const fixture = fixtureHome(t);
+  const home = homePaths(fixture.world.home);
+  assert.deepEqual(
+    Object.fromEntries(E_RUNS.map(([id]) => [id, runOf(home, id)!.title])),
+    {
+      "r-7k2m": "implement-ticket TK-142",
+      "r-3f9a": "implement-ticket TK-139",
+      "r-8c1d": "Fix the failing date test",
+      "r-2b7e": "release-notes v2.3.0",
+      "r-9d4c": "Show the queue position in sous status",
+      "r-4a2c": "implement-ticket TK-131",
+      "r-6e0b": "Upgrade to Node 24",
+      "r-1c5f": "implement-ticket TK-128",
+    },
+  );
+});
+
+test("the fixture reads as E: implement-ticket's route to the reviewer runs pnpm test, r-6e0b's brief opens with E's title, and r-8c1d's agent is reading", (t) => {
+  const fixture = fixtureHome(t);
+  const home = homePaths(fixture.world.home);
+  // sous runs a route's command as written and never fills {{name}} in it (src/command.ts).
+  const route = runOf(home, "r-3f9a")!.team?.routes.find((one) => one.from === "implementer" && one.to === "reviewer");
+  assert.equal(route?.run, "pnpm test");
+  assert.equal(runOf(home, "r-6e0b")!.brief, "Upgrade to Node 24.\n\nFix what breaks along the way.");
+  assert.equal(runOf(home, "r-8c1d")!.members.find((one) => one.name === "agent")?.now, "reading src/lib/date.test.ts");
 });

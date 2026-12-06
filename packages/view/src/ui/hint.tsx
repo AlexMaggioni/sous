@@ -17,6 +17,13 @@ const popup: CSSProperties = {
   lineHeight: 1.4,
 };
 
+/**
+ * E's look of a disabled .btn (style.css's `.btn:disabled` and `button:disabled`): half opacity, the
+ * plain cursor, and the same background on hover. Edit and New agent are aria-disabled in a Hint
+ * (decision 28), so they take focus and show their hint, and those rules do not match them.
+ */
+export const DISABLED_BTN: CSSProperties = { opacity: 0.5, cursor: "default", background: "var(--bg-hover)" };
+
 /** Shows `text` beside `children`, the element that triggers it, such as a button. */
 export function Hint({ text, children }: { text: string; children: ReactElement }) {
   return (

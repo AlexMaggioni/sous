@@ -27,15 +27,15 @@ import { runs } from "./runs.ts";
 // MCP servers. The lanes spread these values in their own tests and never edit this file.
 //
 // E's ~/code/<project> is /work/<project>, as helpers/runs.ts has it, and E's ~ is /home/me. The
-// sous home is /home/me/.sous. A path is shown as served (G15).
+// sous home is /home/me/.sous. catalogHome's userHome is /home/me, so a path under it shows as ~/...
 
 export const billing: Project = { name: "billing-api", dir: "/work/billing-api" };
 export const web: Project = { name: "web", dir: "/work/web" };
 export const sousProject: Project = { name: "sous", dir: "/work/sous" };
 const USER = "/home/me";
 
-/** /api/home with E's three projects, billing-api here (G5), and no runs. */
-export const catalogHome: Home = { version: "0.9.0", here: billing, projects: [billing, web, sousProject], runs: [] };
+/** /api/home with E's three projects, billing-api here (G5), no runs, and E's ~ as the home folder. */
+export const catalogHome: Home = { version: "0.9.0", here: billing, projects: [billing, web, sousProject], runs: [], userHome: USER };
 
 const set = (shape: Shape, color: Color): Avatar => ({ shape, color, picked: { shape: false, color: false } });
 

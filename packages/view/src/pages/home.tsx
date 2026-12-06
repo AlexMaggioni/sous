@@ -74,15 +74,15 @@ const ended = (row: RunRow) => new Date(row.endedAt ?? row.createdAt).getTime();
 
 /**
  * The home page at /. A live run with needs shows one card, with its oldest need, and "1 of N" when
- * it has N needs. Needs you counts the cards. A run that ended with an open need has no card and
- * shows once, under Finished, as E builds needs from waiting runs only. A run whose only need sits
- * in a helper has no card, so it shows under Running. The head's Start a run shows at every width,
- * as E's does.
+ * it has N needs. The cards come newest need first, as E's do. Needs you counts the cards. A run
+ * that ended with an open need has no card and shows once, under Finished, as E builds needs from
+ * waiting runs only. A run whose only need sits in a helper has no card, so it shows under Running.
+ * The head's Start a run shows at every width, as E's does.
  */
 export function HomePage() {
   const home = useQuery(homeQuery()).data;
   const runs = home?.runs ?? [];
-  const needs = runs.flatMap((row) => (live(row) && row.needs[0] ? [{ row, need: row.needs[0] }] : []));
+  const needs = runs.flatMap((row) => (live(row) && row.needs[0] ? [{ row, need: row.needs[0] }] : [])).sort((a, b) => Date.parse(b.need.at) - Date.parse(a.need.at));
   const running = runs.filter((row) => live(row) && row.needs.length === 0);
   const finished = runs.filter((row) => !live(row)).sort((a, b) => ended(b) - ended(a));
   return (

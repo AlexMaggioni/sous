@@ -17,7 +17,7 @@ afterEach(() => {
 
 const billing = { name: "billing-api", dir: "/work/billing-api" };
 const web = { name: "web", dir: "/work/web" };
-const home: Home = { version: "0.9.0", here: billing, projects: [billing, web], runs: [] };
+const home: Home = { version: "0.9.0", here: billing, projects: [billing, web], runs: [], userHome: "/home/me" };
 
 const avatar: Avatar = { shape: "circle", color: "sage", picked: { shape: true, color: true } };
 const agent = (name: string, project?: typeof web): AgentRow => ({

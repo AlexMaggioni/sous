@@ -5,7 +5,6 @@ import type { RunRow, WorkflowView } from "../src/api/contract.ts";
 import { WorkflowDetails } from "../src/pages/workflow-details.tsx";
 import { WorkflowPage } from "../src/pages/workflow.tsx";
 import { router } from "../src/router.tsx";
-import { shortAge } from "../src/shell/run-groups.ts";
 import { posts, refusePosts, renderAt } from "./helpers/app.tsx";
 import { billing, catalogHome, detailPath, web, workflowViews } from "./helpers/catalog.ts";
 
@@ -61,7 +60,7 @@ test("implement-ticket's Start shows its inputs, posts a workflow StartRequest i
   expect(tests).toHaveValue("pnpm test");
   expect(tests).toHaveAttribute("placeholder", "The command that runs the tests");
   expect(tests.closest(".field")).not.toHaveTextContent("required");
-  expect(within(tests.closest(".field") as HTMLElement).getByText("The command that runs the tests", { selector: ".hint" })).toBeInTheDocument();
+  expect((tests.closest(".field") as HTMLElement).querySelector(".hint")).toBeNull();
   expect(pane.getByText(`in ${billing.name}`)).toBeInTheDocument();
   expect(pane.queryByRole("combobox", { name: "Project" })).toBeNull();
 
@@ -103,7 +102,7 @@ test("release-notes' brief marks {{since}} as a placeholder", async () => {
   expect(pane.getByRole("heading", { level: 2, name: "Brief" })).toBeInTheDocument();
   const marks = [...document.querySelectorAll(".box.pre .ph")].map((mark) => mark.textContent);
   expect(marks).toEqual(["{{since}}"]);
-  expect(document.querySelector(".box.pre")?.textContent).toBe(release.brief);
+  expect(document.querySelector(".box.pre")?.textContent).toBe("Write the release notes for every change since {{since}}. Hand the draft to the person for approval, then post it to #releases.");
 });
 
 test("triage's sous check lists its warning", async () => {
@@ -134,7 +133,10 @@ test("a workflow with no runs says No runs yet", async () => {
   expect(within(section).queryAllByRole("link")).toHaveLength(0);
 });
 
-test("the last runs link to each run with its icon, title and short age", async () => {
+/** E's ago of whole minutes, as app.js:11 writes it: just now, 34m ago, 6h ago, 2d ago. */
+const eAgo = (m: number) => (m < 1 ? "just now" : m < 60 ? `${m}m ago` : m < 1440 ? `${Math.floor(m / 60)}h ago` : `${Math.floor(m / 1440)}d ago`);
+
+test("the last runs link to each run with its icon, title and age, as E's ago says it", async () => {
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(new Date("2026-12-05T11:30:00.000Z"));
   const pane = await details(implement);
@@ -147,7 +149,7 @@ test("the last runs link to each run with its icon, title and short age", async 
     expect(link).toHaveAttribute("href", router.buildLocation({ to: "/runs/$id", params: { id: run.id } }).href);
     expect(link.querySelector(".t")).toHaveTextContent(run.title);
     const minutes = Math.floor((Date.now() - Date.parse(run.endedAt ?? run.createdAt)) / 60_000);
-    expect(link.querySelector(".r")).toHaveTextContent(shortAge(minutes));
+    expect(link.querySelector(".r")?.textContent).toBe(eAgo(minutes));
     expect(link.querySelector("svg")).not.toBeNull();
   });
   expect(section).not.toHaveTextContent("No runs yet.");

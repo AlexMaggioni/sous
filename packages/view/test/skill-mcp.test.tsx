@@ -36,6 +36,9 @@ function blockWith(blocks: Element[], label: string): Element {
   return found[0] as Element;
 }
 
+/** The texts of the dts of `list`, in order. */
+const termsOf = (list: Element) => [...list.querySelectorAll("dt")].map((term) => term.textContent);
+
 /** Checks that `link` is an agent chip of `name` with its 18 px avatar in `avatar`'s color. */
 function expectChip(link: HTMLElement, name: string, project?: Project) {
   expect(link).toHaveClass("chip");
@@ -53,7 +56,7 @@ test("reviewing shows its File and a reviewer chip with an avatar, linking to th
   expect(screen.getByText(view?.description ?? "")).toHaveClass("sub");
   const block = blockWith(blocks, "File");
   const file = valueOf(block, "File");
-  expect(file).toHaveTextContent(view?.file ?? "");
+  expect(file).toHaveTextContent((view?.file ?? "").replace(catalogHome.userHome, "~"));
   expect(file).toHaveClass("mono");
   const used = valueOf(block, "Used by");
   const links = within(used).getAllByRole("link");
@@ -93,7 +96,15 @@ test("github shows Secrets none and that no agent lists it", async () => {
   expect(within(used).queryAllByRole("link")).toHaveLength(0);
 });
 
-test("a name with a claude user http config and a codex user stdio config shows two blocks in that order, then Used by", async () => {
+test("a one-config server's Used by is the last row of the dl that holds its Secrets, as in E's pageMcp", async () => {
+  const { container } = await renderAt(<McpPage name="github" />, "/mcp/github", catalogHome, { gets: catalogPaths() });
+  const blocks = await blocksOf(container, "github");
+  expect(blocks).toHaveLength(1);
+  expect(blockWith(blocks, "Used by")).toBe(blockWith(blocks, "Secrets"));
+  expect(termsOf(blocks[0] as Element)).toEqual(["Kind", "Address", "Scope", "Secrets", "Used by"]);
+});
+
+test("a name with a claude user http config and a codex user stdio config shows two blocks in that order, Used by once after the second's Secrets", async () => {
   const claude: McpConfig = {
     program: "claude",
     scope: "user",
@@ -125,10 +136,12 @@ test("a name with a claude user http config and a codex user stdio config shows 
   expect(valueOf(second, "Kind")).toHaveTextContent(/^stdio$/);
   expect(valueOf(second, "Address")).toHaveTextContent(/^npx example-mcp$/);
   expect([...valueOf(second, "Secrets").children].map((line) => line.textContent)).toEqual(["EXAMPLE_KEY=ex-••••••••", "EXAMPLE_HOST=example.com"]);
-  // The shared Used by comes after every config, once.
+  // The shared Used by comes once, as the last row of the second config's dl, after its Secrets.
+  expect(blocks).toHaveLength(2);
   const used = blockWith(blocks, "Used by");
-  expect(blocks.indexOf(used)).toBe(blocks.length - 1);
-  expect(blocks.indexOf(used)).toBeGreaterThan(blocks.indexOf(second));
+  expect(used).toBe(second);
+  expect(termsOf(first)).toEqual(["Kind", "Address", "Scope", "Secrets"]);
+  expect(termsOf(second)).toEqual(["Kind", "Address", "Scope", "Secrets", "Used by"]);
   expectChip(within(valueOf(used, "Used by")).getByRole("link", { name: "implementer" }), "implementer");
 });
 

@@ -172,7 +172,7 @@ async function agentScreen(page: Page, url: string, fixture: Fixture): Promise<v
   assert.equal(await main.getByRole("link", { name: "reviewing" }).getAttribute("href"), "/skills/reviewing?project=~");
   assert.equal(rowOf(rows, "MCP servers"), "none");
   const file = join(fixture.user, ".claude", "agents", "reviewer.md");
-  assert.equal(rowOf(rows, "File"), file);
+  assert.equal(rowOf(rows, "File"), `~${file.slice(fixture.user.length)}`);
 
   // The instructions are the file's body, and Used by lists implement-ticket in billing-api.
   const body = readFileSync(file, "utf8").split("---\n").slice(2).join("---\n").trim();
@@ -226,7 +226,7 @@ async function skillScreens(page: Page, url: string, fixture: Fixture): Promise<
   assert.equal(squash(await main.locator(".sub").textContent()), "What counts as a blocker in a change, and how to report it");
   let rows = await rowsOf(main);
   assert.deepEqual(rows, [
-    ["File", join(fixture.user, ".claude", "skills", "reviewing", "SKILL.md")],
+    ["File", join("~", ".claude", "skills", "reviewing", "SKILL.md")],
     ["Used by", "R reviewer"],
   ]);
   assert.equal(await main.getByRole("link", { name: "reviewer" }).getAttribute("href"), "/agents/reviewer?project=~");
@@ -237,7 +237,7 @@ async function skillScreens(page: Page, url: string, fixture: Fixture): Promise<
   await main.locator("dl.kv.wide").waitFor({ state: "visible" });
   rows = await rowsOf(main);
   assert.deepEqual(rows, [
-    ["File", join(fixture.user, ".claude", "skills", "security-review", "SKILL.md")],
+    ["File", join("~", ".claude", "skills", "security-review", "SKILL.md")],
     ["Used by", "No agent lists it. Agents with every skill, such as Codex ones, still load it."],
   ]);
   await axe(page);

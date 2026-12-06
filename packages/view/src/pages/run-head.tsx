@@ -1,8 +1,9 @@
 import { AlertDialog } from "@base-ui/react/alert-dialog";
 import { Tabs } from "@base-ui/react/tabs";
+import { useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useRef, useState } from "react";
-import { useRunAct, type RunAct } from "../api/queries.ts";
+import { forgetRun, useRunAct, useShortPath, type RunAct } from "../api/queries.ts";
 import type { Run, RunStatus } from "../api/contract.ts";
 import { CopyButton } from "../ui/copy.tsx";
 import { MemberIcon, RunIcon, StoppedIcon } from "../ui/icons.tsx";
@@ -36,8 +37,9 @@ function useAct(id: string, act: RunAct, onDone?: () => void) {
 /** Discard, which asks first in an AlertDialog, since sous discard deletes the run's files (decision 19). */
 function Discard({ run }: { run: Run }) {
   const navigate = useNavigate();
-  // The run is gone once its discard lands, so the page goes home.
-  const discard = useAct(run.id, "discard", () => void navigate({ to: "/" }));
+  const queries = useQueryClient();
+  // The run is gone once its discard lands, so the page goes home, then drops the run's read.
+  const discard = useAct(run.id, "discard", () => void navigate({ to: "/" }).then(() => forgetRun(queries, run.id)));
   const [open, setOpen] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
   const cancel = useRef<HTMLButtonElement>(null);
@@ -113,6 +115,7 @@ function What({ run }: { run: Run }) {
 export function RunHead({ run, tab, onTab }: { run: Run; tab: RunTab; onTab: (tab: RunTab) => void }) {
   const stop = useAct(run.id, "stop");
   const resume = useAct(run.id, "resume");
+  const short = useShortPath();
   return (
     <div className="run-top">
       <div className="head">
@@ -146,12 +149,19 @@ export function RunHead({ run, tab, onTab }: { run: Run; tab: RunTab; onTab: (ta
         <span className="mono opt">{run.id}</span>
         {run.branch ? (
           <span>
-            Branch <b className="mono">{run.branch}</b>
+            Branch{" "}
+            <b className="mono" style={{ overflowWrap: "anywhere" }}>
+              {run.branch}
+            </b>
             <CopyButton text={run.branch} label="Copy the branch name" done={TOASTS.branch} />
           </span>
         ) : (
           <span>
-            Works in <b className="mono">{run.folder}</b>
+            {/* A long folder breaks anywhere, and its label stays whole, so it scrolls nothing sideways on a phone. */}
+            <span style={{ whiteSpace: "nowrap" }}>Works in </span>
+            <b className="mono" style={{ overflowWrap: "anywhere" }}>
+              {short(run.folder)}
+            </b>
           </span>
         )}
         <What run={run} />

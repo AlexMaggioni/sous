@@ -2,15 +2,13 @@ import { Drawer } from "@base-ui/react/drawer";
 import { Outlet, rootRouteId, useRouter, useRouterState, type AnyRouteMatch } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 import { focusQuiet } from "../ui/panel.ts";
-import { useMedia } from "../ui/use-media.ts";
+import { PHONE, useMedia } from "../ui/use-media.ts";
 import { rememberPage } from "./prefs.ts";
 import { Sidebar } from "./sidebar.tsx";
 import { Topbar } from "./topbar.tsx";
 
 // E's app layout. Above 760 wide the sidebar is a column beside the main area. At 760 or less it is
 // a Drawer from the left, which the topbar's menu button opens and any navigation closes.
-
-const PHONE = "(max-width: 760px)";
 
 /** Whether the matches show the not-found page: no route but the root matched, or a route said not found. */
 function notFound(matches: AnyRouteMatch[]): boolean {

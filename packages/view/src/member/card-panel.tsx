@@ -2,14 +2,12 @@ import { Drawer } from "@base-ui/react/drawer";
 import { Popover } from "@base-ui/react/popover";
 import { type ReactNode, useLayoutEffect, useRef, useState } from "react";
 import { focusQuiet } from "../ui/panel.ts";
-import { useMedia } from "../ui/use-media.ts";
+import { PHONE, useMedia } from "../ui/use-media.ts";
 
 // The frame of a card on a graph, a run's or a workflow's. Above 760 wide the card is a Popover
 // beside its graph node. At 760 or less it is a Drawer from the bottom. Only Escape, or a swipe
 // on a phone, dismisses it from outside: a click outside it, such as on another node, selects that
 // instead. The card's first button or link takes focus when it opens, with no scroll.
-
-const PHONE = "(max-width: 760px)";
 
 /** The graph node of `id`, a .react-flow__node with that data-id, else the canvas. */
 function nodeOf(id: string): HTMLElement | null {

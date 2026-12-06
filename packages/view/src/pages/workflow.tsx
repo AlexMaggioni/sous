@@ -2,12 +2,12 @@ import { Tabs } from "@base-ui/react/tabs";
 import { useQuery } from "@tanstack/react-query";
 import { type MouseEvent, type ReactNode, useCallback, useState } from "react";
 import type { WorkflowView } from "../api/contract.ts";
-import { workflowQuery } from "../api/queries.ts";
+import { useShortPath, workflowQuery } from "../api/queries.ts";
 import { WorkflowGraph } from "../graph/team-graph.tsx";
 import { WorkflowCard } from "../member/workflow-card.tsx";
-import { Hint } from "../ui/hint.tsx";
+import { DISABLED_BTN, Hint } from "../ui/hint.tsx";
 import { CheckIcon, FailedIcon } from "../ui/icons.tsx";
-import { useMedia } from "../ui/use-media.ts";
+import { PHONE, useMedia } from "../ui/use-media.ts";
 import { isMissing, NoSuch, ReadFailed } from "./not-found.tsx";
 import { WorkflowDetails } from "./workflow-details.tsx";
 
@@ -17,8 +17,6 @@ import { WorkflowDetails } from "./workflow-details.tsx";
 // its card beside it. The selection is the page's own state, as in E, and changes no URL. The
 // details pane sits beside the stage. At 760 wide or less, E's Team and Details tabs show one of
 // them: the tab sets the runview's tab-team or tab-thread class, the names style.css hides by.
-
-const PHONE = "(max-width: 760px)";
 
 /** The phone tab the workflow view shows: Team is tab-team, and Details is E's tab-thread. */
 type WorkflowTab = "team" | "thread";
@@ -53,13 +51,14 @@ function WorkflowTabs({ tab, onTab }: { tab: WorkflowTab; onTab: (tab: WorkflowT
 /** E's run-top of a workflow: the head, the description, the meta, and at 760 wide or less the tabs. */
 function WorkflowHead({ workflow, tabs }: { workflow: WorkflowView; tabs?: ReactNode }) {
   const check = checkOf(workflow);
+  const short = useShortPath();
   return (
     <div className="run-top">
       <div className="head">
         <h1>{workflow.name}</h1>
         <div className="actions">
           <Hint text="Editing from the page comes later">
-            <button type="button" className="btn sm" aria-disabled="true" onClick={(event) => event.preventDefault()}>
+            <button type="button" className="btn sm" aria-disabled="true" style={DISABLED_BTN} onClick={(event) => event.preventDefault()}>
               Edit
             </button>
           </Hint>
@@ -67,8 +66,9 @@ function WorkflowHead({ workflow, tabs }: { workflow: WorkflowView; tabs?: React
       </div>
       {workflow.description ? <p className="sub">{workflow.description}</p> : null}
       <div className="meta">
-        <span className="mono" style={{ color: "var(--text)" }}>
-          {workflow.file}
+        {/* A long path breaks anywhere, so it scrolls nothing sideways on a phone. */}
+        <span className="mono" style={{ color: "var(--text)", overflowWrap: "anywhere" }}>
+          {short(workflow.file)}
         </span>
         <span className="opt">
           Project <b>{workflow.project?.name ?? "any"}</b>

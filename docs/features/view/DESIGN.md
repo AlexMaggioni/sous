@@ -33,6 +33,7 @@ export interface Join { run: string; member: string; can: boolean; why?: string;
 
 export interface Home { // GET /api/home
   version: string; // home.ts VERSION
+  userHome: string; // home.ts userHome, so the page shows a path under it as "~/..."
   here: Project; // new B4, the folder sous serve started in
   projects: Project[]; // new B4, api.ts knownProjects, here first
   runs: RunRow[]; // helpers.ts topRuns, newest first
@@ -392,7 +393,9 @@ second, and checks that a folder exists with `place.ts isFolder`. The sidebar gr
 
 **B8. The API.** New `api.ts` builds `Home`, `RunRow` and `Run` from the run store. It keeps its own
 text and number versions of `page.ts`'s HTML helpers, and `page.ts` stays as it is until stage 7.
-`titleOf`, `toolSummary` and `turnCount` (a number) are pure copies. These read the run store:
+`turnCount` (a number) is a pure copy. `titleOf` and `toolSummary` started as copies, and
+stage 6 changed both: a title is the workflow's name and first input or the brief's first
+sentence, and a tool reads as E's words, such as "reading <file>". These read the run store:
 `rowWhat` (`openQuestions`), `groupOf` (`helpersOf`, `needsYou`, `readRecord`), `liveLine`
 (`readTranscript`), `liveLines` (`readMembers`), `litOf` (`readMembers`, `openQuestions`,
 `readMessages`) and `asks`. New are `memberWord`, `holderOf`, `kindOf`, `routeStats`, `lastSaid`
@@ -449,7 +452,7 @@ row has none, and the page shows "every project".
 ```
 packages/view/
   package.json  index.html  vite.config.ts  tsconfig.json  tsconfig.node.json  public/favicon.svg
-  scripts/check-tokens.mjs  scripts/shot.mjs
+  scripts/check-tokens.mjs
   src/
     main.tsx              fonts, styles, QueryClient, CSPProvider, Toast.Provider, RouterProvider
     router.tsx            the routes of section 2
@@ -593,7 +596,8 @@ When `Join.can` is false, the Join button is `aria-disabled` in the same Tooltip
 | `src/main.tsx`, `router.tsx`, `api/client.ts`, `queries.ts`, `send.ts`, `ui/markdown.tsx`, `relative-time.tsx`, `copy.tsx`, `shell/prefs.ts`, `lists/run-groups.ts` | rewrite, with the old file as a reference | each imports a file this table drops. The font imports, react-markdown with remark-gfm, the fetch errors, and the grouping and folding carry over |
 | `src/api/contract.ts`, `live.ts`, `seen-from.ts`, `src/graph/` | drop | the old engine's data, its event stream and its steps model |
 | the rest of `src/shell/`, `src/ui/` and `lists/`, `kit/`, `plan/`, `pages/`, `start/`, `styles/`, `motion.ts`, `status.ts`, `sections.ts` | drop | built on @ui-sdk, shiki or lucide, or for the old rail and list column |
-| `scripts/check-tokens.mjs`, `scripts/shot.mjs` | adapt | the new `src/styles` without Tailwind rules. Shots use the playwright library on E's screens at both sizes and themes. The shot of a member's card with the Join menu opens `/runs/r-7k2m/reviewer` and clicks Join's "Open with" arrow |
+| `scripts/check-tokens.mjs` | adapt | the new `src/styles` without Tailwind rules |
+| `scripts/shot.mjs` | drop | cli's `screens.test.ts` takes the shots, since playwright resolves only from `packages/cli` |
 | `e2e/`, `playwright.config.ts`, `test/helpers/run-page.tsx` | drop | browser stories move to `packages/cli/test/browser` |
 | `test/setup.ts` | adapt | jest-dom, plus stubs for ResizeObserver and `scrollIntoView` |
 | view `DESIGN.md`, `PRODUCT.md`, `README.md` | drop | PLAN.md and this file replace them |
@@ -628,20 +632,24 @@ and mouse, run-groups, and prefs with a localStorage that throws.
 | `redact.test.ts` | the old engine's redaction cases |
 | `join-page.test.ts` | the `SOUS_JOIN_LOG` lines, the app list, a helper's join and the refusals |
 | `start-page.test.ts` | the three sizes started through POST `/runs` in a chosen project on the fake program, and the refusals |
+| `home-folder.test.ts` | GET `/api/home` names `userHome`, the HOME sous serve runs with, and every path field keeps its whole path |
 
 **Browser stories** live in `packages/cli/test/browser/*.test.ts`. They use the playwright library's
 `chromium.launch()` under node:test, with `@axe-core/playwright` (decision 20).
 
 | File | Gates | Checks |
 | --- | --- | --- |
-| `screens.test.ts` | 1 | a shot of every screen at 1440x900 and 375x812, light and dark, into `docs/proof/view/` beside E's. The screen of a member's card with the Join menu opens `/runs/r-7k2m/reviewer` and clicks Join's "Open with" arrow |
+| `screens.test.ts` | 1 | a shot of every screen of `test/helpers/screens.ts` at 1440x900 and 375x812, light and dark, into a temporary folder. When SOUS_PROOF_DIR names a folder, such as `docs/proof/view/`, it also shoots E's screens and writes both with `screens.md` there. The screen of a member's card with the Join menu opens `/runs/r-7k2m/reviewer` and clicks Join's "Open with" arrow |
 | `run-page.test.ts` | 2, 3, 4, 5 | the graph as base, fold and rail, the strip and its count, avatars and chips, hover lighting, filters by click and by Enter on an edge, Show all, Back after a filter, the box's modes, the @ list by mouse and keys, a send to several, approve with a note, send back, the card on `/runs/r-7k2m/reviewer` and its Join menu reached by clicking the "Open with" arrow, Copy command and its "Command copied" toast |
 | `panels.test.ts` | 2 | each panel of section 5 opens with the window, `main` and `#canvas` scroll unchanged |
 | `home-sidebar.test.ts` | 6, 10 | Run and Build, group by, folds kept after a reload, needs cards, and a Start of each size in a chosen project that opens its page |
 | `build-pages.test.ts` | 7, 8 | the workflow, agent, skill and MCP pages, the disabled hints, a half-bad avatar line shown the same on the agent page and on a run, and `sous check` naming it |
 | `live.test.ts` | 9 | a message, a status change and a typing line each show within two seconds |
-| `phone.test.ts` | 11 | tabs, the sidebar drawer, the card sheet, no sideways scroll |
-| `a11y.test.ts` | 12 | axe on every screen in both themes, keyboard paths, visible focus |
+| `phone.test.ts` | 11 | the run tabs and where each opens, the thread at its foot, the sidebar drawer, the card sheet opened by a node and closed by Escape, the workflow page's tabs |
+| `width.test.ts` | 11 | no sideways scroll on any screen at 375 in either theme |
+| `message-text.test.ts` | 1 | a message's Markdown sits as E's pre-wrap text: a heading at the text's size in bold, one empty line only where the text has a blank line, no space under a list, a list's first line at the paragraph's left edge, and a pending draft as written |
+| `home-paths.test.ts` | 1, 11 | a path under HOME reads "~/...": r-2b7e's Works in on one line at 375 and 1440, the workflow page's file wrapping inside 375, and Start's fields stacked full width |
+| `a11y.test.ts`, `a11y-keys.test.ts` | 12 | axe on every screen in both themes, keyboard paths, visible focus |
 
 Gate 13 is these files running in `pnpm test` and in CI.
 
@@ -1033,6 +1041,139 @@ Decided while building stage 5:
     sketcher's pick on its page, its row and its node, at first and after a reload. Reason: gate 8
     says "everywhere", and a session draws no graph node.
 
+Decided while building stage 6:
+
+107. Decision: the screen list in the cli's test helpers is a function of the fixture, not a
+    constant. Reason: the fixture's project dirs are temporary, and the workflow, agent and skill
+    screens link with `?project` as their sidebar rows do.
+108. Decision: the screens story shoots E only when SOUS_PROOF_DIR names a folder, and then writes
+    E's and the page's shots and screens.md there. Without it, the page's shots go to a temporary
+    folder. Reason: E's shots and the file are proof for docs/proof/view/, and `pnpm test` must not
+    write into the repository.
+109. Decision: the screens story checks that Newsreader has loaded as a FontFace before it shoots
+    E. Reason: a shot taken before the font loads shows the fallback serif, and the pair then
+    differs for no reason.
+110. Decision: each shot waits 300 ms after its ready selector. Reason: the graph's layout and the
+    thread's scroll settle within that time on this machine, and the default run stays under 40 s.
+111. Decision: the screens and width stories fix the page's clock at FIXTURE_NOW with reduced
+    motion. Reason: the ages then read as E's, and no transition is caught halfway.
+112. Decision: on a phone, a list row's right column takes at most half the width and ends in an
+    ellipsis. Reason: an agent's Used by row with a long description widened its page to 478 px.
+    PLAN named a min-width, but a max-width is the rule that stops the overflow.
+113. Decision: the run head's Works in folder and the workflow page's file path break anywhere, at
+    every width. Reason: a long absolute path widened the page on a phone, and the break never
+    shows on a desktop's short paths.
+114. Decision: the thread pane takes a `shown` prop, true when the pane is open on a desktop or the
+    Thread tab is on a phone, and the thread scrolls to its foot each time it turns true. Reason:
+    on a phone the pane is never folded, so the thread opened at its top.
+115. Decision: openThread sets the Thread tab and unfolds the pane at every width. Reason: one call
+    serves both layouts, and a stage 4 test opens the pane by it on a desktop.
+116. Decision: the run head's tabs render at every width, and the CSS hides them above 760. Reason:
+    E does the same, and the page then has one tree for both layouts.
+117. Decision: the sidebar's project groups and the Build lists sort by name, where E keeps its
+    data's order. Reason: sous has no order of its own for projects, agents, skills or MCP servers,
+    and a name sort keeps a row in one place across reloads.
+118. Decision: a message's text stays Markdown, with its blocks drawn as E's pre-wrap text reads:
+    one empty line where the text has a blank line, lists at the text's left edge, headings at the
+    text's size in bold, and a pending approval's draft as plain text in E's `.draft`. Reason:
+    members write Markdown, and E's look is plain text.
+119. Decision: a phone's topbar on an MCP server's page names the server, where E's says "MCP
+    servers". Reason: every other detail page's topbar names its thing, as E's skill page does.
+120. Decision: a workflow run's title is its workflow's name and the first input sous recorded for
+    it, "implement-ticket TK-142", and any other run's title is its brief's first sentence without
+    one trailing period. Reason: E shows the ticket's own title, which lives in Linear, not in
+    sous, and four runs of one workflow all read "implement-ticket" without the input.
+121. Decision: the thread leaves out the message sous writes from the person to setup with the
+    setup prompt. Reason: the person never wrote it, and E's thread has no such entry.
+122. Decision: the fixture's implement-ticket route to the reviewer runs `pnpm test`, where E's
+    runs "{{test}}". Reason: sous runs a route's command as written and gives each input as
+    SOUS_INPUT_<NAME>, so "{{test}}" would run as is in bash.
+123. Decision: Home's needs cards come newest need first. Reason: E's do, and the server lists runs
+    in its own order.
+124. Decision: a path under the person's home shows as "~/..." on every page, and links keep the
+    whole folder. Reason: E reads "Works in ~/code/web", and a whole path broke the run head in
+    three lines on a desktop.
+125. Decision: a message's brief entry shows the brief's first paragraph, the text up to its first
+    blank line, and E's "The full brief" toggle when the brief is more than 20 characters longer.
+    Reason: sous writes the whole brief as the entry, so E's toggle never showed, and a first
+    sentence cut a brief that starts "1." or "e.g." to nothing. E shows r-9d4c's one-paragraph
+    brief whole.
+126. Decision: a working member's line words the common tools as E does, "reading
+    src/lib/date.test.ts" and "running pnpm test", and keeps "using <tool>: X" for any other tool.
+    Reason: E's words, and sous knows only the tool's name and its argument.
+127. Decision: the setup entry reads "<name> readied the worktree: <message>", or "readied the
+    folder:" when the run works in place. Reason: E's words, with the place sous knows.
+128. Decision: ages floor, so 6 h 50 m reads "6h ago". Reason: E's ago() floors, and the run head
+    and the sidebar row then agree.
+129. Decision: the workflow page's Start stacks each input's label above a full-width box with no
+    hint line. Reason: E's form, and the Inputs table above it already gives each description. This
+    replaces decision 102's hint line; the description stays the placeholder.
+130. Decision: the workflow page's Brief joins a paragraph's lines as Markdown does and keeps the
+    {{name}} marks. Reason: E's paragraph runs on, and the file's hard wrap is not something the
+    reader wrote for the page.
+131. Decision: the disabled Edit and New agent buttons take E's opacity 0.5 through a style prop.
+    Reason: they are aria-disabled buttons in a Tooltip, which E's `.btn:disabled` rule does not
+    match.
+132. Decision: a workflow run whose first input is empty reads as the workflow's name alone, even
+    when a later input has a value. Reason: "implement-ticket pnpm test" would name the wrong
+    thing.
+133. Decision: the thread leaves out every message from the person to setup whose text is the setup
+    prompt, not only the first. Reason: a message with the prompt's exact words comes from sous,
+    not from the person.
+134. Decision: a search tool names its pattern before its folder, "searching formatDay", and
+    Codex's file changes read as "editing" with each path. Reason: the pattern is what the member
+    looks for, and Codex records its changes under Edit.
+135. Decision: a message's Markdown block sits one line of its own height under the block before it
+    only where the text has a blank line between them, and touches it otherwise. A list has no
+    indent, its markers sit inside it, "- " for a bulleted list and "1." for a numbered one, and a
+    nested list indents 2ch. Headings are 1em in bold. All of it goes through style props the
+    Markdown renderer sets. Reason: E prints the text with pre-wrap, so a line under another
+    touches it and "1. ..." starts at the left edge, and style.css takes no new rule.
+136. Decision: a brief at most 20 characters longer than its first paragraph shows whole, with no
+    toggle. Reason: E's rule, and no text is hidden behind a toggle that adds little.
+137. Decision: a pending approval's draft in the thread shows its hidden characters as codes, as
+    the rest of the thread's plain text does. Reason: the thread's one rule for text the person
+    approves.
+138. Decision: ages a day or more away read "Nd ago" or "in Nd", not a date, and "just now" covers
+    under one minute either way. Reason: E's ago() floors and has no dates, and with flooring a 50
+    s gap would read "0m ago".
+139. Decision: the disabled Edit and New agent buttons also take E's default cursor and keep their
+    background on hover. Reason: E's button:disabled and .btn:disabled:hover rules, which an
+    aria-disabled button does not match.
+140. Decision: GET /api/home names the user's home folder, and the page shortens the paths it
+    shows, while links and posts keep the whole path. Reason: one field in the contract, and the
+    server stays the only reader of the home folder.
+141. Decision: the focus walk and the keyboard paths run in the light theme only, and axe runs in
+    both. Reason: focus and keys do not change with the theme, and the walk is the story's slowest
+    part.
+142. Decision: the text fields, the box and the needs card show focus as a 1 px box-shadow in E's
+    edge color, written in flow.css. Reason: E's text fields set outline none and draw no ring, and
+    gate 12 asks that focus always shows. style.css stays E's file.
+143. Decision: a route with no label gets a 12 px focus stop that draws an outline when the
+    keyboard reaches it. Reason: the stop was a hidden 1 px box, so the keyboard reached it with
+    nothing to see.
+144. Decision: the run page stops reading a run while its discard posts, and drops it from the
+    cache once Home shows. Reason: the page read the gone run and logged four 404s.
+145. Decision: the thread shows setup's note above the brief. Reason: sous writes the brief when
+    setup hands to the start member, so the note comes first in the run's own order. E shows the
+    brief first.
+146. Decision: the Build sidebar lists billing-api's setup agent, so the fixture shows six agents
+    where E shows five. Reason: sous adds the member setup only when the project has the agent
+    file, and the page lists every agent file.
+147. Decision: a brief's first sentence, for a run's title, ends at the first ".", "?" or "!" that
+    a space follows and whose word before it has a letter and no period of its own. Reason: "1.
+    Read the ticket." and "Use e.g. the queue." were cut to "1" and "Use e.g".
+148. Decision: setup's note lowercases the first letter of its text when the next letter is
+    lowercase, so "Installed the packages" reads "installed the packages" and "TK-139" stays.
+    Reason: E's words, "setup readied the worktree: installed the packages".
+149. Decision: the MCP page's Used by row sits in the last config's list, once. Reason: E has it in
+    the one list, and the separate section added a gap above it.
+150. Decision: a relative SOUS_PROOF_DIR is read from the repository root. Reason: the package's
+    test script runs in packages/cli, so docs/proof/view would have landed in packages/cli.
+151. Decision: a list item whose first block is a paragraph shows that paragraph inline, so the
+    item's marker sits on the paragraph's first line. Reason: with markers inside the list,
+    Chromium draws the marker on a line of its own above a block paragraph, 21.7 px above the text.
+
 ## 11. E behavior checklist
 
 Each bullet is a behavior of `mocks/e-graph-chat/app.js` and the file in `packages/view/src` that
@@ -1078,8 +1219,8 @@ builds it. Texts are E's, word for word. The build-planner makes tickets from th
   copied".
 - On a phone the tabs are Team or Session, and Thread with a count and a dot for an open need. The
   Thread tab scrolls the thread to the bottom.
-- Opening the thread sets the Thread tab on a phone, else unfolds the pane, and focuses the box
-  with `preventScroll`.
+- Opening the thread sets the Thread tab and unfolds the pane, so it works at either width, and
+  focuses the box with `preventScroll`.
 
 ### graph/layout.ts
 - `layoutTeam` is a port of E's `graph()`, and the numbers below bind it (decision 36).

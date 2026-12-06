@@ -14,7 +14,7 @@ import type { Check, HelperRow, Home, Join, MemberAvatar, MemberView, MemberWord
 import { basename } from "node:path";
 import { pickAvatar } from "./avatar.js";
 import { helpersOf, helperTree, topRuns } from "./helpers.js";
-import { VERSION, type HomePaths } from "./home.js";
+import { userHome, VERSION, type HomePaths } from "./home.js";
 import { plain } from "./markdown.js";
 import { isFolder, topOf } from "./place.js";
 import { joinRefusal, needsYou, openQuestions, shownStatus, type Shown } from "./show.js";
@@ -35,6 +35,7 @@ import {
   type TranscriptLine,
 } from "./store.js";
 import { DONE, OVERSEER, PERSON, SETUP } from "./workflow.js";
+import { setupPrompt } from "./words.js";
 
 /** A run id the API reads. Anything else, such as a path, is no run. */
 const RUN_ID = /^[A-Za-z0-9][A-Za-z0-9_-]*$/;
@@ -53,8 +54,33 @@ function flat(text: string, width: number): string {
 /** What a member wrote, on one line of at most `width` characters, its Markdown marks out. */
 const gist = (text: string, width: number) => flat(plain(text), width);
 
-/** A run's name: its workflow's name, or the first line of its brief. */
-const titleOf = (record: RunRecord) => record.workflow?.name ?? flat(record.brief.split("\n").find((line) => line.trim()) ?? record.id, 80);
+/**
+ * A run's name. A workflow run is its workflow's name and the value of the first input sous recorded
+ * for the run, such as "implement-ticket TK-142", or the name alone when that value is empty or the
+ * run recorded no input. sous records an input the run got or one with a default, so an optional
+ * input with no default that the run did not get is left out, and the next one names the run. Any
+ * other run is the first line of its brief, cut after its first sentence, without one trailing
+ * period. The sentence ends at the first ".", "?" or "!" that a space follows and whose word before
+ * it, the text since the last space, has a letter and no "." of its own, so "1.", "e.g.", "i.e."
+ * and "Wait..." end none.
+ */
+function titleOf(record: RunRecord): string {
+  if (record.workflow) {
+    const first = Object.values(record.inputs ?? {})[0]?.trim();
+    return flat(first ? `${record.workflow.name} ${first}` : record.workflow.name, 80);
+  }
+  const line = record.brief.split("\n").find((one) => one.trim())?.trim();
+  if (line === undefined) return record.id;
+  let sentence = line;
+  for (const { index } of line.matchAll(/[.?!](?= )/g)) {
+    const word = line.slice(line.lastIndexOf(" ", index) + 1, index);
+    if (/\p{L}/u.test(word) && !word.includes(".")) {
+      sentence = line.slice(0, index + 1);
+      break;
+    }
+  }
+  return flat(sentence.replace(/\.$/, ""), 80);
+}
 
 /** What a run's row says after its name: the question it asks, its result, why it stopped, or its brief. */
 function rowWhat(run: RunPaths, record: RunRecord, status: Shown): string {
@@ -88,11 +114,28 @@ function toolSummary(line: TranscriptLine): { tool: string; what: string } {
   const pair = (a: string, b: string) => (typeof input[a] === "string" && typeof input[b] === "string" ? `${input[a]}: ${input[b]}` : undefined);
   const said = pair("to", "message") ?? pair("name", "prompt") ?? input.message;
   if (typeof said === "string") return { tool, what: gist(said, 120) };
-  for (const key of ["command", "file_path", "path", "pattern", "url", "query", "description", "to", "name", "prompt"]) {
+  for (const key of ["command", "file_path", "pattern", "path", "url", "query", "description", "to", "name", "prompt"]) {
     if (typeof input[key] === "string") return { tool, what: flat(input[key], 120) };
   }
   return { tool, what: "" };
 }
+
+/**
+ * The verb of E's now line for the common tools, before the input that says the most. Bash is also
+ * the name Codex's shell commands carry (harnesses codex/protocol.ts). Any other tool reads
+ * "using <tool>: <input>".
+ */
+const DOING: Record<string, string> = {
+  Read: "reading",
+  Write: "writing",
+  Edit: "editing",
+  MultiEdit: "editing",
+  Bash: "running",
+  Grep: "searching",
+  Glob: "searching",
+  WebFetch: "fetching",
+  WebSearch: "searching the web for",
+};
 
 /** What a member whose turn runs does now, as E's "<member> is <now>": its latest tool call or text in this turn. */
 function liveLine(run: RunPaths, name: string, state: MemberState): string {
@@ -101,6 +144,8 @@ function liveLine(run: RunPaths, name: string, state: MemberState): string {
     .at(-1);
   if (latest?.kind === "toolCall") {
     const { tool, what } = toolSummary(latest);
+    const verb = Object.hasOwn(DOING, tool) ? DOING[tool] : undefined;
+    if (verb && what) return `${verb} ${what}`;
     return what ? `using ${tool}: ${what}` : `using ${tool}`;
   }
   if (latest) return `writing: ${gist(latest.text, 160)}`;
@@ -294,15 +339,20 @@ const toEveryone = (entry: MessageEntry, record: RunRecord) =>
 
 /**
  * The thread as the page draws it, with each helper's start at its run's start time. A line whose
- * group is a seq joins that line's entry, which keeps the first line's kind and text (B3).
+ * group is a seq joins that line's entry, which keeps the first line's kind and text (B3). A run
+ * with setup leaves out the setup prompt sous wrote to setup as from the person, so the count and
+ * the route stats leave it out too. A later message the person sends to setup shows.
  */
 function threadOf(run: RunPaths, record: RunRecord): ThreadEntry[] {
   const open = new Map<string, boolean>();
   const heads = new Map<number, MessageEntry>();
+  const prompt = record.setup ? setupPrompt(record.team.start) : undefined;
   const entries = readThread(run).flatMap((item): ThreadEntry[] => {
     if ("note" in item) return [{ kind: "note", text: item.note, at: item.at }];
     if ("nobody" in item) return [{ kind: "refused", from: item.from, nobody: item.nobody, at: item.at }];
     if (!("seq" in item)) return [{ kind: "failed", from: item.from, to: item.to, check: checkOf(item.command), at: item.at }];
+    // Each message from the person to setup whose text is the setup prompt is sous's own, so the thread leaves it out.
+    if (item.from === PERSON && item.to === SETUP && item.text === prompt) return [];
     const kind = kindOf(item, record, open);
     const head = item.group === undefined ? undefined : heads.get(item.group);
     if (head) {
@@ -488,6 +538,7 @@ export function homeOf(home: HomePaths, cwd: string): Home {
   const here = projectOf(cwd);
   return {
     version: VERSION,
+    userHome: userHome(),
     here,
     projects: knownProjects(
       here,

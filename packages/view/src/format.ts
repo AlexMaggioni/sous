@@ -26,11 +26,6 @@ export function formatDuration(ms: number): string {
   return `${Math.floor(m / 60)}h ${pad2(m % 60)}m`;
 }
 
-/** Nov 23. */
-function formatDate(at: Date | number): string {
-  return new Date(at).toLocaleDateString("en", { month: "short", day: "numeric" });
-}
-
 /** The full date and time, for a hint: Mon, Nov 23, 2026, 14:05:09. */
 export function formatFull(at: Date | number): string {
   return new Date(at).toLocaleString("en", {
@@ -45,16 +40,27 @@ export function formatFull(at: Date | number): string {
   });
 }
 
-/** just now, 3m ago, 5h ago, then the date past a day. In the future: in 4m, in 2h. */
+/**
+ * E's ago (app.js:11): just now, 3m ago, 6h ago, 2d ago. It floors the whole minutes, hours and
+ * days, so 6h 50m reads "6h ago". Under a minute either way is just now. In the future: in 4m,
+ * in 2h, in 1d.
+ */
 export function formatAgo(at: Date | number, now: Date | number = Date.now()): string {
   const d = new Date(now).getTime() - new Date(at).getTime();
-  if (d < -45 * SEC) {
-    if (-d < HOUR) return `in ${Math.round(-d / MIN)}m`;
-    if (-d < DAY) return `in ${Math.round(-d / HOUR)}h`;
-    return formatDate(at);
-  }
-  if (d < 45 * SEC) return "just now";
-  if (d < HOUR) return `${Math.round(d / MIN)}m ago`;
-  if (d < DAY) return `${Math.round(d / HOUR)}h ago`;
-  return formatDate(at);
+  const span = Math.abs(d);
+  if (span < MIN) return "just now";
+  const words = span < HOUR ? `${Math.floor(span / MIN)}m` : span < DAY ? `${Math.floor(span / HOUR)}h` : `${Math.floor(span / DAY)}d`;
+  return d < 0 ? `in ${words}` : `${words} ago`;
+}
+
+/**
+ * `path` as E shows a path under the person's home folder: "~" and the rest. The home folder itself
+ * is "~". A path outside it, one whose folder name only starts with the home's, or any path while
+ * the home is unknown, "" or "/", shows whole. A trailing slash of `home` does not count.
+ */
+export function shortPath(path: string, home?: string): string {
+  const base = (home ?? "").replace(/\/+$/, "");
+  if (base === "") return path;
+  if (path === base) return "~";
+  return path.startsWith(`${base}/`) ? `~${path.slice(base.length)}` : path;
 }

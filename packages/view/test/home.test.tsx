@@ -268,3 +268,10 @@ test("a running session with no holder says its member is idle, with its avatar"
   container.remove();
   expect(drawn?.isEqualNode(expected), drawn?.outerHTML).toBe(true);
 });
+
+test("the needs cards come newest need first, whatever order sous serve lists the runs in", async () => {
+  const notes = release(approval);
+  const main = await home([notes, running, ticket]);
+  const titles = main.getAllByRole("article").map((each) => each.getAttribute("aria-label"));
+  expect(titles).toEqual([ticket.title, notes.title]);
+});

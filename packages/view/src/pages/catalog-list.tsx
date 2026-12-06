@@ -5,7 +5,7 @@ import type { AgentRow, McpRow, Project, SkillRow, WorkflowRow } from "../api/co
 import { agentsQuery, mcpQuery, placeOf, skillsQuery, workflowsQuery } from "../api/queries.ts";
 import { programName } from "../format.ts";
 import { AvatarSvg } from "../ui/avatar.tsx";
-import { Hint } from "../ui/hint.tsx";
+import { DISABLED_BTN, Hint } from "../ui/hint.tsx";
 import { PlusIcon } from "../ui/icons.tsx";
 
 // The four Build lists, /workflows, /agents, /skills and /mcp, a port of E's pageList
@@ -65,10 +65,10 @@ function WorkflowList() {
 const runsOn = (row: AgentRow) => (row.model ? `${programName(row.program)}, ${row.model}` : programName(row.program));
 
 // E's New agent is a disabled button with its title. Here it is aria-disabled in a Tooltip, so it
-// takes focus and shows its hint (decision 28), and a click does nothing.
+// takes focus and shows its hint (decision 28), a click does nothing, and it has E's disabled look.
 const newAgent = (
   <Hint text="Creating agents from the page comes later">
-    <button type="button" className="btn" aria-disabled="true" onClick={(event) => event.preventDefault()}>
+    <button type="button" className="btn" aria-disabled="true" style={DISABLED_BTN} onClick={(event) => event.preventDefault()}>
       <PlusIcon />
       New agent
     </button>

@@ -3,11 +3,12 @@ import { useNavigate } from "@tanstack/react-router";
 import { type MouseEvent, useEffect, useRef, useState } from "react";
 import { SousError } from "../api/client.ts";
 import type { Run } from "../api/contract.ts";
-import { runQuery } from "../api/queries.ts";
+import { runQuery, useDiscarding } from "../api/queries.ts";
 import { Pane } from "../chat/pane.tsx";
 import { Strip } from "../graph/strip.tsx";
 import { TeamGraph } from "../graph/team-graph.tsx";
 import { MemberCard } from "../member/card.tsx";
+import { PHONE, useMedia } from "../ui/use-media.ts";
 import { RunHead } from "./run-head.tsx";
 import { SoloCard } from "./solo-card.tsx";
 
@@ -60,17 +61,24 @@ function selectionOf(run: Run, member: string | undefined, search: RunSearch): S
 
 /** The run page of /runs/$id, and of /runs/$id/$member with that member's card open. */
 export function RunPage({ id, member, search }: { id: string; member?: string; search: RunSearch }) {
-  const run = useQuery(runQuery(id));
+  // A run whose discard is posted is read no more (useDiscarding).
+  const discarding = useDiscarding(id);
+  const run = useQuery(discarding ? { ...runQuery(id), refetchInterval: false } : runQuery(id));
   const navigate = useNavigate();
   // The fold is not kept across visits (Q17).
   const [folded, setFolded] = useState(false);
+  // The tab starts on Team and keeps through the run's own routes. A new run is a new RunPage
+  // (router.tsx keys it by its id), so it starts on Team again, as E's render resets it.
   const [tab, setTab] = useState<RunTab>("team");
+  const phone = useMedia(PHONE);
+  // The thread shows on a phone's Thread tab, and elsewhere while the pane is not folded.
+  const threadShown = phone ? tab === "thread" : !folded;
   const [lit, setLit] = useState<Lit>(null);
   const [aim, setAim] = useState<Aim | null>(null);
-  // The box takes focus once the pane the strip opened shows (W4).
+  // The box takes focus once the thread the strip opened shows (W4).
   const focusBox = useRef(false);
   useEffect(() => {
-    if (folded || !focusBox.current) return;
+    if (!threadShown || !focusBox.current) return;
     focusBox.current = false;
     document.querySelector<HTMLElement>("#composer textarea")?.focus({ preventScroll: true });
   });
@@ -117,8 +125,9 @@ export function RunPage({ id, member, search }: { id: string; member?: string; s
   }
 
   /**
-   * E's openThread: the pane opens, on the phone's Thread tab. With `focus`, as the strip's action,
-   * the box takes focus too.
+   * E's openThread: the pane unfolds, on the phone's Thread tab, so the thread shows at either width
+   * and after a resize. It goes to its foot as it shows (Thread's `shown`). With `focus`, as the
+   * strip's action, the box takes focus too, with no scroll.
    */
   const openThread = (focus: boolean) => {
     focusBox.current = focus;
@@ -161,7 +170,7 @@ export function RunPage({ id, member, search }: { id: string; member?: string; s
         </div>
       </section>
       <div className="pane-slot" id="pane-slot">
-        <Pane run={shown} selection={selection} aim={aim} folded={folded} onFold={() => setFolded((was) => !was)} onSelect={select} onHover={setLit} />
+        <Pane run={shown} selection={selection} aim={aim} folded={folded} shown={threadShown} onFold={() => setFolded((was) => !was)} onSelect={select} onHover={setLit} />
       </div>
       {member ? <MemberCard run={shown} member={member} onClose={closeCard} onOpenThread={openThread} onMessage={message} /> : null}
     </div>

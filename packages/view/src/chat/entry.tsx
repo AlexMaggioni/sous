@@ -29,6 +29,26 @@ export const whoName = (name: string) => (name === PERSON ? "you" : name);
 /** E's firstLine: the first line with any text. */
 export const firstLine = (text: string) => text.split("\n").find((line) => line.trim()) ?? "";
 
+/**
+ * The first paragraph of `text`: the text up to its first blank line, a line with no text,
+ * trimmed. A text with no blank line is its own first paragraph.
+ */
+function firstParagraph(text: string): string {
+  return text.trim().split(/\r?\n[ \t]*\r?\n/)[0]!.trim();
+}
+
+/**
+ * Setup's text as its note reads it after "readied the worktree: ": the first letter lowercased
+ * when a lowercase letter follows it, so "Installed the packages" reads "installed the packages",
+ * and "TK-139 ..." and "I ..." stay as written.
+ */
+function setupSaid(text: string): string {
+  return /^\p{Lu}\p{Ll}/u.test(text) ? `${text.charAt(0).toLowerCase()}${text.slice(1)}` : text;
+}
+
+/** How many characters beyond its first paragraph a brief says before "The full brief" shows. */
+const MORE_THAN = 20;
+
 /** A member of the team that the graph draws and a click selects. The overseer is not one (Q8). */
 const isMember = (run: Run, name: string) => name !== OVERSEER && run.members.some((member) => member.name === name);
 
@@ -135,7 +155,7 @@ function GateLine({ check }: { check: Check }) {
   );
 }
 
-/** E's "The full brief" toggle, under a brief whose run brief is much longer. */
+/** E's "The full brief" toggle, under a brief that says much more than its first paragraph. */
 function FullBrief({ brief }: { brief: string }) {
   const [open, setOpen] = useState(false);
   const id = useId();
@@ -244,17 +264,23 @@ function Message(props: RowProps & { entry: MessageEntry }) {
   const open = run.needs.find((need) => need.seq === entry.seq);
   const text = <Markdown className="mt">{entry.text}</Markdown>;
   switch (entry.kind) {
-    case "brief":
+    case "brief": {
+      // The entry is the whole brief, as api.ts writes RunRecord.brief. It shows its first
+      // paragraph and E's toggle when the brief says more than MORE_THAN characters beyond it,
+      // else all of it.
+      const first = firstParagraph(entry.text);
+      const more = entry.text.trim().length > first.length + MORE_THAN;
       return (
         <MsgMine {...props} tag="brief">
-          <Markdown>{entry.text}</Markdown>
-          {run.brief.length > entry.text.length + 20 ? <FullBrief brief={run.brief} /> : null}
+          <Markdown>{more ? first : entry.text}</Markdown>
+          {more ? <FullBrief brief={entry.text} /> : null}
         </MsgMine>
       );
+    }
     case "setup":
       return (
         <Line icon={<NameAvatar run={run} name={SETUP} size={18} />} at={entry.at} lit={litOf(run, entry)} onHover={onHover}>
-          <Who run={run} name={entry.from} onSelect={onSelect} /> {visibleLines(entry.text)}
+          <Who run={run} name={entry.from} onSelect={onSelect} /> readied the {run.place === "worktree" ? "worktree" : "folder"}: {visibleLines(setupSaid(entry.text))}
         </Line>
       );
     case "question":
@@ -266,7 +292,7 @@ function Message(props: RowProps & { entry: MessageEntry }) {
     case "approval":
       return (
         <MsgFrom {...props} className={open ? "asks" : undefined} tag={open ? <span className="needs-t">waits for your approval</span> : "approval"}>
-          {open ? <Markdown className="draft">{entry.text}</Markdown> : text}
+          {open ? <div className="draft">{visibleLines(entry.text)}</div> : text}
         </MsgFrom>
       );
     case "answer":

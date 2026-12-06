@@ -55,9 +55,22 @@ export async function closeBrowser(): Promise<void> {
   if (open) await (await open).close();
 }
 
-/** Opens `url` at `size` in `theme`, and waits until it loaded. */
-export async function open(url: string, size: Size, theme: Theme): Promise<Story> {
-  const context: BrowserContext = await (await browser()).newContext({ viewport: SIZES[size], colorScheme: theme });
+/** How a story's page runs, beyond its size and theme. Each option is off when it is left out. */
+export interface OpenOptions {
+  /** The page prefers reduced motion, so a spinner stands still for a shot. */
+  reducedMotion?: boolean;
+  /** The page's clock stands at this time, in milliseconds since the epoch, such as FIXTURE_NOW, while its timers still run. */
+  now?: number;
+}
+
+/** Opens `url` at `size` in `theme`, with `options`, and waits until it loaded. */
+export async function open(url: string, size: Size, theme: Theme, options: OpenOptions = {}): Promise<Story> {
+  const context: BrowserContext = await (await browser()).newContext({
+    viewport: SIZES[size],
+    colorScheme: theme,
+    ...(options.reducedMotion ? { reducedMotion: "reduce" as const } : {}),
+  });
+  if (options.now !== undefined) await context.clock.setFixedTime(options.now);
   // A step that waits fails in 10 seconds, so a missing part names itself well within the test's time.
   context.setDefaultTimeout(10_000);
   const problems: string[] = [];

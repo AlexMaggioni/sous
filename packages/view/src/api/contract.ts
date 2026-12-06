@@ -25,6 +25,7 @@ export interface Home { // GET /api/home
   here: Project; // new B4, the folder sous serve started in
   projects: Project[]; // new B4, api.ts knownProjects, here first
   runs: RunRow[]; // helpers.ts topRuns, newest first
+  userHome: string; // new, home.ts userHome, the person's home folder, so the page shows a path under it as ~/...
 }
 export interface RunRow {
   id: string; createdAt: string; endedAt?: string; result?: string; reason?: string; // RunRecord

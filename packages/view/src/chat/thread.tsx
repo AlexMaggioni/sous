@@ -10,21 +10,25 @@ import { selMatches } from "./filter-bar.tsx";
 /** How near the foot, in px, the reader is still at the foot. */
 const PINNED_PX = 40;
 
-/** The thread of a run, under `selection`. `folded` tells it the pane opened again. */
-export function Thread({ run, selection, folded, onSelect, onHover }: RowProps & { selection: Selection; folded: boolean }) {
+/**
+ * The thread of a run, under `selection`. `shown` tells it the thread shows: the pane is open, or a
+ * phone's Thread tab is chosen. A list that is not drawn has no height to scroll by.
+ */
+export function Thread({ run, selection, shown: drawn, onSelect, onHover }: RowProps & { selection: Selection; shown: boolean }) {
   const list = useRef<HTMLDivElement>(null);
   const pinned = useRef(true);
   // Each entry keeps its place in the whole thread as its key, so a filter moves no row's state.
   const shown = run.thread.map((entry, place) => ({ entry, place })).filter(({ entry }) => selMatches(entry, selection));
   const key = selection ? JSON.stringify(selection) : "";
 
-  // Opening the pane or changing the selection goes to the foot.
+  // Showing the thread, as opening the pane or choosing the Thread tab, or changing the selection
+  // goes to the foot.
   useLayoutEffect(() => {
     const el = list.current;
-    if (!el || folded) return;
+    if (!el || !drawn) return;
     el.scrollTop = el.scrollHeight;
     pinned.current = true;
-  }, [folded, key, run.id]);
+  }, [drawn, key, run.id]);
 
   // A new entry follows the foot only while the reader is there.
   useLayoutEffect(() => {
