@@ -1,25 +1,27 @@
 # @sous-run/cli
 
-The `sous` command. A sous run is a team of Claude Code and Codex agent sessions that hand work to
-each other with the tool `handoff(to, message)`, in the background, on your own machine. Work
-moves only on a handoff, and a turn that ends without one is told to continue. A handoff to `done`
-ends the run with its message as the result.
+The `sous` command. sous gives a task to a team of agents. Each member is a real Claude Code or
+Codex session, with your agent files, your skills and your login. The members hand the work to
+each other with the tool `handoff(to, message)`, your tests can check each handoff, and a member
+asks you when it needs a decision. The run goes on in the background after you close the
+terminal, in a git worktree on a branch of its own.
 
 You need git, Node.js 22 or newer, and Claude Code 2.1.330 or newer or Codex 0.169.x, logged in.
 
 ```sh
 npm install --global @sous-run/cli
 sous run "Fix the failing date test."   # one session in a new worktree
-sous run ticket --ticket TK-1           # .sous/workflows/ticket.md, a team with routes
+sous run ticket --ticket TK-1           # a team, from .sous/workflows/ticket.md
 sous status                             # what needs you first, then what runs
 sous serve                              # the page, at http://127.0.0.1:4318
 ```
 
 `sous help` lists the commands. The
-[repository's README](https://github.com/AlexMaggioni/sous#readme) says how a run, a workflow, the
-person, helpers and the page work, and
-[the design](https://github.com/AlexMaggioni/sous/blob/main/docs/features/teams/DESIGN.md) records
-each choice.
+[repository's README](https://github.com/AlexMaggioni/sous#readme) shows what a run, a workflow
+and the page do,
+[the reference](https://github.com/AlexMaggioni/sous/blob/main/docs/reference.md) has the options,
+and [the design](https://github.com/AlexMaggioni/sous/blob/main/docs/features/teams/DESIGN.md)
+records each choice.
 
 ## Files of a run
 

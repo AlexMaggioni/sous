@@ -6,9 +6,9 @@ name: Release
 # npm takes the packages through trusted publishing: GitHub's OIDC token proves the run is this
 # workflow of this repository, so no npm token is stored. Both @sous-run/harnesses and
 # @sous-run/cli name this repository and release.yml as their trusted publisher on npmjs.com. npm
-# only lets a package that exists have one, so the first version is published by hand. The
-# README's Development section has the steps. @sous-run/engine stays on npm at 0.1.0 and is no
-# longer published.
+# only lets a package that exists have one, so the first version is published by hand.
+# CONTRIBUTING.md has the steps. @sous-run/engine stays on npm at 0.1.0 and is no longer
+# published.
 on:
   push:
     tags: ["v*"]
