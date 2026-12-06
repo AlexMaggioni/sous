@@ -6,7 +6,7 @@
 </p>
 
 <p align="center">
-  Orchestrate teams of Claude Code and Codex agents, on your own machine.
+  Orchestrate teams of Claude Code and Codex agents on your own machine.
 </p>
 
 <p align="center">
@@ -22,41 +22,45 @@
     <img src="docs/assets/run-light.png" alt="A run's page: the team as a graph, the thread of messages beside it, and a reviewer's question that waits for an answer" width="920">
   </picture>
   <br>
-  <sub>A run on the page that <code>sous serve</code> opens, with sample runs.</sub>
+  <sub>A run on the page that <code>sous serve</code> opens, with sample data.</sub>
 </p>
 
-sous orchestrates teams of coding agents. You choose the members, say who may hand work to whom,
-and set what must hold before work moves on. The agents handle the rest. They message each other,
-pass work back and forth, and come to you when they need a decision. Each member is a real Claude
-Code or Codex session, so a team can do everything your own sessions can.
+With `sous`, you pick the members of a team and say who can hand work to whom. Where it matters,
+you add a check that has to pass before the work moves on, like your test suite. The agents handle
+the rest. They pass the work along, send it back when it isn't done, and come to you when they
+need a decision.
 
-sous is an agent-native CLI. It comes with a skill, so the agent you already work with starts
-the teams, follows them and brings you their questions.
+Each member is a real Claude Code or Codex session, with your agent files and your login, so a team
+can do anything your own sessions can. You don't have to learn the commands, either. `sous` is an
+agent-native CLI that comes with a skill, so you can ask the agent you already use for a team in
+plain words. That agent starts the run and brings you every question the team asks.
 
-## Why sous
+## Why `sous`
 
-If you use Claude Code or Codex for real work, you have been the relay. You ask one session for a
-change, paste its summary into another, carry the answer back, run the tests, and start again.
-sous does the relaying.
+If you use Claude Code or Codex for real work, you've probably been the go-between. You ask one
+session for a change, paste what it says into another, carry the answer back, run the tests, and
+go around again. `sous` does that carrying for you.
 
-- **Agents that work together.** Each member is a full session with its own context, agent file
-  and model. Members message each other, send work back, share notes, and start helpers for side
-  tasks.
-- **You set the rules, the agents choose the steps.** Say who may hand work to whom, and add a
-  rule only where you need one. There is no script of steps to write.
-- **Checks no agent can skip.** Put a command on a route, such as your tests. The work moves only
-  when the command passes, so "the tests pass" is a fact and not a claim.
-- **Claude Code and Codex on one team.** The agent files you already have are the members. They
-  run on the logins you have, with no service to host and no key to add.
-- **It goes on without you.** Teams work in the background, several at once, each in its own git
-  worktree. A member that needs a decision asks you, and you can step into any session.
-- **Your agent runs it.** You ask in plain words. Your agent starts the team and reports back.
+- **Members talk to each other.** They hand off work with a message and share a notes file. Any
+  member can start a helper for a side task, and the helper's answer comes back to it as a
+  message.
+- **No steps to write.** Inside the handoffs you allow, the agents choose the order, and work goes
+  back and forth as often as it needs to.
+- **Checks the agents can't skip.** Put a check on a handoff, such as your tests. The handoff goes
+  through only if it passes, and when it fails, the member gets the output back and has to fix the
+  cause. So when a team tells you the tests pass, `sous` ran them.
+- **Claude Code and Codex on one team.** A Codex agent can check what a Claude Code agent wrote.
+  Both use your own logins. There's no service to host and no API key to add.
+- **It runs in the background.** Several teams can work at once, each in a git worktree of its own.
+  You can join any member's session in your terminal and talk to it, and the run carries on when
+  you leave.
 
 ## Get started
 
-You need git, Node.js 22 or newer, and Claude Code 2.1.330 or newer or Codex 0.169.x, logged in.
+You'll need git, Node.js 22 or newer, and an agent you're logged in to: Claude Code 2.1.330 or
+newer, or Codex 0.169.x.
 
-Install sous, and give its skill to your agent:
+Install `sous`, then link its skill into your agent's skills folder:
 
 ```sh
 npm install --global @sous-run/cli
@@ -70,7 +74,7 @@ mkdir -p ~/.agents/skills
 ln -s "$(npm root --global)/@sous-run/cli/skill/sous" ~/.agents/skills/sous
 ```
 
-Then ask your agent, in a project:
+Now open your agent in a project and ask. For example:
 
 ```text
 Use sous to find why the date test fails, and fix it.
@@ -79,22 +83,23 @@ Run the ticket workflow on TK-142 with sous, and tell me when it needs me.
 Write a sous workflow for our release notes, with a writer and my approval at the end.
 ```
 
-Your agent starts the run and tells you its id. It waits in the background, shows you each
-question in full, and passes your answer on. It never answers or approves for you. When the run
-ends, it reads the result and the diff, and reports what it checked.
+Your agent starts the run, gives you its id, and waits in the background while the team works. If
+a member asks you something, you see the question word for word, and your answer goes back to that
+member. Your agent won't answer or approve anything for you. Once the run ends, it reads the result
+and the diff and tells you what it checked.
 
-Members work unattended, so they never stop at a permission prompt, and a worktree is not a
-sandbox. [What members may do](docs/reference.md#what-members-may-do) has the rules. If you use
-sous 0.1.0, do the [upgrade steps](CHANGELOG.md#upgrading-from-010) with 0.1.0 first.
+Members run unattended, and `sous` allows their tool requests unless an agent file refuses the
+tool. A worktree isn't a sandbox either, so read
+[what members may do](docs/reference.md#what-members-may-do) before your first run. Upgrading from
+0.1.0? Do the [upgrade steps](CHANGELOG.md#upgrading-from-010) while you're still on 0.1.0.
 
 ## Teams you can build
 
-sous has no built-in team. You describe one, with as few rules as the task needs: a prompt for
-one session, a list of agents, or a workflow file. These three come from the
-[examples](examples/README.md).
+You describe the team each task needs: a prompt for one session, a list of agents, or a workflow
+file with routes and checks. Here are three from the [examples](examples/README.md).
 
-**A ticket team.** The implementer reaches the reviewer only when the tests pass. The reviewer
-starts a new session for each review, and the verifier commits on the way to done.
+**A ticket team.** The implementer can reach the reviewer only once the tests pass. Each review
+starts in a fresh session, and the verifier commits on the way out.
 
 ```mermaid
 flowchart LR
@@ -105,8 +110,9 @@ flowchart LR
   verifier -- "commit" --> done([done])
 ```
 
-**A draft that waits for you.** A sorter reads the inbox, and a writer drafts the replies. Nothing
-is saved until you approve, and a note from you sends the drafts back.
+**Mail replies you approve.** A sorter goes through the inbox and a writer drafts the replies, then
+stops for your approval. Approve, and a script saves the drafts to a file. Send them back with a
+note, and the writer tries again.
 
 ```mermaid
 flowchart LR
@@ -116,8 +122,9 @@ flowchart LR
   writer -- "save the drafts" --> done([done])
 ```
 
-**A lead that starts its own teams.** A planner cuts a design into tickets. The lead starts one
-ticket team per ticket, each in a worktree of its own, and lands their work.
+**A lead that starts its own teams.** A planner splits a design into tickets. The lead then starts
+a ticket team for each one, every team in a worktree of its own, and lands their work as they
+finish.
 
 ```mermaid
 flowchart LR
@@ -128,8 +135,8 @@ flowchart LR
   lead --> done([done])
 ```
 
-A workflow is one Markdown file. Its frontmatter names the members and their routes, and its body
-is the brief every member gets. A ticket team fits in this file:
+Each of these is a single Markdown file. The frontmatter lists the members and their routes, and
+the body is the brief every member reads. Here's the whole ticket team:
 
 ```md
 ---
@@ -151,10 +158,11 @@ team:
 Implement this ticket: {{ticket}}
 ```
 
-## See every run, and answer from one place
+## Follow every run on one page
 
-`sous serve` opens a page on your machine. Home lists each question and each approval, across
-your projects. Answer in the box, approve, or send the work back with a note.
+Run `sous serve` and a page opens on your machine. Its home page lists every question and approval
+waiting for you in any of your projects, and you can answer, approve, or send work back with a note
+from there.
 
 <p align="center">
   <picture>
@@ -163,9 +171,8 @@ your projects. Answer in the box, approve, or send the work back with a note.
   </picture>
 </p>
 
-A run's page draws the team as a graph, with the thread beside it. Click a member to see what it
-does now, its agent and its model. Join opens the member's own Claude Code or Codex session in
-your terminal, and the run goes on when you leave.
+Open a run to see the team as a graph, with the conversation beside it. Click a member to see what
+it's working on, and press Join to open its own Claude Code or Codex session in your terminal.
 
 <p align="center">
   <picture>
@@ -174,26 +181,26 @@ your terminal, and the run goes on when you leave.
   </picture>
 </p>
 
-You also start runs from the page, and browse the workflows, agents, skills and MCP servers of
-your projects. It works on a phone, in light and dark.
+You can also start runs from the page and browse the workflows, agents, skills, and MCP servers in
+your projects.
 
 ## Learn more
 
-Everything your agent and the page do is a `sous` command you can type.
+Anything your agent or the page does, you can also do yourself with a `sous` command.
 
-- [The reference](docs/reference.md) lists the commands, the options of a workflow file, and what
-  members may do.
-- [The examples](examples/README.md) are workflows to run and copy.
-- [The design](docs/features/teams/DESIGN.md) says how a run works and records each choice made
-  while building it.
-- [The changelog](CHANGELOG.md) lists what each version changed.
+- [The reference](docs/reference.md) covers the commands, the options of a workflow file, and
+  what members may do.
+- [The examples](examples/README.md) are ready to run or copy.
+- [The design](docs/features/teams/DESIGN.md) explains how a run works and why it's built that
+  way.
+- [The changelog](CHANGELOG.md) lists what changed in each version.
 
 ## Contributing
 
-[CONTRIBUTING.md](CONTRIBUTING.md) says how to build sous from source, run its tests and make a
-release. sous is developed on macOS, and CI runs the tests on Linux.
+[CONTRIBUTING.md](CONTRIBUTING.md) covers building `sous` from source, running its tests, and
+making a release. Day-to-day work happens on macOS, and CI runs the tests on Linux.
 
 ## License
 
-Apache-2.0. See [LICENSE](LICENSE). sous started from code that others wrote under the same
-license, and [NOTICE](NOTICE) names it.
+Apache-2.0. See [LICENSE](LICENSE). Parts of `sous` come from other Apache-2.0 projects, and
+[NOTICE](NOTICE) lists them.

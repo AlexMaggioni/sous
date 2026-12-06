@@ -1,17 +1,18 @@
 # @sous-run/cli
 
-The `sous` command. sous orchestrates teams of coding agents. You choose the members, say who may
-hand work to whom, and set what must hold before work moves on. The agents handle the rest. They
-message each other, pass work back and forth, and come to you when they need a decision. Each
-member is a real Claude Code or Codex session, and a team works in the background, in a git
-worktree on a branch of its own.
+The `sous` command. `sous` runs teams of Claude Code and Codex agents on your own machine. You pick
+the members and say who can hand work to whom. Where it matters, you add a check that has to pass
+before the work moves on, like your test suite. The agents handle the rest. They pass the work
+along, send it back when it isn't done, and come to you when there's a decision only you can make.
 
-sous is an agent-native CLI. The package carries a skill, in `skill/sous`, so the agent you
-already work with starts the teams, follows them and brings you their questions. The
-[repository's README](https://github.com/AlexMaggioni/sous#readme) shows how to give it to Claude
-Code or Codex.
+Each member is a real Claude Code or Codex session, and a team works in the background, in a git
+worktree on a branch of its own. You don't have to type these commands yourself. The package comes
+with a skill, in `skill/sous`, so the agent you already work with can start a team, follow it and
+bring you its questions. The [repository's README](https://github.com/AlexMaggioni/sous#readme)
+shows how to link the skill for Claude Code or Codex.
 
-You need git, Node.js 22 or newer, and Claude Code 2.1.330 or newer or Codex 0.169.x, logged in.
+You'll need git, Node.js 22 or newer, and an agent you're logged in to: Claude Code 2.1.330 or
+newer, or Codex 0.169.x.
 
 ```sh
 npm install --global @sous-run/cli
@@ -22,10 +23,9 @@ sous serve                              # the page, at http://127.0.0.1:4318
 ```
 
 `sous help` lists the commands. The
-[repository's README](https://github.com/AlexMaggioni/sous#readme) shows what a run, a workflow
-and the page do,
-[the reference](https://github.com/AlexMaggioni/sous/blob/main/docs/reference.md) has the options,
-and [the design](https://github.com/AlexMaggioni/sous/blob/main/docs/features/teams/DESIGN.md)
+[repository's README](https://github.com/AlexMaggioni/sous#readme) shows what a team and the page
+can do, [the reference](https://github.com/AlexMaggioni/sous/blob/main/docs/reference.md) has the
+options, and [the design](https://github.com/AlexMaggioni/sous/blob/main/docs/features/teams/DESIGN.md)
 records each choice.
 
 ## Files of a run
@@ -44,7 +44,7 @@ at low effort, with `SOUS_LIVE=1`. The header of `test/live/stories.test.ts` sho
 ## Inside
 
 The package depends only on `@sous-run/harnesses`, yaml and smol-toml. `skill/sous/` holds the
-skill an agent reads to drive sous. A packed sous also carries `view/`, the built page of
+skill an agent reads to drive `sous`. A packed `sous` also carries `view/`, the built page of
 `packages/view`, which `scripts/pack.mjs` copies in before the pack.
 
 | File | What it holds |
