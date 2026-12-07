@@ -8,6 +8,9 @@
 // - A helper works in its starter's folder, unless its workflow says `place: worktree`: then in a
 //   new worktree branched from the HEAD of that folder.
 // - A helper keeps its starter's run's hands-off, overseer and --env-file.
+// - A helper whose team has no top `sous:` line takes its starter member's line as its top line:
+//   the member's own line, else its run's top line. A starter with no line gives none. A line on a
+//   member of the helper's workflow stays and wins over the top line.
 // - Its name in the starter's run is the name it was started with, or with -2, -3 and on when a
 //   member or another helper has that name.
 // - The starter's loop delivers a helper's done or failed ending as a message from the helper to
@@ -60,6 +63,8 @@ export function startHelper(home: HomePaths, run: RunPaths, member: string, fold
   } catch (error) {
     return replies.startFailed(asked, reasonOf(error));
   }
+  const line = parent.team.members[member]?.sous ?? parent.team.sous;
+  if (shape.team.sous === undefined && line !== undefined) shape = { ...shape, team: { ...shape.team, sous: line } };
   const entry = locked(run, () => {
     const record = readRecord(run)!;
     // A run that no longer runs starts no helper, so a stop can read its helpers as final.
