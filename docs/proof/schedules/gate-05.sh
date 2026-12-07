@@ -2,11 +2,12 @@
 # Gate 5: a schedule fires nothing until it is on. `on`, `off` and the list work, with `--json`. An
 # edit to the `on:` block holds it until the next turn-on.
 #
-# This script proves everything but the firing: on, off and the list with and without --json, the
-# state file, the awake notice, and the hold after an edit and its end at the next turn-on. The
-# firing needs `sous _round`, which stage 3 adds. Until then the last drive step says the firing is
-# pending, and once `sous _round` exists it fails, so the firing step gets written (see
-# case_fires_nothing_until_on).
+# This script proves on, off and the list with and without --json, the state file, the awake
+# notice, the hold after an edit and its end at the next turn-on, and the firing: a round on a fake
+# clock, `sous _round --at <time>`, a day ahead, starts no run of a workflow never turned on or
+# turned off, and one of a workflow turned on (case_fires_nothing_until_on). A held schedule fires
+# nothing at a round hours after the edit, and after the next turn-on it fires at its next minute
+# (case_hold_fires_nothing).
 #
 # Run from the repository root, after `pnpm install` and `pnpm build`:
 #   bash docs/proof/schedules/gate-05.sh
@@ -493,25 +494,88 @@ EOF
 }
 step "wrong calls: a path, no such workflow, no block, a file with problems, a wrong word, and a schedules.json that cannot be read" case_errors
 
-# 7. A schedule fires nothing until it is on. This needs `sous _round --at <time>`, which stage 3
-# adds. Until it exists this step says the firing is pending. Once it exists the step fails, until
-# the firing case replaces it: a workflow with a block that was never turned on, and one turned
-# off, start no run at a round after their minute; the same workflow turned on starts one.
+# 7. A schedule fires nothing until it is on. Each round is `sous _round --at <time>`, a day after
+# the real clock, so every hourly minute of the day has come. never has a block and was never
+# turned on. offed was turned on, then off. live is turned on after the first round.
 case_fires_nothing_until_on() {
   new_world
-  call _round
-  if [ "$CODE_" = 2 ] && [ "$ERR_" = "sous: Unknown command _round. See sous help." ]; then
-    echo "     PENDING: sous _round does not exist yet (stage 3), so the firing is not proven here"
-    return 0
-  fi
-  echo "     sous _round exists now: write the firing case of gate 5 here"
-  return 1
+  echo "$FINISH" | rules
+  local name
+  for name in never offed live; do
+    printf -- '---\nplace: folder\non:\n  schedule: "0 * * * *"\nteam:\n  scout:\n    to: [done]\n---\nLook for tickets.\n' | workflow "$name"
+  done
+  echo "   never is not turned on; offed is turned on, then off"
+  call schedule on offed; want_code 0 || return 1
+  call schedule off offed; want_code 0 || return 1
+  local day; day=$(( $(now_ms) + 24 * HOUR ))
+  echo "   a round a day ahead fires nothing"
+  round "$day" || return 1
+  [ -z "$FIRED" ] && echo "     no id" || { echo "     WANT no id"; return 1; }
+  want_runs || return 1
+  truth "schedules.json has only offed, off, and no lastRun" 'const s=state().schedules;s.length===1&&s[0].workflow==="offed"&&s[0].on===false&&!("lastRun" in s[0])' || return 1
+
+  echo "   live turned on: a round a day after its turn-on fires one run, of live, with the mark"
+  call schedule on live; want_code 0 || return 1
+  day=$(( $(handled live) + 24 * HOUR ))
+  round "$day" || return 1
+  [ "$(fired_count)" = 1 ] || { echo "     WANT one id"; return 1; }
+  local id=$FIRED
+  want_runs "$id" || return 1
+  [ "$(record "$id" r.workflow.name)" = '"live"' ] && [ "$(record "$id" r.schedule.workflow)" = '"live"' ] \
+    && echo "     run $id is of live, and its mark names live" || { echo "     WANT a run of live with its mark"; return 1; }
+  truth "only live has a lastRun, the run" 'const s=state().schedules;s.find(e=>e.workflow==="live").lastRun===A[0]&&!("lastRun" in s.find(e=>e.workflow==="offed"))&&!s.some(e=>e.workflow==="never")' "$id" || return 1
+  call wait "$id" --timeout 30; want_code 0 || return 1
 }
-step "fires nothing until it is on: pending until sous _round exists (stage 3)" case_fires_nothing_until_on
+step "fires nothing until it is on: a round a day ahead starts no run of a workflow never turned on or turned off, and one of the workflow turned on" case_fires_nothing_until_on
+
+# 8. The hold stops the firing until the next turn-on. In Tokyo time, which has whole hours, so a
+# local :30 is a :30 in UTC. tri is turned on at 0 * * * *, then its cron line becomes 30 * * * *.
+# A round hours later fires nothing and moves handled to its own minute. After sous schedule on,
+# the next :30 fires one run, and none of the minutes that passed while it was held.
+case_hold_fires_nothing() {
+  local WORLD_TZ=Asia/Tokyo
+  new_world
+  echo "$FINISH" | rules
+  local block='---\nplace: folder\non:\n  schedule: "%s"\nteam:\n  scout:\n    to: [done]\n---\nLook for tickets.\n'
+  printf -- "$block" "0 * * * *" | workflow tri
+  call schedule on tri; want_code 0 || return 1
+  local h; h=$(handled tri)
+  printf -- "$block" "30 * * * *" | workflow tri
+  echo "   tri's cron line edited to 30 * * * *"
+  call schedule; want_code 0 || return 1
+  grep -q "^tri in .*, 30 \* \* \* \*: held\. " <<<"$OUT_" && echo "     the list shows it held" || { echo "     WANT the list to show tri held"; return 1; }
+  local at=$(( h + 3 * HOUR + 45 * MINUTE ))
+  echo "   a round three hours and 45 minutes after the turn-on, with each :00 and :30 of those hours gone by, fires nothing"
+  round "$at" || return 1
+  [ -z "$FIRED" ] && echo "     no id" || { echo "     WANT no id, got: $FIRED"; return 1; }
+  want_runs || return 1
+  local floor=$(( at / MINUTE * MINUTE ))
+  [ "$(entry tri e.handled)" = "\"$(iso "$floor")\"" ] && echo "     handled moved to the round's minute: $(entry tri e.handled)" \
+    || { echo "     WANT handled $(iso "$floor"), got: $(entry tri e.handled)"; return 1; }
+  [ "$(entry tri '(e.skips ?? []).length')" = 0 ] && echo "     no skip: the hold is not a skip" || { echo "     WANT no skip"; return 1; }
+  [ "$(entry tri e.on)" = true ] && echo "     still on: true" || { echo "     WANT on true"; return 1; }
+
+  echo "   the next turn-on accepts the block"
+  call schedule on tri; want_code 0 || return 1
+  local h2; h2=$(handled tri)
+  local due=$(( $(next_step "$h2" "$HOUR") + 30 * MINUTE ))
+  echo "   a round at five past the :30 of the next hour, $(iso "$due"), fires one run, for that :30"
+  round $(( due + 5 * MINUTE )) || return 1
+  [ "$(fired_count)" = 1 ] || { echo "     WANT one id, got: $FIRED"; return 1; }
+  local id=$FIRED
+  want_runs "$id" || return 1
+  [ "$(record "$id" r.schedule.minute)" = "\"$(iso "$due")\"" ] && echo "     run $id's minute: $(record "$id" r.schedule.minute)" \
+    || { echo "     WANT run $id's minute $(iso "$due"), got: $(record "$id" r.schedule.minute)"; return 1; }
+  call wait "$id" --timeout 30; want_code 0 || return 1
+}
+step "the hold fires nothing: a round hours after an edit of the cron line starts no run, and after the next turn-on the next :30 starts one" case_hold_fires_nothing
 
 # 8. The tests that cover the gate.
 step "schedule-on-off.test.ts" cli_test test/schedule-on-off.test.ts
 step "schedule-list.test.ts" cli_test test/schedule-list.test.ts
 
-if [ "$failed" = 0 ]; then echo "gate 05: all steps passed; the firing is pending stage 3" | tee -a "$LOG"; else echo "gate 05: FAILED, see $LOG" | tee -a "$LOG"; fi
+step "round-fire.test.ts: never turned on, and turned off, fire nothing" \
+  cli_test --test-name-pattern "a schedule never turned on fires nothing|a schedule turned on and then off fires nothing" test/round-fire.test.ts
+
+if [ "$failed" = 0 ]; then echo "gate 05: all steps passed" | tee -a "$LOG"; else echo "gate 05: FAILED, see $LOG" | tee -a "$LOG"; fi
 exit $failed

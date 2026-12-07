@@ -1,4 +1,4 @@
-# gate 05, commit d76fef97, 2026-12-07T02:15:33Z
+# gate 05, commit 6ad0888b, 2026-12-07T03:07:33Z
 == the list with no workflow with a block: No schedules., and --json gives awake null and no schedule
    $ sous schedule
      exit 0
@@ -17,8 +17,8 @@
    before on: the project's tri and the home's digest show as off, plain (no block) does not show
    $ sous schedule
      exit 0
-     stdout: tri in /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.XFbEWc/project, 0 * * * *: off.
-     stdout: digest in /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.XFbEWc/project, 0 9 * * *: off.
+     stdout: tri in /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.Ckl3PZ/project, 0 * * * *: off.
+     stdout: digest in /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.Ckl3PZ/project, 0 9 * * *: off.
      stdout as wanted
    $ sous schedule --json
      exit 0
@@ -26,26 +26,26 @@
      stdout:   "awake": null,
      stdout:   "schedules": [
      stdout:     {
-     stdout:       "project": "/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.XFbEWc/project",
+     stdout:       "project": "/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.Ckl3PZ/project",
      stdout:       "workflow": "tri",
      --json: awake null, tri and digest off, each with its file and cron, no next
      the list wrote no schedules.json
    sous schedule on tri
    $ sous schedule on tri
      exit 0
-     stdout: The schedule of tri is on in /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.XFbEWc/project. It runs next at 2026-12-06 22:00.
+     stdout: The schedule of tri is on in /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.Ckl3PZ/project. It runs next at 2026-12-06 23:00.
      stdout: Nothing fires schedules now. Run sous serve, or sous service install to start it at each login.
      stdout as wanted
    the state file
      {
        "schedules": [
          {
-           "project": "/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.XFbEWc/project",
+           "project": "/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.Ckl3PZ/project",
            "workflow": "tri",
            "on": true,
            "hash": "106aecc0c11a76aa600ece706674b3bcc85798f42cccec43c734010e0d12de36",
-           "since": "2026-12-07T02:15:34.905Z",
-           "handled": "2026-12-07T02:15:00.000Z"
+           "since": "2026-12-07T03:07:35.075Z",
+           "handled": "2026-12-07T03:07:00.000Z"
          }
        ]
      }
@@ -57,16 +57,16 @@
    on again with the same block changes nothing
    $ sous schedule on tri
      exit 0
-     stdout: The schedule of tri is on in /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.XFbEWc/project. It runs next at 2026-12-06 22:00.
+     stdout: The schedule of tri is on in /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.Ckl3PZ/project. It runs next at 2026-12-06 23:00.
      stdout: Nothing fires schedules now. Run sous serve, or sous service install to start it at each login.
      schedules.json is as it was
    on --json prints the entry as the list shows it, with no awake and no notice
    $ sous schedule on tri --json
      exit 0
      stdout: {
-     stdout:   "project": "/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.XFbEWc/project",
+     stdout:   "project": "/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.Ckl3PZ/project",
      stdout:   "workflow": "tri",
-     stdout:   "file": "/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.XFbEWc/project/.sous/workflows/tri.md",
+     stdout:   "file": "/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.Ckl3PZ/project/.sous/workflows/tri.md",
      stdout:   "cron": "0 * * * *",
      stdout:   "state": "on",
      on --json: project, workflow, file, cron, state on and next, the next hour
@@ -74,8 +74,8 @@
    the list, on
    $ sous schedule
      exit 0
-     stdout: tri in /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.XFbEWc/project, 0 * * * *: on, next at 2026-12-06 22:00.
-     stdout: digest in /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.XFbEWc/project, 0 9 * * *: off.
+     stdout: tri in /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.Ckl3PZ/project, 0 * * * *: on, next at 2026-12-06 23:00.
+     stdout: digest in /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.Ckl3PZ/project, 0 9 * * *: off.
      stdout: Nothing fires schedules now. Run sous serve, or sous service install to start it at each login.
      stdout as wanted
    $ sous schedule --json
@@ -84,32 +84,32 @@
      stdout:   "awake": null,
      stdout:   "schedules": [
      stdout:     {
-     stdout:       "project": "/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.XFbEWc/project",
+     stdout:       "project": "/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.Ckl3PZ/project",
      stdout:       "workflow": "tri",
      list --json: awake null, tri on with next, digest off
      schedules.json is as it was
    sous schedule off tri
    $ sous schedule off tri
      exit 0
-     stdout: The schedule of tri is off in /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.XFbEWc/project.
+     stdout: The schedule of tri is off in /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.Ckl3PZ/project.
      stdout as wanted
      off sets on to false and keeps project, workflow, hash, since and handled
    $ sous schedule
      exit 0
-     stdout: tri in /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.XFbEWc/project, 0 * * * *: off.
-     stdout: digest in /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.XFbEWc/project, 0 9 * * *: off.
+     stdout: tri in /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.Ckl3PZ/project, 0 * * * *: off.
+     stdout: digest in /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.Ckl3PZ/project, 0 9 * * *: off.
      stdout as wanted
    off again, and off --json, change nothing
    $ sous schedule off tri
      exit 0
-     stdout: The schedule of tri is off in /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.XFbEWc/project.
+     stdout: The schedule of tri is off in /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.Ckl3PZ/project.
      stdout as wanted
    $ sous schedule off tri --json
      exit 0
      stdout: {
-     stdout:   "project": "/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.XFbEWc/project",
+     stdout:   "project": "/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.Ckl3PZ/project",
      stdout:   "workflow": "tri",
-     stdout:   "file": "/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.XFbEWc/project/.sous/workflows/tri.md",
+     stdout:   "file": "/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.Ckl3PZ/project/.sous/workflows/tri.md",
      stdout:   "cron": "0 * * * *",
      stdout:   "state": "off"
      off --json: project, workflow, file, cron and state off, no next
@@ -120,19 +120,19 @@
      stdout:   "awake": null,
      stdout:   "schedules": [
      stdout:     {
-     stdout:       "project": "/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.XFbEWc/project",
+     stdout:       "project": "/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.Ckl3PZ/project",
      stdout:       "workflow": "tri",
      list --json: tri off, with no next
    off of a workflow with no entry says the same and writes nothing
    $ sous schedule off digest
      exit 0
-     stdout: The schedule of digest is off in /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.XFbEWc/project.
+     stdout: The schedule of digest is off in /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.Ckl3PZ/project.
      stdout as wanted
      schedules.json is as it was
    on after off, with the same block: on again, with a new since and handled
    $ sous schedule on tri
      exit 0
-     stdout: The schedule of tri is on in /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.XFbEWc/project. It runs next at 2026-12-06 22:00.
+     stdout: The schedule of tri is on in /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.Ckl3PZ/project. It runs next at 2026-12-06 23:00.
      stdout: Nothing fires schedules now. Run sous serve, or sous service install to start it at each login.
      on is true, the hash the same, since new and between the times of the call, handled its minute
    ok
@@ -140,12 +140,12 @@
    no serve.json
    $ sous schedule on tri
      exit 0
-     stdout: The schedule of tri is on in /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.VvCZ50/project. It runs next at 2026-12-06 22:00.
+     stdout: The schedule of tri is on in /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.YuNdSK/project. It runs next at 2026-12-06 23:00.
      stdout: Nothing fires schedules now. Run sous serve, or sous service install to start it at each login.
      the notice is the last line
    $ sous schedule
      exit 0
-     stdout: tri in /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.VvCZ50/project, 0 * * * *: on, next at 2026-12-06 22:00.
+     stdout: tri in /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.YuNdSK/project, 0 * * * *: on, next at 2026-12-06 23:00.
      stdout: Nothing fires schedules now. Run sous serve, or sous service install to start it at each login.
      the notice is the last line
    $ sous schedule --json
@@ -154,14 +154,14 @@
      stdout:   "awake": null,
      stdout:   "schedules": [
      stdout:     {
-     stdout:       "project": "/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.VvCZ50/project",
+     stdout:       "project": "/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.YuNdSK/project",
      stdout:       "workflow": "tri",
      list --json: awake null
      no notice
    serve.json, beat 100 seconds ago
    $ sous schedule
      exit 0
-     stdout: tri in /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.VvCZ50/project, 0 * * * *: on, next at 2026-12-06 22:00.
+     stdout: tri in /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.YuNdSK/project, 0 * * * *: on, next at 2026-12-06 23:00.
      stdout: Nothing fires schedules now. Run sous serve, or sous service install to start it at each login.
      the notice is the last line
    $ sous schedule --json
@@ -170,70 +170,70 @@
      stdout:   "awake": null,
      stdout:   "schedules": [
      stdout:     {
-     stdout:       "project": "/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.VvCZ50/project",
+     stdout:       "project": "/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.YuNdSK/project",
      stdout:       "workflow": "tri",
      list --json: awake null
    $ sous schedule off tri
      exit 0
-     stdout: The schedule of tri is off in /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.VvCZ50/project.
+     stdout: The schedule of tri is off in /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.YuNdSK/project.
    $ sous schedule on tri
      exit 0
-     stdout: The schedule of tri is on in /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.VvCZ50/project. It runs next at 2026-12-06 22:00.
+     stdout: The schedule of tri is on in /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.YuNdSK/project. It runs next at 2026-12-06 23:00.
      stdout: Nothing fires schedules now. Run sous serve, or sous service install to start it at each login.
      the notice is the last line
    serve.json, beat 0 seconds ago
    $ sous schedule
      exit 0
-     stdout: tri in /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.VvCZ50/project, 0 * * * *: on, next at 2026-12-06 22:00.
+     stdout: tri in /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.YuNdSK/project, 0 * * * *: on, next at 2026-12-06 23:00.
      stdout as wanted
      no notice
    $ sous schedule --json
      exit 0
      stdout: {
      stdout:   "awake": {
-     stdout:     "at": "2026-12-07T02:15:39.575Z",
+     stdout:     "at": "2026-12-07T03:07:38.644Z",
      stdout:     "url": "http://127.0.0.1:4318"
      stdout:   },
      stdout:   "schedules": [
      list --json: awake is the beat and the url http://127.0.0.1:4318
    $ sous schedule off tri
      exit 0
-     stdout: The schedule of tri is off in /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.VvCZ50/project.
+     stdout: The schedule of tri is off in /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.YuNdSK/project.
    $ sous schedule on tri
      exit 0
-     stdout: The schedule of tri is on in /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.VvCZ50/project. It runs next at 2026-12-06 22:00.
+     stdout: The schedule of tri is on in /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.YuNdSK/project. It runs next at 2026-12-06 23:00.
      one line, the on line
      no notice
    serve.json, beat 80 seconds ago
    $ sous schedule
      exit 0
-     stdout: tri in /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.VvCZ50/project, 0 * * * *: on, next at 2026-12-06 22:00.
+     stdout: tri in /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.YuNdSK/project, 0 * * * *: on, next at 2026-12-06 23:00.
      no notice
    no serve.json again, and every entry off: no notice under the list
    $ sous schedule off tri
      exit 0
-     stdout: The schedule of tri is off in /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.VvCZ50/project.
+     stdout: The schedule of tri is off in /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.YuNdSK/project.
    $ sous schedule
      exit 0
-     stdout: tri in /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.VvCZ50/project, 0 * * * *: off.
+     stdout: tri in /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.YuNdSK/project, 0 * * * *: off.
      stdout as wanted
      no notice
    ok
 == the hold: an edit of the block's value holds it, a comment or a problem elsewhere does not, and the next turn-on ends it
    $ sous run --wait --json tri
      exit 0
-     stdout: {"id":"20261206-211542-694d","status":"done","result":"Finished."}
-     stderr: run 20261206-211542-694d
+     stdout: {"id":"20261206-220740-e3bf","status":"done","result":"Finished."}
+     stderr: run 20261206-220740-e3bf
      stderr: #1 person -> triager: Find the bug tickets.
      stderr: #2 triager -> done: Finished.
    $ sous schedule on tri
      exit 0
-     stdout: The schedule of tri is on in /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.p1uQ5X/project. It runs next at 2026-12-06 22:00.
+     stdout: The schedule of tri is on in /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.eXk5a3/project. It runs next at 2026-12-06 23:00.
      stdout: Nothing fires schedules now. Run sous serve, or sous service install to start it at each login.
-   by hand: lastRun 20261206-211542-694d, and one skip of 2026-12-06T16:00:00.000Z
+   by hand: lastRun 20261206-220740-e3bf, and one skip of 2026-12-06T16:00:00.000Z
    $ sous schedule
      exit 0
-     stdout: tri in /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.p1uQ5X/project, 0 * * * *: on, next at 2026-12-06 22:00. Its last run 20261206-211542-694d is done. Skipped 2026-12-06 11:00: Its last run 20261206-150000-ab12 is running.
+     stdout: tri in /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.eXk5a3/project, 0 * * * *: on, next at 2026-12-06 23:00. Its last run 20261206-220740-e3bf is done. Skipped 2026-12-06 11:00: Its last run 20261206-150000-ab12 is running.
      stdout: Nothing fires schedules now. Run sous serve, or sous service install to start it at each login.
      stdout as wanted
    a comment and a new spacing in the block: not a hold, and on changes nothing
@@ -243,18 +243,18 @@
      stdout:   "awake": null,
      stdout:   "schedules": [
      stdout:     {
-     stdout:       "project": "/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.p1uQ5X/project",
+     stdout:       "project": "/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.eXk5a3/project",
      stdout:       "workflow": "tri",
      list --json: tri is on
    $ sous schedule on tri
      exit 0
-     stdout: The schedule of tri is on in /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.p1uQ5X/project. It runs next at 2026-12-06 22:00.
+     stdout: The schedule of tri is on in /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.eXk5a3/project. It runs next at 2026-12-06 23:00.
      stdout: Nothing fires schedules now. Run sous serve, or sous service install to start it at each login.
      schedules.json is as it was
    a problem elsewhere in the file, with the block as it was: not a hold
    $ sous check tri
      exit 1
-     stdout: /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.p1uQ5X/project/.sous/workflows/tri.md has a problem:
+     stdout: /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.eXk5a3/project/.sous/workflows/tri.md has a problem:
      stdout: - sous: names dance, which is not a sous command. The commands are run, wait, status, log, tell, approve, join, stop, resume, discard, check, serve, schedule, service, help and version.
    $ sous schedule --json
      exit 0
@@ -262,13 +262,13 @@
      stdout:   "awake": null,
      stdout:   "schedules": [
      stdout:     {
-     stdout:       "project": "/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.p1uQ5X/project",
+     stdout:       "project": "/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.eXk5a3/project",
      stdout:       "workflow": "tri",
      list --json: tri is on, not held
    the block's cron line changes to 30 * * * *: held
    $ sous schedule
      exit 0
-     stdout: tri in /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.p1uQ5X/project, 30 * * * *: held. Its last run 20261206-211542-694d is done. The on: block of tri changed since it was turned on. Run sous schedule on tri in /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.p1uQ5X/project to accept it.
+     stdout: tri in /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.eXk5a3/project, 30 * * * *: held. Its last run 20261206-220740-e3bf is done. The on: block of tri changed since it was turned on. Run sous schedule on tri in /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.eXk5a3/project to accept it.
      stdout: Nothing fires schedules now. Run sous serve, or sous service install to start it at each login.
      stdout as wanted
    $ sous schedule --json
@@ -277,7 +277,7 @@
      stdout:   "awake": null,
      stdout:   "schedules": [
      stdout:     {
-     stdout:       "project": "/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.p1uQ5X/project",
+     stdout:       "project": "/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.eXk5a3/project",
      stdout:       "workflow": "tri",
      list --json: state held, held is the reason, the new cron line, no next, the last run and skip
      schedules.json is as it was
@@ -288,7 +288,7 @@
      stdout:   "awake": null,
      stdout:   "schedules": [
      stdout:     {
-     stdout:       "project": "/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.p1uQ5X/project",
+     stdout:       "project": "/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.eXk5a3/project",
      stdout:       "workflow": "tri",
      list --json: held, cron 0 * * * *
    hands_off: true added: held
@@ -298,13 +298,13 @@
      stdout:   "awake": null,
      stdout:   "schedules": [
      stdout:     {
-     stdout:       "project": "/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.p1uQ5X/project",
+     stdout:       "project": "/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.eXk5a3/project",
      stdout:       "workflow": "tri",
      list --json: held
    the block removed: held, with no cron line
    $ sous schedule
      exit 0
-     stdout: tri in /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.p1uQ5X/project: held. Its last run 20261206-211542-694d is done. The on: block of tri changed since it was turned on. Run sous schedule on tri in /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.p1uQ5X/project to accept it.
+     stdout: tri in /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.eXk5a3/project: held. Its last run 20261206-220740-e3bf is done. The on: block of tri changed since it was turned on. Run sous schedule on tri in /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.eXk5a3/project to accept it.
      stdout: Nothing fires schedules now. Run sous serve, or sous service install to start it at each login.
      stdout as wanted
    $ sous schedule --json
@@ -313,7 +313,7 @@
      stdout:   "awake": null,
      stdout:   "schedules": [
      stdout:     {
-     stdout:       "project": "/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.p1uQ5X/project",
+     stdout:       "project": "/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.eXk5a3/project",
      stdout:       "workflow": "tri",
      list --json: held, with file and no cron
    the frontmatter cannot be read: held, with its first problem
@@ -323,7 +323,7 @@
      stdout:   "awake": null,
      stdout:   "schedules": [
      stdout:     {
-     stdout:       "project": "/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.p1uQ5X/project",
+     stdout:       "project": "/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.eXk5a3/project",
      stdout:       "workflow": "tri",
      list --json: held, and the reason starts as the design says
    the file back as it was: on again, with no turn-on
@@ -333,17 +333,17 @@
      stdout:   "awake": null,
      stdout:   "schedules": [
      stdout:     {
-     stdout:       "project": "/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.p1uQ5X/project",
+     stdout:       "project": "/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.eXk5a3/project",
      stdout:       "workflow": "tri",
      list --json: on, no held
      schedules.json is as it was
    edited again, then off: an entry that is off is never held
    $ sous schedule off tri
      exit 0
-     stdout: The schedule of tri is off in /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.p1uQ5X/project.
+     stdout: The schedule of tri is off in /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.eXk5a3/project.
    $ sous schedule
      exit 0
-     stdout: tri in /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.p1uQ5X/project, 30 * * * *: off. Its last run 20261206-211542-694d is done. Skipped 2026-12-06 11:00: Its last run 20261206-150000-ab12 is running.
+     stdout: tri in /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.eXk5a3/project, 30 * * * *: off. Its last run 20261206-220740-e3bf is done. Skipped 2026-12-06 11:00: Its last run 20261206-150000-ab12 is running.
      stdout as wanted
      off kept the first block's hash
    $ sous schedule --json
@@ -352,30 +352,30 @@
      stdout:   "awake": null,
      stdout:   "schedules": [
      stdout:     {
-     stdout:       "project": "/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.p1uQ5X/project",
+     stdout:       "project": "/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.eXk5a3/project",
      stdout:       "workflow": "tri",
      held again, before the turn-on
    the next turn-on accepts the edit and ends the hold
    $ sous schedule on tri
      exit 0
-     stdout: The schedule of tri is on in /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.p1uQ5X/project. It runs next at 2026-12-06 21:30.
+     stdout: The schedule of tri is on in /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.eXk5a3/project. It runs next at 2026-12-06 22:30.
      stdout: Nothing fires schedules now. Run sous serve, or sous service install to start it at each login.
      stdout as wanted
      the entry: on, the new block's hash, since from the call, handled its minute, lastRun and skips kept
    $ sous schedule
      exit 0
-     stdout: tri in /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.p1uQ5X/project, 30 * * * *: on, next at 2026-12-06 21:30. Its last run 20261206-211542-694d is done. Skipped 2026-12-06 11:00: Its last run 20261206-150000-ab12 is running.
+     stdout: tri in /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.eXk5a3/project, 30 * * * *: on, next at 2026-12-06 22:30. Its last run 20261206-220740-e3bf is done. Skipped 2026-12-06 11:00: Its last run 20261206-150000-ab12 is running.
      stdout: Nothing fires schedules now. Run sous serve, or sous service install to start it at each login.
      stdout as wanted
    ok
 == a project under the home folder shows as ~/code/app in the list and the hold's reason
    $ sous schedule on tri
      exit 0
-     stdout: The schedule of tri is on in /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.9yRjnu/home/code/app. It runs next at 2026-12-06 22:00.
+     stdout: The schedule of tri is on in /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.x48phW/home/code/app. It runs next at 2026-12-06 23:00.
      stdout: Nothing fires schedules now. Run sous serve, or sous service install to start it at each login.
    $ sous schedule
      exit 0
-     stdout: tri in ~/code/app, 0 * * * *: on, next at 2026-12-06 22:00.
+     stdout: tri in ~/code/app, 0 * * * *: on, next at 2026-12-06 23:00.
      stdout: Nothing fires schedules now. Run sous serve, or sous service install to start it at each login.
      the list shows ~/code/app
    $ sous schedule
@@ -389,7 +389,7 @@
      stdout:   "awake": null,
      stdout:   "schedules": [
      stdout:     {
-     stdout:       "project": "/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.9yRjnu/home/code/app",
+     stdout:       "project": "/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.x48phW/home/code/app",
      stdout:       "workflow": "tri",
      list --json keeps the absolute project
    ok
@@ -402,18 +402,18 @@
      stderr: sous: sous schedule off takes a workflow's name, such as triager, not a path.
    $ sous schedule on nope
      exit 2
-     stderr: sous: No workflow nope in /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.KQg0sJ/project or in /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.KQg0sJ/sous/workflows.
+     stderr: sous: No workflow nope in /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.tLieUn/project or in /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.tLieUn/sous/workflows.
    $ sous schedule on plain
      exit 1
      stderr: sous: plain has no on: block, so it has no schedule.
    $ sous schedule on broken
      exit 1
-     stdout: /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.KQg0sJ/project/.sous/workflows/broken.md has a problem:
+     stdout: /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.tLieUn/project/.sous/workflows/broken.md has a problem:
      stdout: - on.schedule: the hour field has 24, and hours go from 0 to 23.
      stdout as wanted
    $ sous schedule on broken --json
      exit 1
-     stderr: sous: /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.KQg0sJ/project/.sous/workflows/broken.md has a problem:
+     stderr: sous: /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.tLieUn/project/.sous/workflows/broken.md has a problem:
      stderr: - on.schedule: the hour field has 24, and hours go from 0 to 23.
      stdout empty under --json
      no schedules.json written
@@ -426,53 +426,111 @@
    a schedules.json that does not parse
    $ sous schedule
      exit 1
-     stderr: sous: /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.KQg0sJ/sous/schedules.json cannot be read: Unexpected end of JSON input.
+     stderr: sous: /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.tLieUn/sous/schedules.json cannot be read: Unexpected end of JSON input.
      names the file
    $ sous schedule on tri
      exit 1
-     stderr: sous: /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.KQg0sJ/sous/schedules.json cannot be read: Unexpected end of JSON input.
+     stderr: sous: /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.tLieUn/sous/schedules.json cannot be read: Unexpected end of JSON input.
      names the file
    $ sous schedule off tri
      exit 1
-     stderr: sous: /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.KQg0sJ/sous/schedules.json cannot be read: Unexpected end of JSON input.
+     stderr: sous: /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.tLieUn/sous/schedules.json cannot be read: Unexpected end of JSON input.
      names the file
    $ sous schedule --json
      exit 1
-     stderr: sous: /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.KQg0sJ/sous/schedules.json cannot be read: Unexpected end of JSON input.
+     stderr: sous: /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.tLieUn/sous/schedules.json cannot be read: Unexpected end of JSON input.
      names the file
      schedules.json is as it was
    a schedules.json of the wrong shape
    $ sous schedule on tri
      exit 1
-     stderr: sous: /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.KQg0sJ/sous/schedules.json cannot be read: it must be an object whose schedules key is a list.
+     stderr: sous: /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.tLieUn/sous/schedules.json cannot be read: it must be an object whose schedules key is a list.
    ok
-== fires nothing until it is on: pending until sous _round exists (stage 3)
-   $ sous _round
-     exit 2
-     stderr: sous: Unknown command _round. See sous help.
-     PENDING: sous _round does not exist yet (stage 3), so the firing is not proven here
+== fires nothing until it is on: a round a day ahead starts no run of a workflow never turned on or turned off, and one of the workflow turned on
+   never is not turned on; offed is turned on, then off
+   $ sous schedule on offed
+     exit 0
+     stdout: The schedule of offed is on in /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.Qu2e9Y/project. It runs next at 2026-12-06 23:00.
+     stdout: Nothing fires schedules now. Run sous serve, or sous service install to start it at each login.
+   $ sous schedule off offed
+     exit 0
+     stdout: The schedule of offed is off in /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.Qu2e9Y/project.
+   a round a day ahead fires nothing
+   $ sous _round --at 2026-12-08T03:07:47.160Z
+     exit 0
+     no id
+     runs in the home: 
+     schedules.json has only offed, off, and no lastRun
+   live turned on: a round a day after its turn-on fires one run, of live, with the mark
+   $ sous schedule on live
+     exit 0
+     stdout: The schedule of live is on in /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.Qu2e9Y/project. It runs next at 2026-12-06 23:00.
+     stdout: Nothing fires schedules now. Run sous serve, or sous service install to start it at each login.
+   $ sous _round --at 2026-12-08T03:07:00.000Z
+     exit 0
+     stdout: 20261206-220747-bfa4
+     runs in the home: 20261206-220747-bfa4
+     run 20261206-220747-bfa4 is of live, and its mark names live
+     only live has a lastRun, the run
+   $ sous wait 20261206-220747-bfa4 --timeout 30
+     exit 0
+     stdout: Finished.
+   ok
+== the hold fires nothing: a round hours after an edit of the cron line starts no run, and after the next turn-on the next :30 starts one
+   $ sous schedule on tri
+     exit 0
+     stdout: The schedule of tri is on in /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.CKIUOt/project. It runs next at 2026-12-07 13:00.
+     stdout: Nothing fires schedules now. Run sous serve, or sous service install to start it at each login.
+   tri's cron line edited to 30 * * * *
+   $ sous schedule
+     exit 0
+     stdout: tri in /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.CKIUOt/project, 30 * * * *: held. The on: block of tri changed since it was turned on. Run sous schedule on tri in /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.CKIUOt/project to accept it.
+     stdout: Nothing fires schedules now. Run sous serve, or sous service install to start it at each login.
+     the list shows it held
+   a round three hours and 45 minutes after the turn-on, with each :00 and :30 of those hours gone by, fires nothing
+   $ sous _round --at 2026-12-07T06:52:00.000Z
+     exit 0
+     no id
+     runs in the home: 
+     handled moved to the round's minute: "2026-12-07T06:52:00.000Z"
+     no skip: the hold is not a skip
+     still on: true
+   the next turn-on accepts the block
+   $ sous schedule on tri
+     exit 0
+     stdout: The schedule of tri is on in /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.CKIUOt/project. It runs next at 2026-12-07 12:30.
+     stdout: Nothing fires schedules now. Run sous serve, or sous service install to start it at each login.
+   a round at five past the :30 of the next hour, 2026-12-07T04:30:00.000Z, fires one run, for that :30
+   $ sous _round --at 2026-12-07T04:35:00.000Z
+     exit 0
+     stdout: 20261207-120749-f3be
+     runs in the home: 20261207-120749-f3be
+     run 20261207-120749-f3be's minute: "2026-12-07T04:30:00.000Z"
+   $ sous wait 20261207-120749-f3be --timeout 30
+     exit 0
+     stdout: Finished.
    ok
 == schedule-on-off.test.ts
-✔ sous help lists sous schedule and still fits one screen (352.109625ms)
-✔ sous schedule on writes the entry, says when it runs next, and gives the awake notice (356.406ms)
-✔ sous schedule on works on a fresh SOUS_HOME that has no folder yet (332.321542ms)
-✔ sous schedule on finds a workflow in the home's workflows by its name (335.359958ms)
-✔ two sous schedule on at once give one entry, and two workflows at once give both (615.595125ms)
-✔ sous schedule on again with the same block changes nothing, also when only its spelling changed (874.226083ms)
-✔ sous schedule on after off, with the same block, turns the entry on with a new since and handled (929.806208ms)
-✔ sous schedule on with a changed block writes the new hash and since, and keeps the last run and the skips (362.977292ms)
-✔ sous schedule off sets on to false and keeps the rest, and says so with or without an entry (1125.871875ms)
-✔ sous schedule on and off take a name, never a path (1168.031291ms)
-✔ sous schedule on with no such workflow exits 2 (345.632375ms)
-✔ sous schedule on prints a file's problems as sous check does, and exits 1 (638.069458ms)
-✔ sous schedule on --json gives a file's problems on stderr, so stdout holds no text but JSON (654.756292ms)
-✔ sous schedule on and off keep the other top-level keys of schedules.json (602.93625ms)
-✔ sous schedule on for a file with no on: block exits 1 (329.569958ms)
-✔ a schedules.json that does not parse or has the wrong shape stops on and off, and stays as it is (1988.485667ms)
-✔ sous schedule with another word, or on with no name, exits 2 (1009.611875ms)
-✔ sous schedule on and off with --json print the entry as the list shows it (603.76725ms)
-✔ sous schedule on gives the awake notice only when serve.json has no beat from the last 90 seconds (824.578042ms)
-✔ lockFile and writeState make the missing parent folder, and readState gives undefined for no file (2.859292ms)
+✔ sous help lists sous schedule and still fits one screen (283.070125ms)
+✔ sous schedule on writes the entry, says when it runs next, and gives the awake notice (293.561916ms)
+✔ sous schedule on works on a fresh SOUS_HOME that has no folder yet (282.896542ms)
+✔ sous schedule on finds a workflow in the home's workflows by its name (276.582958ms)
+✔ two sous schedule on at once give one entry, and two workflows at once give both (557.103417ms)
+✔ sous schedule on again with the same block changes nothing, also when only its spelling changed (729.463583ms)
+✔ sous schedule on after off, with the same block, turns the entry on with a new since and handled (686.464584ms)
+✔ sous schedule on with a changed block writes the new hash and since, and keeps the last run and the skips (263.997458ms)
+✔ sous schedule off sets on to false and keeps the rest, and says so with or without an entry (929.071417ms)
+✔ sous schedule on and off take a name, never a path (914.97975ms)
+✔ sous schedule on with no such workflow exits 2 (358.292375ms)
+✔ sous schedule on prints a file's problems as sous check does, and exits 1 (610.597ms)
+✔ sous schedule on --json gives a file's problems on stderr, so stdout holds no text but JSON (611.739334ms)
+✔ sous schedule on and off keep the other top-level keys of schedules.json (640.062958ms)
+✔ sous schedule on for a file with no on: block exits 1 (370.9395ms)
+✔ a schedules.json that does not parse or has the wrong shape stops on and off, and stays as it is (1962.110166ms)
+✔ sous schedule with another word, or on with no name, exits 2 (1043.801375ms)
+✔ sous schedule on and off with --json print the entry as the list shows it (777.453125ms)
+✔ sous schedule on gives the awake notice only when serve.json has no beat from the last 90 seconds (823.462ms)
+✔ lockFile and writeState make the missing parent folder, and readState gives undefined for no file (26.866417ms)
 ℹ tests 20
 ℹ suites 0
 ℹ pass 20
@@ -480,19 +538,19 @@
 ℹ cancelled 0
 ℹ skipped 0
 ℹ todo 0
-ℹ duration_ms 13653.000917
+ℹ duration_ms 12606.351958
    ok
 == schedule-list.test.ts
-✔ with no entry and no workflow with a block, the list says No schedules. (535.795916ms)
-✔ the list prints each entry, then each workflow with a block and no entry as off, with the awake notice under it (1475.899ms)
-✔ the list --json gives awake, and each schedule's file, cron, state, next, last run and last skip (990.174083ms)
-✔ the hold, worked out from the files: a gone project, a gone file, unreadable frontmatter, a gone or changed block (1914.916833ms)
-✔ a comment or spacing change in the block, or a problem elsewhere in the file, is not a hold (872.709375ms)
-✔ an entry of another project is listed, and the current project's workflow of that name too, as off (819.390625ms)
-✔ with the person's home at /, the list shows each path as it is (594.238083ms)
-✔ the awake notice shows when an entry is on and serve.json has no beat from the last 90 seconds (1272.436208ms)
-✔ a schedules.json that cannot be read stops the list, and stays as it is (1067.971917ms)
-✔ workflowNames gives the .md files of the project's workflows and the home's, each name once (2.262709ms)
+✔ with no entry and no workflow with a block, the list says No schedules. (532.687458ms)
+✔ the list prints each entry, then each workflow with a block and no entry as off, with the awake notice under it (1439.269ms)
+✔ the list --json gives awake, and each schedule's file, cron, state, next, last run and last skip (993.420667ms)
+✔ the hold, worked out from the files: a gone project, a gone file, unreadable frontmatter, a gone or changed block (1658.64575ms)
+✔ a comment or spacing change in the block, or a problem elsewhere in the file, is not a hold (730.03775ms)
+✔ an entry of another project is listed, and the current project's workflow of that name too, as off (710.592375ms)
+✔ with the person's home at /, the list shows each path as it is (523.374542ms)
+✔ the awake notice shows when an entry is on and serve.json has no beat from the last 90 seconds (1195.775875ms)
+✔ a schedules.json that cannot be read stops the list, and stays as it is (974.94075ms)
+✔ workflowNames gives the .md files of the project's workflows and the home's, each name once (1.915083ms)
 ℹ tests 10
 ℹ suites 0
 ℹ pass 10
@@ -500,6 +558,18 @@
 ℹ cancelled 0
 ℹ skipped 0
 ℹ todo 0
-ℹ duration_ms 9708.894792
+ℹ duration_ms 8921.567792
    ok
-gate 05: all steps passed; the firing is pending stage 3
+== round-fire.test.ts: never turned on, and turned off, fire nothing
+✔ a schedule never turned on fires nothing, a day ahead (344.295209ms)
+✔ a schedule turned on and then off fires nothing, a day ahead (964.071292ms)
+ℹ tests 2
+ℹ suites 0
+ℹ pass 2
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 1456.577666
+   ok
+gate 05: all steps passed

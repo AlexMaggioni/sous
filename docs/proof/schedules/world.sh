@@ -1,4 +1,4 @@
-# A home of its own for the gate scripts of the `sous:` line, sourced by gate-01.sh to gate-03.sh.
+# A home of its own for the gate scripts of the schedules feature, sourced by each gate-NN.sh.
 # It drives the built sous (packages/cli/dist/cli.js) on the fake claude and codex of test/fakes,
 # with a new SOUS_HOME, HOME and login folders under the temporary folder, so nothing it runs reads
 # or writes the real home. Each world is a git project, a sous home whose config.json points at the
@@ -40,11 +40,14 @@ workflow() { mkdir -p "$W/project/.sous/workflows"; cat > "$W/project/.sous/work
 codex_agent() { mkdir -p "$W/project/.codex/agents"; printf 'name = "%s"\nmodel = "fake"\ndeveloper_instructions = "You are %s."\n' "$1" "$1" > "$W/project/.codex/agents/$1.toml"; }
 
 # Runs a command in the world's project with a clean environment: no SOUS_MEMBER, no SOUS_RUN_ID,
-# no Claude or Codex session markers, and the world's homes.
+# no Claude or Codex session markers, and the world's homes. When WORLD_TZ is set, the command runs
+# in that zone, else in the machine's own.
 S() {
+  local tz=()
+  [ -n "${WORLD_TZ:-}" ] && tz=(TZ="$WORLD_TZ")
   (cd "$W/project" && env -i PATH="$W/bin:$PATH" HOME="$W/home" TMPDIR="${TMPDIR:-/tmp}" USER="${USER:-proof}" LANG=C.UTF-8 \
     SOUS_HOME="$W/sous" CLAUDE_CONFIG_DIR="$W/home/.claude" CODEX_HOME="$W/home/.codex" XDG_CONFIG_HOME="$W/home/.config" \
-    FAKE_LOG="$W/fake.log" FAKE_RULES="$W/rules.json" "$@")
+    FAKE_LOG="$W/fake.log" FAKE_RULES="$W/rules.json" ${tz[@]+"${tz[@]}"} "$@")
 }
 
 # The last call's exit code, stdout and stderr.
@@ -96,6 +99,47 @@ no_refusal_note() {
 
 # A value of a run's record, by a JS expression on r.
 record() { "$NODE" -e 'const r=JSON.parse(require("fs").readFileSync(process.argv[1],"utf8"));console.log(JSON.stringify(eval(process.argv[2])))' "$W/sous/runs/$1/run.json" "$2"; }
+
+# The round on a fake clock, for gates 5 to 9. Times are in milliseconds since 1970, in UTC.
+HOUR=3600000
+MINUTE=60000
+
+# iso <ms>: the time as toISOString writes it.
+iso() { "$NODE" -e 'console.log(new Date(+process.argv[1]).toISOString())' "$1"; }
+
+# A value of the world's schedules.json, by a JS expression on s (the file) and e (the entry of
+# the workflow named by the first arg).
+entry() { "$NODE" -e 'const s=JSON.parse(require("fs").readFileSync(process.argv[1],"utf8"));const e=s.schedules.find(x=>x.workflow===process.argv[2]);console.log(JSON.stringify(eval(process.argv[3])))' "$W/sous/schedules.json" "$1" "$2"; }
+
+# handled <workflow>: the entry's handled, in milliseconds. `sous schedule on` stamps it from the
+# real clock, so each round's time is worked out from it.
+handled() { entry "$1" 'Date.parse(e.handled)'; }
+
+# next_step <ms> <step>: the start of the next step after ms, such as the next hour. In a zone of
+# whole hours it is also the next local one.
+next_step() { echo $(( ($1 / $2 + 1) * $2 )); }
+
+# round <ms>: runs `sous _round --at <ms as ISO>`, and sets FIRED to the ids it printed, one per
+# line. It fails unless the round exits 0 with nothing on stderr.
+FIRED=""
+round() {
+  call _round --at "$(iso "$1")"
+  FIRED=$OUT_
+  want_code 0 || return 1
+  [ -z "$ERR_" ] || { echo "     WANT no stderr"; return 1; }
+}
+
+# fired_count: how many ids the last round printed.
+fired_count() { printf '%s' "$FIRED" | grep -c .; }
+
+# The ids of the runs in the world's home, one per line.
+runs_in_home() { ls "$W/sous/runs" 2>/dev/null | sort; }
+
+# want_runs <ids...>: the home holds exactly these runs.
+want_runs() {
+  local want got; want=$(printf '%s\n' "$@" | grep . | sort); got=$(runs_in_home)
+  if [ "$got" = "$want" ]; then echo "     runs in the home: $(echo $got)"; else echo "     WANT runs in the home: $(echo $want)"; echo "     got: $(echo $got)"; return 1; fi
+}
 
 # want_file <path> <text>: the file holds exactly this text, after trimming the last newline.
 want_file() {

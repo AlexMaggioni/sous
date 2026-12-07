@@ -1,13 +1,14 @@
 # Gate 5: on, off, the list and the hold
 
-Verdict: waiting, at commit d76fef97. Everything but the firing passed. "A schedule
-fires nothing until it is on" waits for stage 3, which adds `sous _round`.
+Verdict: passed, at commit 6ad0888b. At d76fef97 the firing waited for stage 3, which adds `sous
+_round`. Steps 7 and 8 now prove it.
 
 > 5. A schedule fires nothing until it is on. `on`, `off` and the list work, with `--json`. An edit
 >    to the `on:` block holds it until the next turn-on.
 
 The messages and the file's shape are the ones `DESIGN.md` gives under "The state file", "Turning
-it on and off", "The hold" and the awake notice under "The timer and the awake file".
+it on and off", "The hold" and the awake notice under "The timer and the awake file". The firing
+follows "The round" and "A round on a given clock".
 
 Rerun it from the repository root, after `pnpm install` and `pnpm build`:
 
@@ -22,10 +23,11 @@ label: bug }`. `sous schedule on` reads the real clock, so the script compares e
 clock around the call: `since` lies between the times before and after the call, `handled` is the
 start of the minute of `since`, and "next at" is the next matching minute after `since`, or after
 the call for the list. It works these out itself in node, in the same environment as sous, and
-works out the hash itself too. Nothing waits. Then it runs the two test files through
-`test/with-temp-home.mjs`. It writes what each command ran and what came back to
-[gate-05/run.log](gate-05/run.log), and exits non-zero when any step fails. It takes about 40
-seconds on a quiet machine.
+works out the hash itself too. Steps 7 and 8 fire on a fake clock, `sous _round --at <time>`, with
+the fake programs as the agents, and step 8 runs in Tokyo time, which has whole hours. Nothing
+waits on the real clock. Then it runs the three test files through `test/with-temp-home.mjs`. It
+writes what each command ran and what came back to [gate-05/run.log](gate-05/run.log), and exits
+non-zero when any step fails. It takes about 60 seconds on a quiet machine.
 
 ## Cases
 
@@ -45,28 +47,41 @@ seconds on a quiet machine.
 | The next turn-on ends the hold | step 4: `sous schedule on tri` on the held entry says it runs next at the next :30. The entry gets the new block's hash, a new `since`, `handled` its minute, and keeps `lastRun` and the skip. The list shows it on, with the last run and the skip | passed |
 | Paths under the home folder | step 5: a project under `HOME` shows as `~/code/app` in the list and in the hold's reason. `--json` keeps the absolute path | passed |
 | Wrong calls | step 6: a path, `.sous/workflows/tri.md` or `a/tri`, exits 2 with "sous schedule on takes a workflow's name, such as triager, not a path." (and `off`). No such workflow exits 2 with "No workflow nope in <project> or in <home>/workflows." No block exits 1 with "plain has no on: block, so it has no schedule." A file with problems exits 1 and prints them as `sous check` does, and under `--json` they go to stderr with stdout empty. A wrong word, and `on` with no name, exit 2 with "sous schedule takes on <workflow>, off <workflow>, or nothing." A `schedules.json` that does not parse stops the list, `on`, `off` and `--json` with exit 1 and "<home>/schedules.json cannot be read: ...", and stays as it is. One of the wrong shape says "it must be an object whose schedules key is a list." | passed |
-| A schedule fires nothing until it is on | step 7: pending. It needs `sous _round --at <time>` (stage 3). The step passes while `sous _round` is an unknown command and fails once it exists, so the firing case gets written in its place: a workflow never turned on, and one turned off, start no run at a round after their minute, and the same one turned on starts one | waiting |
+| A schedule fires nothing until it is on | step 7: three hourly workflows. `never` is never turned on, `offed` is turned on then off. A round a day ahead, at 2026-12-08T03:07:47Z, prints no id, the home holds no run, and "schedules.json has only offed, off, and no lastRun". `live` is then turned on, and a round a day after its turn-on prints one id, `20261206-220747-bfa4`. "run 20261206-220747-bfa4 is of live, and its mark names live", and "only live has a lastRun, the run" | passed |
+| The hold stops the firing until the next turn-on | step 8: `tri` is turned on at `0 * * * *`, then its cron line becomes `30 * * * *`, and the list shows it held. A round 3 hours 45 minutes on, at 06:52Z, prints no id. `handled` moves to the round's minute, there is no skip, and the entry is still on. After `sous schedule on tri`, a round at 04:35Z prints one id, whose minute is 04:30Z | passed |
 
-At 514b24d6, `schedule-on-off.test.ts` passed 20 of 20 and `schedule-list.test.ts` 10 of 10.
+At 514b24d6, `schedule-on-off.test.ts` passed 20 of 20 and `schedule-list.test.ts` 10 of 10. At
+6ad0888b they passed 20 of 20 and 10 of 10, and `round-fire.test.ts` passed the 2 tests the script
+picks, "a schedule never turned on fires nothing" and "a schedule turned on and then off fires
+nothing".
 
 The script first ran on a `dist` built at 514b24d6, and every step passed. Commit d76fef97 ("Find
 the next cron minute after a time in a repeated hour") then changed `cron.ts`, `store.ts`,
 `workflow.ts` and `main.ts`. After `pnpm build` at d76fef97 the script ran again, and every step
-passed. `schedule-on-off.test.ts` passed 20 of 20 and `schedule-list.test.ts` 10 of 10 there. The
-log is from that run.
+passed. `schedule-on-off.test.ts` passed 20 of 20 and `schedule-list.test.ts` 10 of 10 there.
+
+At 6ad0888b, after `pnpm build`, step 7 was rewritten as the firing case and step 8 was added after
+two runs. The script ran four times there, and every step passed each time, so step 8 passed in
+two runs. Its printed lines changed between those two, and its checks did not. The log is from the
+last run.
 
 ## Could the script fail
 
-In a scratch copy of `dist/schedules.js`, one change at a time:
+At d76fef97, in a scratch copy of `dist/schedules.js`, one change at a time:
 
 - The hash test of the hold replaced by `false`: steps 4 and 5 failed.
 - `AWAKE_MS` from 90 to 900 seconds: step 3 failed.
 - `handled` written as `since` itself, not the start of its minute: steps 2 and 4 failed.
 
+At 6ad0888b, the same way:
+
+- The round no longer passes over an entry that is off, at the start and under the lock: step 7
+  failed with "WANT no id".
+- The round no longer stops at a hold: step 8 failed with "WANT no id, got: 20261207-120646-dff0".
+
 The other steps passed each time. The copy was deleted, and the code was not changed.
 
 ## Coverage
 
-- `lastRun` and the skip in step 4 are written into `schedules.json` by hand, as the tests do,
-  since only the round writes them. The run they name is a real run.
-- The firing part of the gate is not proven. Stage 3 replaces step 7.
+- `lastRun` and the skip in step 4 are written into `schedules.json` by hand, as the tests do. The
+  run they name is a real run. Steps 7 and 8 have the round write them.

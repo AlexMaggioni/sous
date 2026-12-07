@@ -1,0 +1,169 @@
+# gate 06, commit 6ad0888b, 2026-12-07T03:01:23Z
+== a round one minute before the cron minute fires nothing; at the minute it fires one run with the block's inputs, hands_off and the schedule's mark
+   $ sous schedule on scout
+     exit 0
+     stdout: The schedule of scout is on in /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.Ojss7i/project. It runs next at 2026-12-07 12:15.
+     stdout: Nothing fires schedules now. Run sous serve, or sous service install to start it at each login.
+   handled 2026-12-07T03:01:00.000Z, so the next minute of */15 is 2026-12-07T03:15:00.000Z
+   a round one minute before it fires nothing
+   $ sous _round --at 2026-12-07T03:14:00.000Z
+     exit 0
+     fired: 
+     runs in the home: 
+   a round at the minute itself fires one run
+   $ sous _round --at 2026-12-07T03:15:00.000Z
+     exit 0
+     stdout: 20261207-120124-889b
+     runs in the home: 20261207-120124-889b
+   $ sous wait 20261207-120124-889b --timeout 30
+     exit 0
+     stdout: Found none.
+   the record
+     inputs: {"label":"bug","team":"platform"}
+     brief: "Look for bug tickets of the platform team."
+     handsOff: true
+     workflow: "scout"
+     schedule: {"project":"/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.Ojss7i/project","workflow":"scout","minute":"2026-12-07T03:15:00.000Z"}
+     the entry's lastRun: "20261207-120124-889b"
+     the entry's handled: "2026-12-07T03:15:00.000Z"
+   sous status names the schedule
+   $ sous status 20261207-120124-889b
+     exit 0
+     stdout: 20261207-120124-889b  done  scout
+     stdout: Started by the schedule of scout at 2026-12-07 12:15.
+     stdout: folder: /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.Ojss7i/project
+     stdout: 
+     stdout: #1 person -> scout: Look for bug tickets of the platform team.
+     stdout: #2 scout -> done: Found none.
+     line 2: Started by the schedule of scout at 2026-12-07 12:15.
+   $ sous status 20261207-120124-889b --json
+     exit 0
+     stdout: {
+     stdout:   "id": "20261207-120124-889b",
+     stdout:   "status": "done",
+     stdout:   "createdAt": "2026-12-07T03:01:24.547Z",
+     stdout:   "projectDir": "/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.Ojss7i/project",
+     stdout:   "folder": "/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.Ojss7i/project",
+     --json schedule: {"project":"/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.Ojss7i/project","workflow":"scout","minute":"2026-12-07T03:15:00.000Z"}
+   the same minute again fires nothing
+   $ sous _round --at 2026-12-07T03:15:00.000Z
+     exit 0
+     fired: 
+     runs in the home: 20261207-120124-889b
+   ok
+== hands_off: true makes the fired run hands-off (nobody answers the member's question); with no hands_off and no inputs the run has the defaults and waits for the person
+   $ sous schedule on alone
+     exit 0
+     stdout: The schedule of alone is on in /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.PIpAsB/project. It runs next at 2026-12-07 13:00.
+     stdout: Nothing fires schedules now. Run sous serve, or sous service install to start it at each login.
+   $ sous schedule on asker
+     exit 0
+     stdout: The schedule of asker is on in /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.PIpAsB/project. It runs next at 2026-12-07 13:00.
+     stdout: Nothing fires schedules now. Run sous serve, or sous service install to start it at each login.
+   $ sous _round --at 2026-12-07T04:00:00.000Z
+     exit 0
+     stdout: 20261207-120126-6df7
+     stdout: 20261207-120126-b138
+   alone (hands_off: true) is 20261207-120126-6df7, asker (no hands_off) is 20261207-120126-b138
+     asker's inputs, the default: {"label":"feature"}
+     asker's handsOff: false
+   $ sous wait 20261207-120126-b138 --timeout 30
+     exit 3
+     stdout: Which label?
+     asker's status: "waiting"
+     alone's handsOff: true
+   $ sous log 20261207-120126-6df7
+     exit 0
+     stdout: -- #1 person -> asker  2026-12-07T03:01:26.164Z
+     stdout: Pick a feature label.
+     stdout: 
+     stdout: -- asker -> person, nobody is available  2026-12-07T03:01:26.372Z
+     stdout: Which label?
+     alone's thread: asker -> person, nobody is available
+   $ sous status 20261207-120126-6df7
+     exit 0
+     stdout: 20261207-120126-6df7  running  alone
+     stdout: Started by the schedule of alone at 2026-12-07 13:00.
+     stdout: folder: /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.PIpAsB/project
+     stdout: working: asker
+     stdout: 
+     stdout: #1 person -> asker: Pick a feature label.
+     alone's status, never waiting: running
+   $ sous stop 20261207-120126-6df7
+     exit 0
+     stdout: Run 20261207-120126-6df7 is stopped.
+   $ sous stop 20261207-120126-b138
+     exit 0
+     stdout: Run 20261207-120126-b138 is stopped.
+   ok
+== in a running sous serve: a schedule whose handled was moved back fires at the first round, and one moved back while it runs fires at a round of the 30 s timer, each with its mark
+   $ sous schedule on scout
+     exit 0
+     stdout: The schedule of scout is on in /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.q0m6Pr/project. It runs next at 2026-12-07 12:15.
+     stdout: Nothing fires schedules now. Run sous serve, or sous service install to start it at each login.
+   scout's handled moved back an hour, to 2026-12-07T02:01:00.000Z, so the last minute of */15, 2026-12-07T03:00:00.000Z, has come and not been handled
+   $ sous serve --port 52405 --no-open
+     scout fired after 0.2 s
+     serve: Serving the page at http://127.0.0.1:52405/
+     serve: Ctrl-C stops it.
+     serve.json: {
+  "pid": 87342,
+  "url": "http://127.0.0.1:52405",
+  "beat": "2026-12-07T03:01:27.779Z"
+}
+     runs in the home: 20261207-120127-a9cd
+     scout's run's schedule: {"project":"/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.q0m6Pr/project","workflow":"scout","minute":"2026-12-07T03:00:00.000Z"}
+     inputs: {"label":"bug","team":"platform"}
+     handsOff: true
+   digest, turned on while serve runs, then its handled moved back an hour
+   $ sous schedule on digest
+     exit 0
+     stdout: The schedule of digest is on in /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.q0m6Pr/project. It runs next at 2026-12-07 13:00.
+     digest's handled is now 2026-12-07T02:01:00.000Z
+     digest fired after 29.6 s, the bar is 35 s (30 s from the end of the last round, and the round's own time)
+     runs in the home: 20261207-120127-a9cd 20261207-120157-f7d7
+     digest's run's schedule: {"project":"/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.q0m6Pr/project","workflow":"digest","minute":"2026-12-07T03:00:00.000Z"}
+     inputs: {"day":"today"}
+     handsOff: false
+   $ sous wait 20261207-120127-a9cd --timeout 30
+     exit 0
+     stdout: Found none.
+   $ sous wait 20261207-120157-f7d7 --timeout 30
+     exit 0
+     stdout: Found none.
+   stop the server, process 87342
+     nothing listens on port 52405
+     serve printed nothing on stderr
+   ok
+== round-fire.test.ts: the fired run's inputs, hands_off and mark, and the minute
+✔ a fired run has the block's inputs and hands_off, and the schedule's mark in its record and in sous status (971.358417ms)
+✔ on.overseer adds that agent as the fired run's overseer (494.923792ms)
+✔ an input named team in on.inputs is the workflow's input, never the --team flag (523.258084ms)
+ℹ tests 3
+ℹ suites 0
+ℹ pass 3
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 2138.026125
+   ok
+== serve-round.test.ts: the round at start and every gap after
+✔ the round runs when serve starts, and again a gap after it ends (60.75175ms)
+✔ a round that does not resolve for 300 ms is never entered twice at once (1006.240834ms)
+✔ a round that throws prints its line, and the next round still runs (60.085041ms)
+✔ stopping waits for the round under way (306.014792ms)
+✔ serve.json has this pid, a URL that answers 200 with no slash at its end, and a beat that moves forward, with no round (56.136542ms)
+✔ after stop, serve.json is gone (2.021542ms)
+✔ a serve.json that another process wrote stays after stop (1.864041ms)
+✔ a serve.json that cannot be written prints one line until a write works again (569.356667ms)
+ℹ tests 8
+ℹ suites 0
+ℹ pass 8
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 2280.263166
+   ok
+gate 06: all steps passed
