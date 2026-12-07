@@ -61,7 +61,7 @@ const HELP = `sous runs a team of agent sessions that hand work to each other, i
   sous check <workflow|agent> [--input value]    name the problems of a workflow or agent file
   sous serve [--port N] [--no-open]    a page of the runs, to watch, answer and approve them
   sous schedule [on|off <workflow>] [--json]   turn a workflow's schedule on or off, or list them
-  sous service install|uninstall|status [--json]   sous serve at each login. sous version, sous help
+  sous service install|uninstall|status [--json], sous version   sous serve at login; the version
 Members hand on with handoff(to, message), and start(name, prompt) starts a helper run.
 Agent files: .claude/agents/<name>.md, ~/.claude/agents/<name>.md, .codex/agents/<name>.toml.
 Exit codes of wait and run --wait: 0 done, 1 failed, 2 wrong call or unknown run,
@@ -754,10 +754,11 @@ async function command(name: string, args: string[], home: HomePaths, io: Io): P
       const parsed = parseArgs(args, { json: false });
       const [word, ...extra] = parsed.positionals;
       if (extra.length || (word !== "install" && word !== "uninstall" && word !== "status")) throw new Usage("sous service takes install, uninstall or status.");
-      // The cli's real path, since a global install reaches it through a link that an upgrade can move.
-      const setup = serviceSetup(home, [process.execPath, ...process.execArgv, realpathSync(process.argv[1]!), "serve", "--no-open"]);
       const json = parsed.flags.json === true;
-      if (word === "install") return installService(setup, json, io.out);
+      // Only install writes the program. It names the cli's real path, since a global install
+      // reaches it through a link that an upgrade can move, and status works while that path is gone.
+      if (word === "install") return installService(serviceSetup(home, [process.execPath, ...process.execArgv, realpathSync(process.argv[1]!), "serve", "--no-open"]), json, io.out);
+      const setup = serviceSetup(home, []);
       return word === "uninstall" ? uninstallService(setup, json, io.out) : serviceStatus(setup, json, io.out);
     }
     case "version":
