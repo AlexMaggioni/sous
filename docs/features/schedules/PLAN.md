@@ -401,3 +401,8 @@ recommended answer of "Choices left to the design".
   bug in the hour that daylight saving repeats, fixed in d76fef97. Gate 4 passed at d76fef97. Gate
   5 waits only for its firing part, which needs `sous _round` from stage 3. The stage 3 gaps are
   answered in `DESIGN.md` (decisions 42 to 48), in 9c9001d6. Next is stage 3, the round.
+- 2026-12-06. Stage 3 is under way. Its five tickets are built: `latest` (8f11a32d, f088baf6), the
+  run's mark (f7362aa2, c7ad03ed), the round (1c76af3a, bd61b2d4), `sous _round` and the start
+  (bc00b3f4, fe470df5), and the timers in `sous serve` (46de9a4f). T1 to T4 passed their reviews.
+  T5's review is next, then the stage review, then gates 6 to 9 and the firing part of gate 5,
+  whose step 7 in `gate-05.sh` is a placeholder until then.
