@@ -691,7 +691,8 @@ where its `sous serve` started.
 
 This part is the owner's to confirm, so it lives in its own file, `packages/cli/src/recovery.ts`,
 with its own state file, `<home>/recovery.json`. Taking it out means deleting that file, its call
-in the round, its tests and its gate.
+in the round, the `resume` line in `scheduleDeps` in `main.ts`, its row in the package README, its
+tests and its gate. `RoundDeps.resume` can go with them.
 
 The round resumes a run that some earlier round saw running and that it now finds interrupted
 (decision 5). `recovery.json` keeps the runs it saw, so the list lasts across a restart of
@@ -709,32 +710,55 @@ Two kinds of run never resume by themselves, and `owner-check.md` names both:
 
 - A run that was already interrupted before the first round on this home that wrote
   `recovery.json`.
-- A run whose worker dies within 30 seconds of its start, before any round saw it running.
+- A run started outside a round, by `sous run` or the page, whose worker dies within 30 seconds of
+  its start, before any round saw it running. A run that a schedule fires is seen in the round
+  that fired it, since recovery runs after the schedules.
 
-At each round, after the schedules, recovery works in two steps.
+Recovery acts only on a run whose record says `running` with a pid that is gone. A run that waits
+for the person has no worker, a record left `running` with no pid stays `running`, and a worker
+that ends `failed` is done with its turn. None of them resumes. Gate 10 kills a worker in its turn.
 
-1. Under `lockFile` on `<home>/recovery.lock`, it decides.
+At each round, after the schedules, recovery works in two steps. It runs even when the schedules
+part threw, and the round then throws the schedules' error.
+
+1. Under `lockFile` on `<home>/recovery.lock`, with the label "recovery", it decides.
    - For each id in `seen` whose record `shownStatus` gives `interrupted`, when `count` is under 3
-     and `last` is a minute old or more, or absent, it adds 1 to `count`, sets `last`, and puts the
-     id on the list to resume.
-   - When `count` is 3, it adds once the note "sous resumed this run 3 times after its worker
-     stopped, and stops trying. Run sous resume <id> to try again." The run stays interrupted, and
-     a schedule whose last run it is keeps skipping, so the person sees it.
+     and `last` is a minute or more before the round's `now`, or absent, it adds 1 to `count`,
+     sets `last` to `now`, and puts the id on the list to resume. A `last` after `now`, after the
+     clock went back, waits until the clock passes it by a minute.
+   - When `count` is 3, it adds the note "sous resumed this run 3 times after its worker stopped,
+     and stops trying. Run sous resume <id> to try again." The run stays interrupted, and a
+     schedule whose last run it is keeps skipping, so the person sees it.
    - `seen` becomes every run, top run or helper, whose `shownStatus` gives `running` now, plus
-     each interrupted run that still has resumes left.
-   - `resumes` drops each run that is not running and not interrupted.
-2. With the lock let go, for each id on the list, it adds the note "The run's worker stopped, so
-   sous resumed the run (1 of 3).", and calls `deps.resume(id)`. A resume that throws adds the note
-   "sous could not resume the run: <message>".
+     each interrupted run that still has resumes left, plus each id on this round's list. The id
+     that takes its third resume stays in `seen`, so a later round sees it die and adds the note.
+     A run that got the note leaves `seen`, so the note comes once.
+   - `resumes` drops each run that is not running and not interrupted. A run whose folder is gone
+     leaves `seen` and `resumes`.
+   - It writes `recovery.json` only when it changed, so a round with nothing to do writes nothing.
+2. With the lock let go, for each id on the list, it reads the record again and passes over the
+   id unless `shownStatus` still gives `interrupted`, so a `sous stop` since step 1 wins. Then it
+   adds the note "The run's worker stopped, so sous resumed the run (<count> of 3).", with the
+   count after step 1 added to it, and calls `deps.resume(id)`. A resume that throws adds the note
+   "sous could not resume the run: <message>". Each id has its own catch, so a run removed since
+   step 1 is passed over and the others still resume.
 
 The resume runs outside the lock because it starts a worker and may take seconds. Two rounds at
 once cannot resume one run twice, since the first one's `last` makes the second one wait a minute.
+
+A `recovery.json` that does not parse throws the Problem "<home>/recovery.json cannot be read:
+<message>.", as a bad `schedules.json` does. A run record that does not parse makes `listRuns`
+throw, as it makes `sous list` fail, and the round throws with it. The runs it fired are already
+recorded, so only the ids `sous _round` prints are lost. `sous _round` prints the runs it fired,
+never the runs it resumed. The notes in each run's thread show those.
 
 `resumeOne` stays in `main.ts`, since it uses `Problem` and `applySettings`. `main.ts` passes it
 to the round as `deps.resume`, with no settings, the same way it passes `startRun` as
 `deps.start`. A helper is a run with its own record, so each interrupted helper resumes on its
 own, the same as its starter. `sous resume` by hand keeps working as today and leaves `count` as
-it is.
+it is. So a run resumed by hand after the bound is running and back in `seen`. If its worker dies
+again, it gets the note again and no resume, as the note's "Run sous resume <id> to try again"
+says.
 
 ## The service (stage 5)
 
@@ -1042,7 +1066,7 @@ can be written there.
 | 1 | `errors.ts` (new: `Usage` and `Problem`), `limits.ts` (new: the check and its messages), `home.ts` (`memberMark`, `personEnv`, `forgetMemberMark`), `workflow.ts` (the key, the list of words and the check), `main.ts` (`limit` in `main()`, the marker in `joinRun`), `loop.ts` (the marker in `step.env`), `runs.ts` (`startWorker` with `personEnv()`), `command.ts` (no `SOUS_MEMBER` for a route command), `helpers.ts` (the inherited line), `serve.ts` (`forgetMemberMark` at its start), `test/with-temp-home.mjs` and `test/helpers/world.ts` (`SOUS_MEMBER` dropped), the implement-ticket example's two guards, `test/live/world.ts` and the live refusal stories |
 | 2 | `cron.ts` (new), `workflow.ts` (the `on:` block, its check, `on` and `frontmatter` from `parseWorkflow`), `runs.ts` (`loadWorkflow` passes them through), `store.ts` (`lockFile`, `readState`, `writeState`), `schedules.ts` (new: the state file, on, off, the list, the hold), `main.ts` (the `schedule` command and its help) |
 | 3 | `cron.ts` (`latest`), `schedules.ts` (the round), `runs.ts` and `store.ts` (the `schedule` mark), `show.ts` (the line in `sous status`, and `local()`), `main.ts` (`deps.start`, the mark through `startRun`, `_round`), `serve.ts` (the round's timer, the beat's timer, `serve.json`) |
-| 4 | `recovery.ts` (new), `main.ts` (`deps.resume`), `schedules.ts` (one call) |
+| 4 | `recovery.ts` (new), `main.ts` (`deps.resume`), `schedules.ts` (one call), the package README's row |
 | 5 | `service.ts` (new), `home.ts` (`keptEnv`, `userHome`), `packages/harnesses/src` (`folderVariables`), `main.ts` (the `service` command, its help, and the program it passes), the by-hand check's script, then `TOUCHES_MACHINE` in its own commit |
 | 6 | `api.ts`, `serve.ts` (the `/schedules` action), `packages/view/src` (the contract and three pages) |
 | 7 | `examples/` (the three scouts, textkit's scout agent, the tickets' status lines), `example-workflows.test.ts`, the scout's stories, `CHANGELOG.md`, `docs/reference.md`, the skill, `README.md` |
@@ -1171,3 +1195,16 @@ can be written there.
 47. **`sous serve` takes the round and its gap as options**, starts its timers after it listens,
     and stops them in `stop()`. `serve.json`'s URL has no slash at its end.
 48. **`sous _round`** forgets the marker at its start, as `sous serve` does.
+49. **A run on this round's resume list stays in `seen`**, so the round after its third resume can
+    still see it die and add the note that recovery stops trying.
+50. **Recovery reads the record again before each resume**, and passes over a run that is no longer
+    interrupted, so a `sous stop` between the two steps wins.
+51. **`last` is the round's `now`**, so `sous _round --at` reaches the bound in seconds. A `last`
+    after `now` waits until the clock passes it by a minute.
+52. **Recovery runs even when the schedules part of the round throws**, and the round throws the
+    schedules' error after it. A failure of recovery itself throws from the round, as a bad
+    `schedules.json` does.
+53. **The note counts the resume**, "(1 of 3)" to "(3 of 3)".
+54. **Each resume has its own catch**, so a removed run or a failed resume leaves the others.
+55. **`recovery.json` changes only when its content does**, and a bad one is a Problem worded as
+    for `schedules.json`.

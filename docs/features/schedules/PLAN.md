@@ -387,6 +387,13 @@ recommended answer of "Choices left to the design".
 46. `sous status` shows the schedule's minute with its date.
 47. `sous serve` takes the round and its gap as options, and stops its timers in `stop()`.
 48. `sous _round` forgets the marker at its start.
+49. A run on the round's resume list stays in `seen`, so the note at the bound comes.
+50. Recovery reads the record again before each resume, so a stop since the decision wins.
+51. `last` is the round's `now`.
+52. Recovery runs even when the schedules part of the round throws.
+53. The note counts the resume, "(1 of 3)" to "(3 of 3)".
+54. Each resume has its own catch.
+55. `recovery.json` changes only when its content does.
 
 ## State
 
