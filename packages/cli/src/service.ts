@@ -227,6 +227,11 @@ export function uninstallService(setup: ServiceSetup, json: boolean, out: (text:
   return 0;
 }
 
+/** Whether the service file of `setup`'s platform is there. On a platform with no service it is false, and it runs nothing. */
+export function serviceInstalled(setup: ServiceSetup): boolean {
+  throw new Error(`serviceInstalled is not built yet for ${setup.platform}.`);
+}
+
 /**
  * sous service status: the file and the PATH it holds, whether the system runs the job, whether
  * the home is awake, and a 0.1.0 file that is still there. A command that fails or is missing

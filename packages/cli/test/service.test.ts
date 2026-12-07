@@ -12,7 +12,7 @@ import { join } from "node:path";
 import { after, test } from "node:test";
 import { Problem } from "../src/errors.js";
 import { homePaths } from "../src/home.js";
-import { installService, serviceSetup, serviceStatus, uninstallService, type ServiceSetup } from "../src/service.js";
+import { installService, serviceInstalled, serviceSetup, serviceStatus, uninstallService, type ServiceSetup } from "../src/service.js";
 
 /** The program main.ts would pass. */
 const PROGRAM = ["/path/to/node", "/path/to/cli.js", "serve", "--no-open"];
@@ -516,4 +516,19 @@ test("the plist escapes & < > and the unit escapes \" \\ % and $, and status rea
   const linuxStatus = printed();
   serviceStatus(linux.setup, false, linuxStatus.out);
   assert.equal(linuxStatus.lines[1], `PATH: ${linux.bin}`);
+});
+
+test("serviceInstalled is false before install and true after, on each platform", async (t) => {
+  for (const platform of ["darwin", "linux"] as const) {
+    const p = place(t, platform);
+    assert.equal(serviceInstalled(p.setup), false, `${platform} before install`);
+    await installed(p);
+    assert.equal(serviceInstalled(p.setup), true, `${platform} after install`);
+  }
+});
+
+test("serviceInstalled is false on another platform, and runs nothing", (t) => {
+  const p = place(t, "win32");
+  assert.equal(serviceInstalled(p.setup), false);
+  assert.deepEqual(p.calls(), []);
 });

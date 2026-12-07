@@ -305,7 +305,7 @@ function partsOf(path: string): string[] | undefined {
  * Once it listens, it writes serve.json each `every` ms, 30000 by default, and runs `round` at
  * start and `every` ms after each round ends. Stopping waits for a round under way.
  */
-export async function serve(home: HomePaths, options: { port?: number; open: boolean; cwd: string; view?: string; signal?: AbortSignal; round?: (now: Date) => Promise<unknown>; every?: number }, perform: (action: PageAction) => Promise<Answer>, io: { out(text: string): void; err(text: string): void }): Promise<number> {
+export async function serve(home: HomePaths, options: { port?: number; open: boolean; cwd: string; view?: string; signal?: AbortSignal; round?: (now: Date) => Promise<unknown>; every?: number; service?: () => boolean }, perform: (action: PageAction) => Promise<Answer>, io: { out(text: string): void; err(text: string): void }): Promise<number> {
   forgetMemberMark();
   let port = options.port ?? PORT;
   const hosts = () => [`127.0.0.1:${port}`, `localhost:${port}`];
