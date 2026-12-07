@@ -1,11 +1,12 @@
-// The schedules of a home: <home>/schedules.json, with one entry per project and workflow, `sous
-// schedule on` and `off`, which turn one on and off for the project of the current folder, `sous
-// schedule`, which lists them, the hold of an entry whose file changed, and the round, which fires
-// the schedules whose minute came.
+// The schedules of a home: <home>/schedule-state.json, with one entry per project and workflow,
+// `sous schedule on` and `off`, which turn one on and off for the project of the current folder,
+// `sous schedule`, which lists them, the hold of an entry whose file changed, and the round, which
+// fires the schedules whose minute came.
 //
 // Pure: it reads and writes files only through store.ts, runs.ts and place.ts. The state file
 // changes only under the lock <home>/schedules.lock. Nothing stores the hold: it is worked out
-// from the files each time.
+// from the files each time. sous 0.1.0 kept its schedules as a list in <home>/schedules.json, and
+// this file never reads, writes, moves or deletes it (decision 70).
 
 import { createHash } from "node:crypto";
 import { join } from "node:path";
@@ -27,7 +28,7 @@ interface Skip {
   reason: string;
 }
 
-/** One entry of schedules.json. */
+/** One entry of schedule-state.json. */
 interface Entry {
   /** The project's absolute path. */
   project: string;
@@ -60,9 +61,9 @@ const SKIPS = 20;
  * interrupted. Gives the ids of the runs it started. It reads the entries once, and reads each again
  * under the lock, so a `sous schedule off` or `on` during the round wins. An entry whose work throws
  * gets a skip with the error's message, and the round goes on. A run that started is in the ids
- * even when the write of its lastRun throws. A schedules.json that cannot be read throws a Problem.
- * With deps.resume, recovery runs after the schedules, also when they threw, and the round then
- * throws the schedules' error, or else recovery's.
+ * even when the write of its lastRun throws. A schedule-state.json that cannot be read throws a
+ * Problem. With deps.resume, recovery runs after the schedules, also when they threw, and the
+ * round then throws the schedules' error, or else recovery's.
  */
 export async function round(home: HomePaths, now: Date, deps: RoundDeps): Promise<string[]> {
   const started: string[] = [];
@@ -217,13 +218,13 @@ const AWAKE_MS = 90_000;
 const NOTICE = "Nothing fires schedules now. Run sous serve, or sous service install to start it at each login.";
 const WRONG_WORD = "sous schedule takes on <workflow>, off <workflow>, or nothing.";
 
-const stateFile = (home: HomePaths) => join(home.home, "schedules.json");
+const stateFile = (home: HomePaths) => join(home.home, "schedule-state.json");
 const lockPath = (home: HomePaths) => join(home.home, "schedules.lock");
 
 /**
  * sous schedule: `on <workflow>`, `off <workflow>`, or nothing for the list. The project is `cwd`.
- * Gives the exit code. A wrong call throws a Usage, and a schedules.json that cannot be read a
- * Problem.
+ * Gives the exit code. A wrong call throws a Usage, and a schedule-state.json that cannot be read
+ * a Problem.
  */
 export function schedule(home: HomePaths, words: string[], json: boolean, cwd: string, out: (text: string) => void): number {
   const [word, name, ...extra] = words;
@@ -287,9 +288,9 @@ function turnOff(home: HomePaths, name: string, json: boolean, cwd: string, out:
 }
 
 /**
- * The list: each entry in the order of schedules.json, then each workflow of `cwd` and of the home
- * with a block and no entry for `cwd`, as off. Under the text, the awake notice when an entry is on
- * and nothing is awake.
+ * The list: each entry in the order of schedule-state.json, then each workflow of `cwd` and of the
+ * home with a block and no entry for `cwd`, as off. Under the text, the awake notice when an entry
+ * is on and nothing is awake.
  */
 function list(home: HomePaths, json: boolean, cwd: string, out: (text: string) => void): number {
   const entries = readEntries(home);
@@ -333,12 +334,12 @@ function change<T>(home: HomePaths, edit: (entries: Entry[]) => { entry: T; writ
   });
 }
 
-/** The entries of schedules.json, none when it is missing. A file that does not parse, or of the wrong shape, throws a Problem. */
+/** The entries of schedule-state.json, none when it is missing. A file that does not parse, or of the wrong shape, throws a Problem. */
 function readEntries(home: HomePaths): Entry[] {
   return readData(home).schedules;
 }
 
-/** The data of schedules.json, with no entry when it is missing. A file that does not parse, or of the wrong shape, throws a Problem. */
+/** The data of schedule-state.json, with no entry when it is missing. A file that does not parse, or of the wrong shape, throws a Problem. */
 function readData(home: HomePaths): { schedules: Entry[] } & Record<string, unknown> {
   const file = stateFile(home);
   let data: unknown;
@@ -355,7 +356,7 @@ function readData(home: HomePaths): { schedules: Entry[] } & Record<string, unkn
 
 const isMap = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
 
-/** What is wrong with the shape of schedules.json's data, or undefined. */
+/** What is wrong with the shape of schedule-state.json's data, or undefined. */
 function shapeProblem(data: unknown): string | undefined {
   if (!isMap(data) || !Array.isArray(data.schedules)) return "it must be an object whose schedules key is a list";
   for (const [index, entry] of data.schedules.entries()) {
@@ -467,8 +468,9 @@ function byNext(a: Row, b: Row): number {
 }
 
 /**
- * The rows of the entries that are on, for Home's Next at `now`: by next time, held rows last.
- * A schedules.json that cannot be read gives no rows and its Problem's message, and never throws.
+ * The rows of the entries that are on, for Home's Next at `now`: by next time, held rows last. A
+ * schedule-state.json that cannot be read gives no rows and its Problem's message, and never
+ * throws.
  */
 export function scheduleRows(home: HomePaths, now: Date): { rows: Row[]; problem?: string } {
   let entries: Entry[];
@@ -484,9 +486,9 @@ export function scheduleRows(home: HomePaths, now: Date): { rows: Row[]; problem
 
 /**
  * The rows of every entry, on or off, whose workflow name resolves to `file` from its project, as
- * loadWorkflow finds it, in the order of schedules.json. A project's own file of that name wins
- * over the home folder's, so the home folder's workflow gets no row for that project. A
- * schedules.json that cannot be read throws a Problem.
+ * loadWorkflow finds it, in the order of schedule-state.json. A project's own file of that name
+ * wins over the home folder's, so the home folder's workflow gets no row for that project. A
+ * schedule-state.json that cannot be read throws a Problem.
  */
 export function rowsFor(home: HomePaths, file: string, now: Date): Row[] {
   return readEntries(home)
@@ -496,8 +498,8 @@ export function rowsFor(home: HomePaths, file: string, now: Date): Row[] {
 
 /**
  * The page's schedule action: sous schedule on or off with --json, in `project`. The project must
- * be one of `known`, the folders the page knows, or have an entry in schedules.json, so an entry
- * whose folder is gone can still be turned off. Another throws a Usage, as a start's does.
+ * be one of `known`, the folders the page knows, or have an entry in schedule-state.json, so an
+ * entry whose folder is gone can still be turned off. Another throws a Usage, as a start's does.
  */
 export function scheduleFromPage(home: HomePaths, request: { project: string; workflow: string; on: boolean }, known: string[], out: (text: string) => void): number {
   const { project, workflow, on } = request;
@@ -505,7 +507,7 @@ export function scheduleFromPage(home: HomePaths, request: { project: string; wo
   return schedule(home, [on ? "on" : "off", workflow], true, project, out);
 }
 
-/** The projects that have an entry in schedules.json, on or off. A schedules.json that cannot be read gives none. */
+/** The projects that have an entry in schedule-state.json, on or off. A schedule-state.json that cannot be read gives none. */
 function scheduledProjects(home: HomePaths): string[] {
   try {
     return [...new Set(readEntries(home).map((entry) => entry.project))];

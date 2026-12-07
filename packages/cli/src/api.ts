@@ -544,8 +544,8 @@ export function scheduleRowOf(row: Row): ScheduleRow {
 /**
  * GET /api/home: the runs no other run started, newest first, the known projects, and the
  * schedules that are on or held at `now`. `service` says a service file is installed, which
- * serve.ts learns from service.ts. A schedules.json that cannot be read gives no schedules and its
- * problem, and never throws.
+ * serve.ts learns from service.ts. A schedule-state.json that cannot be read gives no schedules
+ * and its problem, and never throws.
  */
 export function homeOf(home: HomePaths, cwd: string, service = false, now = new Date()): Home {
   const runs = topRuns(home).flatMap((run) => {

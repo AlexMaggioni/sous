@@ -15,8 +15,8 @@
 //
 // The worker and the commands both write a run's files, so every change goes through locked().
 //
-// The home also has state files of its own, such as schedules.json. readState and writeState read
-// and write one whole, and lockFile takes the same kind of lock on any lock path, such as
+// The home also has state files of its own, such as schedule-state.json. readState and writeState
+// read and write one whole, and lockFile takes the same kind of lock on any lock path, such as
 // <home>/schedules.lock.
 
 import type { Avatar } from "@sous-run/view";
@@ -328,7 +328,7 @@ function holdLock<T>(lock: string, label: string, change: () => T): T {
   }
 }
 
-/** A JSON file of the home, such as schedules.json, or undefined when there is none. Text that is not JSON throws. */
+/** A JSON file of the home, such as schedule-state.json, or undefined when there is none. Text that is not JSON throws. */
 export function readState(path: string): unknown {
   if (!existsSync(path)) return undefined;
   return JSON.parse(readFileSync(path, "utf8")) as unknown;

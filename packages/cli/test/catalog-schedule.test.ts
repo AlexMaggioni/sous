@@ -1,5 +1,5 @@
 // The schedule on a workflow's page: workflowView's schedule, made from the file's on: block and
-// from the entries of schedules.json whose workflow resolves to the file from their project.
+// from the entries of schedule-state.json whose workflow resolves to the file from their project.
 
 import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
@@ -112,10 +112,10 @@ test("a workflow whose on: block fails the check has no schedule, and the same f
   assert.ok(workflowView(home, billing, "triager", billing)?.schedule);
 });
 
-test("a schedules.json that cannot be read gives the schedule its problem and no rows", (t) => {
+test("a schedule-state.json that cannot be read gives the schedule its problem and no rows", (t) => {
   const { home, billing } = place(t);
   projectFlow(billing, "triager", flow(...block("0 9 * * *")));
-  const state = join(home.home, "schedules.json");
+  const state = join(home.home, "schedule-state.json");
   writeFileSync(state, "{ not json");
 
   const schedule = workflowView(home, billing, "triager", billing)?.schedule;

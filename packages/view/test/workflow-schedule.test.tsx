@@ -192,15 +192,15 @@ test("a cron line said has no words for shows alone", async () => {
   expect(sec.textContent).not.toContain("every");
 });
 
-test("a schedules.json that cannot be read shows its problem in the section", async () => {
-  const problem = "/home/me/.sous/schedules.json cannot be read: Unexpected end of JSON input.";
+test("a schedule-state.json that cannot be read shows its problem in the section", async () => {
+  const problem = "/home/me/.sous/schedule-state.json cannot be read: Unexpected end of JSON input.";
   await show(withSchedule({ ...weekdays, problem }));
   const sec = await section();
   expect(within(sec).getByText(problem)).toBeInTheDocument();
 });
 
 test("with a problem, the project's workflow shows no off line and no Turn on, since its state is not known", async () => {
-  const problem = "/home/me/.sous/schedules.json cannot be read: Unexpected end of JSON input.";
+  const problem = "/home/me/.sous/schedule-state.json cannot be read: Unexpected end of JSON input.";
   await show(withSchedule({ ...weekdays, problem }));
   const sec = await section();
   expect(sec.querySelectorAll(".row")).toHaveLength(0);

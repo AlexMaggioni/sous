@@ -28,7 +28,7 @@ export interface Home { // GET /api/home
   userHome: string; // new, home.ts userHome, the person's home folder, so the page shows a path under it as ~/...
   schedules: ScheduleRow[]; // schedules.ts scheduleRows, the entries that are on or held, by next time, held last
   service: boolean; // service.ts, a service file is installed. serve.ts passes it to api.ts homeOf.
-  schedulesProblem?: string; // the Problem of a schedules.json that cannot be read (decision 62)
+  schedulesProblem?: string; // the Problem of a schedule-state.json that cannot be read (decision 62)
 }
 // schedules.ts Row, its project through api.ts projectOf. A last run that is gone or cannot be read
 // is left out, so lastRun.status is a RunStatus.
@@ -146,7 +146,7 @@ export interface WorkflowSchedule {
   inputs: Record<string, string>; handsOff: boolean; overseer?: string; // the OnBlock's
   rows: ScheduleRow[]; // schedules.ts rowsFor, the entries whose workflow resolves to this file from their project
   command?: string; // for a home folder's workflow, the command to type in a project (decision 8)
-  problem?: string; // the Problem of a schedules.json that cannot be read, with rows empty (decision 62)
+  problem?: string; // the Problem of a schedule-state.json that cannot be read, with rows empty (decision 62)
 }
 
 // GET /api/agents and /api/agents/<name>?project=<dir>
@@ -196,5 +196,5 @@ export interface JoinApp { id: AppId; name: string } // new B6, command.ts joinA
 export interface JoinApps { apps: JoinApp[] }
 export interface JoinRequest { member: string; app: AppId } // new B6, posted to /runs/<Join.run>/join
 // POST /schedules, as sous schedule on or off in the project. project is a known project's dir or
-// one with an entry in schedules.json (decision 65).
+// one with an entry in schedule-state.json (decision 65).
 export interface ScheduleRequest { project: string; workflow: string; on: boolean }

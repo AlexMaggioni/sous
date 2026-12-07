@@ -1,6 +1,6 @@
 // Recovery when something goes wrong: a resume that removes its own run's folder and throws, a
-// schedules.json and a recovery.json that both do not parse, a resume time in recovery.json that
-// does not parse, and a recovery.json of the wrong shape.
+// schedule-state.json and a recovery.json that both do not parse, a resume time in recovery.json
+// that does not parse, and a recovery.json of the wrong shape.
 
 import assert from "node:assert/strict";
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -40,10 +40,10 @@ test("a resume that removes its run's folder and throws leaves the round going, 
   assert.equal(statusOf(home, second), "running");
 });
 
-test("when schedules.json and recovery.json both do not parse, the round throws the schedules.json Problem", async (t) => {
+test("when schedule-state.json and recovery.json both do not parse, the round throws the schedule-state.json Problem", async (t) => {
   const home = tempHome(t);
   mkdirSync(home.home, { recursive: true });
-  const schedules = join(home.home, "schedules.json");
+  const schedules = join(home.home, "schedule-state.json");
   writeFileSync(schedules, "{ not json");
   writeFileSync(recoveryFile(home), "{ not json");
   const { deps } = stub(home);

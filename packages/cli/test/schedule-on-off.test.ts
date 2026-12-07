@@ -1,6 +1,6 @@
-// sous schedule on and off: the entry they write in <home>/schedules.json under the lock, the hash
-// of the on: block, the names they refuse, the file problems they print as sous check does, a
-// schedules.json they cannot read, the awake notice, and the store's lockFile, readState and
+// sous schedule on and off: the entry they write in <home>/schedule-state.json under the lock, the
+// hash of the on: block, the names they refuse, the file problems they print as sous check does, a
+// schedule-state.json they cannot read, the awake notice, and the store's lockFile, readState and
 // writeState that they write through.
 
 import assert from "node:assert/strict";
@@ -66,7 +66,7 @@ test("sous schedule on works on a fresh SOUS_HOME that has no folder yet", async
   const home = join(w.dir, "fresh", "home");
   const on = await w.sousWith({ env: { SOUS_HOME: home } }, "schedule", "on", "scout");
   ok(on);
-  const file = JSON.parse(readFileSync(join(home, "schedules.json"), "utf8")) as { schedules: Entry[] };
+  const file = JSON.parse(readFileSync(join(home, "schedule-state.json"), "utf8")) as { schedules: Entry[] };
   assert.deepEqual(
     file.schedules.map((e) => [e.project, e.workflow, e.on]),
     [[w.projectDir, "scout", true]],
@@ -228,7 +228,7 @@ test("sous schedule on --json gives a file's problems on stderr, so stdout holds
   assert.equal(existsSync(stateFile(w)), false);
 });
 
-test("sous schedule on and off keep the other top-level keys of schedules.json", async (t) => {
+test("sous schedule on and off keep the other top-level keys of schedule-state.json", async (t) => {
   const w = tokyo(t);
   w.workflow("scout", scout(...HOURLY));
   writeFileSync(stateFile(w), JSON.stringify({ schedules: [], note: { kept: true } }));
@@ -247,7 +247,7 @@ test("sous schedule on for a file with no on: block exits 1", async (t) => {
   assert.equal(existsSync(stateFile(w)), false);
 });
 
-test("a schedules.json that does not parse or has the wrong shape stops on and off, and stays as it is", async (t) => {
+test("a schedule-state.json that does not parse or has the wrong shape stops on and off, and stays as it is", async (t) => {
   const w = tokyo(t);
   w.workflow("scout", scout(...HOURLY));
   for (const text of ["{ not json", JSON.stringify({ schedules: {} }), JSON.stringify({ schedules: [{ project: 1 }] }), "[]"]) {
@@ -309,13 +309,13 @@ test("lockFile and writeState make the missing parent folder, and readState give
   const root = mkdtempSync(join(tmpdir(), "sous-state-"));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const home = join(root, "home");
-  assert.equal(readState(join(home, "schedules.json")), undefined);
+  assert.equal(readState(join(home, "schedule-state.json")), undefined);
   const got = lockFile(join(home, "schedules.lock"), "the schedules", () => {
-    writeState(join(home, "schedules.json"), { schedules: [] });
+    writeState(join(home, "schedule-state.json"), { schedules: [] });
     return 7;
   });
   assert.equal(got, 7);
-  assert.deepEqual(readState(join(home, "schedules.json")), { schedules: [] });
+  assert.deepEqual(readState(join(home, "schedule-state.json")), { schedules: [] });
   assert.equal(existsSync(join(home, "schedules.lock")), false, "the lock is let go");
   const deep = join(root, "a", "b", "state.json");
   writeState(deep, { n: 1 });

@@ -1,6 +1,6 @@
 // What the schedule tests share: a world whose sous runs in a zone of known local time, that local
-// time, the hash of an on: block, the entries of the world's schedules.json, a schedule turned on
-// with sous schedule on, and a round run with sous _round --at.
+// time, the hash of an on: block, the entries of the world's schedule-state.json, a schedule turned
+// on with sous schedule on, and a round run with sous _round --at.
 
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
@@ -44,7 +44,7 @@ export function hashOf(value: unknown): string {
   return createHash("sha256").update(JSON.stringify(sorted(value))).digest("hex");
 }
 
-/** An entry of schedules.json. */
+/** An entry of schedule-state.json. */
 export interface Entry {
   project: string;
   workflow: string;
@@ -56,7 +56,7 @@ export interface Entry {
   skips?: Array<{ at: string; minute: string; reason: string }>;
 }
 
-export const stateFile = (w: World) => join(w.home, "schedules.json");
+export const stateFile = (w: World) => join(w.home, "schedule-state.json");
 export const entries = (w: World) => (JSON.parse(readFileSync(stateFile(w), "utf8")) as { schedules: Entry[] }).schedules;
 
 export const HOUR = 3_600_000;
@@ -71,7 +71,7 @@ export function ok(result: SousResult): void {
 export async function turnOn(w: World, name: string): Promise<number> {
   ok(await w.sous("schedule", "on", name));
   const entry = entries(w).find((e) => e.workflow === name);
-  assert.ok(entry, `schedules.json has an entry for ${name}`);
+  assert.ok(entry, `schedule-state.json has an entry for ${name}`);
   return Date.parse(entry.handled);
 }
 

@@ -440,8 +440,8 @@ async function story20(t: TestContext) {
 
   const on = await w.sousIn(textkit, "schedule", "on", "scout");
   assert.equal(on.code, 0, on.stdout + on.stderr);
-  const entry = (JSON.parse(readFileSync(join(w.home, "schedules.json"), "utf8")) as { schedules: Array<{ workflow: string; handled: string }> }).schedules.find((e) => e.workflow === "scout");
-  assert.ok(entry, "schedules.json has an entry for scout");
+  const entry = (JSON.parse(readFileSync(join(w.home, "schedule-state.json"), "utf8")) as { schedules: Array<{ workflow: string; handled: string }> }).schedules.find((e) => e.workflow === "scout");
+  assert.ok(entry, "schedule-state.json has an entry for scout");
   // The scout runs at the top of each hour, in the machine's local time.
   const hour = new Date(Date.parse(entry.handled));
   hour.setMinutes(0, 0, 0);

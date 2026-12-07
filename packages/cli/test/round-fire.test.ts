@@ -4,8 +4,9 @@
 // A schedule never turned on, or turned off, fires nothing. A file problem outside the block is a
 // skip whose reason names it once. A wrong call exits 2, and a limited member may not call it.
 //
-// sous schedule on reads the real clock, so each test reads handled back from schedules.json and
-// adds to it. The world runs in Tokyo time, which has whole hours, so the cron minutes are known.
+// sous schedule on reads the real clock, so each test reads handled back from schedule-state.json
+// and adds to it. The world runs in Tokyo time, which has whole hours, so the cron minutes are
+// known.
 
 import assert from "node:assert/strict";
 import { chmodSync, readFileSync, realpathSync, writeFileSync } from "node:fs";

@@ -46,8 +46,8 @@ function listed(w: World, project: string): Array<{ project: string; workflow: s
   return schedules.map(({ project: dir, workflow, state }) => ({ project: dir, workflow, state }));
 }
 
-/** The world's schedules.json. */
-const stateFile = (w: World) => join(w.home, "schedules.json");
+/** The world's schedule-state.json. */
+const stateFile = (w: World) => join(w.home, "schedule-state.json");
 
 /** A world with the workflow triager, whose on: block has the line `cron`, served from its project. */
 async function served(t: { after(fn: () => void): void }, cron = RARE): Promise<{ w: World; url: string }> {

@@ -124,15 +124,15 @@ test("a row shows its last run's status and its last skip", async () => {
   expect(row.textContent).toContain("Skipped 16:00: Its last run 20261206-150000-ab12 is running.");
 });
 
-test("a schedules.json that cannot be read shows its problem as a line of Next", async () => {
-  const problem = "/home/me/.sous/schedules.json cannot be read: Unexpected token } in JSON at position 12.";
+test("a schedule-state.json that cannot be read shows its problem as a line of Next", async () => {
+  const problem = "/home/me/.sous/schedule-state.json cannot be read: Unexpected token } in JSON at position 12.";
   const main = await home(homeOf([], { schedulesProblem: problem }));
   const next = await main.findByRole("heading", { level: 2, name: /^Next\b/ });
   expect(within(next.parentElement as HTMLElement).getByText(problem)).toBeInTheDocument();
 });
 
 test("with no rows and only a problem, Next's heading has no count", async () => {
-  const problem = "/home/me/.sous/schedules.json cannot be read: Unexpected token } in JSON at position 12.";
+  const problem = "/home/me/.sous/schedule-state.json cannot be read: Unexpected token } in JSON at position 12.";
   const main = await home(homeOf([], { schedulesProblem: problem }));
   const next = await main.findByRole("heading", { level: 2, name: /^Next\b/ });
   expect(next.textContent).toBe("Next");

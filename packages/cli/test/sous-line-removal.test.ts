@@ -148,11 +148,11 @@ test("a schedule that fires in a sous serve started with SOUS_MEMBER and SOUS_RU
   const on = await w.sous("schedule", "on", "watch");
   assert.equal(on.code, 0, on.stdout + on.stderr);
   // sous schedule on handles the current minute, so moving it back an hour makes the first round fire.
-  const state = JSON.parse(readFileSync(join(w.home, "schedules.json"), "utf8")) as { schedules: Array<{ workflow: string; handled: string }> };
+  const state = JSON.parse(readFileSync(join(w.home, "schedule-state.json"), "utf8")) as { schedules: Array<{ workflow: string; handled: string }> };
   const entry = state.schedules.find((e) => e.workflow === "watch");
   assert.ok(entry, JSON.stringify(state));
   entry.handled = new Date(Date.parse(entry.handled) - 3_600_000).toISOString();
-  writeFileSync(join(w.home, "schedules.json"), JSON.stringify(state, null, 2));
+  writeFileSync(join(w.home, "schedule-state.json"), JSON.stringify(state, null, 2));
 
   Object.assign(w.env, { SOUS_MEMBER: "triager", SOUS_RUN_ID: id });
   const url = await w.serve();

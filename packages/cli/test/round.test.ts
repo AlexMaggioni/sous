@@ -6,9 +6,9 @@
 // without its minute, the id of a run whose lastRun write throws, and a thrown value that is not an
 // Error.
 //
-// sous schedule on reads the real clock, so each test reads handled back from schedules.json and
-// adds to it. The file runs in Tokyo time, which has no daylight saving, so "0 * * * *" matches
-// the top of each hour in UTC too.
+// sous schedule on reads the real clock, so each test reads handled back from schedule-state.json
+// and adds to it. The file runs in Tokyo time, which has no daylight saving, so "0 * * * *"
+// matches the top of each hour in UTC too.
 
 process.env.TZ = "Asia/Tokyo";
 
@@ -64,12 +64,12 @@ function turn(p: Place, word: "on" | "off", name: string): void {
   assert.equal(code, 0, said.join("\n"));
 }
 
-const stateFile = (p: Place) => join(p.home.home, "schedules.json");
+const stateFile = (p: Place) => join(p.home.home, "schedule-state.json");
 const all = (p: Place) => (JSON.parse(readFileSync(stateFile(p), "utf8")) as { schedules: Entry[] }).schedules;
 const entryOf = (p: Place, name: string) => all(p).find((e) => e.workflow === name)!;
 const handledOf = (p: Place, name: string) => Date.parse(entryOf(p, name).handled);
 
-/** Changes the entries of schedules.json by hand. */
+/** Changes the entries of schedule-state.json by hand. */
 function edit(p: Place, change: (entries: Entry[]) => void): void {
   const data = JSON.parse(readFileSync(stateFile(p), "utf8")) as { schedules: Entry[] };
   change(data.schedules);
@@ -112,7 +112,7 @@ function hourlyWithLastRun(p: Place, id: string): number {
   return handledOf(p, "scout");
 }
 
-test("a missing schedules.json fires nothing and writes nothing", async (t) => {
+test("a missing schedule-state.json fires nothing and writes nothing", async (t) => {
   const p = place(t);
   write(p, "scout", flow(...HOURLY));
   const { calls, deps } = stub();

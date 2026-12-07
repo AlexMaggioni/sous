@@ -1,6 +1,6 @@
 // The schedules on Home and the schedule mark on a Run: homeOf's schedules, service and
-// schedulesProblem, made from schedules.json at a given now, and runOf's schedule, from the run
-// record's.
+// schedulesProblem, made from schedule-state.json at a given now, and runOf's schedule, from the
+// run record's.
 
 import assert from "node:assert/strict";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -19,16 +19,16 @@ const NOW = new Date(2026, 11, 7, 7, 0);
 /** The next minute the line fires after NOW, as an ISO time. */
 const nextAfterNow = (line: string) => next(cron(line), NOW)!.toISOString();
 
-const stateFile = (home: HomePaths) => join(home.home, "schedules.json");
+const stateFile = (home: HomePaths) => join(home.home, "schedule-state.json");
 
-/** Changes the entries of schedules.json by hand. */
+/** Changes the entries of schedule-state.json by hand. */
 function edit(home: HomePaths, change: (entries: Array<Record<string, unknown>>) => void): void {
   const data = JSON.parse(readFileSync(stateFile(home), "utf8")) as { schedules: Array<Record<string, unknown>> };
   change(data.schedules);
   writeFileSync(stateFile(home), JSON.stringify(data, null, 2));
 }
 
-test("with no schedules.json, Home has no schedules, no problem, and service is false", (t) => {
+test("with no schedule-state.json, Home has no schedules, no problem, and service is false", (t) => {
   const { home, billing } = place(t);
   const answer = homeOf(home, billing);
   assert.deepEqual(answer.schedules, []);
@@ -77,7 +77,7 @@ test("a schedule whose file changed after it was turned on is held, with the hol
   assert.equal("next" in row, false);
 });
 
-test("a schedules.json that is not JSON never throws: Home has no schedules and its problem names the file", (t) => {
+test("a schedule-state.json that is not JSON never throws: Home has no schedules and its problem names the file", (t) => {
   const { home, billing } = place(t);
   writeFileSync(stateFile(home), "{ not json");
 

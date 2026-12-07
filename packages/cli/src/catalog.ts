@@ -333,8 +333,8 @@ function teamOf(workflow: Workflow, dir: string): Team {
 /**
  * The schedule of a workflow whose file has an on: block and no problem: the block, said's words
  * for its cron line, and the entries whose workflow resolves to this file from their project. A
- * home folder's workflow gets the command to type in a project (decision 8). A schedules.json that
- * cannot be read gives no rows and its problem.
+ * home folder's workflow gets the command to type in a project (decision 8). A
+ * schedule-state.json that cannot be read gives no rows and its problem.
  */
 function scheduleOf(home: HomePaths, flow: Flow, on: OnBlock): WorkflowSchedule {
   let rows: ScheduleRow[] = [];

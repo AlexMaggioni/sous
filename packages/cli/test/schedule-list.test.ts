@@ -4,7 +4,7 @@
 // workflows to list.
 //
 // The round does not exist yet, so a test that needs a last run or skips writes them into
-// schedules.json by hand, and a test of awake writes serve.json by hand.
+// schedule-state.json by hand, and a test of awake writes serve.json by hand.
 
 import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
@@ -42,7 +42,7 @@ function ok(result: SousResult): void {
   assert.equal(result.code, 0, `stdout:\n${result.stdout}\nstderr:\n${result.stderr}`);
 }
 
-/** Changes the entries of the world's schedules.json by hand. */
+/** Changes the entries of the world's schedule-state.json by hand. */
 function edit(w: World, change: (all: Entry[]) => void): void {
   const all = entries(w);
   change(all);
@@ -255,7 +255,7 @@ test("the awake notice shows when an entry is on and serve.json has no beat from
   assert.doesNotMatch(stale.result.stdout, /Nothing fires schedules now/);
 });
 
-test("a schedules.json that cannot be read stops the list, and stays as it is", async (t) => {
+test("a schedule-state.json that cannot be read stops the list, and stays as it is", async (t) => {
   const { w } = listWorld(t);
   for (const text of ["{ not json", JSON.stringify({ schedules: [{ project: "/x", workflow: "scout" }] })]) {
     writeFileSync(stateFile(w), text);

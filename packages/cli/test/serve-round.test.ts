@@ -123,13 +123,13 @@ test("a round that throws prints its line, and the next round still runs", async
   let calls = 0;
   const running = await served(t, async () => {
     calls++;
-    if (calls === 1) throw new Error("schedules.json is not JSON.");
+    if (calls === 1) throw new Error("schedule-state.json is not JSON.");
   });
   await until(
     () => calls >= 2,
     () => `the round ran ${calls} times, and serve printed ${JSON.stringify(running.errs)}`,
   );
-  assert.deepEqual(running.errs, ["sous: the round failed: schedules.json is not JSON."]);
+  assert.deepEqual(running.errs, ["sous: the round failed: schedule-state.json is not JSON."]);
 });
 
 test("stopping waits for the round under way", async (t) => {

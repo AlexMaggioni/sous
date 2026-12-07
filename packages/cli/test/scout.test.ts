@@ -60,7 +60,7 @@ test("a scheduled scout claims the two Todo tickets of textkit and starts a tick
 
   ok(await w.sousWith({ cwd: textkit }, "schedule", "on", "scout"));
   const entry = entries(w).find((e) => e.workflow === "scout");
-  assert.ok(entry, "schedules.json has an entry for scout");
+  assert.ok(entry, "schedule-state.json has an entry for scout");
   const hour1 = nextStep(Date.parse(entry.handled), HOUR);
 
   const first = await roundAt(w, hour1 + MINUTE);

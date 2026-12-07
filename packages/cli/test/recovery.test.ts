@@ -2,7 +2,7 @@
 // seen run that dies and resumes, the minute between two resumes, the bound of three and its note,
 // a run that stopped or ended, a helper on its own, a resume that throws, a round with no resume, a
 // recovery.json that does not parse, a run folder that went away, a run the round fired, a
-// schedules.json that does not parse, a run stopped while another resumes, and a round with
+// schedule-state.json that does not parse, a run stopped while another resumes, and a round with
 // nothing to change.
 //
 // A running record has this process's pid. An interrupted one has the pid of a process that ended.
@@ -208,7 +208,7 @@ test("a run that the round fires is in seen after that same round", async (t) =>
   );
   // sous schedule on marks the real clock's minute as handled. A fixed handled ten minutes before
   // T0 makes the round at T0 fire, whatever the real time.
-  const schedules = join(home.home, "schedules.json");
+  const schedules = join(home.home, "schedule-state.json");
   const data = JSON.parse(readFileSync(schedules, "utf8")) as { schedules: Array<{ handled: string }> };
   data.schedules[0]!.handled = iso(T0 - 10 * MINUTE);
   writeFileSync(schedules, JSON.stringify(data, null, 2));
@@ -225,13 +225,13 @@ test("a run that the round fires is in seen after that same round", async (t) =>
   assert.deepEqual(recovery(home).seen, [fired]);
 });
 
-test("a schedules.json that does not parse still lets recovery resume, and then the round throws its Problem", async (t) => {
+test("a schedule-state.json that does not parse still lets recovery resume, and then the round throws its Problem", async (t) => {
   const home = tempHome(t);
   const id = makeRun(home, "20261206-150000-aaaa");
   const { resumed, deps } = stub(home);
   await round(home, at(T0), deps);
   kill(home, id);
-  const schedules = join(home.home, "schedules.json");
+  const schedules = join(home.home, "schedule-state.json");
   writeFileSync(schedules, "{ not json");
   await assert.rejects(round(home, at(T0 + MINUTE), deps), (error: unknown) => {
     assert.ok(error instanceof Problem, String(error));
