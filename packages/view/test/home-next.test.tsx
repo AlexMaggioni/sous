@@ -124,6 +124,17 @@ test("a row shows its last run's status and its last skip", async () => {
   expect(row.textContent).toContain("Skipped 16:00: Its last run 20261206-150000-ab12 is running.");
 });
 
+test("a held row shows its last run's status beside the hold, in the same form as an on row", async () => {
+  const lastRun = { id: "20261206-090000-cd34", status: "done" as const };
+  const skip = { at: at(6, 16, 0), minute: at(6, 16, 0), reason: "Its last run 20261206-090000-cd34 is running." };
+  const main = await home(homeOf([{ ...triager, lastRun }, { ...digest, lastRun, lastSkip: skip }]));
+  await main.findByRole("heading", { level: 2, name: /^Next\b/ });
+  const lines = (workflow: string) => [...rowOf(main, workflow).querySelectorAll(".s > span")].map((line) => line.textContent);
+  expect(lines("triager")).toEqual(["Last run done"]);
+  // The held row shows the hold in place of the last skip.
+  expect(lines("digest")).toEqual(["Last run done", HOLD]);
+});
+
 test("a schedule-state.json that cannot be read shows its problem as a line of Next", async () => {
   const problem = "/home/me/.sous/schedule-state.json cannot be read: Unexpected token } in JSON at position 12.";
   const main = await home(homeOf([], { schedulesProblem: problem }));

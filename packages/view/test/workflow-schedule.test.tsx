@@ -211,6 +211,25 @@ test("a home folder's workflow with no row shows the command and no button", asy
   expect(within(sec).queryByRole("button", { name: /^Turn/ })).toBeNull();
 });
 
+test("a project's copy of a home folder's workflow, with the command set, shows no off line and no Turn on (decision 72)", async () => {
+  // As the service's page reads it: the serve folder is the home folder, and its project's copy is
+  // the home's workflow file, so the schedule carries the command.
+  const command = "sous schedule on implement-ticket";
+  await show(withSchedule({ ...weekdays, command }, implement));
+  const sec = await section();
+  expect(within(sec).getByText(command)).toBeInTheDocument();
+  expect(sec.querySelectorAll(".row")).toHaveLength(0);
+  expect(within(sec).queryByRole("button", { name: /^Turn/ })).toBeNull();
+});
+
+test("a project's copy with the command set keeps its rows and their buttons, and adds no off line", async () => {
+  await show(withSchedule({ ...weekdays, command: "sous schedule on implement-ticket", rows: [row(web, "on")] }, implement));
+  const sec = await section();
+  expect([...sec.querySelectorAll(".row .t")].map((t) => t.textContent)).toEqual([web.name]);
+  expect(within(lineOf(sec, web)).getByRole("button", { name: "Turn off" })).toBeInTheDocument();
+  expect(within(sec).queryByRole("button", { name: /^Turn on/ })).toBeNull();
+});
+
 test("a cron line said has no words for shows alone", async () => {
   const { said: _said, ...plain } = weekdays;
   await show(withSchedule({ ...plain, cron: "0 9 1 1 *" }));
