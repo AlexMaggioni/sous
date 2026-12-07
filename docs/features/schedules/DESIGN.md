@@ -664,6 +664,9 @@ between entries, so a round that starts several runs never holds the beat longer
 { "pid": 4242, "url": "http://127.0.0.1:4318", "beat": "2026-12-06T15:00:30.000Z" }
 ```
 
+A write that fails prints "sous: serve.json could not be written: <message>" once, and `sous
+serve` goes on serving. It prints the line again only after a write works and a later one fails.
+
 The URL has no slash at its end. The home is awake when `beat` is less than 90 seconds old. When
 `sous serve` stops, it removes the file when the file still holds its own pid. A file that a
 killed process left goes stale in 90 seconds. With two `sous serve` on one home, each writes its

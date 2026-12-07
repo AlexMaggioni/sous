@@ -3,6 +3,7 @@
 // that throws prints its line while the next one still runs. The beat writes serve.json with this
 // process's pid, the page's URL with no slash at its end, and a beat that moves forward. Stopping
 // clears both timers, waits for a round under way, and removes serve.json while it holds this pid.
+// A serve.json it cannot write prints one line, and another only after a write works again.
 
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -190,4 +191,35 @@ test("a serve.json that another process wrote stays after stop", async (t) => {
   writeFileSync(running.file, JSON.stringify(other));
   assert.equal(await running.stop(), 0);
   assert.deepEqual(awakeFile(running.file), other);
+});
+
+test("a serve.json that cannot be written prints one line until a write works again", async (t) => {
+  const running = await served(t);
+  await until(
+    () => existsSync(running.file),
+    () => `serve wrote no ${running.file}`,
+  );
+  const failed = () => running.errs.filter((line) => line.startsWith("sous: serve.json could not be written: "));
+  // A folder with a file in it where serve.json goes makes each write's rename fail.
+  const block = () => {
+    rmSync(running.file, { recursive: true, force: true });
+    mkdirSync(running.file);
+    writeFileSync(join(running.file, "keep"), "");
+  };
+  block();
+  await wait(EVERY * 6);
+  assert.equal(failed().length, 1, JSON.stringify(running.errs));
+
+  rmSync(running.file, { recursive: true, force: true });
+  await until(
+    () => awakeFile(running.file) !== undefined,
+    () => `serve wrote no ${running.file} after the folder went`,
+  );
+  block();
+  await until(
+    () => failed().length === 2,
+    () => `serve printed ${JSON.stringify(running.errs)} after a write worked and failed again`,
+  );
+  await wait(EVERY * 4);
+  assert.equal(failed().length, 2, JSON.stringify(running.errs));
 });

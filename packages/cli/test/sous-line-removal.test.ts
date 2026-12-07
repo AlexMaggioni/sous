@@ -160,7 +160,8 @@ test("a schedule that fires in a sous serve started with SOUS_MEMBER and SOUS_RU
     const deadline = Date.now() + 30_000;
     for (;;) {
       const marked = listRuns(homePaths(w.home)).filter((run) => recordOf(w, run).schedule !== undefined);
-      if (marked.length && existsSync(seen)) return marked;
+      // The shell makes the file an instant before printf writes the line, so wait for its newline.
+      if (marked.length && existsSync(seen) && readFileSync(seen, "utf8").endsWith("\n")) return marked;
       if (Date.now() > deadline) assert.fail(`no fired run and its hook's line in 30 seconds: ${JSON.stringify(state)}`);
       await wait(100);
     }

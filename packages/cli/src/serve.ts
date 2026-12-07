@@ -245,11 +245,15 @@ function listen(server: Server, port: number): Promise<number | NodeJS.ErrnoExce
  */
 function timers(home: HomePaths, url: string, every: number, round: ((now: Date) => Promise<unknown>) | undefined, io: { err(text: string): void }): () => Promise<void> {
   const file = join(home.home, "serve.json");
+  // A home that stays unwritable prints its line once, not each beat, until a write works again.
+  let failing = false;
   const beat = () => {
     try {
       writeState(file, { pid: process.pid, url, beat: new Date().toISOString() });
+      failing = false;
     } catch (error) {
-      io.err(`sous: serve.json could not be written: ${(error as Error).message}`);
+      if (!failing) io.err(`sous: serve.json could not be written: ${(error as Error).message}`);
+      failing = true;
     }
   };
   beat();
