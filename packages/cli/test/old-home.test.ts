@@ -162,6 +162,25 @@ test("the built sous works in a home the old sous left, and leaves every old fil
   assert.notEqual(w.git(w.projectDir, "branch", "--list", `sous/${OLD_ID}`), "", "the old run's branch is still there");
   assert.match(w.git(w.projectDir, "worktree", "list"), new RegExp(join(w.home, "worktrees", OLD_ID).replace(/[.*+?^${}()|[\]\\]/g, "\\$&")));
 
+  // The old schedules.json, a list, is no state of this sous: a schedule turns on, the list and the
+  // page show it, and the page has no schedules problem. A cron of 1 January never fires here.
+  w.write(".sous/workflows/nightly.md", ["---", "on:", '  schedule: "0 9 1 1 *"', "team:", "  fixer:", "    to: [done]", "---", "Fix the bug.", ""].join("\n"));
+  const on = await w.sous("schedule", "on", "nightly");
+  assert.equal(on.code, 0, said(on));
+  const scheduled = await w.sous("schedule", "--json");
+  assert.equal(scheduled.code, 0, said(scheduled));
+  const rows = (JSON.parse(scheduled.stdout) as { schedules: Array<{ project: string; workflow: string; state: string }> }).schedules;
+  assert.deepEqual(
+    rows.filter((row) => row.workflow === "nightly").map((row) => [row.project, row.state]),
+    [[w.projectDir, "on"]],
+  );
+  const paged = await api<Home>(url, "/api/home");
+  assert.equal(paged.schedulesProblem, undefined, `the page has a schedules problem: ${paged.schedulesProblem}`);
+  assert.deepEqual(
+    paged.schedules.map((row) => [row.project.dir, row.workflow, row.state]),
+    [[w.projectDir, "nightly", "on"]],
+  );
+
   // Every old file and folder is still there, unchanged.
   const after = snapshot(w.home);
   const changed = [...before].filter(([path, text]) => !after.has(path) || after.get(path) !== text).map(([path]) => path);
