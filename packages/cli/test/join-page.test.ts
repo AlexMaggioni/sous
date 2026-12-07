@@ -185,6 +185,8 @@ test("a helper's join names the helper run and its start member, and opens that 
   const id = await start(w, "Get help.");
   await w.until("the helper to start", () => (recordOf(w, id).helpers ?? []).length === 1);
   const helperId = recordOf(w, id).helpers![0]!.id;
+  // The parent lists the helper before the helper's record is written, so wait for the record too.
+  await w.until("the helper's record", () => existsSync(runOf(w, helperId).record));
   const helper = recordOf(w, helperId);
   await hasSession(w, helperId, helper.team.start);
 
