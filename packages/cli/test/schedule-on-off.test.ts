@@ -247,6 +247,22 @@ test("sous schedule on for a file with no on: block exits 1", async (t) => {
   assert.equal(existsSync(stateFile(w)), false);
 });
 
+test("sous schedule on for a file with a required input and no on: block says it has no on: block", async (t) => {
+  const w = tokyo(t);
+  const ticket = ["---", "inputs:", "  ticket: { required: true }", "team:", "  scout:", "    to: [done]", "---", "Work on {{ticket}}.", ""].join("\n");
+  w.workflow("ticket", ticket);
+  // The missing input is a problem of binding, which a run has, and not of the file (DESIGN step 2).
+  const plain = await w.sous("schedule", "on", "ticket");
+  assert.equal(plain.code, 1);
+  assert.equal(plain.stdout, "");
+  assert.equal(plain.stderr, "sous: ticket has no on: block, so it has no schedule.\n");
+  const json = await w.sous("schedule", "on", "ticket", "--json");
+  assert.equal(json.code, 1);
+  assert.equal(json.stdout, "");
+  assert.equal(json.stderr, "sous: ticket has no on: block, so it has no schedule.\n");
+  assert.equal(existsSync(stateFile(w)), false);
+});
+
 test("a schedule-state.json that does not parse or has the wrong shape stops on and off, and stays as it is", async (t) => {
   const w = tokyo(t);
   w.workflow("scout", scout(...HOURLY));
