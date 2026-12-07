@@ -1,0 +1,143 @@
+# gate 14, commit 5c928441, 2026-12-07T04:08:06Z
+== the changelog's 0.2.0 section describes the sous: line
+     says: A `sous:` line, at the top of a workflow or on a member, sets which `sous` commands a member may call from its shell
+     says: `false` for none, or a list such as `[run, status]`
+     says: A refused call exits 2, and the run's thread gets a note
+     says: `SOUS_RUN_ID` and `SOUS_MEMBER`
+     says: A helper whose workflow has no top line takes its starter's line
+   ok
+== the changelog describes schedules, sous schedule and the round in sous serve
+     says: ### Schedules
+     says: A workflow with an `on:` block runs on a schedule
+     says: a cron line of five fields in the machine's local time
+     says: `inputs`, `hands_off` and `overseer`
+     says: `sous check` names a bad cron line
+     says: `sous schedule [on|off <workflow>] [--json]`
+     says: `sous schedule on <workflow>` turns the schedule on
+     says: While `sous serve` runs, it checks the schedules each 30 seconds
+     says: sous skips a minute while the schedule's own last run is running
+     says: it fires once, for the last of them
+     says: is held until you turn it on again
+     says: say when nothing is awake to fire the schedules
+     code: packages/cli/src/serve.ts has const EVERY = 30_000;
+   ok
+== the changelog describes sous service, recovery and the three scouts
+     says: `sous service install|uninstall|status [--json]`
+     says: `sous service install` installs a launchd agent on macOS, `run.sous.serve`, or a systemd user unit on Linux, `sous-serve.service`, that runs `sous serve --no-open` at each login
+     says: `sous service uninstall` removes it, and `sous service status` says whether it runs
+     says: `sous serve` resumes a run whose worker died
+     says: at most three times and at least a minute apart
+     says: Three scout examples: a textkit scout that claims the Todo tickets in `tickets/`
+     says: scouts for Linear and for GitHub issues
+     code: packages/cli/src/service.ts has const LABEL = "run.sous.serve";
+     code: packages/cli/src/service.ts has const UNIT = "sous-serve.service";
+     code: packages/cli/src/recovery.ts has const BOUND = 3;
+     code: packages/cli/src/recovery.ts has const WAIT_MS = 60_000;
+   ok
+== the skill describes the sous: line
+     says: `sous: [run, status]` on a member, or at the top, lets it call only those `sous` commands from its shell, and `sous: false` none
+     says: No line means any command
+     says: A member with no line of its own takes the top line
+     says: exits 2 with a message that starts "The member <name> may"
+     says: never unset `SOUS_MEMBER` or `SOUS_RUN_ID`
+     code: packages/cli/src/limits.ts has throw new Usage(`The member ${mark.member} may call 
+     code: packages/cli/src/limits.ts has throw new Usage(`The member ${mark.member} may not call sous
+   ok
+== the skill says how to turn a schedule on
+     says: ## Run it on a schedule
+     says: An `on:` block makes a workflow fire on a cron line, in the machine's local time. Quote the line
+     says: on: schedule: "0 * * * *"
+     says: hands_off: true
+     says: Run `sous schedule on <name>` in the project to turn it on, `sous schedule off <name>` to turn it off, and `sous schedule` to list each schedule
+     says: A schedule fires only while `sous serve` runs
+     says: When the command says "Nothing fires schedules now", tell the user to run `sous serve`, or `sous service install` to start it at each login
+     says: Install the service only when the user asks
+     code: packages/cli/src/schedules.ts has const NOTICE = "Nothing fires schedules now.
+   ok
+== the skill says how to write a scout
+     says: A scout is a workflow on a schedule that finds work and starts a run for each item with `sous run <workflow> --ticket "<text>"`
+     says: Give it `place: folder`, `hands_off: true` and `sous: [run, status]`
+     says: Have it claim each item before it starts the run
+     says: three scouts, for a folder of tickets, Linear and GitHub
+   ok
+== sous help has the sous schedule and sous service lines
+   $ sous help
+     exit 0
+     stdout: sous runs a team of agent sessions that hand work to each other, in the background.
+     stdout: 
+     stdout:   sous run [--team a,b] "<prompt>"     one session, named agent, or a chain: a hands to b, then done
+     stdout:   sous run <workflow> [--input value]  .sous/workflows/<name>.md, then ~/.sous/workflows
+     stdout:     --wait, --json        follow the run and print its result; print { id } as JSON
+     stdout:     --hands-off, --overseer <agent>   nobody answers questions, or that agent does in your place
+     help: sous runs a team of agent sessions that hand work to each other, in the background.
+     help: 
+     help:   sous run [--team a,b] "<prompt>"     one session, named agent, or a chain: a hands to b, then done
+     help:   sous run <workflow> [--input value]  .sous/workflows/<name>.md, then ~/.sous/workflows
+     help:     --wait, --json        follow the run and print its result; print { id } as JSON
+     help:     --hands-off, --overseer <agent>   nobody answers questions, or that agent does in your place
+     help:     --set <member>.effort=<level> or <member>.model=<name>, on run and on resume
+     help:     --env-file <path>     variables for each turn and route command, read again each time
+     help:   sous wait <run> [--timeout N] [--json]   wait for the run to end, N seconds at most
+     help:   sous status [run] [--json]           runs and helpers, what needs you first, or one run's thread
+     help:   sous log <run> [-f]                  the messages in full, -f follows the run
+     help:   sous tell <run> [member|a,b] "<text>"   answer a question, or tell members, also mid-turn
+     help:   sous approve <run> [member] [--note "<text>"]   approve what waits for you, with a note
+     help:   sous join <run> <member>             open the member's session here; it goes on when you leave
+     help:   sous stop <run>, sous resume <run>   stop and keep the sessions; go on after a stop or a kill
+     help:   sous discard <run>                   delete a run that ended, its worktrees and its branches
+     help:   sous check <workflow|agent> [--input value]    name the problems of a workflow or agent file
+     help:   sous serve [--port N] [--no-open]    a page of the runs, to watch, answer and approve them
+     help:   sous schedule [on|off <workflow>] [--json]   turn a workflow's schedule on or off, or list them
+     help:   sous service install|uninstall|status [--json], sous version   sous serve at login; the version
+     help: Members hand on with handoff(to, message), and start(name, prompt) starts a helper run.
+     help: Agent files: .claude/agents/<name>.md, ~/.claude/agents/<name>.md, .codex/agents/<name>.toml.
+     help: Exit codes of wait and run --wait: 0 done, 1 failed, 2 wrong call or unknown run,
+     help: 3 waits for the person, 4 stopped, 5 --timeout passed. check exits 1 on a problem.
+     has the line:   sous schedule [on|off <workflow>] [--json]   turn a workflow's schedule on or off, or list them
+     has the line:   sous service install|uninstall|status [--json], sous version   sous serve at login; the version
+   ok
+== sous help stays at 24 lines of at most 100 columns
+     measured: 24 lines, the longest 100 columns (bars: 24 lines, 100 columns)
+   ok
+== sous help describes the sous: line
+     WANT a line of sous help that names the sous: line of a workflow, which limits the sous commands a member may call. No line of the help has 'sous:'.
+   FAILED (exit 1)
+== examples/README.md describes the three scouts, with their sous: line and schedule
+     says: ### The scout
+     says: `scout.md` runs at the top of each hour, hands-off
+     says: claims it by changing the line to `Status: In progress`, and starts a ticket run
+     says: Its `sous: [run, status]` line lets it call only those two commands
+     says: TK-3 says `Status: Backlog`, so the scout leaves it
+     says: sous schedule on scout
+     says: while sous serve runs
+     says: ## Scouts
+     says: `linear-scout.md` reads the Todo issues of a Linear team through the Linear MCP server, moves each to In Progress, then runs `sous run <workflow> --ticket <key>`
+     says: `linear_team`, a team key such as `ENG`, and `workflow`, `factory` by default
+     says: `github-scout.md` lists the open issues of the repository with the label `sous`
+     says: It adds the label `sous-claimed` to each and skips those that have it
+     says: `label`, `sous` by default, and `workflow`, `ticket` by default
+     says: set its inputs in its `on:` block
+     says: sous schedule on linear-scout
+     says: Under `sous service`, the scout finds `gh` through the PATH that `sous service install` saved
+     exists: examples/textkit/.sous/workflows/scout.md
+     exists: examples/scouts/.sous/workflows/linear-scout.md
+     exists: examples/scouts/.sous/workflows/github-scout.md
+   ok
+== the Linear and GitHub scouts pass sous check
+   $ sous check linear-scout
+     exit 0
+     stdout: /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.63A7vR/project/.sous/workflows/linear-scout.md is fine.
+   $ sous check github-scout
+     exit 0
+     stdout: /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.63A7vR/project/.sous/workflows/github-scout.md is fine.
+     no run in the home
+   ok
+== the textkit scout passes sous check
+textkit is ready in /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.UbNe0K/project
+   $ sous check scout
+     exit 0
+     stdout: /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.UbNe0K/project/.sous/workflows/scout.md is fine.
+     the copy is unchanged
+     no run in the home
+   ok
+gate 14: FAILED, see /Users/alexmaggioni/.paradev/worktrees/sous/tried-use-sous-had-e9b17178/docs/proof/schedules/gate-14/run.log
