@@ -8,6 +8,8 @@ import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import type { Home } from "@sous-run/view";
+import { homePaths } from "../src/home.js";
+import { serviceInstalled, serviceSetup } from "../src/service.js";
 import { world } from "./helpers/world.js";
 
 /** GET /api/home. */
@@ -29,9 +31,13 @@ test("Home's service is true while the service file is there, and false without 
   const file = process.platform === "darwin" ? join(user, "Library", "LaunchAgents", "run.sous.serve.plist") : join(config, "systemd", "user", "sous-serve.service");
   const url = await w.serve();
 
+  // The served sous's setup, as main.ts makes it there, so the file is where install would put it.
+  const setup = { ...serviceSetup(homePaths(w.home), []), userHome: user, env: { XDG_CONFIG_HOME: config } };
+
   assert.equal((await home(url)).service, false, "no file yet");
   mkdirSync(dirname(file), { recursive: true });
   writeFileSync(file, "written by the test\n");
+  assert.equal(serviceInstalled(setup), true, `${file} is where serviceSetup puts the service file`);
   assert.equal((await home(url)).service, true, `${file} is there`);
   rmSync(file);
   assert.equal((await home(url)).service, false, `${file} is gone`);
