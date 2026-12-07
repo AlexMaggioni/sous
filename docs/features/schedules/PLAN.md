@@ -473,3 +473,9 @@ recommended answer of "Choices left to the design".
   blocker left. Gate 12 failed at f2ef62df (741cd663): at 375 wide, Home's Next cuts its next time
   and a hold's reason. Under way: that fix, on a branch from stage 6's fixes. Then gate 12 again,
   and stage 8.
+- 2026-12-07. Gates 1 to 14 pass. Gates 1 to 11, 13 and 14 passed again at 6e158ed8 (344b9ab5),
+  gates 3 and 13 without their live stories, whose logs stay. Gate 11's list of test files now
+  lets stage 6's `serve-service.test.ts` name `launchctl` in a comment. The fix for Next at 375
+  took three reviews, each with a blocker in a long name or in the new cut check, and is in
+  eb908480 to 87c181a5 (decision 74). Gate 12 passed at 87c181a5 (06281688). Next is stage 8:
+  `pnpm test`, the push and the pull request.
