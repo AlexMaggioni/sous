@@ -59,6 +59,44 @@ test("a run a limited member starts with sous run has no SOUS_MEMBER in its rout
   assert.deepEqual(refusals(w, second), []);
 });
 
+test("a run a limited member starts with sous run keeps its own sous: line, not the starter's", async (t) => {
+  const w = world(t);
+  const started = join(w.dir, "started.txt");
+  const outs = (name: string) => [join(w.dir, `${name}.out`), join(w.dir, `${name}.err`), join(w.dir, `${name}.code`)] as const;
+  const call = (name: string, command: string) => {
+    const [out, err, code] = outs(name);
+    return `${command} > ${JSON.stringify(out)} 2> ${JSON.stringify(err)}; echo $? > ${JSON.stringify(code)}`;
+  };
+  const read = (name: string) => outs(name).map((path) => readFileSync(path, "utf8"));
+
+  w.rules([
+    { match: "Scout the issues", run: `sous run second > ${JSON.stringify(started)}`, calls: [handoff("Started the second run.", "done")], answer: "Done." },
+    { match: "Do the second task", run: `${call("status", "sous status")}; ${call("discard", "sous discard nothing")}`, calls: [handoff("Finished.", "done")], answer: "Done." },
+  ]);
+  w.workflow("scout", ["---", "start: scout", "team:", "  scout:", "    sous: [run]", "    to: [done]", "---", "Scout the issues.", ""].join("\n"));
+  const saved = homePaths(w.home).workflows;
+  mkdirSync(saved, { recursive: true });
+  writeFileSync(join(saved, "second.md"), ["---", "start: worker", "team:", "  worker:", "    sous: [status]", "    to: [done]", "---", "Do the second task.", ""].join("\n"));
+
+  const scout = await runToEnd(w, "scout");
+  assert.equal(scout.status, "done");
+  const second = readFileSync(started, "utf8").trim();
+  assert.notEqual(second, "");
+  const waited = await w.sousWith({ timeoutMs: 45_000 }, "wait", second, "--timeout", "30");
+  assert.equal(waited.code, 0, waited.stdout + waited.stderr);
+
+  assert.deepEqual(recordOf(w, second).team.members.worker?.sous, ["status"], "the record keeps the second workflow's line");
+  const [statusOut, statusErr, statusCode] = read("status");
+  assert.equal(statusCode.trim(), "0", `its own line lets the worker call sous status, which the scout's would refuse: ${statusErr}`);
+  assert.match(statusOut, new RegExp(second));
+  const [, discardErr, discardCode] = read("discard");
+  assert.equal(discardCode.trim(), "2");
+  assert.match(discardErr, /The member worker may call sous status\. sous discard is not one of them\./);
+  assert.equal(refusals(w, second).length, 1, "the refusal is a note in the second run's thread");
+  assert.match(refusals(w, second)[0]!, /^The member worker called sous discard/);
+  assert.deepEqual(refusals(w, scout.id), []);
+});
+
 test("runCommand gives its command no SOUS_MEMBER, even when its own process has one", async (t) => {
   const before = process.env.SOUS_MEMBER;
   t.after(() => {
