@@ -26,6 +26,16 @@ export interface Home { // GET /api/home
   projects: Project[]; // new B4, api.ts knownProjects, here first
   runs: RunRow[]; // helpers.ts topRuns, newest first
   userHome: string; // new, home.ts userHome, the person's home folder, so the page shows a path under it as ~/...
+  schedules: ScheduleRow[]; // schedules.ts scheduleRows, the entries that are on or held, by next time, held last
+  service: boolean; // service.ts, a service file is installed. serve.ts passes it to api.ts homeOf.
+  schedulesProblem?: string; // the Problem of a schedules.json that cannot be read (decision 62)
+}
+// schedules.ts Row, its project through api.ts projectOf. A last run that is gone or cannot be read
+// is left out, so lastRun.status is a RunStatus.
+export interface ScheduleRow {
+  project: Project; workflow: string; file?: string; cron?: string;
+  state: "on" | "off" | "held"; held?: string; next?: string;
+  lastRun?: { id: string; status: RunStatus }; lastSkip?: { at: string; minute: string; reason: string };
 }
 export interface RunRow {
   id: string; createdAt: string; endedAt?: string; result?: string; reason?: string; // RunRecord
@@ -60,6 +70,7 @@ export interface Run extends RunRow { // GET /api/runs/<id>
   members: MemberView[]; // workflow.ts Team.members, setup first
   thread: ThreadEntry[]; // store.ts readThread, through api.ts threadOf
   can: { tell: boolean; stop: boolean; resume: boolean; discard: boolean }; // new, built in api.ts runOf
+  schedule?: { project: string; workflow: string; minute: string }; // RunRecord.schedule, the schedule that started it (decision 63)
 }
 export interface TeamGraph {
   start: string; members: string[]; // workflow.ts Team.start and the Team.members keys, setup first
@@ -128,6 +139,14 @@ export interface WorkflowView extends WorkflowRow {
   team?: TeamGraph; // api.ts graphOf, every route and no counts. None when problems is not empty.
   runs: RunRow[]; // the last five runs of this file
   source: string; // the file's text, through redactKnownCredentials (decision 25)
+  schedule?: WorkflowSchedule; // catalog.ts workflowViewOf, when the file has an on: block and no problem
+}
+export interface WorkflowSchedule {
+  cron: string; said?: string; // workflow.ts OnBlock.schedule, and cron.ts said, none when it has no words for the line
+  inputs: Record<string, string>; handsOff: boolean; overseer?: string; // the OnBlock's
+  rows: ScheduleRow[]; // schedules.ts rowsFor, the entries whose workflow resolves to this file from their project
+  command?: string; // for a home folder's workflow, the command to type in a project (decision 8)
+  problem?: string; // the Problem of a schedules.json that cannot be read, with rows empty (decision 62)
 }
 
 // GET /api/agents and /api/agents/<name>?project=<dir>
@@ -176,3 +195,6 @@ export type AppId = "paradev" | "terminal" | "iterm" | "ghostty";
 export interface JoinApp { id: AppId; name: string } // new B6, command.ts joinApps
 export interface JoinApps { apps: JoinApp[] }
 export interface JoinRequest { member: string; app: AppId } // new B6, posted to /runs/<Join.run>/join
+// POST /schedules, as sous schedule on or off in the project. project is a known project's dir or
+// one with an entry in schedules.json (decision 65).
+export interface ScheduleRequest { project: string; workflow: string; on: boolean }

@@ -157,3 +157,14 @@ export function latest(cron: Cron, after: Date, upTo: Date): Date | undefined {
   }
   return undefined;
 }
+
+/**
+ * The words of a cron line in its common forms, or undefined for any other line and for one that
+ * does not parse. The forms: "every minute", "every 15 minutes" for a step that divides the hour,
+ * "every hour at minute 5", "every day at 09:00", "every weekday at 17:30" for days 1-5, "every
+ * Monday at 09:00", where day 0 and day 7 are both Sunday, and "on day 15 of each month at 09:00".
+ * Every field a form leaves out is `*`.
+ */
+export function said(line: string): string | undefined {
+  throw new Error(`said is not built yet: ${line}`);
+}

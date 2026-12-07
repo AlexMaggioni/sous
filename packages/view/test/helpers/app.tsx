@@ -29,7 +29,7 @@ export function runRow(id: string, title: string, status: RunStatus): RunRow {
 
 /** The body of /api/home with these runs, newest first. */
 export function homeWith(runs: RunRow[]): Home {
-  return { version: "0.9.0", here: web, projects: [web], runs, userHome: "/home/me" };
+  return { version: "0.9.0", here: web, projects: [web], runs, userHome: "/home/me", schedules: [], service: false };
 }
 
 /** A POST the page sent: its path, its content-type and its body read as JSON. */
