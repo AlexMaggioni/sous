@@ -177,12 +177,8 @@ What this sous does with what 0.1.0 left:
 - This sous shares the home, `~/.sous`, with 0.1.0. It reads `claudePath` and `codexPath` from
   `config.json`, its own runs under `runs/<id>/run.json` and the `.md` workflows. It leaves every
   other file and folder of 0.1.0 as it is and ignores it: the old runs under `runs/projects/`,
-  `records/`, `inbox/`, `logs/`, the old worktrees and their `sous/<run>` branches, the accounts
-  and the `.js` workflows. Delete them by hand when you no longer want them.
-- 0.1.0 kept its schedules in `~/.sous/schedules.json`, the file this sous keeps its own schedules
-  in. This sous cannot read the old list, so `sous schedule` exits 1 with "cannot be read", and no
-  schedule fires until the file is gone. Delete it, or move it out of `~/.sous`, after you stop
-  the 0.1.0 service.
+  `records/`, `inbox/`, `logs/`, the old worktrees and their `sous/<run>` branches, the schedules,
+  the accounts and the `.js` workflows. Delete them by hand when you no longer want them.
 - A name that stands for a `.js` or `.mjs` workflow of 0.1.0 makes `sous run` and `sous check`
   exit 2 with a message that names the file. The examples hold an `.md` workflow for each old
   example.

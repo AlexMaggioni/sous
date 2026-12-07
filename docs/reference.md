@@ -321,8 +321,8 @@ old. When a schedule is on and nothing is awake, `sous schedule` and `sous sched
 
 Two `sous serve` on one home both check the schedules, and a lock keeps each schedule to one run
 per minute. A check that fails prints "sous: the round failed: <message>", and the next one runs
-as usual. A `schedules.json` that cannot be read makes `sous schedule` exit 1 with
-"<home>/schedules.json cannot be read: <reason>.", and nothing fires until you fix it.
+as usual. A `schedule-state.json` that cannot be read makes `sous schedule` exit 1 with
+"<home>/schedule-state.json cannot be read: <reason>.", and nothing fires until you fix it.
 
 ## Recovery
 
@@ -408,12 +408,14 @@ and your home folder. A click on a group's head folds it, and the page remembers
 - Cmd+K (Ctrl+K) searches runs, workflows, agents, skills and MCP servers by name, title, project
   and description. Enter opens the one you pick. Cmd+B (Ctrl+B) hides the sidebar, and the page
   remembers it.
-- Home has a Next section while a schedule is on or held. It lists each one by its next time, with
-  its project, its last run, and its last skip or why it is held. When no service is installed, it
-  says that the schedules fire while this `sous serve` runs.
-- A workflow with an `on:` block has a Schedule section: its cron line in words, its inputs,
-  whether it runs hands-off, and a row per project with Turn on or Turn off. The buttons do what
-  `sous schedule on` and `off` do in that project. A workflow in `~/.sous/workflows` shows the
+- Home has a Next section while a schedule is on or held. It lists each one by its next time, held
+  ones last, with its project, its last run, and its last skip or why it is held. It also shows
+  when `schedule-state.json` cannot be read. When no service is installed, it says that the
+  schedules fire while this `sous serve` runs.
+- A workflow with an `on:` block has a Schedule section: its cron line and what it means in words,
+  its inputs, whether it runs hands-off, its overseer, and a row per project. An off row has Turn
+  on, an on row Turn off, and a held row says why, with Turn on again and Turn off. The buttons do
+  what `sous schedule on` and `off` do in that project. A workflow in `~/.sous/workflows` shows the
   command to type in a project instead of Turn on.
 - A run that a schedule started says so in its head, and links to the workflow.
 
@@ -451,12 +453,11 @@ folder where `sous` starts.
 | `runs/<run>/` | `run.json`, the record; `messages.jsonl`, the thread; `members.json`, each member's session and turns; `transcripts/`; `worker.log` |
 | `worktrees/<run>/` | the run's worktree, on the branch `sous/<run>` |
 | `workflows/` | the workflows every project can run |
-| `schedules.json` | each schedule: its project and workflow, whether it is on, its last run and its last 20 skips |
+| `schedule-state.json` | each schedule: its project and workflow, whether it is on, its last run and its last 20 skips |
 | `recovery.json` | the runs that recovery saw running, and how often it resumed each |
 | `serve.json` | the `pid`, `url` and `beat` of the `sous serve` that runs |
 | `serve.log` | what the service printed, on macOS |
 
-sous 0.1.0 kept other files in the same home. This sous leaves them as they are and ignores them,
-except `schedules.json`, which 0.1.0 wrote in another shape. The [changelog](../CHANGELOG.md) says
-what changed, how to stop the 0.1.0 service and `sous serve` before you upgrade, and what to do
-with that file.
+sous 0.1.0 kept other files in the same home. This sous leaves them as they are and ignores them.
+The [changelog](../CHANGELOG.md) says what changed, and how to stop the 0.1.0 service and
+`sous serve` before you upgrade.
