@@ -148,7 +148,8 @@ test("a project the page does not know, with no entry, is refused and changes no
   const { status, json } = await post(url, "/schedules", { project: other, workflow: "triager", on: true });
   assert.equal(status, 400, JSON.stringify(json));
   assert.equal(json.code, 2);
-  assert.equal(json.err, `There is no known project at ${other}.`);
+  // The same words as a start in a project the page does not know.
+  assert.equal(json.err, `sous: There is no known project at ${other}.`);
   assert.equal(existsSync(stateFile(w)), false, "nothing was written");
 });
 
