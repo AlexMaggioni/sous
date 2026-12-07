@@ -698,7 +698,10 @@ tests and its gate. `RoundDeps.resume` can go with them.
 The round resumes a run that some earlier round saw running and that it now finds interrupted
 (decision 5). `recovery.json` keeps the runs it saw, so the list lasts across a restart of
 `sous serve` and a restart of the machine. A run that the person stopped never resumes by itself,
-since `sous stop` makes it stopped, not interrupted.
+since `sous stop` makes it stopped, not interrupted. The worker takes SIGTERM as a stop too, so a
+run cut off by a clean shutdown, which sends SIGTERM first, ends stopped and stays so. A worker
+killed by SIGKILL or SIGHUP, or by a crash or a power cut, leaves the run interrupted, and the
+round resumes it.
 
 ```json
 {

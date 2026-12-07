@@ -1,6 +1,6 @@
 # Gate 10: recovery resumes a killed worker's run, up to the bound
 
-Verdict: passed, at commit 4e88a6db.
+Verdict: passed, at commit 4e88a6db, and again at 578fbcbd.
 
 > 10. The round resumes a run whose worker was killed, and stops trying at the bound.
 
@@ -45,7 +45,9 @@ and exits non-zero when any step fails. It takes about 25 seconds.
 `round-recover.test.ts` passed 3 of 3. `recovery.test.ts` and `recovery-errors.test.ts` passed 18
 of 18.
 
-The script ran twice at 4e88a6db, and every step passed both times. The log is from the second run.
+The script ran twice at 4e88a6db, and every step passed both times. It ran again at 578fbcbd,
+after `pnpm build`, with the fix that lets a `sous stop` win over the round's resume (f58f815d and
+59fcbdcc). Every step passed, and the log is from that run.
 When the script was ended with SIGTERM or SIGHUP while a worker ran, the trap left no worker or fake
 running.
 
