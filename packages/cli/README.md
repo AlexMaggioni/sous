@@ -51,6 +51,7 @@ skill an agent reads to drive `sous`. A packed `sous` also carries `view/`, the 
 | --- | --- |
 | `src/cli.ts` | the entry, which `bin` names as `dist/cli.js` |
 | `src/main.ts` | the commands, their flags and `sous help` |
+| `src/errors.ts` | the two errors a command throws: a wrong call, and a problem in what it names |
 | `src/runs.ts` | starting a run, its worker, and stopping the worker |
 | `src/worker.ts` | the worker, `sous _worker <run>`, which runs the loop and writes how the run ended |
 | `src/loop.ts` | who works next, each member's turns, and the rules of the handoff tool |

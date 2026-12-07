@@ -9,6 +9,7 @@ import { createHarness } from "@sous-run/harnesses";
 import { agentProblems, resolveAgent } from "./agents.js";
 import { joinApps, openIn, runByHand, shellWord } from "./command.js";
 import { runEnv } from "./env.js";
+import { Problem, Usage } from "./errors.js";
 import { helperTree, stopTree, topRuns } from "./helpers.js";
 import { endLeftovers, launchRun, loadWorkflow, sleep, startWorker } from "./runs.js";
 import { homePaths, readConfig, VERSION, type HomePaths } from "./home.js";
@@ -68,12 +69,6 @@ const EFFORTS: Record<ResolvedAgent["program"], string[]> = {
   claude: ["low", "medium", "high", "xhigh", "max"],
   codex: ["none", "minimal", "low", "medium", "high", "xhigh"],
 };
-
-/** A wrong call: exit 2 with the reason. */
-class Usage extends Error {}
-
-/** A problem in what the call names: exit 1 with the reason. */
-class Problem extends Error {}
 
 interface Parsed {
   positionals: string[];
