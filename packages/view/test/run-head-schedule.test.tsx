@@ -1,8 +1,8 @@
 import { screen } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type { Run } from "../src/api/contract.ts";
-import { RunHead } from "../src/pages/run-head.tsx";
-import { renderAt } from "./helpers/app.tsx";
+import { RunPage } from "../src/pages/run.tsx";
+import { homeWith, renderAt } from "./helpers/app.tsx";
 import { runs } from "./helpers/runs.ts";
 
 // The mark in a run's head (schedules DESIGN.md, "The page (stage 6)"): a run a schedule started
@@ -32,9 +32,11 @@ function scheduled(minute?: Date): Run {
   return minute ? { ...rest, schedule: { project: PROJECT, workflow: "triager", minute: minute.toISOString() } } : rest;
 }
 
-/** The meta line of the head of `run`, at the run's page. */
+/** The meta line of the run's head, once the page has read the run from /api/runs/<id>. */
 async function meta(run: Run): Promise<HTMLElement> {
-  await renderAt(<RunHead run={run} tab="team" onTab={() => undefined} />, `/runs/${run.id}`);
+  await renderAt(<RunPage id={run.id} search={{}} visited={0} />, `/runs/${run.id}`, homeWith([]), {
+    gets: { [`/api/runs/${run.id}`]: run },
+  });
   await screen.findByRole("heading", { level: 1, name: run.title });
   const found = document.querySelector(".run-top .meta");
   if (!(found instanceof HTMLElement)) throw new Error("the run head has no meta");
