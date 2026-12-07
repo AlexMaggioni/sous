@@ -1,6 +1,7 @@
 // The schedules of a home: <home>/schedules.json, with one entry per project and workflow, `sous
 // schedule on` and `off`, which turn one on and off for the project of the current folder, `sous
-// schedule`, which lists them, and the hold of an entry whose file changed.
+// schedule`, which lists them, the hold of an entry whose file changed, and the round, which fires
+// the schedules whose minute came.
 //
 // Pure: it reads and writes files only through store.ts, runs.ts and place.ts. The state file
 // changes only under the lock <home>/schedules.lock. Nothing stores the hold: it is worked out
@@ -8,7 +9,7 @@
 
 import { createHash } from "node:crypto";
 import { join } from "node:path";
-import { next, parseCron } from "./cron.js";
+import { latest, next, parseCron } from "./cron.js";
 import { Problem, Usage } from "./errors.js";
 import { userHome, type HomePaths } from "./home.js";
 import { isFolder } from "./place.js";
@@ -42,6 +43,135 @@ interface Entry {
   lastRun?: string;
   /** The last 20 skips, oldest first. */
   skips?: Skip[];
+}
+
+/** What the round asks `deps.start` to start: the schedule's workflow in its project, for one cron minute. */
+export type Fire = { project: string; workflow: string; on: OnBlock; minute: string };
+/** What the round needs from main.ts: a start that gives the run's id, and a resume (stage 4). */
+export type RoundDeps = { start(fire: Fire): string; resume?(id: string): Promise<void> };
+
+/** The most skips an entry keeps. */
+const SKIPS = 20;
+
+/**
+ * One round at `now`: for each entry that is on, the hold, then the last cron minute after its
+ * handled, which it marks under the lock and fires unless the last run is running, waiting or
+ * interrupted. Gives the ids of the runs it started. It reads the entries once, and reads each again
+ * under the lock, so a `sous schedule off` or `on` during the round wins. An entry whose work throws
+ * gets a skip with the error's message, and the round goes on. A schedules.json that cannot be read
+ * throws a Problem.
+ */
+export async function round(home: HomePaths, now: Date, deps: RoundDeps): Promise<string[]> {
+  const started: string[] = [];
+  for (const [index, entry] of readEntries(home).entries()) {
+    // The event loop's next turn between two entries, so the beat's timer can run.
+    if (index) await new Promise(setImmediate);
+    if (!entry.on) continue;
+    const at: { minute?: string } = {};
+    try {
+      const id = roundOne(home, entry, now, deps, at);
+      if (id !== undefined) started.push(id);
+    } catch (error) {
+      failed(home, entry, now, at.minute, (error as Error).message);
+    }
+  }
+  return started;
+}
+
+const sameAs = (seen: Pick<Entry, "project" | "workflow">) => (e: Entry) => e.project === seen.project && e.workflow === seen.workflow;
+
+/** Adds a skip to the entry and keeps the last 20. */
+function pushSkip(entry: Entry, skip: Skip): void {
+  entry.skips = [...(entry.skips ?? []), skip].slice(-SKIPS);
+}
+
+/**
+ * The round's work on one entry, `seen` as the round read it, steps 1 to 6 of "The round" in
+ * DESIGN.md. Gives the id of the run it started, if any. It puts the cron minute it handles in `at`
+ * as soon as it has one, for the skip of an error.
+ */
+function roundOne(home: HomePaths, seen: Entry, now: Date, deps: RoundDeps, at: { minute?: string }): string | undefined {
+  const same = sameAs(seen);
+  const { reason, loaded } = hold(home, seen);
+  const on = loaded?.on;
+  if (reason !== undefined || !on) {
+    // Held: a minute that passes while held never fires later.
+    const handled = minuteOf(now);
+    change(home, (entries) => {
+      const found = entries.find(same);
+      if (!found?.on || found.hash !== seen.hash || !(Date.parse(found.handled) < handled.getTime())) return { entry: undefined, write: false };
+      found.handled = handled.toISOString();
+      return { entry: undefined, write: true };
+    });
+    return undefined;
+  }
+  const read = parseCron(on.schedule);
+  if (!("cron" in read)) throw new Problem(`on.schedule: ${read.problem}`);
+  const due = latest(read.cron, new Date(seen.handled), now);
+  if (!due) return undefined;
+  const minute = due.toISOString();
+  at.minute = minute;
+  const go = change(home, (entries) => {
+    const found = entries.find(same);
+    // Off now, or turned on again with another block: a sous schedule off or on came in between.
+    // Handled at this minute or later: another process handled it.
+    if (!found?.on || found.hash !== seen.hash || Date.parse(found.handled) >= due.getTime()) return { entry: false, write: false };
+    found.handled = minute;
+    const busy = found.lastRun === undefined ? undefined : busyWords(home, found.lastRun);
+    if (busy) {
+      pushSkip(found, { at: now.toISOString(), minute, reason: `Its last run ${found.lastRun} ${busy}.` });
+      return { entry: false, write: true };
+    }
+    return { entry: true, write: true };
+  });
+  if (!go) return undefined;
+  // The start runs outside the lock: launchRun can take longer than the lock's ten seconds.
+  let id: string;
+  try {
+    id = deps.start({ project: seen.project, workflow: seen.workflow, on, minute });
+  } catch (error) {
+    change(home, (entries) => {
+      const found = entries.find(same);
+      if (found) pushSkip(found, { at: now.toISOString(), minute, reason: `The run could not start: ${(error as Error).message}` });
+      return { entry: undefined, write: found !== undefined };
+    });
+    return undefined;
+  }
+  change(home, (entries) => {
+    const found = entries.find(same);
+    if (found) found.lastRun = id;
+    return { entry: undefined, write: found !== undefined };
+  });
+  return id;
+}
+
+/** Why the last run stops the next fire, as the skip's words, or undefined when it does not: running, waiting or interrupted. A record that does not parse throws. */
+function busyWords(home: HomePaths, id: string): string | undefined {
+  const record = readRecord(runPaths(home, id));
+  const status = record && shownStatus(record);
+  if (status === "running") return "is running";
+  if (status === "waiting") return "is waiting for you";
+  if (status === "interrupted") return "is interrupted";
+  return undefined;
+}
+
+/**
+ * The skip of an entry whose work threw, with the message as its reason. With a cron minute, the
+ * entry's handled moves to it, so the next round does not try that minute again. Without one, the
+ * skip takes the start of now's minute, and a skip the same as the last one is not added again.
+ */
+function failed(home: HomePaths, seen: Entry, now: Date, minute: string | undefined, reason: string): void {
+  const same = sameAs(seen);
+  change(home, (entries) => {
+    const found = entries.find(same);
+    if (!found) return { entry: undefined, write: false };
+    const skip = { at: now.toISOString(), minute: minute ?? minuteOf(now).toISOString(), reason };
+    const last = found.skips?.at(-1);
+    if (minute === undefined && last?.minute === skip.minute && last.reason === reason) return { entry: undefined, write: false };
+    if (minute !== undefined && Date.parse(found.handled) < Date.parse(minute)) found.handled = minute;
+    pushSkip(found, skip);
+    return { entry: undefined, write: true };
+  });
 }
 
 /** What the list shows of an entry, and what --json prints for it. */
@@ -163,7 +293,7 @@ function list(home: HomePaths, json: boolean, cwd: string, out: (text: string) =
 function lineOf(row: Row): string {
   const state = row.state === "on" && row.next ? `on, next at ${local(new Date(row.next))}` : row.state;
   const parts = [`${row.workflow} in ${shown(row.project)}${row.cron === undefined ? "" : `, ${row.cron}`}: ${state}.`];
-  if (row.lastRun) parts.push(`Its last run ${row.lastRun.id} is ${row.lastRun.status}.`);
+  if (row.lastRun) parts.push(row.lastRun.status === "unreadable" ? `Its last run ${row.lastRun.id} cannot be read.` : `Its last run ${row.lastRun.id} is ${row.lastRun.status}.`);
   if (row.held !== undefined) parts.push(row.held);
   else if (row.lastSkip) parts.push(`Skipped ${local(new Date(row.lastSkip.minute))}: ${row.lastSkip.reason}`);
   return parts.join(" ");
@@ -270,8 +400,15 @@ function rowOf(home: HomePaths, entry: Pick<Entry, "project" | "workflow" | "on"
     if (at) row.next = at.toISOString();
   }
   if (entry.lastRun !== undefined) {
-    const record = readRecord(runPaths(home, entry.lastRun));
-    row.lastRun = { id: entry.lastRun, status: record ? shownStatus(record) : "gone" };
+    let status: string;
+    try {
+      const record = readRecord(runPaths(home, entry.lastRun));
+      status = record ? shownStatus(record) : "gone";
+    } catch {
+      // One record that does not parse never stops the list.
+      status = "unreadable";
+    }
+    row.lastRun = { id: entry.lastRun, status };
   }
   const skip = entry.skips?.at(-1);
   if (skip) row.lastSkip = skip;

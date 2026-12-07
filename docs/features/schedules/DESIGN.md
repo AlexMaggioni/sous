@@ -466,14 +466,16 @@ audit in ~/code/app, 30 2 * * 1: off.
 - Paths show as `~/...` when they are under the person's home folder, in the hold's reasons too.
 - "next at" shows only for `on`. It is `next(cron, now)`.
 - The last run reads "Its last run <id> is <status>." with the status that `shownStatus` gives,
-  or "Its last run <id> is gone." when its record is gone. It is left out when there is none.
+  or "Its last run <id> is gone." when its record is gone. A record that does not parse reads "Its
+  last run <id> cannot be read.", and the list still exits 0. It is left out when there is none.
 - The last skip comes after the last run, as "Skipped <minute>: <reason>". A held entry shows the
   hold's reason instead.
 - With no entry and no workflow with a block, it prints "No schedules."
 - The time in "It runs next at <time>." of `sous schedule on` takes the same form.
 
-Under `--json`, `lastRun.status` is `gone` when the run's record is gone, and `lastRun` is absent
-when there is none. The awake notice is never printed under `--json`, since `awake` says it.
+Under `--json`, `lastRun.status` is `gone` when the run's record is gone, `unreadable` when it
+does not parse, and `lastRun` is absent when there is none. The awake notice is never printed
+under `--json`, since `awake` says it.
 
 `sous schedule` with another word than `on` or `off` exits 2 with "sous schedule takes on
 <workflow>, off <workflow>, or nothing." A `schedules.json` that does not parse, or whose shape is
@@ -578,8 +580,11 @@ For each entry that is on:
 
 An entry whose work throws, such as for a `lastRun` record that does not parse, gets a skip with
 the message as its reason, and the round goes on to the next entry. One bad record never stops the
-other schedules. A `schedules.json` that does not parse stops the whole round, as it stops `sous
-schedule` (stage 2), and `sous serve` prints the round's failure each 30 seconds until it is fixed.
+other schedules. When the round had found the cron minute, the skip takes it and `handled` moves to
+it, so the next round does not try that minute again. Otherwise the skip takes the start of the
+minute of `now`, and a skip with the same minute and reason as the last one is not added twice.
+A `schedules.json` that does not parse stops the whole round, as it stops `sous schedule` (stage
+2), and `sous serve` prints the round's failure each 30 seconds until it is fixed.
 
 The lock covers the mark and the skip test, not the start (decision 19). `launchRun` makes a
 worktree and can take longer than the lock's ten seconds. The mark comes first, so a second
