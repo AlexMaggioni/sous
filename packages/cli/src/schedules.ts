@@ -242,8 +242,10 @@ export function schedule(home: HomePaths, words: string[], json: boolean, cwd: s
 function turnOn(home: HomePaths, name: string, json: boolean, cwd: string, out: (text: string) => void): number {
   const loaded = loadWorkflow(name, {}, cwd, home.workflows);
   if (!loaded) throw new Usage(`No workflow ${name} in ${cwd} or in ${home.workflows}.`);
-  // As sous check: a file with a block is checked with its on.inputs, which parseWorkflow binds.
-  const problems = loaded.on ? loaded.fileProblems : loaded.problems;
+  // The file's own problems, the ones a fired run reports. With a block they include binding its
+  // on.inputs, as sous check does. Without one, parseWorkflow binds no inputs, so a required input
+  // is no problem here, and the refusal below says the file has no schedule.
+  const problems = loaded.fileProblems;
   if (problems.length) {
     // Under --json, stdout holds one object or nothing, so the problems go to stderr.
     const said = [`${loaded.file} has ${problems.length === 1 ? "a problem" : `${problems.length} problems`}:`, ...problems.map((p) => `- ${p}`)];
