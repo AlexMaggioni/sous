@@ -38,7 +38,16 @@ The words are the command names that `main.ts` dispatches, other than the intern
 `serve`, `schedule`, `service`, `help` and `version` (decision 14). A word covers the command with
 any subcommand and any argument, so `schedule` allows `sous schedule on`. A word that is not one
 of these is a problem: "sous: in member triager names discrd, which is not a sous command. The
-commands are run, wait, ...". `help` and `version` may be listed, and always work anyway.
+commands are run, wait, ... help and version." On the top line it reads "sous: names discrd,
+...". `help` and `version` may be listed, and always work anyway. `schedule` and `service` are
+words from stage 1 on, before their commands exist, so a line written early stays valid.
+
+The list of words lives in `workflow.ts`, beside the check that uses it. `store.ts` imports
+`workflow.ts`, and `limits.ts` imports `store.ts`, so a list in `limits.ts` would make an import
+cycle.
+
+`sous check` names the problem, and `sous run` of a workflow with a bad line exits 1 with the
+problem, as for any other problem of the file.
 
 `workflow.ts` reads the key into the team:
 
@@ -87,26 +96,38 @@ Where they are removed:
   command of the new run would be checked under it.
 - **A route command.** `command.ts` line 42 builds `{ ...process.env, ...options.env, SOUS_RUN_ID:
   options.runId }`. It removes `SOUS_MEMBER` from that environment. The worker has none already, so
-  this guards against a later change. Route commands keep `SOUS_RUN_ID`, as today, and stay
-  unlimited.
+  this guards against a later change, and no test can tell it apart from the worker's removal.
+  Route commands keep `SOUS_RUN_ID`, as today, and stay unlimited.
 - **`sous serve`.** It calls `forgetMemberMark()` when it starts (decision 22). The terminals it
   opens for Join, the browser it opens and the runs its round starts then never get them. Stage 1
-  builds and tests this, with the rest of the marker.
+  builds this, with the rest of the marker. Its test is weak until stage 3: a `sous serve` started
+  with the marker shows the page, since the page never goes through the check.
 - **The service file.** It keeps a short list of variables (decision 11), and these two are not in
   it.
 - **The tests.** `test/with-temp-home.mjs` removes `SOUS_RUN_ID` already. It removes `SOUS_MEMBER`
   too, so a test started from a member's shell runs as the person would. The `DROPPED` list in
   `packages/cli/test/helpers/world.ts`, which each sous a test world starts goes without, gets
-  `SOUS_MEMBER` beside `SOUS_RUN_ID`.
+  `SOUS_MEMBER` beside `SOUS_RUN_ID`. The live world in `test/live/world.ts` drops both as well.
+
+The tests see `personEnv()` through what a worker passes on. A route command of a run started
+under the marker records its environment, and it has no `SOUS_MEMBER`. The worker itself is
+started by `sous run`, so the test of the removal starts that `sous run` with the marker set.
+
+A turn now always has `SOUS_RUN_ID`. Before, a member's shell had it only when a route command
+ran. The implement-ticket example's `lock-tests.sh` and `checks.sh` used `${SOUS_RUN_ID:?}` to
+stop a person who ran them by hand, and a member's shell would now pass that guard. Each script
+also refuses when `SOUS_MEMBER` is set, with "Only a handoff runs this script.", since a route
+command never has it.
 
 ### The check
 
 `main()` in `main.ts` runs one check before it calls `command()`. `pageAction` calls `command()`
 directly for the page's buttons, so the page is never checked. The page acts for the person.
 
-The check is `limit(name, mark, home)` in a new pure file, `limits.ts`, which also holds the list
-of words. `main()` calls it with `memberMark()` and the name it dispatches, which is `help` when
-`sous` has no argument.
+The check is `limit(name, mark, home)` in a new pure file, `limits.ts`. `main()` calls it with
+`memberMark()` and the name it dispatches, which is `help` when `sous` has no argument.
+`memberMark()` gives an empty `SOUS_RUN_ID` as an empty run id, which no run has, so a member
+with `SOUS_MEMBER` set and no run id is an unknown member.
 
 ```
 limit(name, mark, home):
@@ -127,7 +148,8 @@ The forms that always pass are `sous` with no argument, `sous help`, `sous --hel
 only the first argument, so `sous run --help` is a call of `run`.
 
 The note is best effort. A note that cannot be written, such as when the run's lock stays taken
-past its ten seconds, is dropped, and the refusal still exits 2 with its message.
+past the 20 seconds that `locked` in `store.ts` waits, is dropped, and the refusal still exits 2
+with its message.
 
 `Usage` and `Problem` are private classes of `main.ts` today, and `guarded` turns a `Usage` into
 exit 2 and any other error into exit 1. They move into a new pure file, `errors.ts`, which
@@ -146,7 +168,9 @@ exit 2 and any other error into exit 1. They move into a new pure file, `errors.
 The messages, exactly:
 
 - A list: "The member triager may call sous run and sous status. sous discard is not one of
-  them." Three or more join with commas and "and".
+  them." Three or more join with commas and "and". The words keep the line's order, once each.
+  `help` and `version` are left out of "may call", since they always pass, and a line that lists
+  only them reads as `false`.
 - `false` or `[]`: "The member triager may not call sous, other than sous help and sous version.
   sous discard is refused."
 - Unknown run or member: "SOUS_MEMBER names the member triager of run r-1, and sous cannot find
@@ -163,6 +187,13 @@ The line keeps a member to its job. It is not a security boundary (decision 16).
 removes `SOUS_MEMBER` from its environment calls sous as the person, and sous does not try to stop
 that. sous never removes a member's shell, tools or MCP servers. The line covers the `sous`
 command only. The `start` tool, which starts helpers, has its own key, `helpers: false`.
+
+A Codex member works in Codex's workspace-write sandbox, where its shell may write only the
+workspace and the temporary folder, with no network. A `sous` command that writes the home, such
+as `sous run` or the refusal's note, goes outside it. Codex then asks its own reviewer, and sous
+accepts what reaches it, as `docs/reference.md` says under "What members may do". This design
+does not widen the sandbox. The live Codex story keeps its home under the temporary folder, so it
+does not prove a write to `~/.sous`. `owner-check.md` names this for the owner to try by hand.
 
 ### A helper's line
 
@@ -831,6 +862,13 @@ Two live stories, one per agent.
 The note proves that the marker reached the member's own shell, since only a process with
 `SOUS_MEMBER` set can write it.
 
+The live world in `test/live/world.ts` needs four things for these stories. It drops
+`SOUS_MEMBER` and `SOUS_RUN_ID`, so a story started from a member's shell runs as the person. It
+puts a folder with a `sous` that runs the built cli first on the PATH. It writes a Codex agent
+file. It checks that each Codex turn ran on `gpt-6-luna`, as `assertHaiku` does for Claude. The
+home sits under the temporary folder, which Codex's "agent" mode lets a shell write, so the note
+can be written there.
+
 ## The docs (stage 7)
 
 - `CHANGELOG.md`: the 0.2.0 (unreleased) section gets the `sous:` line, schedules, `sous
@@ -848,7 +886,7 @@ The note proves that the marker reached the member's own shell, since only a pro
 
 | Stage | Files |
 | --- | --- |
-| 1 | `errors.ts` (new: `Usage` and `Problem`), `limits.ts` (new: the words and the check), `home.ts` (`memberMark`, `personEnv`, `forgetMemberMark`), `workflow.ts` (the key and its check), `main.ts` (`limit` in `main()`, the marker in `joinRun`), `loop.ts` (the marker in `step.env`), `runs.ts` (`startWorker` with `personEnv()`), `command.ts` (no `SOUS_MEMBER` for a route command), `helpers.ts` (the inherited line), `serve.ts` (`forgetMemberMark` at its start), `test/with-temp-home.mjs` and `test/helpers/world.ts` (`SOUS_MEMBER` dropped), the live refusal stories |
+| 1 | `errors.ts` (new: `Usage` and `Problem`), `limits.ts` (new: the check and its messages), `home.ts` (`memberMark`, `personEnv`, `forgetMemberMark`), `workflow.ts` (the key, the list of words and the check), `main.ts` (`limit` in `main()`, the marker in `joinRun`), `loop.ts` (the marker in `step.env`), `runs.ts` (`startWorker` with `personEnv()`), `command.ts` (no `SOUS_MEMBER` for a route command), `helpers.ts` (the inherited line), `serve.ts` (`forgetMemberMark` at its start), `test/with-temp-home.mjs` and `test/helpers/world.ts` (`SOUS_MEMBER` dropped), the implement-ticket example's two guards, `test/live/world.ts` and the live refusal stories |
 | 2 | `cron.ts` (new), `workflow.ts` (the `on:` block, its check, `on` and `frontmatter` from `parseWorkflow`), `runs.ts` (`loadWorkflow` passes them through), `store.ts` (`lockFile`, `readState`, `writeState`), `schedules.ts` (new: the state file, on, off, the list, the hold), `main.ts` (the `schedule` command and its help) |
 | 3 | `schedules.ts` (the round), `runs.ts` and `store.ts` (the `schedule` mark), `main.ts` (`deps.start`, the mark through `startRun`, `_round`, `sous status`), `serve.ts` (the round's timer, the beat's timer, `serve.json`) |
 | 4 | `recovery.ts` (new), `main.ts` (`deps.resume`), `schedules.ts` (one call) |
@@ -958,3 +996,7 @@ The note proves that the marker reached the member's own shell, since only a pro
     same file from any folder.
 37. **The service holds no token.** A fired run uses the logins in the folders of Claude Code and
     Codex, and a login that lives only in a shell's token fails there.
+38. **The implement-ticket guards** refuse when `SOUS_MEMBER` is set, since every turn now has
+    `SOUS_RUN_ID` and that guard alone no longer stops a member that runs them by hand.
+39. **A Codex member's sandbox** stays as it is. A `sous` command that writes the home goes
+    through Codex's approval, and the owner tries a Codex scout on `~/.sous` by hand.

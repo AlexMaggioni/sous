@@ -375,6 +375,8 @@ recommended answer of "Choices left to the design".
 35. The page shows no awake notice, only a line when no service is installed.
 36. `sous schedule on` and `off` take a name, never a path.
 37. The service holds no token.
+38. The implement-ticket guards also refuse under `SOUS_MEMBER`.
+39. A Codex member's sandbox stays as it is, and the owner tries a Codex scout by hand.
 
 ## State
 
