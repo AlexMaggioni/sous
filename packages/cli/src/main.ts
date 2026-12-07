@@ -3,7 +3,7 @@
 // person's terminal.
 
 import type { AppId, Project, StartRequest } from "@sous-run/view";
-import { existsSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { createHarness } from "@sous-run/harnesses";
 import { agentProblems, resolveAgent } from "./agents.js";
@@ -17,6 +17,7 @@ import { limit } from "./limits.js";
 import { memberPlaceId, removePlace } from "./place.js";
 import { round, schedule, type RoundDeps } from "./schedules.js";
 import { serve, type Answer, type PageAction } from "./serve.js";
+import { installService, serviceSetup, serviceStatus, uninstallService } from "./service.js";
 import { joinRefusal, listLine, logEntries, needsYou, openQuestion, question, shownStatus, statusJson, statusText, threadLine, type Shown } from "./show.js";
 import {
   alive,
@@ -60,7 +61,7 @@ const HELP = `sous runs a team of agent sessions that hand work to each other, i
   sous check <workflow|agent> [--input value]    name the problems of a workflow or agent file
   sous serve [--port N] [--no-open]    a page of the runs, to watch, answer and approve them
   sous schedule [on|off <workflow>] [--json]   turn a workflow's schedule on or off, or list them
-  sous version, sous help
+  sous service install|uninstall|status [--json]   sous serve at each login. sous version, sous help
 Members hand on with handoff(to, message), and start(name, prompt) starts a helper run.
 Agent files: .claude/agents/<name>.md, ~/.claude/agents/<name>.md, .codex/agents/<name>.toml.
 Exit codes of wait and run --wait: 0 done, 1 failed, 2 wrong call or unknown run,
@@ -748,6 +749,16 @@ async function command(name: string, args: string[], home: HomePaths, io: Io): P
     case "schedule": {
       const parsed = parseArgs(args, { json: false });
       return schedule(home, parsed.positionals, parsed.flags.json === true, cwd, io.out);
+    }
+    case "service": {
+      const parsed = parseArgs(args, { json: false });
+      const [word, ...extra] = parsed.positionals;
+      if (extra.length || (word !== "install" && word !== "uninstall" && word !== "status")) throw new Usage("sous service takes install, uninstall or status.");
+      // The cli's real path, since a global install reaches it through a link that an upgrade can move.
+      const setup = serviceSetup(home, [process.execPath, ...process.execArgv, realpathSync(process.argv[1]!), "serve", "--no-open"]);
+      const json = parsed.flags.json === true;
+      if (word === "install") return installService(setup, json, io.out);
+      return word === "uninstall" ? uninstallService(setup, json, io.out) : serviceStatus(setup, json, io.out);
     }
     case "version":
       io.out(VERSION);
