@@ -494,8 +494,19 @@ export function rowsFor(home: HomePaths, file: string, now: Date): Row[] {
     .map((entry) => rowOf(home, entry, now));
 }
 
+/**
+ * The page's schedule action: sous schedule on or off with --json, in `project`. The project must
+ * be one of `known`, the folders the page knows, or have an entry in schedules.json, so an entry
+ * whose folder is gone can still be turned off. Another throws a Usage, as a start's does.
+ */
+export function scheduleFromPage(home: HomePaths, request: { project: string; workflow: string; on: boolean }, known: string[], out: (text: string) => void): number {
+  const { project, workflow, on } = request;
+  if (!known.includes(project) && !scheduledProjects(home).includes(project)) throw new Usage(`There is no known project at ${project}.`);
+  return schedule(home, [on ? "on" : "off", workflow], true, project, out);
+}
+
 /** The projects that have an entry in schedules.json, on or off. A schedules.json that cannot be read gives none. */
-export function scheduledProjects(home: HomePaths): string[] {
+function scheduledProjects(home: HomePaths): string[] {
   try {
     return [...new Set(readEntries(home).map((entry) => entry.project))];
   } catch (error) {

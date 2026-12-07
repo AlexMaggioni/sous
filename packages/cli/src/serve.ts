@@ -25,11 +25,10 @@ import { agentRows, agentView, mcpRows, mcpView, skillRows, skillView, workflowR
 import { joinApps } from "./command.js";
 import { topRuns } from "./helpers.js";
 import { forgetMemberMark, type HomePaths } from "./home.js";
-import { scheduledProjects } from "./schedules.js";
 import { readRecord, readState, runPaths, writeState } from "./store.js";
 
 /** What a button or the box asks for, as the command of the same name. */
-export type PageAction = { act: "tell"; run: string; member?: string; members?: string[]; text: string } | { act: "approve"; run: string; member?: string; note?: string } | { act: "stop" | "resume" | "discard"; run: string } | { act: "start"; request: StartRequest; projects: Project[] } | { act: "join"; run: string; member: string; app: AppId } | { act: "schedule"; project: string; workflow: string; on: boolean };
+export type PageAction = { act: "tell"; run: string; member?: string; members?: string[]; text: string } | { act: "approve"; run: string; member?: string; note?: string } | { act: "stop" | "resume" | "discard"; run: string } | { act: "start"; request: StartRequest; projects: Project[] } | { act: "join"; run: string; member: string; app: AppId } | { act: "schedule"; project: string; workflow: string; on: boolean; projects: Project[] };
 
 /** What the command printed, and its exit code. */
 export interface Answer {
@@ -210,21 +209,20 @@ function startOf(body: Record<string, unknown>): StartRequest | string {
   return "The size is not session, team or workflow.";
 }
 
-/**
- * The schedule POST /schedules asks for, or the reason it is wrong. The project is a folder the
- * page knows, or one with an entry in schedules.json, so an entry whose folder is gone can still be
- * turned off. pageAction checks the workflow, as sous schedule does.
- */
-function scheduleOf(body: Record<string, unknown>, home: HomePaths, known: Project[]): ScheduleRequest | string {
+/** The schedule POST /schedules asks for, or the reason it is wrong. pageAction checks the project and the workflow, as a start's does. */
+function scheduleOf(body: Record<string, unknown>): ScheduleRequest | string {
   const { project, workflow, on } = body;
   if (typeof project !== "string" || !project) return "The project is not a project's folder.";
   if (!isName(workflow)) return "The workflow is not a workflow's name.";
   if (typeof on !== "boolean") return "on is not true or false.";
-  if (!known.some((one) => one.dir === project) && !scheduledProjects(home).includes(project)) return `There is no known project at ${project}.`;
   return { project, workflow, on };
 }
 
-/** The code's HTTP status: 200 when it worked, 400 for a wrong call, 409 when the run is not in a state to do it. */
+/**
+ * The code's HTTP status: 200 when it worked, 400 for a wrong call, and 409 for any other refusal,
+ * such as a run that is not in a state to do it, or a schedule whose workflow has no on: block or
+ * fails the check.
+ */
 const statusOf = (code: number) => (code === 0 ? 200 : code === 2 ? 400 : 409);
 
 /** Opens the address in the person's browser. A machine with no browser just has the printed address. */
@@ -343,9 +341,9 @@ export async function serve(home: HomePaths, options: { port?: number; open: boo
         if (!body) return refuse(response, 400, "The body is not a JSON object of at most 1 MB.");
         const records = topRuns(home).flatMap((run) => readRecord(run) ?? []);
         const projects = knownProjects(projectOf(options.cwd), records);
-        const asked = parts[0] === "runs" ? startOf(body) : scheduleOf(body, home, projects);
+        const asked = parts[0] === "runs" ? startOf(body) : scheduleOf(body);
         if (typeof asked === "string") return refuse(response, 400, asked);
-        const answer = await perform("size" in asked ? { act: "start", request: asked, projects } : { act: "schedule", ...asked });
+        const answer = await perform("size" in asked ? { act: "start", request: asked, projects } : { act: "schedule", ...asked, projects });
         return json(response, statusOf(answer.code), answer);
       }
       const [runs, id, act, ...rest] = parts;

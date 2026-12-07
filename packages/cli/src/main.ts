@@ -15,7 +15,7 @@ import { endLeftovers, launchRun, loadWorkflow, sleep, startWorker } from "./run
 import { forgetMemberMark, homePaths, memberMark, pinHome, readConfig, VERSION, type HomePaths } from "./home.js";
 import { limit } from "./limits.js";
 import { memberPlaceId, removePlace } from "./place.js";
-import { round, schedule, type RoundDeps } from "./schedules.js";
+import { round, schedule, scheduleFromPage, type RoundDeps } from "./schedules.js";
 import { serve, type Answer, type PageAction } from "./serve.js";
 import { installService, serviceInstalled, serviceSetup, serviceStatus, uninstallService } from "./service.js";
 import { joinRefusal, listLine, logEntries, needsYou, openQuestion, question, shownStatus, statusJson, statusText, threadLine, type Shown } from "./show.js";
@@ -810,7 +810,7 @@ async function pageAction(home: HomePaths, action: PageAction): Promise<Answer> 
       return 0;
     }
     // As sous schedule on and off with --json, so a refusal's lines come back on err.
-    if (action.act === "schedule") return schedule(home, [action.on ? "on" : "off", action.workflow], true, action.project, io.out);
+    if (action.act === "schedule") return scheduleFromPage(home, action, action.projects.map((project) => project.dir), io.out);
     if (action.act === "tell") return tellRun(home, action.run, action.members ?? (action.member === undefined ? undefined : [action.member]), action.text, io);
     return command(action.act, [action.run, ...(action.act === "approve" ? [...(action.member !== undefined ? [action.member] : []), ...(action.note !== undefined ? ["--note", action.note] : [])] : [])], home, io);
   });
