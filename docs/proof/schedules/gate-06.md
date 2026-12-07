@@ -17,7 +17,7 @@ bash docs/proof/schedules/gate-06.sh
 It runs the built `packages/cli/dist/cli.js` on the fake programs, in a new temporary home per case
 (`world.sh`), in Tokyo time, which has whole hours. The fake clock is `sous _round --at <time>`.
 `sous schedule on` stamps `handled` from the real clock, so the script reads `handled` back from
-`schedules.json` and works out each round's time from it. The workflow `scout` has two inputs,
+`schedule-state.json` and works out each round's time from it. The workflow `scout` has two inputs,
 `label` (default `feature`) and `team` (default `platform`), and the block `schedule: "*/15 * * *
 *"`, `inputs: { label: bug }` and `hands_off: true`. Step 3 runs a real `sous serve` on a free port
 (or `$PORT`), stops it in a trap by its process id and its port, and checks that nothing listens on

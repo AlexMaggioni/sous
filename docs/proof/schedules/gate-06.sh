@@ -183,15 +183,15 @@ step "hands_off: true makes the fired run hands-off (nobody answers the member's
 free_port() { "$NODE" -e 'const s=require("net").createServer();s.listen(0,"127.0.0.1",()=>{console.log(s.address().port);s.close()})'; }
 
 # move_back <workflow> <ms>: moves the entry's handled back by ms, under the lock sous takes on
-# schedules.json, the way store.ts takes it, so a round of the running server never reads half a
-# write.
+# schedule-state.json, the way store.ts takes it, so a round of the running server never reads half
+# a write.
 move_back() {
   "$NODE" -e '
-const fs=require("fs");const [file,name,ms]=process.argv.slice(1);const lock=file.replace(/schedules\.json$/,"schedules.lock");const mine=lock+"."+process.pid+".tmp";
+const fs=require("fs");const [file,name,ms]=process.argv.slice(1);const lock=file.replace(/schedule-state\.json$/,"schedules.lock");const mine=lock+"."+process.pid+".tmp";
 const end=Date.now()+20000;
 for(;;){fs.writeFileSync(mine,`${process.pid} ${Date.now()} 1`);try{fs.linkSync(mine,lock);break}catch(e){if(e.code!=="EEXIST")throw e;if(Date.now()>end)throw new Error("the lock stayed taken");Atomics.wait(new Int32Array(new SharedArrayBuffer(4)),0,0,5)}}
 fs.rmSync(mine,{force:true});
-try{const s=JSON.parse(fs.readFileSync(file,"utf8"));const e=s.schedules.find(x=>x.workflow===name);e.handled=new Date(Date.parse(e.handled)-Number(ms)).toISOString();fs.writeFileSync(file+".tmp",JSON.stringify(s,null,2)+"\n");fs.renameSync(file+".tmp",file);console.log(e.handled)}finally{fs.rmSync(lock,{force:true})}' "$W/sous/schedules.json" "$1" "$2"
+try{const s=JSON.parse(fs.readFileSync(file,"utf8"));const e=s.schedules.find(x=>x.workflow===name);e.handled=new Date(Date.parse(e.handled)-Number(ms)).toISOString();fs.writeFileSync(file+".tmp",JSON.stringify(s,null,2)+"\n");fs.renameSync(file+".tmp",file);console.log(e.handled)}finally{fs.rmSync(lock,{force:true})}' "$W/sous/schedule-state.json" "$1" "$2"
 }
 
 # wait_last_run <workflow> <seconds>: waits until the entry has a lastRun, and prints the seconds it took.
@@ -199,7 +199,7 @@ wait_last_run() {
   "$NODE" -e '
 const fs=require("fs");const [file,name,limit]=process.argv.slice(1);const t0=Date.now();
 const get=()=>{try{return JSON.parse(fs.readFileSync(file,"utf8")).schedules.find(x=>x.workflow===name).lastRun}catch{return undefined}};
-(function poll(){const id=get();if(id){console.log(((Date.now()-t0)/1000).toFixed(1));return}if(Date.now()-t0>limit*1000){console.log("none");return}setTimeout(poll,100)})();' "$W/sous/schedules.json" "$1" "$2"
+(function poll(){const id=get();if(id){console.log(((Date.now()-t0)/1000).toFixed(1));return}if(Date.now()-t0>limit*1000){console.log("none");return}setTimeout(poll,100)})();' "$W/sous/schedule-state.json" "$1" "$2"
 }
 
 # want_mark <run> <workflow> <project> <minute> <step>: the run's record names the schedule, with

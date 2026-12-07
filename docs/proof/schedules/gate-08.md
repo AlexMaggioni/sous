@@ -60,8 +60,8 @@ minute can fire.
 
 ## Coverage
 
-- The hours between 22:07Z and 03:07Z in step 3 are written into `schedules.json` by hand, since a
-  real five hour wait does not fit the script.
+- The hours between 22:07Z and 03:07Z in step 3 are written into `schedule-state.json` by hand,
+  since a real five hour wait does not fit the script.
 
 The script ran again at 79188a23, after `pnpm build`, with stage 3's review fixes and stage 4's
 first ticket in the tree. Every step passed. The log is from that run.

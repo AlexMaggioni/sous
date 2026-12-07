@@ -150,7 +150,7 @@ case_off_then_on() {
   echo "$FINISH" | rules
   turn_on scout || return 1
   call schedule off scout; want_code 0 || return 1
-  "$NODE" -e 'const fs=require("fs");const f=process.argv[1];const s=JSON.parse(fs.readFileSync(f,"utf8"));const e=s.schedules[0];e.since=new Date(Date.parse(e.since)-5*3600000).toISOString();e.handled=new Date(Date.parse(e.handled)-5*3600000).toISOString();fs.writeFileSync(f,JSON.stringify(s,null,2)+"\n")' "$W/sous/schedules.json"
+  "$NODE" -e 'const fs=require("fs");const f=process.argv[1];const s=JSON.parse(fs.readFileSync(f,"utf8"));const e=s.schedules[0];e.since=new Date(Date.parse(e.since)-5*3600000).toISOString();e.handled=new Date(Date.parse(e.handled)-5*3600000).toISOString();fs.writeFileSync(f,JSON.stringify(s,null,2)+"\n")' "$W/sous/schedule-state.json"
   echo "   by hand, while off: since and handled five hours back, as if it was turned off five hours ago"
   echo "     on $(entry scout e.on), handled $(entry scout e.handled)"
   echo "   a round now, while off, fires nothing"

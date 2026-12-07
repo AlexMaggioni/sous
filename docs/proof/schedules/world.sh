@@ -107,9 +107,9 @@ MINUTE=60000
 # iso <ms>: the time as toISOString writes it.
 iso() { "$NODE" -e 'console.log(new Date(+process.argv[1]).toISOString())' "$1"; }
 
-# A value of the world's schedules.json, by a JS expression on s (the file) and e (the entry of
+# A value of the world's schedule-state.json, by a JS expression on s (the file) and e (the entry of
 # the workflow named by the first arg).
-entry() { "$NODE" -e 'const s=JSON.parse(require("fs").readFileSync(process.argv[1],"utf8"));const e=s.schedules.find(x=>x.workflow===process.argv[2]);console.log(JSON.stringify(eval(process.argv[3])))' "$W/sous/schedules.json" "$1" "$2"; }
+entry() { "$NODE" -e 'const s=JSON.parse(require("fs").readFileSync(process.argv[1],"utf8"));const e=s.schedules.find(x=>x.workflow===process.argv[2]);console.log(JSON.stringify(eval(process.argv[3])))' "$W/sous/schedule-state.json" "$1" "$2"; }
 
 # handled <workflow>: the entry's handled, in milliseconds. `sous schedule on` stamps it from the
 # real clock, so each round's time is worked out from it.

@@ -60,14 +60,15 @@ FINISH='[{"calls":[{"tool":"handoff","args":{"to":"done","message":"Finished."}}
 #   local(d): a time as YYYY-MM-DD HH:MM in local time, as the list prints it.
 #   nextAt(minute, ms): the first local minute after ms whose minute of the hour is `minute`.
 #   hash(on): the SHA-256 of the block as sous keeps it, with the keys sorted, worked out here.
-#   state(): schedules.json, or null when it is missing. out: the last call's stdout as JSON, or null.
+#   state(): schedule-state.json, or null when it is missing.
+#   out: the last call's stdout as JSON, or null.
 PRE='const fs=require("fs"),crypto=require("crypto");
 const pad=n=>String(n).padStart(2,"0");
 const local=d=>`${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
 const nextAt=(m,ms)=>{let d=new Date(Math.floor(ms/60000)*60000);do d=new Date(d.getTime()+60000);while(d.getMinutes()!==m);return d;};
 const sort=v=>Array.isArray(v)?v.map(sort):v&&typeof v==="object"?Object.fromEntries(Object.keys(v).sort().map(k=>[k,sort(v[k])])):v;
 const hash=on=>crypto.createHash("sha256").update(JSON.stringify(sort(on))).digest("hex");
-const state=()=>{try{return JSON.parse(fs.readFileSync(process.env.SOUS_HOME+"/schedules.json","utf8"))}catch(e){if(e.code==="ENOENT")return null;throw e}};
+const state=()=>{try{return JSON.parse(fs.readFileSync(process.env.SOUS_HOME+"/schedule-state.json","utf8"))}catch(e){if(e.code==="ENOENT")return null;throw e}};
 let out=null;try{out=JSON.parse(process.env.OUT_JSON)}catch{}
 const A=process.argv.slice(1);'
 
@@ -94,8 +95,8 @@ want_out() {
 }
 
 # The state file's bytes, to tell that a call left it as it was.
-snap() { cat "$W/sous/schedules.json" 2>/dev/null || echo "(no file)"; }
-same_file() { if [ "$(snap)" = "$1" ]; then echo "     schedules.json is as it was"; else echo "     WANT schedules.json unchanged"; return 1; fi; }
+snap() { cat "$W/sous/schedule-state.json" 2>/dev/null || echo "(no file)"; }
+same_file() { if [ "$(snap)" = "$1" ]; then echo "     schedule-state.json is as it was"; else echo "     WANT schedule-state.json unchanged"; return 1; fi; }
 
 # The workflow tri, hourly, with on.inputs label: bug, in the project.
 tri() {
@@ -122,7 +123,7 @@ case_empty() {
   want_out "No schedules." || return 1
   call schedule --json; want_code 0 || return 1
   truth 'the list --json is {"awake":null,"schedules":[]}' 'JSON.stringify(out)===`{"awake":null,"schedules":[]}`' || return 1
-  [ ! -e "$W/sous/schedules.json" ] && echo "     no schedules.json" || return 1
+  [ ! -e "$W/sous/schedule-state.json" ] && echo "     no schedule-state.json" || return 1
 }
 step "the list with no workflow with a block: No schedules., and --json gives awake null and no schedule" case_empty
 
@@ -149,7 +150,7 @@ digest in $P, 0 9 * * *: off." || return 1
   truth "--json: awake null, tri and digest off, each with its file and cron, no next" \
     'JSON.stringify(out)===JSON.stringify({awake:null,schedules:[{project:A[0],workflow:"tri",file:A[1],cron:"0 * * * *",state:"off"},{project:A[0],workflow:"digest",file:A[2],cron:"0 9 * * *",state:"off"}]})' \
     "$P" "$F" "$W/sous/workflows/digest.md" || return 1
-  [ ! -e "$W/sous/schedules.json" ] && echo "     the list wrote no schedules.json" || return 1
+  [ ! -e "$W/sous/schedule-state.json" ] && echo "     the list wrote no schedule-state.json" || return 1
 
   echo "   sous schedule on tri"
   local t0 t1; t0=$(now_ms); call schedule on tri; t1=$(now_ms)
@@ -159,8 +160,8 @@ digest in $P, 0 9 * * *: off." || return 1
   want_out "The schedule of tri is on in $P. It runs next at $(js 'local(nextAt(0,Date.parse(A[0])))' "$since").
 $NOTICE" || return 1
   echo "   the state file"
-  sed 's/^/     /' "$W/sous/schedules.json"
-  truth "schedules.json holds one entry with exactly project, workflow, on, hash, since and handled" \
+  sed 's/^/     /' "$W/sous/schedule-state.json"
+  truth "schedule-state.json holds one entry with exactly project, workflow, on, hash, since and handled" \
     'JSON.stringify(Object.keys(state()))===`["schedules"]`&&state().schedules.length===1&&JSON.stringify(Object.keys(state().schedules[0]).sort())===`["handled","hash","on","project","since","workflow"]`' || return 1
   truth "project is the absolute folder, workflow the name, on true" \
     'const e=state().schedules[0];e.project===A[0]&&e.workflow==="tri"&&e.on===true' "$P" || return 1
@@ -287,7 +288,8 @@ step "the awake notice: under on and the list with no serve.json or a beat 100 s
 
 # 4. The hold after an edit of the block, what does not hold, and the end of the hold at the next
 # turn-on. The run of the entry's lastRun is a real run on the fakes; the round does not exist yet,
-# so lastRun and one skip are written into schedules.json by hand, as the round will write them.
+# so lastRun and one skip are written into schedule-state.json by hand, as the round will write
+# them.
 case_hold() {
   new_world
   tri
@@ -296,7 +298,7 @@ case_hold() {
   call run --wait --json tri; want_code 0 || return 1
   local RUN; RUN=$(last_run)
   call schedule on tri; want_code 0 || return 1
-  js 'const s=state();s.schedules[0].lastRun=A[0];s.schedules[0].skips=[{at:"2026-12-06T16:00:12.000Z",minute:"2026-12-06T16:00:00.000Z",reason:"Its last run 20261206-150000-ab12 is running."}];fs.writeFileSync(process.env.SOUS_HOME+"/schedules.json",JSON.stringify(s,null,2)+"\n")' "$RUN" > /dev/null
+  js 'const s=state();s.schedules[0].lastRun=A[0];s.schedules[0].skips=[{at:"2026-12-06T16:00:12.000Z",minute:"2026-12-06T16:00:00.000Z",reason:"Its last run 20261206-150000-ab12 is running."}];fs.writeFileSync(process.env.SOUS_HOME+"/schedule-state.json",JSON.stringify(s,null,2)+"\n")' "$RUN" > /dev/null
   echo "   by hand: lastRun $RUN, and one skip of 2026-12-06T16:00:00.000Z"
   local SKIP_AT; SKIP_AT=$(js 'local(new Date("2026-12-06T16:00:00.000Z"))')
   local hash1; hash1=$(js 'state().schedules[0].hash')
@@ -389,7 +391,7 @@ $NOTICE" || return 1
   want_out "tri in $P, 30 * * * *: off. Its last run $RUN is done. Skipped $SKIP_AT: Its last run 20261206-150000-ab12 is running." || return 1
   truth "off kept the first block's hash" 'state().schedules[0].hash===A[0]' "$hash1" || return 1
   # Set on back to true by hand, so the entry is on with the first block's hash, as before the off.
-  js 'const s=state();s.schedules[0].on=true;fs.writeFileSync(process.env.SOUS_HOME+"/schedules.json",JSON.stringify(s,null,2)+"\n")' > /dev/null
+  js 'const s=state();s.schedules[0].on=true;fs.writeFileSync(process.env.SOUS_HOME+"/schedule-state.json",JSON.stringify(s,null,2)+"\n")' > /dev/null
   call schedule --json; want_code 0 || return 1
   truth "held again, before the turn-on" 'out.schedules[0].state==="held"&&out.schedules[0].held===A[0]' "$REASON" || return 1
 
@@ -471,28 +473,28 @@ EOF
   [ -z "$OUT_" ] && echo "     stdout empty under --json" || return 1
   want_err "sous: $P/.sous/workflows/broken.md has a problem:
 - on.schedule: the hour field has 24, and hours go from 0 to 23." || return 1
-  [ ! -e "$W/sous/schedules.json" ] && echo "     no schedules.json written" || return 1
+  [ ! -e "$W/sous/schedule-state.json" ] && echo "     no schedule-state.json written" || return 1
   call schedule start tri
   want_code 2 && want_err "sous: sous schedule takes on <workflow>, off <workflow>, or nothing." || return 1
   call schedule on
   want_code 2 && want_err "sous: sous schedule takes on <workflow>, off <workflow>, or nothing." || return 1
 
-  echo "   a schedules.json that does not parse"
-  printf '{"schedules": [' > "$W/sous/schedules.json"
+  echo "   a schedule-state.json that does not parse"
+  printf '{"schedules": [' > "$W/sous/schedule-state.json"
   local bad; bad=$(snap)
   local args
   for args in "" "on tri" "off tri" "--json"; do
     # shellcheck disable=SC2086
     call schedule $args; want_code 1 || return 1
-    case "$ERR_" in "sous: $W/sous/schedules.json cannot be read: "*) echo "     names the file";; *) echo "     WANT sous: <home>/schedules.json cannot be read: <reason>"; return 1;; esac
+    case "$ERR_" in "sous: $W/sous/schedule-state.json cannot be read: "*) echo "     names the file";; *) echo "     WANT sous: <home>/schedule-state.json cannot be read: <reason>"; return 1;; esac
   done
   same_file "$bad" || return 1
-  echo "   a schedules.json of the wrong shape"
-  printf '{"schedules": {}}\n' > "$W/sous/schedules.json"
+  echo "   a schedule-state.json of the wrong shape"
+  printf '{"schedules": {}}\n' > "$W/sous/schedule-state.json"
   call schedule on tri; want_code 1 || return 1
-  want_err "sous: $W/sous/schedules.json cannot be read: it must be an object whose schedules key is a list." || return 1
+  want_err "sous: $W/sous/schedule-state.json cannot be read: it must be an object whose schedules key is a list." || return 1
 }
-step "wrong calls: a path, no such workflow, no block, a file with problems, a wrong word, and a schedules.json that cannot be read" case_errors
+step "wrong calls: a path, no such workflow, no block, a file with problems, a wrong word, and a schedule-state.json that cannot be read" case_errors
 
 # 7. A schedule fires nothing until it is on. Each round is `sous _round --at <time>`, a day after
 # the real clock, so every hourly minute of the day has come. never has a block and was never
@@ -512,7 +514,7 @@ case_fires_nothing_until_on() {
   round "$day" || return 1
   [ -z "$FIRED" ] && echo "     no id" || { echo "     WANT no id"; return 1; }
   want_runs || return 1
-  truth "schedules.json has only offed, off, and no lastRun" 'const s=state().schedules;s.length===1&&s[0].workflow==="offed"&&s[0].on===false&&!("lastRun" in s[0])' || return 1
+  truth "schedule-state.json has only offed, off, and no lastRun" 'const s=state().schedules;s.length===1&&s[0].workflow==="offed"&&s[0].on===false&&!("lastRun" in s[0])' || return 1
 
   echo "   live turned on: a round a day after its turn-on fires one run, of live, with the mark"
   call schedule on live; want_code 0 || return 1

@@ -5,7 +5,7 @@ Verdict: passed, at commit 6ad0888b, and again at 79188a23.
 > 9. Two processes that run the round at once start one run.
 
 The lock and the order of the work are the ones `DESIGN.md` gives under "The round": the round marks
-the minute as handled under the lock on `schedules.json`, then starts the run outside it, and a
+the minute as handled under the lock on `schedule-state.json`, then starts the run outside it, and a
 round that finds the minute handled starts nothing.
 
 Rerun it from the repository root, after `pnpm install` and `pnpm build`:
