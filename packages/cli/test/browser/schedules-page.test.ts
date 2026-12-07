@@ -18,10 +18,13 @@
 // - Each page passes axe, has no console error, page error or CSP violation, and at 375 the
 //   document is no wider than the window.
 //
-// At 375, in each theme, on a fixture of its own with triager on in three more projects whose names
-// are longer than half the phone: one with words between hyphens, one of 53 characters, and one of
-// 53 characters with no place to break. Each of their Next rows keeps triager whole, neither cut nor
-// broken inside the word, and cuts none of its text.
+// At 375, then 320, in each theme, on a fixture of its own with triager on in three more projects
+// whose names are longer than half the phone: one with words between hyphens, one of 53 characters,
+// and one of 53 characters with no place to break. Each of their Next rows keeps triager whole,
+// neither cut nor broken inside the word, and cuts none of its text. A workflow whose name is 55
+// characters with no place to break is on in billing-api too. Each part of each Next row, its
+// title, its right side and the lines under them, ends inside its row, as it does at each size of
+// the sweep.
 //
 // At 1440, in each theme, on a fixture of its own: sweeper's Turn on makes its row on, sous
 // schedule's list says so, and Home lists it. Then nightly's file loses its on: block while its
@@ -200,6 +203,29 @@ const BROKEN_WORDS = String.raw`(el) => {
   return broken;
 }`;
 
+/**
+ * Each part of a row, its title, its right side and the lines under them, whose box reaches past
+ * the row's left or right edge, with the two edges. A part pushed out of its row can keep its text
+ * whole in its own box and still leave the screen, or be hidden by a box around it.
+ */
+const OUT_OF_ROW = String.raw`(row) => {
+  const edge = row.getBoundingClientRect();
+  return [...row.querySelectorAll(":scope > .t, :scope > .r, :scope > .s")].flatMap((part) => {
+    const box = part.getBoundingClientRect();
+    if (box.left >= edge.left && box.right <= edge.right) return [];
+    return [part.className + " " + JSON.stringify(part.textContent.replace(/\s+/g, " ").trim()) + ": from " + box.left + " to " + box.right + " in a row from " + edge.left + " to " + edge.right];
+  });
+}`;
+
+/** Fails when a part of a row of Next reaches past its row, naming each. */
+async function insideRows(next: Locator): Promise<void> {
+  const rows = next.getByRole("link");
+  for (let index = 0; index < (await rows.count()); index += 1) {
+    const row = rows.nth(index);
+    assert.deepEqual(await onPage(row, OUT_OF_ROW), [], `A part of Next's row ${squeeze(await row.textContent())} reaches past the row.`);
+  }
+}
+
 /** Fails when the document is wider than the window. */
 async function fits(page: Page): Promise<void> {
   await page.evaluate("document.fonts.ready.then(() => true)");
@@ -228,6 +254,7 @@ const PAGES: Array<{ name: string; path: string; check(page: Page, size: Size, n
       assert.equal(await rows.nth(1).getAttribute("href"), at.nightly);
       await next.getByText(SERVICE_LINE, { exact: true }).waitFor({ state: "visible" });
       await whole(next, "Home's Next");
+      await insideRows(next);
     },
   },
   {
@@ -296,9 +323,11 @@ for (const size of SIZES) {
  * between hyphens, and 53 characters with no place to break.
  */
 const LONG_PROJECTS = ["payments-reconciliation-service", "a-very-long-project-folder-name-without-spaces-at-all", "paymentsreconciliationserviceforthebillingteamaccount"];
+/** A workflow name of 55 characters with no place to break, which sous serve's name check allows. */
+const LONG_WORKFLOW = "nightly_billing_reconciliation_report_for_payments_team";
 
 for (const theme of THEMES) {
-  test(`a Next row keeps its title whole beside a long project name, at 375 in ${theme}`, async (t) => {
+  test(`a Next row keeps its title whole beside a long project name, and long names stay in their rows, at 375 and 320 in ${theme}`, async (t) => {
     const own = await scheduleFixture(t);
     const home = homePaths(own.world.home);
     for (const name of LONG_PROJECTS) {
@@ -308,6 +337,8 @@ for (const theme of THEMES) {
       projectFlow(project, "triager", flow(...block(CRON)));
       turn(home, "on", "triager", project);
     }
+    projectFlow(own.projects["billing-api"], LONG_WORKFLOW, flow(...block(CRON)));
+    turn(home, "on", LONG_WORKFLOW, own.projects["billing-api"]);
     const ownUrl = await own.world.serve([], own.here);
     const now = Date.now();
     const story = await open(new URL("/", ownUrl).href, "phone", theme, optionsAt(now));
@@ -316,15 +347,23 @@ for (const theme of THEMES) {
       const next = section(page, /^Next\b/);
       await next.waitFor({ state: "visible" });
       await page.evaluate("document.fonts.ready.then(() => true)");
-      for (const name of LONG_PROJECTS) {
-        const row = next.getByRole("link").filter({ has: page.locator(":scope > .r", { hasText: name }) });
-        await row.waitFor({ state: "visible" });
-        assert.deepEqual((await partsOf(row)).slice(0, 2), ["triager", `${name}, next at ${shown(nextFire(now), now)}`]);
-        assert.deepEqual(await onPage(row.locator(":scope > .t"), BROKEN_WORDS), [], `Next breaks the title triager inside a word beside ${name}.`);
-        await whole(row, `Next's row of triager in ${name}`);
+      const long = next.getByRole("link").filter({ has: page.locator(":scope > .t", { hasText: LONG_WORKFLOW }) });
+      await long.waitFor({ state: "visible" });
+      assert.deepEqual((await partsOf(long)).slice(0, 2), [LONG_WORKFLOW, `billing-api, next at ${shown(nextFire(now), now)}`]);
+      for (const width of [375, 320]) {
+        await page.setViewportSize({ width, height: 812 });
+        for (const name of LONG_PROJECTS) {
+          const row = next.getByRole("link").filter({ has: page.locator(":scope > .r", { hasText: name }) });
+          await row.waitFor({ state: "visible" });
+          assert.deepEqual((await partsOf(row)).slice(0, 2), ["triager", `${name}, next at ${shown(nextFire(now), now)}`]);
+          assert.deepEqual(await onPage(row.locator(":scope > .t"), BROKEN_WORDS), [], `At ${width}, Next breaks the title triager inside a word beside ${name}.`);
+          await whole(row, `Next's row of triager in ${name} at ${width}`);
+        }
+        await whole(long, `Next's row of ${LONG_WORKFLOW} at ${width}`);
+        await insideRows(next);
+        await axe(page);
+        await fits(page);
       }
-      await axe(page);
-      await fits(page);
     });
   });
 }
