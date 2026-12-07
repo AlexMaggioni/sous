@@ -10,8 +10,8 @@ import { TOASTS, useToast } from "../ui/toast.tsx";
 import { StartSelect } from "./start-select.tsx";
 
 // E's details pane of a workflow (app.js:741-749), headed "Workflow": Start with the inputs, the
-// schedule when the file has one, the brief, sous check, the last runs and the source file. Above 760 wide it sits beside the stage,
-// and at 760 or less it is the page's Details tab.
+// schedule when the file has one, the brief, sous check, the last runs and the source file. Above
+// 760 wide it sits beside the stage, and at 760 or less it is the page's Details tab.
 
 /**
  * E's Start of a workflow. Each input has its name, "required" when it is, its default as the value,

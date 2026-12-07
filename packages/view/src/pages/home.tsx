@@ -7,8 +7,8 @@ import { AvatarSvg } from "../ui/avatar.tsx";
 import { FailedIcon, PlusIcon, RunIcon } from "../ui/icons.tsx";
 import { NeedsCard } from "./needs-card.tsx";
 
-// E's pageHome, after the schedules that fire next: what needs the person first, as one card for each run that waits on the person,
-// then the running runs, then the finished runs, newest first.
+// E's pageHome, after the schedules that fire next: what needs the person first, as one card for
+// each run that waits on the person, then the running runs, then the finished runs, newest first.
 
 /** E's memberLine for the holder: what it does now, in a few words. */
 function holderLine(row: RunRow, holder: NonNullable<RunRow["holder"]>): string {
