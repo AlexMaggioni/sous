@@ -97,6 +97,25 @@ test("a run a limited member starts with sous run keeps its own sous: line, not 
   assert.deepEqual(refusals(w, scout.id), []);
 });
 
+test("a route command of a member with sous: false calls sous and is not limited, while the member's own turn is", async (t) => {
+  const w = world(t);
+  const turn = [join(w.dir, "turn.err"), join(w.dir, "turn.code")] as const;
+  const route = [join(w.dir, "route.out"), join(w.dir, "route.err"), join(w.dir, "route.code")] as const;
+  const script = join(w.dir, "route.sh");
+  writeFileSync(script, `sous status "$SOUS_RUN_ID" > ${JSON.stringify(route[0])} 2> ${JSON.stringify(route[1])}; echo $? > ${JSON.stringify(route[2])}\n`);
+  w.rules([{ match: "Triage the issues", run: `sous status "$SOUS_RUN_ID" > /dev/null 2> ${JSON.stringify(turn[0])}; echo $? > ${JSON.stringify(turn[1])}`, calls: [handoff("Finished.", "done")], answer: "Done." }]);
+  w.workflow("closed", ["---", "team:", "  quiet:", "    sous: false", "    to:", "      done:", `        run: bash ${script}`, "---", "Triage the issues.", ""].join("\n"));
+
+  const { id, status } = await runToEnd(w, "closed");
+  assert.equal(status, "done");
+  assert.equal(readFileSync(turn[1], "utf8").trim(), "2", "the member's own turn is refused, so the line holds in this run");
+  assert.match(readFileSync(turn[0], "utf8"), /The member quiet may not call sous/);
+  assert.equal(readFileSync(route[2], "utf8").trim(), "0", readFileSync(route[1], "utf8"));
+  assert.equal(readFileSync(route[1], "utf8"), "");
+  assert.match(readFileSync(route[0], "utf8"), new RegExp(id));
+  assert.equal(refusals(w, id).length, 1, "only the turn's call left a note");
+});
+
 test("runCommand gives its command no SOUS_MEMBER, even when its own process has one", async (t) => {
   const before = process.env.SOUS_MEMBER;
   t.after(() => {

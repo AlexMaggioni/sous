@@ -385,3 +385,9 @@ recommended answer of "Choices left to the design".
 - 2026-12-06. Stage 0 is done. `DESIGN.md` is written, and the fact-checker and the gate-checker
   read it. Their findings are answered in it. The branch `schedules` sits on `main` at 288cf20a,
   in the worktree `tried-use-sous-had-e9b17178`. Next is stage 1, the `sous:` line.
+- 2026-12-06. Stage 1 is done, in commits 246dfd6f to f4960419. Each ticket had its review, and the
+  stage had one of its own, with no blocker left. Gates 1 to 3 passed at 800971a4, with the scripts
+  and reports in `docs/proof/schedules/`. Gate 3 ran live as runs 20261206-203444-8b69 (Claude
+  Code, Haiku, low effort) and 20261206-203456-8a88 (Codex, gpt-6-luna, low effort).
+- 2026-12-06. Stage 2 is under way. `cron.ts` and the `on:` block are in 9ecbe2d0. The state file,
+  `sous schedule on`, `off`, the list and the hold are being built. Gates 4 and 5 come next.

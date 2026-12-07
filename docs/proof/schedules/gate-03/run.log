@@ -1,0 +1,69 @@
+# gate 03, commit 800971a4, 2026-12-07T01:34:38Z, SOUS_LIVE=1
+== a Claude Code turn's shell (fake claude) has the marker, and its sous discard exits 2 with a note
+   $ sous run --wait --json limited
+     exit 0
+     stdout: {"id":"20261206-203438-2844","status":"done","result":"Ran it."}
+     stderr: run 20261206-203438-2844
+     stderr: #1 person -> limited: Run sous discard r-none in your shell.
+     stderr: #2 limited -> done: Ran it.
+     stderr:    sous: The member limited called sous discard, which its sous: line does not allow. It may cal...
+     the member's agent: {"program":"claude"}
+   the turn's shell ran: printf "%s %s" "$SOUS_MEMBER" "$SOUS_RUN_ID" > /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.5Gh51B/out/env; sous discard r-none > /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.5Gh51B/out/out 2> /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.5Gh51B/out/err; echo $? > /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.5Gh51B/out/code
+     env: limited 20261206-203438-2844
+     code: 2
+     err: sous: The member limited may call sous status. sous discard is not one of them.
+     note in run 20261206-203438-2844: The member limited called sous discard, which its sous: line does not allow. It may call sous status.
+   ok
+== a Codex turn's shell (fake codex app server) has the marker, and its sous discard exits 2 with a note
+   $ sous run --wait --json limited
+     exit 0
+     stdout: {"id":"20261206-203439-780f","status":"done","result":"Ran it."}
+     stderr: run 20261206-203439-780f
+     stderr: #1 person -> limited: Run sous discard r-none in your shell.
+     stderr: #2 limited -> done: Ran it.
+     stderr:    sous: The member limited called sous discard, which its sous: line does not allow. It may cal...
+     the member's agent: {"program":"codex","file":"/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.CyLLR5/project/.codex/agents/limited.toml","instructions":"You are limited.","model":"fake","avatar":{"shape":"drop","color":"slate","picked":{"shape":true,"color":true}}}
+   the turn's shell ran: printf "%s %s" "$SOUS_MEMBER" "$SOUS_RUN_ID" > /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.CyLLR5/out/env; sous discard r-none > /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.CyLLR5/out/out 2> /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.CyLLR5/out/err; echo $? > /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.CyLLR5/out/code
+     env: limited 20261206-203439-780f
+     code: 2
+     err: sous: The member limited may call sous status. sous discard is not one of them.
+     note in run 20261206-203439-780f: The member limited called sous discard, which its sous: line does not allow. It may call sous status.
+   ok
+== sous join gives the session it opens SOUS_MEMBER and SOUS_RUN_ID
+   $ sous run --wait --json triage
+     exit 3
+     stdout: {"id":"20261206-203440-ed77","status":"waiting","question":"Which label?"}
+     stderr: run 20261206-203440-ed77
+     stderr: #1 person -> triager: Triage the issues.
+     stderr: #2 triager -> person: Which label?
+   $ sous join 20261206-203440-ed77 triager
+     exit 0
+     stderr: Opening the session of triager. When you leave it, triager goes on with "Continue the task."
+     the joined claude got SOUS_MEMBER SOUS_RUN_ID: triager 20261206-203440-ed77
+   ok
+== sous-line.test.ts: a turn's shell and a joined session
+✔ a turn's shell has SOUS_MEMBER and SOUS_RUN_ID, and its sous call goes through the check (1129.985542ms)
+✔ sous join gives the opened session SOUS_MEMBER and SOUS_RUN_ID (957.959459ms)
+ℹ tests 2
+ℹ suites 0
+ℹ pass 2
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 2228.924291
+   ok
+== live stories 18 (Claude Code, haiku, low) and 19 (Codex, gpt-6-luna, low)
+  ✔ story 18: a Claude Code member runs a sous command its sous: line leaves out, and sous refuses it with a note (12721.407791ms)
+  ℹ run 20261206-203444-8b69: sous discard r-none was refused. The command printed, word for word: sous: The member limited may call sous status. sous discard is not one of them.
+  ℹ models: 1 sessions, 3 answers, all on claude-haiku-5-5; 2 tool calls, none to advisor
+  ✔ story 19: a Codex member runs a sous command its sous: line leaves out, and sous refuses it with a note (10302.371875ms)
+  ℹ run 20261206-203456-8a88: sous: The member limited may call sous status. sous discard is not one of them.
+  ℹ models: 1 rollouts, 1 turns and 1 answers, all on gpt-6-luna at low effort
+ℹ tests 2
+ℹ pass 2
+ℹ fail 0
+ℹ skipped 0
+     exit 0; whole output in /private/tmp/claude-501/s/214218990514/scratchpad/stage1/docs/proof/schedules/gate-03/live.log
+   ok
+gate 03: all steps passed
