@@ -193,6 +193,8 @@ export interface LiveWorld {
   commit(path: string, text: string, executable?: boolean): void;
   git(cwd: string, ...args: string[]): string;
   sous(...args: string[]): Promise<SousResult>;
+  /** Runs sous in another folder of the world, such as a copy of an example. */
+  sousIn(cwd: string, ...args: string[]): Promise<SousResult>;
   /** Starts a run without waiting and gives its id. */
   start(...args: string[]): Promise<string>;
   /** sous wait on the run, for five minutes at most. */
@@ -306,14 +308,14 @@ export function liveWorld(t: TestContext): LiveWorld {
     writeFileSync(file, text);
   };
 
-  const spawnSous = (args: string[]) => {
-    const child = spawn(process.execPath, [BIN, ...args], { cwd: projectDir, env, stdio: ["ignore", "pipe", "pipe"] });
+  const spawnSous = (args: string[], cwd = projectDir) => {
+    const child = spawn(process.execPath, [BIN, ...args], { cwd, env, stdio: ["ignore", "pipe", "pipe"] });
     running.add(child);
     return child;
   };
 
-  const sousWith = (timeoutMs: number, args: string[]) => {
-    const child = spawnSous(args);
+  const sousWith = (timeoutMs: number, args: string[], cwd = projectDir) => {
+    const child = spawnSous(args, cwd);
     let stdout = "";
     let stderr = "";
     child.stdout!.setEncoding("utf8").on("data", (chunk: string) => (stdout += chunk));
@@ -425,6 +427,7 @@ export function liveWorld(t: TestContext): LiveWorld {
     },
     git,
     sous,
+    sousIn: (cwd, ...args) => sousWith(COMMAND_MS, args, cwd),
     async start(...args) {
       const started = await sous("run", ...args);
       assert.equal(started.code, 0, `sous run failed.\nstdout:\n${started.stdout}\nstderr:\n${started.stderr}`);
