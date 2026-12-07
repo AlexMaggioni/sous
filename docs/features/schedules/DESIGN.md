@@ -882,8 +882,8 @@ The tests:
   and print a set answer for `print` and `is-active`.
 - No test loads a real service, and every path is under the test's temporary home.
 
-The by-hand check of gate 11 is a script in `docs/proof/schedules/`. The owner runs it once on
-their Mac, and the verifier records the gate as waiting for the owner until then.
+The by-hand check of gate 11 is a script in `docs/proof/schedules/`. The verifier runs it once on
+this Mac, as gate 11 says, and the owner may run it again (decision 61).
 
 1. It makes a temporary `SOUS_HOME` whose `config.json` points `claudePath` and `codexPath` at the
    fake programs, and a temporary project with a workflow on `* * * * *` and a fake rule that hands
@@ -897,6 +897,52 @@ their Mac, and the verifier records the gate as waiting for the owner until then
 So the check proves that launchd starts the service at load, with the PATH and folders from the
 file, and that the service fires a schedule. It never touches the person's own home or their
 `run.sous.serve` job.
+
+The check passes its own `env` to `installService`, with `FAKE_RULES` and `FAKE_LOG` beside the
+kept variables, so the fakes under launchd read the rule. Its user home is a temporary folder, so
+the plist sits in a temporary `Library/LaunchAgents`. A fired run's worker is detached and outlives
+`bootout`, so the check's trap runs `sous stop` on each run before it removes the folders.
+
+### Settled before the build
+
+The stage 5 planner's questions, answered:
+
+- `serviceSetup(home, program)` gives `{ platform, uid, label, program, env, userHome, sousHome }`.
+  `uid` is `process.getuid()`. `env` is `keptEnv` of `PATH`, `SOUS_HOME`, `XDG_CONFIG_HOME` and
+  the names `folderVariables()` gives. `installService`, `uninstallService` and `serviceStatus`
+  take the setup, `json` and `out`, and `main.ts` imports all four, so no export is for tests only.
+- `folderVariables()` maps each adapter's `login({}).variable`, so no name is written twice. No
+  file of `src` outside the adapters writes those names, comments included.
+- `launchctl` and `systemctl` run with the process's own environment, not the file's, since
+  `systemctl --user` needs `XDG_RUNTIME_DIR` and the bus address (decision 58). Tests set the
+  process's `PATH` to a folder of stand-ins alone, so no test reaches a real one, on CI's Linux
+  either.
+- `awake` in `schedules.ts` becomes an export, for `serviceStatus`.
+- `serviceInstalled(setup)` says whether the file is there, for the page (stage 6).
+- The help gets `sous service install|uninstall|status`, and two of its lines become one, so it
+  stays at 24 lines of 100 columns at most (decision 68).
+- Under `--json`, install prints `{ file, label, program, path }`, uninstall prints
+  `{ removed }` with the file's path or null, and status prints
+  `{ installed, file, path, running, awake, url, old }`. `path` is the PATH the file holds, and
+  `old` is the 0.1.0 file or null. A refusal goes to stderr with exit 1 (decision 59).
+- Status prints these lines, in this order:
+  - `Service file: <path>`, or `Service file: none, it would be <path>`
+  - `PATH: <path>` when the file is there, read back from it, or `PATH: cannot be read` for a
+    file sous did not write, still with exit 0
+  - `Running: yes` or `Running: no`
+  - `sous serve: awake at <url>` or `sous serve: not awake`
+  - `A sous 0.1.0 service is still installed at <path>.` when one is
+- Uninstall prints "The sous service is removed. Its file was <path>."
+- A load that fails exits 1 with "sous wrote <file>, and <command> exited with <code>: <its
+  stderr>", and keeps the file, so status shows it. On macOS a `bootstrap` that fails right after
+  a `bootout` is tried once more a second later, since the old job may still be winding down
+  (decision 60).
+- The 0.1.0 refusal prints two command lines with the uid and the path filled in. On macOS they
+  are `launchctl bootout gui/<uid>/run.sous.daemon` and `rm <path>`. On Linux they are
+  `systemctl --user disable --now sous.service` and `rm <path>`.
+- The unit escapes `$` as `$$` too, since systemd reads `$` in `ExecStart`.
+- A unit under a custom `XDG_CONFIG_HOME` is where systemd looks only when the user manager has
+  the same value. `owner-check.md` names this, and that Linux is proven with stand-ins only.
 
 ## The page (stage 6)
 
@@ -923,7 +969,11 @@ schedule?: { cron: string; said: string; inputs: Record<string, string>; handsOf
 schedule?: { workflow: string; minute: string };
 ```
 
-`said` is `said(cron)` from `cron.ts`, so the page and the list put a cron line in the same words.
+`said` is `said(cron)` from `cron.ts`. It words the common forms and gives undefined for the rest:
+"every minute", "every 15 minutes", "every hour at minute 5", "every day at 09:00", "every weekday
+at 17:30", "every Monday at 09:00" (day 0 and day 7 are both Sunday), and "on day 15 of each month
+at 09:00". The page shows the cron line beside `said`, or alone when `said` has no words for it.
+The list keeps the raw line (decision 64).
 
 `rows` holds an entry when its workflow has this name and `findWorkflow` from its project gives
 this file. A project's workflow has at most one row, its own project's. A home folder's workflow
@@ -949,6 +999,34 @@ that name wins.
     Turn on button (decision 8). Its rows still have their buttons.
 - **A run's head** says "Started by the schedule of triager at 15:00" when the run has
   `schedule`, and the name links to the workflow's page.
+
+### Settled before the build
+
+The stage 6 planner's questions, answered:
+
+- The data comes from more files than the code table first named. `catalog.ts` builds
+  `WorkflowView.schedule` in `workflowViewOf`. `main.ts` holds `pageAction`'s new case.
+  `cron.ts` gets `said`. `schedules.ts` exports `scheduleRows(home, now)` for Home and
+  `rowsFor(home, file, now)` for a workflow's page.
+- `Home.schedulesProblem?: string` and `WorkflowView.schedule.problem?: string` hold the Problem
+  of a `schedules.json` that cannot be read. `homeOf` never throws for it, so the page still
+  loads, and Next shows the line (decision 62).
+- `ScheduleRow.project` is a `Project`, which `api.ts` maps with `projectOf`. A last run that is
+  gone or cannot be read is left out of the row, so `lastRun.status` stays a `RunStatus`.
+- `Run.schedule` is `{ project: string; workflow: string; minute: string }`, since the mark's link
+  needs the project (decision 63).
+- `homeOf` takes `service`. `serve` gets it as an option, and `main.ts` passes
+  `() => serviceInstalled(serviceSetup(home, []))`. `api.ts` never imports `service.ts`.
+- `pageAction` calls `schedule` with `json` true, so a refusal's lines come back as the action's
+  error, and no awake notice reaches the page. A post may name a project the page knows or one
+  with an entry in `schedules.json`, so a held entry whose folder is gone can still be turned off
+  (decision 65).
+- Next lists the rows by next time, held rows last. It shows when a schedule is on or held, or when
+  `schedules.json` cannot be read (decision 66).
+- A time is HH:MM when its minute falls today in local time, and the date and HH:MM otherwise.
+- A workflow whose `on:` block fails the check shows no schedule section. Its problems stay in the
+  check's section, so the page offers no button that would only be refused (decision 67).
+- The new screens stay out of the list that the view's tests compare with mock E.
 
 ## The scout examples (stage 7)
 
@@ -1068,8 +1146,8 @@ can be written there.
 | 2 | `cron.ts` (new), `workflow.ts` (the `on:` block, its check, `on` and `frontmatter` from `parseWorkflow`), `runs.ts` (`loadWorkflow` passes them through), `store.ts` (`lockFile`, `readState`, `writeState`), `schedules.ts` (new: the state file, on, off, the list, the hold), `main.ts` (the `schedule` command and its help) |
 | 3 | `cron.ts` (`latest`), `schedules.ts` (the round), `runs.ts` and `store.ts` (the `schedule` mark), `show.ts` (the line in `sous status`, and `local()`), `main.ts` (`deps.start`, the mark through `startRun`, `_round`), `serve.ts` (the round's timer, the beat's timer, `serve.json`) |
 | 4 | `recovery.ts` (new), `main.ts` (`deps.resume`), `schedules.ts` (one call), the package README's row |
-| 5 | `service.ts` (new), `home.ts` (`keptEnv`, `userHome`), `packages/harnesses/src` (`folderVariables`), `main.ts` (the `service` command, its help, and the program it passes), the by-hand check's script, then `TOUCHES_MACHINE` in its own commit |
-| 6 | `api.ts`, `serve.ts` (the `/schedules` action), `packages/view/src` (the contract and three pages) |
+| 5 | `TOUCHES_MACHINE` in its own commit, then `service.ts` (new), `home.ts` (`keptEnv`, `userHome`), `packages/harnesses/src` (`folderVariables`), `schedules.ts` (`awake` exported), `main.ts` (the `service` command, its help, and the program it passes), the by-hand check's script |
+| 6 | `cron.ts` (`said`), `schedules.ts` (`scheduleRows`, `rowsFor`), `api.ts`, `catalog.ts` (`workflowViewOf`), `serve.ts` (the `/schedules` action), `main.ts` (`pageAction`'s case, `service`), `packages/view/src` (the contract and three pages) |
 | 7 | `examples/` (the three scouts, textkit's scout agent, the tickets' status lines), `example-workflows.test.ts`, the scout's stories, `CHANGELOG.md`, `docs/reference.md`, the skill, `README.md` |
 
 ### What the architecture test asks
@@ -1082,9 +1160,10 @@ can be written there.
   workflow file through `loadWorkflow` in `runs.ts`, and test a project folder with `isFolder` in
   `place.ts`.
 - `service.ts` writes the service file and runs `launchctl` or `systemctl`, so it touches the
-  machine. Its line in `TOUCHES_MACHINE` goes in a commit of its own, right after the commit that
-  adds the file, and the message says so. That is the table's purpose, a new file that touches the
-  machine, so it does not turn a red test green by hiding a break.
+  machine. Its line in `TOUCHES_MACHINE` goes in a commit of its own, right before the commit that
+  adds the file, and the message says so (decision 57). The test fails on a listed file that does
+  not exist, so that one commit is red alone, and the two are pushed together. The code's commit
+  then passes with the table as it stands, and no table change turns a red test green.
 - Only `home.ts` and `command.ts` read `process.env`, and only `home.ts` calls `homedir()`.
   `service.ts` takes the home folder from `userHome()` in `home.ts`.
 - `CLAUDE_CONFIG_DIR` and `CODEX_HOME` are named only in the adapters, hence `folderVariables()`.
@@ -1212,3 +1291,24 @@ can be written there.
 56. **`main` makes a relative `SOUS_HOME` absolute** in its own environment before anything else.
     `sous serve` and `sous _round` start runs whose workers begin in the project, so a home given
     relative to another folder would point nowhere, and the run would read as interrupted.
+57. **The `TOUCHES_MACHINE` line for `service.ts` comes right before the file**, in its own commit,
+    so the code's commit passes with the table as it stands.
+58. **`launchctl` and `systemctl` run with the process's environment**, and tests put only
+    stand-ins on its `PATH`.
+59. **The `--json` shapes and the status lines are fixed** as "Settled before the build" gives
+    them, so tests can assert exact text.
+60. **A failed load exits 1 and keeps the file.** On macOS a `bootstrap` right after a `bootout` is
+    tried once more a second later.
+61. **The verifier runs gate 11's by-hand check once on this Mac**, with a temporary label, home
+    and user home, and its own `env` for the fakes.
+62. **A `schedules.json` that cannot be read never fails the page.** Home and a workflow's page
+    show its Problem.
+63. **`Run.schedule` carries the project**, for the mark's link.
+64. **`said` words the common cron forms only**, the page shows the line beside it, and the list
+    keeps the raw line.
+65. **The page's action calls `schedule` with `json`**, and may name a project with an entry in
+    `schedules.json`.
+66. **Next shows when a schedule is on or held**, or `schedules.json` cannot be read, sorted by
+    next time with held rows last.
+67. **A block that fails the check shows no schedule section** on the workflow's page.
+68. **The help gets one `sous service` line** and stays at 24, by joining two lines.

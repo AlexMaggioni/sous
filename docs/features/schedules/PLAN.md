@@ -395,6 +395,18 @@ recommended answer of "Choices left to the design".
 54. Each resume has its own catch.
 55. `recovery.json` changes only when its content does.
 56. `main` makes a relative `SOUS_HOME` absolute before anything else.
+57. The `TOUCHES_MACHINE` line for `service.ts` comes in its own commit, right before the file.
+58. `launchctl` and `systemctl` run with the process's environment.
+59. The `--json` shapes and status lines of `sous service` are fixed in the design.
+60. A failed load exits 1 and keeps the file, with one retry of `bootstrap` on macOS.
+61. The verifier runs gate 11's by-hand check once on this Mac.
+62. A `schedules.json` that cannot be read never fails the page.
+63. `Run.schedule` carries the project.
+64. `said` words the common cron forms only, and the list keeps the raw line.
+65. The page's action calls `schedule` with `json`.
+66. Next shows when a schedule is on or held, sorted by next time.
+67. A block that fails the check shows no schedule section.
+68. The help gets one `sous service` line and stays at 24.
 
 ## State
 
