@@ -397,5 +397,7 @@ recommended answer of "Choices left to the design".
   stage had one of its own, with no blocker left. Gates 1 to 3 passed at 800971a4, with the scripts
   and reports in `docs/proof/schedules/`. Gate 3 ran live as runs 20261206-203444-8b69 (Claude
   Code, Haiku, low effort) and 20261206-203456-8a88 (Codex, gpt-6-luna, low effort).
-- 2026-12-06. Stage 2 is under way. `cron.ts` and the `on:` block are in 9ecbe2d0. The state file,
-  `sous schedule on`, `off`, the list and the hold are being built. Gates 4 and 5 come next.
+- 2026-12-06. Stage 2 is done, in commits 9ecbe2d0 to d76fef97. The stage review found a cron
+  bug in the hour that daylight saving repeats, fixed in d76fef97. Gate 4 passed at d76fef97. Gate
+  5 waits only for its firing part, which needs `sous _round` from stage 3. The stage 3 gaps are
+  answered in `DESIGN.md` (decisions 42 to 48), in 9c9001d6. Next is stage 3, the round.
