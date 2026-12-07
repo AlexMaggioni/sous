@@ -64,7 +64,8 @@ the 0.1.0 service before you upgrade, as the last part says.
   `sous run` and `sous status` say when the copy is an older skill. The skill is rewritten for the
   new `sous`: which kind of run to start, one run from start to end with its JSON, when to answer
   for the person, and how to write a workflow and put it on a schedule.
-- `sous version` and `sous help`.
+- `sous version` and `sous help`. `sous --version` prints the version too, and `--help` or `-h`
+  after any command prints the help.
 
 The exit codes of `sous wait` and `sous run --wait` changed: 0 done, 1 failed, 2 a wrong call or
 an unknown run, 3 waits for the person, 4 stopped, 5 `--timeout` passed. In 0.1.0, 2 was paused,
@@ -133,8 +134,8 @@ an unknown run, 3 waits for the person, 4 stopped, 5 `--timeout` passed. In 0.1.
   steps, replay and dry runs.
 - The commands `list`, `show`, `step`, `inbox`, `answer`, `send-back`, `pause`, `rerun`,
   `workflows`, `agents`, `daemon`, `trigger`, `item`, `gc`, `prune`, `account`, `doctor`, `guide`,
-  `hook` and `update`, `sous skill path` and `sous skill check`, and `sous --version`. `sous tell`
-  with a note sends work back, and the page's Send back does the same.
+  `hook` and `update`, and `sous skill path` and `sous skill check`. `sous tell` with a note sends
+  work back, and the page's Send back does the same.
 - `sous schedule add` and the schedule in a workflow's meta. A workflow's `on:` block and
   `sous schedule on` take their place, and `sous service` takes the place of `sous daemon`.
 - The flags `--place`, `--model`, `--concurrency`, `--budget`, `--event`, `--latest`, `--same`,

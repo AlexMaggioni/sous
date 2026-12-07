@@ -139,7 +139,7 @@ The check is `limit(name, mark, home)` in a new pure file, `limits.ts`. `main()`
 ```
 limit(name, mark, home):
   if mark is undefined, return. The caller is the person.
-  if name is help, --help, -h or version, return.
+  if name is help, --help, -h, version or --version, return.
   record = the record of run mark.run in home
   if there is no such run, or record.team.members has no mark.member,
     throw Usage(the unknown-member message)
@@ -150,9 +150,10 @@ limit(name, mark, home):
   throw Usage(the refusal message)
 ```
 
-The forms that always pass are `sous` with no argument, `sous help`, `sous --help`, `sous -h` and
-`sous version`, the forms `main.ts` dispatches to the help and the version today. The check reads
-only the first argument, so `sous run --help` is a call of `run`.
+The forms that always pass are `sous` with no argument, `sous help`, `sous --help`, `sous -h`,
+`sous version` and `sous --version`, the forms `main.ts` dispatches to the help and the version.
+The check reads only the first argument, so `sous run --help` is a call of `run`. Once a call
+passes, `--help` or `-h` after its command prints the help and runs nothing.
 
 The note is best effort. A note that cannot be written, such as when the run's lock stays taken
 past the 20 seconds that `locked` in `store.ts` waits, is dropped, and the refusal still exits 2

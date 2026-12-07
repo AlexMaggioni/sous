@@ -33,6 +33,24 @@ test("sous version prints the version", async (t) => {
   assert.equal(version.stdout.trim(), VERSION);
 });
 
+// Agents reach for both forms. The skill trial saw `sous check --help` and `sous --version` exit 2.
+test("--help or -h after any command prints the help, and sous --version prints the version", async (t) => {
+  const w = world(t);
+  const help = await w.sous("help");
+  for (const call of [["check", "--help"], ["schedule", "--help"], ["run", "ticket", "-h"], ["tell", "20261207-141502-3f9a", "--help"], ["skill", "--help"]]) {
+    const out = await w.sous(...call);
+    assert.equal(out.code, 0, `sous ${call.join(" ")}: ${out.stderr}`);
+    assert.equal(out.stdout, help.stdout, `sous ${call.join(" ")} prints the help`);
+  }
+  const version = await w.sous("--version");
+  assert.equal(version.code, 0, version.stderr);
+  assert.equal(version.stdout.trim(), VERSION);
+  // Only a word that is exactly --help counts. A message that names the flag is a message.
+  const message = await w.sous("tell", "nope", "add a --help flag");
+  assert.equal(message.code, 2);
+  assert.doesNotMatch(message.stdout, /sous run/);
+});
+
 test("a wrong call exits 2 with a reason, and wait on an unknown run exits 2", async (t) => {
   const w = world(t);
   const none = await w.sous("run");

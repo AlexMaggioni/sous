@@ -829,16 +829,17 @@ async function pageAction(home: HomePaths, action: PageAction): Promise<Answer> 
   return { code, out: out.join("\n"), err: err.join("\n"), ...(run !== undefined ? { run } : {}) };
 }
 
-/** Runs one sous command and gives its exit code. */
+/** Runs one sous command and gives its exit code. Agents reach for `--help` after a command and for `--version`, so those mean help and version. */
 export async function main(argv: string[]): Promise<number> {
   const io: Io = { out: (text) => process.stdout.write(`${text}\n`), err: (text) => process.stderr.write(`${text}\n`) };
-  const [name = "help", ...args] = argv;
+  const [first = "help", ...args] = argv;
+  const name = first === "--version" ? "version" : args.includes("--help") || args.includes("-h") ? "help" : first;
   return guarded(io, () => {
     pinHome();
     const home = homePaths();
-    // A member's process may call only what its sous: line allows. The page's actions never come here.
+    // A member's process may call only what its sous: line allows, by the first word. The page's actions never come here.
     const member = memberMark();
-    limit(name, member, home);
+    limit(first, member, home);
     // The agent that starts and reads runs is the one the skill teaches, so these two say when its copy fell behind.
     if (!member && (name === "run" || name === "status")) {
       const note = staleNote();

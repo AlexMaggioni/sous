@@ -5,7 +5,8 @@ records each choice, and [the schedules design](features/schedules/DESIGN.md) th
 
 ## Commands
 
-Everything your agent and the page do is a command you can type. `sous help` lists each flag.
+Everything your agent and the page do is a command you can type. `sous help` lists each flag, and
+`--help` after any command prints the same list.
 
 | Command | What it does |
 | --- | --- |

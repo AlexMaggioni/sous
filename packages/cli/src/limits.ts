@@ -7,7 +7,7 @@ import type { HomePaths, MemberMark } from "./home.js";
 import { appendNote, readRecord, runPaths } from "./store.js";
 
 /** The forms of sous that every caller may use: the help and the version. */
-const ALWAYS = new Set(["help", "--help", "-h", "version"]);
+const ALWAYS = new Set(["help", "--help", "-h", "version", "--version"]);
 
 /** The words joined as "a", "a and b", or "a, b and c". */
 function joined(words: string[]): string {
