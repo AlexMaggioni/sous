@@ -175,7 +175,9 @@ function check(home: HomePaths, args: string[], cwd: string, out: (text: string)
   if (loaded) {
     const members = Object.entries(loaded.workflow?.team.members ?? {});
     const files = new Set(members.flatMap(([member, { agent }]) => resolveAgent(agent ?? member, cwd).file ?? []));
-    return report(loaded.file, [...loaded.problems, ...[...files].flatMap(agentProblems)], out);
+    // With no --input flag, a file with an on: block is checked with its on.inputs, which parseWorkflow binds.
+    const problems = loaded.on && Object.keys(parsed.inputs).length === 0 ? loaded.fileProblems : loaded.problems;
+    return report(loaded.file, [...problems, ...[...files].flatMap(agentProblems)], out);
   }
   const agent = resolveAgent(name, cwd).file;
   if (agent !== undefined) return report(agent, agentProblems(agent), out);

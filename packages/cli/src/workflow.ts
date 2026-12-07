@@ -3,11 +3,14 @@
 // brief, where {{name}} takes an input.
 //
 // parseWorkflow and bindInputs decide from the text they get, so `sous check` and `sous run`
-// name the same problems. findWorkflow and findOldWorkflow are the only parts that read the disk.
+// name the same problems. parseWorkflow also reads the clock, for the test that a schedule's cron
+// line matches a time in the next five years. findWorkflow and findOldWorkflow are the only parts
+// that read the disk.
 
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { basename, isAbsolute, join, resolve } from "node:path";
 import { parse as parseYaml } from "yaml";
+import { next, parseCron } from "./cron.js";
 
 /** The person who started the run. Every member may hand to the person. */
 export const PERSON = "person";
@@ -59,6 +62,18 @@ export interface InputSpec {
   description?: string;
 }
 
+/** A workflow's `on:` block: when its schedule fires a run, and how. */
+export interface OnBlock {
+  /** The cron line, as the file gives it. */
+  schedule: string;
+  /** The fired run's inputs, each value as its string. {} when the block leaves them out. */
+  inputs: Record<string, string>;
+  /** As sous run --hands-off. False when the block leaves it out. */
+  handsOff: boolean;
+  /** As sous run --overseer <agent>. */
+  overseer?: string;
+}
+
 export interface Workflow {
   name: string;
   file: string;
@@ -74,9 +89,12 @@ export interface Workflow {
   team: Team;
   /** The body, with {{name}} where an input goes. */
   brief: string;
+  /** The schedule, when the file has an `on:` block. */
+  on?: OnBlock;
 }
 
-const TOP_KEYS = ["name", "description", "inputs", "place", "copy", "start", "team", "sous"];
+const TOP_KEYS = ["name", "description", "inputs", "place", "copy", "start", "team", "sous", "on"];
+const ON_KEYS = ["schedule", "inputs", "hands_off", "overseer"];
 const MEMBER_KEYS = ["agent", "model", "effort", "fresh", "helpers", "place", "sous", "to"];
 /** The words a `sous:` line takes: the commands main.ts dispatches, other than the internal _worker. */
 const SOUS_COMMANDS = [
@@ -289,20 +307,74 @@ function readTeam(value: unknown, start: unknown, problems: string[]): Team {
 }
 
 /**
- * The workflow a file's text declares, and every problem found in it. The workflow is there when no
- * problem is. The inputs are there whenever the frontmatter is a map, so a check can name a missing
- * input of a file with other problems.
+ * The shape of an `on:` block: the block, or undefined with each problem of its shape. An unknown
+ * key is a problem that leaves the block as it is. Undefined, with no problem, when there is no
+ * block. A key given with no value is YAML's null, a problem as any other wrong value.
  */
-export function parseWorkflow(source: string, file: string): { workflow?: Workflow; inputs: Record<string, InputSpec>; problems: string[] } {
+function readOnShape(value: unknown, problems: string[]): OnBlock | undefined {
+  if (value === undefined) return undefined;
+  if (!isMap(value)) {
+    problems.push("on: takes a map with a schedule key.");
+    return undefined;
+  }
+  for (const key of Object.keys(value)) {
+    if (!ON_KEYS.includes(key)) problems.push(`on: has the key ${key}, which is not one of ${ON_KEYS.slice(0, -1).join(", ")} and ${ON_KEYS.at(-1)}.`);
+  }
+  const before = problems.length;
+  const { schedule, inputs = {}, hands_off: handsOff = false, overseer } = value;
+  if (typeof schedule !== "string") problems.push('on.schedule is missing. It takes a cron line, such as "0 * * * *".');
+  const scalar = (item: unknown) => typeof item === "string" || typeof item === "number" || typeof item === "boolean";
+  if (!isMap(inputs) || !Object.values(inputs).every(scalar)) problems.push("on.inputs takes a map of names to strings, numbers, or true and false.");
+  if (typeof handsOff !== "boolean") problems.push("on.hands_off must be true or false.");
+  if (overseer !== undefined && (typeof overseer !== "string" || !overseer.trim())) problems.push("on.overseer takes an agent's name.");
+  if (problems.length > before) return undefined;
+  const given = Object.entries(inputs as Record<string, unknown>).map(([name, item]) => [name, String(item)]);
+  const block: OnBlock = { schedule: schedule as string, inputs: Object.fromEntries(given), handsOff: handsOff as boolean };
+  if (overseer !== undefined) block.overseer = overseer as string;
+  return block;
+}
+
+/**
+ * The problems of an `on:` block of the right shape: its cron line, a line that matches no time in
+ * the next five years, its inputs as bindInputs binds them, and an overseer the team cannot add.
+ */
+function checkOn(on: OnBlock, workflow: Pick<Workflow, "name" | "inputs" | "brief" | "team">, problems: string[]): void {
+  const read = parseCron(on.schedule);
+  if ("problem" in read) problems.push(`on.schedule: ${read.problem}`);
+  else if (next(read.cron, new Date()) === undefined) problems.push("on.schedule matches no time in the next five years.");
+  for (const problem of bindInputs(workflow, on.inputs).problems) problems.push(`on.inputs: ${problem}`);
+  if (on.overseer !== undefined && Object.hasOwn(workflow.team.members, OVERSEER)) {
+    problems.push(`on: has ${OVERSEER}, and the team has a member named ${OVERSEER}, so it cannot add one.`);
+  }
+}
+
+/** What parseWorkflow gives. */
+export interface ParsedWorkflow {
+  /** There when no problem is. */
+  workflow?: Workflow;
+  /** There whenever the frontmatter is a map, so a check can name a missing input of a file with other problems. */
+  inputs: Record<string, InputSpec>;
+  /** There whenever the frontmatter is a map and the `on:` block has the right shape, so the hold can compare it. */
+  on?: OnBlock;
+  /** False when the file has no frontmatter, or it is not YAML, or not a map. The first problem says which. */
+  frontmatter: boolean;
+  problems: string[];
+}
+
+/**
+ * The workflow a file's text declares, and every problem found in it, those of its `on:` block
+ * among them. The workflow is there when no problem is.
+ */
+export function parseWorkflow(source: string, file: string): ParsedWorkflow {
   const match = FRONTMATTER.exec(source);
-  if (!match) return { inputs: {}, problems: ["The file has no frontmatter. It must start with a line `---`, the team, and another `---`."] };
+  if (!match) return { inputs: {}, frontmatter: false, problems: ["The file has no frontmatter. It must start with a line `---`, the team, and another `---`."] };
   let data: unknown;
   try {
     data = parseYaml(match[1]!);
   } catch (error) {
-    return { inputs: {}, problems: [`The frontmatter is not valid YAML: ${(error as Error).message.split("\n")[0]}`] };
+    return { inputs: {}, frontmatter: false, problems: [`The frontmatter is not valid YAML: ${(error as Error).message.split("\n")[0]}`] };
   }
-  if (!isMap(data)) return { inputs: {}, problems: ["The frontmatter must be a map of keys, such as team and start."] };
+  if (!isMap(data)) return { inputs: {}, frontmatter: false, problems: ["The frontmatter must be a map of keys, such as team and start."] };
   const problems: string[] = [];
   unknownKeys("The frontmatter", data, TOP_KEYS, problems);
   const place = data.place ?? "worktree";
@@ -319,8 +391,12 @@ export function parseWorkflow(source: string, file: string): { workflow?: Workfl
   }
   const name = text("`name`", data.name, problems) ?? basename(file).replace(/\.md$/, "");
   const description = text("`description`", data.description, problems);
-  if (problems.length) return { inputs, problems: [...new Set(problems)] };
-  return { workflow: { name, file, ...(description === undefined ? {} : { description }), inputs, place: place as Workflow["place"], placeSaid: data.place !== undefined, copy, team, brief }, inputs, problems };
+  const on = readOnShape(data.on, problems);
+  if (on) checkOn(on, { name, inputs, brief, team }, problems);
+  const read = { inputs, ...(on ? { on } : {}), frontmatter: true };
+  if (problems.length) return { ...read, problems: [...new Set(problems)] };
+  const workflow: Workflow = { name, file, ...(description === undefined ? {} : { description }), inputs, place: place as Workflow["place"], placeSaid: data.place !== undefined, copy, team, brief, ...(on ? { on } : {}) };
+  return { workflow, ...read, problems };
 }
 
 /** The run's inputs: the given ones over the defaults, the brief they fill, and what is missing or unknown. */

@@ -93,8 +93,10 @@ Where they are removed:
 
 - **A worker.** `startWorker` in `runs.ts` spawns with no `env` option today, so the worker gets
   its caller's environment. It passes `env: personEnv()`. Without that, a run that a scout starts
-  with `sous run` would carry the scout's name into its own worker, and every turn and route
-  command of the new run would be checked under it.
+  with `sous run` would start its worker, `sous _worker <id>`, with the scout's marker. When the
+  scout has a line, that line refuses `_worker`, so the new run would never start. Its turns and
+  route commands would be safe either way, since the loop sets each turn's marker anew and
+  `runCommand` drops `SOUS_MEMBER`.
 - **A route command.** `command.ts` line 42 builds `{ ...process.env, ...options.env, SOUS_RUN_ID:
   options.runId }`. It removes `SOUS_MEMBER` from that environment. The worker has none already, so
   this guards against a later change. A run's tests cannot tell it apart from the worker's
@@ -268,8 +270,10 @@ The messages for a block of the wrong shape:
 - `sous:` at the top with the wrong shape: "sous: takes false or a list of sous commands." On a
   member: "sous: in member triager takes false or a list of sous commands."
 
-Only these shape problems leave `on` out of what `parseWorkflow` returns. A block of the right shape
-with a bad cron line, a bad input or an overseer clash still gives `on`, so the hold compares it.
+Only the shape problems of the `on:` block leave `on` out of what `parseWorkflow` returns. A bad
+`sous:` line is a problem elsewhere in the file, so it keeps `on`, and so does an unknown key under
+`on`. A block of the right shape with a bad cron line, a bad input or an overseer clash still gives
+`on`, so the hold compares it.
 
 An input value turns into its string with `String(value)`, as YAML read it, so `1.50` gives "1.5"
 and `true` gives "true". A null value, such as `label:` with nothing after it, is a problem of the
@@ -300,10 +304,13 @@ The cron messages, after "on.schedule: ":
   `@hourly` line reads "the line has @hourly, and the fields take numbers."
 - A range that runs backward: "the hour field has the range 5-1, which runs backward."
 - A step of 0: "the minute field has the step 0, and a step is 1 or more."
+- A step after a single number, such as `5/15`: "the minute field has 5/15, and a step goes after *
+  or a range."
 - An empty part, such as `1,,2`: "the minute field has an empty part."
 
-`sous check` with no `--input` flag binds nothing itself for a file with an `on:` block, since
-`parseWorkflow` binds `on.inputs` already. So a scout whose required input `on.inputs` gives passes
+`sous check` with no `--input` flag binds nothing itself for a file with an `on:` block of the
+right shape, since `parseWorkflow` binds `on.inputs` already. A block of the wrong shape fails the
+check with its own problem, and the check binds as today beside it. So a scout whose required input `on.inputs` gives passes
 `sous check`. With `--input` flags, or for a file with no block, it binds them as today.
 
 `parseWorkflow` reads the clock for the five-year test, as `next(cron, new Date())`.
