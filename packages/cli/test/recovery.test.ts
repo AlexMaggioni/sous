@@ -9,88 +9,13 @@
 // The stub resume records each id and gives the record this process's pid again, as a new worker.
 
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { Problem } from "../src/errors.js";
-import { homePaths, type HomePaths } from "../src/home.js";
 import { round, schedule, type RoundDeps } from "../src/schedules.js";
-import { shownStatus } from "../src/show.js";
-import { createRun, readRecord, readThread, runPaths, updateRecord, type RunRecord } from "../src/store.js";
-import { promptTeam } from "../src/workflow.js";
-
-const MINUTE = 60_000;
-const T0 = Date.parse("2026-12-06T06:00:00.000Z");
-const at = (ms: number) => new Date(ms);
-const iso = (ms: number) => new Date(ms).toISOString();
-
-/** A temp home, removed after the test. */
-function tempHome(t: { after(fn: () => void): void }): HomePaths {
-  const root = mkdtempSync(join(tmpdir(), "sous-recovery-"));
-  t.after(() => rmSync(root, { recursive: true, force: true }));
-  return homePaths(join(root, "home"));
-}
-
-/** The pid of a process that has ended. */
-function deadPid(): number {
-  const pid = spawnSync(process.execPath, ["-e", ""]).pid;
-  assert.ok(pid);
-  return pid;
-}
-
-/** Makes a run on the home with `extra` on its record, running in this process unless `extra` says otherwise, and gives its id. */
-function makeRun(home: HomePaths, id: string, extra: Partial<RunRecord> = {}): string {
-  const record: RunRecord = { id, status: "running", pid: process.pid, createdAt: "2026-12-06T06:00:05.000Z", projectDir: home.home, folder: home.home, place: "folder", inputs: {}, brief: "Look.", team: promptTeam(), agents: {}, ...extra };
-  createRun(runPaths(home, id), record);
-  return id;
-}
-
-/** Makes the run's worker gone: its record keeps running with the pid of a process that ended. */
-function kill(home: HomePaths, id: string): void {
-  const pid = deadPid();
-  updateRecord(runPaths(home, id), (record) => (record.pid = pid));
-}
-
-const statusOf = (home: HomePaths, id: string) => shownStatus(readRecord(runPaths(home, id))!);
-
-/** The notes in the run's thread, in order. */
-function notes(home: HomePaths, id: string): string[] {
-  return readThread(runPaths(home, id)).flatMap((item) => ("note" in item ? [item.note] : []));
-}
-
-const resumedNote = (count: number) => `The run's worker stopped, so sous resumed the run (${count} of 3).`;
-const stopNote = (id: string) => `sous resumed this run 3 times after its worker stopped, and stops trying. Run sous resume ${id} to try again.`;
-
-const recoveryFile = (home: HomePaths) => join(home.home, "recovery.json");
-
-interface Recovery {
-  seen: string[];
-  resumes: Record<string, { count: number; last: string }>;
-}
-
-function recovery(home: HomePaths): Recovery {
-  assert.ok(existsSync(recoveryFile(home)), "the round wrote recovery.json");
-  return JSON.parse(readFileSync(recoveryFile(home), "utf8")) as Recovery;
-}
-
-/** A deps whose start fires nothing and whose resume records each id and gives the record this process's pid. */
-function stub(home: HomePaths): { resumed: string[]; deps: RoundDeps } {
-  const resumed: string[] = [];
-  return {
-    resumed,
-    deps: {
-      start() {
-        throw new Error("no schedule fires in this test");
-      },
-      async resume(id) {
-        resumed.push(id);
-        updateRecord(runPaths(home, id), (record) => (record.pid = process.pid));
-      },
-    },
-  };
-}
+import { runPaths, updateRecord } from "../src/store.js";
+import { at, deadPid, iso, kill, makeRun, MINUTE, notes, recovery, recoveryFile, resumedNote, statusOf, stopNote, stub, T0, tempHome } from "./helpers/recovery.js";
 
 test("the first round resumes nothing, and keeps the running run in seen and not the interrupted one", async (t) => {
   const home = tempHome(t);
@@ -281,6 +206,12 @@ test("a run that the round fires is in seen after that same round", async (t) =>
     0,
     said.join("\n"),
   );
+  // sous schedule on marks the real clock's minute as handled. A fixed handled ten minutes before
+  // T0 makes the round at T0 fire, whatever the real time.
+  const schedules = join(home.home, "schedules.json");
+  const data = JSON.parse(readFileSync(schedules, "utf8")) as { schedules: Array<{ handled: string }> };
+  data.schedules[0]!.handled = iso(T0 - 10 * MINUTE);
+  writeFileSync(schedules, JSON.stringify(data, null, 2));
   const fired = "20261206-150000-cccc";
   const deps: RoundDeps = {
     start() {
@@ -290,7 +221,7 @@ test("a run that the round fires is in seen after that same round", async (t) =>
       throw new Error("nothing resumes in this test");
     },
   };
-  assert.deepEqual(await round(home, new Date(Date.now() + 10 * MINUTE), deps), [fired]);
+  assert.deepEqual(await round(home, at(T0), deps), [fired]);
   assert.deepEqual(recovery(home).seen, [fired]);
 });
 
