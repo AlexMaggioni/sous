@@ -412,8 +412,9 @@ function answered(w: LiveWorld, id: string): boolean {
  * agent on haiku at low effort for each member of scout.md and ticket.md, committed so a ticket
  * run's worktree has them too. The scout is turned on, and a round after the next top of the hour
  * fires it. It claims TK-1 and TK-2, which say Status: Todo, and then starts a ticket run for each
- * with the claimed ticket's text, which says Status: In progress. The story stops the ticket runs once each has an answer, since the gate is
- * about the scout. The round at the next hour fires the scout again, and it starts no ticket run.
+ * with the claimed ticket's text, which says Status: In progress. The story stops the ticket runs
+ * once each has an answer, since the gate is about the scout. The round at the next hour fires the
+ * scout again, and it starts no ticket run.
  */
 async function story20(t: TestContext) {
   const w = liveWorld(t);
