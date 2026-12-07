@@ -6,16 +6,10 @@ process.env.TZ = "America/New_York";
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { type Cron, latest, parseCron } from "../src/cron.js";
+import { latest } from "../src/cron.js";
+import { cron } from "./helpers/cron.js";
 
 const MINUTE = 60_000;
-
-/** The parsed line, or a failed assertion that names its problem. */
-function cron(line: string): Cron {
-  const read = parseCron(line);
-  assert.ok("cron" in read, `${line} should parse: ${JSON.stringify(read)}`);
-  return read.cron;
-}
 
 /** The time `latest` gives, as an ISO string, so a failure shows both times in full. */
 function last(line: string, after: Date, upTo: Date): string | undefined {
@@ -38,6 +32,8 @@ test("an after on a matching minute leaves it out, and an upTo on one takes it i
   assert.equal(last("15 10 * * *", new Date(on.getTime() - MINUTE), new Date(on.getTime() + 30_000)), on.toISOString());
   // An after partway through the minute is already past its start, so it leaves the minute out.
   assert.equal(last("15 10 * * *", new Date(on.getTime() + 30_000), new Date(on.getTime() + 50 * MINUTE)), undefined);
+  // An upTo partway through the minute before the match does not reach the match.
+  assert.equal(last("15 10 * * *", new Date(on.getTime() - 60 * MINUTE), new Date(on.getTime() - MINUTE + 30_000)), undefined);
 });
 
 test("a range with no matching minute gives undefined", () => {
@@ -81,14 +77,15 @@ test("in the hour that daylight saving repeats, an after at the first 01:30 stil
   assert.equal(last("* 1 * * *", new Date("2027-11-07T05:59:00Z"), new Date(2027, 10, 7, 12, 0)), "2027-11-07T06:59:00.000Z");
 });
 
-test("a one-year range with a rare line ends quickly", () => {
-  // A walk over each minute of these two years takes about 80 ms. The jumps over a day or an hour
-  // that cannot match take under 1 ms, so 20 ms tells them apart with room for a busy machine.
+test("a 25-year range with a rare line ends quickly", () => {
+  // A walk over each minute of these two 25-year ranges takes about 2 seconds. The jumps over a
+  // month, a day or an hour that cannot match take about 1 ms, so 200 ms tells them apart with room
+  // for a busy machine. 0 0 31 2 * never matches, so its search crosses the whole range.
   const started = performance.now();
-  const found = last("0 0 29 2 *", new Date(2027, 2, 1), new Date(2028, 2, 1));
-  const none = last("0 0 29 2 *", new Date(2028, 2, 1), new Date(2029, 2, 1));
+  const found = last("0 0 29 2 *", new Date(2027, 2, 1), new Date(2052, 2, 1));
+  const none = last("0 0 31 2 *", new Date(2027, 2, 1), new Date(2052, 2, 1));
   const took = performance.now() - started;
-  assert.equal(found, new Date(2028, 1, 29).toISOString());
+  assert.equal(found, new Date(2052, 1, 29).toISOString());
   assert.equal(none, undefined);
-  assert.ok(took < 20, `took ${took} ms`);
+  assert.ok(took < 200, `took ${took} ms`);
 });

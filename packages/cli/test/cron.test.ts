@@ -7,16 +7,10 @@ process.env.TZ = "America/New_York";
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { type Cron, next, parseCron } from "../src/cron.js";
+import { next, parseCron } from "../src/cron.js";
+import { cron } from "./helpers/cron.js";
 
 const MINUTE = 60_000;
-
-/** The parsed line, or a failed assertion that names its problem. */
-function cron(line: string): Cron {
-  const read = parseCron(line);
-  assert.ok("cron" in read, `${line} should parse: ${JSON.stringify(read)}`);
-  return read.cron;
-}
 
 /** The problem of a line that should not parse. */
 function problem(line: string): string | undefined {
