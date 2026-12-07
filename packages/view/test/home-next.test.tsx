@@ -131,6 +131,13 @@ test("a schedules.json that cannot be read shows its problem as a line of Next",
   expect(within(next.parentElement as HTMLElement).getByText(problem)).toBeInTheDocument();
 });
 
+test("with no rows and only a problem, Next's heading has no count", async () => {
+  const problem = "/home/me/.sous/schedules.json cannot be read: Unexpected token } in JSON at position 12.";
+  const main = await home(homeOf([], { schedulesProblem: problem }));
+  const next = await main.findByRole("heading", { level: 2, name: /^Next\b/ });
+  expect(next.textContent).toBe("Next");
+});
+
 test("Next never shows an awake notice, since the sous serve that sends the page is awake", async () => {
   const main = await home(homeOf([triager, digest], { service: false }));
   const next = await main.findByRole("heading", { level: 2, name: /^Next\b/ });
