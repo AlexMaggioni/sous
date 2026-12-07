@@ -1,10 +1,12 @@
 // What the schedule tests share: a world whose sous runs in a zone of known local time, that local
-// time, the hash of an on: block, and the entries of the world's schedules.json.
+// time, the hash of an on: block, the entries of the world's schedules.json, a schedule turned on
+// with sous schedule on, and a round run with sous _round --at.
 
+import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { world, type World } from "./world.js";
+import { world, type SousResult, type World } from "./world.js";
 
 /** A zone with no daylight saving, nine hours ahead of UTC, so the local times are known. */
 const TZ = "Asia/Tokyo";
@@ -56,3 +58,27 @@ export interface Entry {
 
 export const stateFile = (w: World) => join(w.home, "schedules.json");
 export const entries = (w: World) => (JSON.parse(readFileSync(stateFile(w), "utf8")) as { schedules: Entry[] }).schedules;
+
+export const HOUR = 3_600_000;
+export const MINUTE = 60_000;
+
+/** Fails the test unless the sous command exited 0. */
+export function ok(result: SousResult): void {
+  assert.equal(result.code, 0, `stdout:\n${result.stdout}\nstderr:\n${result.stderr}`);
+}
+
+/** Turns the workflow's schedule on with sous schedule on, and gives the entry's handled in milliseconds. */
+export async function turnOn(w: World, name: string): Promise<number> {
+  ok(await w.sous("schedule", "on", name));
+  const entry = entries(w).find((e) => e.workflow === name);
+  assert.ok(entry, `schedules.json has an entry for ${name}`);
+  return Date.parse(entry.handled);
+}
+
+/** Runs sous _round --at with the time `ms`, and gives the ids it printed. */
+export async function roundAt(w: World, ms: number): Promise<string[]> {
+  const result = await w.sous("_round", "--at", new Date(ms).toISOString());
+  ok(result);
+  assert.equal(result.stderr, "");
+  return result.stdout.split("\n").filter(Boolean);
+}

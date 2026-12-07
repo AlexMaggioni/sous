@@ -12,10 +12,10 @@ import { runEnv } from "./env.js";
 import { Problem, Usage } from "./errors.js";
 import { helperTree, stopTree, topRuns } from "./helpers.js";
 import { endLeftovers, launchRun, loadWorkflow, sleep, startWorker } from "./runs.js";
-import { homePaths, memberMark, readConfig, VERSION, type HomePaths } from "./home.js";
+import { forgetMemberMark, homePaths, memberMark, readConfig, VERSION, type HomePaths } from "./home.js";
 import { limit } from "./limits.js";
 import { memberPlaceId, removePlace } from "./place.js";
-import { schedule } from "./schedules.js";
+import { round, schedule, type RoundDeps } from "./schedules.js";
 import { serve, type Answer, type PageAction } from "./serve.js";
 import { joinRefusal, listLine, logEntries, needsYou, openQuestion, question, shownStatus, statusJson, statusText, threadLine, type Shown } from "./show.js";
 import {
@@ -203,11 +203,16 @@ function refuseOldWorkflow(name: string, cwd: string, home: HomePaths): void {
   if (file) throw new Usage(`${file} is a JavaScript workflow of the old sous. This sous runs only .md workflows, from .sous/workflows or ${home.workflows}.`);
 }
 
-/** The team, brief and place a run starts with, from a workflow, --team or a prompt. */
-function teamOf(home: HomePaths, parsed: Parsed, cwd: string) {
+/**
+ * The team, brief and place a run starts with, from a workflow, --team or a prompt. A run that a
+ * schedule fires reports only the file's own problems, as one line with no file path: its inputs
+ * are the on: block's, which the file's problems name already.
+ */
+function teamOf(home: HomePaths, parsed: Parsed, cwd: string, fired = false) {
   const loaded = typeof parsed.flags.team === "string" || !parsed.positionals[0] ? undefined : loadWorkflow(parsed.positionals[0], parsed.inputs, cwd, home.workflows);
   if (loaded) {
     if (parsed.positionals.length > 1) throw new Usage(`A workflow takes its inputs as --name value, not as more words: ${parsed.positionals.slice(1).join(" ")}`);
+    if (fired && (loaded.fileProblems.length || !loaded.workflow)) throw new Problem(loaded.fileProblems.join(" "));
     if (loaded.problems.length || !loaded.workflow) throw new Problem(`${loaded.file}:\n${loaded.problems.map((p) => `- ${p}`).join("\n")}`);
     const workflow: RunRecord["workflow"] = { name: loaded.workflow.name, file: loaded.file };
     return { team: loaded.workflow.team, place: loaded.workflow.place, copy: loaded.workflow.copy, brief: loaded.brief, inputs: loaded.inputs, workflow };
@@ -226,9 +231,12 @@ function teamOf(home: HomePaths, parsed: Parsed, cwd: string) {
   return { team, place: "worktree" as const, copy: [] as string[], brief, inputs: {} };
 }
 
-/** Starts the run sous run names, in a new worktree of the project or in the project folder. */
-function startRun(home: HomePaths, parsed: Parsed, cwd: string): RunPaths {
-  const { team, place, copy, brief, inputs, workflow } = teamOf(home, parsed, cwd);
+/**
+ * Starts the run sous run names, in a new worktree of the project or in the project folder. A run
+ * that a schedule fires has the schedule's mark, which the record keeps.
+ */
+function startRun(home: HomePaths, parsed: Parsed, cwd: string, schedule?: RunRecord["schedule"]): RunPaths {
+  const { team, place, copy, brief, inputs, workflow } = teamOf(home, parsed, cwd, schedule !== undefined);
   const envFile = typeof parsed.flags["env-file"] === "string" ? resolve(cwd, parsed.flags["env-file"]) : undefined;
   if (envFile !== undefined && !existsSync(envFile)) throw new Usage(`--env-file names ${envFile}, and there is no such file.`);
   const overseer = typeof parsed.flags.overseer === "string" ? parsed.flags.overseer : undefined;
@@ -246,8 +254,40 @@ function startRun(home: HomePaths, parsed: Parsed, cwd: string): RunPaths {
     ...(parsed.flags["hands-off"] ? { handsOff: true } : {}),
     ...(overseer !== undefined ? { overseer } : {}),
     ...(envFile !== undefined ? { envFile } : {}),
+    ...(schedule ? { schedule } : {}),
     settle: (settled, agents) => applySettings(settled, readSettings(parsed.many.set ?? [], settled, agents)),
   });
+}
+
+/**
+ * What the round needs from main.ts: a start that runs sous run of the schedule's workflow in its
+ * project, with the on: block's inputs, --hands-off and --overseer, and gives the run's id. A
+ * workflow file that is gone throws a Problem, since startRun would take its name for a prompt.
+ * The parsed command is built by hand, so no input ever becomes a flag.
+ */
+function scheduleDeps(home: HomePaths): RoundDeps {
+  return {
+    start({ project, workflow, on, minute }) {
+      if (!findWorkflow(workflow, project, home.workflows)) throw new Problem(`No workflow ${workflow} in ${project} or in ${home.workflows}.`);
+      const parsed: Parsed = { positionals: [workflow], flags: {}, many: {}, inputs: { ...on.inputs } };
+      if (on.handsOff) parsed.flags["hands-off"] = true;
+      if (on.overseer !== undefined) parsed.flags.overseer = on.overseer;
+      return startRun(home, parsed, project, { project, workflow, minute }).id;
+    },
+  };
+}
+
+/** The time of sous _round --at, which a wrong call, a missing time and one that cannot be read refuse with the usage line. */
+function roundTime(args: string[]): Date {
+  let at: Date | undefined;
+  try {
+    const parsed = parseArgs(args, { at: true });
+    if (typeof parsed.flags.at === "string" && parsed.positionals.length === 0) at = new Date(parsed.flags.at);
+  } catch {
+    // An unknown flag or an --at with no value is a wrong call too, with the same line.
+  }
+  if (at === undefined || Number.isNaN(at.getTime())) throw new Usage("sous _round takes --at <ISO time>.");
+  return at;
 }
 
 /** A workflow's name in a start from the page: one word, never a path. */
@@ -701,6 +741,12 @@ async function command(name: string, args: string[], home: HomePaths, io: Io): P
     case "_worker":
       await runWorker(home, oneRun(home, args, "_worker").id);
       return 0;
+    case "_round": {
+      // One round on the given clock, for tests and proof scripts. Its git and hooks never see a member's marker.
+      forgetMemberMark();
+      for (const id of await round(home, roundTime(args), scheduleDeps(home))) io.out(id);
+      return 0;
+    }
     default:
       throw new Usage(`Unknown command ${name}. See sous help.`);
   }
