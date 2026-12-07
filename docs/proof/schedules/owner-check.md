@@ -1,7 +1,7 @@
 # What the owner should check
 
 The build made these choices without the owner, or found these things while it ran. The design
-is `docs/features/schedules/DESIGN.md`, and `PLAN.md` beside it logs decisions 10 to 70, each made
+is `docs/features/schedules/DESIGN.md`, and `PLAN.md` beside it logs decisions 10 to 73, each made
 without the owner. Read the log once. The items below are the ones to judge by eye or try by hand.
 
 ## Recovery, which the owner has not confirmed
@@ -43,6 +43,10 @@ without the owner. Read the log once. The items below are the ones to judge by e
   It runs only `status`, so nothing real loads.
 - The help lost its "sous help" mention to fit the `sous service` line in 24 lines. The line now
   reads `sous service install|uninstall|status [--json], sous version`.
+- The help names the `sous:` line, since gate 14 asks the help to describe both features
+  (decision 73). Its line on members now reads "Members call handoff(to, message) and
+  start(name, prompt) for a helper; sous: limits their commands." It is 100 columns, the most the
+  help allows.
 
 ## Schedules
 
@@ -63,7 +67,13 @@ Look at each in light and dark, at full width and on a phone.
   starts it at each login." when no service is installed.
 - A workflow's Schedule section, with Turn on, Turn off, and a held row's reason with Turn on
   again. A workflow in the home folder shows the command to type in a project instead of a
-  button.
+  button. Under the service, which serves from the home folder, the home folder's workflows also
+  show as that project's, and they show the command too (decision 72).
+- The page knows a project by its entry in `schedule-state.json`, as it knows one with a run
+  (decision 71). So a project turned on in the terminal shows in the sidebar before its first run,
+  and the page can start runs there.
+- A held entry whose workflow file was deleted still has a Next row, and its link finds no page.
+  `sous schedule off` in the terminal, in that project, takes it off Next.
 - A workflow whose file has a problem shows no Schedule section (decision 67). So when a schedule
   is on and its file later breaks, the page offers no Turn off, and `sous schedule off` in the
   terminal is the way to stop it.
@@ -71,6 +81,9 @@ Look at each in light and dark, at full width and on a phone.
 - Times read `15:00` for today, `Dec 7, 09:00` for another day, and `Dec 5 2025, 09:15` for
   another year.
 - A Home row links as a whole.
+- Home reads again each second. A workflow's page reads again only when its window comes back into
+  focus, as the other catalog pages do (view decision 1). So on a page left open, the Schedule
+  section's next time, a hold, and the list of last runs go stale until then.
 - The browser story allows one console error, Chromium's "Failed to load resource ... 409" for a
   refused POST to `/schedules`. Any other console error fails it.
 - The story makes Turn on refuse by rewriting the file without its `on:` block while the page is
