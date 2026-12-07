@@ -13,6 +13,8 @@
 //   on again and Turn off. At 375 they show under the Details tab.
 // - The run triager's schedule started says so in its head, at the minute it fired, and the name
 //   links to triager's page in billing-api.
+// - The page cuts no text in Home's Next, in a workflow's Schedule section, or in the run's mark:
+//   no element there is wider than its box, or taller than a box that hides what overflows.
 // - Each page passes axe, has no console error, page error or CSP violation, and at 375 the
 //   document is no wider than the window.
 //
@@ -125,6 +127,37 @@ async function closing(story: Story, steps: () => Promise<void>): Promise<void> 
   if (failed) throw failed.error;
 }
 
+/**
+ * Each element of a part, the part included, whose text the page cuts. An element cuts its text
+ * when its content is wider than its box (scrollWidth over clientWidth) and it either hides what
+ * overflows, as with an ellipsis, or holds text of its own that spills out. It cuts it too when it
+ * hides what overflows and its content is taller than its box. A box whose text wraps in it, or a
+ * list whose rows reach past its edge by a negative margin but keep their text whole, cuts nothing.
+ * It names the element, its text, the two measures, and an ellipsis when the element ends in one.
+ * textContent reads the whole text whatever the CSS shows, so this measures the boxes.
+ */
+const CUT = `(part) => [part, ...part.querySelectorAll("*")].flatMap((el) => {
+  const text = el.textContent.replace(/\\s+/g, " ").trim();
+  if (!text) return [];
+  const style = getComputedStyle(el);
+  const own = [...el.childNodes].some((node) => node.nodeType === Node.TEXT_NODE && node.textContent.trim());
+  const wide = el.scrollWidth > el.clientWidth && (style.overflowX !== "visible" || own);
+  const tall = el.scrollHeight > el.clientHeight && style.overflowY !== "visible";
+  if (!wide && !tall) return [];
+  const name = el.tagName.toLowerCase() + (typeof el.className === "string" && el.className.trim() ? "." + el.className.trim().split(/\\s+/).join(".") : "");
+  const measure = wide ? el.scrollWidth + " wide in a box of " + el.clientWidth : el.scrollHeight + " tall in a box of " + el.clientHeight;
+  return [name + " " + JSON.stringify(text) + ": " + measure + (style.textOverflow === "ellipsis" ? ", ends in an ellipsis" : "")];
+})`;
+
+/** Fails when the page cuts a text in `part`, naming each element it cuts. */
+async function whole(part: Locator, what: string): Promise<void> {
+  await part.page().evaluate("document.fonts.ready.then(() => true)");
+  // Playwright runs a string as an expression and passes no element, so the string becomes a
+  // function here. tsx adds nothing to a string, so the page runs it as written.
+  const cut = (await part.evaluate(new Function("part", `return (${CUT})(part);`) as (part: unknown) => string[])) as string[];
+  assert.deepEqual(cut, [], `The page cuts text in ${what}.`);
+}
+
 /** Fails when the document is wider than the window. */
 async function fits(page: Page): Promise<void> {
   await page.evaluate("document.fonts.ready.then(() => true)");
@@ -152,6 +185,7 @@ const PAGES: Array<{ name: string; path: string; check(page: Page, size: Size, n
       assert.equal(await rows.nth(0).getAttribute("href"), at.triager);
       assert.equal(await rows.nth(1).getAttribute("href"), at.nightly);
       await next.getByText(SERVICE_LINE, { exact: true }).waitFor({ state: "visible" });
+      await whole(next, "Home's Next");
     },
   },
   {
@@ -167,6 +201,7 @@ const PAGES: Array<{ name: string; path: string; check(page: Page, size: Size, n
       assert.deepEqual(await partsOf(row), ["billing-api", `on, next at ${shown(nextFire(now), now)}`]);
       await row.getByRole("button", { name: "Turn off" }).waitFor({ state: "visible" });
       assert.equal(await row.getByRole("button", { name: /^Turn on/ }).count(), 0, "An on row has no Turn on.");
+      await whole(sched, "triager's Schedule");
     },
   },
   {
@@ -180,6 +215,7 @@ const PAGES: Array<{ name: string; path: string; check(page: Page, size: Size, n
       await row.getByRole("button", { name: "Turn on again" }).waitFor({ state: "visible" });
       await row.getByRole("button", { name: "Turn off" }).waitFor({ state: "visible" });
       assert.deepEqual(await partsOf(row), ["web", "held", NIGHTLY_HELD]);
+      await whole(sched, "nightly's Schedule");
     },
   },
   {
@@ -190,6 +226,7 @@ const PAGES: Array<{ name: string; path: string; check(page: Page, size: Size, n
       await mark.waitFor({ state: "visible" });
       assert.equal(squeeze(await mark.textContent()), `Started by the schedule of triager at ${shown(fixture.minute, now)}`);
       assert.equal(await mark.getByRole("link", { name: "triager" }).getAttribute("href"), at.triager);
+      await whole(mark, "the run's mark");
     },
   },
 ];
