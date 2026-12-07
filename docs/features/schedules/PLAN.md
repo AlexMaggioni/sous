@@ -418,6 +418,9 @@ recommended answer of "Choices left to the design".
 73. The help names the `sous:` line, since gate 14 asks the help to describe both features. The
     line on what members call becomes "Members call handoff(to, message) and start(name, prompt)
     for a helper; sous: limits their commands.", and the help stays at 24 lines.
+74. A row of Home's Next wraps its text at every width, since gate 12 found its next time and a
+    hold's instruction cut at 375. The other rows keep the phone's half-width right side and its
+    ellipsis. The view design logs it as its decision 222.
 
 ## State
 

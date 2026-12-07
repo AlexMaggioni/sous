@@ -1,7 +1,7 @@
 # What the owner should check
 
 The build made these choices without the owner, or found these things while it ran. The design
-is `docs/features/schedules/DESIGN.md`, and `PLAN.md` beside it logs decisions 10 to 73, each made
+is `docs/features/schedules/DESIGN.md`, and `PLAN.md` beside it logs decisions 10 to 74, each made
 without the owner. Read the log once. The items below are the ones to judge by eye or try by hand.
 
 ## Recovery, which the owner has not confirmed
@@ -77,6 +77,9 @@ Look at each in light and dark, at full width and on a phone.
 - A workflow whose file has a problem shows no Schedule section (decision 67). So when a schedule
   is on and its file later breaks, the page offers no Turn off, and `sous schedule off` in the
   terminal is the way to stop it.
+- Home's Next rows wrap at every width (decision 74). On a phone the other rows still end their
+  right side in an ellipsis at half the width. A long project name puts "<project>, next at
+  <time>" on a line of its own, aligned right, and a name with no place to break breaks mid-word.
 - A fired run's mark, "Started by the schedule of triager at 15:00".
 - Times read `15:00` for today, `Dec 7, 09:00` for another day, and `Dec 5 2025, 09:15` for
   another year.

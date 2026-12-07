@@ -1341,3 +1341,8 @@ can be written there.
     two command lines describe only schedules. The line on what members call now reads "Members
     call handoff(to, message) and start(name, prompt) for a helper; sous: limits their commands.",
     so the help stays at 24 lines. It still says what `start` is for, in fewer words.
+74. **A row of Home's Next wraps its text at every width.** Gate 12 found that at 375 the phone's
+    half-width right side cut triager's next time, and that a hold's reason, which never wrapped,
+    lost its instruction. The title and the right side share a line when both fit, else the right
+    side takes its own line, and either breaks anywhere when it is wider than the row. Needs you
+    and Recent keep their look. The view design logs it as its decision 222.
