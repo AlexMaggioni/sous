@@ -1,6 +1,6 @@
 # Gate 14: the docs describe both features, and the scouts pass `sous check`
 
-Verdict: passed, at commit 2df52116. The first run, at 5c928441, failed at step 9, since the help
+Verdict: passed, at commit 2c428ea9. The first run, at 5c928441, failed at step 9, since the help
 said nothing of the `sous:` line. Decision 73 added it, and every step passes.
 
 > 14. The changelog, the skill, the help and `examples/README.md` describe both features. The
@@ -30,7 +30,7 @@ step, with its own `SOUS_HOME`, `HOME`, `CLAUDE_CONFIG_DIR`, `CODEX_HOME` and a 
 it starts no run and spends no tokens. It writes what each command ran and what came back to
 [gate-14/run.log](gate-14/run.log), and exits non-zero on a failed step. It takes under a second.
 
-`dist` was built from the code at 2df52116, and the log is from `KEEP_GOING=1` at that commit.
+`dist` was built from the code at 2c428ea9, and the log is from `KEEP_GOING=1` at that commit.
 
 ## Cases
 
@@ -44,7 +44,7 @@ it starts no run and spends no tokens. It writes what each command ran and what 
 | The skill says how to write a scout | step 6: "A scout is a workflow on a schedule that finds work and starts a run for each item with `sous run <workflow> --ticket "<text>"`", "Give it `place: folder` and `sous: [run, status]`, and `hands_off: true` in its `on:` block", the claim before the run, and the three example scouts | passed |
 | The help has the `schedule` and `service` lines | step 7: `sous help` exits 0, with nothing on stderr, and has the whole lines `  sous schedule [on\|off <workflow>] [--json]   turn a workflow's schedule on or off, or list them` and `  sous service install\|uninstall\|status [--json], sous version   sous serve at login; the version` | passed |
 | The help stays at 24 lines of at most 100 columns | step 8: measured 24 lines, the longest 100 columns | passed |
-| The help describes the `sous:` line | step 9: the line "Members call handoff(to, message) and start(name, prompt); a sous: line limits their sous commands." The 24 lines are in the log | passed |
+| The help describes the `sous:` line | step 9: the line "Members call handoff(to, message) and start(name, prompt) for a helper; sous: limits their commands." The 24 lines are in the log | passed |
 | `examples/README.md` describes the three scouts, with both features | step 10: the textkit scout "runs at the top of each hour, hands-off", claims a ticket with `Status: In progress`, "Its `sous: [run, status]` line lets it call only those two commands", leaves TK-3 at `Status: Backlog`, and `sous schedule on scout` "while sous serve runs". `linear-scout.md` through the Linear MCP server, its inputs `linear_team` and `workflow`. `github-scout.md` with the label `sous`, `sous-claimed`, and its inputs `label` and `workflow`. "set its inputs in its `on:` block", `sous schedule on linear-scout`, and `gh` under `sous service`. The three files exist | passed |
 | The Linear and GitHub scouts pass `sous check` | step 11: the two files, as written, alone in a new git project. `sous check linear-scout` and `sous check github-scout` each exit 0 with "<file> is fine." and no stderr. The home holds no run | passed |
 | The textkit scout passes `sous check` | step 12: a copy made by `examples/setup-textkit.sh`. `sous check scout` exits 0 with "<file> is fine." and no stderr. The copy has no change and the home holds no run | passed |
@@ -75,10 +75,11 @@ In a scratch copy of the repository, one change at a time:
 - `examples/README.md` without the textkit scout's `sous:` sentence: step 10 failed.
 - `linear-scout.md` without `inputs: { linear_team: ENG }`: step 11 failed, with exit 1.
 - textkit's `scout.md` with `sous: [run, dance]`: step 12 failed, with exit 1.
-- The help line "A sous: line limits a member's commands." in place of the last one: step 9
-  passed, and so did every other step.
+- At 5c928441, the help's last line, "check exits 1 on a problem.", changed to "A sous: line
+  limits a member's commands.": step 9 passed, and so did every other step. This showed that a
+  `sous:` line fits in the help, before decision 73 added one.
 
-Each change failed only its own step, besides step 9, which failed at 5c928441. The copy was
+Each other change failed only its own step. The copy was
 deleted, and the code was not changed.
 
 ## Coverage

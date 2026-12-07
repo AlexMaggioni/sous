@@ -1,4 +1,4 @@
-# gate 14, commit 2df52116, 2026-12-07T04:13:45Z
+# gate 14, commit 2c428ea9, 2026-12-07T04:19:48Z
 == the changelog's 0.2.0 section describes the sous: line
      says: A `sous:` line, at the top of a workflow or on a member, sets which `sous` commands a member may call from its shell
      says: `false` for none, or a list such as `[run, status]`
@@ -89,7 +89,7 @@
      help:   sous serve [--port N] [--no-open]    a page of the runs, to watch, answer and approve them
      help:   sous schedule [on|off <workflow>] [--json]   turn a workflow's schedule on or off, or list them
      help:   sous service install|uninstall|status [--json], sous version   sous serve at login; the version
-     help: Members call handoff(to, message) and start(name, prompt); a sous: line limits their sous commands.
+     help: Members call handoff(to, message) and start(name, prompt) for a helper; sous: limits their commands.
      help: Agent files: .claude/agents/<name>.md, ~/.claude/agents/<name>.md, .codex/agents/<name>.toml.
      help: Exit codes of wait and run --wait: 0 done, 1 failed, 2 wrong call or unknown run,
      help: 3 waits for the person, 4 stopped, 5 --timeout passed. check exits 1 on a problem.
@@ -100,7 +100,7 @@
      measured: 24 lines, the longest 100 columns (bars: 24 lines, 100 columns)
    ok
 == sous help describes the sous: line
-     describes the sous: line: Members call handoff(to, message) and start(name, prompt); a sous: line limits their sous commands.
+     describes the sous: line: Members call handoff(to, message) and start(name, prompt) for a helper; sous: limits their commands.
    ok
 == examples/README.md describes the three scouts, with their sous: line and schedule
      says: ### The scout
@@ -126,17 +126,17 @@
 == the Linear and GitHub scouts pass sous check
    $ sous check linear-scout
      exit 0
-     stdout: /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.dzEiAI/project/.sous/workflows/linear-scout.md is fine.
+     stdout: /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.DoPPkB/project/.sous/workflows/linear-scout.md is fine.
    $ sous check github-scout
      exit 0
-     stdout: /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.dzEiAI/project/.sous/workflows/github-scout.md is fine.
+     stdout: /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.DoPPkB/project/.sous/workflows/github-scout.md is fine.
      no run in the home
    ok
 == the textkit scout passes sous check
-textkit is ready in /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.4nCOF3/project
+textkit is ready in /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.J05MPl/project
    $ sous check scout
      exit 0
-     stdout: /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.4nCOF3/project/.sous/workflows/scout.md is fine.
+     stdout: /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.J05MPl/project/.sous/workflows/scout.md is fine.
      the copy is unchanged
      no run in the home
    ok
