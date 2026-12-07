@@ -1,0 +1,509 @@
+# gate 11, commit 116d2178, 2026-12-07T03:41:53Z, SOUS_SERVICE_CHECK=unset
+== macOS: install writes ~/Library/LaunchAgents/run.sous.serve.plist as the design gives it and bootstraps it; status and --json read it back; a second install boots out first; uninstall boots out and removes the file
+     no file at /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.nWRXWB/home/Library/LaunchAgents/run.sous.serve.plist
+   $ sous service install   (on darwin, XDG_CONFIG_HOME=/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.nWRXWB/home/.config)
+     exit 0
+     stdout: The sous service runs sous serve at each login, and runs now. Its file is /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.nWRXWB/home/Library/LaunchAgents/run.sous.serve.plist.
+     it printed: The sous service runs sous serve at each login, and runs now. Its file is /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.nWRXWB/home/Library/LaunchAgents/run.sous.serve.plist.
+     the plist:
+       | <?xml version="1.0" encoding="UTF-8"?>
+       | <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+       | <plist version="1.0">
+       | <dict>
+       |   <key>Label</key><string>run.sous.serve</string>
+       |   <key>ProgramArguments</key>
+       |   <array><string>/opt/homebrew/Cellar/node/24.2.0/bin/node</string><string>/Users/alexmaggioni/Documents/Code/orchestrator/.claude/worktrees/agent-a708ef2f2aa2ce5cb/packages/cli/dist/cli.js</string><string>serve</string><string>--no-open</string></array>
+       |   <key>EnvironmentVariables</key>
+       |   <dict><key>PATH</key><string>/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.nWRXWB/standins:/usr/bin:/bin</string><key>SOUS_HOME</key><string>/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.nWRXWB/sous</string><key>XDG_CONFIG_HOME</key><string>/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.nWRXWB/home/.config</string><key>CLAUDE_CONFIG_DIR</key><string>/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.nWRXWB/home/.claude</string><key>CODEX_HOME</key><string>/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.nWRXWB/home/.codex</string></dict>
+       |   <key>WorkingDirectory</key><string>/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.nWRXWB/home</string>
+       |   <key>RunAtLoad</key><true/>
+       |   <key>KeepAlive</key><dict><key>SuccessfulExit</key><false/></dict>
+       |   <key>ThrottleInterval</key><integer>10</integer>
+       |   <key>StandardOutPath</key><string>/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.nWRXWB/sous/serve.log</string>
+       |   <key>StandardErrorPath</key><string>/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.nWRXWB/sous/serve.log</string>
+       | </dict>
+       | </plist>
+     plutil -lint: OK
+     calls: launchctl bootstrap gui/501 /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.nWRXWB/home/Library/LaunchAgents/run.sous.serve.plist
+     none of the 8 tokens' names or values is in run.sous.serve.plist
+   status while the stand-in says the job runs, and serve.json has a beat 5 s old
+   $ sous service status   (on darwin, XDG_CONFIG_HOME=/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.nWRXWB/home/.config)
+     exit 0
+     stdout: Service file: /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.nWRXWB/home/Library/LaunchAgents/run.sous.serve.plist
+     stdout: PATH: /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.nWRXWB/standins:/usr/bin:/bin
+     stdout: Running: yes
+     stdout: sous serve: awake at http://127.0.0.1:4318/
+     status:
+       | Service file: /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.nWRXWB/home/Library/LaunchAgents/run.sous.serve.plist
+       | PATH: /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.nWRXWB/standins:/usr/bin:/bin
+       | Running: yes
+       | sous serve: awake at http://127.0.0.1:4318/
+     calls: launchctl print gui/501/run.sous.serve
+   $ sous service status --json   (on darwin, XDG_CONFIG_HOME=/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.nWRXWB/home/.config)
+     exit 0
+     stdout: {
+     stdout:   "installed": true,
+     stdout:   "file": "/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.nWRXWB/home/Library/LaunchAgents/run.sous.serve.plist",
+     stdout:   "path": "/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.nWRXWB/standins:/usr/bin:/bin",
+     stdout:   "running": true,
+     stdout:   "awake": true,
+     stdout:   "url": "http://127.0.0.1:4318/",
+     stdout:   "old": null
+     stdout: }
+     status --json: {"installed":true,"file":"/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.nWRXWB/home/Library/LaunchAgents/run.sous.serve.plist","path":"/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.nWRXWB/standins:/usr/bin:/bin","running":true,"awake":true,"url":"http://127.0.0.1:4318/","old":null}
+     calls: launchctl print gui/501/run.sous.serve
+   a second install boots the job out, writes the file again and bootstraps it
+   $ sous service install --json   (on darwin, XDG_CONFIG_HOME=/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.nWRXWB/home/.config)
+     exit 0
+     stdout: {
+     stdout:   "file": "/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.nWRXWB/home/Library/LaunchAgents/run.sous.serve.plist",
+     stdout:   "label": "run.sous.serve",
+     stdout:   "program": [
+     stdout:     "/opt/homebrew/Cellar/node/24.2.0/bin/node",
+     stdout:     "/Users/alexmaggioni/Documents/Code/orchestrator/.claude/worktrees/agent-a708ef2f2aa2ce5cb/packages/cli/dist/cli.js",
+     stdout:     "serve",
+     stdout:     "--no-open"
+     stdout:   ],
+     stdout:   "path": "/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.nWRXWB/standins:/usr/bin:/bin"
+     stdout: }
+     install --json: {"file":"/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.nWRXWB/home/Library/LaunchAgents/run.sous.serve.plist","label":"run.sous.serve","program":["/opt/homebrew/Cellar/node/24.2.0/bin/node","/Users/alexmaggioni/Documents/Code/orchestrator/.claude/worktrees/agent-a708ef2f2aa2ce5cb/packages/cli/dist/cli.js","serve","--no-open"],"path":"/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.nWRXWB/standins:/usr/bin:/bin"}
+     calls: launchctl bootout gui/501/run.sous.serve
+            launchctl bootstrap gui/501 /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.nWRXWB/home/Library/LaunchAgents/run.sous.serve.plist
+     the plist:
+       | <?xml version="1.0" encoding="UTF-8"?>
+       | <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+       | <plist version="1.0">
+       | <dict>
+       |   <key>Label</key><string>run.sous.serve</string>
+       |   <key>ProgramArguments</key>
+       |   <array><string>/opt/homebrew/Cellar/node/24.2.0/bin/node</string><string>/Users/alexmaggioni/Documents/Code/orchestrator/.claude/worktrees/agent-a708ef2f2aa2ce5cb/packages/cli/dist/cli.js</string><string>serve</string><string>--no-open</string></array>
+       |   <key>EnvironmentVariables</key>
+       |   <dict><key>PATH</key><string>/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.nWRXWB/standins:/usr/bin:/bin</string><key>SOUS_HOME</key><string>/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.nWRXWB/sous</string><key>XDG_CONFIG_HOME</key><string>/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.nWRXWB/home/.config</string><key>CLAUDE_CONFIG_DIR</key><string>/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.nWRXWB/home/.claude</string><key>CODEX_HOME</key><string>/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.nWRXWB/home/.codex</string></dict>
+       |   <key>WorkingDirectory</key><string>/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.nWRXWB/home</string>
+       |   <key>RunAtLoad</key><true/>
+       |   <key>KeepAlive</key><dict><key>SuccessfulExit</key><false/></dict>
+       |   <key>ThrottleInterval</key><integer>10</integer>
+       |   <key>StandardOutPath</key><string>/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.nWRXWB/sous/serve.log</string>
+       |   <key>StandardErrorPath</key><string>/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.nWRXWB/sous/serve.log</string>
+       | </dict>
+       | </plist>
+   uninstall boots the job out and removes the file
+   $ sous service uninstall   (on darwin, XDG_CONFIG_HOME=/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.nWRXWB/home/.config)
+     exit 0
+     stdout: The sous service is removed. Its file was /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.nWRXWB/home/Library/LaunchAgents/run.sous.serve.plist.
+     it printed: The sous service is removed. Its file was /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.nWRXWB/home/Library/LaunchAgents/run.sous.serve.plist.
+     no file at /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.nWRXWB/home/Library/LaunchAgents/run.sous.serve.plist
+     calls: launchctl bootout gui/501/run.sous.serve
+   $ sous service uninstall   (on darwin, XDG_CONFIG_HOME=/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.nWRXWB/home/.config)
+     exit 0
+     stdout: No sous service is installed.
+     it printed: No sous service is installed.
+     calls: none
+   $ sous service status   (on darwin, XDG_CONFIG_HOME=/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.nWRXWB/home/.config)
+     exit 0
+     stdout: Service file: none, it would be /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.nWRXWB/home/Library/LaunchAgents/run.sous.serve.plist
+     stdout: Running: no
+     stdout: sous serve: not awake
+     status:
+       | Service file: none, it would be /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.nWRXWB/home/Library/LaunchAgents/run.sous.serve.plist
+       | Running: no
+       | sous serve: not awake
+     calls: launchctl print gui/501/run.sous.serve
+   uninstall --json, with a file and with none
+   $ sous service install   (on darwin, XDG_CONFIG_HOME=/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.nWRXWB/home/.config)
+     exit 0
+     stdout: The sous service runs sous serve at each login, and runs now. Its file is /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.nWRXWB/home/Library/LaunchAgents/run.sous.serve.plist.
+     calls: launchctl bootstrap gui/501 /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.nWRXWB/home/Library/LaunchAgents/run.sous.serve.plist
+   $ sous service uninstall --json   (on darwin, XDG_CONFIG_HOME=/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.nWRXWB/home/.config)
+     exit 0
+     stdout: {
+     stdout:   "removed": "/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.nWRXWB/home/Library/LaunchAgents/run.sous.serve.plist"
+     stdout: }
+     uninstall --json: {"removed":"/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.nWRXWB/home/Library/LaunchAgents/run.sous.serve.plist"}
+     no file at /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.nWRXWB/home/Library/LaunchAgents/run.sous.serve.plist
+     calls: launchctl bootout gui/501/run.sous.serve
+   $ sous service uninstall --json   (on darwin, XDG_CONFIG_HOME=/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.nWRXWB/home/.config)
+     exit 0
+     stdout: {
+     stdout:   "removed": null
+     stdout: }
+     uninstall --json: {"removed":null}
+     calls: none
+   $ sous service status --json   (on darwin, XDG_CONFIG_HOME=/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.nWRXWB/home/.config)
+     exit 0
+     stdout: {
+     stdout:   "installed": false,
+     stdout:   "file": "/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.nWRXWB/home/Library/LaunchAgents/run.sous.serve.plist",
+     stdout:   "path": null,
+     stdout:   "running": false,
+     stdout:   "awake": false,
+     stdout:   "url": null,
+     stdout:   "old": null
+     stdout: }
+     status --json: {"installed":false,"file":"/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.nWRXWB/home/Library/LaunchAgents/run.sous.serve.plist","path":null,"running":false,"awake":false,"url":null,"old":null}
+     calls: launchctl print gui/501/run.sous.serve
+     files left in the LaunchAgents folder: 
+   ok
+== Linux: install writes sous-serve.service in ${XDG_CONFIG_HOME:-~/.config}/systemd/user as the design gives it, reloads and enables it; status and --json read it back; uninstall disables it and removes the file
+   XDG_CONFIG_HOME custom, so the unit goes in /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.B9zN9a/xdg/systemd/user
+     no file at /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.B9zN9a/xdg/systemd/user/sous-serve.service
+   $ sous service install   (on linux, XDG_CONFIG_HOME=/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.B9zN9a/xdg)
+     exit 0
+     stdout: The sous service runs sous serve at each login, and runs now. Its file is /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.B9zN9a/xdg/systemd/user/sous-serve.service.
+     it printed: The sous service runs sous serve at each login, and runs now. Its file is /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.B9zN9a/xdg/systemd/user/sous-serve.service.
+     the unit:
+       | [Unit]
+       | Description=sous serve, which fires sous schedules
+       | 
+       | [Service]
+       | ExecStart="/opt/homebrew/Cellar/node/24.2.0/bin/node" "/Users/alexmaggioni/Documents/Code/orchestrator/.claude/worktrees/agent-a708ef2f2aa2ce5cb/packages/cli/dist/cli.js" "serve" "--no-open"
+       | Environment="PATH=/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.B9zN9a/standins:/usr/bin:/bin"
+       | Environment="SOUS_HOME=/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.B9zN9a/sous"
+       | Environment="XDG_CONFIG_HOME=/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.B9zN9a/xdg"
+       | Environment="CLAUDE_CONFIG_DIR=/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.B9zN9a/home/.claude"
+       | Environment="CODEX_HOME=/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.B9zN9a/home/.codex"
+       | WorkingDirectory=%h
+       | Restart=on-failure
+       | RestartSec=10
+       | 
+       | [Install]
+       | WantedBy=default.target
+     calls: systemctl --user daemon-reload
+            systemctl --user enable --now sous-serve.service
+     none of the 8 tokens' names or values is in sous-serve.service
+   $ sous service status   (on linux, XDG_CONFIG_HOME=/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.B9zN9a/xdg)
+     exit 0
+     stdout: Service file: /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.B9zN9a/xdg/systemd/user/sous-serve.service
+     stdout: PATH: /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.B9zN9a/standins:/usr/bin:/bin
+     stdout: Running: yes
+     stdout: sous serve: not awake
+     status:
+       | Service file: /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.B9zN9a/xdg/systemd/user/sous-serve.service
+       | PATH: /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.B9zN9a/standins:/usr/bin:/bin
+       | Running: yes
+       | sous serve: not awake
+     calls: systemctl --user is-active sous-serve.service
+   $ sous service status --json   (on linux, XDG_CONFIG_HOME=/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.B9zN9a/xdg)
+     exit 0
+     stdout: {
+     stdout:   "installed": true,
+     stdout:   "file": "/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.B9zN9a/xdg/systemd/user/sous-serve.service",
+     stdout:   "path": "/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.B9zN9a/standins:/usr/bin:/bin",
+     stdout:   "running": true,
+     stdout:   "awake": false,
+     stdout:   "url": null,
+     stdout:   "old": null
+     stdout: }
+     status --json: {"installed":true,"file":"/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.B9zN9a/xdg/systemd/user/sous-serve.service","path":"/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.B9zN9a/standins:/usr/bin:/bin","running":true,"awake":false,"url":null,"old":null}
+     calls: systemctl --user is-active sous-serve.service
+   $ sous service install --json   (on linux, XDG_CONFIG_HOME=/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.B9zN9a/xdg)
+     exit 0
+     stdout: {
+     stdout:   "file": "/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.B9zN9a/xdg/systemd/user/sous-serve.service",
+     stdout:   "label": "run.sous.serve",
+     stdout:   "program": [
+     stdout:     "/opt/homebrew/Cellar/node/24.2.0/bin/node",
+     stdout:     "/Users/alexmaggioni/Documents/Code/orchestrator/.claude/worktrees/agent-a708ef2f2aa2ce5cb/packages/cli/dist/cli.js",
+     stdout:     "serve",
+     stdout:     "--no-open"
+     stdout:   ],
+     stdout:   "path": "/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.B9zN9a/standins:/usr/bin:/bin"
+     stdout: }
+     install --json: {"file":"/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.B9zN9a/xdg/systemd/user/sous-serve.service","label":"run.sous.serve","program":["/opt/homebrew/Cellar/node/24.2.0/bin/node","/Users/alexmaggioni/Documents/Code/orchestrator/.claude/worktrees/agent-a708ef2f2aa2ce5cb/packages/cli/dist/cli.js","serve","--no-open"],"path":"/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.B9zN9a/standins:/usr/bin:/bin"}
+     calls: systemctl --user disable --now sous-serve.service
+            systemctl --user daemon-reload
+            systemctl --user enable --now sous-serve.service
+   $ sous service uninstall   (on linux, XDG_CONFIG_HOME=/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.B9zN9a/xdg)
+     exit 0
+     stdout: The sous service is removed. Its file was /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.B9zN9a/xdg/systemd/user/sous-serve.service.
+     it printed: The sous service is removed. Its file was /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.B9zN9a/xdg/systemd/user/sous-serve.service.
+     no file at /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.B9zN9a/xdg/systemd/user/sous-serve.service
+     calls: systemctl --user disable --now sous-serve.service
+   $ sous service uninstall --json   (on linux, XDG_CONFIG_HOME=/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.B9zN9a/xdg)
+     exit 0
+     stdout: {
+     stdout:   "removed": null
+     stdout: }
+     uninstall --json: {"removed":null}
+     calls: none
+   $ sous service status   (on linux, XDG_CONFIG_HOME=/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.B9zN9a/xdg)
+     exit 0
+     stdout: Service file: none, it would be /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.B9zN9a/xdg/systemd/user/sous-serve.service
+     stdout: Running: no
+     stdout: sous serve: not awake
+     status:
+       | Service file: none, it would be /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.B9zN9a/xdg/systemd/user/sous-serve.service
+       | Running: no
+       | sous serve: not awake
+     calls: systemctl --user is-active sous-serve.service
+     files left in the unit folder: 
+     a LaunchAgents folder: no
+   XDG_CONFIG_HOME unset, so the unit goes in /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.fcGOj0/home/.config/systemd/user
+     no file at /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.fcGOj0/home/.config/systemd/user/sous-serve.service
+   $ sous service install   (on linux)
+     exit 0
+     stdout: The sous service runs sous serve at each login, and runs now. Its file is /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.fcGOj0/home/.config/systemd/user/sous-serve.service.
+     it printed: The sous service runs sous serve at each login, and runs now. Its file is /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.fcGOj0/home/.config/systemd/user/sous-serve.service.
+     the unit:
+       | [Unit]
+       | Description=sous serve, which fires sous schedules
+       | 
+       | [Service]
+       | ExecStart="/opt/homebrew/Cellar/node/24.2.0/bin/node" "/Users/alexmaggioni/Documents/Code/orchestrator/.claude/worktrees/agent-a708ef2f2aa2ce5cb/packages/cli/dist/cli.js" "serve" "--no-open"
+       | Environment="PATH=/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.fcGOj0/standins:/usr/bin:/bin"
+       | Environment="SOUS_HOME=/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.fcGOj0/sous"
+       | Environment="CLAUDE_CONFIG_DIR=/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.fcGOj0/home/.claude"
+       | Environment="CODEX_HOME=/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.fcGOj0/home/.codex"
+       | WorkingDirectory=%h
+       | Restart=on-failure
+       | RestartSec=10
+       | 
+       | [Install]
+       | WantedBy=default.target
+     calls: systemctl --user daemon-reload
+            systemctl --user enable --now sous-serve.service
+     none of the 8 tokens' names or values is in sous-serve.service
+   $ sous service status   (on linux)
+     exit 0
+     stdout: Service file: /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.fcGOj0/home/.config/systemd/user/sous-serve.service
+     stdout: PATH: /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.fcGOj0/standins:/usr/bin:/bin
+     stdout: Running: yes
+     stdout: sous serve: not awake
+     status:
+       | Service file: /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.fcGOj0/home/.config/systemd/user/sous-serve.service
+       | PATH: /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.fcGOj0/standins:/usr/bin:/bin
+       | Running: yes
+       | sous serve: not awake
+     calls: systemctl --user is-active sous-serve.service
+   $ sous service status --json   (on linux)
+     exit 0
+     stdout: {
+     stdout:   "installed": true,
+     stdout:   "file": "/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.fcGOj0/home/.config/systemd/user/sous-serve.service",
+     stdout:   "path": "/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.fcGOj0/standins:/usr/bin:/bin",
+     stdout:   "running": true,
+     stdout:   "awake": false,
+     stdout:   "url": null,
+     stdout:   "old": null
+     stdout: }
+     status --json: {"installed":true,"file":"/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.fcGOj0/home/.config/systemd/user/sous-serve.service","path":"/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.fcGOj0/standins:/usr/bin:/bin","running":true,"awake":false,"url":null,"old":null}
+     calls: systemctl --user is-active sous-serve.service
+   $ sous service install --json   (on linux)
+     exit 0
+     stdout: {
+     stdout:   "file": "/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.fcGOj0/home/.config/systemd/user/sous-serve.service",
+     stdout:   "label": "run.sous.serve",
+     stdout:   "program": [
+     stdout:     "/opt/homebrew/Cellar/node/24.2.0/bin/node",
+     stdout:     "/Users/alexmaggioni/Documents/Code/orchestrator/.claude/worktrees/agent-a708ef2f2aa2ce5cb/packages/cli/dist/cli.js",
+     stdout:     "serve",
+     stdout:     "--no-open"
+     stdout:   ],
+     stdout:   "path": "/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.fcGOj0/standins:/usr/bin:/bin"
+     stdout: }
+     install --json: {"file":"/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.fcGOj0/home/.config/systemd/user/sous-serve.service","label":"run.sous.serve","program":["/opt/homebrew/Cellar/node/24.2.0/bin/node","/Users/alexmaggioni/Documents/Code/orchestrator/.claude/worktrees/agent-a708ef2f2aa2ce5cb/packages/cli/dist/cli.js","serve","--no-open"],"path":"/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.fcGOj0/standins:/usr/bin:/bin"}
+     calls: systemctl --user disable --now sous-serve.service
+            systemctl --user daemon-reload
+            systemctl --user enable --now sous-serve.service
+   $ sous service uninstall   (on linux)
+     exit 0
+     stdout: The sous service is removed. Its file was /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.fcGOj0/home/.config/systemd/user/sous-serve.service.
+     it printed: The sous service is removed. Its file was /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.fcGOj0/home/.config/systemd/user/sous-serve.service.
+     no file at /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.fcGOj0/home/.config/systemd/user/sous-serve.service
+     calls: systemctl --user disable --now sous-serve.service
+   $ sous service uninstall --json   (on linux)
+     exit 0
+     stdout: {
+     stdout:   "removed": null
+     stdout: }
+     uninstall --json: {"removed":null}
+     calls: none
+   $ sous service status   (on linux)
+     exit 0
+     stdout: Service file: none, it would be /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.fcGOj0/home/.config/systemd/user/sous-serve.service
+     stdout: Running: no
+     stdout: sous serve: not awake
+     status:
+       | Service file: none, it would be /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.fcGOj0/home/.config/systemd/user/sous-serve.service
+       | Running: no
+       | sous serve: not awake
+     calls: systemctl --user is-active sous-serve.service
+     files left in the unit folder: 
+     a LaunchAgents folder: no
+   ok
+== a 0.1.0 file (run.sous.daemon.plist, sous.service) stops install with exit 1 and the two commands that remove it; nothing is written or loaded; status names it
+   $ sous service install   (on darwin)
+     exit 1
+     stderr: sous: A sous 0.1.0 service is still installed at /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.3Yn0WU/home/Library/LaunchAgents/run.sous.daemon.plist. Remove it first:
+     stderr:   launchctl bootout gui/501/run.sous.daemon
+     stderr:   rm /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.3Yn0WU/home/Library/LaunchAgents/run.sous.daemon.plist
+     it printed: 
+     it said on stderr:
+       | sous: A sous 0.1.0 service is still installed at /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.3Yn0WU/home/Library/LaunchAgents/run.sous.daemon.plist. Remove it first:
+       |   launchctl bootout gui/501/run.sous.daemon
+       |   rm /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.3Yn0WU/home/Library/LaunchAgents/run.sous.daemon.plist
+     no file at /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.3Yn0WU/home/Library/LaunchAgents/run.sous.serve.plist
+     the 0.1.0 file, unchanged: the 0.1.0 file
+     calls: none
+   $ sous service install --json   (on darwin)
+     exit 1
+     stderr: sous: A sous 0.1.0 service is still installed at /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.3Yn0WU/home/Library/LaunchAgents/run.sous.daemon.plist. Remove it first:
+     stderr:   launchctl bootout gui/501/run.sous.daemon
+     stderr:   rm /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.3Yn0WU/home/Library/LaunchAgents/run.sous.daemon.plist
+     it printed under --json: 
+     no file at /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.3Yn0WU/home/Library/LaunchAgents/run.sous.serve.plist
+     calls: none
+   $ sous service status   (on darwin)
+     exit 0
+     stdout: Service file: none, it would be /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.3Yn0WU/home/Library/LaunchAgents/run.sous.serve.plist
+     stdout: Running: no
+     stdout: sous serve: not awake
+     stdout: A sous 0.1.0 service is still installed at /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.3Yn0WU/home/Library/LaunchAgents/run.sous.daemon.plist.
+     status's last line: A sous 0.1.0 service is still installed at /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.3Yn0WU/home/Library/LaunchAgents/run.sous.daemon.plist.
+   $ sous service status --json   (on darwin)
+     exit 0
+     stdout: {
+     stdout:   "installed": false,
+     stdout:   "file": "/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.3Yn0WU/home/Library/LaunchAgents/run.sous.serve.plist",
+     stdout:   "path": null,
+     stdout:   "running": false,
+     stdout:   "awake": false,
+     stdout:   "url": null,
+     stdout:   "old": "/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.3Yn0WU/home/Library/LaunchAgents/run.sous.daemon.plist"
+     stdout: }
+     status --json old: /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.3Yn0WU/home/Library/LaunchAgents/run.sous.daemon.plist
+   $ sous service install   (on linux)
+     exit 1
+     stderr: sous: A sous 0.1.0 service is still installed at /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.DxFp74/home/.config/systemd/user/sous.service. Remove it first:
+     stderr:   systemctl --user disable --now sous.service
+     stderr:   rm /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.DxFp74/home/.config/systemd/user/sous.service
+     it printed: 
+     it said on stderr:
+       | sous: A sous 0.1.0 service is still installed at /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.DxFp74/home/.config/systemd/user/sous.service. Remove it first:
+       |   systemctl --user disable --now sous.service
+       |   rm /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.DxFp74/home/.config/systemd/user/sous.service
+     no file at /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.DxFp74/home/.config/systemd/user/sous-serve.service
+     the 0.1.0 file, unchanged: the 0.1.0 file
+     calls: none
+   $ sous service install --json   (on linux)
+     exit 1
+     stderr: sous: A sous 0.1.0 service is still installed at /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.DxFp74/home/.config/systemd/user/sous.service. Remove it first:
+     stderr:   systemctl --user disable --now sous.service
+     stderr:   rm /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.DxFp74/home/.config/systemd/user/sous.service
+     it printed under --json: 
+     no file at /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.DxFp74/home/.config/systemd/user/sous-serve.service
+     calls: none
+   $ sous service status   (on linux)
+     exit 0
+     stdout: Service file: none, it would be /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.DxFp74/home/.config/systemd/user/sous-serve.service
+     stdout: Running: no
+     stdout: sous serve: not awake
+     stdout: A sous 0.1.0 service is still installed at /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.DxFp74/home/.config/systemd/user/sous.service.
+     status's last line: A sous 0.1.0 service is still installed at /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.DxFp74/home/.config/systemd/user/sous.service.
+   $ sous service status --json   (on linux)
+     exit 0
+     stdout: {
+     stdout:   "installed": false,
+     stdout:   "file": "/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.DxFp74/home/.config/systemd/user/sous-serve.service",
+     stdout:   "path": null,
+     stdout:   "running": false,
+     stdout:   "awake": false,
+     stdout:   "url": null,
+     stdout:   "old": "/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.DxFp74/home/.config/systemd/user/sous.service"
+     stdout: }
+     status --json old: /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.DxFp74/home/.config/systemd/user/sous.service
+   ok
+== a load that fails exits 1 with the command and its stderr, and keeps the file, so status shows it
+   $ sous service install   (on darwin)
+     exit 1
+     stderr: sous: sous wrote /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.vcuyV9/home/Library/LaunchAgents/run.sous.serve.plist, and launchctl bootstrap gui/501 /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.vcuyV9/home/Library/LaunchAgents/run.sous.serve.plist exited with 5: proof: bootstrap refused
+     it said on stderr: sous: sous wrote /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.vcuyV9/home/Library/LaunchAgents/run.sous.serve.plist, and launchctl bootstrap gui/501 /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.vcuyV9/home/Library/LaunchAgents/run.sous.serve.plist exited with 5: proof: bootstrap refused
+     file at /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.vcuyV9/home/Library/LaunchAgents/run.sous.serve.plist
+   $ sous service status   (on darwin)
+     exit 0
+     stdout: Service file: /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.vcuyV9/home/Library/LaunchAgents/run.sous.serve.plist
+     stdout: PATH: /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.vcuyV9/standins:/usr/bin:/bin
+     stdout: Running: no
+     stdout: sous serve: not awake
+     status's first line: Service file: /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.vcuyV9/home/Library/LaunchAgents/run.sous.serve.plist
+   $ sous service install   (on linux)
+     exit 1
+     stderr: sous: sous wrote /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.ZF9FR4/home/.config/systemd/user/sous-serve.service, and systemctl --user enable --now sous-serve.service exited with 5: proof: enable refused
+     it said on stderr: sous: sous wrote /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.ZF9FR4/home/.config/systemd/user/sous-serve.service, and systemctl --user enable --now sous-serve.service exited with 5: proof: enable refused
+     file at /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.ZF9FR4/home/.config/systemd/user/sous-serve.service
+   $ sous service status   (on linux)
+     exit 0
+     stdout: Service file: /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.ZF9FR4/home/.config/systemd/user/sous-serve.service
+     stdout: PATH: /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.ZF9FR4/standins:/usr/bin:/bin
+     stdout: Running: no
+     stdout: sous serve: not awake
+     status's first line: Service file: /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.ZF9FR4/home/.config/systemd/user/sous-serve.service
+   ok
+== no token or key from the environment reaches either file; each holds only PATH, SOUS_HOME, XDG_CONFIG_HOME, CLAUDE_CONFIG_DIR and CODEX_HOME
+   $ sous service install   (on darwin, XDG_CONFIG_HOME=/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.DlhgBv/home/.config)
+     exit 0
+     stdout: The sous service runs sous serve at each login, and runs now. Its file is /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.DlhgBv/home/Library/LaunchAgents/run.sous.serve.plist.
+     plist variables: PATH SOUS_HOME XDG_CONFIG_HOME CLAUDE_CONFIG_DIR CODEX_HOME 
+     none of the 8 tokens' names or values is in run.sous.serve.plist
+   $ sous service install   (on linux, XDG_CONFIG_HOME=/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.DlhgBv/home/.config)
+     exit 0
+     stdout: The sous service runs sous serve at each login, and runs now. Its file is /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.DlhgBv/home/.config/systemd/user/sous-serve.service.
+     unit variables: PATH SOUS_HOME XDG_CONFIG_HOME CLAUDE_CONFIG_DIR CODEX_HOME 
+     none of the 8 tokens' names or values is in sous-serve.service
+     nothing of the platform preload (NODE_OPTIONS, PROOF_PLATFORM) is in the unit
+   ok
+== only service.test.ts and service-command.test.ts name launchctl, systemctl or the service's functions, and each reaches stand-ins only
+     test files that name the service: packages/cli/test/service-command.test.ts packages/cli/test/service.test.ts 
+     service.test.ts:22:process.env.PATH = NOTHING;
+     service-command.test.ts:22:    env: { PATH: `${bin}${delimiter}${process.env.PATH ?? ""}` },
+   ok
+== service.test.ts: both platforms' files, loads, unloads, status, the 0.1.0 refusal, --json and no token
+✔ serviceSetup names the label, the program, the uid, the homes and the kept variables (2.684666ms)
+✔ a macOS install writes the launchd agent of the design and bootstraps it (112.6125ms)
+✔ a second macOS install boots the old job out before it bootstraps the new one (107.323ms)
+✔ a Linux install writes the user unit of the design, reloads systemd and enables it (100.706167ms)
+✔ a 0.1.0 service file stops the install with the commands that remove it, and nothing changes (4.056958ms)
+✔ the 0.1.0 refusal quotes a path with a space or a quote, so its rm line works pasted into a shell (15.512708ms)
+✔ uninstall unloads the service and removes its file, and with no file says so and runs nothing (202.699625ms)
+✔ a failed unload is ignored: uninstall still removes the file, and install still loads (218.124834ms)
+✔ a load that fails exits 1 with the command and its stderr, and keeps the file (193.436834ms)
+✔ on macOS a bootstrap that fails right after a bootout is tried once more (1106.63925ms)
+✔ on macOS a bootstrap that fails on both tries after a bootout exits 1 after two bootstraps, and keeps the file (1126.18525ms)
+✔ status prints the file, its PATH, whether the job runs, whether the home is awake, and a 0.1.0 file (227.382291ms)
+✔ status with no file says where it would be, and names a 0.1.0 file that is still there (194.489458ms)
+✔ status on a service file sous did not write says its PATH cannot be read, and exits 0 (190.189708ms)
+✔ on another platform each command exits 1 with the platforms it works on, and runs nothing (1.324875ms)
+✔ --json prints one object of the design's shape for install, status and uninstall (216.130417ms)
+✔ a token or key in this process's environment never goes into either file (193.605ms)
+✔ the plist escapes & < > and the unit escapes " \ % and $, and status reads the PATH back (199.127125ms)
+ℹ tests 18
+ℹ suites 0
+ℹ pass 18
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 4660.372791
+   ok
+== service-command.test.ts: main.ts dispatches sous service to service.ts
+✔ sous service with a word other than install, uninstall or status exits 2 with the usage line (745.211625ms)
+✔ sous help names sous service install (293.94975ms)
+✔ sous service status --json says no service is installed, reads the world's home, and asks the stand-in whether it runs (396.721209ms)
+ℹ tests 3
+ℹ suites 0
+ℹ pass 3
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 1592.702375
+   ok
+== the real run.sous.serve, run.sous.daemon and run.sous.serve.check jobs, and the real ~/Library/LaunchAgents, are as they were when the script started
+     the real launchd jobs and LaunchAgents folder, as at the start:
+       | launchctl print gui/501/run.sous.serve exits 113
+       | launchctl print gui/501/run.sous.daemon exits 113
+       | launchctl print gui/501/run.sous.serve.check exits 113
+       | sous files in the real ~/Library/LaunchAgents: 
+   ok
+== the by-hand check: skipped, set SOUS_SERVICE_CHECK=1 to run it
+gate 11: all steps passed
