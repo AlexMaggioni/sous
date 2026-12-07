@@ -1,4 +1,5 @@
-// The cron line of a schedule, read and matched in local time. Pure: no file, process or clock.
+// The cron line of a schedule, read and matched in local time, and worded for the page. Pure: no
+// file, process or clock.
 
 /** A parsed cron line: the values each field matches, and whether each day field is restricted. */
 export interface Cron {
@@ -25,6 +26,9 @@ const FIELDS = [
 type Field = (typeof FIELDS)[number];
 
 const NUMBER = /^\d+$/;
+
+/** The days of the week from Sunday, for said. */
+const DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 
 /** How far `next` looks ahead. */
 const YEARS = 5;
@@ -166,5 +170,26 @@ export function latest(cron: Cron, after: Date, upTo: Date): Date | undefined {
  * Every field a form leaves out is `*`.
  */
 export function said(line: string): string | undefined {
-  throw new Error(`said is not built yet: ${line}`);
+  if ("problem" in parseCron(line)) return undefined;
+  const [minute, hour, day, month, week] = line.trim().split(/\s+/) as [string, string, string, string, string];
+  if (month !== "*") return undefined;
+  const number = (field: string) => (NUMBER.test(field) ? Number(field) : undefined);
+  const everyDay = day === "*" && week === "*";
+  if (everyDay && hour === "*") {
+    if (minute === "*") return "every minute";
+    const step = /^\*\/(\d+)$/.exec(minute);
+    const by = step ? Number(step[1]) : undefined;
+    if (by !== undefined) return by < 60 && 60 % by === 0 ? (by === 1 ? "every minute" : `every ${by} minutes`) : undefined;
+    return number(minute) === undefined ? undefined : `every hour at minute ${number(minute)}`;
+  }
+  const [m, h] = [number(minute), number(hour)];
+  if (m === undefined || h === undefined) return undefined;
+  const at = `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}`;
+  if (everyDay) return `every day at ${at}`;
+  if (day === "*" && week === "1-5") return `every weekday at ${at}`;
+  const weekday = number(week);
+  if (day === "*" && weekday !== undefined) return `every ${DAYS[weekday % 7]} at ${at}`;
+  const date = number(day);
+  if (week === "*" && date !== undefined) return `on day ${date} of each month at ${at}`;
+  return undefined;
 }

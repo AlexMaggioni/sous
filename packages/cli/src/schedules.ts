@@ -196,7 +196,7 @@ function failed(home: HomePaths, seen: Entry, now: Date, minute: string | undefi
 }
 
 /** What the list shows of an entry, and what --json prints for it. */
-interface Row {
+export interface Row {
   project: string;
   workflow: string;
   /** Absent when the file is gone. */
@@ -458,4 +458,38 @@ function shown(path: string): string {
   if (!base) return path;
   if (path === base) return "~";
   return path.startsWith(`${base}/`) ? `~${path.slice(base.length)}` : path;
+}
+
+/** Next's order: by next time, then a row on with no next time, then the held rows, each group in the order it came. */
+function byNext(a: Row, b: Row): number {
+  const rank = (row: Row) => (row.state === "held" ? 2 : row.next === undefined ? 1 : 0);
+  return rank(a) - rank(b) || (rank(a) === 0 ? Date.parse(a.next!) - Date.parse(b.next!) : 0);
+}
+
+/**
+ * The rows of the entries that are on, for Home's Next at `now`: by next time, held rows last.
+ * A schedules.json that cannot be read gives no rows and its Problem's message, and never throws.
+ */
+export function scheduleRows(home: HomePaths, now: Date): { rows: Row[]; problem?: string } {
+  let entries: Entry[];
+  try {
+    entries = readEntries(home);
+  } catch (error) {
+    if (!(error instanceof Problem)) throw error;
+    return { rows: [], problem: error.message };
+  }
+  const rows = entries.filter((entry) => entry.on).map((entry) => rowOf(home, entry, now));
+  return { rows: rows.sort(byNext) };
+}
+
+/**
+ * The rows of every entry, on or off, whose workflow name resolves to `file` from its project, as
+ * loadWorkflow finds it, in the order of schedules.json. A project's own file of that name wins
+ * over the home folder's, so the home folder's workflow gets no row for that project. A
+ * schedules.json that cannot be read throws a Problem.
+ */
+export function rowsFor(home: HomePaths, file: string, now: Date): Row[] {
+  return readEntries(home)
+    .filter((entry) => loadWorkflow(entry.workflow, {}, entry.project, home.workflows)?.file === file)
+    .map((entry) => rowOf(home, entry, now));
 }

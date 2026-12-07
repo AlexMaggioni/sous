@@ -9,13 +9,14 @@
 //
 // A send from the person to several members is one entry, with each line's seq and each member.
 
-import type { Check, HelperRow, Home, Join, MemberAvatar, MemberView, MemberWord, MessageEntry, Need, Project, RouteView, Run, RunRow, Size, TeamGraph, ThreadEntry } from "@sous-run/view";
+import type { Check, HelperRow, Home, Join, MemberAvatar, MemberView, MemberWord, MessageEntry, Need, Project, RouteView, Run, RunRow, RunStatus, ScheduleRow, Size, TeamGraph, ThreadEntry } from "@sous-run/view";
 import { basename } from "node:path";
 import { pickAvatar } from "./avatar.js";
 import { helpersOf, helperTree, topRuns } from "./helpers.js";
 import { userHome, VERSION, type HomePaths } from "./home.js";
 import { plain } from "./markdown.js";
 import { isFolder, topOf } from "./place.js";
+import { scheduleRows, type Row } from "./schedules.js";
 import { joinRefusal, needsYou, openQuestions, shownStatus, type Shown } from "./show.js";
 import {
   alive,
@@ -528,13 +529,31 @@ export function runRow(run: RunPaths, record: RunRecord): RunRow {
   return rowOf(facts, wordsOf(facts));
 }
 
-/** GET /api/home: the runs no other run started, newest first, and the known projects. */
-export function homeOf(home: HomePaths, cwd: string): Home {
+// Schedules.
+
+/**
+ * A row of the schedules list as the page reads it, its project named. A last run that is gone or
+ * cannot be read is left out, so lastRun.status is a run's status.
+ */
+export function scheduleRowOf(row: Row): ScheduleRow {
+  const { lastRun, ...rest } = row;
+  const known = lastRun && lastRun.status !== "gone" && lastRun.status !== "unreadable";
+  return { ...rest, project: projectOf(row.project), ...(known ? { lastRun: { id: lastRun.id, status: lastRun.status as RunStatus } } : {}) };
+}
+
+/**
+ * GET /api/home: the runs no other run started, newest first, the known projects, and the
+ * schedules that are on or held at `now`. `service` says a service file is installed, which
+ * serve.ts learns from service.ts. A schedules.json that cannot be read gives no schedules and its
+ * problem, and never throws.
+ */
+export function homeOf(home: HomePaths, cwd: string, service = false, now = new Date()): Home {
   const runs = topRuns(home).flatMap((run) => {
     const record = readRecord(run);
     return record ? [{ run, record }] : [];
   });
   const here = projectOf(cwd);
+  const schedules = scheduleRows(home, now);
   return {
     version: VERSION,
     userHome: userHome(),
@@ -547,6 +566,9 @@ export function homeOf(home: HomePaths, cwd: string): Home {
       const facts = factsOf(run, record);
       return rowOf(facts, wordsOf(facts));
     }),
+    schedules: schedules.rows.map(scheduleRowOf),
+    service,
+    ...(schedules.problem === undefined ? {} : { schedulesProblem: schedules.problem }),
   };
 }
 
@@ -582,5 +604,6 @@ export function runOf(home: HomePaths, id: string): Run | undefined {
       resume: status === "failed" || status === "stopped" || status === "interrupted",
       discard: tree.every((one) => shownStatus(readRecord(one)!) !== "running"),
     },
+    ...(record.schedule ? { schedule: record.schedule } : {}),
   };
 }

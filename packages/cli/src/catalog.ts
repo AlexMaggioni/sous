@@ -9,21 +9,24 @@
 // for its name, with a config for each file that has it, and a config file that does not parse
 // gives no config.
 
-import type { AgentChip, AgentRow, AgentView, InputSpec, McpConfig, McpRow, McpView, MemberAvatar, Program, Project, RunRow, SkillRow, SkillView, UsedBy, WorkflowMember, WorkflowRow, WorkflowView } from "@sous-run/view";
+import type { AgentChip, AgentRow, AgentView, InputSpec, McpConfig, McpRow, McpView, MemberAvatar, Program, Project, RunRow, ScheduleRow, SkillRow, SkillView, UsedBy, WorkflowMember, WorkflowRow, WorkflowSchedule, WorkflowView } from "@sous-run/view";
 import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { basename, join, resolve } from "node:path";
 import { createHarness } from "@sous-run/harnesses";
 import { parse as parseToml } from "smol-toml";
 import { projectHasAgent, readAgentFile, serverNames, splitFrontmatter, type Read } from "./agents.js";
-import { graphOf, knownProjects, projectOf, runRow } from "./api.js";
+import { graphOf, knownProjects, projectOf, runRow, scheduleRowOf } from "./api.js";
 import { pickAvatar } from "./avatar.js";
+import { said } from "./cron.js";
+import { Problem } from "./errors.js";
 import { topRuns } from "./helpers.js";
 import { userHome, type HomePaths } from "./home.js";
 import { topOf } from "./place.js";
 import { redactKnownCredentials, redactText } from "./redact.js";
+import { rowsFor } from "./schedules.js";
 import { shownStatus } from "./show.js";
 import { listRuns, readRecord, runPaths, type RunPaths, type RunRecord } from "./store.js";
-import { addSetup, parseWorkflow, SETUP, type Team, type Workflow } from "./workflow.js";
+import { addSetup, parseWorkflow, SETUP, type OnBlock, type Team, type Workflow } from "./workflow.js";
 
 /** How many of a workflow's runs its page lists. */
 const RUNS_SHOWN = 5;
@@ -320,7 +323,26 @@ function teamOf(workflow: Workflow, dir: string): Team {
   return team;
 }
 
-function workflowViewOf(flow: Flow, places: Places, agents: Agents, runs: Array<{ run: RunPaths; record: RunRecord }>): WorkflowView {
+/**
+ * The schedule of a workflow whose file has an on: block and no problem: the block, said's words
+ * for its cron line, and the entries whose workflow resolves to this file from their project. A
+ * home folder's workflow gets the command to type in a project (decision 8). A schedules.json that
+ * cannot be read gives no rows and its problem.
+ */
+function scheduleOf(home: HomePaths, flow: Flow, on: OnBlock): WorkflowSchedule {
+  let rows: ScheduleRow[] = [];
+  let problem: string | undefined;
+  try {
+    rows = rowsFor(home, flow.file, new Date()).map(scheduleRowOf);
+  } catch (error) {
+    if (!(error instanceof Problem)) throw error;
+    problem = error.message;
+  }
+  const command = flow.project ? undefined : `sous schedule on ${basename(flow.file, ".md")}`;
+  return keep({ cron: on.schedule, said: said(on.schedule), inputs: on.inputs, handsOff: on.handsOff, overseer: on.overseer, rows, command, problem });
+}
+
+function workflowViewOf(home: HomePaths, flow: Flow, places: Places, agents: Agents, runs: Array<{ run: RunPaths; record: RunRecord }>): WorkflowView {
   const row = workflowRowOf(flow, agents, runs);
   const shown: RunRow[] = runs.slice(0, RUNS_SHOWN).map(({ run, record }) => runRow(run, record));
   const source = redactKnownCredentials(flow.source);
@@ -356,6 +378,7 @@ function workflowViewOf(flow: Flow, places: Places, agents: Agents, runs: Array<
     team: graphOf({ team, workflow: { name: workflow.name, file: workflow.file } }, []),
     runs: shown,
     source,
+    ...(workflow.on ? { schedule: scheduleOf(home, flow, workflow.on) } : {}),
   };
 }
 
@@ -433,7 +456,7 @@ export function workflowView(home: HomePaths, cwd: string, name: string, project
   const places = placesOf(home, cwd);
   const flow = pickRow(places, flowsOf(home, places), name, project);
   if (!flow) return undefined;
-  return workflowViewOf(flow, places, agentsOf(places), runsByFile(home).get(resolve(flow.file)) ?? []);
+  return workflowViewOf(home, flow, places, agentsOf(places), runsByFile(home).get(resolve(flow.file)) ?? []);
 }
 
 function allAgents(home: HomePaths, places: Places): { agents: Agents; rows: Array<{ agent: Agent; row: AgentRow }> } {
