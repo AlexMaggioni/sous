@@ -434,3 +434,13 @@ recommended answer of "Choices left to the design".
   stage 1 was fixed. The stage 4 to 6 gaps are answered in decisions 49 to 55 and 57 to 68. Stage 4's
   first ticket, `recovery.ts` and its call in the round, is in aa9376a1 to ec4fed2b, reviewed with no
   blocker left. Next are stage 4's second ticket, stage 5 and stage 6's data, built at once.
+- 2026-12-06. Stage 4 is done. The round resumes through `resumeOne` (f857d5e1, 4e88a6db). The
+  stage review found that a `sous stop` during the round's resume was undone, fixed in f58f815d
+  and 59fcbdcc: `resumeOne` now refuses a run that is no longer interrupted. Gate 10 passed at
+  4e88a6db and again at 578fbcbd. A clean shutdown sends SIGTERM, which the worker takes as a stop,
+  so only SIGKILL, SIGHUP, a crash or a power cut leave a run to resume (18072051).
+- 2026-12-06. Stage 5 is built and reviewed, in 58f634a4 to 116d2178. `serviceInstalled` and its
+  test moved to stage 6's action ticket, its only caller. Stage 6's data ticket is in 4295e8a5 to
+  d8808f6b, and stage 7's scouts are in 7bded956 to 6011b9b9, each reviewed with no blocker left.
+  Under way: stage 6's view, in review, and its action, being built. Gates 11 and 13 are being
+  proven. Then stage 6's browser story and gate 12, stage 7's docs and gate 14, and stage 8.
