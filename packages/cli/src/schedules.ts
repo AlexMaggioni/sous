@@ -58,8 +58,8 @@ const SKIPS = 20;
  * handled, which it marks under the lock and fires unless the last run is running, waiting or
  * interrupted. Gives the ids of the runs it started. It reads the entries once, and reads each again
  * under the lock, so a `sous schedule off` or `on` during the round wins. An entry whose work throws
- * gets a skip with the error's message, and the round goes on. A schedules.json that cannot be read
- * throws a Problem.
+ * gets a skip with the error's message, and the round goes on. A run that started is in the ids
+ * even when the write of its lastRun throws. A schedules.json that cannot be read throws a Problem.
  */
 export async function round(home: HomePaths, now: Date, deps: RoundDeps): Promise<string[]> {
   const started: string[] = [];
@@ -67,16 +67,19 @@ export async function round(home: HomePaths, now: Date, deps: RoundDeps): Promis
     // The event loop's next turn between two entries, so the beat's timer can run.
     if (index) await new Promise(setImmediate);
     if (!entry.on) continue;
-    const at: { minute?: string } = {};
+    const at: { minute?: string; id?: string } = {};
     try {
-      const id = roundOne(home, entry, now, deps, at);
-      if (id !== undefined) started.push(id);
+      roundOne(home, entry, now, deps, at);
     } catch (error) {
-      failed(home, entry, now, at.minute, (error as Error).message);
+      failed(home, entry, now, at.minute, messageOf(error));
     }
+    if (at.id !== undefined) started.push(at.id);
   }
   return started;
 }
+
+/** The message of a thrown Error, or any other thrown value as text. */
+const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
 const sameAs = (seen: Pick<Entry, "project" | "workflow">) => (e: Entry) => e.project === seen.project && e.workflow === seen.workflow;
 
@@ -87,10 +90,11 @@ function pushSkip(entry: Entry, skip: Skip): void {
 
 /**
  * The round's work on one entry, `seen` as the round read it, steps 1 to 6 of "The round" in
- * DESIGN.md. Gives the id of the run it started, if any. It puts the cron minute it handles in `at`
- * as soon as it has one, for the skip of an error.
+ * DESIGN.md. It puts the cron minute it handles in `at` as soon as it has one, for the skip of an
+ * error, and the id of the run it starts as soon as the start gives it, so the round learns of the
+ * run even when the write after it throws.
  */
-function roundOne(home: HomePaths, seen: Entry, now: Date, deps: RoundDeps, at: { minute?: string }): string | undefined {
+function roundOne(home: HomePaths, seen: Entry, now: Date, deps: RoundDeps, at: { minute?: string; id?: string }): void {
   const same = sameAs(seen);
   const { reason, loaded } = hold(home, seen);
   const on = loaded?.on;
@@ -103,12 +107,12 @@ function roundOne(home: HomePaths, seen: Entry, now: Date, deps: RoundDeps, at: 
       found.handled = handled.toISOString();
       return { entry: undefined, write: true };
     });
-    return undefined;
+    return;
   }
   const read = parseCron(on.schedule);
   if (!("cron" in read)) throw new Problem(`on.schedule: ${read.problem}`);
   const due = latest(read.cron, new Date(seen.handled), now);
-  if (!due) return undefined;
+  if (!due) return;
   const minute = due.toISOString();
   at.minute = minute;
   const go = change(home, (entries) => {
@@ -124,7 +128,7 @@ function roundOne(home: HomePaths, seen: Entry, now: Date, deps: RoundDeps, at: 
     }
     return { entry: true, write: true };
   });
-  if (!go) return undefined;
+  if (!go) return;
   // The start runs outside the lock: launchRun can take longer than the lock's ten seconds.
   let id: string;
   try {
@@ -132,17 +136,17 @@ function roundOne(home: HomePaths, seen: Entry, now: Date, deps: RoundDeps, at: 
   } catch (error) {
     change(home, (entries) => {
       const found = entries.find(same);
-      if (found) pushSkip(found, { at: now.toISOString(), minute, reason: `The run could not start: ${(error as Error).message}` });
+      if (found) pushSkip(found, { at: now.toISOString(), minute, reason: `The run could not start: ${messageOf(error)}` });
       return { entry: undefined, write: found !== undefined };
     });
-    return undefined;
+    return;
   }
+  at.id = id;
   change(home, (entries) => {
     const found = entries.find(same);
     if (found) found.lastRun = id;
     return { entry: undefined, write: found !== undefined };
   });
-  return id;
 }
 
 /** Why the last run stops the next fire, as the skip's words, or undefined when it does not: running, waiting or interrupted. A record that does not parse throws. */

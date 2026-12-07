@@ -1,7 +1,10 @@
 // The round, in-process on a temp home and a temp project: which entries fire and with what, the
 // hold, the skip test on the last run with its exact reasons, a start that throws, one entry whose
 // last run cannot be read, the last 20 skips, and a schedule turned off while the round runs. Also
-// the list's line and --json for a last run that cannot be read.
+// the list's line and --json for a last run that cannot be read. Then the guards under the lock
+// against a turn-on, a turn-off or another process during the round, the skip of an error with and
+// without its minute, the id of a run whose lastRun write throws, and a thrown value that is not an
+// Error.
 //
 // sous schedule on reads the real clock, so each test reads handled back from schedules.json and
 // adds to it. The file runs in Tokyo time, which has no daylight saving, so "0 * * * *" matches
@@ -338,4 +341,225 @@ test("the list shows a last run whose record does not parse as one that cannot b
   );
   const listed = JSON.parse(json.join("\n")) as { schedules: Array<{ lastRun?: unknown }> };
   assert.deepEqual(listed.schedules[0]!.lastRun, { id, status: "unreadable" });
+});
+
+test("an entry turned on again with another block after the round read it, with its file put back, fires nothing", async (t) => {
+  const p = place(t);
+  write(p, "scout", flow(...HOURLY));
+  write(p, "digest", flow(...HOURLY));
+  turn(p, "on", "scout");
+  turn(p, "on", "digest");
+  const first = entryOf(p, "digest");
+  const now = Math.max(handledOf(p, "scout"), Date.parse(first.handled)) + 3 * HOUR;
+  let accepted: Entry | undefined;
+  const calls: Fire[] = [];
+  const deps: RoundDeps = {
+    start(fire) {
+      calls.push(fire);
+      // The round has read both entries. digest is turned on with another block, and then its file
+      // goes back as it was, so the hold test on the hash the round read passes.
+      write(p, "digest", flow(...HOURLY, "  inputs: { label: feature }"));
+      turn(p, "on", "digest");
+      write(p, "digest", flow(...HOURLY));
+      accepted = entryOf(p, "digest");
+      return `run-${calls.length}`;
+    },
+  };
+  assert.deepEqual(await round(p.home, new Date(now), deps), ["run-1"]);
+  assert.deepEqual(
+    calls.map((c) => c.workflow),
+    ["scout"],
+  );
+  assert.notEqual(accepted!.hash, first.hash);
+  assert.deepEqual(entryOf(p, "digest"), accepted, "the round leaves the entry as the turn-on wrote it");
+});
+
+test("an entry another process handled at the minute after the round read it fires nothing", async (t) => {
+  const p = place(t);
+  write(p, "scout", flow(...HOURLY));
+  write(p, "digest", flow(...HOURLY));
+  turn(p, "on", "scout");
+  turn(p, "on", "digest");
+  const now = Math.max(handledOf(p, "scout"), handledOf(p, "digest")) + 3 * HOUR;
+  const minute = iso(topOfHour(now));
+  const calls: Fire[] = [];
+  const deps: RoundDeps = {
+    start(fire) {
+      calls.push(fire);
+      // The round has read both entries. Another process marks digest's minute, as its round would.
+      edit(p, (entries) => (entries.find((e) => e.workflow === "digest")!.handled = minute));
+      return `run-${calls.length}`;
+    },
+  };
+  assert.deepEqual(await round(p.home, new Date(now), deps), ["run-1"]);
+  assert.deepEqual(
+    calls.map((c) => c.workflow),
+    ["scout"],
+  );
+  const digest = entryOf(p, "digest");
+  assert.equal(digest.handled, minute);
+  assert.equal(digest.lastRun, undefined);
+  assert.equal(digest.skips, undefined);
+});
+
+test("a last run whose record does not parse moves handled to the minute, so a round 30 seconds later adds no skip", async (t) => {
+  const p = place(t);
+  const id = badRun(p, "20261206-150000-bad");
+  const handled = hourlyWithLastRun(p, id);
+  const now = handled + 3 * HOUR;
+  const minute = iso(topOfHour(now));
+  const { calls, deps } = stub();
+  assert.deepEqual(await round(p.home, new Date(now), deps), []);
+  assert.equal(entryOf(p, "scout").handled, minute);
+  assert.deepEqual(await round(p.home, new Date(now + 30_000), deps), []);
+  assert.deepEqual(calls, []);
+  const entry = entryOf(p, "scout");
+  assert.equal(entry.handled, minute);
+  assert.deepEqual(entry.skips, [{ at: iso(now), minute, reason: badMessage() }]);
+});
+
+test("an entry whose file cannot be read gets one skip in a minute, at the start of now's minute", async (t) => {
+  const p = place(t);
+  write(p, "scout", flow(...HOURLY));
+  turn(p, "on", "scout");
+  const handled = handledOf(p, "scout");
+  // A folder in the file's place: the round finds the file, and reading it throws before the round
+  // has a cron minute, as root too.
+  const file = join(p.project, ".sous", "workflows", "scout.md");
+  rmSync(file);
+  mkdirSync(file);
+  let reason = "";
+  try {
+    readFileSync(file, "utf8");
+  } catch (error) {
+    reason = (error as Error).message;
+  }
+  assert.match(reason, /EISDIR/);
+  const base = handled + 3 * HOUR;
+  const { calls, deps } = stub();
+  for (const ms of [base + 1000, base + 31_000, base + MINUTE + 1000]) assert.deepEqual(await round(p.home, new Date(ms), deps), []);
+  assert.deepEqual(calls, []);
+  const entry = entryOf(p, "scout");
+  assert.deepEqual(entry.skips, [
+    { at: iso(base + 1000), minute: iso(base), reason },
+    { at: iso(base + MINUTE + 1000), minute: iso(base + MINUTE), reason },
+  ]);
+  assert.equal(entry.handled, iso(handled), "with no cron minute, handled does not move");
+});
+
+/** Turns scout and digest on with an hourly block, then changes digest's block, so the round holds digest. Gives digest's entry. */
+function heldDigest(p: Place): Entry {
+  write(p, "scout", flow(...HOURLY));
+  write(p, "digest", flow(...HOURLY));
+  turn(p, "on", "scout");
+  turn(p, "on", "digest");
+  write(p, "digest", flow("on:", '  schedule: "30 * * * *"'));
+  return entryOf(p, "digest");
+}
+
+test("a held entry turned off after the round read it keeps its handled", async (t) => {
+  const p = place(t);
+  const digest = heldDigest(p);
+  const now = Math.max(handledOf(p, "scout"), Date.parse(digest.handled)) + 3 * HOUR;
+  const calls: Fire[] = [];
+  const deps: RoundDeps = {
+    start(fire) {
+      calls.push(fire);
+      turn(p, "off", "digest");
+      return `run-${calls.length}`;
+    },
+  };
+  assert.deepEqual(await round(p.home, new Date(now), deps), ["run-1"]);
+  assert.deepEqual(
+    calls.map((c) => c.workflow),
+    ["scout"],
+  );
+  assert.deepEqual(entryOf(p, "digest"), { ...digest, on: false });
+});
+
+test("a held entry turned on again with its new block after the round read it keeps what the turn-on wrote", async (t) => {
+  const p = place(t);
+  const digest = heldDigest(p);
+  const now = Math.max(handledOf(p, "scout"), Date.parse(digest.handled)) + 3 * HOUR;
+  let accepted: Entry | undefined;
+  const calls: Fire[] = [];
+  const deps: RoundDeps = {
+    start(fire) {
+      calls.push(fire);
+      turn(p, "on", "digest");
+      accepted = entryOf(p, "digest");
+      return `run-${calls.length}`;
+    },
+  };
+  assert.deepEqual(await round(p.home, new Date(now), deps), ["run-1"]);
+  assert.notEqual(accepted!.hash, digest.hash);
+  assert.deepEqual(entryOf(p, "digest"), accepted);
+});
+
+test("a held entry whose handled is after now's minute keeps it", async (t) => {
+  const p = place(t);
+  write(p, "scout", flow(...HOURLY));
+  turn(p, "on", "scout");
+  write(p, "scout", flow("on:", '  schedule: "30 * * * *"'));
+  const now = handledOf(p, "scout") + 3 * HOUR + 30_500;
+  const later = iso(Math.floor(now / MINUTE) * MINUTE + MINUTE);
+  edit(p, (entries) => (entries[0]!.handled = later));
+  const { calls, deps } = stub();
+  assert.deepEqual(await round(p.home, new Date(now), deps), []);
+  assert.deepEqual(calls, []);
+  assert.equal(entryOf(p, "scout").handled, later);
+});
+
+/** A run id whose JSON throws `thrown`, so the round's write of lastRun throws after the start. */
+function idThatWillNotWrite(thrown: unknown): string {
+  const id = Object.assign(new String("run-1"), {
+    toJSON(): never {
+      throw thrown;
+    },
+  });
+  return id as unknown as string;
+}
+
+test("a run that started is in the round's result when the write of lastRun throws, and the entry gets the write's error as a skip", async (t) => {
+  // A lock held by a live process would make the write wait 20 seconds, and the skip after it as
+  // long again. An id whose JSON throws makes the same write throw at once, and the skip after it
+  // still writes, since it does not hold the id.
+  const p = place(t);
+  write(p, "scout", flow(...HOURLY));
+  turn(p, "on", "scout");
+  const now = handledOf(p, "scout") + 3 * HOUR;
+  const minute = iso(topOfHour(now));
+  const id = idThatWillNotWrite(new Error("the write failed"));
+  const ids = await round(p.home, new Date(now), { start: () => id });
+  assert.equal(ids.length, 1);
+  assert.equal(ids[0], id);
+  const entry = entryOf(p, "scout");
+  assert.deepEqual(entry.skips, [{ at: iso(now), minute, reason: "the write failed" }]);
+  assert.equal(entry.lastRun, undefined);
+  assert.equal(entry.handled, minute);
+});
+
+test("a start that throws a string gives the string in the skip's reason", async (t) => {
+  const p = place(t);
+  write(p, "scout", flow(...HOURLY));
+  turn(p, "on", "scout");
+  const now = handledOf(p, "scout") + 3 * HOUR;
+  const minute = iso(topOfHour(now));
+  const deps: RoundDeps = {
+    start() {
+      throw "no worktree";
+    },
+  };
+  assert.deepEqual(await round(p.home, new Date(now), deps), []);
+  assert.deepEqual(entryOf(p, "scout").skips, [{ at: iso(now), minute, reason: "The run could not start: no worktree" }]);
+});
+
+test("an entry whose work throws a string gives the string as the skip's reason", async (t) => {
+  const p = place(t);
+  write(p, "scout", flow(...HOURLY));
+  turn(p, "on", "scout");
+  const now = handledOf(p, "scout") + 3 * HOUR;
+  const minute = iso(topOfHour(now));
+  await round(p.home, new Date(now), { start: () => idThatWillNotWrite("the write failed") });
+  assert.deepEqual(entryOf(p, "scout").skips, [{ at: iso(now), minute, reason: "the write failed" }]);
 });
