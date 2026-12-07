@@ -365,15 +365,16 @@ a.row:hover { background: var(--bg-hover); }
 .row.sched .why { color: var(--text-muted); overflow-wrap: anywhere; }
 .row.sched .acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px; }
 /* Not in E: a row of Home's Next. Each text wraps where it does not fit, rather than end in an
-   ellipsis, so a phone shows the next time and a hold's instruction whole. The title keeps at least
-   its longest word: it hides what overflows, so without a min-width its column could shrink to
-   nothing. The right side takes what is left and keeps to the right, and a long project name breaks
-   anywhere in it. Each line under them goes on a line of its own when the two do not fit side by
-   side. Its specificity beats the phone's cap on .row .r. */
-.row.next { grid-template-columns: 1fr auto; }
-.row.next .t { white-space: normal; overflow-wrap: break-word; min-width: min-content; }
-.row.next .r { white-space: normal; overflow-wrap: anywhere; text-align: right; max-width: none; overflow: visible; }
-.row.next .s { flex-wrap: wrap; }
+   ellipsis, so a phone shows the next time and a hold's instruction whole. The row is a flex row
+   that wraps: the title and the right side share a line when both fit at their full width, else
+   the right side moves to a line of its own and keeps to the right. Either one breaks anywhere when
+   it is wider than the row, so neither can push the other out of it. The lines under them take a
+   line of their own, and each goes on a line of its own when two do not fit side by side. Its
+   specificity beats the phone's cap on .row .r. */
+.row.next { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; }
+.row.next .t { flex: 1 1 auto; min-width: 0; white-space: normal; overflow-wrap: anywhere; }
+.row.next .r { flex: 0 1 auto; margin-left: auto; min-width: 0; white-space: normal; overflow-wrap: anywhere; text-align: right; max-width: none; overflow: visible; }
+.row.next .s { flex: 1 0 100%; flex-wrap: wrap; }
 .row.next .s > span { white-space: normal; overflow-wrap: anywhere; }
 .sched-note { margin-top: 12px; }
 .sched-note .mono { overflow-wrap: anywhere; }
