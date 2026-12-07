@@ -66,6 +66,16 @@ export function forgetMemberMark(): void {
   for (const name of MARK) delete process.env[name];
 }
 
+/** The variables of this process that `names` lists and that are set and not empty, in the order of `names`. */
+export function keptEnv(names: readonly string[]): Record<string, string> {
+  const kept: Record<string, string> = {};
+  for (const name of names) {
+    const value = process.env[name];
+    if (value) kept[name] = value;
+  }
+  return kept;
+}
+
 /** Makes the home's folders. */
 export function ensureHome(paths: HomePaths): HomePaths {
   for (const dir of [paths.runs, paths.worktrees]) mkdirSync(dir, { recursive: true });

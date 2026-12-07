@@ -13,3 +13,8 @@ const ADAPTERS: Record<HarnessId, (lookup: FindOptions) => Harness> = { claude: 
 export function createHarness(id: HarnessId, lookup: FindOptions = {}): Harness {
   return ADAPTERS[id](lookup);
 }
+
+/** The variable that moves each program's login folder, in the adapters' order. Each adapter names its own. */
+export function folderVariables(): string[] {
+  return (Object.keys(ADAPTERS) as HarnessId[]).map((id) => createHarness(id).login({}).variable);
+}
