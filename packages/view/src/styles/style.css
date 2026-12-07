@@ -366,12 +366,13 @@ a.row:hover { background: var(--bg-hover); }
 .row.sched .acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px; }
 /* Not in E: a row of Home's Next. Each text wraps where it does not fit, rather than end in an
    ellipsis, so a phone shows the next time and a hold's instruction whole. The title keeps at least
-   its longest word, and the right side takes what is left and keeps to the right. Each line under
-   them goes on a line of its own when the two do not fit side by side. Its specificity beats the
-   phone's cap on .row .r. */
+   its longest word: it hides what overflows, so without a min-width its column could shrink to
+   nothing. The right side takes what is left and keeps to the right, and a long project name breaks
+   anywhere in it. Each line under them goes on a line of its own when the two do not fit side by
+   side. Its specificity beats the phone's cap on .row .r. */
 .row.next { grid-template-columns: 1fr auto; }
-.row.next .t, .row.next .r { white-space: normal; overflow-wrap: break-word; }
-.row.next .r { text-align: right; max-width: none; overflow: visible; }
+.row.next .t { white-space: normal; overflow-wrap: break-word; min-width: min-content; }
+.row.next .r { white-space: normal; overflow-wrap: anywhere; text-align: right; max-width: none; overflow: visible; }
 .row.next .s { flex-wrap: wrap; }
 .row.next .s > span { white-space: normal; overflow-wrap: anywhere; }
 .sched-note { margin-top: 12px; }
