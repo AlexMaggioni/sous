@@ -148,6 +148,7 @@ const TOUCHES_MACHINE = [
   "packages/cli/src/place.ts",
   "packages/cli/src/runs.ts",
   "packages/cli/src/serve.ts",
+  "packages/cli/src/service.ts",
   "packages/cli/src/store.ts",
   "packages/cli/src/workflow.ts",
 ];
