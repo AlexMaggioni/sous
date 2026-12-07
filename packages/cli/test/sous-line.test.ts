@@ -230,3 +230,11 @@ test("sous join gives the opened session SOUS_MEMBER and SOUS_RUN_ID", async (t)
   assert.equal(byHand[0]!.sousMember, "triager");
   assert.equal(byHand[0]!.sousRunId, id);
 });
+
+test("sous help names the sous: line, which limits the commands a member may call", async (t) => {
+  const w = world(t);
+  const help = await w.sous("help");
+  assert.equal(help.code, 0, help.stderr);
+  const lines = help.stdout.split("\n").filter((line) => line.includes("sous:"));
+  assert.ok(lines.some((line) => /member/i.test(line) && /command/i.test(line)), `no help line names the sous: line:\n${help.stdout}`);
+});
