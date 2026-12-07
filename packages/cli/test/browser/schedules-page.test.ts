@@ -204,13 +204,14 @@ const BROKEN_WORDS = String.raw`(el) => {
 }`;
 
 /**
- * Each part of a row, its title, its right side and the lines under them, whose box reaches past
- * the row's left or right edge, with the two edges. A part pushed out of its row can keep its text
+ * Each part of a row, its title, its right side, the box of the lines under them and each of those
+ * lines, whose box reaches past the row's left or right edge, with the two edges. The box of the
+ * lines spans the row, so each line is measured too. A part pushed out of its row can keep its text
  * whole in its own box and still leave the screen, or be hidden by a box around it.
  */
 const OUT_OF_ROW = String.raw`(row) => {
   const edge = row.getBoundingClientRect();
-  return [...row.querySelectorAll(":scope > .t, :scope > .r, :scope > .s")].flatMap((part) => {
+  return [...row.querySelectorAll(":scope > .t, :scope > .r, :scope > .s, :scope > .s > span")].flatMap((part) => {
     const box = part.getBoundingClientRect();
     if (box.left >= edge.left && box.right <= edge.right) return [];
     return [part.className + " " + JSON.stringify(part.textContent.replace(/\s+/g, " ").trim()) + ": from " + box.left + " to " + box.right + " in a row from " + edge.left + " to " + edge.right];
