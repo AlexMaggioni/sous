@@ -27,7 +27,7 @@ import { after, test } from "node:test";
 import type { Locator, Page } from "playwright";
 import { homePaths } from "../../src/home.js";
 import { schedule } from "../../src/schedules.js";
-import { axe, closeBrowser, open, type Size, type Theme } from "../helpers/browser.js";
+import { axe, closeBrowser, open, type Size, type Story, type Theme } from "../helpers/browser.js";
 import { flow, projectFlow } from "../helpers/page-schedules.js";
 import { CRON, scheduleFixture, TRIAGER_RUN, type ScheduleFixture } from "../helpers/schedule-fixture.js";
 
@@ -102,6 +102,27 @@ async function factsOf(sched: Locator): Promise<string[]> {
 /** At 375, a workflow's page shows its sections under its Details tab, so it opens that tab. */
 async function details(page: Page, size: Size): Promise<void> {
   if (size === "phone") await page.getByRole("tab", { name: "Details" }).click();
+}
+
+/**
+ * Runs `steps` on the story's page, then closes the story also when a step failed, so its context
+ * closes and its problems are reported. When both fail, the error names both.
+ */
+async function closing(story: Story, steps: () => Promise<void>): Promise<void> {
+  let failed: { error: unknown } | undefined;
+  try {
+    await steps();
+  } catch (error) {
+    failed = { error };
+  }
+  try {
+    await story.close();
+  } catch (problems) {
+    // A page with problems and a step that failed: both are reported.
+    if (failed) throw new AggregateError([failed.error, problems], "A step failed, and the page had problems.");
+    throw problems;
+  }
+  if (failed) throw failed.error;
 }
 
 /** Fails when the document is wider than the window. */
@@ -180,10 +201,11 @@ for (const size of SIZES) {
         await t.test(each.name, async () => {
           const now = Date.now();
           const story = await open(new URL(each.path, url).href, size, theme, optionsAt(now));
-          await each.check(story.page, size, now);
-          await axe(story.page);
-          if (size === "phone") await fits(story.page);
-          await story.close();
+          await closing(story, async () => {
+            await each.check(story.page, size, now);
+            await axe(story.page);
+            if (size === "phone") await fits(story.page);
+          });
         });
       }
     });
@@ -199,52 +221,52 @@ for (const theme of THEMES) {
     const now = Date.now();
     const story = await open(new URL(ownAt.sweeper, ownUrl).href, "desktop", theme, optionsAt(now));
     const { page } = story;
+    await closing(story, async () => {
 
-    // sweeper has no entry: billing-api's row is off, with Turn on. Turn on makes it on.
-    const row = section(page, /^Schedule$/).locator(".sched");
-    await row.getByRole("button", { name: "Turn on" }).waitFor({ state: "visible" });
-    assert.deepEqual(await partsOf(row), ["billing-api", "off"]);
-    await axe(page);
-    await row.getByRole("button", { name: "Turn on" }).click();
-    await row.getByRole("button", { name: "Turn off" }).waitFor({ state: "visible" });
-    assert.deepEqual(await partsOf(row), ["billing-api", `on, next at ${shown(nextFire(now), now)}`]);
-    const listed: string[] = [];
-    schedule(homePaths(own.world.home), [], true, billing, (text) => listed.push(text));
-    const rows = (JSON.parse(listed.join("\n")) as { schedules: Array<{ project: string; workflow: string; state: string }> }).schedules;
-    assert.equal(rows.find((r) => r.project === billing && r.workflow === "sweeper")?.state, "on", "sous schedule lists sweeper on in billing-api.");
-    await axe(page);
+      // sweeper has no entry: billing-api's row is off, with Turn on. Turn on makes it on.
+      const row = section(page, /^Schedule$/).locator(".sched");
+      await row.getByRole("button", { name: "Turn on" }).waitFor({ state: "visible" });
+      assert.deepEqual(await partsOf(row), ["billing-api", "off"]);
+      await axe(page);
+      await row.getByRole("button", { name: "Turn on" }).click();
+      await row.getByRole("button", { name: "Turn off" }).waitFor({ state: "visible" });
+      assert.deepEqual(await partsOf(row), ["billing-api", `on, next at ${shown(nextFire(now), now)}`]);
+      const listed: string[] = [];
+      schedule(homePaths(own.world.home), [], true, billing, (text) => listed.push(text));
+      const rows = (JSON.parse(listed.join("\n")) as { schedules: Array<{ project: string; workflow: string; state: string }> }).schedules;
+      assert.equal(rows.find((r) => r.project === billing && r.workflow === "sweeper")?.state, "on", "sous schedule lists sweeper on in billing-api.");
+      await axe(page);
 
-    // Home lists sweeper in Next.
-    await page.goto(new URL(ownAt.home, ownUrl).href);
-    const next = section(page, /^Next\b/);
-    const sweeper = next.getByRole("link", { name: /^sweeper\b/ });
-    await sweeper.waitFor({ state: "visible" });
-    assert.deepEqual(await partsOf(sweeper), ["sweeper", `billing-api, next at ${shown(nextFire(now), now)}`]);
-    assert.equal(await sweeper.getAttribute("href"), ownAt.sweeper);
-    assert.equal(squeeze(await next.getByRole("heading", { level: 2 }).textContent()), "Next 3");
-    await axe(page);
+      // Home lists sweeper in Next.
+      await page.goto(new URL(ownAt.home, ownUrl).href);
+      const next = section(page, /^Next\b/);
+      const sweeper = next.getByRole("link", { name: /^sweeper\b/ });
+      await sweeper.waitFor({ state: "visible" });
+      assert.deepEqual(await partsOf(sweeper), ["sweeper", `billing-api, next at ${shown(nextFire(now), now)}`]);
+      assert.equal(await sweeper.getAttribute("href"), ownAt.sweeper);
+      assert.equal(squeeze(await next.getByRole("heading", { level: 2 }).textContent()), "Next 3");
+      await axe(page);
 
-    // nightly's file loses its block while its page shows Turn on again, so sous serve refuses it.
-    await page.goto(new URL(ownAt.nightly, ownUrl).href);
-    const again = section(page, /^Schedule$/).getByRole("button", { name: "Turn on again" });
-    await again.waitFor({ state: "visible" });
-    projectFlow(own.projects.web, "nightly", flow());
-    const logged: string[] = [];
-    page.on("console", (message) => {
-      if (message.type() === "error") logged.push(`${message.location().url} ${message.text()}`);
+      // nightly's file loses its block while its page shows Turn on again, so sous serve refuses it.
+      await page.goto(new URL(ownAt.nightly, ownUrl).href);
+      const again = section(page, /^Schedule$/).getByRole("button", { name: "Turn on again" });
+      await again.waitFor({ state: "visible" });
+      projectFlow(own.projects.web, "nightly", flow());
+      const logged: string[] = [];
+      page.on("console", (message) => {
+        if (message.type() === "error") logged.push(`${message.location().url} ${message.text()}`);
+      });
+      await again.click();
+      const toast = page.locator(".toast", { hasText: REFUSAL });
+      await toast.waitFor({ state: "visible" });
+      await axe(page);
+      assert.ok(await toast.isVisible(), "The refusal's toast is still open after axe.");
+
+      // sous serve answers the refusal with 409, and Chromium logs each answer that is not ok as a
+      // console error. That one line, of the post to /schedules, is the refusal itself, so the story
+      // takes it out of the page's problems. Any other problem still fails the story.
+      assert.deepEqual(logged, [`${new URL("/schedules", ownUrl).href} ${REFUSED_POST}`]);
+      story.problems.splice(story.problems.indexOf(`console error: ${REFUSED_POST}`), 1);
     });
-    await again.click();
-    const toast = page.locator(".toast", { hasText: REFUSAL });
-    await toast.waitFor({ state: "visible" });
-    await axe(page);
-    assert.ok(await toast.isVisible(), "The refusal's toast is still open after axe.");
-
-    // sous serve answers the refusal with 409, and Chromium logs each answer that is not ok as a
-    // console error. That one line, of the post to /schedules, is the refusal itself, so the story
-    // takes it out of the page's problems. Any other problem still fails the story.
-    assert.deepEqual(logged, [`${new URL("/schedules", ownUrl).href} ${REFUSED_POST}`]);
-    story.problems.splice(story.problems.indexOf(`console error: ${REFUSED_POST}`), 1);
-
-    await story.close();
   });
 }
