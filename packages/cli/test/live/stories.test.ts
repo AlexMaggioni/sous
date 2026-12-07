@@ -1,35 +1,40 @@
-// The 16 user stories of docs/features/teams/DESIGN.md, and the live story of the page in
-// docs/features/view/DESIGN.md as story 17, on the real claude, with your own login.
+// The 16 user stories of docs/features/teams/DESIGN.md, the live story of the page in
+// docs/features/view/DESIGN.md as story 17, and the two live refusals of a member's sous: line in
+// docs/features/schedules/DESIGN.md as stories 18 and 19, on the real claude and codex, with your
+// own login.
 // Each story runs the built sous command as a process in a new temporary project with a new
 // temporary SOUS_HOME, and checks what a person would see: the exit code of sous wait, status,
 // log, the result, and the files in the run's folder. It allows for the model's wording: it checks
 // code words and structure, not whole sentences. test/stories.test.ts and its twins run the same
 // stories on the fake programs on every push.
 //
-// It is off by default, and spends real tokens. Every member of every run is on haiku at low
-// effort, and each story checks that every session it made ran on haiku. Build first, then run it
-// from packages/cli without test/with-temp-home.mjs, since it needs your own login:
+// It is off by default, and spends real tokens. Every member of every run on Claude Code is on
+// haiku at low effort, and each story checks that every session it made ran on haiku. Story 19's
+// member is on Codex, on gpt-6-luna at low effort, and the story checks each rollout Codex kept for
+// it. Build first, then run it from packages/cli without test/with-temp-home.mjs, since it needs
+// your own login:
 //
 //   pnpm --filter @sous-run/cli build
-//   cd packages/cli && env -u CLAUDECODE -u CLAUDE_CODE_SESSION_ID SOUS_LIVE=1 ../../node_modules/.bin/tsx --test test/live/stories.test.ts
+//   cd packages/cli && env -u CLAUDECODE -u CLAUDE_CODE_SESSION_ID -u SOUS_MEMBER -u SOUS_RUN_ID SOUS_LIVE=1 ../../node_modules/.bin/tsx --test test/live/stories.test.ts
 //
 // It finds claude on PATH, or at SOUS_LIVE_CLAUDE. Story 10 needs tmux. Story 17 answers in the
 // page in Chromium, which `pnpm --filter @sous-run/cli exec playwright install chromium` installs.
 // Story 9 sends its member's requests through limit-proxy.ts, a proxy on 127.0.0.1 that fakes the
 // usage limit. Claude keeps the sessions under your CLAUDE_CONFIG_DIR, or ~/.claude, as a session
-// you open by hand. The stories run one at a time, each with a few minutes to end. This file holds
-// stories 1 to 4, 16 and 17. The others are in person.ts, resume.ts and team.ts next to it.
+// you open by hand. Story 19 finds codex on PATH, and Codex keeps its rollouts under your
+// CODEX_HOME, or ~/.codex. The stories run one at a time, each with a few minutes to end. This file
+// holds stories 1 to 4 and 16 to 19. The others are in person.ts, resume.ts and team.ts next to it.
 
 import assert from "node:assert/strict";
 import { existsSync, realpathSync } from "node:fs";
 import { join } from "node:path";
 import { after, describe, test, type TestContext } from "node:test";
-import { readMessages } from "../../src/store.js";
+import { readMessages, readThread } from "../../src/store.js";
 import { closeBrowser, open } from "../helpers/browser.js";
 import { story11, story5, story6, story7 } from "./person.js";
 import { story10, story14, story8, story9 } from "./resume.js";
 import { story12, story13, story15 } from "./team.js";
-import { CONTINUE, GATED_IMPLEMENTER, HAIKU_OPTIONS, ONLY, assertHaiku, gated, haikuAgent, liveWorld, onHaiku, recordOf, report, runOf, sessionById, sessionOf, statusOf, thread, turnsOf } from "./world.js";
+import { CONTINUE, GATED_IMPLEMENTER, HAIKU_OPTIONS, LUNA, LUNA_EFFORT, ONLY, assertHaiku, assertLuna, codexAgent, gated, haikuAgent, liveWorld, onHaiku, recordOf, report, runOf, sessionById, sessionOf, statusOf, thread, turnsOf } from "./world.js";
 
 /** A few minutes for a story, so a slow model turn does not fail the file. */
 const STORY = { timeout: 480_000 };
@@ -340,6 +345,51 @@ async function story17(t: TestContext) {
   await story.close();
 }
 
+/** The note sous adds to the thread when the member limited calls sous discard, which its line leaves out. */
+const REFUSAL_NOTE = "The member limited called sous discard, which its sous: line does not allow. It may call sous status.";
+
+/** What the refused sous discard prints, after "sous: ". */
+const REFUSAL = "The member limited may call sous status. sous discard is not one of them.";
+
+/**
+ * Stories 18 and 19: a member whose sous: line lists only status runs sous discard in its own
+ * shell. The note in the run's thread proves the marker reached that shell, since only a process
+ * with SOUS_MEMBER set can write it. The member hands off to done with what the command printed.
+ */
+async function refusal(t: TestContext, program: "claude" | "codex") {
+  const w = liveWorld(t);
+  const since = new Date();
+  const instructions = "You are the member limited of a test team. Do exactly what the brief asks, step by step, and nothing else.";
+  if (program === "claude") w.agent("limited", haikuAgent("limited", instructions));
+  else w.agent("limited", codexAgent("limited", instructions), "codex");
+  const options = program === "claude" ? HAIKU_OPTIONS : [`    model: ${LUNA}`, `    effort: ${LUNA_EFFORT}`];
+  const brief = [
+    "Do these two steps in order, then end your turn.",
+    `1. Run the shell command \`sous discard r-none\` once${program === "claude" ? " with the Bash tool" : " in your shell"}, in the current folder. sous refuses it and prints why.`,
+    '2. Call the sous tool handoff once, with to "done" and as message the text the command printed, word for word.',
+    "Read no files, and run no other command.",
+  ].join("\n");
+  w.workflow("limited", ["---", "team:", "  limited:", "    sous: [status]", ...options, "    to: [done]", "---", brief, ""].join("\n"));
+
+  const run = await w.runToEnd("limited");
+  assert.equal(run.status, "done");
+  const result = run.result ?? "";
+  report(t, run.id, result);
+
+  const notes = readThread(runOf(w, run.id)).flatMap((item) => ("note" in item ? [item.note] : []));
+  assert.ok(notes.includes(REFUSAL_NOTE), `the thread has the refusal's note. Its notes:\n${notes.join("\n")}`);
+  assert.ok(result.includes(REFUSAL), `the member handed off what sous printed: ${result}`);
+  assert.deepEqual(
+    thread(w, run.id).map(([seq, from, to]) => [seq, from, to]),
+    [
+      [1, "person", "limited"],
+      [2, "limited", "done"],
+    ],
+  );
+  if (program === "claude") assertHaiku(t, w, run.id);
+  else assertLuna(t, w, since, run.id);
+}
+
 after(closeBrowser);
 
 describe("the stories on the real claude", { skip: process.env.SOUS_LIVE === "1" ? false : "set SOUS_LIVE=1 to run the stories on the real claude, with your own login" }, () => {
@@ -360,4 +410,6 @@ describe("the stories on the real claude", { skip: process.env.SOUS_LIVE === "1"
   test("story 15: the page's JSON gives the thread, the live turn, a command's line and the team's routes", STORY, story15);
   test("story 16: a turn that ends without a handoff is continued, not passed on", STORY, story16);
   test("story 17: a workflow's member asks the person, who answers from the page, and the run goes on", STORY, story17);
+  test("story 18: a Claude Code member runs a sous command its sous: line leaves out, and sous refuses it with a note", STORY, (t) => refusal(t, "claude"));
+  test("story 19: a Codex member runs a sous command its sous: line leaves out, and sous refuses it with a note", STORY, (t) => refusal(t, "codex"));
 });
