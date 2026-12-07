@@ -73,9 +73,10 @@ an unknown run, 3 waits for the person, 4 stopped, 5 `--timeout` passed. In 0.1.
 - `sous schedule on <workflow>` turns the schedule on in the current folder's project. While
   `sous serve` runs, it checks the schedules each 30 seconds, and a fired run is `sous run` of the
   workflow in that project. `sous status <run>` says which schedule started it.
-- A minute is skipped while the schedule's last run is running, waits for you, or is interrupted.
-  When `sous serve` was not running at several minutes, it fires once, for the last of them. A
-  schedule whose `on:` block changed since you turned it on is held until you turn it on again.
+- sous skips a minute while the schedule's own last run is running, waits for you, or is
+  interrupted. The runs that a fired run starts don't count. When `sous serve` was not running
+  at several minutes, it fires once, for the last of them. A schedule whose `on:` block changed
+  since you turned it on is held until you turn it on again.
 - `sous schedule` and `sous schedule on` say when nothing is awake to fire the schedules.
   `sous serve` writes `~/.sous/serve.json` each 30 seconds to say it is awake.
 - `sous serve` resumes a run whose worker died, such as from a crash or a power cut, at most three
@@ -114,9 +115,9 @@ an unknown run, 3 waits for the person, 4 stopped, 5 `--timeout` passed. In 0.1.
 - Popups, sheets, folds, the sidebar, the thread's fold, page changes, buttons and new messages
   move on short transitions, and reduced motion keeps only the fades. Hovering a link reads its page's data, and a page stays until the next one
   is ready.
-- Home lists the schedules that are on or held under Next, by their next time. A workflow with an
-  `on:` block shows its schedule, with Turn on and Turn off for each project. A run that a schedule
-  started says so in its head.
+- Home lists the schedules that are on or held under Next, by their next time. A workflow whose
+  file passes `sous check` and has an `on:` block shows its schedule, with Turn on and Turn off for
+  each project. A run that a schedule started says so in its head.
 - There is no page for a member's transcript. The page works at 1440 pixels wide and on a phone,
   in light and dark.
 

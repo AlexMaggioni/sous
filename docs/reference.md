@@ -158,6 +158,7 @@ or on a member, sets which commands it may call:
 
 ```yaml
 sous: false              # no member may call sous, other than help and version
+start: scout
 team:
   scout:
     sous: [run, status]  # this member may call these two
@@ -259,9 +260,10 @@ the hour it repeats comes twice, and can fire twice.
 ### Turning it on
 
 Run `sous schedule on <workflow>` in the project. The project is the folder you're in, as for
-`sous run`, and the command takes the workflow's name, never a path. It checks the file as
-`sous check` does, and exits 1 with its problems, or with "scout has no on: block, so it has no
-schedule." Then it prints:
+`sous run`, and the command takes the workflow's name, never a path. It checks the file's own
+problems, the ones a fired run would meet, and exits 1 with them, printed as `sous check` prints
+them. A file with no `on:` block exits 1 with "scout has no on: block, so it has no schedule.",
+even when it has a required input. Then it prints:
 
 ```
 The schedule of scout is on in /Users/me/code/app. It runs next at 2026-12-06 16:00.
@@ -296,10 +298,10 @@ them. `sous status <run>` then says "Started by the schedule of scout at 2026-12
   for the last of them.
 - A minute that started before you turned the schedule on never fires, and neither does one that
   passed while it was off or held.
-- A minute is skipped while the schedule's last run is running, waits for you, or is interrupted,
-  with a reason such as "Its last run <run> is running." A run that cannot start is skipped too,
-  with "The run could not start:" and the file's problems. sous keeps the last 20 skips, and the
-  list shows the last one.
+- sous skips a minute while the schedule's own last run is running, waits for you, or is
+  interrupted, with a reason such as "Its last run <run> is running." The runs that a fired run
+  starts don't count. sous also skips a minute whose run cannot start, with "The run could not
+  start:" and the file's problems. It keeps the last 20 skips, and the list shows the last one.
 
 A schedule is held, and fires nothing, while:
 
@@ -412,11 +414,11 @@ and your home folder. A click on a group's head folds it, and the page remembers
   ones last, with its project, its last run, and its last skip or why it is held. It also shows
   when `schedule-state.json` cannot be read. When no service is installed, it says that the
   schedules fire while this `sous serve` runs.
-- A workflow with an `on:` block has a Schedule section: its cron line and what it means in words,
-  its inputs, whether it runs hands-off, its overseer, and a row per project. An off row has Turn
-  on, an on row Turn off, and a held row says why, with Turn on again and Turn off. The buttons do
-  what `sous schedule on` and `off` do in that project. A workflow in `~/.sous/workflows` shows the
-  command to type in a project instead of Turn on.
+- A workflow whose file passes `sous check` and has an `on:` block has a Schedule section: its cron
+  line and what it means in words, its inputs, whether it runs hands-off, its overseer, and a row
+  per project. An off row has Turn on, an on row Turn off, and a held row says why, with Turn on
+  again and Turn off. The buttons do what `sous schedule on` and `off` do in that project. A
+  workflow in `~/.sous/workflows` shows the command to type in a project instead of Turn on.
 - A run that a schedule started says so in its head, and links to the workflow.
 
 The page works at 1440 pixels wide and on a phone, in light and dark. Its motion is short, and it

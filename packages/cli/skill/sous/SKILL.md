@@ -51,10 +51,10 @@ body is the brief. Show the user the file before you save it, then run `sous che
 passes.
 
 `sous: [run, status]` on a member, or at the top, lets it call only those `sous` commands from its
-shell, and `sous: false` none. No line means any command. A member with no line of its own takes
-the top line. When you are a member and a `sous` command exits 2 with "The member ... may call",
-your line refuses it. Work without it, and never unset `SOUS_MEMBER` or `SOUS_RUN_ID` to get past
-it.
+shell, and `sous: false` none. No line means any command. A member with no line of its own takes the
+top line. When you are a member and a `sous` command exits 2 with a message that starts "The member
+<name> may", your line refuses it. Work without it, and never unset `SOUS_MEMBER` or `SOUS_RUN_ID`
+to get past it.
 
 ## Run it on a schedule
 
