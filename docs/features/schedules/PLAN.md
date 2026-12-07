@@ -400,7 +400,7 @@ recommended answer of "Choices left to the design".
 59. The `--json` shapes and status lines of `sous service` are fixed in the design.
 60. A failed load exits 1 and keeps the file, with one retry of `bootstrap` on macOS.
 61. The verifier runs gate 11's by-hand check once on this Mac.
-62. A `schedules.json` that cannot be read never fails the page.
+62. A `schedule-state.json` that cannot be read never fails the page.
 63. `Run.schedule` carries the project.
 64. `said` words the common cron forms only, and the list keeps the raw line.
 65. The page's action calls `schedule` with `json`.
@@ -408,6 +408,8 @@ recommended answer of "Choices left to the design".
 67. A block that fails the check shows no schedule section.
 68. The help gets one `sous service` line and stays at 24.
 69. The Linear scout's input is `linear_team`, since `--team` is a flag of `sous run`.
+70. The state file is `schedule-state.json`, since 0.1.0 kept its schedules as a list in
+    `schedules.json`, and this sous leaves 0.1.0's files as they are.
 
 ## State
 

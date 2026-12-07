@@ -363,9 +363,11 @@ any other form, which the page then shows as written:
 
 ### The state file
 
-One file, `<home>/schedules.json`, with one entry per project and workflow (decision 3). It is
-written through `writeJson` (a temporary file, then a rename) and changed only under a file lock
-on `<home>/schedules.lock`, the same kind of lock that a run's record uses.
+One file, `<home>/schedule-state.json`, with one entry per project and workflow (decision 3). It
+is written through `writeJson` (a temporary file, then a rename) and changed only under a file
+lock on `<home>/schedules.lock`, the same kind of lock that a run's record uses. sous 0.1.0 kept
+its schedules as a list in `<home>/schedules.json`. This sous never reads, writes, moves or
+deletes that file (decision 70).
 
 `store.ts` gets `lockFile(path, label, change)`, the lock that `locked` takes today, on any lock
 path. The label names what the lock guards in the message of a lock that stays taken: "The lock of
@@ -479,9 +481,9 @@ does not parse, and `lastRun` is absent when there is none. The awake notice is 
 under `--json`, since `awake` says it.
 
 `sous schedule` with another word than `on` or `off` exits 2 with "sous schedule takes on
-<workflow>, off <workflow>, or nothing." A `schedules.json` that does not parse, or whose shape is
-wrong, makes `sous schedule`, `on` and `off` exit 1 with "<home>/schedules.json cannot be read:
-<reason>." They leave it as it is.
+<workflow>, off <workflow>, or nothing." A `schedule-state.json` that does not parse, or whose
+shape is wrong, makes `sous schedule`, `on` and `off` exit 1 with "<home>/schedule-state.json
+cannot be read: <reason>." They leave it as it is.
 
 The help line is `sous schedule [on|off <workflow>] [--json]`. The help stays within the 24 lines
 and 100 columns that `commands.test.ts` asks, so the two `sous run "<prompt>"` lines become one,
@@ -584,8 +586,8 @@ the message as its reason, and the round goes on to the next entry. One bad reco
 other schedules. When the round had found the cron minute, the skip takes it and `handled` moves to
 it, so the next round does not try that minute again. Otherwise the skip takes the start of the
 minute of `now`, and a skip with the same minute and reason as the last one is not added twice.
-A `schedules.json` that does not parse stops the whole round, as it stops `sous schedule` (stage
-2), and `sous serve` prints the round's failure each 30 seconds until it is fixed.
+A `schedule-state.json` that does not parse stops the whole round, as it stops `sous schedule`
+(stage 2), and `sous serve` prints the round's failure each 30 seconds until it is fixed.
 
 The lock covers the mark and the skip test, not the start (decision 19). `launchRun` makes a
 worktree and can take longer than the lock's ten seconds. The mark comes first, so a second
@@ -676,7 +678,7 @@ last stops, it removes the file, and the home reads as asleep until the other's 
 30 seconds later.
 
 Every `sous serve` now writes `serve.json` and runs rounds, the browser stories' too. With no
-`schedules.json` a round does nothing.
+`schedule-state.json` a round does nothing.
 
 The awake notice reads "Nothing fires schedules now. Run sous serve, or sous service install to
 start it at each login." `sous schedule` and `sous schedule on` print it when an entry is on and
@@ -751,7 +753,7 @@ The resume runs outside the lock because it starts a worker and may take seconds
 once cannot resume one run twice, since the first one's `last` makes the second one wait a minute.
 
 A `recovery.json` that does not parse throws the Problem "<home>/recovery.json cannot be read:
-<message>.", as a bad `schedules.json` does. A run record that does not parse makes `listRuns`
+<message>.", as a bad `schedule-state.json` does. A run record that does not parse makes `listRuns`
 throw, as it makes `sous list` fail, and the round throws with it. The runs it fired are already
 recorded, so only the ids `sous _round` prints are lost. `sous _round` prints the runs it fired,
 never the runs it resumed. The notes in each run's thread show those.
@@ -968,7 +970,7 @@ schedule?: { cron: string; said?: string; inputs: Record<string, string>; handsO
   overseer?: string;
   rows: ScheduleRow[]; // the entries whose workflow has this name and resolves to this file
   command?: string; // set for a home folder's workflow: the command to type in a project
-  problem?: string }; // schedules.json cannot be read
+  problem?: string }; // schedule-state.json cannot be read
 // Run gets:
 schedule?: { project: string; workflow: string; minute: string };
 ```
@@ -1013,7 +1015,7 @@ The stage 6 planner's questions, answered:
   `cron.ts` gets `said`. `schedules.ts` exports `scheduleRows(home, now)` for Home and
   `rowsFor(home, file, now)` for a workflow's page.
 - `Home.schedulesProblem?: string` and `WorkflowView.schedule.problem?: string` hold the Problem
-  of a `schedules.json` that cannot be read. `homeOf` never throws for it, so the page still
+  of a `schedule-state.json` that cannot be read. `homeOf` never throws for it, so the page still
   loads, and Next shows the line (decision 62).
 - `ScheduleRow.project` is a `Project`, which `api.ts` maps with `projectOf`. A last run that is
   gone or cannot be read is left out of the row, so `lastRun.status` stays a `RunStatus`.
@@ -1023,10 +1025,10 @@ The stage 6 planner's questions, answered:
   `() => serviceInstalled(serviceSetup(home, []))`. `api.ts` never imports `service.ts`.
 - `pageAction` calls `schedule` with `json` true, so a refusal's lines come back as the action's
   error, and no awake notice reaches the page. A post may name a project the page knows or one
-  with an entry in `schedules.json`, so a held entry whose folder is gone can still be turned off
-  (decision 65).
+  with an entry in `schedule-state.json`, so a held entry whose folder is gone can still be turned
+  off (decision 65).
 - Next lists the rows by next time, held rows last. It shows when a schedule is on or held, or when
-  `schedules.json` cannot be read (decision 66).
+  `schedule-state.json` cannot be read (decision 66).
 - A time is HH:MM when its minute falls today in local time, and the date and HH:MM otherwise.
 - A workflow whose `on:` block fails the check shows no schedule section. Its problems stay in the
   check's section, so the page offers no button that would only be refused (decision 67).
@@ -1275,7 +1277,7 @@ can be written there.
     its hash changed, so a `sous schedule off` during a round wins.
 44. **A fired run reports the file's own problems**, on one line, so a missing input shows once.
 45. **One entry's failure is that entry's skip.** The round goes on to the other entries. Only a
-    `schedules.json` that does not parse stops a round.
+    `schedule-state.json` that does not parse stops a round.
 46. **`sous status`** shows the schedule's minute with its date, in the list's format.
 47. **`sous serve` takes the round and its gap as options**, starts its timers after it listens,
     and stops them in `stop()`. `serve.json`'s URL has no slash at its end.
@@ -1288,11 +1290,11 @@ can be written there.
     after `now` waits until the clock passes it by a minute.
 52. **Recovery runs even when the schedules part of the round throws**, and the round throws the
     schedules' error after it. A failure of recovery itself throws from the round, as a bad
-    `schedules.json` does.
+    `schedule-state.json` does.
 53. **The note counts the resume**, "(1 of 3)" to "(3 of 3)".
 54. **Each resume has its own catch**, so a removed run or a failed resume leaves the others.
 55. **`recovery.json` changes only when its content does**, and a bad one is a Problem worded as
-    for `schedules.json`.
+    for `schedule-state.json`.
 56. **`main` makes a relative `SOUS_HOME` absolute** in its own environment before anything else.
     `sous serve` and `sous _round` start runs whose workers begin in the project, so a home given
     relative to another folder would point nowhere, and the run would read as interrupted.
@@ -1306,17 +1308,19 @@ can be written there.
     tried once more a second later.
 61. **The verifier runs gate 11's by-hand check once on this Mac**, with a temporary label, home
     and user home, and its own `env` for the fakes.
-62. **A `schedules.json` that cannot be read never fails the page.** Home and a workflow's page
+62. **A `schedule-state.json` that cannot be read never fails the page.** Home and a workflow's page
     show its Problem.
 63. **`Run.schedule` carries the project**, for the mark's link.
 64. **`said` words the common cron forms only**, the page shows the line beside it, and the list
     keeps the raw line. A step of n minutes is worded only when n divides 60, since `*/7` leaves
     four minutes between :56 and :00, and "every 7 minutes" would be false there.
 65. **The page's action calls `schedule` with `json`**, and may name a project with an entry in
-    `schedules.json`.
-66. **Next shows when a schedule is on or held**, or `schedules.json` cannot be read, sorted by
+    `schedule-state.json`.
+66. **Next shows when a schedule is on or held**, or `schedule-state.json` cannot be read, sorted by
     next time with held rows last.
 67. **A block that fails the check shows no schedule section** on the workflow's page.
 68. **The help gets one `sous service` line** and stays at 24, by joining two lines.
 69. **The Linear scout's input is `linear_team`.** `sous run` reads `--team` as its own flag, so a
     person who ran `sous run linear-scout --team ENG` by hand would start a prompt run instead.
+70. **The state file is `schedule-state.json`**, since 0.1.0 kept its schedules as a list in
+    `schedules.json`, and this sous leaves 0.1.0's files as they are.
