@@ -57,10 +57,17 @@ const USER_PLACE = "~";
  * The row of a detail page. ?project=~ takes the user's row, or none when the user has no row of
  * that name. Any other ?project takes that project's row, else the user's, and a dir no known
  * project has gives none. Without ?project, as a typed URL has it, the serve folder's row, else the
- * user's, else the first other project's by name.
+ * user's, else the first other project's by name. `key` is what a row is known by, its name unless
+ * the caller says otherwise.
  */
-function pickRow<T extends { name: string; project?: Project }>(places: Places, rows: T[], name: string, project: string | undefined): T | undefined {
-  const named = rows.filter((row) => row.name === name);
+function pickRow<T extends { name: string; project?: Project }>(
+  places: Places,
+  rows: T[],
+  name: string,
+  project: string | undefined,
+  key: (row: T) => string = (row) => row.name,
+): T | undefined {
+  const named = rows.filter((row) => key(row) === name);
   const user = named.find((row) => !row.project);
   if (project === USER_PLACE) return user;
   if (project !== undefined) return named.find((row) => row.project?.dir === project) ?? (places.projects.some((one) => one.dir === project) ? user : undefined);
@@ -451,10 +458,15 @@ export function workflowRows(home: HomePaths, cwd: string): WorkflowRow[] {
   );
 }
 
-/** GET /api/workflows/<name>?project=<dir>: one workflow with its members, team, last runs and source. */
+/**
+ * GET /api/workflows/<name>?project=<dir>: one workflow with its members, team, last runs and source.
+ * When no workflow has that name, the file of that base name, by the same project rules, since a
+ * schedule and its run name a workflow by its file's base name. A name match wins.
+ */
 export function workflowView(home: HomePaths, cwd: string, name: string, project?: string): WorkflowView | undefined {
   const places = placesOf(home, cwd);
-  const flow = pickRow(places, flowsOf(home, places), name, project);
+  const flows = flowsOf(home, places);
+  const flow = pickRow(places, flows, name, project) ?? pickRow(places, flows, name, project, (row) => basename(row.file, ".md"));
   if (!flow) return undefined;
   return workflowViewOf(home, flow, places, agentsOf(places), runsByFile(home).get(resolve(flow.file)) ?? []);
 }
