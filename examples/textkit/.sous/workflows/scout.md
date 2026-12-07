@@ -13,11 +13,21 @@ team:
 Start a ticket run for each ticket in `tickets/` that is ready. A ticket is ready when its file has
 the line `Status: Todo`.
 
-1. List the ready tickets with `grep -l '^Status: Todo$' tickets/*.md`.
-2. For each file it lists, one at a time:
-   - Change its line `Status: Todo` to `Status: In progress`, so the next scout leaves it.
-   - Then start its run with `sous run ticket --ticket "$(cat tickets/TK-1.md)"`, with the file's
-     name in place of `TK-1.md`. It prints the new run's id.
+1. List the ready tickets:
+
+   ```sh
+   grep -l '^Status: Todo$' tickets/*.md
+   ```
+
+2. For each file it lists, one at a time, run this one command, with the file's name in place of
+   `TK-1.md`. It first claims the ticket: it changes the line `Status: Todo` to
+   `Status: In progress`, so the next scout leaves it. Then it starts the ticket's run with the
+   claimed text, and prints the new run's id.
+
+   ```sh
+   f=tickets/TK-1.md && sed -i.bak 's/^Status: Todo$/Status: In progress/' "$f" && rm "$f.bak" && sous run ticket --ticket "$(cat "$f")"
+   ```
+
 3. Hand off to done with one line per ticket: its file's name and the id of its run. When no ticket
    is ready, say so.
 
