@@ -484,3 +484,7 @@ recommended answer of "Choices left to the design".
   nothing was merged in. The branch is pushed, and pull request #13 is open on
   AlexMaggioni/sous. Gate 15 holds when its "Build & test" is green. Nobody merges it but the
   owner.
+- 2026-12-07. "Build & test" passed on PR #13 at bef58ba9. Gate 15 had no script or report, as
+  the process asks of each gate, so `docs/proof/schedules/gate-15.sh` now checks it. It runs
+  `pnpm test`, and reads the pull request and its check with `gh`. Next: run it on the pushed
+  head and write `gate-15.md`.
