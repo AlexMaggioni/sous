@@ -2,6 +2,9 @@
 // schedule fixture (helpers/schedule-fixture.ts): triager on in billing-api, with the run its
 // schedule started, nightly held in web, and sweeper with no entry in billing-api.
 //
+// Each page opens with its clock fixed at the time the story read just before, and its expected
+// times count from that same time, so a story that crosses midnight still agrees with the page.
+//
 // At 1440x900 and 375x812, in the light and the dark theme, with reduced motion:
 // - Home's Next lists triager with its project, its next time and its last run, then nightly held
 //   with the hold's reason, and the line that says what fires the schedules.
@@ -33,8 +36,8 @@ after(closeBrowser);
 const THEMES: Theme[] = ["light", "dark"];
 const SIZES: Size[] = ["desktop", "phone"];
 
-/** How each page runs: no motion, so axe and the measures see each part at rest. */
-const OPTIONS = { reducedMotion: true };
+/** How each page runs: no motion, so axe and the measures see each part at rest, and its clock at `now`. */
+const optionsAt = (now: number) => ({ reducedMotion: true, now });
 
 /** nightly's hold, as sous serve words it, with web under the fixture's HOME. */
 const NIGHTLY_HELD = "The on: block of nightly changed since it was turned on. Run sous schedule on nightly in ~/code/web to accept it.";
@@ -47,24 +50,26 @@ const REFUSED_POST = "Failed to load resource: the server responded with a statu
 const pad = (n: number) => String(n).padStart(2, "0");
 
 /**
- * A schedule's minute as the page shows it, in local time: HH:MM when it falls today, else its
- * month and day before it, with its year when that is not this year's (schedules DESIGN.md,
- * "Settled before the build").
+ * A schedule's minute as the page shows it at `nowMs`, in local time: HH:MM when it falls on the
+ * day of `nowMs`, else its month and day before it, with its year when that is not the year of
+ * `nowMs` (schedules DESIGN.md, "Settled before the build"). Each story reads the clock once,
+ * before its page opens, and fixes the page's clock at that time, so the page and the expected
+ * text count from the same day, also across midnight.
  */
-function shown(ms: number): string {
+function shown(ms: number, nowMs: number): string {
   const date = new Date(ms);
-  const now = new Date();
+  const now = new Date(nowMs);
   const clock = `${pad(date.getHours())}:${pad(date.getMinutes())}`;
   if (date.toDateString() === now.toDateString()) return clock;
   const day = date.toLocaleDateString("en", { month: "short", day: "numeric" });
   return date.getFullYear() === now.getFullYear() ? `${day}, ${clock}` : `${day} ${date.getFullYear()}, ${clock}`;
 }
 
-/** The next 1 January 09:00 in local time after now, when each schedule of the fixture fires next. */
-function nextFire(): number {
-  const now = new Date();
+/** The next 1 January 09:00 in local time after `nowMs`, when each schedule of the fixture fires next. */
+function nextFire(nowMs: number): number {
+  const now = new Date(nowMs);
   const thisYear = new Date(now.getFullYear(), 0, 1, 9, 0);
-  return thisYear.getTime() > now.getTime() ? thisYear.getTime() : new Date(now.getFullYear() + 1, 0, 1, 9, 0).getTime();
+  return thisYear.getTime() > nowMs ? thisYear.getTime() : new Date(now.getFullYear() + 1, 0, 1, 9, 0).getTime();
 }
 
 /** The paths of the story's pages on a fixture. */
@@ -111,17 +116,17 @@ const url = await fixture.world.serve([], fixture.here);
 const at = paths(fixture);
 
 /** What each page of the sweep shows once it has its data. */
-const PAGES: Array<{ name: string; path: string; check(page: Page, size: Size): Promise<void> }> = [
+const PAGES: Array<{ name: string; path: string; check(page: Page, size: Size, now: number): Promise<void> }> = [
   {
     name: "Home",
     path: at.home,
-    async check(page) {
+    async check(page, _size, now) {
       const next = section(page, /^Next\b/);
       await next.waitFor({ state: "visible" });
       assert.equal(squeeze(await next.getByRole("heading", { level: 2 }).textContent()), "Next 2");
       const rows = next.getByRole("link");
       assert.equal(await rows.count(), 2, "Next has a row for triager and one for nightly.");
-      assert.deepEqual(await partsOf(rows.nth(0)), ["triager", `billing-api, next at ${shown(nextFire())}`, "Last run done"]);
+      assert.deepEqual(await partsOf(rows.nth(0)), ["triager", `billing-api, next at ${shown(nextFire(now), now)}`, "Last run done"]);
       assert.deepEqual(await partsOf(rows.nth(1)), ["nightly", "web, held", NIGHTLY_HELD]);
       assert.equal(await rows.nth(0).getAttribute("href"), at.triager);
       assert.equal(await rows.nth(1).getAttribute("href"), at.nightly);
@@ -131,14 +136,14 @@ const PAGES: Array<{ name: string; path: string; check(page: Page, size: Size): 
   {
     name: "triager's page",
     path: at.triager,
-    async check(page, size) {
+    async check(page, size, now) {
       await details(page, size);
       const sched = section(page, /^Schedule$/);
       await sched.waitFor({ state: "visible" });
       assert.deepEqual(await factsOf(sched), [`Runs: ${CRON}`, "Inputs: label feature", "Hands-off: yes"]);
       const row = sched.locator(".sched");
       assert.equal(await row.count(), 1, "triager has one row, billing-api's.");
-      assert.deepEqual(await partsOf(row), ["billing-api", `on, next at ${shown(nextFire())}`]);
+      assert.deepEqual(await partsOf(row), ["billing-api", `on, next at ${shown(nextFire(now), now)}`]);
       await row.getByRole("button", { name: "Turn off" }).waitFor({ state: "visible" });
       assert.equal(await row.getByRole("button", { name: /^Turn on/ }).count(), 0, "An on row has no Turn on.");
     },
@@ -159,10 +164,10 @@ const PAGES: Array<{ name: string; path: string; check(page: Page, size: Size): 
   {
     name: "the run triager's schedule started",
     path: at.run,
-    async check(page) {
+    async check(page, _size, now) {
       const mark = page.locator("#main").getByText("Started by the schedule of");
       await mark.waitFor({ state: "visible" });
-      assert.equal(squeeze(await mark.textContent()), `Started by the schedule of triager at ${shown(fixture.minute)}`);
+      assert.equal(squeeze(await mark.textContent()), `Started by the schedule of triager at ${shown(fixture.minute, now)}`);
       assert.equal(await mark.getByRole("link", { name: "triager" }).getAttribute("href"), at.triager);
     },
   },
@@ -173,8 +178,9 @@ for (const size of SIZES) {
     test(`the schedules show at ${size} in ${theme}`, async (t) => {
       for (const each of PAGES) {
         await t.test(each.name, async () => {
-          const story = await open(new URL(each.path, url).href, size, theme, OPTIONS);
-          await each.check(story.page, size);
+          const now = Date.now();
+          const story = await open(new URL(each.path, url).href, size, theme, optionsAt(now));
+          await each.check(story.page, size, now);
           await axe(story.page);
           if (size === "phone") await fits(story.page);
           await story.close();
@@ -190,7 +196,8 @@ for (const theme of THEMES) {
     const ownUrl = await own.world.serve([], own.here);
     const ownAt = paths(own);
     const billing = own.projects["billing-api"];
-    const story = await open(new URL(ownAt.sweeper, ownUrl).href, "desktop", theme, OPTIONS);
+    const now = Date.now();
+    const story = await open(new URL(ownAt.sweeper, ownUrl).href, "desktop", theme, optionsAt(now));
     const { page } = story;
 
     // sweeper has no entry: billing-api's row is off, with Turn on. Turn on makes it on.
@@ -200,7 +207,7 @@ for (const theme of THEMES) {
     await axe(page);
     await row.getByRole("button", { name: "Turn on" }).click();
     await row.getByRole("button", { name: "Turn off" }).waitFor({ state: "visible" });
-    assert.deepEqual(await partsOf(row), ["billing-api", `on, next at ${shown(nextFire())}`]);
+    assert.deepEqual(await partsOf(row), ["billing-api", `on, next at ${shown(nextFire(now), now)}`]);
     const listed: string[] = [];
     schedule(homePaths(own.world.home), [], true, billing, (text) => listed.push(text));
     const rows = (JSON.parse(listed.join("\n")) as { schedules: Array<{ project: string; workflow: string; state: string }> }).schedules;
@@ -212,7 +219,7 @@ for (const theme of THEMES) {
     const next = section(page, /^Next\b/);
     const sweeper = next.getByRole("link", { name: /^sweeper\b/ });
     await sweeper.waitFor({ state: "visible" });
-    assert.deepEqual(await partsOf(sweeper), ["sweeper", `billing-api, next at ${shown(nextFire())}`]);
+    assert.deepEqual(await partsOf(sweeper), ["sweeper", `billing-api, next at ${shown(nextFire(now), now)}`]);
     assert.equal(await sweeper.getAttribute("href"), ownAt.sweeper);
     assert.equal(squeeze(await next.getByRole("heading", { level: 2 }).textContent()), "Next 3");
     await axe(page);
