@@ -1141,7 +1141,8 @@ can be written there.
 - `packages/cli/skill/sous/SKILL.md`: how to write a scout, how to turn a schedule on, and the
   `sous:` line.
 - The help text in `main.ts`: `sous schedule [on|off <workflow>] [--json]` and `sous service
-  install|uninstall|status [--json]`.
+  install|uninstall|status [--json]`, and its line on what members call names the `sous:` line
+  (decision 73).
 - `examples/README.md`: the three scouts.
 - `README.md`: one short mention that a workflow can run on a schedule, with no reference text.
 
@@ -1324,3 +1325,7 @@ can be written there.
     person who ran `sous run linear-scout --team ENG` by hand would start a prompt run instead.
 70. **The state file is `schedule-state.json`**, since 0.1.0 kept its schedules as a list in
     `schedules.json`, and this sous leaves 0.1.0's files as they are.
+73. **The help names the `sous:` line.** Gate 14 asks the help to describe both features, and the
+    two command lines describe only schedules. The line on what members call now reads "Members
+    call handoff(to, message) and start(name, prompt); a sous: line limits their sous commands.",
+    so the help stays at 24 lines.

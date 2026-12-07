@@ -153,7 +153,7 @@ step "the skill says how to turn a schedule on" skill_schedule
 skill_scout() {
   says "$SKILL" \
     'A scout is a workflow on a schedule that finds work and starts a run for each item with `sous run <workflow> --ticket "<text>"`' \
-    'Give it `place: folder`, `hands_off: true` and `sous: [run, status]`' \
+    'Give it `place: folder` and `sous: [run, status]`, and `hands_off: true` in its `on:` block' \
     'Have it claim each item before it starts the run' \
     'three scouts, for a folder of tickets, Linear and GitHub'
 }

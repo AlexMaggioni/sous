@@ -410,6 +410,9 @@ recommended answer of "Choices left to the design".
 69. The Linear scout's input is `linear_team`, since `--team` is a flag of `sous run`.
 70. The state file is `schedule-state.json`, since 0.1.0 kept its schedules as a list in
     `schedules.json`, and this sous leaves 0.1.0's files as they are.
+73. The help names the `sous:` line, since gate 14 asks the help to describe both features. The
+    line on what members call becomes "Members call handoff(to, message) and start(name, prompt);
+    a sous: line limits their sous commands.", and the help stays at 24 lines.
 
 ## State
 

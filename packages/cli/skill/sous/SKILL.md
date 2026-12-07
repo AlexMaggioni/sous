@@ -51,10 +51,10 @@ body is the brief. Show the user the file before you save it, then run `sous che
 passes.
 
 `sous: [run, status]` on a member, or at the top, lets it call only those `sous` commands from its
-shell, and `sous: false` none. No line means any command. A member with no line of its own takes the
-top line. When you are a member and a `sous` command exits 2 with a message that starts "The member
-<name> may", your line refuses it. Work without it, and never unset `SOUS_MEMBER` or `SOUS_RUN_ID`
-to get past it.
+shell, and `sous: false` none. No line means any command. `sous help` and `sous version` always
+work. A member with no line of its own takes the top line. When you are a member and a `sous`
+command exits 2 with a message that starts "The member <name> may", your line refuses it. Work
+without it, and never unset `SOUS_MEMBER` or `SOUS_RUN_ID` to get past it.
 
 ## Run it on a schedule
 
@@ -74,7 +74,7 @@ tell the user to run `sous serve`, or `sous service install` to start it at each
 service only when the user asks.
 
 A scout is a workflow on a schedule that finds work and starts a run for each item with
-`sous run <workflow> --ticket "<text>"`. Give it `place: folder`, `hands_off: true` and
-`sous: [run, status]`. Have it claim each item before it starts the run, such as by moving a ticket
+`sous run <workflow> --ticket "<text>"`. Give it `place: folder` and `sous: [run, status]`, and
+`hands_off: true` in its `on:` block. Have it claim each item before it starts the run, such as by moving a ticket
 to In Progress, so the next scout leaves it. The `examples/` folder of the sous repository has
 three scouts, for a folder of tickets, Linear and GitHub.
