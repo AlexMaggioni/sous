@@ -1,6 +1,6 @@
 # Gate 6: a schedule fires at its minute
 
-Verdict: passed, at commit 6ad0888b, and again at 79188a23.
+Verdict: passed, at commit 6ad0888b, and again at 79188a23 and 6e158ed8.
 
 > 6. On a fake clock, a schedule fires at its minute. The run has the block's inputs and hands-off,
 >    and its record names the schedule.

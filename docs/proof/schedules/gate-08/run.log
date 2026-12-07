@@ -1,112 +1,112 @@
-# gate 08, commit 79188a23, 2026-12-07T03:12:17Z
+# gate 08, commit 6e158ed8, 2026-12-07T04:24:06Z
 == an hourly schedule: three missed hours give one run, for the last of them; the same time again gives none; a missed day gives one
    $ sous schedule on scout
      exit 0
-     stdout: The schedule of scout is on in /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.ZQKYmJ/project. It runs next at 2026-12-07 13:00.
+     stdout: The schedule of scout is on in /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.FfD3U1/project. It runs next at 2026-12-07 14:00.
      stdout: Nothing fires schedules now. Run sous serve, or sous service install to start it at each login.
-     handled 2026-12-07T03:12:00.000Z, the start of the minute of the turn-on, between 2026-12-07T03:12:17.273Z and 2026-12-07T03:12:17.635Z
-   handled 2026-12-07T03:12:00.000Z; the hours 2026-12-07T04:00:00.000Z, 2026-12-07T05:00:00.000Z and 2026-12-07T06:00:00.000Z go by with no round
+     handled 2026-12-07T04:24:00.000Z, the start of the minute of the turn-on, between 2026-12-07T04:24:06.644Z and 2026-12-07T04:24:06.906Z
+   handled 2026-12-07T04:24:00.000Z; the hours 2026-12-07T05:00:00.000Z, 2026-12-07T06:00:00.000Z and 2026-12-07T07:00:00.000Z go by with no round
    a round twenty minutes after the third hour fires one run, for the third hour
-   $ sous _round --at 2026-12-07T06:20:00.000Z
+   $ sous _round --at 2026-12-07T07:20:00.000Z
      exit 0
-     stdout: 20261207-121218-11e8
-     run 20261207-121218-11e8's minute: "2026-12-07T06:00:00.000Z"
-   $ sous wait 20261207-121218-11e8 --timeout 30
+     stdout: 20261207-132407-d47b
+     run 20261207-132407-d47b's minute: "2026-12-07T07:00:00.000Z"
+   $ sous wait 20261207-132407-d47b --timeout 30
      exit 0
      stdout: Found none.
-     runs in the home: 20261207-121218-11e8
-     handled: "2026-12-07T06:00:00.000Z"
+     runs in the home: 20261207-132407-d47b
+     handled: "2026-12-07T07:00:00.000Z"
      skips: []
    the same time again fires nothing
-   $ sous _round --at 2026-12-07T06:20:00.000Z
+   $ sous _round --at 2026-12-07T07:20:00.000Z
      exit 0
      fired: 
    the next hour fires as usual
-   $ sous _round --at 2026-12-07T07:00:00.000Z
+   $ sous _round --at 2026-12-07T08:00:00.000Z
      exit 0
-     stdout: 20261207-121219-c1f7
-     run 20261207-121219-c1f7's minute: "2026-12-07T07:00:00.000Z"
-   $ sous wait 20261207-121219-c1f7 --timeout 30
+     stdout: 20261207-132407-1700
+     run 20261207-132407-1700's minute: "2026-12-07T08:00:00.000Z"
+   $ sous wait 20261207-132407-1700 --timeout 30
      exit 0
      stdout: Found none.
    a day with no round, then one: one run, for the last hour
-   $ sous _round --at 2026-12-08T07:05:00.000Z
+   $ sous _round --at 2026-12-08T08:05:00.000Z
      exit 0
-     stdout: 20261207-121220-d409
-     run 20261207-121220-d409's minute: "2026-12-08T07:00:00.000Z"
-   $ sous wait 20261207-121220-d409 --timeout 30
+     stdout: 20261207-132408-cb6a
+     run 20261207-132408-cb6a's minute: "2026-12-08T08:00:00.000Z"
+   $ sous wait 20261207-132408-cb6a --timeout 30
      exit 0
      stdout: Found none.
-     runs in the home: 20261207-121218-11e8 20261207-121219-c1f7 20261207-121220-d409
+     runs in the home: 20261207-132407-1700 20261207-132407-d47b 20261207-132408-cb6a
    ok
 == a schedule of each minute: rounds a day before, an hour before and in the minute of the turn-on fire nothing; the next minute fires one
    $ sous schedule on scout
      exit 0
-     stdout: The schedule of scout is on in /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.Snzd04/project. It runs next at 2026-12-07 12:13.
+     stdout: The schedule of scout is on in /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.xLK6pH/project. It runs next at 2026-12-07 13:25.
      stdout: Nothing fires schedules now. Run sous serve, or sous service install to start it at each login.
-     handled 2026-12-07T03:12:00.000Z, the start of the minute of the turn-on, between 2026-12-07T03:12:20.836Z and 2026-12-07T03:12:21.243Z
+     handled 2026-12-07T04:24:00.000Z, the start of the minute of the turn-on, between 2026-12-07T04:24:08.944Z and 2026-12-07T04:24:09.194Z
    a round a day before the turn-on fires nothing
-   $ sous _round --at 2026-12-06T03:12:00.000Z
+   $ sous _round --at 2026-12-06T04:24:00.000Z
      exit 0
      fired: 
    a round an hour before the turn-on fires nothing
-   $ sous _round --at 2026-12-07T02:12:00.000Z
+   $ sous _round --at 2026-12-07T03:24:00.000Z
      exit 0
      fired: 
    a round in the minute of the turn-on fires nothing
-   $ sous _round --at 2026-12-07T03:12:30.000Z
+   $ sous _round --at 2026-12-07T04:24:30.000Z
      exit 0
      fired: 
      runs in the home: 
-     handled, as the turn-on wrote it: "2026-12-07T03:12:00.000Z"
+     handled, as the turn-on wrote it: "2026-12-07T04:24:00.000Z"
    a round in the next minute fires one run, for that minute
-   $ sous _round --at 2026-12-07T03:13:10.000Z
+   $ sous _round --at 2026-12-07T04:25:10.000Z
      exit 0
-     stdout: 20261207-121222-ff77
-     run 20261207-121222-ff77's minute: "2026-12-07T03:13:00.000Z"
-   $ sous wait 20261207-121222-ff77 --timeout 30
+     stdout: 20261207-132409-b5e0
+     run 20261207-132409-b5e0's minute: "2026-12-07T04:25:00.000Z"
+   $ sous wait 20261207-132409-b5e0 --timeout 30
      exit 0
      stdout: Found none.
-     runs in the home: 20261207-121222-ff77
+     runs in the home: 20261207-132409-b5e0
    ok
 == a schedule turned off for five hours and on again: nothing from the hours before the new turn-on fires; the next hour fires one
    $ sous schedule on scout
      exit 0
-     stdout: The schedule of scout is on in /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.h9bnMv/project. It runs next at 2026-12-07 13:00.
+     stdout: The schedule of scout is on in /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.yySY7H/project. It runs next at 2026-12-07 14:00.
      stdout: Nothing fires schedules now. Run sous serve, or sous service install to start it at each login.
-     handled 2026-12-07T03:12:00.000Z, the start of the minute of the turn-on, between 2026-12-07T03:12:23.283Z and 2026-12-07T03:12:23.756Z
+     handled 2026-12-07T04:24:00.000Z, the start of the minute of the turn-on, between 2026-12-07T04:24:10.335Z and 2026-12-07T04:24:10.585Z
    $ sous schedule off scout
      exit 0
-     stdout: The schedule of scout is off in /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.h9bnMv/project.
+     stdout: The schedule of scout is off in /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.yySY7H/project.
    by hand, while off: since and handled five hours back, as if it was turned off five hours ago
-     on false, handled "2026-12-06T22:12:00.000Z"
+     on false, handled "2026-12-06T23:24:00.000Z"
    a round now, while off, fires nothing
-   $ sous _round --at 2026-12-07T03:12:24.356Z
+   $ sous _round --at 2026-12-07T04:24:10.864Z
      exit 0
      fired: 
    on again
    $ sous schedule on scout
      exit 0
-     stdout: The schedule of scout is on in /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.h9bnMv/project. It runs next at 2026-12-07 13:00.
+     stdout: The schedule of scout is on in /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.yySY7H/project. It runs next at 2026-12-07 14:00.
      stdout: Nothing fires schedules now. Run sous serve, or sous service install to start it at each login.
-     handled 2026-12-07T03:12:00.000Z, the start of the minute of the turn-on, between 2026-12-07T03:12:24.717Z and 2026-12-07T03:12:24.976Z
+     handled 2026-12-07T04:24:00.000Z, the start of the minute of the turn-on, between 2026-12-07T04:24:11.022Z and 2026-12-07T04:24:11.165Z
    a round at the turn-on's minute fires nothing, though five hours went by since the old handled
-   $ sous _round --at 2026-12-07T03:12:00.000Z
+   $ sous _round --at 2026-12-07T04:24:00.000Z
      exit 0
      fired: 
      runs in the home: 
    the next hour fires one run, for that hour
-   $ sous _round --at 2026-12-07T04:00:00.000Z
+   $ sous _round --at 2026-12-07T05:00:00.000Z
      exit 0
-     stdout: 20261207-121225-7ed6
-     run 20261207-121225-7ed6's minute: "2026-12-07T04:00:00.000Z"
-   $ sous wait 20261207-121225-7ed6 --timeout 30
+     stdout: 20261207-132411-85ac
+     run 20261207-132411-85ac's minute: "2026-12-07T05:00:00.000Z"
+   $ sous wait 20261207-132411-85ac --timeout 30
      exit 0
      stdout: Found none.
-     runs in the home: 20261207-121225-7ed6
+     runs in the home: 20261207-132411-85ac
    ok
 == round-fire.test.ts: several minutes fire once, for the last
-✔ a round after several cron minutes fires once, for the last one, and the same minute never fires again (2683.379333ms)
+✔ a round after several cron minutes fires once, for the last one, and the same minute never fires again (1118.16125ms)
 ℹ tests 1
 ℹ suites 0
 ℹ pass 1
@@ -114,6 +114,6 @@
 ℹ cancelled 0
 ℹ skipped 0
 ℹ todo 0
-ℹ duration_ms 2968.609042
+ℹ duration_ms 1262.956333
    ok
 gate 08: all steps passed

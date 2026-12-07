@@ -1,6 +1,6 @@
 # Gate 10: recovery resumes a killed worker's run, up to the bound
 
-Verdict: passed, at commit 4e88a6db, and again at 578fbcbd.
+Verdict: passed, at commit 4e88a6db, and again at 578fbcbd and 6e158ed8.
 
 > 10. The round resumes a run whose worker was killed, and stops trying at the bound.
 

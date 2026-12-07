@@ -1,6 +1,6 @@
 # Gate 7: the owner's triager
 
-Verdict: passed, at commit 6ad0888b, and again at 79188a23.
+Verdict: passed, at commit 6ad0888b, and again at 79188a23 and 6e158ed8.
 
 > 7. The owner's example holds. An hourly triager starts two bugfix runs and ends. At the next hour
 >    the bugfix runs still go, and the triager fires. A round is skipped only while the last

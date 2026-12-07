@@ -1,6 +1,6 @@
 # Gate 9: two rounds at once start one run
 
-Verdict: passed, at commit 6ad0888b, and again at 79188a23.
+Verdict: passed, at commit 6ad0888b, and again at 79188a23 and 6e158ed8.
 
 > 9. Two processes that run the round at once start one run.
 

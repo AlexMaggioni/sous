@@ -1,184 +1,184 @@
-# gate 10, commit 578fbcbd, 2026-12-07T03:28:58Z
+# gate 10, commit 6e158ed8, 2026-12-07T04:24:21Z
 == a run whose worker is killed resumes at the next round a minute on, three times with (1 of 3) to (3 of 3); after the fourth kill the stop note comes once, later rounds add nothing, and sous resume by hand starts it again
    $ sous run Port the parser.
      exit 0
-     stdout: 20261206-222858-ac1a
-     run 20261206-222858-ac1a, worker 46272, turn 1: Port the parser.
-   a round at 2026-12-07T03:29:00.000Z sees the run running
-   $ sous _round --at 2026-12-07T03:29:00.000Z
+     stdout: 20261206-232422-f00a
+     run 20261206-232422-f00a, worker 82892, turn 1: Port the parser.
+   a round at 2026-12-07T04:25:00.000Z sees the run running
+   $ sous _round --at 2026-12-07T04:25:00.000Z
      exit 0
      ids printed: 
-     recovery.json seen: ["20261206-222858-ac1a"]
+     recovery.json seen: ["20261206-232422-f00a"]
    kill number 1
-   $ kill -KILL 46272   (the worker of 20261206-222858-ac1a)
-     worker 46272 is gone
+   $ kill -KILL 82892   (the worker of 20261206-232422-f00a)
+     worker 82892 is gone
      status: interrupted
-   a round at 2026-12-07T03:30:00.000Z resumes it
-   $ sous _round --at 2026-12-07T03:30:00.000Z
+   a round at 2026-12-07T04:26:00.000Z resumes it
+   $ sous _round --at 2026-12-07T04:26:00.000Z
      exit 0
      ids printed: 
-     new worker 46362 lives
+     new worker 82977 lives
      status: running
      turn 2: Continue the task.
      last note: The run's worker stopped, so sous resumed the run (1 of 3).
-     recovery.json resumes: {"count":1,"last":"2026-12-07T03:30:00.000Z"}
+     recovery.json resumes: {"count":1,"last":"2026-12-07T04:26:00.000Z"}
    kill number 2
-   $ kill -KILL 46362   (the worker of 20261206-222858-ac1a)
-     worker 46362 is gone
+   $ kill -KILL 82977   (the worker of 20261206-232422-f00a)
+     worker 82977 is gone
      status: interrupted
    a round 30 s after the last resume resumes nothing
-   $ sous _round --at 2026-12-07T03:30:30.000Z
+   $ sous _round --at 2026-12-07T04:26:30.000Z
      exit 0
      status: interrupted
-     the worker in the record: 46362
+     the worker in the record: 82977
      last note: The run's worker stopped, so sous resumed the run (1 of 3).
-   a round at 2026-12-07T03:31:00.000Z resumes it
-   $ sous _round --at 2026-12-07T03:31:00.000Z
+   a round at 2026-12-07T04:27:00.000Z resumes it
+   $ sous _round --at 2026-12-07T04:27:00.000Z
      exit 0
      ids printed: 
-     new worker 46550 lives
+     new worker 83056 lives
      status: running
      turn 3: Continue the task.
      last note: The run's worker stopped, so sous resumed the run (2 of 3).
-     recovery.json resumes: {"count":2,"last":"2026-12-07T03:31:00.000Z"}
+     recovery.json resumes: {"count":2,"last":"2026-12-07T04:27:00.000Z"}
    kill number 3
-   $ kill -KILL 46550   (the worker of 20261206-222858-ac1a)
-     worker 46550 is gone
+   $ kill -KILL 83056   (the worker of 20261206-232422-f00a)
+     worker 83056 is gone
      status: interrupted
-   a round at 2026-12-07T03:32:00.000Z resumes it
-   $ sous _round --at 2026-12-07T03:32:00.000Z
+   a round at 2026-12-07T04:28:00.000Z resumes it
+   $ sous _round --at 2026-12-07T04:28:00.000Z
      exit 0
      ids printed: 
-     new worker 46697 lives
+     new worker 83122 lives
      status: running
      turn 4: Continue the task.
      last note: The run's worker stopped, so sous resumed the run (3 of 3).
-     recovery.json resumes: {"count":3,"last":"2026-12-07T03:32:00.000Z"}
+     recovery.json resumes: {"count":3,"last":"2026-12-07T04:28:00.000Z"}
    kill number 4, after the third resume
-   $ kill -KILL 46697   (the worker of 20261206-222858-ac1a)
-     worker 46697 is gone
-   a round at 2026-12-07T03:33:00.000Z stops trying
-   $ sous _round --at 2026-12-07T03:33:00.000Z
+   $ kill -KILL 83122   (the worker of 20261206-232422-f00a)
+     worker 83122 is gone
+   a round at 2026-12-07T04:29:00.000Z stops trying
+   $ sous _round --at 2026-12-07T04:29:00.000Z
      exit 0
      status: interrupted
-     the worker in the record, no new one: 46697
-     last note: sous resumed this run 3 times after its worker stopped, and stops trying. Run sous resume 20261206-222858-ac1a to try again.
+     the worker in the record, no new one: 83122
+     last note: sous resumed this run 3 times after its worker stopped, and stops trying. Run sous resume 20261206-232422-f00a to try again.
      stop notes: 1
      recovery.json seen: []
      the thread's notes:
        The run's worker stopped, so sous resumed the run (1 of 3).
        The run's worker stopped, so sous resumed the run (2 of 3).
        The run's worker stopped, so sous resumed the run (3 of 3).
-       sous resumed this run 3 times after its worker stopped, and stops trying. Run sous resume 20261206-222858-ac1a to try again.
-   a later round at 2026-12-07T03:34:00.000Z adds nothing
-   $ sous _round --at 2026-12-07T03:34:00.000Z
+       sous resumed this run 3 times after its worker stopped, and stops trying. Run sous resume 20261206-232422-f00a to try again.
+   a later round at 2026-12-07T04:30:00.000Z adds nothing
+   $ sous _round --at 2026-12-07T04:30:00.000Z
      exit 0
      notes unchanged: yes
      status: interrupted
-     the worker in the record: 46697
+     the worker in the record: 83122
      turns: 4
-   a later round at 2026-12-07T03:43:00.000Z adds nothing
-   $ sous _round --at 2026-12-07T03:43:00.000Z
+   a later round at 2026-12-07T04:39:00.000Z adds nothing
+   $ sous _round --at 2026-12-07T04:39:00.000Z
      exit 0
      notes unchanged: yes
      status: interrupted
-     the worker in the record: 46697
+     the worker in the record: 83122
      turns: 4
-   a later round at 2026-12-07T04:33:00.000Z adds nothing
-   $ sous _round --at 2026-12-07T04:33:00.000Z
+   a later round at 2026-12-07T05:29:00.000Z adds nothing
+   $ sous _round --at 2026-12-07T05:29:00.000Z
      exit 0
      notes unchanged: yes
      status: interrupted
-     the worker in the record: 46697
+     the worker in the record: 83122
      turns: 4
      stop notes: 1
    sous resume by hand starts the run again
-   $ sous resume 20261206-222858-ac1a
+   $ sous resume 20261206-232422-f00a
      exit 0
-     stdout: Run 20261206-222858-ac1a goes on.
-     new worker 47037 lives
+     stdout: Run 20261206-232422-f00a goes on.
+     new worker 83323 lives
      status: running
      turn 5: Continue the task.
      recovery.json count, left as it was: 3
-   $ sous _round --at 2026-12-07T04:34:00.000Z
+   $ sous _round --at 2026-12-07T05:30:00.000Z
      exit 0
-     recovery.json seen, the run is back: ["20261206-222858-ac1a"]
-     last note, no new one: sous resumed this run 3 times after its worker stopped, and stops trying. Run sous resume 20261206-222858-ac1a to try again.
-   $ sous log 20261206-222858-ac1a
+     recovery.json seen, the run is back: ["20261206-232422-f00a"]
+     last note, no new one: sous resumed this run 3 times after its worker stopped, and stops trying. Run sous resume 20261206-232422-f00a to try again.
+   $ sous log 20261206-232422-f00a
      exit 0
-     stdout: -- #1 person -> agent  2026-12-07T03:28:58.412Z
+     stdout: -- #1 person -> agent  2026-12-07T04:24:22.302Z
      stdout: Port the parser.
      stdout: 
-     stdout: -- sous  2026-12-07T03:28:59.287Z
+     stdout: -- sous  2026-12-07T04:24:23.168Z
      stdout: The run's worker stopped, so sous resumed the run (1 of 3).
      stdout: 
-   $ sous stop 20261206-222858-ac1a
+   $ sous stop 20261206-232422-f00a
      exit 0
-     stdout: Run 20261206-222858-ac1a is stopped.
+     stdout: Run 20261206-232422-f00a is stopped.
    ok
 == a run that sous stop ended never resumes by itself: one stopped while its worker ran, one stopped after its worker was killed
    $ sous run Port the parser.
      exit 0
-     stdout: 20261206-222904-4d91
-     run 20261206-222904-4d91, worker 47263, turn 1: Port the parser.
+     stdout: 20261206-232428-94f5
+     run 20261206-232428-94f5, worker 83464, turn 1: Port the parser.
    $ sous run Port the parser.
      exit 0
-     stdout: 20261206-222905-fcb4
-     run 20261206-222905-fcb4, worker 47336, turn 2: Port the parser.
-   a round at 2026-12-07T03:30:00.000Z sees both running
-   $ sous _round --at 2026-12-07T03:30:00.000Z
+     stdout: 20261206-232428-ae74
+     run 20261206-232428-ae74, worker 83770, turn 2: Port the parser.
+   a round at 2026-12-07T04:25:00.000Z sees both running
+   $ sous _round --at 2026-12-07T04:25:00.000Z
      exit 0
-     recovery.json seen: ["20261206-222904-4d91","20261206-222905-fcb4"]
-   run 20261206-222904-4d91: sous stop while its worker runs
-   $ sous stop 20261206-222904-4d91
+     recovery.json seen: ["20261206-232428-94f5","20261206-232428-ae74"]
+   run 20261206-232428-94f5: sous stop while its worker runs
+   $ sous stop 20261206-232428-94f5
      exit 0
-     stdout: Run 20261206-222904-4d91 is stopped.
+     stdout: Run 20261206-232428-94f5 is stopped.
      status: stopped
-   run 20261206-222905-fcb4: its worker is killed, then sous stop
-   $ kill -KILL 47336   (the worker of 20261206-222905-fcb4)
-     worker 47336 is gone
+   run 20261206-232428-ae74: its worker is killed, then sous stop
+   $ kill -KILL 83770   (the worker of 20261206-232428-ae74)
+     worker 83770 is gone
      status: interrupted
-   $ sous stop 20261206-222905-fcb4
+   $ sous stop 20261206-232428-ae74
      exit 0
-     stdout: Run 20261206-222905-fcb4 is stopped.
+     stdout: Run 20261206-232428-ae74 is stopped.
      status: stopped
-   a round at 2026-12-07T03:31:00.000Z
-   $ sous _round --at 2026-12-07T03:31:00.000Z
+   a round at 2026-12-07T04:26:00.000Z
+   $ sous _round --at 2026-12-07T04:26:00.000Z
      exit 0
-     run 20261206-222904-4d91 status: stopped
-     run 20261206-222904-4d91 notes that say resumed: 0
-     run 20261206-222905-fcb4 status: stopped
-     run 20261206-222905-fcb4 notes that say resumed: 0
+     run 20261206-232428-94f5 status: stopped
+     run 20261206-232428-94f5 notes that say resumed: 0
+     run 20261206-232428-ae74 status: stopped
+     run 20261206-232428-ae74 notes that say resumed: 0
      turns: 2
-   a round at 2026-12-07T03:32:00.000Z
-   $ sous _round --at 2026-12-07T03:32:00.000Z
+   a round at 2026-12-07T04:27:00.000Z
+   $ sous _round --at 2026-12-07T04:27:00.000Z
      exit 0
-     run 20261206-222904-4d91 status: stopped
-     run 20261206-222904-4d91 notes that say resumed: 0
-     run 20261206-222905-fcb4 status: stopped
-     run 20261206-222905-fcb4 notes that say resumed: 0
-     turns: 2
-   a round at 2026-12-07T03:35:00.000Z
-   $ sous _round --at 2026-12-07T03:35:00.000Z
-     exit 0
-     run 20261206-222904-4d91 status: stopped
-     run 20261206-222904-4d91 notes that say resumed: 0
-     run 20261206-222905-fcb4 status: stopped
-     run 20261206-222905-fcb4 notes that say resumed: 0
+     run 20261206-232428-94f5 status: stopped
+     run 20261206-232428-94f5 notes that say resumed: 0
+     run 20261206-232428-ae74 status: stopped
+     run 20261206-232428-ae74 notes that say resumed: 0
      turns: 2
    a round at 2026-12-07T04:30:00.000Z
    $ sous _round --at 2026-12-07T04:30:00.000Z
      exit 0
-     run 20261206-222904-4d91 status: stopped
-     run 20261206-222904-4d91 notes that say resumed: 0
-     run 20261206-222905-fcb4 status: stopped
-     run 20261206-222905-fcb4 notes that say resumed: 0
+     run 20261206-232428-94f5 status: stopped
+     run 20261206-232428-94f5 notes that say resumed: 0
+     run 20261206-232428-ae74 status: stopped
+     run 20261206-232428-ae74 notes that say resumed: 0
+     turns: 2
+   a round at 2026-12-07T05:25:00.000Z
+   $ sous _round --at 2026-12-07T05:25:00.000Z
+     exit 0
+     run 20261206-232428-94f5 status: stopped
+     run 20261206-232428-94f5 notes that say resumed: 0
+     run 20261206-232428-ae74 status: stopped
+     run 20261206-232428-ae74 notes that say resumed: 0
      turns: 2
      recovery.json: {"seen":[],"resumes":{}}
-   $ sous status 20261206-222905-fcb4
+   $ sous status 20261206-232428-ae74
      exit 0
-     stdout: 20261206-222905-fcb4  stopped
-     stdout: folder: /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.3tqLNp/sous/worktrees/20261206-222905-fcb4 (branch sous/20261206-222905-fcb4)
+     stdout: 20261206-232428-ae74  stopped
+     stdout: folder: /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.BPFdp5/sous/worktrees/20261206-232428-ae74 (branch sous/20261206-232428-ae74)
      stdout: 
      stdout: #1 person -> agent: Port the parser.
      stdout: 
@@ -187,47 +187,47 @@
 == a worker killed with SIGHUP resumes too; one that gets SIGTERM, the signal of sous stop, writes the run as stopped and stays so
    $ sous run Port the parser.
      exit 0
-     stdout: 20261206-222908-cf9a
-     run 20261206-222908-cf9a, worker 47767, turn 1: Port the parser.
+     stdout: 20261206-232432-e602
+     run 20261206-232432-e602, worker 84524, turn 1: Port the parser.
    $ sous run Port the parser.
      exit 0
-     stdout: 20261206-222909-c444
-     run 20261206-222909-c444, worker 47836, turn 2: Port the parser.
-   $ sous _round --at 2026-12-07T03:30:00.000Z
+     stdout: 20261206-232433-0d76
+     run 20261206-232433-0d76, worker 84607, turn 2: Port the parser.
+   $ sous _round --at 2026-12-07T04:25:00.000Z
      exit 0
-   $ kill -HUP 47767   (the worker of 20261206-222908-cf9a)
-     worker 47767 is gone
-     run 20261206-222908-cf9a status: interrupted
-   $ kill -TERM 47836   (the worker of 20261206-222909-c444)
-     worker 47836 is gone
-     run 20261206-222909-c444 status: stopped
-   $ sous status 20261206-222909-c444
+   $ kill -HUP 84524   (the worker of 20261206-232432-e602)
+     worker 84524 is gone
+     run 20261206-232432-e602 status: interrupted
+   $ kill -TERM 84607   (the worker of 20261206-232433-0d76)
+     worker 84607 is gone
+     run 20261206-232433-0d76 status: stopped
+   $ sous status 20261206-232433-0d76
      exit 0
-     stdout: 20261206-222909-c444  stopped
-     stdout: folder: /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.tvwFMd/sous/worktrees/20261206-222909-c444 (branch sous/20261206-222909-c444)
+     stdout: 20261206-232433-0d76  stopped
+     stdout: folder: /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.DWR38t/sous/worktrees/20261206-232433-0d76 (branch sous/20261206-232433-0d76)
      stdout: 
      stdout: #1 person -> agent: Port the parser.
      stdout: 
      stdout: stopped: The worker got SIGTERM, from sous stop or by hand.
-   $ sous _round --at 2026-12-07T03:31:00.000Z
+   $ sous _round --at 2026-12-07T04:26:00.000Z
      exit 0
-     new worker 47965 lives
+     new worker 84702 lives
      status: running
      turn 3: Continue the task.
-     run 20261206-222908-cf9a last note: The run's worker stopped, so sous resumed the run (1 of 3).
-     run 20261206-222909-c444 status: stopped
-     run 20261206-222909-c444 notes that say resumed: 0
-   $ sous stop 20261206-222908-cf9a
+     run 20261206-232432-e602 last note: The run's worker stopped, so sous resumed the run (1 of 3).
+     run 20261206-232433-0d76 status: stopped
+     run 20261206-232433-0d76 notes that say resumed: 0
+   $ sous stop 20261206-232432-e602
      exit 0
-     stdout: Run 20261206-222908-cf9a is stopped.
+     stdout: Run 20261206-232432-e602 is stopped.
    ok
 == no worker or fake program of this script is left running
      the script saw 20 worker and fake process ids, and none of them runs
    ok
 == round-recover.test.ts: recovery end to end through sous _round
-✔ a worker killed mid-turn resumes in the round a minute on, with its note and the turn that continues the task (1491.080834ms)
-✔ after three resumes the round stops trying, notes it once, and sous resume by hand still works (3874.888125ms)
-✔ a run that sous stop stopped after its worker died never resumes by itself (1576.063959ms)
+✔ a worker killed mid-turn resumes in the round a minute on, with its note and the turn that continues the task (1306.312541ms)
+✔ after three resumes the round stops trying, notes it once, and sous resume by hand still works (3541.881125ms)
+✔ a run that sous stop stopped after its worker died never resumes by itself (1440.172458ms)
 ℹ tests 3
 ℹ suites 0
 ℹ pass 3
@@ -235,27 +235,27 @@
 ℹ cancelled 0
 ℹ skipped 0
 ℹ todo 0
-ℹ duration_ms 7110.547375
+ℹ duration_ms 6432.027666
    ok
 == recovery.test.ts and recovery-errors.test.ts: the rules of recovery.json, the bound and the gap
-✔ a resume that removes its run's folder and throws leaves the round going, and the next run still resumes (54.377208ms)
-✔ when schedules.json and recovery.json both do not parse, the round throws the schedules.json Problem (2.271292ms)
-✔ a resume time in recovery.json that does not parse counts as due, so the run resumes (24.331834ms)
-✔ a recovery.json of the wrong shape makes the round throw a Problem that names it, and stays as it was (2.180541ms)
-✔ the first round resumes nothing, and keeps the running run in seen and not the interrupted one (31.4425ms)
-✔ a run seen running and then interrupted resumes once, with the note (1 of 3) and its count and time (26.16425ms)
-✔ a run that dies again resumes only once a minute passed since the last resume (48.096667ms)
-✔ after three resumes, the next death gets the stop note once and no resume, and the run stays interrupted (95.528334ms)
-✔ a seen run that became stopped and one that became done never resume, and leave seen and resumes (70.178791ms)
-✔ an interrupted helper resumes on its own, and its running starter does not (25.920625ms)
-✔ a resume that throws adds its note, and the next run still resumes (52.716417ms)
-✔ a round with no resume writes no recovery.json and no recovery.lock, and one with it does (1.959292ms)
-✔ a recovery.json that does not parse makes the round throw a Problem that names it (2.123208ms)
-✔ a seen run whose folder was removed leaves seen and resumes, and the other run still resumes (72.480291ms)
-✔ a run that the round fires is in seen after that same round (9.57225ms)
-✔ a schedules.json that does not parse still lets recovery resume, and then the round throws its Problem (25.993459ms)
-✔ a run stopped after recovery decided to resume it, and before its turn, is not resumed (51.510375ms)
-✔ a round with nothing to change leaves recovery.json as it was (25.805666ms)
+✔ a resume that removes its run's folder and throws leaves the round going, and the next run still resumes (86.429ms)
+✔ when schedule-state.json and recovery.json both do not parse, the round throws the schedule-state.json Problem (1.808834ms)
+✔ a resume time in recovery.json that does not parse counts as due, so the run resumes (24.047583ms)
+✔ a recovery.json of the wrong shape makes the round throw a Problem that names it, and stays as it was (1.893167ms)
+✔ the first round resumes nothing, and keeps the running run in seen and not the interrupted one (56.825083ms)
+✔ a run seen running and then interrupted resumes once, with the note (1 of 3) and its count and time (29.649833ms)
+✔ a run that dies again resumes only once a minute passed since the last resume (49.068834ms)
+✔ after three resumes, the next death gets the stop note once and no resume, and the run stays interrupted (89.231ms)
+✔ a seen run that became stopped and one that became done never resume, and leave seen and resumes (66.754959ms)
+✔ an interrupted helper resumes on its own, and its running starter does not (24.37325ms)
+✔ a resume that throws adds its note, and the next run still resumes (44.525416ms)
+✔ a round with no resume writes no recovery.json and no recovery.lock, and one with it does (1.847666ms)
+✔ a recovery.json that does not parse makes the round throw a Problem that names it (2.079875ms)
+✔ a seen run whose folder was removed leaves seen and resumes, and the other run still resumes (65.587834ms)
+✔ a run that the round fires is in seen after that same round (8.684041ms)
+✔ a schedule-state.json that does not parse still lets recovery resume, and then the round throws its Problem (23.579042ms)
+✔ a run stopped after recovery decided to resume it, and before its turn, is not resumed (46.005084ms)
+✔ a round with nothing to change leaves recovery.json as it was (24.301791ms)
 ℹ tests 18
 ℹ suites 0
 ℹ pass 18
@@ -263,6 +263,6 @@
 ℹ cancelled 0
 ℹ skipped 0
 ℹ todo 0
-ℹ duration_ms 784.752125
+ℹ duration_ms 766.084584
    ok
 gate 10: all steps passed

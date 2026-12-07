@@ -1,6 +1,7 @@
 # Gate 3: the marker reaches a real shell
 
-Verdict: passed, at commit 800971a4. Both live stories passed on 2026-12-06.
+Verdict: passed, at commit 800971a4. Both live stories passed on 2026-12-06. The steps without
+the live stories passed again at 6e158ed8, in [gate-03/offline.log](gate-03/offline.log).
 
 > 3. The marker reaches a real shell. A live story on Claude Code, on Haiku at low effort, and one
 >    on the lightest Codex model, each show a refusal from a member's own shell.

@@ -1,6 +1,6 @@
 # Gate 8: missed rounds give one run
 
-Verdict: passed, at commit 6ad0888b, and again at 79188a23.
+Verdict: passed, at commit 6ad0888b, and again at 79188a23 and 6e158ed8.
 
 > 8. Three missed rounds give one run. Nothing from before the turn-on fires.
 

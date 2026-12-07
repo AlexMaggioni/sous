@@ -1,7 +1,8 @@
 # Gate 14: the docs describe both features, and the scouts pass `sous check`
 
-Verdict: passed, at commit 2c428ea9. The first run, at 5c928441, failed at step 9, since the help
-said nothing of the `sous:` line. Decision 73 added it, and every step passes.
+Verdict: passed, at commit 2c428ea9, and again at 6e158ed8. The first run, at 5c928441, failed at
+step 9, since the help said nothing of the `sous:` line. Decision 73 added it, and every step
+passes.
 
 > 14. The changelog, the skill, the help and `examples/README.md` describe both features. The
 >     Linear and GitHub scouts pass `sous check`.

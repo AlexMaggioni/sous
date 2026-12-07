@@ -1,6 +1,6 @@
 # Gate 2: route commands, started runs and helpers
 
-Verdict: passed, at commit 800971a4.
+Verdict: passed, at commit 800971a4, and again at 6e158ed8.
 
 > 2. A route command that calls `sous` is not limited. A run that a limited member started with
 >    `sous run` has members and route commands that are not refused under the starter's name. A

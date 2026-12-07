@@ -1,6 +1,7 @@
 # Gate 11: the service on macOS and Linux
 
-Verdict: passed, at commit 116d2178. The by-hand check passed once on this Mac at 2026-12-07T03:37Z.
+Verdict: passed, at commit 116d2178, and again at 6e158ed8 after a fix to step 6's list. The
+by-hand check passed once on this Mac at 2026-12-07T03:37Z.
 
 > 11. Install and uninstall write and remove the right file on macOS and on Linux, with stand-ins
 >     for `launchctl` and `systemctl`. No test loads a real service. Once, by hand on this Mac, a
@@ -52,13 +53,21 @@ waits up to 150 seconds for the next minute, and its run came 62 seconds after t
 | The 0.1.0 refusal | step 3: with `run.sous.daemon.plist` there, install exits 1 and prints to stderr "A sous 0.1.0 service is still installed at `<path>`. Remove it first:", then `launchctl bootout gui/501/run.sous.daemon` and `rm <path>`. On Linux, with `sous.service`, the lines are `systemctl --user disable --now sous.service` and `rm <path>`. Under `--json` it is the same, with nothing on stdout. No file is written, no stand-in runs, and the old file is unchanged. Status names the old file on its last line and in `old` | passed |
 | A failed load | step 4: a stand-in that exits 5 makes install exit 1 with "sous wrote `<file>`, and `<command>` exited with 5: proof: bootstrap refused" (or `enable` on Linux). The file stays, and status shows it | passed |
 | No token reaches either file | steps 1, 2 and 5: no token's name or value is in the plist or the unit. Each holds only PATH, `SOUS_HOME`, `XDG_CONFIG_HOME`, `CLAUDE_CONFIG_DIR` and `CODEX_HOME`, and nothing of the platform preload | passed |
-| No test loads a real service | steps 6 to 8: only `service.test.ts` and `service-command.test.ts` name `launchctl`, `systemctl` or the service's functions. `service.test.ts` sets its PATH to an empty folder before it makes a stand-in, and passed 18 of 18. `service-command.test.ts` installs nothing, and passed 3 of 3. Step 9: `launchctl print` of `run.sous.serve`, `run.sous.daemon` and `run.sous.serve.check` exits 113 before and after, and the real `~/Library/LaunchAgents` holds no sous file before and after | passed |
+| No test loads a real service | steps 6 to 8: only `service.test.ts` and `service-command.test.ts` name `launchctl`, `systemctl` or the service's functions in code. Another test file may name them only in a comment, as `serve-service.test.ts` does. `service.test.ts` sets its PATH to an empty folder before it makes a stand-in, and passed 18 of 18, then 20 of 20 at 6e158ed8. `service-command.test.ts` installs nothing, and passed 3 of 3. Step 9: `launchctl print` of `run.sous.serve`, `run.sous.daemon` and `run.sous.serve.check` exits 113 before and after, and the real `~/Library/LaunchAgents` holds no sous file before and after | passed |
 | By hand, a service fires a schedule | live.log: `launchctl print gui/501/run.sous.serve.check` failed before. After `installService`, launchd printed "state = running", the plist's path under the temporary home, and pid 39308. `serve.json` names pid 39308, its parent is `/sbin/launchd`, and its working folder is the temporary home. Run `20261206-223813-ffdb` started 62 s after the install, with `schedule: {"workflow":"tick","minute":"2026-12-07T03:38:00.000Z", ...}`. `sous wait` exited 0 with the fake's handoff "The time is now.", and status says "Started by the schedule of tick at 2026-12-06 22:38." | passed |
 | By hand, then removed | live.log: the trap stopped the run, `uninstallService` printed `{"removed": "<plist>"}`, and `launchctl print gui/501/run.sous.serve.check` failed after ("Bad request."). The temporary folder is gone, no process of the check is left, and the real jobs and LaunchAgents folder are as they were | passed |
 
 The script ran twice on the stand-ins at 116d2178, and every step passed both times. The by-hand
 check ran once, in a third run with `SOUS_SERVICE_CHECK=1`, and every step of that run passed too.
 `run.log` is from the last run on the stand-ins, so its by-hand line says skipped.
+
+At 6e158ed8 step 6 failed. Stage 6 added `serve-service.test.ts` (366d9f26), and its header
+comment says it "never runs launchctl or systemctl", so the step's list had a third file. That
+test writes and removes the plist or unit under a temporary home, and calls only `serviceSetup`
+and `serviceInstalled`, which checks that the file exists. So it runs neither command. Step 6 now
+lets another test file name the words in a comment, and fails when a line of its code names them.
+A probe file with a call to `serviceStatus` was caught, and then deleted. With that change every
+step passed at 6e158ed8.
 
 ## Could the script fail
 

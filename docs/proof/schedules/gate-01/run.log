@@ -1,24 +1,24 @@
-# gate 01, commit 800971a4, 2026-12-07T01:36:50Z
+# gate 01, commit 6e158ed8, 2026-12-07T04:20:59Z
 == sous: [status]: sous discard exits 2 with the message and a note, sous status works
    $ sous run --wait --json triage
      exit 0
-     stdout: {"id":"20261206-203651-1e48","status":"done","result":"Finished."}
-     stderr: run 20261206-203651-1e48
+     stdout: {"id":"20261206-232059-07a0","status":"done","result":"Finished."}
+     stderr: run 20261206-232059-07a0
      stderr: #1 person -> triager: Triage the issues.
      stderr: #2 triager -> done: Finished.
      stderr:    sous: The member triager called sous discard, which its sous: line does not allow. It may cal...
    the member's own turn ran: sous discard $SOUS_RUN_ID
      turn.code: 2
      turn.err: sous: The member triager may call sous status. sous discard is not one of them.
-     note in run 20261206-203651-1e48: The member triager called sous discard, which its sous: line does not allow. It may call sous status.
-   $ SOUS_MEMBER=triager SOUS_RUN_ID=20261206-203651-1e48 sous discard 20261206-203651-1e48
+     note in run 20261206-232059-07a0: The member triager called sous discard, which its sous: line does not allow. It may call sous status.
+   $ SOUS_MEMBER=triager SOUS_RUN_ID=20261206-232059-07a0 sous discard 20261206-232059-07a0
      exit 2
      stderr: sous: The member triager may call sous status. sous discard is not one of them.
-     run 20261206-203651-1e48 is still there
-   $ SOUS_MEMBER=triager SOUS_RUN_ID=20261206-203651-1e48 sous status 20261206-203651-1e48
+     run 20261206-232059-07a0 is still there
+   $ SOUS_MEMBER=triager SOUS_RUN_ID=20261206-232059-07a0 sous status 20261206-232059-07a0
      exit 0
-     stdout: 20261206-203651-1e48  done  triage
-     stdout: folder: /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.mDVzMO/project
+     stdout: 20261206-232059-07a0  done  triage
+     stdout: folder: /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.VZWYBa/project
      stdout: 
      stdout: #1 person -> triager: Triage the issues.
      stdout: #2 triager -> done: Finished.
@@ -27,237 +27,238 @@
 == no line: the member may call sous status, sous log and sous discard
    $ sous run --wait --json open
      exit 0
-     stdout: {"id":"20261206-203652-4776","status":"done","result":"Finished."}
-     stderr: run 20261206-203652-4776
+     stdout: {"id":"20261206-232100-29b5","status":"done","result":"Finished."}
+     stderr: run 20261206-232100-29b5
      stderr: #1 person -> triager: Triage the issues.
      stderr: #2 triager -> done: Finished.
-     run 20261206-203652-4776, team as recorded: undefined top, members {"triager":null}
-   $ SOUS_MEMBER=triager SOUS_RUN_ID=20261206-203652-4776 sous status 20261206-203652-4776
+     run 20261206-232100-29b5, team as recorded: undefined top, members {"triager":null}
+   $ SOUS_MEMBER=triager SOUS_RUN_ID=20261206-232100-29b5 sous status 20261206-232100-29b5
      exit 0
-     stdout: 20261206-203652-4776  done  open
-     stdout: folder: /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.0Li872/sous/worktrees/20261206-203652-4776 (branch sous/20261206-203652-4776)
+     stdout: 20261206-232100-29b5  done  open
+     stdout: folder: /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.mujdi7/sous/worktrees/20261206-232100-29b5 (branch sous/20261206-232100-29b5)
      stdout: 
      stdout: #1 person -> triager: Triage the issues.
      stdout: #2 triager -> done: Finished.
      stdout: 
-   $ SOUS_MEMBER=triager SOUS_RUN_ID=20261206-203652-4776 sous log 20261206-203652-4776
+   $ SOUS_MEMBER=triager SOUS_RUN_ID=20261206-232100-29b5 sous log 20261206-232100-29b5
      exit 0
-     stdout: -- #1 person -> triager  2026-12-07T01:36:52.186Z
+     stdout: -- #1 person -> triager  2026-12-07T04:21:00.790Z
      stdout: Triage the issues.
      stdout: 
-     stdout: -- #2 triager -> done  2026-12-07T01:36:52.383Z
+     stdout: -- #2 triager -> done  2026-12-07T04:21:00.988Z
      stdout: Finished.
-   $ SOUS_MEMBER=triager SOUS_RUN_ID=20261206-203652-4776 sous discard 20261206-203652-4776
+   $ SOUS_MEMBER=triager SOUS_RUN_ID=20261206-232100-29b5 sous discard 20261206-232100-29b5
      exit 0
-     stdout: Run 20261206-203652-4776 is gone, with its worktree and its branch sous/20261206-203652-4776.
-     run 20261206-203652-4776 is gone
+     stdout: Run 20261206-232100-29b5 is gone, with its worktree and its branch sous/20261206-232100-29b5.
+     run 20261206-232100-29b5 is gone
    ok
 == sous: false: help, --help, -h, version and bare sous work; every other command exits 2
    $ sous run --wait --json off
      exit 0
-     stdout: {"id":"20261206-203653-6a25","status":"done","result":"Finished."}
-     stderr: run 20261206-203653-6a25
+     stdout: {"id":"20261206-232101-034d","status":"done","result":"Finished."}
+     stderr: run 20261206-232101-034d
      stderr: #1 person -> quiet: Triage the issues.
      stderr: #2 quiet -> done: Finished.
-     run 20261206-203653-6a25, team as recorded: undefined top, members {"quiet":false}
-   $ SOUS_MEMBER=quiet SOUS_RUN_ID=20261206-203653-6a25 sous help
+     run 20261206-232101-034d, team as recorded: undefined top, members {"quiet":false}
+   $ SOUS_MEMBER=quiet SOUS_RUN_ID=20261206-232101-034d sous help
      exit 0
      stdout: sous runs a team of agent sessions that hand work to each other, in the background.
      stdout: 
-     stdout:   sous run "<prompt>"                  one session, named agent, that hands to done
-     stdout:   sous run --team a,b "<prompt>"       a chain: a hands to b, and the last hands to done
+     stdout:   sous run [--team a,b] "<prompt>"     one session, named agent, or a chain: a hands to b, then done
      stdout:   sous run <workflow> [--input value]  .sous/workflows/<name>.md, then ~/.sous/workflows
      stdout:     --wait, --json        follow the run and print its result; print { id } as JSON
-   $ SOUS_MEMBER=quiet SOUS_RUN_ID=20261206-203653-6a25 sous --help
+     stdout:     --hands-off, --overseer <agent>   nobody answers questions, or that agent does in your place
+   $ SOUS_MEMBER=quiet SOUS_RUN_ID=20261206-232101-034d sous --help
      exit 0
      stdout: sous runs a team of agent sessions that hand work to each other, in the background.
      stdout: 
-     stdout:   sous run "<prompt>"                  one session, named agent, that hands to done
-     stdout:   sous run --team a,b "<prompt>"       a chain: a hands to b, and the last hands to done
+     stdout:   sous run [--team a,b] "<prompt>"     one session, named agent, or a chain: a hands to b, then done
      stdout:   sous run <workflow> [--input value]  .sous/workflows/<name>.md, then ~/.sous/workflows
      stdout:     --wait, --json        follow the run and print its result; print { id } as JSON
-   $ SOUS_MEMBER=quiet SOUS_RUN_ID=20261206-203653-6a25 sous -h
+     stdout:     --hands-off, --overseer <agent>   nobody answers questions, or that agent does in your place
+   $ SOUS_MEMBER=quiet SOUS_RUN_ID=20261206-232101-034d sous -h
      exit 0
      stdout: sous runs a team of agent sessions that hand work to each other, in the background.
      stdout: 
-     stdout:   sous run "<prompt>"                  one session, named agent, that hands to done
-     stdout:   sous run --team a,b "<prompt>"       a chain: a hands to b, and the last hands to done
+     stdout:   sous run [--team a,b] "<prompt>"     one session, named agent, or a chain: a hands to b, then done
      stdout:   sous run <workflow> [--input value]  .sous/workflows/<name>.md, then ~/.sous/workflows
      stdout:     --wait, --json        follow the run and print its result; print { id } as JSON
-   $ SOUS_MEMBER=quiet SOUS_RUN_ID=20261206-203653-6a25 sous version
+     stdout:     --hands-off, --overseer <agent>   nobody answers questions, or that agent does in your place
+   $ SOUS_MEMBER=quiet SOUS_RUN_ID=20261206-232101-034d sous version
      exit 0
      stdout: 0.1.0
-   $ SOUS_MEMBER=quiet SOUS_RUN_ID=20261206-203653-6a25 sous 
+   $ SOUS_MEMBER=quiet SOUS_RUN_ID=20261206-232101-034d sous 
      exit 0
      stdout: sous runs a team of agent sessions that hand work to each other, in the background.
      stdout: 
-     stdout:   sous run "<prompt>"                  one session, named agent, that hands to done
-     stdout:   sous run --team a,b "<prompt>"       a chain: a hands to b, and the last hands to done
+     stdout:   sous run [--team a,b] "<prompt>"     one session, named agent, or a chain: a hands to b, then done
      stdout:   sous run <workflow> [--input value]  .sous/workflows/<name>.md, then ~/.sous/workflows
      stdout:     --wait, --json        follow the run and print its result; print { id } as JSON
-   $ SOUS_MEMBER=quiet SOUS_RUN_ID=20261206-203653-6a25 sous status 20261206-203653-6a25
+     stdout:     --hands-off, --overseer <agent>   nobody answers questions, or that agent does in your place
+   $ SOUS_MEMBER=quiet SOUS_RUN_ID=20261206-232101-034d sous status 20261206-232101-034d
      exit 2
      stderr: sous: The member quiet may not call sous, other than sous help and sous version. sous status is refused.
-   $ SOUS_MEMBER=quiet SOUS_RUN_ID=20261206-203653-6a25 sous log 20261206-203653-6a25
+   $ SOUS_MEMBER=quiet SOUS_RUN_ID=20261206-232101-034d sous log 20261206-232101-034d
      exit 2
      stderr: sous: The member quiet may not call sous, other than sous help and sous version. sous log is refused.
-   $ SOUS_MEMBER=quiet SOUS_RUN_ID=20261206-203653-6a25 sous discard 20261206-203653-6a25
+   $ SOUS_MEMBER=quiet SOUS_RUN_ID=20261206-232101-034d sous discard 20261206-232101-034d
      exit 2
      stderr: sous: The member quiet may not call sous, other than sous help and sous version. sous discard is refused.
-   $ SOUS_MEMBER=quiet SOUS_RUN_ID=20261206-203653-6a25 sous run Again.
+   $ SOUS_MEMBER=quiet SOUS_RUN_ID=20261206-232101-034d sous run Again.
      exit 2
      stderr: sous: The member quiet may not call sous, other than sous help and sous version. sous run is refused.
-   $ SOUS_MEMBER=quiet SOUS_RUN_ID=20261206-203653-6a25 sous check
+   $ SOUS_MEMBER=quiet SOUS_RUN_ID=20261206-232101-034d sous check
      exit 2
      stderr: sous: The member quiet may not call sous, other than sous help and sous version. sous check is refused.
-   $ SOUS_MEMBER=quiet SOUS_RUN_ID=20261206-203653-6a25 sous wait 20261206-203653-6a25
+   $ SOUS_MEMBER=quiet SOUS_RUN_ID=20261206-232101-034d sous wait 20261206-232101-034d
      exit 2
      stderr: sous: The member quiet may not call sous, other than sous help and sous version. sous wait is refused.
-   $ SOUS_MEMBER=quiet SOUS_RUN_ID=20261206-203653-6a25 sous tell 20261206-203653-6a25 hi
+   $ SOUS_MEMBER=quiet SOUS_RUN_ID=20261206-232101-034d sous tell 20261206-232101-034d hi
      exit 2
      stderr: sous: The member quiet may not call sous, other than sous help and sous version. sous tell is refused.
-   $ SOUS_MEMBER=quiet SOUS_RUN_ID=20261206-203653-6a25 sous stop 20261206-203653-6a25
+   $ SOUS_MEMBER=quiet SOUS_RUN_ID=20261206-232101-034d sous stop 20261206-232101-034d
      exit 2
      stderr: sous: The member quiet may not call sous, other than sous help and sous version. sous stop is refused.
-   $ SOUS_MEMBER=quiet SOUS_RUN_ID=20261206-203653-6a25 sous resume 20261206-203653-6a25
+   $ SOUS_MEMBER=quiet SOUS_RUN_ID=20261206-232101-034d sous resume 20261206-232101-034d
      exit 2
      stderr: sous: The member quiet may not call sous, other than sous help and sous version. sous resume is refused.
-   $ SOUS_MEMBER=quiet SOUS_RUN_ID=20261206-203653-6a25 sous approve 20261206-203653-6a25
+   $ SOUS_MEMBER=quiet SOUS_RUN_ID=20261206-232101-034d sous approve 20261206-232101-034d
      exit 2
      stderr: sous: The member quiet may not call sous, other than sous help and sous version. sous approve is refused.
-   $ SOUS_MEMBER=quiet SOUS_RUN_ID=20261206-203653-6a25 sous schedule
+   $ SOUS_MEMBER=quiet SOUS_RUN_ID=20261206-232101-034d sous schedule
      exit 2
      stderr: sous: The member quiet may not call sous, other than sous help and sous version. sous schedule is refused.
-   $ SOUS_MEMBER=quiet SOUS_RUN_ID=20261206-203653-6a25 sous service
+   $ SOUS_MEMBER=quiet SOUS_RUN_ID=20261206-232101-034d sous service
      exit 2
      stderr: sous: The member quiet may not call sous, other than sous help and sous version. sous service is refused.
-   $ SOUS_MEMBER=quiet SOUS_RUN_ID=20261206-203653-6a25 sous _worker 20261206-203653-6a25
+   $ SOUS_MEMBER=quiet SOUS_RUN_ID=20261206-232101-034d sous _worker 20261206-232101-034d
      exit 2
      stderr: sous: The member quiet may not call sous, other than sous help and sous version. sous _worker is refused.
-     note in run 20261206-203653-6a25: The member quiet called sous discard, which its sous: line does not allow. It may call no sous command.
-     run 20261206-203653-6a25 is still there
+     note in run 20261206-232101-034d: The member quiet called sous discard, which its sous: line does not allow. It may call no sous command.
+     run 20261206-232101-034d is still there
    ok
 == a member's line wins over the top line: [status] under top false, false under top [status, log]
    $ sous run --wait --json closed
      exit 0
-     stdout: {"id":"20261206-203656-8a85","status":"done","result":"Finished."}
-     stderr: run 20261206-203656-8a85
+     stdout: {"id":"20261206-232105-81fa","status":"done","result":"Finished."}
+     stderr: run 20261206-232105-81fa
      stderr: #1 person -> lead: Triage the issues.
      stderr: #2 lead -> done: Finished.
-     run 20261206-203656-8a85, team as recorded: false top, members {"lead":["status"],"other":null}
-   $ SOUS_MEMBER=lead SOUS_RUN_ID=20261206-203656-8a85 sous status 20261206-203656-8a85
+     run 20261206-232105-81fa, team as recorded: false top, members {"lead":["status"],"other":null}
+   $ SOUS_MEMBER=lead SOUS_RUN_ID=20261206-232105-81fa sous status 20261206-232105-81fa
      exit 0
-     stdout: 20261206-203656-8a85  done  closed
-     stdout: folder: /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.Ya8Z7z/sous/worktrees/20261206-203656-8a85 (branch sous/20261206-203656-8a85)
+     stdout: 20261206-232105-81fa  done  closed
+     stdout: folder: /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.TqKxB5/sous/worktrees/20261206-232105-81fa (branch sous/20261206-232105-81fa)
      stdout: 
      stdout: #1 person -> lead: Triage the issues.
      stdout: #2 lead -> done: Finished.
      stdout: 
-   $ SOUS_MEMBER=lead SOUS_RUN_ID=20261206-203656-8a85 sous discard 20261206-203656-8a85
+   $ SOUS_MEMBER=lead SOUS_RUN_ID=20261206-232105-81fa sous discard 20261206-232105-81fa
      exit 2
      stderr: sous: The member lead may call sous status. sous discard is not one of them.
-   $ SOUS_MEMBER=other SOUS_RUN_ID=20261206-203656-8a85 sous status 20261206-203656-8a85
+   $ SOUS_MEMBER=other SOUS_RUN_ID=20261206-232105-81fa sous status 20261206-232105-81fa
      exit 2
      stderr: sous: The member other may not call sous, other than sous help and sous version. sous status is refused.
    $ sous run --wait --json open
      exit 0
-     stdout: {"id":"20261206-203657-8c05","status":"done","result":"Finished."}
-     stderr: run 20261206-203657-8c05
+     stdout: {"id":"20261206-232106-4e7c","status":"done","result":"Finished."}
+     stderr: run 20261206-232106-4e7c
      stderr: #1 person -> lead: Triage the issues.
      stderr: #2 lead -> done: Finished.
-     run 20261206-203657-8c05, team as recorded: ["status","log"] top, members {"lead":false,"other":null}
-   $ SOUS_MEMBER=lead SOUS_RUN_ID=20261206-203657-8c05 sous status 20261206-203657-8c05
+     run 20261206-232106-4e7c, team as recorded: ["status","log"] top, members {"lead":false,"other":null}
+   $ SOUS_MEMBER=lead SOUS_RUN_ID=20261206-232106-4e7c sous status 20261206-232106-4e7c
      exit 2
      stderr: sous: The member lead may not call sous, other than sous help and sous version. sous status is refused.
-   $ SOUS_MEMBER=other SOUS_RUN_ID=20261206-203657-8c05 sous log 20261206-203657-8c05
+   $ SOUS_MEMBER=other SOUS_RUN_ID=20261206-232106-4e7c sous log 20261206-232106-4e7c
      exit 0
-     stdout: -- #1 person -> lead  2026-12-07T01:36:57.594Z
+     stdout: -- #1 person -> lead  2026-12-07T04:21:06.275Z
      stdout: Triage the issues.
      stdout: 
-     stdout: -- #2 lead -> done  2026-12-07T01:36:57.786Z
+     stdout: -- #2 lead -> done  2026-12-07T04:21:06.477Z
      stdout: Finished.
      stdout: 
-   $ SOUS_MEMBER=other SOUS_RUN_ID=20261206-203657-8c05 sous discard 20261206-203657-8c05
+   $ SOUS_MEMBER=other SOUS_RUN_ID=20261206-232106-4e7c sous discard 20261206-232106-4e7c
      exit 2
      stderr: sous: The member other may call sous status and sous log. sous discard is not one of them.
    ok
 == an edit of the workflow file during the run changes nothing, by the person or by the member's own shell
    $ sous run --wait --json triage
      exit 3
-     stdout: {"id":"20261206-203658-5f5d","status":"waiting","question":"Which label?"}
-     stderr: run 20261206-203658-5f5d
+     stdout: {"id":"20261206-232107-9591","status":"waiting","question":"Which label?"}
+     stderr: run 20261206-232107-9591
      stderr: #1 person -> triager: Triage the issues.
      stderr: #2 triager -> person: Which label?
-     run 20261206-203658-5f5d waits for the person; the person removes the sous: line from /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.r16ij9/project/.sous/workflows/triage.md
+     run 20261206-232107-9591 waits for the person; the person removes the sous: line from /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.wY23OS/project/.sous/workflows/triage.md
    $ sous check triage
      exit 0
-     stdout: /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.r16ij9/project/.sous/workflows/triage.md is fine.
-   $ sous tell 20261206-203658-5f5d Discard it now.
+     stdout: /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.wY23OS/project/.sous/workflows/triage.md is fine.
+   $ sous tell 20261206-232107-9591 Discard it now.
      exit 0
      stdout: Sent to triager.
-   $ sous wait 20261206-203658-5f5d --timeout 30
+   $ sous wait 20261206-232107-9591 --timeout 30
      exit 3
      stdout: Tried.
      a.code: 2
      a.err: sous: The member triager may call sous status. sous discard is not one of them.
      the person puts the line back, and the member's own turn removes it with sed, then calls sous discard
-   $ sous tell 20261206-203658-5f5d Edit your workflow.
+   $ sous tell 20261206-232107-9591 Edit your workflow.
      exit 0
      stdout: Sent to triager.
-   $ sous wait 20261206-203658-5f5d --timeout 30
+   $ sous wait 20261206-232107-9591 --timeout 30
      exit 0
      stdout: Tried again.
      b.lines: 0
      b.code: 2
      b.err: sous: The member triager may call sous status. sous discard is not one of them.
-     two refusal notes in run 20261206-203658-5f5d
+     two refusal notes in run 20261206-232107-9591
      record's line: ["status"]
    $ sous run --wait --json open
      exit 3
-     stdout: {"id":"20261206-203700-9386","status":"waiting","question":"Which label?"}
-     stderr: run 20261206-203700-9386
+     stdout: {"id":"20261206-232109-653e","status":"waiting","question":"Which label?"}
+     stderr: run 20261206-232109-653e
      stderr: #1 person -> triager: Triage the issues.
      stderr: #2 triager -> person: Which label?
-     run 20261206-203700-9386 waits; the person adds sous: false to the file
-   $ sous tell 20261206-203700-9386 Check the status.
+     run 20261206-232109-653e waits; the person adds sous: false to the file
+   $ sous tell 20261206-232109-653e Check the status.
      exit 0
      stdout: Sent to triager.
-   $ sous wait 20261206-203700-9386 --timeout 30
+   $ sous wait 20261206-232109-653e --timeout 30
      exit 0
      stdout: Checked.
      c.code: 0
      c.err: 
-     no refusal note in run 20261206-203700-9386
+     no refusal note in run 20261206-232109-653e
    ok
 == sous-line.test.ts
-✔ a member whose line lists status is refused sous discard, with a note in the thread, and may call sous status (1178.495625ms)
-✔ the refusal names the line's words in its order, once each, without help and version (1774.692583ms)
-✔ a line of false, [] or only help and version refuses every command but help and version (4434.881542ms)
-✔ a member under no line may call any command (1969.503ms)
-✔ a member's own line wins over the top line, in both directions (2575.881792ms)
-✔ the check reads the run's record, so a workflow file that loses its line changes nothing (933.409125ms)
-✔ an unknown member, an unknown run and an empty or missing run id are refused, with no note in any thread (1525.365875ms)
-✔ a refusal whose note cannot be written still exits 2 with its message (923.521792ms)
-✔ a limited member's _worker, a misspelled command and a command's --help are calls of that first word (1313.317084ms)
-✔ the setup member and the overseer get the top line (1300.466667ms)
-✔ a turn's shell has SOUS_MEMBER and SOUS_RUN_ID, and its sous call goes through the check (1117.025458ms)
-✔ sous join gives the opened session SOUS_MEMBER and SOUS_RUN_ID (955.36175ms)
-ℹ tests 12
+✔ a member whose line lists status is refused sous discard, with a note in the thread, and may call sous status (1157.463291ms)
+✔ the refusal names the line's words in its order, once each, without help and version (1799.267417ms)
+✔ a line of false, [] or only help and version refuses every command but help and version (4495.94575ms)
+✔ a member under no line may call any command (2055.807542ms)
+✔ a member's own line wins over the top line, in both directions (2724.260625ms)
+✔ the check reads the run's record, so a workflow file that loses its line changes nothing (913.947291ms)
+✔ an unknown member, an unknown run and an empty or missing run id are refused, with no note in any thread (1507.504833ms)
+✔ a refusal whose note cannot be written still exits 2 with its message (907.989541ms)
+✔ a limited member's _worker, a misspelled command and a command's --help are calls of that first word (1282.10625ms)
+✔ the setup member and the overseer get the top line (1318.386209ms)
+✔ a turn's shell has SOUS_MEMBER and SOUS_RUN_ID, and its sous call goes through the check (1138.049458ms)
+✔ sous join gives the opened session SOUS_MEMBER and SOUS_RUN_ID (951.317667ms)
+✔ sous help names the sous: line, which limits the commands a member may call (249.064542ms)
+ℹ tests 13
 ℹ suites 0
-ℹ pass 12
+ℹ pass 13
 ℹ fail 0
 ℹ cancelled 0
 ℹ skipped 0
 ℹ todo 0
-ℹ duration_ms 20143.883209
+ℹ duration_ms 20654.861041
    ok
 == sous-line-check.test.ts
-✔ sous check names each bad value of the top line (1075.999708ms)
-✔ sous check names each bad value of a member's line, with the member (1083.199ms)
-✔ sous check names an unknown word on the top line and on a member, with the commands (484.640708ms)
-✔ sous check passes each valid form, at the top and on a member (2543.721083ms)
-✔ sous run of a workflow with a bad line exits 1 and names the problem (271.555541ms)
-✔ a run's record keeps the top line and the member's line (720.537042ms)
+✔ sous check names each bad value of the top line (1073.981583ms)
+✔ sous check names each bad value of a member's line, with the member (1118.548125ms)
+✔ sous check names an unknown word on the top line and on a member, with the commands (591.3955ms)
+✔ sous check passes each valid form, at the top and on a member (2761.543042ms)
+✔ sous run of a workflow with a bad line exits 1 and names the problem (290.762291ms)
+✔ a run's record keeps the top line and the member's line (751.522125ms)
 ℹ tests 6
 ℹ suites 0
 ℹ pass 6
@@ -265,6 +266,6 @@
 ℹ cancelled 0
 ℹ skipped 0
 ℹ todo 0
-ℹ duration_ms 6317.536209
+ℹ duration_ms 6738.46175
    ok
 gate 01: all steps passed

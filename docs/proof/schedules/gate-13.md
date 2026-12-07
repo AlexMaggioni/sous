@@ -1,7 +1,8 @@
 # Gate 13: the scout's story
 
 Verdict: passed, at commit 116d2178. Live story 20 passed once on 2026-12-07, on haiku at low
-effort.
+effort. The steps without the live story passed again at 6e158ed8, in
+[gate-13/offline.log](gate-13/offline.log).
 
 > 13. The scout's story passes on the fake programs: a scheduled scout claims two tickets and
 >     starts two runs, and the next round starts none. It passes once live, on Haiku at low effort,

@@ -416,15 +416,28 @@ case_kept_only() {
 }
 step "no token or key from the environment reaches either file; each holds only PATH, SOUS_HOME, XDG_CONFIG_HOME, CLAUDE_CONFIG_DIR and CODEX_HOME" case_kept_only
 
-# 6. The tests. Only these two files name launchctl, systemctl or the service's functions, and
-# service.test.ts sets its PATH to an empty folder before any stand-in is made.
+# 6. The tests. Only these two files name launchctl, systemctl or the service's functions in code,
+# and service.test.ts sets its PATH to an empty folder before any stand-in is made. Another test
+# file may name them in a comment only, such as serve-service.test.ts's "It never runs launchctl or
+# systemctl". A line of code that names them in any other file fails the step.
+SERVICE_WORDS='launchctl|systemctl|installService|uninstallService|serviceStatus'
 case_which_tests() {
-  local files; files=$(grep -rlE 'launchctl|systemctl|installService|uninstallService|serviceStatus' packages/*/test test 2>/dev/null | sort | tr '\n' ' ')
-  want_eq "test files that name the service" "$files" "packages/cli/test/service-command.test.ts packages/cli/test/service.test.ts " || return 1
+  local files; files=$(grep -rlE "$SERVICE_WORDS" packages/*/test test 2>/dev/null | sort | tr '\n' ' ')
+  echo "     test files that name the service: $files"
+  local f code allowed="packages/cli/test/service-command.test.ts packages/cli/test/service.test.ts"
+  for f in $allowed; do
+    case " $files " in *" $f "*) ;; *) echo "     WANT $f to name the service"; return 1 ;; esac
+  done
+  for f in $files; do
+    case " $allowed " in *" $f "*) continue ;; esac
+    code=$(grep -nE "$SERVICE_WORDS" "$f" | grep -vE '^[0-9]+:[[:space:]]*(//|\*|/\*)')
+    if [ -n "$code" ]; then echo "     WANT no code that names the service in $f:"; echo "$code" | sed 's/^/       /'; return 1; fi
+    grep -nE "$SERVICE_WORDS" "$f" | sed "s|^|     only in a comment: $f:|"
+  done
   grep -n '^process.env.PATH = NOTHING;' packages/cli/test/service.test.ts | sed 's/^/     service.test.ts:/' | grep . || { echo "     WANT service.test.ts to empty its PATH"; return 1; }
   grep -n 'PATH: `${bin}' packages/cli/test/service-command.test.ts | sed 's/^/     service-command.test.ts:/' | grep . || { echo "     WANT service-command.test.ts to put its stand-ins first"; return 1; }
 }
-step "only service.test.ts and service-command.test.ts name launchctl, systemctl or the service's functions, and each reaches stand-ins only" case_which_tests
+step "only service.test.ts and service-command.test.ts name launchctl, systemctl or the service's functions in code, and each reaches stand-ins only" case_which_tests
 step "service.test.ts: both platforms' files, loads, unloads, status, the 0.1.0 refusal, --json and no token" cli_test test/service.test.ts
 step "service-command.test.ts: main.ts dispatches sous service to service.ts" cli_test test/service-command.test.ts
 

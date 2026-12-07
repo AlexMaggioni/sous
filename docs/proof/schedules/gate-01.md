@@ -1,6 +1,6 @@
 # Gate 1: a member's `sous:` line refuses what it leaves out
 
-Verdict: passed, at commit 800971a4.
+Verdict: passed, at commit 800971a4, and again at 6e158ed8.
 
 > 1. A member with `sous: [status]` that calls `sous discard` gets exit code 2 and the message. With
 >    no line it may. With `sous: false` only `help` and `version` work. A member's line wins over

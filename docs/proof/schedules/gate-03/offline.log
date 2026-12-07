@@ -1,0 +1,57 @@
+# gate 03, commit 6e158ed8, 2026-12-07T04:22:19Z, SOUS_LIVE=unset
+== a Claude Code turn's shell (fake claude) has the marker, and its sous discard exits 2 with a note
+   $ sous run --wait --json limited
+     exit 0
+     stdout: {"id":"20261206-232220-bc66","status":"done","result":"Ran it."}
+     stderr: run 20261206-232220-bc66
+     stderr: #1 person -> limited: Run sous discard r-none in your shell.
+     stderr: #2 limited -> done: Ran it.
+     stderr:    sous: The member limited called sous discard, which its sous: line does not allow. It may cal...
+     the member's agent: {"program":"claude"}
+   the turn's shell ran: printf "%s %s" "$SOUS_MEMBER" "$SOUS_RUN_ID" > /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.TmLNmJ/out/env; sous discard r-none > /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.TmLNmJ/out/out 2> /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.TmLNmJ/out/err; echo $? > /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.TmLNmJ/out/code
+     env: limited 20261206-232220-bc66
+     code: 2
+     err: sous: The member limited may call sous status. sous discard is not one of them.
+     note in run 20261206-232220-bc66: The member limited called sous discard, which its sous: line does not allow. It may call sous status.
+   ok
+== a Codex turn's shell (fake codex app server) has the marker, and its sous discard exits 2 with a note
+   $ sous run --wait --json limited
+     exit 0
+     stdout: {"id":"20261206-232221-980c","status":"done","result":"Ran it."}
+     stderr: run 20261206-232221-980c
+     stderr: #1 person -> limited: Run sous discard r-none in your shell.
+     stderr: #2 limited -> done: Ran it.
+     stderr:    sous: The member limited called sous discard, which its sous: line does not allow. It may cal...
+     the member's agent: {"program":"codex","file":"/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.rNbFL4/project/.codex/agents/limited.toml","instructions":"You are limited.","model":"fake","avatar":{"shape":"drop","color":"slate","picked":{"shape":true,"color":true}}}
+   the turn's shell ran: printf "%s %s" "$SOUS_MEMBER" "$SOUS_RUN_ID" > /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.rNbFL4/out/env; sous discard r-none > /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.rNbFL4/out/out 2> /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.rNbFL4/out/err; echo $? > /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.rNbFL4/out/code
+     env: limited 20261206-232221-980c
+     code: 2
+     err: sous: The member limited may call sous status. sous discard is not one of them.
+     note in run 20261206-232221-980c: The member limited called sous discard, which its sous: line does not allow. It may call sous status.
+   ok
+== sous join gives the session it opens SOUS_MEMBER and SOUS_RUN_ID
+   $ sous run --wait --json triage
+     exit 3
+     stdout: {"id":"20261206-232222-be5b","status":"waiting","question":"Which label?"}
+     stderr: run 20261206-232222-be5b
+     stderr: #1 person -> triager: Triage the issues.
+     stderr: #2 triager -> person: Which label?
+   $ sous join 20261206-232222-be5b triager
+     exit 0
+     stderr: Opening the session of triager. When you leave it, triager goes on with "Continue the task."
+     the joined claude got SOUS_MEMBER SOUS_RUN_ID: triager 20261206-232222-be5b
+   ok
+== sous-line.test.ts: a turn's shell and a joined session
+✔ a turn's shell has SOUS_MEMBER and SOUS_RUN_ID, and its sous call goes through the check (1143.669792ms)
+✔ sous join gives the opened session SOUS_MEMBER and SOUS_RUN_ID (982.200375ms)
+ℹ tests 2
+ℹ suites 0
+ℹ pass 2
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 2285.530042
+   ok
+== live stories 18 and 19: skipped, set SOUS_LIVE=1 to run them
+gate 03: all steps passed

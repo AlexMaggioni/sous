@@ -1,7 +1,7 @@
 # Gate 5: on, off, the list and the hold
 
-Verdict: passed, at commit 6ad0888b, and again at 79188a23. At d76fef97 the firing waited for stage 3, which adds `sous
-_round`. Steps 7 and 8 now prove it.
+Verdict: passed, at commit 6ad0888b, and again at 79188a23 and 6e158ed8. At d76fef97 the firing
+waited for stage 3, which adds `sous _round`. Steps 7 and 8 now prove it.
 
 > 5. A schedule fires nothing until it is on. `on`, `off` and the list work, with `--json`. An edit
 >    to the `on:` block holds it until the next turn-on.

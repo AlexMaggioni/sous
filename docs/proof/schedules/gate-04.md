@@ -1,6 +1,6 @@
 # Gate 4: `sous check` names each problem of a schedule
 
-Verdict: passed, at commit d76fef97.
+Verdict: passed, at commit d76fef97, and again at 6e158ed8.
 
 > 4. `sous check` names a bad cron line, an unknown key under `on`, a wrong word in `sous:`, an
 >    unknown input and a missing required input.
