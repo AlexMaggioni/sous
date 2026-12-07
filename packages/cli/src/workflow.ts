@@ -38,6 +38,8 @@ export interface Member {
   next?: string;
   /** false: the member has no start tool, so it starts no helpers. */
   helpers?: false;
+  /** The sous commands the member may call: false or [] for none. With no line, the team's line holds. */
+  sous?: false | string[];
   /** worktree: the member works in a worktree of its own, branched from the run's folder at its first turn. */
   place?: "worktree";
 }
@@ -46,6 +48,8 @@ export interface Team {
   /** The member that gets the brief. */
   start: string;
   members: Record<string, Member>;
+  /** The sous commands each member with no line of its own may call: false or [] for none. With no line, any. */
+  sous?: false | string[];
 }
 
 export interface InputSpec {
@@ -72,8 +76,27 @@ export interface Workflow {
   brief: string;
 }
 
-const TOP_KEYS = ["name", "description", "inputs", "place", "copy", "start", "team"];
-const MEMBER_KEYS = ["agent", "model", "effort", "fresh", "helpers", "place", "to"];
+const TOP_KEYS = ["name", "description", "inputs", "place", "copy", "start", "team", "sous"];
+const MEMBER_KEYS = ["agent", "model", "effort", "fresh", "helpers", "place", "sous", "to"];
+/** The words a `sous:` line takes: the commands main.ts dispatches, other than the internal _worker. */
+const SOUS_COMMANDS = [
+  "run",
+  "wait",
+  "status",
+  "log",
+  "tell",
+  "approve",
+  "join",
+  "stop",
+  "resume",
+  "discard",
+  "check",
+  "serve",
+  "schedule",
+  "service",
+  "help",
+  "version",
+];
 const ROUTE_KEYS = ["run", "approval"];
 const INPUT_KEYS = ["type", "required", "default", "description"];
 const RESERVED = [PERSON, DONE];
@@ -136,6 +159,22 @@ export function readCopy(where: string, value: unknown, problems: string[]): str
     else paths.push(item.trim());
   }
   return paths;
+}
+
+/**
+ * A `sous:` line: false, or a list of words from SOUS_COMMANDS, kept as given. Undefined when the
+ * key is missing. `where` is "" for the top line, or "in member <name> " for a member's.
+ */
+function readSousLine(where: string, value: unknown, problems: string[]): false | string[] | undefined {
+  if (value === undefined) return undefined;
+  if (value === false) return false;
+  if (!Array.isArray(value) || value.some((word) => typeof word !== "string")) {
+    problems.push(`sous: ${where}takes false or a list of sous commands.`);
+    return undefined;
+  }
+  const commands = `The commands are ${SOUS_COMMANDS.slice(0, -1).join(", ")} and ${SOUS_COMMANDS.at(-1)}.`;
+  for (const word of value as string[]) if (!SOUS_COMMANDS.includes(word)) problems.push(`sous: ${where}names ${word}, which is not a sous command. ${commands}`);
+  return [...(value as string[])];
 }
 
 function readInputs(value: unknown, problems: string[]): Record<string, InputSpec> {
@@ -210,6 +249,8 @@ function readMember(name: string, value: unknown, problems: string[]): Member {
   if (options.helpers !== undefined && typeof options.helpers !== "boolean") problems.push(`\`helpers\` of ${name} must be true or false.`);
   const member: Member = { fresh: options.fresh === true, to: readRoutes(name, options.to, problems) };
   if (options.helpers === false) member.helpers = false;
+  const sous = readSousLine(`in member ${name} `, options.sous, problems);
+  if (sous !== undefined) member.sous = sous;
   if (options.place !== undefined && options.place !== "worktree" && options.place !== "folder") problems.push(`\`place\` of ${name} must be worktree or folder.`);
   if (options.place === "worktree") member.place = "worktree";
   for (const key of ["agent", "model", "effort"] as const) {
@@ -269,6 +310,8 @@ export function parseWorkflow(source: string, file: string): { workflow?: Workfl
   const copy = readCopy("`copy`", data.copy, problems);
   const inputs = readInputs(data.inputs, problems);
   const team = readTeam(data.team, data.start, problems);
+  const sous = readSousLine("", data.sous, problems);
+  if (sous !== undefined) team.sous = sous;
   const brief = (match[2] ?? "").trim();
   if (!brief) problems.push("The brief is empty. Write the run's task below the frontmatter.");
   for (const [, name] of brief.matchAll(PLACEHOLDER)) {

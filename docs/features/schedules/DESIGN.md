@@ -30,8 +30,9 @@ team:
 | `[]` | none, the same as `false` (decision 23) |
 | `[run, status]` | only these |
 
-`sous: true`, a string, a number, or a list with a non-string in it is a problem that `sous check`
-names: "sous: takes false or a list of sous commands."
+`sous: true`, a string, a number, a key with no value, or a list with a non-string in it is a
+problem that `sous check` names: "sous: takes false or a list of sous commands." On a member it
+reads "sous: in member triager takes false or a list of sous commands."
 
 The words are the command names that `main.ts` dispatches, other than the internal `_worker`:
 `run`, `wait`, `status`, `log`, `tell`, `approve`, `join`, `stop`, `resume`, `discard`, `check`,
