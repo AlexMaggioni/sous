@@ -1,6 +1,6 @@
 {
   "name": "@sous-run/cli",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Orchestrate teams of Claude Code and Codex agents on your own machine.",
   "license": "Apache-2.0",
   "keywords": [
