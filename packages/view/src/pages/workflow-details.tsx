@@ -141,12 +141,14 @@ function ScheduleLine({ row, workflow }: { row: ScheduleRow; workflow: string })
  * (decision 64), the block's inputs, hands-off and overseer, and a line per row. A project's
  * workflow with no row yet shows an off line for its project. A home folder's workflow shows the
  * command to type in a project in place of a Turn on of its own (decision 8), and its rows keep
- * their buttons. A schedules.json that cannot be read shows its problem (decision 62).
+ * their buttons. A schedules.json that cannot be read shows its problem (decision 62), and then no
+ * off line, since the project's state is not known.
  */
 function ScheduleSection({ workflow, schedule }: { workflow: WorkflowView; schedule: WorkflowSchedule }) {
   const name = scheduleName(workflow.file);
   const own = workflow.project;
-  const rows = own && !schedule.rows.some((row) => row.project.dir === own.dir) ? [...schedule.rows, { project: own, workflow: name, state: "off" as const }] : schedule.rows;
+  const offLine = own && !schedule.problem && !schedule.rows.some((row) => row.project.dir === own.dir);
+  const rows = offLine ? [...schedule.rows, { project: own, workflow: name, state: "off" as const }] : schedule.rows;
   const inputs = Object.entries(schedule.inputs);
   return (
     <div className="sec">
