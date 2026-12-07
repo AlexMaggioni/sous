@@ -1,6 +1,6 @@
 # Gate 6: a schedule fires at its minute
 
-Verdict: passed, at commit 6ad0888b.
+Verdict: passed, at commit 6ad0888b, and again at 79188a23.
 
 > 6. On a fake clock, a schedule fires at its minute. The run has the block's inputs and hands-off,
 >    and its record names the schedule.
@@ -65,3 +65,6 @@ The other steps passed each time. The copy was deleted, and the code was not cha
   the other side of a quarter hour from the move of `handled`, the script takes the minute of the
   run's `createdAt` instead, so the case does not depend on the second it runs.
 - `on.overseer` is not in the gate's words. Only the test covers it.
+
+The script ran again at 79188a23, after `pnpm build`, with stage 3's review fixes and stage 4's
+first ticket in the tree. Every step passed. The log is from that run.

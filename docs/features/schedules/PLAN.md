@@ -426,3 +426,10 @@ recommended answer of "Choices left to the design".
   (bc00b3f4, fe470df5), and the timers in `sous serve` (46de9a4f). T1 to T4 passed their reviews.
   T5's review is next, then the stage review, then gates 6 to 9 and the firing part of gate 5,
   whose step 7 in `gate-05.sh` is a placeholder until then.
+- 2026-12-06. Stage 3 is done. T5's review fixes are in 193d1a03. The stage review found a
+  relative `SOUS_HOME` that a fired run's worker could not find, and a Ctrl-C during serve's first
+  round that left `serve.json`, both fixed in 40dc19ae (decision 56). Gates 5 to 9 passed at
+  6ad0888b and again at 79188a23. `pnpm test` passed at b4b12c2f, after a stale harnesses test from
+  stage 1 was fixed. The stage 4 to 6 gaps are answered in decisions 49 to 55 and 57 to 68. Stage 4's
+  first ticket, `recovery.ts` and its call in the round, is in aa9376a1 to ec4fed2b, reviewed with no
+  blocker left. Next are stage 4's second ticket, stage 5 and stage 6's data, built at once.

@@ -1,6 +1,6 @@
 # Gate 7: the owner's triager
 
-Verdict: passed, at commit 6ad0888b.
+Verdict: passed, at commit 6ad0888b, and again at 79188a23.
 
 > 7. The owner's example holds. An hourly triager starts two bugfix runs and ends. At the next hour
 >    the bugfix runs still go, and the triager fires. A round is skipped only while the last
@@ -62,3 +62,6 @@ The other steps passed each time. The copy was deleted, and the code was not cha
   worker. `round.test.ts` covers it with a running record whose process is gone.
 - The bugfix runs start from the triager's shell with `sous run`, as a member does. The fakes run
   the command from the rules file, so no model decides to start them.
+
+The script ran again at 79188a23, after `pnpm build`, with stage 3's review fixes and stage 4's
+first ticket in the tree. Every step passed. The log is from that run.

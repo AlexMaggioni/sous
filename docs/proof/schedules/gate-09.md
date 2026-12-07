@@ -1,6 +1,6 @@
 # Gate 9: two rounds at once start one run
 
-Verdict: passed, at commit 6ad0888b.
+Verdict: passed, at commit 6ad0888b, and again at 79188a23.
 
 > 9. Two processes that run the round at once start one run.
 
@@ -54,3 +54,6 @@ not changed.
 
 - Two `sous serve` processes are not started side by side. Each serve runs the same `round` as `sous
   _round`, and the processes here share nothing but the home, as two serves would.
+
+The script ran again at 79188a23, after `pnpm build`, with stage 3's review fixes and stage 4's
+first ticket in the tree. Every step passed. The log is from that run.

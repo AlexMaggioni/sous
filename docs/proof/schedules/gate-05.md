@@ -1,6 +1,6 @@
 # Gate 5: on, off, the list and the hold
 
-Verdict: passed, at commit 6ad0888b. At d76fef97 the firing waited for stage 3, which adds `sous
+Verdict: passed, at commit 6ad0888b, and again at 79188a23. At d76fef97 the firing waited for stage 3, which adds `sous
 _round`. Steps 7 and 8 now prove it.
 
 > 5. A schedule fires nothing until it is on. `on`, `off` and the list work, with `--json`. An edit
@@ -85,3 +85,6 @@ The other steps passed each time. The copy was deleted, and the code was not cha
 
 - `lastRun` and the skip in step 4 are written into `schedules.json` by hand, as the tests do. The
   run they name is a real run. Steps 7 and 8 have the round write them.
+
+The script ran again at 79188a23, after `pnpm build`, with stage 3's review fixes and stage 4's
+first ticket in the tree. Every step passed. The log is from that run.
