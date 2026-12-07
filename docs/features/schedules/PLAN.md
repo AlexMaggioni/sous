@@ -488,3 +488,6 @@ recommended answer of "Choices left to the design".
   the process asks of each gate, so `docs/proof/schedules/gate-15.sh` now checks it. It runs
   `pnpm test`, and reads the pull request and its check with `gh`. Next: run it on the pushed
   head and write `gate-15.md`.
+- 2026-12-07. Gate 15 passed at 8b840054, with `pnpm test` at the same counts and "Build & test"
+  green on that head (`gate-15.md`). All 15 gates hold, and stage 8 is done. PR #13 stays open
+  for the owner, who merges it. `owner-check.md` lists what to judge.
