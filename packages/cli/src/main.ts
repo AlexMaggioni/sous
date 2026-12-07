@@ -263,10 +263,12 @@ function startRun(home: HomePaths, parsed: Parsed, cwd: string, schedule?: RunRe
  * What the round needs from main.ts: a start that runs sous run of the schedule's workflow in its
  * project, with the on: block's inputs, --hands-off and --overseer, and gives the run's id. A
  * workflow file that is gone throws a Problem, since startRun would take its name for a prompt.
- * The parsed command is built by hand, so no input ever becomes a flag.
+ * The parsed command is built by hand, so no input ever becomes a flag. Recovery's resume is
+ * resumeOne with no settings, as sous resume gives a helper.
  */
 function scheduleDeps(home: HomePaths): RoundDeps {
   return {
+    resume: (id) => resumeOne(runPaths(home, id), []),
     start({ project, workflow, on, minute }) {
       if (!findWorkflow(workflow, project, home.workflows)) throw new Problem(`No workflow ${workflow} in ${project} or in ${home.workflows}.`);
       const parsed: Parsed = { positionals: [workflow], flags: {}, many: {}, inputs: { ...on.inputs } };
