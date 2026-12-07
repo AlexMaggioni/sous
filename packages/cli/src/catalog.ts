@@ -459,9 +459,9 @@ export function workflowRows(home: HomePaths, cwd: string): WorkflowRow[] {
 }
 
 /**
- * GET /api/workflows/<name>?project=<dir>: one workflow with its members, team, last runs and source.
- * When no workflow has that name, the file of that base name, by the same project rules, since a
- * schedule and its run name a workflow by its file's base name. A name match wins.
+ * GET /api/workflows/<name>?project=<dir>: one workflow with its members, team, last runs and
+ * source. When no workflow has that name, the file of that base name, by the same project rules,
+ * since a schedule and its run name a workflow by its file's base name. A name match wins.
  */
 export function workflowView(home: HomePaths, cwd: string, name: string, project?: string): WorkflowView | undefined {
   const places = placesOf(home, cwd);
