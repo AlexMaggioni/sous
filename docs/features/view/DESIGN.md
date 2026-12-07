@@ -338,8 +338,9 @@ which `TOP_KEYS` allows today and drops.
   sends @everyone as every member except setup.
 - `api.ts threadOf` merges the lines whose `group` is a `seq` into that entry, with every `to`.
 
-**B4. Projects.** `api.ts knownProjects(here, records)` gives the serve folder first, then each
-distinct `RunRecord.projectDir` of the top runs that still exists on disk, sorted by name. That dir
+**B4. Projects.** `api.ts knownProjects(home, here, records)` gives the serve folder first, then
+each distinct `RunRecord.projectDir` of the top runs, and each project with an entry in
+`schedule-state.json` (schedules decision 71), that still exists on disk, sorted by name. That dir
 is the folder `findWorkflow` and `resolveAgent` read, so the catalog and Start use it as it is.
 `projectOf(dir)` names a project by the basename of `place.ts topOf(dir)`, or of the dir outside
 git. `api.ts` keeps each `topOf` answer for the life of the process, since the page asks each

@@ -410,6 +410,11 @@ recommended answer of "Choices left to the design".
 69. The Linear scout's input is `linear_team`, since `--team` is a flag of `sous run`.
 70. The state file is `schedule-state.json`, since 0.1.0 kept its schedules as a list in
     `schedules.json`, and this sous leaves 0.1.0's files as they are.
+71. The page knows each project with an entry in `schedule-state.json` whose folder exists, as it
+    knows one with a run, in one list for Home, the catalog and a post. `scheduleFromPage` keeps
+    its own check for an entry whose folder is gone, so that entry can still be turned off.
+72. A file in the home's workflows folder is a home folder's workflow wherever it is read from, by
+    real path, so its schedule carries `command` and the page adds no off line for it.
 73. The help names the `sous:` line, since gate 14 asks the help to describe both features. The
     line on what members call becomes "Members call handoff(to, message) and start(name, prompt)
     for a helper; sous: limits their commands.", and the help stays at 24 lines.

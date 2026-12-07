@@ -1003,6 +1003,13 @@ that name wins.
   - A project's workflow with no row yet shows Turn on for its project.
   - A home folder's workflow shows `sous schedule on <name>`, to type in a project, in place of a
     Turn on button (decision 8). Its rows still have their buttons.
+  - A file in the home's workflows folder is a home folder's workflow wherever it is read from,
+    by real path. Under the service, the home folder project's copy carries `command` too, and the
+    page adds no off line when `command` is set (decision 72).
+- **Known projects.** The page knows each project that has an entry in `schedule-state.json` and
+  whose folder exists, as it knows a project with a run, so Next's link finds its page before the
+  first fire. `knownProjects` gives the one list for Home's projects, the catalog and a post. A
+  `schedule-state.json` that cannot be read adds none (decision 71).
 - **A run's head** says "Started by the schedule of triager at 15:00" when the run has
   `schedule`, and the name links to the workflow's page.
 
@@ -1325,6 +1332,11 @@ can be written there.
     person who ran `sous run linear-scout --team ENG` by hand would start a prompt run instead.
 70. **The state file is `schedule-state.json`**, since 0.1.0 kept its schedules as a list in
     `schedules.json`, and this sous leaves 0.1.0's files as they are.
+71. **The page knows a project by its schedule entry**, when the entry's folder exists, as it knows
+    one with a run. One list serves Home, the catalog and a post. `scheduleFromPage` keeps its own
+    check, so an entry whose folder is gone can still be turned off.
+72. **A file in the home's workflows folder is a home folder's workflow** wherever it is read from,
+    by real path. Its schedule carries `command`, and the page adds no off line for it.
 73. **The help names the `sous:` line.** Gate 14 asks the help to describe both features, and the
     two command lines describe only schedules. The line on what members call now reads "Members
     call handoff(to, message) and start(name, prompt) for a helper; sous: limits their commands.",
