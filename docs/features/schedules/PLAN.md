@@ -479,3 +479,8 @@ recommended answer of "Choices left to the design".
   took three reviews, each with a blocker in a long name or in the new cut check, and is in
   eb908480 to 87c181a5 (decision 74). Gate 12 passed at 87c181a5 (06281688). Next is stage 8:
   `pnpm test`, the push and the pull request.
+- 2026-12-07. Stage 8 is under way. `pnpm test` passed at e71cfd75: the architecture test 14,
+  view 461, harnesses 357 and cli 815 with 1 skipped. `origin/main` was still 288cf20a, so
+  nothing was merged in. The branch is pushed, and pull request #13 is open on
+  AlexMaggioni/sous. Gate 15 holds when its "Build & test" is green. Nobody merges it but the
+  owner.
