@@ -23,8 +23,10 @@ Everything your agent and the page do is a command you can type. `sous help` lis
 | `sous serve [--port N] [--no-open]` | opens the page, and fires the schedules while it runs |
 | `sous schedule [on\|off <workflow>]` | turns a workflow's schedule on or off in this project, or lists the schedules |
 | `sous service install\|uninstall\|status` | installs the service that runs `sous serve` at each login, removes it, or says whether it runs |
+| `sous skill install\|uninstall\|status` | copies the sous skill into the skills folder of Claude Code and of Codex, removes it, or says what each holds |
 
-`--json` on `run`, `status`, `wait`, `schedule` and `service` prints JSON for an agent to read.
+`--json` on `run`, `status`, `wait`, `schedule`, `service` and `skill` prints JSON for an agent to
+read.
 `--wait` on `run` follows the run and prints its result.
 
 ## How a run works
@@ -45,6 +47,7 @@ You need git, Node.js 22 or newer, and at least one of Claude Code 2.1.330 or ne
 
 ```sh
 npm install --global @sous-run/cli
+sous skill install
 sous help
 ```
 
@@ -174,8 +177,8 @@ team:
 | `[run, status]` | only these |
 
 - The words are `run`, `wait`, `status`, `log`, `tell`, `approve`, `join`, `stop`, `resume`,
-  `discard`, `check`, `serve`, `schedule`, `service`, `help` and `version`. A word covers the
-  command with any subcommand, so `schedule` allows `sous schedule on`. `help` and `version`
+  `discard`, `check`, `serve`, `schedule`, `service`, `skill`, `help` and `version`. A word covers
+  the command with any subcommand, so `schedule` allows `sous schedule on`. `help` and `version`
   always work.
 - A member's own line wins over the top line. A member with no line of its own, the overseer and
   the setup member too, takes the top line. A run from a prompt or from `--team` has no line.
@@ -435,14 +438,23 @@ sous wait <run> --json
 
 `sous wait` and `sous run --wait` exit 0 when the run is done, 1 when it failed, 2 on a wrong call
 or an unknown run, 3 when it waits for the person, 4 when it was stopped, and 5 when `--timeout`
-passed. The skill in [`packages/cli/skill/sous`](../packages/cli/skill/sous/SKILL.md) tells an
-agent how to drive sous. The installed package carries it, so link it into your agent's skills
-folder:
+passed. When the run waits, the JSON of `wait` and of `status` holds `question`, and
+`"approval": true` when the member waits for an approval.
 
-```sh
-ln -s "$(npm root --global)/@sous-run/cli/skill/sous" ~/.claude/skills/sous   # Claude Code
-ln -s "$(npm root --global)/@sous-run/cli/skill/sous" ~/.agents/skills/sous   # Codex
-```
+The skill in [`packages/cli/skill/sous/SKILL.md`](../packages/cli/skill/sous/SKILL.md) tells an
+agent how to drive sous: which kind of run to start, one run from start to end, when to answer for
+the person, and how to write a workflow and put it on a schedule. It is one file, so an agent that
+loads it has all of it.
+
+- `sous skill install` copies the folder to `~/.claude/skills/sous`, or to `skills/sous` in
+  `CLAUDE_CONFIG_DIR` when that is set, and to `~/.agents/skills/sous`, where Codex reads. It
+  replaces an older copy, and a link to a sous package's skill folder, such as the one 0.1.0 made.
+  A place that holds anything else stops the install before it writes.
+- A copy keeps working when the package moves, as it does when a version manager switches Node.
+  After an upgrade it is the older skill, so `sous run` and `sous status` print one line on stderr
+  until you run `sous skill install` again.
+- `sous skill status` says what each place holds, and `sous skill uninstall` removes what sous put
+  there.
 
 ## Files
 

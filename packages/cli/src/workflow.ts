@@ -112,6 +112,7 @@ const SOUS_COMMANDS = [
   "serve",
   "schedule",
   "service",
+  "skill",
   "help",
   "version",
 ];

@@ -18,7 +18,7 @@ import { memberPlaceId, removePlace } from "./place.js";
 import { round, schedule, scheduleFromPage, type RoundDeps } from "./schedules.js";
 import { serve, type Answer, type PageAction } from "./serve.js";
 import { installService, serviceInstalled, serviceSetup, serviceStatus, uninstallService } from "./service.js";
-import { joinRefusal, listLine, logEntries, needsYou, openQuestion, question, shownStatus, statusJson, statusText, threadLine, type Shown } from "./show.js";
+import { joinRefusal, listLine, logEntries, needsYou, openQuestion, shownStatus, statusJson, statusText, threadLine, type Shown } from "./show.js";
 import {
   alive,
   appendBrief,
@@ -38,6 +38,7 @@ import {
   type RunPaths,
   type RunRecord,
 } from "./store.js";
+import { installSkill, skillStatus, staleNote, uninstallSkill } from "./skill.js";
 import { APPROVED } from "./words.js";
 import { runWorker } from "./worker.js";
 import { DONE, findOldWorkflow, findWorkflow, OVERSEER, PERSON, promptTeam, teamOfNames, type Team } from "./workflow.js";
@@ -57,15 +58,15 @@ const HELP = `sous runs a team of agent sessions that hand work to each other, i
   sous approve <run> [member] [--note "<text>"]   approve what waits for you, with a note
   sous join <run> <member>             open the member's session here; it goes on when you leave
   sous stop <run>, sous resume <run>   stop and keep the sessions; go on after a stop or a kill
-  sous discard <run>                   delete a run that ended, its worktrees and its branches
-  sous check <workflow|agent> [--input value]    name the problems of a workflow or agent file
+  sous discard <run>, sous version     delete an ended run, its worktrees and branches; the version
+  sous check <workflow|agent> [--input value]   name the file's problems; exit 1 if it has any
   sous serve [--port N] [--no-open]    a page of the runs, to watch, answer and approve them
   sous schedule [on|off <workflow>] [--json]   turn a workflow's schedule on or off, or list them
-  sous service install|uninstall|status [--json], sous version   sous serve at login; the version
+  sous service install|uninstall|status [--json]   sous serve at login
+  sous skill install|uninstall|status [--json]     the skill that tells agents how to drive sous
 Members call handoff(to, message) and start(name, prompt) for a helper; sous: limits their commands.
 Agent files: .claude/agents/<name>.md, ~/.claude/agents/<name>.md, .codex/agents/<name>.toml.
-Exit codes of wait and run --wait: 0 done, 1 failed, 2 wrong call or unknown run,
-3 waits for the person, 4 stopped, 5 --timeout passed. check exits 1 on a problem.`;
+wait and run --wait exit 0 done, 1 failed, 2 wrong call, 3 waits for you, 4 stopped, 5 timed out.`;
 
 /** The effort levels each program takes, as the harnesses check them. */
 const EFFORTS: Record<ResolvedAgent["program"], string[]> = {
@@ -372,9 +373,12 @@ async function follow(run: RunPaths, timeoutMs: number | undefined, each?: (line
 /** Prints how the run ended and gives wait's exit code. */
 function ending(run: RunPaths, status: Shown, json: boolean, io: Io): number {
   const record = readRecord(run)!;
-  const asks = status === "waiting" ? question(run) : undefined;
+  const open = status === "waiting" ? openQuestion(run) : undefined;
+  const asks = open?.text;
   if (json) {
-    io.out(JSON.stringify({ id: record.id, status, ...(record.result !== undefined ? { result: record.result } : {}), ...(record.reason !== undefined ? { reason: record.reason } : {}), ...(asks !== undefined ? { question: asks } : {}) }));
+    // As sous status --json: the question, and approval when the member waits for one.
+    const asked = asks !== undefined ? { question: asks, ...(open?.approval ? { approval: true } : {}) } : {};
+    io.out(JSON.stringify({ id: record.id, status, ...(record.result !== undefined ? { result: record.result } : {}), ...(record.reason !== undefined ? { reason: record.reason } : {}), ...asked }));
   } else if (status === "done") io.out(record.result ?? "");
   else if (status === "waiting") io.out(asks ?? "");
   else if (status === "running") io.err(`Run ${record.id} still runs. The timeout passed.`);
@@ -761,6 +765,14 @@ async function command(name: string, args: string[], home: HomePaths, io: Io): P
       const setup = serviceSetup(home, []);
       return word === "uninstall" ? uninstallService(setup, json, io.out) : serviceStatus(setup, json, io.out);
     }
+    case "skill": {
+      const parsed = parseArgs(args, { json: false });
+      const [word, ...extra] = parsed.positionals;
+      if (extra.length || (word !== "install" && word !== "uninstall" && word !== "status")) throw new Usage("sous skill takes install, uninstall or status.");
+      const json = parsed.flags.json === true;
+      if (word === "install") return installSkill(json, io.out);
+      return word === "uninstall" ? uninstallSkill(json, io.out) : skillStatus(json, io.out);
+    }
     case "version":
       io.out(VERSION);
       return 0;
@@ -825,7 +837,13 @@ export async function main(argv: string[]): Promise<number> {
     pinHome();
     const home = homePaths();
     // A member's process may call only what its sous: line allows. The page's actions never come here.
-    limit(name, memberMark(), home);
+    const member = memberMark();
+    limit(name, member, home);
+    // The agent that starts and reads runs is the one the skill teaches, so these two say when its copy fell behind.
+    if (!member && (name === "run" || name === "status")) {
+      const note = staleNote();
+      if (note) io.err(note);
+    }
     return command(name, args, home, io);
   });
 }

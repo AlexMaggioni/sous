@@ -871,7 +871,9 @@ choice 2 of 2026-12-03 names. The design was silent on these, and the switch too
     table reads `packages/cli/README.md`.
 12. **The skill stays at `packages/cli/skill/sous/SKILL.md`, and no command installs it.** The
     package ships it, and the README says to link the folder into `~/.claude/skills/sous`. It and
-    `sous help` each fit on one screen.
+    `sous help` each fit on one screen. Later the owner turned this around. A link into npm's global
+    folder breaks when a Node version manager switches versions, so `sous skill install` came back,
+    and it copies the folder.
 13. **The new runs keep `worktrees/<run>` and `sous/<run>`, though a 0.1.0 service that still
     runs would delete them.** Each hour that service removes the clean worktrees in
     `~/.sous/worktrees` whose branch is merged into the project's branch, in each project a 0.1.0

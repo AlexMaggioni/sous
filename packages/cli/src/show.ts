@@ -62,11 +62,6 @@ export function needsYou(run: RunPaths): boolean {
   return openQuestions(run).length > 0 || shownStatus(readRecord(run)!) === "waiting";
 }
 
-/** The question a waiting run asks, as text. */
-export function question(run: RunPaths): string | undefined {
-  return openQuestion(run)?.text;
-}
-
 /** What the person is asked: an approval, or a question. */
 const asked = (open: Message) => `${open.approval ? "waits for your approval" : "waits for you"}: ${open.text}`;
 
