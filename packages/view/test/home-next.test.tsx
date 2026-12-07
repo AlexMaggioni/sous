@@ -133,7 +133,11 @@ test("a schedules.json that cannot be read shows its problem as a line of Next",
 
 test("Next never shows an awake notice, since the sous serve that sends the page is awake", async () => {
   const main = await home(homeOf([triager, digest], { service: false }));
-  await main.findByRole("heading", { level: 2, name: /^Next\b/ });
-  expect(main.getByText(SERVICE_LINE)).toBeInTheDocument();
+  const next = await main.findByRole("heading", { level: 2, name: /^Next\b/ });
+  // Past the heading and the rows, the section's one line is the service line.
+  const lines = [...(next.parentElement as HTMLElement).children].filter((child) => child !== next && !child.classList.contains("rows"));
+  expect(lines.map((line) => line.textContent)).toEqual([SERVICE_LINE]);
+  // No part of the awake notice shows anywhere on the page.
   expect(document.body.textContent).not.toContain("Nothing fires schedules now");
+  expect(document.body.textContent).not.toContain("Run sous serve");
 });
