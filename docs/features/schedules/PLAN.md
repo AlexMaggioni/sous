@@ -407,6 +407,7 @@ recommended answer of "Choices left to the design".
 66. Next shows when a schedule is on or held, sorted by next time.
 67. A block that fails the check shows no schedule section.
 68. The help gets one `sous service` line and stays at 24.
+69. The Linear scout's input is `linear_team`, since `--team` is a flag of `sous run`.
 
 ## State
 

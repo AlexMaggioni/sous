@@ -1032,10 +1032,11 @@ The stage 6 planner's questions, answered:
 
 Three workflows, in the layout of the other examples, `examples/<example>/.sous/workflows/`:
 
-- `examples/scouts/.sous/workflows/linear-scout.md` has the input `team`, a Linear team key such
-  as ENG, and `workflow`, `factory` by default. Its scout reads the team's Todo issues through the
-  Linear MCP server, moves each to In Progress, then runs `sous run <workflow> --ticket <key>`.
-  Its `on.inputs` gives `team: ENG`, so it passes `sous check` as written.
+- `examples/scouts/.sous/workflows/linear-scout.md` has the input `linear_team`, a Linear team key
+  such as ENG, and `workflow`, `factory` by default. The input is not named `team`, since `--team`
+  is a flag of `sous run` (decision 69). Its scout reads the team's Todo issues through the Linear
+  MCP server, moves each to In Progress, then runs `sous run <workflow> --ticket <key>`. Its
+  `on.inputs` gives `linear_team: ENG`, so it passes `sous check` as written.
 - `examples/scouts/.sous/workflows/github-scout.md` has the input `label`, `sous` by default, and
   `workflow`, `ticket` by default. Its scout lists the open issues with that label through `gh
   issue list`, adds the label `sous-claimed` to each and skips those that have it, then runs
@@ -1312,3 +1313,5 @@ can be written there.
     next time with held rows last.
 67. **A block that fails the check shows no schedule section** on the workflow's page.
 68. **The help gets one `sous service` line** and stays at 24, by joining two lines.
+69. **The Linear scout's input is `linear_team`.** `sous run` reads `--team` as its own flag, so a
+    person who ran `sous run linear-scout --team ENG` by hand would start a prompt run instead.
