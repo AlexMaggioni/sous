@@ -129,3 +129,31 @@ export function next(cron: Cron, from: Date): Date | undefined {
   }
   return undefined;
 }
+
+/**
+ * The last minute that matches, strictly after `after` and at or before `upTo`, read in local
+ * time, or undefined. A minute counts from its first second, so an `upTo` partway through a minute
+ * takes it in. Like `next`, it walks real minutes, here backward, so a minute in the hour that
+ * daylight saving skips never comes and one in the hour it repeats comes twice. It jumps over a
+ * month, a day or an hour that cannot match, to the minute before its start in local time.
+ */
+export function latest(cron: Cron, after: Date, upTo: Date): Date | undefined {
+  // The minute that holds `upTo`, counted in real time. Rounding by local fields would pick the
+  // first pass of a repeated hour, an hour before `upTo`.
+  let at = new Date(Math.floor(upTo.getTime() / 60_000) * 60_000);
+  while (at > after) {
+    const year = at.getFullYear();
+    const month = at.getMonth();
+    const date = at.getDate();
+    let start: Date | undefined;
+    if (!cron.month[month + 1]) start = new Date(year, month, 1);
+    else if (!dayMatches(cron, at)) start = new Date(year, month, date);
+    else if (!cron.hour[at.getHours()]) start = new Date(year, month, date, at.getHours());
+    else if (cron.minute[at.getMinutes()]) return at;
+    // A local start that daylight saving makes ambiguous could fall after `at`, so a jump that
+    // does not move back becomes one real minute.
+    const jump = start && new Date(start.getTime() - 60_000);
+    at = jump && jump < at ? jump : new Date(at.getTime() - 60_000);
+  }
+  return undefined;
+}
