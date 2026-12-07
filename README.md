@@ -61,18 +61,11 @@ go around again. `sous` does that carrying for you.
 You'll need git, Node.js 22 or newer, and an agent you're logged in to: Claude Code 2.1.330 or
 newer, or Codex 0.169.x.
 
-Install `sous`, then link its skill into your agent's skills folder:
+Install `sous`, then give its skill to Claude Code and Codex:
 
 ```sh
 npm install --global @sous-run/cli
-
-# Claude Code
-mkdir -p ~/.claude/skills
-ln -s "$(npm root --global)/@sous-run/cli/skill/sous" ~/.claude/skills/sous
-
-# Codex
-mkdir -p ~/.agents/skills
-ln -s "$(npm root --global)/@sous-run/cli/skill/sous" ~/.agents/skills/sous
+sous skill install
 ```
 
 Now open your agent in a project and ask. For example:
@@ -86,8 +79,8 @@ Write a sous workflow for our release notes, with a writer and my approval at th
 
 Your agent starts the run, gives you its id, and waits in the background while the team works. If
 a member asks you something, you see the question word for word, and your answer goes back to that
-member. Your agent won't answer or approve anything for you. Once the run ends, it reads the result
-and the diff and tells you what it checked.
+member. Your agent answers or approves in your place only if you told it to. Once the run ends, it
+reads the result and the diff and tells you what it checked.
 
 Members run unattended, and `sous` allows their tool requests unless an agent file refuses the
 tool. A worktree isn't a sandbox either, so read

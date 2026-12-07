@@ -7,7 +7,7 @@ import { test } from "node:test";
 import { parseWorkflow } from "../src/workflow.js";
 import { handoff, recordOf, runToEnd, world } from "./helpers/world.js";
 
-const COMMANDS = "The commands are run, wait, status, log, tell, approve, join, stop, resume, discard, check, serve, schedule, service, help and version.";
+const COMMANDS = "The commands are run, wait, status, log, tell, approve, join, stop, resume, discard, check, serve, schedule, service, skill, help and version.";
 const TAKES = "takes false or a list of sous commands.";
 
 /** A workflow of one member, triager, with `top` as its top line and `member` as the member's, each left out when undefined. */

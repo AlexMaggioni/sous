@@ -44,7 +44,8 @@ the 0.1.0 service before you upgrade, as the last part says.
 - `sous run "<prompt>"`, `sous run --team a,b "<prompt>"`, `sous run <workflow> --<input> <value>`,
   with `--wait`, `--json`, `--hands-off`, `--overseer <agent>`, `--set <member>.model=<name>` or
   `<member>.effort=<level>`, and `--env-file <path>`.
-- `sous wait <run> [--timeout N] [--json]`.
+- `sous wait <run> [--timeout N] [--json]`. Its JSON holds `question` when the run waits, and
+  `"approval": true` when a member waits for an approval.
 - `sous status [run] [--json]` and `sous log <run> [-f]`.
 - `sous tell <run> [member] "<text>"`, and `sous tell <run> a,b "<text>"`, which tells each of the
   members the same text. The page's thread shows it once.
@@ -58,12 +59,18 @@ the 0.1.0 service before you upgrade, as the last part says.
 - `sous schedule [on|off <workflow>] [--json]`, which turns a workflow's schedule on or off in the
   project of the current folder, or lists the schedules.
 - `sous service install|uninstall|status [--json]`, below.
-- `sous version` and `sous help`.
+- `sous skill install|uninstall|status [--json]`. `install` copies the skill into the skills folder
+  of Claude Code and of Codex, where 0.1.0 made a link, and replaces that link. After an upgrade,
+  `sous run` and `sous status` say when the copy is an older skill. The skill is rewritten for the
+  new `sous`: which kind of run to start, one run from start to end with its JSON, when to answer
+  for the person, and how to write a workflow and put it on a schedule.
+- `sous version` and `sous help`. `sous --version` prints the version too, and `--help` or `-h`
+  after any command prints the help.
 
 The exit codes of `sous wait` and `sous run --wait` changed: 0 done, 1 failed, 2 a wrong call or
 an unknown run, 3 waits for the person, 4 stopped, 5 `--timeout` passed. In 0.1.0, 2 was paused,
 3 stopped and 4 waits for an answer. `wait --json` prints
-`{ id, status, result, reason, question }`.
+`{ id, status, result, reason, question, approval }`.
 
 ### Schedules
 
@@ -127,8 +134,8 @@ an unknown run, 3 waits for the person, 4 stopped, 5 `--timeout` passed. In 0.1.
   steps, replay and dry runs.
 - The commands `list`, `show`, `step`, `inbox`, `answer`, `send-back`, `pause`, `rerun`,
   `workflows`, `agents`, `daemon`, `trigger`, `item`, `gc`, `prune`, `account`, `doctor`, `guide`,
-  `skill`, `hook` and `update`, and `sous --version`. `sous tell` with a note sends work back, and
-  the page's Send back does the same.
+  `hook` and `update`, and `sous skill path` and `sous skill check`. `sous tell` with a note sends
+  work back, and the page's Send back does the same.
 - `sous schedule add` and the schedule in a workflow's meta. A workflow's `on:` block and
   `sous schedule on` take their place, and `sous service` takes the place of `sous daemon`.
 - The flags `--place`, `--model`, `--concurrency`, `--budget`, `--event`, `--latest`, `--same`,

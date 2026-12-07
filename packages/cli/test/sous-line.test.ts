@@ -6,6 +6,7 @@ import assert from "node:assert/strict";
 import { chmodSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
+import { VERSION } from "../src/home.js";
 import { readThread } from "../src/store.js";
 import { handoff, recordOf, runOf, runToEnd, world, type SousResult, type World } from "./helpers/world.js";
 
@@ -172,6 +173,18 @@ test("a limited member's _worker, a misspelled command and a command's --help ar
   refused(await as(w, "triager", id, "run", "--help"), listRefusal("triager", "sous status", "run"));
   const tail = notes(w, id).slice(-3);
   assert.deepEqual(tail, ["_worker", "discrd", "run"].map((called) => listNote("triager", called, "sous status")));
+});
+
+test("a member's --help after a command its line allows prints the help, and sous --version always passes", async (t) => {
+  const w = world(t, FINISH);
+  const id = await endedRun(w, "triage", file(undefined, { triager: "[status]", off: "false" }));
+  const help = await w.sous("help");
+  const asked = await as(w, "triager", id, "status", "--help");
+  assert.equal(asked.code, 0, asked.stdout + asked.stderr);
+  assert.equal(asked.stdout, help.stdout);
+  const version = await as(w, "off", id, "--version");
+  assert.equal(version.code, 0, version.stdout + version.stderr);
+  assert.equal(version.stdout.trim(), VERSION);
 });
 
 test("the setup member and the overseer get the top line", async (t) => {

@@ -8,8 +8,8 @@ along, send it back when it isn't done, and come to you when there's a decision 
 Each member is a real Claude Code or Codex session, and a team works in the background, in a git
 worktree on a branch of its own. You don't have to type these commands yourself. The package comes
 with a skill, in `skill/sous`, so the agent you already work with can start a team, follow it and
-bring you its questions. The [repository's README](https://github.com/AlexMaggioni/sous#readme)
-shows how to link the skill for Claude Code or Codex.
+bring you its questions. `sous skill install` copies it into the skills folder of Claude Code and
+of Codex.
 
 You'll need git, Node.js 22 or newer, and an agent you're logged in to: Claude Code 2.1.330 or
 newer, or Codex 0.169.x.
@@ -72,6 +72,7 @@ skill an agent reads to drive `sous`. A packed `sous` also carries `view/`, the 
 | `src/show.ts` | what `sous status` and `sous log` print |
 | `src/serve.ts` | `sous serve`, the page's server, with the timers of the round and of the beat that writes `serve.json` |
 | `src/service.ts` | `sous service`: the launchd agent or systemd user unit that runs `sous serve` at each login |
+| `src/skill.ts` | `sous skill`: the copy of `skill/sous` in the skills folder of Claude Code and of Codex |
 | `src/api.ts` | the JSON the page reads: the runs and their projects, and one run with its team and thread |
 | `src/catalog.ts` | the JSON of the page's workflows, agents, skills and MCP servers, from each known project and the user's folders |
 | `src/redact.ts` | hiding the credentials in the text the catalog sends |
