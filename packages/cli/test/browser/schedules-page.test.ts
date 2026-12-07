@@ -18,6 +18,11 @@
 // - Each page passes axe, has no console error, page error or CSP violation, and at 375 the
 //   document is no wider than the window.
 //
+// At 375, in each theme, on a fixture of its own with triager on in three more projects whose names
+// are longer than half the phone: one with words between hyphens, one of 53 characters, and one of
+// 53 characters with no place to break. Each of their Next rows keeps triager whole, neither cut nor
+// broken inside the word, and cuts none of its text.
+//
 // At 1440, in each theme, on a fixture of its own: sweeper's Turn on makes its row on, sous
 // schedule's list says so, and Home lists it. Then nightly's file loses its on: block while its
 // page is open, Turn on again is refused, and the page passes axe with the refusal's toast open.
@@ -25,13 +30,16 @@
 // to /schedules, is the only console error the story lets through.
 
 import assert from "node:assert/strict";
+import { mkdirSync } from "node:fs";
+import { join } from "node:path";
 import { after, test } from "node:test";
 import type { Locator, Page } from "playwright";
 import { homePaths } from "../../src/home.js";
 import { schedule } from "../../src/schedules.js";
 import { axe, closeBrowser, open, type Size, type Story, type Theme } from "../helpers/browser.js";
-import { flow, projectFlow } from "../helpers/page-schedules.js";
+import { block, flow, projectFlow, turn } from "../helpers/page-schedules.js";
 import { CRON, scheduleFixture, TRIAGER_RUN, type ScheduleFixture } from "../helpers/schedule-fixture.js";
+import { git } from "../helpers/world.js";
 
 after(closeBrowser);
 
@@ -131,32 +139,66 @@ async function closing(story: Story, steps: () => Promise<void>): Promise<void> 
  * Each element of a part, the part included, whose text the page cuts. An element cuts its text
  * when its content is wider than its box (scrollWidth over clientWidth) and it either hides what
  * overflows, as with an ellipsis, or holds text of its own that spills out. It cuts it too when it
- * hides what overflows and its content is taller than its box. A box whose text wraps in it, or a
+ * hides what overflows and its content is taller than its box. A text is an element's own when the
+ * element is the nearest box around it that is not inline: an inline element has no width of its
+ * own to measure, so the box it sits in answers for its text. A box whose text wraps in it, or a
  * list whose rows reach past its edge by a negative margin but keep their text whole, cuts nothing.
  * It names the element, its text, the two measures, and an ellipsis when the element ends in one.
  * textContent reads the whole text whatever the CSS shows, so this measures the boxes.
  */
-const CUT = `(part) => [part, ...part.querySelectorAll("*")].flatMap((el) => {
-  const text = el.textContent.replace(/\\s+/g, " ").trim();
+const CUT_OF = String.raw`(part) => [part, ...part.querySelectorAll("*")].flatMap((el) => {
+  const text = el.textContent.replace(/\s+/g, " ").trim();
   if (!text) return [];
   const style = getComputedStyle(el);
-  const own = [...el.childNodes].some((node) => node.nodeType === Node.TEXT_NODE && node.textContent.trim());
+  const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+  let own = false;
+  for (let node = walker.nextNode(); node && !own; node = walker.nextNode()) {
+    if (!node.textContent.trim()) continue;
+    let box = node.parentElement;
+    while (box !== el && ["inline", "contents"].includes(getComputedStyle(box).display)) box = box.parentElement;
+    own = box === el;
+  }
   const wide = el.scrollWidth > el.clientWidth && (style.overflowX !== "visible" || own);
   const tall = el.scrollHeight > el.clientHeight && style.overflowY !== "visible";
   if (!wide && !tall) return [];
-  const name = el.tagName.toLowerCase() + (typeof el.className === "string" && el.className.trim() ? "." + el.className.trim().split(/\\s+/).join(".") : "");
+  const classes = typeof el.className === "string" ? el.className.trim().split(/\s+/).filter(Boolean) : [];
+  const name = [el.tagName.toLowerCase(), ...classes].join(".");
   const measure = wide ? el.scrollWidth + " wide in a box of " + el.clientWidth : el.scrollHeight + " tall in a box of " + el.clientHeight;
   return [name + " " + JSON.stringify(text) + ": " + measure + (style.textOverflow === "ellipsis" ? ", ends in an ellipsis" : "")];
 })`;
 
+/**
+ * Runs `source`, the text of a function of one element, on the element of `part`. Playwright runs
+ * a string as an expression and passes it no element, so the string becomes a function here. The
+ * cli's tests type-check without the DOM's types, and tsx adds nothing to a string, so the page
+ * runs it as written.
+ */
+const onPage = (part: Locator, source: string) => part.evaluate(new Function("el", `return (${source})(el);`) as (el: unknown) => string[]);
+
 /** Fails when the page cuts a text in `part`, naming each element it cuts. */
 async function whole(part: Locator, what: string): Promise<void> {
   await part.page().evaluate("document.fonts.ready.then(() => true)");
-  // Playwright runs a string as an expression and passes no element, so the string becomes a
-  // function here. tsx adds nothing to a string, so the page runs it as written.
-  const cut = (await part.evaluate(new Function("part", `return (${CUT})(part);`) as (part: unknown) => string[])) as string[];
-  assert.deepEqual(cut, [], `The page cuts text in ${what}.`);
+  assert.deepEqual(await onPage(part, CUT_OF), [], `The page cuts text in ${what}.`);
 }
+
+/**
+ * Each word of an element's text that the page breaks across two lines or more. A word's range has
+ * a rect on each line it sits on.
+ */
+const BROKEN_WORDS = String.raw`(el) => {
+  const broken = [];
+  const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    for (const word of node.textContent.matchAll(/\S+/g)) {
+      const range = document.createRange();
+      range.setStart(node, word.index);
+      range.setEnd(node, word.index + word[0].length);
+      const lines = new Set([...range.getClientRects()].map((rect) => Math.round(rect.top)));
+      if (lines.size > 1) broken.push(word[0]);
+    }
+  }
+  return broken;
+}`;
 
 /** Fails when the document is wider than the window. */
 async function fits(page: Page): Promise<void> {
@@ -247,6 +289,44 @@ for (const size of SIZES) {
       }
     });
   }
+}
+
+/**
+ * Project folders whose names are longer than half the phone: words between hyphens, 53 characters
+ * between hyphens, and 53 characters with no place to break.
+ */
+const LONG_PROJECTS = ["payments-reconciliation-service", "a-very-long-project-folder-name-without-spaces-at-all", "paymentsreconciliationserviceforthebillingteamaccount"];
+
+for (const theme of THEMES) {
+  test(`a Next row keeps its title whole beside a long project name, at 375 in ${theme}`, async (t) => {
+    const own = await scheduleFixture(t);
+    const home = homePaths(own.world.home);
+    for (const name of LONG_PROJECTS) {
+      const project = join(own.user, "code", name);
+      mkdirSync(project, { recursive: true });
+      git(project, "init", "--quiet");
+      projectFlow(project, "triager", flow(...block(CRON)));
+      turn(home, "on", "triager", project);
+    }
+    const ownUrl = await own.world.serve([], own.here);
+    const now = Date.now();
+    const story = await open(new URL("/", ownUrl).href, "phone", theme, optionsAt(now));
+    const { page } = story;
+    await closing(story, async () => {
+      const next = section(page, /^Next\b/);
+      await next.waitFor({ state: "visible" });
+      await page.evaluate("document.fonts.ready.then(() => true)");
+      for (const name of LONG_PROJECTS) {
+        const row = next.getByRole("link").filter({ has: page.locator(":scope > .r", { hasText: name }) });
+        await row.waitFor({ state: "visible" });
+        assert.deepEqual((await partsOf(row)).slice(0, 2), ["triager", `${name}, next at ${shown(nextFire(now), now)}`]);
+        assert.deepEqual(await onPage(row.locator(":scope > .t"), BROKEN_WORDS), [], `Next breaks the title triager inside a word beside ${name}.`);
+        await whole(row, `Next's row of triager in ${name}`);
+      }
+      await axe(page);
+      await fits(page);
+    });
+  });
 }
 
 for (const theme of THEMES) {
