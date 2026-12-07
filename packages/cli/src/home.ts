@@ -29,6 +29,20 @@ export function homePaths(home: string = process.env.SOUS_HOME || join(homedir()
   return { home, config: join(home, "config.json"), runs: join(home, "runs"), worktrees: join(home, "worktrees"), workflows: join(home, "workflows") };
 }
 
+/** Who calls sous: a member of a run, from SOUS_MEMBER and SOUS_RUN_ID. */
+export interface MemberMark {
+  member: string;
+  /** The run's id, or "" when SOUS_RUN_ID is unset or empty. No run has that id. */
+  run: string;
+}
+
+/** The member a run's process names, or undefined when SOUS_MEMBER is unset or empty: the person calls. */
+export function memberMark(): MemberMark | undefined {
+  const member = process.env.SOUS_MEMBER;
+  if (!member) return undefined;
+  return { member, run: process.env.SOUS_RUN_ID ?? "" };
+}
+
 /** Makes the home's folders. */
 export function ensureHome(paths: HomePaths): HomePaths {
   for (const dir of [paths.runs, paths.worktrees]) mkdirSync(dir, { recursive: true });

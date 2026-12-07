@@ -127,8 +127,8 @@ directly for the page's buttons, so the page is never checked. The page acts for
 
 The check is `limit(name, mark, home)` in a new pure file, `limits.ts`. `main()` calls it with
 `memberMark()` and the name it dispatches, which is `help` when `sous` has no argument.
-`memberMark()` gives an empty `SOUS_RUN_ID` as an empty run id, which no run has, so a member
-with `SOUS_MEMBER` set and no run id is an unknown member.
+`memberMark()` gives an empty or missing `SOUS_RUN_ID` as an empty run id, which no run has, so
+`limit` refuses it with exit 2 and a message of its own.
 
 ```
 limit(name, mark, home):
@@ -176,6 +176,8 @@ The messages, exactly:
   sous discard is refused."
 - Unknown run or member: "SOUS_MEMBER names the member triager of run r-1, and sous cannot find
   it. To call sous as yourself, unset SOUS_MEMBER and SOUS_RUN_ID." Nothing goes into a thread.
+- An empty run id: "SOUS_MEMBER names the member triager, and SOUS_RUN_ID is empty. To call sous
+  as yourself, unset SOUS_MEMBER and SOUS_RUN_ID."
 
 `appendNote` adds a note to the thread (decision 4) that reads "The member triager called sous
 discard, which its sous: line does not allow. It may call sous run and sous status." For `false`, it

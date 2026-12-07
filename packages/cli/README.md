@@ -52,6 +52,7 @@ skill an agent reads to drive `sous`. A packed `sous` also carries `view/`, the 
 | `src/cli.ts` | the entry, which `bin` names as `dist/cli.js` |
 | `src/main.ts` | the commands, their flags and `sous help` |
 | `src/errors.ts` | the two errors a command throws: a wrong call, and a problem in what it names |
+| `src/limits.ts` | the check of a member's `sous:` line, before each command its process calls |
 | `src/runs.ts` | starting a run, its worker, and stopping the worker |
 | `src/worker.ts` | the worker, `sous _worker <run>`, which runs the loop and writes how the run ended |
 | `src/loop.ts` | who works next, each member's turns, and the rules of the handoff tool |
@@ -61,7 +62,7 @@ skill an agent reads to drive `sous`. A packed `sous` also carries `view/`, the 
 | `src/workflow.ts` | the team of a run, from a prompt, a chain of names or a workflow file |
 | `src/agents.ts` | finding and reading a member's agent file |
 | `src/store.ts` | the run files, read and written under the run's lock |
-| `src/home.ts` | the home folder and its `config.json` |
+| `src/home.ts` | the home folder, its `config.json`, and the member that `SOUS_MEMBER` names |
 | `src/place.ts` | where the members work: a new worktree or the project folder, and the notes file |
 | `src/env.ts` | the variables of `--env-file` and `.sous/secrets.env` |
 | `src/command.ts` | a route's command, and the program `sous join` opens |

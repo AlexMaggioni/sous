@@ -12,7 +12,8 @@ import { runEnv } from "./env.js";
 import { Problem, Usage } from "./errors.js";
 import { helperTree, stopTree, topRuns } from "./helpers.js";
 import { endLeftovers, launchRun, loadWorkflow, sleep, startWorker } from "./runs.js";
-import { homePaths, readConfig, VERSION, type HomePaths } from "./home.js";
+import { homePaths, memberMark, readConfig, VERSION, type HomePaths } from "./home.js";
+import { limit } from "./limits.js";
 import { memberPlaceId, removePlace } from "./place.js";
 import { serve, type Answer, type PageAction } from "./serve.js";
 import { joinRefusal, listLine, logEntries, needsYou, openQuestion, question, shownStatus, statusJson, statusText, threadLine, type Shown } from "./show.js";
@@ -492,7 +493,7 @@ async function joinRun(home: HomePaths, args: string[], io: Io): Promise<number>
     process.on("SIGINT", ignore);
     opened = true;
     try {
-      const code = await runByHand(found.path, program.args, folder, { ...runEnv(record), ...program.env });
+      const code = await runByHand(found.path, program.args, folder, { ...runEnv(record), ...program.env, SOUS_RUN_ID: run.id, SOUS_MEMBER: member });
       // The program a forwarded signal ended gives 130. The join reports the signal it got.
       return ended ? SIGNAL_CODES[ended] : code;
     } finally {
@@ -734,5 +735,10 @@ async function pageAction(home: HomePaths, action: PageAction): Promise<Answer> 
 export async function main(argv: string[]): Promise<number> {
   const io: Io = { out: (text) => process.stdout.write(`${text}\n`), err: (text) => process.stderr.write(`${text}\n`) };
   const [name = "help", ...args] = argv;
-  return guarded(io, () => command(name, args, homePaths(), io));
+  return guarded(io, () => {
+    const home = homePaths();
+    // A member's process may call only what its sous: line allows. The page's actions never come here.
+    limit(name, memberMark(), home);
+    return command(name, args, home, io);
+  });
 }
