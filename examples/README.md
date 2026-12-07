@@ -65,8 +65,9 @@ for f in tickets/*.md; do sous run factory --ticket "$(cat "$f")"; done
 
 `scout.md` runs at the top of each hour, hands-off. It finds each ticket whose line says
 `Status: Todo`, claims it by changing the line to `Status: In progress`, and starts a ticket run
-with the ticket's text. Its `sous: [run, status]` line lets it call only those two commands, and
-`sous help` and `sous version`, which always work. TK-1 and TK-2 are Todo. TK-3 says `Status: Backlog`, so the scout leaves it.
+with the ticket's text. Its `sous: [run, status]` line lets it call only those two commands,
+besides `sous help` and `sous version`, which always work. TK-1 and TK-2 are Todo. TK-3 says
+`Status: Backlog`, so the scout leaves it.
 
 Try it once, or turn its schedule on. Either way, the scout and the ticket runs it starts run live,
 on haiku:

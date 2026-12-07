@@ -1327,5 +1327,5 @@ can be written there.
     `schedules.json`, and this sous leaves 0.1.0's files as they are.
 73. **The help names the `sous:` line.** Gate 14 asks the help to describe both features, and the
     two command lines describe only schedules. The line on what members call now reads "Members
-    call handoff(to, message) and start(name, prompt); a sous: line limits their sous commands.",
-    so the help stays at 24 lines.
+    call handoff(to, message) and start(name, prompt) for a helper; sous: limits their commands.",
+    so the help stays at 24 lines. It still says what `start` is for, in fewer words.

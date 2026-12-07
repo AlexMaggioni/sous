@@ -172,7 +172,7 @@ fail. Stop the old processes by hand:
   `systemctl --user disable --now sous.service` and delete
   `${XDG_CONFIG_HOME:-~/.config}/systemd/user/sous.service`. 0.1.0 wrote the file under
   `XDG_CONFIG_HOME` when it was set, and under `~/.config` when it was not. `sous service install`
-  refuses while that file is there, and prints the two commands that remove it.
+  refuses while either file is there, and prints the two commands that remove it.
 
 What this sous does with what 0.1.0 left:
 

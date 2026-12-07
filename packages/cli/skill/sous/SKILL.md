@@ -75,6 +75,6 @@ service only when the user asks.
 
 A scout is a workflow on a schedule that finds work and starts a run for each item with
 `sous run <workflow> --ticket "<text>"`. Give it `place: folder` and `sous: [run, status]`, and
-`hands_off: true` in its `on:` block. Have it claim each item before it starts the run, such as by moving a ticket
-to In Progress, so the next scout leaves it. The `examples/` folder of the sous repository has
-three scouts, for a folder of tickets, Linear and GitHub.
+`hands_off: true` in its `on:` block. Have it claim each item before it starts the run, such as by
+moving a ticket to In Progress, so the next scout leaves it. The `examples/` folder of the sous
+repository has three scouts, for a folder of tickets, Linear and GitHub.

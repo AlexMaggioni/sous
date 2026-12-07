@@ -62,7 +62,7 @@ const HELP = `sous runs a team of agent sessions that hand work to each other, i
   sous serve [--port N] [--no-open]    a page of the runs, to watch, answer and approve them
   sous schedule [on|off <workflow>] [--json]   turn a workflow's schedule on or off, or list them
   sous service install|uninstall|status [--json], sous version   sous serve at login; the version
-Members call handoff(to, message) and start(name, prompt); a sous: line limits their sous commands.
+Members call handoff(to, message) and start(name, prompt) for a helper; sous: limits their commands.
 Agent files: .claude/agents/<name>.md, ~/.claude/agents/<name>.md, .codex/agents/<name>.toml.
 Exit codes of wait and run --wait: 0 done, 1 failed, 2 wrong call or unknown run,
 3 waits for the person, 4 stopped, 5 --timeout passed. check exits 1 on a problem.`;

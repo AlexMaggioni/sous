@@ -236,5 +236,8 @@ test("sous help names the sous: line, which limits the commands a member may cal
   const help = await w.sous("help");
   assert.equal(help.code, 0, help.stderr);
   const lines = help.stdout.split("\n").filter((line) => line.includes("sous:"));
-  assert.ok(lines.some((line) => /member/i.test(line) && /command/i.test(line)), `no help line names the sous: line:\n${help.stdout}`);
+  assert.ok(
+    lines.some((line) => /member/i.test(line) && /command/i.test(line) && /limit/i.test(line)),
+    `no help line says the sous: line limits a member's commands:\n${help.stdout}`,
+  );
 });
