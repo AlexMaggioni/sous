@@ -229,7 +229,8 @@ export function uninstallService(setup: ServiceSetup, json: boolean, out: (text:
 
 /** Whether the service file of `setup`'s platform is there. On a platform with no service it is false, and it runs nothing. */
 export function serviceInstalled(setup: ServiceSetup): boolean {
-  throw new Error(`serviceInstalled is not built yet for ${setup.platform}.`);
+  if (setup.platform !== "darwin" && setup.platform !== "linux") return false;
+  return existsSync(machineOf(setup).file);
 }
 
 /**

@@ -17,7 +17,7 @@ import { limit } from "./limits.js";
 import { memberPlaceId, removePlace } from "./place.js";
 import { round, schedule, type RoundDeps } from "./schedules.js";
 import { serve, type Answer, type PageAction } from "./serve.js";
-import { installService, serviceSetup, serviceStatus, uninstallService } from "./service.js";
+import { installService, serviceInstalled, serviceSetup, serviceStatus, uninstallService } from "./service.js";
 import { joinRefusal, listLine, logEntries, needsYou, openQuestion, question, shownStatus, statusJson, statusText, threadLine, type Shown } from "./show.js";
 import {
   alive,
@@ -744,7 +744,7 @@ async function command(name: string, args: string[], home: HomePaths, io: Io): P
       if (parsed.positionals.length) throw new Usage("sous serve takes no run. Its page lists them all.");
       const port = parsed.flags.port === undefined ? undefined : Number(parsed.flags.port);
       if (port !== undefined && !(Number.isInteger(port) && port >= 0 && port <= 65535)) throw new Usage("--port takes a port number from 0 to 65535.");
-      return serve(home, { port, open: !parsed.flags["no-open"], cwd: process.cwd(), round: (now) => round(home, now, scheduleDeps(home)) }, (action) => pageAction(home, action), io);
+      return serve(home, { port, open: !parsed.flags["no-open"], cwd: process.cwd(), round: (now) => round(home, now, scheduleDeps(home)), service: () => serviceInstalled(serviceSetup(home, [])) }, (action) => pageAction(home, action), io);
     }
     case "schedule": {
       const parsed = parseArgs(args, { json: false });
@@ -809,6 +809,8 @@ async function pageAction(home: HomePaths, action: PageAction): Promise<Answer> 
       io.out(`Started run ${run}.`);
       return 0;
     }
+    // As sous schedule on and off with --json, so a refusal's lines come back on err.
+    if (action.act === "schedule") return schedule(home, [action.on ? "on" : "off", action.workflow], true, action.project, io.out);
     if (action.act === "tell") return tellRun(home, action.run, action.members ?? (action.member === undefined ? undefined : [action.member]), action.text, io);
     return command(action.act, [action.run, ...(action.act === "approve" ? [...(action.member !== undefined ? [action.member] : []), ...(action.note !== undefined ? ["--note", action.note] : [])] : [])], home, io);
   });

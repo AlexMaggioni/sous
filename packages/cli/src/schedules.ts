@@ -493,3 +493,13 @@ export function rowsFor(home: HomePaths, file: string, now: Date): Row[] {
     .filter((entry) => loadWorkflow(entry.workflow, {}, entry.project, home.workflows)?.file === file)
     .map((entry) => rowOf(home, entry, now));
 }
+
+/** The projects that have an entry in schedules.json, on or off. A schedules.json that cannot be read gives none. */
+export function scheduledProjects(home: HomePaths): string[] {
+  try {
+    return [...new Set(readEntries(home).map((entry) => entry.project))];
+  } catch (error) {
+    if (error instanceof Problem) return [];
+    throw error;
+  }
+}

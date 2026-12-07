@@ -19,16 +19,17 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import { createRequire } from "node:module";
 import { dirname, extname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import type { AppId, JoinApps, Project, StartRequest } from "@sous-run/view";
+import type { AppId, JoinApps, Project, ScheduleRequest, StartRequest } from "@sous-run/view";
 import { homeOf, knownProjects, projectOf, runOf } from "./api.js";
 import { agentRows, agentView, mcpRows, mcpView, skillRows, skillView, workflowRows, workflowView } from "./catalog.js";
 import { joinApps } from "./command.js";
 import { topRuns } from "./helpers.js";
 import { forgetMemberMark, type HomePaths } from "./home.js";
+import { scheduledProjects } from "./schedules.js";
 import { readRecord, readState, runPaths, writeState } from "./store.js";
 
 /** What a button or the box asks for, as the command of the same name. */
-export type PageAction = { act: "tell"; run: string; member?: string; members?: string[]; text: string } | { act: "approve"; run: string; member?: string; note?: string } | { act: "stop" | "resume" | "discard"; run: string } | { act: "start"; request: StartRequest; projects: Project[] } | { act: "join"; run: string; member: string; app: AppId };
+export type PageAction = { act: "tell"; run: string; member?: string; members?: string[]; text: string } | { act: "approve"; run: string; member?: string; note?: string } | { act: "stop" | "resume" | "discard"; run: string } | { act: "start"; request: StartRequest; projects: Project[] } | { act: "join"; run: string; member: string; app: AppId } | { act: "schedule"; project: string; workflow: string; on: boolean };
 
 /** What the command printed, and its exit code. */
 export interface Answer {
@@ -209,6 +210,20 @@ function startOf(body: Record<string, unknown>): StartRequest | string {
   return "The size is not session, team or workflow.";
 }
 
+/**
+ * The schedule POST /schedules asks for, or the reason it is wrong. The project is a folder the
+ * page knows, or one with an entry in schedules.json, so an entry whose folder is gone can still be
+ * turned off. pageAction checks the workflow, as sous schedule does.
+ */
+function scheduleOf(body: Record<string, unknown>, home: HomePaths, known: Project[]): ScheduleRequest | string {
+  const { project, workflow, on } = body;
+  if (typeof project !== "string" || !project) return "The project is not a project's folder.";
+  if (!isName(workflow)) return "The workflow is not a workflow's name.";
+  if (typeof on !== "boolean") return "on is not true or false.";
+  if (!known.some((one) => one.dir === project) && !scheduledProjects(home).includes(project)) return `There is no known project at ${project}.`;
+  return { project, workflow, on };
+}
+
 /** The code's HTTP status: 200 when it worked, 400 for a wrong call, 409 when the run is not in a state to do it. */
 const statusOf = (code: number) => (code === 0 ? 200 : code === 2 ? 400 : 409);
 
@@ -303,7 +318,8 @@ function partsOf(path: string): string[] | undefined {
  * place of the one sous carries or builds. The page acts for the person, so serve first forgets a
  * member mark it was started with: the terminals, the browser and the runs it starts never get it.
  * Once it listens, it writes serve.json each `every` ms, 30000 by default, and runs `round` at
- * start and `every` ms after each round ends. Stopping waits for a round under way.
+ * start and `every` ms after each round ends. Stopping waits for a round under way. `service`
+ * says whether a sous service is installed, for Home, and false when it is not given.
  */
 export async function serve(home: HomePaths, options: { port?: number; open: boolean; cwd: string; view?: string; signal?: AbortSignal; round?: (now: Date) => Promise<unknown>; every?: number; service?: () => boolean }, perform: (action: PageAction) => Promise<Answer>, io: { out(text: string): void; err(text: string): void }): Promise<number> {
   forgetMemberMark();
@@ -322,13 +338,14 @@ export async function serve(home: HomePaths, options: { port?: number; open: boo
       const origin = request.headers.origin;
       if (origin !== undefined && !hosts().some((host) => origin === `http://${host}`)) return refuse(response, 403, "Only the page itself may post here.");
       if (!/^application\/json\b/.test(request.headers["content-type"] ?? "")) return refuse(response, 415, "A post sends JSON.");
-      if (parts.length === 1 && parts[0] === "runs") {
+      if (parts.length === 1 && (parts[0] === "runs" || parts[0] === "schedules")) {
         const body = await bodyOf(request);
         if (!body) return refuse(response, 400, "The body is not a JSON object of at most 1 MB.");
-        const start = startOf(body);
-        if (typeof start === "string") return refuse(response, 400, start);
         const records = topRuns(home).flatMap((run) => readRecord(run) ?? []);
-        const answer = await perform({ act: "start", request: start, projects: knownProjects(projectOf(options.cwd), records) });
+        const projects = knownProjects(projectOf(options.cwd), records);
+        const asked = parts[0] === "runs" ? startOf(body) : scheduleOf(body, home, projects);
+        if (typeof asked === "string") return refuse(response, 400, asked);
+        const answer = await perform("size" in asked ? { act: "start", request: asked, projects } : { act: "schedule", ...asked });
         return json(response, statusOf(answer.code), answer);
       }
       const [runs, id, act, ...rest] = parts;
@@ -350,7 +367,7 @@ export async function serve(home: HomePaths, options: { port?: number; open: boo
   function page(parts: string[], path: string, response: ServerResponse): void {
     const [first, second, third, ...rest] = parts;
     if (first === "api") {
-      if (second === "home" && third === undefined) return data(response, 200, homeOf(home, options.cwd));
+      if (second === "home" && third === undefined) return data(response, 200, homeOf(home, options.cwd, options.service?.() ?? false));
       if (second === "join-apps" && third === undefined) return data(response, 200, { apps: joinApps() } satisfies JoinApps);
       if (second === "runs" && third !== undefined && rest.length === 0) {
         const run = runOf(home, third);
