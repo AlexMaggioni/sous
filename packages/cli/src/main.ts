@@ -264,11 +264,11 @@ function startRun(home: HomePaths, parsed: Parsed, cwd: string, schedule?: RunRe
  * project, with the on: block's inputs, --hands-off and --overseer, and gives the run's id. A
  * workflow file that is gone throws a Problem, since startRun would take its name for a prompt.
  * The parsed command is built by hand, so no input ever becomes a flag. Recovery's resume is
- * resumeOne with no settings, as sous resume gives a helper.
+ * resumeOne with no settings, and only of a run still interrupted, so a sous stop meanwhile wins.
  */
 function scheduleDeps(home: HomePaths): RoundDeps {
   return {
-    resume: (id) => resumeOne(runPaths(home, id), []),
+    resume: (id) => resumeOne(runPaths(home, id), [], true),
     start({ project, workflow, on, minute }) {
       if (!findWorkflow(workflow, project, home.workflows)) throw new Problem(`No workflow ${workflow} in ${project} or in ${home.workflows}.`);
       const parsed: Parsed = { positionals: [workflow], flags: {}, many: {}, inputs: { ...on.inputs } };
@@ -584,18 +584,22 @@ function pick<T extends Record<string, string | undefined>>(fields: T): Partial<
 /**
  * Resumes one run with the settings, and throws when it cannot go on. The record is read again
  * under the lock: another resume, a tell or a join may have started a worker since the caller
- * looked, and a stop may have stopped the run. Of a stop and a resume at once, the stop wins.
+ * looked, and a stop may have stopped the run. Of a stop and a resume at once, the stop wins. With
+ * `onlyInterrupted`, as recovery calls it, a run that is not interrupted at either read stays as it is.
  */
-async function resumeOne(run: RunPaths, settings: Setting[]): Promise<void> {
+async function resumeOne(run: RunPaths, settings: Setting[], onlyInterrupted = false): Promise<void> {
   const record = readRecord(run)!;
   const status = shownStatus(record);
+  const left = (shown: Shown) => new Problem(`Run ${record.id} ${shown === "stopped" ? "was stopped" : `became ${shown}`} meanwhile, so sous left it as it is.`);
   if (status === "done") throw new Problem(`Run ${record.id} is done, so there is nothing to resume.`);
   if (status === "running") throw new Problem(`Run ${record.id} runs already.`);
+  if (onlyInterrupted && status !== "interrupted") throw left(status);
   if (status === "interrupted") await endLeftovers(run, record.pid);
   locked(run, () => {
     const again = readRecord(run)!;
     const now = shownStatus(again);
     if (now === "running" || now === "done") throw new Problem(`Run ${record.id} ${now === "done" ? "is done, so there is nothing to resume" : "runs already"}.`);
+    if (onlyInterrupted && now !== "interrupted") throw left(now);
     if (again.status !== record.status || again.pid !== record.pid) throw new Problem(`Run ${record.id} became ${now} meanwhile, so sous resume left it as it is. Resume it again to go on.`);
     updateRecord(run, (r) => {
       applySettings(r.team, settings);
