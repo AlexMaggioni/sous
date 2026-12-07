@@ -105,12 +105,14 @@ function stateOf(row: ScheduleRow): string {
  * One row of a workflow's schedule: its project, its state and its buttons. An off row has Turn on,
  * an on row Turn off, and a held row its reason, then Turn on again and Turn off. A button posts
  * {project, workflow, on} to /schedules, and both stay disabled while the post is out. A refusal's
- * err shows as a toast, the way a refused start's does.
+ * err shows as a toast, the way a refused start's does. The toast hangs on the post's promise and
+ * not on mutate's onError, since the refetch after a refusal can drop this row, as when the file
+ * lost its on: block, and mutate's callbacks never run once the row is gone.
  */
 function ScheduleLine({ row, workflow }: { row: ScheduleRow; workflow: string }) {
   const act = useScheduleAct();
   const toast = useToast();
-  const post = (on: boolean) => act.mutate({ project: row.project.dir, workflow, on }, { onError: (error) => toast(error.message) });
+  const post = (on: boolean) => act.mutateAsync({ project: row.project.dir, workflow, on }).catch((error: Error) => toast(error.message));
   const turnOn = (label: string) => (
     <button type="button" className="btn sm" disabled={act.isPending} onClick={() => post(true)}>
       {label}
