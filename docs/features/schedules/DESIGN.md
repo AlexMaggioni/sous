@@ -635,7 +635,10 @@ of the words of `sous:`, so a limited member cannot call it. The help does not l
 - Two `sous _round --at` with the same time, started at once, prove gate 9. The project's
   `post-checkout` hook sleeps two seconds, so the first is still starting its run when the second
   reads the entry. That is the case the mark-first order exists for.
-- `_round` with no `--at`, or with a time it cannot read, exits 2 with its usage line.
+- `_round` with no `--at`, or with a time it cannot read, exits 2 with its usage line. It reads a
+  date, a time to the minute or finer, and a zone, such as `2026-12-06T06:00Z` or
+  `2026-12-06T15:00+09:00`. A date alone, a time with no zone, or a day its month lacks is a wrong
+  call, because `Date` would read `1` as the year 2001 and `02-31` as a day in March.
 - `_round` takes the time only from its argument. It never reads a clock variable, so no setting
   of the person's shell can move the clock of a real round.
 

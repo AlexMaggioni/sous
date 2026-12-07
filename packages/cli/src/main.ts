@@ -282,12 +282,25 @@ function roundTime(args: string[]): Date {
   let at: Date | undefined;
   try {
     const parsed = parseArgs(args, { at: true });
-    if (typeof parsed.flags.at === "string" && parsed.positionals.length === 0) at = new Date(parsed.flags.at);
+    if (typeof parsed.flags.at === "string" && parsed.positionals.length === 0) at = isoTime(parsed.flags.at);
   } catch {
     // An unknown flag or an --at with no value is a wrong call too, with the same line.
   }
-  if (at === undefined || Number.isNaN(at.getTime())) throw new Usage("sous _round takes --at <ISO time>.");
+  if (at === undefined) throw new Usage("sous _round takes --at <ISO time>.");
   return at;
+}
+
+/** A date, a time to the minute or finer, and a zone, as toISOString writes it: 2026-12-06T15:00Z. */
+const ISO_TIME = /^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2})(?::\d{2}(?:\.\d{1,3})?)?(?:Z|([+-])(\d{2}):(\d{2}))$/;
+
+/** The time an ISO string names, or undefined for any other string, so 1 is never the year 2001. */
+function isoTime(text: string): Date | undefined {
+  const match = ISO_TIME.exec(text);
+  const at = new Date(text);
+  if (match === null || Number.isNaN(at.getTime())) return undefined;
+  const offset = match[2] === undefined ? 0 : (match[2] === "-" ? -1 : 1) * (Number(match[3]) * 60 + Number(match[4])) * 60_000;
+  // Date reads 02-31 as a day in March. Its wall time, read back, shows that.
+  return new Date(at.getTime() + offset).toISOString().slice(0, 16) === match[1] ? at : undefined;
 }
 
 /** A workflow's name in a start from the page: one word, never a path. */
