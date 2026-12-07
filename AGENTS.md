@@ -43,5 +43,5 @@ The code and its tests are the current state. When prose and code disagree, fix 
   and stops the push when it fails. It skips deleted branches and pushes with no new commit.
   `git push --no-verify` skips it.
 - A release is `pnpm release <version>` on `main`, after a `## <version> (unreleased)` section in
-  `CHANGELOG.md`. Pushing the tag it makes publishes. The README's Development section has the
-  rest. Never publish by hand.
+  `CHANGELOG.md`. Pushing the tag it makes publishes. `CONTRIBUTING.md` has the rest. Never
+  publish by hand.
