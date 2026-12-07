@@ -437,7 +437,7 @@ function rowOf(home: HomePaths, entry: Pick<Entry, "project" | "workflow" | "on"
 }
 
 /** The serve.json of a `sous serve` whose beat is under 90 seconds old at `now`, or null. */
-function awake(home: HomePaths, now: Date): { at: string; url: string } | null {
+export function awake(home: HomePaths, now: Date): { at: string; url: string } | null {
   let data: unknown;
   try {
     data = readState(join(home.home, "serve.json"));
