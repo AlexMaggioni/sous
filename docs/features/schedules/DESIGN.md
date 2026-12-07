@@ -354,7 +354,7 @@ any other form, which the page then shows as written:
 | Line | Words |
 | --- | --- |
 | `* * * * *` | every minute |
-| `*/n * * * *` | every n minutes |
+| `*/n * * * *`, n under 60 that divides 60 | every n minutes |
 | `m * * * *` | every hour at minute m |
 | `m h * * *` | every day at HH:MM |
 | `m h * * 1-5` | every weekday at HH:MM |
@@ -961,12 +961,13 @@ export interface ScheduleRow {
 schedules: ScheduleRow[]; // schedules.ts, the entries that are on or held
 service: boolean; // service.ts, a service file is installed
 // WorkflowView gets:
-schedule?: { cron: string; said: string; inputs: Record<string, string>; handsOff: boolean;
+schedule?: { cron: string; said?: string; inputs: Record<string, string>; handsOff: boolean;
   overseer?: string;
   rows: ScheduleRow[]; // the entries whose workflow has this name and resolves to this file
-  command?: string }; // set for a home folder's workflow: the command to type in a project
+  command?: string; // set for a home folder's workflow: the command to type in a project
+  problem?: string }; // schedules.json cannot be read
 // Run gets:
-schedule?: { workflow: string; minute: string };
+schedule?: { project: string; workflow: string; minute: string };
 ```
 
 `said` is `said(cron)` from `cron.ts`. It words the common forms and gives undefined for the rest:
@@ -1306,7 +1307,8 @@ can be written there.
     show its Problem.
 63. **`Run.schedule` carries the project**, for the mark's link.
 64. **`said` words the common cron forms only**, the page shows the line beside it, and the list
-    keeps the raw line.
+    keeps the raw line. A step of n minutes is worded only when n divides 60, since `*/7` leaves
+    four minutes between :56 and :00, and "every 7 minutes" would be false there.
 65. **The page's action calls `schedule` with `json`**, and may name a project with an entry in
     `schedules.json`.
 66. **Next shows when a schedule is on or held**, or `schedules.json` cannot be read, sorted by
