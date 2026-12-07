@@ -64,6 +64,9 @@ Look at each in light and dark, at full width and on a phone.
 - A workflow's Schedule section, with Turn on, Turn off, and a held row's reason with Turn on
   again. A workflow in the home folder shows the command to type in a project instead of a
   button.
+- A workflow whose file has a problem shows no Schedule section (decision 67). So when a schedule
+  is on and its file later breaks, the page offers no Turn off, and `sous schedule off` in the
+  terminal is the way to stop it.
 - A fired run's mark, "Started by the schedule of triager at 15:00".
 - Times read `15:00` for today, `Dec 7, 09:00` for another day, and `Dec 5 2025, 09:15` for
   another year.
