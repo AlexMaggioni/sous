@@ -199,6 +199,14 @@ test("a schedules.json that cannot be read shows its problem in the section", as
   expect(within(sec).getByText(problem)).toBeInTheDocument();
 });
 
+test("with a problem, the project's workflow shows no off line and no Turn on, since its state is not known", async () => {
+  const problem = "/home/me/.sous/schedules.json cannot be read: Unexpected end of JSON input.";
+  await show(withSchedule({ ...weekdays, problem }));
+  const sec = await section();
+  expect(sec.querySelectorAll(".row")).toHaveLength(0);
+  expect(within(sec).queryByRole("button", { name: /^Turn/ })).toBeNull();
+});
+
 test("a workflow with no schedule has no Schedule section", async () => {
   await show(withSchedule(undefined));
   await screen.findByRole("heading", { level: 2, name: "Brief" });
