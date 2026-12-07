@@ -1,15 +1,16 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { Fragment, useId, useState, type FormEvent } from "react";
-import type { InputSpec, RunRow, WorkflowView } from "../api/contract.ts";
-import { homeQuery, useStartRun } from "../api/queries.ts";
-import { formatAgo } from "../format.ts";
+import type { InputSpec, RunRow, ScheduleRow, WorkflowSchedule, WorkflowView } from "../api/contract.ts";
+import { homeQuery, useScheduleAct, useStartRun } from "../api/queries.ts";
+import { formatAgo, formatMinute } from "../format.ts";
+import { CopyButton } from "../ui/copy.tsx";
 import { FailedIcon, RunIcon } from "../ui/icons.tsx";
-import { useToast } from "../ui/toast.tsx";
+import { TOASTS, useToast } from "../ui/toast.tsx";
 import { StartSelect } from "./start-select.tsx";
 
 // E's details pane of a workflow (app.js:741-749), headed "Workflow": Start with the inputs, the
-// brief, sous check, the last runs and the source file. Above 760 wide it sits beside the stage,
+// schedule when the file has one, the brief, sous check, the last runs and the source file. Above 760 wide it sits beside the stage,
 // and at 760 or less it is the page's Details tab.
 
 /**
@@ -88,6 +89,118 @@ function StartSection({ workflow }: { workflow: WorkflowView }) {
         <span className="muted">in {workflow.project?.name ?? "the project you pick"}</span>
       </div>
     </form>
+  );
+}
+
+/** The name sous schedule on takes for `file`: its base name without .md, as the command's. */
+const scheduleName = (file: string) => (file.split("/").pop() ?? file).replace(/\.md$/, "");
+
+/** A row's state as its line says it: on with its next time, off, or held. */
+function stateOf(row: ScheduleRow): string {
+  if (row.state === "on" && row.next) return `on, next at ${formatMinute(row.next)}`;
+  return row.state;
+}
+
+/**
+ * One row of a workflow's schedule: its project, its state and its buttons. An off row has Turn on,
+ * an on row Turn off, and a held row its reason, then Turn on again and Turn off. A button posts
+ * {project, workflow, on} to /schedules, and both stay disabled while the post is out. A refusal's
+ * err shows as a toast, the way a refused start's does.
+ */
+function ScheduleLine({ row, workflow }: { row: ScheduleRow; workflow: string }) {
+  const act = useScheduleAct();
+  const toast = useToast();
+  const post = (on: boolean) => act.mutate({ project: row.project.dir, workflow, on }, { onError: (error) => toast(error.message) });
+  const turnOn = (label: string) => (
+    <button type="button" className="btn sm" disabled={act.isPending} onClick={() => post(true)}>
+      {label}
+    </button>
+  );
+  const turnOff = (
+    <button type="button" className="btn sm" disabled={act.isPending} onClick={() => post(false)}>
+      Turn off
+    </button>
+  );
+  return (
+    <div className="row plain sched">
+      <span className="t">{row.project.name}</span>
+      <span className="r">{stateOf(row)}</span>
+      {row.state === "held" && row.held ? <span className="why">{row.held}</span> : null}
+      <span className="acts">
+        {row.state === "off" ? turnOn("Turn on") : null}
+        {row.state === "held" ? turnOn("Turn on again") : null}
+        {row.state === "off" ? null : turnOff}
+      </span>
+    </div>
+  );
+}
+
+/**
+ * Not in E: the schedule of a workflow whose file has an on: block that passes the check (decision
+ * 67). It shows said beside the cron line, or the line alone when said has no words for it
+ * (decision 64), the block's inputs, hands-off and overseer, and a line per row. A project's
+ * workflow with no row yet shows an off line for its project. A home folder's workflow shows the
+ * command to type in a project in place of a Turn on of its own (decision 8), and its rows keep
+ * their buttons. A schedules.json that cannot be read shows its problem (decision 62).
+ */
+function ScheduleSection({ workflow, schedule }: { workflow: WorkflowView; schedule: WorkflowSchedule }) {
+  const name = scheduleName(workflow.file);
+  const own = workflow.project;
+  const rows = own && !schedule.rows.some((row) => row.project.dir === own.dir) ? [...schedule.rows, { project: own, workflow: name, state: "off" as const }] : schedule.rows;
+  const inputs = Object.entries(schedule.inputs);
+  return (
+    <div className="sec">
+      <h2>Schedule</h2>
+      <dl className="kv">
+        <dt>Runs</dt>
+        <dd>
+          {schedule.said ? <span>{schedule.said} </span> : null}
+          <span className="mono">{schedule.cron}</span>
+        </dd>
+        {inputs.length ? (
+          <>
+            <dt>Inputs</dt>
+            <dd>
+              {inputs.map(([input, value]) => (
+                <div key={input}>
+                  <span className="mono">{input}</span> {value}
+                </div>
+              ))}
+            </dd>
+          </>
+        ) : null}
+        <dt>Hands-off</dt>
+        <dd>{schedule.handsOff ? "yes" : "no"}</dd>
+        {schedule.overseer ? (
+          <>
+            <dt>Overseer</dt>
+            <dd>{schedule.overseer}</dd>
+          </>
+        ) : null}
+      </dl>
+      {schedule.problem ? (
+        <div className="check-line sched-note">
+          <FailedIcon />
+          <span>{schedule.problem}</span>
+        </div>
+      ) : null}
+      {schedule.command ? (
+        <div className="sched-note">
+          <p className="muted">Type this in a project to turn it on there.</p>
+          <div className="check-line">
+            <code className="mono">{schedule.command}</code>
+            <CopyButton text={schedule.command} label="Copy the command" done={TOASTS.command} />
+          </div>
+        </div>
+      ) : null}
+      {rows.length ? (
+        <div className="rows sched-rows">
+          {rows.map((row) => (
+            <ScheduleLine key={row.project.dir} row={row} workflow={name} />
+          ))}
+        </div>
+      ) : null}
+    </div>
   );
 }
 
@@ -218,6 +331,7 @@ export function WorkflowDetails({ workflow }: { workflow: WorkflowView }) {
         </div>
         <div className="details-body">
           <StartSection workflow={workflow} />
+          {workflow.schedule ? <ScheduleSection workflow={workflow} schedule={workflow.schedule} /> : null}
           <Brief brief={workflow.brief} />
           <Check workflow={workflow} />
           <LastRuns workflow={workflow} />

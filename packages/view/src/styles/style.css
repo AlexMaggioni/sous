@@ -359,6 +359,14 @@ a.row:hover { background: var(--bg-hover); }
 .row .s > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .row.plain { grid-template-columns: minmax(0, 1fr) auto; }
 .row.plain .s { grid-column: 1 / 3; }
+/* Not in E: a row of a workflow's schedule. A hold's reason wraps in full under the project and
+   its state, and the buttons sit under it. */
+.row.sched .why, .row.sched .acts { grid-column: 1 / 3; }
+.row.sched .why { color: var(--text-muted); overflow-wrap: anywhere; }
+.row.sched .acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px; }
+.sched-note { margin-top: 12px; }
+.sched-note .mono { overflow-wrap: anywhere; }
+.sched-rows { margin-top: 8px; }
 .home-needs { display: flex; flex-direction: column; gap: 16px; }
 
 .needs-card { padding: 14px 16px 16px; background: var(--bg-raised); border: 1px solid var(--border); border-left: 3px solid var(--needs); border-radius: var(--r-panel); }
