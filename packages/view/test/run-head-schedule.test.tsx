@@ -52,7 +52,10 @@ test("the schedule's name links to the workflow's page in the schedule's project
   const line = await meta(scheduled(new Date(2026, 11, 6, 15, 0)));
   const link = mark(line)?.querySelector("a");
   expect(link?.textContent).toBe("triager");
-  expect(link).toHaveAttribute("href", `/workflows/triager?project=${encodeURIComponent(PROJECT)}`);
+  // The router writes a space of the search as "+", so the test reads the href as a URL does.
+  const href = new URL(link?.getAttribute("href") ?? "", "http://127.0.0.1");
+  expect(href.pathname).toBe("/workflows/triager");
+  expect([...href.searchParams]).toEqual([["project", PROJECT]]);
 });
 
 test("a minute of another day carries its date", async () => {
