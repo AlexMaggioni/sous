@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.2.0 (unreleased)
+## 0.2.0 (2026-12-07)
 
 A breaking release. sous is a new engine. It runs a team of agent sessions that hand work to each
 other, in place of the JavaScript workflows of steps that 0.1.0 ran. Finish your old runs and stop
