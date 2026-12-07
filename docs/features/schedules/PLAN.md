@@ -463,3 +463,10 @@ recommended answer of "Choices left to the design".
   `on:` block reported a missing required input, not the missing block, fixed in 24816613.
   Under way: stage 6's browser story, stage 7's docs, and reviews of the rename and the fix. Then
   gates 12 and 14, the stage reviews of 6 and 7, and stage 8.
+- 2026-12-07. Stage 7 is done. Its docs are in a0decc0f, and the stage review left no blocker.
+  Its warnings and gate 14's one failure, a help that said nothing of the `sous:` line, are fixed
+  in 51e92d01 to 2c428ea9 (decision 73). Gate 14 passed at 2c428ea9. Stage 6's review found two
+  blockers and a warning, fixed in a346865b to f2522214 (decisions 71 and 72) and reviewed with no
+  blocker left. Gate 12 failed at f2ef62df (741cd663): at 375 wide, Home's Next cuts its next time
+  and a hold's reason. Under way: that fix, on a branch from stage 6's fixes. Then gate 12 again,
+  and stage 8.
