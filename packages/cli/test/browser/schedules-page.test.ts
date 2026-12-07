@@ -1,0 +1,243 @@
+// The schedules story of the page (schedules PLAN.md gate 12). It starts `sous serve` on the
+// schedule fixture (helpers/schedule-fixture.ts): triager on in billing-api, with the run its
+// schedule started, nightly held in web, and sweeper with no entry in billing-api.
+//
+// At 1440x900 and 375x812, in the light and the dark theme, with reduced motion:
+// - Home's Next lists triager with its project, its next time and its last run, then nightly held
+//   with the hold's reason, and the line that says what fires the schedules.
+// - triager's page shows its schedule: the cron line, the inputs, hands-off, and billing-api's row
+//   on with its next time and Turn off. nightly's page shows web's row held, with the reason, Turn
+//   on again and Turn off. At 375 they show under the Details tab.
+// - The run triager's schedule started says so in its head, at the minute it fired, and the name
+//   links to triager's page in billing-api.
+// - Each page passes axe, has no console error, page error or CSP violation, and at 375 the
+//   document is no wider than the window.
+//
+// At 1440, in each theme, on a fixture of its own: sweeper's Turn on makes its row on, sous
+// schedule's list says so, and Home lists it. Then nightly's file loses its on: block while its
+// page is open, Turn on again is refused, and the page passes axe with the refusal's toast open.
+// sous serve refuses with 409, which Chromium logs as a console error. That one line, of the post
+// to /schedules, is the only console error the story lets through.
+
+import assert from "node:assert/strict";
+import { after, test } from "node:test";
+import type { Locator, Page } from "playwright";
+import { homePaths } from "../../src/home.js";
+import { schedule } from "../../src/schedules.js";
+import { axe, closeBrowser, open, type Size, type Theme } from "../helpers/browser.js";
+import { flow, projectFlow } from "../helpers/page-schedules.js";
+import { CRON, scheduleFixture, TRIAGER_RUN, type ScheduleFixture } from "../helpers/schedule-fixture.js";
+
+after(closeBrowser);
+
+const THEMES: Theme[] = ["light", "dark"];
+const SIZES: Size[] = ["desktop", "phone"];
+
+/** How each page runs: no motion, so axe and the measures see each part at rest. */
+const OPTIONS = { reducedMotion: true };
+
+/** nightly's hold, as sous serve words it, with web under the fixture's HOME. */
+const NIGHTLY_HELD = "The on: block of nightly changed since it was turned on. Run sous schedule on nightly in ~/code/web to accept it.";
+const SERVICE_LINE = "Schedules fire while this sous serve runs. sous service install starts it at each login.";
+/** What sous schedule on says of a workflow with no on: block. */
+const REFUSAL = "nightly has no on: block, so it has no schedule.";
+/** What Chromium logs of the post that sous serve refuses with 409. */
+const REFUSED_POST = "Failed to load resource: the server responded with a status of 409 (Conflict)";
+
+const pad = (n: number) => String(n).padStart(2, "0");
+
+/**
+ * A schedule's minute as the page shows it, in local time: HH:MM when it falls today, else its
+ * month and day before it, with its year when that is not this year's (schedules DESIGN.md,
+ * "Settled before the build").
+ */
+function shown(ms: number): string {
+  const date = new Date(ms);
+  const now = new Date();
+  const clock = `${pad(date.getHours())}:${pad(date.getMinutes())}`;
+  if (date.toDateString() === now.toDateString()) return clock;
+  const day = date.toLocaleDateString("en", { month: "short", day: "numeric" });
+  return date.getFullYear() === now.getFullYear() ? `${day}, ${clock}` : `${day} ${date.getFullYear()}, ${clock}`;
+}
+
+/** The next 1 January 09:00 in local time after now, when each schedule of the fixture fires next. */
+function nextFire(): number {
+  const now = new Date();
+  const thisYear = new Date(now.getFullYear(), 0, 1, 9, 0);
+  return thisYear.getTime() > now.getTime() ? thisYear.getTime() : new Date(now.getFullYear() + 1, 0, 1, 9, 0).getTime();
+}
+
+/** The paths of the story's pages on a fixture. */
+const paths = (fixture: ScheduleFixture) => ({
+  home: "/",
+  triager: `/workflows/triager?project=${encodeURIComponent(fixture.projects["billing-api"])}`,
+  nightly: `/workflows/nightly?project=${encodeURIComponent(fixture.projects.web)}`,
+  sweeper: `/workflows/sweeper?project=${encodeURIComponent(fixture.projects["billing-api"])}`,
+  run: `/runs/${TRIAGER_RUN}`,
+});
+
+/** The section of the main column whose heading matches `name`. */
+const section = (page: Page, name: RegExp) => page.locator("#main .sec").filter({ has: page.getByRole("heading", { level: 2, name }) });
+
+/** A text with its runs of white space as one space. */
+const squeeze = (text: string | null) => (text ?? "").replace(/\s+/g, " ").trim();
+
+/** The text of each part of a row: its title, its right side, each line under them, and a hold's reason. */
+async function partsOf(row: Locator): Promise<string[]> {
+  return (await row.locator(":scope > .t, :scope > .r, :scope > .s > span, :scope > .why").allTextContents()).map(squeeze);
+}
+
+/** The facts of a schedule's list, as "term: value". */
+async function factsOf(sched: Locator): Promise<string[]> {
+  const terms = await sched.locator("dl > dt").allTextContents();
+  const values = await sched.locator("dl > dd").allTextContents();
+  return terms.map((term, index) => squeeze(`${term}: ${values[index]}`));
+}
+
+/** At 375, a workflow's page shows its sections under its Details tab, so it opens that tab. */
+async function details(page: Page, size: Size): Promise<void> {
+  if (size === "phone") await page.getByRole("tab", { name: "Details" }).click();
+}
+
+/** Fails when the document is wider than the window. */
+async function fits(page: Page): Promise<void> {
+  await page.evaluate("document.fonts.ready.then(() => true)");
+  const [wide, window] = (await page.evaluate("[document.documentElement.scrollWidth, window.innerWidth]")) as [number, number];
+  assert.ok(wide <= window, `The document at ${page.url()} is ${wide} wide in a window of ${window}.`);
+}
+
+const fixture = await scheduleFixture({ after });
+const url = await fixture.world.serve([], fixture.here);
+const at = paths(fixture);
+
+/** What each page of the sweep shows once it has its data. */
+const PAGES: Array<{ name: string; path: string; check(page: Page, size: Size): Promise<void> }> = [
+  {
+    name: "Home",
+    path: at.home,
+    async check(page) {
+      const next = section(page, /^Next\b/);
+      await next.waitFor({ state: "visible" });
+      assert.equal(squeeze(await next.getByRole("heading", { level: 2 }).textContent()), "Next 2");
+      const rows = next.getByRole("link");
+      assert.equal(await rows.count(), 2, "Next has a row for triager and one for nightly.");
+      assert.deepEqual(await partsOf(rows.nth(0)), ["triager", `billing-api, next at ${shown(nextFire())}`, "Last run done"]);
+      assert.deepEqual(await partsOf(rows.nth(1)), ["nightly", "web, held", NIGHTLY_HELD]);
+      assert.equal(await rows.nth(0).getAttribute("href"), at.triager);
+      assert.equal(await rows.nth(1).getAttribute("href"), at.nightly);
+      await next.getByText(SERVICE_LINE, { exact: true }).waitFor({ state: "visible" });
+    },
+  },
+  {
+    name: "triager's page",
+    path: at.triager,
+    async check(page, size) {
+      await details(page, size);
+      const sched = section(page, /^Schedule$/);
+      await sched.waitFor({ state: "visible" });
+      assert.deepEqual(await factsOf(sched), [`Runs: ${CRON}`, "Inputs: label feature", "Hands-off: yes"]);
+      const row = sched.locator(".sched");
+      assert.equal(await row.count(), 1, "triager has one row, billing-api's.");
+      assert.deepEqual(await partsOf(row), ["billing-api", `on, next at ${shown(nextFire())}`]);
+      await row.getByRole("button", { name: "Turn off" }).waitFor({ state: "visible" });
+      assert.equal(await row.getByRole("button", { name: /^Turn on/ }).count(), 0, "An on row has no Turn on.");
+    },
+  },
+  {
+    name: "nightly's page",
+    path: at.nightly,
+    async check(page, size) {
+      await details(page, size);
+      const sched = section(page, /^Schedule$/);
+      await sched.waitFor({ state: "visible" });
+      const row = sched.locator(".sched");
+      await row.getByRole("button", { name: "Turn on again" }).waitFor({ state: "visible" });
+      await row.getByRole("button", { name: "Turn off" }).waitFor({ state: "visible" });
+      assert.deepEqual(await partsOf(row), ["web", "held", NIGHTLY_HELD]);
+    },
+  },
+  {
+    name: "the run triager's schedule started",
+    path: at.run,
+    async check(page) {
+      const mark = page.locator("#main").getByText("Started by the schedule of");
+      await mark.waitFor({ state: "visible" });
+      assert.equal(squeeze(await mark.textContent()), `Started by the schedule of triager at ${shown(fixture.minute)}`);
+      assert.equal(await mark.getByRole("link", { name: "triager" }).getAttribute("href"), at.triager);
+    },
+  },
+];
+
+for (const size of SIZES) {
+  for (const theme of THEMES) {
+    test(`the schedules show at ${size} in ${theme}`, async (t) => {
+      for (const each of PAGES) {
+        await t.test(each.name, async () => {
+          const story = await open(new URL(each.path, url).href, size, theme, OPTIONS);
+          await each.check(story.page, size);
+          await axe(story.page);
+          if (size === "phone") await fits(story.page);
+          await story.close();
+        });
+      }
+    });
+  }
+}
+
+for (const theme of THEMES) {
+  test(`Turn on makes the row on and Home lists it, and a refusal's toast passes axe, at 1440 in ${theme}`, async (t) => {
+    const own = await scheduleFixture(t);
+    const ownUrl = await own.world.serve([], own.here);
+    const ownAt = paths(own);
+    const billing = own.projects["billing-api"];
+    const story = await open(new URL(ownAt.sweeper, ownUrl).href, "desktop", theme, OPTIONS);
+    const { page } = story;
+
+    // sweeper has no entry: billing-api's row is off, with Turn on. Turn on makes it on.
+    const row = section(page, /^Schedule$/).locator(".sched");
+    await row.getByRole("button", { name: "Turn on" }).waitFor({ state: "visible" });
+    assert.deepEqual(await partsOf(row), ["billing-api", "off"]);
+    await axe(page);
+    await row.getByRole("button", { name: "Turn on" }).click();
+    await row.getByRole("button", { name: "Turn off" }).waitFor({ state: "visible" });
+    assert.deepEqual(await partsOf(row), ["billing-api", `on, next at ${shown(nextFire())}`]);
+    const listed: string[] = [];
+    schedule(homePaths(own.world.home), [], true, billing, (text) => listed.push(text));
+    const rows = (JSON.parse(listed.join("\n")) as { schedules: Array<{ project: string; workflow: string; state: string }> }).schedules;
+    assert.equal(rows.find((r) => r.project === billing && r.workflow === "sweeper")?.state, "on", "sous schedule lists sweeper on in billing-api.");
+    await axe(page);
+
+    // Home lists sweeper in Next.
+    await page.goto(new URL(ownAt.home, ownUrl).href);
+    const next = section(page, /^Next\b/);
+    const sweeper = next.getByRole("link", { name: /^sweeper\b/ });
+    await sweeper.waitFor({ state: "visible" });
+    assert.deepEqual(await partsOf(sweeper), ["sweeper", `billing-api, next at ${shown(nextFire())}`]);
+    assert.equal(await sweeper.getAttribute("href"), ownAt.sweeper);
+    assert.equal(squeeze(await next.getByRole("heading", { level: 2 }).textContent()), "Next 3");
+    await axe(page);
+
+    // nightly's file loses its block while its page shows Turn on again, so sous serve refuses it.
+    await page.goto(new URL(ownAt.nightly, ownUrl).href);
+    const again = section(page, /^Schedule$/).getByRole("button", { name: "Turn on again" });
+    await again.waitFor({ state: "visible" });
+    projectFlow(own.projects.web, "nightly", flow());
+    const logged: string[] = [];
+    page.on("console", (message) => {
+      if (message.type() === "error") logged.push(`${message.location().url} ${message.text()}`);
+    });
+    await again.click();
+    const toast = page.locator(".toast", { hasText: REFUSAL });
+    await toast.waitFor({ state: "visible" });
+    await axe(page);
+    assert.ok(await toast.isVisible(), "The refusal's toast is still open after axe.");
+
+    // sous serve answers the refusal with 409, and Chromium logs each answer that is not ok as a
+    // console error. That one line, of the post to /schedules, is the refusal itself, so the story
+    // takes it out of the page's problems. Any other problem still fails the story.
+    assert.deepEqual(logged, [`${new URL("/schedules", ownUrl).href} ${REFUSED_POST}`]);
+    story.problems.splice(story.problems.indexOf(`console error: ${REFUSED_POST}`), 1);
+
+    await story.close();
+  });
+}
