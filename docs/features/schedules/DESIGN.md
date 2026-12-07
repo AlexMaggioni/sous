@@ -103,9 +103,12 @@ Where they are removed:
   removal, so a unit test calls `runCommand` in a process that has `SOUS_MEMBER` set.
   Route commands keep `SOUS_RUN_ID`, as today, and stay unlimited.
 - **`sous serve`.** It calls `forgetMemberMark()` when it starts (decision 22). The terminals it
-  opens for Join, the browser it opens and the runs its round starts then never get them. Stage 1
-  builds this, with the rest of the marker. Its test is weak until stage 3: a `sous serve` started
-  with the marker shows the page, since the page never goes through the check.
+  opens for Join and the browser it opens then never get them. A run its round starts gets a
+  worker with `personEnv()` either way, but `launchRun` first runs `git worktree add` with serve's
+  own environment, and the project's git hooks run there. Stage 1 builds the call. Stage 3 makes
+  its test strong: a project whose `post-checkout` hook writes `SOUS_MEMBER` to a file, a schedule
+  that fires in a `sous serve` started with the marker, and the file reads "unset". `sous _round`
+  calls `forgetMemberMark()` at its start too, for the same git and hooks.
 - **The service file.** It keeps a short list of variables (decision 11), and these two are not in
   it.
 - **The tests.** `test/with-temp-home.mjs` removes `SOUS_RUN_ID` already. It removes `SOUS_MEMBER`
@@ -450,7 +453,7 @@ The list prints one line per entry, with times in local time as `YYYY-MM-DD HH:M
 
 ```
 triager in ~/code/app, 0 * * * *: on, next at 2026-12-06 16:00. Its last run 20261206-150000-ab12 is running.
-scout in ~/code/app, */15 * * * *: on, next at 2026-12-06 16:15. Its last run 20261206-153000-cd34 is done. Skipped 2026-12-06 16:00: The run could not start: The input label is required. Give it as --label <value>.
+scout in ~/code/app, */15 * * * *: on, next at 2026-12-06 16:15. Its last run 20261206-153000-cd34 is done. Skipped 2026-12-06 16:00: The run could not start: on.inputs: The input label is required. Give it as --label <value>.
 digest in ~/code/app: held. The on: block of digest changed since it was turned on. Run sous schedule on digest in ~/code/app to accept it.
 audit in ~/code/app, 30 2 * * 1: off.
 ```
@@ -528,10 +531,20 @@ it as a skip at each minute the schedule matches.
 
 ### The round
 
-`round(home, now, deps)` in `packages/cli/src/schedules.ts` does one round. It takes the time as an
-argument, so tests drive it with a fake clock. `deps.start` starts a run the way `sous run` does
-(below), and `deps.resume` resumes one (stage 4). `main.ts` passes both in, as it passes
+`round(home, now, deps)` in `packages/cli/src/schedules.ts` does one round and returns the ids of
+the runs it started. It takes the time as an argument, so tests drive it with a fake clock.
+`deps.start` starts a run the way `sous run` does (below) and returns its id, and `deps.resume`
+resumes one (stage 4, so it is optional until then). `main.ts` passes both in, as it passes
 `pageAction` to `serve` today, so `schedules.ts` does not import `main.ts`.
+
+```ts
+type Fire = { project: string; workflow: string; on: OnBlock; minute: string };
+type RoundDeps = { start(fire: Fire): string; resume?(id: string): Promise<void> };
+```
+
+`latest(cron, after, upTo)` in `cron.ts` gives the last matching minute after `after` and at or
+before `upTo`, or nothing. It walks real minutes in local time and skips days and hours that
+cannot match, as `next` does.
 
 For each entry that is on:
 
@@ -539,22 +552,39 @@ For each entry that is on:
    minute of `now`, and go to the next entry.
 2. `minute = latest(cron, handled, now)`. When there is none, go to the next entry. When several
    minutes passed, `latest` gives the last one, so the schedule fires once (the missed round).
-3. Under the lock, read the entry again. When its `handled` is at `minute` or later, another
-   process handled it, so go to the next entry. Otherwise set `handled` to `minute`.
+3. Under the lock, read the entry again. When it is off now, or its hash is not the one the hold
+   test saw, a `sous schedule off` or `on` came in between, so go to the next entry. When its
+   `handled` is at `minute` or later, another process handled it, so go to the next entry.
+   Otherwise set `handled` to `minute`.
 4. Still under the lock, read the record of `lastRun`. When `shownStatus` gives `running`,
    `waiting` or `interrupted`, push a skip, "Its last run <id> is running." ("is waiting for you",
    "is interrupted"), write the entry and go to the next entry. `done`, `failed` and `stopped`
    do not skip, and neither does a run that is gone. Gate 7 says "runs or waits". Its script
-   counts `interrupted` as running, as `PLAN.md`'s skip rule does.
+   counts `interrupted` as running, as `PLAN.md`'s skip rule does. The owner's triager is
+   hands-off, so it never waits. The proof of the wait uses a second schedule with no
+   `hands_off`, and an interrupted run, which needs a killed worker, is proved in a test of
+   `round` itself.
 5. Write the entry and let go of the lock.
 6. Start the run with `deps.start`. On success, under the lock, set `lastRun` to its id. When it
    throws, such as for a workflow with problems now, push a skip whose reason reads "The run could
-   not start: <message>".
+   not start: <message>", and leave `lastRun` as it was.
+7. Wait for the event loop's next turn (`setImmediate`) before the next entry, so the beat's timer
+   can run between two starts.
+
+An entry whose work throws, such as for a `lastRun` record that does not parse, gets a skip with
+the message as its reason, and the round goes on to the next entry. One bad record never stops the
+other schedules. A `schedules.json` that does not parse stops the whole round, as it stops `sous
+schedule` (stage 2), and `sous serve` prints the round's failure each 30 seconds until it is fixed.
 
 The lock covers the mark and the skip test, not the start (decision 19). `launchRun` makes a
 worktree and can take longer than the lock's ten seconds. The mark comes first, so a second
 process that runs the same round finds the minute handled and starts nothing. A process that dies
 between the mark and the start loses that minute's run, and the next minute fires as usual.
+
+`lastRun` is set after the start, so the skip test of a second process can miss a run that is
+still starting. That needs two processes that run rounds, such as two `sous serve`, and a start
+that takes longer than the gap to the schedule's next minute. The two runs then overlap once.
+sous accepts that (decision 42). One `sous serve` never overlaps its own rounds.
 
 A fired run is `sous run <workflow>` in the project, with `on.inputs` as its inputs, `--hands-off`
 when `hands_off` is true, and `--overseer` when `overseer` is set. `deps.start` calls `startRun` in
@@ -564,6 +594,11 @@ same path (decision 27).
 - `startRun` falls back to a prompt run when no workflow file has the name. So `deps.start` first
   finds the file with `findWorkflow(name, project, home.workflows)`, and throws a `Problem` when
   it is gone, the way `startFromPage` does. The file can go between the hold test and the start.
+- `deps.start` builds the parsed command by hand, with `on.inputs` as its inputs and the two
+  flags. It never turns an input into a flag, since an input named `team` would read as `--team`.
+- A fired run reports the file's own problems, `fileProblems`, and not the problems of binding
+  the inputs again, which would name a missing input twice. The skip's reason is one line, with
+  the problems joined by a space and no file path.
 - `startRun` takes one more argument, the schedule's mark, and passes it to `launchRun`. `Launch`
   and `launchRun` take one more field, `schedule`, and write it to the record:
 
@@ -573,8 +608,10 @@ same path (decision 27).
 schedule?: { project: string; workflow: string; minute: string };
 ```
 
-`sous status <run>` prints "Started by the schedule of triager at 15:00." under its first line
-when the record has it.
+`sous status <run>` prints "Started by the schedule of triager at 2026-12-06 15:00." under its
+first line when the record has it, with the minute in local time. `statusText` lives in `show.ts`,
+so the time's format, `local()`, moves from `schedules.ts` into `show.ts`, which `schedules.ts`
+imports already. The other way round would be an import cycle.
 
 ### A round on a given clock
 
@@ -585,28 +622,44 @@ of the words of `sous:`, so a limited member cannot call it. The help does not l
 
 - A test turns a schedule on, then runs `sous _round --at` with a time after the cron's next
   minute. It needs no `sous serve` and no wait for a real minute.
-- Two `sous _round --at` with the same time, started at once, prove gate 9.
+- Two `sous _round --at` with the same time, started at once, prove gate 9. The project's
+  `post-checkout` hook sleeps two seconds, so the first is still starting its run when the second
+  reads the entry. That is the case the mark-first order exists for.
+- `_round` with no `--at`, or with a time it cannot read, exits 2 with its usage line.
 - `_round` takes the time only from its argument. It never reads a clock variable, so no setting
   of the person's shell can move the clock of a real round.
 
 ### The timer and the awake file
 
-`sous serve` runs a round when it starts and then each 30 seconds (decision 6). A round that throws
-prints "sous: the round failed: <message>" on stderr and the next round runs as usual. A round
-runs to its end before the next one starts.
+`sous serve` runs a round when it starts and then 30 seconds after the last round ends (decision
+6). A round that throws prints "sous: the round failed: <message>" on stderr and the next round
+runs as usual. A round runs to its end before the next one starts. In `sous serve`, a schedule
+fires within 30 seconds of its minute. On the fake clock of `_round`, it fires at the minute.
+
+`serve(home, options, perform, io)` takes the round as `options.round(now)` and the gap as
+`options.every`, which is 30000 milliseconds unless a test gives less. Both timers start after
+the server listens, since the beat holds the URL. `stop()` clears both timers, waits for a round
+that is under way, and removes `serve.json`.
 
 It writes `<home>/serve.json` when it starts and then each 30 seconds, on a timer of its own
-beside the round's (decisions 18 and 31). A long round, such as one that starts several worktrees, does
-not delay the beat.
+beside the round's (decisions 18 and 31). Starting a run blocks the process, since `launchRun`
+runs git and waits on locks, so the beat waits for at most one run's start. The round yields
+between entries, so a round that starts several runs never holds the beat longer than that. A
+`post-checkout` hook that runs longer than 90 seconds still makes the home read as asleep.
 
 ```json
 { "pid": 4242, "url": "http://127.0.0.1:4318", "beat": "2026-12-06T15:00:30.000Z" }
 ```
 
-The home is awake when `beat` is less than 90 seconds old. When `sous serve` stops, it removes the
-file when the file still holds its own pid. A file that a killed process left goes stale in 90
-seconds. With two `sous serve` on one home, each writes its own beat over the other's, and the home
-reads as awake while either runs.
+The URL has no slash at its end. The home is awake when `beat` is less than 90 seconds old. When
+`sous serve` stops, it removes the file when the file still holds its own pid. A file that a
+killed process left goes stale in 90 seconds. With two `sous serve` on one home, each writes its
+own beat over the other's, and the home reads as awake while either runs. When the one that wrote
+last stops, it removes the file, and the home reads as asleep until the other's next beat, at most
+30 seconds later.
+
+Every `sous serve` now writes `serve.json` and runs rounds, the browser stories' too. With no
+`schedules.json` a round does nothing.
 
 The awake notice reads "Nothing fires schedules now. Run sous serve, or sous service install to
 start it at each login." `sous schedule` and `sous schedule on` print it when an entry is on and
@@ -972,7 +1025,7 @@ can be written there.
 | --- | --- |
 | 1 | `errors.ts` (new: `Usage` and `Problem`), `limits.ts` (new: the check and its messages), `home.ts` (`memberMark`, `personEnv`, `forgetMemberMark`), `workflow.ts` (the key, the list of words and the check), `main.ts` (`limit` in `main()`, the marker in `joinRun`), `loop.ts` (the marker in `step.env`), `runs.ts` (`startWorker` with `personEnv()`), `command.ts` (no `SOUS_MEMBER` for a route command), `helpers.ts` (the inherited line), `serve.ts` (`forgetMemberMark` at its start), `test/with-temp-home.mjs` and `test/helpers/world.ts` (`SOUS_MEMBER` dropped), the implement-ticket example's two guards, `test/live/world.ts` and the live refusal stories |
 | 2 | `cron.ts` (new), `workflow.ts` (the `on:` block, its check, `on` and `frontmatter` from `parseWorkflow`), `runs.ts` (`loadWorkflow` passes them through), `store.ts` (`lockFile`, `readState`, `writeState`), `schedules.ts` (new: the state file, on, off, the list, the hold), `main.ts` (the `schedule` command and its help) |
-| 3 | `schedules.ts` (the round), `runs.ts` and `store.ts` (the `schedule` mark), `main.ts` (`deps.start`, the mark through `startRun`, `_round`, `sous status`), `serve.ts` (the round's timer, the beat's timer, `serve.json`) |
+| 3 | `cron.ts` (`latest`), `schedules.ts` (the round), `runs.ts` and `store.ts` (the `schedule` mark), `show.ts` (the line in `sous status`, and `local()`), `main.ts` (`deps.start`, the mark through `startRun`, `_round`), `serve.ts` (the round's timer, the beat's timer, `serve.json`) |
 | 4 | `recovery.ts` (new), `main.ts` (`deps.resume`), `schedules.ts` (one call) |
 | 5 | `service.ts` (new), `home.ts` (`keptEnv`, `userHome`), `packages/harnesses/src` (`folderVariables`), `main.ts` (the `service` command, its help, and the program it passes), the by-hand check's script, then `TOUCHES_MACHINE` in its own commit |
 | 6 | `api.ts`, `serve.ts` (the `/schedules` action), `packages/view/src` (the contract and three pages) |
@@ -997,7 +1050,8 @@ can be written there.
   The harnesses export only what the cli calls, and the cli calls it.
 - An exported value needs an importer in `src`. The test fails on one that only tests import. So
   each new file exports only what another file of `src` calls, and its tests go through those.
-- A source file has at most 850 lines and a function at most 250. `main.ts` has 743, so the
+- A source file has at most 850 lines and a function at most 250. `main.ts` had 743 before stage
+  2 and has about 750 after it, and stage 3 adds about 30, so the
   `schedule` and `service` commands keep their work in `schedules.ts` and `service.ts`, and
   `main.ts` only dispatches. The round is a loop over entries that calls a function per step, so
   it stays far under 250.
@@ -1020,7 +1074,8 @@ can be written there.
    so a restart of `sous serve` or of the machine loses none. It never resumes a run that was
    interrupted before the first round on this home, nor one whose worker died before any round
    saw it running.
-6. **The round** runs at `sous serve`'s start and each 30 seconds.
+6. **The round** runs at `sous serve`'s start and 30 seconds after the last one ends. A schedule
+   fires within 30 seconds of its minute.
 7. **`overseer`** sits under `on` beside `hands_off`.
 8. **A home folder's workflow** shows the command on its page in place of the Turn on button.
 9. **Skips.** sous keeps the last 20 per schedule.
@@ -1066,8 +1121,8 @@ can be written there.
     `forgetMemberMark()`.
 30. **The login-folder variables** come from `folderVariables()`, a new export of the harnesses'
     entry, so their names stay in the adapters.
-31. **The beat** of `serve.json` has a timer of its own, so a long round does not make the home
-    read as asleep.
+31. **The beat** of `serve.json` has a timer of its own, and the round yields between entries, so
+    the beat waits for at most one run's start.
 32. **`sous _round --at <time>`** runs one round on a given clock, for tests and proof scripts. It
     is internal and not a word of `sous:`, so a limited member cannot call it.
 33. **`Usage` and `Problem`** move from `main.ts` into a pure `errors.ts`, so `limits.ts`,
@@ -1088,3 +1143,15 @@ can be written there.
     a scout whose required input the block gives passes the check.
 41. **The help keeps its 24 lines.** The two `sous run "<prompt>"` lines become one to make room
     for `sous schedule`, since raising the cap would weaken a test.
+42. **Two processes can overlap one schedule's runs once**, when a start takes longer than the gap
+    to the next minute. `lastRun` is set after the start, outside the lock. Setting it under the
+    lock would need a bound on how long a run may take to start, which sous does not have.
+43. **The round reads the entry again under the lock**, and starts nothing when it is off now or
+    its hash changed, so a `sous schedule off` during a round wins.
+44. **A fired run reports the file's own problems**, on one line, so a missing input shows once.
+45. **One entry's failure is that entry's skip.** The round goes on to the other entries. Only a
+    `schedules.json` that does not parse stops a round.
+46. **`sous status`** shows the schedule's minute with its date, in the list's format.
+47. **`sous serve` takes the round and its gap as options**, starts its timers after it listens,
+    and stops them in `stop()`. `serve.json`'s URL has no slash at its end.
+48. **`sous _round`** forgets the marker at its start, as `sous serve` does.

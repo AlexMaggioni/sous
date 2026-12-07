@@ -379,6 +379,14 @@ recommended answer of "Choices left to the design".
 39. A Codex member's sandbox stays as it is, and the owner tries a Codex scout by hand.
 40. `sous check` binds `on.inputs` when no `--input` flag is given.
 41. The help keeps 24 lines, and the two prompt lines of `sous run` become one.
+42. Two processes can overlap one schedule's runs once, when a start outlasts the gap to the next
+    minute.
+43. The round reads the entry again under the lock, so a turn-off during a round wins.
+44. A fired run reports the file's own problems, on one line.
+45. One entry's failure is that entry's skip, and the round goes on.
+46. `sous status` shows the schedule's minute with its date.
+47. `sous serve` takes the round and its gap as options, and stops its timers in `stop()`.
+48. `sous _round` forgets the marker at its start.
 
 ## State
 
