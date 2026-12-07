@@ -75,7 +75,8 @@ const SERVICE_LINE = "Schedules fire while this sous serve runs. sous service in
 /**
  * One schedule of Next, linking to its workflow's page in its project: the workflow, the project
  * and the next time, or "held". Under them, each row has its last run's status, then a held row
- * its reason and an on row its last skip.
+ * its reason and an on row its last skip. Each text wraps where it does not fit, so a phone shows
+ * it whole (style.css, .row.next).
  */
 function NextRow({ row }: { row: ScheduleRow }) {
   const held = row.state === "held";
@@ -86,7 +87,7 @@ function NextRow({ row }: { row: ScheduleRow }) {
   ];
   const lines = said.filter((line) => line !== "");
   return (
-    <Link className="row plain" to="/workflows/$name" params={{ name: row.workflow }} search={{ project: row.project.dir }}>
+    <Link className="row plain next" to="/workflows/$name" params={{ name: row.workflow }} search={{ project: row.project.dir }}>
       <span className="t">{row.workflow}</span>
       <span className="r">
         {row.project.name}, {when}
