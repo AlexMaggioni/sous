@@ -97,9 +97,14 @@ async function sdkTurn(cwd: string, prompt: string, options: Partial<Options> = 
   return messages;
 }
 
-/** The fake started as a person starts it in a terminal. stdin stays open, as a terminal's does. */
+/**
+ * The fake started as a person starts it in a terminal. stdin stays open, as a terminal's does, and
+ * no member's marker is set, as in a terminal sous did not start.
+ */
 function byHand(args: string[], person: string | undefined, cwd?: string): Promise<{ code: number | null; stderr: string }> {
   const env = { ...process.env };
+  delete env.SOUS_MEMBER;
+  delete env.SOUS_RUN_ID;
   if (person === undefined) delete env.FAKE_PERSON;
   else env.FAKE_PERSON = person;
   const child = spawn(CLAUDE, args, { env, stdio: ["pipe", "pipe", "pipe"], ...(cwd ? { cwd } : {}) });
@@ -441,7 +446,7 @@ describe("the fake claude's rules", () => {
     assert.equal(logged.length, 1);
     const { pid, ...rest } = logged[0]!;
     assert.equal(typeof pid, "number");
-    assert.deepEqual(rest, { program: "claude", byHand: true, sessionId: step.sessionId, cwd: realpathSync(c.cwd), args, person: "Also keep KIWI in mind." });
+    assert.deepEqual(rest, { program: "claude", byHand: true, sessionId: step.sessionId, cwd: realpathSync(c.cwd), args, person: "Also keep KIWI in mind.", sousMember: null, sousRunId: null });
     const recalled = await c.run({ prompt: "Recall your words.", resume: step.sessionId });
     assert.equal(recalled.text, "PLUM KIWI");
   });

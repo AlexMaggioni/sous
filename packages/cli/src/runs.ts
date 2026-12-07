@@ -12,7 +12,7 @@
 import { spawn } from "node:child_process";
 import { closeSync, existsSync, openSync, readFileSync } from "node:fs";
 import { projectHasAgent, resolveAgent } from "./agents.js";
-import { ensureHome, type HomePaths } from "./home.js";
+import { ensureHome, personEnv, type HomePaths } from "./home.js";
 import { copyInto, createNotes, makePlace, projectCopy, topOf } from "./place.js";
 import { shownStatus } from "./show.js";
 import {
@@ -48,7 +48,8 @@ function signal(target: number, name: NodeJS.Signals): void {
 /**
  * Starts the run's worker, detached, with its output in worker.log. The run counts as running from
  * here, with no end time or reason. A worker that cannot start, such as in a folder that is gone,
- * leaves the run failed with the reason, and this throws it.
+ * leaves the run failed with the reason, and this throws it. The worker gets the person's
+ * environment, without SOUS_MEMBER and SOUS_RUN_ID, so a run a member starts is not limited by its line.
  */
 export function startWorker(run: RunPaths, cwd: string): void {
   locked(run, () => {
@@ -59,7 +60,7 @@ export function startWorker(run: RunPaths, cwd: string): void {
       delete r.reason;
     });
     const log = openSync(run.workerLog, "a");
-    const child = spawn(process.execPath, [...process.execArgv, process.argv[1]!, "_worker", run.id], { cwd, detached: true, stdio: ["ignore", log, log] });
+    const child = spawn(process.execPath, [...process.execArgv, process.argv[1]!, "_worker", run.id], { cwd, env: personEnv(), detached: true, stdio: ["ignore", log, log] });
     closeSync(log);
     // A spawn that fails says so in an event after this, and gives no pid now.
     child.on("error", () => {});
@@ -75,14 +76,24 @@ export function startWorker(run: RunPaths, cwd: string): void {
 
 /**
  * The workflow a name stands for, with its inputs bound, or the problems that keep it from running.
- * Undefined when no file has the name.
+ * Undefined when no file has the name. `on` and `frontmatter` are parseWorkflow's. `fileProblems`
+ * are the file's own, without those of binding `given`.
  */
 export function loadWorkflow(name: string, given: Record<string, string>, projectDir: string, homeWorkflows: string) {
   const file = findWorkflow(name, projectDir, homeWorkflows);
   if (!file) return undefined;
   const parsed = parseWorkflow(readFileSync(file, "utf8"), file);
   const bound = bindInputs({ name: parsed.workflow?.name ?? name, inputs: parsed.inputs, brief: parsed.workflow?.brief ?? "" }, given);
-  return { file, workflow: parsed.workflow, problems: [...parsed.problems, ...bound.problems], brief: bound.brief, inputs: bound.inputs };
+  return {
+    file,
+    workflow: parsed.workflow,
+    on: parsed.on,
+    frontmatter: parsed.frontmatter,
+    problems: [...parsed.problems, ...bound.problems],
+    fileProblems: parsed.problems,
+    brief: bound.brief,
+    inputs: bound.inputs,
+  };
 }
 
 /** What a run starts with. */
@@ -104,6 +115,8 @@ export interface Launch {
   overseer?: string;
   envFile?: string;
   parent?: RunRecord["parent"];
+  /** The schedule that started the run, when one did. */
+  schedule?: RunRecord["schedule"];
   /** The run's id, when the caller picked it. */
   id?: string;
   /** Changes the team once its agents are known, such as sous run --set does. It may throw. */
@@ -141,6 +154,7 @@ export function launchRun(launch: Launch): RunPaths {
   if (launch.envFile !== undefined) record.envFile = launch.envFile;
   if (setup) record.setup = true;
   if (launch.parent) record.parent = launch.parent;
+  if (launch.schedule) record.schedule = launch.schedule;
   createRun(run, record);
   createNotes(made.folder);
   for (const path of missing) appendNote(run, `The project has no ${path}, so sous did not copy it into the worktree.`);

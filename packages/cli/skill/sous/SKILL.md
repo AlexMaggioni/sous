@@ -49,3 +49,32 @@ kill. Never merge, push or `sous discard` unless the user asks.
 Its frontmatter names the members under `team:` and the routes under each member's `to:`, and its
 body is the brief. Show the user the file before you save it, then run `sous check <name>` until it
 passes.
+
+`sous: [run, status]` on a member, or at the top, lets it call only those `sous` commands from its
+shell, and `sous: false` none. No line means any command. `sous help` and `sous version` always
+work. A member with no line of its own takes the top line. When you are a member and a `sous`
+command exits 2 with a message that starts "The member <name> may", your line refuses it. Work
+without it, and never unset `SOUS_MEMBER` or `SOUS_RUN_ID` to get past it.
+
+## Run it on a schedule
+
+An `on:` block makes a workflow fire on a cron line, in the machine's local time. Quote the line:
+
+```yaml
+on:
+  schedule: "0 * * * *"   # minute hour day-of-month month day-of-week, numbers only
+  inputs: { label: bug }  # the run's inputs
+  hands_off: true         # nobody is there to answer
+```
+
+Run `sous schedule on <name>` in the project to turn it on, `sous schedule off <name>` to turn it
+off, and `sous schedule` to list each schedule with its next time, last run and last skip. A
+schedule fires only while `sous serve` runs. When the command says "Nothing fires schedules now",
+tell the user to run `sous serve`, or `sous service install` to start it at each login. Install the
+service only when the user asks.
+
+A scout is a workflow on a schedule that finds work and starts a run for each item with
+`sous run <workflow> --ticket "<text>"`. Give it `place: folder` and `sous: [run, status]`, and
+`hands_off: true` in its `on:` block. Have it claim each item before it starts the run, such as by
+moving a ticket to In Progress, so the next scout leaves it. The `examples/` folder of the sous
+repository has three scouts, for a folder of tickets, Linear and GitHub.

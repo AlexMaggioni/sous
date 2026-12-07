@@ -9,21 +9,24 @@
 // for its name, with a config for each file that has it, and a config file that does not parse
 // gives no config.
 
-import type { AgentChip, AgentRow, AgentView, InputSpec, McpConfig, McpRow, McpView, MemberAvatar, Program, Project, RunRow, SkillRow, SkillView, UsedBy, WorkflowMember, WorkflowRow, WorkflowView } from "@sous-run/view";
+import type { AgentChip, AgentRow, AgentView, InputSpec, McpConfig, McpRow, McpView, MemberAvatar, Program, Project, RunRow, ScheduleRow, SkillRow, SkillView, UsedBy, WorkflowMember, WorkflowRow, WorkflowSchedule, WorkflowView } from "@sous-run/view";
 import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
-import { basename, join, resolve } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
 import { createHarness } from "@sous-run/harnesses";
 import { parse as parseToml } from "smol-toml";
 import { projectHasAgent, readAgentFile, serverNames, splitFrontmatter, type Read } from "./agents.js";
-import { graphOf, knownProjects, projectOf, runRow } from "./api.js";
+import { graphOf, knownProjects, projectOf, runRow, scheduleRowOf } from "./api.js";
 import { pickAvatar } from "./avatar.js";
+import { said } from "./cron.js";
+import { Problem } from "./errors.js";
 import { topRuns } from "./helpers.js";
 import { userHome, type HomePaths } from "./home.js";
 import { topOf } from "./place.js";
 import { redactKnownCredentials, redactText } from "./redact.js";
+import { rowsFor } from "./schedules.js";
 import { shownStatus } from "./show.js";
 import { listRuns, readRecord, runPaths, type RunPaths, type RunRecord } from "./store.js";
-import { addSetup, parseWorkflow, SETUP, type Team, type Workflow } from "./workflow.js";
+import { addSetup, parseWorkflow, SETUP, type OnBlock, type Team, type Workflow } from "./workflow.js";
 
 /** How many of a workflow's runs its page lists. */
 const RUNS_SHOWN = 5;
@@ -36,7 +39,7 @@ interface Places {
 
 const placesOf = (home: HomePaths, cwd: string): Places => {
   const records = topRuns(home).flatMap((run) => readRecord(run) ?? []);
-  return { here: projectOf(cwd), projects: knownProjects(projectOf(cwd), records) };
+  return { here: projectOf(cwd), projects: knownProjects(home, projectOf(cwd), records) };
 };
 
 /** A place's order in the lists: the projects in turn, then the user's. */
@@ -54,10 +57,17 @@ const USER_PLACE = "~";
  * The row of a detail page. ?project=~ takes the user's row, or none when the user has no row of
  * that name. Any other ?project takes that project's row, else the user's, and a dir no known
  * project has gives none. Without ?project, as a typed URL has it, the serve folder's row, else the
- * user's, else the first other project's by name.
+ * user's, else the first other project's by name. `key` is what a row is known by, its name unless
+ * the caller says otherwise.
  */
-function pickRow<T extends { name: string; project?: Project }>(places: Places, rows: T[], name: string, project: string | undefined): T | undefined {
-  const named = rows.filter((row) => row.name === name);
+function pickRow<T extends { name: string; project?: Project }>(
+  places: Places,
+  rows: T[],
+  name: string,
+  project: string | undefined,
+  key: (row: T) => string = (row) => row.name,
+): T | undefined {
+  const named = rows.filter((row) => key(row) === name);
   const user = named.find((row) => !row.project);
   if (project === USER_PLACE) return user;
   if (project !== undefined) return named.find((row) => row.project?.dir === project) ?? (places.projects.some((one) => one.dir === project) ? user : undefined);
@@ -320,7 +330,42 @@ function teamOf(workflow: Workflow, dir: string): Team {
   return team;
 }
 
-function workflowViewOf(flow: Flow, places: Places, agents: Agents, runs: Array<{ run: RunPaths; record: RunRecord }>): WorkflowView {
+/** A path by its real path, or resolved when it is not there, so a link and its target compare equal. */
+function realOf(path: string): string {
+  try {
+    return realpathSync(path);
+  } catch {
+    return resolve(path);
+  }
+}
+
+/**
+ * Whether the flow's file is in the home's workflows folder. It is the user's, or a project's whose
+ * .sous/workflows is that folder, as the home folder's project is under the service with the
+ * default SOUS_HOME (decision 72).
+ */
+const inHomeWorkflows = (home: HomePaths, flow: Flow) => !flow.project || realOf(dirname(flow.file)) === realOf(home.workflows);
+
+/**
+ * The schedule of a workflow whose file has an on: block and no problem: the block, said's words
+ * for its cron line, and the entries whose workflow resolves to this file from their project. A
+ * home folder's workflow gets the command to type in a project (decision 8), wherever it is read
+ * from (decision 72). A schedule-state.json that cannot be read gives no rows and its problem.
+ */
+function scheduleOf(home: HomePaths, flow: Flow, on: OnBlock): WorkflowSchedule {
+  let rows: ScheduleRow[] = [];
+  let problem: string | undefined;
+  try {
+    rows = rowsFor(home, flow.file, new Date()).map(scheduleRowOf);
+  } catch (error) {
+    if (!(error instanceof Problem)) throw error;
+    problem = error.message;
+  }
+  const command = inHomeWorkflows(home, flow) ? `sous schedule on ${basename(flow.file, ".md")}` : undefined;
+  return keep({ cron: on.schedule, said: said(on.schedule), inputs: on.inputs, handsOff: on.handsOff, overseer: on.overseer, rows, command, problem });
+}
+
+function workflowViewOf(home: HomePaths, flow: Flow, places: Places, agents: Agents, runs: Array<{ run: RunPaths; record: RunRecord }>): WorkflowView {
   const row = workflowRowOf(flow, agents, runs);
   const shown: RunRow[] = runs.slice(0, RUNS_SHOWN).map(({ run, record }) => runRow(run, record));
   const source = redactKnownCredentials(flow.source);
@@ -356,6 +401,7 @@ function workflowViewOf(flow: Flow, places: Places, agents: Agents, runs: Array<
     team: graphOf({ team, workflow: { name: workflow.name, file: workflow.file } }, []),
     runs: shown,
     source,
+    ...(workflow.on ? { schedule: scheduleOf(home, flow, workflow.on) } : {}),
   };
 }
 
@@ -428,12 +474,17 @@ export function workflowRows(home: HomePaths, cwd: string): WorkflowRow[] {
   );
 }
 
-/** GET /api/workflows/<name>?project=<dir>: one workflow with its members, team, last runs and source. */
+/**
+ * GET /api/workflows/<name>?project=<dir>: one workflow with its members, team, last runs and
+ * source. When no workflow has that name, the file of that base name, by the same project rules,
+ * since a schedule and its run name a workflow by its file's base name. A name match wins.
+ */
 export function workflowView(home: HomePaths, cwd: string, name: string, project?: string): WorkflowView | undefined {
   const places = placesOf(home, cwd);
-  const flow = pickRow(places, flowsOf(home, places), name, project);
+  const flows = flowsOf(home, places);
+  const flow = pickRow(places, flows, name, project) ?? pickRow(places, flows, name, project, (row) => basename(row.file, ".md"));
   if (!flow) return undefined;
-  return workflowViewOf(flow, places, agentsOf(places), runsByFile(home).get(resolve(flow.file)) ?? []);
+  return workflowViewOf(home, flow, places, agentsOf(places), runsByFile(home).get(resolve(flow.file)) ?? []);
 }
 
 function allAgents(home: HomePaths, places: Places): { agents: Agents; rows: Array<{ agent: Agent; row: AgentRow }> } {

@@ -1,7 +1,7 @@
 # Reference
 
 The details of sous that the [README](../README.md) leaves out. [The design](features/teams/DESIGN.md)
-records each choice.
+records each choice, and [the schedules design](features/schedules/DESIGN.md) those of schedules.
 
 ## Commands
 
@@ -20,10 +20,12 @@ Everything your agent and the page do is a command you can type. `sous help` lis
 | `sous stop <run>`, `sous resume <run>` | stops a run and keeps its sessions, and goes on after a stop, a failure or a kill |
 | `sous discard <run>` | deletes a run that ended, with its worktrees and branches |
 | `sous check <workflow or agent>` | names the problems of a workflow or agent file |
-| `sous serve [--port N] [--no-open]` | opens the page |
+| `sous serve [--port N] [--no-open]` | opens the page, and fires the schedules while it runs |
+| `sous schedule [on\|off <workflow>]` | turns a workflow's schedule on or off in this project, or lists the schedules |
+| `sous service install\|uninstall\|status` | installs the service that runs `sous serve` at each login, removes it, or says whether it runs |
 
-`--json` on `run`, `status` and `wait` prints JSON for an agent to read. `--wait` on `run`
-follows the run and prints its result.
+`--json` on `run`, `status`, `wait`, `schedule` and `service` prints JSON for an agent to read.
+`--wait` on `run` follows the run and prints its result.
 
 ## How a run works
 
@@ -32,8 +34,9 @@ prompt is the brief, then the messages that wait. The turn runs in the member's 
 through the Claude Agent SDK on your Claude Code, or through `codex app-server`. When a turn ends
 without a handoff, sous tells the member to continue. It never guesses that an agent is done.
 
-Everything is a file under `~/.sous`. No service runs between runs. Each run has one worker
-process, and `sous resume` starts a new one from the files.
+Everything is a file under `~/.sous`. Each run has one worker process, and `sous resume` starts a
+new one from the files. Between runs, only `sous serve` runs, when you start it or the service
+does. It fires the schedules and resumes a run whose worker died.
 
 ## Install
 
@@ -101,6 +104,7 @@ Member options:
 | `place` | `worktree` gives the member a worktree of its own |
 | `to` | the routes: a list of names, or a map from name to route options |
 | `helpers` | `false` keeps the member from starting helpers. They are allowed by default |
+| `sous` | the `sous` commands the member may call from its shell, as [the `sous:` line](#the-sous-line) says |
 
 Route options:
 
@@ -147,6 +151,53 @@ Nobody watches a member, so it never stops at a permission prompt.
 To keep a member away from a tool, name it in the agent file's `disallowedTools`, or leave it out
 of `tools`.
 
+## The `sous:` line
+
+A member can call `sous` from its shell, as you do. `sous:` at the top of a workflow's frontmatter,
+or on a member, sets which commands it may call:
+
+```yaml
+sous: false              # no member may call sous, other than help and version
+start: scout
+team:
+  scout:
+    sous: [run, status]  # this member may call these two
+    to: [done]
+  writer:
+    to: [done]           # no line of its own, so the top line holds
+```
+
+| Value | The member may call |
+| --- | --- |
+| no key | any command |
+| `false` or `[]` | none |
+| `[run, status]` | only these |
+
+- The words are `run`, `wait`, `status`, `log`, `tell`, `approve`, `join`, `stop`, `resume`,
+  `discard`, `check`, `serve`, `schedule`, `service`, `help` and `version`. A word covers the
+  command with any subcommand, so `schedule` allows `sous schedule on`. `help` and `version`
+  always work.
+- A member's own line wins over the top line. A member with no line of its own, the overseer and
+  the setup member too, takes the top line. A run from a prompt or from `--team` has no line.
+- A helper whose workflow has no top line takes its starter's line.
+- `sous check` names a bad line, such as "sous: takes false or a list of sous commands."
+
+sous knows a member by two variables that each turn gets: `SOUS_RUN_ID`, the run's id, and
+`SOUS_MEMBER`, the member's name. A refused call exits 2 with "The member triager may call sous
+run and sous status. sous discard is not one of them.", or for `false` "The member triager may
+not call sous, other than sous help and sous version. sous discard is refused." The run's thread
+gets the note "The member triager called sous discard, which its sous: line does not allow. It
+may call sous run and sous status."
+
+A run that a member starts with `sous run` is not limited by that member's line. Its members have
+the lines of their own workflow. A route's command has `SOUS_RUN_ID` and no `SOUS_MEMBER`, so it
+may call any command, and so may the page, which acts for you. When `SOUS_MEMBER` names a run or
+member that sous cannot find, the call exits 2 and says to unset `SOUS_MEMBER` and `SOUS_RUN_ID`.
+
+The line keeps a member to its job. It is not a security boundary. A member that unsets
+`SOUS_MEMBER` calls `sous` as you. It covers the `sous` command only. `helpers: false` turns off
+the `start` tool.
+
 ## Helpers and setup
 
 - A member starts a helper with the tool `start(name, prompt)`. The name is a saved workflow, an
@@ -160,6 +211,177 @@ of `tools`.
 - `copy:` in a workflow or in `.sous/config.json` lists files git ignores to copy into a new
   worktree. `--env-file <path>` reaches each turn and route command. `.sous/secrets.env` reaches
   route commands only.
+
+## Schedules
+
+A workflow runs on a schedule when its frontmatter has an `on:` block:
+
+```md
+---
+inputs:
+  label: { type: string, required: true }
+on:
+  schedule: "0 * * * *"
+  inputs: { label: bug }
+  hands_off: true
+place: folder
+sous: [run, status]
+team:
+  scout:
+    to: [done]
+---
+Start a ticket run with sous run for each open issue with the label {{label}}.
+```
+
+| Key | Meaning |
+| --- | --- |
+| `schedule` | required. A cron line, in quotes |
+| `inputs` | the run's inputs, as `--<input> <value>` gives them. Values are strings, numbers or `true` and `false` |
+| `hands_off` | `true` runs it as `--hands-off` |
+| `overseer` | an agent that answers in your place, as `--overseer <agent>` |
+
+### The cron line
+
+A cron line has five fields, in the machine's local time: minute (0-59), hour (0-23), day of month
+(1-31), month (1-12) and day of week (0-7, where 0 and 7 are Sunday). A field is a list of parts
+split on commas. A part is `*`, a number, a range such as `1-5`, or a step such as `*/15` or
+`1-30/5`. Names such as `mon` and forms such as `@hourly` are problems. When both day fields are
+other than `*`, a day matches when either matches. Quote the line, since YAML reads a value that
+starts with `*` as an alias.
+
+`sous check` names the problems of the block. A bad line reads like "on.schedule: the hour field
+has 24, and hours go from 0 to 23." It also names a line that matches no time in the next five
+years, an input the workflow does not declare, and a required input that `on.inputs` leaves out. A
+workflow with a problem in its block does not run by hand either.
+
+A minute in the hour that daylight saving time skips never comes, so it never fires. A minute in
+the hour it repeats comes twice, and can fire twice.
+
+### Turning it on
+
+Run `sous schedule on <workflow>` in the project. The project is the folder you're in, as for
+`sous run`, and the command takes the workflow's name, never a path. It checks the file's own
+problems, the ones a fired run would meet, and exits 1 with them, printed as `sous check` prints
+them. A file with no `on:` block exits 1 with "scout has no on: block, so it has no schedule.",
+even when it has a required input. Then it prints:
+
+```
+The schedule of scout is on in /Users/me/code/app. It runs next at 2026-12-06 16:00.
+```
+
+`sous schedule off <workflow>` prints "The schedule of scout is off in /Users/me/code/app." A
+workflow in `~/.sous/workflows` has a schedule of its own in each project where you turn it on.
+
+`sous schedule` lists each schedule, then the workflows of this project and of `~/.sous/workflows`
+that have an `on:` block and no schedule here, as off. Times are local:
+
+```
+triager in ~/code/app, 0 * * * *: on, next at 2026-12-06 16:00. Its last run 20261206-150000-ab12 is running.
+scout in ~/code/app, */15 * * * *: on, next at 2026-12-06 16:15. Its last run 20261206-153000-cd34 is done. Skipped 2026-12-06 16:00: Its last run 20261206-153000-cd34 is running.
+digest in ~/code/app, 0 9 * * *: held. The on: block of digest changed since it was turned on. Run sous schedule on digest in ~/code/app to accept it.
+audit in ~/code/app, 30 2 * * 1: off.
+```
+
+Under `--json`, the list prints `{ awake, schedules }`. `awake` is `{ at, url }`, or null when
+nothing is awake. Each schedule has `project`, `workflow`, `file`, `cron`, `state` (`on`, `off` or
+`held`), `held` with the reason, `next`, `lastRun` as `{ id, status }`, and `lastSkip` as
+`{ at, minute, reason }`. `on` and `off` print the one schedule in the same shape.
+
+### When it fires
+
+While `sous serve` runs, it checks the schedules when it starts and 30 seconds after each check
+ends, so a schedule fires within 30 seconds of its minute. A fired run is `sous run <workflow>` in
+the project, with `on.inputs` as its inputs, and `--hands-off` and `--overseer` when the block sets
+them. `sous status <run>` then says "Started by the schedule of scout at 2026-12-06 16:00."
+
+- When `sous serve` wasn't running at several of a schedule's minutes, its next check fires once,
+  for the last of them.
+- A minute that started before you turned the schedule on never fires, and neither does one that
+  passed while it was off or held.
+- sous skips a minute while the schedule's own last run is running, waits for you, or is
+  interrupted, with a reason such as "Its last run <run> is running." The runs that a fired run
+  starts don't count. sous also skips a minute whose run cannot start, with "The run could not
+  start:" and the file's problems. It keeps the last 20 skips, and the list shows the last one.
+
+A schedule is held, and fires nothing, while:
+
+- its project folder is gone
+- no workflow of its name is in the project or in `~/.sous/workflows`
+- its frontmatter cannot be read
+- its `on:` block changed since you turned it on. A comment or spacing is not a change. Run
+  `sous schedule on <workflow>` again to accept it
+
+It fires at its next minute once the file is back as it was, or once you turn it on again. A
+problem elsewhere in the file is not a hold. It is a skip at each minute the schedule matches.
+
+### Awake
+
+`sous serve` writes `~/.sous/serve.json`, with its `pid`, its `url` and a `beat` time, each 30
+seconds, and removes it when it stops. The home is awake while the beat is less than 90 seconds
+old. When a schedule is on and nothing is awake, `sous schedule` and `sous schedule on` print
+"Nothing fires schedules now. Run sous serve, or sous service install to start it at each login."
+
+Two `sous serve` on one home both check the schedules, and a lock keeps each schedule to one run
+per minute. A check that fails prints "sous: the round failed: <message>", and the next one runs
+as usual. A `schedule-state.json` that cannot be read makes `sous schedule` exit 1 with
+"<home>/schedule-state.json cannot be read: <reason>.", and nothing fires until you fix it.
+
+## Recovery
+
+While `sous serve` runs, each check also resumes a run whose worker died. That holds for any run,
+whether you typed it, started it on the page, or a schedule fired it.
+
+- sous resumes a run when an earlier check saw it running and this one finds it interrupted.
+  `~/.sous/recovery.json` keeps the runs it saw, across a restart of `sous serve` or of the
+  machine.
+- A worker killed by SIGKILL or SIGHUP, a crash or a power cut leaves its run interrupted. A run
+  you stop with `sous stop`, or whose worker gets SIGTERM, as a clean shutdown sends, ends stopped
+  and stays stopped. A run that waits for you or failed stays as it is.
+- sous resumes a run at most three times, at least a minute apart. Each resume adds the note "The
+  run's worker stopped, so sous resumed the run (1 of 3)." After the third, it adds "sous resumed
+  this run 3 times after its worker stopped, and stops trying. Run sous resume <run> to try
+  again.", and the run stays interrupted.
+- A run whose worker died before any check saw it running, or that was interrupted before the
+  first check on this home, stays interrupted. `sous resume <run>` goes on with it.
+- A resume that fails adds the note "sous could not resume the run: <message>".
+
+## The service
+
+`sous service install` installs a service that runs `sous serve --no-open` at each login, and
+starts it now, so the schedules fire whenever you're logged in. It works on macOS and Linux, and
+exits 1 elsewhere with "sous service works on macOS and Linux."
+
+| | macOS | Linux |
+| --- | --- | --- |
+| The service | the launchd agent `run.sous.serve` | the systemd user unit `sous-serve.service` |
+| Its file | `~/Library/LaunchAgents/run.sous.serve.plist` | `${XDG_CONFIG_HOME:-~/.config}/systemd/user/sous-serve.service` |
+| Its log | `~/.sous/serve.log` | the journal |
+
+- The service runs in your home folder, so its page lists your home folder as the first project.
+  It starts again 10 seconds after it fails.
+- The file holds the PATH of the shell that ran `sous service install`, and `SOUS_HOME`,
+  `XDG_CONFIG_HOME`, `CLAUDE_CONFIG_DIR` and `CODEX_HOME` when that shell sets them. Run
+  `sous service install` again after you upgrade `sous` or change your PATH.
+- The file holds no token or key. A fired run uses the logins in the folders of Claude Code and
+  Codex. If you log in to Claude Code only with `CLAUDE_CODE_OAUTH_TOKEN` in your shell, a fired
+  run fails at its first turn, with the login error in its thread.
+- When a 0.1.0 service file is still there, install exits 1, changes nothing, and prints the two
+  commands that remove it.
+- `sous service uninstall` stops the service and removes its file.
+
+`sous service status` prints the file, the PATH it holds, whether the service runs, and whether
+`sous serve` is awake:
+
+```
+Service file: /Users/me/Library/LaunchAgents/run.sous.serve.plist
+PATH: /opt/homebrew/bin:/usr/bin:/bin
+Running: yes
+sous serve: awake at http://127.0.0.1:4318
+```
+
+Under `--json`, install prints `{ file, label, program, path }`, uninstall prints `{ removed }`,
+and status prints `{ installed, file, path, running, awake, url, old }`, where `old` is a 0.1.0
+service file that is still there, or null.
 
 ## The page
 
@@ -188,6 +410,16 @@ and your home folder. A click on a group's head folds it, and the page remembers
 - Cmd+K (Ctrl+K) searches runs, workflows, agents, skills and MCP servers by name, title, project
   and description. Enter opens the one you pick. Cmd+B (Ctrl+B) hides the sidebar, and the page
   remembers it.
+- Home has a Next section while a schedule is on or held. It lists each one by its next time, held
+  ones last, with its project, its last run, and its last skip or why it is held. It also shows
+  when `schedule-state.json` cannot be read. When no service is installed, it says that the
+  schedules fire while this `sous serve` runs.
+- A workflow whose file passes `sous check` and has an `on:` block has a Schedule section: its cron
+  line and what it means in words, its inputs, whether it runs hands-off, its overseer, and a row
+  per project. An off row has Turn on, an on row Turn off, and a held row says why, with Turn on
+  again and Turn off. The buttons do what `sous schedule on` and `off` do in that project. A
+  workflow in `~/.sous/workflows` shows the command to type in a project instead of Turn on.
+- A run that a schedule started says so in its head, and links to the workflow.
 
 The page works at 1440 pixels wide and on a phone, in light and dark. Its motion is short, and it
 keeps the fades and drops the movement when the system asks for reduced motion.
@@ -214,7 +446,8 @@ ln -s "$(npm root --global)/@sous-run/cli/skill/sous" ~/.agents/skills/sous   # 
 
 ## Files
 
-The home is `~/.sous`, or the folder `SOUS_HOME` names.
+The home is `~/.sous`, or the folder `SOUS_HOME` names. A relative `SOUS_HOME` is read from the
+folder where `sous` starts.
 
 | Path | What it holds |
 | --- | --- |
@@ -222,6 +455,10 @@ The home is `~/.sous`, or the folder `SOUS_HOME` names.
 | `runs/<run>/` | `run.json`, the record; `messages.jsonl`, the thread; `members.json`, each member's session and turns; `transcripts/`; `worker.log` |
 | `worktrees/<run>/` | the run's worktree, on the branch `sous/<run>` |
 | `workflows/` | the workflows every project can run |
+| `schedule-state.json` | each schedule: its project and workflow, whether it is on, its last run and its last 20 skips |
+| `recovery.json` | the runs that recovery saw running, and how often it resumed each |
+| `serve.json` | the `pid`, `url` and `beat` of the `sous serve` that runs |
+| `serve.log` | what the service printed, on macOS |
 
 sous 0.1.0 kept other files in the same home. This sous leaves them as they are and ignores them.
 The [changelog](../CHANGELOG.md) says what changed, and how to stop the 0.1.0 service and

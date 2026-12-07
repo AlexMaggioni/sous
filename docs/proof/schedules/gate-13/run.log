@@ -1,0 +1,126 @@
+# gate 13, commit 116d2178, 2026-12-07T03:40:44Z, SOUS_LIVE=1
+== a round after the next top of the hour fires the textkit scout; it claims TK-1 and TK-2, starts one ticket run for each with the claimed text, leaves TK-3 in Backlog, ends done, and its record has schedule
+textkit is ready in /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.tOgDsX/project
+   textkit copied to the world's project with setup-textkit.sh, with ticket.md and scout.md
+   the Status lines before the scout:
+     TK-1.md: Status: Todo
+     TK-2.md: Status: Todo
+     TK-3.md: Status: Backlog
+   $ sous schedule on scout
+     exit 0
+     stdout: The schedule of scout is on in /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.tOgDsX/project. It runs next at 2026-12-07 13:00.
+     stdout: Nothing fires schedules now. Run sous serve, or sous service install to start it at each login.
+   handled 2026-12-07T03:40:00.000Z, so the next top of the hour is 2026-12-07T04:00:00.000Z; the round runs a minute after it
+   $ sous _round --at 2026-12-07T04:01:00.000Z
+     exit 0
+     stdout: 20261207-124045-14c4
+     the fired run's workflow: "scout"
+   $ sous wait 20261207-124045-14c4 --timeout 45
+     exit 0
+     stdout: Started a ticket run for each Todo ticket.
+   the scout's run
+     status: "done"
+     schedule: {"project":"/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.tOgDsX/project","workflow":"scout","minute":"2026-12-07T04:00:00.000Z"}
+     handsOff: true
+   $ sous status 20261207-124045-14c4
+     exit 0
+     stdout: 20261207-124045-14c4  done  scout
+     stdout: Started by the schedule of scout at 2026-12-07 13:00.
+     stdout: folder: /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.tOgDsX/project
+     stdout: 
+     stdout: #1 person -> scout: Start a ticket run for each ticket in `tickets/` that is ready. A ticket is ready when ...
+     stdout: #2 scout -> done: Started a ticket run for each Todo ticket.
+     no refusal note in run 20261207-124045-14c4
+     the scout's sous run calls printed on stderr: nothing
+   the ticket runs
+     ticket runs: 20261207-124045-2126 20261207-124046-f12e
+     run 20261207-124045-2126, status "running", inputs.ticket:
+       | # wordCount says an empty text has one word
+       | 
+       | Status: In progress
+       | 
+       | wordCount("") returns 1. It should return 0. A text of only spaces, such as "   ", should also
+       | return 0, and leading or trailing spaces should not count as words: wordCount("  a b ") is 2.
+     run 20261207-124046-f12e, status "running", inputs.ticket:
+       | # slugify leaves a dash at the end
+       | 
+       | Status: In progress
+       | 
+       | slugify("Hello, World!") returns "hello-world-". A slug never starts or ends with a dash, so it
+       | should return "hello-world". slugify("--Rock & Roll--") should return "rock-roll".
+     the two runs' tickets are the texts of TK-1.md and TK-2.md as they are now, claimed, one each
+   the Status lines after the scout
+     TK-1.md: Status: In progress
+     TK-2.md: Status: In progress
+     TK-3.md: Status: Backlog
+     git status in the project:
+        M tickets/TK-1.md
+        M tickets/TK-2.md
+   ok
+== the round at the next top of the hour fires the scout again; it ends done and starts no ticket run, and the files stay as they were
+   the ticket runs from step 1 still run: 20261207-124045-2126 "running" 20261207-124046-f12e "running" 
+   $ sous _round --at 2026-12-07T05:00:00.000Z
+     exit 0
+     stdout: 20261207-124047-e370
+     the fired run's workflow: "scout"
+   $ sous wait 20261207-124047-e370 --timeout 45
+     exit 0
+     stdout: Started a ticket run for each Todo ticket.
+     status: "done"
+     schedule: {"project":"/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.tOgDsX/project","workflow":"scout","minute":"2026-12-07T05:00:00.000Z"}
+     ticket runs after the second scout: 20261207-124045-2126 20261207-124046-f12e
+     runs in the home: 20261207-124045-14c4 20261207-124045-2126 20261207-124046-f12e 20261207-124047-e370
+     the tickets' files: 4a0c87c774fab6f94d0e7391e609e8deaf34e41b  -
+   $ sous status
+     exit 0
+     stdout: 20261207-124047-e370  done         Started a ticket run for each Todo ticket.
+     stdout: 20261207-124046-f12e  running      Implement this ticket in the current folder. Ticket: # slugify leav...
+     stdout: 20261207-124045-2126  running      Implement this ticket in the current folder. Ticket: # wordCount sa...
+     stdout: 20261207-124045-14c4  done         Started a ticket run for each Todo ticket.
+   stop the ticket runs
+   $ sous stop 20261207-124045-2126
+     exit 0
+     stdout: Run 20261207-124045-2126 is stopped.
+   $ sous stop 20261207-124046-f12e
+     exit 0
+     stdout: Run 20261207-124046-f12e is stopped.
+     20261207-124045-2126's status: "stopped"
+     20261207-124046-f12e's status: "stopped"
+   ok
+== after sous stop, no worker or fake of the world's runs is left
+     no worker of the world's runs, and no process in their groups, is alive
+   ok
+== scout.test.ts: the scout on the fakes
+✔ a scheduled scout claims the two Todo tickets of textkit and starts a ticket run for each, and its next round starts none (1792.888ms)
+ℹ tests 1
+ℹ suites 0
+ℹ pass 1
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 1956.388459
+   ok
+== live story 20: the textkit scout on a schedule, every turn on haiku at low effort
+     kept /Users/alexmaggioni/Documents/Code/orchestrator/.claude/worktrees/agent-a6d80faa3abd1a973/docs/proof/schedules/gate-13/live-20261206-224051-c9c1: scout done schedule 2026-12-07T04:00:00.000Z
+     kept /Users/alexmaggioni/Documents/Code/orchestrator/.claude/worktrees/agent-a6d80faa3abd1a973/docs/proof/schedules/gate-13/live-20261206-224102-c3e0: ticket stopped
+     kept /Users/alexmaggioni/Documents/Code/orchestrator/.claude/worktrees/agent-a6d80faa3abd1a973/docs/proof/schedules/gate-13/live-20261206-224103-ab4b: ticket stopped
+     kept /Users/alexmaggioni/Documents/Code/orchestrator/.claude/worktrees/agent-a6d80faa3abd1a973/docs/proof/schedules/gate-13/live-20261206-224115-65f4: scout done schedule 2026-12-07T05:00:00.000Z
+     TK-1.md: Status: In progress
+     TK-2.md: Status: In progress
+     TK-3.md: Status: Backlog
+  ✔ story 20: a scheduled scout claims the two Todo tickets of textkit and starts a ticket run for each, and its next round starts none (33406.809541ms)
+  ℹ world: /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-live-dg6uxU
+  ℹ run 20261206-224051-c9c1: Started a ticket run for each ready ticket:
+  ℹ models: 4 sessions, 27 answers, all on claude-haiku-5-5; 12 tool calls, none to advisor
+ℹ tests 1
+ℹ pass 1
+ℹ fail 0
+ℹ skipped 0
+ℹ duration_ms 33840.795042
+     exit 0; whole output in /Users/alexmaggioni/Documents/Code/orchestrator/.claude/worktrees/agent-a6d80faa3abd1a973/docs/proof/schedules/gate-13/live.log
+   ok
+== after the live story, no worker or program of its runs is left
+     no worker of the world's runs, and no process in their groups, is alive
+   ok
+gate 13: all steps passed

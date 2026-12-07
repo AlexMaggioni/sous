@@ -1,0 +1,134 @@
+# gate 02, commit 6e158ed8, 2026-12-07T04:21:38Z
+== a route command of a sous: false member calls sous status and sous log and is not limited
+   $ sous run --wait --json closed
+     exit 0
+     stdout: {"id":"20261206-232138-6701","status":"done","result":"Finished.\n\nThe command `bash /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.un8f5t/route.sh closed` passed. It printed nothing."}
+     stderr: run 20261206-232138-6701
+     stderr: #1 person -> quiet: Triage the issues.
+     stderr: #2 quiet -> done (the command passed): Finished.
+     stderr:    sous: The member quiet called sous status, which its sous: line does not allow. It may call n...
+   the member's own turn: sous status is refused, so the line holds in this run
+     turn.code: 2
+     turn.err: sous: The member quiet may not call sous, other than sous help and sous version. sous status is refused.
+   its route command, bash route.sh, called sous status and sous log
+     closed.env: unset 20261206-232138-6701
+     closed.codes: 0 0
+     closed.status.err: 
+     closed.log.err: 
+     sous status printed run 20261206-232138-6701
+     run 20261206-232138-6701 is done: the handoff went through
+     one refusal note in run 20261206-232138-6701, the turn's
+   ok
+== a run a sous: [run] scout starts: its worker, member and route command call sous unlimited
+   $ sous run --wait --json scout
+     exit 0
+     stdout: {"id":"20261206-232140-2dce","status":"done","result":"Started the second run."}
+     stderr: run 20261206-232140-2dce
+     stderr: #1 person -> scout: Scout the issues.
+     stderr: #2 scout -> done: Started the second run.
+     stderr:    sous: The member scout called sous status, which its sous: line does not allow. It may call s...
+   the scout's turn ran sous run second, then sous status
+     started.code: 0
+     started.err: 
+     second run: 20261206-232140-0463
+     scout-status.err: sous: The member scout may call sous run. sous status is not one of them.
+   $ sous wait 20261206-232140-0463 --timeout 30
+     exit 0
+     stdout: Finished.
+     stdout: 
+     stdout: The command `bash /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.DeHuhz/route.sh second` passed. It printed nothing.
+     run 20261206-232140-0463 is done, so its worker was not refused as the scout
+   the second run's member, in its own turn
+     worker.env: worker 20261206-232140-0463
+     worker.codes: 0 0
+     worker.err: 
+   the second run's route command
+     second.env: unset 20261206-232140-0463
+     second.codes: 0 0
+     second.status.err: 
+     no refusal note in run 20261206-232140-0463
+     one refusal note in run 20261206-232140-2dce, the scout's own sous status
+     nothing in run 20261206-232140-0463 names the scout
+   ok
+== a helper from a prompt takes its starter's line: reader may call sous log, sous status exits 2
+   $ sous run --wait --json plan
+     exit 0
+     stdout: {"id":"20261206-232142-93e9","status":"done","result":"Planned."}
+     stderr: run 20261206-232142-93e9
+     stderr: #1 person -> lead: Plan the work.
+     stderr: #2 reader -> lead: Parser read.
+     stderr: #3 lead -> done: Planned.
+     helper run 20261206-232142-354c: top line ["log"], reader's own line null
+     status.code: 2
+     status.err: sous: The member reader may call sous log. sous status is not one of them.
+     log.code: 0
+     note in run 20261206-232142-354c: The member reader called sous status, which its sous: line does not allow. It may call sous log.
+   ok
+== a helper from a workflow with no line takes its starter's: reader may call sous status, sous log exits 2
+   $ sous run --wait --json plan
+     exit 0
+     stdout: {"id":"20261206-232144-fd39","status":"done","result":"Planned."}
+     stderr: run 20261206-232144-fd39
+     stderr: #1 person -> lead: Plan the work.
+     stderr: #2 reader -> lead: Parser read.
+     stderr: #3 lead -> done: Planned.
+     helper run 20261206-232144-f232: top line ["status"], reader's own line null
+     status.code: 0
+     log.code: 2
+     log.err: sous: The member reader may call sous status. sous log is not one of them.
+   ok
+== a starter with no line gives none: the helper's member calls sous status and sous log
+   $ sous run --wait --json plan
+     exit 0
+     stdout: {"id":"20261206-232146-f50a","status":"done","result":"Planned."}
+     stderr: run 20261206-232146-f50a
+     stderr: #1 person -> lead: Plan the work.
+     stderr: #2 reader -> lead: Parser read.
+     stderr: #3 lead -> done: Planned.
+     helper run 20261206-232146-53eb: top line undefined, reader's own line null
+     status.code: 0
+     log.code: 0
+     no refusal note in run 20261206-232146-53eb
+   ok
+== sous-line-removal.test.ts
+✔ a run a limited member starts with sous run has no SOUS_MEMBER in its route command, and its own member calls sous freely (2323.091833ms)
+✔ a run a limited member starts with sous run keeps its own sous: line, not the starter's (4576.207584ms)
+✔ a route command of a member with sous: false calls sous and is not limited, while the member's own turn is (3359.297708ms)
+✔ runCommand gives its command no SOUS_MEMBER, even when its own process has one (27.667917ms)
+✔ a schedule that fires in a sous serve started with SOUS_MEMBER and SOUS_RUN_ID runs its git hooks without them, and the page and its JSON still serve (3375.906417ms)
+ℹ tests 5
+ℹ suites 0
+ℹ pass 5
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 13961.141625
+   ok
+== sous-line-helpers.test.ts
+✔ a helper from a prompt takes the starter member's own line, and its member is refused what the line leaves out (6295.463958ms)
+✔ a helper from a workflow with no line takes the starter's line, here the starter team's top line (2650.8015ms)
+✔ a helper from a workflow with a top line keeps its own top line (3066.860875ms)
+✔ a member of the helper's workflow with its own line keeps it (1674.701917ms)
+✔ a starter with no line gives none, so the helper's member may call any command (1907.617041ms)
+ℹ tests 5
+ℹ suites 0
+ℹ pass 5
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 16340.134083
+   ok
+== example-workflows.test.ts: the implement-ticket guards refuse a member's shell
+✔ implement-ticket's lock-tests.sh and checks.sh refuse a member's shell, which has SOUS_MEMBER, and change nothing (867.049084ms)
+ℹ tests 1
+ℹ suites 0
+ℹ pass 1
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 1056.6285
+   ok
+gate 02: all steps passed

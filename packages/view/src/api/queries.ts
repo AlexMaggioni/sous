@@ -10,6 +10,7 @@ import type {
   McpView,
   Project,
   Run,
+  ScheduleRequest,
   SkillRow,
   SkillView,
   StartRequest,
@@ -117,6 +118,20 @@ export function useStartRun() {
   return useMutation({
     mutationFn: (request: StartRequest) => postJson("/runs", request),
     onSettled: () => void queries.invalidateQueries({ queryKey: homeQuery().queryKey }),
+  });
+}
+
+/**
+ * POST /schedules with a ScheduleRequest, from a row of a workflow's schedule, as sous schedule on
+ * or off in the row's project. Once it settles, every workflow and home read again, so the row and
+ * Next show the new state. A refused post rejects with sous serve's err.
+ */
+export function useScheduleAct() {
+  const queries = useQueryClient();
+  return useMutation({
+    mutationFn: (request: ScheduleRequest) => postJson("/schedules", request),
+    onSettled: () =>
+      Promise.all([queries.invalidateQueries({ queryKey: ["workflow"] }), queries.invalidateQueries({ queryKey: homeQuery().queryKey })]),
   });
 }
 

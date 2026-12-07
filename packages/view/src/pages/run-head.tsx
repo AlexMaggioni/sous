@@ -5,6 +5,7 @@ import { Link, useNavigate } from "@tanstack/react-router";
 import { useRef, useState } from "react";
 import { forgetRun, useRunAct, useShortPath, type RunAct } from "../api/queries.ts";
 import type { Run, RunStatus } from "../api/contract.ts";
+import { formatMinute } from "../format.ts";
 import { CopyButton } from "../ui/copy.tsx";
 import { MemberIcon, RunIcon, StoppedIcon } from "../ui/icons.tsx";
 import { focusQuiet } from "../ui/panel.ts";
@@ -110,6 +111,23 @@ function What({ run }: { run: Run }) {
   );
 }
 
+/**
+ * Not in E: the mark of a run a schedule started, "Started by the schedule of triager at 15:00".
+ * The name links to the workflow's page in the schedule's project (decision 63), and the minute
+ * reads as format.ts formatMinute gives it.
+ */
+function ScheduleMark({ schedule }: { schedule: NonNullable<Run["schedule"]> }) {
+  return (
+    <span>
+      Started by the schedule of{" "}
+      <Link to="/workflows/$name" params={{ name: schedule.workflow }} search={{ project: schedule.project }}>
+        <b>{schedule.workflow}</b>
+      </Link>{" "}
+      at <b>{formatMinute(schedule.minute)}</b>
+    </span>
+  );
+}
+
 /** The run head of a run. Stop shows while the run can stop, else Resume and Discard as it allows them. */
 export function RunHead({ run, tab, onTab }: { run: Run; tab: RunTab; onTab: (tab: RunTab) => void }) {
   const stop = useAct(run.id, "stop");
@@ -173,6 +191,7 @@ export function RunHead({ run, tab, onTab }: { run: Run; tab: RunTab; onTab: (ta
             <RelativeTime at={run.createdAt} />
           </b>
         </span>
+        {run.schedule ? <ScheduleMark schedule={run.schedule} /> : null}
       </div>
       <Tabs.Root value={tab} onValueChange={(value: RunTab) => onTab(value)}>
         <Tabs.List className="tabs">

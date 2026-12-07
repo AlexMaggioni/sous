@@ -53,7 +53,8 @@ go around again. `sous` does that carrying for you.
   Both use your own logins. There's no service to host and no API key to add.
 - **It runs in the background.** Several teams can work at once, each in a git worktree of its own.
   You can join any member's session in your terminal and talk to it, and the run carries on when
-  you leave.
+  you leave. Turn on a workflow's cron line and it'll start on its own while `sous serve` runs,
+  like a scout that picks up new tickets every hour and starts a team on each.
 
 ## Get started
 

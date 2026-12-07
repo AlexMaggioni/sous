@@ -7,12 +7,16 @@
 // sessions. sous runs from its source through tsx, so the tests need no build of packages/cli. A
 // world made with { built: true } runs the built dist/cli.js instead, the file the package's bin
 // names. pnpm test builds it first.
+//
+// The world's bin folder holds a `sous` script that runs the same sous, from source or built. Each
+// sous the world starts has that folder first on its PATH, so a fake turn's shell and a route
+// command can call `sous` as a member's shell would.
 
 import assert from "node:assert/strict";
 import { execFileSync, spawn, type ChildProcess } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
-import { dirname, join, resolve, sep } from "node:path";
+import { delimiter, dirname, join, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { homePaths } from "../../src/home.js";
 import { readMessages, readRecord, runPaths, type RunPaths, type RunRecord } from "../../src/store.js";
@@ -27,7 +31,7 @@ const HOLDER = resolve(HERE, "lock-holder.ts");
 
 /** Variables of the test's own shell that would steer sous or the fakes away from the world.
  *  NODE_TEST_CONTEXT would make a `node --test` that a command runs think it is inside this test. */
-const DROPPED = ["NODE_TEST_CONTEXT", "SOUS_HOME", "SOUS_RUN_ID", "CLAUDECODE", "CLAUDE_CODE_SESSION_ID", "CODEX_THREAD_ID", "CLAUDE_CODE_OAUTH_TOKEN", "CLAUDE_CODE_EXECUTABLE", "CODEX_PATH", "FAKE_VERSION", "FAKE_PERSON", "FAKE_PERSON_WAIT"];
+const DROPPED = ["NODE_TEST_CONTEXT", "SOUS_HOME", "SOUS_RUN_ID", "SOUS_MEMBER", "CLAUDECODE", "CLAUDE_CODE_SESSION_ID", "CODEX_THREAD_ID", "CLAUDE_CODE_OAUTH_TOKEN", "CLAUDE_CODE_EXECUTABLE", "CODEX_PATH", "FAKE_VERSION", "FAKE_PERSON", "FAKE_PERSON_WAIT"];
 
 /** One rule of the fakes. test/fakes/lib.mjs lists every field. */
 export interface FakeRule {
@@ -141,6 +145,13 @@ export function world(t: { after(fn: () => void): void }, rules: FakeRule[] = []
   // Workflows and agents stay out of the project's changes.
   writeFileSync(join(projectDir, ".git", "info", "exclude"), ".sous/\n.claude/\n.codex/\n");
 
+  const bin = join(dir, "bin");
+  mkdirSync(bin);
+  const quote = (word: string) => `'${word.replaceAll("'", `'\\''`)}'`;
+  const sousCommand = options.built ? [process.execPath, BUILT] : [process.execPath, "--import", TSX, BIN];
+  writeFileSync(join(bin, "sous"), `#!/bin/sh\nexec ${sousCommand.map(quote).join(" ")} "$@"\n`);
+  chmodSync(join(bin, "sous"), 0o755);
+
   const logFile = join(dir, "fake.log");
   const rulesFile = join(dir, "rules.json");
   writeFileSync(rulesFile, JSON.stringify(rules));
@@ -158,6 +169,7 @@ export function world(t: { after(fn: () => void): void }, rules: FakeRule[] = []
     const env: NodeJS.ProcessEnv = { ...process.env };
     for (const name of DROPPED) delete env[name];
     Object.assign(env, worldEnv, { SOUS_HOME: home, FAKE_LOG: logFile, FAKE_RULES: rulesFile }, extra.env);
+    env.PATH = `${bin}${delimiter}${env.PATH ?? ""}`;
     const command = options.built ? [BUILT, ...args] : ["--import", TSX, BIN, ...args];
     const child = spawn(process.execPath, command, { cwd: extra.cwd ?? projectDir, env, stdio: ["ignore", "pipe", "pipe"] });
     running.add(child);

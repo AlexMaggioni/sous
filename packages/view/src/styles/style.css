@@ -359,6 +359,26 @@ a.row:hover { background: var(--bg-hover); }
 .row .s > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .row.plain { grid-template-columns: minmax(0, 1fr) auto; }
 .row.plain .s { grid-column: 1 / 3; }
+/* Not in E: a row of a workflow's schedule. A hold's reason wraps in full under the project and
+   its state, and the buttons sit under it. */
+.row.sched .why, .row.sched .acts { grid-column: 1 / 3; }
+.row.sched .why { color: var(--text-muted); overflow-wrap: anywhere; }
+.row.sched .acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px; }
+/* Not in E: a row of Home's Next. Each text wraps where it does not fit, rather than end in an
+   ellipsis, so a phone shows the next time and a hold's instruction whole. The row is a flex row
+   that wraps: the title and the right side share a line when both fit at their full width, else
+   the right side moves to a line of its own and keeps to the right. Either one breaks anywhere when
+   it is wider than the row, so neither can push the other out of it. The lines under them take a
+   line of their own, and each goes on a line of its own when two do not fit side by side. Its
+   specificity beats the phone's cap on .row .r. */
+.row.next { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; }
+.row.next .t { flex: 1 1 auto; min-width: 0; white-space: normal; overflow-wrap: anywhere; }
+.row.next .r { flex: 0 1 auto; margin-left: auto; min-width: 0; white-space: normal; overflow-wrap: anywhere; text-align: right; max-width: none; overflow: visible; }
+.row.next .s { flex: 1 0 100%; flex-wrap: wrap; }
+.row.next .s > span { white-space: normal; overflow-wrap: anywhere; }
+.sched-note { margin-top: 12px; }
+.sched-note .mono { overflow-wrap: anywhere; }
+.sched-rows { margin-top: 8px; }
 .home-needs { display: flex; flex-direction: column; gap: 16px; }
 
 .needs-card { padding: 14px 16px 16px; background: var(--bg-raised); border: 1px solid var(--border); border-left: 3px solid var(--needs); border-radius: var(--r-panel); }

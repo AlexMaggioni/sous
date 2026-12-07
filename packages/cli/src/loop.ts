@@ -267,8 +267,9 @@ async function work(name: string, record: RunRecord, one: Live, options: LoopOpt
         return;
       }
       // Read at each turn, so a resume gets the file as it is now. A file that is gone fails the
-      // run before the turn takes its messages, so a resume after the fix goes on as before.
-      const env = runEnv(record);
+      // run before the turn takes its messages, so a resume after the fix goes on as before. The
+      // marker names the member, so a sous that its shell calls checks the member's sous: line.
+      const env = { ...runEnv(record), SOUS_RUN_ID: run.id, SOUS_MEMBER: name };
       // The helpers first: a helper's message that comes after this look is in the waiting ones.
       const helping = pendingHelpers(run).has(name);
       const waiting = readMessages(run).filter((m) => m.to === name && !m.read);
@@ -289,9 +290,9 @@ async function work(name: string, record: RunRecord, one: Live, options: LoopOpt
         hold: true,
         protocol: { url: one.url!, token: one.token!, instructions: systemWords(name, member, notesPath(record.folder), { overseer: name === record.overseer, starter: record.parent?.member }) },
         signal: turnSignal,
+        env,
       };
       if (shaped.note !== undefined) step.note = shaped.note;
-      if (Object.keys(env).length) step.env = env;
       if (saved.sessionId) step.resume = saved.sessionId;
       const model = member.model ?? agent.model;
       const effort = member.effort ?? agent.effort;

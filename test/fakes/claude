@@ -16,8 +16,9 @@
 // the result. A message with priority now or later stops the fake with an error, since sous never
 // sends one. Each session keeps the user messages it read in claude-sessions/<id>, one per line.
 // --fork-session copies the parent's messages to the new session first. `claude --resume <id>`
-// with no stream is a person at a terminal: it adds the person's line and exits. A goal rule
-// plays several model turns, and an ask rule sends a can_use_tool request. lib.mjs says more.
+// with no stream is a person at a terminal: it adds the person's line and exits. Its log line keeps
+// SOUS_MEMBER and SOUS_RUN_ID as sousMember and sousRunId, or null. A goal rule plays several
+// model turns, and an ask rule sends a can_use_tool request. lib.mjs says more.
 // A subagent with untilClose works until stdin ends, as when a stop reaches the program just as
 // the subagent finishes, and an ownTurn with untilClose starts only then.
 // Cost: each result costs COST. A result's total_cost_usd is the session's whole cost so far, as
@@ -112,7 +113,7 @@ if (resumeId && flags["input-format"] === undefined && flags.print === undefined
   await personStays();
   const person = personLine();
   if (person !== "") appendFileSync(join(sessionsDir, resumeId), `${JSON.stringify({ role: "user", text: person })}\n`);
-  appendLog({ program: "claude", byHand: true, sessionId: resumeId, cwd: process.cwd(), args: argv, person });
+  appendLog({ program: "claude", byHand: true, sessionId: resumeId, cwd: process.cwd(), args: argv, person, sousMember: process.env.SOUS_MEMBER ?? null, sousRunId: process.env.SOUS_RUN_ID ?? null });
   process.exit(0);
 }
 

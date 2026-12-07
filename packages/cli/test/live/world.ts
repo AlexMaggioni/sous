@@ -3,6 +3,11 @@
 // CLAUDE_CONFIG_DIR stay as the caller has them, so claude finds the login and keeps its sessions
 // where it always does. Every member runs on haiku at low effort, and assertHaiku proves it from
 // the run's record and from the session files claude kept, in which no answer called the advisor.
+// A story on Codex writes its agent with codexAgent, on gpt-6-luna at low effort, and assertLuna
+// proves it from the run's record and from the rollout files Codex kept.
+//
+// The world's bin folder holds a `sous` script that runs the built cli. Each sous the world starts
+// has that folder first on its PATH, so a member's shell calls the same sous.
 //
 // Modeled on test/helpers/world.ts, which runs the same stories on the fake programs.
 
@@ -10,7 +15,7 @@ import assert from "node:assert/strict";
 import { execFileSync, spawn, spawnSync, type ChildProcess } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
-import { dirname, join, resolve } from "node:path";
+import { delimiter, dirname, join, resolve } from "node:path";
 import type { TestContext } from "node:test";
 import { fileURLToPath } from "node:url";
 import { homePaths } from "../../src/home.js";
@@ -41,8 +46,20 @@ export const onHaiku = (...members: string[]): string[] => members.flatMap((memb
 /** The lines of a workflow member's options that put it on haiku at low effort, under its name. */
 export const HAIKU_OPTIONS = [`    model: ${MODEL}`, `    effort: ${EFFORT}`];
 
+/** The Codex model and effort of the stories on Codex. */
+export const LUNA = "gpt-6-luna";
+export const LUNA_EFFORT = "low";
+
 /** An agent file on haiku at low effort, with these instructions. */
 export const haikuAgent = (name: string, instructions: string): string => `---\nname: ${name}\nmodel: ${MODEL}\neffort: ${EFFORT}\n---\n${instructions}\n`;
+
+/**
+ * A Codex agent file, .codex/agents/<name>.toml, on gpt-6-luna at low effort, with these
+ * instructions. sous reads model, model_reasoning_effort and developer_instructions from it. A JSON
+ * string is a valid TOML basic string.
+ */
+export const codexAgent = (name: string, instructions: string): string =>
+  [`name = ${JSON.stringify(name)}`, `model = ${JSON.stringify(LUNA)}`, `model_reasoning_effort = ${JSON.stringify(LUNA_EFFORT)}`, `developer_instructions = ${JSON.stringify(instructions)}`, ""].join("\n");
 
 /** The words that end each agent's instructions, so it does only what the story needs. */
 export const ONLY = "Read no files, run no commands, and do nothing else.";
@@ -78,7 +95,9 @@ export const gated = (): string =>
 
 /**
  * The markers of a Claude Code session and SOUS_HOME, which a person's own shell does not have.
- * NODE_TEST_CONTEXT would make a `node --test` that a run starts think it is inside this test.
+ * SOUS_MEMBER and SOUS_RUN_ID mark a member's process, so a story started from a member's shell
+ * runs as the person. NODE_TEST_CONTEXT would make a `node --test` that a run starts think it is
+ * inside this test.
  */
 const DROPPED = [
   "CLAUDECODE",
@@ -93,14 +112,17 @@ const DROPPED = [
   "CLAUDE_CODE_CHILD_NOTES_DIR",
   "CLAUDE_CODE_EXECPATH",
   "SOUS_HOME",
+  "SOUS_MEMBER",
+  "SOUS_RUN_ID",
   "NODE_TEST_CONTEXT",
 ];
 
-/** The caller's environment as a person's shell has it, with the world's sous home. */
-function personEnv(home: string): NodeJS.ProcessEnv {
+/** The caller's environment as a person's shell has it, with the world's sous home, and the bin folder first on PATH. */
+function personEnv(home: string, bin: string): NodeJS.ProcessEnv {
   const env: NodeJS.ProcessEnv = { ...process.env };
   for (const name of DROPPED) delete env[name];
   env.SOUS_HOME = home;
+  env.PATH = `${bin}${delimiter}${env.PATH ?? ""}`;
   return env;
 }
 
@@ -164,12 +186,15 @@ export interface LiveWorld {
   projectDir: string;
   home: string;
   workflow(name: string, text: string): void;
-  agent(name: string, text: string): void;
+  /** Writes an agent file: .claude/agents/<name>.md, or .codex/agents/<name>.toml for codex. */
+  agent(name: string, text: string, program?: "claude" | "codex"): void;
   write(path: string, text: string): void;
   /** Writes the file into the project and commits it, so a new worktree has it. */
   commit(path: string, text: string, executable?: boolean): void;
   git(cwd: string, ...args: string[]): string;
   sous(...args: string[]): Promise<SousResult>;
+  /** Runs sous in another folder of the world, such as a copy of an example. */
+  sousIn(cwd: string, ...args: string[]): Promise<SousResult>;
   /** Starts a run without waiting and gives its id. */
   start(...args: string[]): Promise<string>;
   /** sous wait on the run, for five minutes at most. */
@@ -268,7 +293,12 @@ export function liveWorld(t: TestContext): LiveWorld {
   // Workflows and agents stay out of the project's changes.
   writeFileSync(join(projectDir, ".git", "info", "exclude"), ".sous/\n.claude/\n.codex/\n");
 
-  const env = personEnv(home);
+  const bin = join(dir, "bin");
+  mkdirSync(bin);
+  writeFileSync(join(bin, "sous"), `#!/bin/sh\nexec ${[process.execPath, BIN].map(quote).join(" ")} "$@"\n`);
+  chmodSync(join(bin, "sous"), 0o755);
+
+  const env = personEnv(home, bin);
   const running = new Set<ChildProcess>();
   const terminals: Terminal[] = [];
 
@@ -278,14 +308,14 @@ export function liveWorld(t: TestContext): LiveWorld {
     writeFileSync(file, text);
   };
 
-  const spawnSous = (args: string[]) => {
-    const child = spawn(process.execPath, [BIN, ...args], { cwd: projectDir, env, stdio: ["ignore", "pipe", "pipe"] });
+  const spawnSous = (args: string[], cwd = projectDir) => {
+    const child = spawn(process.execPath, [BIN, ...args], { cwd, env, stdio: ["ignore", "pipe", "pipe"] });
     running.add(child);
     return child;
   };
 
-  const sousWith = (timeoutMs: number, args: string[]) => {
-    const child = spawnSous(args);
+  const sousWith = (timeoutMs: number, args: string[], cwd = projectDir) => {
+    const child = spawnSous(args, cwd);
     let stdout = "";
     let stderr = "";
     child.stdout!.setEncoding("utf8").on("data", (chunk: string) => (stdout += chunk));
@@ -387,7 +417,7 @@ export function liveWorld(t: TestContext): LiveWorld {
     projectDir,
     home,
     workflow: (name, text) => write(join(".sous", "workflows", `${name}.md`), text),
-    agent: (name, text) => write(join(".claude", "agents", `${name}.md`), text),
+    agent: (name, text, program = "claude") => write(program === "claude" ? join(".claude", "agents", `${name}.md`) : join(".codex", "agents", `${name}.toml`), text),
     write,
     commit(path, text, executable = false) {
       write(path, text);
@@ -397,6 +427,7 @@ export function liveWorld(t: TestContext): LiveWorld {
     },
     git,
     sous,
+    sousIn: (cwd, ...args) => sousWith(COMMAND_MS, args, cwd),
     async start(...args) {
       const started = await sous("run", ...args);
       assert.equal(started.code, 0, `sous run failed.\nstdout:\n${started.stdout}\nstderr:\n${started.stderr}`);
@@ -533,6 +564,97 @@ export function assertHaiku(t: TestContext, w: LiveWorld, ...ids: string[]): voi
   }
   const calls = sessions.reduce((sum, session) => sum + session.calls.length, 0);
   t.diagnostic(`models: ${sessions.length} sessions, ${answers} answers, all on ${[...models].join(", ")}; ${calls} tool calls, none to ${[...advisors].join(" or ")}`);
+}
+
+/** Where Codex keeps its rollouts: the caller's CODEX_HOME, or ~/.codex. */
+const CODEX_SESSIONS = join(process.env.CODEX_HOME ?? join(homedir(), ".codex"), "sessions");
+
+/** One rollout Codex kept: its thread, its folder, and the model and effort of each turn. */
+export interface Rollout {
+  id: string;
+  file: string;
+  cwd: string;
+  /** The model and the effort of each turn, from its turn_context line. */
+  turns: Array<{ model?: string; effort?: string }>;
+  /** How many messages the model answered with. */
+  answers: number;
+}
+
+function readRollout(file: string): Rollout {
+  let cwd = "";
+  let id = "";
+  const turns: Rollout["turns"] = [];
+  let answers = 0;
+  for (const text of readFileSync(file, "utf8").split("\n")) {
+    if (!text.trim()) continue;
+    let line: { type?: string; payload?: { id?: string; cwd?: string; model?: string; effort?: string; type?: string; role?: string } };
+    try {
+      line = JSON.parse(text) as typeof line;
+    } catch {
+      continue;
+    }
+    if (line.type === "session_meta") {
+      cwd = line.payload?.cwd ?? "";
+      id = line.payload?.id ?? "";
+    }
+    if (line.type === "turn_context") turns.push({ model: line.payload?.model, effort: line.payload?.effort });
+    if (line.type === "response_item" && line.payload?.type === "message" && line.payload.role === "assistant") answers++;
+  }
+  return { id, file, cwd, turns, answers };
+}
+
+/**
+ * Every rollout Codex kept since `since` for a folder inside dir. Codex files a rollout under
+ * sessions/<year>/<month>/<day> of the local date it began, so only the days from the day before
+ * `since` on are read.
+ */
+export function rolloutsIn(dir: string, since: Date, sessions = CODEX_SESSIONS): Rollout[] {
+  const pad = (n: number) => String(n).padStart(2, "0");
+  const days: string[] = [];
+  for (let day = new Date(since.getFullYear(), since.getMonth(), since.getDate() - 1); day <= new Date(); day.setDate(day.getDate() + 1))
+    days.push(join(sessions, String(day.getFullYear()), pad(day.getMonth() + 1), pad(day.getDate())));
+  return days
+    .filter((folder) => existsSync(folder))
+    .flatMap((folder) => readdirSync(folder).filter((name) => name.endsWith(".jsonl")).map((name) => join(folder, name)))
+    .filter((file) => statSync(file).mtimeMs >= since.getTime())
+    .map(readRollout)
+    .filter((rollout) => rollout.cwd === dir || rollout.cwd.startsWith(`${dir}/`));
+}
+
+/**
+ * Checks that every member of each run and of its helper runs ran on Codex, on gpt-6-luna at low
+ * effort. Each record says the member's agent is a Codex agent with that model and effort, each
+ * thread the members files name is a rollout Codex kept with turns and answers in it, and every
+ * turn of every rollout Codex kept for the world's folders since the world began, subagents' too,
+ * ran on gpt-6-luna at low effort. Says in the test's output how many rollouts, turns and answers
+ * it checked.
+ */
+export function assertLuna(t: TestContext, w: LiveWorld, since: Date, ...ids: string[]): void {
+  const rollouts = rolloutsIn(w.dir, since);
+  for (const record of ids.flatMap((id) => runAndHelpers(w, id))) {
+    for (const [name, member] of Object.entries(record.team.members)) {
+      const agent = record.agents[name];
+      assert.equal(agent?.program, "codex", `${name} of run ${record.id} runs on Codex`);
+      assert.equal(member.model ?? agent?.model, LUNA, `${name} of run ${record.id} runs on ${LUNA}`);
+      assert.equal(member.effort ?? agent?.effort, LUNA_EFFORT, `${name} of run ${record.id} runs at ${LUNA_EFFORT} effort`);
+    }
+    for (const [name, state] of Object.entries(readMembers(runOf(w, record.id)))) {
+      if (!state.sessionId) continue;
+      const kept = rollouts.find((rollout) => rollout.id === state.sessionId);
+      assert.ok(kept, `Codex kept the thread ${state.sessionId} of ${name} of run ${record.id}`);
+      assert.ok(kept.turns.length > 0 && kept.answers > 0, `${name} of run ${record.id} has turns and answers in its rollout`);
+    }
+  }
+  assert.ok(rollouts.length > 0, "Codex kept the runs' rollouts");
+  for (const rollout of rollouts) {
+    for (const turn of rollout.turns) {
+      assert.equal(turn.model, LUNA, `${rollout.file} has a turn on ${turn.model}`);
+      assert.equal(turn.effort, LUNA_EFFORT, `${rollout.file} has a turn at ${turn.effort} effort`);
+    }
+  }
+  const turns = rollouts.reduce((sum, rollout) => sum + rollout.turns.length, 0);
+  const answers = rollouts.reduce((sum, rollout) => sum + rollout.answers, 0);
+  t.diagnostic(`models: ${rollouts.length} rollouts, ${turns} turns and ${answers} answers, all on ${LUNA} at ${LUNA_EFFORT} effort`);
 }
 
 /** Says the run's id and the first line of its result in the test's output. */

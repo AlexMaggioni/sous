@@ -7,23 +7,28 @@
 // Only the page itself may call the server: it answers only when the Host header names 127.0.0.1
 // or localhost with its port, a post must say it sends JSON, which a form on another site cannot
 // send without asking first, and an Origin, when the browser sends one, must be the page's own.
+//
+// Once it listens, serve runs two timers. The round fires the schedules at start and again `every`
+// ms after the last round ends. The beat writes <home>/serve.json each `every` ms, so sous schedule
+// can tell the home is awake. stop() clears both, waits for a round under way, and removes
+// serve.json while it still holds this process's pid.
 
 import { spawn } from "node:child_process";
-import { existsSync, readFileSync, statSync } from "node:fs";
+import { existsSync, readFileSync, rmSync, statSync } from "node:fs";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { createRequire } from "node:module";
 import { dirname, extname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import type { AppId, JoinApps, Project, StartRequest } from "@sous-run/view";
+import type { AppId, JoinApps, Project, ScheduleRequest, StartRequest } from "@sous-run/view";
 import { homeOf, knownProjects, projectOf, runOf } from "./api.js";
 import { agentRows, agentView, mcpRows, mcpView, skillRows, skillView, workflowRows, workflowView } from "./catalog.js";
 import { joinApps } from "./command.js";
 import { topRuns } from "./helpers.js";
-import type { HomePaths } from "./home.js";
-import { readRecord, runPaths } from "./store.js";
+import { forgetMemberMark, type HomePaths } from "./home.js";
+import { readRecord, readState, runPaths, writeState } from "./store.js";
 
 /** What a button or the box asks for, as the command of the same name. */
-export type PageAction = { act: "tell"; run: string; member?: string; members?: string[]; text: string } | { act: "approve"; run: string; member?: string; note?: string } | { act: "stop" | "resume" | "discard"; run: string } | { act: "start"; request: StartRequest; projects: Project[] } | { act: "join"; run: string; member: string; app: AppId };
+export type PageAction = { act: "tell"; run: string; member?: string; members?: string[]; text: string } | { act: "approve"; run: string; member?: string; note?: string } | { act: "stop" | "resume" | "discard"; run: string } | { act: "start"; request: StartRequest; projects: Project[] } | { act: "join"; run: string; member: string; app: AppId } | { act: "schedule"; project: string; workflow: string; on: boolean; projects: Project[] };
 
 /** What the command printed, and its exit code. */
 export interface Answer {
@@ -38,6 +43,8 @@ export interface Answer {
 const PORT = 4318;
 const TRIES = 20;
 const BODY_LIMIT = 1024 * 1024;
+/** The gap between two rounds, and between two beats, unless a test gives less. */
+const EVERY = 30_000;
 /** A run id or a member's name in an address. */
 const NAME = /^\w[\w.-]*$/;
 
@@ -202,7 +209,20 @@ function startOf(body: Record<string, unknown>): StartRequest | string {
   return "The size is not session, team or workflow.";
 }
 
-/** The code's HTTP status: 200 when it worked, 400 for a wrong call, 409 when the run is not in a state to do it. */
+/** The schedule POST /schedules asks for, or the reason it is wrong. pageAction checks the project and the workflow, as a start's does. */
+function scheduleOf(body: Record<string, unknown>): ScheduleRequest | string {
+  const { project, workflow, on } = body;
+  if (typeof project !== "string" || !project) return "The project is not a project's folder.";
+  if (!isName(workflow)) return "The workflow is not a workflow's name.";
+  if (typeof on !== "boolean") return "on is not true or false.";
+  return { project, workflow, on };
+}
+
+/**
+ * The code's HTTP status: 200 when it worked, 400 for a wrong call, and 409 for any other refusal,
+ * such as a run that is not in a state to do it, or a schedule whose workflow has no on: block or
+ * fails the check.
+ */
 const statusOf = (code: number) => (code === 0 ? 200 : code === 2 ? 400 : 409);
 
 /** Opens the address in the person's browser. A machine with no browser just has the printed address. */
@@ -230,6 +250,56 @@ function listen(server: Server, port: number): Promise<number | NodeJS.ErrnoExce
   });
 }
 
+/**
+ * The round's timer and the beat's timer. The beat writes serve.json now and each `every` ms. With
+ * `round`, a round runs now and again `every` ms after the last one ends, so one never runs twice at
+ * once, and a round that throws prints its line and the next still runs. The stop it gives clears
+ * both timers, waits for a round under way, and then removes serve.json while it holds this pid.
+ */
+function timers(home: HomePaths, url: string, every: number, round: ((now: Date) => Promise<unknown>) | undefined, io: { err(text: string): void }): () => Promise<void> {
+  const file = join(home.home, "serve.json");
+  // A home that stays unwritable prints its line once, not each beat, until a write works again.
+  let failing = false;
+  const beat = () => {
+    try {
+      writeState(file, { pid: process.pid, url, beat: new Date().toISOString() });
+      failing = false;
+    } catch (error) {
+      if (!failing) io.err(`sous: serve.json could not be written: ${(error as Error).message}`);
+      failing = true;
+    }
+  };
+  beat();
+  const beating = setInterval(beat, every);
+  let stopped = false;
+  let next: NodeJS.Timeout | undefined;
+  let under: Promise<void> = Promise.resolve();
+  if (round) {
+    const turn = () => {
+      under = (async () => {
+        try {
+          await round(new Date());
+        } catch (error) {
+          io.err(`sous: the round failed: ${error instanceof Error ? error.message : String(error)}`);
+        }
+        if (!stopped) next = setTimeout(turn, every);
+      })();
+    };
+    turn();
+  }
+  return async () => {
+    stopped = true;
+    clearInterval(beating);
+    clearTimeout(next);
+    await under;
+    try {
+      if ((readState(file) as { pid?: unknown } | undefined)?.pid === process.pid) rmSync(file, { force: true });
+    } catch {
+      // A serve.json that does not parse is not this process's, and goes stale on its own.
+    }
+  };
+}
+
 /** The parts of a path, each decoded, or undefined when one has a % that starts no escape. */
 function partsOf(path: string): string[] | undefined {
   try {
@@ -243,9 +313,14 @@ function partsOf(path: string): string[] | undefined {
  * Serves the page for the home until Ctrl-C, a stop signal or an abort of `signal`, and gives the
  * exit code. perform does what a button or the box asks, as the commands do. It serves the built
  * page of the view folder, with `cwd` as the project of /api/home, and `view` names that folder in
- * place of the one sous carries or builds.
+ * place of the one sous carries or builds. The page acts for the person, so serve first forgets a
+ * member mark it was started with: the terminals, the browser and the runs it starts never get it.
+ * Once it listens, it writes serve.json each `every` ms, 30000 by default, and runs `round` at
+ * start and `every` ms after each round ends. Stopping waits for a round under way. `service`
+ * says whether a sous service is installed, for Home, and false when it is not given.
  */
-export async function serve(home: HomePaths, options: { port?: number; open: boolean; cwd: string; view?: string; signal?: AbortSignal }, perform: (action: PageAction) => Promise<Answer>, io: { out(text: string): void; err(text: string): void }): Promise<number> {
+export async function serve(home: HomePaths, options: { port?: number; open: boolean; cwd: string; view?: string; signal?: AbortSignal; round?: (now: Date) => Promise<unknown>; every?: number; service?: () => boolean }, perform: (action: PageAction) => Promise<Answer>, io: { out(text: string): void; err(text: string): void }): Promise<number> {
+  forgetMemberMark();
   let port = options.port ?? PORT;
   const hosts = () => [`127.0.0.1:${port}`, `localhost:${port}`];
 
@@ -261,13 +336,14 @@ export async function serve(home: HomePaths, options: { port?: number; open: boo
       const origin = request.headers.origin;
       if (origin !== undefined && !hosts().some((host) => origin === `http://${host}`)) return refuse(response, 403, "Only the page itself may post here.");
       if (!/^application\/json\b/.test(request.headers["content-type"] ?? "")) return refuse(response, 415, "A post sends JSON.");
-      if (parts.length === 1 && parts[0] === "runs") {
+      if (parts.length === 1 && (parts[0] === "runs" || parts[0] === "schedules")) {
         const body = await bodyOf(request);
         if (!body) return refuse(response, 400, "The body is not a JSON object of at most 1 MB.");
-        const start = startOf(body);
-        if (typeof start === "string") return refuse(response, 400, start);
         const records = topRuns(home).flatMap((run) => readRecord(run) ?? []);
-        const answer = await perform({ act: "start", request: start, projects: knownProjects(projectOf(options.cwd), records) });
+        const projects = knownProjects(home, projectOf(options.cwd), records);
+        const asked = parts[0] === "runs" ? startOf(body) : scheduleOf(body);
+        if (typeof asked === "string") return refuse(response, 400, asked);
+        const answer = await perform("size" in asked ? { act: "start", request: asked, projects } : { act: "schedule", ...asked, projects });
         return json(response, statusOf(answer.code), answer);
       }
       const [runs, id, act, ...rest] = parts;
@@ -289,7 +365,7 @@ export async function serve(home: HomePaths, options: { port?: number; open: boo
   function page(parts: string[], path: string, response: ServerResponse): void {
     const [first, second, third, ...rest] = parts;
     if (first === "api") {
-      if (second === "home" && third === undefined) return data(response, 200, homeOf(home, options.cwd));
+      if (second === "home" && third === undefined) return data(response, 200, homeOf(home, options.cwd, options.service?.() ?? false));
       if (second === "join-apps" && third === undefined) return data(response, 200, { apps: joinApps() } satisfies JoinApps);
       if (second === "runs" && third !== undefined && rest.length === 0) {
         const run = runOf(home, third);
@@ -333,16 +409,21 @@ export async function serve(home: HomePaths, options: { port?: number; open: boo
   io.out("Ctrl-C stops it.");
   if (options.open) openBrowser(url);
   return new Promise((resolve) => {
+    let halt = async () => {};
     const stop = () => {
       process.off("SIGINT", stop);
       process.off("SIGTERM", stop);
       options.signal?.removeEventListener("abort", stop);
       server.closeAllConnections();
-      server.close(() => resolve(0));
+      const closed = new Promise<void>((done) => server.close(() => done()));
+      void Promise.all([closed, halt()]).then(() => resolve(0));
     };
+    // The listeners go first, since a round's start blocks and Node ends a process on a Ctrl-C
+    // that no listener takes.
     process.once("SIGINT", stop);
     process.once("SIGTERM", stop);
-    if (options.signal?.aborted) stop();
-    else options.signal?.addEventListener("abort", stop, { once: true });
+    if (options.signal?.aborted) return stop();
+    options.signal?.addEventListener("abort", stop, { once: true });
+    halt = timers(home, url.slice(0, -1), options.every ?? EVERY, options.round, io);
   });
 }

@@ -1,0 +1,144 @@
+# gate 07, commit 6e158ed8, 2026-12-07T04:23:55Z
+== the owner's triager: it starts two bugfix runs and ends; the next hour fires while they go; only its own running last run skips, with the reason; stopped, failed and done do not
+   $ sous schedule on triager
+     exit 0
+     stdout: The schedule of triager is on in /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.iA8bTQ/project. It runs next at 2026-12-07 14:00.
+     stdout: Nothing fires schedules now. Run sous serve, or sous service install to start it at each login.
+   handled 2026-12-07T04:23:00.000Z, so hour 1 is 2026-12-07T05:00:00.000Z
+   hour 1: the triager fires, starts two bugfix runs and ends
+   $ sous _round --at 2026-12-07T05:00:00.000Z
+     exit 0
+     stdout: 20261207-132356-0419
+     hour 1 fired: "triager"
+   $ sous wait 20261207-132356-0419 --timeout 30
+     exit 0
+     stdout: Started two fixes.
+     triager 20261207-132356-0419's handsOff: true
+     the triager's shell started 20261207-132356-d700 and 20261207-132356-ffd7
+     bugfix runs' workflow: "bugfix" "bugfix"
+     bugfix runs' schedule mark: null null
+     triager 20261207-132356-0419: done
+     bugfix 20261207-132356-d700 and 20261207-132356-ffd7: running running
+     runs in the home: 20261207-132356-0419 20261207-132356-d700 20261207-132356-ffd7
+     the entry's lastRun, the triager and not a bugfix run: "20261207-132356-0419"
+   hour 2: the bugfix runs still go, and the triager fires. Its turn now holds, so it runs into hour 3
+   $ sous _round --at 2026-12-07T06:00:00.000Z
+     exit 0
+     stdout: 20261207-132357-15f8
+     hour 2 fired: "triager"
+     bugfix 20261207-132356-d700 and 20261207-132356-ffd7 at hour 2: running running
+     triager 20261207-132357-15f8: running
+     skips after hour 2: []
+   hour 3: the last triager runs, so the round is skipped and the skip recorded with its reason
+   $ sous _round --at 2026-12-07T07:00:00.000Z
+     exit 0
+     fired at hour 3: 
+     runs in the home: 20261207-132356-0419 20261207-132356-d700 20261207-132356-ffd7 20261207-132357-15f8
+     the skip's minute and reason: [["2026-12-07T07:00:00.000Z","Its last run 20261207-132357-15f8 is running."]]
+     the skip's at, the round's own time: "2026-12-07T07:00:00.000Z"
+   $ sous schedule
+     exit 0
+     stdout: triager in /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.iA8bTQ/project, 0 * * * *: on, next at 2026-12-07 14:00. Its last run 20261207-132357-15f8 is running. Skipped 2026-12-07 16:00: Its last run 20261207-132357-15f8 is running.
+     stdout: Nothing fires schedules now. Run sous serve, or sous service install to start it at each login.
+     the list shows: Skipped 2026-12-07 16:00: Its last run 20261207-132357-15f8 is running.
+   $ sous schedule --json
+     exit 0
+     stdout: {
+     stdout:   "awake": null,
+     stdout:   "schedules": [
+     stdout:     {
+     stdout:       "project": "/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.iA8bTQ/project",
+     stdout:       "workflow": "triager",
+     --json lastSkip: 2026-12-07T07:00:00.000Z Its last run 20261207-132357-15f8 is running.
+   the triager stopped. Hour 4: a stopped last run does not skip, and the triager fires. This one fails
+   $ sous stop 20261207-132357-15f8
+     exit 0
+     stdout: Run 20261207-132357-15f8 is stopped.
+     triager 20261207-132357-15f8: stopped
+   $ sous _round --at 2026-12-07T08:00:00.000Z
+     exit 0
+     stdout: 20261207-132359-17d5
+     hour 4 fired: "triager"
+   $ sous wait 20261207-132359-17d5 --timeout 30
+     exit 1
+     stderr: Run 20261207-132359-17d5 failed: triager: API Error: 500 The model is overloaded. (failed)
+     triager 20261207-132359-17d5: failed
+   hour 5: a failed last run does not skip, and the triager fires
+   $ sous _round --at 2026-12-07T09:00:00.000Z
+     exit 0
+     stdout: 20261207-132359-88c0
+     hour 5 fired: "triager"
+   $ sous wait 20261207-132359-88c0 --timeout 30
+     exit 0
+     stdout: Nothing to triage.
+     bugfix 20261207-132356-d700 and 20261207-132356-ffd7 at hour 5: running running
+     skips, still the one of hour 3: ["2026-12-07T07:00:00.000Z"]
+   hour 6: the last triager is done, so it fires again
+   $ sous _round --at 2026-12-07T10:00:00.000Z
+     exit 0
+     stdout: 20261207-132400-5470
+     hour 6 fired: "triager"
+   $ sous wait 20261207-132400-5470 --timeout 30
+     exit 0
+     stdout: Nothing to triage.
+     runs in the home: 20261207-132356-0419 20261207-132356-d700 20261207-132356-ffd7 20261207-132357-15f8 20261207-132359-17d5 20261207-132359-88c0 20261207-132400-5470
+   the bugfix runs, released, end done
+   $ sous wait 20261207-132356-d700 --timeout 30
+     exit 0
+     stdout: Fixed.
+   $ sous wait 20261207-132356-ffd7 --timeout 30
+     exit 0
+     stdout: Fixed.
+   ok
+== a last run that waits for the person skips the round, with the reason; once it is answered and done, the next hour fires
+   $ sous schedule on asker
+     exit 0
+     stdout: The schedule of asker is on in /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.ABgsdm/project. It runs next at 2026-12-07 14:00.
+     stdout: Nothing fires schedules now. Run sous serve, or sous service install to start it at each login.
+   hour 1: the asker fires and waits for the person
+   $ sous _round --at 2026-12-07T05:00:00.000Z
+     exit 0
+     stdout: 20261207-132401-7de9
+     hour 1 fired: "asker"
+   $ sous wait 20261207-132401-7de9 --timeout 30
+     exit 3
+     stdout: Which label do you want?
+     asker 20261207-132401-7de9: waiting
+   hour 2: it waits, so the round is skipped with its reason
+   $ sous _round --at 2026-12-07T06:00:00.000Z
+     exit 0
+     fired at hour 2: 
+     runs in the home: 20261207-132401-7de9
+     the skip's minute and reason: [["2026-12-07T06:00:00.000Z","Its last run 20261207-132401-7de9 is waiting for you."]]
+   the person answers, the run ends, and hour 3 fires
+   $ sous tell 20261207-132401-7de9 Use the bug label.
+     exit 0
+     stdout: Sent to asker.
+   $ sous wait 20261207-132401-7de9 --timeout 30
+     exit 0
+     stdout: Labelled.
+   $ sous _round --at 2026-12-07T07:00:00.000Z
+     exit 0
+     stdout: 20261207-132402-7494
+     hour 3 fired: "asker"
+   $ sous wait 20261207-132402-7494 --timeout 30
+     exit 3
+     stdout: Which label do you want?
+     skips, still the one of hour 2: ["2026-12-07T06:00:00.000Z"]
+   $ sous stop 20261207-132402-7494
+     exit 0
+     stdout: Run 20261207-132402-7494 is stopped.
+   ok
+== round-skip.test.ts
+✔ the triager's bugfix runs never stop the next triager, and only its own last run does while it runs (1917.977959ms)
+✔ a schedule whose last run waits for the person skips its next minute (1088.380625ms)
+ℹ tests 2
+ℹ suites 0
+ℹ pass 2
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 3159.39675
+   ok
+gate 07: all steps passed

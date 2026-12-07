@@ -338,8 +338,9 @@ which `TOP_KEYS` allows today and drops.
   sends @everyone as every member except setup.
 - `api.ts threadOf` merges the lines whose `group` is a `seq` into that entry, with every `to`.
 
-**B4. Projects.** `api.ts knownProjects(here, records)` gives the serve folder first, then each
-distinct `RunRecord.projectDir` of the top runs that still exists on disk, sorted by name. That dir
+**B4. Projects.** `api.ts knownProjects(home, here, records)` gives the serve folder first, then
+each distinct `RunRecord.projectDir` of the top runs, and each project with an entry in
+`schedule-state.json` (schedules decision 71), that still exists on disk, sorted by name. That dir
 is the folder `findWorkflow` and `resolveAgent` read, so the catalog and Start use it as it is.
 `projectOf(dir)` names a project by the basename of `place.ts topOf(dir)`, or of the dir outside
 git. `api.ts` keeps each `topOf` answer for the life of the process, since the page asks each
@@ -1068,7 +1069,8 @@ Decided while building stage 6:
     motion. Reason: the ages then read as E's, and no transition is caught halfway.
 112. Decision: on a phone, a list row's right column takes at most half the width and ends in an
     ellipsis. Reason: an agent's Used by row with a long description widened its page to 478 px.
-    PLAN named a min-width, but a max-width is the rule that stops the overflow.
+    PLAN named a min-width, but a max-width is the rule that stops the overflow. Home's Next rows
+    wrap instead (decision 222).
 113. Decision: the run head's Works in folder and the workflow page's file path break anywhere, at
     every width. Reason: a long absolute path widened the page on a phone, and the break never
     shows on a desktop's short paths.
@@ -1452,6 +1454,11 @@ Decided while checking the gates:
     agent, skill or MCP server, in that order. With nothing in Build, it shows the empty lists over
     the open page and keeps the address. A list path kept in `sous.lastBuild` counts as none.
     Reason: Build has no page of its own now, and an older page may have kept `/workflows`.
+222. Decision (schedules): a row of Home's Next wraps its text at every width, instead of the
+    half-width right column and ellipsis of decision 112. The title and the right side share a
+    line when both fit, else the right side takes a line of its own. Either one breaks anywhere
+    when it is wider than the row, and the lines under them wrap. Reason: schedules gate 12 found
+    triager's next time and nightly's hold instruction cut at 375.
 
 ## 11. E behavior checklist
 

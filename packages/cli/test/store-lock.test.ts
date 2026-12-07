@@ -3,13 +3,13 @@
 
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { mkdtempSync } from "node:fs";
+import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { homePaths } from "../src/home.js";
-import { createRun, readRecord, runPaths } from "../src/store.js";
+import { appendNote, createRun, readRecord, runPaths } from "../src/store.js";
 import { promptTeam } from "../src/workflow.js";
 
 const BUMP = resolve(dirname(fileURLToPath(import.meta.url)), "helpers/bump.ts");
@@ -31,4 +31,12 @@ test("record changes from several processes at once all land", async () => {
   );
   assert.deepEqual(codes, Array(processes).fill(0));
   assert.equal(readRecord(run)?.inputs.count, String(processes * times));
+});
+
+test("a note for a run whose folder is gone throws, and makes no folder", (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "sous-lock-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const run = runPaths(homePaths(dir), "20261203-120000-gone");
+  assert.throws(() => appendNote(run, "x"), /ENOENT/);
+  assert.equal(existsSync(run.dir), false, "a discarded run's folder does not come back");
 });

@@ -1,0 +1,55 @@
+# gate 09, commit 6e158ed8, 2026-12-07T04:24:13Z
+== two _round processes at once start one run for the hour, while the worktree is slow to make; three at once at the next hour start one more
+   the post-checkout hook logs a line and sleeps 2 s
+   $ sous schedule on scout
+     exit 0
+     stdout: The schedule of scout is on in /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.JRQwJH/project. It runs next at 2026-12-07 14:00.
+     stdout: Nothing fires schedules now. Run sous serve, or sous service install to start it at each login.
+   2 processes at once: sous _round --at 2026-12-07T05:05:00.000Z
+     process 1: started 1796617453.700, ended 1796617453.841, exit 0, stdout [], stderr []
+     process 2: started 1796617453.700, ended 1796617455.991, exit 0, stdout [20261207-132413-afd9], stderr []
+     the last start was 0.141 s before the first end
+     the processes that started nothing ended 2.150 s before the one that started the run
+     the processes overlapped
+     ids across the 2 processes: 1
+     run 20261207-132413-afd9's mark: {"project":"/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.JRQwJH/project","workflow":"scout","minute":"2026-12-07T05:00:00.000Z"}
+     the entry's lastRun: "20261207-132413-afd9"
+     the entry's handled: "2026-12-07T05:00:00.000Z"
+     skips: []
+     worktree checkouts, from the hook: 1
+     run 20261207-132413-afd9's place: "worktree"
+   $ sous wait 20261207-132413-afd9 --timeout 30
+     exit 0
+     stdout: Found none.
+   3 processes at once: sous _round --at 2026-12-07T06:05:00.000Z
+     process 1: started 1796617456.377, ended 1796617458.579, exit 0, stdout [20261207-132416-e7c6], stderr []
+     process 2: started 1796617456.377, ended 1796617456.521, exit 0, stdout [], stderr []
+     process 3: started 1796617456.377, ended 1796617456.517, exit 0, stdout [], stderr []
+     the last start was 0.140 s before the first end
+     the processes that started nothing ended 2.058 s and 2.062 s before the one that started the run
+     the processes overlapped
+     ids across the 3 processes: 1
+     run 20261207-132416-e7c6's mark: {"project":"/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.JRQwJH/project","workflow":"scout","minute":"2026-12-07T06:00:00.000Z"}
+     the entry's lastRun: "20261207-132416-e7c6"
+     the entry's handled: "2026-12-07T06:00:00.000Z"
+     skips: []
+     worktree checkouts, from the hook: 1
+     run 20261207-132416-e7c6's place: "worktree"
+   $ sous wait 20261207-132416-e7c6 --timeout 30
+     exit 0
+     stdout: Found none.
+   the home holds the two runs, one per hour
+     runs in the home: 20261207-132413-afd9 20261207-132416-e7c6 
+   ok
+== round-race.test.ts
+✔ two rounds at the same time start one run between them, while the worktree is slow to make (2697.581667ms)
+ℹ tests 1
+ℹ suites 0
+ℹ pass 1
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 2850.780959
+   ok
+gate 09: all steps passed

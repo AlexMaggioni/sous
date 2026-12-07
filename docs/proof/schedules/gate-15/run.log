@@ -1,0 +1,52 @@
+# gate 15, commit 8b840054 on schedules, 2026-12-07T14:50:39Z
+== the code under test is HEAD: no tracked file has a change
+     HEAD 8b84005406cd9b12702cdbcc4a1813c04d937160, and no tracked file has a change
+   ok
+== origin/main is in HEAD's history
+     origin/main is 288cf20a, in HEAD's history
+   ok
+== origin's copy of the branch is HEAD
+     origin's schedules is 8b84005406cd9b12702cdbcc4a1813c04d937160
+   ok
+== the reports of gates 1 to 14 each give the verdict passed
+     gate-01.md: Verdict: passed, at commit 800971a4, and again at 6e158ed8.
+     gate-02.md: Verdict: passed, at commit 800971a4, and again at 6e158ed8.
+     gate-03.md: Verdict: passed, at commit 800971a4. Both live stories passed on 2026-12-06. The steps without
+     gate-04.md: Verdict: passed, at commit d76fef97, and again at 6e158ed8.
+     gate-05.md: Verdict: passed, at commit 6ad0888b, and again at 79188a23 and 6e158ed8. At d76fef97 the firing
+     gate-06.md: Verdict: passed, at commit 6ad0888b, and again at 79188a23 and 6e158ed8.
+     gate-07.md: Verdict: passed, at commit 6ad0888b, and again at 79188a23 and 6e158ed8.
+     gate-08.md: Verdict: passed, at commit 6ad0888b, and again at 79188a23 and 6e158ed8.
+     gate-09.md: Verdict: passed, at commit 6ad0888b, and again at 79188a23 and 6e158ed8.
+     gate-10.md: Verdict: passed, at commit 4e88a6db, and again at 578fbcbd and 6e158ed8.
+     gate-11.md: Verdict: passed, at commit 116d2178, and again at 6e158ed8 after a fix to step 6's list. The
+     gate-12.md: Verdict: passed, at commit 87c181a5. The first full run, at f2ef62df, failed because Home's Next
+     gate-13.md: Verdict: passed, at commit 116d2178. Live story 20 passed once on 2026-12-07, on haiku at low
+     gate-14.md: Verdict: passed, at commit 2c428ea9, and again at 6e158ed8. The first run, at 5c928441, failed at
+   ok
+== the branch's pull request is open, not a draft, into main, with its head at HEAD, and not merged
+     pull request #13, https://github.com/AlexMaggioni/sous/pull/13
+     state OPEN, draft false, base main, head 8b84005406cd9b12702cdbcc4a1813c04d937160, merged at null
+   ok
+== pnpm test exits 0, with the architecture, view, harnesses and cli suites each passing
+     pnpm test exit 0, 1807 lines of output
+     ℹ tests 14
+     ℹ pass 14
+     ℹ fail 0
+     ℹ skipped 0
+     packages/view test:  Test Files  51 passed (51)
+     packages/view test:       Tests  461 passed (461)
+     packages/harnesses test: ℹ tests 357
+     packages/harnesses test: ℹ pass 357
+     packages/harnesses test: ℹ fail 0
+     packages/harnesses test: ℹ skipped 0
+     packages/cli test: ℹ tests 816
+     packages/cli test: ℹ pass 815
+     packages/cli test: ℹ fail 0
+     packages/cli test: ℹ skipped 1
+   ok
+== Build & test on the pull request's head passed
+     after 0s, Build & test is IN_PROGRESS
+     Build & test on 8b84005406cd9b12702cdbcc4a1813c04d937160: COMPLETED SUCCESS, https://github.com/AlexMaggioni/sous/actions/runs/47846733236/job/146724369703
+   ok
+gate 15: all steps passed

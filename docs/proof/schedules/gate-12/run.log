@@ -1,0 +1,163 @@
+# gate 12, commit 87c181a5, 2026-12-07T05:16:26Z
+== schedules-page.test.ts: Home's Next, the Schedule sections, the run's mark and Turn on, at 1440 and 375 in light and dark, with axe, no console error but the refused post's 409, and no sideways scroll at 375
+$ (cd packages/cli && node ../../test/with-temp-home.mjs ../../node_modules/.bin/tsx --test test/browser/schedules-page.test.ts)
+▶ the schedules show at desktop in light
+  ✔ Home (788.058333ms)
+  ✔ triager's page (611.405333ms)
+  ✔ nightly's page (601.982042ms)
+  ✔ the run triager's schedule started (568.734209ms)
+✔ the schedules show at desktop in light (2570.6985ms)
+▶ the schedules show at desktop in dark
+  ✔ Home (565.972542ms)
+  ✔ triager's page (609.5895ms)
+  ✔ nightly's page (600.302209ms)
+  ✔ the run triager's schedule started (568.075583ms)
+✔ the schedules show at desktop in dark (2344.424333ms)
+▶ the schedules show at phone in light
+  ✔ Home (481.530542ms)
+  ✔ triager's page (630.3205ms)
+  ✔ nightly's page (619.383125ms)
+  ✔ the run triager's schedule started (488.133125ms)
+✔ the schedules show at phone in light (2219.678625ms)
+▶ the schedules show at phone in dark
+  ✔ Home (496.383625ms)
+  ✔ triager's page (629.510375ms)
+  ✔ nightly's page (597.572833ms)
+  ✔ the run triager's schedule started (480.369459ms)
+✔ the schedules show at phone in dark (2204.132792ms)
+✔ a Next row keeps its title whole beside a long project name, and long names stay in their rows, at 375 and 320 in light (1849.796333ms)
+✔ a Next row keeps its title whole beside a long project name, and long names stay in their rows, at 375 and 320 in dark (1729.690625ms)
+✔ Turn on makes the row on and Home lists it, and a refusal's toast passes axe, at 1440 in light (3081.391125ms)
+✔ Turn on makes the row on and Home lists it, and a refusal's toast passes axe, at 1440 in dark (3059.8835ms)
+ℹ tests 24
+ℹ suites 0
+ℹ pass 24
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 20451.104917
+     exit 0, pass 24, fail 0, cancelled 0, skipped 0, todo 0
+   ok
+== gate-12/shots.ts: the screenshots, sweeper's off row and its Turn on at 375, each page with axe, no console error and no sideways scroll at 375
+$ (cd packages/cli && node ../../test/with-temp-home.mjs ../../node_modules/.bin/tsx --test /Users/alexmaggioni/.paradev/worktrees/sous/tried-use-sous-had-e9b17178/docs/proof/schedules/gate-12/shots.ts)
+code in /Users/alexmaggioni/.paradev/worktrees/sous/tried-use-sous-had-e9b17178
+sous serve at http://127.0.0.1:60974/
+   shot home-next-desktop-light.png: Next 2triagerbilling-api, next at Jan 1 2027, 09:00Last run donenightlyweb, heldThe on: block of nightly changed since it was turned on. Run sous schedule on nightly in ~/code/web to accept it.Schedules fire while this sous serve runs. sous service install starts it at each login.
+▶ shots at desktop in light
+  ✔ home-next (1065.1785ms)
+   shot triager-on-desktop-light.png: ScheduleRuns0 9 1 1 *Inputslabel featureHands-offyesbilling-apion, next at Jan 1 2027, 09:00Turn off
+  ✔ triager-on (961.469125ms)
+   shot nightly-held-desktop-light.png: ScheduleRuns30 9 1 1 *Hands-offnowebheldThe on: block of nightly changed since it was turned on. Run sous schedule on nightly in ~/code/web to accept it.Turn on againTurn off
+  ✔ nightly-held (911.5465ms)
+   shot sweeper-off-desktop-light.png: ScheduleRuns0 9 1 1 *Hands-offnobilling-apioffTurn on
+  ✔ sweeper-off (946.572792ms)
+   shot run-mark-desktop-light.png: Started by the schedule of triager at Jan 1, 09:00
+  ✔ run-mark (891.716208ms)
+✔ shots at desktop in light (4777.062ms)
+   shot home-next-desktop-dark.png: Next 2triagerbilling-api, next at Jan 1 2027, 09:00Last run donenightlyweb, heldThe on: block of nightly changed since it was turned on. Run sous schedule on nightly in ~/code/web to accept it.Schedules fire while this sous serve runs. sous service install starts it at each login.
+▶ shots at desktop in dark
+  ✔ home-next (844.14375ms)
+   shot triager-on-desktop-dark.png: ScheduleRuns0 9 1 1 *Inputslabel featureHands-offyesbilling-apion, next at Jan 1 2027, 09:00Turn off
+  ✔ triager-on (943.46075ms)
+   shot nightly-held-desktop-dark.png: ScheduleRuns30 9 1 1 *Hands-offnowebheldThe on: block of nightly changed since it was turned on. Run sous schedule on nightly in ~/code/web to accept it.Turn on againTurn off
+  ✔ nightly-held (928.910042ms)
+   shot sweeper-off-desktop-dark.png: ScheduleRuns0 9 1 1 *Hands-offnobilling-apioffTurn on
+  ✔ sweeper-off (927.787667ms)
+   shot run-mark-desktop-dark.png: Started by the schedule of triager at Jan 1, 09:00
+  ✔ run-mark (892.700709ms)
+✔ shots at desktop in dark (4537.344583ms)
+   http://127.0.0.1:60974/: document 375 wide in a window of 375
+   shot home-next-phone-light.png: Next 2triagerbilling-api, next at Jan 1 2027, 09:00Last run donenightlyweb, heldThe on: block of nightly changed since it was turned on. Run sous schedule on nightly in ~/code/web to accept it.Schedules fire while this sous serve runs. sous service install starts it at each login.
+▶ shots at phone in light
+  ✔ home-next (714.771041ms)
+   http://127.0.0.1:60974/workflows/triager?project=%2Fprivate%2Fvar%2Ffolders%2F5t%2F9bc4mrss4qx8rxmkdn1sy_1r0000gn%2FT%2Fsous-test-home-ClUIm1%2Fsous-world-3Wen4w%2Fuser%2Fcode%2Fbilling-api: document 375 wide in a window of 375
+   shot triager-on-phone-light.png: ScheduleRuns0 9 1 1 *Inputslabel featureHands-offyesbilling-apion, next at Jan 1 2027, 09:00Turn off
+  ✔ triager-on (884.354459ms)
+   http://127.0.0.1:60974/workflows/nightly?project=%2Fprivate%2Fvar%2Ffolders%2F5t%2F9bc4mrss4qx8rxmkdn1sy_1r0000gn%2FT%2Fsous-test-home-ClUIm1%2Fsous-world-3Wen4w%2Fuser%2Fcode%2Fweb: document 375 wide in a window of 375
+   shot nightly-held-phone-light.png: ScheduleRuns30 9 1 1 *Hands-offnowebheldThe on: block of nightly changed since it was turned on. Run sous schedule on nightly in ~/code/web to accept it.Turn on againTurn off
+  ✔ nightly-held (846.566125ms)
+   http://127.0.0.1:60974/workflows/sweeper?project=%2Fprivate%2Fvar%2Ffolders%2F5t%2F9bc4mrss4qx8rxmkdn1sy_1r0000gn%2FT%2Fsous-test-home-ClUIm1%2Fsous-world-3Wen4w%2Fuser%2Fcode%2Fbilling-api: document 375 wide in a window of 375
+   shot sweeper-off-phone-light.png: ScheduleRuns0 9 1 1 *Hands-offnobilling-apioffTurn on
+  ✔ sweeper-off (844.706333ms)
+   http://127.0.0.1:60974/runs/r-6s0a: document 375 wide in a window of 375
+   shot run-mark-phone-light.png: Started by the schedule of triager at Jan 1, 09:00
+  ✔ run-mark (731.919958ms)
+✔ shots at phone in light (4022.579375ms)
+   http://127.0.0.1:60974/: document 375 wide in a window of 375
+   shot home-next-phone-dark.png: Next 2triagerbilling-api, next at Jan 1 2027, 09:00Last run donenightlyweb, heldThe on: block of nightly changed since it was turned on. Run sous schedule on nightly in ~/code/web to accept it.Schedules fire while this sous serve runs. sous service install starts it at each login.
+▶ shots at phone in dark
+  ✔ home-next (735.986334ms)
+   http://127.0.0.1:60974/workflows/triager?project=%2Fprivate%2Fvar%2Ffolders%2F5t%2F9bc4mrss4qx8rxmkdn1sy_1r0000gn%2FT%2Fsous-test-home-ClUIm1%2Fsous-world-3Wen4w%2Fuser%2Fcode%2Fbilling-api: document 375 wide in a window of 375
+   shot triager-on-phone-dark.png: ScheduleRuns0 9 1 1 *Inputslabel featureHands-offyesbilling-apion, next at Jan 1 2027, 09:00Turn off
+  ✔ triager-on (880.749417ms)
+   http://127.0.0.1:60974/workflows/nightly?project=%2Fprivate%2Fvar%2Ffolders%2F5t%2F9bc4mrss4qx8rxmkdn1sy_1r0000gn%2FT%2Fsous-test-home-ClUIm1%2Fsous-world-3Wen4w%2Fuser%2Fcode%2Fweb: document 375 wide in a window of 375
+   shot nightly-held-phone-dark.png: ScheduleRuns30 9 1 1 *Hands-offnowebheldThe on: block of nightly changed since it was turned on. Run sous schedule on nightly in ~/code/web to accept it.Turn on againTurn off
+  ✔ nightly-held (828.858333ms)
+   http://127.0.0.1:60974/workflows/sweeper?project=%2Fprivate%2Fvar%2Ffolders%2F5t%2F9bc4mrss4qx8rxmkdn1sy_1r0000gn%2FT%2Fsous-test-home-ClUIm1%2Fsous-world-3Wen4w%2Fuser%2Fcode%2Fbilling-api: document 375 wide in a window of 375
+   shot sweeper-off-phone-dark.png: ScheduleRuns0 9 1 1 *Hands-offnobilling-apioffTurn on
+  ✔ sweeper-off (863.46875ms)
+   http://127.0.0.1:60974/runs/r-6s0a: document 375 wide in a window of 375
+   shot run-mark-phone-dark.png: Started by the schedule of triager at Jan 1, 09:00
+  ✔ run-mark (747.497375ms)
+✔ shots at phone in dark (4056.824209ms)
+sous serve at http://127.0.0.1:61077/
+   after Turn on: billing-api | on, next at Jan 1 2027, 09:00
+   http://127.0.0.1:61077/workflows/sweeper?project=%2Fprivate%2Fvar%2Ffolders%2F5t%2F9bc4mrss4qx8rxmkdn1sy_1r0000gn%2FT%2Fsous-test-home-ClUIm1%2Fsous-world-akCdmq%2Fuser%2Fcode%2Fbilling-api: document 375 wide in a window of 375
+   shot sweeper-turned-on-phone-light.png: ScheduleRuns0 9 1 1 *Hands-offnobilling-apion, next at Jan 1 2027, 09:00Turn off
+✔ Turn on at 375 in light (1926.591708ms)
+sous serve at http://127.0.0.1:61083/
+   after Turn on: billing-api | on, next at Jan 1 2027, 09:00
+   http://127.0.0.1:61083/workflows/sweeper?project=%2Fprivate%2Fvar%2Ffolders%2F5t%2F9bc4mrss4qx8rxmkdn1sy_1r0000gn%2FT%2Fsous-test-home-ClUIm1%2Fsous-world-O5Au8s%2Fuser%2Fcode%2Fbilling-api: document 375 wide in a window of 375
+   shot sweeper-turned-on-phone-dark.png: ScheduleRuns0 9 1 1 *Hands-offnobilling-apion, next at Jan 1 2027, 09:00Turn off
+   0 axe violations of any impact, in axe-all.json
+   0 cut-off elements, in cut-off.json
+✔ Turn on at 375 in dark (1735.9925ms)
+✔ the lists of cut-off elements and of axe's violations (0.400708ms)
+ℹ tests 27
+ℹ suites 0
+ℹ pass 27
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 22334.331875
+     exit 0, pass 27, fail 0, cancelled 0, skipped 0, todo 0
+   ok
+== each of the 22 screenshots is a PNG of its window: 1440x900 or 375x812
+     home-next-desktop-light.png: 1440x900
+     home-next-desktop-dark.png: 1440x900
+     home-next-phone-light.png: 375x812
+     home-next-phone-dark.png: 375x812
+     triager-on-desktop-light.png: 1440x900
+     triager-on-desktop-dark.png: 1440x900
+     triager-on-phone-light.png: 375x812
+     triager-on-phone-dark.png: 375x812
+     nightly-held-desktop-light.png: 1440x900
+     nightly-held-desktop-dark.png: 1440x900
+     nightly-held-phone-light.png: 375x812
+     nightly-held-phone-dark.png: 375x812
+     sweeper-off-desktop-light.png: 1440x900
+     sweeper-off-desktop-dark.png: 1440x900
+     sweeper-off-phone-light.png: 375x812
+     sweeper-off-phone-dark.png: 375x812
+     run-mark-desktop-light.png: 1440x900
+     run-mark-desktop-dark.png: 1440x900
+     run-mark-phone-light.png: 375x812
+     run-mark-phone-dark.png: 375x812
+     sweeper-turned-on-phone-light.png: 375x812
+     sweeper-turned-on-phone-dark.png: 375x812
+     22 screenshots
+   ok
+== no sous serve of step 2 still listens
+     port 60974: nothing listens
+     port 61077: nothing listens
+     port 61083: nothing listens
+   ok
+== axe finds no violation of any impact, minor and moderate included, on any page shot
+     0 axe violations of any impact on the 22 pages shot
+   ok
+== no text of Next, a Schedule section or the mark is cut off, at 1440 or 375, in light or dark
+     0 cut-off elements in the shots of Next, the Schedule sections and the mark
+   ok
+gate 12: all steps passed

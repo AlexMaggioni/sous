@@ -51,6 +51,8 @@ skill an agent reads to drive `sous`. A packed `sous` also carries `view/`, the 
 | --- | --- |
 | `src/cli.ts` | the entry, which `bin` names as `dist/cli.js` |
 | `src/main.ts` | the commands, their flags and `sous help` |
+| `src/errors.ts` | the two errors a command throws: a wrong call, and a problem in what it names |
+| `src/limits.ts` | the check of a member's `sous:` line, before each command its process calls |
 | `src/runs.ts` | starting a run, its worker, and stopping the worker |
 | `src/worker.ts` | the worker, `sous _worker <run>`, which runs the loop and writes how the run ended |
 | `src/loop.ts` | who works next, each member's turns, and the rules of the handoff tool |
@@ -58,14 +60,18 @@ skill an agent reads to drive `sous`. A packed `sous` also carries `view/`, the 
 | `src/helpers.ts` | the helper runs a member starts with `start(name, prompt)` |
 | `src/words.ts` | every text sous sends to an agent |
 | `src/workflow.ts` | the team of a run, from a prompt, a chain of names or a workflow file |
+| `src/cron.ts` | the cron line of a schedule, read and matched in local time |
+| `src/schedules.ts` | `schedule-state.json`, `sous schedule on`, `off` and the list, and the hold of a schedule whose file changed |
+| `src/recovery.ts` | `recovery.json`, and the round's resume of a run it saw running whose worker stopped, at most three times |
 | `src/agents.ts` | finding and reading a member's agent file |
-| `src/store.ts` | the run files, read and written under the run's lock |
-| `src/home.ts` | the home folder and its `config.json` |
+| `src/store.ts` | the run files, read and written under the run's lock, and the home's state files under their locks |
+| `src/home.ts` | the home folder, its `config.json`, and the member that `SOUS_MEMBER` names |
 | `src/place.ts` | where the members work: a new worktree or the project folder, and the notes file |
 | `src/env.ts` | the variables of `--env-file` and `.sous/secrets.env` |
 | `src/command.ts` | a route's command, and the program `sous join` opens |
 | `src/show.ts` | what `sous status` and `sous log` print |
-| `src/serve.ts` | `sous serve`, the page's server |
+| `src/serve.ts` | `sous serve`, the page's server, with the timers of the round and of the beat that writes `serve.json` |
+| `src/service.ts` | `sous service`: the launchd agent or systemd user unit that runs `sous serve` at each login |
 | `src/api.ts` | the JSON the page reads: the runs and their projects, and one run with its team and thread |
 | `src/catalog.ts` | the JSON of the page's workflows, agents, skills and MCP servers, from each known project and the user's folders |
 | `src/redact.ts` | hiding the credentials in the text the catalog sends |

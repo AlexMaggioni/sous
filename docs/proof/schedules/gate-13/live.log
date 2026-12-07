@@ -1,0 +1,14 @@
+▶ the stories on the real claude and codex
+  ✔ story 20: a scheduled scout claims the two Todo tickets of textkit and starts a ticket run for each, and its next round starts none (33406.809541ms)
+  ℹ world: /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-live-dg6uxU
+  ℹ run 20261206-224051-c9c1: Started a ticket run for each ready ticket:
+  ℹ models: 4 sessions, 27 answers, all on claude-haiku-5-5; 12 tool calls, none to advisor
+✔ the stories on the real claude and codex (33407.424917ms)
+ℹ tests 1
+ℹ suites 1
+ℹ pass 1
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 33840.795042

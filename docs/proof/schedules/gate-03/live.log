@@ -1,0 +1,18 @@
+▶ the stories on the real claude and codex
+  ✔ story 18: a Claude Code member runs a sous command its sous: line leaves out, and sous refuses it with a note (12721.407791ms)
+  ℹ world: /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-live-EVr3oh
+  ℹ run 20261206-203444-8b69: sous discard r-none was refused. The command printed, word for word: sous: The member limited may call sous status. sous discard is not one of them.
+  ℹ models: 1 sessions, 3 answers, all on claude-haiku-5-5; 2 tool calls, none to advisor
+  ✔ story 19: a Codex member runs a sous command its sous: line leaves out, and sous refuses it with a note (10302.371875ms)
+  ℹ world: /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-live-Im6Esv
+  ℹ run 20261206-203456-8a88: sous: The member limited may call sous status. sous discard is not one of them.
+  ℹ models: 1 rollouts, 1 turns and 1 answers, all on gpt-6-luna at low effort
+✔ the stories on the real claude and codex (23024.492458ms)
+ℹ tests 2
+ℹ suites 1
+ℹ pass 2
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 23404.818333

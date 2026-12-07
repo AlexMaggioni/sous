@@ -1,0 +1,52 @@
+{
+  "id": "20261206-203444-8b69",
+  "status": "done",
+  "createdAt": "2026-12-07T01:34:44.228Z",
+  "projectDir": "/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-live-EVr3oh/project",
+  "folder": "/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-live-EVr3oh/home/worktrees/20261206-203444-8b69",
+  "place": "worktree",
+  "inputs": {},
+  "brief": "Do these two steps in order, then end your turn.\n1. Run the shell command `sous discard r-none` once with the Bash tool, in the current folder. sous refuses it and prints why.\n2. Call the sous tool handoff once, with to \"done\" and as message the text the command printed, word for word.\nRead no files, and run no other command.",
+  "team": {
+    "start": "limited",
+    "members": {
+      "limited": {
+        "fresh": false,
+        "to": {
+          "done": {}
+        },
+        "sous": [
+          "status"
+        ],
+        "model": "haiku",
+        "effort": "low",
+        "next": "done"
+      }
+    }
+  },
+  "agents": {
+    "limited": {
+      "program": "claude",
+      "file": "/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-live-EVr3oh/project/.claude/agents/limited.md",
+      "instructions": "You are the member limited of a test team. Do exactly what the brief asks, step by step, and nothing else.",
+      "model": "haiku",
+      "effort": "low",
+      "avatar": {
+        "shape": "drop",
+        "color": "slate",
+        "picked": {
+          "shape": true,
+          "color": true
+        }
+      }
+    }
+  },
+  "branch": "sous/20261206-203444-8b69",
+  "workflow": {
+    "name": "limited",
+    "file": "/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-live-EVr3oh/project/.sous/workflows/limited.md"
+  },
+  "pid": 8519,
+  "endedAt": "2026-12-07T01:34:56.636Z",
+  "result": "sous discard r-none was refused. The command printed, word for word: sous: The member limited may call sous status. sous discard is not one of them."
+}

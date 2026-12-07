@@ -1,7 +1,7 @@
 // What sous status and sous log print. A message is one line in the short thread and its whole
 // text in the log. A route's command shows as passed or failed, a question a hands-off run
 // refused shows as one nobody answered, and a note from sous itself shows as from sous. A run's
-// helpers show under it.
+// helpers show under it, and a run a schedule started names that schedule.
 
 import { dirname } from "node:path";
 import { alive, readMembers, readMessages, readRecord, readThread, runPaths, type Message, type RunPaths, type RunRecord, type ThreadItem } from "./store.js";
@@ -21,6 +21,12 @@ const oneLine = (text: string, width = 90) => {
 };
 
 const isMessage = (item: ThreadItem): item is Message => "seq" in item;
+
+/** A time in local time as YYYY-MM-DD HH:MM. */
+export function local(at: Date): string {
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${at.getFullYear()}-${pad(at.getMonth() + 1)}-${pad(at.getDate())} ${pad(at.getHours())}:${pad(at.getMinutes())}`;
+}
 
 /** One line of the short thread. */
 export function threadLine(item: ThreadItem): string {
@@ -79,7 +85,9 @@ export function statusJson(run: RunPaths): Record<string, unknown> {
 export function statusText(run: RunPaths): string {
   const record = readRecord(run)!;
   const status = shownStatus(record);
-  const lines = [`${record.id}  ${status}${record.workflow ? `  ${record.workflow.name}` : ""}`, `folder: ${record.folder}${record.branch ? ` (branch ${record.branch})` : ""}`];
+  const lines = [`${record.id}  ${status}${record.workflow ? `  ${record.workflow.name}` : ""}`];
+  if (record.schedule) lines.push(`Started by the schedule of ${record.schedule.workflow} at ${local(new Date(record.schedule.minute))}.`);
+  lines.push(`folder: ${record.folder}${record.branch ? ` (branch ${record.branch})` : ""}`);
   if (record.parent) lines.push(`helper ${record.parent.name} of ${record.parent.member} in run ${record.parent.run}`);
   const members = readMembers(run);
   const working = Object.keys(members).filter((name) => members[name]!.running);

@@ -1,0 +1,191 @@
+# gate 04, commit 6e158ed8, 2026-12-07T04:22:25Z
+== a scout whose block is right, with its required input in on.inputs, passes sous check
+   $ sous check scout
+     exit 0
+     stdout: /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.0EMgYQ/project/.sous/workflows/scout.md is fine.
+   ok
+== a bad cron line: sous check names the field and the reason, and a line that never matches
+   $ sous check scout
+     exit 1
+     stdout: /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.GwHILp/project/.sous/workflows/scout.md has a problem:
+     stdout: - on.schedule: the hour field has 24, and hours go from 0 to 23.
+     names: on.schedule: the hour field has 24, and hours go from 0 to 23.
+   $ sous check scout
+     exit 1
+     stdout: /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.GwHILp/project/.sous/workflows/scout.md has a problem:
+     stdout: - on.schedule: the minute field has 60, and minutes go from 0 to 59.
+     names: on.schedule: the minute field has 60, and minutes go from 0 to 59.
+   $ sous check scout
+     exit 1
+     stdout: /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.GwHILp/project/.sous/workflows/scout.md has a problem:
+     stdout: - on.schedule: the day of month field has 32, and days of the month go from 1 to 31.
+     names: on.schedule: the day of month field has 32, and days of the month go from 1 to 31.
+   $ sous check scout
+     exit 1
+     stdout: /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.GwHILp/project/.sous/workflows/scout.md has a problem:
+     stdout: - on.schedule: the month field has 13, and months go from 1 to 12.
+     names: on.schedule: the month field has 13, and months go from 1 to 12.
+   $ sous check scout
+     exit 1
+     stdout: /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.GwHILp/project/.sous/workflows/scout.md has a problem:
+     stdout: - on.schedule: the day of week field has 8, and days of the week go from 0 to 7.
+     names: on.schedule: the day of week field has 8, and days of the week go from 0 to 7.
+   $ sous check scout
+     exit 1
+     stdout: /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.GwHILp/project/.sous/workflows/scout.md has a problem:
+     stdout: - on.schedule: the line has 4 fields. A cron line has five: minute, hour, day of month, month and day of week.
+     names: on.schedule: the line has 4 fields. A cron line has five: minute, hour, day of month, month and day of week.
+   $ sous check scout
+     exit 1
+     stdout: /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.GwHILp/project/.sous/workflows/scout.md has a problem:
+     stdout: - on.schedule: the day of week field has mon, and the fields take numbers.
+     names: on.schedule: the day of week field has mon, and the fields take numbers.
+   $ sous check scout
+     exit 1
+     stdout: /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.GwHILp/project/.sous/workflows/scout.md has a problem:
+     stdout: - on.schedule: the line has @hourly, and the fields take numbers.
+     names: on.schedule: the line has @hourly, and the fields take numbers.
+   $ sous check scout
+     exit 1
+     stdout: /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.GwHILp/project/.sous/workflows/scout.md has a problem:
+     stdout: - on.schedule: the hour field has the range 5-1, which runs backward.
+     names: on.schedule: the hour field has the range 5-1, which runs backward.
+   $ sous check scout
+     exit 1
+     stdout: /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.GwHILp/project/.sous/workflows/scout.md has a problem:
+     stdout: - on.schedule: the minute field has the step 0, and a step is 1 or more.
+     names: on.schedule: the minute field has the step 0, and a step is 1 or more.
+   $ sous check scout
+     exit 1
+     stdout: /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.GwHILp/project/.sous/workflows/scout.md has a problem:
+     stdout: - on.schedule: the minute field has 5/15, and a step goes after * or a range.
+     names: on.schedule: the minute field has 5/15, and a step goes after * or a range.
+   $ sous check scout
+     exit 1
+     stdout: /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.GwHILp/project/.sous/workflows/scout.md has a problem:
+     stdout: - on.schedule: the minute field has an empty part.
+     names: on.schedule: the minute field has an empty part.
+   $ sous check scout
+     exit 1
+     stdout: /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.GwHILp/project/.sous/workflows/scout.md has a problem:
+     stdout: - on.schedule matches no time in the next five years.
+     names: on.schedule matches no time in the next five years.
+   ok
+== a cron line without quotes: sous check exits 1 and says the frontmatter is not valid YAML
+   $ sous check scout
+     exit 1
+     stdout: /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.83kGmu/project/.sous/workflows/scout.md has a problem:
+     stdout: - The frontmatter is not valid YAML: Alias cannot be an empty string at line 4, column 13:
+   ok
+== an unknown key under on: sous check names it and the four keys
+   $ sous check scout
+     exit 1
+     stdout: /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.tP1Ye5/project/.sous/workflows/scout.md has a problem:
+     stdout: - on: has the key when, which is not one of schedule, inputs, hands_off and overseer.
+     names: on: has the key when, which is not one of schedule, inputs, hands_off and overseer.
+   $ sous check scout
+     exit 1
+     stdout: /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.tP1Ye5/project/.sous/workflows/scout.md has a problem:
+     stdout: - on: has the key handsOff, which is not one of schedule, inputs, hands_off and overseer.
+     names: on: has the key handsOff, which is not one of schedule, inputs, hands_off and overseer.
+   ok
+== a wrong word in sous:, at the top and on a member, and a line of the wrong shape
+   $ sous check scout
+     exit 1
+     stdout: /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.qTMuSn/project/.sous/workflows/scout.md has a problem:
+     stdout: - sous: names dance, which is not a sous command. The commands are run, wait, status, log, tell, approve, join, stop, resume, discard, check, serve, schedule, service, help and version.
+     names: sous: names dance, which is not a sous command. The commands are run, wait, status, log, tell, approve, join, stop, resume, discard, check, serve, schedule, service, help and version.
+   $ sous check scout
+     exit 1
+     stdout: /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.qTMuSn/project/.sous/workflows/scout.md has a problem:
+     stdout: - sous: in member scout names _worker, which is not a sous command. The commands are run, wait, status, log, tell, approve, join, stop, resume, discard, check, serve, schedule, service, help and version.
+     names: sous: in member scout names _worker, ...
+   $ sous check scout
+     exit 1
+     stdout: /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.qTMuSn/project/.sous/workflows/scout.md has a problem:
+     stdout: - sous: takes false or a list of sous commands.
+     names: sous: takes false or a list of sous commands.
+   ok
+== an unknown input: sous check names it and the inputs the workflow has
+   $ sous check scout
+     exit 1
+     stdout: /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.065eRo/project/.sous/workflows/scout.md has a problem:
+     stdout: - on.inputs: scout has no input colour. Its inputs: team.
+     names: on.inputs: scout has no input colour. Its inputs: team.
+   ok
+== a missing required input: sous check names it, beside an unknown one; a default fills it
+   $ sous check scout
+     exit 1
+     stdout: /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.5xPSLs/project/.sous/workflows/scout.md has a problem:
+     stdout: - on.inputs: The input team is required. Give it as --team <value>.
+     names: on.inputs: The input team is required. Give it as --team <value>.
+   $ sous check scout
+     exit 1
+     stdout: /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.5xPSLs/project/.sous/workflows/scout.md has 2 problems:
+     stdout: - on.inputs: scout has no input colour. Its inputs: team.
+     stdout: - on.inputs: The input team is required. Give it as --team <value>.
+     names: on.inputs: scout has no input colour. Its inputs: team.
+     names: on.inputs: The input team is required. Give it as --team <value>.
+   an input with a default is not missing
+   $ sous check scout
+     exit 0
+     stdout: /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.5xPSLs/project/.sous/workflows/scout.md is fine.
+   ok
+== a file with all five problems: sous check names each, and exits 1
+   $ sous check scout
+     exit 1
+     stdout: /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-proof.Pxm0fU/project/.sous/workflows/scout.md has 5 problems:
+     stdout: - sous: names dance, which is not a sous command. The commands are run, wait, status, log, tell, approve, join, stop, resume, discard, check, serve, schedule, service, help and version.
+     stdout: - on: has the key when, which is not one of schedule, inputs, hands_off and overseer.
+     stdout: - on.schedule: the hour field has 24, and hours go from 0 to 23.
+     stdout: - on.inputs: scout has no input colour. Its inputs: team.
+     stdout: - on.inputs: The input team is required. Give it as --team <value>.
+     names: sous: names dance, which is not a sous command. The commands are run, wait, status, log, tell, approve, join, stop, resume, discard, check, serve, schedule, service, help and version.
+     names: on: has the key when, which is not one of schedule, inputs, hands_off and overseer.
+     names: on.schedule: the hour field has 24, and hours go from 0 to 23.
+     names: on.inputs: scout has no input colour. Its inputs: team.
+     names: on.inputs: The input team is required. Give it as --team <value>.
+   ok
+== cron.test.ts
+✔ each part of a field parses: *, a number, a list, a range and the steps (1.083125ms)
+✔ day of week 7 is Sunday, the same as 0 (0.078084ms)
+✔ a bad line gives its problem with the field and the reason (0.102084ms)
+✔ next is strictly after from, so a from on a matching minute gives the following one (0.099041ms)
+✔ when both day fields are restricted either matches, and when one is * only the other counts (2.917625ms)
+✔ */1 in a day field counts as restricted (0.1115ms)
+✔ a line that matches nothing in five years gives undefined, and fast (0.454458ms)
+✔ the 29th of February is found within five years, and not beyond them (0.133ms)
+✔ a minute in the hour that daylight saving skips never comes (0.089708ms)
+✔ a minute in the hour that daylight saving repeats comes twice, an hour apart (0.23825ms)
+✔ next from a time in the second pass of the repeated hour is after it, not an hour back (0.07875ms)
+ℹ tests 11
+ℹ suites 0
+ℹ pass 11
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 144.974375
+   ok
+== on-block.test.ts
+✔ an on: key reads as on, not as true, and the block comes back on the workflow (4.907875ms)
+✔ a block that leaves out inputs and hands_off gets {} and false (0.497291ms)
+✔ a full block gives each value, and each input value as its string (0.615375ms)
+✔ each block of the wrong shape gives its problem and no on, with the frontmatter read (1.750708ms)
+✔ a file whose frontmatter cannot be read gives frontmatter false, and its first problem says why (0.597167ms)
+✔ a block of the right shape still comes back when its cron line, an input or the overseer has a problem (0.868708ms)
+✔ sous check names each problem of the block (2558.976833ms)
+✔ a scout whose required input on.inputs gives passes sous check (282.009583ms)
+✔ sous check binds --input flags as today, for a file with a block and for one without (962.370417ms)
+✔ sous run refuses a file whose block has a problem, and names it (287.064083ms)
+✔ loadWorkflow passes on and frontmatter through (79.611459ms)
+ℹ tests 11
+ℹ suites 0
+ℹ pass 11
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 4403.460958
+   ok
+gate 04: all steps passed

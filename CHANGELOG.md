@@ -34,6 +34,10 @@ the 0.1.0 service before you upgrade, as the last part says.
 - An agent file's avatar line, `avatar: { shape: hex, color: teal }`, or
   `avatar = { shape = "hex", color = "teal" }` in a Codex file, sets the agent's avatar on the
   page. Without the line, sous picks one from the name. `sous check` names a bad line.
+- A `sous:` line, at the top of a workflow or on a member, sets which `sous` commands a member may
+  call from its shell: `false` for none, or a list such as `[run, status]`. A refused call exits 2,
+  and the run's thread gets a note. Each turn has `SOUS_RUN_ID` and `SOUS_MEMBER`, which is how
+  sous knows the member. A helper whose workflow has no top line takes its starter's line.
 
 ### Commands
 
@@ -49,13 +53,42 @@ the 0.1.0 service before you upgrade, as the last part says.
 - `sous stop <run>`, `sous resume <run>` and `sous discard <run>`.
 - `sous check <workflow>`, with the problems of its members' agent files, and
   `sous check <agent>` for an agent file when no workflow has that name.
-- `sous serve [--port N] [--no-open]`, the page below.
+- `sous serve [--port N] [--no-open]`, the page below. While it runs, it fires the schedules and
+  resumes a run whose worker died.
+- `sous schedule [on|off <workflow>] [--json]`, which turns a workflow's schedule on or off in the
+  project of the current folder, or lists the schedules.
+- `sous service install|uninstall|status [--json]`, below.
 - `sous version` and `sous help`.
 
 The exit codes of `sous wait` and `sous run --wait` changed: 0 done, 1 failed, 2 a wrong call or
 an unknown run, 3 waits for the person, 4 stopped, 5 `--timeout` passed. In 0.1.0, 2 was paused,
 3 stopped and 4 waits for an answer. `wait --json` prints
 `{ id, status, result, reason, question }`.
+
+### Schedules
+
+- A workflow with an `on:` block runs on a schedule. The block takes `schedule`, a cron line of five
+  fields in the machine's local time, and the run's `inputs`, `hands_off` and `overseer`.
+  `sous check` names a bad cron line with its field and reason.
+- `sous schedule on <workflow>` turns the schedule on in the current folder's project. While
+  `sous serve` runs, it checks the schedules each 30 seconds, and a fired run is `sous run` of the
+  workflow in that project. `sous status <run>` says which schedule started it.
+- sous skips a minute while the schedule's own last run is running, waits for you, or is
+  interrupted. The runs that a fired run starts don't count. When `sous serve` was not running
+  at several minutes, it fires once, for the last of them. A schedule whose `on:` block changed
+  since you turned it on is held until you turn it on again.
+- `sous schedule` and `sous schedule on` say when nothing is awake to fire the schedules.
+  `sous serve` writes `~/.sous/serve.json` each 30 seconds to say it is awake.
+- `sous serve` resumes a run whose worker died, such as from a crash or a power cut, at most three
+  times and at least a minute apart, with a note in the run's thread each time. A run you stop
+  stays stopped.
+- `sous service install` installs a launchd agent on macOS, `run.sous.serve`, or a systemd user
+  unit on Linux, `sous-serve.service`, that runs `sous serve --no-open` at each login.
+  `sous service uninstall` removes it, and `sous service status` says whether it runs. The file
+  keeps the PATH of the shell that installed it and no token. Run `sous service install` again
+  after you upgrade sous or change your PATH.
+- Three scout examples: a textkit scout that claims the Todo tickets in `tickets/` and starts a
+  ticket run for each, and scouts for Linear and for GitHub issues.
 
 ### The page
 
@@ -82,6 +115,9 @@ an unknown run, 3 waits for the person, 4 stopped, 5 `--timeout` passed. In 0.1.
 - Popups, sheets, folds, the sidebar, the thread's fold, page changes, buttons and new messages
   move on short transitions, and reduced motion keeps only the fades. Hovering a link reads its page's data, and a page stays until the next one
   is ready.
+- Home lists the schedules that are on or held under Next, by their next time. A workflow whose
+  file passes `sous check` and has an `on:` block shows its schedule, with Turn on and Turn off for
+  each project. A run that a schedule started says so in its head.
 - There is no page for a member's transcript. The page works at 1440 pixels wide and on a phone,
   in light and dark.
 
@@ -90,9 +126,11 @@ an unknown run, 3 waits for the person, 4 stopped, 5 `--timeout` passed. In 0.1.
 - JavaScript workflows and their steps: `agent()`, `session()`, `ask()`, `breakpoint()`, code
   steps, replay and dry runs.
 - The commands `list`, `show`, `step`, `inbox`, `answer`, `send-back`, `pause`, `rerun`,
-  `workflows`, `agents`, `schedule`, `daemon`, `trigger`, `item`, `gc`, `prune`, `account`,
-  `doctor`, `guide`, `skill`, `hook` and `update`, and `sous --version`. `sous tell` with a note
-  sends work back, and the page's Send back does the same.
+  `workflows`, `agents`, `daemon`, `trigger`, `item`, `gc`, `prune`, `account`, `doctor`, `guide`,
+  `skill`, `hook` and `update`, and `sous --version`. `sous tell` with a note sends work back, and
+  the page's Send back does the same.
+- `sous schedule add` and the schedule in a workflow's meta. A workflow's `on:` block and
+  `sous schedule on` take their place, and `sous service` takes the place of `sous daemon`.
 - The flags `--place`, `--model`, `--concurrency`, `--budget`, `--event`, `--latest`, `--same`,
   `--dry-run` and `--answers`, `resume --note`, and `status --since` and `--line`, and the `next`
   calls in each JSON reply.
@@ -133,7 +171,8 @@ fail. Stop the old processes by hand:
   `~/Library/LaunchAgents/run.sous.daemon.plist`. On Linux, run
   `systemctl --user disable --now sous.service` and delete
   `${XDG_CONFIG_HOME:-~/.config}/systemd/user/sous.service`. 0.1.0 wrote the file under
-  `XDG_CONFIG_HOME` when it was set, and under `~/.config` when it was not.
+  `XDG_CONFIG_HOME` when it was set, and under `~/.config` when it was not. `sous service install`
+  refuses while either file is there, and prints the two commands that remove it.
 
 What this sous does with what 0.1.0 left:
 

@@ -35,7 +35,7 @@ export const sousProject: Project = { name: "sous", dir: "/work/sous" };
 const USER = "/home/me";
 
 /** /api/home with E's three projects, billing-api here (G5), no runs, and E's ~ as the home folder. */
-export const catalogHome: Home = { version: "0.9.0", here: billing, projects: [billing, web, sousProject], runs: [], userHome: USER };
+export const catalogHome: Home = { version: "0.9.0", here: billing, projects: [billing, web, sousProject], runs: [], userHome: USER, schedules: [], service: false };
 
 const set = (shape: Shape, color: Color): Avatar => ({ shape, color, picked: { shape: false, color: false } });
 

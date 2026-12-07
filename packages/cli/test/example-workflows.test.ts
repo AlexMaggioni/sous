@@ -40,6 +40,9 @@ const WORKFLOWS: Array<[example: string, name: string, inputs: string[]]> = [
   ["textkit", "ticket", ["--ticket", "TK-1"]],
   ["textkit", "emails", []],
   ["textkit", "factory", ["--ticket", "TK-3"]],
+  ["textkit", "scout", []],
+  ["scouts", "linear-scout", []],
+  ["scouts", "github-scout", []],
   ["build", "build", ["--design", "docs/stage-1.md"]],
   ["build", "build-ticket", []],
   ["implement-ticket", "implement-ticket", ["--ticket", "IE-1"]],
@@ -368,6 +371,48 @@ test("implement-ticket's lock-tests.sh commits the test writer's tests, and chec
   const moved = script(dir, "scripts/lock-tests.sh", { env });
   assert.equal(moved.code, 1, moved.out);
   assert.match(moved.out, /^The branch has commits after the tests' commit /);
+});
+
+test("implement-ticket's lock-tests.sh and checks.sh refuse a member's shell, which has SOUS_MEMBER, and change nothing", (t) => {
+  const dir = exampleRepo(t, "implement-ticket");
+  const first = git(dir, "rev-parse", "HEAD");
+  const ref = `refs/worktree/sous/tests/${TICKET_ENV.SOUS_RUN_ID}`;
+  const member = { ...TICKET_ENV, SOUS_MEMBER: "implementer" };
+  const refused = (path: string) => {
+    const ran = script(dir, path, { env: member });
+    assert.equal(ran.code, 1, `${path}: ${ran.out}`);
+    assert.equal(ran.out, "Only a handoff runs this script.\n", path);
+  };
+
+  mkdirSync(join(dir, "test"));
+  writeFileSync(join(dir, "test", "answer.sh"), ANSWER_TEST);
+  refused("scripts/lock-tests.sh");
+  assert.equal(git(dir, "rev-parse", "HEAD"), first, "no tests' commit");
+  assert.equal(git(dir, "for-each-ref", ref), "", "no ref");
+  assert.equal(git(dir, "status", "--porcelain"), "?? test/", "the tests stay as they were");
+
+  assert.equal(script(dir, "scripts/lock-tests.sh", { env: TICKET_ENV }).code, 0);
+  const lock = git(dir, "rev-parse", "HEAD");
+  writeFileSync(join(dir, "answer.txt"), "42\n");
+  assert.equal(script(dir, "scripts/checks.sh", { env: TICKET_ENV }).code, 0, "the checks pass for a handoff");
+  refused("scripts/checks.sh");
+
+  writeFileSync(join(dir, "test", "answer.sh"), `${ANSWER_TEST}echo checked\n`);
+  writeFileSync(join(dir, "test", "more.sh"), "grep -q 4 answer.txt\n");
+  git(dir, "add", "test/more.sh");
+  const status = git(dir, "status", "--porcelain");
+  refused("scripts/lock-tests.sh");
+  assert.equal(git(dir, "rev-parse", "HEAD"), lock, "the tests' commit is the same");
+  assert.equal(git(dir, "rev-parse", ref), lock, "the ref is the same");
+  assert.equal(git(dir, "status", "--porcelain"), status, "the changes stay as they were");
+  refused("scripts/checks.sh");
+
+  const noMember = { ...TICKET_ENV, SOUS_MEMBER: "" };
+  const empty = script(dir, "scripts/checks.sh", { env: noMember });
+  assert.match(empty.out, /^These locked tests changed:/, "an empty SOUS_MEMBER is no member");
+  const relocked = script(dir, "scripts/lock-tests.sh", { env: noMember });
+  assert.equal(relocked.code, 0, relocked.out);
+  assert.match(relocked.out, /^Locked the tests again in /, "an empty SOUS_MEMBER is no member to lock-tests.sh either");
 });
 
 test("implement-ticket's open-pr.sh commits the work titled with the message's first line, pushes it and opens the pull request with the rest as its body", (t) => {

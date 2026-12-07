@@ -3,17 +3,21 @@
 // person's terminal.
 
 import type { AppId, Project, StartRequest } from "@sous-run/view";
-import { existsSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { createHarness } from "@sous-run/harnesses";
 import { agentProblems, resolveAgent } from "./agents.js";
 import { joinApps, openIn, runByHand, shellWord } from "./command.js";
 import { runEnv } from "./env.js";
+import { Problem, Usage } from "./errors.js";
 import { helperTree, stopTree, topRuns } from "./helpers.js";
 import { endLeftovers, launchRun, loadWorkflow, sleep, startWorker } from "./runs.js";
-import { homePaths, readConfig, VERSION, type HomePaths } from "./home.js";
+import { forgetMemberMark, homePaths, memberMark, pinHome, readConfig, VERSION, type HomePaths } from "./home.js";
+import { limit } from "./limits.js";
 import { memberPlaceId, removePlace } from "./place.js";
+import { round, schedule, scheduleFromPage, type RoundDeps } from "./schedules.js";
 import { serve, type Answer, type PageAction } from "./serve.js";
+import { installService, serviceInstalled, serviceSetup, serviceStatus, uninstallService } from "./service.js";
 import { joinRefusal, listLine, logEntries, needsYou, openQuestion, question, shownStatus, statusJson, statusText, threadLine, type Shown } from "./show.js";
 import {
   alive,
@@ -40,8 +44,7 @@ import { DONE, findOldWorkflow, findWorkflow, OVERSEER, PERSON, promptTeam, team
 
 const HELP = `sous runs a team of agent sessions that hand work to each other, in the background.
 
-  sous run "<prompt>"                  one session, named agent, that hands to done
-  sous run --team a,b "<prompt>"       a chain: a hands to b, and the last hands to done
+  sous run [--team a,b] "<prompt>"     one session, named agent, or a chain: a hands to b, then done
   sous run <workflow> [--input value]  .sous/workflows/<name>.md, then ~/.sous/workflows
     --wait, --json        follow the run and print its result; print { id } as JSON
     --hands-off, --overseer <agent>   nobody answers questions, or that agent does in your place
@@ -57,8 +60,9 @@ const HELP = `sous runs a team of agent sessions that hand work to each other, i
   sous discard <run>                   delete a run that ended, its worktrees and its branches
   sous check <workflow|agent> [--input value]    name the problems of a workflow or agent file
   sous serve [--port N] [--no-open]    a page of the runs, to watch, answer and approve them
-  sous version, sous help
-Members hand on with handoff(to, message), and start(name, prompt) starts a helper run.
+  sous schedule [on|off <workflow>] [--json]   turn a workflow's schedule on or off, or list them
+  sous service install|uninstall|status [--json], sous version   sous serve at login; the version
+Members call handoff(to, message) and start(name, prompt) for a helper; sous: limits their commands.
 Agent files: .claude/agents/<name>.md, ~/.claude/agents/<name>.md, .codex/agents/<name>.toml.
 Exit codes of wait and run --wait: 0 done, 1 failed, 2 wrong call or unknown run,
 3 waits for the person, 4 stopped, 5 --timeout passed. check exits 1 on a problem.`;
@@ -68,12 +72,6 @@ const EFFORTS: Record<ResolvedAgent["program"], string[]> = {
   claude: ["low", "medium", "high", "xhigh", "max"],
   codex: ["none", "minimal", "low", "medium", "high", "xhigh"],
 };
-
-/** A wrong call: exit 2 with the reason. */
-class Usage extends Error {}
-
-/** A problem in what the call names: exit 1 with the reason. */
-class Problem extends Error {}
 
 interface Parsed {
   positionals: string[];
@@ -179,7 +177,9 @@ function check(home: HomePaths, args: string[], cwd: string, out: (text: string)
   if (loaded) {
     const members = Object.entries(loaded.workflow?.team.members ?? {});
     const files = new Set(members.flatMap(([member, { agent }]) => resolveAgent(agent ?? member, cwd).file ?? []));
-    return report(loaded.file, [...loaded.problems, ...[...files].flatMap(agentProblems)], out);
+    // With no --input flag, a file with an on: block is checked with its on.inputs, which parseWorkflow binds.
+    const problems = loaded.on && Object.keys(parsed.inputs).length === 0 ? loaded.fileProblems : loaded.problems;
+    return report(loaded.file, [...problems, ...[...files].flatMap(agentProblems)], out);
   }
   const agent = resolveAgent(name, cwd).file;
   if (agent !== undefined) return report(agent, agentProblems(agent), out);
@@ -204,11 +204,16 @@ function refuseOldWorkflow(name: string, cwd: string, home: HomePaths): void {
   if (file) throw new Usage(`${file} is a JavaScript workflow of the old sous. This sous runs only .md workflows, from .sous/workflows or ${home.workflows}.`);
 }
 
-/** The team, brief and place a run starts with, from a workflow, --team or a prompt. */
-function teamOf(home: HomePaths, parsed: Parsed, cwd: string) {
+/**
+ * The team, brief and place a run starts with, from a workflow, --team or a prompt. A run that a
+ * schedule fires reports only the file's own problems, as one line with no file path: its inputs
+ * are the on: block's, which the file's problems name already.
+ */
+function teamOf(home: HomePaths, parsed: Parsed, cwd: string, fired = false) {
   const loaded = typeof parsed.flags.team === "string" || !parsed.positionals[0] ? undefined : loadWorkflow(parsed.positionals[0], parsed.inputs, cwd, home.workflows);
   if (loaded) {
     if (parsed.positionals.length > 1) throw new Usage(`A workflow takes its inputs as --name value, not as more words: ${parsed.positionals.slice(1).join(" ")}`);
+    if (fired && (loaded.fileProblems.length || !loaded.workflow)) throw new Problem(loaded.fileProblems.join(" "));
     if (loaded.problems.length || !loaded.workflow) throw new Problem(`${loaded.file}:\n${loaded.problems.map((p) => `- ${p}`).join("\n")}`);
     const workflow: RunRecord["workflow"] = { name: loaded.workflow.name, file: loaded.file };
     return { team: loaded.workflow.team, place: loaded.workflow.place, copy: loaded.workflow.copy, brief: loaded.brief, inputs: loaded.inputs, workflow };
@@ -227,9 +232,12 @@ function teamOf(home: HomePaths, parsed: Parsed, cwd: string) {
   return { team, place: "worktree" as const, copy: [] as string[], brief, inputs: {} };
 }
 
-/** Starts the run sous run names, in a new worktree of the project or in the project folder. */
-function startRun(home: HomePaths, parsed: Parsed, cwd: string): RunPaths {
-  const { team, place, copy, brief, inputs, workflow } = teamOf(home, parsed, cwd);
+/**
+ * Starts the run sous run names, in a new worktree of the project or in the project folder. A run
+ * that a schedule fires has the schedule's mark, which the record keeps.
+ */
+function startRun(home: HomePaths, parsed: Parsed, cwd: string, schedule?: RunRecord["schedule"]): RunPaths {
+  const { team, place, copy, brief, inputs, workflow } = teamOf(home, parsed, cwd, schedule !== undefined);
   const envFile = typeof parsed.flags["env-file"] === "string" ? resolve(cwd, parsed.flags["env-file"]) : undefined;
   if (envFile !== undefined && !existsSync(envFile)) throw new Usage(`--env-file names ${envFile}, and there is no such file.`);
   const overseer = typeof parsed.flags.overseer === "string" ? parsed.flags.overseer : undefined;
@@ -247,8 +255,55 @@ function startRun(home: HomePaths, parsed: Parsed, cwd: string): RunPaths {
     ...(parsed.flags["hands-off"] ? { handsOff: true } : {}),
     ...(overseer !== undefined ? { overseer } : {}),
     ...(envFile !== undefined ? { envFile } : {}),
+    ...(schedule ? { schedule } : {}),
     settle: (settled, agents) => applySettings(settled, readSettings(parsed.many.set ?? [], settled, agents)),
   });
+}
+
+/**
+ * What the round needs from main.ts: a start that runs sous run of the schedule's workflow in its
+ * project, with the on: block's inputs, --hands-off and --overseer, and gives the run's id. A
+ * workflow file that is gone throws a Problem, since startRun would take its name for a prompt.
+ * The parsed command is built by hand, so no input ever becomes a flag. Recovery's resume is
+ * resumeOne with no settings, and only of a run still interrupted, so a sous stop meanwhile wins.
+ */
+function scheduleDeps(home: HomePaths): RoundDeps {
+  return {
+    resume: (id) => resumeOne(runPaths(home, id), [], true),
+    start({ project, workflow, on, minute }) {
+      if (!findWorkflow(workflow, project, home.workflows)) throw new Problem(`No workflow ${workflow} in ${project} or in ${home.workflows}.`);
+      const parsed: Parsed = { positionals: [workflow], flags: {}, many: {}, inputs: { ...on.inputs } };
+      if (on.handsOff) parsed.flags["hands-off"] = true;
+      if (on.overseer !== undefined) parsed.flags.overseer = on.overseer;
+      return startRun(home, parsed, project, { project, workflow, minute }).id;
+    },
+  };
+}
+
+/** The time of sous _round --at, which a wrong call, a missing time and one that cannot be read refuse with the usage line. */
+function roundTime(args: string[]): Date {
+  let at: Date | undefined;
+  try {
+    const parsed = parseArgs(args, { at: true });
+    if (typeof parsed.flags.at === "string" && parsed.positionals.length === 0) at = isoTime(parsed.flags.at);
+  } catch {
+    // An unknown flag or an --at with no value is a wrong call too, with the same line.
+  }
+  if (at === undefined) throw new Usage("sous _round takes --at <ISO time>.");
+  return at;
+}
+
+/** A date, a time to the minute or finer, and a zone, as toISOString writes it: 2026-12-06T15:00Z. */
+const ISO_TIME = /^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2})(?::\d{2}(?:\.\d{1,3})?)?(?:Z|([+-])(\d{2}):(\d{2}))$/;
+
+/** The time an ISO string names, or undefined for any other string, so 1 is never the year 2001. */
+function isoTime(text: string): Date | undefined {
+  const match = ISO_TIME.exec(text);
+  const at = new Date(text);
+  if (match === null || Number.isNaN(at.getTime())) return undefined;
+  const offset = match[2] === undefined ? 0 : (match[2] === "-" ? -1 : 1) * (Number(match[3]) * 60 + Number(match[4])) * 60_000;
+  // Date reads 02-31 as a day in March. Its wall time, read back, shows that.
+  return new Date(at.getTime() + offset).toISOString().slice(0, 16) === match[1] ? at : undefined;
 }
 
 /** A workflow's name in a start from the page: one word, never a path. */
@@ -497,7 +552,7 @@ async function joinRun(home: HomePaths, args: string[], io: Io): Promise<number>
     process.on("SIGINT", ignore);
     opened = true;
     try {
-      const code = await runByHand(found.path, program.args, folder, { ...runEnv(record), ...program.env });
+      const code = await runByHand(found.path, program.args, folder, { ...runEnv(record), ...program.env, SOUS_RUN_ID: run.id, SOUS_MEMBER: member });
       // The program a forwarded signal ended gives 130. The join reports the signal it got.
       return ended ? SIGNAL_CODES[ended] : code;
     } finally {
@@ -530,18 +585,22 @@ function pick<T extends Record<string, string | undefined>>(fields: T): Partial<
 /**
  * Resumes one run with the settings, and throws when it cannot go on. The record is read again
  * under the lock: another resume, a tell or a join may have started a worker since the caller
- * looked, and a stop may have stopped the run. Of a stop and a resume at once, the stop wins.
+ * looked, and a stop may have stopped the run. Of a stop and a resume at once, the stop wins. With
+ * `onlyInterrupted`, as recovery calls it, a run that is not interrupted at either read stays as it is.
  */
-async function resumeOne(run: RunPaths, settings: Setting[]): Promise<void> {
+async function resumeOne(run: RunPaths, settings: Setting[], onlyInterrupted = false): Promise<void> {
   const record = readRecord(run)!;
   const status = shownStatus(record);
+  const left = (shown: Shown) => new Problem(`Run ${record.id} ${shown === "stopped" ? "was stopped" : `became ${shown}`} meanwhile, so sous left it as it is.`);
   if (status === "done") throw new Problem(`Run ${record.id} is done, so there is nothing to resume.`);
   if (status === "running") throw new Problem(`Run ${record.id} runs already.`);
+  if (onlyInterrupted && status !== "interrupted") throw left(status);
   if (status === "interrupted") await endLeftovers(run, record.pid);
   locked(run, () => {
     const again = readRecord(run)!;
     const now = shownStatus(again);
     if (now === "running" || now === "done") throw new Problem(`Run ${record.id} ${now === "done" ? "is done, so there is nothing to resume" : "runs already"}.`);
+    if (onlyInterrupted && now !== "interrupted") throw left(now);
     if (again.status !== record.status || again.pid !== record.pid) throw new Problem(`Run ${record.id} became ${now} meanwhile, so sous resume left it as it is. Resume it again to go on.`);
     updateRecord(run, (r) => {
       applySettings(r.team, settings);
@@ -685,7 +744,22 @@ async function command(name: string, args: string[], home: HomePaths, io: Io): P
       if (parsed.positionals.length) throw new Usage("sous serve takes no run. Its page lists them all.");
       const port = parsed.flags.port === undefined ? undefined : Number(parsed.flags.port);
       if (port !== undefined && !(Number.isInteger(port) && port >= 0 && port <= 65535)) throw new Usage("--port takes a port number from 0 to 65535.");
-      return serve(home, { port, open: !parsed.flags["no-open"], cwd: process.cwd() }, (action) => pageAction(home, action), io);
+      return serve(home, { port, open: !parsed.flags["no-open"], cwd: process.cwd(), round: (now) => round(home, now, scheduleDeps(home)), service: () => serviceInstalled(serviceSetup(home, [])) }, (action) => pageAction(home, action), io);
+    }
+    case "schedule": {
+      const parsed = parseArgs(args, { json: false });
+      return schedule(home, parsed.positionals, parsed.flags.json === true, cwd, io.out);
+    }
+    case "service": {
+      const parsed = parseArgs(args, { json: false });
+      const [word, ...extra] = parsed.positionals;
+      if (extra.length || (word !== "install" && word !== "uninstall" && word !== "status")) throw new Usage("sous service takes install, uninstall or status.");
+      const json = parsed.flags.json === true;
+      // Only install writes the program. It names the cli's real path, since a global install
+      // reaches it through a link that an upgrade can move, and status works while that path is gone.
+      if (word === "install") return installService(serviceSetup(home, [process.execPath, ...process.execArgv, realpathSync(process.argv[1]!), "serve", "--no-open"]), json, io.out);
+      const setup = serviceSetup(home, []);
+      return word === "uninstall" ? uninstallService(setup, json, io.out) : serviceStatus(setup, json, io.out);
     }
     case "version":
       io.out(VERSION);
@@ -698,6 +772,12 @@ async function command(name: string, args: string[], home: HomePaths, io: Io): P
     case "_worker":
       await runWorker(home, oneRun(home, args, "_worker").id);
       return 0;
+    case "_round": {
+      // One round on the given clock, for tests and proof scripts. Its git and hooks never see a member's marker.
+      forgetMemberMark();
+      for (const id of await round(home, roundTime(args), scheduleDeps(home))) io.out(id);
+      return 0;
+    }
     default:
       throw new Usage(`Unknown command ${name}. See sous help.`);
   }
@@ -729,6 +809,8 @@ async function pageAction(home: HomePaths, action: PageAction): Promise<Answer> 
       io.out(`Started run ${run}.`);
       return 0;
     }
+    // As sous schedule on and off with --json, so a refusal's lines come back on err.
+    if (action.act === "schedule") return scheduleFromPage(home, action, action.projects.map((project) => project.dir), io.out);
     if (action.act === "tell") return tellRun(home, action.run, action.members ?? (action.member === undefined ? undefined : [action.member]), action.text, io);
     return command(action.act, [action.run, ...(action.act === "approve" ? [...(action.member !== undefined ? [action.member] : []), ...(action.note !== undefined ? ["--note", action.note] : [])] : [])], home, io);
   });
@@ -739,5 +821,11 @@ async function pageAction(home: HomePaths, action: PageAction): Promise<Answer> 
 export async function main(argv: string[]): Promise<number> {
   const io: Io = { out: (text) => process.stdout.write(`${text}\n`), err: (text) => process.stderr.write(`${text}\n`) };
   const [name = "help", ...args] = argv;
-  return guarded(io, () => command(name, args, homePaths(), io));
+  return guarded(io, () => {
+    pinHome();
+    const home = homePaths();
+    // A member's process may call only what its sous: line allows. The page's actions never come here.
+    limit(name, memberMark(), home);
+    return command(name, args, home, io);
+  });
 }

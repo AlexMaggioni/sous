@@ -14,11 +14,15 @@
 //   took the lock and a count. The process writes it to lock.<pid>.tmp first.
 //
 // The worker and the commands both write a run's files, so every change goes through locked().
+//
+// The home also has state files of its own, such as schedule-state.json. readState and writeState
+// read and write one whole, and lockFile takes the same kind of lock on any lock path, such as
+// <home>/schedules.lock.
 
 import type { Avatar } from "@sous-run/view";
 import { randomBytes } from "node:crypto";
 import { appendFileSync, closeSync, existsSync, fstatSync, linkSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, renameSync, rmSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import type { HomePaths } from "./home.js";
 import { PERSON, type Team } from "./workflow.js";
 
@@ -88,6 +92,8 @@ export interface RunRecord {
   parent?: { run: string; member: string; name: string };
   /** The files git ignores that a new worktree gets: the workflow's `copy` and the project's. */
   copy?: string[];
+  /** The schedule that started the run: its project, its workflow and the cron minute it fired for, as a UTC ISO time. */
+  schedule?: { project: string; workflow: string; minute: string };
 }
 
 /** A helper run a member started with the start tool. */
@@ -212,7 +218,7 @@ export function alive(pid: number): boolean {
 }
 
 /**
- * The longest a change holds a run's lock. A lock this old was left behind, also when a process
+ * The longest a change holds a lock. A lock this old was left behind, also when a process
  * with its id lives: the process that took it may have died, and its id gone to another.
  */
 const LOCK_MS = 10_000;
@@ -239,13 +245,13 @@ function leftBehind(text: string): boolean {
 }
 
 /**
- * Removes the run's lock if it still holds `text`. It moves the lock aside and reads what it moved,
- * so a lock that another process took since goes back.
+ * Removes the lock at `lock` if it still holds `text`. It moves the lock aside and reads what it
+ * moved, so a lock that another process took since goes back.
  */
-function removeLeftBehind(run: RunPaths, text: string): void {
-  const aside = `${run.lock}.${process.pid}.aside`;
+function removeLeftBehind(lock: string, text: string): void {
+  const aside = `${lock}.${process.pid}.aside`;
   try {
-    renameSync(run.lock, aside);
+    renameSync(lock, aside);
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === "ENOENT") return;
     throw error;
@@ -254,7 +260,7 @@ function removeLeftBehind(run: RunPaths, text: string): void {
     // If a third process takes the lock in the microseconds between the move and this link, the
     // link fails and both processes hold the lock. That needs a lock left behind and three
     // processes at it at once.
-    if (lockText(aside) !== text) linkSync(aside, run.lock);
+    if (lockText(aside) !== text) linkSync(aside, lock);
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
   } finally {
@@ -263,8 +269,23 @@ function removeLeftBehind(run: RunPaths, text: string): void {
 }
 
 /**
- * Runs `change` while this process holds the run's lock, and gives what it gives. A call inside
- * another call of the same process runs at once.
+ * Runs `change` while this process holds the run's lock, and gives what it gives. holdLock says
+ * how. It makes no folder, so a change to a run whose folder is gone throws.
+ */
+export function locked<T>(run: RunPaths, change: () => T): T {
+  return holdLock(run.lock, `run ${run.id}`, change);
+}
+
+/** Runs `change` while this process holds the lock at `lock`, such as a state file's of the home. It makes the lock's folder when it is missing. */
+export function lockFile<T>(lock: string, label: string, change: () => T): T {
+  if (!holding.has(lock)) mkdirSync(dirname(lock), { recursive: true });
+  return holdLock(lock, label, change);
+}
+
+/**
+ * Runs `change` while this process holds the lock at `lock`, and gives what it gives. A call inside
+ * another call of the same process on the same lock runs at once. `label` names what the lock
+ * guards in the error of a lock that stays taken.
  *
  * The lock is a file that holds the process id, the time the lock was taken and a count. The
  * process writes it whole to a file of its own and links that to the lock's name, so a lock is never
@@ -272,39 +293,51 @@ function removeLeftBehind(run: RunPaths, text: string): void {
  * while it holds the text that showed it was left behind. A process lets go of the lock only while
  * it holds its own text.
  */
-export function locked<T>(run: RunPaths, change: () => T): T {
-  if (holding.has(run.lock)) return change();
+function holdLock<T>(lock: string, label: string, change: () => T): T {
+  if (holding.has(lock)) return change();
   // Twice LOCK_MS, so a waiter removes a lock left behind before it gives up.
   const end = Date.now() + 2 * LOCK_MS;
-  const mine = `${run.lock}.${process.pid}.tmp`;
+  const mine = `${lock}.${process.pid}.tmp`;
   let text = "";
   try {
     for (;;) {
       text = `${process.pid} ${Date.now()} ${++made}`;
       writeFileSync(mine, text);
       try {
-        linkSync(mine, run.lock);
+        linkSync(mine, lock);
         break;
       } catch (error) {
         if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
       }
-      const held = lockText(run.lock);
+      const held = lockText(lock);
       if (held === undefined) continue;
-      if (leftBehind(held)) removeLeftBehind(run, held);
-      else if (Date.now() > end) throw new Error(`The lock of run ${run.id} stayed taken for ${(2 * LOCK_MS) / 1000} seconds, last by process ${Number.parseInt(held, 10)}: ${run.lock}`);
+      if (leftBehind(held)) removeLeftBehind(lock, held);
+      else if (Date.now() > end) throw new Error(`The lock of ${label} stayed taken for ${(2 * LOCK_MS) / 1000} seconds, last by process ${Number.parseInt(held, 10)}: ${lock}`);
       else Atomics.wait(pause, 0, 0, 5);
     }
   } finally {
     rmSync(mine, { force: true });
   }
-  holding.add(run.lock);
+  holding.add(lock);
   try {
     return change();
   } finally {
-    holding.delete(run.lock);
+    holding.delete(lock);
     // A change that took LOCK_MS may have lost the lock to another process, which keeps it.
-    if (lockText(run.lock) === text) rmSync(run.lock, { force: true });
+    if (lockText(lock) === text) rmSync(lock, { force: true });
   }
+}
+
+/** A JSON file of the home, such as schedule-state.json, or undefined when there is none. Text that is not JSON throws. */
+export function readState(path: string): unknown {
+  if (!existsSync(path)) return undefined;
+  return JSON.parse(readFileSync(path, "utf8")) as unknown;
+}
+
+/** Writes a JSON file of the home whole, through a temp file and a rename, and makes its folder when it is missing. */
+export function writeState(path: string, value: unknown): void {
+  mkdirSync(dirname(path), { recursive: true });
+  writeJson(path, value);
 }
 
 function writeJson(file: string, value: unknown): void {
