@@ -56,7 +56,7 @@ export async function recover(home: HomePaths, now: Date, resume: (id: string) =
 
 /**
  * Step 1: the runs to resume now, from recovery.json and the status of each run. A seen run that is
- * interrupted, with fewer than three resumes and none in the last minute, takes one. A seen run that
+ * interrupted, with fewer than three resumes and none in the last minute, or a last that does not parse, takes one. A seen run that
  * is interrupted after its third gets the stop note and leaves seen. Seen becomes the runs running
  * now, the seen ones still interrupted with resumes left, and the ones to resume. Resumes keeps only
  * runs that are running or interrupted.
@@ -86,7 +86,8 @@ function decide(home: HomePaths, now: Date): Due[] {
       continue;
     }
     seen.add(id);
-    if (entry && !(now.getTime() - Date.parse(entry.last) >= WAIT_MS)) continue;
+    // A last that does not parse counts as due, so a hand-edited file cannot hold a run for good.
+    if (entry && now.getTime() - Date.parse(entry.last) < WAIT_MS) continue;
     resumes[id] = { count: count + 1, last: now.toISOString() };
     due.push({ id, count: count + 1 });
   }
