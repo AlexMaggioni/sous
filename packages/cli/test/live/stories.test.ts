@@ -400,9 +400,6 @@ const SETUP_TEXTKIT = resolve(dirname(fileURLToPath(import.meta.url)), "../../..
 /** The ids of the ticket runs in the world's home. */
 const ticketRuns = (w: LiveWorld) => listRuns(homePaths(w.home)).filter((id) => recordOf(w, id).workflow?.name === "ticket");
 
-/** A ticket's text without its status line, which the scout changes, and without the spaces around it. */
-const withoutStatus = (text: string) => text.replace(/^Status: .*$\n?/m, "").trim();
-
 /** True once each member of the run that has a session has an answer in it. */
 function answered(w: LiveWorld, id: string): boolean {
   const ids = Object.values(readMembers(runOf(w, id))).flatMap((member) => (member.sessionId ? [member.sessionId] : []));
@@ -414,8 +411,8 @@ function answered(w: LiveWorld, id: string): boolean {
  * Story 20: the textkit scout on a schedule. A copy of textkit, made by setup-textkit.sh, has an
  * agent on haiku at low effort for each member of scout.md and ticket.md, committed so a ticket
  * run's worktree has them too. The scout is turned on, and a round after the next top of the hour
- * fires it. It claims TK-1 and TK-2, which say Status: Todo, and starts a ticket run for each with
- * the ticket's text. The story stops the ticket runs once each has an answer, since the gate is
+ * fires it. It claims TK-1 and TK-2, which say Status: Todo, and then starts a ticket run for each
+ * with the claimed ticket's text, which says Status: In progress. The story stops the ticket runs once each has an answer, since the gate is
  * about the scout. The round at the next hour fires the scout again, and it starts no ticket run.
  */
 async function story20(t: TestContext) {
@@ -464,8 +461,11 @@ async function story20(t: TestContext) {
   const runs = ticketRuns(w);
   assert.equal(runs.length, 2, `two ticket runs started: ${runs.join(", ")}`);
   const texts = ["TK-1.md", "TK-2.md"].map((name) => readFileSync(join(tickets, name), "utf8"));
-  assert.deepEqual(runs.map((id) => withoutStatus(recordOf(w, id).inputs.ticket ?? "")).sort(), texts.map(withoutStatus).sort(), "each ticket run has its ticket's text");
   for (const text of texts) assert.match(text, /^Status: In progress$/m);
+  // The scout claims a ticket before it starts its run, so each run's input is the claimed text.
+  const inputs = runs.map((id) => recordOf(w, id).inputs.ticket ?? "");
+  for (const input of inputs) assert.match(input, /^Status: In progress$/m, `the run started after the claim: ${input}`);
+  assert.deepEqual(inputs.map((input) => input.trim()).sort(), texts.map((text) => text.trim()).sort(), "each ticket run has its claimed ticket's text");
   assert.match(readFileSync(join(tickets, "TK-3.md"), "utf8"), /^Status: Backlog$/m);
 
   await w.until("an answer in each ticket run", () => runs.every((id) => answered(w, id)));
