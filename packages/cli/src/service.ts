@@ -37,6 +37,9 @@ const OLD_LABEL = "run.sous.daemon";
 const OLD_UNIT = "sous.service";
 const ELSEWHERE = "sous service works on macOS and Linux.";
 
+/** A word as a shell reads it: as it is when it has only safe characters, else in single quotes. */
+const shellWord = (word: string) => (/^[\w@%+=:,./-]+$/.test(word) ? word : `'${word.replaceAll("'", `'\\''`)}'`);
+
 /** The setup of this process: its platform and uid, the label, `program`, the kept variables and the two homes. */
 export function serviceSetup(home: HomePaths, program: string[]): ServiceSetup {
   return {
@@ -59,7 +62,7 @@ interface Machine {
   unload: string[];
   /** On macOS a bootstrap right after a bootout is tried once more, since the old job may still be winding down. */
   retry: boolean;
-  /** The two commands that remove the 0.1.0 service. */
+  /** The two commands that remove the 0.1.0 service, ready to paste into a shell. */
   removeOld: string[];
   ask: string[];
   /** Whether the answer to `ask`, which exited 0, says the job runs. */
@@ -82,7 +85,7 @@ function machineOf(setup: ServiceSetup): Machine {
       load: [["launchctl", "bootstrap", domain, file]],
       unload: ["launchctl", "bootout", `${domain}/${setup.label}`],
       retry: true,
-      removeOld: [`launchctl bootout ${domain}/${OLD_LABEL}`, `rm ${old}`],
+      removeOld: [`launchctl bootout ${domain}/${OLD_LABEL}`, `rm ${shellWord(old)}`],
       ask: ["launchctl", "print", `${domain}/${setup.label}`],
       runs: (answer) => /^\s*state = running\s*$/m.test(answer),
       pathIn: (text) => {
@@ -102,7 +105,7 @@ function machineOf(setup: ServiceSetup): Machine {
       load: [["systemctl", "--user", "daemon-reload"], ["systemctl", "--user", "enable", "--now", UNIT]],
       unload: ["systemctl", "--user", "disable", "--now", UNIT],
       retry: false,
-      removeOld: [`systemctl --user disable --now ${OLD_UNIT}`, `rm ${old}`],
+      removeOld: [`systemctl --user disable --now ${OLD_UNIT}`, `rm ${shellWord(old)}`],
       ask: ["systemctl", "--user", "is-active", UNIT],
       runs: (answer) => answer.trim() === "active",
       pathIn: (text) => {

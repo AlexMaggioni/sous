@@ -5,10 +5,11 @@
 // test reaches a real launchctl or systemctl, loads a real service or writes into the real home.
 
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { test } from "node:test";
+import { after, test } from "node:test";
 import { Problem } from "../src/errors.js";
 import { homePaths } from "../src/home.js";
 import { installService, serviceSetup, serviceStatus, uninstallService, type ServiceSetup } from "../src/service.js";
@@ -17,7 +18,9 @@ import { installService, serviceSetup, serviceStatus, uninstallService, type Ser
 const PROGRAM = ["/path/to/node", "/path/to/cli.js", "serve", "--no-open"];
 
 // Before any test makes its stand-ins, PATH is an empty folder, so nothing real is ever in reach.
-process.env.PATH = mkdtempSync(join(tmpdir(), "sous-service-nothing-"));
+const NOTHING = mkdtempSync(join(tmpdir(), "sous-service-nothing-"));
+process.env.PATH = NOTHING;
+after(() => rmSync(NOTHING, { recursive: true, force: true }));
 
 /** The variables a test sets in this process. Each test puts them back as they are here. */
 const NAMES = ["PATH", "SOUS_HOME", "XDG_CONFIG_HOME", "CLAUDE_CONFIG_DIR", "CODEX_HOME", "CLAUDE_CODE_OAUTH_TOKEN", "ANTHROPIC_API_KEY", "OPENAI_API_KEY"];
@@ -80,11 +83,11 @@ function standIn(tool: Tool, log: string, marks: string, answers: Record<string,
 }
 
 /** A temporary folder for one test, with its stand-ins, its variables in this process and a setup for `platform`. */
-function place(t: { after(fn: () => void): void }, platform: Platform, options: { binName?: string; env?: Record<string, string> } = {}): Place {
+function place(t: { after(fn: () => void): void }, platform: Platform, options: { binName?: string; userName?: string; configName?: string; env?: Record<string, string> } = {}): Place {
   const dir = realpathSync(mkdtempSync(join(tmpdir(), "sous-service-")));
-  const user = join(dir, "user");
+  const user = join(dir, options.userName ?? "user");
   const sous = join(dir, "sous");
-  const config = join(dir, "config");
+  const config = join(dir, options.configName ?? "config");
   const bin = join(dir, options.binName ?? "bin");
   const marks = join(dir, "marks");
   for (const folder of [user, sous, config, bin, marks]) mkdirSync(folder, { recursive: true });
@@ -259,6 +262,27 @@ test("a 0.1.0 service file stops the install with the commands that remove it, a
   }
 });
 
+test("the 0.1.0 refusal quotes a path with a space or a quote, so its rm line works pasted into a shell", async (t) => {
+  const cases = [
+    { platform: "darwin" as const, options: { userName: "user home" }, rm: (dir: string) => `rm '${dir}/user home/Library/LaunchAgents/run.sous.daemon.plist'` },
+    { platform: "linux" as const, options: { configName: "it's config" }, rm: (dir: string) => `rm '${dir}/it'\\''s config/systemd/user/sous.service'` },
+  ];
+  for (const { platform, options, rm } of cases) {
+    const p = place(t, platform, options);
+    const old = oldFileOf(p);
+    mkdirSync(join(old, ".."), { recursive: true });
+    writeFileSync(old, "the 0.1.0 file\n");
+    const first = platform === "darwin" ? `launchctl bootout gui/${uidOf()}/run.sous.daemon` : "systemctl --user disable --now sous.service";
+    const message = [`A sous 0.1.0 service is still installed at ${old}. Remove it first:`, `  ${first}`, `  ${rm(p.dir)}`].join("\n");
+    await refused(() => installService(p.setup, false, () => {}), message);
+    // The rm line, run by sh as the refusal prints it, removes the 0.1.0 file and leaves its folder.
+    const pasted = spawnSync("/bin/sh", ["-c", rm(p.dir)], { env: { PATH: "/bin:/usr/bin" }, encoding: "utf8" });
+    assert.equal(pasted.status, 0, `${platform}: ${pasted.stderr}`);
+    assert.equal(existsSync(old), false, `${platform}: the pasted rm removed the 0.1.0 file`);
+    assert.ok(existsSync(join(old, "..")), `${platform}: its folder stays`);
+  }
+});
+
 test("uninstall unloads the service and removes its file, and with no file says so and runs nothing", async (t) => {
   const unload = { darwin: `launchctl bootout gui/${uidOf()}/run.sous.serve`, linux: "systemctl --user disable --now sous-serve.service" };
   for (const platform of ["darwin", "linux"] as const) {
@@ -286,8 +310,9 @@ test("a failed unload is ignored: uninstall still removes the file, and install 
     else p.answer("systemctl", "disable", { code: 1, err: "Failed to disable unit" });
     const before = p.calls().length;
     await installed(p);
+    const unload = platform === "darwin" ? `launchctl bootout gui/${uidOf()}/run.sous.serve` : "systemctl --user disable --now sous-serve.service";
     const load = platform === "darwin" ? [`launchctl bootstrap gui/${uidOf()} ${plistFile(p)}`] : ["systemctl --user daemon-reload", "systemctl --user enable --now sous-serve.service"];
-    assert.deepEqual(p.calls().slice(before).slice(1), load, `${platform}: the load ran after the failed unload`);
+    assert.deepEqual(p.calls().slice(before), [unload, ...load], `${platform}: the load ran after the failed unload`);
 
     const said = printed();
     assert.equal(uninstallService(p.setup, false, said.out), 0);
@@ -324,6 +349,19 @@ test("on macOS a bootstrap that fails right after a bootout is tried once more",
   const uid = uidOf();
   assert.deepEqual(p.calls().slice(1), [`launchctl bootout gui/${uid}/run.sous.serve`, `launchctl bootstrap gui/${uid} ${file}`, `launchctl bootstrap gui/${uid} ${file}`]);
   assert.deepEqual(said.lines, [installLine(file)]);
+});
+
+test("on macOS a bootstrap that fails on both tries after a bootout exits 1 after two bootstraps, and keeps the file", async (t) => {
+  const p = place(t, "darwin");
+  await installed(p);
+  p.answer("launchctl", "bootstrap", { code: 5, err: "Bootstrap failed: 5: Input/output error\n" });
+  const file = plistFile(p);
+  const uid = uidOf();
+  const said = printed();
+  await refused(() => installService(p.setup, false, said.out), `sous wrote ${file}, and launchctl bootstrap gui/${uid} ${file} exited with 5: Bootstrap failed: 5: Input/output error`);
+  assert.deepEqual(p.calls().slice(1), [`launchctl bootout gui/${uid}/run.sous.serve`, `launchctl bootstrap gui/${uid} ${file}`, `launchctl bootstrap gui/${uid} ${file}`]);
+  assert.ok(existsSync(file), "the plist stays");
+  assert.deepEqual(said.lines, []);
 });
 
 /** Writes the sous home's serve.json with a beat `age` milliseconds old. */
