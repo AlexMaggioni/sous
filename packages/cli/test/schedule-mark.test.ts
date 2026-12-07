@@ -17,13 +17,16 @@ import { promptTeam } from "../src/workflow.js";
 
 const MARK = { project: "/work/app", workflow: "triager", minute: "2026-12-06T20:00:00.000Z" };
 
-/** Makes a done run on a new temp home, with `extra` on its record. */
+/**
+ * Makes a done run on a new temp home, with `extra` on its record. The record's workflow is named
+ * "inbox", not "triager", so the status line must take the name from the mark.
+ */
 function newRun(t: { after(fn: () => void): void }, extra: Partial<RunRecord>): RunPaths {
   const home = homePaths(mkdtempSync(join(tmpdir(), "sous-schedule-mark-")));
   t.after(() => rmSync(home.home, { recursive: true, force: true }));
   const id = "20261206-150000-mark";
   const run = runPaths(home, id);
-  const record: RunRecord = { id, status: "done", createdAt: "2026-12-06T20:00:05.000Z", endedAt: "2026-12-06T20:01:00.000Z", projectDir: home.home, folder: home.home, place: "folder", workflow: { name: "triager", file: join(home.home, "triager.md") }, inputs: {}, brief: "Triage.", team: promptTeam(), agents: {}, result: "Triaged.", ...extra };
+  const record: RunRecord = { id, status: "done", createdAt: "2026-12-06T20:00:05.000Z", endedAt: "2026-12-06T20:01:00.000Z", projectDir: home.home, folder: home.home, place: "folder", workflow: { name: "inbox", file: join(home.home, "inbox.md") }, inputs: {}, brief: "Triage.", team: promptTeam(), agents: {}, result: "Triaged.", ...extra };
   createRun(run, record);
   return run;
 }
