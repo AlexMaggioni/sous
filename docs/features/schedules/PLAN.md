@@ -446,3 +446,12 @@ recommended answer of "Choices left to the design".
   d8808f6b, and stage 7's scouts are in 7bded956 to 6011b9b9, each reviewed with no blocker left.
   Under way: stage 6's view, in review, and its action, being built. Gates 11 and 13 are being
   proven. Then stage 6's browser story and gate 12, stage 7's docs and gate 14, and stage 8.
+- 2026-12-06. Stage 6's view (d8808f6b to 4fc69fd3) and its action (3900f711 to 90554ad9) are
+  built and reviewed with no blocker left. Gates 11 and 13 passed at 116d2178. Gate 13 ran live on
+  Haiku, as runs 20261206-224051-c9c1 to 20261206-224115-65f4. The docs agent found that the new
+  state file sat at 0.1.0's `schedules.json`, which 0.1.0 kept as a list, so every schedule
+  command failed in an upgraded home. It is now `schedule-state.json` (decision 70), in f0be4b01
+  to dd6cdfad, and gates 5 to 9 passed again after it. `sous schedule on` for a file with no
+  `on:` block reported a missing required input, not the missing block, fixed in 24816613.
+  Under way: stage 6's browser story, stage 7's docs, and reviews of the rename and the fix. Then
+  gates 12 and 14, the stage reviews of 6 and 7, and stage 8.
