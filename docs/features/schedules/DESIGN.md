@@ -97,7 +97,8 @@ Where they are removed:
   command of the new run would be checked under it.
 - **A route command.** `command.ts` line 42 builds `{ ...process.env, ...options.env, SOUS_RUN_ID:
   options.runId }`. It removes `SOUS_MEMBER` from that environment. The worker has none already, so
-  this guards against a later change, and no test can tell it apart from the worker's removal.
+  this guards against a later change. A run's tests cannot tell it apart from the worker's
+  removal, so a unit test calls `runCommand` in a process that has `SOUS_MEMBER` set.
   Route commands keep `SOUS_RUN_ID`, as today, and stay unlimited.
 - **`sous serve`.** It calls `forgetMemberMark()` when it starts (decision 22). The terminals it
   opens for Join, the browser it opens and the runs its round starts then never get them. Stage 1
@@ -265,7 +266,15 @@ The messages for a block of the wrong shape:
 - `hands_off` that is not a boolean: "on.hands_off must be true or false."
 - `overseer` that is not a non-empty string: "on.overseer takes an agent's name."
 - `sous:` at the top with the wrong shape: "sous: takes false or a list of sous commands." On a
-  member: "sous: of member triager takes false or a list of sous commands."
+  member: "sous: in member triager takes false or a list of sous commands."
+
+Only these shape problems leave `on` out of what `parseWorkflow` returns. A block of the right shape
+with a bad cron line, a bad input or an overseer clash still gives `on`, so the hold compares it.
+
+An input value turns into its string with `String(value)`, as YAML read it, so `1.50` gives "1.5"
+and `true` gives "true". A null value, such as `label:` with nothing after it, is a problem of the
+wrong shape. A cron line needs quotes in YAML, since `* * * * *` unquoted is a YAML alias and the
+frontmatter then is not YAML. The examples and the docs quote it.
 
 `sous check` names these problems in the `on:` block:
 
@@ -277,7 +286,27 @@ The messages for a block of the wrong shape:
 - An input that the workflow does not declare, and a required input with no default that
   `on.inputs` leaves out. `parseWorkflow` binds `on.inputs` with `bindInputs` and puts "on.inputs:
   " before each problem that gives, so `sous check` and a fired run name the same problems.
-- `overseer` on a team that has a member named overseer, as `sous run --overseer` refuses it.
+- `overseer` on a team that has a member named overseer, as `sous run --overseer` refuses it: "on:
+  has overseer, and the team has a member named overseer, so it cannot add one."
+
+The cron messages, after "on.schedule: ":
+
+- A count of fields other than five: "the line has 4 fields. A cron line has five: minute, hour,
+  day of month, month and day of week."
+- A value out of its field's range: "the hour field has 24, and hours go from 0 to 23." The other
+  fields read "minutes go from 0 to 59", "days of the month go from 1 to 31", "months go from 1 to
+  12" and "days of the week go from 0 to 7".
+- A name or any other word: "the day of week field has mon, and the fields take numbers." An
+  `@hourly` line reads "the line has @hourly, and the fields take numbers."
+- A range that runs backward: "the hour field has the range 5-1, which runs backward."
+- A step of 0: "the minute field has the step 0, and a step is 1 or more."
+- An empty part, such as `1,,2`: "the minute field has an empty part."
+
+`sous check` with no `--input` flag binds nothing itself for a file with an `on:` block, since
+`parseWorkflow` binds `on.inputs` already. So a scout whose required input `on.inputs` gives passes
+`sous check`. With `--input` flags, or for a file with no block, it binds them as today.
+
+`parseWorkflow` reads the clock for the five-year test, as `next(cron, new Date())`.
 
 ### The cron reader
 
@@ -288,17 +317,19 @@ A small reader in `packages/cli/src/cron.ts`, with no library (decision 1).
 - Each field is a list of parts split on commas. A part is `*`, a number, a range `a-b`, `*/s`, or
   `a-b/s`. Names (`mon`, `jan`) and the `@hourly` forms are problems, and the message says the
   fields take numbers.
-- When both day fields are restricted (neither is `*`), a day matches when either matches. When
-  one is `*`, only the other counts. This is how the cron of most systems reads them.
+- When both day fields are restricted, a day matches when either matches. When one is `*`, only
+  the other counts. This is how the cron of most systems reads them. A day field is restricted
+  unless it is exactly `*`, so `*/1` counts as restricted.
 - The fields match the local time of the machine, through `Date`'s local getters.
 - `parseCron(text)` gives `{ cron }` or `{ problem }`. `latest(cron, after, upTo)` gives the last
   matching minute in `(after, upTo]`, or none. `next(cron, from)` gives the first matching minute
   after `from` within five years, or none. Both walk whole minutes and jump over a day or an hour
   that cannot match, so a search over a year stays quick. `said(cron)` gives the line in words for
   the page, or undefined.
-- `cron.ts` exports only these four, since each has an importer in `src`. A helper that only
-  tests would import stays private, because the architecture test fails on an export that only
-  tests import.
+- `cron.ts` exports only these four, and each lands with its first importer in `src`, because the
+  architecture test fails on an export that only tests import. Stage 2 exports `parseCron` and
+  `next`, for the check and the list. Stage 3 adds `latest` for the round, and stage 6 adds `said`
+  for the page. A helper that only tests would import stays private.
 
 For daylight saving time (decision 20), the reader walks real minutes and reads each in local
 time. In the hour that the clock skips, a minute in it never comes, so it never fires. In the hour
@@ -324,10 +355,18 @@ One file, `<home>/schedules.json`, with one entry per project and workflow (deci
 written through `writeJson` (a temporary file, then a rename) and changed only under a file lock
 on `<home>/schedules.lock`, the same kind of lock that a run's record uses.
 
-`store.ts` gets `lockFile(path, change)`, the lock that `locked` takes today, on any lock path.
-`locked(run, change)` keeps its form and calls `lockFile(run.lock, change)`, so `startWorker`,
-`resumeOne` and the other callers do not change. `store.ts` also gets `readState(path)` and
-`writeState(path, value)`, which read and write a JSON file of the home through `writeJson`.
+`store.ts` gets `lockFile(path, label, change)`, the lock that `locked` takes today, on any lock
+path. The label names what the lock guards in the message of a lock that stays taken: "The lock of
+<label> stayed taken for 20 seconds, last by process 4242: <path>". `locked(run, change)` keeps its
+form and calls ``lockFile(run.lock, `run ${run.id}`, change)``, so its message stays the same and
+`startWorker`, `resumeOne` and the other callers do not change. The schedules' label is "the
+schedules". `store.ts` also gets `readState(path)` and `writeState(path, value)`, which read and
+write a JSON file of the home through `writeJson`. `lockFile` and `writeState` make the parent
+folder when it is missing, so a fresh `SOUS_HOME` works.
+
+`schedules.ts` is pure. It reads and writes files only through `store.ts`, `runs.ts` and
+`place.ts`, and imports `node:crypto` for the hash and `node:path`, which the architecture test
+lets a pure file import.
 
 ```json
 {
@@ -394,6 +433,41 @@ and of the home's workflows that has an `on:` block and no entry for the current
 For each it prints the workflow, the project as `~/...`, the cron line, the state, the next time,
 the last run with its status, and the last skip or the hold's reason. Under the list it prints the
 awake notice when an entry is on and nothing is awake.
+
+The entry's `workflow` is the name the person typed, which is the file's name without `.md`. The
+list finds the current project's and the home's workflows with `workflowNames(projectDir,
+homeWorkflows)`, a new function in `workflow.ts` beside `findWorkflow`, which gives the names of
+the `.md` files of both folders.
+
+The list prints one line per entry, with times in local time as `YYYY-MM-DD HH:MM`:
+
+```
+triager in ~/code/app, 0 * * * *: on, next at 2026-12-06 16:00. Its last run 20261206-150000-ab12 is running.
+scout in ~/code/app, */15 * * * *: on, next at 2026-12-06 16:15. Its last run 20261206-153000-cd34 is done. Skipped 2026-12-06 16:00: The run could not start: The input label is required. Give it as --label <value>.
+digest in ~/code/app: held. The on: block of digest changed since it was turned on. Run sous schedule on digest in ~/code/app to accept it.
+audit in ~/code/app, 30 2 * * 1: off.
+```
+
+- The cron line and its comma are left out when the file is gone or its block cannot be read.
+- "next at" shows only for `on`. It is `next(cron, now)`.
+- The last run reads "Its last run <id> is <status>." with the status that `shownStatus` gives,
+  or "Its last run <id> is gone." when its record is gone. It is left out when there is none.
+- The last skip comes after the last run, as "Skipped <minute>: <reason>". A held entry shows the
+  hold's reason instead.
+- With no entry and no workflow with a block, it prints "No schedules."
+- The time in "It runs next at <time>." of `sous schedule on` takes the same form.
+
+Under `--json`, `lastRun.status` is `gone` when the run's record is gone, and `lastRun` is absent
+when there is none. The awake notice is never printed under `--json`, since `awake` says it.
+
+`sous schedule` with another word than `on` or `off` exits 2 with "sous schedule takes on
+<workflow>, off <workflow>, or nothing." A `schedules.json` that does not parse, or whose shape is
+wrong, makes `sous schedule`, `on` and `off` exit 1 with "<home>/schedules.json cannot be read:
+<reason>." They leave it as it is.
+
+The help line is `sous schedule [on|off <workflow>] [--json]`. The help stays within the 24 lines
+and 100 columns that `commands.test.ts` asks, so the two `sous run "<prompt>"` lines become one,
+`sous run [--team a,b] "<prompt>"`, to make room.
 
 `--json` on each prints one object. For the list:
 
@@ -1003,3 +1077,7 @@ can be written there.
     `SOUS_RUN_ID` and that guard alone no longer stops a member that runs them by hand.
 39. **A Codex member's sandbox** stays as it is. A `sous` command that writes the home goes
     through Codex's approval, and the owner tries a Codex scout on `~/.sous` by hand.
+40. **`sous check` binds `on.inputs`** for a file with a block when no `--input` flag is given, so
+    a scout whose required input the block gives passes the check.
+41. **The help keeps its 24 lines.** The two `sous run "<prompt>"` lines become one to make room
+    for `sous schedule`, since raising the cap would weaken a test.

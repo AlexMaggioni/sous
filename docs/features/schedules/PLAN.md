@@ -377,6 +377,8 @@ recommended answer of "Choices left to the design".
 37. The service holds no token.
 38. The implement-ticket guards also refuse under `SOUS_MEMBER`.
 39. A Codex member's sandbox stays as it is, and the owner tries a Codex scout by hand.
+40. `sous check` binds `on.inputs` when no `--input` flag is given.
+41. The help keeps 24 lines, and the two prompt lines of `sous run` become one.
 
 ## State
 
