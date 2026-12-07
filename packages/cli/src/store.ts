@@ -92,6 +92,8 @@ export interface RunRecord {
   parent?: { run: string; member: string; name: string };
   /** The files git ignores that a new worktree gets: the workflow's `copy` and the project's. */
   copy?: string[];
+  /** The schedule that started the run: its project, its workflow and the cron minute it fired for, as a UTC ISO time. */
+  schedule?: { project: string; workflow: string; minute: string };
 }
 
 /** A helper run a member started with the start tool. */

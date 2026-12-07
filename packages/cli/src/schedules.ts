@@ -13,7 +13,7 @@ import { Problem, Usage } from "./errors.js";
 import { userHome, type HomePaths } from "./home.js";
 import { isFolder } from "./place.js";
 import { loadWorkflow } from "./runs.js";
-import { shownStatus } from "./show.js";
+import { local, shownStatus } from "./show.js";
 import { lockFile, readRecord, readState, runPaths, writeState } from "./store.js";
 import { workflowNames, type OnBlock } from "./workflow.js";
 
@@ -293,12 +293,6 @@ function awake(home: HomePaths, now: Date): { at: string; url: string } | null {
 
 /** The start of the minute of `at`. */
 const minuteOf = (at: Date) => new Date(Math.floor(at.getTime() / 60_000) * 60_000);
-
-/** A time in local time as YYYY-MM-DD HH:MM. */
-function local(at: Date): string {
-  const pad = (n: number) => String(n).padStart(2, "0");
-  return `${at.getFullYear()}-${pad(at.getMonth() + 1)}-${pad(at.getDate())} ${pad(at.getHours())}:${pad(at.getMinutes())}`;
-}
 
 /** A path under the person's home folder as ~/..., and any other path as it is. A home of / or none shortens nothing. */
 function shown(path: string): string {

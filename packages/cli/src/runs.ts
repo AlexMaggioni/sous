@@ -115,6 +115,8 @@ export interface Launch {
   overseer?: string;
   envFile?: string;
   parent?: RunRecord["parent"];
+  /** The schedule that started the run, when one did. */
+  schedule?: RunRecord["schedule"];
   /** The run's id, when the caller picked it. */
   id?: string;
   /** Changes the team once its agents are known, such as sous run --set does. It may throw. */
@@ -152,6 +154,7 @@ export function launchRun(launch: Launch): RunPaths {
   if (launch.envFile !== undefined) record.envFile = launch.envFile;
   if (setup) record.setup = true;
   if (launch.parent) record.parent = launch.parent;
+  if (launch.schedule) record.schedule = launch.schedule;
   createRun(run, record);
   createNotes(made.folder);
   for (const path of missing) appendNote(run, `The project has no ${path}, so sous did not copy it into the worktree.`);
