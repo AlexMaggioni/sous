@@ -107,14 +107,14 @@ function NextRow({ row }: { row: ScheduleRow }) {
  * E has no Next. It shows when a schedule is on or held, or when schedules.json cannot be read
  * (decision 66), in the order sous serve gives: by next time, held last. With no service
  * installed, a line says what fires the schedules. It shows no awake notice, since the sous serve
- * that sends the page is itself awake (decision 35).
+ * that sends the page is itself awake (decision 35). Its heading counts the rows when it has any.
  */
 function NextSection({ home }: { home: Home }) {
   if (home.schedules.length === 0 && !home.schedulesProblem) return null;
   return (
     <div className="sec">
       <h2>
-        Next <span className="n">{home.schedules.length}</span>
+        Next{home.schedules.length ? <> <span className="n">{home.schedules.length}</span></> : null}
       </h2>
       {home.schedulesProblem ? (
         <div className="check-line">
