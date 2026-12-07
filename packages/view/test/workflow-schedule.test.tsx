@@ -155,6 +155,33 @@ test("a refusal's err shows as a toast, and the button works again", async () =>
   await waitFor(() => expect(posts).toHaveLength(2));
 });
 
+// After a post, the workflow and home both read again, and the post settles once both are back. In
+// the page the workflow's read can land first, so the row is gone before the refusal settles. This
+// test holds home's reads until the row is gone, to give that order.
+test("a refusal's err shows as a toast even when the next read drops the schedule and its row", async () => {
+  const user = userEvent.setup();
+  const gets = await show(withSchedule(weekdays));
+  const err = "implement-ticket has no on: block, so it has no schedule.";
+  refusePosts(err);
+  const answer = vi.mocked(fetch).getMockImplementation();
+  if (!answer) throw new Error("fetch has no stand-in");
+  let letHome = () => {};
+  const homeHeld = new Promise<void>((done) => {
+    letHome = done;
+  });
+  vi.mocked(fetch).mockImplementation(async (input, init) => {
+    if (String(input) === "/api/home" && init?.method !== "POST") await homeHeld;
+    return answer(input, init);
+  });
+  const turnOn = within(lineOf(await section(), billing)).getByRole("button", { name: "Turn on" });
+  gets[readPath(implement)] = withSchedule(undefined);
+  await user.click(turnOn);
+  await waitFor(() => expect(screen.queryByRole("heading", { level: 2, name: "Schedule" })).toBeNull());
+  expect(turnOn).not.toBeInTheDocument();
+  letHome();
+  expect(await screen.findByText((_text, element) => element?.tagName === "P" && element.textContent === err)).toBeInTheDocument();
+});
+
 test("a home folder's workflow shows the command to type in a project and no Turn on of its own, with its rows and their buttons", async () => {
   const command = "sous schedule on triage";
   const schedule: WorkflowSchedule = {
