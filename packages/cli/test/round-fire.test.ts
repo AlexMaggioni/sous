@@ -9,7 +9,7 @@
 
 import assert from "node:assert/strict";
 import { chmodSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { join, relative } from "node:path";
 import { test } from "node:test";
 import { homePaths } from "../src/home.js";
 import { listRuns } from "../src/store.js";
@@ -132,6 +132,22 @@ test("_round's git hooks never see the member's marker, so a fired run is the pe
   ok(r);
   assert.equal(r.stdout.trim().split("\n").length, 1, r.stdout);
   assert.equal(readFileSync(seen, "utf8").trim(), "unset");
+});
+
+test("a round started in another folder with a relative SOUS_HOME fires a run whose worker finds the home", async (t) => {
+  const w = tokyo(t);
+  w.rules(FINISH);
+  w.workflow("scout", flow(["inputs:", "  label: { default: bug }", ...HOURLY]));
+  const handled = await turnOn(w, "scout");
+
+  // The worker starts in the project, so a home relative to the world's folder would point nowhere.
+  const r = await w.sousWith({ env: { SOUS_HOME: relative(w.dir, w.home) }, cwd: w.dir }, "_round", "--at", iso(nextStep(handled, HOUR)));
+  ok(r);
+  const [id] = r.stdout.split("\n").filter(Boolean);
+  assert.ok(id, r.stdout + r.stderr);
+  const waited = await w.sous("wait", id);
+  assert.equal(waited.code, 0, waited.stdout + waited.stderr);
+  assert.equal(recordOf(w, id).status, "done");
 });
 
 test("an input named team in on.inputs is the workflow's input, never the --team flag", async (t) => {

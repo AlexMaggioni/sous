@@ -12,7 +12,7 @@ import { runEnv } from "./env.js";
 import { Problem, Usage } from "./errors.js";
 import { helperTree, stopTree, topRuns } from "./helpers.js";
 import { endLeftovers, launchRun, loadWorkflow, sleep, startWorker } from "./runs.js";
-import { forgetMemberMark, homePaths, memberMark, readConfig, VERSION, type HomePaths } from "./home.js";
+import { forgetMemberMark, homePaths, memberMark, pinHome, readConfig, VERSION, type HomePaths } from "./home.js";
 import { limit } from "./limits.js";
 import { memberPlaceId, removePlace } from "./place.js";
 import { round, schedule, type RoundDeps } from "./schedules.js";
@@ -802,6 +802,7 @@ export async function main(argv: string[]): Promise<number> {
   const io: Io = { out: (text) => process.stdout.write(`${text}\n`), err: (text) => process.stderr.write(`${text}\n`) };
   const [name = "help", ...args] = argv;
   return guarded(io, () => {
+    pinHome();
     const home = homePaths();
     // A member's process may call only what its sous: line allows. The page's actions never come here.
     limit(name, memberMark(), home);

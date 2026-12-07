@@ -214,7 +214,8 @@ ln -s "$(npm root --global)/@sous-run/cli/skill/sous" ~/.agents/skills/sous   # 
 
 ## Files
 
-The home is `~/.sous`, or the folder `SOUS_HOME` names.
+The home is `~/.sous`, or the folder `SOUS_HOME` names. A relative `SOUS_HOME` is read from the
+folder where `sous` starts.
 
 | Path | What it holds |
 | --- | --- |

@@ -393,8 +393,8 @@ export async function serve(home: HomePaths, options: { port?: number; open: boo
   io.out(`Serving the page at ${url}`);
   io.out("Ctrl-C stops it.");
   if (options.open) openBrowser(url);
-  const halt = timers(home, url.slice(0, -1), options.every ?? EVERY, options.round, io);
   return new Promise((resolve) => {
+    let halt = async () => {};
     const stop = () => {
       process.off("SIGINT", stop);
       process.off("SIGTERM", stop);
@@ -403,9 +403,12 @@ export async function serve(home: HomePaths, options: { port?: number; open: boo
       const closed = new Promise<void>((done) => server.close(() => done()));
       void Promise.all([closed, halt()]).then(() => resolve(0));
     };
+    // The listeners go first, since a round's start blocks and Node ends a process on a Ctrl-C
+    // that no listener takes.
     process.once("SIGINT", stop);
     process.once("SIGTERM", stop);
-    if (options.signal?.aborted) stop();
-    else options.signal?.addEventListener("abort", stop, { once: true });
+    if (options.signal?.aborted) return stop();
+    options.signal?.addEventListener("abort", stop, { once: true });
+    halt = timers(home, url.slice(0, -1), options.every ?? EVERY, options.round, io);
   });
 }

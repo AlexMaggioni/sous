@@ -223,3 +223,18 @@ test("a serve.json that cannot be written prints one line until a write works ag
   await wait(EVERY * 4);
   assert.equal(failed().length, 2, JSON.stringify(running.errs));
 });
+
+test("the first round starts once Ctrl-C stops serve, so a Ctrl-C during its start still removes serve.json", async (t) => {
+  // With no SIGINT listener, Node ends the process at once. The round's start runs git in the same
+  // tick, so serve's listener must be in place before the first round begins.
+  const before = process.listenerCount("SIGINT");
+  let during: number | undefined;
+  await served(t, async () => {
+    during ??= process.listenerCount("SIGINT");
+  });
+  await until(
+    () => during !== undefined,
+    () => "the round never ran",
+  );
+  assert.equal(during, before + 1, "serve's SIGINT listener was in place when the first round began");
+});

@@ -169,7 +169,8 @@ exit 2 and any other error into exit 1. They move into a new pure file, `errors.
 - A name that is not a command, and `_worker`, are refused for a member with a line, like any word
   the line leaves out. A member with no line gets the usual "Unknown command" for a wrong name.
 - The home is `homePaths()`, from `SOUS_HOME` or `~/.sous`. A member's process inherits
-  `SOUS_HOME` from the worker, which inherits it from whoever started the run.
+  `SOUS_HOME` from the worker, which inherits it from whoever started the run. `main` makes a
+  relative `SOUS_HOME` absolute first (decision 56), since a worker starts in the run's folder.
 - The refusal is a `Usage`, so `guarded` prints it after "sous: " and exits 2.
 
 The messages, exactly:
@@ -1208,3 +1209,6 @@ can be written there.
 54. **Each resume has its own catch**, so a removed run or a failed resume leaves the others.
 55. **`recovery.json` changes only when its content does**, and a bad one is a Problem worded as
     for `schedules.json`.
+56. **`main` makes a relative `SOUS_HOME` absolute** in its own environment before anything else.
+    `sous serve` and `sous _round` start runs whose workers begin in the project, so a home given
+    relative to another folder would point nowhere, and the run would read as interrupted.

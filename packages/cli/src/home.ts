@@ -4,7 +4,7 @@
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { homedir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 
 /** The package's version. src/ and dist/ both sit one folder below package.json. */
 export const VERSION = (createRequire(import.meta.url)("../package.json") as { version: string }).version;
@@ -27,6 +27,14 @@ export const userHome = (): string => homedir();
 /** The home's paths. The home is `home`, else SOUS_HOME, else ~/.sous. */
 export function homePaths(home: string = process.env.SOUS_HOME || join(homedir(), ".sous")): HomePaths {
   return { home, config: join(home, "config.json"), runs: join(home, "runs"), worktrees: join(home, "worktrees"), workflows: join(home, "workflows") };
+}
+
+/**
+ * Makes a relative SOUS_HOME absolute in this process's environment, so a worker, an agent or a
+ * git hook that starts in another folder, such as a run that sous serve fires, finds the same home.
+ */
+export function pinHome(): void {
+  if (process.env.SOUS_HOME) process.env.SOUS_HOME = resolve(process.env.SOUS_HOME);
 }
 
 /** Who calls sous: a member of a run, from SOUS_MEMBER and SOUS_RUN_ID. */

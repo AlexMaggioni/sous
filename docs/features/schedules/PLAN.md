@@ -394,6 +394,7 @@ recommended answer of "Choices left to the design".
 53. The note counts the resume, "(1 of 3)" to "(3 of 3)".
 54. Each resume has its own catch.
 55. `recovery.json` changes only when its content does.
+56. `main` makes a relative `SOUS_HOME` absolute before anything else.
 
 ## State
 
