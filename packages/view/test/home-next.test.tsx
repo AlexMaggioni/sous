@@ -1,7 +1,8 @@
 import { screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type { Home, Project, ScheduleRow } from "../src/api/contract.ts";
-import { homeWith, openAt } from "./helpers/app.tsx";
+import { HomePage } from "../src/pages/home.tsx";
+import { homeWith, renderAt } from "./helpers/app.tsx";
 
 // Home's Next section (schedules DESIGN.md, "The page (stage 6)"): one line per schedule that is
 // on or held, above Needs you, and the service line when no service is installed. The clock stands
@@ -36,12 +37,11 @@ const digest: ScheduleRow = { project: web, workflow: "digest", file: `${web.dir
 /** /api/home with these schedule rows, and the rest as given. */
 const homeOf = (schedules: ScheduleRow[], more: Partial<Home> = {}): Home => ({ ...homeWith([]), schedules, ...more });
 
-/** The main area, once Home shows its h1. */
+/** The home page at /, with sous serve answering `body`, once it shows its h1. */
 async function home(body: Home) {
-  openAt("/", body);
-  const main = await screen.findByRole("main");
-  await within(main).findByRole("heading", { level: 1, name: "Home" });
-  return within(main);
+  const { container } = await renderAt(<HomePage />, "/", body);
+  await screen.findByRole("heading", { level: 1, name: "Home" });
+  return within(container);
 }
 
 /** The link of the Next row whose workflow is `workflow`. */
