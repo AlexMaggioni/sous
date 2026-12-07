@@ -13,6 +13,7 @@ import { latest, next, parseCron } from "./cron.js";
 import { Problem, Usage } from "./errors.js";
 import { userHome, type HomePaths } from "./home.js";
 import { isFolder } from "./place.js";
+import { recover } from "./recovery.js";
 import { loadWorkflow } from "./runs.js";
 import { local, shownStatus } from "./show.js";
 import { lockFile, readRecord, readState, runPaths, writeState } from "./store.js";
@@ -60,21 +61,37 @@ const SKIPS = 20;
  * under the lock, so a `sous schedule off` or `on` during the round wins. An entry whose work throws
  * gets a skip with the error's message, and the round goes on. A run that started is in the ids
  * even when the write of its lastRun throws. A schedules.json that cannot be read throws a Problem.
+ * With deps.resume, recovery runs after the schedules, also when they threw, and the round then
+ * throws the schedules' error, or else recovery's.
  */
 export async function round(home: HomePaths, now: Date, deps: RoundDeps): Promise<string[]> {
   const started: string[] = [];
-  for (const [index, entry] of readEntries(home).entries()) {
-    // The event loop's next turn between two entries, so the beat's timer can run.
-    if (index) await new Promise(setImmediate);
-    if (!entry.on) continue;
-    const at: { minute?: string; id?: string } = {};
-    try {
-      roundOne(home, entry, now, deps, at);
-    } catch (error) {
-      failed(home, entry, now, at.minute, messageOf(error));
+  let thrown: { error: unknown } | undefined;
+  try {
+    for (const [index, entry] of readEntries(home).entries()) {
+      // The event loop's next turn between two entries, so the beat's timer can run.
+      if (index) await new Promise(setImmediate);
+      if (!entry.on) continue;
+      const at: { minute?: string; id?: string } = {};
+      try {
+        roundOne(home, entry, now, deps, at);
+      } catch (error) {
+        failed(home, entry, now, at.minute, messageOf(error));
+      }
+      if (at.id !== undefined) started.push(at.id);
     }
-    if (at.id !== undefined) started.push(at.id);
+  } catch (error) {
+    thrown = { error };
   }
+  // Recovery runs after the schedules, so a run they fired is seen in this round.
+  if (deps.resume) {
+    try {
+      await recover(home, now, deps.resume.bind(deps));
+    } catch (error) {
+      thrown ??= { error };
+    }
+  }
+  if (thrown) throw thrown.error;
   return started;
 }
 
