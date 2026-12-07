@@ -1,0 +1,26 @@
+[
+  {
+    "shot": "home-next-phone-light.png",
+    "element": "span.r",
+    "text": "billing-api, next at Jan 1 2027, 09:00",
+    "box": "content 199 wide in a box of 188, ends in an ellipsis"
+  },
+  {
+    "shot": "home-next-phone-light.png",
+    "element": "span",
+    "text": "The on: block of nightly changed since it was turned on. Run sous schedule on nightly in ~/code/web to accept it.",
+    "box": "content 653 wide in a box of 343, ends in an ellipsis"
+  },
+  {
+    "shot": "home-next-phone-dark.png",
+    "element": "span.r",
+    "text": "billing-api, next at Jan 1 2027, 09:00",
+    "box": "content 199 wide in a box of 188, ends in an ellipsis"
+  },
+  {
+    "shot": "home-next-phone-dark.png",
+    "element": "span",
+    "text": "The on: block of nightly changed since it was turned on. Run sous schedule on nightly in ~/code/web to accept it.",
+    "box": "content 653 wide in a box of 343, ends in an ellipsis"
+  }
+]
