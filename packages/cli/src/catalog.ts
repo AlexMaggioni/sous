@@ -11,7 +11,7 @@
 
 import type { AgentChip, AgentRow, AgentView, InputSpec, McpConfig, McpRow, McpView, MemberAvatar, Program, Project, RunRow, ScheduleRow, SkillRow, SkillView, UsedBy, WorkflowMember, WorkflowRow, WorkflowSchedule, WorkflowView } from "@sous-run/view";
 import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
-import { basename, join, resolve } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
 import { createHarness } from "@sous-run/harnesses";
 import { parse as parseToml } from "smol-toml";
 import { projectHasAgent, readAgentFile, serverNames, splitFrontmatter, type Read } from "./agents.js";
@@ -39,7 +39,7 @@ interface Places {
 
 const placesOf = (home: HomePaths, cwd: string): Places => {
   const records = topRuns(home).flatMap((run) => readRecord(run) ?? []);
-  return { here: projectOf(cwd), projects: knownProjects(projectOf(cwd), records) };
+  return { here: projectOf(cwd), projects: knownProjects(home, projectOf(cwd), records) };
 };
 
 /** A place's order in the lists: the projects in turn, then the user's. */
@@ -330,11 +330,27 @@ function teamOf(workflow: Workflow, dir: string): Team {
   return team;
 }
 
+/** A path by its real path, or resolved when it is not there, so a link and its target compare equal. */
+function realOf(path: string): string {
+  try {
+    return realpathSync(path);
+  } catch {
+    return resolve(path);
+  }
+}
+
+/**
+ * Whether the flow's file is in the home's workflows folder. It is the user's, or a project's whose
+ * .sous/workflows is that folder, as the home folder's project is under the service with the
+ * default SOUS_HOME (decision 72).
+ */
+const inHomeWorkflows = (home: HomePaths, flow: Flow) => !flow.project || realOf(dirname(flow.file)) === realOf(home.workflows);
+
 /**
  * The schedule of a workflow whose file has an on: block and no problem: the block, said's words
  * for its cron line, and the entries whose workflow resolves to this file from their project. A
- * home folder's workflow gets the command to type in a project (decision 8). A
- * schedule-state.json that cannot be read gives no rows and its problem.
+ * home folder's workflow gets the command to type in a project (decision 8), wherever it is read
+ * from (decision 72). A schedule-state.json that cannot be read gives no rows and its problem.
  */
 function scheduleOf(home: HomePaths, flow: Flow, on: OnBlock): WorkflowSchedule {
   let rows: ScheduleRow[] = [];
@@ -345,7 +361,7 @@ function scheduleOf(home: HomePaths, flow: Flow, on: OnBlock): WorkflowSchedule 
     if (!(error instanceof Problem)) throw error;
     problem = error.message;
   }
-  const command = flow.project ? undefined : `sous schedule on ${basename(flow.file, ".md")}`;
+  const command = inHomeWorkflows(home, flow) ? `sous schedule on ${basename(flow.file, ".md")}` : undefined;
   return keep({ cron: on.schedule, said: said(on.schedule), inputs: on.inputs, handsOff: on.handsOff, overseer: on.overseer, rows, command, problem });
 }
 

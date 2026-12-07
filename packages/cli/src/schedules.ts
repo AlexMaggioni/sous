@@ -500,8 +500,10 @@ export function rowsFor(home: HomePaths, file: string, now: Date): Row[] {
 
 /**
  * The page's schedule action: sous schedule on or off with --json, in `project`. The project must
- * be one of `known`, the folders the page knows, or have an entry in schedule-state.json, so an
- * entry whose folder is gone can still be turned off. Another throws a Usage, as a start's does.
+ * be one of `known`, the folders the page knows, or have an entry in schedule-state.json. The page
+ * knows a project with an entry whose folder exists (decision 71), and this check adds the ones
+ * whose folder is gone, so such an entry can still be turned off (decision 65). Another throws a
+ * Usage, as a start's does.
  */
 export function scheduleFromPage(home: HomePaths, request: { project: string; workflow: string; on: boolean }, known: string[], out: (text: string) => void): number {
   const { project, workflow, on } = request;
@@ -509,8 +511,8 @@ export function scheduleFromPage(home: HomePaths, request: { project: string; wo
   return schedule(home, [on ? "on" : "off", workflow], true, project, out);
 }
 
-/** The projects that have an entry in schedule-state.json, on or off. A schedule-state.json that cannot be read gives none. */
-function scheduledProjects(home: HomePaths): string[] {
+/** The projects that have an entry in schedule-state.json, on or off, each once. A schedule-state.json that cannot be read gives none, and never throws. */
+export function scheduledProjects(home: HomePaths): string[] {
   try {
     return [...new Set(readEntries(home).map((entry) => entry.project))];
   } catch (error) {

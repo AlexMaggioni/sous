@@ -16,7 +16,7 @@ import { helpersOf, helperTree, topRuns } from "./helpers.js";
 import { userHome, VERSION, type HomePaths } from "./home.js";
 import { plain } from "./markdown.js";
 import { isFolder, topOf } from "./place.js";
-import { scheduleRows, type Row } from "./schedules.js";
+import { scheduledProjects, scheduleRows, type Row } from "./schedules.js";
 import { joinRefusal, needsYou, openQuestions, shownStatus, type Shown } from "./show.js";
 import {
   alive,
@@ -472,9 +472,14 @@ export function projectOf(dir: string): Project {
   return { name: basename(tops.get(dir) ?? dir), dir };
 }
 
-/** The serve folder first, then each other folder a top run started in that still exists, by name. */
-export function knownProjects(here: Project, records: RunRecord[]): Project[] {
-  const dirs = [...new Set(records.map((record) => record.projectDir))].filter((dir) => dir !== here.dir && isFolder(dir));
+/**
+ * The serve folder first, then each other folder that still exists and that a top run started in
+ * or that has an entry in schedule-state.json, by name (decision 71). Home's projects, the
+ * catalog's places and a post's known projects are this one list. A schedule-state.json that
+ * cannot be read adds none, and never throws.
+ */
+export function knownProjects(home: HomePaths, here: Project, records: RunRecord[]): Project[] {
+  const dirs = [...new Set([...records.map((record) => record.projectDir), ...scheduledProjects(home)])].filter((dir) => dir !== here.dir && isFolder(dir));
   return [here, ...dirs.map(projectOf).sort((a, b) => a.name.localeCompare(b.name) || a.dir.localeCompare(b.dir))];
 }
 
@@ -559,6 +564,7 @@ export function homeOf(home: HomePaths, cwd: string, service = false, now = new 
     userHome: userHome(),
     here,
     projects: knownProjects(
+      home,
       here,
       runs.map(({ record }) => record),
     ),
