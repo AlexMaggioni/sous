@@ -15,6 +15,7 @@ import { endLeftovers, launchRun, loadWorkflow, sleep, startWorker } from "./run
 import { homePaths, memberMark, readConfig, VERSION, type HomePaths } from "./home.js";
 import { limit } from "./limits.js";
 import { memberPlaceId, removePlace } from "./place.js";
+import { schedule } from "./schedules.js";
 import { serve, type Answer, type PageAction } from "./serve.js";
 import { joinRefusal, listLine, logEntries, needsYou, openQuestion, question, shownStatus, statusJson, statusText, threadLine, type Shown } from "./show.js";
 import {
@@ -42,8 +43,7 @@ import { DONE, findOldWorkflow, findWorkflow, OVERSEER, PERSON, promptTeam, team
 
 const HELP = `sous runs a team of agent sessions that hand work to each other, in the background.
 
-  sous run "<prompt>"                  one session, named agent, that hands to done
-  sous run --team a,b "<prompt>"       a chain: a hands to b, and the last hands to done
+  sous run [--team a,b] "<prompt>"     one session, named agent, or a chain: a hands to b, then done
   sous run <workflow> [--input value]  .sous/workflows/<name>.md, then ~/.sous/workflows
     --wait, --json        follow the run and print its result; print { id } as JSON
     --hands-off, --overseer <agent>   nobody answers questions, or that agent does in your place
@@ -59,6 +59,7 @@ const HELP = `sous runs a team of agent sessions that hand work to each other, i
   sous discard <run>                   delete a run that ended, its worktrees and its branches
   sous check <workflow|agent> [--input value]    name the problems of a workflow or agent file
   sous serve [--port N] [--no-open]    a page of the runs, to watch, answer and approve them
+  sous schedule [on|off <workflow>] [--json]   turn a workflow's on: schedule on or off, or list
   sous version, sous help
 Members hand on with handoff(to, message), and start(name, prompt) starts a helper run.
 Agent files: .claude/agents/<name>.md, ~/.claude/agents/<name>.md, .codex/agents/<name>.toml.
@@ -684,6 +685,10 @@ async function command(name: string, args: string[], home: HomePaths, io: Io): P
       const port = parsed.flags.port === undefined ? undefined : Number(parsed.flags.port);
       if (port !== undefined && !(Number.isInteger(port) && port >= 0 && port <= 65535)) throw new Usage("--port takes a port number from 0 to 65535.");
       return serve(home, { port, open: !parsed.flags["no-open"], cwd: process.cwd() }, (action) => pageAction(home, action), io);
+    }
+    case "schedule": {
+      const parsed = parseArgs(args, { json: false });
+      return schedule(home, parsed.positionals, parsed.flags.json === true, cwd, io.out);
     }
     case "version":
       io.out(VERSION);

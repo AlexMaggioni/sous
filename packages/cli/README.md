@@ -61,8 +61,9 @@ skill an agent reads to drive `sous`. A packed `sous` also carries `view/`, the 
 | `src/words.ts` | every text sous sends to an agent |
 | `src/workflow.ts` | the team of a run, from a prompt, a chain of names or a workflow file |
 | `src/cron.ts` | the cron line of a schedule, read and matched in local time |
+| `src/schedules.ts` | `schedules.json`, `sous schedule on`, `off` and the list, and the hold of a schedule whose file changed |
 | `src/agents.ts` | finding and reading a member's agent file |
-| `src/store.ts` | the run files, read and written under the run's lock |
+| `src/store.ts` | the run files, read and written under the run's lock, and the home's state files under their locks |
 | `src/home.ts` | the home folder, its `config.json`, and the member that `SOUS_MEMBER` names |
 | `src/place.ts` | where the members work: a new worktree or the project folder, and the notes file |
 | `src/env.ts` | the variables of `--env-file` and `.sous/secrets.env` |

@@ -7,7 +7,7 @@
 // line matches a time in the next five years. findWorkflow and findOldWorkflow are the only parts
 // that read the disk.
 
-import { existsSync, readFileSync, statSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { basename, isAbsolute, join, resolve } from "node:path";
 import { parse as parseYaml } from "yaml";
 import { next, parseCron } from "./cron.js";
@@ -426,6 +426,28 @@ export function findWorkflow(name: string, projectDir: string, homeWorkflows: st
   }
   if (!/^[A-Za-z0-9._-]+$/.test(name)) return undefined;
   return [join(projectDir, ".sous", "workflows", `${name}.md`), join(homeWorkflows, `${name}.md`)].find((file) => existsSync(file));
+}
+
+/**
+ * The names of the workflows findWorkflow finds by name: the .md files of
+ * <project>/.sous/workflows, then of <home>/workflows, each folder's sorted, each name once. A
+ * missing folder has none.
+ */
+export function workflowNames(projectDir: string, homeWorkflows: string): string[] {
+  const names = [join(projectDir, ".sous", "workflows"), homeWorkflows].flatMap((dir) => {
+    let files: string[];
+    try {
+      files = readdirSync(dir);
+    } catch {
+      return [];
+    }
+    return files
+      .filter((file) => file.endsWith(".md") && isFile(join(dir, file)))
+      .map((file) => file.slice(0, -".md".length))
+      .filter((name) => /^[A-Za-z0-9._-]+$/.test(name))
+      .sort();
+  });
+  return [...new Set(names)];
 }
 
 /** The endings of a workflow file of the old sous, in the order it looked for them. */

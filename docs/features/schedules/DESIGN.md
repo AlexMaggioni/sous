@@ -412,7 +412,8 @@ lets a pure file import.
 - `skips` holds the last 20 skips, oldest first (decision 9).
 
 A file that is missing reads as no entries. A file that does not parse is a problem that `sous
-schedule` and the page report, and the round leaves it as it is and starts nothing.
+schedule` and the page report, and the round leaves it as it is and starts nothing. A write keeps
+any other top-level key the file has, so a later version's keys survive this one's writes.
 
 ### Turning it on and off
 
@@ -427,10 +428,11 @@ where the command ran (decision 21).
    home.workflows)`. When there is none, it exits 2 with "No workflow triager in <cwd> or in
    <home>/workflows."
 2. It parses the file. When the file has problems, it prints them as `sous check` does and exits
-   1. When the file has no `on:` block, it exits 1 with "triager has no on: block, so it has no
-   schedule."
-3. Under the lock, it writes the entry with `on: true`, the new `hash`, `since` now, and `handled` the
-   start of the current minute. A minute that started before the turn-on never fires. When the
+   1. These are the file's own problems, the ones a fired run reports, and not the problems of
+   the agent files it names. Under `--json` they go to stderr, so stdout holds nothing. When the
+   file has no `on:` block, it exits 1 with "triager has no on: block, so it has no schedule."
+3. Under the lock, it writes the entry with `on: true`, the new `hash`, `since` now, and
+   `handled` the start of the current minute. A minute that started before the turn-on never fires. When the
    entry is on already with the same hash, it changes nothing.
 4. It prints "The schedule of triager is on in <cwd>. It runs next at <time>." and, when nothing
    is awake, the awake notice below.
@@ -454,11 +456,13 @@ The list prints one line per entry, with times in local time as `YYYY-MM-DD HH:M
 ```
 triager in ~/code/app, 0 * * * *: on, next at 2026-12-06 16:00. Its last run 20261206-150000-ab12 is running.
 scout in ~/code/app, */15 * * * *: on, next at 2026-12-06 16:15. Its last run 20261206-153000-cd34 is done. Skipped 2026-12-06 16:00: The run could not start: on.inputs: The input label is required. Give it as --label <value>.
-digest in ~/code/app: held. The on: block of digest changed since it was turned on. Run sous schedule on digest in ~/code/app to accept it.
+digest in ~/code/app, 0 9 * * *: held. The on: block of digest changed since it was turned on. Run sous schedule on digest in ~/code/app to accept it.
 audit in ~/code/app, 30 2 * * 1: off.
 ```
 
-- The cron line and its comma are left out when the file is gone or its block cannot be read.
+- The cron line and its comma are left out when the file is gone or its block cannot be read. A
+  held entry whose block changed and can be read shows the new cron line.
+- Paths show as `~/...` when they are under the person's home folder, in the hold's reasons too.
 - "next at" shows only for `on`. It is `next(cron, now)`.
 - The last run reads "Its last run <id> is <status>." with the status that `shownStatus` gives,
   or "Its last run <id> is gone." when its record is gone. It is left out when there is none.
