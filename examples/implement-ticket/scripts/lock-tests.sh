@@ -8,6 +8,12 @@
 set -euo pipefail
 export GIT_LITERAL_PATHSPECS=1
 
+# A member's shell has SOUS_RUN_ID too, but only it has SOUS_MEMBER. A route command never has it.
+if [ -n "${SOUS_MEMBER:-}" ]; then
+  echo "Only a handoff runs this script."
+  exit 1
+fi
+
 ref="refs/worktree/sous/tests/${SOUS_RUN_ID:?sous sets SOUS_RUN_ID}"
 if lock=$(git rev-parse -q --verify "$ref^{commit}"); then
   if [ "$(git rev-parse HEAD)" != "$lock" ]; then

@@ -392,7 +392,7 @@ async function refusal(t: TestContext, program: "claude" | "codex") {
 
 after(closeBrowser);
 
-describe("the stories on the real claude", { skip: process.env.SOUS_LIVE === "1" ? false : "set SOUS_LIVE=1 to run the stories on the real claude, with your own login" }, () => {
+describe("the stories on the real claude and codex", { skip: process.env.SOUS_LIVE === "1" ? false : "set SOUS_LIVE=1 to run the stories on the real claude and codex, with your own login" }, () => {
   test("story 1: a prompt alone runs one session to its handoff to done", STORY, story1);
   test("story 2: a team from two names passes work down the chain and ends", STORY, story2);
   test("story 3: a reviewer hands back, the implementer answers, the reviewer finishes", STORY, story3);

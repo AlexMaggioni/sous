@@ -32,7 +32,8 @@ const GATE = 'IFS= read -r go <&3 && [ "$go" = go ] || exit 130; exec 3<&-; exec
 /**
  * Runs the command to its end and gives its exit code and output, stdout then stderr. A stop kills
  * its group and gives code 130. onStart gets the group's id before the command runs, and the
- * command runs only once onStart has returned. When onStart throws, the command never runs.
+ * command runs only once onStart has returned. When onStart throws, the command never runs. The
+ * command gets SOUS_RUN_ID, and never SOUS_MEMBER.
  */
 export function runCommand(
   run: string,
@@ -40,6 +41,8 @@ export function runCommand(
 ): Promise<CommandResult> {
   const started = Date.now();
   const env: NodeJS.ProcessEnv = { ...process.env, ...options.env, SOUS_RUN_ID: options.runId };
+  // A route command runs for the run, not as one of its members, so no sous: line limits it.
+  delete env.SOUS_MEMBER;
   for (const [name, value] of Object.entries(options.inputs)) env[inputVariable(name)] = value;
   return new Promise((resolve) => {
     const child = spawn("bash", ["-c", GATE, "bash", run], { cwd: options.cwd, env, stdio: ["pipe", "pipe", "pipe", "pipe"], detached: true });

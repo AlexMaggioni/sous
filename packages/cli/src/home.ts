@@ -43,6 +43,21 @@ export function memberMark(): MemberMark | undefined {
   return { member, run: process.env.SOUS_RUN_ID ?? "" };
 }
 
+/** The variables that mark a member's process. */
+const MARK = ["SOUS_MEMBER", "SOUS_RUN_ID"] as const;
+
+/** A copy of this process's environment without the member mark, as the person's own shell has it. */
+export function personEnv(): NodeJS.ProcessEnv {
+  const env: NodeJS.ProcessEnv = { ...process.env };
+  for (const name of MARK) delete env[name];
+  return env;
+}
+
+/** Removes the member mark from this process's environment, so what it starts from now on goes without it. */
+export function forgetMemberMark(): void {
+  for (const name of MARK) delete process.env[name];
+}
+
 /** Makes the home's folders. */
 export function ensureHome(paths: HomePaths): HomePaths {
   for (const dir of [paths.runs, paths.worktrees]) mkdirSync(dir, { recursive: true });

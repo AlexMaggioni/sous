@@ -19,7 +19,7 @@ import { homeOf, knownProjects, projectOf, runOf } from "./api.js";
 import { agentRows, agentView, mcpRows, mcpView, skillRows, skillView, workflowRows, workflowView } from "./catalog.js";
 import { joinApps } from "./command.js";
 import { topRuns } from "./helpers.js";
-import type { HomePaths } from "./home.js";
+import { forgetMemberMark, type HomePaths } from "./home.js";
 import { readRecord, runPaths } from "./store.js";
 
 /** What a button or the box asks for, as the command of the same name. */
@@ -243,9 +243,11 @@ function partsOf(path: string): string[] | undefined {
  * Serves the page for the home until Ctrl-C, a stop signal or an abort of `signal`, and gives the
  * exit code. perform does what a button or the box asks, as the commands do. It serves the built
  * page of the view folder, with `cwd` as the project of /api/home, and `view` names that folder in
- * place of the one sous carries or builds.
+ * place of the one sous carries or builds. The page acts for the person, so serve first forgets a
+ * member mark it was started with: the terminals, the browser and the runs it starts never get it.
  */
 export async function serve(home: HomePaths, options: { port?: number; open: boolean; cwd: string; view?: string; signal?: AbortSignal }, perform: (action: PageAction) => Promise<Answer>, io: { out(text: string): void; err(text: string): void }): Promise<number> {
+  forgetMemberMark();
   let port = options.port ?? PORT;
   const hosts = () => [`127.0.0.1:${port}`, `localhost:${port}`];
 
