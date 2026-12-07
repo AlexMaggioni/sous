@@ -111,9 +111,9 @@ function dayMatches(cron: Cron, at: Date): boolean {
 export function next(cron: Cron, from: Date): Date | undefined {
   const end = new Date(from.getTime());
   end.setFullYear(end.getFullYear() + YEARS);
-  const start = new Date(from.getTime());
-  start.setSeconds(0, 0);
-  let at = new Date(start.getTime() + 60_000);
+  // The minute after `from`, counted in real time. Rounding by local fields would pick the first
+  // pass of a repeated hour, an hour before `from`.
+  let at = new Date(Math.floor(from.getTime() / 60_000) * 60_000 + 60_000);
   while (at <= end) {
     const year = at.getFullYear();
     const month = at.getMonth();

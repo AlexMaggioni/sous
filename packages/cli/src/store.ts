@@ -266,15 +266,24 @@ function removeLeftBehind(lock: string, text: string): void {
   }
 }
 
-/** Runs `change` while this process holds the run's lock, and gives what it gives. lockFile says how. */
+/**
+ * Runs `change` while this process holds the run's lock, and gives what it gives. holdLock says
+ * how. It makes no folder, so a change to a run whose folder is gone throws.
+ */
 export function locked<T>(run: RunPaths, change: () => T): T {
-  return lockFile(run.lock, `run ${run.id}`, change);
+  return holdLock(run.lock, `run ${run.id}`, change);
+}
+
+/** Runs `change` while this process holds the lock at `lock`, such as a state file's of the home. It makes the lock's folder when it is missing. */
+export function lockFile<T>(lock: string, label: string, change: () => T): T {
+  if (!holding.has(lock)) mkdirSync(dirname(lock), { recursive: true });
+  return holdLock(lock, label, change);
 }
 
 /**
  * Runs `change` while this process holds the lock at `lock`, and gives what it gives. A call inside
  * another call of the same process on the same lock runs at once. `label` names what the lock
- * guards in the error of a lock that stays taken. The lock's folder is made when it is missing.
+ * guards in the error of a lock that stays taken.
  *
  * The lock is a file that holds the process id, the time the lock was taken and a count. The
  * process writes it whole to a file of its own and links that to the lock's name, so a lock is never
@@ -282,9 +291,8 @@ export function locked<T>(run: RunPaths, change: () => T): T {
  * while it holds the text that showed it was left behind. A process lets go of the lock only while
  * it holds its own text.
  */
-export function lockFile<T>(lock: string, label: string, change: () => T): T {
+function holdLock<T>(lock: string, label: string, change: () => T): T {
   if (holding.has(lock)) return change();
-  mkdirSync(dirname(lock), { recursive: true });
   // Twice LOCK_MS, so a waiter removes a lock left behind before it gives up.
   const end = Date.now() + 2 * LOCK_MS;
   const mine = `${lock}.${process.pid}.tmp`;

@@ -4,8 +4,8 @@
 //
 // parseWorkflow and bindInputs decide from the text they get, so `sous check` and `sous run`
 // name the same problems. parseWorkflow also reads the clock, for the test that a schedule's cron
-// line matches a time in the next five years. findWorkflow and findOldWorkflow are the only parts
-// that read the disk.
+// line matches a time in the next five years. findWorkflow, findOldWorkflow and workflowNames are
+// the only parts that read the disk.
 
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { basename, isAbsolute, join, resolve } from "node:path";

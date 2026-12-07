@@ -151,4 +151,12 @@ test("a minute in the hour that daylight saving repeats comes twice, an hour apa
   assert.ok(second);
   for (const at of [first, second]) assert.deepEqual([at.getMonth(), at.getDate(), at.getHours(), at.getMinutes()], [10, 7, 1, 30]);
   assert.equal(second.getTime() - first.getTime(), 60 * MINUTE);
+  assert.equal(next(parsed, second)?.toISOString(), "2027-11-08T06:30:00.000Z", "after the second 01:30, the next is the day after");
+});
+
+test("next from a time in the second pass of the repeated hour is after it, not an hour back", () => {
+  // 06:20Z is 01:20 EST, in the second pass. Its local time also names 05:20Z, in the first pass.
+  assert.equal(next(cron("*/15 * * * *"), new Date("2027-11-07T06:20:00Z"))?.toISOString(), "2027-11-07T06:30:00.000Z");
+  assert.equal(next(cron("30 1 * * *"), new Date("2027-11-07T06:30:00Z"))?.toISOString(), "2027-11-08T06:30:00.000Z");
+  assert.equal(next(cron("* * * * *"), new Date("2027-11-07T06:59:30Z"))?.toISOString(), "2027-11-07T07:00:00.000Z");
 });

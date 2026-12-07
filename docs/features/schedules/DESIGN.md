@@ -313,8 +313,9 @@ The cron messages, after "on.schedule: ":
 
 `sous check` with no `--input` flag binds nothing itself for a file with an `on:` block of the
 right shape, since `parseWorkflow` binds `on.inputs` already. A block of the wrong shape fails the
-check with its own problem, and the check binds as today beside it. So a scout whose required input `on.inputs` gives passes
-`sous check`. With `--input` flags, or for a file with no block, it binds them as today.
+check with its own problem, and the check binds as today beside it. So a scout whose required
+input `on.inputs` gives passes `sous check`. With `--input` flags, or for a file with no block, it
+binds them as today.
 
 `parseWorkflow` reads the clock for the five-year test, as `next(cron, new Date())`.
 
@@ -432,8 +433,8 @@ where the command ran (decision 21).
    the agent files it names. Under `--json` they go to stderr, so stdout holds nothing. When the
    file has no `on:` block, it exits 1 with "triager has no on: block, so it has no schedule."
 3. Under the lock, it writes the entry with `on: true`, the new `hash`, `since` now, and
-   `handled` the start of the current minute. A minute that started before the turn-on never fires. When the
-   entry is on already with the same hash, it changes nothing.
+   `handled` the start of the current minute. A minute that started before the turn-on never
+   fires. When the entry is on already with the same hash, it changes nothing.
 4. It prints "The schedule of triager is on in <cwd>. It runs next at <time>." and, when nothing
    is awake, the awake notice below.
 

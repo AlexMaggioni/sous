@@ -59,7 +59,7 @@ const HELP = `sous runs a team of agent sessions that hand work to each other, i
   sous discard <run>                   delete a run that ended, its worktrees and its branches
   sous check <workflow|agent> [--input value]    name the problems of a workflow or agent file
   sous serve [--port N] [--no-open]    a page of the runs, to watch, answer and approve them
-  sous schedule [on|off <workflow>] [--json]   turn a workflow's on: schedule on or off, or list
+  sous schedule [on|off <workflow>] [--json]   turn a workflow's schedule on or off, or list them
   sous version, sous help
 Members hand on with handoff(to, message), and start(name, prompt) starts a helper run.
 Agent files: .claude/agents/<name>.md, ~/.claude/agents/<name>.md, .codex/agents/<name>.toml.
