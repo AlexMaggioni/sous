@@ -69,7 +69,7 @@ skill an agent reads to drive `sous`. A packed `sous` also carries `view/`, the 
 | `src/env.ts` | the variables of `--env-file` and `.sous/secrets.env` |
 | `src/command.ts` | a route's command, and the program `sous join` opens |
 | `src/show.ts` | what `sous status` and `sous log` print |
-| `src/serve.ts` | `sous serve`, the page's server |
+| `src/serve.ts` | `sous serve`, the page's server, with the timers of the round and of the beat that writes `serve.json` |
 | `src/api.ts` | the JSON the page reads: the runs and their projects, and one run with its team and thread |
 | `src/catalog.ts` | the JSON of the page's workflows, agents, skills and MCP servers, from each known project and the user's folders |
 | `src/redact.ts` | hiding the credentials in the text the catalog sends |

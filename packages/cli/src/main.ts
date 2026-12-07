@@ -724,7 +724,7 @@ async function command(name: string, args: string[], home: HomePaths, io: Io): P
       if (parsed.positionals.length) throw new Usage("sous serve takes no run. Its page lists them all.");
       const port = parsed.flags.port === undefined ? undefined : Number(parsed.flags.port);
       if (port !== undefined && !(Number.isInteger(port) && port >= 0 && port <= 65535)) throw new Usage("--port takes a port number from 0 to 65535.");
-      return serve(home, { port, open: !parsed.flags["no-open"], cwd: process.cwd() }, (action) => pageAction(home, action), io);
+      return serve(home, { port, open: !parsed.flags["no-open"], cwd: process.cwd(), round: (now) => round(home, now, scheduleDeps(home)) }, (action) => pageAction(home, action), io);
     }
     case "schedule": {
       const parsed = parseArgs(args, { json: false });

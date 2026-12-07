@@ -7,9 +7,14 @@
 // Only the page itself may call the server: it answers only when the Host header names 127.0.0.1
 // or localhost with its port, a post must say it sends JSON, which a form on another site cannot
 // send without asking first, and an Origin, when the browser sends one, must be the page's own.
+//
+// Once it listens, serve runs two timers. The round fires the schedules at start and again `every`
+// ms after the last round ends. The beat writes <home>/serve.json each `every` ms, so sous schedule
+// can tell the home is awake. stop() clears both, waits for a round under way, and removes
+// serve.json while it still holds this process's pid.
 
 import { spawn } from "node:child_process";
-import { existsSync, readFileSync, statSync } from "node:fs";
+import { existsSync, readFileSync, rmSync, statSync } from "node:fs";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { createRequire } from "node:module";
 import { dirname, extname, join } from "node:path";
@@ -20,7 +25,7 @@ import { agentRows, agentView, mcpRows, mcpView, skillRows, skillView, workflowR
 import { joinApps } from "./command.js";
 import { topRuns } from "./helpers.js";
 import { forgetMemberMark, type HomePaths } from "./home.js";
-import { readRecord, runPaths } from "./store.js";
+import { readRecord, readState, runPaths, writeState } from "./store.js";
 
 /** What a button or the box asks for, as the command of the same name. */
 export type PageAction = { act: "tell"; run: string; member?: string; members?: string[]; text: string } | { act: "approve"; run: string; member?: string; note?: string } | { act: "stop" | "resume" | "discard"; run: string } | { act: "start"; request: StartRequest; projects: Project[] } | { act: "join"; run: string; member: string; app: AppId };
@@ -38,6 +43,8 @@ export interface Answer {
 const PORT = 4318;
 const TRIES = 20;
 const BODY_LIMIT = 1024 * 1024;
+/** The gap between two rounds, and between two beats, unless a test gives less. */
+const EVERY = 30_000;
 /** A run id or a member's name in an address. */
 const NAME = /^\w[\w.-]*$/;
 
@@ -230,6 +237,52 @@ function listen(server: Server, port: number): Promise<number | NodeJS.ErrnoExce
   });
 }
 
+/**
+ * The round's timer and the beat's timer. The beat writes serve.json now and each `every` ms. With
+ * `round`, a round runs now and again `every` ms after the last one ends, so one never runs twice at
+ * once, and a round that throws prints its line and the next still runs. The stop it gives clears
+ * both timers, waits for a round under way, and then removes serve.json while it holds this pid.
+ */
+function timers(home: HomePaths, url: string, every: number, round: ((now: Date) => Promise<unknown>) | undefined, io: { err(text: string): void }): () => Promise<void> {
+  const file = join(home.home, "serve.json");
+  const beat = () => {
+    try {
+      writeState(file, { pid: process.pid, url, beat: new Date().toISOString() });
+    } catch (error) {
+      io.err(`sous: serve.json could not be written: ${(error as Error).message}`);
+    }
+  };
+  beat();
+  const beating = setInterval(beat, every);
+  let stopped = false;
+  let next: NodeJS.Timeout | undefined;
+  let under: Promise<void> = Promise.resolve();
+  if (round) {
+    const turn = () => {
+      under = (async () => {
+        try {
+          await round(new Date());
+        } catch (error) {
+          io.err(`sous: the round failed: ${error instanceof Error ? error.message : String(error)}`);
+        }
+        if (!stopped) next = setTimeout(turn, every);
+      })();
+    };
+    turn();
+  }
+  return async () => {
+    stopped = true;
+    clearInterval(beating);
+    clearTimeout(next);
+    await under;
+    try {
+      if ((readState(file) as { pid?: unknown } | undefined)?.pid === process.pid) rmSync(file, { force: true });
+    } catch {
+      // A serve.json that does not parse is not this process's, and goes stale on its own.
+    }
+  };
+}
+
 /** The parts of a path, each decoded, or undefined when one has a % that starts no escape. */
 function partsOf(path: string): string[] | undefined {
   try {
@@ -245,8 +298,10 @@ function partsOf(path: string): string[] | undefined {
  * page of the view folder, with `cwd` as the project of /api/home, and `view` names that folder in
  * place of the one sous carries or builds. The page acts for the person, so serve first forgets a
  * member mark it was started with: the terminals, the browser and the runs it starts never get it.
+ * Once it listens, it writes serve.json each `every` ms, 30000 by default, and runs `round` at
+ * start and `every` ms after each round ends. Stopping waits for a round under way.
  */
-export async function serve(home: HomePaths, options: { port?: number; open: boolean; cwd: string; view?: string; signal?: AbortSignal }, perform: (action: PageAction) => Promise<Answer>, io: { out(text: string): void; err(text: string): void }): Promise<number> {
+export async function serve(home: HomePaths, options: { port?: number; open: boolean; cwd: string; view?: string; signal?: AbortSignal; round?: (now: Date) => Promise<unknown>; every?: number }, perform: (action: PageAction) => Promise<Answer>, io: { out(text: string): void; err(text: string): void }): Promise<number> {
   forgetMemberMark();
   let port = options.port ?? PORT;
   const hosts = () => [`127.0.0.1:${port}`, `localhost:${port}`];
@@ -334,13 +389,15 @@ export async function serve(home: HomePaths, options: { port?: number; open: boo
   io.out(`Serving the page at ${url}`);
   io.out("Ctrl-C stops it.");
   if (options.open) openBrowser(url);
+  const halt = timers(home, url.slice(0, -1), options.every ?? EVERY, options.round, io);
   return new Promise((resolve) => {
     const stop = () => {
       process.off("SIGINT", stop);
       process.off("SIGTERM", stop);
       options.signal?.removeEventListener("abort", stop);
       server.closeAllConnections();
-      server.close(() => resolve(0));
+      const closed = new Promise<void>((done) => server.close(() => done()));
+      void Promise.all([closed, halt()]).then(() => resolve(0));
     };
     process.once("SIGINT", stop);
     process.once("SIGTERM", stop);
