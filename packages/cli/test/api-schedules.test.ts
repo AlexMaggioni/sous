@@ -91,8 +91,9 @@ test("a row whose last run is gone or cannot be read has no lastRun, and one tha
   for (const name of ["gone", "garbled", "read"]) projectFlow(billing, name, flow(...block("0 9 * * *")));
   for (const name of ["gone", "garbled", "read"]) turn(home, "on", name, billing);
   makeRun(home, "r-read", billing);
-  // A record that does not parse in the runs folder stops Home's list of runs before it reaches
-  // the schedules, so this one sits beside the runs folder, where only the entry names it.
+  // A record that does not parse inside the runs folder already makes homeOf throw, in its own
+  // list of runs. So only an entry's last run outside that folder reaches the unreadable branch,
+  // and the id uses "..", which runPaths joins as it is, to put the record beside the runs folder.
   const garbled = "../garbled-runs/r-garbled";
   mkdirSync(runPaths(home, garbled).dir, { recursive: true });
   writeFileSync(runPaths(home, garbled).record, "{ not json");

@@ -28,6 +28,7 @@ test("a project's workflow turned on has one row, on, for its project", (t) => {
   const file = projectFlow(billing, "triager", flow(...block("0 9 * * *")));
   turn(home, "on", "triager", billing);
 
+  const before = Date.now();
   const schedule = workflowView(home, billing, "triager", billing)?.schedule;
   assert.ok(schedule, "the workflow has a schedule");
   const [row, ...rest] = schedule.rows;
@@ -36,7 +37,7 @@ test("a project's workflow turned on has one row, on, for its project", (t) => {
   assert.equal(row.workflow, "triager");
   assert.equal(row.file, file);
   assert.equal(row.state, "on");
-  assert.ok(row.next && Date.parse(row.next) > Date.now(), `next ${row.next} is after now`);
+  assert.ok(row.next && Date.parse(row.next) > before, `next ${row.next} is after the time of the call`);
   assert.equal("command" in schedule, false);
 });
 
