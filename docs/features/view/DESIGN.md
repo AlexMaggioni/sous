@@ -1069,8 +1069,8 @@ Decided while building stage 6:
     motion. Reason: the ages then read as E's, and no transition is caught halfway.
 112. Decision: on a phone, a list row's right column takes at most half the width and ends in an
     ellipsis. Reason: an agent's Used by row with a long description widened its page to 478 px.
-    PLAN named a min-width, but a max-width is the rule that stops the overflow. Home's Next is the
-    exception: its rows wrap (decision 222).
+    PLAN named a min-width, but a max-width is the rule that stops the overflow. Home's Next rows
+    wrap instead (decision 222).
 113. Decision: the run head's Works in folder and the workflow page's file path break anywhere, at
     every width. Reason: a long absolute path widened the page on a phone, and the break never
     shows on a desktop's short paths.
