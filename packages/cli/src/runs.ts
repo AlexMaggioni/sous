@@ -77,20 +77,23 @@ export function startWorker(run: RunPaths, cwd: string): void {
 /**
  * The workflow a name stands for, with its inputs bound, or the problems that keep it from running.
  * Undefined when no file has the name. `on` and `frontmatter` are parseWorkflow's. `fileProblems`
- * are the file's own, without those of binding `given`.
+ * are the file's own, without those of binding `given`. `missing` names the required inputs with
+ * no value. `name` is parseWorkflow's, also there for a file with problems.
  */
 export function loadWorkflow(name: string, given: Record<string, string>, projectDir: string, homeWorkflows: string) {
   const file = findWorkflow(name, projectDir, homeWorkflows);
   if (!file) return undefined;
   const parsed = parseWorkflow(readFileSync(file, "utf8"), file);
-  const bound = bindInputs({ name: parsed.workflow?.name ?? name, inputs: parsed.inputs, brief: parsed.workflow?.brief ?? "" }, given);
+  const bound = bindInputs({ name: parsed.name, inputs: parsed.inputs, brief: parsed.workflow?.brief ?? "" }, given);
   return {
     file,
+    name: parsed.name,
     workflow: parsed.workflow,
     on: parsed.on,
     frontmatter: parsed.frontmatter,
     problems: [...parsed.problems, ...bound.problems],
     fileProblems: parsed.problems,
+    missing: bound.missing,
     brief: bound.brief,
     inputs: bound.inputs,
   };

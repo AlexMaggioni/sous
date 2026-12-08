@@ -204,9 +204,14 @@ the `start` tool.
 
 ## Helpers and setup
 
-- A member starts a helper with the tool `start(name, prompt)`. The name is a saved workflow, an
-  agent, or neither, for a plain session. The helper is a run of its own, and its result comes back
-  to the member as a message. `helpers: false` turns the tool off for a member.
+- A member starts a helper with the tool `start`. Its `name` is a saved workflow, an agent, the
+  path of a workflow file that ends in `.md`, or neither, for a plain session. A relative path is
+  read from the member's folder, and the helper takes the workflow's name. `prompt` is the
+  helper's task. A workflow gets it after its brief, and may go without. `inputs` gives a
+  workflow's inputs, such as `{"ticket": "TK-142"}`, and a required one with no value stops the
+  start. The helper is a run of its own, and its result comes back to the member as a message. Its
+  record keeps the team, so a resume works after the file is deleted. `helpers: false` turns the
+  tool off for a member.
 - A run works in a new worktree, unless its workflow says `place: folder`. A helper works in its
   starter's folder, unless its workflow says `place: worktree`. A member with `place: worktree`
   gets a worktree of its own.

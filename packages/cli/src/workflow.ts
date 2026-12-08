@@ -353,6 +353,8 @@ function checkOn(on: OnBlock, workflow: Pick<Workflow, "name" | "inputs" | "brie
 export interface ParsedWorkflow {
   /** There when no problem is. */
   workflow?: Workflow;
+  /** The workflow's name, also for a file with problems: its `name` key when that is text, else the file's name without .md. */
+  name: string;
   /** There whenever the frontmatter is a map, so a check can name a missing input of a file with other problems. */
   inputs: Record<string, InputSpec>;
   /** There whenever the frontmatter is a map and the `on:` block has the right shape, so the hold can compare it. */
@@ -367,15 +369,16 @@ export interface ParsedWorkflow {
  * among them. The workflow is there when no problem is.
  */
 export function parseWorkflow(source: string, file: string): ParsedWorkflow {
+  const named = basename(file).replace(/\.md$/, "");
   const match = FRONTMATTER.exec(source);
-  if (!match) return { inputs: {}, frontmatter: false, problems: ["The file has no frontmatter. It must start with a line `---`, the team, and another `---`."] };
+  if (!match) return { name: named, inputs: {}, frontmatter: false, problems: ["The file has no frontmatter. It must start with a line `---`, the team, and another `---`."] };
   let data: unknown;
   try {
     data = parseYaml(match[1]!);
   } catch (error) {
-    return { inputs: {}, frontmatter: false, problems: [`The frontmatter is not valid YAML: ${(error as Error).message.split("\n")[0]}`] };
+    return { name: named, inputs: {}, frontmatter: false, problems: [`The frontmatter is not valid YAML: ${(error as Error).message.split("\n")[0]}`] };
   }
-  if (!isMap(data)) return { inputs: {}, frontmatter: false, problems: ["The frontmatter must be a map of keys, such as team and start."] };
+  if (!isMap(data)) return { name: named, inputs: {}, frontmatter: false, problems: ["The frontmatter must be a map of keys, such as team and start."] };
   const problems: string[] = [];
   unknownKeys("The frontmatter", data, TOP_KEYS, problems);
   const place = data.place ?? "worktree";
@@ -390,19 +393,31 @@ export function parseWorkflow(source: string, file: string): ParsedWorkflow {
   for (const [, name] of brief.matchAll(PLACEHOLDER)) {
     if (!Object.hasOwn(inputs, name!)) problems.push(`The brief uses {{${name}}}, which is not a declared input.`);
   }
-  const name = text("`name`", data.name, problems) ?? basename(file).replace(/\.md$/, "");
+  const name = text("`name`", data.name, problems) ?? named;
   const description = text("`description`", data.description, problems);
   const on = readOnShape(data.on, problems);
   if (on) checkOn(on, { name, inputs, brief, team }, problems);
-  const read = { inputs, ...(on ? { on } : {}), frontmatter: true };
+  const read = { name, inputs, ...(on ? { on } : {}), frontmatter: true };
   if (problems.length) return { ...read, problems: [...new Set(problems)] };
   const workflow: Workflow = { name, file, ...(description === undefined ? {} : { description }), inputs, place: place as Workflow["place"], placeSaid: data.place !== undefined, copy, team, brief, ...(on ? { on } : {}) };
   return { workflow, ...read, problems };
 }
 
-/** The run's inputs: the given ones over the defaults, the brief they fill, and what is missing or unknown. */
-export function bindInputs(workflow: Pick<Workflow, "name" | "inputs" | "brief">, given: Record<string, string>): { inputs: Record<string, string>; brief: string; problems: string[] } {
+/** True when `value` is a run's given inputs: an object whose values are all strings. */
+export function isInputs(value: unknown): value is Record<string, string> {
+  return isMap(value) && Object.values(value).every((one) => typeof one === "string");
+}
+
+/**
+ * The run's inputs: the given ones over the defaults, the brief they fill, and what is missing or
+ * unknown. missing names the required inputs that have no value.
+ */
+export function bindInputs(
+  workflow: Pick<Workflow, "name" | "inputs" | "brief">,
+  given: Record<string, string>,
+): { inputs: Record<string, string>; brief: string; problems: string[]; missing: string[] } {
   const problems: string[] = [];
+  const missing: string[] = [];
   const inputs: Record<string, string> = {};
   for (const name of Object.keys(given)) {
     if (!Object.hasOwn(workflow.inputs, name)) problems.push(`${workflow.name} has no input ${name}. Its inputs: ${Object.keys(workflow.inputs).join(", ") || "none"}.`);
@@ -410,10 +425,13 @@ export function bindInputs(workflow: Pick<Workflow, "name" | "inputs" | "brief">
   for (const [name, spec] of Object.entries(workflow.inputs)) {
     const value = (Object.hasOwn(given, name) ? given[name] : undefined) ?? spec.default;
     if (value !== undefined) inputs[name] = value;
-    else if (spec.required) problems.push(`The input ${name} is required. Give it as --${name} <value>.`);
+    else if (spec.required) {
+      problems.push(`The input ${name} is required. Give it as --${name} <value>.`);
+      missing.push(name);
+    }
   }
   const brief = workflow.brief.replace(PLACEHOLDER, (whole, name: string) => (Object.hasOwn(workflow.inputs, name) ? (Object.hasOwn(inputs, name) ? inputs[name]! : "") : whole));
-  return { inputs, brief, problems };
+  return { inputs, brief, problems, missing };
 }
 
 /**

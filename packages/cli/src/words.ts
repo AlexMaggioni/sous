@@ -76,6 +76,18 @@ export interface Reply {
 
 const refused = (text: string): Reply => ({ text, accepted: false });
 
+const didNotStart = (name: string, reason: string) => refused(`The helper ${name} did not start: ${reason}`);
+
+/** The sentence that points a setting given to start as an input of its own to `set`. */
+const IN_SET = new Map([
+  ["model", 'Put a model in set, as "model=<name>".'],
+  ["effort", 'Put an effort in set, as "effort=<level>".'],
+  ["harness", 'Put a harness in set, as "harness=<name>".'],
+]);
+
+/** The problem of a workflow file whose name is no helper's name. It goes before the file's other problems. */
+export const FILE_NAME = "A helper's name takes letters, digits, dashes and underscores. Set the file's `name` key to such a name.";
+
 export const replies = {
   accepted(to: string): Reply {
     if (to === DONE) return { text: "Handed to done: the run ends with your message as its result. End your turn now.", accepted: true };
@@ -101,9 +113,21 @@ export const replies = {
   noHelpers: () => refused("You have no tool start, since your member sets helpers: false. Do the side task yourself."),
   startAfterHandoff: () => refused("You handed off already in this turn, so you cannot start a helper now. End your turn now."),
   startNoTurn: () => refused("No turn of yours runs now, so you cannot start a helper."),
-  startArgs: () => refused("Name the helper in `name`, with letters, digits, dashes and underscores, and write its task in `prompt`."),
+  startArgs: () =>
+    refused("Name the helper in `name`, with letters, digits, dashes and underscores, or give the path of a workflow file that ends in .md. A plain session or an agent also needs its task in `prompt`."),
+  startUnknown: (key: string) => {
+    const hint = IN_SET.get(key);
+    return refused(`start has no input ${key}. Its inputs are name, prompt, set, inputs, place and why.${hint ? ` ${hint}` : ""}`);
+  },
+  startInputs: () => refused('Give `inputs` as an object of strings, such as {"ticket": "TK-142"}.'),
+  startNoFile: (file: string) => refused(`There is no workflow file ${file}.`),
+  startNoWorkflow: (name: string, workflows: string[]) =>
+    refused(`${name} is no workflow, so it takes no inputs. ${workflows.length ? `The workflows are: ${list(workflows)}.` : "There are no saved workflows."}`),
   startReserved: (name: string) => refused(`${name} is where handoffs go, not a helper. Choose another name.`),
-  startFailed: (name: string, reason: string) => refused(`The helper ${name} did not start: ${reason}`),
+  startFailed: didNotStart,
+  /** A workflow with problems. When `missing` required inputs have no value, it also says where start takes them. */
+  startProblems: (name: string, file: string, problems: string[], missing: number) =>
+    didNotStart(name, `${file}: ${[...problems, ...(missing ? [`In start, give ${missing === 1 ? "it" : "them"} in inputs.`] : [])].join(" ")}`),
 };
 
 /** A message as its receiver reads it: the text, then the output of the route's command when it had one. */

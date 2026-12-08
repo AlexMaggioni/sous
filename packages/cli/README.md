@@ -51,13 +51,14 @@ skill an agent reads to drive `sous`. A packed `sous` also carries `view/`, the 
 | --- | --- |
 | `src/cli.ts` | the entry, which `bin` names as `dist/cli.js` |
 | `src/main.ts` | the commands, their flags and `sous help` |
+| `src/settings.ts` | each `--set` of `sous run` and `sous resume`, checked against the team and written into it |
 | `src/errors.ts` | the two errors a command throws: a wrong call, and a problem in what it names |
 | `src/limits.ts` | the check of a member's `sous:` line, before each command its process calls |
 | `src/runs.ts` | starting a run, its worker, and stopping the worker |
 | `src/worker.ts` | the worker, `sous _worker <run>`, which runs the loop and writes how the run ended |
 | `src/loop.ts` | who works next, each member's turns, and the rules of the handoff tool |
 | `src/endpoint.ts` | the MCP server that gives each member the tools `handoff` and `start` |
-| `src/helpers.ts` | the helper runs a member starts with `start(name, prompt)` |
+| `src/helpers.ts` | the helper runs a member starts with the tool `start`, and the checks of its inputs |
 | `src/words.ts` | every text sous sends to an agent |
 | `src/workflow.ts` | the team of a run, from a prompt, a chain of names or a workflow file |
 | `src/cron.ts` | the cron line of a schedule, read and matched in local time |

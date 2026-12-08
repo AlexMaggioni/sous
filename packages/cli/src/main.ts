@@ -17,6 +17,7 @@ import { limit } from "./limits.js";
 import { memberPlaceId, removePlace } from "./place.js";
 import { round, schedule, scheduleFromPage, type RoundDeps } from "./schedules.js";
 import { serve, type Answer, type PageAction } from "./serve.js";
+import { applySettings, membersOf, readSettings, type Setting } from "./settings.js";
 import { installService, serviceInstalled, serviceSetup, serviceStatus, uninstallService } from "./service.js";
 import { joinRefusal, listLine, logEntries, needsYou, openQuestion, shownStatus, statusJson, statusText, threadLine, type Shown } from "./show.js";
 import {
@@ -34,14 +35,13 @@ import {
   runPaths,
   updateMember,
   updateRecord,
-  type ResolvedAgent,
   type RunPaths,
   type RunRecord,
 } from "./store.js";
 import { installSkill, skillStatus, staleNote, uninstallSkill } from "./skill.js";
 import { APPROVED } from "./words.js";
 import { runWorker } from "./worker.js";
-import { DONE, findOldWorkflow, findWorkflow, OVERSEER, PERSON, promptTeam, teamOfNames, type Team } from "./workflow.js";
+import { DONE, findOldWorkflow, findWorkflow, OVERSEER, PERSON, promptTeam, teamOfNames } from "./workflow.js";
 
 const HELP = `sous runs a team of agent sessions that hand work to each other, in the background.
 
@@ -67,12 +67,6 @@ const HELP = `sous runs a team of agent sessions that hand work to each other, i
 Members call handoff(to, message) and start(name, prompt) for a helper; sous: limits their commands.
 Agent files: .claude/agents/<name>.md, ~/.claude/agents/<name>.md, .codex/agents/<name>.toml.
 wait and run --wait exit 0 done, 1 failed, 2 wrong call, 3 waits for you, 4 stopped, 5 timed out.`;
-
-/** The effort levels each program takes, as the harnesses check them. */
-const EFFORTS: Record<ResolvedAgent["program"], string[]> = {
-  claude: ["low", "medium", "high", "xhigh", "max"],
-  codex: ["none", "minimal", "low", "medium", "high", "xhigh"],
-};
 
 interface Parsed {
   positionals: string[];
@@ -134,35 +128,6 @@ function oneRun(home: HomePaths, positionals: string[], command: string): RunPat
   const run = runPaths(home, positionals[0]!);
   if (!readRecord(run)) throw new Usage(`There is no run ${positionals[0]}. sous status lists the runs.`);
   return run;
-}
-
-const membersOf = (team: Team) => Object.keys(team.members).join(", ");
-
-/** One --set: a member's effort or model. */
-interface Setting {
-  member: string;
-  key: "effort" | "model";
-  value: string;
-}
-
-/** Reads each --set <member>.<key>=<value>, and refuses one that names no member, setting or level. */
-function readSettings(sets: string[], team: Team, agents: Record<string, ResolvedAgent>): Setting[] {
-  return sets.map((set) => {
-    const match = /^([^.=]+)\.([^=]+)=(.+)$/.exec(set);
-    if (!match) throw new Usage(`--set ${set}: write it as <member>.effort=<level> or <member>.model=<name>.`);
-    const [, member, key, value] = match as unknown as [string, string, string, string];
-    if (!Object.hasOwn(team.members, member)) throw new Usage(`--set ${set}: the run has no member ${member}. Its members: ${membersOf(team)}.`);
-    if (key !== "effort" && key !== "model") throw new Usage(`--set ${set}: ${key} is not a setting. Set effort or model.`);
-    const program = agents[member]?.program ?? "claude";
-    if (key === "effort" && !EFFORTS[program].includes(value)) {
-      throw new Usage(`--set ${set}: ${program === "claude" ? "Claude Code" : "Codex"} has no effort ${value}. It takes ${EFFORTS[program].join(", ")}.`);
-    }
-    return { member, key, value };
-  });
-}
-
-function applySettings(team: Team, settings: Setting[]): void {
-  for (const { member, key, value } of settings) team.members[member]![key] = value;
 }
 
 /**

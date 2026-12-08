@@ -1,29 +1,34 @@
-// Helpers: the runs a member starts with the tool start(name, prompt), for a side task. A helper is
-// a run of its own, with its own worker, and its record names its parent: the run and the member
-// that started it, and its name there.
+// Helpers: the runs a member starts with the tool start, for a side task. A helper is a run of its
+// own, with its own worker, and its record names its parent: the run and the member that started
+// it, and its name there.
 //
 // - name is a saved workflow (.sous/workflows/<name>.md, then the home's), else an agent file, else
-//   a plain session of that name. A workflow's brief comes first and the prompt after it. Otherwise
-//   the helper is one member, named after its agent, that hands to done with the prompt as brief.
+//   a plain session of that name. A name that ends in .md is the path of a workflow file, from the
+//   member's folder. A workflow's brief comes first and the prompt after it, and the prompt may be
+//   left out. Otherwise the helper is one member, named after its agent, that hands to done with
+//   the prompt as brief.
+// - inputs are a workflow's inputs, checked as sous run checks them. A plain session or an agent
+//   takes none. An input given as null counts as left out.
 // - A helper works in its starter's folder, unless its workflow says `place: worktree`: then in a
 //   new worktree branched from the HEAD of that folder.
 // - A helper keeps its starter's run's hands-off, overseer and --env-file.
 // - A helper whose team has no top `sous:` line takes its starter member's line as its top line:
 //   the member's own line, else its run's top line. A starter with no line gives none. A line on a
 //   member of the helper's workflow stays and wins over the top line.
-// - Its name in the starter's run is the name it was started with, or with -2, -3 and on when a
-//   member or another helper has that name.
+// - Its name in the starter's run is the name it was started with, or for a file the workflow's
+//   name, with -2, -3 and on when a member or another helper has that name. A file whose workflow's
+//   name breaks the rule of NAME does not start.
 // - The starter's loop delivers a helper's done or failed ending as a message from the helper to
 //   the member that started it. A helper counts as pending until then, also while it waits for the
 //   person, was stopped or was interrupted, and the starter's run keeps running meanwhile.
 
-import { dirname } from "node:path";
-import type { StartArgs } from "./endpoint.js";
+import { basename, dirname, resolve } from "node:path";
+import { START_INPUTS, type StartArgs } from "./endpoint.js";
 import type { HomePaths } from "./home.js";
-import { launchRun, loadWorkflow, stopRun } from "./runs.js";
+import { launchRun, loadWorkflow, stopRun, type Launch } from "./runs.js";
 import { appendMessage, listRuns, locked, newRunId, readRecord, runPaths, updateRecord, type Helper, type RunPaths, type RunRecord } from "./store.js";
-import { replies, type Reply } from "./words.js";
-import { DONE, PERSON, type Team } from "./workflow.js";
+import { FILE_NAME, replies, type Reply } from "./words.js";
+import { DONE, isInputs, PERSON, workflowNames, type Team } from "./workflow.js";
 
 /** A helper's name: letters, digits, dashes and underscores, so it is also a file name. */
 const NAME = /^[A-Za-z0-9][A-Za-z0-9_-]*$/;
@@ -33,18 +38,39 @@ const helperRun = (run: RunPaths, id: string): RunPaths => runPaths({ runs: dirn
 
 const reasonOf = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
-/** What a helper runs: the team, the brief and the place its name stands for. */
-function shapeOf(home: HomePaths, name: string, prompt: string, projectDir: string) {
-  const loaded = loadWorkflow(name, {}, projectDir, home.workflows);
-  if (loaded) {
-    if (loaded.problems.length || !loaded.workflow) throw new Error(`${loaded.file}: ${loaded.problems.join(" ")}`);
-    const { workflow } = loaded;
-    const place = workflow.placeSaid && workflow.place === "worktree" ? ("worktree" as const) : ("folder" as const);
-    return { team: workflow.team, brief: [loaded.brief.trim(), prompt].filter(Boolean).join("\n\n"), inputs: loaded.inputs, place, copy: workflow.copy, workflow: { name: workflow.name, file: loaded.file } };
+/** What a helper runs: its name before numbering, the team, the brief and the place. */
+type Shape = Pick<Launch, "team" | "brief" | "inputs" | "place" | "copy" | "workflow"> & { name: string };
+
+/**
+ * What a helper runs, or the refusal. `path` is the workflow file's absolute path when the name
+ * ends in .md. Inputs go to a workflow only: a plain session or an agent refuses them.
+ */
+function shapeOf(home: HomePaths, asked: string, path: string | undefined, inputs: Record<string, string>, prompt: string, projectDir: string): Shape | Reply {
+  const loaded = loadWorkflow(path ?? asked, inputs, projectDir, home.workflows);
+  if (!loaded) {
+    if (path !== undefined) return replies.startNoFile(path);
+    if (Object.keys(inputs).length) return replies.startNoWorkflow(asked, workflowNames(projectDir, home.workflows));
+    if (!prompt) return replies.startArgs();
+    const team: Team = { start: asked, members: { [asked]: { agent: asked, fresh: false, to: { [DONE]: {} }, next: DONE } } };
+    return { name: asked, team, brief: prompt, inputs: {}, place: "folder", copy: [] };
   }
-  const team: Team = { start: name, members: { [name]: { agent: name, fresh: false, to: { [DONE]: {} }, next: DONE } } };
-  return { team, brief: prompt, inputs: {}, place: "folder" as const, copy: [] as string[] };
+  const name = path === undefined ? asked : loaded.name;
+  // The name's problem comes first, so the closing line of startProblems follows the inputs' problems.
+  const problems = [...(NAME.test(name) ? [] : [FILE_NAME]), ...loaded.problems];
+  if (problems.length || !loaded.workflow) return replies.startProblems(name, loaded.file, problems, loaded.missing.length);
+  const { workflow } = loaded;
+  return {
+    name,
+    team: workflow.team,
+    brief: [loaded.brief.trim(), prompt].filter(Boolean).join("\n\n"),
+    inputs: loaded.inputs,
+    place: workflow.placeSaid && workflow.place === "worktree" ? "worktree" : "folder",
+    copy: workflow.copy,
+    workflow: { name: workflow.name, file: loaded.file },
+  };
 }
+
+const isReply = (shape: Shape | Reply): shape is Reply => "accepted" in shape;
 
 /**
  * Starts a helper for `member` of the run, working from `folder`, and answers the start call. The
@@ -52,27 +78,35 @@ function shapeOf(home: HomePaths, name: string, prompt: string, projectDir: stri
  * meanwhile finds it.
  */
 export function startHelper(home: HomePaths, run: RunPaths, member: string, folder: string, args: StartArgs): Reply {
+  const unknown = Object.keys(args).find((key) => !START_INPUTS.includes(key));
+  if (unknown !== undefined) return replies.startUnknown(unknown);
   const asked = typeof args.name === "string" ? args.name.trim() : "";
-  const prompt = typeof args.prompt === "string" ? args.prompt.trim() : "";
-  if (!NAME.test(asked) || !prompt) return replies.startArgs();
+  const path = asked.endsWith(".md") ? resolve(folder, asked) : undefined;
+  const given = args.prompt ?? "";
+  if ((path === undefined && !NAME.test(asked)) || typeof given !== "string") return replies.startArgs();
+  const prompt = given.trim();
   if (asked === PERSON || asked === DONE) return replies.startReserved(asked);
+  const inputs = args.inputs ?? {};
+  if (!isInputs(inputs)) return replies.startInputs();
   const parent = readRecord(run)!;
-  let shape: ReturnType<typeof shapeOf>;
+  let shape: Shape | Reply;
   try {
-    shape = shapeOf(home, asked, prompt, parent.projectDir);
+    shape = shapeOf(home, asked, path, inputs, prompt, parent.projectDir);
   } catch (error) {
-    return replies.startFailed(asked, reasonOf(error));
+    return replies.startFailed(path === undefined ? asked : basename(path, ".md"), reasonOf(error));
   }
+  if (isReply(shape)) return shape;
+  const { name: wanted, ...what } = shape;
   const line = parent.team.members[member]?.sous ?? parent.team.sous;
-  if (shape.team.sous === undefined && line !== undefined) shape = { ...shape, team: { ...shape.team, sous: line } };
+  if (what.team.sous === undefined && line !== undefined) what.team = { ...what.team, sous: line };
   const entry = locked(run, () => {
     const record = readRecord(run)!;
     // A run that no longer runs starts no helper, so a stop can read its helpers as final.
     if (record.status !== "running") return undefined;
     const helpers = record.helpers ?? [];
     const taken = new Set([...Object.keys(record.team.members), ...helpers.map((helper) => helper.name), PERSON, DONE]);
-    let name = asked;
-    for (let n = 2; taken.has(name); n++) name = `${asked}-${n}`;
+    let name = wanted;
+    for (let n = 2; taken.has(name); n++) name = `${wanted}-${n}`;
     let id = newRunId();
     while (readRecord(helperRun(run, id)) || helpers.some((helper) => helper.id === id)) id = newRunId();
     const made: Helper = { id, name, member };
@@ -83,7 +117,7 @@ export function startHelper(home: HomePaths, run: RunPaths, member: string, fold
   const overseer = parent.overseer ? (parent.team.members[parent.overseer]?.agent ?? parent.overseer) : undefined;
   try {
     launchRun({
-      ...shape,
+      ...what,
       home,
       projectDir: parent.projectDir,
       from: folder,

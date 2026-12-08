@@ -150,7 +150,7 @@ own. The page shows a command as one line under the handoff it guards.
 Two tools, on every member:
 
 - `handoff(to, message)`: pass the work on, ask the person, or finish.
-- `start(name, prompt)`: start a helper. Its handoff comes back as a message.
+- `start(name, prompt, inputs)`: start a helper. Its handoff comes back as a message.
 
 The words sous adds to a session shrink to the two tools, the member's routes, and the path of the
 notes file. A leading slash command or skill in a message works as typed.
@@ -184,9 +184,9 @@ a receiver marks a message read once, so a kill between the two delivers it once
 This removes `sous rerun --reuse`, the `--latest` and `--same` choice, and the frozen-value and
 stale-result bugs. `sous rerun` starts the same workflow again from nothing.
 
-A run keeps its workflow text from the start. Since the file holds no code but its commands,
-approval covers the commands only: sous asks the person once for a workflow whose commands an
-agent wrote or changed.
+A run keeps its workflow text from the start. A route's command runs with the person's environment
+and `.sous/secrets.env`, whoever wrote the file. sous asks for no approval, since a member's shell
+can run any command.
 
 ## What the person sees
 
@@ -508,11 +508,12 @@ The design was silent on these, and step 2 took the simplest choice that fits th
     runs.** Before, one finished sender was enough. Now the brief, which follows setup's handoff,
     waits with it until setup's turn ends.
 12. **A helper's name stands for a saved workflow, then an agent, then a plain session.** The
-    workflow is looked up in the starter's project, then in the home. Its brief comes first and
-    the prompt after it, and its inputs take their defaults, since `start` gives none. A workflow
-    with problems, such as a required input, does not start, and the reply names the problems.
-    Otherwise the helper is one member, named after its agent, that hands to `done`, with the
-    prompt as its brief.
+    workflow is looked up in the starter's project, then in the home. A name that ends in `.md` is
+    the path of a workflow file, from the member's folder, and the helper takes the workflow's
+    name. Its brief comes first and the prompt after it, and `start` gives its inputs in `inputs`.
+    A workflow may go without the prompt. A workflow with problems, such as a required input, does
+    not start, and the reply names the problems. Otherwise the helper is one member, named after
+    its agent, that hands to `done`, with the prompt as its brief, and it takes no inputs.
 13. **A helper's name takes letters, digits, dashes and underscores,** and `person` and `done` are
     refused. When a member or another helper of the run has the name, the helper gets the name with
     `-2`, then `-3` and on. The reply to `start` gives the name, and the helper's message comes

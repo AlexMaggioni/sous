@@ -21,10 +21,12 @@ export interface HandoffArgs {
   message?: unknown;
 }
 
-/** The arguments of a start call, as the program sent them. */
+/** The arguments of a start call, as the program sent them, unknown names included. */
 export interface StartArgs {
   name?: unknown;
   prompt?: unknown;
+  inputs?: unknown;
+  [other: string]: unknown;
 }
 
 /** What answers a member's tool calls. Without start, the member has no start tool. */
@@ -61,17 +63,32 @@ const HANDOFF_TOOL = {
 const START_TOOL = {
   name: "start",
   description:
-    "Start a helper for a side task. It answers at once with the helper's name, and the helper works on its own meanwhile. Its result comes to you as a message from it. To wait for the results of your helpers, end your turn without a handoff.",
+    "Start a helper: a plain session, an agent, a saved workflow, or a workflow file you wrote for this task. It answers at once with the helper's name and run id, and the helper works on its own meanwhile. Its result, its failure and its questions come to you as messages from it. To wait for them, end your turn without a handoff.",
   inputSchema: {
     type: "object",
     properties: {
-      name: { type: "string", description: "A saved workflow, an agent, or a name of your choosing for a plain session." },
-      prompt: { type: "string", description: "The helper's task, with all it needs to know." },
+      name: { type: "string", description: "A saved workflow, an agent, the path of a workflow file that ends in .md, or a name of your choosing for a plain session." },
+      prompt: { type: "string", description: "The helper's task, with all it needs to know and what to send back. A workflow gets it after its brief, and may go without." },
+      inputs: { type: "object", additionalProperties: { type: "string" }, description: 'A workflow\'s inputs, such as {"ticket": "TK-142"}.' },
+      set: {
+        type: "array",
+        items: { type: "string" },
+        description: "Settings, each as <member>.<key>=<value>, or <key>=<value> for a helper of one member. The keys are model, effort and harness. sous catalog lists the values.",
+      },
+      place: {
+        type: "string",
+        enum: ["worktree", "folder"],
+        description: "worktree gives the helper a new git worktree and branch made from your last commit. folder is your own folder. Left out, the helper shares your folder unless its workflow says worktree.",
+      },
+      why: { type: "string", description: "One line for the person: why this helper, and why this shape." },
     },
-    required: ["name", "prompt"],
+    required: ["name"],
     additionalProperties: false,
   },
 };
+
+/** The names a start call may give. Programs do not all apply the schema, so sous checks them itself. */
+export const START_INPUTS: readonly string[] = Object.keys(START_TOOL.inputSchema.properties);
 
 interface LiveSession {
   token: Buffer;

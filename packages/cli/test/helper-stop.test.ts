@@ -10,15 +10,13 @@ import { existsSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { readMessages } from "../src/store.js";
-import { alive, holdLock, recordOf, runOf, start, world } from "./helpers/world.js";
-
-const startCall = (name: string, prompt: string) => ({ tool: "start", args: { name, prompt } });
+import { alive, holdLock, recordOf, runOf, start, startCall, world } from "./helpers/world.js";
 
 test("sous stop also stops the helper that a helper starts while the stop runs", async (t) => {
   const w = world(t, [
-    { system: "You are agent,", match: "^Port the parser\\.$", calls: [startCall("a", "Read the old parser."), startCall("b", "Start deep.")], answer: "Started two helpers." },
+    { system: "You are agent,", match: "^Port the parser\\.$", calls: [startCall({ name: "a", prompt: "Read the old parser." }), startCall({ name: "b", prompt: "Start deep." })], answer: "Started two helpers." },
     { system: "You are a,", hold: "never-made", calls: [], answer: "a" },
-    { system: "You are b,", match: "^Start deep\\.$", hold: "go-b", calls: [startCall("deep", "Go deep.")], answer: "b started deep" },
+    { system: "You are b,", match: "^Start deep\\.$", hold: "go-b", calls: [startCall({ name: "deep", prompt: "Go deep." })], answer: "b started deep" },
     { system: "You are deep,", hold: "never-made", calls: [], answer: "deep" },
   ]);
   const id = await start(w, "Port the parser.");

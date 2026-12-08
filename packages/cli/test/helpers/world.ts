@@ -285,6 +285,34 @@ export function handoff(message: string, to?: string): { tool: string; args: Rec
   return { tool: "handoff", args: to === undefined ? { message } : { to, message } };
 }
 
+/** A start call for a fake rule. */
+export function startCall(args: Record<string, unknown>): { tool: string; args: Record<string, unknown> } {
+  return { tool: "start", args };
+}
+
+/** The turns of one member in the fakes' log, by the system text of its session. */
+export function turnsOf(lines: FakeLine[], member: string): FakeLine[] {
+  return lines.filter((line) => line.system?.startsWith(`You are ${member},`));
+}
+
+/** Waits for the member's first turn to be logged, and gives the start calls of its turns so far, in order. */
+export async function firstStarts(w: World, member: string): Promise<FakeCall[]> {
+  await w.until(`${member}'s first turn`, () => turnsOf(w.turns(), member).length > 0);
+  return turnsOf(w.turns(), member)
+    .flatMap((turn) => turn.calls ?? [])
+    .filter((call) => call.tool === "start");
+}
+
+/** Each call's reply as [isError, text]. */
+export function repliesOf(calls: FakeCall[]): Array<[boolean, string | undefined]> {
+  return calls.map((call) => [call.reply?.isError === true, call.reply?.text]);
+}
+
+/** A workflow file's text: its frontmatter lines, then its brief. */
+export function workflowText(frontmatter: string[], brief: string): string {
+  return ["---", ...frontmatter, "---", brief, ""].join("\n");
+}
+
 /** The files of a run in the world's home. */
 export function runOf(w: World, id: string): RunPaths {
   return runPaths(homePaths(w.home), id);

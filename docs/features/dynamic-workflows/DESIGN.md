@@ -187,6 +187,8 @@ reads it (workflow.ts:425-428). `start` makes a relative path absolute from the 
 before it loads the file, since `findWorkflow` resolves from the process's folder, which for the
 worker is the project folder. The helper is named after the file's `name` key, or the file's name
 without `.md` (workflow.ts:393), then numbered as today when the name is taken (helpers.ts:74-75).
+That name takes letters, digits, dashes and underscores, as every helper's name does (teams
+DESIGN.md step 3 #13), and a file that gives another one does not start.
 
 `prompt` is required for a plain session and an agent, and optional for a workflow, saved or by
 path. Today both are required (helpers.ts:56).
@@ -1356,3 +1358,15 @@ from this file.
 - 2026-12-08: design written on the branch `dynamic-workflows`, from main at fd059d82, and
   fact-checked against that commit. Nothing built. Open points 1 to 8 wait for the owner, with
   the defaults above.
+- 2026-12-08, ticket 1 (stages 0 and 1): `settings.ts` holds the `--set` code, and `start` takes
+  `inputs`, a path and no prompt for a workflow, with the refusals of 5.2 that concern them. Teams
+  DESIGN.md has the texts of open point 5 and step 3 #12, which also says a file's helper takes
+  the workflow's name. That name keeps the rule of step 3 #13, so a file whose `name` key or file
+  name has other characters gets "did not start", with a sentence that says to set `name` before
+  the file's other problems. An input given as null counts as left out. The success replies of
+  5.2 wait for stage 2, since they show each member's settings and place, so the reply names no
+  run id yet. `set`, `place` and `why` pass the input check and do nothing until stages 2 and 3.
+  Texts the design left open: the hints for `effort` and `harness`, which follow the one for
+  `model`, the refusal of inputs that are not an object of strings, the refusal of a file's
+  name, and `There are no saved workflows.` for inputs on a name when none is saved. Open point 5
+  took its default: the teams promise now matches the code, and no approval was built.

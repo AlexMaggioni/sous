@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.3.0 (unreleased)
+
+### Helpers
+
+- The tool `start` takes `inputs`, a workflow's inputs, such as `{"ticket": "TK-142"}`. A required
+  input with no value stops the start, and the reply names that input. An input the workflow does
+  not have stops it too, and the reply names the workflow's inputs. An agent or a plain session
+  takes no inputs.
+- `start` takes the path of a workflow file that ends in `.md`, so a member can write a team for
+  one task and start it. A relative path is read from the member's folder. The helper takes the
+  workflow's name, which must have only letters, digits, dashes and underscores, or the start is
+  refused. The helper's record keeps the team, so a resume works after the file is deleted.
+- `prompt` is optional when `start` names a workflow.
+- `start` refuses an input it does not have, such as `model`, and names the inputs it has. An input
+  given as `null` counts as left out.
+
 ## 0.2.0 (2026-12-07)
 
 A breaking release. sous is a new engine. It runs a team of agent sessions that hand work to each

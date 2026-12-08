@@ -9,13 +9,7 @@ import { existsSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { readMessages } from "../src/store.js";
-import { alive, handoff, processes, recordOf, runOf, start, thread, world, type FakeLine } from "./helpers/world.js";
-
-/** A start call for a fake rule. */
-const startCall = (name: string, prompt: string) => ({ tool: "start", args: { name, prompt } });
-
-/** The turns of one member, by the system text of its session. */
-const turnsOf = (lines: FakeLine[], member: string) => lines.filter((line) => line.system?.startsWith(`You are ${member},`));
+import { alive, handoff, processes, recordOf, runOf, start, startCall, thread, turnsOf, world, type FakeLine } from "./helpers/world.js";
 
 /** The text a turn's prompt ends with: the last text when the turn has a note, else the prompt. */
 const promptOf = (line: FakeLine) => line.texts?.at(-1) ?? line.prompt!;
@@ -25,7 +19,7 @@ const CONTINUE = "Continue, or hand off when you are done.";
 test("story 12: a member starts two helpers, gets both results as messages, and hands to done with an answer that uses both", async (t) => {
   const w = world(t);
   w.rules([
-    { system: "You are agent,", match: "^Compare the two parsers\\.$", calls: [startCall("reader", "Read parser A."), startCall("reader", "Read parser B.")], answer: "Started two readers." },
+    { system: "You are agent,", match: "^Compare the two parsers\\.$", calls: [startCall({ name: "reader", prompt: "Read parser A." }), startCall({ name: "reader", prompt: "Read parser B." })], answer: "Started two readers." },
     { system: "You are agent,", match: "^Parser A is a recursive descent parser\\.$", calls: [], answer: "Waiting for parser B." },
     { system: "You are agent,", match: "^Parser B is a table-driven parser\\.$", calls: [handoff("A is recursive descent and B is table-driven, so B is easier to extend.")], answer: "Done." },
     { system: "You are reader,", match: "^Read parser A\\.$", calls: [handoff("Parser A is a recursive descent parser.")], answer: "Done." },
@@ -105,7 +99,7 @@ test("story 12: a member starts two helpers, gets both results as messages, and 
 test("a member with helpers: false gets no start tool, and a call to it is refused", async (t) => {
   const w = world(t);
   w.workflow("port", ["---", "team:", "  agent:", "    helpers: false", "    to: [done]", "---", "Port the parser.", ""].join("\n"));
-  w.rules([{ match: "^Port the parser\\.$", calls: [startCall("reader", "Read the parser."), handoff("Ported alone.")], answer: "Done." }]);
+  w.rules([{ match: "^Port the parser\\.$", calls: [startCall({ name: "reader", prompt: "Read the parser." }), handoff("Ported alone.")], answer: "Done." }]);
 
   const id = await start(w, "port");
   const ended = await w.sous("wait", id);
@@ -122,7 +116,7 @@ test("a member with helpers: false gets no start tool, and a call to it is refus
 test("sous stop, resume and discard of a run act on its helpers too", async (t) => {
   const w = world(t);
   const reads = [
-    { system: "You are agent,", match: "^Port the parser\\.$", calls: [startCall("reader", "Read the old parser.")], answer: "Started a reader." },
+    { system: "You are agent,", match: "^Port the parser\\.$", calls: [startCall({ name: "reader", prompt: "Read the old parser." })], answer: "Started a reader." },
     { system: "You are reader,", match: "^Read the old parser\\.$", hold: "never-made", calls: [], answer: "Reading." },
   ];
   w.rules(reads);
@@ -168,7 +162,7 @@ test("a helper whose workflow says place: worktree works in a new worktree branc
   w.workflow("survey", ["---", "place: worktree", "team:", "  surveyor:", "    to: [done]", "---", "Survey the draft.", ""].join("\n"));
   w.rules([
     { system: "You are agent,", match: "^Port the parser\\.$", files: { "draft.txt": "the draft\n" }, run: "git add draft.txt && git commit --quiet -m 'Draft the port'", calls: [], answer: "Drafted." },
-    { system: "You are agent,", match: `^${CONTINUE.replace(/\./g, "\\.")}$`, calls: [startCall("survey", "Look at draft.txt.")], answer: "Started a survey." },
+    { system: "You are agent,", match: `^${CONTINUE.replace(/\./g, "\\.")}$`, calls: [startCall({ name: "survey", prompt: "Look at draft.txt." })], answer: "Started a survey." },
     {
       system: "You are surveyor,",
       match: "Look at draft\\.txt\\.$",

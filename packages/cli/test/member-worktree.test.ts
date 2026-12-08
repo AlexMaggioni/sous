@@ -7,10 +7,7 @@ import { existsSync, readFileSync, realpathSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { parseWorkflow } from "../src/workflow.js";
-import { alive, handoff, recordOf, start, world, type FakeLine } from "./helpers/world.js";
-
-/** The turns of one member, by the system text of its session. */
-const turnsOf = (lines: FakeLine[], member: string) => lines.filter((line) => line.system?.startsWith(`You are ${member},`));
+import { alive, handoff, recordOf, start, turnsOf, world } from "./helpers/world.js";
 
 test("a member with place: worktree works in a worktree of its own, branched from the run's folder at its first turn", async (t) => {
   const w = world(t);

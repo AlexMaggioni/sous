@@ -26,6 +26,7 @@ import { joinApps } from "./command.js";
 import { topRuns } from "./helpers.js";
 import { forgetMemberMark, type HomePaths } from "./home.js";
 import { readRecord, readState, runPaths, writeState } from "./store.js";
+import { isInputs } from "./workflow.js";
 
 /** What a button or the box asks for, as the command of the same name. */
 export type PageAction = { act: "tell"; run: string; member?: string; members?: string[]; text: string } | { act: "approve"; run: string; member?: string; note?: string } | { act: "stop" | "resume" | "discard"; run: string } | { act: "start"; request: StartRequest; projects: Project[] } | { act: "join"; run: string; member: string; app: AppId } | { act: "schedule"; project: string; workflow: string; on: boolean; projects: Project[] };
@@ -203,8 +204,8 @@ function startOf(body: Record<string, unknown>): StartRequest | string {
   if (body.size === "workflow") {
     if (typeof body.workflow !== "string" || !body.workflow) return "The workflow is not a workflow's name.";
     const inputs = body.inputs ?? {};
-    if (!inputs || typeof inputs !== "object" || Array.isArray(inputs) || !Object.values(inputs).every((value) => typeof value === "string")) return "The inputs are not names with text values.";
-    return { project, size: "workflow", workflow: body.workflow, inputs: inputs as Record<string, string> };
+    if (!isInputs(inputs)) return "The inputs are not names with text values.";
+    return { project, size: "workflow", workflow: body.workflow, inputs };
   }
   return "The size is not session, team or workflow.";
 }

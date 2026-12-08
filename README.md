@@ -42,8 +42,8 @@ session for a change, paste what it says into another, carry the answer back, ru
 go around again. `sous` does that carrying for you.
 
 - **Members talk to each other.** They hand off work with a message and share a notes file. Any
-  member can start a helper for a side task, and the helper's answer comes back to it as a
-  message.
+  member can start a helper for a side task, even a whole team from a workflow file it just wrote,
+  and the helper's answer comes back to it as a message.
 - **No steps to write.** Inside the handoffs you allow, the agents choose the order, and work goes
   back and forth as often as it needs to.
 - **Checks the agents can't skip.** Put a check on a handoff, such as your tests. The handoff goes
