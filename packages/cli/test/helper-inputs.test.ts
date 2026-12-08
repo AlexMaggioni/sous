@@ -8,7 +8,7 @@ import { existsSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "no
 import { join } from "node:path";
 import { test } from "node:test";
 import { openEndpoint } from "../src/endpoint.js";
-import { firstStarts, handoff, processes, recordOf, repliesOf, runOf, start, startCall, turnsOf, workflowText, world } from "./helpers/world.js";
+import { firstStarts, handoff, processes, recordOf, repliesOf, runOf, start, startCall, startedNothing, turnsOf, workflowText, world } from "./helpers/world.js";
 
 const TICKET = workflowText(["inputs:", "  ticket: { required: true }", "  test: { default: unit }", "team:", "  fixer:", "    to: [done]"], "Fix {{ticket}} with {{test}} tests.");
 
@@ -175,10 +175,7 @@ test("a missing input and an unknown input come back with the workflow's inputs,
       `The helper pair did not start: ${join(workflows, "pair.md")}: The input left is required. Give it as --left <value>. The input right is required. Give it as --right <value>. In start, give them in inputs.`,
     ],
   ]);
-  const ended = await w.sous("wait", id);
-  assert.equal(ended.stdout.trim(), "Nothing started.", ended.stderr);
-  assert.equal(recordOf(w, id).helpers, undefined, "no helper entry");
-  assert.equal((await w.sous("status")).stdout.trim().split("\n").length, 1, "no helper run");
+  await startedNothing(w, id);
 });
 
 test("inputs on an agent or a plain session are refused with the saved workflows", async (t) => {
@@ -204,10 +201,7 @@ test("inputs on an agent or a plain session are refused with the saved workflows
     [true, "reader is no workflow, so it takes no inputs. The workflows are: build-ticket, ticket."],
     [true, "scout is no workflow, so it takes no inputs. The workflows are: build-ticket, ticket."],
   ]);
-  const ended = await w.sous("wait", id);
-  assert.equal(ended.stdout.trim(), "Nothing started.", ended.stderr);
-  assert.equal(recordOf(w, id).helpers, undefined, "no helper entry");
-  assert.equal((await w.sous("status")).stdout.trim().split("\n").length, 1, "no helper run");
+  await startedNothing(w, id);
 });
 
 test("a start call with an input start lacks, a bad name, no task, a missing file or inputs that are not strings is refused, and starts nothing", async (t) => {
@@ -254,10 +248,7 @@ test("a start call with an input start lacks, a bad name, no task, a missing fil
     [true, strings],
     [true, "scout is no workflow, so it takes no inputs. There are no saved workflows."],
   ]);
-  const ended = await w.sous("wait", id);
-  assert.equal(ended.stdout.trim(), "Nothing started.", ended.stderr);
-  assert.equal(recordOf(w, id).helpers, undefined, "no helper entry");
-  assert.equal((await w.sous("status")).stdout.trim().split("\n").length, 1, "no helper run");
+  await startedNothing(w, id);
 });
 
 test("a resume after the workflow file is deleted brings the same team back from the helper's record", async (t) => {

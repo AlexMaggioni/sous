@@ -184,7 +184,8 @@ export interface McpRow { name: string; configs: McpConfig[] } // in the order a
 export interface McpView extends McpRow { usedBy: AgentChip[] } // agents whose mcpServers names it
 
 // POST /runs, POST /runs/<id>/<act>, GET /api/join-apps
-export type StartRequest = { project: string } & ( // project is a known project's dir (B5)
+// place, new in dynamic workflows stage 3, wins over the workflow's line, as sous run --place does.
+export type StartRequest = { project: string; place?: "worktree" | "folder" } & ( // project is a known project's dir (B5)
   | { size: "session"; prompt: string; agent?: string }
   | { size: "team"; agents: string[]; brief: string }
   | { size: "workflow"; workflow: string; inputs: Record<string, string> }

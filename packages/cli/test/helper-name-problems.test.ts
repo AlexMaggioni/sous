@@ -4,13 +4,11 @@
 // inputs' problems, so it never reads as if the name went in `inputs`.
 
 import assert from "node:assert/strict";
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import { readMessages } from "../src/store.js";
-import { firstStarts, handoff, recordOf, repliesOf, runOf, start, startCall, workflowText, world } from "./helpers/world.js";
-
-const NAME_RULE = "A helper's name takes letters, digits, dashes and underscores. Set the file's `name` key to such a name.";
+import { parseWorkflow } from "../src/workflow.js";
+import { firstStarts, handoff, NAME_RULE, repliesOf, start, startCall, startedNothing, workflowText, world } from "./helpers/world.js";
 
 test("a workflow file with a bad name and missing inputs names the name's problem first, then the inputs and where to give them", async (t) => {
   const w = world(t);
@@ -28,6 +26,12 @@ test("a workflow file with a bad name and missing inputs names the name's proble
     },
   ]);
 
+  assert.deepEqual(
+    [one, two].map((file) => parseWorkflow(readFileSync(file, "utf8"), file).problems),
+    [[], []],
+    "each file is a sound workflow, so only the name and the inputs left out refuse it",
+  );
+
   const id = await start(w, "Fix the parser.");
   assert.deepEqual(repliesOf(await firstStarts(w, "agent")), [
     [true, `The helper fix loop did not start: ${one}: ${NAME_RULE} The input ticket is required. Give it as --ticket <value>. In start, give it in inputs.`],
@@ -36,15 +40,5 @@ test("a workflow file with a bad name and missing inputs names the name's proble
       `The helper fix loop did not start: ${two}: ${NAME_RULE} The input left is required. Give it as --left <value>. The input right is required. Give it as --right <value>. In start, give them in inputs.`,
     ],
   ]);
-  const ended = await w.sous("wait", id);
-  assert.equal(ended.stdout.trim(), "Nothing started.", ended.stderr);
-  assert.deepEqual(
-    readMessages(runOf(w, id)).map((message) => [message.from, message.to]),
-    [
-      ["person", "agent"],
-      ["agent", "done"],
-    ],
-    "the brief and the agent's handoff only",
-  );
-  assert.equal(recordOf(w, id).helpers, undefined, "no helper entry");
+  await startedNothing(w, id);
 });

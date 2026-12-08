@@ -18,6 +18,7 @@ import { stopHelpers } from "./helpers.js";
 import { readConfig, type HomePaths } from "./home.js";
 import { hasWork, runLoop, type Outcome } from "./loop.js";
 import { readNotes } from "./place.js";
+import { offerReader } from "./settings.js";
 import { alive, locked, readMembers, readMessages, readRecord, runPaths, updateMember, updateRecord, type RunPaths, type RunRecord } from "./store.js";
 import { PERSON } from "./workflow.js";
 
@@ -51,6 +52,21 @@ function pickUp(run: RunPaths): boolean {
   });
 }
 
+/** Makes each program's harness once, with the path the home's config gives it. A config that is wrong throws. */
+export function harnessMaker(home: HomePaths): (program: "claude" | "codex") => Harness {
+  const config = readConfig(home);
+  const harnesses = new Map<"claude" | "codex", Harness>();
+  return (program) => {
+    let made = harnesses.get(program);
+    if (!made) {
+      const path = program === "claude" ? config.claudePath : config.codexPath;
+      made = createHarness(program, path ? { path, setting: `${program}Path in ${home.config}` } : {});
+      harnesses.set(program, made);
+    }
+    return made;
+  };
+}
+
 /** Closes the programs that turns kept open for the members' sessions. */
 async function closePrograms(run: RunPaths, record: RunRecord, harness: (program: "claude" | "codex") => Harness): Promise<void> {
   const members = readMembers(run);
@@ -70,25 +86,16 @@ export async function runWorker(home: HomePaths, id: string): Promise<void> {
   process.on("SIGINT", stop);
   if (!pickUp(run)) return;
   const record = readRecord(run)!;
-  const harnesses = new Map<"claude" | "codex", Harness>();
   let endpoint: Endpoint | undefined;
   let ending: Ending | undefined;
   try {
-    const config = readConfig(home);
+    const harness = harnessMaker(home);
+    const offers = offerReader(harness);
     endpoint = await openEndpoint();
-    const harness = (program: "claude" | "codex") => {
-      let made = harnesses.get(program);
-      if (!made) {
-        const path = program === "claude" ? config.claudePath : config.codexPath;
-        made = createHarness(program, path ? { path, setting: `${program}Path in ${home.config}` } : {});
-        harnesses.set(program, made);
-      }
-      return made;
-    };
     while (ending === undefined) {
       let outcome: Outcome;
       try {
-        outcome = await runLoop({ home, run, endpoint, harness, signal: controller.signal, notes: () => readNotes(record.folder) });
+        outcome = await runLoop({ home, run, endpoint, harness, offers, signal: controller.signal, notes: () => readNotes(record.folder) });
       } catch (error) {
         outcome = controller.signal.aborted ? { status: "stopped" } : { status: "failed", reason: error instanceof Error ? error.message : String(error) };
       }

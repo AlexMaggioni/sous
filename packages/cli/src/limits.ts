@@ -5,14 +5,10 @@
 import { Usage } from "./errors.js";
 import type { HomePaths, MemberMark } from "./home.js";
 import { appendNote, readRecord, runPaths } from "./store.js";
+import { joined } from "./words.js";
 
 /** The forms of sous that every caller may use: the help and the version. */
 const ALWAYS = new Set(["help", "--help", "-h", "version", "--version"]);
-
-/** The words joined as "a", "a and b", or "a, b and c". */
-function joined(words: string[]): string {
-  return words.length < 2 ? words.join("") : `${words.slice(0, -1).join(", ")} and ${words.at(-1)}`;
-}
 
 /**
  * Throws a Usage when the member that `mark` names may not call sous `name`. `name` is the first

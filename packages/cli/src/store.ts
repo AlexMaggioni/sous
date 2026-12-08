@@ -88,8 +88,8 @@ export interface RunRecord {
   setup?: true;
   /** The helper runs the members started, in order. delivered: the end time of the helper's ending its starter got. */
   helpers?: Helper[];
-  /** For a helper run: the run and the member that started it, and the helper's name there. */
-  parent?: { run: string; member: string; name: string };
+  /** For a helper run: the run and the member that started it, the helper's name there, and the starter's one line on why, when it gave one. */
+  parent?: { run: string; member: string; name: string; why?: string };
   /** The files git ignores that a new worktree gets: the workflow's `copy` and the project's. */
   copy?: string[];
   /** The schedule that started the run: its project, its workflow and the cron minute it fired for, as a UTC ISO time. */

@@ -287,7 +287,7 @@ test("--set with an unknown member, key or level is refused before a run starts"
     ["agent.effort=huge", /huge/],
     ["ghost.effort=low", /ghost/],
     ["agent.colour=red", /colour/],
-    ["agent", /<member>\.effort=/],
+    ["agent", /\[<member>\.\]<key>=<value>/],
   ];
   for (const [set, named] of wrong) {
     const refused = await w.sous("run", "--set", set, "Port the parser.");

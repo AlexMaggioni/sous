@@ -1,7 +1,8 @@
 // What sous says to the agents: the system words of a member's session, the replies of the tools
 // handoff and start, and the note that frames a turn's prompt. It decides from what it is given.
 
-import type { CommandResult, Message } from "./store.js";
+import { PROGRAM_NAMES } from "./settings.js";
+import type { CommandResult, Message, ResolvedAgent, RunRecord } from "./store.js";
 import { DONE, PERSON, type Member } from "./workflow.js";
 
 /** The prompt of a turn that follows a turn with no accepted handoff. */
@@ -76,14 +77,39 @@ export interface Reply {
 
 const refused = (text: string): Reply => ({ text, accepted: false });
 
-const didNotStart = (name: string, reason: string) => refused(`The helper ${name} did not start: ${reason}`);
+/** What a setting given to start as an input of its own takes, for the sentence that points it to `set`. */
+const IN_SET: Record<string, [string, string]> = { model: ["a model", "name"], effort: ["an effort", "level"], harness: ["a harness", "name"] };
 
-/** The sentence that points a setting given to start as an input of its own to `set`. */
-const IN_SET = new Map([
-  ["model", 'Put a model in set, as "model=<name>".'],
-  ["effort", 'Put an effort in set, as "effort=<level>".'],
-  ["harness", 'Put a harness in set, as "harness=<name>".'],
-]);
+/** A member's harness, then its model and effort when set, from the member's lines over its agent file's. */
+const settingsOf = (member: Member, agent: ResolvedAgent) => [PROGRAM_NAMES[agent.program], member.model ?? agent.model, member.effort ?? agent.effort].filter(Boolean).join(", ");
+
+/** The words joined as "a", "a and b", or "a, b and c". */
+export function joined(words: string[]): string {
+  return words.length < 2 ? words.join("") : `${words.slice(0, -1).join(", ")} and ${words.at(-1)}`;
+}
+
+/**
+ * What a helper runs, for the reply to start, from its record once launched. `asked` is the name it
+ * was started with, and `members` are its own, without setup and the overseer sous added.
+ */
+export function helperShape(record: RunRecord, asked: string, members: string[]): string {
+  const workflow = record.workflow;
+  if (!workflow) {
+    const [name] = members as [string];
+    const agent = record.agents[name]!;
+    const on = `on ${settingsOf(record.team.members[name]!, agent)}`;
+    return agent.file === undefined ? `a plain session ${on}, since no workflow or agent is named ${asked}.` : `the agent ${asked} ${on}.`;
+  }
+  const what = asked.endsWith(".md") ? `the workflow file ${workflow.file}` : `the workflow ${asked}`;
+  const each = members.map((name) => `${name} (${settingsOf(record.team.members[name]!, record.agents[name]!)})`);
+  return `${what} with ${members.length} ${members.length === 1 ? "member" : "members"}, ${joined(each)}.`;
+}
+
+/** Where a helper works, for the reply to start. */
+export const helperPlace = (record: RunRecord): string =>
+  record.branch === undefined
+    ? `It shares your folder ${record.folder}.`
+    : `It works in ${record.folder} on the branch ${record.branch}, made from your last commit. Your uncommitted changes are not in it.`;
 
 /** The problem of a workflow file whose name is no helper's name. It goes before the file's other problems. */
 export const FILE_NAME = "A helper's name takes letters, digits, dashes and underscores. Set the file's `name` key to such a name.";
@@ -106,8 +132,9 @@ export const replies = {
   outside: (to: string, member: Member) => refused(`You cannot hand to ${to}. You can hand to: ${list(targetsOf(member))}.`),
   commandFailed: (to: string, command: CommandResult) =>
     refused(`The handoff to ${to} did not go through: its command \`${command.run}\` failed with exit code ${command.code}. Its output:\n${command.output || "(none)"}\nFix the cause and call handoff again.`),
-  started: (name: string): Reply => ({
-    text: `Started the helper ${name}. Its result comes to you as a message from ${name}. Go on with your work, or end your turn without a handoff to wait for the result.`,
+  /** The helper's name and run, what it runs and where it works, as helperShape and helperPlace say. */
+  started: (name: string, id: string, shape: string, place: string): Reply => ({
+    text: `Started the helper ${name}, run ${id}: ${shape} ${place} Its result comes to you as a message from ${name}. Go on with your work, or end your turn without a handoff to wait for the result.`,
     accepted: true,
   }),
   noHelpers: () => refused("You have no tool start, since your member sets helpers: false. Do the side task yourself."),
@@ -116,18 +143,24 @@ export const replies = {
   startArgs: () =>
     refused("Name the helper in `name`, with letters, digits, dashes and underscores, or give the path of a workflow file that ends in .md. A plain session or an agent also needs its task in `prompt`."),
   startUnknown: (key: string) => {
-    const hint = IN_SET.get(key);
-    return refused(`start has no input ${key}. Its inputs are name, prompt, set, inputs, place and why.${hint ? ` ${hint}` : ""}`);
+    const [what, value] = IN_SET[key] ?? [];
+    return refused(`start has no input ${key}. Its inputs are name, prompt, set, inputs, place and why.${what ? ` Put ${what} in set, as "${key}=<${value}>".` : ""}`);
   },
+  startSet: () => refused('`set` takes a list of settings, each as [<member>.]<key>=<value>, such as ["model=opus"].'),
+  startPlace: () => refused("`place` takes worktree or folder."),
+  startNoCommit: (folder: string) => refused(`place: worktree needs a git repository with a commit, and ${folder} is in none. Leave \`place\` out to share the folder.`),
+  startWhy: () => refused("`why` takes one line of text."),
+  /** A setting that settings.ts refused, with its text. */
+  startSetting: (text: string) => refused(text),
   startInputs: () => refused('Give `inputs` as an object of strings, such as {"ticket": "TK-142"}.'),
   startNoFile: (file: string) => refused(`There is no workflow file ${file}.`),
   startNoWorkflow: (name: string, workflows: string[]) =>
     refused(`${name} is no workflow, so it takes no inputs. ${workflows.length ? `The workflows are: ${list(workflows)}.` : "There are no saved workflows."}`),
   startReserved: (name: string) => refused(`${name} is where handoffs go, not a helper. Choose another name.`),
-  startFailed: didNotStart,
+  startFailed: (name: string, reason: string) => refused(`The helper ${name} did not start: ${reason}`),
   /** A workflow with problems. When `missing` required inputs have no value, it also says where start takes them. */
-  startProblems: (name: string, file: string, problems: string[], missing: number) =>
-    didNotStart(name, `${file}: ${[...problems, ...(missing ? [`In start, give ${missing === 1 ? "it" : "them"} in inputs.`] : [])].join(" ")}`),
+  startProblems: (name: string, file: string, problems: string[], missing: number): Reply =>
+    replies.startFailed(name, `${file}: ${[...problems, ...(missing ? [`In start, give ${missing === 1 ? "it" : "them"} in inputs.`] : [])].join(" ")}`),
 };
 
 /** A message as its receiver reads it: the text, then the output of the route's command when it had one. */

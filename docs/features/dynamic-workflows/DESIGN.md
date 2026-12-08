@@ -630,9 +630,11 @@ With no flag, a run outside a repository still works in the folder (place.ts:52-
 
 The `--place` collision. `RUN_FLAGS` (main.ts:89) turns every other `--x` into a workflow input,
 so once `place` is a run flag, a workflow input named `place` can never be given. `sous check`,
-and the load of a workflow, name an input whose name is a key of `RUN_FLAGS` as a problem:
+and the load of a workflow, name an input called `place` as a problem:
 `The input place has the name of a sous run flag, so --place cannot give it. Rename it.` The same
-already holds today for `wait`, `json`, `team` and the others, and nothing names it.
+already holds today for `wait`, `json`, `team` and the others, and nothing names it. The check
+leaves them as they are, since `start` and the page give such an input, and a workflow that has
+one today keeps loading.
 
 **`--set`** on `sous run` and `sous resume` takes the grammar and the checks of 5.3. `sous resume
 --set` refuses `harness`.
@@ -723,7 +725,7 @@ On the command line:
 
 - `sous run --place folder "<prompt>"` runs in the checkout. `--place worktree` on a workflow that
   says `place: folder` isolates it.
-- `sous run "<prompt>" --set model=opus --set harness=codex` works without the member's name.
+- `sous run "<prompt>" --set harness=codex --set model=gpt-6` works without the member's name.
 - `sous catalog` shows what a run can use. `sous status --tree <run>` shows a run's shape.
 - `sous wait` returns when a question below waits for the person, and names the run to answer.
 - Stopping one helper, from the terminal or the page, tells its starter. Today the starter waits.
@@ -1108,7 +1110,7 @@ log each turn's program, model and effort (`packages/cli/test/helpers/world.ts:5
     lead inside its sandbox, and what each program does when it is logged out (open point 8).
 
 Tests that call `start` today keep working, since `name` and `prompt` stay valid:
-`helper-runs.test.ts:15`, `helper-stop.test.ts:15`, `join-page.test.ts:28`,
+`helper-runs.test.ts:22`, `helper-stop.test.ts:17`, `join-page.test.ts:28`,
 `page-actions.test.ts:291` and `sous-line-helpers.test.ts:49`.
 
 ## 12. Three walk-throughs
@@ -1332,9 +1334,9 @@ helper's run. A helper that sends nothing costs nothing.
 - **A member that unsets `SOUS_MEMBER` or `SOUS_RUN_ID`** sends as the person, with no `by`. The
   `sous:` line rests on the same variables today, and the skill tells members never to unset them
   (SKILL.md:244-245).
-- **The input-name check** names a workflow input called like a run flag as a problem. A workflow
-  that has one today stops loading until it is renamed. Such an input could never be given by
-  flag anyway.
+- **The input-name check** names a workflow input called `place` as a problem. A workflow that
+  has one today stops loading until it is renamed. Such an input could never be given by flag
+  anyway.
 
 ## 15. What the design leaves out
 
@@ -1370,3 +1372,32 @@ from this file.
   `model`, the refusal of inputs that are not an object of strings, the refusal of a file's
   name, and `There are no saved workflows.` for inputs on a name when none is saved. Open point 5
   took its default: the teams promise now matches the code, and no approval was built.
+- 2026-12-08, ticket 2 (stages 2 and 3): `start` takes `set`, `place` and `why`, and `sous run`
+  and `sous resume` take `--set` in the grammar of 5.3, with the short form and `harness`. A
+  workflow member takes `harness: codex`. `sous run` takes `--place`, and so does the page's start
+  request. The replies to a start that worked are those of 5.2, with the run id. Open point 1 took
+  its default: sous checks a model at the call. `startTool` and `startHelper` are async, each
+  worker keeps each program's list for its life, and `sous run` and `sous resume` read the lists
+  once per command. sous asks a program only what the settings need: whether it is ready, for
+  every program once a `harness` is set, and its list, for the program each member whose `model`
+  is set runs on. `Harness.models` takes a time limit, ten seconds unless its caller gives one,
+  and stops a program that gives no list in it. A list that does not come, or comes empty, skips
+  the check. `why` is kept in the helper's `parent.why`, trimmed, ahead of stage 9, which shows
+  it. Changes from this file:
+  - The input-name check of 5.8 names only `place`. Inputs named after the older flags keep
+    loading, since `start` and the page can give them.
+  - `sous check` names the `harness` problems of a file that has other problems too, since
+    `parseWorkflow` now gives the team of any file whose frontmatter is a map.
+  - `sous run` and `start` refuse a `harness` line on a member with an agent file, with the text
+    `sous check` gives, so no run starts on a program the file does not name.
+  - For `--set`, the member list of "has no member" names every member, setup and the overseer
+    among them, since `--set setup.model=haiku` works. `start` reads its settings before sous adds
+    those two, so its list names the helper's own members. The form with no member leaves them
+    out, as 5.3 says. It also works when the one member is named `model`, `effort` or `harness`.
+  Texts the design left open: "Claude Code gave no list of its models in N ms." and its Codex
+  twin for a late list, "`set` takes a list of settings, each as
+  [<member>.]<key>=<value>, such as ["model=opus"]." for a `set` that is not a list of strings,
+  "`why` takes one line of text." for a `why` that is not a string or holds a line break,
+  "--place takes worktree or folder." for `sous run`, "The place is not worktree or folder." for
+  the start request, and "A run in a worktree needs a git repository with a commit, and <folder>
+  is in none. Start it in the folder." for the page's start of a worktree outside git.

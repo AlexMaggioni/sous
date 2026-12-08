@@ -5,19 +5,18 @@
 import type { AppId, Project, StartRequest } from "@sous-run/view";
 import { existsSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { createHarness } from "@sous-run/harnesses";
-import { agentProblems, resolveAgent } from "./agents.js";
+import { agentProblems, resolveAgent, resolveTeam } from "./agents.js";
 import { joinApps, openIn, runByHand, shellWord } from "./command.js";
 import { runEnv } from "./env.js";
 import { Problem, Usage } from "./errors.js";
 import { helperTree, stopTree, topRuns } from "./helpers.js";
-import { endLeftovers, launchRun, loadWorkflow, sleep, startWorker } from "./runs.js";
-import { forgetMemberMark, homePaths, memberMark, pinHome, readConfig, VERSION, type HomePaths } from "./home.js";
+import { endLeftovers, joinTeam, launchRun, loadWorkflow, sleep, startWorker, type Launch } from "./runs.js";
+import { forgetMemberMark, homePaths, memberMark, pinHome, VERSION, type HomePaths } from "./home.js";
 import { limit } from "./limits.js";
-import { memberPlaceId, removePlace } from "./place.js";
+import { hasCommit, memberPlaceId, removePlace } from "./place.js";
 import { round, schedule, scheduleFromPage, type RoundDeps } from "./schedules.js";
 import { serve, type Answer, type PageAction } from "./serve.js";
-import { applySettings, membersOf, readSettings, type Setting } from "./settings.js";
+import { applySettings, membersOf, offerReader, programsAsked, readSettings, type Setting } from "./settings.js";
 import { installService, serviceInstalled, serviceSetup, serviceStatus, uninstallService } from "./service.js";
 import { joinRefusal, listLine, logEntries, needsYou, openQuestion, shownStatus, statusJson, statusText, threadLine, type Shown } from "./show.js";
 import {
@@ -40,8 +39,8 @@ import {
 } from "./store.js";
 import { installSkill, skillStatus, staleNote, uninstallSkill } from "./skill.js";
 import { APPROVED } from "./words.js";
-import { runWorker } from "./worker.js";
-import { DONE, findOldWorkflow, findWorkflow, OVERSEER, PERSON, promptTeam, teamOfNames } from "./workflow.js";
+import { harnessMaker, runWorker } from "./worker.js";
+import { DONE, findOldWorkflow, findWorkflow, isPlace, OVERSEER, PERSON, promptTeam, SETUP, teamOfNames } from "./workflow.js";
 
 const HELP = `sous runs a team of agent sessions that hand work to each other, in the background.
 
@@ -49,7 +48,7 @@ const HELP = `sous runs a team of agent sessions that hand work to each other, i
   sous run <workflow> [--input value]  .sous/workflows/<name>.md, then ~/.sous/workflows
     --wait, --json        follow the run and print its result; print { id } as JSON
     --hands-off, --overseer <agent>   nobody answers questions, or that agent does in your place
-    --set <member>.effort=<level> or <member>.model=<name>, on run and on resume
+    --set [<member>.]model|effort|harness=<value>, on run and resume; --place worktree|folder
     --env-file <path>     variables for each turn and route command, read again each time
   sous wait <run> [--timeout N] [--json]   wait for the run to end, N seconds at most
   sous status [run] [--json]           runs and helpers, what needs you first, or one run's thread
@@ -80,7 +79,7 @@ interface Parsed {
 /** What a flag takes: true a value, false none, many a value each time it comes. */
 type Flags = Record<string, boolean | "many">;
 
-const RUN_FLAGS: Flags = { wait: false, json: false, team: true, "hands-off": false, overseer: true, set: "many", "env-file": true };
+const RUN_FLAGS: Flags = { wait: false, json: false, team: true, "hands-off": false, overseer: true, set: "many", place: true, "env-file": true };
 
 /** The args of sous run. With --wait, --timeout is the wait's, as in sous wait, not an input. */
 function runArgs(args: string[]): Parsed {
@@ -145,7 +144,10 @@ function check(home: HomePaths, args: string[], cwd: string, out: (text: string)
     const files = new Set(members.flatMap(([member, { agent }]) => resolveAgent(agent ?? member, cwd).file ?? []));
     // With no --input flag, a file with an on: block is checked with its on.inputs, which parseWorkflow binds.
     const problems = loaded.on && Object.keys(parsed.inputs).length === 0 ? loaded.fileProblems : loaded.problems;
-    return report(loaded.file, [...problems, ...[...files].flatMap(agentProblems)], out);
+    // A harness line on an agent file is named also in a file with other problems.
+    const lines = Object.entries(loaded.team?.members ?? {}).filter(([, member]) => member.harness !== undefined);
+    const harness = resolveTeam({ start: "", members: Object.fromEntries(lines) }, cwd).problems;
+    return report(loaded.file, [...problems, ...harness, ...[...files].flatMap(agentProblems)], out);
   }
   const agent = resolveAgent(name, cwd).file;
   if (agent !== undefined) return report(agent, agentProblems(agent), out);
@@ -199,16 +201,21 @@ function teamOf(home: HomePaths, parsed: Parsed, cwd: string, fired = false) {
 }
 
 /**
- * Starts the run sous run names, in a new worktree of the project or in the project folder. A run
- * that a schedule fires has the schedule's mark, which the record keeps.
+ * The launch of the run sous run names, in a new worktree of the project or in the project folder.
+ * --place wins over the workflow's line, and --place worktree needs a git repository with a commit.
+ * A run that a schedule fires has the schedule's mark, which the record keeps.
  */
-function startRun(home: HomePaths, parsed: Parsed, cwd: string, schedule?: RunRecord["schedule"]): RunPaths {
-  const { team, place, copy, brief, inputs, workflow } = teamOf(home, parsed, cwd, schedule !== undefined);
+function planRun(home: HomePaths, parsed: Parsed, cwd: string, schedule?: RunRecord["schedule"]): Launch {
+  const asked = parsed.flags.place;
+  if (asked !== undefined && !isPlace(asked)) throw new Usage("--place takes worktree or folder.");
+  if (asked === "worktree" && !hasCommit(cwd)) throw new Usage(`--place worktree needs a git repository with a commit, and ${cwd} is in none. Leave --place out to work in the folder.`);
+  const { team, place: said, copy, brief, inputs, workflow } = teamOf(home, parsed, cwd, schedule !== undefined);
+  const place = asked ?? said;
   const envFile = typeof parsed.flags["env-file"] === "string" ? resolve(cwd, parsed.flags["env-file"]) : undefined;
   if (envFile !== undefined && !existsSync(envFile)) throw new Usage(`--env-file names ${envFile}, and there is no such file.`);
   const overseer = typeof parsed.flags.overseer === "string" ? parsed.flags.overseer : undefined;
   if (overseer !== undefined && Object.hasOwn(team.members, OVERSEER)) throw new Usage(`The team has a member named ${OVERSEER}, so --overseer cannot add one.`);
-  return launchRun({
+  return {
     home,
     projectDir: cwd,
     from: cwd,
@@ -222,14 +229,26 @@ function startRun(home: HomePaths, parsed: Parsed, cwd: string, schedule?: RunRe
     ...(overseer !== undefined ? { overseer } : {}),
     ...(envFile !== undefined ? { envFile } : {}),
     ...(schedule ? { schedule } : {}),
-    settle: (settled, agents) => applySettings(settled, readSettings(parsed.many.set ?? [], settled, agents)),
-  });
+  };
+}
+
+/**
+ * Reads each --set against the team as launchRun will join it, on a copy, and makes the launch
+ * write them. Only the programs the settings ask are read, before any run exists.
+ */
+async function settleSets(home: HomePaths, launch: Launch, sets: string[]): Promise<void> {
+  if (!sets.length) return;
+  const copied = { ...launch, team: structuredClone(launch.team) };
+  const { agents, added } = joinTeam(copied);
+  const offers = await offerReader(harnessMaker(home))(programsAsked(sets, copied.team, agents, { by: "run", added }));
+  const settings = readSettings(sets, copied.team, agents, { by: "run", offers, added });
+  launch.settle = (team, agents) => applySettings(team, agents, settings);
 }
 
 /**
  * What the round needs from main.ts: a start that runs sous run of the schedule's workflow in its
  * project, with the on: block's inputs, --hands-off and --overseer, and gives the run's id. A
- * workflow file that is gone throws a Problem, since startRun would take its name for a prompt.
+ * workflow file that is gone throws a Problem, since planRun would take its name for a prompt.
  * The parsed command is built by hand, so no input ever becomes a flag. Recovery's resume is
  * resumeOne with no settings, and only of a run still interrupted, so a sous stop meanwhile wins.
  */
@@ -241,7 +260,7 @@ function scheduleDeps(home: HomePaths): RoundDeps {
       const parsed: Parsed = { positionals: [workflow], flags: {}, many: {}, inputs: { ...on.inputs } };
       if (on.handsOff) parsed.flags["hands-off"] = true;
       if (on.overseer !== undefined) parsed.flags.overseer = on.overseer;
-      return startRun(home, parsed, project, { project, workflow, minute }).id;
+      return launchRun(planRun(home, parsed, project, { project, workflow, minute })).id;
     },
   };
 }
@@ -279,7 +298,8 @@ const WORKFLOW_NAME = /^\w[\w.-]*$/;
  * Starts the run the page's Start asks for, in a known project's folder, as sous run would there.
  * A session's team is its agent, or agent when none is picked, so its prompt is never read as a
  * workflow's name. A team is a chain of its agents with the brief. A workflow must be found by
- * name in the project or in the home's workflows.
+ * name in the project or in the home's workflows. A worktree needs a git repository with a commit,
+ * and its refusal names no flag, since the page has none.
  */
 function startFromPage(home: HomePaths, request: StartRequest, projects: Project[]): RunPaths {
   const project = projects.find((known) => known.dir === request.project);
@@ -298,7 +318,9 @@ function startFromPage(home: HomePaths, request: StartRequest, projects: Project
     parsed.positionals.push(request.workflow);
     parsed.inputs = { ...request.inputs };
   }
-  return startRun(home, parsed, project.dir);
+  if (request.place === "worktree" && !hasCommit(project.dir)) throw new Usage(`A run in a worktree needs a git repository with a commit, and ${project.dir} is in none. Start it in the folder.`);
+  if (request.place !== undefined) parsed.flags.place = request.place;
+  return launchRun(planRun(home, parsed, project.dir));
 }
 
 /**
@@ -500,9 +522,7 @@ async function joinRun(home: HomePaths, args: string[], io: Io): Promise<number>
     const gaveUp = await waitForSession(run, member, () => ended);
     if (gaveUp) return SIGNAL_CODES[gaveUp];
     const agent = record.agents[member] ?? { program: "claude" as const };
-    const config = readConfig(home);
-    const configured = agent.program === "claude" ? config.claudePath : config.codexPath;
-    const harness = createHarness(agent.program, configured ? { path: configured, setting: `${agent.program}Path in ${home.config}` } : {});
+    const harness = harnessMaker(home)(agent.program);
     const found = harness.find();
     if (!("path" in found)) throw new Problem(found.problem);
     const settings = record.team.members[member]!;
@@ -572,7 +592,7 @@ async function resumeOne(run: RunPaths, settings: Setting[], onlyInterrupted = f
     if (onlyInterrupted && now !== "interrupted") throw left(now);
     if (again.status !== record.status || again.pid !== record.pid) throw new Problem(`Run ${record.id} became ${now} meanwhile, so sous resume left it as it is. Resume it again to go on.`);
     updateRecord(run, (r) => {
-      applySettings(r.team, settings);
+      applySettings(r.team, r.agents, settings);
       delete r.endedAt;
       delete r.reason;
       delete r.limit;
@@ -589,7 +609,10 @@ async function resume(home: HomePaths, args: string[], io: Io): Promise<number> 
   const status = shownStatus(record);
   if (status === "done") throw new Problem(`Run ${record.id} is done, so there is nothing to resume.`);
   if (status === "running") throw new Problem(`Run ${record.id} runs already.`);
-  await resumeOne(run, readSettings(parsed.many.set ?? [], record.team, record.agents));
+  const sets = parsed.many.set ?? [];
+  const added = [...(record.setup ? [SETUP] : []), ...(record.overseer !== undefined ? [record.overseer] : [])];
+  const offers = sets.length ? await offerReader(harnessMaker(home))(programsAsked(sets, record.team, record.agents, { by: "resume", added })) : {};
+  await resumeOne(run, readSettings(sets, record.team, record.agents, { by: "resume", offers, added }));
   io.out(`Run ${record.id} goes on.`);
   let code = 0;
   for (const { run: child, helper } of helperTree(run)) {
@@ -662,7 +685,9 @@ async function command(name: string, args: string[], home: HomePaths, io: Io): P
     case "run": {
       const parsed = runArgs(args);
       const timeout = timeoutOf(parsed);
-      const run = startRun(home, parsed, cwd);
+      const launch = planRun(home, parsed, cwd);
+      await settleSets(home, launch, parsed.many.set ?? []);
+      const run = launchRun(launch);
       if (!parsed.flags.wait) {
         io.out(parsed.flags.json ? JSON.stringify({ id: run.id }) : run.id);
         return 0;

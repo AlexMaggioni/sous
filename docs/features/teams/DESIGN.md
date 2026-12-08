@@ -121,6 +121,7 @@ Member options:
 |---|---|
 | `agent` | the agent file to use, when it is not the member's name |
 | `model`, `effort` | for this member's session. `--set implementer.effort=high` changes it for a run, at `sous run` or `sous resume`, from the member's next turn |
+| `harness` | `claude` or `codex`, the program a member with no agent file runs on. `--set implementer.harness=codex` changes it for a run at `sous run`. An agent file names its own program, so `sous check` names a `harness` line on its member as a problem |
 | `fresh` | each handoff to this member starts a new session, so a reviewer never reads its own last review |
 | `place` | `worktree` gives the member a worktree of its own |
 | `to` | the routes: a list of names, or a map from name to route options |
@@ -150,7 +151,8 @@ own. The page shows a command as one line under the handoff it guards.
 Two tools, on every member:
 
 - `handoff(to, message)`: pass the work on, ask the person, or finish.
-- `start(name, prompt, inputs)`: start a helper. Its handoff comes back as a message.
+- `start(name, prompt, inputs, set, place, why)`: start a helper. Its handoff comes back as a
+  message.
 
 The words sous adds to a session shrink to the two tools, the member's routes, and the path of the
 notes file. A leading slash command or skill in a message works as typed.
@@ -409,9 +411,11 @@ The design was silent on these, and step 2 took the simplest choice that fits th
 11. **Every run has a notes file**, since every member's system words name it. When a hands-off
     run refused a question and the file is empty, the result says `(The notes file is empty.)`
     under `Notes:`.
-12. **`--set` writes the team member's model or effort.** It checks an effort against the
-    program's list: low, medium, high, xhigh and max for Claude Code, and none, minimal, low,
-    medium, high and xhigh for Codex. It does not check a model name.
+12. **`--set` writes the team member's model, effort or harness.** The form with no member sets a
+    run of one member. It checks an effort against the program's list: low, medium, high, xhigh
+    and max for Claude Code, and none, minimal, low, medium, high and xhigh for Codex. It checks a
+    model against the list the program gives. A name that starts with `claude-` passes, and a list
+    sous cannot read skips the check. `sous resume --set` refuses harness.
 13. **The wait for a usage limit.** The member goes on 5 seconds after the reset. When the reset
     time has passed it waits 60 seconds, and with no reset time 30 minutes. Status shows the time
     in ISO form.
@@ -527,7 +531,8 @@ The design was silent on these, and step 2 took the simplest choice that fits th
     that says `place: worktree` gives it a new worktree, branched from the HEAD of that folder, so
     the starter's uncommitted work is not in it. A workflow that names no place works in the
     folder, though a run of it from the command line gets a worktree. A helper's new worktree gets
-    the project's copies and setup, as any run's does.
+    the project's copies and setup, as any run's does. `place` on `start` wins over the workflow's
+    place.
 16. **The starter's worker delivers a helper's ending.** A helper that ends done sends its result,
     and one that fails sends `The helper <name> failed: <reason>`, as a message from the helper to
     the member that started it. A stopped helper sends nothing until it is resumed and ends. sous2

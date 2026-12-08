@@ -6,8 +6,8 @@
 
 - The tool `start` takes `inputs`, a workflow's inputs, such as `{"ticket": "TK-142"}`. A required
   input with no value stops the start, and the reply names that input. An input the workflow does
-  not have stops it too, and the reply names the workflow's inputs. An agent or a plain session
-  takes no inputs.
+  not have stops it too, and the reply names the inputs the workflow has. An agent or a plain
+  session takes no inputs.
 - `start` takes the path of a workflow file that ends in `.md`, so a member can write a team for
   one task and start it. A relative path is read from the member's folder. The helper takes the
   workflow's name, which must have only letters, digits, dashes and underscores, or the start is
@@ -15,6 +15,27 @@
 - `prompt` is optional when `start` names a workflow.
 - `start` refuses an input it does not have, such as `model`, and names the inputs it has. An input
   given as `null` counts as left out.
+- `start` takes `set`, a list of settings such as `["harness=codex", "effort=high"]` or
+  `["reviewer.model=opus"]`, `place`, which is `worktree` or `folder`, and `why`, one line for the
+  person. sous checks each setting at the call, so a wrong one starts nothing.
+- The reply to a start that worked names the helper's run id, what it runs with each member's
+  program, model and effort, and the folder it works in, with its branch when it has one.
+
+### Settings and place
+
+- `--set` on `sous run` and `sous resume` takes `[<member>.]<key>=<value>`. The form with no member
+  sets a run of one member, and leaves out the overseer and setup that sous adds.
+- `harness` is a new setting, `claude` or `codex`, for a member with no agent file. A workflow
+  sets it with `harness: codex` on the member, `sous run` with `--set harness=codex`, and `start`
+  in `set`. `sous check` names a `harness` line on a member with an agent file. `sous resume`
+  refuses a harness.
+- sous checks `--set model=<name>` against the list the program gives, and exits 2 on a model it
+  doesn't list. On Claude Code, a name that starts with `claude-` passes. When sous can't read the
+  list, it skips the check.
+- `sous run --place worktree|folder` sets where a run works, over the workflow's `place` line.
+  `--place worktree` needs a git repository with a commit. The page's start request takes `place`
+  too.
+- A workflow input named `place` is now a problem, since `--place` could never give it. Rename it.
 
 ## 0.2.0 (2026-12-07)
 

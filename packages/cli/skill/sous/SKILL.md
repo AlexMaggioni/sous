@@ -33,7 +33,8 @@ Each name in `--team` is an agent file. `sous` looks for `.claude/agents/<name>.
 and then in the home folder, and then for `.codex/agents/<name>.toml` the same way. A `.md` agent
 runs on Claude Code, and a `.toml` agent runs on Codex. A name with no file gets a plain Claude Code
 session that knows only the prompt. `--set writer.model=sonnet` or `--set writer.effort=low`
-changes one member's session for this run.
+changes one member's session for this run, and a run of one member takes `--set model=sonnet`.
+`--set harness=codex` runs a member with no agent file on Codex.
 
 Workflows are Markdown files in `.sous/workflows/` of the project and in `~/.sous/workflows/`. Read
 one before you run it. Its `inputs` are the flags it takes, and the text under the frontmatter is
@@ -41,7 +42,8 @@ the brief its members get.
 
 Start runs from the project's folder. Each run gets a git worktree of its own on the branch
 `sous/<id>`, so the user's checkout doesn't change. Outside a git repository, the run works in the
-folder itself.
+folder itself. `--place folder` works in the checkout, and `--place worktree` wins over a
+workflow's `place: folder`.
 
 ## One run from start to end
 

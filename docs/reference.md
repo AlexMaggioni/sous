@@ -96,7 +96,7 @@ Implement this ticket: {{ticket}}
 A member is the agent file of the same name: `<name>.md` in `.claude/agents/` of the project or of
 your home folder, else `<name>.toml` in `.codex/agents/` of the same two. A `.md` file runs on
 Claude Code and a `.toml` file on Codex. A name with no file runs as a plain Claude Code session,
-so a member runs on Codex only when it has a Codex agent file.
+or on Codex when the member says `harness: codex`.
 
 Member options:
 
@@ -104,6 +104,7 @@ Member options:
 | --- | --- |
 | `agent` | the agent file to use, when it is not the member's name |
 | `model`, `effort` | for this member's session. `--set implementer.effort=high` changes it for a run, at `sous run` or `sous resume`, from the member's next turn |
+| `harness` | `claude` or `codex`, the program of a member with no agent file. An agent file names its own program, so `sous check` names a `harness` line on its member |
 | `fresh` | each handoff to this member starts a new session, so a reviewer never reads its own last review |
 | `place` | `worktree` gives the member a worktree of its own |
 | `to` | the routes: a list of names, or a map from name to route options |
@@ -120,6 +121,31 @@ Route options:
 `sous check <workflow>` names the problems of a file and of its members' agent files before you
 run it, such as a bad avatar line. `sous check <agent>` checks one agent file when no workflow has
 that name.
+
+## Settings and place
+
+`--set [<member>.]<key>=<value>` on `sous run` and `sous resume` sets a member's `model`, `effort`
+or `harness` for the run, over the member's lines and its agent file:
+
+```sh
+sous run --set harness=codex --set effort=high "Port the parser."
+sous run ticket --set reviewer.model=opus --ticket TK-142
+```
+
+- The form with no member sets a run of one member. sous leaves out the overseer and setup it
+  adds, so `--set model=opus` with `--overseer lead` still sets the one member.
+- `harness` takes `claude` or `codex`, for a member with no agent file, and only on `sous run`,
+  since a session cannot move to another program.
+- An effort must be one the program takes. A model must be in the list the program gives, which
+  sous reads without calling a model. On Claude Code a name that starts with `claude-` passes.
+  When sous cannot read the list, it skips the check.
+- A wrong setting exits 2 and starts nothing, such as
+  `sous: --set model=gpt-9: Claude Code has no model gpt-9. It lists: default, sonnet, opus, haiku.`
+
+`--place worktree|folder` on `sous run` sets where the run works, over the workflow's `place`
+line. `worktree` branches from your last commit, so it needs a git repository with a commit.
+`folder` works in your checkout. A workflow input named `place` is a problem, since `--place`
+could never give it.
 
 ## The person
 
@@ -212,9 +238,18 @@ the `start` tool.
   start. The helper is a run of its own, and its result comes back to the member as a message. Its
   record keeps the team, so a resume works after the file is deleted. `helpers: false` turns the
   tool off for a member.
+- `set` on `start` takes the settings of `--set`, as a list, such as
+  `["harness=codex", "effort=high"]` or `["reviewer.model=opus"]`. sous checks them at the call,
+  so a wrong one starts nothing and the reply says what to fix. `place` takes `worktree` or
+  `folder`, and `why` is one line for the person on why this helper.
+- The reply to a start that worked names the helper's run, what it runs with each member's
+  program, model and effort, and where it works: "Started the helper p-codex, run
+  20261208-141532-e5f6: a plain session on Codex, high, since no workflow or agent is named
+  p-codex. It shares your folder /Users/a/shop." It ends with where the result comes.
 - A run works in a new worktree, unless its workflow says `place: folder`. A helper works in its
-  starter's folder, unless its workflow says `place: worktree`. A member with `place: worktree`
-  gets a worktree of its own.
+  starter's folder, unless its workflow says `place: worktree`. `--place` on `sous run` and
+  `place` on `start` win over the workflow. A member with `place: worktree` gets a worktree of its
+  own.
 - When a run makes a new worktree and the project has an agent named `setup`, setup runs there
   first and gets the tests to run.
 - `copy:` in a workflow or in `.sous/config.json` lists files git ignores to copy into a new

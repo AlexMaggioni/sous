@@ -51,7 +51,7 @@ skill an agent reads to drive `sous`. A packed `sous` also carries `view/`, the 
 | --- | --- |
 | `src/cli.ts` | the entry, which `bin` names as `dist/cli.js` |
 | `src/main.ts` | the commands, their flags and `sous help` |
-| `src/settings.ts` | each `--set` of `sous run` and `sous resume`, checked against the team and written into it |
+| `src/settings.ts` | each `set` of the tool `start` and each `--set` of `sous run` and `sous resume`, checked against the team and the programs' lists and written into it, and the reader of those lists |
 | `src/errors.ts` | the two errors a command throws: a wrong call, and a problem in what it names |
 | `src/limits.ts` | the check of a member's `sous:` line, before each command its process calls |
 | `src/runs.ts` | starting a run, its worker, and stopping the worker |
@@ -64,7 +64,7 @@ skill an agent reads to drive `sous`. A packed `sous` also carries `view/`, the 
 | `src/cron.ts` | the cron line of a schedule, read and matched in local time |
 | `src/schedules.ts` | `schedule-state.json`, `sous schedule on`, `off` and the list, and the hold of a schedule whose file changed |
 | `src/recovery.ts` | `recovery.json`, and the round's resume of a run it saw running whose worker stopped, at most three times |
-| `src/agents.ts` | finding and reading a member's agent file |
+| `src/agents.ts` | finding and reading a member's agent file, and the program of each member of a team |
 | `src/store.ts` | the run files, read and written under the run's lock, and the home's state files under their locks |
 | `src/home.ts` | the home folder, its `config.json`, and the member that `SOUS_MEMBER` names |
 | `src/place.ts` | where the members work: a new worktree or the project folder, and the notes file |

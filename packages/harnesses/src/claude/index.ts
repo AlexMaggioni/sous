@@ -3,6 +3,7 @@
 import { query, type SDKUserMessage } from "@anthropic-ai/claude-agent-sdk";
 import { StepFailure } from "../failure.js";
 import { findProgram } from "../lookup.js";
+import { MODELS_MS, withTimeout } from "../timeout.js";
 import type { Account, FindOptions, Found, Harness, Step, StepEvents } from "../types.js";
 import { CLAUDE, claudeEnv, claudeLogin, claudePlaces, claudeVersion } from "./program.js";
 import { Held } from "../held.js";
@@ -30,7 +31,7 @@ export function createClaudeHarness(lookup: FindOptions = {}): Harness {
       if (typeof where !== "string" && "problem" in where) return { problem: where.problem };
       return claudeVersion(typeof where === "string" ? where : where.path);
     },
-    async models(account?: Account) {
+    async models(account?: Account, limitMs = MODELS_MS) {
       const path = await ready();
       // supportedModels() reads the initialize answer, so the prompt never sends a message.
       let release!: () => void;
@@ -40,7 +41,9 @@ export function createClaudeHarness(lookup: FindOptions = {}): Harness {
       }
       const q = query({ prompt: prompt(), options: { pathToClaudeCodeExecutable: path, env: claudeEnv(account), settingSources: ["user", "project", "local"] } });
       try {
-        return (await q.supportedModels()).map((row) => row.value);
+        const models = await withTimeout(q.supportedModels(), limitMs);
+        if (!models) throw new Error(`Claude Code gave no list of its models in ${limitMs} ms.`);
+        return models.map((row) => row.value);
       } finally {
         release();
         q.close();

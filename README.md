@@ -42,15 +42,18 @@ session for a change, paste what it says into another, carry the answer back, ru
 go around again. `sous` does that carrying for you.
 
 - **Members talk to each other.** They hand off work with a message and share a notes file. Any
-  member can start a helper for a side task, even a whole team from a workflow file it just wrote,
-  and the helper's answer comes back to it as a message.
+  member can start a helper for a side task, even a whole team from a workflow file it just wrote.
+  It picks the program, model and effort each helper runs on, and whether it gets a worktree, and
+  the helper's answer comes back to it as a message.
 - **No steps to write.** Inside the handoffs you allow, the agents choose the order, and work goes
   back and forth as often as it needs to.
 - **Checks the agents can't skip.** Put a check on a handoff, such as your tests. The handoff goes
   through only if it passes, and when it fails, the member gets the output back and has to fix the
   cause. So when a team tells you the tests pass, `sous` ran them.
 - **Claude Code and Codex on one team.** A Codex agent can check what a Claude Code agent wrote.
-  Both use your own logins. There's no service to host and no API key to add.
+  A member without an agent file runs on either one, with `harness: codex` in the workflow or
+  `--set harness=codex` on the command line. Both use your own logins. There's no service to host
+  and no API key to add.
 - **It runs in the background.** Several teams can work at once, each in a git worktree of its own.
   You can join any member's session in your terminal and talk to it, and the run carries on when
   you leave. Turn on a workflow's cron line and it'll start on its own while `sous serve` runs,

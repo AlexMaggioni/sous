@@ -313,6 +313,44 @@ export function workflowText(frontmatter: string[], brief: string): string {
   return ["---", ...frontmatter, "---", brief, ""].join("\n");
 }
 
+/**
+ * The sentence start adds to a workflow file's problems when the helper's name it gives breaks the
+ * rule of every helper's name.
+ */
+export const NAME_RULE = "A helper's name takes letters, digits, dashes and underscores. Set the file's `name` key to such a name.";
+
+/**
+ * Checks that the run ended with the agent's handoff "Nothing started.", and that no helper started
+ * or sent a message: the thread holds the brief and that handoff only, the record lists no helper,
+ * and sous status lists one run.
+ */
+export async function startedNothing(w: World, id: string): Promise<void> {
+  const ended = await w.sous("wait", id);
+  assert.equal(ended.stdout.trim(), "Nothing started.", ended.stderr);
+  assert.deepEqual(
+    readMessages(runOf(w, id)).map((message) => [message.from, message.to]),
+    [
+      ["person", "agent"],
+      ["agent", "done"],
+    ],
+    "the brief and the agent's handoff only",
+  );
+  assert.equal(recordOf(w, id).helpers, undefined, "no helper entry");
+  assert.equal((await w.sous("status")).stdout.trim().split("\n").length, 1, "no helper run");
+}
+
+/** The reply to a start that worked: the helper, its run and what it runs, where it works, then where its result comes. */
+export function startedText(name: string, id: string, shape: string, place: string): string {
+  return `Started the helper ${name}, run ${id}: ${shape} ${place} Its result comes to you as a message from ${name}. Go on with your work, or end your turn without a handoff to wait for the result.`;
+}
+
+/** The starter's first helper, by its entry in the starter's record. The call's reply says why when there is none. */
+export function firstHelper(w: World, id: string, call: FakeCall | undefined): NonNullable<RunRecord["helpers"]>[number] {
+  const helper = recordOf(w, id).helpers?.[0];
+  assert.ok(helper, `no helper started: ${call?.reply?.text}`);
+  return helper;
+}
+
 /** The files of a run in the world's home. */
 export function runOf(w: World, id: string): RunPaths {
   return runPaths(homePaths(w.home), id);

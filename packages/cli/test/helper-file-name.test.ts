@@ -5,29 +5,11 @@
 // workflow, not the path.
 
 import assert from "node:assert/strict";
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import { readMessages } from "../src/store.js";
-import { firstStarts, handoff, recordOf, repliesOf, runOf, start, startCall, workflowText, world, type World } from "./helpers/world.js";
-
-/** Checks that the run ended with the agent's handoff, and that no helper started or sent a message. */
-async function startedNothing(w: World, id: string): Promise<void> {
-  const ended = await w.sous("wait", id);
-  assert.equal(ended.stdout.trim(), "Nothing started.", ended.stderr);
-  assert.deepEqual(
-    readMessages(runOf(w, id)).map((message) => [message.from, message.to]),
-    [
-      ["person", "agent"],
-      ["agent", "done"],
-    ],
-    "the brief and the agent's handoff only",
-  );
-  assert.equal(recordOf(w, id).helpers, undefined, "no helper entry");
-  assert.equal((await w.sous("status")).stdout.trim().split("\n").length, 1, "no helper run");
-}
-
-const NAME_RULE = "A helper's name takes letters, digits, dashes and underscores. Set the file's `name` key to such a name.";
+import { parseWorkflow } from "../src/workflow.js";
+import { firstStarts, handoff, NAME_RULE, repliesOf, start, startCall, startedNothing, workflowText, world } from "./helpers/world.js";
 
 test("a workflow file that gives its helper a name with other characters is refused, and starts nothing", async (t) => {
   const w = world(t);
@@ -44,6 +26,12 @@ test("a workflow file that gives its helper a name with other characters is refu
       answer: "Done.",
     },
   ]);
+
+  assert.deepEqual(
+    [spaced, dotted].map((file) => parseWorkflow(readFileSync(file, "utf8"), file).problems),
+    [[], []],
+    "each file is a sound workflow, so only the rule of a helper's name refuses it",
+  );
 
   const id = await start(w, "Fix the parser.");
   assert.deepEqual(repliesOf(await firstStarts(w, "agent")), [

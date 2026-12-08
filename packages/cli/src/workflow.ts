@@ -33,6 +33,8 @@ export interface Member {
   agent?: string;
   model?: string;
   effort?: string;
+  /** The program a member with no agent file runs its plain session on. */
+  harness?: "claude" | "codex";
   /** Each handoff to the member starts a new session. */
   fresh: boolean;
   /** The routes: who the member may hand to, besides the person. */
@@ -95,7 +97,7 @@ export interface Workflow {
 
 const TOP_KEYS = ["name", "description", "inputs", "place", "copy", "start", "team", "sous", "on"];
 const ON_KEYS = ["schedule", "inputs", "hands_off", "overseer"];
-const MEMBER_KEYS = ["agent", "model", "effort", "fresh", "helpers", "place", "sous", "to"];
+const MEMBER_KEYS = ["agent", "model", "effort", "harness", "fresh", "helpers", "place", "sous", "to"];
 /** The words a `sous:` line takes: the commands main.ts dispatches, other than the internal _worker. */
 const SOUS_COMMANDS = [
   "run",
@@ -204,6 +206,7 @@ function readInputs(value: unknown, problems: string[]): Record<string, InputSpe
     return inputs;
   }
   for (const [name, options] of Object.entries(value)) {
+    if (name === "place") problems.push("The input place has the name of a sous run flag, so --place cannot give it. Rename it.");
     const spec: InputSpec = { required: false };
     if (options !== null && options !== undefined) {
       if (!isMap(options)) {
@@ -270,12 +273,14 @@ function readMember(name: string, value: unknown, problems: string[]): Member {
   if (options.helpers === false) member.helpers = false;
   const sous = readSousLine(`in member ${name} `, options.sous, problems);
   if (sous !== undefined) member.sous = sous;
-  if (options.place !== undefined && options.place !== "worktree" && options.place !== "folder") problems.push(`\`place\` of ${name} must be worktree or folder.`);
+  if (options.place !== undefined && !isPlace(options.place)) problems.push(`\`place\` of ${name} must be worktree or folder.`);
   if (options.place === "worktree") member.place = "worktree";
   for (const key of ["agent", "model", "effort"] as const) {
     const value = text(`\`${key}\` of ${name}`, options[key], problems);
     if (value !== undefined) member[key] = value;
   }
+  if (options.harness === "claude" || options.harness === "codex") member.harness = options.harness;
+  else if (options.harness !== undefined) problems.push(`\`harness\` of ${name} must be claude or codex.`);
   const routes = Object.keys(member.to);
   if (routes.length === 1) member.next = routes[0];
   return member;
@@ -359,6 +364,8 @@ export interface ParsedWorkflow {
   inputs: Record<string, InputSpec>;
   /** There whenever the frontmatter is a map and the `on:` block has the right shape, so the hold can compare it. */
   on?: OnBlock;
+  /** There whenever the frontmatter is a map, so a check can name a harness line on an agent file in a file with other problems. */
+  team?: Team;
   /** False when the file has no frontmatter, or it is not YAML, or not a map. The first problem says which. */
   frontmatter: boolean;
   problems: string[];
@@ -382,7 +389,7 @@ export function parseWorkflow(source: string, file: string): ParsedWorkflow {
   const problems: string[] = [];
   unknownKeys("The frontmatter", data, TOP_KEYS, problems);
   const place = data.place ?? "worktree";
-  if (place !== "worktree" && place !== "folder") problems.push("`place` must be worktree or folder.");
+  if (!isPlace(place)) problems.push("`place` must be worktree or folder.");
   const copy = readCopy("`copy`", data.copy, problems);
   const inputs = readInputs(data.inputs, problems);
   const team = readTeam(data.team, data.start, problems);
@@ -397,13 +404,16 @@ export function parseWorkflow(source: string, file: string): ParsedWorkflow {
   const description = text("`description`", data.description, problems);
   const on = readOnShape(data.on, problems);
   if (on) checkOn(on, { name, inputs, brief, team }, problems);
-  const read = { name, inputs, ...(on ? { on } : {}), frontmatter: true };
+  const read = { name, inputs, ...(on ? { on } : {}), team, frontmatter: true };
   if (problems.length) return { ...read, problems: [...new Set(problems)] };
   const workflow: Workflow = { name, file, ...(description === undefined ? {} : { description }), inputs, place: place as Workflow["place"], placeSaid: data.place !== undefined, copy, team, brief, ...(on ? { on } : {}) };
   return { workflow, ...read, problems };
 }
 
 /** True when `value` is a run's given inputs: an object whose values are all strings. */
+/** Whether a word is a place a run works in: worktree or folder. */
+export const isPlace = (word: unknown): word is "worktree" | "folder" => word === "worktree" || word === "folder";
+
 export function isInputs(value: unknown): value is Record<string, string> {
   return isMap(value) && Object.values(value).every((one) => typeof one === "string");
 }

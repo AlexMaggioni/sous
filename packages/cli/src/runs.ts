@@ -11,7 +11,8 @@
 
 import { spawn } from "node:child_process";
 import { closeSync, existsSync, openSync, readFileSync } from "node:fs";
-import { projectHasAgent, resolveAgent } from "./agents.js";
+import { projectHasAgent, resolveTeam } from "./agents.js";
+import { Problem } from "./errors.js";
 import { ensureHome, personEnv, type HomePaths } from "./home.js";
 import { copyInto, createNotes, makePlace, projectCopy, topOf } from "./place.js";
 import { shownStatus } from "./show.js";
@@ -89,6 +90,7 @@ export function loadWorkflow(name: string, given: Record<string, string>, projec
     file,
     name: parsed.name,
     workflow: parsed.workflow,
+    team: parsed.team,
     on: parsed.on,
     frontmatter: parsed.frontmatter,
     problems: [...parsed.problems, ...bound.problems],
@@ -122,8 +124,27 @@ export interface Launch {
   schedule?: RunRecord["schedule"];
   /** The run's id, when the caller picked it. */
   id?: string;
-  /** Changes the team once its agents are known, such as sous run --set does. It may throw. */
+  /** Changes the team once sous has joined it and its agents are known, such as --set does. It may throw. */
   settle?(team: Team, agents: Record<string, ResolvedAgent>): void;
+}
+
+/**
+ * Adds to the launch's team the members sous adds, setup and the overseer, and resolves each
+ * member's agent. Gives the agents, the names added, and whether setup was. A team with a problem
+ * throws.
+ */
+export function joinTeam(launch: Launch): { agents: Record<string, ResolvedAgent>; added: string[]; setup: boolean } {
+  const { projectDir, team } = launch;
+  const own = Object.keys(team.members);
+  const setup = launch.place === "worktree" && topOf(launch.from) !== undefined && !Object.hasOwn(team.members, SETUP) && projectHasAgent(SETUP, projectDir);
+  if (setup) addSetup(team);
+  if (launch.overseer !== undefined) {
+    if (Object.hasOwn(team.members, OVERSEER)) throw new Error(`The team has a member named ${OVERSEER}, so it cannot have an overseer.`);
+    team.members[OVERSEER] = { agent: launch.overseer, fresh: false, to: Object.fromEntries(Object.keys(team.members).map((name) => [name, {}])) };
+  }
+  const { agents, problems } = resolveTeam(team, projectDir);
+  if (problems.length) throw new Problem(`${launch.workflow?.file ?? "The team"}:\n${problems.map((problem) => `- ${problem}`).join("\n")}`);
+  return { agents, added: Object.keys(team.members).filter((name) => !own.includes(name)), setup };
 }
 
 /**
@@ -133,14 +154,7 @@ export interface Launch {
 export function launchRun(launch: Launch): RunPaths {
   const { home, projectDir, team } = launch;
   const copied = [...launch.copy, ...projectCopy(projectDir)];
-  const setup = launch.place === "worktree" && topOf(launch.from) !== undefined && !Object.hasOwn(team.members, SETUP) && projectHasAgent(SETUP, projectDir);
-  if (setup) addSetup(team);
-  if (launch.overseer !== undefined) {
-    if (Object.hasOwn(team.members, OVERSEER)) throw new Error(`The team has a member named ${OVERSEER}, so it cannot have an overseer.`);
-    team.members[OVERSEER] = { agent: launch.overseer, fresh: false, to: Object.fromEntries(Object.keys(team.members).map((name) => [name, {}])) };
-  }
-  const agents: Record<string, ResolvedAgent> = {};
-  for (const [name, member] of Object.entries(team.members)) agents[name] = resolveAgent(member.agent ?? name, projectDir);
+  const { agents, setup } = joinTeam(launch);
   launch.settle?.(team, agents);
 
   ensureHome(home);

@@ -19,7 +19,9 @@ import { parse as parseToml } from "smol-toml";
 import { parse as parseYaml } from "yaml";
 import { readAvatar } from "./avatar.js";
 import { userHome } from "./home.js";
+import { agentFileText } from "./settings.js";
 import type { ResolvedAgent } from "./store.js";
+import type { Team } from "./workflow.js";
 
 const text = (value: unknown): string | undefined => (typeof value === "string" && value.trim() ? value.trim() : undefined);
 
@@ -156,4 +158,20 @@ export function resolveAgent(name: string, projectDir: string): ResolvedAgent {
     if (existsSync(file)) return readCodexAgent(file).agent;
   }
   return { program: "claude" };
+}
+
+/**
+ * The agent of each member of the team. A member with a `harness` line and no agent file is a plain
+ * session on that program. A harness line on a member with an agent file is a problem, and the
+ * member keeps its file's program.
+ */
+export function resolveTeam(team: Team, projectDir: string): { agents: Record<string, ResolvedAgent>; problems: string[] } {
+  const agents: Record<string, ResolvedAgent> = {};
+  const problems: string[] = [];
+  for (const [name, member] of Object.entries(team.members)) {
+    const agent = resolveAgent(member.agent ?? name, projectDir);
+    if (member.harness !== undefined && agent.file !== undefined) problems.push(`\`harness\` of ${name}: ${agentFileText(name, agent)}`);
+    agents[name] = member.harness !== undefined && agent.file === undefined ? { program: member.harness } : agent;
+  }
+  return { agents, problems };
 }

@@ -30,6 +30,7 @@ import { commandEnv, runEnv } from "./env.js";
 import { deliverHelpers, pendingHelpers, startHelper } from "./helpers.js";
 import type { HomePaths } from "./home.js";
 import { copyInto, makePlace, memberPlaceId, notesPath } from "./place.js";
+import type { Asked, Offers } from "./settings.js";
 import {
   alive,
   appendBrief,
@@ -64,6 +65,8 @@ export interface LoopOptions {
   endpoint: Endpoint;
   /** The harness of a program, made once. */
   harness(program: "claude" | "codex"): Harness;
+  /** What the programs offer, for the settings of a start call. The worker keeps each list for its life. */
+  offers(asked: Asked): Promise<Offers>;
   signal: AbortSignal;
   /** The text of the run's notes file. */
   notes(): string;
@@ -375,11 +378,13 @@ async function work(name: string, record: RunRecord, one: Live, options: LoopOpt
   }
 }
 
-/** The start tool: starts a helper while the member's turn runs and has not handed off. */
-function startTool(name: string, args: StartArgs, record: RunRecord, one: Live, options: LoopOptions): Reply {
-  if (!one.turn || one.signal?.aborted) return replies.startNoTurn();
-  if (one.handed) return replies.startAfterHandoff();
-  return startHelper(options.home, options.run, name, memberFolder(options.run, record, name), args);
+/**
+ * The start tool: starts a helper while the member's turn runs and has not handed off. The turn is
+ * looked at again after sous asks the programs what they offer, since a stop may come meanwhile.
+ */
+async function startTool(name: string, args: StartArgs, record: RunRecord, one: Live, options: LoopOptions): Promise<Reply> {
+  const refused = () => (!one.turn || one.signal?.aborted ? replies.startNoTurn() : one.handed ? replies.startAfterHandoff() : undefined);
+  return refused() ?? startHelper(options.home, options.run, name, memberFolder(options.run, record, name), args, { offers: options.offers, refused });
 }
 
 /**

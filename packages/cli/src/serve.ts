@@ -26,7 +26,7 @@ import { joinApps } from "./command.js";
 import { topRuns } from "./helpers.js";
 import { forgetMemberMark, type HomePaths } from "./home.js";
 import { readRecord, readState, runPaths, writeState } from "./store.js";
-import { isInputs } from "./workflow.js";
+import { isInputs, isPlace } from "./workflow.js";
 
 /** What a button or the box asks for, as the command of the same name. */
 export type PageAction = { act: "tell"; run: string; member?: string; members?: string[]; text: string } | { act: "approve"; run: string; member?: string; note?: string } | { act: "stop" | "resume" | "discard"; run: string } | { act: "start"; request: StartRequest; projects: Project[] } | { act: "join"; run: string; member: string; app: AppId } | { act: "schedule"; project: string; workflow: string; on: boolean; projects: Project[] };
@@ -189,23 +189,25 @@ const isName = (value: unknown): value is string => typeof value === "string" &&
 
 /** The start POST /runs asks for, or the reason it is wrong. startFromPage checks the project and the workflow. */
 function startOf(body: Record<string, unknown>): StartRequest | string {
-  const project = body.project;
+  const { project, place } = body;
   if (typeof project !== "string" || !project) return "The project is not a project's folder.";
+  if (place !== undefined && !isPlace(place)) return "The place is not worktree or folder.";
+  const where: Pick<StartRequest, "project" | "place"> = place === undefined ? { project } : { project, place };
   if (body.size === "session") {
     if (typeof body.prompt !== "string" || !body.prompt.trim()) return "The prompt is empty.";
     if (body.agent !== undefined && body.agent !== "" && !isName(body.agent)) return "The agent is not an agent's name.";
-    return { project, size: "session", prompt: body.prompt.trim(), ...(isName(body.agent) ? { agent: body.agent } : {}) };
+    return { ...where, size: "session", prompt: body.prompt.trim(), ...(isName(body.agent) ? { agent: body.agent } : {}) };
   }
   if (body.size === "team") {
     if (!Array.isArray(body.agents) || body.agents.length === 0 || !body.agents.every(isName)) return "The agents are not a list of agents' names.";
     if (typeof body.brief !== "string" || !body.brief.trim()) return "The brief is empty.";
-    return { project, size: "team", agents: body.agents, brief: body.brief.trim() };
+    return { ...where, size: "team", agents: body.agents, brief: body.brief.trim() };
   }
   if (body.size === "workflow") {
     if (typeof body.workflow !== "string" || !body.workflow) return "The workflow is not a workflow's name.";
     const inputs = body.inputs ?? {};
     if (!isInputs(inputs)) return "The inputs are not names with text values.";
-    return { project, size: "workflow", workflow: body.workflow, inputs };
+    return { ...where, size: "workflow", workflow: body.workflow, inputs };
   }
   return "The size is not session, team or workflow.";
 }

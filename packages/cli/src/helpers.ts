@@ -8,9 +8,13 @@
 //   left out. Otherwise the helper is one member, named after its agent, that hands to done with
 //   the prompt as brief.
 // - inputs are a workflow's inputs, checked as sous run checks them. A plain session or an agent
-//   takes none. An input given as null counts as left out.
+//   takes none. An input given as null counts as left out, and so do a null set, place and why.
+// - set holds settings, each [<member>.]<key>=<value>, which settings.ts reads and checks at the
+//   call, against what the programs offer, before the helper is listed, so a refusal leaves nothing.
 // - A helper works in its starter's folder, unless its workflow says `place: worktree`: then in a
-//   new worktree branched from the HEAD of that folder.
+//   new worktree branched from the HEAD of that folder. place on start wins over the workflow's
+//   line, and place: worktree needs the folder to be in a git repository with a commit.
+// - why is the starter's one line on why this helper. The helper's record keeps it in its parent.
 // - A helper keeps its starter's run's hands-off, overseer and --env-file.
 // - A helper whose team has no top `sous:` line takes its starter member's line as its top line:
 //   the member's own line, else its run's top line. A starter with no line gives none. A line on a
@@ -23,12 +27,16 @@
 //   person, was stopped or was interrupted, and the starter's run keeps running meanwhile.
 
 import { basename, dirname, resolve } from "node:path";
+import { resolveTeam } from "./agents.js";
 import { START_INPUTS, type StartArgs } from "./endpoint.js";
+import { Usage } from "./errors.js";
 import type { HomePaths } from "./home.js";
+import { hasCommit } from "./place.js";
 import { launchRun, loadWorkflow, stopRun, type Launch } from "./runs.js";
+import { applySettings, programsAsked, readSettings, type Asked, type Offers, type Setting } from "./settings.js";
 import { appendMessage, listRuns, locked, newRunId, readRecord, runPaths, updateRecord, type Helper, type RunPaths, type RunRecord } from "./store.js";
-import { FILE_NAME, replies, type Reply } from "./words.js";
-import { DONE, isInputs, PERSON, workflowNames, type Team } from "./workflow.js";
+import { FILE_NAME, helperPlace, helperShape, replies, type Reply } from "./words.js";
+import { DONE, isInputs, isPlace, PERSON, workflowNames, type Team } from "./workflow.js";
 
 /** A helper's name: letters, digits, dashes and underscores, so it is also a file name. */
 const NAME = /^[A-Za-z0-9][A-Za-z0-9_-]*$/;
@@ -72,12 +80,33 @@ function shapeOf(home: HomePaths, asked: string, path: string | undefined, input
 
 const isReply = (shape: Shape | Reply): shape is Reply => "accepted" in shape;
 
+/** What a start call needs from the worker besides the run. */
+interface StartContext {
+  /** What the programs the settings ask offer. */
+  offers(asked: Asked): Promise<Offers>;
+  /** The refusal when the member's turn no longer runs or has handed off, else undefined. */
+  refused(): Reply | undefined;
+}
+
+/** The settings a starter gave, read against the helper's team and what the programs offer, or the refusal. */
+async function settingsOf(sets: string[], what: Omit<Shape, "name">, projectDir: string, context: StartContext): Promise<Setting[] | Reply> {
+  const { agents, problems } = resolveTeam(what.team, projectDir);
+  if (problems.length && what.workflow) return replies.startProblems(what.workflow.name, what.workflow.file, problems, 0);
+  try {
+    const offers = await context.offers(programsAsked(sets, what.team, agents, { by: "start" }));
+    return readSettings(sets, what.team, agents, { by: "start", offers });
+  } catch (error) {
+    if (error instanceof Usage) return replies.startSetting(error.message);
+    throw error;
+  }
+}
+
 /**
  * Starts a helper for `member` of the run, working from `folder`, and answers the start call. The
  * helper is listed in the run's record before its own run exists, so a stop of the run that comes
  * meanwhile finds it.
  */
-export function startHelper(home: HomePaths, run: RunPaths, member: string, folder: string, args: StartArgs): Reply {
+export async function startHelper(home: HomePaths, run: RunPaths, member: string, folder: string, args: StartArgs, context: StartContext): Promise<Reply> {
   const unknown = Object.keys(args).find((key) => !START_INPUTS.includes(key));
   if (unknown !== undefined) return replies.startUnknown(unknown);
   const asked = typeof args.name === "string" ? args.name.trim() : "";
@@ -88,15 +117,33 @@ export function startHelper(home: HomePaths, run: RunPaths, member: string, fold
   if (asked === PERSON || asked === DONE) return replies.startReserved(asked);
   const inputs = args.inputs ?? {};
   if (!isInputs(inputs)) return replies.startInputs();
+  const sets = args.set ?? [];
+  if (!Array.isArray(sets) || !sets.every((set) => typeof set === "string")) return replies.startSet();
+  const place = args.place ?? undefined;
+  if (place !== undefined && !isPlace(place)) return replies.startPlace();
+  const why = args.why ?? undefined;
+  if (why !== undefined && (typeof why !== "string" || /[\r\n]/.test(why.trim()))) return replies.startWhy();
+  if (place === "worktree" && !hasCommit(folder)) return replies.startNoCommit(folder);
   const parent = readRecord(run)!;
+  const named = path === undefined ? asked : basename(path, ".md");
   let shape: Shape | Reply;
+  let read: Setting[] | Reply = [];
   try {
     shape = shapeOf(home, asked, path, inputs, prompt, parent.projectDir);
+    if (!isReply(shape)) {
+      if (place !== undefined) shape.place = place;
+      read = await settingsOf(sets, shape, parent.projectDir, context);
+    }
   } catch (error) {
-    return replies.startFailed(path === undefined ? asked : basename(path, ".md"), reasonOf(error));
+    return replies.startFailed(named, reasonOf(error));
   }
   if (isReply(shape)) return shape;
+  if (!Array.isArray(read)) return read;
+  const settings = read;
+  const late = context.refused();
+  if (late) return late;
   const { name: wanted, ...what } = shape;
+  const members = Object.keys(what.team.members);
   const line = parent.team.members[member]?.sous ?? parent.team.sous;
   if (what.team.sous === undefined && line !== undefined) what.team = { ...what.team, sous: line };
   const entry = locked(run, () => {
@@ -122,10 +169,11 @@ export function startHelper(home: HomePaths, run: RunPaths, member: string, fold
       projectDir: parent.projectDir,
       from: folder,
       id: entry.id,
-      parent: { run: run.id, member, name: entry.name },
+      parent: { run: run.id, member, name: entry.name, ...(why?.trim() ? { why: why.trim() } : {}) },
       ...(parent.handsOff ? { handsOff: true } : {}),
       ...(overseer !== undefined ? { overseer } : {}),
       ...(parent.envFile !== undefined ? { envFile: parent.envFile } : {}),
+      settle: (team, agents) => applySettings(team, agents, settings),
     });
   } catch (error) {
     // A helper whose worker could not start has a failed run, which the reply reports, so its
@@ -137,7 +185,8 @@ export function startHelper(home: HomePaths, run: RunPaths, member: string, fold
     });
     return replies.startFailed(entry.name, reasonOf(error));
   }
-  return replies.started(entry.name);
+  const child = readRecord(helperRun(run, entry.id))!;
+  return replies.started(entry.name, entry.id, helperShape(child, asked, members), helperPlace(child));
 }
 
 /**

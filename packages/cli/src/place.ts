@@ -35,6 +35,16 @@ export function topOf(dir: string): string | undefined {
   }
 }
 
+/** True when the folder is in a git repository with a commit, so a worktree can branch from its HEAD. */
+export function hasCommit(dir: string): boolean {
+  try {
+    git(dir, "rev-parse", "--verify", "--quiet", "HEAD");
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 /** The folder exists, as a folder. */
 export function isFolder(dir: string): boolean {
   try {

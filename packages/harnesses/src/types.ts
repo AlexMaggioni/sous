@@ -283,8 +283,12 @@ export interface Harness {
   find(): Found;
   /** The program's version, and a problem when this adapter does not support it. */
   version(path?: string): Promise<{ version?: string; problem?: string }>;
-  /** The models the program offers. Calls no model. */
-  models(account?: Account): Promise<string[]>;
+  /**
+   * The models the program offers. Calls no model. A program that gives no list in limitMs, ten
+   * seconds unless the caller says otherwise, is stopped, and the promise rejects, as it does when
+   * the list fails.
+   */
+  models(account?: Account, limitMs?: number): Promise<string[]>;
   /**
    * Runs one turn. A turn that resumes a session whose program a turn with hold kept open runs in
    * that program when its settings fit it. Otherwise the kept program closes, and the turn starts

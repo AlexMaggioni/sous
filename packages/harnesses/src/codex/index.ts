@@ -3,11 +3,13 @@
 import { StepFailure } from "../failure.js";
 import { Held } from "../held.js";
 import { findProgram } from "../lookup.js";
+import { MODELS_MS, withTimeout } from "../timeout.js";
 import type { Account, FindOptions, Found, Harness, Step, StepEvents } from "../types.js";
 import type { ModelListResponse } from "./generated/v2/ModelListResponse.js";
 import { CODEX, codexEnv, codexLogin, codexPlaces, codexVersion } from "./program.js";
 import { codexJoinArgs, codexJoinNotes } from "./join.js";
-import { openServer, runCodex, type CodexProgram } from "./run.js";
+import { AppServer } from "./rpc.js";
+import { handshake, runCodex, type CodexProgram } from "./run.js";
 import { dropsNote, readSlash } from "./slash.js";
 
 export function createCodexHarness(lookup: FindOptions = {}): Harness {
@@ -32,9 +34,10 @@ export function createCodexHarness(lookup: FindOptions = {}): Harness {
       if (typeof where !== "string" && "problem" in where) return { problem: where.problem };
       return codexVersion(typeof where === "string" ? where : where.path);
     },
-    async models(account?: Account) {
-      const server = await openServer(await ready(), codexEnv(account));
-      try {
+    async models(account?: Account, limitMs = MODELS_MS) {
+      const server = new AppServer(await ready(), codexEnv(account));
+      const list = async () => {
+        await handshake(server);
         const models: string[] = [];
         let cursor: string | null = null;
         do {
@@ -42,6 +45,11 @@ export function createCodexHarness(lookup: FindOptions = {}): Harness {
           models.push(...page.data.map((row) => row.model));
           cursor = page.nextCursor;
         } while (cursor);
+        return models;
+      };
+      try {
+        const models = await withTimeout(list(), limitMs);
+        if (!models) throw new Error(`Codex gave no list of its models in ${limitMs} ms.`);
         return models;
       } finally {
         await server.close();
