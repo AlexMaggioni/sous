@@ -188,7 +188,8 @@ test("/api/home answers the Home JSON", async (t) => {
   assert.equal(body.here.dir, dir);
   assert.equal(typeof body.here.name, "string");
   assert.ok(Array.isArray(body.projects));
-  assert.deepEqual(body.projects[0], body.here);
+  // The temporary folder is no git repository, so a run there works in the folder.
+  assert.deepEqual(body.projects[0], { ...body.here, folderOnly: true });
   assert.deepEqual(
     body.runs.map((run) => run.id),
     ["r-home1"],

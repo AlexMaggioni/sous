@@ -9,13 +9,13 @@
 //
 // A send from the person to several members is one entry, with each line's seq and each member.
 
-import type { Check, HelperRow, Home, Join, MemberAvatar, MemberView, MemberWord, MessageEntry, Need, Project, RouteView, Run, RunRow, RunStatus, ScheduleRow, Size, TeamGraph, ThreadEntry } from "@sous-run/view";
+import type { Check, HelperMember, HelperRow, Home, Join, MemberAvatar, MemberView, MemberWord, MessageEntry, Need, Project, RouteView, Run, RunRow, RunStatus, RunWorkflow, ScheduleRow, Size, TeamGraph, ThreadEntry } from "@sous-run/view";
 import { basename } from "node:path";
 import { pickAvatar } from "./avatar.js";
 import { helpersOf, helperTree, topRuns } from "./helpers.js";
 import { userHome, VERSION, type HomePaths } from "./home.js";
 import { plain } from "./markdown.js";
-import { isFolder, topOf } from "./place.js";
+import { hasCommit, isFolder, topOf } from "./place.js";
 import { scheduledProjects, scheduleRows, type Row } from "./schedules.js";
 import { joinRefusal, needsYou, openQuestions, shownStatus, type Shown } from "./show.js";
 import {
@@ -34,7 +34,7 @@ import {
   type RunRecord,
   type TranscriptLine,
 } from "./store.js";
-import { DONE, OVERSEER, PERSON, SETUP } from "./workflow.js";
+import { DONE, madeForRun, OVERSEER, PERSON, SETUP } from "./workflow.js";
 import { setupPrompt } from "./words.js";
 
 /** A run id the API reads. Anything else, such as a path, is no run. */
@@ -343,7 +343,7 @@ const toEveryone = (entry: MessageEntry, record: RunRecord) =>
  * with setup leaves out the setup prompt sous wrote to setup as from the person, so the count and
  * the route stats leave it out too. A later message the person sends to setup shows.
  */
-function threadOf(run: RunPaths, record: RunRecord): ThreadEntry[] {
+function threadOf(home: HomePaths, run: RunPaths, record: RunRecord): ThreadEntry[] {
   const open = new Map<string, boolean>();
   const heads = new Map<number, MessageEntry>();
   const prompt = record.setup ? setupPrompt(record.team.start) : undefined;
@@ -381,7 +381,7 @@ function threadOf(run: RunPaths, record: RunRecord): ThreadEntry[] {
   for (const { run: child, helper } of helpersOf(run)) {
     const at = readRecord(child)!.createdAt;
     const index = entries.findIndex((entry) => entry.at > at);
-    entries.splice(index === -1 ? entries.length : index, 0, { kind: "helper", helper: helperRow(child, helper, 1), at });
+    entries.splice(index === -1 ? entries.length : index, 0, { kind: "helper", helper: helperRow(home, child, helper, 1), at });
   }
   return entries;
 }
@@ -483,12 +483,51 @@ export function knownProjects(home: HomePaths, here: Project, records: RunRecord
   return [here, ...dirs.map(projectOf).sort((a, b) => a.name.localeCompare(b.name) || a.dir.localeCompare(b.dir))];
 }
 
+/** How long a project's hasCommit answer stands. The page reads Home each second, and each answer runs git. */
+const COMMIT_MS = 10_000;
+const commits = new Map<string, { at: number; has: boolean }>();
+
+/** Home's project: folderOnly when the project has no git commit, so a run there works in the folder (makePlace). */
+function homeProject(project: Project): Home["projects"][number] {
+  const at = Date.now();
+  let known = commits.get(project.dir);
+  if (!known || at - known.at >= COMMIT_MS) {
+    known = { at, has: hasCommit(project.dir) };
+    commits.set(project.dir, known);
+  }
+  return known.has ? project : { ...project, folderOnly: true };
+}
+
 // Rows and runs.
 
-function helperRow(child: RunPaths, helper: Helper, depth: number): HelperRow {
+/** The run's workflow, marked made when its file is in neither folder sous reads a workflow from by name. */
+function workflowOf(home: HomePaths, record: RunRecord): RunWorkflow | undefined {
+  const { workflow } = record;
+  if (!workflow) return undefined;
+  return { name: workflow.name, file: workflow.file, ...(madeForRun(workflow.file, record.projectDir, home.workflows) ? { made: true as const } : {}) };
+}
+
+/** The members a helper's starter chose, in team order: each but setup and the overseer, with its program, and its model and effort, the member's over its agent's. */
+function helperMembers(record: RunRecord): HelperMember[] {
+  const added = (name: string) => (record.setup && name === SETUP) || name === record.overseer;
+  return Object.keys(record.team.members)
+    .filter((name) => !added(name))
+    .map((name) => {
+      const member = record.team.members[name]!;
+      const agent = record.agents[name];
+      const model = member.model ?? agent?.model;
+      const effort = member.effort ?? agent?.effort;
+      return { name, harness: agent?.program ?? member.harness ?? "claude", ...(model === undefined ? {} : { model }), ...(effort === undefined ? {} : { effort }) };
+    });
+}
+
+function helperRow(home: HomePaths, child: RunPaths, helper: Helper, depth: number): HelperRow {
   const record = readRecord(child)!;
   const start = record.team.start;
   const hold = readMembers(child)[start]?.hold;
+  const members = helperMembers(record);
+  const workflow = workflowOf(home, record);
+  const why = record.parent?.why;
   return {
     id: helper.id,
     name: helper.name,
@@ -501,10 +540,17 @@ function helperRow(child: RunPaths, helper: Helper, depth: number): HelperRow {
     last: lastSaid(child, start),
     joined: hold !== undefined && alive(hold.pid),
     join: joinOf(child, record, start),
+    ...(why === undefined ? {} : { why }),
+    kind: workflow ? "workflow" : members.length === 1 && record.agents[members[0]!.name]?.file !== undefined ? "agent" : "session",
+    ...(workflow ? { workflow } : {}),
+    members,
+    place: record.place,
+    folder: record.folder,
+    ...(record.branch === undefined ? {} : { branch: record.branch }),
   };
 }
 
-function rowOf(facts: Facts, words: Map<string, MemberWord>): RunRow {
+function rowOf(home: HomePaths, facts: Facts, words: Map<string, MemberWord>): RunRow {
   const { run, record, status } = facts;
   const avatars: MemberAvatar[] = memberOrder(record).map((member) => ({ member, agent: agentOf(record, member), avatar: avatarOf(record, member) }));
   return {
@@ -522,16 +568,16 @@ function rowOf(facts: Facts, words: Map<string, MemberWord>): RunRow {
     needs: asks(run, record),
     holder: holderOf(facts, words),
     avatars,
-    helpers: helperTree(run).map(({ run: child, helper, depth }) => helperRow(child, helper, depth)),
+    helpers: helperTree(run).map(({ run: child, helper, depth }) => helperRow(home, child, helper, depth)),
   };
 }
 
 const wordsOf = (facts: Facts) => new Map(memberOrder(facts.record).map((name) => [name, memberWord(name, facts)]));
 
 /** A run's row, as GET /api/home lists it. The catalog lists a workflow's runs with it. */
-export function runRow(run: RunPaths, record: RunRecord): RunRow {
+export function runRow(home: HomePaths, run: RunPaths, record: RunRecord): RunRow {
   const facts = factsOf(run, record);
-  return rowOf(facts, wordsOf(facts));
+  return rowOf(home, facts, wordsOf(facts));
 }
 
 // Schedules.
@@ -547,8 +593,8 @@ export function scheduleRowOf(row: Row): ScheduleRow {
 }
 
 /**
- * GET /api/home: the runs no other run started, newest first, the known projects, and the
- * schedules that are on or held at `now`. `service` says a service file is installed, which
+ * GET /api/home: the runs no other run started, newest first, the known projects, each marked
+ * folderOnly when it has no git commit, and the schedules that are on or held at `now`. `service` says a service file is installed, which
  * serve.ts learns from service.ts. A schedule-state.json that cannot be read gives no schedules
  * and its problem, and never throws.
  */
@@ -567,11 +613,8 @@ export function homeOf(home: HomePaths, cwd: string, service = false, now = new 
       home,
       here,
       runs.map(({ record }) => record),
-    ),
-    runs: runs.map(({ run, record }) => {
-      const facts = factsOf(run, record);
-      return rowOf(facts, wordsOf(facts));
-    }),
+    ).map(homeProject),
+    runs: runs.map(({ run, record }) => runRow(home, run, record)),
     schedules: schedules.rows.map(scheduleRowOf),
     service,
     ...(schedules.problem === undefined ? {} : { schedulesProblem: schedules.problem }),
@@ -587,17 +630,17 @@ export function runOf(home: HomePaths, id: string): Run | undefined {
   const facts = factsOf(run, record);
   const words = wordsOf(facts);
   const { status } = facts;
-  const thread = threadOf(run, record);
+  const thread = threadOf(home, run, record);
   const lit = litOf(run, record, status);
   const tree = [run, ...helperTree(run).map(({ run: child }) => child)];
   return {
-    ...rowOf(facts, words),
+    ...rowOf(home, facts, words),
     folder: record.folder,
     place: record.place,
     branch: record.branch,
     brief: record.brief,
     handsOff: Boolean(record.handsOff),
-    workflow: record.workflow,
+    workflow: workflowOf(home, record),
     inputs: record.inputs,
     limit: record.limit,
     parent: record.parent,

@@ -70,6 +70,10 @@ test("a rail avatar of a helper opens the helper's card by its id, and a member'
     task: "Find where the invoices page builds its table.",
     joined: false,
     join: { run: "r-9h1c", member: "explore", can: true, command: "sous join r-9h1c explore" },
+    kind: "session",
+    members: [{ name: "explore", harness: "claude" }],
+    place: "folder",
+    folder: "/work/web",
   };
   const said = (seq: number, from: string, to: string, text: string): MessageEntry => ({
     kind: "message",

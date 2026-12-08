@@ -1,5 +1,5 @@
 // models() of a program that never gives its list. Once the caller's limit passes, the adapter
-// stops the program and rejects, so the caller can go on without the list.
+// stops the program and rejects with the limit in seconds, so the caller can go on without the list.
 
 import assert from "node:assert/strict";
 import { chmodSync, existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
@@ -39,6 +39,8 @@ async function ends(pid: number): Promise<boolean> {
   return false;
 }
 
+const NAMES: Record<HarnessId, string> = { claude: "Claude Code", codex: "Codex" };
+
 for (const id of ["claude", "codex"] as const) {
   test(`${id}: models() stops a program that gives no list in the limit, and rejects`, { timeout: 15_000 }, async (t) => {
     const dir = mkdtempSync(join(tmpdir(), `models-limit-${id}-`));
@@ -47,7 +49,7 @@ for (const id of ["claude", "codex"] as const) {
       const pid = pidIn(dir);
       if (pid !== undefined && alive(pid)) process.kill(pid, "SIGKILL");
     });
-    await assert.rejects(createHarness(id, { path: silent(id, dir), env: {} }).models(undefined, 500));
+    await assert.rejects(createHarness(id, { path: silent(id, dir), env: {} }).models(undefined, 1000), { message: `${NAMES[id]} gave no list of its models in 1 second.` });
     const pid = pidIn(dir);
     assert.ok(pid !== undefined, "the adapter started the program");
     assert.equal(await ends(pid), true, "the program no longer runs");

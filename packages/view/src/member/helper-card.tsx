@@ -1,4 +1,6 @@
-import type { HelperRow, RunStatus } from "../api/contract.ts";
+import type { HelperMember, HelperRow, RunStatus } from "../api/contract.ts";
+import { useShortPath } from "../api/queries.ts";
+import { modelText, programName } from "../format.ts";
 import { AvatarSvg } from "../ui/avatar.tsx";
 import { CardHead } from "./head.tsx";
 import { JoinActions } from "./join.tsx";
@@ -19,9 +21,20 @@ function nowOf(helper: HelperRow): string {
   return texts[helper.status];
 }
 
+/** What the helper is: a plain session, an agent, or a workflow, marked when it was made for this run. */
+function whatOf(helper: HelperRow): string {
+  if (helper.kind === "workflow") return `The workflow ${helper.workflow?.name ?? helper.name}${helper.workflow?.made ? ", made for this run" : ""}`;
+  if (helper.kind === "agent") return `The agent ${helper.members[0]?.name ?? helper.name}`;
+  return "A plain session";
+}
+
+/** A member's harness, then its model and effort as modelText gives them. */
+const settingsOf = (member: HelperMember) => `${programName(member.harness)}, ${modelText(member.model, member.effort)}`;
+
 /**
- * The card of `helper`: who started it, its Now, its last text or result, its session, and Join
- * while the parent run goes on (`ended` false).
+ * The card of `helper`: who started it, its Now, its last text or result, why its starter started
+ * it, what it is, its members' settings, its folder and branch, its session, and Join while the
+ * parent run goes on (`ended` false).
  */
 export function HelperCard({
   helper,
@@ -37,6 +50,7 @@ export function HelperCard({
   onClose: () => void;
 }) {
   const last = helper.last || helper.result;
+  const short = useShortPath();
   return (
     <>
       <CardHead avatar={<AvatarSvg spec={{ kind: "helper" }} size={28} />} name={helper.name} titleId={titleId} status={`helper of ${helper.member}`} onClose={onClose} />
@@ -49,6 +63,37 @@ export function HelperCard({
         <div className="quote">{last || <span className="muted">Nothing yet.</span>}</div>
       </div>
       <dl className="kv">
+        {helper.why === undefined ? null : (
+          <>
+            <dt>Why</dt>
+            <dd>{helper.why}</dd>
+          </>
+        )}
+        <dt>What</dt>
+        <dd>{whatOf(helper)}</dd>
+        {helper.kind === "workflow" ? (
+          <>
+            <dt>Members</dt>
+            <dd>
+              {helper.members.map((member) => (
+                <div key={member.name}>{`${member.name}: ${settingsOf(member)}`}</div>
+              ))}
+            </dd>
+          </>
+        ) : helper.members[0] ? (
+          <>
+            <dt>Settings</dt>
+            <dd>{settingsOf(helper.members[0])}</dd>
+          </>
+        ) : null}
+        <dt>Folder</dt>
+        <dd className="mono">{short(helper.folder)}</dd>
+        {helper.branch === undefined ? null : (
+          <>
+            <dt>Branch</dt>
+            <dd className="mono">{helper.branch}</dd>
+          </>
+        )}
         <dt>Session</dt>
         <dd className="mono">{helper.id}</dd>
       </dl>

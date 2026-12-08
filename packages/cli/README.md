@@ -75,7 +75,7 @@ skill an agent reads to drive `sous`. A packed `sous` also carries `view/`, the 
 | `src/service.ts` | `sous service`: the launchd agent or systemd user unit that runs `sous serve` at each login |
 | `src/skill.ts` | `sous skill`: the copy of `skill/sous` in the skills folder of Claude Code and of Codex |
 | `src/api.ts` | the JSON the page reads: the runs and their projects, and one run with its team and thread |
-| `src/catalog.ts` | the JSON of the page's workflows, agents, skills and MCP servers, from each known project and the user's folders |
+| `src/catalog.ts` | the JSON of the page's workflows, agents, skills and MCP servers, from each known project and the user's folders, and `sous catalog`, which lists the harnesses ready here and the workflows and agents of one project and the home |
 | `src/redact.ts` | hiding the credentials in the text the catalog sends |
 | `src/avatar.ts` | an agent's avatar, a shape and a color picked from its name |
 | `src/markdown.ts` | the Markdown marks taken out of a one-line summary |

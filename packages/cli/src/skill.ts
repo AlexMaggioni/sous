@@ -11,6 +11,7 @@ import { fileURLToPath } from "node:url";
 import { createHarness } from "@sous-run/harnesses";
 import { Problem } from "./errors.js";
 import { VERSION } from "./home.js";
+import { joined } from "./words.js";
 
 /** The package's skill folder. src/ and dist/ both sit one folder below it. */
 const SKILL = fileURLToPath(new URL("../skill/sous", import.meta.url));
@@ -95,9 +96,6 @@ function clear(one: SkillPlace): void {
   else rmSync(one.place, { recursive: true, force: true });
 }
 
-/** "a", "a and b", or "a, b and c". */
-const listed = (words: string[]) => (words.length < 2 ? words.join("") : `${words.slice(0, -1).join(", ")} and ${words.at(-1)}`);
-
 /**
  * sous skill install: a copy of the package's skill folder in each program's place, in place of
  * an older copy or of a link to a sous package's skill folder. A place that holds anything else
@@ -107,7 +105,7 @@ const listed = (words: string[]) => (words.length < 2 ? words.join("") : `${word
 export function installSkill(json: boolean, out: (text: string) => void): number {
   const places = skillPlaces();
   const blocked = places.filter((one) => one.held === "other").map((one) => one.place);
-  if (blocked.length) throw new Problem(`${listed(blocked)} ${blocked.length > 1 ? "hold" : "holds"} something sous did not put there. Move it aside, then run sous skill install again.`);
+  if (blocked.length) throw new Problem(`${joined(blocked)} ${blocked.length > 1 ? "hold" : "holds"} something sous did not put there. Move it aside, then run sous skill install again.`);
   for (const one of places) {
     const { place } = one;
     const fresh = `${place}.new-${process.pid}`;
@@ -139,8 +137,8 @@ export function uninstallSkill(json: boolean, out: (text: string) => void): numb
     out(JSON.stringify({ removed, kept }, null, 2));
     return 0;
   }
-  out(removed.length ? `The sous skill is removed from ${listed(removed)}.` : "No sous skill is installed.");
-  if (kept.length) out(`${listed(kept)} ${kept.length > 1 ? "hold" : "holds"} something sous did not put there, and ${kept.length > 1 ? "stay" : "stays"}.`);
+  out(removed.length ? `The sous skill is removed from ${joined(removed)}.` : "No sous skill is installed.");
+  if (kept.length) out(`${joined(kept)} ${kept.length > 1 ? "hold" : "holds"} something sous did not put there, and ${kept.length > 1 ? "stay" : "stays"}.`);
   return 0;
 }
 
@@ -171,7 +169,7 @@ export function staleNote(): string | undefined {
     const stale = skillPlaces()
       .filter((one) => one.stale)
       .map((one) => one.place);
-    return stale.length ? `The sous skill at ${listed(stale)} is not the skill of this sous, ${VERSION}. ${UPDATE}` : undefined;
+    return stale.length ? `The sous skill at ${joined(stale)} is not the skill of this sous, ${VERSION}. ${UPDATE}` : undefined;
   } catch {
     return undefined;
   }

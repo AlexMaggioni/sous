@@ -194,6 +194,10 @@ test("a waiting run whose only need sits in a helper has no card and shows under
     task: "Find where the invoices page builds its table.",
     joined: false,
     join: { run: "r-9h1c", member: "explore", can: true, command: "sous join r-9h1c explore" },
+    kind: "session",
+    members: [{ name: "explore", harness: "claude" }],
+    place: "folder",
+    folder: "/work/web",
   };
   const main = await home([{ ...ticket, needs: [], needsYou: true, helpers: [helper] }]);
   expect(main.getByRole("heading", { level: 2, name: "Needs you 0" })).toBeInTheDocument();

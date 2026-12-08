@@ -33,7 +33,7 @@ import { Usage } from "./errors.js";
 import type { HomePaths } from "./home.js";
 import { hasCommit } from "./place.js";
 import { launchRun, loadWorkflow, stopRun, type Launch } from "./runs.js";
-import { applySettings, programsAsked, readSettings, type Asked, type Offers, type Setting } from "./settings.js";
+import { applySettings, checkedSettings, type Asked, type Offers, type Setting } from "./settings.js";
 import { appendMessage, listRuns, locked, newRunId, readRecord, runPaths, updateRecord, type Helper, type RunPaths, type RunRecord } from "./store.js";
 import { FILE_NAME, helperPlace, helperShape, replies, type Reply } from "./words.js";
 import { DONE, isInputs, isPlace, PERSON, workflowNames, type Team } from "./workflow.js";
@@ -93,8 +93,7 @@ async function settingsOf(sets: string[], what: Omit<Shape, "name">, projectDir:
   const { agents, problems } = resolveTeam(what.team, projectDir);
   if (problems.length && what.workflow) return replies.startProblems(what.workflow.name, what.workflow.file, problems, 0);
   try {
-    const offers = await context.offers(programsAsked(sets, what.team, agents, { by: "start" }));
-    return readSettings(sets, what.team, agents, { by: "start", offers });
+    return await checkedSettings(sets, what.team, agents, { by: "start" }, (asked) => context.offers(asked));
   } catch (error) {
     if (error instanceof Usage) return replies.startSetting(error.message);
     throw error;

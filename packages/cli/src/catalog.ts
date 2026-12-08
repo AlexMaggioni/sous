@@ -12,7 +12,7 @@
 import type { AgentChip, AgentRow, AgentView, InputSpec, McpConfig, McpRow, McpView, MemberAvatar, Program, Project, RunRow, ScheduleRow, SkillRow, SkillView, UsedBy, WorkflowMember, WorkflowRow, WorkflowSchedule, WorkflowView } from "@sous-run/view";
 import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
-import { createHarness } from "@sous-run/harnesses";
+import { createHarness, type Harness } from "@sous-run/harnesses";
 import { parse as parseToml } from "smol-toml";
 import { projectHasAgent, readAgentFile, serverNames, splitFrontmatter, type Read } from "./agents.js";
 import { graphOf, knownProjects, projectOf, runRow, scheduleRowOf } from "./api.js";
@@ -20,13 +20,14 @@ import { pickAvatar } from "./avatar.js";
 import { said } from "./cron.js";
 import { Problem } from "./errors.js";
 import { topRuns } from "./helpers.js";
-import { userHome, type HomePaths } from "./home.js";
+import { memberMark, userHome, type HomePaths } from "./home.js";
 import { topOf } from "./place.js";
 import { redactKnownCredentials, redactText } from "./redact.js";
 import { rowsFor } from "./schedules.js";
+import { EFFORTS, PROGRAM_NAMES } from "./settings.js";
 import { shownStatus } from "./show.js";
 import { listRuns, readRecord, runPaths, type RunPaths, type RunRecord } from "./store.js";
-import { addSetup, parseWorkflow, SETUP, type OnBlock, type Team, type Workflow } from "./workflow.js";
+import { addSetup, findWorkflow, parseWorkflow, SETUP, workflowNames, type OnBlock, type Team, type Workflow } from "./workflow.js";
 
 /** How many of a workflow's runs its page lists. */
 const RUNS_SHOWN = 5;
@@ -367,7 +368,7 @@ function scheduleOf(home: HomePaths, flow: Flow, on: OnBlock): WorkflowSchedule 
 
 function workflowViewOf(home: HomePaths, flow: Flow, places: Places, agents: Agents, runs: Array<{ run: RunPaths; record: RunRecord }>): WorkflowView {
   const row = workflowRowOf(flow, agents, runs);
-  const shown: RunRow[] = runs.slice(0, RUNS_SHOWN).map(({ run, record }) => runRow(run, record));
+  const shown: RunRow[] = runs.slice(0, RUNS_SHOWN).map(({ run, record }) => runRow(home, run, record));
   const source = redactKnownCredentials(flow.source);
   const workflow = flow.workflow;
   if (!workflow) return { ...row, members: [], inputs: [], place: "worktree", copy: [], brief: "", runs: shown, source };
@@ -544,6 +545,131 @@ export function skillView(home: HomePaths, cwd: string, name: string, project?: 
   const skill = pickRow(places, skillsOf(places), name, project);
   if (!skill) return undefined;
   return { ...skillRowOf(skill, agentsOf(places)), body: redactKnownCredentials(skill.body) };
+}
+
+// sous catalog.
+
+/** A harness as sous catalog shows it. It is ready when its program is found, its version is one the adapter supports, and it lists its models. */
+interface HarnessLine {
+  name: Program;
+  state: "ready" | "missing" | "unsupported" | "failing";
+  version?: string;
+  /** Why it is not ready, as the adapter or the program says it. */
+  problem?: string;
+  models: string[];
+  efforts: string[];
+}
+
+async function harnessLine(name: Program, harness: Harness): Promise<HarnessLine> {
+  const efforts = EFFORTS[name];
+  const found = harness.find();
+  if ("problem" in found) return { name, state: "missing", problem: found.problem, models: [], efforts };
+  const { version, problem } = await harness.version(found.path);
+  if (problem !== undefined) return keep({ name, state: "unsupported", version, problem, models: [], efforts });
+  try {
+    const models = await harness.models();
+    if (models.length) return keep({ name, state: "ready", version, models, efforts });
+    return keep({ name, state: "failing", version, problem: `${PROGRAM_NAMES[name]} listed no models.`, models: [], efforts });
+  } catch (error) {
+    return keep({ name, state: "failing", version, problem: error instanceof Error ? error.message : String(error), models: [], efforts });
+  }
+}
+
+/** A workflow `sous run <name>` would load. problems is there when its file does not load or cannot be read. */
+interface WorkflowLine {
+  name: string;
+  scope: "project" | "home";
+  file: string;
+  description?: string;
+  inputs: Array<{ name: string; required: boolean; default?: string }>;
+  members: string[];
+  problems?: string[];
+}
+
+/** The workflow `sous run <name>` would load. A file that cannot be read is a row with that problem. */
+function workflowLine(home: HomePaths, projectDir: string, name: string): WorkflowLine {
+  const file = findWorkflow(name, projectDir, home.workflows)!;
+  const scope = file === join(home.workflows, `${name}.md`) ? "home" : "project";
+  let source: string;
+  try {
+    source = readFileSync(file, "utf8");
+  } catch (error) {
+    return { name, scope, file, inputs: [], members: [], problems: [`${file} cannot be read: ${(error as Error).message.replace(/\.$/, "")}.`] };
+  }
+  const { workflow, problems } = parseWorkflow(source, file);
+  if (!workflow) return { name, scope, file, inputs: [], members: [], problems };
+  const inputs = Object.entries(workflow.inputs).map(([input, spec]) => keep({ name: input, required: spec.required, default: spec.default }));
+  return keep({ name, scope, file, description: workflow.description, inputs, members: memberNames(workflow.team) });
+}
+
+/** An agent `sous run` would use for a member of that name. problem is there when its file does not parse. */
+interface AgentLine {
+  name: string;
+  harness: Program;
+  model?: string;
+  scope: "project" | "home";
+  file: string;
+  description?: string;
+  problem?: string;
+}
+
+const agentLine = (agent: Agent): AgentLine =>
+  keep({ name: agent.name, harness: agent.program, model: agent.read?.agent.model, scope: agent.project ? "project" : "home", file: agent.file, description: agent.description, problem: agent.problem });
+
+/** Rows of cells as lines, after an indent of two. Each cell but a row's last is padded to its column's widest such cell and two spaces, and an empty column takes no room. */
+function columns(rows: string[][]): string[] {
+  const width = (at: number) => Math.max(0, ...rows.filter((row) => at < row.length - 1).map((row) => row[at]!.length));
+  return rows.map((row) => `  ${row.map((cell, at) => (at === row.length - 1 || !width(at) ? cell : cell.padEnd(width(at) + 2))).join("")}`.trimEnd());
+}
+
+/** A title, then its lines, or "none". */
+const section = (title: string, lines: string[]) => [title, ...(lines.length ? lines : ["  none"])];
+
+/** The line, and `text` under it from column `at`, when there is text. */
+const under = (line: string, at: number, text: string | undefined) => (text ? [line, `${" ".repeat(at)}${text}`] : [line]);
+
+/** Text on one line. A program's or a parser's problem can hold newlines, and the text keeps one line per row. */
+const oneLine = (text: string) => text.replace(/\s*\n\s*/g, " ").trim();
+
+/** A workflow's problems, marked, else its description, on one line. */
+const flowNote = (one: WorkflowLine) => (one.problems ? `${one.problems.length === 1 ? "problem" : "problems"}: ${oneLine(one.problems.join(" "))}` : one.description && oneLine(one.description));
+
+/** An agent's description, else its file's problem, marked, on one line. */
+const agentNote = (one: AgentLine) => (one.problem !== undefined ? `problem: ${oneLine(one.problem)}` : oneLine(one.description ?? ""));
+
+function catalogText(harnesses: HarnessLine[], workflows: WorkflowLine[], agents: AgentLine[]): string {
+  // A harness that is not ready shows its problem in place of its version and models.
+  const harnessRows = columns(harnesses.map((one) => (one.state === "ready" ? [one.name, one.state, `${PROGRAM_NAMES[one.name]} ${one.version}`, `models: ${one.models.join(", ")}`] : [one.name, one.state, oneLine(one.problem ?? "")])));
+  const inputs = (one: WorkflowLine) => (one.inputs.length ? `inputs: ${one.inputs.map((input) => input.name + (input.required ? " (required)" : "")).join(", ")}` : "");
+  const flowRows = columns(workflows.map((one) => [one.name, one.scope, inputs(one), one.members.length ? `members: ${one.members.join(", ")}` : ""]));
+  // A workflow's description, or the problems of a file that does not load, sit under its scope.
+  const scopeAt = 2 + Math.max(0, ...workflows.map((one) => one.name.length)) + 2;
+  const agentRows = columns(agents.map((one) => [one.name, one.harness, one.model ?? "", one.scope, agentNote(one)]));
+  return [
+    ...section("harnesses", harnessRows.flatMap((line, at) => under(line, line.indexOf("models: "), harnesses[at]!.state === "ready" ? `efforts: ${harnesses[at]!.efforts.join(", ")}` : undefined))),
+    ...section("workflows", flowRows.flatMap((line, at) => under(line, scopeAt, flowNote(workflows[at]!)))),
+    ...section("agents", agentRows),
+  ].join("\n");
+}
+
+/**
+ * sous catalog: the harnesses on this machine, each with its state, version, models and efforts,
+ * and the workflows and agents `sous run` would use in the project, each name once with the file
+ * that wins, by name. The project is the run's in a member's shell, else the current folder.
+ */
+export async function catalog(home: HomePaths, cwd: string, harnessOf: (program: Program) => Harness, json: boolean, out: (text: string) => void): Promise<number> {
+  const mark = memberMark();
+  const projectDir = (mark?.run ? readRecord(runPaths(home, mark.run))?.projectDir : undefined) ?? cwd;
+  const here = projectOf(projectDir);
+  const found = agentsOf({ here, projects: [here] });
+  const names = [...new Set([...(found.get(placeKey(here))?.keys() ?? []), ...(found.get("")?.keys() ?? [])])].sort();
+  const agents = names.map((name) => agentLine(agentFor(found, here, name)!));
+  const workflows = workflowNames(projectDir, home.workflows)
+    .sort()
+    .map((name) => workflowLine(home, projectDir, name));
+  const harnesses = await Promise.all((["claude", "codex"] as const).map((name) => harnessLine(name, harnessOf(name))));
+  out(json ? JSON.stringify({ harnesses, workflows, agents }, null, 2) : catalogText(harnesses, workflows, agents));
+  return 0;
 }
 
 // MCP servers.

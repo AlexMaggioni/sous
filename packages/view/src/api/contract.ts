@@ -23,7 +23,9 @@ export interface Join { run: string; member: string; can: boolean; why?: string;
 export interface Home { // GET /api/home
   version: string; // home.ts VERSION
   here: Project; // new B4, the folder sous serve started in
-  projects: Project[]; // new B4, api.ts knownProjects, here first
+  // new B4, api.ts knownProjects, here first. folderOnly marks a project with no git commit, place.ts
+  // hasCommit, where a run can only work in the folder.
+  projects: Array<Project & { folderOnly?: true }>;
   runs: RunRow[]; // helpers.ts topRuns, newest first
   userHome: string; // new, home.ts userHome, the person's home folder, so the page shows a path under it as ~/...
   schedules: ScheduleRow[]; // schedules.ts scheduleRows, the entries that are on or held, by next time, held last
@@ -59,13 +61,23 @@ export interface HelperRow {
   last?: string; // new, api.ts lastSaid of the helper run's team.start
   joined: boolean; // new, that member's MemberState.hold has a live pid
   join: Join; // new B6
+  why?: string; // RunRecord.parent.why of the helper run, the starter's reason
+  // api.ts helperRow: workflow when RunRecord.workflow is set, agent when its one member has an agent file
+  kind: "session" | "agent" | "workflow";
+  workflow?: RunWorkflow; // the helper run's RunRecord.workflow, through api.ts workflowOf
+  members: HelperMember[]; // the helper run's members in team order, without setup and the overseer
+  place: "worktree" | "folder"; folder: string; branch?: string; // the helper run's RunRecord
 }
+// A helper's member: its agent's program, and the member's model and effort, else its agent's.
+export interface HelperMember { name: string; harness: Program; model?: string; effort?: string }
+// RunRecord.workflow. made is new, api.ts workflowOf: the file is in neither .sous/workflows nor the home's workflows.
+export interface RunWorkflow { name: string; file: string; made?: true }
 
 export interface Run extends RunRow { // GET /api/runs/<id>
   // RunRecord's fields of the same name
   folder: string; place: "worktree" | "folder"; branch?: string; brief: string; handsOff: boolean;
-  workflow?: { name: string; file: string }; inputs: Record<string, string>;
-  limit?: { member: string; until: string }; parent?: { run: string; member: string; name: string };
+  workflow?: RunWorkflow; inputs: Record<string, string>;
+  limit?: { member: string; until: string }; parent?: { run: string; member: string; name: string; why?: string };
   team?: TeamGraph; // new, api.ts graphOf. None for a session (decision 8).
   members: MemberView[]; // workflow.ts Team.members, setup first
   thread: ThreadEntry[]; // store.ts readThread, through api.ts threadOf

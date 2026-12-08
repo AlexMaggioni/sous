@@ -8,7 +8,7 @@
 // the only parts that read the disk.
 
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
-import { basename, isAbsolute, join, resolve } from "node:path";
+import { basename, dirname, isAbsolute, join, resolve } from "node:path";
 import { parse as parseYaml } from "yaml";
 import { next, parseCron } from "./cron.js";
 
@@ -111,6 +111,7 @@ const SOUS_COMMANDS = [
   "resume",
   "discard",
   "check",
+  "catalog",
   "serve",
   "schedule",
   "service",
@@ -410,10 +411,10 @@ export function parseWorkflow(source: string, file: string): ParsedWorkflow {
   return { workflow, ...read, problems };
 }
 
-/** True when `value` is a run's given inputs: an object whose values are all strings. */
 /** Whether a word is a place a run works in: worktree or folder. */
-export const isPlace = (word: unknown): word is "worktree" | "folder" => word === "worktree" || word === "folder";
+export const isPlace = (word: unknown): word is Workflow["place"] => word === "worktree" || word === "folder";
 
+/** True when `value` is a run's given inputs: an object whose values are all strings. */
 export function isInputs(value: unknown): value is Record<string, string> {
   return isMap(value) && Object.values(value).every((one) => typeof one === "string");
 }
@@ -444,6 +445,15 @@ export function bindInputs(
   return { inputs, brief, problems, missing };
 }
 
+/** The folders findWorkflow reads a workflow from by its name: the project's .sous/workflows, then the home's workflows. */
+const workflowFolders = (projectDir: string, homeWorkflows: string): string[] => [join(projectDir, ".sous", "workflows"), homeWorkflows];
+
+/**
+ * Whether a run's workflow file is in neither of workflowFolders, such as a file a member wrote and
+ * started by its path: the workflow was made for that run.
+ */
+export const madeForRun = (file: string, projectDir: string, homeWorkflows: string): boolean => !workflowFolders(projectDir, homeWorkflows).some((dir) => resolve(dir) === dirname(resolve(file)));
+
 /**
  * The workflow file a name stands for: a path to an existing .md file, else
  * <project>/.sous/workflows/<name>.md, else <home>/workflows/<name>.md. Undefined when none exists.
@@ -454,7 +464,9 @@ export function findWorkflow(name: string, projectDir: string, homeWorkflows: st
     return existsSync(file) ? file : undefined;
   }
   if (!/^[A-Za-z0-9._-]+$/.test(name)) return undefined;
-  return [join(projectDir, ".sous", "workflows", `${name}.md`), join(homeWorkflows, `${name}.md`)].find((file) => existsSync(file));
+  return workflowFolders(projectDir, homeWorkflows)
+    .map((dir) => join(dir, `${name}.md`))
+    .find((file) => existsSync(file));
 }
 
 /**
@@ -463,7 +475,7 @@ export function findWorkflow(name: string, projectDir: string, homeWorkflows: st
  * missing folder has none.
  */
 export function workflowNames(projectDir: string, homeWorkflows: string): string[] {
-  const names = [join(projectDir, ".sous", "workflows"), homeWorkflows].flatMap((dir) => {
+  const names = workflowFolders(projectDir, homeWorkflows).flatMap((dir) => {
     let files: string[];
     try {
       files = readdirSync(dir);

@@ -581,11 +581,11 @@ agents
   the home's Claude folders, the project's `.codex/agents`, then the home's. So a home Claude
   agent wins over a project Codex agent of the same name. The project is the run's project in a
   member's shell (`SOUS_RUN_ID`), and the current folder's otherwise.
-- catalog.ts already builds these rows for the page's Build lists: `workflowRows` and `agentRows`
-  for every known project and the home (catalog.ts:467-505), and `agentFor` picks the agent a
-  member uses in `resolveAgent`'s order (catalog.ts:209-214). The command reuses them, keeps the
-  rows of one project and the home, and adds the harnesses. Its code goes in catalog.ts, which
-  has 690 lines of the 850 a file may have, and the file's row in the Inside table
+- The command reads the files as `sous run` does. `agentsOf` reads the agent files of the project
+  and the home, and `agentFor` picks the agent a member uses in `resolveAgent`'s order
+  (catalog.ts:209-214). `workflowNames` names the workflows, and `findWorkflow` gives the file
+  each name loads (workflow.ts). The command adds the harnesses. Its code goes in catalog.ts,
+  which has 690 lines of the 850 a file may have, and the file's row in the Inside table
   (`packages/cli/README.md:77`) names the command.
 - It starts both programs to read their models, so it takes a few seconds. The skill says so.
   `sous catalog --help` prints the whole help, as every command's `--help` does (main.ts:836).
@@ -944,7 +944,7 @@ with `sous tell`.
 | New record fields | 4 | `parent.why`, `asked`, `by`, `harness` |
 | New concepts | 1 | a helper's person is its starter |
 | New file formats | 0 | a team on the fly is a workflow file |
-| Changes to `harnesses` | 0 | unless open point 8 needs a login check |
+| Changes to `harnesses` | 1 | `models()` takes a time limit, and its failure gives what the program printed. No new method |
 
 Why each addition:
 
@@ -987,8 +987,9 @@ What it reuses:
 - The `sous:` line as the one limit on a member's commands (limits.ts:23-42).
 - The page's helper card and helper row (`packages/view/src/api/contract.ts:55-62`).
 
-The package boundaries hold. `harnesses` does not change. `view` gets fields in its contract and
-its card. No new file reads `process.env` or the home folder, which stay in `home.ts` and
+The package boundaries hold. `harnesses` gets no new method. Its `models()` stops a program that
+gives no list in its time limit, and a program that fails gives what it printed. `view` gets
+fields in its contract and its card. No new file reads `process.env` or the home folder, which stay in `home.ts` and
 `command.ts` (`test/architecture.test.mjs:110-122`).
 
 ### Amendments to teams DESIGN.md
@@ -1062,7 +1063,8 @@ log each turn's program, model and effort (`packages/cli/test/helpers/world.ts:5
    name check. Proof: `place-word.test.ts`: `--place folder` works in the project, `place:
    "worktree"` branches from the starter's HEAD, the starter's word wins over the file, a folder
    outside git is refused for both, and `sous check` names an input called `place`.
-4. **`sous catalog`.** The command's code goes in catalog.ts and reuses its rows. Proof:
+4. **`sous catalog`.** The command's code goes in catalog.ts and reuses `agentsOf`, `agentFor`,
+   `workflowNames` and `findWorkflow`. Proof:
    `catalog-command.test.ts`: it lists both fakes as ready with their models and efforts, a
    missing program with its problem, each workflow and agent once with the file `sous run` would
    use, a home Claude agent over a project Codex agent of the same name, the run's project from a
@@ -1394,10 +1396,49 @@ from this file.
     among them, since `--set setup.model=haiku` works. `start` reads its settings before sous adds
     those two, so its list names the helper's own members. The form with no member leaves them
     out, as 5.3 says. It also works when the one member is named `model`, `effort` or `harness`.
-  Texts the design left open: "Claude Code gave no list of its models in N ms." and its Codex
+  Texts the design left open: "Claude Code gave no list of its models in N seconds." and its Codex
   twin for a late list, "`set` takes a list of settings, each as
   [<member>.]<key>=<value>, such as ["model=opus"]." for a `set` that is not a list of strings,
   "`why` takes one line of text." for a `why` that is not a string or holds a line break,
   "--place takes worktree or folder." for `sous run`, "The place is not worktree or folder." for
   the start request, and "A run in a worktree needs a git repository with a commit, and <folder>
   is in none. Start it in the folder." for the page's start of a worktree outside git.
+- 2026-12-08, ticket 3 (stage 4, and the parts of stage 9 it shows): `sous catalog [--json]` lists
+  the harnesses, workflows and agents of 5.8, and `catalog` joins the `sous:` line's words. The
+  help has its line and drops the line on agent files. A helper's card shows its reason, its
+  kind, each member's settings, its folder and its branch. A helper's page says who started it,
+  in which run and why. A workflow outside the workflow folders reads "made for this run" with no
+  link. Start has "Where it works", which shows the workflow's place, else a new worktree, and
+  sends `place` only when the person picks one. In a project with no git commit it shows This
+  folder and sends it, and a new worktree cannot be picked. A helper's card in a session run opens
+  beside the solo card, since a session has no graph. Open point 8 took its default: "ready" is
+  found, a supported version and a list of models, with no new method. `models()` now rejects
+  with what the program printed when it fails, and states its limit in seconds. `--set` reads its
+  settings through one function, `checkedSettings`, and `planRun` holds the one worktree check, in
+  the page's words for the page. Changes from this file:
+  - Section 10 counts one change to `harnesses`, the time limit and the failure text of
+    `models()`.
+  - The catalog's JSON also has `problems` on a workflow that does not load or cannot be read,
+    and `problem` on an agent file that does not parse. The text shows them in place of the
+    description, on one line, marked `problem:` or `problems:`, so each row keeps one line. A
+    workflow file that cannot be read gives "<file> cannot be read: <why>.".
+  - `HelperRow` has `why`, `kind`, `workflow`, `members`, `place`, `folder` and `branch`. A run's
+    `workflow` has `made` when its file is outside the workflow folders.
+  - Home's `projects` marks a project with no git commit `folderOnly`, from `hasCommit`, so Start
+    knows a run there works in the folder.
+  - 5.8 and stage 4 said the command reuses `workflowRows` and `agentRows`. Those rows cover every
+    known project and pass over a file they cannot read, so the command reuses `agentsOf`,
+    `agentFor`, `workflowNames` and `findWorkflow`, the functions `sous run` reads with.
+  - `models()` on Codex rejects with the server's error answer while the server still runs, and
+    with what it printed on stderr once it has ended.
+  Texts and choices the design left open: the states `ready`, `missing`, `unsupported` and
+  `failing`, where a program that lists no models is failing with "<Program> listed no models.";
+  "Claude Code could not list its models: <what it printed>" and its Codex twin; the catalog
+  exits 0 when a harness is not ready, shows the efforts of a ready one only, and prints "none"
+  under an empty part; a workflow's name is its file's name, as `sous run` takes it; a helper is
+  an agent when it has one member with an agent file; a member with no model shows "the program's
+  default model" on both cards; a helper that works in its starter's worktree shows "Works in"
+  and the folder, as every folder run does, since the branch is the starter's run's; and the
+  place's hint, "In a new worktree, the run works on a branch sous/<run> of its own. In this
+  folder, it works on the branch the project has checked out.", or in a project with no commit,
+  "The project has no git commit to branch from, so the run works in this folder."

@@ -3,7 +3,7 @@
 import { StepFailure } from "../failure.js";
 import { Held } from "../held.js";
 import { findProgram } from "../lookup.js";
-import { MODELS_MS, withTimeout } from "../timeout.js";
+import { Late, MODELS_MS, SAID_MS, seconds, within, withTimeout } from "../timeout.js";
 import type { Account, FindOptions, Found, Harness, Step, StepEvents } from "../types.js";
 import type { ModelListResponse } from "./generated/v2/ModelListResponse.js";
 import { CODEX, codexEnv, codexLogin, codexPlaces, codexVersion } from "./program.js";
@@ -48,9 +48,16 @@ export function createCodexHarness(lookup: FindOptions = {}): Harness {
         return models;
       };
       try {
-        const models = await withTimeout(list(), limitMs);
-        if (!models) throw new Error(`Codex gave no list of its models in ${limitMs} ms.`);
-        return models;
+        return await within(list(), limitMs, `Codex gave no list of its models in ${seconds(limitMs)}.`);
+      } catch (error) {
+        if (error instanceof Late) throw error;
+        const answer = error instanceof Error ? error.message : String(error);
+        // A server that still runs answered with an error, and that answer is the problem. What it
+        // printed on stderr is its log.
+        if (server.running) throw new Error(`Codex could not list its models: ${answer}`);
+        // The program ended first. Its streams close after it exits, with the rest of what it said.
+        await withTimeout(server.closed, SAID_MS);
+        throw new Error(`Codex could not list its models: ${server.stderr.trim() || answer}`);
       } finally {
         await server.close();
       }

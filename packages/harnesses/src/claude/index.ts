@@ -3,7 +3,7 @@
 import { query, type SDKUserMessage } from "@anthropic-ai/claude-agent-sdk";
 import { StepFailure } from "../failure.js";
 import { findProgram } from "../lookup.js";
-import { MODELS_MS, withTimeout } from "../timeout.js";
+import { Late, MODELS_MS, seconds, within } from "../timeout.js";
 import type { Account, FindOptions, Found, Harness, Step, StepEvents } from "../types.js";
 import { CLAUDE, claudeEnv, claudeLogin, claudePlaces, claudeVersion } from "./program.js";
 import { Held } from "../held.js";
@@ -39,11 +39,19 @@ export function createClaudeHarness(lookup: FindOptions = {}): Harness {
       async function* prompt(): AsyncGenerator<SDKUserMessage> {
         await never;
       }
-      const q = query({ prompt: prompt(), options: { pathToClaudeCodeExecutable: path, env: claudeEnv(account), settingSources: ["user", "project", "local"] } });
+      // What the program prints on stderr says why it failed, such as a missing login. The SDK's
+      // own spawn reports the exit only once stderr has closed, so the text is whole by then.
+      let said = "";
+      const q = query({
+        prompt: prompt(),
+        options: { pathToClaudeCodeExecutable: path, env: claudeEnv(account), settingSources: ["user", "project", "local"], stderr: (text) => (said = (said + text).slice(-8000)) },
+      });
       try {
-        const models = await withTimeout(q.supportedModels(), limitMs);
-        if (!models) throw new Error(`Claude Code gave no list of its models in ${limitMs} ms.`);
+        const models = await within(q.supportedModels(), limitMs, `Claude Code gave no list of its models in ${seconds(limitMs)}.`);
         return models.map((row) => row.value);
+      } catch (error) {
+        if (error instanceof Late) throw error;
+        throw new Error(`Claude Code could not list its models: ${said.trim() || (error instanceof Error ? error.message : String(error))}`);
       } finally {
         release();
         q.close();

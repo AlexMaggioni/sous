@@ -6,17 +6,18 @@ import type { AppId, Project, StartRequest } from "@sous-run/view";
 import { existsSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { agentProblems, resolveAgent, resolveTeam } from "./agents.js";
+import { catalog } from "./catalog.js";
 import { joinApps, openIn, runByHand, shellWord } from "./command.js";
 import { runEnv } from "./env.js";
 import { Problem, Usage } from "./errors.js";
 import { helperTree, stopTree, topRuns } from "./helpers.js";
-import { endLeftovers, joinTeam, launchRun, loadWorkflow, sleep, startWorker, type Launch } from "./runs.js";
+import { addSousMembers, endLeftovers, launchRun, loadWorkflow, sleep, startWorker, type Launch } from "./runs.js";
 import { forgetMemberMark, homePaths, memberMark, pinHome, VERSION, type HomePaths } from "./home.js";
 import { limit } from "./limits.js";
 import { hasCommit, memberPlaceId, removePlace } from "./place.js";
 import { round, schedule, scheduleFromPage, type RoundDeps } from "./schedules.js";
 import { serve, type Answer, type PageAction } from "./serve.js";
-import { applySettings, membersOf, offerReader, programsAsked, readSettings, type Setting } from "./settings.js";
+import { applySettings, checkedSettings, membersOf, offerReader, type Setting } from "./settings.js";
 import { installService, serviceInstalled, serviceSetup, serviceStatus, uninstallService } from "./service.js";
 import { joinRefusal, listLine, logEntries, needsYou, openQuestion, shownStatus, statusJson, statusText, threadLine, type Shown } from "./show.js";
 import {
@@ -38,7 +39,7 @@ import {
   type RunRecord,
 } from "./store.js";
 import { installSkill, skillStatus, staleNote, uninstallSkill } from "./skill.js";
-import { APPROVED } from "./words.js";
+import { APPROVED, joined } from "./words.js";
 import { harnessMaker, runWorker } from "./worker.js";
 import { DONE, findOldWorkflow, findWorkflow, isPlace, OVERSEER, PERSON, promptTeam, SETUP, teamOfNames } from "./workflow.js";
 
@@ -59,12 +60,12 @@ const HELP = `sous runs a team of agent sessions that hand work to each other, i
   sous stop <run>, sous resume <run>   stop and keep the sessions; go on after a stop or a kill
   sous discard <run>, sous version     delete an ended run, its worktrees and branches; the version
   sous check <workflow|agent> [--input value]   name the file's problems; exit 1 if it has any
+  sous catalog [--json]                the harnesses ready here, their models, workflows and agents
   sous serve [--port N] [--no-open]    a page of the runs, to watch, answer and approve them
   sous schedule [on|off <workflow>] [--json]   turn a workflow's schedule on or off, or list them
   sous service install|uninstall|status [--json]   sous serve at login
   sous skill install|uninstall|status [--json]     the skill that tells agents how to drive sous
 Members call handoff(to, message) and start(name, prompt) for a helper; sous: limits their commands.
-Agent files: .claude/agents/<name>.md, ~/.claude/agents/<name>.md, .codex/agents/<name>.toml.
 wait and run --wait exit 0 done, 1 failed, 2 wrong call, 3 waits for you, 4 stopped, 5 timed out.`;
 
 interface Parsed {
@@ -203,12 +204,17 @@ function teamOf(home: HomePaths, parsed: Parsed, cwd: string, fired = false) {
 /**
  * The launch of the run sous run names, in a new worktree of the project or in the project folder.
  * --place wins over the workflow's line, and --place worktree needs a git repository with a commit.
- * A run that a schedule fires has the schedule's mark, which the record keeps.
+ * Its refusal from the page names no flag, since the page has none. A run that a schedule fires has
+ * the schedule's mark, which the record keeps.
  */
-function planRun(home: HomePaths, parsed: Parsed, cwd: string, schedule?: RunRecord["schedule"]): Launch {
+function planRun(home: HomePaths, parsed: Parsed, cwd: string, by: { schedule?: RunRecord["schedule"]; page?: true } = {}): Launch {
+  const { schedule } = by;
   const asked = parsed.flags.place;
   if (asked !== undefined && !isPlace(asked)) throw new Usage("--place takes worktree or folder.");
-  if (asked === "worktree" && !hasCommit(cwd)) throw new Usage(`--place worktree needs a git repository with a commit, and ${cwd} is in none. Leave --place out to work in the folder.`);
+  if (asked === "worktree" && !hasCommit(cwd)) {
+    const start = by.page ? "A run in a worktree needs" : "--place worktree needs";
+    throw new Usage(`${start} a git repository with a commit, and ${cwd} is in none. ${by.page ? "Start it in the folder." : "Leave --place out to work in the folder."}`);
+  }
   const { team, place: said, copy, brief, inputs, workflow } = teamOf(home, parsed, cwd, schedule !== undefined);
   const place = asked ?? said;
   const envFile = typeof parsed.flags["env-file"] === "string" ? resolve(cwd, parsed.flags["env-file"]) : undefined;
@@ -239,9 +245,8 @@ function planRun(home: HomePaths, parsed: Parsed, cwd: string, schedule?: RunRec
 async function settleSets(home: HomePaths, launch: Launch, sets: string[]): Promise<void> {
   if (!sets.length) return;
   const copied = { ...launch, team: structuredClone(launch.team) };
-  const { agents, added } = joinTeam(copied);
-  const offers = await offerReader(harnessMaker(home))(programsAsked(sets, copied.team, agents, { by: "run", added }));
-  const settings = readSettings(sets, copied.team, agents, { by: "run", offers, added });
+  const { agents, added } = addSousMembers(copied);
+  const settings = await checkedSettings(sets, copied.team, agents, { by: "run", added }, offerReader(harnessMaker(home)));
   launch.settle = (team, agents) => applySettings(team, agents, settings);
 }
 
@@ -260,7 +265,7 @@ function scheduleDeps(home: HomePaths): RoundDeps {
       const parsed: Parsed = { positionals: [workflow], flags: {}, many: {}, inputs: { ...on.inputs } };
       if (on.handsOff) parsed.flags["hands-off"] = true;
       if (on.overseer !== undefined) parsed.flags.overseer = on.overseer;
-      return launchRun(planRun(home, parsed, project, { project, workflow, minute })).id;
+      return launchRun(planRun(home, parsed, project, { schedule: { project, workflow, minute } })).id;
     },
   };
 }
@@ -298,8 +303,7 @@ const WORKFLOW_NAME = /^\w[\w.-]*$/;
  * Starts the run the page's Start asks for, in a known project's folder, as sous run would there.
  * A session's team is its agent, or agent when none is picked, so its prompt is never read as a
  * workflow's name. A team is a chain of its agents with the brief. A workflow must be found by
- * name in the project or in the home's workflows. A worktree needs a git repository with a commit,
- * and its refusal names no flag, since the page has none.
+ * name in the project or in the home's workflows. planRun reads the place in the page's words.
  */
 function startFromPage(home: HomePaths, request: StartRequest, projects: Project[]): RunPaths {
   const project = projects.find((known) => known.dir === request.project);
@@ -318,9 +322,8 @@ function startFromPage(home: HomePaths, request: StartRequest, projects: Project
     parsed.positionals.push(request.workflow);
     parsed.inputs = { ...request.inputs };
   }
-  if (request.place === "worktree" && !hasCommit(project.dir)) throw new Usage(`A run in a worktree needs a git repository with a commit, and ${project.dir} is in none. Start it in the folder.`);
   if (request.place !== undefined) parsed.flags.place = request.place;
-  return launchRun(planRun(home, parsed, project.dir));
+  return launchRun(planRun(home, parsed, project.dir, { page: true }));
 }
 
 /**
@@ -395,9 +398,6 @@ function receiverOf(run: RunPaths, record: RunRecord): string {
   return record.team.start;
 }
 
-/** Names as a sentence lists them: a, b and c. */
-const listed = (names: string[]) => (names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names.at(-1)}` : names[0]!);
-
 /**
  * Sends a message from the person to members, or to the receiver when `to` is undefined. A run that
  * waits goes on, a running one gets it in the member's turn or next turn, and one that stopped keeps
@@ -416,7 +416,7 @@ function send(run: RunPaths, to: string[] | undefined, text: string, io: Io): nu
     if (targets.includes(record.team.start)) appendBrief(run, record);
     for (const target of targets) answer(run, target);
     if (status === "waiting") startWorker(run, record.projectDir);
-    const names = listed(targets);
+    const names = joined(targets);
     if (status === "waiting" || status === "running") io.out(`Sent to ${names}.`);
     else io.out(`Sent to ${names}. Run ${record.id} is ${status}, so the message waits for sous resume ${record.id}.`);
     return 0;
@@ -454,7 +454,7 @@ function approve(home: HomePaths, args: string[], io: Io): number {
     const open = readMessages(run).filter((m) => m.to === PERSON && !m.read && m.approval && (member === undefined || m.from === member));
     if (open.length === 0) throw new Problem(`Nothing in run ${id} waits for your approval${member === undefined ? "" : ` from ${member}`}.`);
     const senders = [...new Set(open.map((m) => m.from))];
-    if (senders.length > 1) throw new Usage(`${senders.slice(0, -1).join(", ")} and ${senders.at(-1)} wait for your approval in run ${id}. Name one: sous approve ${id} <member>.`);
+    if (senders.length > 1) throw new Usage(`${joined(senders)} wait for your approval in run ${id}. Name one: sous approve ${id} <member>.`);
     return send(run, [senders[0]!], note ? `${APPROVED}\n\n${note}` : APPROVED, io);
   });
 }
@@ -611,8 +611,7 @@ async function resume(home: HomePaths, args: string[], io: Io): Promise<number> 
   if (status === "running") throw new Problem(`Run ${record.id} runs already.`);
   const sets = parsed.many.set ?? [];
   const added = [...(record.setup ? [SETUP] : []), ...(record.overseer !== undefined ? [record.overseer] : [])];
-  const offers = sets.length ? await offerReader(harnessMaker(home))(programsAsked(sets, record.team, record.agents, { by: "resume", added })) : {};
-  await resumeOne(run, readSettings(sets, record.team, record.agents, { by: "resume", offers, added }));
+  await resumeOne(run, await checkedSettings(sets, record.team, record.agents, { by: "resume", added }, offerReader(harnessMaker(home))));
   io.out(`Run ${record.id} goes on.`);
   let code = 0;
   for (const { run: child, helper } of helperTree(run)) {
@@ -739,6 +738,11 @@ async function command(name: string, args: string[], home: HomePaths, io: Io): P
       const port = parsed.flags.port === undefined ? undefined : Number(parsed.flags.port);
       if (port !== undefined && !(Number.isInteger(port) && port >= 0 && port <= 65535)) throw new Usage("--port takes a port number from 0 to 65535.");
       return serve(home, { port, open: !parsed.flags["no-open"], cwd: process.cwd(), round: (now) => round(home, now, scheduleDeps(home)), service: () => serviceInstalled(serviceSetup(home, [])) }, (action) => pageAction(home, action), io);
+    }
+    case "catalog": {
+      const parsed = parseArgs(args, { json: false });
+      if (parsed.positionals.length) throw new Usage("sous catalog takes only --json.");
+      return catalog(home, cwd, harnessMaker(home), parsed.flags.json === true, io.out);
     }
     case "schedule": {
       const parsed = parseArgs(args, { json: false });

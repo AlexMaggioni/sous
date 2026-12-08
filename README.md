@@ -53,7 +53,8 @@ go around again. `sous` does that carrying for you.
 - **Claude Code and Codex on one team.** A Codex agent can check what a Claude Code agent wrote.
   A member without an agent file runs on either one, with `harness: codex` in the workflow or
   `--set harness=codex` on the command line. Both use your own logins. There's no service to host
-  and no API key to add.
+  and no API key to add. `sous catalog` shows which of the two is ready on your machine, with the
+  models it lists, and the workflows and agents a run here can use.
 - **It runs in the background.** Several teams can work at once, each in a git worktree of its own.
   You can join any member's session in your terminal and talk to it, and the run carries on when
   you leave. Turn on a workflow's cron line and it'll start on its own while `sous serve` runs,
@@ -169,7 +170,8 @@ from there.
 </p>
 
 Open a run to see the team as a graph, with the conversation beside it. Click a member to see what
-it's working on, and press Join to open its own Claude Code or Codex session in your terminal.
+it's working on, and press Join to open its own Claude Code or Codex session in your terminal. A
+helper's card says why its starter started it, what it runs on, and the folder it works in.
 
 <p align="center">
   <picture>

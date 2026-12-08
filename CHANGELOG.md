@@ -30,12 +30,39 @@
   in `set`. `sous check` names a `harness` line on a member with an agent file. `sous resume`
   refuses a harness.
 - sous checks `--set model=<name>` against the list the program gives, and exits 2 on a model it
-  doesn't list. On Claude Code, a name that starts with `claude-` passes. When sous can't read the
-  list, it skips the check.
+  doesn't list. On Claude Code, a name that starts with `claude-` passes. Reading the list can hold
+  `sous run` or `sous resume` for up to ten seconds. When sous can't read the list, or the list is
+  empty, it skips the check.
 - `sous run --place worktree|folder` sets where a run works, over the workflow's `place` line.
   `--place worktree` needs a git repository with a commit. The page's start request takes `place`
   too.
 - A workflow input named `place` is now a problem, since `--place` could never give it. Rename it.
+
+### `sous catalog`
+
+- `sous catalog [--json]` lists the harnesses ready here, each with its version, models and
+  efforts, and the workflows and agents a run in this project can use, each once with the file
+  `sous run` would pick. It calls no model. It starts both programs to read their models, so it
+  takes a few seconds.
+- A harness that is not ready shows its problem. A program that fails as sous reads its models
+  gives what it printed, and one that gives no list says so after ten seconds.
+- A workflow file that doesn't load or can't be read shows `problem:` or `problems:` under its
+  row, and an agent file that doesn't parse shows `problem:` in place of its description, each on
+  one line.
+- In a member's shell, the catalog reads the run's project.
+- `sous help` lists `sous catalog`, and drops the line on agent files.
+
+### The page
+
+- A helper's card shows why its starter started it, whether it is a plain session, an agent or a
+  workflow, each member's program, model and effort, and its folder and branch.
+- A helper's page says "Started by <member> in run <id>: <why>" in its head, and links to the
+  starter's run.
+- A workflow file outside the workflow folders reads "made for this run", and its name is no
+  link.
+- Start has "Where it works", with "A new worktree" and "This folder". It shows the workflow's
+  `place` line, else a new worktree, and sends `place` only when you pick one. In a project with
+  no git commit it shows "This folder" and says why, since a worktree has nothing to branch from.
 
 ## 0.2.0 (2026-12-07)
 

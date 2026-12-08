@@ -12,10 +12,13 @@ import { PHONE, useMedia } from "../ui/use-media.ts";
 // first button or link takes focus when it opens, with no scroll. A card that `enter`s grows in
 // as it opens (style.css .pop.enter): Base UI plays no open transition for a popup that mounts open.
 
-/** The graph node of `id`, a .react-flow__node with that data-id, else the canvas. */
+/**
+ * The graph node of `id`, a .react-flow__node with that data-id, else the canvas. A session has no
+ * graph, so a card there, such as a helper's opened from the thread, sits beside its solo card.
+ */
 function nodeOf(id: string): HTMLElement | null {
   const nodes = document.querySelectorAll<HTMLElement>("#canvas .react-flow__node");
-  return [...nodes].find((node) => node.dataset.id === id) ?? document.getElementById("canvas");
+  return [...nodes].find((node) => node.dataset.id === id) ?? document.getElementById("canvas") ?? document.querySelector<HTMLElement>("#canvas-wrap .solo");
 }
 
 /** The control of the graph node `id`: its button, else the node, else the canvas. */

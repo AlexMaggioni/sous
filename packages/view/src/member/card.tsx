@@ -1,6 +1,7 @@
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useId, type ReactNode } from "react";
 import type { MemberView, Run } from "../api/contract.ts";
+import { modelText } from "../format.ts";
 import { ENDED, memberLine } from "../pages/solo-card.tsx";
 import { AvatarSvg } from "../ui/avatar.tsx";
 import { MemberIcon } from "../ui/icons.tsx";
@@ -93,7 +94,7 @@ function MemberBody(props: {
         {member.setup ? null : (
           <>
             <dt>Model</dt>
-            <dd>{member.model ? (member.effort ? `${member.model}, ${member.effort} effort` : member.model) : "The program's default model"}</dd>
+            <dd>{modelText(member.model, member.effort)}</dd>
           </>
         )}
         {member.fresh ? (

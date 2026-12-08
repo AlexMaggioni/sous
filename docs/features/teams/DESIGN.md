@@ -220,6 +220,7 @@ work lit.
 | `sous resume <run>` | go on |
 | `sous discard <run>` | delete the run's folder and branches |
 | `sous check <workflow>` | read a workflow file and name what is wrong |
+| `sous catalog` | the harnesses ready here with their models, and the workflows and agents a run here can use |
 | `sous workflows` | the saved workflows |
 | `sous serve` | the page |
 | `sous doctor` | check the installed programs, and with `--live` run a real turn that runs a shell command and lists the member's tools |

@@ -25,6 +25,11 @@ const SIZES: Array<{ size: Size; label: string; text: string }> = [
 ];
 
 const NO_AGENT = "None, a plain Claude Code session";
+type Place = NonNullable<StartRequest["place"]>;
+const PLACES: Array<{ place: Place; label: string }> = [
+  { place: "worktree", label: "A new worktree" },
+  { place: "folder", label: "This folder" },
+];
 const NO_AGENTS = "No agents found. Add one to .claude/agents.";
 
 /** A row of the user's, or of the project at `dir`, as resolveAgent and findWorkflow read them. */
@@ -89,11 +94,14 @@ function StartForm({ home, size }: { home: Home; size: Size }) {
   const [team, setTeam] = useState<string[]>([]);
   const [brief, setBrief] = useState("");
   const [inputs, setInputs] = useState<Record<string, string>>({});
+  const [place, setPlace] = useState<Place | null>(null);
   const promptBox = useRef<HTMLTextAreaElement>(null);
   const briefBox = useRef<HTMLTextAreaElement>(null);
   const addAgent = useRef<HTMLButtonElement>(null);
 
   const dir = home.projects.some((project) => project.dir === search.project) ? (search.project as string) : home.here.dir;
+  // A project with no git commit has no HEAD for a worktree to branch from, so a run there works in the folder.
+  const folderOnly = home.projects.find((project) => project.dir === dir)?.folderOnly === true;
   const agentsRead = useQuery(agentsQuery()).data;
   const agentRows = (agentsRead ?? []).filter(usable(dir));
   const agents = [...new Set(agentRows.map((row) => row.name))];
@@ -106,22 +114,28 @@ function StartForm({ home, size }: { home: Home; size: Size }) {
   const specs = specLoaded && spec && spec.file === flow.file ? spec.inputs : [];
   const picked = agent !== null && agents.includes(agent) ? agent : null;
   const chosen = team.filter((name) => agents.includes(name));
+  // The place shows the folder in a project with no commit, else the person's pick, else the workflow's place line, else a new worktree.
+  const shownPlace = folderOnly ? "folder" : (place ?? (size === "workflow" && spec && spec.file === flow?.file ? spec.place : "worktree"));
   const valueOf = (name: string) => inputs[`${flow?.file}:${name}`] ?? specs.find((each) => each.name === name)?.default ?? "";
 
   const set = (next: { project?: string; workflow?: string }) => void navigate({ to: "/start", search: (prev) => ({ ...prev, ...next }), replace: true });
   const start = useStartRun();
 
-  /** The request of the form, or none after it focuses the first field it needs. */
+  /**
+   * The request of the form, with the place when the person picked one or the project has no commit,
+   * or none after it focuses the first field it needs.
+   */
   const request = (): StartRequest | undefined => {
+    const where = folderOnly || place ? { place: shownPlace } : {};
     if (size === "session") {
       if (!prompt.trim()) return void promptBox.current?.focus();
-      return { project: dir, size, prompt: prompt.trim(), ...(picked ? { agent: picked } : {}) };
+      return { project: dir, ...where, size, prompt: prompt.trim(), ...(picked ? { agent: picked } : {}) };
     }
     if (size === "team") {
       if (agentsRead && !agents.length) return void toast(NO_AGENTS);
       if (!chosen.length) return void addAgent.current?.focus();
       if (!brief.trim()) return void briefBox.current?.focus();
-      return { project: dir, size, agents: chosen, brief: brief.trim() };
+      return { project: dir, ...where, size, agents: chosen, brief: brief.trim() };
     }
     if (!flow || !specLoaded) return undefined;
     const values: Record<string, string> = {};
@@ -130,7 +144,7 @@ function StartForm({ home, size }: { home: Home; size: Size }) {
       if (value) values[each.name] = value;
       else if (each.required) return void document.getElementById(`${ids}-in-${each.name}`)?.focus();
     }
-    return { project: dir, size, workflow: flow.name, inputs: values };
+    return { project: dir, ...where, size, workflow: flow.name, inputs: values };
   };
   const submit = (event: FormEvent) => {
     event.preventDefault();
@@ -164,8 +178,35 @@ function StartForm({ home, size }: { home: Home; size: Size }) {
           choices={home.projects.map((project) => ({ value: project.dir, label: project.name }))}
           onChange={(value) => value && set({ project: value })}
         />
+      </div>
+      <div className="field">
+        <label id={`${ids}-place`}>Where it works</label>
+        <div>
+          <ToggleGroup
+            className="qbar"
+            aria-labelledby={`${ids}-place`}
+            value={[shownPlace]}
+            onValueChange={(values: Place[]) => {
+              const [next] = values;
+              if (next) setPlace(next);
+            }}
+          >
+            {PLACES.map((each) => (
+              <Toggle key={each.place} value={each.place} disabled={folderOnly && each.place === "worktree"} className={(state) => (state.pressed ? "on" : "")}>
+                {each.label}
+              </Toggle>
+            ))}
+          </ToggleGroup>
+        </div>
         <span className="hint">
-          A run gets its own worktree on a branch <span className="mono">sous/&lt;run&gt;</span>, unless its workflow says it works here.
+          {folderOnly ? (
+            "The project has no git commit to branch from, so the run works in this folder."
+          ) : (
+            <>
+              In a new worktree, the run works on a branch <span className="mono">sous/&lt;run&gt;</span> of its own. In this folder, it works on the branch
+              the project has checked out.
+            </>
+          )}
         </span>
       </div>
       {size === "session" ? (

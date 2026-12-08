@@ -133,7 +133,7 @@ export interface Launch {
  * member's agent. Gives the agents, the names added, and whether setup was. A team with a problem
  * throws.
  */
-export function joinTeam(launch: Launch): { agents: Record<string, ResolvedAgent>; added: string[]; setup: boolean } {
+export function addSousMembers(launch: Launch): { agents: Record<string, ResolvedAgent>; added: string[]; setup: boolean } {
   const { projectDir, team } = launch;
   const own = Object.keys(team.members);
   const setup = launch.place === "worktree" && topOf(launch.from) !== undefined && !Object.hasOwn(team.members, SETUP) && projectHasAgent(SETUP, projectDir);
@@ -154,7 +154,7 @@ export function joinTeam(launch: Launch): { agents: Record<string, ResolvedAgent
 export function launchRun(launch: Launch): RunPaths {
   const { home, projectDir, team } = launch;
   const copied = [...launch.copy, ...projectCopy(projectDir)];
-  const { agents, setup } = joinTeam(launch);
+  const { agents, setup } = addSousMembers(launch);
   launch.settle?.(team, agents);
 
   ensureHome(home);

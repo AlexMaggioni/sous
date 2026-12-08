@@ -139,6 +139,10 @@ const explore: HelperRow = {
   task: "Find where the invoices page builds its table.",
   joined: false,
   join: { run: "r-9h1c", member: "explore", can: true, command: "sous join r-9h1c explore" },
+  kind: "session",
+  members: [{ name: "explore", harness: "claude" }],
+  place: "folder",
+  folder: "/work/web",
 };
 
 test("with the reviewer's need open, its edge to you is E's ask edge and you are asking", () => {

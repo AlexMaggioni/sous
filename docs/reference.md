@@ -21,13 +21,14 @@ Everything your agent and the page do is a command you can type. `sous help` lis
 | `sous stop <run>`, `sous resume <run>` | stops a run and keeps its sessions, and goes on after a stop, a failure or a kill |
 | `sous discard <run>` | deletes a run that ended, with its worktrees and branches |
 | `sous check <workflow or agent>` | names the problems of a workflow or agent file |
+| `sous catalog [--json]` | lists the harnesses ready here with their models and efforts, and the workflows and agents a run here can use |
 | `sous serve [--port N] [--no-open]` | opens the page, and fires the schedules while it runs |
 | `sous schedule [on\|off <workflow>]` | turns a workflow's schedule on or off in this project, or lists the schedules |
 | `sous service install\|uninstall\|status` | installs the service that runs `sous serve` at each login, removes it, or says whether it runs |
 | `sous skill install\|uninstall\|status` | copies the sous skill into the skills folder of Claude Code and of Codex, removes it, or says what each holds |
 
-`--json` on `run`, `status`, `wait`, `schedule`, `service` and `skill` prints JSON for an agent to
-read.
+`--json` on `run`, `status`, `wait`, `catalog`, `schedule`, `service` and `skill` prints JSON for an
+agent to read.
 `--wait` on `run` follows the run and prints its result.
 
 ## How a run works
@@ -122,6 +123,36 @@ Route options:
 run it, such as a bad avatar line. `sous check <agent>` checks one agent file when no workflow has
 that name.
 
+`sous catalog` lists what a run here can use, and calls no model:
+
+```text
+harnesses
+  claude  ready    Claude Code 2.1.330  models: default, sonnet, opus, haiku
+                                        efforts: low, medium, high, xhigh, max
+  codex   missing  Codex is not installed: no codex program on PATH or in /Users/a/.local/bin.
+workflows
+  ticket  project  inputs: ticket (required)  members: implementer, reviewer, verifier
+          Implement a ticket, with tests that must pass and a fresh review.
+agents
+  implementer  claude  sonnet  project  Writes the change and its tests.
+```
+
+- A harness is `ready` when sous finds its program, the version is one sous supports, and the
+  program lists its models. Else it is `missing`, `unsupported` or `failing`, with its problem,
+  such as what the program printed when it failed. The catalog starts both programs to read their
+  models, so it takes a few seconds.
+- Each workflow and agent shows once, with the file `sous run` would use. A workflow is the
+  project's, then the home's. An agent is the project's `.claude/agents`, then your Claude Code
+  folders, then the project's `.codex/agents`, then `~/.codex/agents`. A workflow file that
+  doesn't load or can't be read shows `problem:` or `problems:` under its row, and an agent file
+  that doesn't parse shows `problem:` in place of its description, each on one line.
+- The project is the current folder, or the run's project in a member's shell.
+- `--json` prints `{ harnesses, workflows, agents }`. A harness has `name`, `state`, `version`,
+  `problem`, `models` and `efforts`. A workflow has `name`, `scope`, `file`, `description`,
+  `inputs` and `members`, and an agent `name`, `harness`, `model`, `scope`, `file` and
+  `description`. A workflow that doesn't load has `problems`, and an agent file that doesn't parse
+  has `problem`. The catalog exits 0 also when a harness is not ready.
+
 ## Settings and place
 
 `--set [<member>.]<key>=<value>` on `sous run` and `sous resume` sets a member's `model`, `effort`
@@ -138,7 +169,8 @@ sous run ticket --set reviewer.model=opus --ticket TK-142
   since a session cannot move to another program.
 - An effort must be one the program takes. A model must be in the list the program gives, which
   sous reads without calling a model. On Claude Code a name that starts with `claude-` passes.
-  When sous cannot read the list, it skips the check.
+  Reading the list can hold `sous run` or `sous resume` for up to ten seconds, the time sous gives
+  each program to answer. When sous cannot read the list, or the list is empty, it skips the check.
 - A wrong setting exits 2 and starts nothing, such as
   `sous: --set model=gpt-9: Claude Code has no model gpt-9. It lists: default, sonnet, opus, haiku.`
 
@@ -443,7 +475,12 @@ and your home folder. A click on a group's head folds it, and the page remembers
   Ghostty, whichever this machine has, and Copy command copies the command. The run's head has
   Stop, Resume and Discard.
 - Start begins the three sizes of run: one session from a prompt, a team from agent names, or a
-  workflow with its inputs.
+  workflow with its inputs. "Where it works" picks a new worktree or the project folder. It shows
+  the workflow's `place` line, else a new worktree.
+- A helper's card says why its starter started it, whether it is a plain session, an agent or a
+  workflow, each member's program, model and effort, and its folder and branch. A helper's page
+  says "Started by lead in run <id>: <why>" in its head. A workflow file outside the workflow
+  folders reads "made for this run", and its name is no link.
 - Each agent has an avatar, a shape in a muted color, on the graph, in the thread and in the
   sidebar. `avatar: { shape: hex, color: teal }` in an agent file sets it, or
   `avatar = { shape = "hex", color = "teal" }` in a Codex file. Without the line, sous picks one

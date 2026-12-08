@@ -15,7 +15,7 @@ const PROGRAMS: Program[] = ["claude", "codex"];
 export const PROGRAM_NAMES: Record<Program, string> = { claude: "Claude Code", codex: "Codex" };
 
 /** The effort levels each program takes, as the harnesses check them. */
-const EFFORTS: Record<Program, string[]> = {
+export const EFFORTS: Record<Program, string[]> = {
   claude: ["low", "medium", "high", "xhigh", "max"],
   codex: ["none", "minimal", "low", "medium", "high", "xhigh"],
 };
@@ -62,7 +62,7 @@ export const agentFileText = (member: string, agent: ResolvedAgent) =>
  * a model against the list the program gives. On Claude Code a model that starts with claude-
  * passes, and with no list, or an empty one, the model check is skipped.
  */
-export function readSettings(sets: string[], team: Team, agents: Record<string, ResolvedAgent>, options: SettingsOptions): Setting[] {
+function readSettings(sets: string[], team: Team, agents: Record<string, ResolvedAgent>, options: SettingsOptions): Setting[] {
   const refuse = (set: string, text: string) => new Usage(`${options.by === "start" ? "set" : "--set"} ${set}: ${text}`);
   const subject = options.by === "start" ? "the helper" : "the run";
   const names = Object.keys(team.members);
@@ -117,7 +117,7 @@ const programOf = (settings: Setting[], agents: Record<string, ResolvedAgent>, m
  * program each member whose model is set runs on. A setting readSettings refuses without the
  * offers is refused here, so no program is read for it.
  */
-export function programsAsked(sets: string[], team: Team, agents: Record<string, ResolvedAgent>, options: Omit<SettingsOptions, "offers">): Asked {
+function programsAsked(sets: string[], team: Team, agents: Record<string, ResolvedAgent>, options: Omit<SettingsOptions, "offers">): Asked {
   const settings = readSettings(sets, team, agents, { ...options, offers: {} });
   const asked: Asked = {};
   for (const { member, key } of settings) {
@@ -125,6 +125,22 @@ export function programsAsked(sets: string[], team: Team, agents: Record<string,
     if (key === "model") asked[programOf(settings, agents, member)] = "models";
   }
   return asked;
+}
+
+/**
+ * Reads the settings against what the programs offer. It asks `offers` only for the programs
+ * programsAsked names, and asks nothing when none is named. A refusal throws a Usage, as
+ * readSettings's does.
+ */
+export async function checkedSettings(
+  sets: string[],
+  team: Team,
+  agents: Record<string, ResolvedAgent>,
+  options: Omit<SettingsOptions, "offers">,
+  offers: (asked: Asked) => Promise<Offers>,
+): Promise<Setting[]> {
+  const asked = programsAsked(sets, team, agents, options);
+  return readSettings(sets, team, agents, { ...options, offers: Object.keys(asked).length ? await offers(asked) : {} });
 }
 
 /** Writes each setting into its member. A harness also makes the member's plain session run on that program. */

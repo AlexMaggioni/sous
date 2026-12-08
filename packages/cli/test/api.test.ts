@@ -64,7 +64,8 @@ test("an empty runs folder gives no rows, and here is the project of the folder 
   const answer = homeOf(home, cwd);
   assert.deepEqual(answer.runs, []);
   assert.deepEqual(answer.here, { name: "billing-api", dir: cwd });
-  assert.deepEqual(answer.projects, [{ name: "billing-api", dir: cwd }]);
+  // The repository has no commit yet, so a run there works in the folder.
+  assert.deepEqual(answer.projects, [{ name: "billing-api", dir: cwd, folderOnly: true }]);
   assert.equal(answer.version, VERSION);
 });
 

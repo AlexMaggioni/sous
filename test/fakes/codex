@@ -52,7 +52,8 @@
 // turn/completed until a turn/interrupt comes, then completes the turn, and the child works on.
 // A rule's calls go to the thread's MCP servers, asking the client first unless the config
 // approves them, and a thread's Stop hook commands run under bypass_hook_trust. lib.mjs says how.
-// `codex --version` prints a version like the real one, or FAKE_VERSION.
+// `codex --version` prints a version like the real one, or FAKE_VERSION. model/list answers its
+// model, or none under FAKE_NO_MODELS.
 
 import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
@@ -1184,7 +1185,7 @@ function onRequest(message) {
       return;
     }
     case "model/list":
-      return reply({ data: [MODEL], nextCursor: null });
+      return reply({ data: process.env.FAKE_NO_MODELS ? [] : [MODEL], nextCursor: null });
     case "config/read": {
       const layers = configFile && existsSync(configFile) ? [{ name: { type: "user", file: configFile, profile: null }, version: "fake", config: userConfig, disabledReason: null }] : [];
       return reply({ config: { ...userConfig, ...cliOverrides }, origins: {}, layers: params.includeLayers ? layers : null });

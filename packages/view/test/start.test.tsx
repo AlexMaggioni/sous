@@ -95,8 +95,8 @@ async function started(): Promise<StartRequest> {
 test("the project defaults to here, the folder sous serve started in, with the worktree hint", async () => {
   const main = await start();
   expect(main.getByRole("combobox", { name: "Project" })).toHaveTextContent("billing-api");
-  expect(main.getByText(/A run gets its own worktree on a branch/)).toHaveTextContent(
-    "A run gets its own worktree on a branch sous/<run>, unless its workflow says it works here.",
+  expect(main.getByText(/In a new worktree, the run works on a branch/)).toHaveTextContent(
+    "In a new worktree, the run works on a branch sous/<run> of its own. In this folder, it works on the branch the project has checked out.",
   );
 });
 

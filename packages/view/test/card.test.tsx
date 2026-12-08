@@ -38,6 +38,10 @@ const helper: HelperRow = {
   result: "The table is built in src/invoices/table.tsx from useInvoices.",
   joined: false,
   join: { run: "r-9h1c", member: "explore", can: true, command: "sous join r-9h1c explore" },
+  kind: "session",
+  members: [{ name: "explore", harness: "claude" }],
+  place: "folder",
+  folder: "/work/web",
 };
 const team = runs["r-7k2m"];
 if (!team) throw new Error("helpers/runs.ts has no r-7k2m");
@@ -93,7 +97,7 @@ test("the reviewer card shows its state line, its model, Message and Join", asyn
   const card = await cardOf("reviewer");
   expect(card.querySelector(".st")).toHaveTextContent("asks you a question");
   expect(within(card).getByText("Nothing yet.")).toBeInTheDocument();
-  expect(within(card).getByText("The program's default model")).toBeInTheDocument();
+  expect(within(card).getByText("the program's default model")).toBeInTheDocument();
   expect(await within(card).findByRole("button", { name: "Join in paradev" })).toBeInTheDocument();
   expect(within(card).getByRole("button", { name: "Open with" })).toBeInTheDocument();
   expect(within(card).getByRole("button", { name: "Message" })).toBeInTheDocument();

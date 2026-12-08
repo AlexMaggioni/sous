@@ -1,22 +1,19 @@
-// The edges of stages 2 and 3 of docs/features/dynamic-workflows/DESIGN.md that review round 1
-// found. An empty list of models is one sous cannot read, so it skips the model check. The form
-// with no member sets the one member even when that member is named model, effort or harness. `why`
-// is one line. The refusal of a `set` that is not a list shows one that is. The page's start, which
-// has no --place, refuses a worktree outside git in its own words. A `harness` line on a member
-// with an agent file starts nothing, from sous run or from start. The last harness a call sets is
-// the one its model is checked against.
+// Edge cases of the settings, the reason and the place of stages 2 and 3 of
+// docs/features/dynamic-workflows/DESIGN.md. An empty list of models is one sous cannot read, so it
+// skips the model check. The form with no member sets the one member even when that member is named
+// model, effort or harness. `why` is one line. The refusal of a `set` that is not a list shows one
+// that is. The page's start, which has no --place, refuses a worktree outside git in its own words.
+// A `harness` line on a member with an agent file starts nothing, from sous run or from start. The
+// last harness a call sets is the one its model is checked against.
 
 import assert from "node:assert/strict";
 import { mkdtempSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import { Usage } from "../src/errors.js";
-import { readSettings, type Offers } from "../src/settings.js";
 import type { ResolvedAgent } from "../src/store.js";
 import { DONE, type Team } from "../src/workflow.js";
+import { OFFERS, refusal, settingsWith } from "./helpers/settings.js";
 import { firstStarts, handoff, repliesOf, start, startCall, startedNothing, workflowText, world } from "./helpers/world.js";
-
-const OFFERS: Offers = { claude: { models: ["default", "sonnet", "opus", "haiku"] }, codex: { models: ["gpt-6", "gpt-6-luna"] } };
 
 /** A team of one plain Claude Code member with the name given. */
 const one = (name: string) => ({
@@ -24,27 +21,16 @@ const one = (name: string) => ({
   agents: { [name]: { program: "claude" } } as Record<string, ResolvedAgent>,
 });
 
-/** The text of the Usage readSettings throws. */
-function refusal(run: () => unknown): string {
-  try {
-    run();
-  } catch (error) {
-    assert.ok(error instanceof Usage, `a Usage, not ${String(error)}`);
-    return error.message;
-  }
-  return "nothing was refused";
-}
-
-test("an empty list of models skips the model check, as a list sous cannot read does", () => {
+test("an empty list of models skips the model check, as a list sous cannot read does", async () => {
   const { team, agents } = one("builder");
-  assert.deepEqual(readSettings(["model=opus-next"], team, agents, { by: "start", offers: { claude: { models: [] } } }), [{ member: "builder", key: "model", value: "opus-next" }]);
+  assert.deepEqual(await settingsWith(["model=opus-next"], team, agents, { by: "start", offers: { claude: { models: [] } } }), [{ member: "builder", key: "model", value: "opus-next" }]);
 });
 
-test("the form with no member sets the one member, even when it is named model, effort or harness", () => {
+test("the form with no member sets the one member, even when it is named model, effort or harness", async () => {
   for (const name of ["model", "effort", "harness"]) {
     const { team, agents } = one(name);
     assert.deepEqual(
-      readSettings(["harness=codex", "model=gpt-6", "effort=low"], team, agents, { by: "run", offers: OFFERS }),
+      await settingsWith(["harness=codex", "model=gpt-6", "effort=low"], team, agents, { by: "run", offers: OFFERS }),
       [
         { member: name, key: "harness", value: "codex" },
         { member: name, key: "model", value: "gpt-6" },
@@ -55,13 +41,13 @@ test("the form with no member sets the one member, even when it is named model, 
   }
 });
 
-test("a model is checked against the last harness the call sets", () => {
+test("a model is checked against the last harness the call sets", async () => {
   const { team, agents } = one("builder");
   assert.deepEqual(
-    readSettings(["harness=codex", "harness=claude", "model=opus"], team, agents, { by: "start", offers: OFFERS }).map((setting) => setting.value),
+    (await settingsWith(["harness=codex", "harness=claude", "model=opus"], team, agents, { by: "start", offers: OFFERS })).map((setting) => setting.value),
     ["codex", "claude", "opus"],
   );
-  assert.equal(refusal(() => readSettings(["harness=claude", "harness=codex", "model=opus"], team, agents, { by: "start", offers: OFFERS })), "set model=opus: Codex has no model opus. It lists: gpt-6, gpt-6-luna.");
+  assert.equal(await refusal(() => settingsWith(["harness=claude", "harness=codex", "model=opus"], team, agents, { by: "start", offers: OFFERS })), "set model=opus: Codex has no model opus. It lists: gpt-6, gpt-6-luna.");
 });
 
 test("a why of more than one line is refused, and starts nothing", async (t) => {

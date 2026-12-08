@@ -84,9 +84,19 @@ function Discard({ run }: { run: Run }) {
 /**
  * What the run is: its workflow, one session, or its team. The workflow links with the run's
  * project dir, which sous serve answers with that project's workflow, else the user's, the order a
- * start resolves in.
+ * start resolves in. A workflow made for this run is in neither folder, so its name is no link. Its
+ * label is one inner span, so the meta's flex box puts no gap before the comma.
  */
 function What({ run }: { run: Run }) {
+  if (run.workflow?.made) {
+    return (
+      <span className="opt">
+        <span>
+          Workflow <b>{run.workflow.name}</b>, made for this run
+        </span>
+      </span>
+    );
+  }
   if (run.workflow) {
     return (
       <span className="opt">
@@ -124,6 +134,24 @@ function ScheduleMark({ schedule }: { schedule: NonNullable<Run["schedule"]> }) 
         <b>{schedule.workflow}</b>
       </Link>{" "}
       at <b>{formatMinute(schedule.minute)}</b>
+    </span>
+  );
+}
+
+/**
+ * The mark of a helper's run: "Started by lead in run <id>: <why>", the starter's run a link to its
+ * page. The line is one inner span, so the meta's flex box has one item and the line wraps as text.
+ */
+function ParentMark({ parent }: { parent: NonNullable<Run["parent"]> }) {
+  return (
+    <span>
+      <span>
+        Started by <b>{parent.member}</b> in run{" "}
+        <Link to="/runs/$id" params={{ id: parent.run }} className="mono">
+          {parent.run}
+        </Link>
+        {parent.why === undefined ? null : `: ${parent.why}`}
+      </span>
     </span>
   );
 }
@@ -191,6 +219,7 @@ export function RunHead({ run, tab, onTab }: { run: Run; tab: RunTab; onTab: (ta
             <RelativeTime at={run.createdAt} />
           </b>
         </span>
+        {run.parent ? <ParentMark parent={run.parent} /> : null}
         {run.schedule ? <ScheduleMark schedule={run.schedule} /> : null}
       </div>
       <Tabs.Root value={tab} onValueChange={(value: RunTab) => onTab(value)}>

@@ -192,6 +192,10 @@ test("a helper's name in the thread is a button that opens the helper's card at 
     task: "Find where the invoices page builds its table.",
     joined: false,
     join: { run: "r-9h1c", member: "explore", can: true, command: "sous join r-9h1c explore" },
+    kind: "session",
+    members: [{ name: "explore", harness: "claude" }],
+    place: "folder",
+    folder: "/work/web",
   };
   runs["r-t3h"] = { ...t3, id: "r-t3h", helpers: [helper], thread: [...thread, { kind: "helper", helper, at: at(9) }] };
   const pane = await openThread("/runs/r-t3h");
