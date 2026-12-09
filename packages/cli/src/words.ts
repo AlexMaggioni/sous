@@ -29,9 +29,12 @@ const targetsOf = (member: Member): string[] => [...Object.keys(member.to).filte
 /**
  * The lines sous adds to the member's system prompt. notes is the path of the run's notes file.
  * overseer: the member answers the team's questions in the person's place. starter: in a helper
- * run, the member that started it, which gets the run's result.
+ * run, the member that started it, which gets the run's result. codexBranch: for a Codex member in
+ * a linked git worktree, the branch the worktree's HEAD names. That worktree's git data lies outside
+ * the folder, where Codex's sandbox lets the member write nothing, so the member reads that a git
+ * command that writes needs an escalated request, which Codex's reviewer judges.
  */
-export function systemWords(name: string, member: Member, notes: string, options: { overseer?: boolean; starter?: string } = {}): string {
+export function systemWords(name: string, member: Member, notes: string, options: { overseer?: boolean; starter?: string; codexBranch?: string } = {}): string {
   const routes = Object.entries(member.to)
     .filter(([to]) => to !== PERSON)
     .map(([to, route]) => `- ${to}${route.run ? `, once the command \`${route.run}\` passes` : ""}`);
@@ -54,6 +57,11 @@ export function systemWords(name: string, member: Member, notes: string, options
     );
   }
   lines.push(`The notes file of the run is ${notes}. Write your decisions and assumptions there, in one or two lines each, and read what the others wrote.`);
+  if (options.codexBranch) {
+    lines.push(
+      `Codex's sandbox lets you write the worktree you work in but not its git data, which lies outside the worktree, so a git command that writes, such as commit, branch, tag, stash or rebase, needs escalated permissions. Codex's reviewer judges each such request. The worktree is on the branch ${options.codexBranch}.`,
+    );
+  }
   lines.push("Call handoff once, when your part is done, then end your turn.");
   return lines.join("\n");
 }

@@ -7,8 +7,9 @@ import { homeWith, renderAt } from "./helpers/app.tsx";
 // The card of a helper (dynamic workflows DESIGN.md section 6, "On the page"): besides who started
 // it, it shows the starter's reason, what the helper is (a plain session, an agent, or a workflow
 // with its members), each member's harness, model and effort, its folder under the person's home
-// as ~/..., and its branch when it has one. A workflow whose file is in neither workflow folder is
-// made for this run. homeWith gives the person's home as /home/me.
+// as ~/..., and its branch when it has one. A helper that works in its starter's worktree shows the
+// starter's branch and says it shares it with its starter. A workflow whose file is in neither workflow
+// folder is made for this run. homeWith gives the person's home as /home/me.
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -95,6 +96,12 @@ test("a workflow made for this run lists each member's settings, in its worktree
   expect([...(members?.children ?? [])].map((line) => line.textContent)).toEqual(["fixer: Claude Code, sonnet", "checker: Codex, gpt-fake, high effort"]);
   expect(text(rows, "Folder")).toBe("~/.sous/worktrees/r-loop");
   expect(text(rows, "Branch")).toBe("sous/r-loop");
+});
+
+test("a helper in its starter's worktree shows the starter's branch and says it shares it with its starter", async () => {
+  const rows = await rowsOf(helperWith({ folder: "/home/me/.sous/worktrees/r-top", branch: "sous/r-top", sharedBranch: true }));
+  expect(text(rows, "Folder")).toBe("~/.sous/worktrees/r-top");
+  expect(text(rows, "Branch")).toBe("sous/r-top, shared with lead");
 });
 
 test("a saved workflow is named without the mark", async () => {

@@ -204,6 +204,14 @@ Nobody watches a member, so it never stops at a permission prompt.
   `tools` or `disallowedTools` refuse the tool.
 - A Codex member works in Codex's workspace-write sandbox, with network access off. sous accepts
   its requests to run a command or change a file unless the agent file's tool lists refuse them.
+  In a linked worktree, such as one `place: worktree` makes, the repository's git data lies outside
+  the worktree's folder, and the sandbox lets the member write none of it. So a git command that
+  writes there, such as `git commit`, `git branch` or `git stash`, needs an escalated request, which
+  Codex's reviewer judges. Its system prompt says so and names the worktree's branch. sous doesn't
+  open the git data to the sandbox, because git outside the sandbox, yours, sous's or a Claude Code
+  member's, follows what those files say. A member that could write them could make your git run its
+  hooks, move any branch, or write through a link to any of your files. In the project's own folder,
+  Codex keeps `.git` read-only too, so a commit there takes the same request.
 - A worktree keeps a run's changes off your checkout. It is not a sandbox, and a Claude Code
   member's commands can reach the rest of your machine.
 - sous never commits, merges or pushes. A member or a route's command does, on the run's branch.

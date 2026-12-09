@@ -17,9 +17,20 @@
   given as `null` counts as left out.
 - `start` takes `set`, a list of settings such as `["harness=codex", "effort=high"]` or
   `["reviewer.model=opus"]`, `place`, which is `worktree` or `folder`, and `why`, one line for the
-  person. sous checks each setting at the call, so a wrong one starts nothing.
+  person. sous checks each setting at the call, so a wrong one starts nothing. The description of
+  `set` names the harnesses, `claude` and `codex`.
 - The reply to a start that worked names the helper's run id, what it runs with each member's
   program, model and effort, and the folder it works in, with its branch when it has one.
+
+### Codex members
+
+- A Codex member in a linked git worktree, such as one `place: worktree` makes, commits through an
+  escalated request, which Codex's reviewer judges. The worktree's git data lies outside its folder,
+  and Codex's sandbox lets the member write none of it. sous leaves it that way, because git outside
+  the sandbox follows what those files say, so a member that could write them could make your git
+  run its hooks, move any branch, or write through a link to any of your files. The member's system
+  prompt says that a git command that writes needs that request, and names the branch the worktree's
+  HEAD names.
 
 ### Settings and place
 
@@ -55,7 +66,9 @@
 ### The page
 
 - A helper's card shows why its starter started it, whether it is a plain session, an agent or a
-  workflow, each member's program, model and effort, and its folder and branch.
+  workflow, each member's program, model and effort, and its folder and branch. A helper that
+  works in its starter's worktree shows the starter's branch, as "sous/<id>, shared with
+  <member>".
 - A helper's page says "Started by <member> in run <id>: <why>" in its head, and links to the
   starter's run.
 - A workflow file outside the workflow folders reads "made for this run", and its name is no

@@ -1,7 +1,9 @@
 // What the page reads of a helper: its row in the starter's run says why it was started, what it
 // is (a plain session, an agent or a workflow), each member's harness, model and effort, and its
-// place, folder and branch. A workflow whose file is in neither workflow folder is made for this
-// run. The helper's own run gives the same reason and the same mark.
+// place, folder and branch. A helper with no worktree of its own that works in its starter's
+// worktree shows its starter's branch, marked as shared with its starter. A workflow whose file is
+// in neither workflow folder is made for this run. The helper's own run gives the same reason and
+// the same mark.
 
 import assert from "node:assert/strict";
 import { mkdtempSync, rmSync } from "node:fs";
@@ -10,7 +12,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { runOf } from "../src/api.js";
 import { ensureHome, homePaths, type HomePaths } from "../src/home.js";
-import { createRun, runPaths, type Helper, type ResolvedAgent, type RunRecord } from "../src/store.js";
+import { createRun, runPaths, updateMember, type Helper, type ResolvedAgent, type RunRecord } from "../src/store.js";
 import { addSetup, DONE, OVERSEER, teamOfNames, type Team } from "../src/workflow.js";
 
 interface World {
@@ -55,10 +57,13 @@ function makeRun(w: World, id: string, team: Team, more: Partial<RunRecord> = {}
   });
 }
 
-/** The run r-top, whose member lead started these helpers. */
-function starter(w: World, helpers: Helper[]): void {
-  makeRun(w, "r-top", chain("lead"), { status: "running", pid: process.pid, helpers });
+/** The run r-top, whose member lead started these helpers, its fields over the defaults. */
+function starter(w: World, helpers: Helper[], more: Partial<RunRecord> = {}): void {
+  makeRun(w, "r-top", chain("lead"), { status: "running", pid: process.pid, helpers, ...more });
 }
+
+/** The worktree sous made for the run `id`, outside the project. */
+const worktreeOf = (w: World, id: string) => join(w.project, "..", "worktrees", id);
 
 /** A helper of lead in r-top. */
 const parentOf = (name: string, why?: string): RunRecord["parent"] => ({ run: "r-top", member: "lead", name, ...(why === undefined ? {} : { why }) });
@@ -133,6 +138,118 @@ test("a workflow made for this run lists its members in team order, without setu
   assert.equal(row.place, "worktree");
   assert.equal(row.folder, worktree);
   assert.equal(row.branch, "sous/r-loop");
+});
+
+test("a helper in its starter's worktree shows the starter's branch, marked as shared with its starter", (t) => {
+  const w = world(t);
+  const worktree = worktreeOf(w, "r-top");
+  starter(w, [{ id: "r-probe", name: "probe", member: "lead" }], { place: "worktree", folder: worktree, branch: "sous/r-top" });
+  makeRun(w, "r-probe", chain("probe"), { parent: parentOf("probe"), folder: worktree });
+
+  const row = rowOf(w, "r-probe");
+  assert.equal(row.place, "folder");
+  assert.equal(row.folder, worktree);
+  assert.equal(row.branch, "sous/r-top");
+  assert.equal(row.sharedBranch, true);
+});
+
+test("a helper of a helper in the lead's worktree shows the lead's branch, marked as its starter's", (t) => {
+  const w = world(t);
+  const worktree = worktreeOf(w, "r-top");
+  starter(w, [{ id: "r-council", name: "council", member: "lead" }], { place: "worktree", folder: worktree, branch: "sous/r-top" });
+  makeRun(w, "r-council", chain("proposer"), {
+    status: "running",
+    pid: process.pid,
+    parent: parentOf("council"),
+    folder: worktree,
+    helpers: [{ id: "r-draft", name: "draft", member: "proposer" }],
+  });
+  makeRun(w, "r-draft", chain("draft"), { parent: { run: "r-council", member: "proposer", name: "draft" }, folder: worktree });
+
+  const row = rowOf(w, "r-draft");
+  assert.equal(row.depth, 2);
+  assert.equal(row.branch, "sous/r-top");
+  assert.equal(row.sharedBranch, true);
+});
+
+test("a helper in its starter member's own worktree shows that member's branch, marked as the starter's", (t) => {
+  const w = world(t);
+  const own = worktreeOf(w, "r-top-lead");
+  starter(w, [{ id: "r-probe", name: "probe", member: "lead" }]);
+  updateMember(runPaths(w.home, "r-top"), "lead", (state) => {
+    state.folder = own;
+    state.branch = "sous/r-top-lead";
+  });
+  makeRun(w, "r-probe", chain("probe"), { parent: parentOf("probe"), folder: own });
+
+  const row = rowOf(w, "r-probe");
+  assert.equal(row.branch, "sous/r-top-lead");
+  assert.equal(row.sharedBranch, true);
+});
+
+test("a helper in its starter member's own worktree shows that member's branch over its run's", (t) => {
+  const w = world(t);
+  const own = worktreeOf(w, "r-top-lead");
+  starter(w, [{ id: "r-probe", name: "probe", member: "lead" }], { place: "worktree", folder: worktreeOf(w, "r-top"), branch: "sous/r-top" });
+  updateMember(runPaths(w.home, "r-top"), "lead", (state) => {
+    state.folder = own;
+    state.branch = "sous/r-top-lead";
+  });
+  makeRun(w, "r-probe", chain("probe"), { parent: parentOf("probe"), folder: own });
+
+  const row = rowOf(w, "r-probe");
+  assert.equal(row.branch, "sous/r-top-lead");
+  assert.equal(row.sharedBranch, true);
+});
+
+test("a helper shows no branch when its folder differs from its starter's, at any level", (t) => {
+  const w = world(t);
+  const other = join(w.project, "..", "elsewhere");
+  starter(
+    w,
+    [
+      { id: "r-probe", name: "probe", member: "lead" },
+      { id: "r-council", name: "council", member: "lead" },
+    ],
+    { place: "worktree", folder: worktreeOf(w, "r-top"), branch: "sous/r-top" },
+  );
+  makeRun(w, "r-probe", chain("probe"), { parent: parentOf("probe"), folder: other });
+  makeRun(w, "r-council", chain("proposer"), {
+    status: "running",
+    pid: process.pid,
+    parent: parentOf("council"),
+    folder: other,
+    helpers: [{ id: "r-draft", name: "draft", member: "proposer" }],
+  });
+  makeRun(w, "r-draft", chain("draft"), { parent: { run: "r-council", member: "proposer", name: "draft" }, folder: other });
+
+  for (const id of ["r-probe", "r-draft"]) {
+    const row = rowOf(w, id);
+    assert.equal(row.folder, other, id);
+    assert.equal(Object.hasOwn(row, "branch"), false, `${id} shows no branch`);
+    assert.equal(Object.hasOwn(row, "sharedBranch"), false, `${id} has no starter's branch`);
+  }
+});
+
+test("a helper in a worktree of its own shows its own branch unmarked, also when its starter has one", (t) => {
+  const w = world(t);
+  starter(w, [{ id: "r-loop", name: "fix-loop", member: "lead" }], { place: "worktree", folder: worktreeOf(w, "r-top"), branch: "sous/r-top" });
+  makeRun(w, "r-loop", chain("fixer"), { parent: parentOf("fix-loop"), place: "worktree", folder: worktreeOf(w, "r-loop"), branch: "sous/r-loop" });
+
+  const row = rowOf(w, "r-loop");
+  assert.equal(row.branch, "sous/r-loop");
+  assert.equal(Object.hasOwn(row, "sharedBranch"), false, "its own branch is not its starter's");
+});
+
+test("a helper in its starter's folder shows no branch when neither has one", (t) => {
+  const w = world(t);
+  starter(w, [{ id: "r-probe", name: "probe", member: "lead" }]);
+  makeRun(w, "r-probe", chain("probe"), { parent: parentOf("probe") });
+
+  const row = rowOf(w, "r-probe");
+  assert.equal(row.folder, w.project);
+  assert.equal(Object.hasOwn(row, "branch"), false);
+  assert.equal(Object.hasOwn(row, "sharedBranch"), false);
 });
 
 test("a workflow from the project's or the home's workflow folder is not made for this run", (t) => {

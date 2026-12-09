@@ -29,7 +29,7 @@ import type { Endpoint, HandoffArgs, StartArgs } from "./endpoint.js";
 import { commandEnv, runEnv } from "./env.js";
 import { deliverHelpers, pendingHelpers, startHelper } from "./helpers.js";
 import type { HomePaths } from "./home.js";
-import { copyInto, makePlace, memberPlaceId, notesPath } from "./place.js";
+import { copyInto, makePlace, memberPlaceId, notesPath, worktreeBranch } from "./place.js";
 import type { Asked, Offers } from "./settings.js";
 import {
   alive,
@@ -281,6 +281,9 @@ async function work(name: string, record: RunRecord, one: Live, options: LoopOpt
         return;
       }
       const folder = ownFolder(name, record, options);
+      // A Codex member in a linked worktree, its own, its run's or its starter's, reads that a git
+      // command that writes needs an escalated request there, and the branch HEAD names.
+      const codexBranch = agent.program === "codex" ? worktreeBranch(folder) : undefined;
       const brief = record.setup && name === SETUP ? undefined : record.brief;
       const shaped = turnPrompt(waiting, saved.briefed === true, brief, { goOn: saved.goOn === true, takesNote: (prompt) => harness.takesNote?.(prompt) ?? true });
       const cut = new AbortController();
@@ -291,7 +294,7 @@ async function work(name: string, record: RunRecord, one: Live, options: LoopOpt
         prompt: shaped.prompt,
         cwd: folder,
         hold: true,
-        protocol: { url: one.url!, token: one.token!, instructions: systemWords(name, member, notesPath(record.folder), { overseer: name === record.overseer, starter: record.parent?.member }) },
+        protocol: { url: one.url!, token: one.token!, instructions: systemWords(name, member, notesPath(record.folder), { overseer: name === record.overseer, starter: record.parent?.member, codexBranch }) },
         signal: turnSignal,
         env,
       };

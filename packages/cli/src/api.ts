@@ -26,6 +26,7 @@ import {
   readThread,
   readTranscript,
   runPaths,
+  sharedBranch,
   type CommandResult,
   type Helper,
   type MemberState,
@@ -528,6 +529,7 @@ function helperRow(home: HomePaths, child: RunPaths, helper: Helper, depth: numb
   const members = helperMembers(record);
   const workflow = workflowOf(home, record);
   const why = record.parent?.why;
+  const shared = record.branch === undefined ? sharedBranch(home, record) : undefined;
   return {
     id: helper.id,
     name: helper.name,
@@ -547,6 +549,7 @@ function helperRow(home: HomePaths, child: RunPaths, helper: Helper, depth: numb
     place: record.place,
     folder: record.folder,
     ...(record.branch === undefined ? {} : { branch: record.branch }),
+    ...(shared === undefined ? {} : { branch: shared, sharedBranch: true as const }),
   };
 }
 

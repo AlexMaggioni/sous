@@ -38,7 +38,7 @@ test("the tool start lists name, prompt, inputs, set, place and why, and needs o
       set: {
         type: "array",
         items: { type: "string" },
-        description: "Settings, each as <member>.<key>=<value>, or <key>=<value> for a helper of one member. The keys are model, effort and harness. sous catalog lists the values.",
+        description: "Settings, each as <member>.<key>=<value>, or <key>=<value> for a helper of one member. The keys are model, effort and harness, and harness is claude or codex. sous catalog lists the models and efforts each harness offers.",
       },
       place: {
         type: "string",

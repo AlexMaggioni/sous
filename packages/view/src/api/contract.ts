@@ -66,7 +66,10 @@ export interface HelperRow {
   kind: "session" | "agent" | "workflow";
   workflow?: RunWorkflow; // the helper run's RunRecord.workflow, through api.ts workflowOf
   members: HelperMember[]; // the helper run's members in team order, without setup and the overseer
-  place: "worktree" | "folder"; folder: string; branch?: string; // the helper run's RunRecord
+  place: "worktree" | "folder"; folder: string; // the helper run's RunRecord
+  // the helper run's RunRecord.branch, else its starter's, through store.ts sharedBranch, and then
+  // sharedBranch is true
+  branch?: string; sharedBranch?: true;
 }
 // A helper's member: its agent's program, and the member's model and effort, else its agent's.
 export interface HelperMember { name: string; harness: Program; model?: string; effort?: string }

@@ -169,7 +169,7 @@ The input schema, with each description as the agent reads it:
     "name": { "type": "string", "description": "A saved workflow, an agent, the path of a workflow file that ends in .md, or a name of your choosing for a plain session." },
     "prompt": { "type": "string", "description": "The helper's task, with all it needs to know and what to send back. A workflow gets it after its brief, and may go without." },
     "inputs": { "type": "object", "additionalProperties": { "type": "string" }, "description": "A workflow's inputs, such as {\"ticket\": \"TK-142\"}." },
-    "set": { "type": "array", "items": { "type": "string" }, "description": "Settings, each as <member>.<key>=<value>, or <key>=<value> for a helper of one member. The keys are model, effort and harness. sous catalog lists the values." },
+    "set": { "type": "array", "items": { "type": "string" }, "description": "Settings, each as <member>.<key>=<value>, or <key>=<value> for a helper of one member. The keys are model, effort and harness, and harness is claude or codex. sous catalog lists the models and efforts each harness offers." },
     "place": { "type": "string", "enum": ["worktree", "folder"], "description": "worktree gives the helper a new git worktree and branch made from your last commit. folder is your own folder. Left out, the helper shares your folder unless its workflow says worktree." },
     "why": { "type": "string", "description": "One line for the person: why this helper, and why this shape." }
   },
@@ -740,8 +740,9 @@ On the page:
 
 - A helper's card (`packages/view/src/member/helper-card.tsx`) shows who started it, as today, and
   adds the reason (`why`), what it is (a session, an agent, or a workflow with its members), each
-  member's harness, model and effort, and its folder and branch. `HelperRow`
-  (`packages/view/src/api/contract.ts:55-62`) gets these fields.
+  member's harness, model and effort, and its folder and branch. A helper that works in its
+  starter's worktree shows the starter's branch, since its work lands there, and says it is the
+  starter's. `HelperRow` (`packages/view/src/api/contract.ts:55-62`) gets these fields.
 - A helper's own page has the line `Started by lead in run <id>: <why>`, next to "Started" in the
   run's head (`packages/view/src/pages/run-head.tsx:188-193`).
 - A team whose file is outside the workflow folders is labeled "made for this run", and its name
@@ -1437,8 +1438,78 @@ from this file.
   exits 0 when a harness is not ready, shows the efforts of a ready one only, and prints "none"
   under an empty part; a workflow's name is its file's name, as `sous run` takes it; a helper is
   an agent when it has one member with an agent file; a member with no model shows "the program's
-  default model" on both cards; a helper that works in its starter's worktree shows "Works in"
-  and the folder, as every folder run does, since the branch is the starter's run's; and the
-  place's hint, "In a new worktree, the run works on a branch sous/<run> of its own. In this
-  folder, it works on the branch the project has checked out.", or in a project with no commit,
-  "The project has no git commit to branch from, so the run works in this folder."
+  default model" on both cards; a helper that works in its starter's worktree showed no branch,
+  which slice 1's QA reversed (next entry); and the place's hint, "In a new worktree, the run
+  works on a branch sous/<run> of its own. In this folder, it works on the branch the project has
+  checked out.", or in a project with no commit, "The project has no git commit to branch from,
+  so the run works in this folder."
+- 2026-12-08, slice 1's QA of ticket 3: story 1 ran on Claude Code and Codex at f05271a0. Gates 1 to
+  4 passed, and gates 5 and 6 failed (`docs/proof/dynamic-workflows/story-1-5.md` and
+  `story-1-6.md`).
+  - Gate 5 found that a Codex helper in a sous worktree could not commit in two of three runs. A
+    linked worktree keeps its git data in the main checkout, in its git dir
+    `<common>/worktrees/<id>` and in the common dir's `objects`, `refs` and `logs`. Codex's
+    workspace-write sandbox lets the member write its folder only, so `git commit` could not make
+    its index lock. In the first run the helper asked to run the commit with escalated permissions,
+    Codex's reviewer allowed it, and the commit landed. In the other two the helper did not ask and
+    gave up.
+  - Three rounds let the sandbox write what a commit writes, and each review found a way for the
+    member to change what git outside the sandbox does.
+    - Round 1 added the git dir and the common dir's `objects`, `refs` and `logs` as writable roots.
+      Its review showed that a member could rewrite the git dir's `commondir` to point git at a
+      common dir it made. sous's next worktree command would run that dir's hooks outside the
+      sandbox, and the person's `git status` would run its `core.fsmonitor`.
+    - Round 2 ran the step under a permission profile that wrote the git dir, `objects` and the
+      `sous/` refs and logs, and kept `commondir`, `gitdir`, `config.worktree`, the hooks and the
+      config read-only. Its review found no way out, and warned that a member could delete another
+      run's `sous/` branch and its log.
+    - Round 3 opened only the ref and log of the worktree's own branch, and `packed-refs.lock`. sous
+      read that branch from the git dir's `HEAD`, which the step writes, so a `HEAD` naming
+      `refs/heads/sous/../../../hooks/x` or another run's branch would have given the next turn a
+      hook or that branch to write. The round took the branch only when it was `sous/` and the git
+      dir's own name. Its review showed that any write entry on the git dir or on a log lets the
+      member replace `<gitdir>/COMMIT_EDITMSG`, `<gitdir>/logs/HEAD` or its branch's log with a
+      symlink. git outside the sandbox, in the person's own commit, a Claude Code member's or a
+      command Codex's reviewer lets out, opens those files in place and follows the link. Through it
+      the member overwrites any file the person owns with a commit message, appends reflog lines to
+      it, or creates it. git opens many such files in place, such as `MERGE_MSG`, `SQUASH_MSG`,
+      `FETCH_HEAD` and the sequencer and rebase files, so a list of read entries cannot cover them,
+      and a check before each git races a Claude Code member.
+  - The decision: Codex's sandbox stays as it was at f05271a0, and nothing in a git dir or a common
+    dir becomes writable. A Codex member in a linked worktree commits by running git with escalated
+    permissions. In agent mode, the mode the cli uses, Codex's reviewer, `auto_review`, judges that
+    request, as it did in gate 5's first run. The reason is that a writable git dir lets a member
+    change what git outside the sandbox does, and each round turned up a new way: `commondir` and
+    the hooks, a `HEAD` naming any ref, then symlinks. Section 10 counts one change to `harnesses`
+    again.
+  - A Codex member in a linked worktree reads one more line in its system words: "Codex's sandbox
+    lets you write the worktree you work in but not its git data, which lies outside the worktree,
+    so a git command that writes, such as commit, branch, tag, stash or rebase, needs escalated
+    permissions. Codex's reviewer judges each such request. The worktree is on the branch <branch>."
+    It gives no order to commit, so a helper that shares its starter's folder does not commit the
+    starter's unfinished changes. `worktreeBranch` in place.ts reads the branch the worktree's HEAD
+    names at the start of the turn, so a git dir that git named `<id>1` or a branch an earlier
+    member switched to reads right. A main checkout, a folder in no repository and a detached HEAD
+    get no line. In the project's own folder Codex keeps `.git` read-only too, so a commit there
+    takes the same request.
+  - Two guard tests keep the sandbox from widening again. On the fake codex,
+    `packages/harnesses/test/codex-worktree-guard.test.ts` checks that a step in a linked worktree
+    sends Codex the same flags and policies as a step in a plain folder, in each mode with and
+    without a sandbox. `packages/harnesses/test/live/codex-worktree-sandbox.test.ts`, behind
+    `SOUS_LIVE_SANDBOX=1` and with no model or login, starts codex-cli 0.169.0's app-server with
+    sous's flags and runs a shell in a linked worktree through `command/exec`, under the turn's
+    sandbox policy. The shell writes its folder, and Codex refuses `git commit` and each write to
+    the git dir and its files, the refs and logs, `packed-refs.lock`, the objects, the common config
+    and hooks and the `.git` file, a symlink in place of `COMMIT_EDITMSG` or `logs/HEAD`, and a
+    rename over the `.git` file. Both tests fail on round 3's code.
+  - The fallback, if gate 5's rerun shows `auto_review` refusing commits: sous commits a worktree's
+    leftover changes at the end of a Codex member's turn.
+  - Two fixes from the rounds stay. A helper that works in its starter's worktree shows the
+    starter's branch on its card, as "sous/<id>, shared with <member>". `HelperRow` has
+    `sharedBranch`, true when `branch` is the starter's. `sharedBranch` in store.ts takes the branch
+    of the starter member's own worktree, else of the starter's run, and asks further up while each
+    starter works in the same folder with no branch. So a helper of a council member in the lead's
+    worktree shows the lead's branch. With no branch on the way, or a folder on the way that
+    differs, the card shows none. And the description of `set` names the harness values, and 5.2's
+    schema matches it: "The keys are model, effort and harness, and harness is claude or codex. sous
+    catalog lists the models and efforts each harness offers."

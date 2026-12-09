@@ -34,7 +34,7 @@ const settingsOf = (member: HelperMember) => `${programName(member.harness)}, ${
 /**
  * The card of `helper`: who started it, its Now, its last text or result, why its starter started
  * it, what it is, its members' settings, its folder and branch, its session, and Join while the
- * parent run goes on (`ended` false).
+ * parent run goes on (`ended` false). A branch it shares with its starter says so.
  */
 export function HelperCard({
   helper,
@@ -91,7 +91,10 @@ export function HelperCard({
         {helper.branch === undefined ? null : (
           <>
             <dt>Branch</dt>
-            <dd className="mono">{helper.branch}</dd>
+            <dd>
+              <span className="mono">{helper.branch}</span>
+              {helper.sharedBranch ? `, shared with ${helper.member}` : null}
+            </dd>
           </>
         )}
         <dt>Session</dt>

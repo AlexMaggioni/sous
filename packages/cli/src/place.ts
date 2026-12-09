@@ -45,6 +45,21 @@ export function hasCommit(dir: string): boolean {
   }
 }
 
+/**
+ * The branch HEAD names in the linked git worktree the folder is in, or undefined for a folder in a
+ * main checkout, in no repository, or on a detached HEAD. A linked worktree keeps its git data in
+ * the main checkout's .git, so git gives it a git dir apart from the common dir.
+ */
+export function worktreeBranch(dir: string): string | undefined {
+  try {
+    const [gitDir, common] = git(dir, "rev-parse", "--path-format=absolute", "--git-dir", "--git-common-dir").split("\n");
+    if (gitDir === common) return undefined;
+    return git(dir, "symbolic-ref", "--quiet", "--short", "HEAD") || undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 /** The folder exists, as a folder. */
 export function isFolder(dir: string): boolean {
   try {

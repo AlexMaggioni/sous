@@ -494,6 +494,30 @@ export function memberFolder(run: RunPaths, record: RunRecord, name: string): st
   return readMembers(run)[name]?.folder ?? record.folder;
 }
 
+/** The branch the member works on: its own worktree's once `place: worktree` made it, else the run's, if any. */
+function memberBranch(run: RunPaths, record: RunRecord, name: string): string | undefined {
+  return readMembers(run)[name]?.branch ?? record.branch;
+}
+
+/**
+ * The branch a helper with no worktree of its own works on, when it works in its starter member's
+ * folder: that member's own worktree's branch, else its starter run's. A starter that works in its
+ * own starter's folder with no branch passes the question up, so a helper of a council member in
+ * its lead's worktree gets the lead's branch. None when a folder on the way differs, or no starter
+ * has a branch.
+ */
+export function sharedBranch(home: Pick<HomePaths, "runs">, record: RunRecord): string | undefined {
+  for (let parent = record.parent; parent; ) {
+    const run = runPaths(home, parent.run);
+    const starter = readRecord(run);
+    if (!starter || memberFolder(run, starter, parent.member) !== record.folder) return undefined;
+    const branch = memberBranch(run, starter, parent.member);
+    if (branch !== undefined) return branch;
+    parent = starter.parent;
+  }
+  return undefined;
+}
+
 /** Changes a member's state under the run's lock and gives the new one. */
 export function updateMember(run: RunPaths, name: string, change: (state: MemberState) => void): MemberState {
   return locked(run, () => {
