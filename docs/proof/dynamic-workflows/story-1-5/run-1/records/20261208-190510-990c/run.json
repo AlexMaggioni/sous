@@ -1,0 +1,42 @@
+{
+  "id": "20261208-190510-990c",
+  "status": "done",
+  "createdAt": "2026-12-09T00:05:10.576Z",
+  "projectDir": "/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-dw-proof.X49qx7/project",
+  "folder": "/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-dw-proof.X49qx7/sous/worktrees/20261208-190510-990c",
+  "place": "worktree",
+  "inputs": {},
+  "brief": "In this repo, add slug.js exporting a function slug(text) (CommonJS, module.exports = { slug } or module.exports = slug is fine, but also make `require('./slug.js').slug` work if feasible). It lowercases the text, turns each run of characters other than letters and digits into one dash, and trims dashes from both ends. Add slug.test.js that checks three cases with node:assert and passes with `node slug.test.js`. Run the test. Commit your work on your branch (git add and git commit) before you hand to done. In the done message, say the files and that the test passed.",
+  "team": {
+    "start": "haiku-slug",
+    "members": {
+      "haiku-slug": {
+        "agent": "haiku-slug",
+        "fresh": false,
+        "to": {
+          "done": {}
+        },
+        "next": "done",
+        "model": "haiku",
+        "effort": "low",
+        "harness": "claude"
+      }
+    }
+  },
+  "agents": {
+    "haiku-slug": {
+      "program": "claude"
+    }
+  },
+  "branch": "sous/20261208-190510-990c",
+  "handsOff": true,
+  "parent": {
+    "run": "20261208-190502-0a2c",
+    "member": "agent",
+    "name": "haiku-slug",
+    "why": "Best of three: the haiku entrant at low effort."
+  },
+  "pid": 76792,
+  "endedAt": "2026-12-09T00:05:24.779Z",
+  "result": "Added slug.js and slug.test.js in the worktree and committed them on sous/20261208-190510-990c.\n\nslug.js exports slug(text): it lowercases the text, replaces each run of characters that are not Unicode letters or digits with one dash, and trims dashes from both ends. It is exported as module.exports = slug with module.exports.slug = slug, so both require('./slug.js') and require('./slug.js').slug work.\n\nslug.test.js has three node:assert checks: \"Hello World\" to \"hello-world\", a run of punctuation and spaces collapsing to one dash, and leading and trailing dashes trimmed. `node slug.test.js` passes."
+}

@@ -1,0 +1,42 @@
+{
+  "id": "20261208-190654-1cdb",
+  "status": "done",
+  "createdAt": "2026-12-09T00:06:54.737Z",
+  "projectDir": "/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-dw-proof.KjVwme/project",
+  "folder": "/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-dw-proof.KjVwme/sous/worktrees/20261208-190654-1cdb",
+  "place": "worktree",
+  "inputs": {},
+  "brief": "In this project add slug.js exporting a function slug(text) (CommonJS, module.exports = { slug } or module.exports = slug is fine, but pick one and make the test match): it lowercases the text, turns each run of characters other than letters and digits into one dash, and trims dashes from both ends. Also add slug.test.js that checks three cases with node:assert and passes with `node slug.test.js`. Run the test. Commit your work on your branch with git before you hand to done. Hand to done with a one-line summary.",
+  "team": {
+    "start": "codex-slug",
+    "members": {
+      "codex-slug": {
+        "agent": "codex-slug",
+        "fresh": false,
+        "to": {
+          "done": {}
+        },
+        "next": "done",
+        "model": "gpt-6-luna",
+        "effort": "low",
+        "harness": "codex"
+      }
+    }
+  },
+  "agents": {
+    "codex-slug": {
+      "program": "codex"
+    }
+  },
+  "branch": "sous/20261208-190654-1cdb",
+  "handsOff": true,
+  "parent": {
+    "run": "20261208-190646-a9d9",
+    "member": "agent",
+    "name": "codex-slug",
+    "why": "Best of three: Codex gpt-6-luna at low effort."
+  },
+  "pid": 97144,
+  "endedAt": "2026-12-09T00:07:19.114Z",
+  "result": "Added slug.js and three node:assert cases in slug.test.js; `node slug.test.js` passes. Committed as eee84fb."
+}

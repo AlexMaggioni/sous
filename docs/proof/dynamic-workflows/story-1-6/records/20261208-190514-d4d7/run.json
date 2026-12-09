@@ -1,0 +1,58 @@
+{
+  "id": "20261208-190514-d4d7",
+  "status": "done",
+  "createdAt": "2026-12-09T00:05:14.771Z",
+  "projectDir": "/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-dw-proof.AHziBX/project",
+  "folder": "/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-dw-proof.AHziBX/sous/worktrees/20261208-190514-d4d7",
+  "place": "worktree",
+  "inputs": {},
+  "brief": "The writer writes notes.txt with exactly three short lines about caching, commits it with git, then hands to checker.\nThe checker counts the lines of notes.txt (for example with wc -l) and hands to done with the count as the message.",
+  "team": {
+    "start": "writer",
+    "members": {
+      "writer": {
+        "fresh": false,
+        "to": {
+          "checker": {}
+        },
+        "model": "haiku",
+        "effort": "low",
+        "harness": "claude",
+        "next": "checker"
+      },
+      "checker": {
+        "fresh": false,
+        "to": {
+          "done": {}
+        },
+        "model": "haiku",
+        "effort": "low",
+        "harness": "claude",
+        "next": "done"
+      }
+    }
+  },
+  "agents": {
+    "writer": {
+      "program": "claude"
+    },
+    "checker": {
+      "program": "claude"
+    }
+  },
+  "branch": "sous/20261208-190514-d4d7",
+  "workflow": {
+    "name": "caching",
+    "file": "/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/tmp.JWQz9dZzBg/caching.md"
+  },
+  "handsOff": true,
+  "parent": {
+    "run": "20261208-190505-b3cb",
+    "member": "agent",
+    "name": "caching",
+    "why": "Proof run of a two-member team: writer makes notes.txt, checker counts its lines."
+  },
+  "pid": 78912,
+  "endedAt": "2026-12-09T00:05:28.189Z",
+  "result": "3"
+}

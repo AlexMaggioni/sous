@@ -1,0 +1,18 @@
+{
+  "writer": {
+    "handed": true,
+    "running": false,
+    "turn": 1,
+    "sessionId": "c43e1580-afb5-4961-aade-3c6b703acc7a",
+    "briefed": true,
+    "turns": 1
+  },
+  "checker": {
+    "handed": true,
+    "running": false,
+    "turn": 1,
+    "sessionId": "7a1f5701-8c60-42f5-95dd-b9dbc700786d",
+    "briefed": true,
+    "turns": 1
+  }
+}

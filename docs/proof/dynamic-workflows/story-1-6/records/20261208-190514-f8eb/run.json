@@ -1,0 +1,41 @@
+{
+  "id": "20261208-190514-f8eb",
+  "status": "done",
+  "createdAt": "2026-12-09T00:05:14.765Z",
+  "projectDir": "/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-dw-proof.AHziBX/project",
+  "folder": "/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-dw-proof.AHziBX/sous/worktrees/20261208-190502-5301",
+  "place": "folder",
+  "inputs": {},
+  "brief": "Design question: a small command-line tool keeps a cache of HTTP responses on disk. Should entries expire by time, by size, or both, and how does a second process running at the same time see the same cache? Give a proposal in at most ten lines. Read no files and run no commands. Hand to done with your proposal.",
+  "team": {
+    "start": "helper-codex",
+    "members": {
+      "helper-codex": {
+        "agent": "helper-codex",
+        "fresh": false,
+        "to": {
+          "done": {}
+        },
+        "next": "done",
+        "model": "gpt-6-luna",
+        "effort": "low",
+        "harness": "codex"
+      }
+    }
+  },
+  "agents": {
+    "helper-codex": {
+      "program": "codex"
+    }
+  },
+  "handsOff": true,
+  "parent": {
+    "run": "20261208-190502-5301",
+    "member": "agent",
+    "name": "helper-codex",
+    "why": "Council member 3: a different harness and model family for diversity."
+  },
+  "pid": 78893,
+  "endedAt": "2026-12-09T00:05:36.889Z",
+  "result": "Proposal: use both TTL and a size cap. TTL bounds how long stale HTTP data can be served; the size cap bounds disk usage when entries are numerous or rarely revisited. Evict expired entries first, then least-recently-used entries until under the cap. Persist entries and metadata in a shared cache directory so both processes use the same files. Use atomic temp-file writes followed by rename, and per-key locking (or equivalent) to prevent partial reads and duplicate races. Keep the index rebuildable from on-disk entries so crashes do not corrupt the cache."
+}

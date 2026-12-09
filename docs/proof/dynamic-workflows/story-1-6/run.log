@@ -1,0 +1,185 @@
+# story 1, gate 6, commit 8e3935d2, 2026-12-09T00:05:01Z
+== two leads on Sonnet: a council of three helpers, and a team on the fly in a worktree
+   world: /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-dw-proof.AHziBX
+   $ sous run --json --hands-off --set model=sonnet --set effort=low Hold a council on this design question: a small command-line tool keeps a cache of HTTP responses on disk. Should entries expire by time, by size, or both, and how does a second process that runs at the same time see the same cache? I want three proposals from three helpers that work at the same time, on two harnesses, Claude Code and Codex, with different models and efforts. Start them with your start tool as plain sessions, each with a set and a why. Use only these settings: on Claude Code, haiku at low effort or sonnet at medium effort; on Codex, gpt-6-luna at low effort. Tell each helper to answer in at most ten lines, to read no files and run no commands, and to hand to done with its proposal. Then end your turn without a handoff to wait for them. When all three have answered, hand to done with the proposal you pick and why, and name each helper with the harness, model and effort it ran on.
+     exit 0
+     stdout: {"id":"20261208-190502-5301"}
+   $ sous run --json --hands-off --set model=sonnet --set effort=low Make a small team for this task and run it as your helper. The task: a member named writer writes notes.txt with three short lines about caching, commits it with git, and hands to a member named checker, which counts the lines of notes.txt and hands to done with the count. Write the team as a sous workflow file (YAML frontmatter with a team of members and each member's to list, then the brief) in a new folder you make with mktemp -d, not in .sous/workflows. Put each member on Claude Code with model haiku and effort low in the file. Run sous check with the file's path in your shell, and fix the file until sous check says it is fine. Then start it with your start tool, with the file's path as the name, place worktree, and a why. End your turn without a handoff to wait for its result, then hand to done with the result.
+     exit 0
+     stdout: {"id":"20261208-190505-b3cb"}
+     the council's lead is run 20261208-190502-5301, the team on the fly's lead is run 20261208-190505-b3cb
+   $ sous wait 20261208-190502-5301 --timeout 900
+     exit 0
+     stdout: Picked proposal: helper-sonnet's. Expire by both time and size.
+     stdout: 
+     stdout: - Time: each entry stores a fetch time and a TTL, taken from Cache-Control max-age or Expires, with a default such as 1 hour. An expired entry counts as a miss and is deleted.
+     stdout: - Size: cap the directory, for example at 100 MB. After a write over the cap, delete least-recently-used entries (by file mtime, touched on read) until the total is under the cap.
+     stdout: - Sharing: one file per entry, named by the SHA-256 of the URL plus the relevant request headers. The file holds a metadata header (expiry, ETag) and the body. There is no index file, so the filesystem is the only shared state. A writer saves a temp file in the same directory and renames it into place. Rename is atomic on POSIX, so a second process sees the old entry or the new one, never a partial file.
+     stdout: - Eviction: take a non-blocking flock on cache/.lock before pruning. A process that cannot get the lock skips pruning and the next write retries. A deleted entry costs at most one extra fetch.
+     stdout: 
+     stdout: Why this one: all three proposals agree on TTL plus size cap, LRU eviction and atomic rename. Sonnet's is the most complete on concurrency. It says readers keep an open handle, so a deletion by another process cannot break a read in progress. It also uses a non-blocking prune lock, so no process waits. It needs no index, which removes index corruption and cross-process index updates. Haiku's is nearly as good. Its fsync before rename and its configurable defaults are worth adding. Codex's is the thinnest and leaves out a rebuildable index. It also leaves per-key locking unspecified, and per-key locking is unnecessary here because the last rename wins and both copies are valid.
+     stdout: 
+     stdout: Helpers:
+     stdout: - helper-haiku: Claude Code, haiku, low effort.
+     stdout: - helper-sonnet: Claude Code, sonnet, medium effort.
+     stdout: - helper-codex: Codex, gpt-6-luna, low effort.
+     stdout: 
+     stdout: Note: I called handoff to person by mistake while waiting. It was refused, and it had no effect on the result.
+     stdout: 
+     stdout: Notes:
+     stdout: (The notes file is empty.)
+   $ sous wait 20261208-190505-b3cb --timeout 900
+     exit 0
+     stdout: The run finished. The checker counted 3 lines in notes.txt. The team file is /var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/tmp.JWQz9dZzBg/caching.md. Run id 20261208-190514-d4d7, branch sous/20261208-190514-d4d7. I did not inspect the branch diff myself.
+   ok
+== the runs' records: the council as gate 2 checks it, and the team on the fly in its own worktree
+     ok   the lead's run 20261208-190502-5301 came from a prompt, not a workflow file
+     workflow files in the project and the sous home before and after the run: none
+     ok   the lead's run 20261208-190502-5301 is done
+     the lead called start 3 times:
+       turn 1: {"name":"helper-haiku","prompt":"Design question: a small command-line tool keeps a cache of HTTP responses on di...","set":["model=haiku","effort=low","harness=claude"],"why":"Council member 1: fast, cheap Claude Code view."} -> Started the helper helper-haiku, run 20261208-190508-dbeb: a plain session on Claude Code, haiku, low, since no workflow or agent is named helper-haiku. It shar
+       turn 1: {"name":"helper-sonnet","prompt":"Design question: a small command-line tool keeps a cache of HTTP responses on di...","set":["model=sonnet","effort=medium","harness=claude"],"why":"Council member 2: stronger Claude Code model at medium effort."} -> Started the helper helper-sonnet, run 20261208-190509-f106: a plain session on Claude Code, sonnet, medium, since no workflow or agent is named helper-sonnet. I
+       turn 1: {"name":"helper-codex","prompt":"Design question: a small command-line tool keeps a cache of HTTP responses on di...","set":["model=gpt-6-luna","effort=low","harness=codex"],"why":"Council member 3: a different harness and model family for diversity."} -> Started the helper helper-codex, run 20261208-190514-f8eb: a plain session on Codex, gpt-6-luna, low, since no workflow or agent is named helper-codex. It share
+     ok   the lead's record has 3 helpers, one per start that worked (3)
+     ok   the reply's run 20261208-190508-dbeb is a helper in the lead's record, named helper-haiku
+     ok   run 20261208-190508-dbeb's parent is agent of run 20261208-190502-5301
+     ok   run 20261208-190508-dbeb was made at 2026-12-09T00:05:08.516Z, after the lead's call in its turn 1
+     ok   parent.why is the call's why: "Council member 1: fast, cheap Claude Code view."
+     ok   the reply's run 20261208-190509-f106 is a helper in the lead's record, named helper-sonnet
+     ok   run 20261208-190509-f106's parent is agent of run 20261208-190502-5301
+     ok   run 20261208-190509-f106 was made at 2026-12-09T00:05:09.483Z, after the lead's call in its turn 1
+     ok   parent.why is the call's why: "Council member 2: stronger Claude Code model at medium effort."
+     ok   the reply's run 20261208-190514-f8eb is a helper in the lead's record, named helper-codex
+     ok   run 20261208-190514-f8eb's parent is agent of run 20261208-190502-5301
+     ok   run 20261208-190514-f8eb was made at 2026-12-09T00:05:14.765Z, after the lead's call in its turn 1
+     ok   parent.why is the call's why: "Council member 3: a different harness and model family for diversity."
+     ok   three helpers started: helper-haiku, helper-sonnet, helper-codex
+     ok   helper-haiku is one member
+     ok   helper-haiku's start call has set ["model=haiku","effort=low","harness=claude"]
+     ok   helper-haiku's start call has a why
+     ok   helper-haiku's member runs on claude (agents.program claude), as set
+     ok   helper-haiku's member has the model haiku, as set
+     ok   helper-haiku's member has the effort low, as set
+     ok   helper-haiku's settings are among the allowed ones
+     ok   helper-haiku, run 20261208-190508-dbeb, is done
+     ok   Claude Code kept the session 3a654ab3-0177-4871-a999-933ddaee41d2 of helper-haiku, run 20261208-190508-dbeb
+     ok   its 3 answers came from claude-haiku-5-5; the record says haiku at low
+     ok   no answer in it called the advisor, which answers on a model of its own
+     ok   helper-sonnet is one member
+     ok   helper-sonnet's start call has set ["model=sonnet","effort=medium","harness=claude"]
+     ok   helper-sonnet's start call has a why
+     ok   helper-sonnet's member runs on claude (agents.program claude), as set
+     ok   helper-sonnet's member has the model sonnet, as set
+     ok   helper-sonnet's member has the effort medium, as set
+     ok   helper-sonnet's settings are among the allowed ones
+     ok   helper-sonnet, run 20261208-190509-f106, is done
+     ok   Claude Code kept the session bd43903a-cf95-49f8-be0d-3e0fb5bbabdc of helper-sonnet, run 20261208-190509-f106
+     ok   its 2 answers came from claude-sonnet-5-5; the record says sonnet at medium
+     ok   no answer in it called the advisor, which answers on a model of its own
+     ok   helper-codex is one member
+     ok   helper-codex's start call has set ["model=gpt-6-luna","effort=low","harness=codex"]
+     ok   helper-codex's start call has a why
+     ok   helper-codex's member runs on codex (agents.program codex), as set
+     ok   helper-codex's member has the model gpt-6-luna, as set
+     ok   helper-codex's member has the effort low, as set
+     ok   helper-codex's settings are among the allowed ones
+     ok   helper-codex, run 20261208-190514-f8eb, is done
+     ok   Codex kept the rollout 01a2581e-5eb1-7440-a751-c2135d8281ac of helper-codex, run 20261208-190514-f8eb
+     ok   its 1 turns ran on gpt-6-luna at low; the record says gpt-6-luna at low
+     ok   two harnesses: claude, codex
+     ok   a different model each: haiku, sonnet, gpt-6-luna
+     ok   different efforts: low, medium, low
+     ok   Claude Code kept the session b8d1d01b-c549-4a65-b384-23bdb1055ad9 of agent, run 20261208-190502-5301
+     ok   its 11 answers came from claude-sonnet-5-5; the record says sonnet at low
+     ok   no answer in it called the advisor, which answers on a model of its own
+     ok   the lead's thread has a message from each helper: helper-sonnet, helper-haiku, helper-codex
+     ok   the lead's run 20261208-190505-b3cb came from a prompt, not a workflow file
+     workflow files in the project and the sous home before and after the run: none
+     ok   the lead's file /var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/tmp.JWQz9dZzBg/caching.md is outside .sous/workflows and the home's workflows
+     ok   the lead ran sous check in its shell 2 times
+       sous check in turn 1 said: Exit code 1 / /var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/tmp.JWQz9dZzBg/caching.md has a problem: / - There is no `start`. Name the member that gets the brief.
+       sous check in turn 1 said: /var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/tmp.JWQz9dZzBg/caching.md is fine.
+     ok   one sous check exited 0 and said the file is fine (a non-zero exit shows as "Exit code N" in the Bash result)
+     the lead called start 1 times:
+       turn 1: {"name":"/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/tmp.JWQz9dZzBg/caching.md","place":"worktree","why":"Proof run of a two-member team: writer makes notes.txt, checker counts its lines."} -> Started the helper caching, run 20261208-190514-d4d7: the workflow file /var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/tmp.JWQz9dZzBg/caching.md with 2 member
+     ok   the lead's record has 1 helpers, one per start that worked (1)
+     ok   the reply's run 20261208-190514-d4d7 is a helper in the lead's record, named caching
+     ok   run 20261208-190514-d4d7's parent is agent of run 20261208-190505-b3cb
+     ok   run 20261208-190514-d4d7 was made at 2026-12-09T00:05:14.771Z, after the lead's call in its turn 1
+     ok   parent.why is the call's why: "Proof run of a two-member team: writer makes notes.txt, checker counts its lines."
+     ok   the lead started the file /var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/tmp.JWQz9dZzBg/caching.md
+     ok   the check ran before the start
+     ok   the helper's record names the file: {"name":"caching","file":"/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/tmp.JWQz9dZzBg/caching.md"}
+     ok   the helper's record holds the team: writer (claude, haiku, low), checker (claude, haiku, low)
+     ok   writer's settings are among the allowed ones
+     ok   checker's settings are among the allowed ones
+     the team on the fly's helper is run 20261208-190514-d4d7, place worktree, branch sous/20261208-190514-d4d7
+   ok
+== sous serve --no-open on a free port, on the world's sous home
+   $ sous serve --port 53800 --no-open   (pid 86592, in the project)
+     the server answers on port 53800, after 2 seconds
+   ok
+== the page: the council's cards, a helper's head, the team on the fly, and Start in This folder
+   the card of the council's helper helper-haiku, run 20261208-190508-dbeb:
+     ok   helper-haiku: its card opens, at /runs/20261208-190502-5301/20261208-190508-dbeb
+     ok   helper-haiku: Why reads "Council member 1: fast, cheap Claude Code view."
+     ok   helper-haiku: What reads "A plain session"
+     ok   helper-haiku: Settings reads "Claude Code, haiku, low effort" (harness, model and effort)
+     ok   helper-haiku: Folder reads /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-dw-proof.AHziBX/sous/worktrees/20261208-190502-5301
+     ok   helper-haiku: works in the lead's worktree, /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-dw-proof.AHziBX/sous/worktrees/20261208-190502-5301, on sous/20261208-190502-5301
+     ok   helper-haiku: Branch reads "sous/20261208-190502-5301, shared with agent"; the card's rows are ["Why","What","Settings","Folder","Branch","Session"]
+   the card of the council's helper helper-sonnet, run 20261208-190509-f106:
+     ok   helper-sonnet: its card opens, at /runs/20261208-190502-5301/20261208-190509-f106
+     ok   helper-sonnet: Why reads "Council member 2: stronger Claude Code model at medium effort."
+     ok   helper-sonnet: What reads "A plain session"
+     ok   helper-sonnet: Settings reads "Claude Code, sonnet, medium effort" (harness, model and effort)
+     ok   helper-sonnet: Folder reads /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-dw-proof.AHziBX/sous/worktrees/20261208-190502-5301
+     ok   helper-sonnet: works in the lead's worktree, /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-dw-proof.AHziBX/sous/worktrees/20261208-190502-5301, on sous/20261208-190502-5301
+     ok   helper-sonnet: Branch reads "sous/20261208-190502-5301, shared with agent"; the card's rows are ["Why","What","Settings","Folder","Branch","Session"]
+   the card of the council's helper helper-codex, run 20261208-190514-f8eb:
+     ok   helper-codex: its card opens, at /runs/20261208-190502-5301/20261208-190514-f8eb
+     ok   helper-codex: Why reads "Council member 3: a different harness and model family for diversity."
+     ok   helper-codex: What reads "A plain session"
+     ok   helper-codex: Settings reads "Codex, gpt-6-luna, low effort" (harness, model and effort)
+     ok   helper-codex: Folder reads /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-dw-proof.AHziBX/sous/worktrees/20261208-190502-5301
+     ok   helper-codex: works in the lead's worktree, /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-dw-proof.AHziBX/sous/worktrees/20261208-190502-5301, on sous/20261208-190502-5301
+     ok   helper-codex: Branch reads "sous/20261208-190502-5301, shared with agent"; the card's rows are ["Why","What","Settings","Folder","Branch","Session"]
+     ok   the council has a helper whose page to open
+   the run head of helper-haiku, run 20261208-190508-dbeb:
+     ok   the head reads "Started by agent in run 20261208-190502-5301: Council member 1: fast, cheap Claude Code view."
+     ok   the run id 20261208-190502-5301 links to the lead's page
+     ok   the head reads "Works in /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-dw-proof.AHziBX/sous/worktrees/20261208-190502-5301"
+     ok   the team on the fly's lead has a helper
+   the team on the fly caching, run 20261208-190514-d4d7, from /var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/tmp.JWQz9dZzBg/caching.md:
+     ok   GET /api/runs/20261208-190514-d4d7 marks the workflow made for this run: {"name":"caching","file":"/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/tmp.JWQz9dZzBg/caching.md","made":true}
+     ok   card: Why reads "Proof run of a two-member team: writer makes notes.txt, checker counts its lines."
+     ok   card: What reads "The workflow caching, made for this run"
+     ok   card: Members has "writer: Claude Code, haiku, low effort"
+     ok   card: Members has "checker: Claude Code, haiku, low effort"
+     ok   card: Folder reads /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-dw-proof.AHziBX/sous/worktrees/20261208-190514-d4d7
+     ok   card: Branch reads sous/20261208-190514-d4d7
+     ok   head: reads "Workflow caching, made for this run"
+     ok   head: the workflow's name is no link
+     ok   head: reads "Branch sous/20261208-190514-d4d7"
+     ok   head: reads "Started by agent in run 20261208-190505-b3cb: Proof run of a two-member team: writer makes notes.txt, checker counts its lines."
+   the Start form, with the workflow hello:
+     ok   the form has "Where it works"
+     ok   "A new worktree" is picked at first, from the workflow's place line
+     ok   "This folder" is picked after a click
+     ok   "This folder" shows the picked color, rgb(255, 255, 255), and "A new worktree" no longer does
+     ok   Start opened the new run's page, 20261208-190553-8639
+     ok   its head reads "Works in" and the project folder, no branch
+     page.mjs exited 0; the screenshots are story-1-6/*.png
+   ok
+== the run the form started has place "folder" in its record
+     run 20261208-190553-8639: place folder, folder /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-dw-proof.AHziBX/project, branch none, workflow hello
+   $ sous wait 20261208-190553-8639 --timeout 300
+     exit 0
+     stdout: hello
+     ok   the record has place "folder" and works in the project folder, though hello.md says place: worktree
+   ok
+== stop the server by its pid
+     stopped the server, pid 86592
+     the port no longer answers
+   ok
+story 1, gate 6: all steps passed

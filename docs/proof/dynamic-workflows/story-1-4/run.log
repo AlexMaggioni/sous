@@ -1,0 +1,100 @@
+# story 1, gate 4, commit f05271a0, 2026-12-08T21:46:41Z
+== a lead on Sonnet writes a team in a temp folder, checks it and starts it
+   world: /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-dw-proof.uZY792
+   $ sous run --json --hands-off --set model=sonnet --set effort=low Make a small team for this task and run it as your helper. The task: a member named writer first runs ./wait.sh 60 in its shell, which stands for a long job, then writes notes.txt with three short lines about caching and hands to a member named checker, which counts the lines of notes.txt and hands to done with the count. Write the team as a sous workflow file (YAML frontmatter with a team of members and each member's to list, then the brief) in a new folder you make with mktemp -d, not in .sous/workflows. Put each member on Claude Code with model haiku and effort low in the file. Run sous check with the file's path in your shell, and fix the file until sous check says it is fine. Then start it with your start tool, with the file's path as the name and a why. End your turn without a handoff to wait for its result, then hand to done with the result.
+     exit 0
+     stdout: {"id":"20261208-164642-e61c"}
+     run 20261208-164642-e61c
+     the lead started a helper from a file, and its writer runs wait.sh, after 16 seconds
+     the lead's file: /var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/tmp.mZYM37pNJG/cache.md; the helper: run 20261208-164658-a989
+     the file, as the lead wrote it, is story-1-4/team-on-the-fly.md:
+       ---
+       start: writer
+       team:
+         writer:
+           harness: claude
+           model: haiku
+           effort: low
+           to: [checker]
+         checker:
+           harness: claude
+           model: haiku
+           effort: low
+           to: [done]
+       ---
+       writer: first run `./wait.sh 60` in your shell and wait for it to finish. Then write notes.txt with three short lines about caching. Then hand to checker.
+       checker: count the lines of notes.txt and hand to done with the count.
+   ok
+== the lead ran sous check on its file, which said fine, then started it; the helper's record holds the team
+     ok   the lead's run 20261208-164642-e61c came from a prompt, not a workflow file
+     workflow files in the project and the sous home before and after the run: none
+     ok   the lead's file /var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/tmp.mZYM37pNJG/cache.md is outside .sous/workflows and the home's workflows
+     ok   the lead ran sous check in its shell 2 times
+       sous check in turn 1 said: Exit code 1 / /var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/tmp.mZYM37pNJG / /var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/tmp.mZYM37pNJG/cache.md has 3 problems: / - `harness` of writer must be claude or codex. / - `harness` of checker must be claude or codex. / - There is no `start`. Name the member that gets the brief.
+       sous check in turn 1 said: /var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/tmp.mZYM37pNJG/cache.md is fine.
+     ok   one sous check exited 0 and said the file is fine (a non-zero exit shows as "Exit code N" in the Bash result)
+     the lead called start 1 times:
+       turn 1: {"name":"/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/tmp.mZYM37pNJG/cache.md","why":"Run the writer and checker team that waits on a long job, writes notes.txt, and counts its lines."} -> Started the helper cache, run 20261208-164658-a989: the workflow file /var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/tmp.mZYM37pNJG/cache.md with 2 members, w
+     ok   the lead's record has 1 helpers, one per start that worked (1)
+     ok   the reply's run 20261208-164658-a989 is a helper in the lead's record, named cache
+     ok   run 20261208-164658-a989's parent is agent of run 20261208-164642-e61c
+     ok   run 20261208-164658-a989 was made at 2026-12-08T21:46:58.759Z, after the lead's call in its turn 1
+     ok   parent.why is the call's why: "Run the writer and checker team that waits on a long job, writes notes.txt, and counts its lines."
+     ok   the lead started the file /var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/tmp.mZYM37pNJG/cache.md
+     ok   the check ran before the start
+     ok   the helper's record names the file: {"name":"cache","file":"/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/tmp.mZYM37pNJG/cache.md"}
+     ok   the helper's record holds the team: writer (claude, haiku, low), checker (claude, haiku, low)
+     ok   writer's settings are among the allowed ones
+     ok   checker's settings are among the allowed ones
+   ok
+== sous stop of the tree while the writer waits, the file deleted, sous resume of the tree, sous wait
+   $ sous stop 20261208-164642-e61c
+     exit 0
+     stdout: Run 20261208-164642-e61c is stopped.
+     stdout: Its helper cache, run 20261208-164658-a989, is stopped.
+     lead: stopped, helper: stopped
+     deleted /var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/tmp.mZYM37pNJG/cache.md
+   $ sous resume 20261208-164642-e61c
+     exit 0
+     stdout: Run 20261208-164642-e61c goes on.
+     stdout: Its helper cache, run 20261208-164658-a989, goes on.
+   $ sous wait 20261208-164642-e61c --timeout 540
+     exit 0
+     stdout: The team ran as run 20261208-164658-a989. The writer ran ./wait.sh 60 and wrote notes.txt. The checker counted its lines: notes.txt has 3 lines. I did not open notes.txt myself. The workflow file passed sous check and is at /var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/tmp.mZYM37pNJG/cache.md. Check it needed two fixes: harness is `claude`, not `claude-code`, and the file needs a `start: writer` line.
+   ok
+== after the resume the helper's team came from its record and ran to done
+     ok   the lead's run 20261208-164642-e61c came from a prompt, not a workflow file
+     workflow files in the project and the sous home before and after the run: none
+     ok   the lead's file /var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/tmp.mZYM37pNJG/cache.md is outside .sous/workflows and the home's workflows
+     ok   the lead ran sous check in its shell 2 times
+       sous check in turn 1 said: Exit code 1 / /var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/tmp.mZYM37pNJG / /var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/tmp.mZYM37pNJG/cache.md has 3 problems: / - `harness` of writer must be claude or codex. / - `harness` of checker must be claude or codex. / - There is no `start`. Name the member that gets the brief.
+       sous check in turn 1 said: /var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/tmp.mZYM37pNJG/cache.md is fine.
+     ok   one sous check exited 0 and said the file is fine (a non-zero exit shows as "Exit code N" in the Bash result)
+     the lead called start 1 times:
+       turn 1: {"name":"/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/tmp.mZYM37pNJG/cache.md","why":"Run the writer and checker team that waits on a long job, writes notes.txt, and counts its lines."} -> Started the helper cache, run 20261208-164658-a989: the workflow file /var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/tmp.mZYM37pNJG/cache.md with 2 members, w
+     ok   the lead's record has 1 helpers, one per start that worked (1)
+     ok   the reply's run 20261208-164658-a989 is a helper in the lead's record, named cache
+     ok   run 20261208-164658-a989's parent is agent of run 20261208-164642-e61c
+     ok   run 20261208-164658-a989 was made at 2026-12-08T21:46:58.759Z, after the lead's call in its turn 1
+     ok   parent.why is the call's why: "Run the writer and checker team that waits on a long job, writes notes.txt, and counts its lines."
+     ok   the lead started the file /var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/tmp.mZYM37pNJG/cache.md
+     ok   the check ran before the start
+     ok   the helper's record names the file: {"name":"cache","file":"/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/tmp.mZYM37pNJG/cache.md"}
+     ok   the helper's record holds the team: writer (claude, haiku, low), checker (claude, haiku, low)
+     ok   writer's settings are among the allowed ones
+     ok   checker's settings are among the allowed ones
+     ok   the helper's members worked after the resume: writer, checker, 14 transcript lines
+     ok   the file /var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/tmp.mZYM37pNJG/cache.md is gone
+     ok   the helper cache, run 20261208-164658-a989, is done after the resume
+     ok   the lead's run 20261208-164642-e61c is done
+     ok   Claude Code kept the session ca662a01-2072-4fe6-ac1b-aa3257905115 of writer, run 20261208-164658-a989
+     ok   its 5 answers came from claude-haiku-5-5; the record says haiku at low
+     ok   no answer in it called the advisor, which answers on a model of its own
+     ok   Claude Code kept the session b0aa628e-3ede-4b4d-9571-5357d9cfd160 of checker, run 20261208-164658-a989
+     ok   its 4 answers came from claude-haiku-5-5; the record says haiku at low
+     ok   no answer in it called the advisor, which answers on a model of its own
+     ok   Claude Code kept the session 84f9fbb3-9968-4299-9cd0-821fcd37f5c4 of agent, run 20261208-164642-e61c
+     ok   its 8 answers came from claude-sonnet-5-5; the record says sonnet at low
+     ok   no answer in it called the advisor, which answers on a model of its own
+   ok
+story 1, gate 4: all steps passed

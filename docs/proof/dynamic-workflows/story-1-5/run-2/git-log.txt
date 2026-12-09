@@ -1,0 +1,6 @@
+* 89ce516 Add slug utility and tests
+| * e94fc89 Add slug helper and tests
+|/  
+| * ee3bea0 Add slug function with tests
+|/  
+* 19a481c First commit

@@ -1,0 +1,42 @@
+{
+  "id": "20261208-190505-b3cb",
+  "status": "done",
+  "createdAt": "2026-12-09T00:05:05.072Z",
+  "projectDir": "/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-dw-proof.AHziBX/project",
+  "folder": "/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-dw-proof.AHziBX/sous/worktrees/20261208-190505-b3cb",
+  "place": "worktree",
+  "inputs": {},
+  "brief": "Make a small team for this task and run it as your helper. The task: a member named writer writes notes.txt with three short lines about caching, commits it with git, and hands to a member named checker, which counts the lines of notes.txt and hands to done with the count. Write the team as a sous workflow file (YAML frontmatter with a team of members and each member's to list, then the brief) in a new folder you make with mktemp -d, not in .sous/workflows. Put each member on Claude Code with model haiku and effort low in the file. Run sous check with the file's path in your shell, and fix the file until sous check says it is fine. Then start it with your start tool, with the file's path as the name, place worktree, and a why. End your turn without a handoff to wait for its result, then hand to done with the result.",
+  "team": {
+    "start": "agent",
+    "members": {
+      "agent": {
+        "fresh": false,
+        "to": {
+          "done": {}
+        },
+        "next": "done",
+        "model": "sonnet",
+        "effort": "low"
+      }
+    }
+  },
+  "agents": {
+    "agent": {
+      "program": "claude"
+    }
+  },
+  "branch": "sous/20261208-190505-b3cb",
+  "handsOff": true,
+  "pid": 74522,
+  "helpers": [
+    {
+      "id": "20261208-190514-d4d7",
+      "name": "caching",
+      "member": "agent",
+      "delivered": "2026-12-09T00:05:28.189Z"
+    }
+  ],
+  "endedAt": "2026-12-09T00:05:33.547Z",
+  "result": "The run finished. The checker counted 3 lines in notes.txt. The team file is /var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/tmp.JWQz9dZzBg/caching.md. Run id 20261208-190514-d4d7, branch sous/20261208-190514-d4d7. I did not inspect the branch diff myself."
+}

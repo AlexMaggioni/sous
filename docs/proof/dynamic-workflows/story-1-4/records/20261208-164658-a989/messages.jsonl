@@ -1,0 +1,5 @@
+{"seq":1,"from":"person","to":"writer","text":"writer: first run `./wait.sh 60` in your shell and wait for it to finish. Then write notes.txt with three short lines about caching. Then hand to checker.\nchecker: count the lines of notes.txt and hand to done with the count.","brief":true,"at":"2026-12-08T21:46:58.760Z"}
+{"read":1,"at":"2026-12-08T21:47:09.185Z"}
+{"seq":2,"from":"writer","to":"checker","text":"writer finished. notes.txt is in the worktree root (three lines about prompt caching). Please count its lines and hand to done with the count.","at":"2026-12-08T21:48:12.178Z"}
+{"read":2,"at":"2026-12-08T21:48:16.196Z"}
+{"seq":3,"from":"checker","to":"done","text":"notes.txt has 3 lines.","at":"2026-12-08T21:48:17.794Z"}

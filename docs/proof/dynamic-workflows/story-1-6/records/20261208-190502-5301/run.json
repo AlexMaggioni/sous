@@ -1,0 +1,54 @@
+{
+  "id": "20261208-190502-5301",
+  "status": "done",
+  "createdAt": "2026-12-09T00:05:03.058Z",
+  "projectDir": "/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-dw-proof.AHziBX/project",
+  "folder": "/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-dw-proof.AHziBX/sous/worktrees/20261208-190502-5301",
+  "place": "worktree",
+  "inputs": {},
+  "brief": "Hold a council on this design question: a small command-line tool keeps a cache of HTTP responses on disk. Should entries expire by time, by size, or both, and how does a second process that runs at the same time see the same cache? I want three proposals from three helpers that work at the same time, on two harnesses, Claude Code and Codex, with different models and efforts. Start them with your start tool as plain sessions, each with a set and a why. Use only these settings: on Claude Code, haiku at low effort or sonnet at medium effort; on Codex, gpt-6-luna at low effort. Tell each helper to answer in at most ten lines, to read no files and run no commands, and to hand to done with its proposal. Then end your turn without a handoff to wait for them. When all three have answered, hand to done with the proposal you pick and why, and name each helper with the harness, model and effort it ran on.",
+  "team": {
+    "start": "agent",
+    "members": {
+      "agent": {
+        "fresh": false,
+        "to": {
+          "done": {}
+        },
+        "next": "done",
+        "model": "sonnet",
+        "effort": "low"
+      }
+    }
+  },
+  "agents": {
+    "agent": {
+      "program": "claude"
+    }
+  },
+  "branch": "sous/20261208-190502-5301",
+  "handsOff": true,
+  "pid": 73577,
+  "helpers": [
+    {
+      "id": "20261208-190508-dbeb",
+      "name": "helper-haiku",
+      "member": "agent",
+      "delivered": "2026-12-09T00:05:20.757Z"
+    },
+    {
+      "id": "20261208-190509-f106",
+      "name": "helper-sonnet",
+      "member": "agent",
+      "delivered": "2026-12-09T00:05:19.815Z"
+    },
+    {
+      "id": "20261208-190514-f8eb",
+      "name": "helper-codex",
+      "member": "agent",
+      "delivered": "2026-12-09T00:05:36.889Z"
+    }
+  ],
+  "endedAt": "2026-12-09T00:05:48.808Z",
+  "result": "Picked proposal: helper-sonnet's. Expire by both time and size.\n\n- Time: each entry stores a fetch time and a TTL, taken from Cache-Control max-age or Expires, with a default such as 1 hour. An expired entry counts as a miss and is deleted.\n- Size: cap the directory, for example at 100 MB. After a write over the cap, delete least-recently-used entries (by file mtime, touched on read) until the total is under the cap.\n- Sharing: one file per entry, named by the SHA-256 of the URL plus the relevant request headers. The file holds a metadata header (expiry, ETag) and the body. There is no index file, so the filesystem is the only shared state. A writer saves a temp file in the same directory and renames it into place. Rename is atomic on POSIX, so a second process sees the old entry or the new one, never a partial file.\n- Eviction: take a non-blocking flock on cache/.lock before pruning. A process that cannot get the lock skips pruning and the next write retries. A deleted entry costs at most one extra fetch.\n\nWhy this one: all three proposals agree on TTL plus size cap, LRU eviction and atomic rename. Sonnet's is the most complete on concurrency. It says readers keep an open handle, so a deletion by another process cannot break a read in progress. It also uses a non-blocking prune lock, so no process waits. It needs no index, which removes index corruption and cross-process index updates. Haiku's is nearly as good. Its fsync before rename and its configurable defaults are worth adding. Codex's is the thinnest and leaves out a rebuildable index. It also leaves per-key locking unspecified, and per-key locking is unnecessary here because the last rename wins and both copies are valid.\n\nHelpers:\n- helper-haiku: Claude Code, haiku, low effort.\n- helper-sonnet: Claude Code, sonnet, medium effort.\n- helper-codex: Codex, gpt-6-luna, low effort.\n\nNote: I called handoff to person by mistake while waiting. It was refused, and it had no effect on the result.\n\nNotes:\n(The notes file is empty.)"
+}

@@ -1,0 +1,19 @@
+harnesses
+  claude  ready  Claude Code 2.1.339  models: default, opus, fable, sonnet, haiku, claude-fable-5-1, claude-haiku-4-5-20251001, claude-sonnet-5, claude-opus-5, claude-fable-5, claude-opus-4-8, claude-opus-4-7, claude-opus-4-6, claude-sonnet-4-6, deepseek-flash[1m]
+                                      efforts: low, medium, high, xhigh, max
+  codex   ready  Codex 0.169.0        models: gpt-6-luna, gpt-5.6-luna
+                                      efforts: none, minimal, low, medium, high, xhigh
+workflows
+  nightly  home                               members: summarizer
+           A nightly summary of what changed
+  triage   project  inputs: issue (required)  members: triager, fixer
+           Triage one issue and fix it when it is small
+agents
+  build-planner  claude  opus        home     Plans the build of one stage from its design and its skeleton alone, as tickets, and reports every gap it had to guess. Changes nothing. The blueprint skill runs it before a stage's design closes, and its tickets become the stage's.
+  fact-checker   claude  opus        home     Tests what a design says about the existing code against the code itself, and reports each statement that is false. Changes nothing. The architecture and blueprint skills start it once a design has a direction, and send it each later part.
+  gate-checker   claude  opus        home     Reads a finished design draft cold and reports each gate of the intent it doesn't fully deliver, each contradiction, and each choice the next step would have to guess. Changes nothing. The architecture skill runs it before a round closes.
+  implementer    claude  opus        home     Builds one ticket of a stage, tests first, then answers its reviewer's blockers until none is left. Never weakens a test. The build's runner starts one per ticket, several at once, each alone in its own folder.
+  linter         codex   gpt-6-luna  project  Reads a diff and names style problems
+  reviewer       claude  opus        home     Reviews one ticket's change with a fresh context, records its blockers and warnings, and checks that no test checks less than when it first failed. Changes no file. The build's runner starts one per ticket, after its implementer.
+  scout          claude  haiku       project  Looks around the project and reports
+  verifier       claude  opus        home     Proves each gate of the intent on the running result with a script the runner can rerun with no agent, and records it passed with its evidence, failed, or waiting for the user with steps. Never weakens a proof, and changes no code. The build's runner starts it on a gate whose script is missing or failed.

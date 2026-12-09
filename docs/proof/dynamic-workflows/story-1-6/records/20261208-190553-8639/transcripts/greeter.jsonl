@@ -1,0 +1,4 @@
+{"turn":1,"role":"user","kind":"text","text":"Hand to done with the one word hello. Read no files and run no commands.","at":1796774753488}
+{"turn":1,"role":"assistant","kind":"toolCall","text":"{\"message\":\"hello\"}","toolName":"mcp__sous__handoff","at":1796774756932}
+{"turn":1,"role":"tool","kind":"toolResult","text":"Handed to done: the run ends with your message as its result. End your turn now.","at":1796774757028}
+{"turn":1,"role":"assistant","kind":"text","text":"Handed off to done with the message \"hello\". The run has ended.","at":1796774758080}
