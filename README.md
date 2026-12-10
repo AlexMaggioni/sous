@@ -48,7 +48,8 @@ go around again. `sous` does that carrying for you.
   A helper's questions go to the member that started it, which passes on to you what it can't
   answer. Only an approval comes straight to you. If you stop one helper, the member that started
   it gets a message and stops waiting for it. `sous status --tree <run>` shows the whole tree, one
-  line per run, with what each one runs on.
+  line per run, with what each one runs on. The skill that comes with `sous` tells the member
+  which shape fits the task, where each helper works, and how to wait for them.
 - **No steps to write.** Inside the handoffs you allow, the agents choose the order, and work goes
   back and forth as often as it needs to.
 - **Checks the agents can't skip.** Put a check on a handoff, such as your tests. The handoff goes

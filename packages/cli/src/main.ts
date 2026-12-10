@@ -20,7 +20,7 @@ import { serve, type Answer, type PageAction } from "./serve.js";
 import { listTrees, treeJson, treeLines } from "./tree.js";
 import { applySettings, checkedSettings, membersOf, offerReader } from "./settings.js";
 import { installService, serviceInstalled, serviceSetup, serviceStatus, uninstallService } from "./service.js";
-import { joinRefusal, logEntries, needsYou, openQuestion, receiverOf, shownStatus, statusJson, statusText, threadLine, type Shown } from "./show.js";
+import { joinRefusal, logEntries, needsYou, openQuestion, receiverOf, shownStatus, starterQuestion, statusJson, statusText, threadLine, type Shown } from "./show.js";
 import {
   alive,
   appendBrief,
@@ -35,7 +35,6 @@ import {
   readThread,
   runPaths,
   updateMember,
-  updateRecord,
   type RunMember,
   type RunPaths,
   type RunRecord,
@@ -67,7 +66,7 @@ const HELP = `sous runs a team of agent sessions that hand work to each other, i
   sous schedule [on|off <workflow>] [--json]   turn a workflow's schedule on or off, or list them
   sous service install|uninstall|status [--json]   sous serve at login
   sous skill install|uninstall|status [--json]     the skill that tells agents how to drive sous
-Members call handoff(to, message) and start(name, prompt) for a helper; sous: limits their commands.
+Members call handoff(to, message) and start(name, prompt, ...) for helpers; sous: limits commands.
 wait and run --wait exit 0 done, 1 failed, 2 wrong call, 3 waits for you, 4 stopped, 5 timed out.`;
 
 interface Parsed {
@@ -126,10 +125,16 @@ function parseArgs(args: string[], known: Flags, inputs = false): Parsed {
 }
 
 function oneRun(home: HomePaths, positionals: string[], command: string): RunPaths {
+  return oneRecord(home, positionals, command).run;
+}
+
+/** The run the positionals name, with its record as read once here, so a run discarded after this read still shows as it was. */
+function oneRecord(home: HomePaths, positionals: string[], command: string): { run: RunPaths; record: RunRecord } {
   if (positionals.length !== 1) throw new Usage(`sous ${command} takes one run id.`);
   const run = runPaths(home, positionals[0]!);
-  if (!readRecord(run)) throw new Usage(`There is no run ${positionals[0]}. sous status lists the runs.`);
-  return run;
+  const record = readRecord(run);
+  if (!record) throw new Usage(`There is no run ${positionals[0]}. sous status lists the runs.`);
+  return { run, record };
 }
 
 /**
@@ -378,14 +383,17 @@ function ending(run: RunPaths, { status, found: inTree }: Followed, json: boolea
   const found = status === "waiting" ? { question: openQuestion(run), helper: undefined } : inTree;
   const open = found?.question;
   const asks = open?.text;
+  // A helper's question that is no approval went to the member that started the helper.
+  const to = open && status === "waiting" && starterQuestion(run, record)?.seq === open.seq ? { run: record.parent!.run, member: record.parent!.member } : undefined;
   if (json) {
     // As sous status --json: the question, and approval when the member waits for one.
-    const asked = asks !== undefined ? { question: asks, ...(open?.approval ? { approval: true } : {}), ...(found?.helper ? { helper: found.helper } : {}) } : {};
+    const asked = asks !== undefined ? { question: asks, ...(open?.approval ? { approval: true } : {}), ...(found?.helper ? { helper: found.helper } : {}), ...(to ? { to } : {}) } : {};
     io.out(JSON.stringify({ id: record.id, status, ...(record.result !== undefined ? { result: record.result } : {}), ...(record.reason !== undefined ? { reason: record.reason } : {}), ...asked }));
   } else if (status === "done") io.out(record.result ?? "");
   else if (status === "waiting" || open) {
     io.out(asks ?? "");
     if (found?.helper) io.err(`It is in run ${found.helper}, a helper of run ${record.id}, which still runs.`);
+    if (to) io.err(`It is a question to ${to.member} of run ${to.run}, which started this run.`);
   } else if (status === "running") io.err(`Run ${record.id} still runs. The timeout passed.`);
   else if (status === "interrupted") io.err(`Run ${record.id} was interrupted: its worker ended without writing how the run ended. See ${run.workerLog}.`);
   else io.err(`Run ${record.id} ${status}: ${record.reason ?? ""}`);
@@ -637,16 +645,21 @@ function status(home: HomePaths, args: string[], io: Io): number {
   }
   if (parsed.positionals.length === 0) {
     if (parsed.flags.json) {
-      const runs = listRuns(home).map((id) => runPaths(home, id));
-      io.out(JSON.stringify([...runs.filter(needsYou), ...runs.filter((run) => !needsYou(run))].map(statusJson), null, 2));
+      // Each run's record is read once, so a run discarded meanwhile is left out and fails nothing.
+      const runs = listRuns(home).flatMap((id) => {
+        const run = runPaths(home, id);
+        const record = readRecord(run);
+        return record ? [{ run, record, needs: needsYou(run, record) }] : [];
+      });
+      io.out(JSON.stringify([...runs.filter((one) => one.needs), ...runs.filter((one) => !one.needs)].map(({ run, record }) => statusJson(run, record)), null, 2));
       return 0;
     }
     const lines = listTrees(home);
     io.out(lines.length ? lines.join("\n") : "No runs yet. Start one with sous run.");
     return 0;
   }
-  const run = oneRun(home, parsed.positionals, "status");
-  io.out(parsed.flags.json ? JSON.stringify(statusJson(run), null, 2) : statusText(run));
+  const { run, record } = oneRecord(home, parsed.positionals, "status");
+  io.out(parsed.flags.json ? JSON.stringify(statusJson(run, record), null, 2) : statusText(run, record));
   return 0;
 }
 
@@ -699,7 +712,8 @@ async function command(name: string, args: string[], home: HomePaths, io: Io): P
     case "stop": {
       const run = oneRun(home, parseArgs(args, {}).positionals, "stop");
       await stopTree(run);
-      io.out(`Run ${run.id} is ${shownStatus(readRecord(run)!)}.`);
+      const stopped = readRecord(run);
+      io.out(stopped ? `Run ${run.id} is ${shownStatus(stopped)}.` : `Run ${run.id} is gone.`);
       const told = tellStopped(run);
       if (told) io.out(`Its starter, ${told.member} of run ${told.run}, gets a message that it stopped.`);
       for (const { run: child, helper, record } of helperTree(run)) io.out(`Its helper ${helper.name}, run ${child.id}, is ${shownStatus(record)}.`);

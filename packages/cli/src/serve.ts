@@ -342,7 +342,7 @@ export async function serve(home: HomePaths, options: { port?: number; open: boo
       if (parts.length === 1 && (parts[0] === "runs" || parts[0] === "schedules")) {
         const body = await bodyOf(request);
         if (!body) return refuse(response, 400, "The body is not a JSON object of at most 1 MB.");
-        const records = topRuns(home).flatMap((run) => readRecord(run) ?? []);
+        const records = topRuns(home).map(({ record }) => record);
         const projects = knownProjects(home, projectOf(options.cwd), records);
         const asked = parts[0] === "runs" ? startOf(body) : scheduleOf(body);
         if (typeof asked === "string") return refuse(response, 400, asked);

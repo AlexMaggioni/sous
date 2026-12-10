@@ -1,15 +1,15 @@
 // A stop of a helper that ended done tells nobody. Section 5.8 of
-// docs/features/dynamic-workflows/DESIGN.md says what the stop command does "When the stopped run
-// has a parent", and tellStopped in helpers.ts says "a run that is no helper or did not stop ...
-// tell nobody". A helper that ended done did not stop, and the stop message would say it "was
-// stopped before it sent a result", which is false for a helper that sent one. The stop leaves the
-// helper's delivered unset, so its result still reaches its starter. Here the result waits for the
-// starter's run, which was stopped while the helper went on alone.
+// docs/features/dynamic-workflows/DESIGN.md has the stop of a helper append "The helper <name> was
+// stopped before it sent a result." to its starter, and set the helper's delivered to its endedAt.
+// A helper that ended done sent its result, so that message would be false, and the delivered
+// mark would keep the result from its starter. So the stop tells nobody and leaves delivered
+// unset. Here the result waits for the starter's run, which was stopped while the helper went on
+// alone, and reaches the starter once that run is resumed.
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { readMembers, readMessages } from "../src/store.js";
-import { handoff, messagesFrom, recordOf, runOf, start, startCall, startedHelper, world } from "./helpers/world.js";
+import { readMembers } from "../src/store.js";
+import { handoff, messagesFrom, recordOf, runOf, start, startCall, startedHelper, taskRead, world } from "./helpers/world.js";
 
 test("sous stop of a done helper whose result has not reached its starter tells nobody, and the result still reaches the starter", async (t) => {
   const w = world(t, [
@@ -20,7 +20,7 @@ test("sous stop of a done helper whose result has not reached its starter tells 
   ]);
   const id = await start(w, "Migrate the database.");
   const helper = await startedHelper(w, id);
-  await w.until("the helper to read its task", () => readMessages(runOf(w, helper.id))[0]?.read === true);
+  await taskRead(w, helper.id);
   await w.until("the agent to wait for its helper", () => readMembers(runOf(w, id)).agent?.waits === true);
 
   // The run stops with its helper. The helper alone goes on, and ends done while its starter's run is stopped.

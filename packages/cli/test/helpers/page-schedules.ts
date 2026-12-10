@@ -3,13 +3,14 @@
 // schedule on and off called in this process for a project.
 
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { join } from "node:path";
 import { ensureHome, homePaths, type HomePaths } from "../../src/home.js";
 import { schedule } from "../../src/schedules.js";
 import { createRun, runPaths, type RunRecord } from "../../src/store.js";
 import { teamOfNames } from "../../src/workflow.js";
+import { put } from "./catalog.js";
 import { git } from "./world.js";
 
 export interface Place {
@@ -41,13 +42,6 @@ export function flow(...on: string[]): string {
 
 /** The on: block lines of a schedule with this cron line. */
 export const block = (cron: string) => ["on:", `  schedule: "${cron}"`];
-
-/** Writes a file, with its folders, and gives its path. */
-export function put(file: string, text: string): string {
-  mkdirSync(dirname(file), { recursive: true });
-  writeFileSync(file, text);
-  return file;
-}
 
 /** Writes a project's workflow file, <project>/.sous/workflows/<name>.md, and gives its path. */
 export const projectFlow = (project: string, name: string, text: string) => put(join(project, ".sous", "workflows", `${name}.md`), text);

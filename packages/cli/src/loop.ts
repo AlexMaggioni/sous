@@ -32,7 +32,7 @@ import type { Endpoint, HandoffArgs, StartArgs } from "./endpoint.js";
 import { commandEnv, runEnv } from "./env.js";
 import { deliverHelpers, forwardQuestions, helperNotes, pendingHelpers, startHelper } from "./helpers.js";
 import type { HomePaths } from "./home.js";
-import { copyInto, makePlace, memberPlaceId, notesPath, worktreeBranch } from "./place.js";
+import { copyInto, gitPlace, makePlace, memberPlaceId, notesPath } from "./place.js";
 import type { Asked, Offers } from "./settings.js";
 import {
   alive,
@@ -289,11 +289,12 @@ async function work(name: string, record: RunRecord, one: Live, options: LoopOpt
         return;
       }
       const folder = ownFolder(name, record, options);
-      // A Codex member in a linked worktree, its own, its run's or its starter's, reads that a git
-      // command that writes needs an escalated request there, and the branch HEAD names.
-      const codexBranch = agent.program === "codex" ? worktreeBranch(folder) : undefined;
+      // A Codex member whose folder is in a git repository, a worktree or the project's own
+      // checkout, reads that a git command that writes needs an escalated request there, and the
+      // branch HEAD names.
+      const codexGit = agent.program === "codex" ? gitPlace(folder) : undefined;
       const brief = record.setup && name === SETUP ? undefined : record.brief;
-      const notes = { parent: record.parent, helpers: helperNotes(run, name, waiting) };
+      const notes = { parent: record.parent, helpers: helperNotes(run, name, waiting, record.handsOff === true) };
       const shaped = turnPrompt(waiting, saved.briefed === true, brief, { goOn: saved.goOn === true, takesNote: (prompt) => harness.takesNote?.(prompt) ?? true, ...notes });
       const cut = new AbortController();
       const turnSignal = AbortSignal.any([signal, cut.signal]);
@@ -306,7 +307,7 @@ async function work(name: string, record: RunRecord, one: Live, options: LoopOpt
         protocol: {
           url: one.url!,
           token: one.token!,
-          instructions: systemWords(name, member, notesPath(record.folder), { runId: run.id, overseer: name === record.overseer, starter: record.parent?.member, branch: record.branch, codexBranch }),
+          instructions: systemWords(name, member, notesPath(record.folder), { runId: run.id, overseer: name === record.overseer, starter: record.parent?.member, branch: record.branch, codexGit }),
         },
         signal: turnSignal,
         env,

@@ -31,12 +31,21 @@
 - A helper member's system prompt says its question goes to its starter. A helper in a worktree of
   its own is told to commit there before it hands to `done`, and a member that may start helpers
   is told that `sous status --tree <run>` lists them.
-- A helper's message reaches its starter as the helper wrote it, after a note on how the helper's
-  run is now: "The helper p-sonnet, run <id>, is done.", failed, is stopped or works again, with
-  the branch and folder of a helper in a worktree of its own. When a helper ended before it read
-  its starter's last message, the note quotes the first 200 characters of that message. The
-  note's last sentence counts the member's helpers that still work, such as "2 of your 3 helpers
-  still work: p-opus, p-codex.", and names each helper that waits for the member's answer.
+- A member that may start helpers is told how to wait for them. It ends its turn with no handoff,
+  and its next turn starts when a helper's message comes. A handoff to `person` asks a question,
+  so it is no way to wait. A member that may hand to `done` is told that this stops every helper
+  that still works, so it hands to `done` once it has the results it needs, or to stop the rest
+  on purpose. The description of `start` says the same.
+- A helper's message reaches its starter as the helper wrote it. A note before it says how the
+  helper's run is now, such as "The helper p-sonnet, run <id>, is done.". A helper can also have
+  failed, be stopped, be interrupted or work again. A done helper in a worktree of its own adds
+  its branch and folder.
+- When a helper ended before it read its starter's last message, the note quotes that message,
+  cut to 200 characters and "..." when longer.
+- The note's last sentence counts the member's helpers that still work, such as "2 of your 3
+  helpers still work: p-opus, p-codex.", and names each helper that waits for the member's answer.
+- When the person answered a helper's question in the helper's thread before its starter's next
+  turn, the note says that the helper got its answer and needs none.
 - A helper's question comes with the command that answers it, `sous tell <id> "<answer>"`, which
   names the member that asks when the helper has more than one. In a hands-off run the note says
   to decide, write the assumption in the notes, and answer.
@@ -47,8 +56,16 @@
   of the starter's run tells nobody, as before.
 - `sous status --tree <run> [--json]` prints the run and its helpers at every depth, one line
   each, with each run's harness, model and effort, or its workflow and number of members, the
-  `worktree` mark and the member a question went to. `--json` prints a JSON array, one object for
-  each run of the tree.
+  `worktree` mark and the member a question went to. A helper that works "asks" that member, and
+  one that ended "asked" it. What the run says is cut to 70 characters. `--json` prints a JSON
+  array, one object for each run of the tree, with what the run says whole.
+- The skill has a section "Lead with helpers". It tells a member which shape fits the task, what
+  each helper runs on, when to share its folder or isolate a helper, how to write the prompt, how
+  to wait and answer, and when to ask the person first. Its first table gains a task whose shape
+  isn't known yet, and `--place folder`.
+- `sous help` says that members call `start(name, prompt, ...)` for helpers.
+- The build example's lead is told to wait for its helpers by ending its turn, and to answer a
+  ticket helper's question with `sous tell`.
 
 ### Messages from members
 
@@ -61,21 +78,29 @@
   the person anywhere in its tree: the run's own question while one of its helpers has not sent its
   result back, or an approval in a helper. For an approval in a helper, they name the helper's run,
   and the JSON holds `helper`. A helper's question to its starter does not count. `sous wait` on
-  the helper itself still exits 3 while it waits for its starter's answer.
+  the helper itself still exits 3 while it waits for its starter's answer. It prints "It is a
+  question to lead of run <id>, which started this run.", and its JSON holds `to`, the run and
+  member the question went to.
 - `sous status` and `sous log` name the member that sent a tell, as "lead -> migrator", or "lead of
   run <id> -> migrator" when lead did not start the run, in place of "person". A helper's question
   that went to its starter reads "migrator asked lead: ..." in place of "waits for you". A stop of
   that helper gives the reason "Stopped while it waited for lead's answer.".
+- `sous status`, `sous status --tree` and `sous stop` no longer fail when `sous discard` deletes a
+  run while they read it.
 
 ### Codex members
 
-- A Codex member in a linked git worktree, such as one `place: worktree` makes, commits through an
-  escalated request, which Codex's reviewer judges. The worktree's git data lies outside its folder,
-  and Codex's sandbox lets the member write none of it. sous leaves it that way, because git outside
-  the sandbox follows what those files say, so a member that could write them could make your git
-  run its hooks, move any branch, or write through a link to any of your files. The member's system
-  prompt says that a git command that writes needs that request, and names the branch the worktree's
-  HEAD names.
+- A Codex member whose folder is in a git repository reads in its system prompt how to commit. It
+  asks for escalated permissions on the first try of each git command that writes, such as
+  `git add`, `git commit` or `git branch`. The prompt names the folder's branch, or says that its
+  HEAD is detached. It reaches a member in the run's own worktree and one in the project's own
+  folder.
+- The sandbox did not change. In a linked worktree the git data lies outside the member's folder,
+  and in the project's own folder Codex keeps `.git` read-only, so the sandbox lets the member
+  write none of it. Codex's reviewer decides each escalated request, and a request it refuses
+  doesn't run. sous keeps the git data closed, because git outside the sandbox follows what those
+  files say. A member that could write them could make your git run its hooks, move any branch,
+  or write through a link to any of your files.
 
 ### Settings and place
 

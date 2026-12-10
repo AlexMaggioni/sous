@@ -1,6 +1,7 @@
 // The tree cuts what a run says. Section 16 of docs/features/dynamic-workflows/DESIGN.md says "only
 // what the run says is cut to 70 characters". The cut ends with three dots inside the 70. The id,
-// the status, the name and the settings before it stay whole. --json gives says uncut.
+// the status, the name and the settings before it stay whole. --tree --json gives what the run
+// says whole.
 
 import assert from "node:assert/strict";
 import { test } from "node:test";

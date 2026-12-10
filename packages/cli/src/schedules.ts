@@ -11,7 +11,7 @@
 import { createHash } from "node:crypto";
 import { join } from "node:path";
 import { latest, next, parseCron } from "./cron.js";
-import { Problem, Usage } from "./errors.js";
+import { Problem, unreadable, Usage } from "./errors.js";
 import { userHome, type HomePaths } from "./home.js";
 import { isFolder } from "./place.js";
 import { recover } from "./recovery.js";
@@ -348,7 +348,7 @@ function readData(home: HomePaths): { schedules: Entry[] } & Record<string, unkn
   try {
     data = readState(file);
   } catch (error) {
-    throw new Problem(`${file} cannot be read: ${(error as Error).message.replace(/\.$/, "")}.`);
+    throw new Problem(unreadable(file, error));
   }
   if (data === undefined) return { schedules: [] };
   const wrong = shapeProblem(data);

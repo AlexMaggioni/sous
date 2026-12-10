@@ -32,12 +32,23 @@ const targetsOf = (member: Member): string[] => [...Object.keys(member.to).filte
  * runId is the run's id, which the helper sentence names. overseer: the member answers the team's
  * questions in the person's place. starter: in a helper run, the member that started it, which
  * gets the run's result and its questions, unless the route to the person needs approval. branch:
- * a helper run's own branch, when it works in a worktree of its own. codexBranch: for a Codex
- * member in a linked git worktree, the branch the worktree's HEAD names. That worktree's git data
- * lies outside the folder, where Codex's sandbox lets the member write nothing, so the member reads
- * that a git command that writes needs an escalated request, which Codex's reviewer judges.
+ * a helper run's own branch, when it works in a worktree of its own. codexGit: for a Codex member
+ * whose folder is in a git repository, whether the folder is in a linked worktree, and the branch
+ * HEAD names, none on a detached HEAD. Codex's sandbox lets the member write no git data: a linked
+ * worktree's lies outside the folder, and Codex keeps a main checkout's read-only. So the member
+ * reads to ask for escalated permissions on the first try of a git command that writes, git add
+ * first, and that Codex's reviewer judges each such request.
+ *
+ * A member that may start helpers reads how to wait for them: end the turn, since a handoff to the
+ * person asks a question. One with a route to done also reads that a handoff to done stops every
+ * helper that still works.
  */
-export function systemWords(name: string, member: Member, notes: string, options: { runId: string; overseer?: boolean; starter?: string; branch?: string; codexBranch?: string }): string {
+export function systemWords(
+  name: string,
+  member: Member,
+  notes: string,
+  options: { runId: string; overseer?: boolean; starter?: string; branch?: string; codexGit?: { linked: boolean; branch?: string } },
+): string {
   const routes = Object.entries(member.to)
     .filter(([to]) => to !== PERSON)
     .map(([to, route]) => `- ${to}${route.run ? `, once the command \`${route.run}\` passes` : ""}`);
@@ -53,7 +64,8 @@ export function systemWords(name: string, member: Member, notes: string, options
   ];
   if (options.overseer) lines.push("You answer the team's questions in the place of the person who started the run. A question comes to you as a message. Leave out `to` to send your answer back to the member that asked.");
   else if (member.next) lines.push(`Leave out \`to\` to hand to ${member.next}.`);
-  if (Object.hasOwn(member.to, DONE)) {
+  const toDone = Object.hasOwn(member.to, DONE);
+  if (toDone) {
     lines.push(options.starter ? `A handoff to ${DONE} ends this helper run, and its message goes to ${options.starter}, which started it, as the result.` : `A handoff to ${DONE} ends the run, and its message is the run's result.`);
   }
   if (options.starter && options.branch) {
@@ -61,13 +73,18 @@ export function systemWords(name: string, member: Member, notes: string, options
   }
   if (member.helpers !== false) {
     lines.push(
-      `For a side task, start a helper with the tool ${START}(name, prompt). name is a saved workflow, an agent, the path of a workflow file, or a name of your choosing for a plain session. The tool answers at once with the helper's name and run id. The helper's result and its questions come to you as messages from it. To wait for them, end your turn without a handoff. \`sous status --tree ${options.runId}\` lists your helpers, and the sous skill says how to choose and lead them.`,
+      `For a side task, start a helper with the tool ${START}(name, prompt). name is a saved workflow, an agent, the path of a workflow file, or a name of your choosing for a plain session. The tool answers at once with the helper's name and run id. The helper's result and its questions come to you as messages from it. To wait for them, end your turn without a handoff. Your next turn starts when one comes. A handoff to ${PERSON} asks a question, so don't use it to wait. ${
+        toDone ? `A handoff to ${DONE} stops every helper that still works, so hand to ${DONE} only once you have the results you need, or to stop the rest on purpose. ` : ""
+      }\`sous status --tree ${options.runId}\` lists your helpers, and the sous skill says how to choose and lead them.`,
     );
   }
   lines.push(`The notes file of the run is ${notes}. Write your decisions and assumptions there, in one or two lines each, and read what the others wrote.`);
-  if (options.codexBranch) {
+  if (options.codexGit) {
+    const { linked, branch } = options.codexGit;
     lines.push(
-      `Codex's sandbox lets you write the worktree you work in but not its git data, which lies outside the worktree, so a git command that writes, such as commit, branch, tag, stash or rebase, needs escalated permissions. Codex's reviewer judges each such request. The worktree is on the branch ${options.codexBranch}.`,
+      `Codex's sandbox lets you write the folder you work in but not its git data, ${linked ? "which lies outside the worktree" : "which Codex keeps read-only"}. Ask for escalated permissions on the first try of each git command that writes, such as git add, commit, branch, tag, stash or rebase. Codex's reviewer judges each such request. ${
+        branch === undefined ? "The folder you work in has a detached HEAD, on no branch." : `The folder you work in is on the branch ${branch}.`
+      }`,
     );
   }
   lines.push("Call handoff once, when your part is done, then end your turn.");
@@ -192,12 +209,15 @@ export function deliveredText(message: Pick<Message, "text" | "command">): strin
   return `${message.text}\n\nThe command \`${command.run}\` passed. ${output}`;
 }
 
+/** The member is the one that started the run whose parent this is. */
+export const byStarter = (by: RunMember, parent: RunRecord["parent"]): boolean => parent?.run === by.run && parent.member === by.member;
+
 /**
  * Who sent a message that a member's sous tell wrote: the member that started the receiver's run,
  * or a member of another run, named with its run. parent is the receiver's run's parent.
  */
 export function fromSentence(by: RunMember, parent: RunRecord["parent"]): string {
-  if (parent?.run === by.run && parent.member === by.member) return `The message below is from ${by.member}, which started this run.`;
+  if (byStarter(by, parent)) return `The message below is from ${by.member}, which started this run.`;
   return `The message below is from ${by.member} of run ${by.run}.`;
 }
 
@@ -208,6 +228,8 @@ export function fromSentence(by: RunMember, parent: RunRecord["parent"]): string
 export const helperNote = {
   /** The message a stop of the helper alone sends its starter. */
   stopped: (name: string) => `The helper ${name} was stopped before it sent a result.`,
+  /** A helper's question that got its answer, from the person or the member, after sous sent it on and before this turn. */
+  answered: (name: string, id: string) => `The helper ${name}, run ${id}, asked the question below and got its answer before this turn, so it needs none from you.`,
   /** A helper's question, and the command that answers it. member names the member that asks, in a helper with more than one. */
   asks: (name: string, id: string, member: string | undefined, handsOff: boolean) =>
     `The helper ${name}, run ${id}, asks the question below and waits for your answer. Answer with: sous tell ${id}${member === undefined ? "" : ` ${member}`} "<answer>". ${
@@ -215,7 +237,8 @@ export const helperNote = {
     }`,
   /**
    * What the helper's run is now. worktree is the branch and folder of a done helper that worked in
-   * a worktree of its own, and unread a message of the member's that the helper ended before it read.
+   * a worktree of its own, and unread a message of the member's that the helper ended before it read,
+   * quoted to its first 200 characters, code points, and ... when it has more.
    */
   is: (name: string, id: string, status: Shown, worktree?: { branch: string; folder: string }, unread?: string) => {
     const now: Record<Shown, string> = {
@@ -226,7 +249,7 @@ export const helperNote = {
       running: "works again.",
       waiting: "works again.",
     };
-    return `The helper ${name}, run ${id}, ${now[status]}${unread === undefined ? "" : ` It ended before it read your message: "${unread.slice(0, 200)}"`}`;
+    return `The helper ${name}, run ${id}, ${now[status]}${unread === undefined ? "" : ` It ended before it read your message: "${cut(unread, 200)}"`}`;
   },
   /** The member's helpers that still work, of all it has, and those whose question waits for its answer. */
   count: (working: string[], total: number, waits: string[]) => {
@@ -239,6 +262,12 @@ export const helperNote = {
     return [still, ...waits.map((name) => `${name} waits for your answer.`)].join(" ");
   },
 };
+
+/** The text's first `width` characters, code points so an emoji stays whole, and ... when it has more. */
+function cut(text: string, width: number): string {
+  const points = Array.from(text);
+  return points.length > width ? `${points.slice(0, width).join("")}...` : text;
+}
 
 /** The sentences of a turn's note on the member's helpers: one for each message from a helper, by its seq, and the count. */
 export interface HelperNotes {

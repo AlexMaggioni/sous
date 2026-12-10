@@ -7,7 +7,9 @@
 //             whether the program opened the session with a resume.
 // FAKE_RULES  a JSON file with a list of rules. The first rule whose `match` regex matches the
 //             prompt decides the answer. The prompt is every text of the message, joined with a
-//             newline. A rule may also name a `program` (claude or codex).
+//             newline. A rule may also name a `program` (claude or codex), and on Claude a
+//             `model`, the session's --model or null for none, so helpers that differ only in
+//             their model can take rules of their own.
 //               answer     the text, or the value when the request has a schema. A turn on
 //                          sous's server takes its schema from the note block's line "The result
 //                          of mcp__sous__report must fit this JSON schema: <schema>" when the
@@ -616,6 +618,7 @@ function decideRule(program, prompt, schema, context) {
     if (rule.goal !== undefined && !/^\/goal(\s|$)/.test(last)) continue;
     if (rule.session !== undefined && !sameSession(rule.session, context.session)) continue;
     if (rule.system !== undefined && !new RegExp(rule.system).test(context.system ?? "")) continue;
+    if (rule.model !== undefined && rule.model !== context.model) continue;
     const used = earlier.filter((line) => line.rule === index).length;
     if (rule.times !== undefined && used >= rule.times) continue;
     picked = { index, rule, used };

@@ -11,13 +11,19 @@ import { readRecord, type RunPaths, type RunRecord } from "./store.js";
 
 /** The runs no other run started, each followed by its helpers, indented. The trees that need the person come first. */
 export function listTrees(home: Pick<HomePaths, "runs">): string[] {
-  const trees = topRuns(home).map((run) => treeOf(run));
-  const needs = (tree: typeof trees[number]) => tree.some(({ run }) => needsYou(run));
-  return [...trees.filter(needs), ...trees.filter((tree) => !needs(tree))].flat().map((one) => listLine(one.run, one.depth, "helper" in one ? one.helper.name : undefined));
+  const trees = topRuns(home).map(({ run, record }) => treeOf(run, record));
+  const needs = (tree: typeof trees[number]) => tree.some(({ run, record }) => needsYou(run, record));
+  return [...trees.filter(needs), ...trees.filter((tree) => !needs(tree))].flat().map((one) => listLine(one.run, one.record, one.depth, "helper" in one ? one.helper.name : undefined));
 }
 
-/** The run, then its helpers and theirs, depth first, each with its record as read once here and its depth under the run. */
-const treeOf = (run: RunPaths) => [{ run, record: readRecord(run)!, depth: 0 }, ...helperTree(run)];
+/**
+ * The run, then its helpers and theirs, depth first, each with its record as read once here and its
+ * depth under the run. Each line uses that record, so a run discarded meanwhile never fails it. A
+ * run that is gone has no tree.
+ */
+function treeOf(run: RunPaths, record = readRecord(run)) {
+  return record ? [{ run, record, depth: 0 }, ...helperTree(run)] : [];
+}
 
 /** What the run runs, in parentheses: its one member's harness, model and effort, or its workflow and number of members, then the worktree mark. */
 function shapeOf(record: RunRecord): string {
@@ -27,10 +33,15 @@ function shapeOf(record: RunRecord): string {
   return `(${what}${record.place === "worktree" ? ", worktree" : ""})`;
 }
 
-/** The lines of `sous status --tree <run>`: a helper's name, what it runs, whom its question went to, then what its list line says, cut to 70 characters. */
+/**
+ * The lines of `sous status --tree <run>`: a helper's name, what it runs, whom its question went to,
+ * then what the run says, cut to 70 characters. A helper that works asks its starter, and one that
+ * stopped, failed or was interrupted with the question open asked it.
+ */
 export function treeLines(run: RunPaths): string[] {
   return treeOf(run).map(({ run: one, record, depth }) => {
-    const asks = starterQuestion(one) ? ` asks ${record.parent!.member}` : "";
+    const works = ["running", "waiting"].includes(shownStatus(record));
+    const asks = starterQuestion(one, record) ? ` ${works ? "asks" : "asked"} ${record.parent!.member}` : "";
     return lineOf(record, depth, `${record.parent ? `${record.parent.name} ` : ""}${shapeOf(record)}${asks}: ${oneLine(saidOf(one, record), 70)}`);
   });
 }
@@ -40,7 +51,7 @@ export function treeJson(run: RunPaths): Array<Record<string, unknown>> {
   return treeOf(run).map(({ run: one, record, depth }) => {
     const { parent } = record;
     const members = helperMembers(record);
-    const asks = starterQuestion(one)?.text;
+    const asks = starterQuestion(one, record)?.text;
     return {
       id: record.id,
       ...(parent ? { name: parent.name, starter: { run: parent.run, member: parent.member } } : {}),

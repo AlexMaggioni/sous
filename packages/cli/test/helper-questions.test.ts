@@ -10,7 +10,7 @@ import { existsSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { readMembers, readMessages, readThread } from "../src/store.js";
-import { alive, handoff, holdLock, promptOf, recordOf, REVIEW, runOf, start, startCall, startedHelper, turnsOf, world, type FakeRule, type World } from "./helpers/world.js";
+import { alive, handoff, holdLock, messagesFrom, promptOf, recordOf, REVIEW, runOf, start, startCall, startedHelper, taskRead, turnsOf, world, type FakeRule, type World } from "./helpers/world.js";
 
 // A file URL, so a path with a space stays one word of NODE_OPTIONS.
 const KILLER = new URL("./helpers/kill-after-save.mjs", import.meta.url).href;
@@ -29,9 +29,6 @@ const MIGRATE: FakeRule = { system: "You are migrator,", match: "^Use Postgres\\
 
 /** The agent ends the run with the migrator's result. */
 const FINISH: FakeRule = { system: "You are agent,", match: "^Migrated to Postgres\\.$", calls: [handoff("The database is on Postgres.")], answer: "Done." };
-
-/** The messages in the starter's thread from the helper migrator. */
-const fromMigrator = (w: World, id: string) => readMessages(runOf(w, id)).filter((m) => m.from === "migrator");
 
 /** The agent's turns whose prompt is the migrator's question. */
 const questionTurns = (w: World) => turnsOf(w.turns(), "agent").filter((turn) => promptOf(turn) === "Which database?");
@@ -78,12 +75,12 @@ test("a helper's question goes to the member that started it, once, and that mem
   const [lead] = turnsOf(w.turns(), "agent");
   assert.ok(
     lead!.system!.includes(
-      `\nFor a side task, start a helper with the tool mcp__sous__start(name, prompt). name is a saved workflow, an agent, the path of a workflow file, or a name of your choosing for a plain session. The tool answers at once with the helper's name and run id. The helper's result and its questions come to you as messages from it. To wait for them, end your turn without a handoff. \`sous status --tree ${id}\` lists your helpers, and the sous skill says how to choose and lead them.\n`,
+      `\nFor a side task, start a helper with the tool mcp__sous__start(name, prompt). name is a saved workflow, an agent, the path of a workflow file, or a name of your choosing for a plain session. The tool answers at once with the helper's name and run id. The helper's result and its questions come to you as messages from it. To wait for them, end your turn without a handoff. Your next turn starts when one comes. A handoff to person asks a question, so don't use it to wait. A handoff to done stops every helper that still works, so hand to done only once you have the results you need, or to stop the rest on purpose. \`sous status --tree ${id}\` lists your helpers, and the sous skill says how to choose and lead them.\n`,
     ),
     lead!.system!,
   );
   assert.deepEqual(
-    fromMigrator(w, id).map((m) => [m.to, m.text, m.by]),
+    messagesFrom(w, id, "migrator"),
     [
       ["agent", "Which database?", { run: helper.id, member: "migrator" }],
       ["agent", "Migrated to Postgres.", undefined],
@@ -119,7 +116,7 @@ test("a helper's question reaches its starter once when the starter's worker is 
     ]);
     const id = await start(w, "Migrate the database.");
     const helper = await startedHelper(w, id);
-    await w.until("the migrator to read its task", () => readMessages(runOf(w, helper.id))[0]?.read === true);
+    await taskRead(w, helper.id, "the migrator");
     await w.until("the agent to wait for its helper", () => readMembers(runOf(w, id)).agent?.waits === true);
     const stopped = await w.sous("stop", id);
     assert.equal(stopped.code, 0, stopped.stdout + stopped.stderr);
@@ -137,7 +134,7 @@ test("a helper's question reaches its starter once when the starter's worker is 
     await w.until("the agent's turn on the question", () => questionTurns(w).length > 0, 20_000);
     await pause(1000);
     assert.deepEqual(
-      fromMigrator(w, id).map((m) => m.text),
+      messagesFrom(w, id, "migrator").map(([, text]) => text),
       ["Which database?"],
       `killed after save ${save}`,
     );
@@ -200,7 +197,7 @@ test("a question the person answered first is not sent on to the starter", async
   const [asking] = turnsOf(w.turns(), "migrator");
   assert.equal(asking!.calls![0]!.reply!.text, TO_STARTER);
   assert.deepEqual(
-    fromMigrator(w, id).map((m) => m.text),
+    messagesFrom(w, id, "migrator").map(([, text]) => text),
     ["Migrated to Postgres."],
     "only the result reached the starter",
   );

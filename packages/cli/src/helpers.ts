@@ -48,7 +48,7 @@ import type { HomePaths } from "./home.js";
 import { hasCommit } from "./place.js";
 import { launchRun, loadWorkflow, startWorker, stopRun, type Launch } from "./runs.js";
 import { applySettings, checkedSettings, type Asked, type Offers, type Setting } from "./settings.js";
-import { helperMembers, openQuestions, personQuestions, shownStatus, starterRun } from "./show.js";
+import { helperMembers, personQuestions, questionsOf, shownStatus, starterRun } from "./show.js";
 import {
   appendMessage,
   appendRefused,
@@ -58,6 +58,7 @@ import {
   readMessages,
   readRecord,
   runPaths,
+  unlessDiscarded,
   updateRecord,
   type Helper,
   type Message,
@@ -273,19 +274,22 @@ export function deliverHelpers(run: RunPaths): boolean {
  * Tells the member that started the run that it was stopped alone, after sous stop or the page's
  * Stop of the run: a message from the helper, and its delivered set to its endedAt, in one locked
  * change of its starter's run. A starter's run that is done or failed, a run that is no helper or
- * did not stop, and a stop its starter knows already tell nobody. Gives the member it told.
+ * did not stop, and a stop its starter knows already tell nobody, nor does a run that sous discard
+ * deleted meanwhile, the helper's or its starter's. Gives the member it told.
  */
 export function tellStopped(run: RunPaths): RunMember | undefined {
   const starter = starterRun(run);
   if (!starter) return undefined;
-  return locked(starter, () => {
-    const record = readRecord(starter)!;
-    const helper = record.helpers?.find((h) => h.id === run.id);
-    const child = readRecord(run)!;
-    if (record.status === "done" || record.status === "failed" || !helper || child.status !== "stopped" || helper.delivered === child.endedAt) return undefined;
-    sendEnding(starter, helper, helperNote.stopped(helper.name), child.endedAt);
-    return { run: starter.id, member: helper.member };
-  });
+  return unlessDiscarded(starter, undefined, () =>
+    locked(starter, () => {
+      const record = readRecord(starter);
+      const helper = record?.helpers?.find((h) => h.id === run.id);
+      const child = readRecord(run);
+      if (!record || record.status === "done" || record.status === "failed" || !helper || child?.status !== "stopped" || helper.delivered === child.endedAt) return undefined;
+      sendEnding(starter, helper, helperNote.stopped(helper.name), child.endedAt);
+      return { run: starter.id, member: helper.member };
+    }),
+  );
 }
 
 /**
@@ -306,10 +310,12 @@ export function startWaitingStarter(run: RunPaths): void {
 /**
  * What the note of `member`'s turn says of its helpers, as words.ts helperNote words it: for each
  * waiting message from one of them, its question note, or what is true of its run now, with a
- * message of the member's it ended before it read. When one came, the count of the member's
- * helpers that still work, with those whose question waits for the member's answer.
+ * message of the member's it ended before it read. A question that got its answer before the turn,
+ * such as from the person in the helper's thread, says it needs none. When one came, the count of
+ * the member's helpers that still work, with those whose question waits for the member's answer.
+ * handsOff is the run's: nobody else answers a question in it.
  */
-export function helperNotes(run: RunPaths, member: string, waiting: Message[]): HelperNotes {
+export function helperNotes(run: RunPaths, member: string, waiting: Message[], handsOff: boolean): HelperNotes {
   const mine = helpersOf(run).filter(({ helper }) => helper.member === member);
   const said = new Map<number, string>();
   for (const message of waiting) {
@@ -318,8 +324,10 @@ export function helperNotes(run: RunPaths, member: string, waiting: Message[]): 
     const child = found.record;
     const status = shownStatus(child);
     if (message.by) {
-      const asker = helperMembers(child).length > 1 ? message.by.member : undefined;
-      said.set(message.seq, helperNote.asks(found.helper.name, child.id, asker, readRecord(run)!.handsOff === true));
+      const by = message.by;
+      const open = questionsOf(found.run, child).starter.some((m) => m.from === by.member && m.text === message.text);
+      const asker = helperMembers(child).length > 1 ? by.member : undefined;
+      said.set(message.seq, open ? helperNote.asks(found.helper.name, child.id, asker, handsOff) : helperNote.answered(found.helper.name, child.id));
       continue;
     }
     const worktree = status === "done" && child.place === "worktree" && child.branch ? { branch: child.branch, folder: child.folder } : undefined;
@@ -329,7 +337,7 @@ export function helperNotes(run: RunPaths, member: string, waiting: Message[]): 
   }
   if (said.size === 0) return { said };
   const working = mine.filter(({ helper, record }) => pending(helper, record));
-  const waits = working.filter(({ run: child, helper }) => openQuestions(child).some((m) => !m.approval && m.seq <= (helper.asked ?? 0)));
+  const waits = working.filter(({ run: child, helper, record }) => questionsOf(child, record).starter.some((m) => m.seq <= (helper.asked ?? 0)));
   const names = (list: typeof mine) => list.map(({ helper }) => helper.name);
   return { said, count: helperNote.count(names(working), mine.length, names(waits)) };
 }
@@ -401,11 +409,13 @@ export function resumedHelpers(run: RunPaths): Array<{ run: RunPaths; helper: He
   });
 }
 
-/** The runs no other run started, newest first. A helper whose starter is gone is one of them. */
-export function topRuns(home: Pick<HomePaths, "runs">): RunPaths[] {
-  return listRuns(home)
-    .map((id) => runPaths(home, id))
-    .filter((run) => !starterRun(run));
+/** The runs no other run started, newest first, each with its record as read once here. A helper whose starter is gone is one of them. */
+export function topRuns(home: Pick<HomePaths, "runs">): Array<{ run: RunPaths; record: RunRecord }> {
+  return listRuns(home).flatMap((id) => {
+    const run = runPaths(home, id);
+    const record = readRecord(run);
+    return record && !starterRun(run, record) ? [{ run, record }] : [];
+  });
 }
 
 /** Stops the run, then each of its helpers, so none of them goes on without the others. */

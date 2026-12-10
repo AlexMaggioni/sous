@@ -515,15 +515,16 @@ The design was silent on these, and step 2 took the simplest choice that fits th
     waits with it until setup's turn ends.
 12. **A helper's name stands for a saved workflow, then an agent, then a plain session.** The
     workflow is looked up in the starter's project, then in the home. A name that ends in `.md` is
-    the path of a workflow file, from the member's folder, and the helper takes the workflow's
-    name. Its brief comes first and the prompt after it, and `start` gives its inputs in `inputs`.
-    A workflow may go without the prompt. A workflow with problems, such as a required input, does
-    not start, and the reply names the problems. Otherwise the helper is one member, named after
-    its agent, that hands to `done`, with the prompt as its brief, and it takes no inputs.
+    the path of a workflow file, from the member's folder, and the helper takes the file's `name`
+    key, else the file's name without `.md`. Its brief comes first and the prompt after it, and
+    `start` gives its inputs in `inputs`. A workflow may go without the prompt. A workflow with
+    problems, such as a required input, does not start, and the reply names the problems.
+    Otherwise the helper is one member, named after its agent, that hands to `done`, with the
+    prompt as its brief, and it takes no inputs.
 13. **A helper's name takes letters, digits, dashes and underscores,** and `person` and `done` are
-    refused. When a member or another helper of the run has the name, the helper gets the name with
-    `-2`, then `-3` and on. The reply to `start` gives the name, and the helper's message comes
-    from it.
+    refused. A workflow file whose name breaks the rule does not start. When a member or another
+    helper of the run has the name, the helper gets the name with `-2`, then `-3` and on. The reply
+    to `start` gives the name, and the helper's message comes from it.
 14. **A helper is a run of its own.** The starter's record lists it under `helpers`, with its id,
     its name and the member that started it, and the helper's record names its `parent`. Its brief
     is a message from the person, and its words say that its handoff to `done` goes to the member

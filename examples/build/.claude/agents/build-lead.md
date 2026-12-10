@@ -18,6 +18,10 @@ tell you to go on. When the run has no `--env-file`, ask them to stop it and sta
   prompt holds the ticket's id, title and body, the gates it serves in the design's words, and the
   stage's design or the file that holds it. Start the tickets that wait for nothing at the same
   time.
+- To wait for the helpers, end your turn with no handoff. A helper's question comes to you as a
+  message, as its result does. Answer the question with `sous tell <its run id> "<answer>"` when
+  the plan or the design settles it. Otherwise hand it to the person, then pass their answer on
+  the same way.
 - A ticket's helper answers with a message. When it starts with "Stuck:", park the ticket: keep
   why and its branch, and skip each ticket that needs it, with why.
 - Otherwise the message names the ticket's worktree. Land the ticket with

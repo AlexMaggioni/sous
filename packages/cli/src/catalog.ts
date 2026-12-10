@@ -18,7 +18,7 @@ import { projectHasAgent, readAgentFile, serverNames, splitFrontmatter, type Rea
 import { graphOf, knownProjects, projectOf, runRow, scheduleRowOf } from "./api.js";
 import { pickAvatar } from "./avatar.js";
 import { said } from "./cron.js";
-import { Problem } from "./errors.js";
+import { Problem, unreadable } from "./errors.js";
 import { topRuns } from "./helpers.js";
 import { memberMark, userHome, type HomePaths } from "./home.js";
 import { topOf } from "./place.js";
@@ -39,7 +39,7 @@ interface Places {
 }
 
 const placesOf = (home: HomePaths, cwd: string): Places => {
-  const records = topRuns(home).flatMap((run) => readRecord(run) ?? []);
+  const records = topRuns(home).map(({ record }) => record);
   return { here: projectOf(cwd), projects: knownProjects(home, projectOf(cwd), records) };
 };
 
@@ -594,7 +594,7 @@ function workflowLine(home: HomePaths, projectDir: string, name: string): Workfl
   try {
     source = readFileSync(file, "utf8");
   } catch (error) {
-    return { name, scope, file, inputs: [], members: [], problems: [`${file} cannot be read: ${(error as Error).message.replace(/\.$/, "")}.`] };
+    return { name, scope, file, inputs: [], members: [], problems: [unreadable(file, error)] };
   }
   const { workflow, problems } = parseWorkflow(source, file);
   if (!workflow) return { name, scope, file, inputs: [], members: [], problems };

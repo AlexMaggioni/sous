@@ -6,7 +6,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { readMembers, readMessages } from "../src/store.js";
-import { handoff, recordOf, release, runOf, sousAs, start, startCall, startedHelper, turnOn, waitFor, world } from "./helpers/world.js";
+import { handoff, recordOf, release, runOf, sousAs, start, startCall, startedHelper, taskRead, turnWith, waitFor, world } from "./helpers/world.js";
 
 test("a helper that failed with a message of the member's unread names the message", async (t) => {
   const w = world(t);
@@ -30,7 +30,7 @@ test("a helper that failed with a message of the member's unread names the messa
   assert.equal(told.code, 0, told.stdout + told.stderr);
   release(w, "go-agent");
   const failure = `The helper migrator failed: ${recordOf(w, helper.id).reason}`;
-  const turn = await turnOn(w, failure);
+  const turn = await turnWith(w, failure);
   assert.deepEqual(turn.texts, [
     `The helper migrator, run ${helper.id}, failed. It ended before it read your message: "Use Postgres 17." No helper of yours still works. The message below is from migrator.\n\n`,
     failure,
@@ -53,7 +53,7 @@ test("a helper stopped with only the person's message unread names no message", 
   ]);
   const id = await start(w, "Migrate the database.");
   const helper = await startedHelper(w, id);
-  await w.until("the migrator to read its task", () => readMessages(runOf(w, helper.id))[0]?.read === true);
+  await taskRead(w, helper.id, "the migrator");
   await w.until("the agent's first turn", () => readMembers(runOf(w, id)).agent?.running === true);
 
   const stop = await w.sous("stop", helper.id);
@@ -62,6 +62,6 @@ test("a helper stopped with only the person's message unread names no message", 
   assert.equal(told.code, 0, told.stdout + told.stderr);
   assert.equal(readMessages(runOf(w, helper.id)).at(-1)?.read, false, "the helper never read the person's message");
   release(w, "go-agent");
-  const turn = await turnOn(w, stopped);
+  const turn = await turnWith(w, stopped);
   assert.deepEqual(turn.texts, [`The helper migrator, run ${helper.id}, is stopped. sous resume ${helper.id} lets it go on. No helper of yours still works. The message below is from migrator.\n\n`, stopped]);
 });

@@ -5,7 +5,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { readMembers, readMessages } from "../src/store.js";
-import { handoff, helpersBy, recordOf, release, runOf, start, startCall, turnOn, workflowText, world } from "./helpers/world.js";
+import { handoff, helpersBy, recordOf, release, runOf, start, startCall, turnWith, workflowText, world } from "./helpers/world.js";
 
 test("when two members of a run each start a helper, one member's note counts only its own", async (t) => {
   const w = world(t, [
@@ -17,12 +17,9 @@ test("when two members of a run each start a helper, one member's note counts on
   ]);
   w.workflow("pair", workflowText(["start: lead", "team:", "  lead:", "    to: [reviewer]", "  reviewer:", "    to: [done]"], "Split the work."));
   const id = await start(w, "pair");
-  await w.until("each member to start its helper, and each helper to read its task", () => {
-    const helpers = recordOf(w, id).helpers ?? [];
-    return helpers.length === 2 && helpers.every((helper) => readMessages(runOf(w, helper.id))[0]?.read === true);
-  });
-  await w.until("the reviewer to wait for its helper", () => readMembers(runOf(w, id)).reviewer?.waits === true);
   const ids = await helpersBy(w, id, 2);
+  await w.until("each helper to read its task", () => Object.values(ids).every((one) => readMessages(runOf(w, one))[0]?.read === true));
+  await w.until("the reviewer to wait for its helper", () => readMembers(runOf(w, id)).reviewer?.waits === true);
   assert.deepEqual(
     recordOf(w, id).helpers!.map((helper) => [helper.name, helper.member]),
     [
@@ -32,6 +29,6 @@ test("when two members of a run each start a helper, one member's note counts on
   );
 
   release(w, "go-a");
-  const turn = await turnOn(w, "A's result.", "lead");
+  const turn = await turnWith(w, "A's result.", "lead");
   assert.deepEqual(turn.texts, [`The helper a, run ${ids.a}, is done. No helper of yours still works. The message below is from a.\n\n`, "A's result."], "b is the reviewer's helper, so the lead's count leaves it out");
 });

@@ -157,7 +157,8 @@ description:
   Start a helper: a plain session, an agent, a saved workflow, or a workflow file you wrote for
   this task. It answers at once with the helper's name and run id, and the helper works on its
   own meanwhile. Its result, its failure and its questions come to you as messages from it. To
-  wait for them, end your turn without a handoff.
+  wait for them, end your turn without a handoff. Your next turn starts when one comes. A
+  handoff to done stops the helpers that still work.
 ```
 
 The input schema, with each description as the agent reads it:
@@ -490,9 +491,13 @@ For a side task, start a helper with the tool mcp__sous__start(name, prompt). na
 workflow, an agent, the path of a workflow file, or a name of your choosing for a plain session.
 The tool answers at once with the helper's name and run id. The helper's result and its
 questions come to you as messages from it. To wait for them, end your turn without a handoff.
-`sous status --tree <this run's id>` lists your helpers, and the sous skill says how to choose
-and lead them.
+Your next turn starts when one comes. A handoff to person asks a question, so don't use it to
+wait. A handoff to done stops every helper that still works, so hand to done only once you have
+the results you need, or to stop the rest on purpose. `sous status --tree <this run's id>` lists
+your helpers, and the sous skill says how to choose and lead them.
 ```
+
+The sentence on `done` comes only for a member with a route to `done`.
 
 ### 5.6 The wait rule
 
@@ -808,8 +813,8 @@ and wants exactly two.
 The table in "Pick the kind of run" (SKILL.md:16) gets two rows:
 
 ```text
-| the same, in the user's checkout and not a new worktree | add `--place folder` |
 | a task whose shape isn't known yet | `sous run "<task>" --json`. The session starts its own helpers. |
+| any of these, in the user's checkout and not a new worktree | add `--place folder` |
 ```
 
 "Steer, stop and look" (SKILL.md:128) gets:
@@ -893,8 +898,10 @@ it on the page.
 
 ### While they work
 
-End your turn without a handoff to wait. Each result, failure, stop or question comes as a
-message from the helper. The note above it gives the run id and how many helpers still work.
+To wait for your helpers, end your turn with no handoff. Your next turn starts when a message
+comes from one of them: its result, its failure, its stop or its question. The note above the
+message gives the helper's run id and how many helpers still work. A handoff to `person` asks the
+user a question, so never use it to wait.
 
 - A question. If the brief, the notes or the user's words settle it, answer with
   `sous tell <run id> "<answer>"`. If only the user can decide, ask with `handoff` to `person`,
@@ -905,8 +912,10 @@ message from the helper. The note above it gives the run id and how many helpers
 - `sous status --tree $SOUS_RUN_ID` prints one line per helper, and `sous log <run id>` one
   helper's messages. Read no more than you need.
 - `sous stop <run id>` stops a helper you no longer need. You get a message that it stopped.
-- A handoff to done ends your run and stops every helper that still works. Wait for the ones you
-  need first.
+
+A handoff to done ends your run and stops every helper that still works. Hand to done only once
+you have the results you need, or once you choose to stop the rest, such as when the first good
+result wins.
 
 ### Ask first, or decide
 
@@ -922,8 +931,8 @@ line, a lead needs status, tell, stop, log and catalog in it.` The frontmatter's
 "or a lead that starts its own helpers".
 
 The example `examples/build/.claude/agents/build-lead.md` calls `start` with a name and a prompt
-(lines 17, 25 and 32). It stays valid. It gets one line on answering a ticket helper's question
-with `sous tell`.
+(lines 17, 25 and 32). It stays valid. It gets one line on how to wait for the helpers, and on
+answering a ticket helper's question with `sous tell`.
 
 ## 9. What stays instructions
 
@@ -1141,7 +1150,9 @@ R has one member, `agent`, which is the lead.
      codex   ready  Codex 0.169.2        models: gpt-6, gpt-6-luna
                                          efforts: none, minimal, low, medium, high, xhigh
    workflows
+     none
    agents
+     none
    ```
 
 2. The lead calls `start`:
@@ -1166,8 +1177,9 @@ R has one member, `agent`, which is the lead.
    exists. It calls again with `"model=gpt-6"`. Reply: `Started the helper p-codex, run H3: a
    plain session on Codex, gpt-6, since ...`
 
-5. The lead ends its turn with no handoff. sous marks it as waiting for its helpers
-   (loop.ts:276-279) and sends no "Continue".
+5. The lead ends its turn with no handoff, as its system words say: "To wait for them, end your
+   turn without a handoff. Your next turn starts when one comes." sous marks it as waiting for its
+   helpers (loop.ts:286-289) and sends no "Continue".
 
 6. H2 hands to done. The lead's next turn has this note and prompt:
 
@@ -1239,7 +1251,7 @@ project has an agent file `implementer`.
    taken: sous/H1, sous/H3."}`.
 
 When the person runs `sous discard R`, the helpers' worktrees and branches go with the run's
-(main.ts:647-661).
+(main.ts:612-631).
 
 ### c. A hands-off lead, a question and a new instruction
 
@@ -1274,7 +1286,7 @@ of run R.
 
 4. While that turn runs, the person types `sous tell R "Also keep the v1 API route for one
    release."`. It prints `Sent to agent.` The message goes into the lead's running turn at its
-   next step (loop.ts:205-220).
+   next step (loop.ts:215-231).
 
 5. The lead decides. It writes "Kept the old column for one release" in the notes file, then runs
    in its shell:
@@ -1283,7 +1295,7 @@ of run R.
    sous tell H1 "Keep the old column for one release. New from the person: also keep the v1 API route for one release."
    ```
 
-   It prints `Sent to migrator.` H1 waited, so the tell starts its worker (main.ts:431).
+   It prints `Sent to migrator.` H1 waited, so the tell starts its worker (main.ts:427).
 
 6. migrator's next turn has the note `The message below is from agent, which started this run.`
    and the text as its prompt, in the same session. Had migrator been in a turn, the message
@@ -1303,9 +1315,9 @@ Tokens are estimates, at about four characters each.
 
 | What enters the lead's context | When | Tokens, about |
 | --- | --- | --- |
-| The definitions of `handoff` and `start` | once per session | 110 and 320 |
-| The helper sentence of the system words | once per session | 140 |
-| The skill's section "Lead with helpers", when the lead loads it | once | 1,400 |
+| The definitions of `handoff` and `start` | once per session | 110 and 340 |
+| The helper sentence of the system words | once per session | 180 |
+| The skill's section "Lead with helpers", when the lead loads it | once | 1,250 |
 | `sous catalog` | once | 300 to 800 |
 | Ten `start` calls, as the lead writes them | once each | about 150 each |
 | Ten `start` replies | once each | 10 times 85 |
@@ -1576,10 +1588,11 @@ from this file.
   writes the message and `delivered` under the starter's lock. The page's Stop runs the same
   command, and `helper-stop-alone.test.ts` proves it. `resumedHelpers` gives the helpers that a
   resume of the tree brings back. `sous status --tree <run> [--json]` prints the tree, from the new
-  file tree.ts. Open points 4 and 6 took their defaults. `--tree` is a flag, and
-  `sous status <run>` stays as it was. A stop of one helper tells its starter, and the helper stops
-  counting as pending. The help's status line shows `[--tree]`, and `commands.test.ts` passes as it
-  was. Teams DESIGN.md step 3 #16, #17, #21 and #22 have the texts of section 10.
+  file tree.ts. Open points 4 and 6 took their defaults. `--tree` is a flag, so
+  `sous status <run>` keeps its layout, and only the texts listed below change in it. A stop of
+  one helper tells its starter, and the helper stops counting as pending. The help's status line
+  shows `[--tree]`, and `commands.test.ts` passes as it was. Teams DESIGN.md step 3 #16, #17, #21
+  and #22 have the texts of section 10.
   Changes from this file:
   - 5.8's example of `--tree` began with `session: agent waits for 2 of 3 helpers`. The top line is
     a list line like the others, `(claude, worktree): Build the cache.`, and 5.8 now shows it.
@@ -1635,3 +1648,57 @@ from this file.
     run and member as `by`. The stored brief keeps no `by`, so the helper's first turn and the
     notes of 5.4, 5.7 and section 7 stay as they were. `sous log` and `sous status` read the stored
     message, and still show the brief as from the person.
+- 2026-12-10, slice 2's QA passed (story 2, five gates; the first run at d84faf4d failed gate 5
+  and found the resume of gate 4, fixed at eef109f3; gates 4 and 5 passed again, proofs at
+  3bbff405).
+- 2026-12-10, ticket 6 (stage 10): the skill has section 8's two rows, its two lines in "Steer,
+  stop and look", the section "Lead with helpers" and the member's sentence, and its description
+  names a lead that starts its own helpers. The help's Members line is 5.9's, and `build-lead.md`
+  has its line. A member that may start helpers reads how to wait for them: it ends its turn, its
+  next turn starts when a helper's message comes, and a handoff to `person` asks a question. One
+  with a route to `done` also reads that a handoff to `done` stops every helper that still works.
+  The description of `start` says both. `words-helpers.test.ts` and `walkthroughs.test.ts` hold
+  stage 10's proof on the fakes. A rule of the fake claude takes a `model`, so the three builders
+  of walk-through b, one agent with one prompt, answer apart. Changes from this file:
+  - Slice 1's QA saw a council lead hand to `person` while it waited for its helpers, so the
+    words, the skill's "While they work" and `build-lead.md` say how a lead waits. 5.2's
+    description, 5.5's helper sentence and section 8's text now hold those sentences. The last
+    bullet of "While they work" became a paragraph after the list, on when to hand to `done`.
+  - Section 8's second row reads "any of these, in the user's checkout and not a new worktree",
+    and it comes after "a task whose shape isn't known yet". "the same" pointed at the row above
+    it, which is not the row the design meant.
+  - Slice 1's QA, gate 5: the Codex git line reaches any Codex member whose folder is in a git
+    repository: a linked worktree, the project's own folder, a branch or a detached HEAD. It
+    reads "Codex's sandbox lets you write the folder you work in but not its git data, which lies
+    outside the worktree." or "..., which Codex keeps read-only.", then "Ask for escalated
+    permissions on the first try of each git command that writes, such as git add, commit,
+    branch, tag, stash or rebase. Codex's reviewer judges each such request.", then "The folder
+    you work in is on the branch <branch>." or "The folder you work in has a detached HEAD, on no
+    branch.". `gitPlace` in place.ts replaces `worktreeBranch` and gives whether the folder is in
+    a linked worktree, and its branch.
+  - Walk-through a's catalog prints "none" under an empty part, as ticket 3 built it, and its step
+    5 quotes the lead's system words. Section 12's line numbers are those of this ticket.
+  - Section 13 counts the longer helper sentence, the longer description of `start` and the
+    skill's section as written.
+  - Ticket 5's texts that were not true: the quote of an unread message is cut by code points, and
+    ends with "..." when cut. A helper's question that got its answer before the starter's turn,
+    such as from the person in the helper's thread, gets "The helper <name>, run <id>, asked the
+    question below and got its answer before this turn, so it needs none from you.", and the
+    helper is not counted as waiting. The tree says "asked <member>" for a helper that stopped,
+    failed or was interrupted with its question open, and "asks <member>" while it works.
+    `sous wait <helper>` on a question that went to its starter prints "It is a question to
+    <member> of run <id>, which started this run." on stderr, and its JSON holds `to`, the run and
+    member.
+  - `sous status`, `sous status <run>`, `sous status --json`, `sous status --tree` and `sous stop`
+    read each record once, so a run that `sous discard` deletes meanwhile is left out and fails
+    nothing. `sous status <run>` shows the run as it was when it read the record. `sous stop` on
+    such a run prints "Run <id> is gone.". `sous stop` skips a write into a run that `sous discard`
+    deleted, such as the stop of a helper that waits, or the message that tells its starter.
+    `unlessDiscarded` in store.ts gives a fallback value when a change throws and the run's record
+    is gone. `topRuns` gives each run with its record, and the show.ts functions that read a record
+    take it as an optional argument. `questionsOf` gives a run's open questions to the person and to
+    its starter, and `helperNotes` takes the run's hands-off. `memberSettings` in show.ts gives one
+    member's settings, for the page and the tree. `unreadable` in errors.ts words "<file> cannot be
+    read: <why>." for the catalog and the schedules.
+  - In the tests, world.ts's `turnOn` became `turnWith`, since `turnOn` in schedules.ts turns a
+    schedule on, and `taskRead` waits until a helper read its task.

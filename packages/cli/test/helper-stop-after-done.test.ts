@@ -6,7 +6,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { readMembers, readMessages } from "../src/store.js";
-import { handoff, recordOf, runOf, start, startCall, startedHelper, world } from "./helpers/world.js";
+import { handoff, recordOf, runOf, start, startCall, startedHelper, taskRead, world } from "./helpers/world.js";
 
 test("sous stop of a helper whose starter's run is done sends no message to that run", async (t) => {
   const w = world(t, [
@@ -16,7 +16,7 @@ test("sous stop of a helper whose starter's run is done sends no message to that
   ]);
   const id = await start(w, "Migrate the database.");
   const helper = await startedHelper(w, id);
-  await w.until("the helper to read its task", () => readMessages(runOf(w, helper.id))[0]?.read === true);
+  await taskRead(w, helper.id);
   await w.until("the agent to wait for its helper", () => readMembers(runOf(w, id)).agent?.waits === true);
 
   const told = await w.sous("tell", id, "Finish now.");

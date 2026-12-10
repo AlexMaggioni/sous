@@ -208,14 +208,17 @@ Nobody watches a member, so it never stops at a permission prompt.
   `tools` or `disallowedTools` refuse the tool.
 - A Codex member works in Codex's workspace-write sandbox, with network access off. sous accepts
   its requests to run a command or change a file unless the agent file's tool lists refuse them.
-  In a linked worktree, such as one `place: worktree` makes, the repository's git data lies outside
-  the worktree's folder, and the sandbox lets the member write none of it. So a git command that
-  writes there, such as `git commit`, `git branch` or `git stash`, needs an escalated request, which
-  Codex's reviewer judges. Its system prompt says so and names the worktree's branch. sous doesn't
-  open the git data to the sandbox, because git outside the sandbox, yours, sous's or a Claude Code
-  member's, follows what those files say. A member that could write them could make your git run its
-  hooks, move any branch, or write through a link to any of your files. In the project's own folder,
-  Codex keeps `.git` read-only too, so a commit there takes the same request.
+- A Codex member in a git repository can't write the repository's git data from the sandbox. In a
+  linked worktree, such as the run's own worktree, that data lies outside the worktree's folder.
+  In the project's own folder, Codex keeps `.git` read-only. So each git command that writes, such
+  as `git add`, `git commit` or `git branch`, needs an escalated request. Codex's reviewer decides
+  each one. A request it refuses doesn't run, and the member reads the refusal. The member's
+  system prompt says to ask for escalation on the first try, and names its folder's branch, or
+  says that its HEAD is detached.
+- sous doesn't open the git data to the sandbox. Your own git runs outside the sandbox, and so do
+  sous's and a Claude Code member's, and each follows what those files say. A member that could
+  write them could make that git run its hooks, move any branch, or write through a link to any
+  of your files.
 - A worktree keeps a run's changes off your checkout. It is not a sandbox, and a Claude Code
   member's commands can reach the rest of your machine.
 - sous never commits, merges or pushes. A member or a route's command does, on the run's branch.
@@ -302,19 +305,24 @@ the `start` tool.
   message below is from p-sonnet.
   ```
 
-  A helper in a worktree of its own adds "It worked on the branch sous/<id> in <folder>." A
-  helper that failed, was stopped or was resumed says so, and one that ended before it read the
-  starter's last message quotes its first 200 characters. A helper's question comes with the
-  command that answers it, `sous tell <id> "<answer>"`, with the member that asks when the helper
-  has more than one, and the count adds "migrator waits for your answer."
+  A helper in a worktree of its own adds "It worked on the branch sous/<id> in <folder>." When a
+  helper failed, was stopped, is interrupted or works again, the note says so. When a helper ended
+  before it read the starter's last message, the note quotes that message, cut to 200 characters
+  and "..." when longer. A helper's question comes with the command that answers it,
+  `sous tell <id> "<answer>"`, with the member that asks when the helper has more than one, and
+  the count adds "migrator waits for your answer." When you answer the question in the helper's
+  thread before the starter's next turn, the note says that the helper got its answer and needs
+  none.
 - `sous stop <helper>` stops that helper and its own helpers, and tells the member that started
   it: "The helper migrator was stopped before it sent a result." The page's Stop does the same.
   That member no longer waits for it. A resume of the starter's run leaves it stopped, and
   `sous resume <helper>` brings it back. A stop of the starter's run stops its helpers and tells
   nobody.
 - `sous status --tree <run>` prints the run and its helpers at every depth. Each line has the
-  helper's name, its harness, model and effort, or its workflow and number of members, the
-  `worktree` mark, the member a question went to, and what its line in `sous status` says:
+  helper's name, its harness, model and effort, or its workflow and number of members, and the
+  `worktree` mark. A helper whose question went to its starter adds `asks fixer` while it works,
+  and `asked fixer` once it ended. Last comes what the run says, cut to 70 characters: its
+  question, its result, why it ended, or its task.
 
   ```text
   20261208-100000-aaaa  running      (claude, worktree): Build the cache.
@@ -325,6 +333,7 @@ the `start` tool.
 
   `--json` prints a JSON array, one object for each run of the tree, with `id`, `name`, `starter`,
   `depth`, `status`, `kind`, `members`, `place`, `branch`, `folder`, `why`, `asks` and `says`.
+  `says` is whole.
 - The reply to a start that worked names the helper's run, what it runs with each member's
   program, model and effort, and where it works: "Started the helper p-codex, run
   20261208-141532-e5f6: a plain session on Codex, high, since no workflow or agent is named
@@ -534,8 +543,9 @@ and your home folder. A click on a group's head folds it, and the page remembers
   folders reads "made for this run", and its name is no link.
 - A helper that asked its starter shows "Asked lead:" and the question on its card while it runs.
   Needs you lists only the approvals of a helper, since its other questions go to its starter.
-  The box on the helper's page still answers them. In a hands-off run, the thread says "migrator
-  asked you, and lead answers in your place, since this run is hands-off."
+  The helper's page says "Waits for lead" in its head, in place of "Needs you", and its box still
+  answers the question. In a hands-off run, the thread says "migrator asked you, and lead answers
+  in your place, since this run is hands-off."
 - In the thread, a message a member sent with `sous tell` names that member, and its run when
   that member did not start this one, in place of "You".
 - Each agent has an avatar, a shape in a muted color, on the graph, in the thread and in the
@@ -583,7 +593,9 @@ back either. With no such helper, `sous wait` returns for the run's own question
 waits, as before. For a helper's approval it prints "It is in run <helper>, a helper of run <run>,
 which still runs.", and its JSON holds `helper`, the run to answer. A helper's other questions go to
 its starter, so `sous wait` goes on waiting through them. `sous wait` on the helper itself exits 3
-while it waits for its starter's answer, since the helper's run waits.
+while it waits for its starter's answer, since the helper's run waits. It prints the question, then
+"It is a question to lead of run <run>, which started this run.", and its JSON holds `to`, the run
+and member the question went to.
 
 The skill in [`packages/cli/skill/sous/SKILL.md`](../packages/cli/skill/sous/SKILL.md) tells an
 agent how to drive sous: which kind of run to start, one run from start to end, when to answer for

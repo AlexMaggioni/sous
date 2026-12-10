@@ -29,6 +29,7 @@ import {
   readMembers,
   readRecord,
   runPaths,
+  unlessDiscarded,
   updateMember,
   updateRecord,
   type ResolvedAgent,
@@ -187,37 +188,46 @@ export function launchRun(launch: Launch): RunPaths {
  * Ends what a worker that died left: its process group, which holds the programs it started, and
  * the process group of each route's command that ran. `worker` is the worker the caller found
  * dead. When the record names another one by now, a command that ran at the same time started it,
- * and nothing is ended.
+ * and nothing is ended. A run that sous discard deleted meanwhile names nothing to end, since the
+ * discard ended it first.
  */
 export async function endLeftovers(run: RunPaths, worker: number | undefined): Promise<void> {
-  const commands = locked(run, () => {
-    if (readRecord(run)!.pid !== worker) return undefined;
-    return Object.entries(readMembers(run)).flatMap(([name, state]) => (state.commandPid === undefined ? [] : [{ name, pid: state.commandPid }]));
-  });
+  const commands = unlessDiscarded(run, undefined, () =>
+    locked(run, () => {
+      const record = readRecord(run);
+      if (!record || record.pid !== worker) return undefined;
+      return Object.entries(readMembers(run)).flatMap(([name, state]) => (state.commandPid === undefined ? [] : [{ name, pid: state.commandPid }]));
+    }),
+  );
   if (!commands) return;
   const groups = [worker, ...commands.map((command) => command.pid)].filter((pid): pid is number => pid !== undefined);
   for (const pid of groups) signal(-pid, "SIGTERM");
   const end = Date.now() + 3000;
   while (groups.some((pid) => alive(-pid)) && Date.now() < end) await sleep(100);
   for (const pid of groups) signal(-pid, "SIGKILL");
-  for (const { name, pid } of commands) {
-    updateMember(run, name, (s) => {
-      if (s.commandPid === pid) delete s.commandPid;
-    });
-  }
+  unlessDiscarded(run, undefined, () => {
+    for (const { name, pid } of commands) {
+      updateMember(run, name, (s) => {
+        if (s.commandPid === pid) delete s.commandPid;
+      });
+    }
+  });
 }
 
 /**
  * Writes the run stopped, under the lock, only while its record is as `seen` left it: the same
- * status and the same worker. Gives false when another command changed it meanwhile.
+ * status and the same worker. Gives false when another command changed it meanwhile, sous discard
+ * included, so the caller reads the record again.
  */
 function stopAsSeen(run: RunPaths, seen: RunRecord, reason: string): boolean {
-  return locked(run, () => {
-    const now = readRecord(run)!;
-    if (now.status !== seen.status || now.pid !== seen.pid) return false;
-    updateRecord(run, (r) => Object.assign(r, { status: "stopped", endedAt: new Date().toISOString(), reason }));
-    return true;
-  });
+  return unlessDiscarded(run, false, () =>
+    locked(run, () => {
+      const now = readRecord(run);
+      if (!now || now.status !== seen.status || now.pid !== seen.pid) return false;
+      updateRecord(run, (r) => Object.assign(r, { status: "stopped", endedAt: new Date().toISOString(), reason }));
+      return true;
+    }),
+  );
 }
 
 /** How long a stop waits for a worker to end on SIGTERM before it kills it. */
@@ -235,11 +245,13 @@ const NO_PID_MS = 5_000;
 export async function stopRun(run: RunPaths): Promise<void> {
   const noPidUntil = Date.now() + NO_PID_MS;
   for (;;) {
-    const record = readRecord(run)!;
+    // A run that sous discard deleted meanwhile has nothing left to stop.
+    const record = readRecord(run);
+    if (!record) return;
     const status = shownStatus(record);
     if (status === "waiting") {
       // A helper's question that went to its starter waited for that member, not for the person.
-      const waitedFor = starterQuestion(run) ? `${record.parent!.member}'s answer` : "the person";
+      const waitedFor = starterQuestion(run, record) ? `${record.parent!.member}'s answer` : "the person";
       if (stopAsSeen(run, record, `Stopped while it waited for ${waitedFor}.`)) return;
       continue;
     }
@@ -259,8 +271,8 @@ export async function stopRun(run: RunPaths): Promise<void> {
     signal(worker, "SIGTERM");
     const end = Date.now() + STOP_MS;
     const same = () => {
-      const now = readRecord(run)!;
-      return now.pid === worker && shownStatus(now) === "running";
+      const now = readRecord(run);
+      return now?.pid === worker && shownStatus(now) === "running";
     };
     while (same() && Date.now() < end) await sleep(100);
     if (!same()) continue;

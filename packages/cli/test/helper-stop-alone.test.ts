@@ -9,7 +9,7 @@ import { test } from "node:test";
 import type { RunRecord } from "../src/store.js";
 import { readMembers, readMessages } from "../src/store.js";
 import { post } from "./helpers/api.js";
-import { handoff, messagesFrom, promptOf, recordOf, runOf, start, startCall, startedHelper, turnsOf, world, type FakeRule, type World } from "./helpers/world.js";
+import { handoff, messagesFrom, promptOf, recordOf, runOf, start, startCall, startedHelper, taskRead, turnsOf, world, type FakeRule, type World } from "./helpers/world.js";
 
 const STOPPED = "The helper migrator was stopped before it sent a result.";
 
@@ -24,7 +24,7 @@ const entryOf = (w: World, id: string, helper: string) => recordOf(w, id).helper
 
 /** Waits until the helper works on its task and its starter's member waits for it. */
 async function working(w: World, id: string, helper: string, member = "agent"): Promise<void> {
-  await w.until("the helper to read its task", () => readMessages(runOf(w, helper))[0]?.read === true);
+  await taskRead(w, helper);
   await w.until(`${member} to wait for its helpers`, () => readMembers(runOf(w, id))[member]?.waits === true);
 }
 

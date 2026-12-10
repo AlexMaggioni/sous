@@ -9,7 +9,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { readMembers, readMessages } from "../src/store.js";
-import { handoff, helpersBy, recordOf, release, runOf, sousAs, start, startCall, startedHelper, turnOn, turnsOf, waitFor, workflowText, world } from "./helpers/world.js";
+import { handoff, helpersBy, recordOf, release, runOf, sousAs, start, startCall, startedHelper, taskRead, turnsOf, turnWith, waitFor, workflowText, world } from "./helpers/world.js";
 
 test("each ending a helper sends comes with a note that names the helper, its run, and the member's helpers that still work", async (t) => {
   const proposal = (name: string) => `The proposal is in proposals/${name}.md.`;
@@ -29,14 +29,14 @@ test("each ending a helper sends comes with a note that names the helper, its ru
 
   // The helpers end one at a time, sonnet, opus, then codex, each once the agent read the one before.
   release(w, "sonnet");
-  const sonnet = await turnOn(w, proposal("sonnet"));
+  const sonnet = await turnWith(w, proposal("sonnet"));
   release(w, "opus");
-  const opus = await turnOn(w, proposal("opus"));
+  const opus = await turnWith(w, proposal("opus"));
   release(w, "codex");
   const ended = await w.sous("wait", id);
   assert.equal(ended.code, 0, ended.stdout + ended.stderr);
   assert.equal(ended.stdout.trim(), "All three proposals are in.");
-  const codex = await turnOn(w, proposal("codex"));
+  const codex = await turnWith(w, proposal("codex"));
 
   // Claude Code gets the note as a text of its own, with a blank line after it, and the helper's result alone as the prompt.
   assert.deepEqual(sonnet.texts, [
@@ -75,11 +75,11 @@ test("a failed helper's note says it failed, and a helper in a worktree of its o
   const ids = await helpersBy(w, id, 2);
   await w.until("p-bad to fail", () => recordOf(w, ids["p-bad"]!).status === "failed");
   const failure = `The helper p-bad failed: ${recordOf(w, ids["p-bad"]!).reason}`;
-  const failed = await turnOn(w, failure);
+  const failed = await turnWith(w, failure);
   release(w, "tree");
   const ended = await w.sous("wait", id);
   assert.equal(ended.code, 0, ended.stdout + ended.stderr);
-  const done = await turnOn(w, "The new parser is fine.");
+  const done = await turnWith(w, "The new parser is fine.");
 
   assert.deepEqual(failed.texts, [`The helper p-bad, run ${ids["p-bad"]}, failed. 1 of your 2 helpers still works: p-tree. The message below is from p-bad.\n\n`, failure]);
   const tree = recordOf(w, ids["p-tree"]!);
@@ -98,7 +98,7 @@ test("a helper's question comes with the command that answers it, and the count 
   ]);
   const id = await start(w, "Migrate the database.");
   const helper = await startedHelper(w, id);
-  const asked = await turnOn(w, "Which database?");
+  const asked = await turnWith(w, "Which database?");
   assert.deepEqual(asked.texts, [
     `The helper migrator, run ${helper.id}, asks the question below and waits for your answer. Answer with: sous tell ${helper.id} "<answer>". If only the person can answer, ask them with handoff, then pass the answer on. Your one helper still works: migrator. migrator waits for your answer. The message below is from migrator.\n\n`,
     "Which database?",
@@ -114,7 +114,7 @@ test("in a hands-off run, the question note of a helper with two members names t
   w.workflow("fix-loop", workflowText(["start: fixer", "team:", "  fixer:", "    to: [checker]", "  checker:", "    to: [done]"], "Fix the flaky test."));
   const id = await start(w, "--hands-off", "Fix the build.");
   const helper = await startedHelper(w, id);
-  const asked = await turnOn(w, "Which test is flaky?");
+  const asked = await turnWith(w, "Which test is flaky?");
   assert.deepEqual(asked.texts, [
     `The helper fix-loop, run ${helper.id}, asks the question below and waits for your answer. Answer with: sous tell ${helper.id} fixer "<answer>". Nobody else answers in this run, so decide, write what you assumed in the notes, and answer. Your one helper still works: fix-loop. fix-loop waits for your answer. The message below is from fix-loop.\n\n`,
     "Which test is flaky?",
@@ -156,7 +156,7 @@ test("messages from two helpers in one turn each get their sentences, the earlie
 });
 
 test("a helper stopped with a message of the member's unread names the message, and one resumed before the turn works again", async (t) => {
-  // More than 200 characters, so the note quotes its first 200.
+  // More than 200 characters, so the note quotes its first 200 and ...
   const long = `Use Postgres 17, not MySQL. ${"Keep the audit tables as they are, and move the rest in batches of a thousand rows. ".repeat(3)}`;
   assert.ok(long.length > 200);
   const stopped = "The helper migrator was stopped before it sent a result.";
@@ -175,7 +175,7 @@ test("a helper stopped with a message of the member's unread names the message, 
     ]);
     const id = await start(w, "Migrate the database.");
     const helper = await startedHelper(w, id);
-    await w.until("the migrator to read its task", () => readMessages(runOf(w, helper.id))[0]?.read === true);
+    await taskRead(w, helper.id, "the migrator");
     await w.until("the agent's first turn", () => readMembers(runOf(w, id)).agent?.running === true);
 
     const stop = await w.sous("stop", helper.id);
@@ -187,11 +187,11 @@ test("a helper stopped with a message of the member's unread names the message, 
       assert.equal(resumed.code, 0, resumed.stdout + resumed.stderr);
     }
     release(w, "go-agent");
-    const turn = await turnOn(w, stopped);
+    const turn = await turnWith(w, stopped);
 
     const said = resumeFirst
       ? `The helper migrator, run ${helper.id}, works again. Your one helper still works: migrator.`
-      : `The helper migrator, run ${helper.id}, is stopped. sous resume ${helper.id} lets it go on. It ended before it read your message: "${long.slice(0, 200)}" No helper of yours still works.`;
+      : `The helper migrator, run ${helper.id}, is stopped. sous resume ${helper.id} lets it go on. It ended before it read your message: "${long.slice(0, 200)}..." No helper of yours still works.`;
     assert.deepEqual(turn.texts, [`${said} The message below is from migrator.\n\n`, stopped], resumeFirst ? "resumed first" : "left stopped");
     w.close();
   }

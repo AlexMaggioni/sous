@@ -52,7 +52,7 @@ skill an agent reads to drive `sous`. A packed `sous` also carries `view/`, the 
 | `src/cli.ts` | the entry, which `bin` names as `dist/cli.js` |
 | `src/main.ts` | the commands, their flags and `sous help` |
 | `src/settings.ts` | each `set` of the tool `start` and each `--set` of `sous run` and `sous resume`, checked against the team and the programs' lists and written into it, and the reader of those lists |
-| `src/errors.ts` | the two errors a command throws: a wrong call, and a problem in what it names |
+| `src/errors.ts` | the two errors a command throws, a wrong call and a problem in what it names, and the sentence of a file that cannot be read |
 | `src/limits.ts` | the check of a member's `sous:` line, before each command its process calls |
 | `src/runs.ts` | starting a run, its worker, stopping the worker, and the resume of one run |
 | `src/worker.ts` | the worker, `sous _worker <run>`, which runs the loop and writes how the run ended |
@@ -67,11 +67,11 @@ skill an agent reads to drive `sous`. A packed `sous` also carries `view/`, the 
 | `src/agents.ts` | finding and reading a member's agent file, and the program of each member of a team |
 | `src/store.ts` | the run files, read and written under the run's lock, and the home's state files under their locks |
 | `src/home.ts` | the home folder, its `config.json`, and the member that `SOUS_MEMBER` names |
-| `src/place.ts` | where the members work: a new worktree or the project folder, and the notes file |
+| `src/place.ts` | where the members work: a new worktree or the project folder, the notes file, and the git branch a Codex member's words name |
 | `src/env.ts` | the variables of `--env-file` and `.sous/secrets.env` |
 | `src/command.ts` | a route's command, and the program `sous join` opens |
 | `src/show.ts` | what `sous status` and `sous log` print, which questions need the person, and who gets a tell that names no member |
-| `src/tree.ts` | the trees of `sous status`: every run no other run started with its helpers, and `sous status --tree <run>` with each run's settings |
+| `src/tree.ts` | the trees of `sous status`: every top run, each with its helpers, and `sous status --tree <run>` with each run's settings |
 | `src/serve.ts` | `sous serve`, the page's server, with the timers of the round and of the beat that writes `serve.json` |
 | `src/service.ts` | `sous service`: the launchd agent or systemd user unit that runs `sous serve` at each login |
 | `src/skill.ts` | `sous skill`: the copy of `skill/sous` in the skills folder of Claude Code and of Codex |

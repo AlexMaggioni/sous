@@ -8,8 +8,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { setTimeout as pause } from "node:timers/promises";
-import { readMembers, readMessages } from "../src/store.js";
-import { handoff, messagesFrom, promptOf, recordOf, release, runOf, start, startCall, startedHelper, turnOn, turnsOf, waitFor, world, type World } from "./helpers/world.js";
+import { readMembers } from "../src/store.js";
+import { handoff, messagesFrom, promptOf, recordOf, release, runOf, start, startCall, startedHelper, taskRead, turnsOf, turnWith, waitFor, world, type World } from "./helpers/world.js";
 
 const STOPPED = "The helper migrator was stopped before it sent a result.";
 const BY_HAND = "The worker got SIGTERM, from sous stop or by hand.";
@@ -38,7 +38,7 @@ test("a helper whose worker got SIGTERM by hand stays pending, so the member tha
   ]);
   const id = await start(w, "Migrate the database.");
   const helper = await startedHelper(w, id);
-  await w.until("the migrator to read its task", () => readMessages(runOf(w, helper.id))[0]?.read === true);
+  await taskRead(w, helper.id, "the migrator");
   await w.until("the agent to wait for its helper", () => readMembers(runOf(w, id)).agent?.waits === true);
 
   await killByHand(w, helper.id);
@@ -55,7 +55,7 @@ test("a helper whose worker got SIGTERM by hand stays pending, so the member tha
   const ended = await w.sous("wait", id);
   assert.equal(ended.code, 0, ended.stdout + ended.stderr);
   assert.equal(ended.stdout, "The database moved.\n");
-  const turn = await turnOn(w, "Migrated.");
+  const turn = await turnWith(w, "Migrated.");
   assert.deepEqual(turn.texts, [`The helper migrator, run ${helper.id}, is done. No helper of yours still works. The message below is from migrator.\n\n`, "Migrated."]);
   assert.deepEqual(turnsOf(w.turns(), "agent").map(promptOf), ["Migrate the database.", "Migrated."]);
 });
@@ -72,12 +72,12 @@ test("a helper stopped alone, resumed, then stopped by hand is pending again, so
   ]);
   const id = await start(w, "Migrate the database.");
   const helper = await startedHelper(w, id);
-  await w.until("the migrator to read its task", () => readMessages(runOf(w, helper.id))[0]?.read === true);
+  await taskRead(w, helper.id, "the migrator");
   await w.until("the agent to wait for its helper", () => readMembers(runOf(w, id)).agent?.waits === true);
 
   const alone = await w.sous("stop", helper.id);
   assert.equal(alone.code, 0, alone.stdout + alone.stderr);
-  await turnOn(w, STOPPED);
+  await turnWith(w, STOPPED);
   const first = recordOf(w, helper.id).endedAt;
   assert.equal(recordOf(w, id).helpers![0]!.delivered, first, "the stop alone went to the agent");
   const back = await w.sous("resume", helper.id);

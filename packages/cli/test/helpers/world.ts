@@ -302,7 +302,7 @@ export function turnsOf(lines: FakeLine[], member: string): FakeLine[] {
 }
 
 /** The member's turn whose prompt is `prompt`, once it is logged. The member is agent unless the call names another. */
-export async function turnOn(w: World, prompt: string, member = "agent"): Promise<FakeLine> {
+export async function turnWith(w: World, prompt: string, member = "agent"): Promise<FakeLine> {
   await w.until(`${member}'s turn on "${prompt}"`, () => turnsOf(w.turns(), member).some((turn) => promptOf(turn) === prompt));
   return turnsOf(w.turns(), member).find((turn) => promptOf(turn) === prompt)!;
 }
@@ -415,6 +415,11 @@ export function thread(w: World, id: string): Array<[number, string, string, str
 
 /** The run's messages from `name`, as [to, text, by] rows. */
 export const messagesFrom = (w: World, id: string, name: string) => readMessages(runOf(w, id)).filter((m) => m.from === name).map((m) => [m.to, m.text, m.by]);
+
+/** Waits until the helper run `id` reads its task, its first message. `who` names the helper in the wait's failure. */
+export async function taskRead(w: World, id: string, who = "the helper"): Promise<void> {
+  await w.until(`${who} to read its task`, () => readMessages(runOf(w, id))[0]?.read === true);
+}
 
 /** Starts a run with --wait --json and gives what it printed. */
 export async function runToEnd(w: World, ...args: string[]): Promise<{ id: string; status: string; result?: string; reason?: string }> {

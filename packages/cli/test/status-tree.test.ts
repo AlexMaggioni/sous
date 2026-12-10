@@ -7,7 +7,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { readMembers, readMessages } from "../src/store.js";
-import { handoff, helpersBy, recordOf, runOf, start, startCall, workflowText, world } from "./helpers/world.js";
+import { handoff, helpersBy, recordOf, runOf, start, startCall, startedHelper, taskRead, workflowText, world } from "./helpers/world.js";
 
 test("sous status --tree prints a tree three deep, one line per run, with each run's settings, its worktree and its question, and --json the same runs", async (t) => {
   const w = world(t, [
@@ -28,9 +28,8 @@ test("sous status --tree prints a tree three deep, one line per run, with each r
   w.workflow("fix-loop", workflowText(["start: fixer", "team:", "  fixer:", "    to: [checker]", "  checker:", "    to: [done]"], "Fix the flaky test."));
   const id = await start(w, "Build the cache.");
   const { "p-opus": opus, "fix-loop": loop } = await helpersBy(w, id, 2);
-  await w.until("fix-loop to start deep", () => (recordOf(w, loop).helpers ?? []).length === 1);
-  const deep = recordOf(w, loop).helpers![0]!.id;
-  await w.until("p-opus to read its task", () => readMessages(runOf(w, opus))[0]?.read === true);
+  const deep = (await startedHelper(w, loop)).id;
+  await taskRead(w, opus, "p-opus");
   await w.until("deep's question to reach fixer, and fixer to wait for deep", () => {
     const asked = readMessages(runOf(w, loop)).some((m) => m.from === "deep" && m.text === "Which log file?" && m.read);
     return asked && recordOf(w, deep).status === "waiting" && readMembers(runOf(w, loop)).fixer?.waits === true;

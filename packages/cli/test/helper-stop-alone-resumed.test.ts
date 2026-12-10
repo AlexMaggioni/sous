@@ -7,7 +7,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { readMembers, readMessages } from "../src/store.js";
-import { messagesFrom, recordOf, runOf, start, startCall, turnOn, world } from "./helpers/world.js";
+import { messagesFrom, recordOf, runOf, start, startCall, turnWith, world } from "./helpers/world.js";
 
 const STOPPED = "The helper migrator was stopped before it sent a result.";
 
@@ -26,7 +26,7 @@ test("a helper stopped alone and resumed comes back with its tree after a stop o
 
   const alone = await w.sous("stop", migrator);
   assert.equal(alone.code, 0, alone.stdout + alone.stderr);
-  await turnOn(w, STOPPED);
+  await turnWith(w, STOPPED);
   await w.until("the agent to wait for the indexer", () => readMembers(runOf(w, id)).agent?.waits === true);
   const back = await w.sous("resume", migrator);
   assert.equal(back.code, 0, back.stdout + back.stderr);

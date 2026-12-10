@@ -46,17 +46,24 @@ export function hasCommit(dir: string): boolean {
 }
 
 /**
- * The branch HEAD names in the linked git worktree the folder is in, or undefined for a folder in a
- * main checkout, in no repository, or on a detached HEAD. A linked worktree keeps its git data in
- * the main checkout's .git, so git gives it a git dir apart from the common dir.
+ * Where the folder is in git: whether in a linked worktree, which keeps its git data in the main
+ * checkout's .git, so git gives it a git dir apart from the common dir, or in a main checkout, and
+ * the branch HEAD names, none on a detached HEAD. Undefined for a folder in no repository.
  */
-export function worktreeBranch(dir: string): string | undefined {
+export function gitPlace(dir: string): { linked: boolean; branch?: string } | undefined {
+  let dirs: string[];
   try {
-    const [gitDir, common] = git(dir, "rev-parse", "--path-format=absolute", "--git-dir", "--git-common-dir").split("\n");
-    if (gitDir === common) return undefined;
-    return git(dir, "symbolic-ref", "--quiet", "--short", "HEAD") || undefined;
+    dirs = git(dir, "rev-parse", "--path-format=absolute", "--git-dir", "--git-common-dir").split("\n");
   } catch {
     return undefined;
+  }
+  const linked = dirs[0] !== dirs[1];
+  try {
+    // symbolic-ref fails on a detached HEAD, which names no branch.
+    const branch = git(dir, "symbolic-ref", "--quiet", "--short", "HEAD");
+    return branch ? { linked, branch } : { linked };
+  } catch {
+    return { linked };
   }
 }
 

@@ -17,7 +17,7 @@ import { userHome, VERSION, type HomePaths } from "./home.js";
 import { plain } from "./markdown.js";
 import { hasCommit, isFolder, topOf } from "./place.js";
 import { scheduledProjects, scheduleRows, type Row } from "./schedules.js";
-import { helperMembers, joinRefusal, needsYou, openQuestions, runKind, shownStatus, starterQuestion, type Shown } from "./show.js";
+import { helperMembers, joinRefusal, memberSettings, needsYou, openQuestions, runKind, shownStatus, starterQuestion, type Shown } from "./show.js";
 import {
   alive,
   readMembers,
@@ -97,7 +97,7 @@ function rowWhat(run: RunPaths, record: RunRecord, status: Shown): string {
 /** The group a run and its helpers go in: needs the person, runs, or finished. */
 function groupOf(run: RunPaths): "needs" | "running" | "finished" {
   const tree = (one: RunPaths): RunPaths[] => [one, ...helpersOf(one).flatMap(({ run: child }) => tree(child))];
-  if (tree(run).some(needsYou)) return "needs";
+  if (tree(run).some((one) => needsYou(one))) return "needs";
   return shownStatus(readRecord(run)!) === "running" ? "running" : "finished";
 }
 
@@ -275,16 +275,16 @@ const avatarOf = (record: RunRecord, name: string) => record.agents[name]?.avata
 function memberView(facts: Facts, name: string, word: MemberWord, lit: Set<string>): MemberView {
   const { run, record } = facts;
   const member = record.team.members[name]!;
-  const resolved = record.agents[name];
+  const { harness, model, effort } = memberSettings(record, name);
   const state = facts.states[name] ?? {};
   const agent = agentOf(record, name);
   return {
     name,
     agent,
-    agentFile: resolved?.file !== undefined,
-    program: resolved?.program ?? "claude",
-    model: member.model ?? resolved?.model,
-    effort: member.effort ?? resolved?.effort,
+    agentFile: record.agents[name]?.file !== undefined,
+    program: harness,
+    model,
+    effort,
     fresh: member.fresh,
     avatar: avatarOf(record, name),
     state: word,
@@ -529,13 +529,13 @@ function helperRow(home: HomePaths, child: RunPaths, helper: Helper, depth: numb
   const why = record.parent?.why;
   const shared = record.branch === undefined ? sharedBranch(home, record) : undefined;
   // A question that is no approval goes to the member that started the helper, so the card says so.
-  const asks = starterQuestion(child)?.text;
+  const asks = starterQuestion(child, record)?.text;
   return {
     id: helper.id,
     name: helper.name,
     member: helper.member,
     status: shownStatus(record),
-    needsYou: needsYou(child),
+    needsYou: needsYou(child, record),
     depth,
     task: record.brief,
     result: record.result,
@@ -603,10 +603,7 @@ export function scheduleRowOf(row: Row): ScheduleRow {
  * and its problem, and never throws.
  */
 export function homeOf(home: HomePaths, cwd: string, service = false, now = new Date()): Home {
-  const runs = topRuns(home).flatMap((run) => {
-    const record = readRecord(run);
-    return record ? [{ run, record }] : [];
-  });
+  const runs = topRuns(home);
   const here = projectOf(cwd);
   const schedules = scheduleRows(home, now);
   return {

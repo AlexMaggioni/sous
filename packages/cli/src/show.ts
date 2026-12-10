@@ -9,6 +9,7 @@
 import type { HelperMember } from "@sous-run/view";
 import { dirname } from "node:path";
 import { alive, readMembers, readMessages, readRecord, readThread, runPaths, type Message, type Refused, type RunPaths, type RunRecord, type ThreadItem } from "./store.js";
+import { byStarter } from "./words.js";
 import { PERSON, SETUP } from "./workflow.js";
 
 /** A run's status, or interrupted when the record says running and its worker is gone. */
@@ -39,7 +40,7 @@ const answerer = (item: Refused) => (item.starter ? `${item.starter} answers in 
 /** Who sent a message: its from, or for a message from the person that a member's sous tell wrote, that member. parent is the run's parent. */
 function senderOf(item: Message, parent: RunRecord["parent"]): string {
   if (item.from !== PERSON || !item.by) return item.from;
-  return parent?.run === item.by.run && parent.member === item.by.member ? item.by.member : `${item.by.member} of run ${item.by.run}`;
+  return byStarter(item.by, parent) ? item.by.member : `${item.by.member} of run ${item.by.run}`;
 }
 
 /** One line of the short thread. parent is the run's parent, which names the member whose sous tell wrote a message. */
@@ -65,10 +66,11 @@ export function openQuestion(run: RunPaths): Message | undefined {
 
 /**
  * Each member's question that waits for the person, whatever the run's status: a run whose helper
- * runs still runs while a member waits for the person. A run that is done asks nothing.
+ * runs still runs while a member waits for the person. A run that is done asks nothing. record is
+ * the run's, as the caller read it.
  */
-export function openQuestions(run: RunPaths): Message[] {
-  return readRecord(run)?.status === "done" ? [] : unanswered(run);
+export function openQuestions(run: RunPaths, record = readRecord(run)): Message[] {
+  return record?.status === "done" ? [] : unanswered(run);
 }
 
 /** Who gets a tell with no member: the asker, else the member at work, else the last one in the thread. */
@@ -93,45 +95,41 @@ export function starterRun(run: RunPaths, record = readRecord(run)): RunPaths | 
 }
 
 /**
- * The questions that wait for the person: each member's open question, or in a run whose starter
- * takes its questions, only the approvals.
+ * The run's open questions, split by who answers them. In a run whose starter takes its questions,
+ * only an approval waits for the person, and each other question went to the member that started
+ * the run. In any other run, each waits for the person. started says the run has such a starter.
  */
-export function personQuestions(run: RunPaths): Message[] {
-  const record = readRecord(run);
-  const open = openQuestions(run);
-  return starterRun(run, record) ? open.filter((m) => m.approval) : open;
+export function questionsOf(run: RunPaths, record = readRecord(run)): { person: Message[]; starter: Message[]; started: boolean } {
+  const open = openQuestions(run, record);
+  if (!starterRun(run, record)) return { person: open, starter: [], started: false };
+  return { person: open.filter((m) => m.approval), starter: open.filter((m) => !m.approval), started: true };
 }
 
-/** The question a helper asked the member that started it, still open: the last open question that is no approval, of a run whose starter takes its questions. */
-export function starterQuestion(run: RunPaths): Message | undefined {
-  const record = readRecord(run);
-  return starterRun(run, record) ? openQuestions(run).filter((m) => !m.approval).at(-1) : undefined;
-}
+/** The questions that wait for the person, as questionsOf splits them. */
+export const personQuestions = (run: RunPaths, record = readRecord(run)): Message[] => questionsOf(run, record).person;
 
-/**
- * The run needs the person: a member waits for an answer or an approval, or the run waits. A run
- * whose starter takes its questions needs the person only for an approval.
- */
-export function needsYou(run: RunPaths): boolean {
-  const record = readRecord(run)!;
-  const open = openQuestions(run);
-  if (starterRun(run, record)) return open.some((m) => m.approval);
-  return open.length > 0 || shownStatus(record) === "waiting";
-}
+/** The question a helper asked the member that started it, still open: the last of those questionsOf gives the starter. */
+export const starterQuestion = (run: RunPaths, record = readRecord(run)): Message | undefined => questionsOf(run, record).starter.at(-1);
 
 /**
- * Who a question waits for: an approval waits for the person, and so does any other question,
- * but in a run whose starter takes its questions, which asked the member that started it.
+ * The run needs the person: a question or an approval waits for them, or the run waits. A run whose
+ * starter takes its questions needs the person only for an approval. A run that is gone needs nothing.
  */
-function asked(open: Message, record: RunRecord, starter: boolean): string {
+export function needsYou(run: RunPaths, record = readRecord(run)): boolean {
+  if (!record) return false;
+  const { person, started } = questionsOf(run, record);
+  return person.length > 0 || (!started && shownStatus(record) === "waiting");
+}
+
+/** Who a question waits for: the person, or with toStarter the member that started the run. */
+function asked(open: Message, record: RunRecord, toStarter: boolean): string {
   if (open.approval) return `${open.from} waits for your approval: ${open.text}`;
-  return starter ? `${open.from} asked ${record.parent!.member}: ${open.text}` : `${open.from} waits for you: ${open.text}`;
+  return toStarter ? `${open.from} asked ${record.parent!.member}: ${open.text}` : `${open.from} waits for you: ${open.text}`;
 }
 
 /** What `sous status --json` prints for a run. */
-export function statusJson(run: RunPaths): Record<string, unknown> {
-  const record = readRecord(run)!;
-  const questions = openQuestions(run);
+export function statusJson(run: RunPaths, record = readRecord(run)!): Record<string, unknown> {
+  const questions = openQuestions(run, record);
   const asks = (open: Message | undefined) => (open ? { question: open.text, ...(open.approval ? { approval: true } : {}) } : {});
   const members = Object.fromEntries(
     Object.entries(readMembers(run)).map(([name, state]) => [name, { sessionId: state.sessionId, running: state.running === true, turns: state.turns ?? 0, ...asks(questions.find((m) => m.from === name)) }]),
@@ -140,8 +138,7 @@ export function statusJson(run: RunPaths): Record<string, unknown> {
 }
 
 /** What `sous status <run>` prints. */
-export function statusText(run: RunPaths): string {
-  const record = readRecord(run)!;
+export function statusText(run: RunPaths, record = readRecord(run)!): string {
   const status = shownStatus(record);
   const lines = [`${record.id}  ${status}${record.workflow ? `  ${record.workflow.name}` : ""}`];
   if (record.schedule) lines.push(`Started by the schedule of ${record.schedule.workflow} at ${local(new Date(record.schedule.minute))}.`);
@@ -160,8 +157,8 @@ export function statusText(run: RunPaths): string {
   });
   if (helpers.length) lines.push("helpers:", ...helpers);
   lines.push("", ...readThread(run).map((item) => threadLine(item, record.parent)));
-  const starter = starterRun(run, record) !== undefined;
-  const questions = openQuestions(run).map((open) => asked(open, record, starter));
+  const { person, starter } = questionsOf(run, record);
+  const questions = [...person, ...starter].sort((a, b) => a.seq - b.seq).map((open) => asked(open, record, starter.includes(open)));
   if (status === "done") lines.push("", `result: ${record.result ?? ""}`);
   if (questions.length) lines.push("", ...questions);
   else if (status === "waiting") lines.push("", "waits for you");
@@ -173,7 +170,7 @@ export function statusText(run: RunPaths): string {
 /** What a run's line in `sous status` says, uncut: its open question, the usage limit it waits for, its result, its reason, or its task. */
 export function saidOf(run: RunPaths, record = readRecord(run)!): string {
   const status = shownStatus(record);
-  const open = openQuestions(run).at(-1);
+  const open = openQuestions(run, record).at(-1);
   if (open) return open.approval ? `for approval: ${open.text}` : open.text;
   if (status === "running" && record.limit) return `waiting for the usage limit until ${record.limit.until}`;
   return (status === "done" ? record.result : status === "failed" || status === "stopped" ? record.reason : record.brief) ?? "";
@@ -182,9 +179,9 @@ export function saidOf(run: RunPaths, record = readRecord(run)!): string {
 /** A line of the run in `sous status`: indented by its depth, its id, its status, then `text`. */
 export const lineOf = (record: RunRecord, depth: number, text: string) => `${"  ".repeat(depth)}${record.id}  ${shownStatus(record).padEnd(11)}  ${text}`;
 
-/** One line of `sous status` for a run. A helper's line is indented by its depth, with its name before what it says. */
-export function listLine(run: RunPaths, depth = 0, name?: string): string {
-  return lineOf(readRecord(run)!, depth, oneLine(`${name !== undefined ? `${name}: ` : ""}${saidOf(run)}`, 70));
+/** One line of `sous status` for a run, from its record as the caller read it. A helper's line is indented by its depth, with its name before what it says. */
+export function listLine(run: RunPaths, record: RunRecord, depth = 0, name?: string): string {
+  return lineOf(record, depth, oneLine(`${name !== undefined ? `${name}: ` : ""}${saidOf(run, record)}`, 70));
 }
 
 /** What the run is: a workflow, one member that uses an agent file, or a plain session. members are helperMembers'. */
@@ -193,18 +190,21 @@ export function runKind(record: RunRecord, members: Array<{ name: string }>): "w
   return members.length === 1 && record.agents[members[0]!.name]?.file !== undefined ? "agent" : "session";
 }
 
-/** The members a helper's starter chose, in team order: each but setup and the overseer, with its program, and its model and effort, the member's over its agent's. */
+/** The members a helper's starter chose, in team order: each but setup and the overseer, with its memberSettings. */
 export function helperMembers(record: RunRecord): HelperMember[] {
   const added = (name: string) => (record.setup && name === SETUP) || name === record.overseer;
   return Object.keys(record.team.members)
     .filter((name) => !added(name))
-    .map((name) => {
-      const member = record.team.members[name]!;
-      const agent = record.agents[name];
-      const model = member.model ?? agent?.model;
-      const effort = member.effort ?? agent?.effort;
-      return { name, harness: agent?.program ?? member.harness ?? "claude", ...(model === undefined ? {} : { model }), ...(effort === undefined ? {} : { effort }) };
-    });
+    .map((name) => ({ name, ...memberSettings(record, name) }));
+}
+
+/** The program a member of the run runs on, and its model and effort when set: the member's over its agent's. */
+export function memberSettings(record: RunRecord, name: string): Omit<HelperMember, "name"> {
+  const member = record.team.members[name]!;
+  const agent = record.agents[name];
+  const model = member.model ?? agent?.model;
+  const effort = member.effort ?? agent?.effort;
+  return { harness: agent?.program ?? member.harness ?? "claude", ...(model === undefined ? {} : { model }), ...(effort === undefined ? {} : { effort }) };
 }
 
 /** The thread in full, for `sous log`, from the item at `from`. */

@@ -355,7 +355,7 @@ async function runTurn(message, fromTell = false) {
   const images = promptImages(message);
   const system = state.init.appendSystemPrompt ?? flags["append-system-prompt"];
   const sous = Boolean(mcpServers().sous);
-  const decision = decide("claude", prompt, schema, { session: sessionId, system: typeof system === "string" ? system : "", earlier: sessionMessages(join(sessionsDir, sessionId)), last: texts.at(-1) ?? "", sous });
+  const decision = decide("claude", prompt, schema, { session: sessionId, system: typeof system === "string" ? system : "", earlier: sessionMessages(join(sessionsDir, sessionId)), last: texts.at(-1) ?? "", sous, model: state.model ?? null });
   // queue holds the messages sent into the turn, read the uuids of those it has read.
   // prompt goes in the turn's report, preToolUse and stopHook lines, so lines of sessions that run
   // at once differ by their turn and the baseline sorts them the same way each time.

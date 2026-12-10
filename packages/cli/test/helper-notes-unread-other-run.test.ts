@@ -6,7 +6,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { readMembers, readMessages } from "../src/store.js";
-import { handoff, release, runOf, sousAs, start, startCall, startedHelper, turnOn, waitFor, world } from "./helpers/world.js";
+import { handoff, release, runOf, sousAs, start, startCall, startedHelper, taskRead, turnWith, waitFor, world } from "./helpers/world.js";
 
 test("the note of a stopped helper quotes no message when its unread message came from a same-named member of another run", async (t) => {
   const stopped = "The helper migrator was stopped before it sent a result.";
@@ -29,7 +29,7 @@ test("the note of a stopped helper quotes no message when its unread message cam
   assert.equal(hello.code, 0, hello.stdout + hello.stderr);
   const id = await start(w, "Migrate the database.");
   const helper = await startedHelper(w, id);
-  await w.until("the migrator to read its task", () => readMessages(runOf(w, helper.id))[0]?.read === true);
+  await taskRead(w, helper.id, "the migrator");
   await w.until("the agent's first turn", () => readMembers(runOf(w, id)).agent?.running === true);
 
   const told = await sousAs(w, "agent", other, "tell", helper.id, "Use MySQL.");
@@ -41,6 +41,6 @@ test("the note of a stopped helper quotes no message when its unread message cam
   assert.deepEqual(last.by, { run: other, member: "agent" }, "the message came from the agent of another run");
   assert.equal(last.read, false, "the helper never read it");
   release(w, "go-agent");
-  const turn = await turnOn(w, stopped);
+  const turn = await turnWith(w, stopped);
   assert.deepEqual(turn.texts, [`The helper migrator, run ${helper.id}, is stopped. sous resume ${helper.id} lets it go on. No helper of yours still works. The message below is from migrator.\n\n`, stopped]);
 });

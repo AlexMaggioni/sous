@@ -6,7 +6,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { readMembers, readMessages } from "../src/store.js";
-import { release, runOf, sousAs, start, startCall, startedHelper, turnOn, waitFor, workflowText, world } from "./helpers/world.js";
+import { release, runOf, sousAs, start, startCall, startedHelper, taskRead, turnWith, waitFor, workflowText, world } from "./helpers/world.js";
 
 test("a helper stopped with only another member's message unread names no message in its starter's note", async (t) => {
   const stopped = "The helper migrator was stopped before it sent a result.";
@@ -26,7 +26,7 @@ test("a helper stopped with only another member's message unread names no messag
   w.workflow("pair", workflowText(["start: lead", "team:", "  lead:", "    to: [reviewer]", "  reviewer:", "    to: [done]"], "Split the work."));
   const id = await start(w, "pair");
   const helper = await startedHelper(w, id);
-  await w.until("the migrator to read its task", () => readMessages(runOf(w, helper.id))[0]?.read === true);
+  await taskRead(w, helper.id, "the migrator");
   await w.until("the lead's first turn", () => readMembers(runOf(w, id)).lead?.running === true);
 
   const told = await sousAs(w, "reviewer", id, "tell", helper.id, "The reviewer's own words.");
@@ -38,6 +38,6 @@ test("a helper stopped with only another member's message unread names no messag
   assert.deepEqual(last.by, { run: id, member: "reviewer" }, "the message came from the starter's run, by another member");
   assert.equal(last.read, false, "the helper never read the reviewer's message");
   release(w, "go-lead");
-  const turn = await turnOn(w, stopped, "lead");
+  const turn = await turnWith(w, stopped, "lead");
   assert.deepEqual(turn.texts, [`The helper migrator, run ${helper.id}, is stopped. sous resume ${helper.id} lets it go on. No helper of yours still works. The message below is from migrator.\n\n`, stopped]);
 });

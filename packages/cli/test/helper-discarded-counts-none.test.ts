@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { setTimeout as pause } from "node:timers/promises";
 import { readMembers, readMessages } from "../src/store.js";
-import { alive, handoff, helpersBy, recordOf, release, runOf, start, startCall, turnOn, world } from "./helpers/world.js";
+import { alive, handoff, helpersBy, recordOf, release, runOf, start, startCall, turnWith, world } from "./helpers/world.js";
 
 test("a discarded helper counts for none, so its starter's run goes on and the next note counts only the helpers left", async (t) => {
   const w = world(t, [
@@ -30,7 +30,7 @@ test("a discarded helper counts for none, so its starter's run goes on and the n
   await w.until("the agent to wait for its helpers", () => readMembers(runOf(w, id)).agent?.waits === true);
 
   release(w, "go-quick");
-  const told = await turnOn(w, "The schema is fine.");
+  const told = await turnWith(w, "The schema is fine.");
   assert.deepEqual(told.texts, [`The helper quick, run ${quick}, is done. 2 of your 3 helpers still work: migrator, indexer. The message below is from quick.\n\n`, "The schema is fine."]);
   await w.until("quick's worker to end", () => recordOf(w, quick).status === "done" && !alive(recordOf(w, quick).pid!));
   await w.until("the agent to wait for its other helpers", () => readMembers(runOf(w, id)).agent?.waits === true);
@@ -51,6 +51,6 @@ test("a discarded helper counts for none, so its starter's run goes on and the n
   const ended = await w.sous("wait", id);
   assert.equal(ended.code, 0, ended.stdout + ended.stderr);
   assert.equal(ended.stdout, "The database moved.\n");
-  const turn = await turnOn(w, "Migrated.");
+  const turn = await turnWith(w, "Migrated.");
   assert.deepEqual(turn.texts, [`The helper migrator, run ${migrator}, is done. 1 of your 2 helpers still works: indexer. The message below is from migrator.\n\n`, "Migrated."]);
 });

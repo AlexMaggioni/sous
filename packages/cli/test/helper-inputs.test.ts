@@ -27,7 +27,7 @@ test("the tool start lists name, prompt, inputs, set, place and why, and needs o
   assert.ok(tool, "the member has the start tool");
   assert.equal(
     tool.description,
-    "Start a helper: a plain session, an agent, a saved workflow, or a workflow file you wrote for this task. It answers at once with the helper's name and run id, and the helper works on its own meanwhile. Its result, its failure and its questions come to you as messages from it. To wait for them, end your turn without a handoff.",
+    "Start a helper: a plain session, an agent, a saved workflow, or a workflow file you wrote for this task. It answers at once with the helper's name and run id, and the helper works on its own meanwhile. Its result, its failure and its questions come to you as messages from it. To wait for them, end your turn without a handoff. Your next turn starts when one comes. A handoff to done stops the helpers that still work.",
   );
   assert.deepEqual(tool.inputSchema, {
     type: "object",

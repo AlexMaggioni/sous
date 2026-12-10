@@ -291,6 +291,20 @@ export function locked<T>(run: RunPaths, change: () => T): T {
   return holdLock(run.lock, `run ${run.id}`, change);
 }
 
+/**
+ * Gives what `change` gives, or `gone` when sous discard deleted the run before or while it ran:
+ * a write into the run's folder throws once the folder is gone. An error while the run's record is
+ * still there throws.
+ */
+export function unlessDiscarded<T>(run: RunPaths, gone: T, change: () => T): T {
+  try {
+    return change();
+  } catch (error) {
+    if (existsSync(run.record)) throw error;
+    return gone;
+  }
+}
+
 /** Runs `change` while this process holds the lock at `lock`, such as a state file's of the home. It makes the lock's folder when it is missing. */
 export function lockFile<T>(lock: string, label: string, change: () => T): T {
   if (!holding.has(lock)) mkdirSync(dirname(lock), { recursive: true });

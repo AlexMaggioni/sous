@@ -1,12 +1,12 @@
 // A stop of one helper ends its starter's wait for it. Section 5.8 of
-// docs/features/dynamic-workflows/DESIGN.md has pendingHelpers skip a helper whose run is stopped
-// with delivered equal to its endedAt, so the member that started it no longer waits for it. When
-// that member then asks the person, the run waits, as a run with no helper does.
+// docs/features/dynamic-workflows/DESIGN.md says "`pendingHelpers` skips a helper whose run is
+// stopped with `delivered === endedAt`, so the lead no longer waits for it." When the lead then
+// asks the person, the run waits, as a run with no helper does.
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { readMembers, readMessages } from "../src/store.js";
-import { handoff, messagesFrom, recordOf, runOf, start, startCall, startedHelper, world } from "./helpers/world.js";
+import { readMembers } from "../src/store.js";
+import { handoff, messagesFrom, recordOf, runOf, start, startCall, startedHelper, taskRead, world } from "./helpers/world.js";
 
 const STOPPED = "The helper migrator was stopped before it sent a result.";
 
@@ -18,7 +18,7 @@ test("after a stop of its only helper, the member's question to the person makes
   ]);
   const id = await start(w, "Migrate the database.");
   const helper = await startedHelper(w, id);
-  await w.until("the helper to read its task", () => readMessages(runOf(w, helper.id))[0]?.read === true);
+  await taskRead(w, helper.id);
   await w.until("the agent to wait for its helper", () => readMembers(runOf(w, id)).agent?.waits === true);
 
   const stopped = await w.sous("stop", helper.id);

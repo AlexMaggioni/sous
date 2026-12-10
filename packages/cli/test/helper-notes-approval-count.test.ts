@@ -8,7 +8,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { readMessages } from "../src/store.js";
-import { handoff, helpersBy, recordOf, release, runOf, sousAs, start, startCall, turnOn, workflowText, world } from "./helpers/world.js";
+import { handoff, helpersBy, recordOf, release, runOf, sousAs, start, startCall, turnWith, workflowText, world } from "./helpers/world.js";
 
 /** A workflow whose reviewer hands its draft to the person on a route that needs approval, and whose checker the person can tell. */
 const REVIEW_THEN_CHECKER = workflowText(["start: reviewer", "team:", "  reviewer:", "    to:", "      person: { approval: true }", "      checker: {}", "  checker:", "    to: [done]"], "Review the change.");
@@ -37,7 +37,7 @@ test("a helper whose only open question is an approval is not counted as waiting
   // The person sets the checker to work. Its question goes to the agent, which answers it.
   const set = await w.sous("tell", ids.review!, "checker", "Check the tests.");
   assert.equal(set.code, 0, set.stdout + set.stderr);
-  await turnOn(w, "Which tests?");
+  await turnWith(w, "Which tests?");
   const answered = await sousAs(w, "agent", id, "tell", ids.review!, "checker", "The unit tests.");
   assert.equal(answered.code, 0, answered.stdout + answered.stderr);
   const open = readMessages(review).filter((m) => m.to === "person" && !m.read);
@@ -46,7 +46,7 @@ test("a helper whose only open question is an approval is not counted as waiting
   assert.ok(open[0]!.seq < asked, "the approval is older than the question sous sent the agent");
 
   release(w, "go-migrator");
-  const turn = await turnOn(w, "The tables moved.");
+  const turn = await turnWith(w, "The tables moved.");
   assert.deepEqual(turn.texts, [
     `The helper migrator, run ${ids.migrator}, is done. 1 of your 2 helpers still works: review. The message below is from migrator.\n\n`,
     "The tables moved.",

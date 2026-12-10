@@ -10,7 +10,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { readMembers, readMessages } from "../src/store.js";
-import { handoff, messagesFrom, promptOf, recordOf, runOf, start, startCall, startedHelper, turnOn, turnsOf, world, type FakeRule, type World } from "./helpers/world.js";
+import { handoff, messagesFrom, promptOf, recordOf, runOf, start, startCall, startedHelper, turnWith, turnsOf, world, type FakeRule, type World } from "./helpers/world.js";
 
 const STOPPED = "The helper migrator was stopped before it sent a result.";
 const QUESTION = "Should I move the tables myself?";
@@ -51,7 +51,7 @@ const fromPerson = (w: World, id: string) => readMessages(runOf(w, id)).filter((
 test("the ending of a helper resumed while its starter waits for the person reaches the starter", async (t) => {
   const { w, id, helper } = await resumedWhileWaiting(t, { calls: [handoff("Migrated.")], answer: "Done." }, [{ system: "You are agent,", match: "^Migrated\\.$", calls: [handoff("The database moved.")], answer: "Done." }]);
 
-  const turn = await turnOn(w, "Migrated.");
+  const turn = await turnWith(w, "Migrated.");
   assert.deepEqual(turn.texts, [`The helper migrator, run ${helper}, is done. No helper of yours still works. The message below is from migrator.\n\n`, "Migrated."]);
   assert.deepEqual(fromPerson(w, id), ["Migrate the database."], "the person never answered");
   const ended = await w.sous("wait", id);
@@ -65,7 +65,7 @@ test("the question of a helper resumed while its starter waits for the person re
   const asks = "Should the audit tables move too?";
   const { w, id, helper } = await resumedWhileWaiting(t, { calls: [handoff(asks, "person")], answer: "Asked." }, [{ system: "You are agent,", match: "^Should the audit tables move too\\?$", calls: [], answer: "Thinking." }]);
 
-  const turn = await turnOn(w, asks);
+  const turn = await turnWith(w, asks);
   assert.deepEqual(turn.texts, [
     `The helper migrator, run ${helper}, asks the question below and waits for your answer. Answer with: sous tell ${helper} "<answer>". If only the person can answer, ask them with handoff, then pass the answer on. Your one helper still works: migrator. migrator waits for your answer. The message below is from migrator.\n\n`,
     asks,

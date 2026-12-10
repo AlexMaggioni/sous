@@ -6,7 +6,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { readMessages } from "../src/store.js";
-import { handoff, recordOf, release, runOf, sousAs, start, startCall, startedHelper, steers, turnOn, world } from "./helpers/world.js";
+import { handoff, recordOf, release, runOf, sousAs, start, startCall, startedHelper, steers, taskRead, turnWith, world } from "./helpers/world.js";
 
 test("a helper that read the member's message before it ended done gets a note with no quote", async (t) => {
   const w = world(t, [
@@ -17,7 +17,7 @@ test("a helper that read the member's message before it ended done gets a note w
   ]);
   const id = await start(w, "Migrate the database.");
   const helper = await startedHelper(w, id);
-  await w.until("the migrator to read its task", () => readMessages(runOf(w, helper.id))[0]?.read === true);
+  await taskRead(w, helper.id, "the migrator");
 
   const told = await sousAs(w, "agent", id, "tell", helper.id, "Use Postgres 17.");
   assert.equal(told.code, 0, told.stdout + told.stderr);
@@ -28,6 +28,6 @@ test("a helper that read the member's message before it ended done gets a note w
   const tells = readMessages(runOf(w, helper.id)).filter((m) => m.text === "Use Postgres 17.");
   assert.deepEqual(tells.map((m) => [m.read, m.by]), [[true, { run: id, member: "agent" }]], "the migrator read the agent's message");
 
-  const turn = await turnOn(w, "The tables moved.");
+  const turn = await turnWith(w, "The tables moved.");
   assert.deepEqual(turn.texts, [`The helper migrator, run ${helper.id}, is done. No helper of yours still works. The message below is from migrator.\n\n`, "The tables moved."]);
 });
