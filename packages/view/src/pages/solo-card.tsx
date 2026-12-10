@@ -1,11 +1,13 @@
 import type { MemberView, Run, RunStatus } from "../api/contract.ts";
+import { programName } from "../format.ts";
 import { JoinActions } from "../member/join.tsx";
 import { AvatarSvg } from "../ui/avatar.tsx";
 import { MemberIcon } from "../ui/icons.tsx";
 
 // E's soloCard: a session's one member in place of the team graph (decision 8). It names the
-// member's agent, or says "a plain Claude Code session" when no agent file started it. While the
-// run has not ended, it has the member's Message and Join actions, as the member card does.
+// member's agent, or when no agent file started it, the program it runs on: "a plain Claude Code
+// session" or "a plain Codex session". While the run has not ended, it has the member's Message and
+// Join actions, as the member card does.
 
 /** The statuses of a run that has ended. Its cards have no Join. */
 export const ENDED: RunStatus[] = ["done", "failed", "stopped", "interrupted"];
@@ -36,7 +38,7 @@ export function SoloCard({ run, onMessage }: { run: Run; onMessage?: (member: st
         <div>
           <div className="solo-n">
             {member.name}{" "}
-            <span className="muted">{member.agentFile ? `the ${member.agent} agent` : "a plain Claude Code session"}</span>
+            <span className="muted">{member.agentFile ? `the ${member.agent} agent` : `a plain ${programName(member.program)} session`}</span>
           </div>
           <div className="solo-now">
             <MemberIcon state={member.state} />

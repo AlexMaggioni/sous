@@ -29,7 +29,10 @@
 // - A stop of the helper alone, by sous stop or the page, tells the member that started it with a
 //   message from the helper, and counts as its ending: the helper is no longer pending, and a
 //   resume of its starter's tree leaves it stopped. sous resume <helper> brings it back, and its
-//   next ending is delivered as any other. A stop of the starter's run tells nobody.
+//   next ending is delivered as any other. When the starter's run waits for the person, that
+//   resume starts the starter's worker too, as a tell does, so the helper's ending, its question
+//   and a stop of it reach the member that started it. A stopped starter waits for its own resume.
+//   A stop of the starter's run tells nobody.
 // - A helper's question to the person goes to the member that started it, unless its route needs
 //   approval. The starter's loop sends each one on, once, as a message from the helper whose by
 //   names the helper's run and the member that asks. The question stays open in the helper's
@@ -43,7 +46,7 @@ import { START_INPUTS, type StartArgs } from "./endpoint.js";
 import { Usage } from "./errors.js";
 import type { HomePaths } from "./home.js";
 import { hasCommit } from "./place.js";
-import { launchRun, loadWorkflow, stopRun, type Launch } from "./runs.js";
+import { launchRun, loadWorkflow, startWorker, stopRun, type Launch } from "./runs.js";
 import { applySettings, checkedSettings, type Asked, type Offers, type Setting } from "./settings.js";
 import { helperMembers, openQuestions, personQuestions, shownStatus, starterRun } from "./show.js";
 import {
@@ -282,6 +285,21 @@ export function tellStopped(run: RunPaths): RunMember | undefined {
     if (record.status === "done" || record.status === "failed" || !helper || child.status !== "stopped" || helper.delivered === child.endedAt) return undefined;
     sendEnding(starter, helper, helperNote.stopped(helper.name), child.endedAt);
     return { run: starter.id, member: helper.member };
+  });
+}
+
+/**
+ * Starts the worker of the run's starter when the starter's run waits for the person, as a tell
+ * does, after sous resume brought the run back. The helper is pending again, so the worker keeps
+ * going until the helper's ending, its question or a stop of it reaches the member that started
+ * it. A starter's run that is stopped, interrupted, done or failed stays as it is.
+ */
+export function startWaitingStarter(run: RunPaths): void {
+  const starter = starterRun(run);
+  if (!starter) return;
+  locked(starter, () => {
+    const record = readRecord(starter)!;
+    if (shownStatus(record) === "waiting") startWorker(starter, record.projectDir);
   });
 }
 

@@ -666,7 +666,9 @@ Then:
   no longer waits for it.
 - A resume of the tree skips the same helper.
 - `sous resume <helper>` brings it back. The resume deletes `endedAt` (main.ts:611), so the helper
-  is pending again, and its next ending is delivered as any other.
+  is pending again, and its next ending is delivered as any other. When the starter's run waits
+  for the person, the resume starts that run's worker too, as a tell does, so the helper's ending,
+  its question and a stop of it reach the starter without the person's answer.
 - A stop of the starter's run stops the helpers as today and tells nobody, since `stopTree` stops
   the starter first and waits for its worker (helpers.ts:181-184).
 - An interrupted helper stays pending, as today.
@@ -1618,3 +1620,18 @@ from this file.
     id."
   - `sous wait <helper>` exits 3 while the helper waits for its starter's answer, since the
     helper's run waits.
+  Fixes after slice 2's QA:
+  - The lead's run waited for the person while `sous resume <helper>` ran, so the lead got the
+    helper's ending only after the person answered. `startWaitingStarter` in helpers.ts now starts
+    the starter's worker under the starter's lock when its run waits for the person, as `send` in
+    main.ts does for a tell, and `sous resume <helper>` calls it after the resume. The helper is
+    pending again, so that worker keeps going until the helper's ending, its question or a stop of
+    it reaches the starter. A starter's run that is stopped, interrupted, done or failed stays as it
+    is. A resume of the tree sends no stop message, and its starter already runs. 5.8 says so.
+  - A session member with no agent file names the program it runs on, on the solo card and in the
+    member card's Agent row: "a plain Codex session" for a member on Codex.
+  - On a helper's page the thread heads the brief with the member that started the helper, "lead
+    to", as it heads that member's tell. The API gives a helper's brief entry its run's `parent`
+    run and member as `by`. The stored brief keeps no `by`, so the helper's first turn and the
+    notes of 5.4, 5.7 and section 7 stay as they were. `sous log` and `sous status` read the stored
+    message, and still show the brief as from the person.

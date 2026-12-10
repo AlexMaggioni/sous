@@ -1,7 +1,8 @@
 // What the page reads of a helper's question. A helper's question goes to the member that started
 // it, so it does not put the helper or its starter under "Needs you": the helper's row says what it
 // asked instead, and the helper's own page still lists it. An approval in a helper still needs the
-// person. A message a member sent with sous tell names that member in the thread.
+// person. A message a member sent with sous tell names that member in the thread, and a helper's
+// brief names the member that started it.
 
 import assert from "node:assert/strict";
 import { mkdtempSync, rmSync } from "node:fs";
@@ -98,7 +99,7 @@ test("the thread names the member that sent a tell, and the run it is in", (t) =
 
   const thread = run(home, "r-mig").thread.flatMap((entry) => ("seq" in entry ? [[entry.text, entry.by]] : []));
   assert.deepEqual(thread, [
-    ["Move the tables.", undefined],
+    ["Move the tables.", { run: "r-top", member: "lead" }],
     ["Which database?", undefined],
     ["Use Postgres.", { run: "r-top", member: "lead" }],
     ["Keep the audit logs.", undefined],

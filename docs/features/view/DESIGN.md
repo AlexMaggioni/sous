@@ -1605,8 +1605,9 @@ builds it. Texts are E's, word for word. The build-planner makes tickets from th
   (decision 37).
 
 ### pages/solo-card.tsx, member/card.tsx, end-card.tsx, helper-card.tsx, join.tsx
-- A session's one card has the agent, or "a plain Claude Code session", the state line, the last
-  text or "Nothing yet.", and the Join actions unless the run ended.
+- A session's one card has the agent, or the program it runs on, "a plain Claude Code session" or
+  "a plain Codex session", the state line, the last text or "Nothing yet.", and the Join actions
+  unless the run ended.
 - On a workflow, a member card has the agent's description, setup's "Built in" text or the "No
   agent file" text, then Agent, Model, Session ("a fresh one each turn" when fresh) and "Hands
   to", with the person as "you".

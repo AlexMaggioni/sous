@@ -1,7 +1,7 @@
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useId, type ReactNode } from "react";
 import type { MemberView, Run } from "../api/contract.ts";
-import { modelText } from "../format.ts";
+import { modelText, programName } from "../format.ts";
 import { ENDED, memberLine } from "../pages/solo-card.tsx";
 import { AvatarSvg } from "../ui/avatar.tsx";
 import { MemberIcon } from "../ui/icons.tsx";
@@ -39,7 +39,8 @@ function nowOf(run: Run, member: MemberView): string {
 
 /**
  * E's Agent row: built in for setup, a link to the agent's page with the run's project dir (sous
- * serve answers it with that project's agent, else the user's), or the agent's name.
+ * serve answers it with that project's agent, else the user's), the program a session's member with
+ * no agent file runs on, or the agent's name.
  */
 function agentOf(run: Run, member: MemberView): ReactNode {
   if (member.setup) return "built in";
@@ -49,7 +50,7 @@ function agentOf(run: Run, member: MemberView): ReactNode {
         {member.agent}
       </Link>
     );
-  return run.size === "session" ? "none, a plain Claude Code session" : member.agent;
+  return run.size === "session" ? `none, a plain ${programName(member.program)} session` : member.agent;
 }
 
 /** E's popMember on a run. `onSeeMessages` and `onMessage` are E's see-msgs and message actions. */

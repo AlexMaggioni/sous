@@ -124,7 +124,7 @@ export interface MessageEntry {
   read: boolean; // Message.read, true when every line is read
   everyone: boolean; // new, a group whose to holds every member but setup, drawn as E's one "everyone" chip
   check?: Check; // Message.command
-  by?: { run: string; member: string }; // Message.by: the member whose sous tell wrote it, or on a helper's question sent on, the helper's run and the member that asks
+  by?: { run: string; member: string }; // Message.by: the member whose sous tell wrote it, or on a helper's question sent on, the helper's run and the member that asks. On a helper's brief, its RunRecord.parent run and member, the member whose start call wrote it
 }
 export interface Check { command: string; code: number; output: string; ms: number } // store.ts CommandResult, command is its run
 export interface FailedEntry { kind: "failed"; from: string; to: string; check: Check; at: string } // store.ts FailedCommand

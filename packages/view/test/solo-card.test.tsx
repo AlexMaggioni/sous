@@ -1,7 +1,7 @@
 import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, expect, test, vi } from "vitest";
-import type { JoinApps } from "../src/api/contract.ts";
+import type { JoinApps, Program } from "../src/api/contract.ts";
 import { SoloCard } from "../src/pages/solo-card.tsx";
 import { homeWith, openAt, posts, renderInPage } from "./helpers/app.tsx";
 import { runs } from "./helpers/runs.ts";
@@ -11,11 +11,11 @@ afterEach(() => {
   localStorage.clear();
 });
 
-/** E's r-8c1d with its one member, writer on Codex, started on its agent file or on none. */
-function session(agentFile: boolean) {
+/** E's r-8c1d with its one member, writer on Codex or on the program given, started on its agent file or on none. */
+function session(agentFile: boolean, program: Program = "codex") {
   const run = runs["r-8c1d"];
   if (!run) throw new Error("the fixtures have no r-8c1d");
-  const members = run.members.map((each) => ({ ...each, name: "writer", agent: "writer", agentFile, program: "codex" as const }));
+  const members = run.members.map((each) => ({ ...each, name: "writer", agent: "writer", agentFile, program }));
   return { ...run, members, team: run.team ? { ...run.team, start: "writer" } : run.team };
 }
 
@@ -29,7 +29,7 @@ test("a session started on an agent file names that agent, not a plain session",
 });
 
 test("a session on no agent file says a plain Claude Code session", () => {
-  renderInPage(<SoloCard run={session(false)} />);
+  renderInPage(<SoloCard run={session(false, "claude")} />);
   expect(screen.getByText("a plain Claude Code session")).toBeInTheDocument();
 });
 

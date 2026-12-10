@@ -10,7 +10,7 @@ import { catalog } from "./catalog.js";
 import { joinApps, openIn, runByHand, shellWord } from "./command.js";
 import { runEnv } from "./env.js";
 import { Problem, Usage } from "./errors.js";
-import { helperTree, resumedHelpers, stopTree, tellStopped, treeQuestion } from "./helpers.js";
+import { helperTree, resumedHelpers, startWaitingStarter, stopTree, tellStopped, treeQuestion } from "./helpers.js";
 import { addSousMembers, endLeftovers, launchRun, loadWorkflow, resumeOne, sleep, startWorker, type Launch } from "./runs.js";
 import { forgetMemberMark, homePaths, memberMark, pinHome, VERSION, type HomePaths } from "./home.js";
 import { limit } from "./limits.js";
@@ -580,7 +580,7 @@ function pick<T extends Record<string, string | undefined>>(fields: T): Partial<
   return Object.fromEntries(Object.entries(fields).filter(([, value]) => value !== undefined)) as Partial<Record<keyof T, string>>;
 }
 
-/** Resumes the run, then each of its helpers that was stopped or interrupted, but one stopped alone, as resumedHelpers says. --set is the run's own. */
+/** Resumes the run, then each of its helpers that was stopped or interrupted, but one stopped alone, as resumedHelpers says. A helper's starter whose run waits goes on too. --set is the run's own. */
 async function resume(home: HomePaths, args: string[], io: Io): Promise<number> {
   const parsed = parseArgs(args, { set: "many" });
   const run = oneRun(home, parsed.positionals, "resume");
@@ -592,6 +592,7 @@ async function resume(home: HomePaths, args: string[], io: Io): Promise<number> 
   const added = [...(record.setup ? [SETUP] : []), ...(record.overseer !== undefined ? [record.overseer] : [])];
   await resumeOne(run, await checkedSettings(sets, record.team, record.agents, { by: "resume", added }, offerReader(harnessMaker(home))));
   io.out(`Run ${record.id} goes on.`);
+  startWaitingStarter(run);
   let code = 0;
   for (const { run: child, helper } of resumedHelpers(run)) {
     try {

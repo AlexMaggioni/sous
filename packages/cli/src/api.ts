@@ -334,6 +334,16 @@ function kindOf(message: Message, record: RunRecord, open: Map<string, boolean>)
 
 const checkOf = (command: CommandResult): Check => ({ command: command.run, code: command.code, output: command.output, ms: command.ms });
 
+/**
+ * Who wrote a message from the person, for the page: Message.by, or on a helper's brief, the member
+ * that started the helper with it. The stored brief has no by, so the helper's first turn reads its
+ * brief as dynamic workflows DESIGN.md 5.7 gives it.
+ */
+function byOf(message: Message, record: RunRecord): MessageEntry["by"] {
+  if (message.by) return message.by;
+  return message.brief && record.parent ? { run: record.parent.run, member: record.parent.member } : undefined;
+}
+
 /** A group of two or more lines that reaches every member but setup, drawn as one everyone chip. */
 const toEveryone = (entry: MessageEntry, record: RunRecord) =>
   entry.seqs.length > 1 && Object.keys(record.team.members).every((name) => name === SETUP || entry.to.includes(name));
@@ -355,6 +365,7 @@ function threadOf(home: HomePaths, run: RunPaths, record: RunRecord): ThreadEntr
     // Each message from the person to setup whose text is the setup prompt is sous's own, so the thread leaves it out.
     if (item.from === PERSON && item.to === SETUP && item.text === prompt) return [];
     const kind = kindOf(item, record, open);
+    const by = byOf(item, record);
     const head = item.group === undefined ? undefined : heads.get(item.group);
     if (head) {
       head.seqs.push(item.seq);
@@ -375,7 +386,7 @@ function threadOf(home: HomePaths, run: RunPaths, record: RunRecord): ThreadEntr
       read: item.read,
       everyone: false,
       check: item.command && checkOf(item.command),
-      ...(item.by ? { by: item.by } : {}),
+      ...(by ? { by } : {}),
     };
     heads.set(item.seq, entry);
     return [entry];
