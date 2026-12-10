@@ -2,6 +2,8 @@
   "files": [],
   "references": [
     { "path": "packages/harnesses" },
-    { "path": "packages/cli" }
+    { "path": "packages/cli" },
+    { "path": "packages/sdk" },
+    { "path": "packages/engine" }
   ]
 }
