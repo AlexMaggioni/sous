@@ -315,7 +315,8 @@ Warnings:
 - a step on Codex with `skills`, since Codex takes no list of skills for a session
 - a step on Codex with built-in tools in `tools`, since Codex has no switch for them
 - a `script` that the last commit lacks, since sous then copies the file from the project folder
-- a parallel step in a project that is no git repository, since its branches then share the folder
+- a parallel step in a project that is no git repository with a commit, since the run will not
+  start there
 
 ## 4. The agent file
 
@@ -387,6 +388,7 @@ The harness package already takes each setting per turn, in `Step` of
 | Role instructions | appended to the `claude_code` preset | `developerInstructions` |
 | `model`, `effort` | options of the query | the thread's model, and both on each turn |
 | `mcp_servers` | the `mcpServers` option, beside the person's own servers | `mcp_servers` in the thread's config, beside the person's own |
+| a `/goal` prompt | runs as typed | ends after the handoff, through `protocol.reportedDone`, which the engine sets to "this entry handed off" |
 | `skills` | the `skills` option: only the listed skills | not passed. The adapter notes it, and `sous check` warns |
 | `tools.deny` | `disallowedTools` and a hook | for an MCP tool, `disabled_tools`. For a built-in tool, a refused approval request |
 | `tools.allow` | `tools` and `allowedTools` | approval requests outside the list are refused |
@@ -395,10 +397,19 @@ The old engine dropped an agent file's skills and MCP servers before they reache
 `ResolvedAgent` in `packages/cli/src/store.ts` has no field for them. The new engine keeps them in
 the resolved step and passes them on. The adapters need no change for that.
 
-A session that changes settings between two steps is one the engine never makes: a shared session
-needs the same agent and harness, and sous's own lines in the system prompt are the same for every
-step (5.1). So the known limit of a resumed session, that Claude Code keeps the instructions of
-its first request, does not come into play.
+Steps that share a session must resolve to the same agent and harness, so the role instructions of
+a session never change. sous's own lines in the system prompt are the same for every step of every
+run (5.1), and what differs per step is in the step's message. So the known limit of a resumed
+session, that Claude Code keeps the instructions of its first request, does not come into play.
+The other settings may differ between two steps of a shared session, such as the model or an MCP
+server. The adapters then close the program they kept and resume the session in a new one, as they
+do today when a turn's settings change.
+
+On Codex, a step's server with the name of one the person configured takes its place for the
+session. The adapter runs it as `<name>_step` and turns the configured one off, as today.
+
+The scope accepts that a list of skills and lists of built-in tools work on Claude Code only, and
+asks that `sous check` warn about them on Codex. That is what 3.6 does.
 
 ### 4.4 Defaults in layers
 
@@ -411,7 +422,12 @@ The settings of an agent step come from five layers. The first that sets a value
 5. the user's `defaults`, in `~/.sous/config.json`
 
 `--set [<step>.]<key>=<value>` on `sous run` and `sous resume` sits above all five for one run,
-for `model`, `effort` and `harness`, as today.
+for `model` and `effort`. `--set harness=` works on `sous run` only, and only for a step whose
+agent file names no harness, as today: a session cannot move to another program. `<step>` is a
+step's id in the run's own workflow. The form with no step sets every agent step of it.
+
+A nested workflow's steps take that workflow's own `defaults`, then the project's and the user's.
+The `defaults` of the workflow that contains it do not reach into it.
 
 | Key in `defaults` | Meaning |
 | --- | --- |
@@ -434,7 +450,7 @@ The project's `.sous/config.json` also takes `copy`, `setup` and `teardown` (6.9
 ### 5.1 The system lines
 
 sous adds these lines to the session's system prompt, after the role instructions. They are the
-same for every step, so a session shared by two steps never changes them.
+same for every step of a run, so a session shared by two steps never changes them.
 
 ```text
 You work in a sous workflow run. The run moves through steps, and you do the work of one step at a time.
@@ -442,21 +458,25 @@ Each step's task comes as a message. Before the task, sous says which step it is
 The MCP server sous gives you these tools:
 - mcp__sous__handoff(message, to): leave the step once its work is done and its files are saved. The text of your turn is not passed on. The message is all the next step gets, with the files you saved. Call it once, then end your turn.
 - mcp__sous__ask(question): ask the person who started the run, then end your turn. The answer comes as your next message. Ask only what you cannot decide yourself.
+- mcp__sous__start(name, prompt) and mcp__sous__tell(helper, message): start a helper for a side task and write to one you started, in a step whose message says you may. A helper's result and its questions come to you as messages. To wait for them, end your turn without a handoff.
+Only you call these tools. A subagent of yours never does.
 The notes file of the run is <folder>/.sous/notes.md. Write your decisions and assumptions there, in one or two lines each, and read what the others wrote.
 ```
 
 A hands-off run replaces the `ask` line with "Nobody answers questions in this run. Decide
-yourself and write what you assumed in the notes file." A step that may start helpers gets the
-lines of 8.3. A Codex session in a git repository gets today's lines on escalated git commands,
-from `systemWords` in `packages/cli/src/words.ts`. On Codex the tools are named as Codex names
-them, as today.
+yourself and write what you assumed in the notes file." A Codex session in a git repository gets
+today's lines on escalated git commands, from `systemWords` in `packages/cli/src/words.ts`, and
+one more: "A sous command from your shell needs escalated permissions too, since it calls the
+sous server on this machine." The tools have the same names on both programs, as today.
 
 ### 5.2 The message of an entry
 
 Each entry of an agent step is one user message with two parts. The first is sous's note. The
 second is the step's prompt, as typed, so a prompt that starts with a slash command still runs it.
 The note goes in `Step.note` and the prompt in `Step.prompt`, which is how the old loop sends the
-brief today.
+brief today. When the program drops the note of a prompt, as Codex does for `/compact`
+(`Harness.takesNote`), the note goes first, in a turn of its own, and the prompt then goes alone,
+as `turnPrompt` in `packages/cli/src/words.ts` does today.
 
 The note of the second entry of `implement` in the example, in a session that already has the
 context:
@@ -500,12 +520,15 @@ The parts, in order. A part with nothing to say is left out.
 5. The files to save: "Before you hand off, save these files in <folder>:" and each declared
    output with its description. A JSON output with a schema adds "It must match this JSON Schema:"
    and the schema.
-6. The exits. With one: "When the work of this step is done, call the tool handoff with your
+6. The helpers, when the step allows them: "You may start helpers in this step, at most N." or,
+   with `ask`, "You may start helpers in this step, at most N. The person approves each one
+   first."
+7. The exits. With one: "When the work of this step is done, call the tool handoff with your
    message. It goes to the step X." or "It ends the run, as its result." With several: "When the
    work of this step is done, call the tool handoff with your message and one of these exits in
    `to`:" and a line per exit, its name and its `when`.
-7. The handoff scripts, when the step has some, as in the example.
-8. "The task of this step follows."
+8. The handoff scripts, when the step has some, as in the example.
+9. "The task of this step follows."
 
 A turn that ends with no accepted handoff and no question gets "Continue, or call handoff when
 this step's work is done." A turn that goes on after a stop, a kill, a usage limit or a join gets
@@ -583,11 +606,12 @@ The tools `start` and `tell` are in 8.3.
 
 ### 5.5 The endpoint
 
-Each worker serves these tools from an MCP endpoint of its own on 127.0.0.1, with a path and a
-token per session, as `packages/cli/src/endpoint.ts` does today. The engine passes it to the
-harness in `Step.protocol`, as the old loop does. The adapters let every tool of the server `sous`
-run, whatever its name. The engine sets no `stopHook`, since the Claude Code stop hook counts only
-a tool named `report`.
+Each worker opens one MCP endpoint on 127.0.0.1 and gives each session a path and a token of its
+own on it, as `packages/cli/src/endpoint.ts` does today for each member. The engine passes them to
+the harness in `Step.protocol`, as the old loop does. The adapters let every tool of the server
+`sous` run, whatever its name. The engine sets no `stopHook`, since the Claude Code stop hook
+counts only a tool named `report`. The tool list is the same for every session: `handoff`, `ask`,
+`start` and `tell`. A call that the step does not allow is refused with the reason.
 
 ## 6. How a run moves
 
@@ -619,8 +643,7 @@ The worker enters the first step of the root frame. For each kind:
 - A workflow step and a parallel step run child frames (section 8).
 
 Taking an exit to a step enters it, as a new entry. Taking an exit to `done` ends the frame. When
-the root frame ends, the run is done, and its result is the last step's message with that entry's
-artifacts.
+the root frame ends, the run is done, and its result is the last step's message (7.5).
 
 ### 6.3 Sessions
 
@@ -640,7 +663,7 @@ same relative path. The copy comes from the commit the run starts from, `HEAD` o
 When that commit lacks the file, or the project is no git repository, the copy comes from the
 project folder as it is then, and the run's events say so.
 
-sous always runs the copy, never the file in the run's folder. So an agent that edits the script
+sous always runs the copy, never the file in the step's working folder. So an agent that edits the script
 changes nothing about what runs. The copy runs against the code as it is now: its working folder
 is the step's folder, and the tests written during the run are there. The copy sits outside the
 repository, so a script reaches the code through its working folder and not through its own path.
@@ -655,9 +678,9 @@ Every script and `run` line gets:
 - its working folder: the step's folder
 - on stdin: the handoff message for a handoff script, and for a script step the message the step
   received
-- `SOUS_RUN_ID`, `SOUS_STEP` and `SOUS_ENTRY`
-- `SOUS_OUT`, the step's output folder (7.1)
-- each run input as `SOUS_INPUT_<NAME>`, as today
+- `SOUS_RUN_ID`, and `SOUS_ENTRY`, the entry's path (7.1), such as `wrap-up.1/last-tests.1`
+- `SOUS_OUT`, the entry's output folder (7.2)
+- each run input as `SOUS_INPUT_<NAME>`, as today's route commands
 - the variables of `--env-file` and of `.sous/secrets.env`, as today's route commands
 
 A script runs in a process group of its own, through the gate of `runCommand` in
@@ -675,8 +698,9 @@ A script step that fails and has no `on_fail` blocks the run. `sous resume` runs
 An approval step stops the run, also a hands-off run and a run with an overseer. The run waits,
 and `sous status`, the page and the API show the step's text, its artifacts and its exits.
 
-`sous approve <run> [--exit <name>] [--note "<text>"]` picks an exit. Left out, the exit is the
-first one. The page shows one button per exit and a note box. The target step then receives "The
+`sous approve <run> [<entry>] [--exit <name>] [--note "<text>"]` picks an exit. Left out, the exit
+is the first one. `<entry>` names the approval when several wait, and with several and none named
+the command is refused with the list. The page shows one button per exit and a note box. The target step then receives "The
 person chose the exit E at the approval step X." and the note.
 
 ### 6.6 Loops and the cap
@@ -692,7 +716,8 @@ There is no other limit: no turn count, no time limit, no spend limit.
 ### 6.7 Questions, hands-off and the overseer
 
 `ask` records the question, and the step waits. The run is `waiting` once nothing else in it can
-move. `sous tell <run> "<answer>"` answers it, and the answer is the agent's next message.
+move. The worker then ends, as today, and the call that answers starts a new one.
+`sous tell <run> "<answer>"` answers the question, and the answer is the agent's next message.
 
 `--hands-off` makes `ask` reply that nobody is available. `--overseer <agent>` sends each question
 to a session of that agent in the root frame. Its message says which step asks, and its handoff
@@ -700,16 +725,21 @@ message is the answer. Neither changes an approval step.
 
 ### 6.8 Steering, stop and resume
 
-`sous tell <run> [<step>] "<text>"` sends a message to the agent of a step whose turn runs. It
-reaches the agent at its next tool call, through the harness's steer, as today. When no turn of
-the step runs, the message is the step's next prompt. With several steps at work, the command
-needs the step. A tell to a step that is not current is refused with what the run is doing.
+`sous tell <run> [<entry>] "<text>"` sends a message to the agent of an entry that is at work or
+asked a question. It reaches a running turn at the agent's next tool call, through the harness's
+steer, as today. For an entry that asked, it is the answer. With several entries at work or
+asking, the command needs the entry, and without it the command is refused with the list. A tell
+to an entry that ended, or to an approval, is refused with what the run is doing.
+
+Wherever a command, an API call or an MCP tool takes an entry, it takes an entry path (7.1). A
+path whose last part has no number, such as `implement` or `wrap-up.1/summary`, means the step's
+current entry.
 
 `sous stop <run>` stops the worker and every turn and script of the run. The sessions stay.
 `sous resume <run>` starts a worker again after a stop, a failure, a kill or a block. A turn that
 was cut goes on in its session with "Continue the task." A script that was cut runs again.
 
-`sous join <run> [<step>]` opens the step's session in the terminal, as today. The worker cuts the
+`sous join <run> [<entry>]` opens the entry's session in the terminal, as today. The worker cuts the
 step's turn and waits until the person leaves.
 
 A run's status:
@@ -774,8 +804,8 @@ them in the entry's `entry.json`. No command and no page shows them.
       1/
         entry.json
         branches/
-          correctness/steps/review/1/...     a branch is a frame with one step
-          tests/steps/review/1/...
+          correctness/steps/correctness/1/...   a branch is a frame, here of one step
+          tests/steps/tests/1/...
     wrap-up/
       1/
         entry.json
@@ -789,8 +819,21 @@ workflow step is its entry's folder. A parallel branch's frame is `branches/<bra
 entry's folder, and a helper's is `helpers/<name>/` in the entry's folder of the step that started
 it. The folder stays until `sous discard`.
 
-An entry is named by its path through the frames: `implement.2`, `wrap-up.1/summary.1`,
-`review.1/correctness/correctness.1`. The API and the commands use that path.
+An entry is named by its path through the frames. The API, the commands, the events and the views
+all use it:
+
+- an entry of the root frame is `<step>.<n>`, such as `implement.2`
+- the child frame of a workflow step's entry is that entry, so its entries are
+  `wrap-up.1/summary.1`
+- a branch's frame is the parallel step's entry, then the branch's id. A branch written as one
+  step is a frame of one step with the branch's id, so its entry is
+  `review.1/correctness/correctness.1`
+- a helper's frame is the starter's entry, then `~` and the helper's name:
+  `implement.1/~scout/main.1`
+
+A frame's path is the same without the last part, and `""` for the root. An id that names a
+worktree or a git branch has every character outside letters, digits, dashes and underscores
+written as a dash.
 
 `run.json` carries `"format": "steps-1"`. A folder in `runs/` without it is a run of an older
 sous. This sous lists none of them and leaves them as they are.
@@ -798,10 +841,14 @@ sous. This sous lists none of them and leaves them as they are.
 ### 7.2 Saving an artifact
 
 Each entry of an agent step or a script step gets an output folder in the step's working folder:
-`<folder>/.sous/out/<step>/`. sous empties it when the entry starts and names it in the message
-(5.2) and in `SOUS_OUT`. `.sous/.gitignore`, which sous writes when the folder has none, keeps
-`out/` and the notes file out of the agents' commits. So an artifact stays out of the repository
-unless a step copies it somewhere else on purpose.
+`<folder>/.sous/out/<entry>/`, where `<entry>` is the entry's path with each `/` written as `_`,
+such as `.sous/out/implement.2/` or `.sous/out/wrap-up.1_summary.1/`. So two frames that share a
+folder never share an output folder. sous makes it empty when the entry starts and names it in the
+message (5.2) and in `SOUS_OUT`. `.sous/out/` holds a `.gitignore` of its own with the one line
+`*`, which sous writes, so git ignores everything in it whatever the project's own ignore files
+say. So an artifact stays out of the repository unless a step copies it somewhere else on
+purpose. The notes file keeps today's rule: sous writes `.sous/.gitignore` when the folder has
+none.
 
 The agent saves a file there under the name the step declares. When the handoff is accepted, sous
 moves every file of the output folder into the entry's `out/` folder in the run's folder. A file
@@ -813,14 +860,25 @@ lets a session write only its working folder. Reading a path in `~/.sous` works 
 
 ### 7.3 Passing an artifact
 
-A step declares what it reads in `inputs`, each as `<step>/<file>`. The reference resolves in the
-step's own frame, to the last entry of that step that saved the file:
+Every entry that ended has artifacts, by name:
+
+- an agent step's or a script step's entry: the files of its `out/` folder, by file name
+- a workflow step's entry: the artifacts of the entry that ended the nested frame, under the same
+  names
+- a parallel step's entry: the artifacts each branch's frame ended with, each named
+  `<branch>/<file>`
+
+A step declares what it reads in `inputs`. A reference is `<step>/<name>`: a step of the same
+frame, then the artifact's name. It resolves to the last entry of that step that has an artifact
+of that name:
 
 - `plan/plan.md`: the file `plan.md` of the step `plan`
 - `wrap-up/summary.md`: for a workflow step, the file of the nested workflow's last step
-- `review/tests/findings.md`: for a parallel step, the file of the branch `tests`
+- `review/tests/findings.md`: for a parallel step, the artifact `tests/findings.md`
 
-The first step of a nested workflow also gets the `inputs` of the workflow step that runs it. The
+A reference never reaches into another frame. The first step of a nested workflow also gets the
+`inputs` of the workflow step that runs it, resolved in the parent's frame and listed under the
+names the parent wrote. The
 message of an entry names each input and each file the sending step just saved, with its absolute
 path in the run's folder (5.2). The agent reads what it needs. Nothing is pasted into the prompt.
 
@@ -838,8 +896,9 @@ half checked.
 
 ### 7.5 The result
 
-The result of a run is the last step's message, with what sous knows for a fact: the artifacts of
-the run and the outcome of each script. `sous wait <run> --json` prints:
+The result of a run is the last step's message. Beside it, sous gives what it knows for a fact:
+every artifact of the run and the outcome of each script. `sous wait <run> --json` prints all
+three:
 
 ```json
 {
@@ -881,8 +940,10 @@ Entering a parallel step starts one child frame per branch, all at once. Each br
 worktree of its own, `~/.sous/worktrees/<run>-<step>-<entry>-<branch>` on the branch
 `sous/<run>-<step>-<entry>-<branch>`, made from the `HEAD` of the parent's folder at that moment.
 Changes the parent has not committed are not in it, and the run's events say so when the parent's
-folder has some. The project's `setup` runs in each. Outside a git repository the branches share
-the parent's folder.
+folder has some. The project's `setup` runs in each. A parallel step needs a git repository with a
+commit, also for a run with `place: folder`. A run whose plan has one does not start anywhere
+else, and says "A parallel step gives each branch a worktree, which needs a git repository with a
+commit."
 
 The step waits for every branch. A branch that asks, waits for an approval or is blocked holds the
 step, while the others go on. When all have ended, the step's message lists each branch: its id,
@@ -900,15 +961,17 @@ An agent starts a helper with the tool `start`, when its step's `helpers` allows
 | `helpers` | Meaning |
 | --- | --- |
 | `on` | The agent may start helpers. This is the default. |
-| `off` | The session has no `start` tool. |
+| `off` | A call to `start` is refused: "This step does not allow helpers. Do the side task yourself." |
 | `ask` | Each start waits for the person's approval. |
 | `{ mode, max, depth }` | `mode` is one of the three. `max` caps the helpers one entry may start. Default 8. `depth` caps how deep helpers of helpers go below the step. Default 2. |
 
 `start` keeps today's inputs: `name`, `prompt`, `inputs`, `set`, `place` and `why`. `name` is a
 saved workflow, an agent, the path of a workflow file that ends in `.yaml` or `.yml`, or a name of
 the agent's choosing for a plain session. The helper is a child frame under the entry that started
-it. It works in the starter's folder, or in a worktree of its own with `place: worktree`. The tool
-answers at once, and the helper works meanwhile.
+it. A second helper of one entry with a name already taken gets the name and a number, as today.
+It works in the starter's folder, or with `place: worktree` in a worktree of its own,
+`~/.sous/worktrees/<run>-<entry>-<name>` on the branch of the same name after `sous/`, where the
+project's `setup` runs first. The tool answers at once, and the helper works meanwhile.
 
 - A helper's result reaches its starter as a message: steered into the starter's running turn, or
   as its next message when the starter ended its turn to wait.
@@ -920,8 +983,8 @@ answers at once, and the helper works meanwhile.
   message.
 - A start past `max` or `depth` is refused, and the reply says which cap and how to raise it.
 
-A step with helpers gets two more system lines, which name `start` and `tell` and say to end the
-turn to wait for a helper, as today's lines do.
+The system lines name `start` and `tell` for every session (5.1), and the step's message says
+whether the step allows them (5.2).
 
 ## 9. The server
 
@@ -934,8 +997,17 @@ command starts it in the background when none answers, with its output in `~/.so
 The server is one process. It answers the API, serves the page, starts and signals the workers,
 sends the notifications and resumes a run whose worker died. Each run has one worker process,
 started detached, as today. So a crash or a kill of one run leaves the others, and a restart of
-the server leaves every run going. The server and a worker agree through the run's files, under
-the run's lock, as the commands and the worker do today.
+the server leaves every run going. A worker ends when its run ends or can only wait for the
+person, and the call that answers starts the next one.
+
+The engine's run functions do every change to a run: start, tell, approve, stop, resume, discard
+and the hold. They work on the run's files under the run's lock and start or signal the worker, as
+the commands do today. The server calls them, and until the server exists the dev command of
+section 14 does. "The server writes" in this file means one of these functions.
+
+The server serves the page from a folder its caller names. The CLI finds the page's build, in its
+own package once packed or in the page's package in a checkout, and passes it. So the engine never
+depends on the page.
 
 ### 9.2 Finding it, and who may call it
 
@@ -947,19 +1019,22 @@ The server listens on 127.0.0.1, on port 4318, or the `port` of `~/.sous/config.
 ```
 
 A client reads the file, calls `GET /api/v1/health` with the token, and starts a server when that
-fails. A server of another version is stopped and replaced.
+fails. A server of another version is stopped and replaced. A port that something else holds makes
+the server exit with "Port 4318 is taken. Set `port` in ~/.sous/config.json or pass --port." It
+never moves to another port by itself, since the page's address would move with it.
 
 Every `/api/` request carries `authorization: Bearer <token>`. The server puts the token in the
 page it serves, in a `<meta name="sous-token">` tag. It answers only requests whose `Host` is
-`127.0.0.1:<port>` or `localhost:<port>`, the check `packages/cli/src/serve.ts` makes today, so
-another site cannot read the page or reach the API through the browser. A request with no token or
-a wrong one gets 401.
+`127.0.0.1:<port>` or `localhost:<port>`, and it refuses a request whose `Origin` is another
+site's, both with 403, and a POST whose body is not `application/json` with 415. These are the
+checks `packages/cli/src/serve.ts` makes today, so another site cannot read the page or reach the
+API through the browser. A request with no token or a wrong one gets 401.
 
 ### 9.3 The API
 
 All paths start with `/api/v1`. Bodies and answers are JSON. An error is
-`{ "error": "<sentence>" }` with status 400 for a wrong call, 404 for something that is not
-there, and 409 for a call the run's state refuses.
+`{ "error": "<sentence>" }` with status 400 for a wrong call, 401, 403 and 415 as 9.2 says, 404
+for something that is not there, and 409 for a call the run's state refuses.
 
 | Method and path | What it does |
 | --- | --- |
@@ -968,16 +1043,16 @@ there, and 409 for a call the run's state refuses.
 | `POST /runs` | Starts a run. Body: `project`, and `workflow` with `inputs`, or `prompt` with `agent`. Optional: `set`, `place`, `handsOff`, `overseer`, `envFile`. Answers `{ id }`. |
 | `GET /runs/<id>` | The run: its record, its frames with each step and entry, what it waits for, its events, its result. |
 | `GET /runs/<id>/events?after=<seq>` | The events after `seq`. |
-| `POST /runs/<id>/tell` | Body: `text`, optional `step`. Answers a question or steers a turn. |
+| `POST /runs/<id>/tell` | Body: `text`, optional `entry`. Answers a question or steers a turn. |
 | `POST /runs/<id>/approve` | Body: optional `entry`, `exit`, `note`. |
 | `POST /runs/<id>/stop`, `POST /runs/<id>/resume` | `resume` takes optional `set`. |
 | `DELETE /runs/<id>` | Discards a run that ended, with its worktrees and branches. |
 | `GET /runs/<id>/transcript?entry=<path>&after=<n>` | The transcript lines of an entry after line `n`. |
 | `GET /runs/<id>/artifacts` | Every artifact of the run: entry, file, path, bytes, time. |
 | `GET /runs/<id>/artifact?entry=<path>&file=<name>` | The file's content, with its type. |
-| `GET /runs/<id>/join?step=<path>` | The program, arguments, variables and folder that open the step's session. |
-| `POST /runs/<id>/hold`, `DELETE /runs/<id>/hold` | Marks a step's session as held by a process, and lets it go. `sous join` calls both. |
-| `POST /runs/<id>/open` | Opens `sous join` for a step in a terminal app, for the page's Join. |
+| `GET /runs/<id>/join?entry=<path>` | The program, arguments, variables and folder that open the entry's session. |
+| `POST /runs/<id>/hold`, `DELETE /runs/<id>/hold` | Marks an entry's session as held by a process, and lets it go. `sous join` calls both. |
+| `POST /runs/<id>/open` | Opens `sous join` for an entry in a terminal app, for the page's Join. |
 | `GET /catalog?project=` | Harnesses with their models and efforts, workflows, agents, skills and MCP servers. |
 | `GET /workflows/<name>?project=`, `GET /agents/<name>?project=`, `GET /skills/<name>?project=`, `GET /mcp/<name>?project=` | One of each, for the page. A workflow comes with its steps and exits as a graph. |
 | `POST /check` | Body: `project` and `name` or `path`. Answers `{ problems, warnings }`. |
@@ -1002,8 +1077,9 @@ sends nothing.
 
 Every 30 seconds the server looks at the runs. A run that an earlier look saw running and that is
 now interrupted is resumed, at most three times and at least a minute apart, with a note in its
-events each time. These are the rules of `packages/cli/src/recovery.ts` today. A run stopped with
-`sous stop` stays stopped.
+events each time. These are the rules of `packages/cli/src/recovery.ts` today, whose only caller
+was the schedules' round. The server's own timer calls it now. A run stopped with `sous stop`
+stays stopped.
 
 ## 10. The clients
 
@@ -1016,10 +1092,10 @@ events each time. These are the rules of `packages/cli/src/recovery.ts` today. A
 | `sous status [<run>] [--tree]` | Lists what needs you first, then what runs, or shows one run. `--tree` shows its frames. |
 | `sous log <run> [-f] [--entry <path>]` | Prints the run's events in full. With `--entry`, the transcript of one entry. |
 | `sous wait <run> [--timeout N]` | Waits for the run. Its exit code says why it returned. |
-| `sous tell <run> [<step>] "<text>"` | Answers a question or steers a turn. |
-| `sous approve <run> [--exit <name>] [--note "<text>"]` | Picks an exit of the approval that waits. |
+| `sous tell <run> [<entry>] "<text>"` | Answers a question or steers a turn. |
+| `sous approve <run> [<entry>] [--exit <name>] [--note "<text>"]` | Picks an exit of the approval that waits. |
 | `sous artifacts <run> [<entry> <file>]` | Lists the run's artifacts, or prints one. |
-| `sous join <run> [<step>]` | Opens the step's session in your terminal. |
+| `sous join <run> [<entry>]` | Opens the entry's session in your terminal. |
 | `sous stop <run>`, `sous resume <run>`, `sous discard <run>` | As today. |
 | `sous check <workflow or agent>` | Names the problems and the warnings of a file. |
 | `sous catalog` | Lists what a run here can use. |
@@ -1037,8 +1113,11 @@ and prints the API's answer.
 call, 3 when it waits for the person, 4 when it was stopped, 5 when the timeout passed and 6 when
 it is blocked.
 
-A turn gets `SOUS_RUN_ID` and `SOUS_STEP` in its environment, so an agent's own `sous` call from
-its shell is recorded with the step that made it.
+A turn gets `SOUS_RUN_ID` and `SOUS_ENTRY` in its environment, so an agent's own `sous` call from
+its shell is recorded with the entry that made it. On Codex such a call needs an escalated
+request, since the sandbox has no network, and the system lines say so (5.1).
+
+The skill folder stays in the CLI's package, where `sous skill` reads it.
 
 ### 10.2 The MCP server
 
@@ -1053,17 +1132,19 @@ for example `claude mcp add sous -- sous mcp`. Its tools:
 | `list_runs(project, status)` | Rows of runs. |
 | `get_run(run)` | Status, where each frame is, what waits, the result. |
 | `wait_run(run, timeout_seconds)` | Returns when the run is done, failed, stopped, blocked or waits, or when the timeout passes. Default 60, most 600. |
-| `tell_run(run, text, step)` | Answers or steers. |
-| `approve_run(run, exit, note)` | Picks an exit of the waiting approval. |
+| `tell_run(run, text, entry)` | Answers or steers. |
+| `approve_run(run, exit, note, entry)` | Picks an exit of the waiting approval. |
 | `stop_run(run)`, `resume_run(run)` | As the commands. |
 | `list_artifacts(run)`, `read_artifact(run, entry, file)` | The run's files. A file over 200,000 characters is cut, and the answer says so. |
 
 ### 10.3 The SDK
 
 `@sous-run/sdk` is the typed client, with no dependency. `createClient({ url, token })` works in
-Node.js and in a browser. `connect({ home })`, from `@sous-run/sdk/node`, finds the server through
-`server.json` and starts one when none answers, by running `sous serve` from the PATH or from
-`SOUS_BIN`.
+Node.js and in a browser. `connect(options)`, from `@sous-run/sdk/node`, finds the server through
+`server.json` and starts one when none answers. Its options are all optional: `home`, the sous
+home, and `command`, the command that starts the server, as a list. Left out, the command is the
+one `SOUS_BIN` names, else `sous` from the PATH. The CLI and `sous mcp` pass their own program, so
+they never depend on the PATH. Until the switch the default is `sous2` (section 13).
 
 ```ts
 import { connect } from "@sous-run/sdk/node";
@@ -1071,13 +1152,14 @@ import { connect } from "@sous-run/sdk/node";
 const sous = await connect();
 const { id } = await sous.runs.start({ project: process.cwd(), workflow: "ticket", inputs: { ticket: "Fix the empty count" } });
 const run = await sous.runs.wait(id);
-if (run.waits?.kind === "approval") await sous.runs.approve(id, { note: "Go." });
+if (run.waits[0]?.kind === "approval") await sous.runs.approve(id, { note: "Go." });
 const files = await sous.artifacts.list(id);
 ```
 
 The client has `health`, `runs` (`start`, `list`, `get`, `events`, `wait`, `tell`, `approve`,
 `stop`, `resume`, `discard`, `transcript`), `artifacts` (`list`, `read`), `catalog`, `check`,
-`doctor`, `init` and `projects`. Each method is one call of 9.3, and `wait` polls `get`.
+`doctor`, `init` and `projects`. Each method is one call of 9.3, and `wait` polls `get` until the
+run is no longer `running`, or until something in it waits for the person.
 
 ### 10.4 The page
 
@@ -1132,7 +1214,7 @@ At least one program must pass. The other may be missing, and its line says so w
 
 ### 11.3 The examples
 
-`examples/` holds the same ticket workflow `sous init` writes, on the sample project `textkit`,
+`examples/` ships the ticket workflow, the same files `sous init` writes, on the sample project `textkit`,
 with the other examples rewritten as step workflows. `examples/scouts` and the `scout` workflow
 are removed with schedules.
 
@@ -1161,7 +1243,7 @@ imports from it. Where the new engine needs what an old file does, it gets its o
 | `serve.ts`, `api.ts` | Deleted. The engine's server and views replace them. The `Host` check and the static file serving are carried over. |
 | `show.ts` | Deleted. The new CLI prints from the API's answers. |
 | `main.ts`, `cli.ts` | Deleted. The new CLI replaces them. |
-| `skill.ts` | Carried to the new CLI. |
+| `skill.ts` | Carried to the new CLI, with the skill folder. |
 | `schedules.ts`, `cron.ts`, `service.ts` | Deleted. Schedules and the login service belong to later steps of the plan. |
 | `limits.ts` | Deleted with the `sous:` line. |
 
@@ -1185,8 +1267,10 @@ imports from it. Where the new engine needs what an old file does, it gets its o
   caller changes from `cli` to `engine`.
 - `packages/view` is copied to `packages/view2` and changed there (10.4). At the switch `view2`
   becomes `packages/view`.
-- `test/fakes` stays and serves the engine's tests. The fake programs answer a rule's `calls` on
-  the server `sous` with any tool name.
+- `test/fakes` stays and serves the engine's tests. The fake programs make the calls a rule lists
+  in `calls`, on the server `sous`, with any tool name. A rule with no `calls` key makes the fake
+  call a tool named `report`, which the new endpoint lacks, so every rule of the engine's tests
+  lists its calls, and `calls: []` for a silent turn.
 - `packages/cli/skill/sous/SKILL.md` is rewritten at the switch for steps, the new commands and
   the MCP server.
 - `docs/reference.md`, `README.md`, `AGENTS.md`, `CONTRIBUTING.md`, `packages/cli/README.md` and
@@ -1209,6 +1293,17 @@ Until the switch:
 | `packages/cli`, `packages/view` | The old engine with its page. Unchanged. |
 | `packages/harnesses` | Unchanged, or added to. |
 
+Until the switch, `sous2` keeps its files in `~/.sous2`, or in the folder `SOUS_HOME` names, and
+its server listens on port 4319. So the new engine never meets the old one's runs, its recovery
+or its port, and the old sous keeps working on `~/.sous` as it does today. The switch moves the
+new engine to `~/.sous` and port 4318. From then on, starting the server and `sous doctor` look
+for an older `sous serve` that still runs, through its `~/.sous/serve.json`, and say how to stop
+it, since an old server would take the new runs for its own.
+
+The packages are named `@sous-run/engine`, `@sous-run/sdk`, `@sous-run/cli2` and
+`@sous-run/view2`. `@sous-run/engine` was the name of the 0.1.0 engine and is still on npm at that
+version. The new engine takes the name back at the next release.
+
 Who imports whom: `engine` imports `harnesses` and the types of `sdk`. `cli2` imports `sdk` and
 `engine`, the second only to run the server in `sous serve`. `view2` imports `sdk`. `sdk` imports
 nothing of ours.
@@ -1216,22 +1311,28 @@ nothing of ours.
 After the switch the packages are `cli`, `engine`, `harnesses`, `sdk` and `view`. `sous2` is
 `sous`. `engine` and `sdk` are published with `cli` and `harnesses`.
 
-The architecture test's tables change in commits of their own: once when the new packages appear,
-and once at the switch. The file and function caps hold for the new packages from the start.
+The architecture test's tables change in commits of their own, each beside the ticket that needs
+it: when a package appears, when a file that touches the machine or holds one of the test's ideas
+lands, and at the switch. Until the switch `packages/harnesses` has two callers, `cli` and
+`engine`, and the rule on its exports counts both. Every rule of the test holds for the new
+packages from the start: the caps on files and functions, the test script that runs on a temporary
+home, and no exported value without an importer in the source. The dev command is that importer
+until the server and the CLI exist.
 
 ## 14. The build
 
 The work runs in six slices, in order. A slice starts once the gates of the one before pass. Each
 ticket has an implementer and a reviewer with a fresh context. Each slice has a QA agent that
 proves the gates on the built program with a script that reruns with no agent, on real Claude
-Code and real Codex on the smallest models. The proofs go in `docs/proof/steps/`, and section 17
+Code and real Codex on the smallest models. The proofs go in `docs/proof/steps/`, and section 18
 records each result.
 
 Until the server exists, a person runs the engine through `node packages/engine/dist/dev.js`, a
-small command with the syntax of the final `run`, `status`, `wait`, `tell`, `approve`, `stop`,
-`resume` and `log`. It calls the engine's functions directly and prints the same JSON. Slice 3
-deletes it, and the proof scripts then call `sous2` through the one variable that names the
-command.
+small command with the syntax of the final `check`, `run`, `status`, `wait`, `tell`, `approve`,
+`stop`, `resume`, `discard` and `log`. It calls the engine's functions directly and prints the
+same JSON. Ticket 1 makes it, with one file of commands for ticket 2 (`check`) and one for the
+runs tickets. Slice 3 deletes it, and the proof scripts then call `sous2` through the one variable
+that names the command.
 
 ### Slice 1. The step engine
 
@@ -1265,6 +1366,7 @@ Gates:
    overseer answers in the person's place.
 10. A step's model and effort come from the right layer, for each of the five layers, and `--set`
     wins over all.
+11. Each entry of an agent step has, in its `entry.json`, the usage its program reported.
 
 ### Slice 2. Artifacts
 
@@ -1307,7 +1409,8 @@ Gates:
    checks at both sizes and in both themes.
 7. A run that waits, one that is blocked and one that ends each send one notification.
 8. In an empty git project, `sous2 doctor` passes, `sous2 init` then `sous2 run ticket` start a
-   run, and the time from the first command to the first step at work is recorded.
+   run, and the time from installing the packed sous to the first step at work is under ten
+   minutes.
 
 ### Slice 4. Nesting
 
@@ -1322,8 +1425,8 @@ Gates:
 2. A question inside a nested workflow shows with its entry path, and `tell` answers it.
 3. An agent starts two helpers, ends its turn, gets both results and hands off. The tree shows
    the helpers under the entry.
-4. With `helpers: ask`, the helper starts only after the person approves. With `off`, the session
-   has no `start` tool. A start past `max` is refused with the cap.
+4. With `helpers: ask`, the helper starts only after the person approves. With `off`, a start is
+   refused. A start past `max` is refused with the cap.
 
 ### Slice 5. The parallel step
 
@@ -1333,8 +1436,8 @@ Gates:
 Gates: the scenario of the scope's section 10, run as one script on macOS, and on Linux when a
 Linux machine or container can run it:
 
-1. A developer installs the packed sous in a clean home and runs the workflow `sous init` wrote on
-   a real repository. The run passes its plan step, its approval step, its implement step with a
+1. A developer installs the packed sous in a clean home and runs the shipped ticket workflow, as
+   `sous init` wrote it, on a real repository. The run passes its plan step, its approval step, its implement step with a
    handoff script, its parallel review, a fresh decide step that sends the work back once, and its
    nested workflow.
 2. Two runs go at once.
@@ -1416,7 +1519,8 @@ Each choice the scope left open, the option taken, and why.
 25. The setup member is replaced by the project's `setup` script. The scope asks for a setup and
     teardown script, and a step can still be the first of a workflow when an agent must ready the
     worktree.
-26. A member's `place: worktree` is gone. The parallel step gives a step its own worktree.
+26. A step has no `place` of its own, as a member had. The parallel step gives a step its own
+    worktree, and a helper may still ask for one.
 27. An agent name with no file is a problem. The step model has `agent` left out for a plain
     session, so a name that finds nothing is a typo.
 28. The new CLI and page are built as `packages/cli2` and `packages/view2`. Separate packages
@@ -1424,15 +1528,31 @@ Each choice the scope left open, the option taken, and why.
 29. `sous wait` exits 6 for a blocked run. A script that drives sous must tell a block from a
     question.
 30. Runs of an older sous in the home are ignored, as this sous did with those of 0.1.0.
+31. Until the switch the new engine has a home and a port of its own, `~/.sous2` and 4319. The old
+    engine reads every folder of `~/.sous/runs` as its own and resumes what it takes for
+    interrupted, so sharing the home would break it.
+32. The system lines and the tool list are the same for every session, and the step's message
+    says what the step allows. A shared session then never needs a new system prompt, which Claude
+    Code would not take on a resume.
+33. A parallel step needs a git repository with a commit. The scope gives each branch its own
+    worktree, and branches that shared a folder would write over each other.
+34. This design is one file, and the build runs on separate agents started by one session, as the
+    build's instruction asked. The scope's earlier answer was a design file per part and a build
+    run with sous itself.
+35. A nested workflow takes its own `defaults`, not those of the workflow around it. A workflow
+    then runs the same nested as alone.
+36. The acceptance scenario runs in a clean home with the packed package, which stands in for a
+    fresh machine.
 
 ## 16. Risks and what is left out
 
 Risks:
 
-- A program's own subagent could call `handoff`. The Claude Code adapter refuses only `report`
-  and `start` from a subagent. The engine refuses a `handoff` whose call the harness marks as a
-  subagent's when the adapter reports it in time, and the system lines say that only the step's
-  own session hands off.
+- A program's own subagent could call `handoff` or `ask`. The Claude Code adapter refuses a
+  subagent's call only for tools named `report` and `start`, and the Codex adapter refuses none.
+  The endpoint cannot tell such a call from the session's own. The system lines say that only the
+  session itself calls the tools. A later change to the adapters can refuse every sous tool from a
+  subagent.
 - Codex gives no way to list a session's skills, so a step's `skills` reaches Claude Code only.
 - A frozen script still calls code the agent can edit.
 - A parallel branch starts from the last commit. An implement step that does not commit leaves
@@ -1449,6 +1569,305 @@ Left out, on purpose:
 - an editor for workflows on the page
 - Windows without WSL
 
-## 17. State
+## 17. The shapes
+
+These shapes are what one ticket hands another. The plan is what the files ticket makes and the
+runs tickets read. The events are what the worker and the server both write. The views are what
+the server answers and every client reads.
+
+### 17.1 The plan
+
+`run.json` holds the plan under `plan`. It is the workflow after reading: each text is final,
+with its inputs filled in and its files read, and each agent step's settings are resolved through
+the layers. `packages/engine/src/plan.ts` declares it.
+
+```ts
+interface Plan {
+  /** The workflow's name. */
+  name: string;
+  /** The context, or undefined when the workflow has none. */
+  context?: string;
+  /** In the file's order. The first is where a frame starts. */
+  steps: PlanStep[];
+}
+
+type PlanStep = AgentStep | ApprovalStep | ScriptStep | WorkflowStep | ParallelStep;
+
+interface StepBase {
+  id: string;
+  /** Never empty. An exit's `to` is a step id of the same plan, or "done". */
+  exits: Exit[];
+  /** Artifact references, as written: "<step>/<name>" (7.3). */
+  inputs: string[];
+  maxEntries?: number;
+}
+
+interface Exit {
+  name: string;
+  to: string;
+  when?: string;
+}
+
+interface AgentStep extends StepBase {
+  kind: "agent";
+  prompt: string;
+  /** The session key: the step's `session` name, or its id. */
+  session: string;
+  fresh: boolean;
+  settings: SessionSettings;
+  outputs: Output[];
+  handoff: Script[];
+  helpers: { mode: "off" | "on" | "ask"; max: number; depth: number };
+}
+
+interface SessionSettings {
+  /** The agent's name and file, or neither for a plain session. */
+  agent?: string;
+  agentFile?: string;
+  harness: "claude" | "codex";
+  model?: string;
+  effort?: string;
+  /** The role instructions. */
+  instructions?: string;
+  skills?: string[];
+  /** As McpServer of the harness package. */
+  mcpServers?: McpServer[];
+  tools?: { allow?: string[]; deny?: string[] };
+  avatar: Avatar;
+}
+
+interface Output {
+  file: string;
+  description?: string;
+  /** A JSON Schema, for a JSON file. */
+  schema?: Record<string, unknown>;
+}
+
+/** A script file by its path from the project folder, or a command line for bash. */
+type Script = { script: string; args: string[] } | { run: string };
+
+interface ApprovalStep extends StepBase {
+  kind: "approval";
+  text: string;
+}
+
+interface ScriptStep extends StepBase {
+  kind: "script";
+  command: Script;
+  /** A step id or "done". Undefined blocks the run on a failure. */
+  onFail?: string;
+  outputs: Output[];
+}
+
+interface WorkflowStep extends StepBase {
+  kind: "workflow";
+  /** The nested workflow, read and resolved, with the values of `with` bound. */
+  plan: Plan;
+}
+
+interface ParallelStep extends StepBase {
+  kind: "parallel";
+  /** A branch written as one step is a plan of that one step, whose id is the branch's id. */
+  branches: { id: string; plan: Plan }[];
+}
+```
+
+A run from a prompt has a plan of one agent step with the id `main`.
+
+### 17.2 The record and the state
+
+`run.json`, written by the engine's run functions when the run starts, and by them and the worker
+under the run's lock after that:
+
+```ts
+interface RunRecord {
+  format: "steps-1";
+  id: string;
+  status: "running" | "waiting" | "blocked" | "done" | "failed" | "stopped";
+  createdAt: string;
+  endedAt?: string;
+  /** The worker's process id. */
+  pid?: number;
+  /** What the lists show: the workflow's name and its first input's value, or the prompt's first line. */
+  title: string;
+  projectDir: string;
+  folder: string;
+  place: "worktree" | "folder";
+  branch?: string;
+  /** The commit the run started from, in a git repository. */
+  startCommit?: string;
+  workflow?: { name: string; file: string };
+  inputs: Record<string, string>;
+  plan: Plan;
+  handsOff?: true;
+  /** The overseer's settings, from --overseer. */
+  overseer?: SessionSettings;
+  envFile?: string;
+  copy?: string[];
+  /** The project's setup and teardown scripts, as paths from the project folder. */
+  setup?: string;
+  teardown?: string;
+  result?: string;
+  /** Why the run failed, stopped or is blocked. */
+  reason?: string;
+  /** An entry that waits for its program's usage limit to reset. The run stays `running`. */
+  limit?: { entry: string; until: string };
+  /** Every worktree sous made for the run, its branches and its helpers, so discard finds them. */
+  worktrees: { folder: string; branch: string }[];
+}
+```
+
+`state.json` is the worker's alone. It holds, per frame, the current step and entry, the count of
+entries per step, the extra entries a resume allowed, each session's id and whether it has the
+context, and what a cut turn must go on with. The runs ticket declares it. No other ticket reads
+it: the server reads a run through the views of 17.4, which the engine builds from the record, the
+state, the events and the entry folders.
+
+### 17.3 The events
+
+`events.jsonl` is the run's history, one JSON object per line, append-only, written under the
+run's lock. Every event has `seq`, from 1, `at`, an ISO time, and `frame`, the frame's path, `""`
+for the root. An `entry` is an entry path (7.1).
+
+| `kind` | Other fields | Written by |
+| --- | --- | --- |
+| `entered` | `entry`, `step`, `stepKind`, `from` (the entry it came from), `exit` | worker |
+| `handoff` | `entry`, `exit`, `to`, `message`, `artifacts` (file names) | worker |
+| `refused` | `entry`, `why` (`exit`, `outputs`, `schema` or `script`), `text` | worker |
+| `script` | `entry` (none for setup and teardown), `phase` (`handoff`, `step`, `setup` or `teardown`), `command`, `code`, `ms`, `changed` | worker, and the run functions for setup and teardown |
+| `question` | `entry`, `text`, `to` (`person`, `overseer`, `starter` or `nobody`) | worker |
+| `answer` | `entry`, `text`, `by` (`person`, `overseer` or an entry path) | the run functions for the person, worker otherwise |
+| `approval` | `entry`, `text`, `exits`, `inputs`, and `helper` for a helper's start | worker |
+| `approved` | `entry`, `exit`, `note` | the run functions |
+| `tell` | `entry`, `text`, `by` (an entry path, for an agent's own `sous tell`) | the run functions |
+| `helper` | `entry`, `name`, `what` (`started`, `ended`, `stopped` or `refused`), `why` | worker |
+| `blocked` | `entry`, `reason` | worker |
+| `status` | `status`, `reason` | worker and the run functions |
+| `note` | `text` | worker and the run functions |
+
+The worker reads the events the run functions wrote since it last looked, each 200 milliseconds,
+and acts on them. A run function that finds no live worker for a run that waits writes its event
+and starts one.
+
+### 17.4 The views
+
+`packages/sdk/src/contract.ts` declares what the API answers. The main ones:
+
+```ts
+type ShownStatus = "running" | "waiting" | "blocked" | "done" | "failed" | "stopped" | "interrupted";
+
+interface RunRow {
+  id: string;
+  status: ShownStatus;
+  title: string;
+  project: string;
+  workflow?: string;
+  createdAt: string;
+  endedAt?: string;
+  /** What the run waits for, when it waits for the person. One per open question or approval. */
+  waits: Waits[];
+  /** The entry paths at work now. */
+  at: string[];
+  /** An entry that waits for its program's usage limit to reset, and until when. */
+  limit?: { entry: string; until: string };
+}
+
+interface Waits {
+  kind: "question" | "approval";
+  entry: string;
+  text: string;
+  /** For an approval. */
+  exits?: ExitView[];
+  artifacts?: ArtifactView[];
+}
+
+interface RunView extends RunRow {
+  folder: string;
+  place: "worktree" | "folder";
+  branch?: string;
+  inputs: Record<string, string>;
+  handsOff: boolean;
+  frame: FrameView;
+  events: EventView[];
+  result?: string;
+  reason?: string;
+  artifacts: ArtifactView[];
+  scripts: ScriptView[];
+  can: { tell: boolean; approve: boolean; stop: boolean; resume: boolean; discard: boolean };
+}
+
+interface FrameView {
+  /** "" for the root. */
+  path: string;
+  kind: "root" | "workflow" | "branch" | "helper";
+  workflow: string;
+  ended: boolean;
+  steps: StepView[];
+}
+
+interface StepView {
+  id: string;
+  kind: "agent" | "approval" | "script" | "workflow" | "parallel";
+  agent?: string;
+  avatar?: Avatar;
+  harness?: "claude" | "codex";
+  model?: string;
+  effort?: string;
+  exits: ExitView[];
+  maxEntries?: number;
+  state: "idle" | "running" | "waiting" | "blocked" | "done" | "failed" | "stopped";
+  entries: EntryView[];
+}
+
+interface ExitView {
+  name: string;
+  to: string;
+  when?: string;
+  /** How many times the run took it. */
+  taken: number;
+}
+
+interface EntryView {
+  /** The entry path. */
+  path: string;
+  entry: number;
+  state: "running" | "waiting" | "blocked" | "done" | "stopped" | "failed";
+  startedAt: string;
+  endedAt?: string;
+  from?: string;
+  exit?: string;
+  /** The handoff message, or a script's last output. */
+  message?: string;
+  sessionId?: string;
+  turns: number;
+  /** What the agent does now, for a running entry, as one line. */
+  now?: string;
+  artifacts: ArtifactView[];
+  scripts: ScriptView[];
+  /** The child frames: one for a workflow step, one per branch, and the helpers. */
+  frames: FrameView[];
+}
+
+interface ArtifactView {
+  entry: string;
+  file: string;
+  path: string;
+  bytes: number;
+  at: string;
+}
+
+interface ScriptView {
+  entry: string;
+  phase: "handoff" | "step" | "setup" | "teardown";
+  command: string;
+  code: number;
+  ms: number;
+  changed?: true;
+}
+```
+
+`EventView` is an event of 17.3 as it is. The usage figures are in no view.
+
+## 18. State
 
 The results of each slice's gates go here, with the command that reruns each proof.
