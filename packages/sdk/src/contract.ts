@@ -747,7 +747,7 @@ export interface CheckResult {
 
 /** The answer of GET /doctor (design 11.2). */
 export interface Doctor {
-  /** False when a check failed. `sous doctor` then exits 1. */
+  /** False when a check's state is `failed`. `sous doctor` then exits 1. */
   ok: boolean;
   /** Each check, in the order `sous doctor` prints them. */
   checks: DoctorCheck[];
@@ -757,8 +757,8 @@ export interface Doctor {
 export interface DoctorCheck {
   /** What it checks, such as "Claude Code". */
   name: string;
-  /** True when it passed. A missing program is false here, and while the other program passes, Doctor.ok stays true. */
-  ok: boolean;
+  /** `ok`, `failed`, or `skipped` for a missing program while the other one passes. */
+  state: "ok" | "failed" | "skipped";
   /** "ok", or the problem with what to do. */
   text: string;
 }
