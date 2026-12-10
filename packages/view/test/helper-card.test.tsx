@@ -115,3 +115,18 @@ test("a saved workflow is named without the mark", async () => {
   );
   expect(text(rows, "What")).toBe("The workflow ticket");
 });
+
+test("a helper that asks its starter shows Asked and the question in place of its work", async () => {
+  await rowsOf(helperWith({ status: "waiting", result: undefined, asks: "Which database?" }));
+  expect(document.querySelector(".now")?.textContent).toBe("Asked lead: Which database?");
+});
+
+test("a helper that still runs while one of its members asked its starter shows Asked and the question", async () => {
+  await rowsOf(helperWith({ status: "running", result: undefined, asks: "Which database?" }));
+  expect(document.querySelector(".now")?.textContent).toBe("Asked lead: Which database?");
+});
+
+test("a helper that stopped with its question open says it stopped, not what it asked", async () => {
+  await rowsOf(helperWith({ status: "stopped", result: undefined, asks: "Which database?" }));
+  expect(document.querySelector(".now")?.textContent).toBe("Stopped before it sent a result.");
+});

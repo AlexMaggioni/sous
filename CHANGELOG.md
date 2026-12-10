@@ -21,6 +21,28 @@
   `set` names the harnesses, `claude` and `codex`.
 - The reply to a start that worked names the helper's run id, what it runs with each member's
   program, model and effort, and the folder it works in, with its branch when it has one.
+- A helper's question to the person goes to the member that started it, which answers in the
+  person's place. A question on a route with `approval: true` still waits for the person. The
+  question stays open in the helper's thread, so the person may answer it first, and then it is
+  never sent on.
+- A helper keeps its starter's `--hands-off` and `--env-file`, and no longer gets its starter's
+  overseer. In a hands-off run, the starter's thread shows each question a helper sent it with the
+  member that answers in the person's place, and the run's result ends with the notes file.
+- A helper member's system prompt says its question goes to its starter. A helper in a worktree of
+  its own is told to commit there before it hands to `done`, and a member that may start helpers
+  is told that `sous status --tree <run>` lists them.
+
+### Messages from members
+
+- A member's `sous tell` is steered into a running turn, as the person's is. The receiver reads
+  who sent it, "The message below is from lead, which started this run." or "from lead of run
+  <id>.", and the message keeps its sender in `by`.
+- sous refuses a member's tell to a member that waits for the person's approval, since only the
+  person approves, and writes nothing.
+- `sous wait` and `sous run --wait` exit 3 while the run still runs, as soon as a question waits for
+  the person anywhere in its tree: the run's own question while one of its helpers has not sent its
+  result back, or an approval in a helper. For an approval in a helper, they name the helper's run,
+  and the JSON holds `helper`. A helper's question to its starter does not count.
 
 ### Codex members
 
@@ -71,6 +93,12 @@
   <member>".
 - A helper's page says "Started by <member> in run <id>: <why>" in its head, and links to the
   starter's run.
+- A helper that asked its starter shows "Asked <member>:" and the question on its card while it
+  runs. Needs you counts only the approvals of a helper.
+- In a hands-off run, the thread names the member that answers a helper's question in the
+  person's place.
+- The thread names the member that sent a `sous tell`, with its run when that member did not
+  start the run, in place of "You".
 - A workflow file outside the workflow folders reads "made for this run", and its name is no
   link.
 - Start has "Where it works", with "A new worktree" and "This folder". It shows the workflow's

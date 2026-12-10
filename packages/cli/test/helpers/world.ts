@@ -285,10 +285,16 @@ export function handoff(message: string, to?: string): { tool: string; args: Rec
   return { tool: "handoff", args: to === undefined ? { message } : { to, message } };
 }
 
+/** sous as the member `member` of run `run` calls it, from that member's shell. */
+export const sousAs = (w: World, member: string, run: string, ...args: string[]): Promise<SousResult> => w.sousWith({ env: { SOUS_MEMBER: member, SOUS_RUN_ID: run } }, ...args);
+
 /** A start call for a fake rule. */
 export function startCall(args: Record<string, unknown>): { tool: string; args: Record<string, unknown> } {
   return { tool: "start", args };
 }
+
+/** The text a turn's prompt ends with: the last text when the turn has a note, else the prompt. */
+export const promptOf = (line: FakeLine): string => line.texts?.at(-1) ?? line.prompt!;
 
 /** The turns of one member in the fakes' log, by the system text of its session. */
 export function turnsOf(lines: FakeLine[], member: string): FakeLine[] {
@@ -349,6 +355,18 @@ export function firstHelper(w: World, id: string, call: FakeCall | undefined): N
   const helper = recordOf(w, id).helpers?.[0];
   assert.ok(helper, `no helper started: ${call?.reply?.text}`);
   return helper;
+}
+
+/**
+ * The run's first helper, once the run lists it and the helper's record is there. The start lists
+ * the helper before it writes the helper's record.
+ */
+export async function startedHelper(w: World, id: string): Promise<NonNullable<RunRecord["helpers"]>[number]> {
+  await w.until(`run ${id} to start its helper`, () => {
+    const helper = recordOf(w, id).helpers?.[0];
+    return helper !== undefined && existsSync(runOf(w, helper.id).record);
+  });
+  return recordOf(w, id).helpers![0]!;
 }
 
 /** The files of a run in the world's home. */

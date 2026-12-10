@@ -8,8 +8,10 @@ import { JoinActions } from "./join.tsx";
 // E's popHelper: the card of a helper run that a member started, with decision 35's text while it
 // works.
 
-/** What the helper does now. */
+/** What the helper does now, or, in place of its work, the question it asked its starter. */
 function nowOf(helper: HelperRow): string {
+  const working = helper.status === "running" || helper.status === "waiting";
+  if (working && helper.asks !== undefined) return `Asked ${helper.member}: ${helper.asks}`;
   const texts: Record<RunStatus, string> = {
     running: "Working on its task.",
     waiting: "Working on its task.",

@@ -10,7 +10,7 @@ import { catalog } from "./catalog.js";
 import { joinApps, openIn, runByHand, shellWord } from "./command.js";
 import { runEnv } from "./env.js";
 import { Problem, Usage } from "./errors.js";
-import { helperTree, stopTree, topRuns } from "./helpers.js";
+import { helperTree, stopTree, topRuns, treeQuestion } from "./helpers.js";
 import { addSousMembers, endLeftovers, launchRun, loadWorkflow, sleep, startWorker, type Launch } from "./runs.js";
 import { forgetMemberMark, homePaths, memberMark, pinHome, VERSION, type HomePaths } from "./home.js";
 import { limit } from "./limits.js";
@@ -19,7 +19,7 @@ import { round, schedule, scheduleFromPage, type RoundDeps } from "./schedules.j
 import { serve, type Answer, type PageAction } from "./serve.js";
 import { applySettings, checkedSettings, membersOf, offerReader, type Setting } from "./settings.js";
 import { installService, serviceInstalled, serviceSetup, serviceStatus, uninstallService } from "./service.js";
-import { joinRefusal, listLine, logEntries, needsYou, openQuestion, shownStatus, statusJson, statusText, threadLine, type Shown } from "./show.js";
+import { joinRefusal, listLine, logEntries, needsYou, openQuestion, receiverOf, shownStatus, statusJson, statusText, threadLine, type Shown } from "./show.js";
 import {
   alive,
   appendBrief,
@@ -346,35 +346,47 @@ async function joinFromPage(home: HomePaths, id: string, member: string, app: Ap
 
 const EXIT: Record<Shown, number> = { done: 0, failed: 1, interrupted: 1, running: 5, waiting: 3, stopped: 4 };
 
-/** Waits until the run is no longer running, or the timeout passes. Each new thread line goes to `each`. */
-async function follow(run: RunPaths, timeoutMs: number | undefined, each?: (line: string) => void): Promise<Shown> {
+type Followed = { status: Shown; found?: ReturnType<typeof treeQuestion> };
+/**
+ * Waits until the run is no longer running, or the timeout passes. Each new thread line goes to
+ * `each`. With tree, it also stops once a question in the run's tree waits for the person, and
+ * gives that question as found.
+ */
+async function follow(run: RunPaths, timeoutMs: number | undefined, options: { each?: (line: string) => void; tree?: boolean } = {}): Promise<Followed> {
   const end = timeoutMs === undefined ? Infinity : Date.now() + timeoutMs;
   let shown = 0;
   for (;;) {
     const status = shownStatus(readRecord(run)!);
     const thread = readThread(run);
-    for (const item of thread.slice(shown)) each?.(threadLine(item));
+    for (const item of thread.slice(shown)) options.each?.(threadLine(item));
     shown = thread.length;
-    if (status !== "running" || Date.now() >= end) return status;
+    const found = options.tree && status === "running" ? treeQuestion(run) : undefined;
+    if (status !== "running" || Date.now() >= end || found) return { status, found };
     await sleep(200);
   }
 }
 
-/** Prints how the run ended and gives wait's exit code. */
-function ending(run: RunPaths, status: Shown, json: boolean, io: Io): number {
+/**
+ * Prints how the run ended and gives wait's exit code. A run that still runs with a question for
+ * the person in its tree gives 3, and the helper the question is in, when it is in one.
+ */
+function ending(run: RunPaths, { status, found: inTree }: Followed, json: boolean, io: Io): number {
   const record = readRecord(run)!;
-  const open = status === "waiting" ? openQuestion(run) : undefined;
+  const found = status === "waiting" ? { question: openQuestion(run), helper: undefined } : inTree;
+  const open = found?.question;
   const asks = open?.text;
   if (json) {
     // As sous status --json: the question, and approval when the member waits for one.
-    const asked = asks !== undefined ? { question: asks, ...(open?.approval ? { approval: true } : {}) } : {};
+    const asked = asks !== undefined ? { question: asks, ...(open?.approval ? { approval: true } : {}), ...(found?.helper ? { helper: found.helper } : {}) } : {};
     io.out(JSON.stringify({ id: record.id, status, ...(record.result !== undefined ? { result: record.result } : {}), ...(record.reason !== undefined ? { reason: record.reason } : {}), ...asked }));
   } else if (status === "done") io.out(record.result ?? "");
-  else if (status === "waiting") io.out(asks ?? "");
-  else if (status === "running") io.err(`Run ${record.id} still runs. The timeout passed.`);
+  else if (status === "waiting" || open) {
+    io.out(asks ?? "");
+    if (found?.helper) io.err(`It is in run ${found.helper}, a helper of run ${record.id}, which still runs.`);
+  } else if (status === "running") io.err(`Run ${record.id} still runs. The timeout passed.`);
   else if (status === "interrupted") io.err(`Run ${record.id} was interrupted: its worker ended without writing how the run ended. See ${run.workerLog}.`);
   else io.err(`Run ${record.id} ${status}: ${record.reason ?? ""}`);
-  return EXIT[status];
+  return open && status === "running" ? EXIT.waiting : EXIT[status];
 }
 
 /** Marks the questions `member` asked the person as answered. */
@@ -387,32 +399,24 @@ function answer(run: RunPaths, member: string): void {
   );
 }
 
-/** Who gets a tell with no member: the asker, else the member at work, else the last one in the thread. */
-function receiverOf(run: RunPaths, record: RunRecord): string {
-  const asker = openQuestion(run)?.from;
-  if (asker !== undefined && Object.hasOwn(record.team.members, asker)) return asker;
-  const working = Object.entries(readMembers(run)).find(([, state]) => state.running)?.[0];
-  if (working !== undefined) return working;
-  const last = readMessages(run).at(-1);
-  for (const name of [last?.to, last?.from]) if (name !== undefined && Object.hasOwn(record.team.members, name)) return name;
-  return record.team.start;
-}
-
 /**
  * Sends a message from the person to members, or to the receiver when `to` is undefined. A run that
  * waits goes on, a running one gets it in the member's turn or next turn, and one that stopped keeps
  * it for sous resume. A send to several writes one line per member, each after the first with group
- * set to the first line's seq, and starts one worker.
+ * set to the first line's seq, and starts one worker. by is the member whose sous tell sends it,
+ * which may not answer an approval, so a send by a member to one that waits for one writes nothing.
  */
-function send(run: RunPaths, to: string[] | undefined, text: string, io: Io): number {
+function send(run: RunPaths, to: string[] | undefined, text: string, io: Io, by?: { run: string; member: string }): number {
   return locked(run, () => {
     const record = readRecord(run)!;
     const status = shownStatus(record);
     // A run whose handoff to done went through is done, also while its worker closes the programs.
     if (status === "done" || readMessages(run).some((m) => m.to === DONE)) throw new Problem(`Run ${record.id} is done, so no member reads a message to it.`);
     const targets = to ?? [receiverOf(run, record)];
-    const first = appendMessage(run, PERSON, targets[0]!, text);
-    for (const target of targets.slice(1)) appendMessage(run, PERSON, target, text, { group: first.seq });
+    const approves = by && targets.find((target) => readMessages(run).some((m) => m.from === target && m.to === PERSON && !m.read && m.approval));
+    if (approves) throw new Problem(`Run ${record.id}: ${approves} waits for the person's approval, which only the person gives. Tell it after the person answers.`);
+    const first = appendMessage(run, PERSON, targets[0]!, text, { by });
+    for (const target of targets.slice(1)) appendMessage(run, PERSON, target, text, { group: first.seq, by });
     if (targets.includes(record.team.start)) appendBrief(run, record);
     for (const target of targets) answer(run, target);
     if (status === "waiting") startWorker(run, record.projectDir);
@@ -428,11 +432,13 @@ function tell(home: HomePaths, args: string[], io: Io): number {
   if (id === undefined || rest.length === 0) throw new Usage('sous tell takes a run, a member if you like, and the message: sous tell <run> [member] "<message>".');
   // A comma is safe to split on, since no member's name has one.
   const members = rest.length > 1 ? rest.shift()!.split(",") : undefined;
-  return tellRun(home, id, members, rest.join(" "), io);
+  // A member's shell marks its sous calls, so its tell names it. The person's own tell has no by.
+  const mark = memberMark();
+  return tellRun(home, id, members, rest.join(" "), io, mark?.run ? { run: mark.run, member: mark.member } : undefined);
 }
 
-/** What sous tell does once its args are read. The page's box and its Send back call it too. */
-function tellRun(home: HomePaths, id: string, list: string[] | undefined, message: string, io: Io): number {
+/** What sous tell does once its args are read. The page's box and its Send back call it too, with no by. */
+function tellRun(home: HomePaths, id: string, list: string[] | undefined, message: string, io: Io, by?: { run: string; member: string }): number {
   const run = oneRun(home, [id], "tell");
   const members = list && [...new Set(list)];
   const record = readRecord(run)!;
@@ -440,7 +446,7 @@ function tellRun(home: HomePaths, id: string, list: string[] | undefined, messag
   for (const member of members ?? []) if (!Object.hasOwn(record.team.members, member)) throw new Usage(`Run ${id} has no member ${member}. Its members: ${membersOf(record.team)}.`);
   const text = message.trim();
   if (!text) throw new Usage("The message is empty.");
-  return send(run, members, text, io);
+  return send(run, members, text, io, by);
 }
 
 /** sous approve: sends Approved., or Approved., a blank line and the trimmed --note when it has text. */
@@ -692,12 +698,12 @@ async function command(name: string, args: string[], home: HomePaths, io: Io): P
         return 0;
       }
       io.err(`run ${run.id}`);
-      return ending(run, await follow(run, timeout, io.err), parsed.flags.json === true, io);
+      return ending(run, await follow(run, timeout, { each: io.err, tree: true }), parsed.flags.json === true, io);
     }
     case "wait": {
       const parsed = parseArgs(args, { timeout: true, json: false });
       const run = oneRun(home, parsed.positionals, "wait");
-      return ending(run, await follow(run, timeoutOf(parsed)), parsed.flags.json === true, io);
+      return ending(run, await follow(run, timeoutOf(parsed), { tree: true }), parsed.flags.json === true, io);
     }
     case "status":
       return status(home, args, io);
@@ -707,10 +713,10 @@ async function command(name: string, args: string[], home: HomePaths, io: Io): P
       let { text, count } = logEntries(run);
       if (text) io.out(text);
       if (!parsed.flags.f && !parsed.flags.follow) return 0;
-      await follow(run, undefined, () => {
+      await follow(run, undefined, { each: () => {
         ({ text, count } = logEntries(run, count));
         if (text) io.out(text);
-      });
+      } });
       return 0;
     }
     case "tell":

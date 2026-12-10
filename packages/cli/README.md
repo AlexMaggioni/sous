@@ -58,7 +58,7 @@ skill an agent reads to drive `sous`. A packed `sous` also carries `view/`, the 
 | `src/worker.ts` | the worker, `sous _worker <run>`, which runs the loop and writes how the run ended |
 | `src/loop.ts` | who works next, each member's turns, and the rules of the handoff tool |
 | `src/endpoint.ts` | the MCP server that gives each member the tools `handoff` and `start` |
-| `src/helpers.ts` | the helper runs a member starts with the tool `start`, and the checks of its inputs |
+| `src/helpers.ts` | the helper runs a member starts with the tool `start`, the checks of its inputs, and its questions sent on to its starter |
 | `src/words.ts` | every text sous sends to an agent |
 | `src/workflow.ts` | the team of a run, from a prompt, a chain of names or a workflow file |
 | `src/cron.ts` | the cron line of a schedule, read and matched in local time |
@@ -70,7 +70,7 @@ skill an agent reads to drive `sous`. A packed `sous` also carries `view/`, the 
 | `src/place.ts` | where the members work: a new worktree or the project folder, and the notes file |
 | `src/env.ts` | the variables of `--env-file` and `.sous/secrets.env` |
 | `src/command.ts` | a route's command, and the program `sous join` opens |
-| `src/show.ts` | what `sous status` and `sous log` print |
+| `src/show.ts` | what `sous status` and `sous log` print, which questions need the person, and who gets a tell that names no member |
 | `src/serve.ts` | `sous serve`, the page's server, with the timers of the round and of the beat that writes `serve.json` |
 | `src/service.ts` | `sous service`: the launchd agent or systemd user unit that runs `sous serve` at each login |
 | `src/skill.ts` | `sous skill`: the copy of `skill/sous` in the skills folder of Claude Code and of Codex |

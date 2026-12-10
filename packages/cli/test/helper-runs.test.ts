@@ -9,10 +9,7 @@ import { existsSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { readMessages } from "../src/store.js";
-import { alive, handoff, processes, recordOf, runOf, start, startCall, thread, turnsOf, world, type FakeLine } from "./helpers/world.js";
-
-/** The text a turn's prompt ends with: the last text when the turn has a note, else the prompt. */
-const promptOf = (line: FakeLine) => line.texts?.at(-1) ?? line.prompt!;
+import { alive, handoff, processes, promptOf, recordOf, runOf, start, startCall, thread, turnsOf, world } from "./helpers/world.js";
 
 const CONTINUE = "Continue, or hand off when you are done.";
 

@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { VERSION } from "../src/home.js";
 import { readThread } from "../src/store.js";
-import { handoff, recordOf, runOf, runToEnd, world, type SousResult, type World } from "./helpers/world.js";
+import { handoff, recordOf, runOf, runToEnd, sousAs, world, type SousResult, type World } from "./helpers/world.js";
 
 /** A workflow whose members each have the line given, or none when it is undefined. The first member starts. */
 function file(top: string | undefined, members: Record<string, string | undefined>): string {
@@ -36,9 +36,6 @@ async function endedRun(w: World, name: string, text: string): Promise<string> {
   return id;
 }
 
-/** sous as the member `member` of run `run` calls it. */
-const as = (w: World, member: string, run: string, ...args: string[]): Promise<SousResult> => w.sousWith({ env: { SOUS_MEMBER: member, SOUS_RUN_ID: run } }, ...args);
-
 /** The notes from sous itself in the run's thread. */
 const notes = (w: World, id: string): string[] => readThread(runOf(w, id)).flatMap((item) => ("note" in item ? [item.note] : []));
 
@@ -60,11 +57,11 @@ test("a member whose line lists status is refused sous discard, with a note in t
   const id = await endedRun(w, "triage", file(undefined, { triager: "[status]" }));
   const before = notes(w, id);
 
-  refused(await as(w, "triager", id, "discard", id), listRefusal("triager", "sous status", "discard"));
+  refused(await sousAs(w, "triager", id, "discard", id), listRefusal("triager", "sous status", "discard"));
   assert.deepEqual(notes(w, id), [...before, listNote("triager", "discard", "sous status")]);
   assert.equal(recordOf(w, id).id, id, "the run is still there");
 
-  const status = await as(w, "triager", id, "status", id);
+  const status = await sousAs(w, "triager", id, "status", id);
   assert.equal(status.code, 0, status.stdout + status.stderr);
   assert.match(status.stdout, new RegExp(id));
 });
@@ -85,7 +82,7 @@ test("the refusal names the line's words in its order, once each, without help a
   ];
   for (const [member, may] of cases) {
     const before = notes(w, id);
-    refused(await as(w, member, id, "discard", id), listRefusal(member, may, "discard"));
+    refused(await sousAs(w, member, id, "discard", id), listRefusal(member, may, "discard"));
     assert.deepEqual(notes(w, id), [...before, listNote(member, "discard", may)], member);
   }
 });
@@ -95,10 +92,10 @@ test("a line of false, [] or only help and version refuses every command but hel
   const id = await endedRun(w, "none", file(undefined, { off: "false", empty: "[]", basics: "[help, version]" }));
   for (const member of ["off", "empty", "basics"]) {
     const before = notes(w, id);
-    refused(await as(w, member, id, "discard", id), noneRefusal(member, "discard"));
+    refused(await sousAs(w, member, id, "discard", id), noneRefusal(member, "discard"));
     assert.deepEqual(notes(w, id), [...before, noneNote(member, "discard")], member);
     for (const args of [["help"], ["--help"], ["-h"], ["version"], []]) {
-      const passed = await as(w, member, id, ...args);
+      const passed = await sousAs(w, member, id, ...args);
       assert.equal(passed.code, 0, `${member}: sous ${args.join(" ")}\n${passed.stdout}${passed.stderr}`);
       assert.notEqual(passed.stdout, "", `${member}: sous ${args.join(" ")} printed its text`);
     }
@@ -110,12 +107,12 @@ test("a member under no line may call any command", async (t) => {
   const id = await endedRun(w, "open", file(undefined, { triager: undefined }));
   const before = notes(w, id);
   for (const args of [["status", id], ["log", id], ["status"]]) {
-    const called = await as(w, "triager", id, ...args);
+    const called = await sousAs(w, "triager", id, ...args);
     assert.equal(called.code, 0, `sous ${args.join(" ")}\n${called.stdout}${called.stderr}`);
   }
-  refused(await as(w, "triager", id, "discrd"), "sous: Unknown command discrd. See sous help.\n");
+  refused(await sousAs(w, "triager", id, "discrd"), "sous: Unknown command discrd. See sous help.\n");
   assert.deepEqual(notes(w, id), before, "no call added a note");
-  const discarded = await as(w, "triager", id, "discard", id);
+  const discarded = await sousAs(w, "triager", id, "discard", id);
   assert.equal(discarded.code, 0, discarded.stdout + discarded.stderr);
   assert.ok(!(await w.sous("status")).stdout.includes(id), "the run is gone");
 });
@@ -123,23 +120,23 @@ test("a member under no line may call any command", async (t) => {
 test("a member's own line wins over the top line, in both directions", async (t) => {
   const w = world(t, FINISH);
   const closed = await endedRun(w, "closed", file("false", { lead: "[status]", other: undefined }));
-  const status = await as(w, "lead", closed, "status", closed);
+  const status = await sousAs(w, "lead", closed, "status", closed);
   assert.equal(status.code, 0, status.stdout + status.stderr);
-  refused(await as(w, "lead", closed, "discard", closed), listRefusal("lead", "sous status", "discard"));
-  refused(await as(w, "other", closed, "status", closed), noneRefusal("other", "status"));
+  refused(await sousAs(w, "lead", closed, "discard", closed), listRefusal("lead", "sous status", "discard"));
+  refused(await sousAs(w, "other", closed, "status", closed), noneRefusal("other", "status"));
 
   const open = await endedRun(w, "open", file("[status, log]", { lead: "false", other: undefined }));
-  refused(await as(w, "lead", open, "status", open), noneRefusal("lead", "status"));
-  const log = await as(w, "other", open, "log", open);
+  refused(await sousAs(w, "lead", open, "status", open), noneRefusal("lead", "status"));
+  const log = await sousAs(w, "other", open, "log", open);
   assert.equal(log.code, 0, log.stdout + log.stderr);
-  refused(await as(w, "other", open, "discard", open), listRefusal("other", "sous status and sous log", "discard"));
+  refused(await sousAs(w, "other", open, "discard", open), listRefusal("other", "sous status and sous log", "discard"));
 });
 
 test("the check reads the run's record, so a workflow file that loses its line changes nothing", async (t) => {
   const w = world(t, FINISH);
   const id = await endedRun(w, "triage", file(undefined, { triager: "[status]" }));
   w.workflow("triage", file(undefined, { triager: undefined }));
-  refused(await as(w, "triager", id, "discard", id), listRefusal("triager", "sous status", "discard"));
+  refused(await sousAs(w, "triager", id, "discard", id), listRefusal("triager", "sous status", "discard"));
 });
 
 test("an unknown member, an unknown run and an empty or missing run id are refused, with no note in any thread", async (t) => {
@@ -147,9 +144,9 @@ test("an unknown member, an unknown run and an empty or missing run id are refus
   const id = await endedRun(w, "triage", file(undefined, { triager: "[status]" }));
   const before = notes(w, id);
 
-  refused(await as(w, "ghost", id, "status", id), unknown("ghost", id));
-  refused(await as(w, "triager", "r-1", "status", id), unknown("triager", "r-1"));
-  refused(await as(w, "triager", "", "status", id), noRun("triager"));
+  refused(await sousAs(w, "ghost", id, "status", id), unknown("ghost", id));
+  refused(await sousAs(w, "triager", "r-1", "status", id), unknown("triager", "r-1"));
+  refused(await sousAs(w, "triager", "", "status", id), noRun("triager"));
   refused(await w.sousWith({ env: { SOUS_MEMBER: "triager" } }, "status", id), noRun("triager"));
   assert.deepEqual(notes(w, id), before);
 });
@@ -161,16 +158,16 @@ test("a refusal whose note cannot be written still exits 2 with its message", as
   const folder = runOf(w, id).dir;
   chmodSync(folder, 0o555);
   t.after(() => chmodSync(folder, 0o755));
-  refused(await as(w, "triager", id, "discard", id), listRefusal("triager", "sous status", "discard"));
+  refused(await sousAs(w, "triager", id, "discard", id), listRefusal("triager", "sous status", "discard"));
   assert.deepEqual(notes(w, id), before, "no note could be written");
 });
 
 test("a limited member's _worker, a misspelled command and a command's --help are calls of that first word", async (t) => {
   const w = world(t, FINISH);
   const id = await endedRun(w, "triage", file(undefined, { triager: "[status]" }));
-  refused(await as(w, "triager", id, "_worker", id), listRefusal("triager", "sous status", "_worker"));
-  refused(await as(w, "triager", id, "discrd"), listRefusal("triager", "sous status", "discrd"));
-  refused(await as(w, "triager", id, "run", "--help"), listRefusal("triager", "sous status", "run"));
+  refused(await sousAs(w, "triager", id, "_worker", id), listRefusal("triager", "sous status", "_worker"));
+  refused(await sousAs(w, "triager", id, "discrd"), listRefusal("triager", "sous status", "discrd"));
+  refused(await sousAs(w, "triager", id, "run", "--help"), listRefusal("triager", "sous status", "run"));
   const tail = notes(w, id).slice(-3);
   assert.deepEqual(tail, ["_worker", "discrd", "run"].map((called) => listNote("triager", called, "sous status")));
 });
@@ -179,10 +176,10 @@ test("a member's --help after a command its line allows prints the help, and sou
   const w = world(t, FINISH);
   const id = await endedRun(w, "triage", file(undefined, { triager: "[status]", off: "false" }));
   const help = await w.sous("help");
-  const asked = await as(w, "triager", id, "status", "--help");
+  const asked = await sousAs(w, "triager", id, "status", "--help");
   assert.equal(asked.code, 0, asked.stdout + asked.stderr);
   assert.equal(asked.stdout, help.stdout);
-  const version = await as(w, "off", id, "--version");
+  const version = await sousAs(w, "off", id, "--version");
   assert.equal(version.code, 0, version.stdout + version.stderr);
   assert.equal(version.stdout.trim(), VERSION);
 });
@@ -199,9 +196,9 @@ test("the setup member and the overseer get the top line", async (t) => {
   assert.equal(status, "done");
   assert.deepEqual(Object.keys(recordOf(w, id).team.members).sort(), ["overseer", "setup", "triager"]);
 
-  refused(await as(w, "setup", id, "run", "Again."), listRefusal("setup", "sous status", "run"));
-  refused(await as(w, "overseer", id, "run", "Again."), listRefusal("overseer", "sous status", "run"));
-  refused(await as(w, "triager", id, "discard", id), listRefusal("triager", "sous run and sous status", "discard"));
+  refused(await sousAs(w, "setup", id, "run", "Again."), listRefusal("setup", "sous status", "run"));
+  refused(await sousAs(w, "overseer", id, "run", "Again."), listRefusal("overseer", "sous status", "run"));
+  refused(await sousAs(w, "triager", id, "discard", id), listRefusal("triager", "sous run and sous status", "discard"));
 });
 
 test("a turn's shell has SOUS_MEMBER and SOUS_RUN_ID, and its sous call goes through the check", async (t) => {

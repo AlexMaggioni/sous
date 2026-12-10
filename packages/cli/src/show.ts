@@ -1,10 +1,11 @@
 // What sous status and sous log print. A message is one line in the short thread and its whole
 // text in the log. A route's command shows as passed or failed, a question a hands-off run
-// refused shows as one nobody answered, and a note from sous itself shows as from sous. A run's
-// helpers show under it, and a run a schedule started names that schedule.
+// refused shows as one nobody answered, or that a helper's starter answers, and a note from sous
+// itself shows as from sous. A run's helpers show under it, and a run a schedule started names
+// that schedule. It also says who gets a sous tell that names no member.
 
 import { dirname } from "node:path";
-import { alive, readMembers, readMessages, readRecord, readThread, runPaths, type Message, type RunPaths, type RunRecord, type ThreadItem } from "./store.js";
+import { alive, readMembers, readMessages, readRecord, readThread, runPaths, type Message, type Refused, type RunPaths, type RunRecord, type ThreadItem } from "./store.js";
 import { PERSON } from "./workflow.js";
 
 /** A run's status, or interrupted when the record says running and its worker is gone. */
@@ -28,10 +29,13 @@ export function local(at: Date): string {
   return `${at.getFullYear()}-${pad(at.getMonth() + 1)}-${pad(at.getDate())} ${pad(at.getHours())}:${pad(at.getMinutes())}`;
 }
 
+/** Who answers a question that a hands-off run refused: its helper's starter, or nobody. */
+const answerer = (item: Refused) => (item.starter ? `${item.starter} answers in the person's place` : "nobody is available");
+
 /** One line of the short thread. */
 export function threadLine(item: ThreadItem): string {
   if ("note" in item) return `   sous: ${oneLine(item.note)}`;
-  if ("nobody" in item) return `   ${item.from} -> ${PERSON}, nobody is available: ${oneLine(item.nobody)}`;
+  if ("nobody" in item) return `   ${item.from} -> ${PERSON}, ${answerer(item)}: ${oneLine(item.nobody)}`;
   if (!isMessage(item)) return `   ${item.from} -> ${item.to}: the command \`${oneLine(item.command.run, 50)}\` failed with exit code ${item.command.code}`;
   const how = [item.command ? "the command passed" : "", item.steered ? "delivered mid-turn" : "", item.approval ? "for approval" : ""].filter(Boolean);
   return `#${item.seq} ${item.from} -> ${item.to}${how.length ? ` (${how.join(", ")})` : ""}: ${oneLine(item.text)}`;
@@ -57,9 +61,38 @@ export function openQuestions(run: RunPaths): Message[] {
   return readRecord(run)?.status === "done" ? [] : unanswered(run);
 }
 
-/** The run needs the person: a member waits for an answer or an approval, or the run waits. */
+/** Who gets a tell with no member: the asker, else the member at work, else the last one in the thread. */
+export function receiverOf(run: RunPaths, record: RunRecord): string {
+  const asker = openQuestion(run)?.from;
+  if (asker !== undefined && Object.hasOwn(record.team.members, asker)) return asker;
+  const working = Object.entries(readMembers(run)).find(([, state]) => state.running)?.[0];
+  if (working !== undefined) return working;
+  const last = readMessages(run).at(-1);
+  for (const name of [last?.to, last?.from]) if (name !== undefined && Object.hasOwn(record.team.members, name)) return name;
+  return record.team.start;
+}
+
+/** The run has a parent whose record is there, so the member that started it takes its questions. */
+const hasStarter = (run: RunPaths, record: RunRecord) => record.parent !== undefined && readRecord(runPaths({ runs: dirname(run.dir) }, record.parent.run)) !== undefined;
+
+/**
+ * The questions that wait for the person: each member's open question, or in a run whose starter
+ * takes its questions, only the approvals.
+ */
+export function personQuestions(run: RunPaths): Message[] {
+  const record = readRecord(run);
+  const open = openQuestions(run);
+  return record && hasStarter(run, record) ? open.filter((m) => m.approval) : open;
+}
+
+/**
+ * The run needs the person: a member waits for an answer or an approval, or the run waits. A run
+ * whose starter takes its questions needs the person only for an approval.
+ */
 export function needsYou(run: RunPaths): boolean {
-  return openQuestions(run).length > 0 || shownStatus(readRecord(run)!) === "waiting";
+  const record = readRecord(run)!;
+  if (hasStarter(run, record)) return personQuestions(run).length > 0;
+  return openQuestions(run).length > 0 || shownStatus(record) === "waiting";
 }
 
 /** What the person is asked: an approval, or a question. */
@@ -124,7 +157,7 @@ export function logEntries(run: RunPaths, from = 0): { text: string; count: numb
     .slice(from)
     .map((item) => {
       if ("note" in item) return `-- sous  ${item.at}\n${item.note}\n`;
-      if ("nobody" in item) return `-- ${item.from} -> ${PERSON}, nobody is available  ${item.at}\n${item.nobody}\n`;
+      if ("nobody" in item) return `-- ${item.from} -> ${PERSON}, ${answerer(item)}  ${item.at}\n${item.nobody}\n`;
       if (!isMessage(item)) return `-- ${item.from} -> ${item.to}: the command \`${item.command.run}\` failed with exit code ${item.command.code}\n${item.command.output}\n`;
       const command = item.command ? `\n\n[the command \`${item.command.run}\` passed]\n${item.command.output}` : "";
       const how = item.steered ? "  (delivered mid-turn)" : item.approval ? "  (for approval)" : "";

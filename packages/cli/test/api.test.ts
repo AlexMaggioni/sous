@@ -69,6 +69,16 @@ test("an empty runs folder gives no rows, and here is the project of the folder 
   assert.equal(answer.version, VERSION);
 });
 
+test("a project with a git commit is not marked folderOnly, so a run there may take a worktree", (t) => {
+  const { dir, home } = place(t);
+  const repo = join(dir, "shop");
+  mkdirSync(repo, { recursive: true });
+  git(repo, "init", "--quiet");
+  git(repo, "-c", "user.name=Test", "-c", "user.email=test@example.com", "commit", "--quiet", "--allow-empty", "-m", "Start");
+
+  assert.deepEqual(homeOf(home, repo).projects, [{ name: "shop", dir: repo }]);
+});
+
 test("a top run whose member asks the person needs you, with one need", (t) => {
   const { dir, home } = place(t);
   const run = makeRun(home, "r-7k2m", chain("implementer", "reviewer"));

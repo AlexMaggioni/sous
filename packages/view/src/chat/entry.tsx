@@ -253,14 +253,24 @@ function MsgFrom(props: RowProps & { entry: MessageEntry; className?: string; ta
   );
 }
 
-/** E's msgMine: the person's own message, on the right in a bubble, headed "You to". */
+/**
+ * Who sent a message from the person: "You", or the member whose sous tell wrote it. The member that
+ * started this run is named alone, and a member of another run with its run.
+ */
+function senderOf(run: Run, entry: MessageEntry): string {
+  const by = entry.by;
+  if (!by) return "You";
+  return run.parent?.run === by.run && run.parent.member === by.member ? by.member : `${by.member} of run ${by.run}`;
+}
+
+/** E's msgMine: the person's own message, on the right in a bubble, headed "You to", or a member's tell, headed with its sender. */
 function MsgMine({ run, entry, tag, onHover, children }: RowProps & { entry: MessageEntry; tag?: string; children: ReactNode }) {
   const lit = litOf(run, entry);
   const arrived = useContext(Arrived);
   return (
     <div className={arrivedTo("msg me", arrived)} {...litData(lit)} {...lights(onHover, lit)}>
       <div className="mh">
-        <span className="to-l">You to</span>
+        <span className="to-l">{senderOf(run, entry)} to</span>
         <ToChips run={run} to={entry.to} everyone={entry.everyone} />
         {tag ? <span className="tag">{tag}</span> : null}
         <When at={entry.at} />
@@ -359,10 +369,15 @@ export function Entry(props: RowProps & { entry: ThreadEntry }) {
         </Line>
       );
     case "refused":
-      // Q13: a hands-off run had nobody to answer its question, so the member went on alone.
+      // Q13: a hands-off run had nobody to answer its question, so the member went on alone. A
+      // helper's question went to its starter, which answers in the person's place.
       return (
         <Line icon={<NameAvatar run={run} name={entry.from} size={18} />} at={entry.at} lit={{ members: [entry.from] }} onHover={onHover}>
-          <div>{entry.from} asked you, but nobody could answer, so it went on alone.</div>
+          <div>
+            {entry.starter
+              ? `${entry.from} asked you, and ${entry.starter} answers in your place, since this run is hands-off.`
+              : `${entry.from} asked you, but nobody could answer, so it went on alone.`}
+          </div>
           <div className="muted" style={{ whiteSpace: "pre-wrap" }}>
             {visibleLines(entry.nobody)}
           </div>

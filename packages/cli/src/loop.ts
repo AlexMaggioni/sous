@@ -18,6 +18,9 @@
 //   each helper's ending to its starter as a message from the helper. A member whose turn ends with
 //   no handoff and no waiting message while its helpers run stops working, marked waits, and goes
 //   on when a helper's message comes, instead of being told to continue.
+// - A question to the person from a helper run's member goes to the member that started the run,
+//   unless its route needs approval. The starter's loop sends each one on, once, as a message from
+//   the helper.
 // - A message to done, once its sender's turn ended, ends the run. With nothing running, nothing
 //   held and no helper pending, the loop is idle, and the worker decides whether the run waits for
 //   the person.
@@ -27,7 +30,7 @@ import type { Harness, HarnessFailure, Steer, Step } from "@sous-run/harnesses";
 import { runCommand } from "./command.js";
 import type { Endpoint, HandoffArgs, StartArgs } from "./endpoint.js";
 import { commandEnv, runEnv } from "./env.js";
-import { deliverHelpers, pendingHelpers, startHelper } from "./helpers.js";
+import { deliverHelpers, forwardQuestions, pendingHelpers, startHelper } from "./helpers.js";
 import type { HomePaths } from "./home.js";
 import { copyInto, makePlace, memberPlaceId, notesPath, worktreeBranch } from "./place.js";
 import type { Asked, Offers } from "./settings.js";
@@ -53,7 +56,7 @@ import {
   type RunPaths,
   type RunRecord,
 } from "./store.js";
-import { deliveredText, replies, systemWords, turnPrompt, type Reply } from "./words.js";
+import { deliveredText, fromSentence, replies, systemWords, turnPrompt, type Reply } from "./words.js";
 import { DONE, PERSON, SETUP } from "./workflow.js";
 
 /** How a run's loop ended. idle: nothing runs, nothing is held, and no member has work. */
@@ -160,7 +163,7 @@ export async function runLoop(options: LoopOptions): Promise<Outcome> {
       if (thread.some((item) => "nobody" in item)) result += `\n\nNotes:\n${options.notes().trim() || "(The notes file is empty.)"}`;
       return { status: "done", result };
     }
-    if (deliverHelpers(run)) continue;
+    if (deliverHelpers(run) || forwardQuestions(run)) continue;
     const pending = pendingHelpers(run);
     const members = readMembers(run);
     let holding = false;
@@ -175,7 +178,7 @@ export async function runLoop(options: LoopOptions): Promise<Outcome> {
         continue;
       }
       if (jobs.has(name)) {
-        steer(name, one, messages, run);
+        steer(name, one, messages, run, record.parent);
         continue;
       }
       const unread = messages.filter((m) => m.to === name && !m.read);
@@ -204,14 +207,19 @@ async function give(name: string, record: RunRecord, state: MemberState, options
   });
 }
 
-/** Sends each new message from the person into the member's running turn, once. */
-function steer(name: string, one: Live, messages: Message[], run: RunPaths): void {
+/**
+ * Sends each new message from the person into the member's running turn, once. One that a member's
+ * sous tell wrote goes with the sentence that names that member, and a blank line before its text.
+ * parent is the run's parent, for that sentence.
+ */
+function steer(name: string, one: Live, messages: Message[], run: RunPaths, parent: RunRecord["parent"]): void {
   const send = one.send;
   if (!send || one.handed) return;
   for (const message of messages) {
     if (message.to !== name || message.from !== PERSON || message.read || one.seqs.has(message.seq) || one.tried.has(message.seq)) continue;
     one.tried.add(message.seq);
-    const sent = send(deliveredText(message), randomUUID()).then(
+    const text = message.by ? `${fromSentence(message.by, parent)}\n\n${deliveredText(message)}` : deliveredText(message);
+    const sent = send(text, randomUUID()).then(
       (outcome) => {
         if (outcome === "delivered") markRead(run, [message.seq], true);
       },
@@ -285,7 +293,7 @@ async function work(name: string, record: RunRecord, one: Live, options: LoopOpt
       // command that writes needs an escalated request there, and the branch HEAD names.
       const codexBranch = agent.program === "codex" ? worktreeBranch(folder) : undefined;
       const brief = record.setup && name === SETUP ? undefined : record.brief;
-      const shaped = turnPrompt(waiting, saved.briefed === true, brief, { goOn: saved.goOn === true, takesNote: (prompt) => harness.takesNote?.(prompt) ?? true });
+      const shaped = turnPrompt(waiting, saved.briefed === true, brief, { goOn: saved.goOn === true, takesNote: (prompt) => harness.takesNote?.(prompt) ?? true, parent: record.parent });
       const cut = new AbortController();
       const turnSignal = AbortSignal.any([signal, cut.signal]);
       Object.assign(one, { cut, signal: turnSignal, cuttable: false, seqs: new Set(shaped.seqs) });
@@ -294,7 +302,11 @@ async function work(name: string, record: RunRecord, one: Live, options: LoopOpt
         prompt: shaped.prompt,
         cwd: folder,
         hold: true,
-        protocol: { url: one.url!, token: one.token!, instructions: systemWords(name, member, notesPath(record.folder), { overseer: name === record.overseer, starter: record.parent?.member, codexBranch }) },
+        protocol: {
+          url: one.url!,
+          token: one.token!,
+          instructions: systemWords(name, member, notesPath(record.folder), { runId: run.id, overseer: name === record.overseer, starter: record.parent?.member, branch: record.branch, codexBranch }),
+        },
         signal: turnSignal,
         env,
       };
@@ -431,10 +443,13 @@ async function handoff(name: string, args: HandoffArgs, record: RunRecord, one: 
   if (to !== PERSON && !Object.hasOwn(member.to, to)) return replies.outside(to, member);
   let approval = false;
   let overseen = false;
+  let starter: string | undefined;
   if (to === PERSON) {
-    // A route that needs approval always waits for the person. Otherwise the overseer answers, or
-    // in a hands-off run nobody does.
+    // A route that needs approval always waits for the person. Otherwise, in a helper run, the
+    // question goes to the member that started the run, which the starter's loop sends it to. Else
+    // the overseer answers, or in a hands-off run nobody does.
     if (member.to[PERSON]?.approval) approval = true;
+    else if (record.parent) starter = record.parent.member;
     else if (record.overseer && name !== record.overseer) [to, overseen] = [record.overseer, true];
     else if (record.handsOff) {
       appendRefused(run, name, message);
@@ -475,5 +490,7 @@ async function handoff(name: string, args: HandoffArgs, record: RunRecord, one: 
     updateMember(run, name, (s) => (s.handed = true));
   });
   one.handed = true;
-  return approval ? replies.approval() : overseen ? replies.overseer() : replies.accepted(to);
+  if (approval) return replies.approval();
+  if (starter !== undefined) return replies.starter(starter);
+  return overseen ? replies.overseer() : replies.accepted(to);
 }

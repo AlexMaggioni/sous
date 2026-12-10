@@ -15,7 +15,7 @@
 //   new worktree branched from the HEAD of that folder. place on start wins over the workflow's
 //   line, and place: worktree needs the folder to be in a git repository with a commit.
 // - why is the starter's one line on why this helper. The helper's record keeps it in its parent.
-// - A helper keeps its starter's run's hands-off, overseer and --env-file.
+// - A helper keeps its starter's run's hands-off and --env-file, and gets no overseer.
 // - A helper whose team has no top `sous:` line takes its starter member's line as its top line:
 //   the member's own line, else its run's top line. A starter with no line gives none. A line on a
 //   member of the helper's workflow stays and wins over the top line.
@@ -25,6 +25,10 @@
 // - The starter's loop delivers a helper's done or failed ending as a message from the helper to
 //   the member that started it. A helper counts as pending until then, also while it waits for the
 //   person, was stopped or was interrupted, and the starter's run keeps running meanwhile.
+// - A helper's question to the person goes to the member that started it, unless its route needs
+//   approval. The starter's loop sends each one on, once, as a message from the helper whose by
+//   names the helper's run and the member that asks. The question stays open in the helper's
+//   thread, so the person may answer it first, and then it is not sent on.
 
 import { basename, dirname, resolve } from "node:path";
 import { resolveTeam } from "./agents.js";
@@ -34,7 +38,22 @@ import type { HomePaths } from "./home.js";
 import { hasCommit } from "./place.js";
 import { launchRun, loadWorkflow, stopRun, type Launch } from "./runs.js";
 import { applySettings, checkedSettings, type Asked, type Offers, type Setting } from "./settings.js";
-import { appendMessage, listRuns, locked, newRunId, readRecord, runPaths, updateRecord, type Helper, type RunPaths, type RunRecord } from "./store.js";
+import { personQuestions } from "./show.js";
+import {
+  appendMessage,
+  appendRefused,
+  listRuns,
+  locked,
+  newRunId,
+  readMessages,
+  readRecord,
+  runPaths,
+  updateRecord,
+  type Helper,
+  type Message,
+  type RunPaths,
+  type RunRecord,
+} from "./store.js";
 import { FILE_NAME, helperPlace, helperShape, replies, type Reply } from "./words.js";
 import { DONE, isInputs, isPlace, PERSON, workflowNames, type Team } from "./workflow.js";
 
@@ -160,7 +179,6 @@ export async function startHelper(home: HomePaths, run: RunPaths, member: string
     return made;
   });
   if (!entry) return replies.startNoTurn();
-  const overseer = parent.overseer ? (parent.team.members[parent.overseer]?.agent ?? parent.overseer) : undefined;
   try {
     launchRun({
       ...what,
@@ -170,7 +188,6 @@ export async function startHelper(home: HomePaths, run: RunPaths, member: string
       id: entry.id,
       parent: { run: run.id, member, name: entry.name, ...(why?.trim() ? { why: why.trim() } : {}) },
       ...(parent.handsOff ? { handsOff: true } : {}),
-      ...(overseer !== undefined ? { overseer } : {}),
       ...(parent.envFile !== undefined ? { envFile: parent.envFile } : {}),
       settle: (team, agents) => applySettings(team, agents, settings),
     });
@@ -233,6 +250,50 @@ export function deliverHelpers(run: RunPaths): boolean {
     sent = true;
   }
   return sent;
+}
+
+/**
+ * Sends each helper's new question to the person on to the member that started the helper, as a
+ * message from the helper with `by` naming the helper's run and the member that asks, and sets the
+ * helper's `asked` to its seq in the same locked change. An approval stays with the person, and a
+ * question the person answered first is read, so it never goes. A hands-off starter's run also
+ * gets a nobody line, so its result carries the notes. Gives true when it sent one.
+ */
+export function forwardQuestions(run: RunPaths): boolean {
+  let sent = false;
+  for (const helper of readRecord(run)!.helpers ?? []) {
+    const child = helperRun(run, helper.id);
+    const after = (asked: number | undefined) => readMessages(child).filter((m) => m.to === PERSON && !m.read && !m.approval && m.seq > (asked ?? 0));
+    if (after(helper.asked).length === 0) continue;
+    locked(run, () => {
+      const record = readRecord(run)!;
+      // Read again under the lock: another pass may have sent them, or the person answered first.
+      for (const question of after(record.helpers!.find((h) => h.id === helper.id)!.asked)) {
+        appendMessage(run, helper.name, helper.member, question.text, { by: { run: helper.id, member: question.from } });
+        if (record.handsOff) appendRefused(run, helper.name, question.text, helper.member);
+        updateRecord(run, (r) => (r.helpers!.find((h) => h.id === helper.id)!.asked = question.seq));
+        sent = true;
+      }
+    });
+  }
+  return sent;
+}
+
+/**
+ * The question in the run's tree that waits for the person while the run still runs, and the
+ * helper it is in: the run's own last question while a helper is pending, else the last approval
+ * of the first helper that waits for one, depth first. With no helper pending, the run's own
+ * question waits as it did before helpers, until the run waits. A helper's other questions go to
+ * its starter, so none of them counts.
+ */
+export function treeQuestion(run: RunPaths): { question: Message; helper?: string } | undefined {
+  const own = personQuestions(run).at(-1);
+  if (own && pendingHelpers(run).size > 0) return { question: own };
+  for (const { run: child } of helperTree(run)) {
+    const question = personQuestions(child).at(-1);
+    if (question) return { question, helper: child.id };
+  }
+  return undefined;
 }
 
 /** The run's own helpers, in the order they started, each with its run. Helpers whose run is gone are left out. */

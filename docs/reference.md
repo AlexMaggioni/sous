@@ -183,6 +183,10 @@ could never give it.
 
 - `sous tell <run> [member] "<text>"` answers a question or tells a member something, also while
   its turn runs. `sous tell <run> a,b "<text>"` tells each of a and b the same text.
+- A member may run `sous tell` too, from its shell. Its message names it, so the receiver reads
+  "The message below is from lead, which started this run.", or "from lead of run <id>." when
+  lead did not start the receiver's run. It never answers an approval. sous refuses a member's
+  tell to a member that waits for your approval, and writes nothing.
 - `sous approve <run>` approves what waits for your approval. `--note "<text>"` sends the note
   with it, after `Approved.` and a blank line, and the member reads both as its next prompt.
 - `sous join <run> <member>` opens the member's own session in your terminal. The run goes on when
@@ -282,6 +286,13 @@ the `start` tool.
   `["harness=codex", "effort=high"]` or `["reviewer.model=opus"]`. sous checks them at the call,
   so a wrong one starts nothing and the reply says what to fix. `place` takes `worktree` or
   `folder`, and `why` is one line for the person on why this helper.
+- A helper's question to you goes to the member that started it, which answers in your place. The
+  helper reads "Handed to lead, which started this run and answers in the person's place." and
+  waits. The question stays open in the helper's thread, so you may answer it first, and then it
+  never goes. A question on a route with `approval: true` waits for you, as in any run.
+- A helper keeps its starter's `--hands-off` and `--env-file`, and gets no overseer. In a hands-off
+  run, the starter's thread shows each question a helper sent it with the member that answers in
+  your place, and the run's result ends with the notes file.
 - The reply to a start that worked names the helper's run, what it runs with each member's
   program, model and effort, and where it works: "Started the helper p-codex, run
   20261208-141532-e5f6: a plain session on Codex, high, since no workflow or agent is named
@@ -489,6 +500,12 @@ and your home folder. A click on a group's head folds it, and the page remembers
   workflow, each member's program, model and effort, and its folder and branch. A helper's page
   says "Started by lead in run <id>: <why>" in its head. A workflow file outside the workflow
   folders reads "made for this run", and its name is no link.
+- A helper that asked its starter shows "Asked lead:" and the question on its card while it runs.
+  Needs you lists only the approvals of a helper, since its other questions go to its starter.
+  The box on the helper's page still answers them. In a hands-off run, the thread says "migrator
+  asked you, and lead answers in your place, since this run is hands-off."
+- In the thread, a message a member sent with `sous tell` names that member, and its run when
+  that member did not start this one, in place of "You".
 - Each agent has an avatar, a shape in a muted color, on the graph, in the thread and in the
   sidebar. `avatar: { shape: hex, color: teal }` in an agent file sets it, or
   `avatar = { shape = "hex", color = "teal" }` in a Codex file. Without the line, sous picks one
@@ -526,6 +543,14 @@ sous wait <run> --json
 or an unknown run, 3 when it waits for the person, 4 when it was stopped, and 5 when `--timeout`
 passed. When the run waits, the JSON of `wait` and of `status` holds `question`, and
 `"approval": true` when the member waits for an approval.
+
+`sous wait` also exits 3 while the run still runs, as soon as a question waits for the person
+anywhere in its tree. That is a question in the run while one of its helpers has not sent its result
+back, or an approval in a helper. A helper that waits for the run's answer has not sent its result
+back either. With no such helper, `sous wait` returns for the run's own question only once the run
+waits, as before. For a helper's approval it prints "It is in run <helper>, a helper of run <run>,
+which still runs.", and its JSON holds `helper`, the run to answer. A helper's other questions go to
+its starter, so `sous wait` goes on waiting through them.
 
 The skill in [`packages/cli/skill/sous/SKILL.md`](../packages/cli/skill/sous/SKILL.md) tells an
 agent how to drive sous: which kind of run to start, one run from start to end, when to answer for

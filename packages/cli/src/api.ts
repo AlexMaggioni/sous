@@ -350,7 +350,7 @@ function threadOf(home: HomePaths, run: RunPaths, record: RunRecord): ThreadEntr
   const prompt = record.setup ? setupPrompt(record.team.start) : undefined;
   const entries = readThread(run).flatMap((item): ThreadEntry[] => {
     if ("note" in item) return [{ kind: "note", text: item.note, at: item.at }];
-    if ("nobody" in item) return [{ kind: "refused", from: item.from, nobody: item.nobody, at: item.at }];
+    if ("nobody" in item) return [{ kind: "refused", from: item.from, nobody: item.nobody, ...(item.starter ? { starter: item.starter } : {}), at: item.at }];
     if (!("seq" in item)) return [{ kind: "failed", from: item.from, to: item.to, check: checkOf(item.command), at: item.at }];
     // Each message from the person to setup whose text is the setup prompt is sous's own, so the thread leaves it out.
     if (item.from === PERSON && item.to === SETUP && item.text === prompt) return [];
@@ -375,6 +375,7 @@ function threadOf(home: HomePaths, run: RunPaths, record: RunRecord): ThreadEntr
       read: item.read,
       everyone: false,
       check: item.command && checkOf(item.command),
+      ...(item.by ? { by: item.by } : {}),
     };
     heads.set(item.seq, entry);
     return [entry];
@@ -530,6 +531,10 @@ function helperRow(home: HomePaths, child: RunPaths, helper: Helper, depth: numb
   const workflow = workflowOf(home, record);
   const why = record.parent?.why;
   const shared = record.branch === undefined ? sharedBranch(home, record) : undefined;
+  // A question that is no approval goes to the member that started the helper, so the card says so.
+  const asks = openQuestions(child)
+    .filter((open) => !open.approval)
+    .at(-1)?.text;
   return {
     id: helper.id,
     name: helper.name,
@@ -542,6 +547,7 @@ function helperRow(home: HomePaths, child: RunPaths, helper: Helper, depth: numb
     last: lastSaid(child, start),
     joined: hold !== undefined && alive(hold.pid),
     join: joinOf(child, record, start),
+    ...(asks === undefined ? {} : { asks }),
     ...(why === undefined ? {} : { why }),
     kind: workflow ? "workflow" : members.length === 1 && record.agents[members[0]!.name]?.file !== undefined ? "agent" : "session",
     ...(workflow ? { workflow } : {}),

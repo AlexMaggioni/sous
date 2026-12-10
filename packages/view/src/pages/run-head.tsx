@@ -148,7 +148,7 @@ function ParentMark({ parent }: { parent: NonNullable<Run["parent"]> }) {
       <span>
         Started by <b>{parent.member}</b> in run{" "}
         <Link to="/runs/$id" params={{ id: parent.run }} className="mono">
-          {parent.run}
+          <b>{parent.run}</b>
         </Link>
         {parent.why === undefined ? null : `: ${parent.why}`}
       </span>

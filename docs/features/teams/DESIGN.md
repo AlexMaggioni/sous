@@ -401,7 +401,8 @@ The design was silent on these, and step 2 took the simplest choice that fits th
 6. **Leaving a joined session.** Join marks the member's questions to the person answered and sets
    the member to go on, also when it had handed off. It starts a worker only when the run waited
    for the person. A stopped run goes on at `sous2 resume`.
-7. **Only the person's messages are steered into a running turn.** A message from a member waits
+7. **Every `sous tell` is steered into a running turn, whoever sends it.** A tell from a member's
+   shell records its sender in `by`, and the receiver sees who sent it. A handoff's message waits
    for the receiver's next turn, as in step 1.
 8. **A tell to a done run is refused.** A tell to a stopped, failed or interrupted run is written
    and waits for `sous2 resume`.
@@ -526,8 +527,9 @@ The design was silent on these, and step 2 took the simplest choice that fits th
 14. **A helper is a run of its own.** The starter's record lists it under `helpers`, with its id,
     its name and the member that started it, and the helper's record names its `parent`. Its brief
     is a message from the person, and its words say that its handoff to `done` goes to the member
-    that started it. It keeps its starter's `--hands-off`, overseer and `--env-file`. A helper may
-    start helpers of its own.
+    that started it. It keeps its starter's `--hands-off` and `--env-file`, and gets no overseer. A
+    handoff to the person from one of its members goes to the member that started it, unless the
+    route needs approval. A helper may start helpers of its own.
 15. **A helper works in its starter's folder and shares the notes file there.** Only a workflow
     that says `place: worktree` gives it a new worktree, branched from the HEAD of that folder, so
     the starter's uncommitted work is not in it. A workflow that names no place works in the
@@ -545,9 +547,9 @@ The design was silent on these, and step 2 took the simplest choice that fits th
     helper's message instead of getting `Continue, or hand off when you are done.` With no helper
     pending, rule 3 holds.
 18. **A run with a pending helper stays running,** also while one of its members waits for the
-    person, since its worker delivers the helper's ending. `sous2 wait` on it goes on waiting until
-    no helper is pending. The status list puts a run first when any run of its tree waits for the
-    person.
+    person, since its worker delivers the helper's ending. `sous wait` on it exits 3 as soon as a
+    question waits for the person anywhere in its tree, and otherwise waits until no helper is
+    pending. The status list puts a run first when any run of its tree waits for the person.
 19. **`start` works only inside the member's turn and before its handoff.** A helper whose worker
     could not start has a failed run, which the reply reports, so its ending is not sent again.
     This holds also when the launch broke off after it made the helper's run and before it started

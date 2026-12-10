@@ -28,32 +28,39 @@ const targetsOf = (member: Member): string[] => [...Object.keys(member.to).filte
 
 /**
  * The lines sous adds to the member's system prompt. notes is the path of the run's notes file.
- * overseer: the member answers the team's questions in the person's place. starter: in a helper
- * run, the member that started it, which gets the run's result. codexBranch: for a Codex member in
- * a linked git worktree, the branch the worktree's HEAD names. That worktree's git data lies outside
- * the folder, where Codex's sandbox lets the member write nothing, so the member reads that a git
- * command that writes needs an escalated request, which Codex's reviewer judges.
+ * runId is the run's id, which the helper sentence names. overseer: the member answers the team's
+ * questions in the person's place. starter: in a helper run, the member that started it, which
+ * gets the run's result and its questions, unless the route to the person needs approval. branch:
+ * a helper run's own branch, when it works in a worktree of its own. codexBranch: for a Codex
+ * member in a linked git worktree, the branch the worktree's HEAD names. That worktree's git data
+ * lies outside the folder, where Codex's sandbox lets the member write nothing, so the member reads
+ * that a git command that writes needs an escalated request, which Codex's reviewer judges.
  */
-export function systemWords(name: string, member: Member, notes: string, options: { overseer?: boolean; starter?: string; codexBranch?: string } = {}): string {
+export function systemWords(name: string, member: Member, notes: string, options: { runId: string; overseer?: boolean; starter?: string; branch?: string; codexBranch?: string }): string {
   const routes = Object.entries(member.to)
     .filter(([to]) => to !== PERSON)
     .map(([to, route]) => `- ${to}${route.run ? `, once the command \`${route.run}\` passes` : ""}`);
   const approval = member.to[PERSON]?.approval ? " The person must approve what you hand there before you go on, so hand your draft there and wait for the answer." : "";
+  const person =
+    options.starter && !approval ? `- ${PERSON}, to ask. In this helper run your question goes to ${options.starter}, which started it.` : `- ${PERSON}, to ask the person who started the run.${approval}`;
   const lines = [
     `You are ${name}, one member of a team of agent sessions in a sous run.`,
     `Work moves only through the tool ${TOOL}(to, message). The text of your turn is not passed on: the message is all the receiver gets.`,
     "You can hand to:",
     ...routes,
-    `- ${PERSON}, to ask the person who started the run.${approval}`,
+    person,
   ];
   if (options.overseer) lines.push("You answer the team's questions in the place of the person who started the run. A question comes to you as a message. Leave out `to` to send your answer back to the member that asked.");
   else if (member.next) lines.push(`Leave out \`to\` to hand to ${member.next}.`);
   if (Object.hasOwn(member.to, DONE)) {
     lines.push(options.starter ? `A handoff to ${DONE} ends this helper run, and its message goes to ${options.starter}, which started it, as the result.` : `A handoff to ${DONE} ends the run, and its message is the run's result.`);
   }
+  if (options.starter && options.branch) {
+    lines.push(`You work in a worktree of your own, on the branch ${options.branch}. Commit your work there before you hand to ${DONE}, since ${options.starter} takes it from the branch.`);
+  }
   if (member.helpers !== false) {
     lines.push(
-      `For a side task, start a helper with the tool ${START}(name, prompt). name is a saved workflow, an agent, or a name of your choosing for a plain session, and prompt is its task. The tool answers at once with the helper's name. The helper's result comes to you as a message from it. To wait for the results of your helpers, end your turn without a handoff.`,
+      `For a side task, start a helper with the tool ${START}(name, prompt). name is a saved workflow, an agent, the path of a workflow file, or a name of your choosing for a plain session. The tool answers at once with the helper's name and run id. The helper's result and its questions come to you as messages from it. To wait for them, end your turn without a handoff. \`sous status --tree ${options.runId}\` lists your helpers, and the sous skill says how to choose and lead them.`,
     );
   }
   lines.push(`The notes file of the run is ${notes}. Write your decisions and assumptions there, in one or two lines each, and read what the others wrote.`);
@@ -129,6 +136,11 @@ export const replies = {
     return { text: `Handed to ${to}. End your turn now: nothing you write after this reaches anyone.`, accepted: true };
   },
   approval: (): Reply => ({ text: "Handed to the person for approval. End your turn now. Their answer comes as your next prompt.", accepted: true }),
+  /** In a helper run: the question goes to the member that started it. */
+  starter: (member: string): Reply => ({
+    text: `Handed to ${member}, which started this run and answers in the person's place. End your turn now. The answer comes as your next prompt.`,
+    accepted: true,
+  }),
   overseer: (): Reply => ({ text: "Handed to the overseer, who answers in the person's place. End your turn now. The answer comes as your next prompt.", accepted: true }),
   nobody: () => refused(NOBODY),
   cut: (to: string) => refused(`The handoff to ${to} did not go through: the run was stopped while its command ran.`),
@@ -179,6 +191,15 @@ export function deliveredText(message: Pick<Message, "text" | "command">): strin
   return `${message.text}\n\nThe command \`${command.run}\` passed. ${output}`;
 }
 
+/**
+ * Who sent a message that a member's sous tell wrote: the member that started the receiver's run,
+ * or a member of another run, named with its run. parent is the receiver's run's parent.
+ */
+export function fromSentence(by: { run: string; member: string }, parent: RunRecord["parent"]): string {
+  if (parent?.run === by.run && parent.member === by.member) return `The message below is from ${by.member}, which started this run.`;
+  return `The message below is from ${by.member} of run ${by.run}.`;
+}
+
 /** A turn's prompt, its note, the messages it carries, and whether the session has the brief after it. */
 export interface TurnPrompt {
   prompt: string;
@@ -198,11 +219,19 @@ const briefPart = (brief: string) => `The brief of this run, from the person who
  *
  * brief is undefined for the setup member, which readies the worktree and never gets the brief.
  *
+ * A message from the person that a member's sous tell wrote names that member, as fromSentence
+ * says. parent is the receiver's run's parent, for that sentence.
+ *
  * takesNote says whether the program keeps the note of a prompt. When it drops it, such as for
  * Codex's /compact, the earlier waiting messages go first in a turn of their own, and the prompt
  * then goes alone.
  */
-export function turnPrompt(waiting: Message[], briefed: boolean, brief: string | undefined, options: { goOn?: boolean; takesNote?: (prompt: string) => boolean } = {}): TurnPrompt {
+export function turnPrompt(
+  waiting: Message[],
+  briefed: boolean,
+  brief: string | undefined,
+  options: { goOn?: boolean; takesNote?: (prompt: string) => boolean; parent?: RunRecord["parent"] } = {},
+): TurnPrompt {
   const last = waiting.at(-1);
   const giveBrief = !briefed && brief !== undefined;
   if (!last) {
@@ -221,6 +250,8 @@ export function turnPrompt(waiting: Message[], briefed: boolean, brief: string |
   for (const message of earlier) {
     if (!message.brief) parts.push(`An earlier message to you, from ${message.from}:\n\n${deliveredText(message)}`);
   }
-  parts.push(last.brief ? `The message below is the brief of this run, from ${last.from}.` : `The message below is from ${last.from}.`);
+  if (last.brief) parts.push(`The message below is the brief of this run, from ${last.from}.`);
+  else if (last.from === PERSON && last.by) parts.push(fromSentence(last.by, options.parent));
+  else parts.push(`The message below is from ${last.from}.`);
   return { prompt, note: parts.join("\n\n---\n\n"), seqs: waiting.map((m) => m.seq), briefed: giveBrief || last.brief ? true : briefed };
 }

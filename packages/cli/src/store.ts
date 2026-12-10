@@ -105,6 +105,8 @@ export interface Helper {
   member: string;
   /** The endedAt of the helper's last ending that went to the member as a message. */
   delivered?: string;
+  /** The seq, in the helper's thread, of the last question to the person that went to the member as a message. */
+  asked?: number;
 }
 
 /** A route's command result, kept on the message it let through or on a line of its own when it failed. */
@@ -133,6 +135,8 @@ export interface Message {
   brief?: true;
   /** One of a send to several members: the seq of the send's first line, on each line after it. */
   group?: number;
+  /** A tell from a member, or a helper's question sent on to its starter: the run and the member it came from. from stays the person. */
+  by?: { run: string; member: string };
 }
 
 /** A route's command that failed, so no message went. */
@@ -143,10 +147,15 @@ export interface FailedCommand {
   at: string;
 }
 
-/** A question to the person that a hands-off run refused, so the agent went on alone. */
+/**
+ * A question to the person that a hands-off run refused, so the agent went on alone. For a
+ * helper's question, starter is the member that started the helper, which answers in the
+ * person's place.
+ */
 export interface Refused {
   from: string;
   nobody: string;
+  starter?: string;
   at: string;
 }
 
@@ -385,7 +394,7 @@ export function listRuns(home: Pick<HomePaths, "runs">): string[] {
 }
 
 type Line =
-  | { seq: number; from: string; to: string; text: string; command?: CommandResult; approval?: true; brief?: true; group?: number; at: string }
+  | { seq: number; from: string; to: string; text: string; command?: CommandResult; approval?: true; brief?: true; group?: number; by?: { run: string; member: string }; at: string }
   | { read: number; steered?: true; at: string }
   | { failed: CommandResult; from: string; to: string; at: string }
   | Refused
@@ -431,7 +440,13 @@ export function readThread(run: RunPaths): ThreadItem[] {
 }
 
 /** Adds a message to the thread and gives it. The lock makes seq the count plus one. */
-export function appendMessage(run: RunPaths, from: string, to: string, text: string, extra: { command?: CommandResult; approval?: boolean; brief?: boolean; group?: number } = {}): Message {
+export function appendMessage(
+  run: RunPaths,
+  from: string,
+  to: string,
+  text: string,
+  extra: { command?: CommandResult; approval?: boolean; brief?: boolean; group?: number; by?: { run: string; member: string } } = {},
+): Message {
   return locked(run, () => {
     const seq = lines(run).filter((line) => "seq" in line).length + 1;
     const line = {
@@ -443,6 +458,7 @@ export function appendMessage(run: RunPaths, from: string, to: string, text: str
       ...(extra.approval ? { approval: true as const } : {}),
       ...(extra.brief ? { brief: true as const } : {}),
       ...(extra.group !== undefined ? { group: extra.group } : {}),
+      ...(extra.by ? { by: { run: extra.by.run, member: extra.by.member } } : {}),
       at: new Date().toISOString(),
     };
     append(run, line);
@@ -466,9 +482,9 @@ export function appendFailedCommand(run: RunPaths, from: string, to: string, com
   locked(run, () => append(run, { failed: command, from, to, at: new Date().toISOString() }));
 }
 
-/** Records a question to the person that nobody was there to answer. */
-export function appendRefused(run: RunPaths, from: string, question: string): void {
-  locked(run, () => append(run, { nobody: question, from, at: new Date().toISOString() }));
+/** Records a question to the person that nobody was there to answer, or that `starter` answers. */
+export function appendRefused(run: RunPaths, from: string, question: string, starter?: string): void {
+  locked(run, () => append(run, { nobody: question, from, ...(starter ? { starter } : {}), at: new Date().toISOString() }));
 }
 
 /** Adds a note from sous itself to the thread. */

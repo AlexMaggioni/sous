@@ -62,6 +62,7 @@ export interface HelperRow {
   joined: boolean; // new, that member's MemberState.hold has a live pid
   join: Join; // new B6
   why?: string; // RunRecord.parent.why of the helper run, the starter's reason
+  asks?: string; // new, the helper's last open question that is no approval, which went to its starter
   // api.ts helperRow: workflow when RunRecord.workflow is set, agent when its one member has an agent file
   kind: "session" | "agent" | "workflow";
   workflow?: RunWorkflow; // the helper run's RunRecord.workflow, through api.ts workflowOf
@@ -123,10 +124,11 @@ export interface MessageEntry {
   read: boolean; // Message.read, true when every line is read
   everyone: boolean; // new, a group whose to holds every member but setup, drawn as E's one "everyone" chip
   check?: Check; // Message.command
+  by?: { run: string; member: string }; // Message.by: the member whose sous tell wrote it, or on a helper's question sent on, the helper's run and the member that asks
 }
 export interface Check { command: string; code: number; output: string; ms: number } // store.ts CommandResult, command is its run
 export interface FailedEntry { kind: "failed"; from: string; to: string; check: Check; at: string } // store.ts FailedCommand
-export interface RefusedEntry { kind: "refused"; from: string; nobody: string; at: string } // store.ts Refused
+export interface RefusedEntry { kind: "refused"; from: string; nobody: string; starter?: string; at: string } // store.ts Refused, starter on a helper's question
 export interface NoteEntry { kind: "note"; text: string; at: string } // store.ts Note, what sous itself says
 export interface HelperEntry { kind: "helper"; helper: HelperRow; at: string } // RunRecord.helpers, at is the helper run's createdAt
 

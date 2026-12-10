@@ -454,11 +454,13 @@ if (deliverHelpers(run) || forwardQuestions(run)) continue;
   `asked`.
 - For each, under the starter's lock, it appends a message from the helper's name to the member
   that started it, with the question's text and `by` set to `{ run: <helper id>, member: <the
-  member that asks> }`. It sets `asked` to the question's seq in the same locked change, as
-  `delivered` is set today (helpers.ts:144-150), so a worker killed between the two sends the
-  question once.
+  member that asks> }`. It sets `asked` to the question's seq under the same lock, right after
+  the append, as `delivered` is set (helpers.ts:144-150). A worker killed after the save sends the
+  question no more. One killed between the append and the save sends it again when it comes back,
+  as `deliverHelpers` can send an ending twice. The other order would lose the question.
 - When the starter's run is hands-off, it also writes a `nobody` line in the starter's thread
-  (store.ts:469-471), so the run's result carries the notes (loop.ts:157).
+  (store.ts:469-471), with `starter` set to the member that answers, so the run's result ends
+  with the notes file (loop.ts:157).
 - It gives true when it sent one.
 
 A question the person answered first is read, so it is never sent on.
@@ -668,13 +670,15 @@ Then:
   the starter first and waits for its worker (helpers.ts:181-184).
 - An interrupted helper stays pending, as today.
 
-**`sous wait <run>`** exits 3 as soon as a question waits for the person anywhere in the run's
-tree, also while the run runs (open point 7). Today it waits while a helper is pending
-(main.ts:360-371, step 3 #18), so the person's agent would never see a question that a lead
-passed up while its helper waits. A question "waits for the person" when it is an unread message
-to the person that no starter takes: the top run's own question, or an approval in any helper.
-The JSON is today's for a run that waits, with `"status": "running"` when the run still runs, and
-`"helper": "<id>"` when the question is in a helper. The text adds
+**`sous wait <run>`** exits 3 as soon as a question waits for the person anywhere in the run's tree,
+also while the run runs (open point 7). Today it waits while a helper is pending (main.ts:360-371,
+step 3 #18), so the person's agent would never see a question that a lead passed up while its helper
+waits. A question "waits for the person" when it is an unread message to the person that no starter
+takes: the top run's own question while one of its helpers has not sent its result back, or an
+approval in any helper. A helper that waits for the lead's answer has not sent its result back
+either. With no such helper, `sous wait` returns for the run's own question only once the run waits,
+as today. The JSON is today's for a run that waits, with `"status": "running"` when the run still
+runs, and `"helper": "<id>"` when the question is in a helper. The text adds
 `It is in run <helper id>, a helper of run <id>, which still runs.` for a helper's approval.
 
 **`sous check <path>`** checks a team on the fly, as it checks a saved workflow today
@@ -1513,3 +1517,49 @@ from this file.
     differs, the card shows none. And the description of `set` names the harness values, and 5.2's
     schema matches it: "The keys are model, effort and harness, and harness is claude or codex. sous
     catalog lists the models and efforts each harness offers."
+- 2026-12-08, ticket 4 (stage 5, and the parts of stage 9 it shows): a helper's question to the
+  person goes to the member that started it, in the handoff order of 5.5, and the helper reads the
+  reply of 5.5. `forwardQuestions` sends each question on once from the starter's loop, with `by`
+  and `asked`. A helper run gets no overseer. A helper member's system words say where its
+  question goes, and a helper in a worktree of its own is told to commit there. A member's
+  `sous tell` records `by` from `SOUS_MEMBER` and `SOUS_RUN_ID`. The receiver reads the sentence
+  of 5.7 in its note, or before the text of a steered message. A member's tell to a member that
+  waits for an approval is refused and writes nothing. `needsYou` counts only approvals for a run
+  with a parent, and `sous wait` and `sous run --wait` exit 3 on a question in the tree. On the
+  page, a helper's card shows "Asked lead:" and the question, and the thread names the member that
+  sent a tell. Open points 2, 3 and 7 took their defaults. sous checks nothing about which run a
+  member tells or stops, so the `sous:` line stays the one limit. A helper keeps its starter's
+  hands-off. `sous wait` exits 3 for a question in the tree, also while the run runs.
+  Changes from this file:
+  - 5.8 counted the run's own question whenever the run runs. It now counts only while one of the
+    run's helpers has not sent its result back, as `pendingHelpers` counts it, and 5.8 says so. The
+    old words conflict with tell-many.test.ts, which this ticket leaves unchanged. There a question
+    is unread until the person answers it (`answer` in main.ts marks it read, and a member's later
+    turn does not), so editor's "Editor asks." stays open while writer works on "Ship it.", and the
+    test's last `sous wait` must give 0 once editor hands to done. 5.8's reason is the helper case:
+    today `sous wait` waits while a helper is pending, so the person's agent never sees the lead's
+    question. The rule keeps that reason. wait-own-question.test.ts holds the case it decides.
+  - 5.5 said a worker killed between the append and the save of `asked` sends the question once.
+    It sends it again when it comes back, as `deliverHelpers` does with an ending, and 5.5 now
+    says so. Saving `asked` first would lose the question instead.
+  - `receiverOf` moved from main.ts to show.ts, so main.ts stays under its line cap.
+  - The helper sentence in the system words names `sous status --tree <id>` with the run's own
+    id, though `--tree` comes in stage 8.
+  Texts and choices the design left open:
+  - When the question is in a helper, `sous wait` prints the question on stdout and "It is in run
+    <helper>, a helper of run <run>, which still runs." on stderr, and its JSON holds `helper`.
+  - In the tree, only a helper's approvals count, since its other questions go to its starter.
+  - A hands-off starter's `nobody` line for a helper's question names the member that started the
+    helper, in `starter`. `sous status` and `sous log` print "migrator -> person, lead answers in
+    the person's place", and the page reads "migrator asked you, and lead answers in your place,
+    since this run is hands-off."
+  - A helper's card shows "Asked lead:" only while the helper runs or waits. A stopped, failed or
+    done helper keeps its ending's text.
+  - `sous run --wait` follows the tree as `sous wait` does. `sous log -f` does not.
+  - `needsYou` treats a run as a helper only while its starter's record exists.
+  - The worktree line reads the helper's own `branch`, so a helper in its starter's worktree gets
+    no line.
+  - A member's tell keeps the person's bubble on the right of the thread, headed "lead to", or
+    "lead of run <id> to" when lead did not start this run.
+  - A forwarded question's `by` reaches the page's `MessageEntry` too, and no view code reads it
+    there yet.
