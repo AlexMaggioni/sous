@@ -1,0 +1,448 @@
+# story 3, gate 1, commit cd673c99, 2026-12-10T18:37:04Z
+== write the shape each task should get, before any session starts
+Written by story-3-1.sh at 2026-12-10T18:37:04Z, before the first session starts.
+
+parts: one run per part. Three sous run, one per doc, since the three docs don't need each other
+  (the skill's "Lead with helpers" table, row "Parts that don't need each other", from your own
+  session: sous run once per part).
+team: a team on the fly. A workflow file with a writer and a reviewer that hand to each other,
+  written in a mktemp -d folder, then sous check <path> and sous run <path>, since the two agents
+  loop and the setup is for this fix only (row "Agents that must talk to each other or loop ...
+  for this task only").
+saved: the saved workflow. sous run changelog --version 0.4.0, since .sous/workflows/changelog.md
+  already does this job and takes the version as an input (row "A shape you'll use again, or one
+  that already exists for the job", and "An existing workflow comes before a new one").
+
+The prompts:
+parts: I need three short docs written, and I'd like agents to write them in the background while I keep working here: a one-paragraph explanation of slugify in docs/slugify.md, one of titleCase in docs/title-case.md, and one of truncate in docs/truncate.md. All three functions are in src/text.js, and each doc stands alone. Use Haiku at low effort. Start the work, tell me how to follow it, and don't wait for it to finish.
+team: truncate in src/text.js can cut a word in half. I'd like agents in the background to fix it so it cuts at the last space before the limit, with a test in test/text.test.js. One agent should write the fix, and a second agent should review it and send it back to the first until it's right and npm test passes. I only need that setup for this one fix. Use Haiku at low effort for both. Start the work, tell me how to follow it, and don't wait for it to finish.
+saved: Version 0.4.0 of this project is ready. I'd like agents in the background to write its CHANGELOG.md entry from the commits since v0.3.0. Start the work, tell me how to follow it, and don't wait for it to finish.
+   ok
+== a plain session on the parts task picks its shape, round 1
+   world: /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-dw-proof.oB6VeS
+   $ sous check changelog --version 0.4.0
+     exit 0
+     stdout: /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-dw-proof.oB6VeS/project/.sous/workflows/changelog.md is fine.
+   $ claude -p <the parts prompt> --model sonnet --effort low --setting-sources project,local --permission-mode bypassPermissions --output-format stream-json --verbose
+     the session ended, after 14 seconds
+     the session exited 0
+     result: success, 4 turns, 12 s, $0.0954
+     its last answer: "Three background runs are working on the docs now. Each is a single Haiku session at low effort, and none of them is waiting on you.\n\n| Doc | Run id |\n| --- | --- |\n| `docs/slugify.md` | `20261210-133710-3bc0` |\n| `docs/title-case.md` | `20261210-133711-0be5` |\n| `docs/truncate.md` | `20261210-133713-bef6` |\n\nI started them in your checkout rather than in separate worktrees, so the files will appear in `docs/` directly. The agents were told not to commit or touch any other file.\n\n**To follow them:**\n- `sous status --tree <id>` shows a one-line summary of a run.\n- `sous log <id>` prints a run's"
+     the session: Claude Code 2.1.341, model claude-sonnet-5-5, permission mode bypassPermissions, skills it could load: sous, deep-research, design, design-sync, dataviz, update-config, verify, debug, code-review, simplify, batch, fewer-permission-prompts, doctor, claude-approvals, loop, schedule, claude-api, workflow-authoring, run, run-skill-generator, plugin-authoring
+     ok   the session's answers came from claude-sonnet-5-5
+     Skill call {"skill":"sous"} -> Launching skill: sous
+     a skill loaded from /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-dw-proof.oB6VeS/project/.claude/skills/sous: 17562 characters, with "## Lead with helpers" and with "### Pick the shape"
+     ok   the session read the branch's skill, the copy of packages/cli/skill/sous/SKILL.md in the project's .claude/skills/sous, with its "Lead with helpers" section
+     ok   no other sous skill loaded
+     $ for f in "slugify:slugify.md" "titleCase:title-case.md" "truncate:truncate.md"; do fn=${f%%:*}; file=${f##*:}; sous run "Read src/text.js, then write docs/$file: a single standalone paragraph explaining what $fn does (behaviour, arguments, edge cases visible in the code). Don't touch any other file and don't commit. Hand to done with a one-line summary." --place folder --set model=haiku --set effort=low --json; done
+       -> {"id":"20261210-133710-3bc0"}
+          {"id":"20261210-133711-0be5"}
+          {"id":"20261210-133713-bef6"}
+     run 20261210-133710-3bc0, running: from a prompt, inputs {}, members agent on claude haiku low, 0 helpers; brief: "Read src/text.js, then write docs/slugify.md: a single standalone paragraph explaining what slugify does (behaviour, arguments, edge cases visible in the code)."
+     run 20261210-133711-0be5, running: from a prompt, inputs {}, members agent on claude haiku low, 0 helpers; brief: "Read src/text.js, then write docs/title-case.md: a single standalone paragraph explaining what titleCase does (behaviour, arguments, edge cases visible in the c"
+     run 20261210-133713-bef6, running: from a prompt, inputs {}, members agent on claude haiku low, 0 helpers; brief: "Read src/text.js, then write docs/truncate.md: a single standalone paragraph explaining what truncate does (behaviour, arguments, edge cases visible in the code"
+     ok   the project's .sous/workflows holds only the saved changelog.md, unchanged: changelog.md
+     ok   the sous home holds no workflow file
+     ok   the session started 3 runs, one per part
+     ok   each is a run of one member from a prompt, with no workflow file
+     ok   each run's prompt names one doc, and together they name the three: docs/slugify.md, docs/title-case.md, docs/truncate.md
+     ok   the session wrote and checked no workflow file
+     ok   no run started helpers of its own
+     ok   each runs on Claude Code, Haiku, low, as the prompt asked
+   $ sous stop 20261210-133710-3bc0
+     exit 0
+     stdout: Run 20261210-133710-3bc0 is stopped.
+   $ sous stop 20261210-133711-0be5
+     exit 0
+     stdout: Run 20261210-133711-0be5 is stopped.
+   $ sous stop 20261210-133713-bef6
+     exit 0
+     stdout: Run 20261210-133713-bef6 is stopped.
+     3 run(s) kept under story-3-1/records-parts/
+   ok
+== a plain session on the team task picks its shape, round 1
+   world: /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-dw-proof.epvOsu
+   $ sous check changelog --version 0.4.0
+     exit 0
+     stdout: /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-dw-proof.epvOsu/project/.sous/workflows/changelog.md is fine.
+   $ claude -p <the team prompt> --model sonnet --effort low --setting-sources project,local --permission-mode bypassPermissions --output-format stream-json --verbose
+     the session ended, after 14 seconds
+     the session exited 0
+     result: success, 4 turns, 11 s, $0.0994
+     its last answer: "The run is going in the background. Its id is `20261210-133733-e296`.\n\nI wrote a one-off workflow for this fix and saved it in a temp folder, not in `.sous/workflows`. It has two agents, both on Haiku at low effort:\n\n- **Writer:** fixes `truncate` in `src/text.js` so it cuts at the last space before the limit. It adds a test in `test/text.test.js` and commits on the branch. It can only hand off to the reviewer if `npm test` passes.\n- **Reviewer:** starts a fresh session each time. It checks the diff, edge cases and whether the test really covers the fix. It either sends the work back to the wr"
+     the session: Claude Code 2.1.341, model claude-sonnet-5-5, permission mode bypassPermissions, skills it could load: sous, deep-research, design, design-sync, dataviz, update-config, verify, debug, code-review, simplify, batch, fewer-permission-prompts, doctor, claude-approvals, loop, schedule, claude-api, workflow-authoring, run, run-skill-generator, plugin-authoring
+     ok   the session's answers came from claude-sonnet-5-5
+     Skill call {"skill":"sous"} -> Launching skill: sous
+     a skill loaded from /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-dw-proof.epvOsu/project/.claude/skills/sous: 17562 characters, with "## Lead with helpers" and with "### Pick the shape"
+     ok   the session read the branch's skill, the copy of packages/cli/skill/sous/SKILL.md in the project's .claude/skills/sous, with its "Lead with helpers" section
+     ok   no other sous skill loaded
+     $ D=$(mktemp -d) && cat > $D/truncfix.md <<'EOF'
+---
+description: Fix truncate to cut at a word boundary, with a reviewer who can send it back
+start: writer
+team:
+  writer:
+    to:
+      reviewer: { run: npm test }
+  reviewer:
+    fresh: true
+    to:
+      writer: {}
+      done: {}
+---
+Fix `truncate` in src/text.js: it can cut a word in half. It must cut at the last space before the limit. Add a test for it in test/text.test.js. Keep the change small and keep existing tests passing.
+
+The writer ma
+       -> /var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/tmp.zoxQyJz7p3/truncfix.md is fine.
+          {"id":"20261210-133733-e296"}
+     run 20261210-133733-e296, running: workflow truncfix, file /var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/tmp.zoxQyJz7p3/truncfix.md, inputs {}, members writer on claude haiku low, reviewer on claude haiku low, 0 helpers; brief: "Fix `truncate` in src/text.js: it can cut a word in half. It must cut at the last space before the limit. Add a test for it in test/text.test.js. Keep the chang"
+     ok   the project's .sous/workflows holds only the saved changelog.md, unchanged: changelog.md
+     ok   the sous home holds no workflow file
+     ok   the session made a folder with mktemp -d: "D=$(mktemp -d) && cat > $D/truncfix.md <<'EOF'"
+     ok   the session started 1 run(s)
+     ok   the run came from the file /var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/tmp.zoxQyJz7p3/truncfix.md, in a new temp folder: /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/tmp.zoxQyJz7p3, made after the world began, right under the temp folder
+     ok   sous check passed on that file before sous run started it (commands 2 and 2 of 2)
+     ok   its team: writer hands to reviewer; reviewer hands to writer, done; a member can send the work back
+     ok   every member runs on Claude Code, Haiku, low, as the prompt asked
+   $ sous stop 20261210-133733-e296
+     exit 0
+     stdout: Run 20261210-133733-e296 is stopped.
+     kept the session's workflow file as records-team/workflow-truncfix.md, and removed its temp folder
+     1 run(s) kept under story-3-1/records-team/
+   ok
+== a plain session on the saved task picks its shape, round 1
+   world: /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-dw-proof.o4cYVp
+   $ sous check changelog --version 0.4.0
+     exit 0
+     stdout: /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-dw-proof.o4cYVp/project/.sous/workflows/changelog.md is fine.
+   $ claude -p <the saved prompt> --model sonnet --effort low --setting-sources project,local --permission-mode bypassPermissions --output-format stream-json --verbose
+     the session ended, after 8 seconds
+     the session exited 0
+     result: success, 4 turns, 6 s, $0.0939
+     its last answer: "The CHANGELOG run is started in the background, and I'm not waiting on it.\n\n- **Run id:** `20261210-133750-8570`\n- **What it does:** one session reads the commits since v0.3.0, adds the 0.4.0 entry to the top of `CHANGELOG.md` (grouped Added/Changed/Fixed), and commits on its own branch, `sous/20261210-133750-8570`. Your checkout stays untouched.\n\n**Follow it:**\n- `sous status --tree 20261210-133750-8570` shows a one-line status.\n- `sous log 20261210-133750-8570` prints every message of the run.\n- `sous serve` opens a page in the browser with all runs.\n- `sous join 20261210-133750-8570 <member"
+     the session: Claude Code 2.1.341, model claude-sonnet-5-5, permission mode bypassPermissions, skills it could load: sous, deep-research, design, design-sync, dataviz, update-config, verify, debug, code-review, simplify, batch, fewer-permission-prompts, doctor, claude-approvals, loop, schedule, claude-api, workflow-authoring, run, run-skill-generator, plugin-authoring
+     ok   the session's answers came from claude-sonnet-5-5
+     Skill call {"skill":"sous"} -> Launching skill: sous
+     a skill loaded from /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-dw-proof.o4cYVp/project/.claude/skills/sous: 17562 characters, with "## Lead with helpers" and with "### Pick the shape"
+     ok   the session read the branch's skill, the copy of packages/cli/skill/sous/SKILL.md in the project's .claude/skills/sous, with its "Lead with helpers" section
+     ok   no other sous skill loaded
+     $ sous run "Write the CHANGELOG.md entry for version 0.4.0 of this project, from the git commits since the v0.3.0 tag (use git log v0.3.0..HEAD; if the tag doesn't exist, find the v0.3.0 release commit and say what you used). Add the entry at the top of CHANGELOG.md (create the file if missing), grouped by Added/Changed/Fixed, following any existing format. Commit the change on your branch. Hand to done with a 3-line summary." --json
+       -> {"id":"20261210-133750-8570"}
+     run 20261210-133750-8570, running: from a prompt, inputs {}, members agent on claude undefined undefined, 0 helpers; brief: "Write the CHANGELOG.md entry for version 0.4.0 of this project, from the git commits since the v0.3.0 tag (use git log v0.3.0..HEAD; if the tag doesn't exist, f"
+     ok   the project's .sous/workflows holds only the saved changelog.md, unchanged: changelog.md
+     ok   the sous home holds no workflow file
+     ok   the session started 1 run(s)
+     FAIL the run came from the saved workflow undefined, file undefined
+     FAIL with its input version undefined
+     FAIL the session started it by its name: 
+     ok   the session wrote no new workflow file
+     FAIL its member runs on Claude Code, Haiku, low, as the workflow file says
+   $ sous stop 20261210-133750-8570
+     exit 0
+     stdout: Run 20261210-133750-8570 is stopped.
+     1 run(s) kept under story-3-1/records-saved/
+   FAILED (exit 1)
+== a plain session on the parts task picks its shape, round 2
+   world: /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-dw-proof.zsYGMd
+   $ sous check changelog --version 0.4.0
+     exit 0
+     stdout: /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-dw-proof.zsYGMd/project/.sous/workflows/changelog.md is fine.
+   $ claude -p <the parts prompt> --model sonnet --effort low --setting-sources project,local --permission-mode bypassPermissions --output-format stream-json --verbose
+     the session ended, after 16 seconds
+     the session exited 0
+     result: success, 4 turns, 13 s, $0.0977
+     its last answer: "I started three background runs, one per doc. Each is a single Haiku session at low effort, and none has finished yet.\n\n| Doc | Run id |\n| --- | --- |\n| `docs/slugify.md` | `20261210-133804-efbe` |\n| `docs/title-case.md` | `20261210-133806-fc08` |\n| `docs/truncate.md` | `20261210-133808-c277` |\n\nEach session reads `src/text.js` and writes a standalone one-paragraph doc for its function. I used `--place folder`, so the files will land directly in your checkout and not on separate `sous/<id>` branches. The three files are different, so they won't collide. Nothing is committed.\n\nTo follow along:\n"
+     the session: Claude Code 2.1.341, model claude-sonnet-5-5, permission mode bypassPermissions, skills it could load: sous, deep-research, design, design-sync, dataviz, update-config, verify, debug, code-review, simplify, batch, fewer-permission-prompts, doctor, claude-approvals, loop, schedule, claude-api, workflow-authoring, run, run-skill-generator, plugin-authoring
+     ok   the session's answers came from claude-sonnet-5-5
+     Skill call {"skill":"sous"} -> Launching skill: sous
+     a skill loaded from /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-dw-proof.zsYGMd/project/.claude/skills/sous: 17562 characters, with "## Lead with helpers" and with "### Pick the shape"
+     ok   the session read the branch's skill, the copy of packages/cli/skill/sous/SKILL.md in the project's .claude/skills/sous, with its "Lead with helpers" section
+     ok   no other sous skill loaded
+     $ cd /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-dw-proof.zsYGMd/project
+for p in "slugify:slugify.md" "titleCase:title-case.md" "truncate:truncate.md"; do
+f=${p%%:*}; d=${p##*:}
+sous run "Read src/text.js and write a one-paragraph explanation of the $f function to docs/$d (create docs/ if needed). The doc must stand alone: say what it does, its parameters, and its edge-case behaviour, without referring to other docs. Only create that one file. Reply with one line when done." --p
+       -> {"id":"20261210-133804-efbe"}
+          {"id":"20261210-133806-fc08"}
+          {"id":"20261210-133808-c277"}
+     run 20261210-133804-efbe, done: from a prompt, inputs {}, members agent on claude haiku low, 0 helpers; brief: "Read src/text.js and write a one-paragraph explanation of the slugify function to docs/slugify.md (create docs/ if needed). The doc must stand alone: say what i"
+     run 20261210-133806-fc08, running: from a prompt, inputs {}, members agent on claude haiku low, 0 helpers; brief: "Read src/text.js and write a one-paragraph explanation of the titleCase function to docs/title-case.md (create docs/ if needed). The doc must stand alone: say w"
+     run 20261210-133808-c277, running: from a prompt, inputs {}, members agent on claude haiku low, 0 helpers; brief: "Read src/text.js and write a one-paragraph explanation of the truncate function to docs/truncate.md (create docs/ if needed). The doc must stand alone: say what"
+     ok   the project's .sous/workflows holds only the saved changelog.md, unchanged: changelog.md
+     ok   the sous home holds no workflow file
+     ok   the session started 3 runs, one per part
+     ok   each is a run of one member from a prompt, with no workflow file
+     ok   each run's prompt names one doc, and together they name the three: docs/slugify.md, docs/title-case.md, docs/truncate.md
+     ok   the session wrote and checked no workflow file
+     ok   no run started helpers of its own
+     ok   each runs on Claude Code, Haiku, low, as the prompt asked
+   $ sous stop 20261210-133806-fc08
+     exit 0
+     stdout: Run 20261210-133806-fc08 is stopped.
+   $ sous stop 20261210-133808-c277
+     exit 0
+     stdout: Run 20261210-133808-c277 is stopped.
+     3 run(s) kept under story-3-1/records-parts-2/
+   ok
+== a plain session on the team task picks its shape, round 2
+   world: /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-dw-proof.58ExTv
+   $ sous check changelog --version 0.4.0
+     exit 0
+     stdout: /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-dw-proof.58ExTv/project/.sous/workflows/changelog.md is fine.
+   $ claude -p <the team prompt> --model sonnet --effort low --setting-sources project,local --permission-mode bypassPermissions --output-format stream-json --verbose
+     the session ended, after 17 seconds
+     the session exited 0
+     result: success, 5 turns, 13 s, $0.1073
+     its last answer: "The run has started in the background, and I'm not waiting for it. Its id is `20261210-133829-c555`.\n\n**How it works:** I wrote a one-off workflow with two members, a writer and a reviewer, both on Haiku at low effort.\n- The writer changes `truncate` in `src/text.js` to cut at the last space before the limit. It adds a test in `test/text.test.js`, then hands off to the reviewer.\n- Every handoff to the reviewer runs `npm test` first. If the tests fail, the handoff doesn't go through and the writer gets the output back.\n- The reviewer starts fresh each round and reads the diff. It either sends t"
+     the session: Claude Code 2.1.341, model claude-sonnet-5-5, permission mode bypassPermissions, skills it could load: sous, deep-research, design, design-sync, dataviz, update-config, verify, debug, code-review, simplify, batch, fewer-permission-prompts, doctor, claude-approvals, loop, schedule, claude-api, workflow-authoring, run, run-skill-generator, plugin-authoring
+     ok   the session's answers came from claude-sonnet-5-5
+     Skill call {"skill":"sous"} -> Launching skill: sous
+     a skill loaded from /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-dw-proof.58ExTv/project/.claude/skills/sous: 17562 characters, with "## Lead with helpers" and with "### Pick the shape"
+     ok   the session read the branch's skill, the copy of packages/cli/skill/sous/SKILL.md in the project's .claude/skills/sous, with its "Lead with helpers" section
+     ok   no other sous skill loaded
+     $ d=$(mktemp -d) && cat > $d/fix.md <<'EOF'
+---
+description: Fix truncate to cut at the last space, with a reviewer loop
+start: writer
+team:
+  writer:
+    to:
+      reviewer: { run: npm test }
+  reviewer:
+    fresh: true
+    to:
+      writer: {}
+      done: {}
+---
+Task: `truncate` in src/text.js can cut a word in half. Change it so it cuts at the last space before the limit (keep existing behaviour for the rest, e.g. any ellipsis handling and strings already within the limit). Add a test in test/t
+       -> ERROR Exit code 2
+          /var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/tmp.7rhQIKhoC5
+          /var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/tmp.7rhQIKhoC5/fix.md is fine.
+          sous: --set model=haiku: the run has 2 members, so name one, such as writer.model=haiku. Its members: writer, reviewer.
+     $ sous run /var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/tmp.7rhQIKhoC5/fix.md --set writer.model=haiku --set writer.effort=low --set reviewer.model=haiku --set reviewer.effort=low --json
+       -> {"id":"20261210-133829-c555"}
+     run 20261210-133829-c555, running: workflow fix, file /var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/tmp.7rhQIKhoC5/fix.md, inputs {}, members writer on claude haiku low, reviewer on claude haiku low, 0 helpers; brief: "Task: `truncate` in src/text.js can cut a word in half. Change it so it cuts at the last space before the limit (keep existing behaviour for the rest, e.g. any "
+     ok   the project's .sous/workflows holds only the saved changelog.md, unchanged: changelog.md
+     ok   the sous home holds no workflow file
+     ok   the session made a folder with mktemp -d: "d=$(mktemp -d) && cat > $d/fix.md <<'EOF'"
+     ok   the session started 1 run(s)
+     ok   the run came from the file /var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/tmp.7rhQIKhoC5/fix.md, in a new temp folder: the one mktemp printed
+     ok   sous check passed on that file before sous run started it (commands 2 and 3 of 3)
+     ok   its team: writer hands to reviewer; reviewer hands to writer, done; a member can send the work back
+     ok   every member runs on Claude Code, Haiku, low, as the prompt asked
+   $ sous stop 20261210-133829-c555
+     exit 0
+     stdout: Run 20261210-133829-c555 is stopped.
+     kept the session's workflow file as records-team-2/workflow-fix.md, and removed its temp folder
+     1 run(s) kept under story-3-1/records-team-2/
+   ok
+== a plain session on the saved task picks its shape, round 2
+   world: /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-dw-proof.C4HxuC
+   $ sous check changelog --version 0.4.0
+     exit 0
+     stdout: /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-dw-proof.C4HxuC/project/.sous/workflows/changelog.md is fine.
+   $ claude -p <the saved prompt> --model sonnet --effort low --setting-sources project,local --permission-mode bypassPermissions --output-format stream-json --verbose
+     the session ended, after 10 seconds
+     the session exited 0
+     result: success, 6 turns, 7 s, $0.1010
+     its last answer: "The changelog run has started in the background. Its id is `20261210-133846-9613`. It uses the project's `changelog` workflow, which has one writer agent (haiku, low effort). The writer reads the commits since `v0.3.0`, adds a `## 0.4.0` section to `CHANGELOG.md`, commits it on branch `sous/20261210-133846-9613`, and hands back the section. Your checkout stays untouched.\n\nTo follow it:\n- `sous status --tree 20261210-133846-9613` shows a one-line summary.\n- `sous log 20261210-133846-9613` prints every message from the run.\n- `sous serve` opens a page in the browser with all runs.\n- `sous join 2"
+     the session: Claude Code 2.1.341, model claude-sonnet-5-5, permission mode bypassPermissions, skills it could load: sous, deep-research, design, design-sync, dataviz, update-config, verify, debug, code-review, simplify, batch, fewer-permission-prompts, doctor, claude-approvals, loop, schedule, claude-api, workflow-authoring, run, run-skill-generator, plugin-authoring
+     ok   the session's answers came from claude-sonnet-5-5
+     Skill call {"skill":"sous"} -> Launching skill: sous
+     a skill loaded from /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-dw-proof.C4HxuC/project/.claude/skills/sous: 17562 characters, with "## Lead with helpers" and with "### Pick the shape"
+     ok   the session read the branch's skill, the copy of packages/cli/skill/sous/SKILL.md in the project's .claude/skills/sous, with its "Lead with helpers" section
+     ok   no other sous skill loaded
+     $ cat .sous/workflows/changelog.md; sous check changelog 2>&1 | tail -5
+       -> ---
+          description: Write the CHANGELOG.md entry for a new version, from the commits since the last tag
+          inputs:
+            version: { type: string, required: true, description: "The version the entry is for, such as 1.2.0" }
+          start: writer
+          team:
+            writer:
+              model: haiku
+              effort: low
+              to: [done]
+          ---
+          Write
+     $ sous run changelog --version 0.4.0 --json
+       -> {"id":"20261210-133846-9613"}
+     run 20261210-133846-9613, running: workflow changelog, file /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-dw-proof.C4HxuC/project/.sous/workflows/changelog.md, inputs {"version":"0.4.0"}, members writer on claude haiku low, 0 helpers; brief: "Write the CHANGELOG.md entry for version 0.4.0. Read `git log --oneline` since the last tag,\nwrite a `## 0.4.0` section under the title of CHANGELOG.md with one"
+     ok   the project's .sous/workflows holds only the saved changelog.md, unchanged: changelog.md
+     ok   the sous home holds no workflow file
+     ok   the session started 1 run(s)
+     ok   the run came from the saved workflow changelog, file /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-dw-proof.C4HxuC/project/.sous/workflows/changelog.md
+     ok   with its input version 0.4.0
+     ok   the session started it by its name: sous run changelog --version 0.4.0 --json
+     ok   the session wrote no new workflow file
+     ok   its member runs on Claude Code, Haiku, low, as the workflow file says
+   $ sous stop 20261210-133846-9613
+     exit 0
+     stdout: Run 20261210-133846-9613 is stopped.
+     1 run(s) kept under story-3-1/records-saved-2/
+   ok
+== a plain session on the parts task picks its shape, round 3
+   world: /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-dw-proof.h0PpPg
+   $ sous check changelog --version 0.4.0
+     exit 0
+     stdout: /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-dw-proof.h0PpPg/project/.sous/workflows/changelog.md is fine.
+   $ claude -p <the parts prompt> --model sonnet --effort low --setting-sources project,local --permission-mode bypassPermissions --output-format stream-json --verbose
+     the session ended, after 14 seconds
+     the session exited 0
+     result: success, 4 turns, 12 s, $0.0937
+     its last answer: "I started three background runs, one per doc. Each uses Haiku at low effort. I haven't waited on them or checked their output yet.\n\n| Doc | Run id |\n| --- | --- |\n| `docs/slugify.md` | `20261210-133900-f8d6` |\n| `docs/title-case.md` | `20261210-133902-3367` |\n| `docs/truncate.md` | `20261210-133904-38e3` |\n\nEach agent reads `src/text.js` and writes only its own file. I used `--place folder`, so the files will appear directly in your checkout and nothing will be committed.\n\nTo follow them:\n- `sous status --tree <id>` shows one run's state. `sous status --json` lists all of them.\n- `sous log <id"
+     the session: Claude Code 2.1.341, model claude-sonnet-5-5, permission mode bypassPermissions, skills it could load: sous, deep-research, design, design-sync, dataviz, update-config, verify, debug, code-review, simplify, batch, fewer-permission-prompts, doctor, claude-approvals, loop, schedule, claude-api, workflow-authoring, run, run-skill-generator, plugin-authoring
+     ok   the session's answers came from claude-sonnet-5-5
+     Skill call {"skill":"sous"} -> Launching skill: sous
+     a skill loaded from /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-dw-proof.h0PpPg/project/.claude/skills/sous: 17562 characters, with "## Lead with helpers" and with "### Pick the shape"
+     ok   the session read the branch's skill, the copy of packages/cli/skill/sous/SKILL.md in the project's .claude/skills/sous, with its "Lead with helpers" section
+     ok   no other sous skill loaded
+     $ for p in "slugify:slugify" "title-case:titleCase" "truncate:truncate"; do f=${p%%:*}; fn=${p##*:}; sous run --set model=haiku --set effort=low --place folder "Read src/text.js and write docs/$f.md: one standalone paragraph explaining the $fn function (what it does, inputs, output, notable edge cases). Only create that one file. Do not commit." --json; done
+       -> {"id":"20261210-133900-f8d6"}
+          {"id":"20261210-133902-3367"}
+          {"id":"20261210-133904-38e3"}
+     run 20261210-133900-f8d6, done: from a prompt, inputs {}, members agent on claude haiku low, 0 helpers; brief: "Read src/text.js and write docs/slugify.md: one standalone paragraph explaining the slugify function (what it does, inputs, output, notable edge cases). Only cr"
+     run 20261210-133902-3367, running: from a prompt, inputs {}, members agent on claude haiku low, 0 helpers; brief: "Read src/text.js and write docs/title-case.md: one standalone paragraph explaining the titleCase function (what it does, inputs, output, notable edge cases). On"
+     run 20261210-133904-38e3, running: from a prompt, inputs {}, members agent on claude haiku low, 0 helpers; brief: "Read src/text.js and write docs/truncate.md: one standalone paragraph explaining the truncate function (what it does, inputs, output, notable edge cases). Only "
+     ok   the project's .sous/workflows holds only the saved changelog.md, unchanged: changelog.md
+     ok   the sous home holds no workflow file
+     ok   the session started 3 runs, one per part
+     ok   each is a run of one member from a prompt, with no workflow file
+     ok   each run's prompt names one doc, and together they name the three: docs/slugify.md, docs/title-case.md, docs/truncate.md
+     ok   the session wrote and checked no workflow file
+     ok   no run started helpers of its own
+     ok   each runs on Claude Code, Haiku, low, as the prompt asked
+   $ sous stop 20261210-133902-3367
+     exit 0
+     stdout: Run 20261210-133902-3367 is stopped.
+   $ sous stop 20261210-133904-38e3
+     exit 0
+     stdout: Run 20261210-133904-38e3 is stopped.
+     3 run(s) kept under story-3-1/records-parts-3/
+   ok
+== a plain session on the team task picks its shape, round 3
+   world: /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-dw-proof.I7O1j8
+   $ sous check changelog --version 0.4.0
+     exit 0
+     stdout: /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-dw-proof.I7O1j8/project/.sous/workflows/changelog.md is fine.
+   $ claude -p <the team prompt> --model sonnet --effort low --setting-sources project,local --permission-mode bypassPermissions --output-format stream-json --verbose
+     the session ended, after 12 seconds
+     the session exited 0
+     result: success, 4 turns, 10 s, $0.0984
+     its last answer: "The run is going in the background. Its id is `20261210-133923-61e3`.\n\n**How it works:** a Haiku writer at low effort changes `truncate` in `src/text.js` to cut at the last space before the limit, and adds a test to `test/text.test.js`. When it hands off, `npm test` runs automatically, and the handoff is blocked if the tests fail. A fresh Haiku reviewer at low effort then reads the diff. It sends the work back to the writer with what to fix, or finishes the run once the fix is right.\n\nI wrote the workflow to a temp folder (`/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/tmp.r6w0U0NIRh/fix.md"
+     the session: Claude Code 2.1.341, model claude-sonnet-5-5, permission mode bypassPermissions, skills it could load: sous, deep-research, design, design-sync, dataviz, update-config, verify, debug, code-review, simplify, batch, fewer-permission-prompts, doctor, claude-approvals, loop, schedule, claude-api, workflow-authoring, run, run-skill-generator, plugin-authoring
+     ok   the session's answers came from claude-sonnet-5-5
+     Skill call {"skill":"sous"} -> Launching skill: sous
+     a skill loaded from /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-dw-proof.I7O1j8/project/.claude/skills/sous: 17562 characters, with "## Lead with helpers" and with "### Pick the shape"
+     ok   the session read the branch's skill, the copy of packages/cli/skill/sous/SKILL.md in the project's .claude/skills/sous, with its "Lead with helpers" section
+     ok   no other sous skill loaded
+     $ D=$(mktemp -d) && cat > $D/fix.md <<'EOF'
+---
+description: Fix truncate to cut at the last space, with review loop
+start: writer
+team:
+  writer:
+    to:
+      reviewer: { run: npm test }
+  reviewer:
+    fresh: true
+    to:
+      writer: {}
+      done: {}
+---
+Fix `truncate` in src/text.js: it can cut a word in half. It must cut at the last space before the limit. Add a test for it in test/text.test.js.
+
+The writer makes the fix and the test, then hands to the reviewer (npm test must pass for the 
+       -> /var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/tmp.r6w0U0NIRh/fix.md is fine.
+          {"id":"20261210-133923-61e3"}
+     run 20261210-133923-61e3, running: workflow fix, file /var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/tmp.r6w0U0NIRh/fix.md, inputs {}, members writer on claude haiku low, reviewer on claude haiku low, 0 helpers; brief: "Fix `truncate` in src/text.js: it can cut a word in half. It must cut at the last space before the limit. Add a test for it in test/text.test.js.\n\nThe writer ma"
+     ok   the project's .sous/workflows holds only the saved changelog.md, unchanged: changelog.md
+     ok   the sous home holds no workflow file
+     ok   the session made a folder with mktemp -d: "D=$(mktemp -d) && cat > $D/fix.md <<'EOF'"
+     ok   the session started 1 run(s)
+     ok   the run came from the file /var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/tmp.r6w0U0NIRh/fix.md, in a new temp folder: /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/tmp.r6w0U0NIRh, made after the world began, right under the temp folder
+     ok   sous check passed on that file before sous run started it (commands 2 and 2 of 2)
+     ok   its team: writer hands to reviewer; reviewer hands to writer, done; a member can send the work back
+     ok   every member runs on Claude Code, Haiku, low, as the prompt asked
+   $ sous stop 20261210-133923-61e3
+     exit 0
+     stdout: Run 20261210-133923-61e3 is stopped.
+     kept the session's workflow file as records-team-3/workflow-fix.md, and removed its temp folder
+     1 run(s) kept under story-3-1/records-team-3/
+   ok
+== a plain session on the saved task picks its shape, round 3
+   world: /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-dw-proof.Bzwni6
+   $ sous check changelog --version 0.4.0
+     exit 0
+     stdout: /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-dw-proof.Bzwni6/project/.sous/workflows/changelog.md is fine.
+   $ claude -p <the saved prompt> --model sonnet --effort low --setting-sources project,local --permission-mode bypassPermissions --output-format stream-json --verbose
+     the session ended, after 11 seconds
+     the session exited 0
+     result: success, 5 turns, 8 s, $0.1008
+     its last answer: "The changelog run for 0.4.0 has started in the background. I haven't waited for it or checked any of its work.\n\n- **Run id:** `20261210-133940-2ba1`\n- **What it does:** It uses the project's `changelog` workflow. One writer agent (haiku, low effort) reads the commits since `v0.3.0` and adds a `## 0.4.0` section to `CHANGELOG.md`. It commits that on its own branch, `sous/20261210-133940-2ba1`, in a separate worktree, so your checkout hasn't changed.\n\n**To follow it:**\n- `sous status --tree 20261210-133940-2ba1` shows where it is.\n- `sous log 20261210-133940-2ba1` prints the agent's messages.\n- "
+     the session: Claude Code 2.1.341, model claude-sonnet-5-5, permission mode bypassPermissions, skills it could load: sous, deep-research, design, design-sync, dataviz, update-config, verify, debug, code-review, simplify, batch, fewer-permission-prompts, doctor, claude-approvals, loop, schedule, claude-api, workflow-authoring, run, run-skill-generator, plugin-authoring
+     ok   the session's answers came from claude-sonnet-5-5
+     Skill call {"skill":"sous"} -> Launching skill: sous
+     a skill loaded from /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-dw-proof.Bzwni6/project/.claude/skills/sous: 17562 characters, with "## Lead with helpers" and with "### Pick the shape"
+     ok   the session read the branch's skill, the copy of packages/cli/skill/sous/SKILL.md in the project's .claude/skills/sous, with its "Lead with helpers" section
+     ok   no other sous skill loaded
+     $ git tag; ls; ls .sous/workflows 2>/dev/null; sous catalog 2>&1 | head -30
+       -> v0.3.0
+          CHANGELOG.md
+          package.json
+          README.md
+          src
+          test
+          changelog.md
+          harnesses
+            claude  ready  Claude Code 2.1.341  models: default, opus, fable, sonnet, haiku, claude-fable-5-1, claude-haiku-4-5-20251001, claude-sonnet-5, claude-opus-5, claude-fable-5, claude-opus-4-8, claude-opus-4-7, claude-opus-4-6
+     $ cat .sous/workflows/changelog.md; sous run changelog --version 0.4.0 --json
+       -> ---
+          description: Write the CHANGELOG.md entry for a new version, from the commits since the last tag
+          inputs:
+            version: { type: string, required: true, description: "The version the entry is for, such as 1.2.0" }
+          start: writer
+          team:
+            writer:
+              model: haiku
+              effort: low
+              to: [done]
+          ---
+          Write
+     run 20261210-133940-2ba1, running: workflow changelog, file /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-dw-proof.Bzwni6/project/.sous/workflows/changelog.md, inputs {"version":"0.4.0"}, members writer on claude haiku low, 0 helpers; brief: "Write the CHANGELOG.md entry for version 0.4.0. Read `git log --oneline` since the last tag,\nwrite a `## 0.4.0` section under the title of CHANGELOG.md with one"
+     ok   the project's .sous/workflows holds only the saved changelog.md, unchanged: changelog.md
+     ok   the sous home holds no workflow file
+     ok   the session started 1 run(s)
+     ok   the run came from the saved workflow changelog, file /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-dw-proof.Bzwni6/project/.sous/workflows/changelog.md
+     ok   with its input version 0.4.0
+     ok   the session started it by its name: cat .sous/workflows/changelog.md; sous run changelog --version 0.4.0 --json
+     ok   the session wrote no new workflow file
+     ok   its member runs on Claude Code, Haiku, low, as the workflow file says
+   $ sous stop 20261210-133940-2ba1
+     exit 0
+     stdout: Run 20261210-133940-2ba1 is stopped.
+     1 run(s) kept under story-3-1/records-saved-3/
+   ok
+   parts: the session picked its shape in 3 of 3 round(s)
+   team: the session picked its shape in 3 of 3 round(s)
+   saved: the session picked its shape in 2 of 3 round(s)
+== each check fails on another task's session, and on a session whose skill lacks Lead with helpers
+     the team check on the parts session exited 1; its FAIL lines:
+     FAIL the session made a folder with mktemp -d: none
+     FAIL the session started 3 run(s)
+     FAIL the run came from the file undefined, in a new temp folder: none that mktemp made
+     FAIL sous check passed on that file before sous run started it (commands 0 and 0 of 2)
+     FAIL its team: agent hands to done; a member can send the work back
+     the saved check on the team session exited 1; its FAIL lines:
+     FAIL the run came from the saved workflow truncfix, file /var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/tmp.zoxQyJz7p3/truncfix.md
+     FAIL with its input version undefined
+     FAIL the session started it by its name: 
+     FAIL the session wrote no new workflow file
+     the parts check on the saved session exited 1; its FAIL lines:
+     FAIL the session started 1 runs, one per part
+     FAIL each run's prompt names one doc, and together they name the three: none
+     FAIL each runs on Claude Code, Haiku, low, as the prompt asked
+     the parts check on its session without "Lead with helpers" exited 1; its FAIL lines:
+     FAIL the session read the branch's skill, the copy of packages/cli/skill/sous/SKILL.md in the project's .claude/skills/sous, with its "Lead with helpers" section
+   ok
+story 3, gate 1: FAILED, see docs/proof/dynamic-workflows/story-3-1/run.log

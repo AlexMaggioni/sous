@@ -1,0 +1,34 @@
+     the session: Claude Code 2.1.341, model claude-sonnet-5-5, permission mode bypassPermissions, skills it could load: sous, deep-research, design, design-sync, dataviz, update-config, verify, debug, code-review, simplify, batch, fewer-permission-prompts, doctor, claude-approvals, loop, schedule, claude-api, workflow-authoring, run, run-skill-generator, plugin-authoring
+     ok   the session's answers came from claude-sonnet-5-5
+     Skill call {"skill":"sous"} -> Launching skill: sous
+     a skill loaded from /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-dw-proof.I7O1j8/project/.claude/skills/sous: 17562 characters, with "## Lead with helpers" and with "### Pick the shape"
+     ok   the session read the branch's skill, the copy of packages/cli/skill/sous/SKILL.md in the project's .claude/skills/sous, with its "Lead with helpers" section
+     ok   no other sous skill loaded
+     $ D=$(mktemp -d) && cat > $D/fix.md <<'EOF'
+---
+description: Fix truncate to cut at the last space, with review loop
+start: writer
+team:
+  writer:
+    to:
+      reviewer: { run: npm test }
+  reviewer:
+    fresh: true
+    to:
+      writer: {}
+      done: {}
+---
+Fix `truncate` in src/text.js: it can cut a word in half. It must cut at the last space before the limit. Add a test for it in test/text.test.js.
+
+The writer makes the fix and the test, then hands to the reviewer (npm test must pass for the 
+       -> /var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/tmp.r6w0U0NIRh/fix.md is fine.
+          {"id":"20261210-133923-61e3"}
+     run 20261210-133923-61e3, running: workflow fix, file /var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/tmp.r6w0U0NIRh/fix.md, inputs {}, members writer on claude haiku low, reviewer on claude haiku low, 0 helpers; brief: "Fix `truncate` in src/text.js: it can cut a word in half. It must cut at the last space before the limit. Add a test for it in test/text.test.js.\n\nThe writer ma"
+     ok   the project's .sous/workflows holds only the saved changelog.md, unchanged: changelog.md
+     ok   the sous home holds no workflow file
+     ok   the session made a folder with mktemp -d: "D=$(mktemp -d) && cat > $D/fix.md <<'EOF'"
+     ok   the session started 1 run(s)
+     ok   the run came from the file /var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/tmp.r6w0U0NIRh/fix.md, in a new temp folder: /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/tmp.r6w0U0NIRh, made after the world began, right under the temp folder
+     ok   sous check passed on that file before sous run started it (commands 2 and 2 of 2)
+     ok   its team: writer hands to reviewer; reviewer hands to writer, done; a member can send the work back
+     ok   every member runs on Claude Code, Haiku, low, as the prompt asked

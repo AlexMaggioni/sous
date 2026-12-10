@@ -1,0 +1,2 @@
+{"seq":1,"from":"person","to":"agent","text":"Read src/text.js, then write docs/truncate.md: a single standalone paragraph explaining what truncate does (behaviour, arguments, edge cases visible in the code). Don't touch any other file and don't commit. Hand to done with a one-line summary.","brief":true,"at":"2026-12-10T18:37:13.058Z"}
+{"read":1,"at":"2026-12-10T18:37:16.184Z"}

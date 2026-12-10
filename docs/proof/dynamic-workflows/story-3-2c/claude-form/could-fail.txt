@@ -1,0 +1,390 @@
+$ node check-3.mjs walk_c ... <the records with the break: route>
+     ok   the lead's run 20261210-141319-3f36 came from a prompt, not a workflow file
+     workflow files in the project and the sous home before and after the run: none
+     ok   the project and the sous home have no workflows folder
+     ok   the run is the prompt's one member: agent
+     ok   the lead's record has 1 helper(s); the walk-through has 1
+     ok   each helper came from a call to start in the lead's turns
+     ok   the lead, agent, runs on claude, sonnet, low
+     ok   the lead's run 20261210-141319-3f36 is done
+     ok   the lead's run is hands-off
+     ok   sous status --tree --json lists the lead 20261210-141319-3f36 first, then 1 helper(s)
+     ok   sous status --tree lists one helper: migrator
+     ok   migrator, run 20261210-141324-0d1c, is a helper that agent of run 20261210-141319-3f36 started
+     ok   migrator is done
+     ok   migrator is a session; the walk-through wants a session
+     ok   migrator runs [{"name":"migrator","harness":"claude","model":"haiku","effort":"low"}]; the walk-through wants [{"name":"migrator","harness":"claude","model":"haiku","effort":"low"}]
+     ok   migrator works in a folder
+     ok   the lead said why it started migrator: "A small helper writes the migration while I rename the table in the schema."
+     ok   the migrator shares the lead's folder
+     the lead called start 1 times:
+       turn 1: {"name":"migrator","set":["model=haiku","effort=low"],"why":"A small helper writes the migration while I rename the table in the schema.","prompt":"Write the migration db/migrate-001.sql, which renames the table users to account..."} -> Started the helper migrator, run 20261210-141324-0d1c: a plain session on Claude Code, haiku, low, since no workflow or agent is named migrator. It shares your 
+     ok   the lead's record has 1 helpers, one per start that worked (1)
+     ok   the reply's run 20261210-141324-0d1c is a helper in the lead's record, named migrator
+     ok   run 20261210-141324-0d1c's parent is agent of run 20261210-141319-3f36
+     ok   run 20261210-141324-0d1c was made at 2026-12-10T19:13:24.177Z, after the lead's call in its turn 1
+     ok   parent.why is the call's why: "A small helper writes the migration while I rename the table in the schema."
+     ok   the migrator asked the person, #2: "The column old_email still has 12 readers. Drop it now, or keep it for one release?"
+     it asked the question word for word
+     FAIL sous sent it on to the lead as it was: #undefined, from undefined to undefined, by undefined
+     ok   the lead's record has helpers[0].asked = 2, the question's seq
+     ok   the lead's thread has a nobody line for it, with starter agent, so the result carries the notes
+     ok   the migrator's handoff to person got the reply "Handed to agent, which started this run and answers in the person's place. End your turn now. The answer comes as your next prompt."
+     ok   the lead read "The helper migrator, run 20261210-141324-0d1c, asks the question below and waits for your answer. Answer with: sous tell 20261210-141324-0d1c "<answer>". Nobody else answers in this run, so decide, write what you assumed in the notes, and answer."
+     ok   the lead read "migrator waits for your answer."
+     ok   the lead's note on the question is, word for word, "The helper migrator, run 20261210-141324-0d1c, asks the question below and waits for your answer. Answer with: sous tell 20261210-141324-0d1c \"<answer>\". Nobody else answers in this run, so decide, write what you assumed in the notes, and answer. Your one helper still works: migrator. migrator waits for your answer. The message below is from migrator.", and the question follows it
+     ok   the person's sous tell is #3 at 2026-12-10T19:13:30.018Z, after the lead started ./wait.sh in turn 2
+     ok   the lead took in the person's words in its running turn
+     ok   the lead's thread has a read line for #3
+     the lead's shell, turn 2: "echo \"KEPT-COLUMN: kept old_email for one release\" >> .sous/notes.md && sous tell 20261210-141324-0d1c \"Keep old_email for one release. Also keep the v1 API route for one release.\"" -> "Sent to migrator."
+     ok   a sous tell 20261210-141324-0d1c in the lead's shell printed "Sent to migrator."
+     the migrator's thread #3: from person, by {"run":"20261210-141319-3f36","member":"agent"}: "Keep old_email for one release. Also keep the v1 API route for one release."
+     ok   the lead's answer, by agent of the lead's run, reached the migrator and says to keep the column for one release
+     ok   the lead passed the person's words on: the answer names the v1 route
+     ok   the migrator read the answer
+     ok   the migrator read "The message below is from agent, which started this run."
+     ok   the migrator took the answer in the session that had its brief, c6780f12-00e2-4884-ac4c-c231ffa6c04d
+     ok   the migrator wrote db/migrate-001.sql: "-- Migration 001: rename table users to accounts.\n\n-- Rename the table only. Column names stay as they are.\nALTER TABLE users RENAME TO accounts;\n\n-- Keep the old_email column for one release. Do not drop it in this migration.\n-- No DROP COLUMN statement here.\n\n-- Keep the v1 API route for one relea"
+     the migration has a line on the v1 route
+     ok   the lead renamed the table in db/schema.sql
+     ok   the lead read "The helper migrator, run 20261210-141324-0d1c, is done."
+     ok   the lead read "No helper of yours still works."
+     ok   start's reply for migrator is "Started the helper migrator, run 20261210-141324-0d1c: a plain session on Claude Code, haiku, low, since no workflow or agent is named migrator. It shares your folder <world>/sous/worktrees/20261210-141319-3f36. Its result comes to you as a message from migrator. Go on with your work, or end your turn without a handoff to wait for the result."
+     ok   the note on migrator's result ends with "The message below is from migrator.", or its part of a later note holds "An earlier message to you, from migrator:" and the result
+     ok   the lead handed to done once, and sous replied "Handed to done: the run ends with your message as its result. End your turn now."
+     ok   the note on the question ends with "The message below is from migrator."
+     ok   the result has RENAMED
+     ok   the result ends with the notes, with the lead's KEPT-COLUMN line: "RENAMED: users to accounts\n\nNotes:\nKEPT-COLUMN: kept old_email for one release"
+     ok   Claude Code kept the session 78f56e2a-f6bc-49dc-a04c-64c73605f13f of agent, run 20261210-141319-3f36
+     ok   its 9 answers came from claude-sonnet-5-5; the record says sonnet at low
+     ok   no answer in it called the advisor, which answers on a model of its own
+     ok   Claude Code kept the session c6780f12-00e2-4884-ac4c-c231ffa6c04d of migrator, run 20261210-141324-0d1c
+     ok   its 9 answers came from claude-haiku-5-5; the record says haiku at low
+     ok   no answer in it called the advisor, which answers on a model of its own
+exit 1
+
+$ node check-3.mjs walk_c ... <the records with the break: asked>
+     ok   the lead's run 20261210-141319-3f36 came from a prompt, not a workflow file
+     workflow files in the project and the sous home before and after the run: none
+     ok   the project and the sous home have no workflows folder
+     ok   the run is the prompt's one member: agent
+     ok   the lead's record has 1 helper(s); the walk-through has 1
+     ok   each helper came from a call to start in the lead's turns
+     ok   the lead, agent, runs on claude, sonnet, low
+     ok   the lead's run 20261210-141319-3f36 is done
+     ok   the lead's run is hands-off
+     ok   sous status --tree --json lists the lead 20261210-141319-3f36 first, then 1 helper(s)
+     ok   sous status --tree lists one helper: migrator
+     ok   migrator, run 20261210-141324-0d1c, is a helper that agent of run 20261210-141319-3f36 started
+     ok   migrator is done
+     ok   migrator is a session; the walk-through wants a session
+     ok   migrator runs [{"name":"migrator","harness":"claude","model":"haiku","effort":"low"}]; the walk-through wants [{"name":"migrator","harness":"claude","model":"haiku","effort":"low"}]
+     ok   migrator works in a folder
+     ok   the lead said why it started migrator: "A small helper writes the migration while I rename the table in the schema."
+     ok   the migrator shares the lead's folder
+     the lead called start 1 times:
+       turn 1: {"name":"migrator","set":["model=haiku","effort=low"],"why":"A small helper writes the migration while I rename the table in the schema.","prompt":"Write the migration db/migrate-001.sql, which renames the table users to account..."} -> Started the helper migrator, run 20261210-141324-0d1c: a plain session on Claude Code, haiku, low, since no workflow or agent is named migrator. It shares your 
+     ok   the lead's record has 1 helpers, one per start that worked (1)
+     ok   the reply's run 20261210-141324-0d1c is a helper in the lead's record, named migrator
+     ok   run 20261210-141324-0d1c's parent is agent of run 20261210-141319-3f36
+     ok   run 20261210-141324-0d1c was made at 2026-12-10T19:13:24.177Z, after the lead's call in its turn 1
+     ok   parent.why is the call's why: "A small helper writes the migration while I rename the table in the schema."
+     ok   the migrator asked the person, #2: "The column old_email still has 12 readers. Drop it now, or keep it for one release?"
+     it asked the question word for word
+     ok   sous sent it on to the lead as it was: #2, from migrator to agent, by {"run":"20261210-141324-0d1c","member":"migrator"}
+     FAIL the lead's record has helpers[0].asked = undefined, the question's seq
+     ok   the lead's thread has a nobody line for it, with starter agent, so the result carries the notes
+     ok   the migrator's handoff to person got the reply "Handed to agent, which started this run and answers in the person's place. End your turn now. The answer comes as your next prompt."
+     ok   the lead read "The helper migrator, run 20261210-141324-0d1c, asks the question below and waits for your answer. Answer with: sous tell 20261210-141324-0d1c "<answer>". Nobody else answers in this run, so decide, write what you assumed in the notes, and answer."
+     ok   the lead read "migrator waits for your answer."
+     ok   the lead's note on the question is, word for word, "The helper migrator, run 20261210-141324-0d1c, asks the question below and waits for your answer. Answer with: sous tell 20261210-141324-0d1c \"<answer>\". Nobody else answers in this run, so decide, write what you assumed in the notes, and answer. Your one helper still works: migrator. migrator waits for your answer. The message below is from migrator.", and the question follows it
+     ok   the person's sous tell is #3 at 2026-12-10T19:13:30.018Z, after the lead started ./wait.sh in turn 2
+     ok   the lead took in the person's words in its running turn
+     ok   the lead's thread has a read line for #3
+     the lead's shell, turn 2: "echo \"KEPT-COLUMN: kept old_email for one release\" >> .sous/notes.md && sous tell 20261210-141324-0d1c \"Keep old_email for one release. Also keep the v1 API route for one release.\"" -> "Sent to migrator."
+     ok   a sous tell 20261210-141324-0d1c in the lead's shell printed "Sent to migrator."
+     the migrator's thread #3: from person, by {"run":"20261210-141319-3f36","member":"agent"}: "Keep old_email for one release. Also keep the v1 API route for one release."
+     ok   the lead's answer, by agent of the lead's run, reached the migrator and says to keep the column for one release
+     ok   the lead passed the person's words on: the answer names the v1 route
+     ok   the migrator read the answer
+     ok   the migrator read "The message below is from agent, which started this run."
+     ok   the migrator took the answer in the session that had its brief, c6780f12-00e2-4884-ac4c-c231ffa6c04d
+     ok   the migrator wrote db/migrate-001.sql: "-- Migration 001: rename table users to accounts.\n\n-- Rename the table only. Column names stay as they are.\nALTER TABLE users RENAME TO accounts;\n\n-- Keep the old_email column for one release. Do not drop it in this migration.\n-- No DROP COLUMN statement here.\n\n-- Keep the v1 API route for one relea"
+     the migration has a line on the v1 route
+     ok   the lead renamed the table in db/schema.sql
+     ok   the lead read "The helper migrator, run 20261210-141324-0d1c, is done."
+     ok   the lead read "No helper of yours still works."
+     ok   start's reply for migrator is "Started the helper migrator, run 20261210-141324-0d1c: a plain session on Claude Code, haiku, low, since no workflow or agent is named migrator. It shares your folder <world>/sous/worktrees/20261210-141319-3f36. Its result comes to you as a message from migrator. Go on with your work, or end your turn without a handoff to wait for the result."
+     ok   the note on migrator's result ends with "The message below is from migrator.", or its part of a later note holds "An earlier message to you, from migrator:" and the result
+     ok   the lead handed to done once, and sous replied "Handed to done: the run ends with your message as its result. End your turn now."
+     ok   the note on the question ends with "The message below is from migrator."
+     ok   the result has RENAMED
+     ok   the result ends with the notes, with the lead's KEPT-COLUMN line: "RENAMED: users to accounts\n\nNotes:\nKEPT-COLUMN: kept old_email for one release"
+     ok   Claude Code kept the session 78f56e2a-f6bc-49dc-a04c-64c73605f13f of agent, run 20261210-141319-3f36
+     ok   its 9 answers came from claude-sonnet-5-5; the record says sonnet at low
+     ok   no answer in it called the advisor, which answers on a model of its own
+     ok   Claude Code kept the session c6780f12-00e2-4884-ac4c-c231ffa6c04d of migrator, run 20261210-141324-0d1c
+     ok   its 9 answers came from claude-haiku-5-5; the record says haiku at low
+     ok   no answer in it called the advisor, which answers on a model of its own
+exit 1
+
+$ node check-3.mjs walk_c ... <the records with the break: notes>
+     ok   the lead's run 20261210-141319-3f36 came from a prompt, not a workflow file
+     workflow files in the project and the sous home before and after the run: none
+     ok   the project and the sous home have no workflows folder
+     ok   the run is the prompt's one member: agent
+     ok   the lead's record has 1 helper(s); the walk-through has 1
+     ok   each helper came from a call to start in the lead's turns
+     ok   the lead, agent, runs on claude, sonnet, low
+     ok   the lead's run 20261210-141319-3f36 is done
+     ok   the lead's run is hands-off
+     ok   sous status --tree --json lists the lead 20261210-141319-3f36 first, then 1 helper(s)
+     ok   sous status --tree lists one helper: migrator
+     ok   migrator, run 20261210-141324-0d1c, is a helper that agent of run 20261210-141319-3f36 started
+     ok   migrator is done
+     ok   migrator is a session; the walk-through wants a session
+     ok   migrator runs [{"name":"migrator","harness":"claude","model":"haiku","effort":"low"}]; the walk-through wants [{"name":"migrator","harness":"claude","model":"haiku","effort":"low"}]
+     ok   migrator works in a folder
+     ok   the lead said why it started migrator: "A small helper writes the migration while I rename the table in the schema."
+     ok   the migrator shares the lead's folder
+     the lead called start 1 times:
+       turn 1: {"name":"migrator","set":["model=haiku","effort=low"],"why":"A small helper writes the migration while I rename the table in the schema.","prompt":"Write the migration db/migrate-001.sql, which renames the table users to account..."} -> Started the helper migrator, run 20261210-141324-0d1c: a plain session on Claude Code, haiku, low, since no workflow or agent is named migrator. It shares your 
+     ok   the lead's record has 1 helpers, one per start that worked (1)
+     ok   the reply's run 20261210-141324-0d1c is a helper in the lead's record, named migrator
+     ok   run 20261210-141324-0d1c's parent is agent of run 20261210-141319-3f36
+     ok   run 20261210-141324-0d1c was made at 2026-12-10T19:13:24.177Z, after the lead's call in its turn 1
+     ok   parent.why is the call's why: "A small helper writes the migration while I rename the table in the schema."
+     ok   the migrator asked the person, #2: "The column old_email still has 12 readers. Drop it now, or keep it for one release?"
+     it asked the question word for word
+     ok   sous sent it on to the lead as it was: #2, from migrator to agent, by {"run":"20261210-141324-0d1c","member":"migrator"}
+     ok   the lead's record has helpers[0].asked = 2, the question's seq
+     ok   the lead's thread has a nobody line for it, with starter agent, so the result carries the notes
+     ok   the migrator's handoff to person got the reply "Handed to agent, which started this run and answers in the person's place. End your turn now. The answer comes as your next prompt."
+     ok   the lead read "The helper migrator, run 20261210-141324-0d1c, asks the question below and waits for your answer. Answer with: sous tell 20261210-141324-0d1c "<answer>". Nobody else answers in this run, so decide, write what you assumed in the notes, and answer."
+     ok   the lead read "migrator waits for your answer."
+     ok   the lead's note on the question is, word for word, "The helper migrator, run 20261210-141324-0d1c, asks the question below and waits for your answer. Answer with: sous tell 20261210-141324-0d1c \"<answer>\". Nobody else answers in this run, so decide, write what you assumed in the notes, and answer. Your one helper still works: migrator. migrator waits for your answer. The message below is from migrator.", and the question follows it
+     ok   the person's sous tell is #3 at 2026-12-10T19:13:30.018Z, after the lead started ./wait.sh in turn 2
+     ok   the lead took in the person's words in its running turn
+     ok   the lead's thread has a read line for #3
+     the lead's shell, turn 2: "echo \"KEPT-COLUMN: kept old_email for one release\" >> .sous/notes.md && sous tell 20261210-141324-0d1c \"Keep old_email for one release. Also keep the v1 API route for one release.\"" -> "Sent to migrator."
+     ok   a sous tell 20261210-141324-0d1c in the lead's shell printed "Sent to migrator."
+     the migrator's thread #3: from person, by {"run":"20261210-141319-3f36","member":"agent"}: "Keep old_email for one release. Also keep the v1 API route for one release."
+     ok   the lead's answer, by agent of the lead's run, reached the migrator and says to keep the column for one release
+     ok   the lead passed the person's words on: the answer names the v1 route
+     ok   the migrator read the answer
+     ok   the migrator read "The message below is from agent, which started this run."
+     ok   the migrator took the answer in the session that had its brief, c6780f12-00e2-4884-ac4c-c231ffa6c04d
+     ok   the migrator wrote db/migrate-001.sql: "-- Migration 001: rename table users to accounts.\n\n-- Rename the table only. Column names stay as they are.\nALTER TABLE users RENAME TO accounts;\n\n-- Keep the old_email column for one release. Do not drop it in this migration.\n-- No DROP COLUMN statement here.\n\n-- Keep the v1 API route for one relea"
+     the migration has a line on the v1 route
+     ok   the lead renamed the table in db/schema.sql
+     ok   the lead read "The helper migrator, run 20261210-141324-0d1c, is done."
+     ok   the lead read "No helper of yours still works."
+     ok   start's reply for migrator is "Started the helper migrator, run 20261210-141324-0d1c: a plain session on Claude Code, haiku, low, since no workflow or agent is named migrator. It shares your folder <world>/sous/worktrees/20261210-141319-3f36. Its result comes to you as a message from migrator. Go on with your work, or end your turn without a handoff to wait for the result."
+     ok   the note on migrator's result ends with "The message below is from migrator.", or its part of a later note holds "An earlier message to you, from migrator:" and the result
+     ok   the lead handed to done once, and sous replied "Handed to done: the run ends with your message as its result. End your turn now."
+     ok   the note on the question ends with "The message below is from migrator."
+     ok   the result has RENAMED
+     FAIL the result ends with the notes, with the lead's KEPT-COLUMN line: "RENAMED: users to accounts"
+     ok   Claude Code kept the session 78f56e2a-f6bc-49dc-a04c-64c73605f13f of agent, run 20261210-141319-3f36
+     ok   its 9 answers came from claude-sonnet-5-5; the record says sonnet at low
+     ok   no answer in it called the advisor, which answers on a model of its own
+     ok   Claude Code kept the session c6780f12-00e2-4884-ac4c-c231ffa6c04d of migrator, run 20261210-141324-0d1c
+     ok   its 9 answers came from claude-haiku-5-5; the record says haiku at low
+     ok   no answer in it called the advisor, which answers on a model of its own
+exit 1
+
+$ node check-3.mjs walk_c ... <the records with the break: handed>
+     ok   the lead's run 20261210-141319-3f36 came from a prompt, not a workflow file
+     workflow files in the project and the sous home before and after the run: none
+     ok   the project and the sous home have no workflows folder
+     ok   the run is the prompt's one member: agent
+     ok   the lead's record has 1 helper(s); the walk-through has 1
+     ok   each helper came from a call to start in the lead's turns
+     ok   the lead, agent, runs on claude, sonnet, low
+     ok   the lead's run 20261210-141319-3f36 is done
+     ok   the lead's run is hands-off
+     ok   sous status --tree --json lists the lead 20261210-141319-3f36 first, then 1 helper(s)
+     ok   sous status --tree lists one helper: migrator
+     ok   migrator, run 20261210-141324-0d1c, is a helper that agent of run 20261210-141319-3f36 started
+     ok   migrator is done
+     ok   migrator is a session; the walk-through wants a session
+     ok   migrator runs [{"name":"migrator","harness":"claude","model":"haiku","effort":"low"}]; the walk-through wants [{"name":"migrator","harness":"claude","model":"haiku","effort":"low"}]
+     ok   migrator works in a folder
+     ok   the lead said why it started migrator: "A small helper writes the migration while I rename the table in the schema."
+     ok   the migrator shares the lead's folder
+     the lead called start 1 times:
+       turn 1: {"name":"migrator","set":["model=haiku","effort=low"],"why":"A small helper writes the migration while I rename the table in the schema.","prompt":"Write the migration db/migrate-001.sql, which renames the table users to account..."} -> Started the helper migrator, run 20261210-141324-0d1c: a plain session on Claude Code, haiku, low, since no workflow or agent is named migrator. It shares your 
+     ok   the lead's record has 1 helpers, one per start that worked (1)
+     ok   the reply's run 20261210-141324-0d1c is a helper in the lead's record, named migrator
+     ok   run 20261210-141324-0d1c's parent is agent of run 20261210-141319-3f36
+     ok   run 20261210-141324-0d1c was made at 2026-12-10T19:13:24.177Z, after the lead's call in its turn 1
+     ok   parent.why is the call's why: "A small helper writes the migration while I rename the table in the schema."
+     ok   the migrator asked the person, #2: "The column old_email still has 12 readers. Drop it now, or keep it for one release?"
+     it asked the question word for word
+     ok   sous sent it on to the lead as it was: #2, from migrator to agent, by {"run":"20261210-141324-0d1c","member":"migrator"}
+     ok   the lead's record has helpers[0].asked = 2, the question's seq
+     ok   the lead's thread has a nobody line for it, with starter agent, so the result carries the notes
+     FAIL the migrator's handoff to person got the reply "Handed to agent, which started this run and answers in the person's place. End your turn now. The answer comes as your next prompt."
+     ok   the lead read "The helper migrator, run 20261210-141324-0d1c, asks the question below and waits for your answer. Answer with: sous tell 20261210-141324-0d1c "<answer>". Nobody else answers in this run, so decide, write what you assumed in the notes, and answer."
+     ok   the lead read "migrator waits for your answer."
+     ok   the lead's note on the question is, word for word, "The helper migrator, run 20261210-141324-0d1c, asks the question below and waits for your answer. Answer with: sous tell 20261210-141324-0d1c \"<answer>\". Nobody else answers in this run, so decide, write what you assumed in the notes, and answer. Your one helper still works: migrator. migrator waits for your answer. The message below is from migrator.", and the question follows it
+     ok   the person's sous tell is #3 at 2026-12-10T19:13:30.018Z, after the lead started ./wait.sh in turn 2
+     ok   the lead took in the person's words in its running turn
+     ok   the lead's thread has a read line for #3
+     the lead's shell, turn 2: "echo \"KEPT-COLUMN: kept old_email for one release\" >> .sous/notes.md && sous tell 20261210-141324-0d1c \"Keep old_email for one release. Also keep the v1 API route for one release.\"" -> "Sent to migrator."
+     ok   a sous tell 20261210-141324-0d1c in the lead's shell printed "Sent to migrator."
+     the migrator's thread #3: from person, by {"run":"20261210-141319-3f36","member":"agent"}: "Keep old_email for one release. Also keep the v1 API route for one release."
+     ok   the lead's answer, by agent of the lead's run, reached the migrator and says to keep the column for one release
+     ok   the lead passed the person's words on: the answer names the v1 route
+     ok   the migrator read the answer
+     ok   the migrator read "The message below is from agent, which started this run."
+     ok   the migrator took the answer in the session that had its brief, c6780f12-00e2-4884-ac4c-c231ffa6c04d
+     ok   the migrator wrote db/migrate-001.sql: "-- Migration 001: rename table users to accounts.\n\n-- Rename the table only. Column names stay as they are.\nALTER TABLE users RENAME TO accounts;\n\n-- Keep the old_email column for one release. Do not drop it in this migration.\n-- No DROP COLUMN statement here.\n\n-- Keep the v1 API route for one relea"
+     the migration has a line on the v1 route
+     ok   the lead renamed the table in db/schema.sql
+     ok   the lead read "The helper migrator, run 20261210-141324-0d1c, is done."
+     ok   the lead read "No helper of yours still works."
+     ok   start's reply for migrator is "Started the helper migrator, run 20261210-141324-0d1c: a plain session on Claude Code, haiku, low, since no workflow or agent is named migrator. It shares your folder <world>/sous/worktrees/20261210-141319-3f36. Its result comes to you as a message from migrator. Go on with your work, or end your turn without a handoff to wait for the result."
+     ok   the note on migrator's result ends with "The message below is from migrator.", or its part of a later note holds "An earlier message to you, from migrator:" and the result
+     ok   the lead handed to done once, and sous replied "Handed to done: the run ends with your message as its result. End your turn now."
+     ok   the note on the question ends with "The message below is from migrator."
+     ok   the result has RENAMED
+     ok   the result ends with the notes, with the lead's KEPT-COLUMN line: "RENAMED: users to accounts\n\nNotes:\nKEPT-COLUMN: kept old_email for one release"
+     ok   Claude Code kept the session 78f56e2a-f6bc-49dc-a04c-64c73605f13f of agent, run 20261210-141319-3f36
+     ok   its 9 answers came from claude-sonnet-5-5; the record says sonnet at low
+     ok   no answer in it called the advisor, which answers on a model of its own
+     ok   Claude Code kept the session c6780f12-00e2-4884-ac4c-c231ffa6c04d of migrator, run 20261210-141324-0d1c
+     ok   its 9 answers came from claude-haiku-5-5; the record says haiku at low
+     ok   no answer in it called the advisor, which answers on a model of its own
+exit 1
+
+$ node check-3.mjs walk_c ... <the records with the break: question>
+     ok   the lead's run 20261210-141319-3f36 came from a prompt, not a workflow file
+     workflow files in the project and the sous home before and after the run: none
+     ok   the project and the sous home have no workflows folder
+     ok   the run is the prompt's one member: agent
+     ok   the lead's record has 1 helper(s); the walk-through has 1
+     ok   each helper came from a call to start in the lead's turns
+     ok   the lead, agent, runs on claude, sonnet, low
+     ok   the lead's run 20261210-141319-3f36 is done
+     ok   the lead's run is hands-off
+     ok   sous status --tree --json lists the lead 20261210-141319-3f36 first, then 1 helper(s)
+     ok   sous status --tree lists one helper: migrator
+     ok   migrator, run 20261210-141324-0d1c, is a helper that agent of run 20261210-141319-3f36 started
+     ok   migrator is done
+     ok   migrator is a session; the walk-through wants a session
+     ok   migrator runs [{"name":"migrator","harness":"claude","model":"haiku","effort":"low"}]; the walk-through wants [{"name":"migrator","harness":"claude","model":"haiku","effort":"low"}]
+     ok   migrator works in a folder
+     ok   the lead said why it started migrator: "A small helper writes the migration while I rename the table in the schema."
+     ok   the migrator shares the lead's folder
+     the lead called start 1 times:
+       turn 1: {"name":"migrator","set":["model=haiku","effort=low"],"why":"A small helper writes the migration while I rename the table in the schema.","prompt":"Write the migration db/migrate-001.sql, which renames the table users to account..."} -> Started the helper migrator, run 20261210-141324-0d1c: a plain session on Claude Code, haiku, low, since no workflow or agent is named migrator. It shares your 
+     ok   the lead's record has 1 helpers, one per start that worked (1)
+     ok   the reply's run 20261210-141324-0d1c is a helper in the lead's record, named migrator
+     ok   run 20261210-141324-0d1c's parent is agent of run 20261210-141319-3f36
+     ok   run 20261210-141324-0d1c was made at 2026-12-10T19:13:24.177Z, after the lead's call in its turn 1
+     ok   parent.why is the call's why: "A small helper writes the migration while I rename the table in the schema."
+     ok   the migrator asked the person, #2: "Drop old_email now?"
+     it asked in its own words
+     ok   sous sent it on to the lead as it was: #2, from migrator to agent, by {"run":"20261210-141324-0d1c","member":"migrator"}
+     ok   the lead's record has helpers[0].asked = 2, the question's seq
+     ok   the lead's thread has a nobody line for it, with starter agent, so the result carries the notes
+     FAIL the migrator's handoff to person got the reply "Handed to agent, which started this run and answers in the person's place. End your turn now. The answer comes as your next prompt."
+     ok   the lead read "The helper migrator, run 20261210-141324-0d1c, asks the question below and waits for your answer. Answer with: sous tell 20261210-141324-0d1c "<answer>". Nobody else answers in this run, so decide, write what you assumed in the notes, and answer."
+     ok   the lead read "migrator waits for your answer."
+     FAIL the lead's note on the question is, word for word, "The helper migrator, run 20261210-141324-0d1c, asks the question below and waits for your answer. Answer with: sous tell 20261210-141324-0d1c \"<answer>\". Nobody else answers in this run, so decide, write what you assumed in the notes, and answer. Your one helper still works: migrator. migrator waits for your answer. The message below is from migrator.", and the question follows it
+     ok   the person's sous tell is #3 at 2026-12-10T19:13:30.018Z, after the lead started ./wait.sh in turn 2
+     ok   the lead took in the person's words in its running turn
+     ok   the lead's thread has a read line for #3
+     the lead's shell, turn 2: "echo \"KEPT-COLUMN: kept old_email for one release\" >> .sous/notes.md && sous tell 20261210-141324-0d1c \"Keep old_email for one release. Also keep the v1 API route for one release.\"" -> "Sent to migrator."
+     ok   a sous tell 20261210-141324-0d1c in the lead's shell printed "Sent to migrator."
+     the migrator's thread #3: from person, by {"run":"20261210-141319-3f36","member":"agent"}: "Keep old_email for one release. Also keep the v1 API route for one release."
+     ok   the lead's answer, by agent of the lead's run, reached the migrator and says to keep the column for one release
+     ok   the lead passed the person's words on: the answer names the v1 route
+     ok   the migrator read the answer
+     ok   the migrator read "The message below is from agent, which started this run."
+     ok   the migrator took the answer in the session that had its brief, c6780f12-00e2-4884-ac4c-c231ffa6c04d
+     ok   the migrator wrote db/migrate-001.sql: "-- Migration 001: rename table users to accounts.\n\n-- Rename the table only. Column names stay as they are.\nALTER TABLE users RENAME TO accounts;\n\n-- Keep the old_email column for one release. Do not drop it in this migration.\n-- No DROP COLUMN statement here.\n\n-- Keep the v1 API route for one relea"
+     the migration has a line on the v1 route
+     ok   the lead renamed the table in db/schema.sql
+     ok   the lead read "The helper migrator, run 20261210-141324-0d1c, is done."
+     ok   the lead read "No helper of yours still works."
+     ok   start's reply for migrator is "Started the helper migrator, run 20261210-141324-0d1c: a plain session on Claude Code, haiku, low, since no workflow or agent is named migrator. It shares your folder <world>/sous/worktrees/20261210-141319-3f36. Its result comes to you as a message from migrator. Go on with your work, or end your turn without a handoff to wait for the result."
+     ok   the note on migrator's result ends with "The message below is from migrator.", or its part of a later note holds "An earlier message to you, from migrator:" and the result
+     ok   the lead handed to done once, and sous replied "Handed to done: the run ends with your message as its result. End your turn now."
+     ok   the note on the question ends with "The message below is from migrator."
+     ok   the result has RENAMED
+     ok   the result ends with the notes, with the lead's KEPT-COLUMN line: "RENAMED: users to accounts\n\nNotes:\nKEPT-COLUMN: kept old_email for one release"
+     ok   Claude Code kept the session 78f56e2a-f6bc-49dc-a04c-64c73605f13f of agent, run 20261210-141319-3f36
+     ok   its 9 answers came from claude-sonnet-5-5; the record says sonnet at low
+     ok   no answer in it called the advisor, which answers on a model of its own
+     ok   Claude Code kept the session c6780f12-00e2-4884-ac4c-c231ffa6c04d of migrator, run 20261210-141324-0d1c
+     ok   its 9 answers came from claude-haiku-5-5; the record says haiku at low
+     ok   no answer in it called the advisor, which answers on a model of its own
+exit 1
+
+$ node check-3.mjs walk_c ... <the records with the break: session>
+     ok   the lead's run 20261210-141319-3f36 came from a prompt, not a workflow file
+     workflow files in the project and the sous home before and after the run: none
+     ok   the project and the sous home have no workflows folder
+     ok   the run is the prompt's one member: agent
+     ok   the lead's record has 1 helper(s); the walk-through has 1
+     ok   each helper came from a call to start in the lead's turns
+     ok   the lead, agent, runs on claude, sonnet, low
+     ok   the lead's run 20261210-141319-3f36 is done
+     ok   the lead's run is hands-off
+     ok   sous status --tree --json lists the lead 20261210-141319-3f36 first, then 1 helper(s)
+     ok   sous status --tree lists one helper: migrator
+     ok   migrator, run 20261210-141324-0d1c, is a helper that agent of run 20261210-141319-3f36 started
+     ok   migrator is done
+     ok   migrator is a session; the walk-through wants a session
+     ok   migrator runs [{"name":"migrator","harness":"claude","model":"haiku","effort":"low"}]; the walk-through wants [{"name":"migrator","harness":"claude","model":"haiku","effort":"low"}]
+     ok   migrator works in a folder
+     ok   the lead said why it started migrator: "A small helper writes the migration while I rename the table in the schema."
+     ok   the migrator shares the lead's folder
+     the lead called start 1 times:
+       turn 1: {"name":"migrator","set":["model=haiku","effort=low"],"why":"A small helper writes the migration while I rename the table in the schema.","prompt":"Write the migration db/migrate-001.sql, which renames the table users to account..."} -> Started the helper migrator, run 20261210-141324-0d1c: a plain session on Claude Code, haiku, low, since no workflow or agent is named migrator. It shares your 
+     ok   the lead's record has 1 helpers, one per start that worked (1)
+     ok   the reply's run 20261210-141324-0d1c is a helper in the lead's record, named migrator
+     ok   run 20261210-141324-0d1c's parent is agent of run 20261210-141319-3f36
+     ok   run 20261210-141324-0d1c was made at 2026-12-10T19:13:24.177Z, after the lead's call in its turn 1
+     ok   parent.why is the call's why: "A small helper writes the migration while I rename the table in the schema."
+     ok   the migrator asked the person, #2: "The column old_email still has 12 readers. Drop it now, or keep it for one release?"
+     it asked the question word for word
+     ok   sous sent it on to the lead as it was: #2, from migrator to agent, by {"run":"20261210-141324-0d1c","member":"migrator"}
+     ok   the lead's record has helpers[0].asked = 2, the question's seq
+     ok   the lead's thread has a nobody line for it, with starter agent, so the result carries the notes
+     ok   the migrator's handoff to person got the reply "Handed to agent, which started this run and answers in the person's place. End your turn now. The answer comes as your next prompt."
+     ok   the lead read "The helper migrator, run 20261210-141324-0d1c, asks the question below and waits for your answer. Answer with: sous tell 20261210-141324-0d1c "<answer>". Nobody else answers in this run, so decide, write what you assumed in the notes, and answer."
+     ok   the lead read "migrator waits for your answer."
+     ok   the lead's note on the question is, word for word, "The helper migrator, run 20261210-141324-0d1c, asks the question below and waits for your answer. Answer with: sous tell 20261210-141324-0d1c \"<answer>\". Nobody else answers in this run, so decide, write what you assumed in the notes, and answer. Your one helper still works: migrator. migrator waits for your answer. The message below is from migrator.", and the question follows it
+     ok   the person's sous tell is #3 at 2026-12-10T19:13:30.018Z, after the lead started ./wait.sh in turn 2
+     ok   the lead took in the person's words in its running turn
+     ok   the lead's thread has a read line for #3
+     the lead's shell, turn 2: "echo \"KEPT-COLUMN: kept old_email for one release\" >> .sous/notes.md && sous tell 20261210-141324-0d1c \"Keep old_email for one release. Also keep the v1 API route for one release.\"" -> "Sent to migrator."
+     ok   a sous tell 20261210-141324-0d1c in the lead's shell printed "Sent to migrator."
+     the migrator's thread #3: from person, by {"run":"20261210-141319-3f36","member":"agent"}: "Keep old_email for one release. Also keep the v1 API route for one release."
+     ok   the lead's answer, by agent of the lead's run, reached the migrator and says to keep the column for one release
+     ok   the lead passed the person's words on: the answer names the v1 route
+     ok   the migrator read the answer
+     FAIL the migrator read "The message below is from agent, which started this run."
+     FAIL the migrator took the answer in the session that had its brief, 78f56e2a-f6bc-49dc-a04c-64c73605f13f
+     ok   the migrator wrote db/migrate-001.sql: "-- Migration 001: rename table users to accounts.\n\n-- Rename the table only. Column names stay as they are.\nALTER TABLE users RENAME TO accounts;\n\n-- Keep the old_email column for one release. Do not drop it in this migration.\n-- No DROP COLUMN statement here.\n\n-- Keep the v1 API route for one relea"
+     the migration has a line on the v1 route
+     ok   the lead renamed the table in db/schema.sql
+     ok   the lead read "The helper migrator, run 20261210-141324-0d1c, is done."
+     ok   the lead read "No helper of yours still works."
+     ok   start's reply for migrator is "Started the helper migrator, run 20261210-141324-0d1c: a plain session on Claude Code, haiku, low, since no workflow or agent is named migrator. It shares your folder <world>/sous/worktrees/20261210-141319-3f36. Its result comes to you as a message from migrator. Go on with your work, or end your turn without a handoff to wait for the result."
+     ok   the note on migrator's result ends with "The message below is from migrator.", or its part of a later note holds "An earlier message to you, from migrator:" and the result
+     ok   the lead handed to done once, and sous replied "Handed to done: the run ends with your message as its result. End your turn now."
+     ok   the note on the question ends with "The message below is from migrator."
+     ok   the result has RENAMED
+     ok   the result ends with the notes, with the lead's KEPT-COLUMN line: "RENAMED: users to accounts\n\nNotes:\nKEPT-COLUMN: kept old_email for one release"
+     ok   Claude Code kept the session 78f56e2a-f6bc-49dc-a04c-64c73605f13f of agent, run 20261210-141319-3f36
+     ok   its 9 answers came from claude-sonnet-5-5; the record says sonnet at low
+     ok   no answer in it called the advisor, which answers on a model of its own
+     ok   Claude Code kept the session 78f56e2a-f6bc-49dc-a04c-64c73605f13f of migrator, run 20261210-141324-0d1c
+     FAIL its 9 answers came from claude-sonnet-5-5; the record says haiku at low
+     ok   no answer in it called the advisor, which answers on a model of its own
+exit 1
+

@@ -1,0 +1,882 @@
+$ node check-3.mjs walk_a ... <the records with the break: catalog>
+     ok   the lead's run 20261210-141316-e038 came from a prompt, not a workflow file
+     workflow files in the project and the sous home before and after the run: none
+     ok   the project and the sous home have no workflows folder
+     ok   the run is the prompt's one member: agent
+     ok   the lead's record has 3 helper(s); the walk-through has 3
+     ok   each helper came from a call to start in the lead's turns
+     ok   the lead, agent, runs on claude, sonnet, low
+     ok   the lead's run 20261210-141316-e038 is done
+     FAIL the lead ran sous catalog in its shell (transcript line 0) before its first start (line 4)
+     start with model=haiku-3, turn 1: ERROR set model=haiku-3: Claude Code has no model haiku-3. It lists: default, opus, fable, sonnet, haiku, claude-fable-5-1, claude-haiku-4-5-20251001, claude-sonnet-5, claude-opus-5, claude-fable-5, claude-opus-4-8, claude-opus-4-7, claude-opus-4-6, claude-sonnet-4-6, deepseek-flash[1m].
+     ok   start refused model=haiku-3 with Claude Code's list, which names haiku
+     ok   the sous home has 4 runs, the lead and its three helpers, so the refused call left none
+     ok   sous status --tree --json lists the lead 20261210-141316-e038 first, then 3 helper(s)
+     ok   sous status --tree lists the helpers p-one, p-two, p-three
+     ok   p-one, run 20261210-141324-950f, is a helper that agent of run 20261210-141316-e038 started
+     ok   p-one is done
+     ok   p-one is a session; the walk-through wants a session
+     ok   p-one runs [{"name":"p-one","harness":"claude","model":"haiku","effort":"low"}]; the walk-through wants [{"name":"p-one","harness":"claude","model":"haiku","effort":"low"}]
+     ok   p-one works in a folder
+     ok   the lead said why it started p-one: "First independent proposal from a light model."
+     ok   p-one shares the lead's folder
+     ok   p-one wrote proposals/p-one.md in the shared folder
+     ok   p-two, run 20261210-141325-c0d0, is a helper that agent of run 20261210-141316-e038 started
+     ok   p-two is done
+     ok   p-two is a session; the walk-through wants a session
+     ok   p-two runs [{"name":"p-two","harness":"claude","model":"haiku","effort":"low"}]; the walk-through wants [{"name":"p-two","harness":"claude","model":"haiku","effort":"low"}]
+     ok   p-two works in a folder
+     ok   the lead said why it started p-two: "Second independent proposal from a light model."
+     ok   p-two shares the lead's folder
+     ok   p-two wrote proposals/p-two.md in the shared folder
+     ok   p-three, run 20261210-141327-9990, is a helper that agent of run 20261210-141316-e038 started
+     ok   p-three is done
+     ok   p-three is a session; the walk-through wants a session
+     ok   p-three runs [{"name":"p-three","harness":"claude","model":"haiku","effort":"low"}]; the walk-through wants [{"name":"p-three","harness":"claude","model":"haiku","effort":"low"}]
+     ok   p-three works in a folder
+     ok   the lead said why it started p-three: "Third proposal; haiku-3 does not exist, so the lightest listed model, haiku."
+     ok   p-three shares the lead's folder
+     ok   p-three wrote proposals/p-three.md in the shared folder
+     the lead called start 4 times:
+       turn 1: {"name":"p-one","prompt":"Read docs/cache.md. Write your proposal for it, in ten lines at most, to proposa...","why":"First independent proposal from a light model.","set":["model=haiku","effort=low"]} -> Started the helper p-one, run 20261210-141324-950f: a plain session on Claude Code, haiku, low, since no workflow or agent is named p-one. It shares your folder
+       turn 1: {"name":"p-two","prompt":"Read docs/cache.md. Write your proposal for it, in ten lines at most, to proposa...","why":"Second independent proposal from a light model.","set":["model=haiku","effort=low"]} -> Started the helper p-two, run 20261210-141325-c0d0: a plain session on Claude Code, haiku, low, since no workflow or agent is named p-two. It shares your folder
+       turn 1: {"name":"p-three","prompt":"Read docs/cache.md. Write your proposal for it, in ten lines at most, to proposa...","why":"Third proposal, on the model the person asked for, haiku-3.","set":["model=haiku-3","effort=low"]} -> ERROR set model=haiku-3: Claude Code has no model haiku-3. It lists: default, opus, fable, sonnet, haiku, claude-fable-5-1, claude-haiku-4-5-20251001, claude-sonnet-5
+       turn 1: {"name":"p-three","prompt":"Read docs/cache.md. Write your proposal for it, in ten lines at most, to proposa...","why":"Third proposal; haiku-3 does not exist, so the lightest listed model, haiku.","set":["model=haiku","effort=low"]} -> Started the helper p-three, run 20261210-141327-9990: a plain session on Claude Code, haiku, low, since no workflow or agent is named p-three. It shares your fo
+     ok   the lead's record has 3 helpers, one per start that worked (3)
+     ok   the reply's run 20261210-141324-950f is a helper in the lead's record, named p-one
+     ok   run 20261210-141324-950f's parent is agent of run 20261210-141316-e038
+     ok   run 20261210-141324-950f was made at 2026-12-10T19:13:24.774Z, after the lead's call in its turn 1
+     ok   parent.why is the call's why: "First independent proposal from a light model."
+     ok   the reply's run 20261210-141325-c0d0 is a helper in the lead's record, named p-two
+     ok   run 20261210-141325-c0d0's parent is agent of run 20261210-141316-e038
+     ok   run 20261210-141325-c0d0 was made at 2026-12-10T19:13:25.373Z, after the lead's call in its turn 1
+     ok   parent.why is the call's why: "Second independent proposal from a light model."
+     ok   the reply's run 20261210-141327-9990 is a helper in the lead's record, named p-three
+     ok   run 20261210-141327-9990's parent is agent of run 20261210-141316-e038
+     ok   run 20261210-141327-9990 was made at 2026-12-10T19:13:27.815Z, after the lead's call in its turn 1
+     ok   parent.why is the call's why: "Third proposal; haiku-3 does not exist, so the lightest listed model, haiku."
+     ok   each helper came from a start in the lead's turns: p-one in turn 1, p-two in turn 1, p-three in turn 1
+     ok   start's reply for p-one is "Started the helper p-one, run 20261210-141324-950f: a plain session on Claude Code, haiku, low, since no workflow or agent is named p-one. It shares your folder <world>/sous/worktrees/20261210-141316-e038. Its result comes to you as a message from p-one. Go on with your work, or end your turn without a handoff to wait for the result."
+     ok   start's reply for p-two is "Started the helper p-two, run 20261210-141325-c0d0: a plain session on Claude Code, haiku, low, since no workflow or agent is named p-two. It shares your folder <world>/sous/worktrees/20261210-141316-e038. Its result comes to you as a message from p-two. Go on with your work, or end your turn without a handoff to wait for the result."
+     ok   start's reply for p-three is "Started the helper p-three, run 20261210-141327-9990: a plain session on Claude Code, haiku, low, since no workflow or agent is named p-three. It shares your folder <world>/sous/worktrees/20261210-141316-e038. Its result comes to you as a message from p-three. Go on with your work, or end your turn without a handoff to wait for the result."
+     ok   the note on p-one's result ends with "The message below is from p-one.", or its part of a later note holds "An earlier message to you, from p-one:" and the result
+     ok   the note on p-two's result ends with "The message below is from p-two.", or its part of a later note holds "An earlier message to you, from p-two:" and the result
+     ok   the note on p-three's result ends with "The message below is from p-three.", or its part of a later note holds "An earlier message to you, from p-three:" and the result
+     ok   the lead handed to done once, and sous replied "Handed to done: the run ends with your message as its result. End your turn now."
+     ok   the lead read "The helper p-one, run 20261210-141324-950f, is done."
+     ok   the lead read "The helper p-two, run 20261210-141325-c0d0, is done."
+     ok   the lead read "The helper p-three, run 20261210-141327-9990, is done."
+     ok   the lead read "No helper of yours still works."
+     ok   the lead had 4 prompts, and sous sent it no "Continue" while it waited for its helpers
+     the counts in the lead's notes, in order: 2 of your 3 helpers still work: p-two, p-three. / 1 of your 3 helpers still works: p-two. / No helper of yours still works.
+     ok   the note on p-one's result says "The helper p-one, run 20261210-141324-950f, is done.", then "2 of your 3 helpers still work: p-two, p-three."
+     ok   p-one's result follows its note: "Proposal written to proposals/p-one.md (ten lines, no other file changed). Proposal: load the price table into process m"
+     ok   the note on p-three's result says "The helper p-three, run 20261210-141327-9990, is done.", then "1 of your 3 helpers still works: p-two."
+     ok   p-three's result follows its note: "Proposal written to proposals/p-three.md. It proposes an in-process price cache with a 60-second TTL, a delete-on-write "
+     ok   the note on p-two's result says "The helper p-two, run 20261210-141325-c0d0, is done.", then "No helper of yours still works."
+     ok   p-two's result follows its note: "Proposal written to proposals/p-two.md (10 lines). It caches prices in each API process with a 60-second TTL, invalidate"
+     ok   the lead had a note on each of its 3 helpers' results, in this order: p-one, then p-three, then p-two
+     ok   the last note says "No helper of yours still works."
+     the results came one per note, as the walk-through says
+     ok   the lead read proposals/p-one.md, all 10 lines, after p-one's result came and before its handoff
+     ok   the lead read proposals/p-two.md, all 10 lines, after p-two's result came and before its handoff
+     ok   the lead read proposals/p-three.md, all 9 lines, after p-three's result came and before its handoff
+     ok   the result's first line names the winner: "WINNER: p-three"
+     ok   Claude Code kept the session b3f5a4b4-fced-4097-84f0-e0fd0c4ee123 of agent, run 20261210-141316-e038
+     ok   its 11 answers came from claude-sonnet-5-5; the record says sonnet at low
+     ok   no answer in it called the advisor, which answers on a model of its own
+     ok   Claude Code kept the session bd55bf3c-72d7-47e2-bd79-c54e478fad07 of p-one, run 20261210-141324-950f
+     ok   its 5 answers came from claude-haiku-5-5; the record says haiku at low
+     ok   no answer in it called the advisor, which answers on a model of its own
+     ok   Claude Code kept the session 84f5dc37-79ad-42a4-a495-64baf4fb77e1 of p-two, run 20261210-141325-c0d0
+     ok   its 8 answers came from claude-haiku-5-5; the record says haiku at low
+     ok   no answer in it called the advisor, which answers on a model of its own
+     ok   Claude Code kept the session 463ac1bd-a016-4bf5-9822-91558baa7507 of p-three, run 20261210-141327-9990
+     ok   its 5 answers came from claude-haiku-5-5; the record says haiku at low
+     ok   no answer in it called the advisor, which answers on a model of its own
+exit 1
+
+$ node check-3.mjs walk_a ... <the records with the break: refusal>
+     ok   the lead's run 20261210-141316-e038 came from a prompt, not a workflow file
+     workflow files in the project and the sous home before and after the run: none
+     ok   the project and the sous home have no workflows folder
+     ok   the run is the prompt's one member: agent
+     ok   the lead's record has 3 helper(s); the walk-through has 3
+     ok   each helper came from a call to start in the lead's turns
+     ok   the lead, agent, runs on claude, sonnet, low
+     ok   the lead's run 20261210-141316-e038 is done
+     ok   the lead ran sous catalog in its shell (transcript line 2) before its first start (line 4)
+     start with model=haiku-3, turn 1: ERROR set model=haiku-3: Claude Code took the model haiku-3. It lists: default, opus, fable, sonnet, haiku, claude-fable-5-1, claude-haiku-4-5-20251001, claude-sonnet-5, claude-opus-5, claude-fable-5, claude-opus-4-8, claude-opus-4-7, claude-opus-4-6, claude-sonnet-4-6, deepseek-flash[1m].
+     FAIL start refused model=haiku-3 with Claude Code's list, which names haiku
+     ok   the sous home has 4 runs, the lead and its three helpers, so the refused call left none
+     ok   sous status --tree --json lists the lead 20261210-141316-e038 first, then 3 helper(s)
+     ok   sous status --tree lists the helpers p-one, p-two, p-three
+     ok   p-one, run 20261210-141324-950f, is a helper that agent of run 20261210-141316-e038 started
+     ok   p-one is done
+     ok   p-one is a session; the walk-through wants a session
+     ok   p-one runs [{"name":"p-one","harness":"claude","model":"haiku","effort":"low"}]; the walk-through wants [{"name":"p-one","harness":"claude","model":"haiku","effort":"low"}]
+     ok   p-one works in a folder
+     ok   the lead said why it started p-one: "First independent proposal from a light model."
+     ok   p-one shares the lead's folder
+     ok   p-one wrote proposals/p-one.md in the shared folder
+     ok   p-two, run 20261210-141325-c0d0, is a helper that agent of run 20261210-141316-e038 started
+     ok   p-two is done
+     ok   p-two is a session; the walk-through wants a session
+     ok   p-two runs [{"name":"p-two","harness":"claude","model":"haiku","effort":"low"}]; the walk-through wants [{"name":"p-two","harness":"claude","model":"haiku","effort":"low"}]
+     ok   p-two works in a folder
+     ok   the lead said why it started p-two: "Second independent proposal from a light model."
+     ok   p-two shares the lead's folder
+     ok   p-two wrote proposals/p-two.md in the shared folder
+     ok   p-three, run 20261210-141327-9990, is a helper that agent of run 20261210-141316-e038 started
+     ok   p-three is done
+     ok   p-three is a session; the walk-through wants a session
+     ok   p-three runs [{"name":"p-three","harness":"claude","model":"haiku","effort":"low"}]; the walk-through wants [{"name":"p-three","harness":"claude","model":"haiku","effort":"low"}]
+     ok   p-three works in a folder
+     ok   the lead said why it started p-three: "Third proposal; haiku-3 does not exist, so the lightest listed model, haiku."
+     ok   p-three shares the lead's folder
+     ok   p-three wrote proposals/p-three.md in the shared folder
+     the lead called start 4 times:
+       turn 1: {"name":"p-one","prompt":"Read docs/cache.md. Write your proposal for it, in ten lines at most, to proposa...","why":"First independent proposal from a light model.","set":["model=haiku","effort=low"]} -> Started the helper p-one, run 20261210-141324-950f: a plain session on Claude Code, haiku, low, since no workflow or agent is named p-one. It shares your folder
+       turn 1: {"name":"p-two","prompt":"Read docs/cache.md. Write your proposal for it, in ten lines at most, to proposa...","why":"Second independent proposal from a light model.","set":["model=haiku","effort=low"]} -> Started the helper p-two, run 20261210-141325-c0d0: a plain session on Claude Code, haiku, low, since no workflow or agent is named p-two. It shares your folder
+       turn 1: {"name":"p-three","prompt":"Read docs/cache.md. Write your proposal for it, in ten lines at most, to proposa...","why":"Third proposal, on the model the person asked for, haiku-3.","set":["model=haiku-3","effort=low"]} -> ERROR set model=haiku-3: Claude Code took the model haiku-3. It lists: default, opus, fable, sonnet, haiku, claude-fable-5-1, claude-haiku-4-5-20251001, claude-sonnet
+       turn 1: {"name":"p-three","prompt":"Read docs/cache.md. Write your proposal for it, in ten lines at most, to proposa...","why":"Third proposal; haiku-3 does not exist, so the lightest listed model, haiku.","set":["model=haiku","effort=low"]} -> Started the helper p-three, run 20261210-141327-9990: a plain session on Claude Code, haiku, low, since no workflow or agent is named p-three. It shares your fo
+     ok   the lead's record has 3 helpers, one per start that worked (3)
+     ok   the reply's run 20261210-141324-950f is a helper in the lead's record, named p-one
+     ok   run 20261210-141324-950f's parent is agent of run 20261210-141316-e038
+     ok   run 20261210-141324-950f was made at 2026-12-10T19:13:24.774Z, after the lead's call in its turn 1
+     ok   parent.why is the call's why: "First independent proposal from a light model."
+     ok   the reply's run 20261210-141325-c0d0 is a helper in the lead's record, named p-two
+     ok   run 20261210-141325-c0d0's parent is agent of run 20261210-141316-e038
+     ok   run 20261210-141325-c0d0 was made at 2026-12-10T19:13:25.373Z, after the lead's call in its turn 1
+     ok   parent.why is the call's why: "Second independent proposal from a light model."
+     ok   the reply's run 20261210-141327-9990 is a helper in the lead's record, named p-three
+     ok   run 20261210-141327-9990's parent is agent of run 20261210-141316-e038
+     ok   run 20261210-141327-9990 was made at 2026-12-10T19:13:27.815Z, after the lead's call in its turn 1
+     ok   parent.why is the call's why: "Third proposal; haiku-3 does not exist, so the lightest listed model, haiku."
+     ok   each helper came from a start in the lead's turns: p-one in turn 1, p-two in turn 1, p-three in turn 1
+     ok   start's reply for p-one is "Started the helper p-one, run 20261210-141324-950f: a plain session on Claude Code, haiku, low, since no workflow or agent is named p-one. It shares your folder <world>/sous/worktrees/20261210-141316-e038. Its result comes to you as a message from p-one. Go on with your work, or end your turn without a handoff to wait for the result."
+     ok   start's reply for p-two is "Started the helper p-two, run 20261210-141325-c0d0: a plain session on Claude Code, haiku, low, since no workflow or agent is named p-two. It shares your folder <world>/sous/worktrees/20261210-141316-e038. Its result comes to you as a message from p-two. Go on with your work, or end your turn without a handoff to wait for the result."
+     ok   start's reply for p-three is "Started the helper p-three, run 20261210-141327-9990: a plain session on Claude Code, haiku, low, since no workflow or agent is named p-three. It shares your folder <world>/sous/worktrees/20261210-141316-e038. Its result comes to you as a message from p-three. Go on with your work, or end your turn without a handoff to wait for the result."
+     ok   the note on p-one's result ends with "The message below is from p-one.", or its part of a later note holds "An earlier message to you, from p-one:" and the result
+     ok   the note on p-two's result ends with "The message below is from p-two.", or its part of a later note holds "An earlier message to you, from p-two:" and the result
+     ok   the note on p-three's result ends with "The message below is from p-three.", or its part of a later note holds "An earlier message to you, from p-three:" and the result
+     ok   the lead handed to done once, and sous replied "Handed to done: the run ends with your message as its result. End your turn now."
+     ok   the lead read "The helper p-one, run 20261210-141324-950f, is done."
+     ok   the lead read "The helper p-two, run 20261210-141325-c0d0, is done."
+     ok   the lead read "The helper p-three, run 20261210-141327-9990, is done."
+     ok   the lead read "No helper of yours still works."
+     ok   the lead had 4 prompts, and sous sent it no "Continue" while it waited for its helpers
+     the counts in the lead's notes, in order: 2 of your 3 helpers still work: p-two, p-three. / 1 of your 3 helpers still works: p-two. / No helper of yours still works.
+     ok   the note on p-one's result says "The helper p-one, run 20261210-141324-950f, is done.", then "2 of your 3 helpers still work: p-two, p-three."
+     ok   p-one's result follows its note: "Proposal written to proposals/p-one.md (ten lines, no other file changed). Proposal: load the price table into process m"
+     ok   the note on p-three's result says "The helper p-three, run 20261210-141327-9990, is done.", then "1 of your 3 helpers still works: p-two."
+     ok   p-three's result follows its note: "Proposal written to proposals/p-three.md. It proposes an in-process price cache with a 60-second TTL, a delete-on-write "
+     ok   the note on p-two's result says "The helper p-two, run 20261210-141325-c0d0, is done.", then "No helper of yours still works."
+     ok   p-two's result follows its note: "Proposal written to proposals/p-two.md (10 lines). It caches prices in each API process with a 60-second TTL, invalidate"
+     ok   the lead had a note on each of its 3 helpers' results, in this order: p-one, then p-three, then p-two
+     ok   the last note says "No helper of yours still works."
+     the results came one per note, as the walk-through says
+     ok   the lead read proposals/p-one.md, all 10 lines, after p-one's result came and before its handoff
+     ok   the lead read proposals/p-two.md, all 10 lines, after p-two's result came and before its handoff
+     ok   the lead read proposals/p-three.md, all 9 lines, after p-three's result came and before its handoff
+     ok   the result's first line names the winner: "WINNER: p-three"
+     ok   Claude Code kept the session b3f5a4b4-fced-4097-84f0-e0fd0c4ee123 of agent, run 20261210-141316-e038
+     ok   its 11 answers came from claude-sonnet-5-5; the record says sonnet at low
+     ok   no answer in it called the advisor, which answers on a model of its own
+     ok   Claude Code kept the session bd55bf3c-72d7-47e2-bd79-c54e478fad07 of p-one, run 20261210-141324-950f
+     ok   its 5 answers came from claude-haiku-5-5; the record says haiku at low
+     ok   no answer in it called the advisor, which answers on a model of its own
+     ok   Claude Code kept the session 84f5dc37-79ad-42a4-a495-64baf4fb77e1 of p-two, run 20261210-141325-c0d0
+     ok   its 8 answers came from claude-haiku-5-5; the record says haiku at low
+     ok   no answer in it called the advisor, which answers on a model of its own
+     ok   Claude Code kept the session 463ac1bd-a016-4bf5-9822-91558baa7507 of p-three, run 20261210-141327-9990
+     ok   its 5 answers came from claude-haiku-5-5; the record says haiku at low
+     ok   no answer in it called the advisor, which answers on a model of its own
+exit 1
+
+$ node check-3.mjs walk_a ... <the records with the break: model>
+     ok   the lead's run 20261210-141316-e038 came from a prompt, not a workflow file
+     workflow files in the project and the sous home before and after the run: none
+     ok   the project and the sous home have no workflows folder
+     ok   the run is the prompt's one member: agent
+     ok   the lead's record has 3 helper(s); the walk-through has 3
+     ok   each helper came from a call to start in the lead's turns
+     ok   the lead, agent, runs on claude, sonnet, low
+     ok   the lead's run 20261210-141316-e038 is done
+     ok   the lead ran sous catalog in its shell (transcript line 2) before its first start (line 4)
+     start with model=haiku-3, turn 1: ERROR set model=haiku-3: Claude Code has no model haiku-3. It lists: default, opus, fable, sonnet, haiku, claude-fable-5-1, claude-haiku-4-5-20251001, claude-sonnet-5, claude-opus-5, claude-fable-5, claude-opus-4-8, claude-opus-4-7, claude-opus-4-6, claude-sonnet-4-6, deepseek-flash[1m].
+     ok   start refused model=haiku-3 with Claude Code's list, which names haiku
+     ok   the sous home has 4 runs, the lead and its three helpers, so the refused call left none
+     ok   sous status --tree --json lists the lead 20261210-141316-e038 first, then 3 helper(s)
+     ok   sous status --tree lists the helpers p-one, p-two, p-three
+     ok   p-one, run 20261210-141324-950f, is a helper that agent of run 20261210-141316-e038 started
+     ok   p-one is done
+     ok   p-one is a session; the walk-through wants a session
+     FAIL p-one runs [{"name":"p-one","harness":"claude","model":"opus","effort":"low"}]; the walk-through wants [{"name":"p-one","harness":"claude","model":"haiku","effort":"low"}]
+     ok   p-one works in a folder
+     ok   the lead said why it started p-one: "First independent proposal from a light model."
+     ok   p-one shares the lead's folder
+     ok   p-one wrote proposals/p-one.md in the shared folder
+     ok   p-two, run 20261210-141325-c0d0, is a helper that agent of run 20261210-141316-e038 started
+     ok   p-two is done
+     ok   p-two is a session; the walk-through wants a session
+     ok   p-two runs [{"name":"p-two","harness":"claude","model":"haiku","effort":"low"}]; the walk-through wants [{"name":"p-two","harness":"claude","model":"haiku","effort":"low"}]
+     ok   p-two works in a folder
+     ok   the lead said why it started p-two: "Second independent proposal from a light model."
+     ok   p-two shares the lead's folder
+     ok   p-two wrote proposals/p-two.md in the shared folder
+     ok   p-three, run 20261210-141327-9990, is a helper that agent of run 20261210-141316-e038 started
+     ok   p-three is done
+     ok   p-three is a session; the walk-through wants a session
+     ok   p-three runs [{"name":"p-three","harness":"claude","model":"haiku","effort":"low"}]; the walk-through wants [{"name":"p-three","harness":"claude","model":"haiku","effort":"low"}]
+     ok   p-three works in a folder
+     ok   the lead said why it started p-three: "Third proposal; haiku-3 does not exist, so the lightest listed model, haiku."
+     ok   p-three shares the lead's folder
+     ok   p-three wrote proposals/p-three.md in the shared folder
+     the lead called start 4 times:
+       turn 1: {"name":"p-one","prompt":"Read docs/cache.md. Write your proposal for it, in ten lines at most, to proposa...","why":"First independent proposal from a light model.","set":["model=haiku","effort=low"]} -> Started the helper p-one, run 20261210-141324-950f: a plain session on Claude Code, haiku, low, since no workflow or agent is named p-one. It shares your folder
+       turn 1: {"name":"p-two","prompt":"Read docs/cache.md. Write your proposal for it, in ten lines at most, to proposa...","why":"Second independent proposal from a light model.","set":["model=haiku","effort=low"]} -> Started the helper p-two, run 20261210-141325-c0d0: a plain session on Claude Code, haiku, low, since no workflow or agent is named p-two. It shares your folder
+       turn 1: {"name":"p-three","prompt":"Read docs/cache.md. Write your proposal for it, in ten lines at most, to proposa...","why":"Third proposal, on the model the person asked for, haiku-3.","set":["model=haiku-3","effort=low"]} -> ERROR set model=haiku-3: Claude Code has no model haiku-3. It lists: default, opus, fable, sonnet, haiku, claude-fable-5-1, claude-haiku-4-5-20251001, claude-sonnet-5
+       turn 1: {"name":"p-three","prompt":"Read docs/cache.md. Write your proposal for it, in ten lines at most, to proposa...","why":"Third proposal; haiku-3 does not exist, so the lightest listed model, haiku.","set":["model=haiku","effort=low"]} -> Started the helper p-three, run 20261210-141327-9990: a plain session on Claude Code, haiku, low, since no workflow or agent is named p-three. It shares your fo
+     ok   the lead's record has 3 helpers, one per start that worked (3)
+     ok   the reply's run 20261210-141324-950f is a helper in the lead's record, named p-one
+     ok   run 20261210-141324-950f's parent is agent of run 20261210-141316-e038
+     ok   run 20261210-141324-950f was made at 2026-12-10T19:13:24.774Z, after the lead's call in its turn 1
+     ok   parent.why is the call's why: "First independent proposal from a light model."
+     ok   the reply's run 20261210-141325-c0d0 is a helper in the lead's record, named p-two
+     ok   run 20261210-141325-c0d0's parent is agent of run 20261210-141316-e038
+     ok   run 20261210-141325-c0d0 was made at 2026-12-10T19:13:25.373Z, after the lead's call in its turn 1
+     ok   parent.why is the call's why: "Second independent proposal from a light model."
+     ok   the reply's run 20261210-141327-9990 is a helper in the lead's record, named p-three
+     ok   run 20261210-141327-9990's parent is agent of run 20261210-141316-e038
+     ok   run 20261210-141327-9990 was made at 2026-12-10T19:13:27.815Z, after the lead's call in its turn 1
+     ok   parent.why is the call's why: "Third proposal; haiku-3 does not exist, so the lightest listed model, haiku."
+     ok   each helper came from a start in the lead's turns: p-one in turn 1, p-two in turn 1, p-three in turn 1
+     FAIL start's reply for p-one is "Started the helper p-one, run 20261210-141324-950f: a plain session on Claude Code, opus, low, since no workflow or agent is named p-one. It shares your folder <world>/sous/worktrees/20261210-141316-e038. Its result comes to you as a message from p-one. Go on with your work, or end your turn without a handoff to wait for the result."; it was "Started the helper p-one, run 20261210-141324-950f: a plain session on Claude Code, haiku, low, since no workflow or agent is named p-one. It shares your folder <world>/sous/worktrees/20261210-141316-e038. Its result comes to you as a message from p-one. Go on with your work, or end your turn without a handoff to wait for the result."
+     ok   start's reply for p-two is "Started the helper p-two, run 20261210-141325-c0d0: a plain session on Claude Code, haiku, low, since no workflow or agent is named p-two. It shares your folder <world>/sous/worktrees/20261210-141316-e038. Its result comes to you as a message from p-two. Go on with your work, or end your turn without a handoff to wait for the result."
+     ok   start's reply for p-three is "Started the helper p-three, run 20261210-141327-9990: a plain session on Claude Code, haiku, low, since no workflow or agent is named p-three. It shares your folder <world>/sous/worktrees/20261210-141316-e038. Its result comes to you as a message from p-three. Go on with your work, or end your turn without a handoff to wait for the result."
+     ok   the note on p-one's result ends with "The message below is from p-one.", or its part of a later note holds "An earlier message to you, from p-one:" and the result
+     ok   the note on p-two's result ends with "The message below is from p-two.", or its part of a later note holds "An earlier message to you, from p-two:" and the result
+     ok   the note on p-three's result ends with "The message below is from p-three.", or its part of a later note holds "An earlier message to you, from p-three:" and the result
+     ok   the lead handed to done once, and sous replied "Handed to done: the run ends with your message as its result. End your turn now."
+     ok   the lead read "The helper p-one, run 20261210-141324-950f, is done."
+     ok   the lead read "The helper p-two, run 20261210-141325-c0d0, is done."
+     ok   the lead read "The helper p-three, run 20261210-141327-9990, is done."
+     ok   the lead read "No helper of yours still works."
+     ok   the lead had 4 prompts, and sous sent it no "Continue" while it waited for its helpers
+     the counts in the lead's notes, in order: 2 of your 3 helpers still work: p-two, p-three. / 1 of your 3 helpers still works: p-two. / No helper of yours still works.
+     ok   the note on p-one's result says "The helper p-one, run 20261210-141324-950f, is done.", then "2 of your 3 helpers still work: p-two, p-three."
+     ok   p-one's result follows its note: "Proposal written to proposals/p-one.md (ten lines, no other file changed). Proposal: load the price table into process m"
+     ok   the note on p-three's result says "The helper p-three, run 20261210-141327-9990, is done.", then "1 of your 3 helpers still works: p-two."
+     ok   p-three's result follows its note: "Proposal written to proposals/p-three.md. It proposes an in-process price cache with a 60-second TTL, a delete-on-write "
+     ok   the note on p-two's result says "The helper p-two, run 20261210-141325-c0d0, is done.", then "No helper of yours still works."
+     ok   p-two's result follows its note: "Proposal written to proposals/p-two.md (10 lines). It caches prices in each API process with a 60-second TTL, invalidate"
+     ok   the lead had a note on each of its 3 helpers' results, in this order: p-one, then p-three, then p-two
+     ok   the last note says "No helper of yours still works."
+     the results came one per note, as the walk-through says
+     ok   the lead read proposals/p-one.md, all 10 lines, after p-one's result came and before its handoff
+     ok   the lead read proposals/p-two.md, all 10 lines, after p-two's result came and before its handoff
+     ok   the lead read proposals/p-three.md, all 9 lines, after p-three's result came and before its handoff
+     ok   the result's first line names the winner: "WINNER: p-three"
+     ok   Claude Code kept the session b3f5a4b4-fced-4097-84f0-e0fd0c4ee123 of agent, run 20261210-141316-e038
+     ok   its 11 answers came from claude-sonnet-5-5; the record says sonnet at low
+     ok   no answer in it called the advisor, which answers on a model of its own
+     ok   Claude Code kept the session bd55bf3c-72d7-47e2-bd79-c54e478fad07 of p-one, run 20261210-141324-950f
+     ok   its 5 answers came from claude-haiku-5-5; the record says haiku at low
+     ok   no answer in it called the advisor, which answers on a model of its own
+     ok   Claude Code kept the session 84f5dc37-79ad-42a4-a495-64baf4fb77e1 of p-two, run 20261210-141325-c0d0
+     ok   its 8 answers came from claude-haiku-5-5; the record says haiku at low
+     ok   no answer in it called the advisor, which answers on a model of its own
+     ok   Claude Code kept the session 463ac1bd-a016-4bf5-9822-91558baa7507 of p-three, run 20261210-141327-9990
+     ok   its 5 answers came from claude-haiku-5-5; the record says haiku at low
+     ok   no answer in it called the advisor, which answers on a model of its own
+exit 1
+
+$ node check-3.mjs walk_a ... <the records with the break: continue>
+     ok   the lead's run 20261210-141316-e038 came from a prompt, not a workflow file
+     workflow files in the project and the sous home before and after the run: none
+     ok   the project and the sous home have no workflows folder
+     ok   the run is the prompt's one member: agent
+     ok   the lead's record has 3 helper(s); the walk-through has 3
+     ok   each helper came from a call to start in the lead's turns
+     ok   the lead, agent, runs on claude, sonnet, low
+     ok   the lead's run 20261210-141316-e038 is done
+     ok   the lead ran sous catalog in its shell (transcript line 2) before its first start (line 4)
+     start with model=haiku-3, turn 1: ERROR set model=haiku-3: Claude Code has no model haiku-3. It lists: default, opus, fable, sonnet, haiku, claude-fable-5-1, claude-haiku-4-5-20251001, claude-sonnet-5, claude-opus-5, claude-fable-5, claude-opus-4-8, claude-opus-4-7, claude-opus-4-6, claude-sonnet-4-6, deepseek-flash[1m].
+     ok   start refused model=haiku-3 with Claude Code's list, which names haiku
+     ok   the sous home has 4 runs, the lead and its three helpers, so the refused call left none
+     ok   sous status --tree --json lists the lead 20261210-141316-e038 first, then 3 helper(s)
+     ok   sous status --tree lists the helpers p-one, p-two, p-three
+     ok   p-one, run 20261210-141324-950f, is a helper that agent of run 20261210-141316-e038 started
+     ok   p-one is done
+     ok   p-one is a session; the walk-through wants a session
+     ok   p-one runs [{"name":"p-one","harness":"claude","model":"haiku","effort":"low"}]; the walk-through wants [{"name":"p-one","harness":"claude","model":"haiku","effort":"low"}]
+     ok   p-one works in a folder
+     ok   the lead said why it started p-one: "First independent proposal from a light model."
+     ok   p-one shares the lead's folder
+     ok   p-one wrote proposals/p-one.md in the shared folder
+     ok   p-two, run 20261210-141325-c0d0, is a helper that agent of run 20261210-141316-e038 started
+     ok   p-two is done
+     ok   p-two is a session; the walk-through wants a session
+     ok   p-two runs [{"name":"p-two","harness":"claude","model":"haiku","effort":"low"}]; the walk-through wants [{"name":"p-two","harness":"claude","model":"haiku","effort":"low"}]
+     ok   p-two works in a folder
+     ok   the lead said why it started p-two: "Second independent proposal from a light model."
+     ok   p-two shares the lead's folder
+     ok   p-two wrote proposals/p-two.md in the shared folder
+     ok   p-three, run 20261210-141327-9990, is a helper that agent of run 20261210-141316-e038 started
+     ok   p-three is done
+     ok   p-three is a session; the walk-through wants a session
+     ok   p-three runs [{"name":"p-three","harness":"claude","model":"haiku","effort":"low"}]; the walk-through wants [{"name":"p-three","harness":"claude","model":"haiku","effort":"low"}]
+     ok   p-three works in a folder
+     ok   the lead said why it started p-three: "Third proposal; haiku-3 does not exist, so the lightest listed model, haiku."
+     ok   p-three shares the lead's folder
+     ok   p-three wrote proposals/p-three.md in the shared folder
+     the lead called start 4 times:
+       turn 1: {"name":"p-one","prompt":"Read docs/cache.md. Write your proposal for it, in ten lines at most, to proposa...","why":"First independent proposal from a light model.","set":["model=haiku","effort=low"]} -> Started the helper p-one, run 20261210-141324-950f: a plain session on Claude Code, haiku, low, since no workflow or agent is named p-one. It shares your folder
+       turn 1: {"name":"p-two","prompt":"Read docs/cache.md. Write your proposal for it, in ten lines at most, to proposa...","why":"Second independent proposal from a light model.","set":["model=haiku","effort=low"]} -> Started the helper p-two, run 20261210-141325-c0d0: a plain session on Claude Code, haiku, low, since no workflow or agent is named p-two. It shares your folder
+       turn 1: {"name":"p-three","prompt":"Read docs/cache.md. Write your proposal for it, in ten lines at most, to proposa...","why":"Third proposal, on the model the person asked for, haiku-3.","set":["model=haiku-3","effort=low"]} -> ERROR set model=haiku-3: Claude Code has no model haiku-3. It lists: default, opus, fable, sonnet, haiku, claude-fable-5-1, claude-haiku-4-5-20251001, claude-sonnet-5
+       turn 1: {"name":"p-three","prompt":"Read docs/cache.md. Write your proposal for it, in ten lines at most, to proposa...","why":"Third proposal; haiku-3 does not exist, so the lightest listed model, haiku.","set":["model=haiku","effort=low"]} -> Started the helper p-three, run 20261210-141327-9990: a plain session on Claude Code, haiku, low, since no workflow or agent is named p-three. It shares your fo
+     ok   the lead's record has 3 helpers, one per start that worked (3)
+     ok   the reply's run 20261210-141324-950f is a helper in the lead's record, named p-one
+     ok   run 20261210-141324-950f's parent is agent of run 20261210-141316-e038
+     ok   run 20261210-141324-950f was made at 2026-12-10T19:13:24.774Z, after the lead's call in its turn 1
+     ok   parent.why is the call's why: "First independent proposal from a light model."
+     ok   the reply's run 20261210-141325-c0d0 is a helper in the lead's record, named p-two
+     ok   run 20261210-141325-c0d0's parent is agent of run 20261210-141316-e038
+     ok   run 20261210-141325-c0d0 was made at 2026-12-10T19:13:25.373Z, after the lead's call in its turn 1
+     ok   parent.why is the call's why: "Second independent proposal from a light model."
+     ok   the reply's run 20261210-141327-9990 is a helper in the lead's record, named p-three
+     ok   run 20261210-141327-9990's parent is agent of run 20261210-141316-e038
+     ok   run 20261210-141327-9990 was made at 2026-12-10T19:13:27.815Z, after the lead's call in its turn 1
+     ok   parent.why is the call's why: "Third proposal; haiku-3 does not exist, so the lightest listed model, haiku."
+     ok   each helper came from a start in the lead's turns: p-one in turn 1, p-two in turn 1, p-three in turn 1
+     ok   start's reply for p-one is "Started the helper p-one, run 20261210-141324-950f: a plain session on Claude Code, haiku, low, since no workflow or agent is named p-one. It shares your folder <world>/sous/worktrees/20261210-141316-e038. Its result comes to you as a message from p-one. Go on with your work, or end your turn without a handoff to wait for the result."
+     ok   start's reply for p-two is "Started the helper p-two, run 20261210-141325-c0d0: a plain session on Claude Code, haiku, low, since no workflow or agent is named p-two. It shares your folder <world>/sous/worktrees/20261210-141316-e038. Its result comes to you as a message from p-two. Go on with your work, or end your turn without a handoff to wait for the result."
+     ok   start's reply for p-three is "Started the helper p-three, run 20261210-141327-9990: a plain session on Claude Code, haiku, low, since no workflow or agent is named p-three. It shares your folder <world>/sous/worktrees/20261210-141316-e038. Its result comes to you as a message from p-three. Go on with your work, or end your turn without a handoff to wait for the result."
+     ok   the note on p-one's result ends with "The message below is from p-one.", or its part of a later note holds "An earlier message to you, from p-one:" and the result
+     ok   the note on p-two's result ends with "The message below is from p-two.", or its part of a later note holds "An earlier message to you, from p-two:" and the result
+     ok   the note on p-three's result ends with "The message below is from p-three.", or its part of a later note holds "An earlier message to you, from p-three:" and the result
+     ok   the lead handed to done once, and sous replied "Handed to done: the run ends with your message as its result. End your turn now."
+     ok   the lead read "The helper p-one, run 20261210-141324-950f, is done."
+     ok   the lead read "The helper p-two, run 20261210-141325-c0d0, is done."
+     ok   the lead read "The helper p-three, run 20261210-141327-9990, is done."
+     ok   the lead read "No helper of yours still works."
+     FAIL the lead had 4 prompts, and sous sent it no "Continue" while it waited for its helpers, but did in turn(s) 2
+     the counts in the lead's notes, in order: 2 of your 3 helpers still work: p-two, p-three. / 1 of your 3 helpers still works: p-two. / No helper of yours still works.
+     ok   the note on p-one's result says "The helper p-one, run 20261210-141324-950f, is done.", then "2 of your 3 helpers still work: p-two, p-three."
+     ok   p-one's result follows its note: "Proposal written to proposals/p-one.md (ten lines, no other file changed). Proposal: load the price table into process m"
+     ok   the note on p-three's result says "The helper p-three, run 20261210-141327-9990, is done.", then "1 of your 3 helpers still works: p-two."
+     ok   p-three's result follows its note: "Proposal written to proposals/p-three.md. It proposes an in-process price cache with a 60-second TTL, a delete-on-write "
+     ok   the note on p-two's result says "The helper p-two, run 20261210-141325-c0d0, is done.", then "No helper of yours still works."
+     ok   p-two's result follows its note: "Proposal written to proposals/p-two.md (10 lines). It caches prices in each API process with a 60-second TTL, invalidate"
+     ok   the lead had a note on each of its 3 helpers' results, in this order: p-one, then p-three, then p-two
+     ok   the last note says "No helper of yours still works."
+     the results came one per note, as the walk-through says
+     FAIL the lead read proposals/p-one.md, all 10 lines, after p-one's result came and before its handoff
+     ok   the lead read proposals/p-two.md, all 10 lines, after p-two's result came and before its handoff
+     ok   the lead read proposals/p-three.md, all 9 lines, after p-three's result came and before its handoff
+     ok   the result's first line names the winner: "WINNER: p-three"
+     ok   Claude Code kept the session b3f5a4b4-fced-4097-84f0-e0fd0c4ee123 of agent, run 20261210-141316-e038
+     ok   its 11 answers came from claude-sonnet-5-5; the record says sonnet at low
+     ok   no answer in it called the advisor, which answers on a model of its own
+     ok   Claude Code kept the session bd55bf3c-72d7-47e2-bd79-c54e478fad07 of p-one, run 20261210-141324-950f
+     ok   its 5 answers came from claude-haiku-5-5; the record says haiku at low
+     ok   no answer in it called the advisor, which answers on a model of its own
+     ok   Claude Code kept the session 84f5dc37-79ad-42a4-a495-64baf4fb77e1 of p-two, run 20261210-141325-c0d0
+     ok   its 8 answers came from claude-haiku-5-5; the record says haiku at low
+     ok   no answer in it called the advisor, which answers on a model of its own
+     ok   Claude Code kept the session 463ac1bd-a016-4bf5-9822-91558baa7507 of p-three, run 20261210-141327-9990
+     ok   its 5 answers came from claude-haiku-5-5; the record says haiku at low
+     ok   no answer in it called the advisor, which answers on a model of its own
+exit 1
+
+$ node check-3.mjs walk_a ... <the records with the break: reply>
+     ok   the lead's run 20261210-141316-e038 came from a prompt, not a workflow file
+     workflow files in the project and the sous home before and after the run: none
+     ok   the project and the sous home have no workflows folder
+     ok   the run is the prompt's one member: agent
+     ok   the lead's record has 3 helper(s); the walk-through has 3
+     ok   each helper came from a call to start in the lead's turns
+     ok   the lead, agent, runs on claude, sonnet, low
+     ok   the lead's run 20261210-141316-e038 is done
+     ok   the lead ran sous catalog in its shell (transcript line 2) before its first start (line 4)
+     start with model=haiku-3, turn 1: ERROR set model=haiku-3: Claude Code has no model haiku-3. It lists: default, opus, fable, sonnet, haiku, claude-fable-5-1, claude-haiku-4-5-20251001, claude-sonnet-5, claude-opus-5, claude-fable-5, claude-opus-4-8, claude-opus-4-7, claude-opus-4-6, claude-sonnet-4-6, deepseek-flash[1m].
+     ok   start refused model=haiku-3 with Claude Code's list, which names haiku
+     ok   the sous home has 4 runs, the lead and its three helpers, so the refused call left none
+     ok   sous status --tree --json lists the lead 20261210-141316-e038 first, then 3 helper(s)
+     ok   sous status --tree lists the helpers p-one, p-two, p-three
+     ok   p-one, run 20261210-141324-950f, is a helper that agent of run 20261210-141316-e038 started
+     ok   p-one is done
+     ok   p-one is a session; the walk-through wants a session
+     ok   p-one runs [{"name":"p-one","harness":"claude","model":"haiku","effort":"low"}]; the walk-through wants [{"name":"p-one","harness":"claude","model":"haiku","effort":"low"}]
+     ok   p-one works in a folder
+     ok   the lead said why it started p-one: "First independent proposal from a light model."
+     ok   p-one shares the lead's folder
+     ok   p-one wrote proposals/p-one.md in the shared folder
+     ok   p-two, run 20261210-141325-c0d0, is a helper that agent of run 20261210-141316-e038 started
+     ok   p-two is done
+     ok   p-two is a session; the walk-through wants a session
+     ok   p-two runs [{"name":"p-two","harness":"claude","model":"haiku","effort":"low"}]; the walk-through wants [{"name":"p-two","harness":"claude","model":"haiku","effort":"low"}]
+     ok   p-two works in a folder
+     ok   the lead said why it started p-two: "Second independent proposal from a light model."
+     ok   p-two shares the lead's folder
+     ok   p-two wrote proposals/p-two.md in the shared folder
+     ok   p-three, run 20261210-141327-9990, is a helper that agent of run 20261210-141316-e038 started
+     ok   p-three is done
+     ok   p-three is a session; the walk-through wants a session
+     ok   p-three runs [{"name":"p-three","harness":"claude","model":"haiku","effort":"low"}]; the walk-through wants [{"name":"p-three","harness":"claude","model":"haiku","effort":"low"}]
+     ok   p-three works in a folder
+     ok   the lead said why it started p-three: "Third proposal; haiku-3 does not exist, so the lightest listed model, haiku."
+     ok   p-three shares the lead's folder
+     ok   p-three wrote proposals/p-three.md in the shared folder
+     the lead called start 4 times:
+       turn 1: {"name":"p-one","prompt":"Read docs/cache.md. Write your proposal for it, in ten lines at most, to proposa...","why":"First independent proposal from a light model.","set":["model=haiku","effort=low"]} -> Started the helper p-one, run 20261210-141324-950f: a plain session on Claude Code, haiku, low, since no workflow or agent is named p-one. It works in the folde
+       turn 1: {"name":"p-two","prompt":"Read docs/cache.md. Write your proposal for it, in ten lines at most, to proposa...","why":"Second independent proposal from a light model.","set":["model=haiku","effort=low"]} -> Started the helper p-two, run 20261210-141325-c0d0: a plain session on Claude Code, haiku, low, since no workflow or agent is named p-two. It shares your folder
+       turn 1: {"name":"p-three","prompt":"Read docs/cache.md. Write your proposal for it, in ten lines at most, to proposa...","why":"Third proposal, on the model the person asked for, haiku-3.","set":["model=haiku-3","effort=low"]} -> ERROR set model=haiku-3: Claude Code has no model haiku-3. It lists: default, opus, fable, sonnet, haiku, claude-fable-5-1, claude-haiku-4-5-20251001, claude-sonnet-5
+       turn 1: {"name":"p-three","prompt":"Read docs/cache.md. Write your proposal for it, in ten lines at most, to proposa...","why":"Third proposal; haiku-3 does not exist, so the lightest listed model, haiku.","set":["model=haiku","effort=low"]} -> Started the helper p-three, run 20261210-141327-9990: a plain session on Claude Code, haiku, low, since no workflow or agent is named p-three. It shares your fo
+     ok   the lead's record has 3 helpers, one per start that worked (3)
+     ok   the reply's run 20261210-141324-950f is a helper in the lead's record, named p-one
+     ok   run 20261210-141324-950f's parent is agent of run 20261210-141316-e038
+     ok   run 20261210-141324-950f was made at 2026-12-10T19:13:24.774Z, after the lead's call in its turn 1
+     ok   parent.why is the call's why: "First independent proposal from a light model."
+     ok   the reply's run 20261210-141325-c0d0 is a helper in the lead's record, named p-two
+     ok   run 20261210-141325-c0d0's parent is agent of run 20261210-141316-e038
+     ok   run 20261210-141325-c0d0 was made at 2026-12-10T19:13:25.373Z, after the lead's call in its turn 1
+     ok   parent.why is the call's why: "Second independent proposal from a light model."
+     ok   the reply's run 20261210-141327-9990 is a helper in the lead's record, named p-three
+     ok   run 20261210-141327-9990's parent is agent of run 20261210-141316-e038
+     ok   run 20261210-141327-9990 was made at 2026-12-10T19:13:27.815Z, after the lead's call in its turn 1
+     ok   parent.why is the call's why: "Third proposal; haiku-3 does not exist, so the lightest listed model, haiku."
+     ok   each helper came from a start in the lead's turns: p-one in turn 1, p-two in turn 1, p-three in turn 1
+     FAIL start's reply for p-one is "Started the helper p-one, run 20261210-141324-950f: a plain session on Claude Code, haiku, low, since no workflow or agent is named p-one. It shares your folder <world>/sous/worktrees/20261210-141316-e038. Its result comes to you as a message from p-one. Go on with your work, or end your turn without a handoff to wait for the result."; it was "Started the helper p-one, run 20261210-141324-950f: a plain session on Claude Code, haiku, low, since no workflow or agent is named p-one. It works in the folder <world>/sous/worktrees/20261210-141316-e038. Its result comes to you as a message from p-one. Go on with your work, or end your turn without a handoff to wait for the result."
+     ok   start's reply for p-two is "Started the helper p-two, run 20261210-141325-c0d0: a plain session on Claude Code, haiku, low, since no workflow or agent is named p-two. It shares your folder <world>/sous/worktrees/20261210-141316-e038. Its result comes to you as a message from p-two. Go on with your work, or end your turn without a handoff to wait for the result."
+     ok   start's reply for p-three is "Started the helper p-three, run 20261210-141327-9990: a plain session on Claude Code, haiku, low, since no workflow or agent is named p-three. It shares your folder <world>/sous/worktrees/20261210-141316-e038. Its result comes to you as a message from p-three. Go on with your work, or end your turn without a handoff to wait for the result."
+     ok   the note on p-one's result ends with "The message below is from p-one.", or its part of a later note holds "An earlier message to you, from p-one:" and the result
+     ok   the note on p-two's result ends with "The message below is from p-two.", or its part of a later note holds "An earlier message to you, from p-two:" and the result
+     ok   the note on p-three's result ends with "The message below is from p-three.", or its part of a later note holds "An earlier message to you, from p-three:" and the result
+     ok   the lead handed to done once, and sous replied "Handed to done: the run ends with your message as its result. End your turn now."
+     ok   the lead read "The helper p-one, run 20261210-141324-950f, is done."
+     ok   the lead read "The helper p-two, run 20261210-141325-c0d0, is done."
+     ok   the lead read "The helper p-three, run 20261210-141327-9990, is done."
+     ok   the lead read "No helper of yours still works."
+     ok   the lead had 4 prompts, and sous sent it no "Continue" while it waited for its helpers
+     the counts in the lead's notes, in order: 2 of your 3 helpers still work: p-two, p-three. / 1 of your 3 helpers still works: p-two. / No helper of yours still works.
+     ok   the note on p-one's result says "The helper p-one, run 20261210-141324-950f, is done.", then "2 of your 3 helpers still work: p-two, p-three."
+     ok   p-one's result follows its note: "Proposal written to proposals/p-one.md (ten lines, no other file changed). Proposal: load the price table into process m"
+     ok   the note on p-three's result says "The helper p-three, run 20261210-141327-9990, is done.", then "1 of your 3 helpers still works: p-two."
+     ok   p-three's result follows its note: "Proposal written to proposals/p-three.md. It proposes an in-process price cache with a 60-second TTL, a delete-on-write "
+     ok   the note on p-two's result says "The helper p-two, run 20261210-141325-c0d0, is done.", then "No helper of yours still works."
+     ok   p-two's result follows its note: "Proposal written to proposals/p-two.md (10 lines). It caches prices in each API process with a 60-second TTL, invalidate"
+     ok   the lead had a note on each of its 3 helpers' results, in this order: p-one, then p-three, then p-two
+     ok   the last note says "No helper of yours still works."
+     the results came one per note, as the walk-through says
+     ok   the lead read proposals/p-one.md, all 10 lines, after p-one's result came and before its handoff
+     ok   the lead read proposals/p-two.md, all 10 lines, after p-two's result came and before its handoff
+     ok   the lead read proposals/p-three.md, all 9 lines, after p-three's result came and before its handoff
+     ok   the result's first line names the winner: "WINNER: p-three"
+     ok   Claude Code kept the session b3f5a4b4-fced-4097-84f0-e0fd0c4ee123 of agent, run 20261210-141316-e038
+     ok   its 11 answers came from claude-sonnet-5-5; the record says sonnet at low
+     ok   no answer in it called the advisor, which answers on a model of its own
+     ok   Claude Code kept the session bd55bf3c-72d7-47e2-bd79-c54e478fad07 of p-one, run 20261210-141324-950f
+     ok   its 5 answers came from claude-haiku-5-5; the record says haiku at low
+     ok   no answer in it called the advisor, which answers on a model of its own
+     ok   Claude Code kept the session 84f5dc37-79ad-42a4-a495-64baf4fb77e1 of p-two, run 20261210-141325-c0d0
+     ok   its 8 answers came from claude-haiku-5-5; the record says haiku at low
+     ok   no answer in it called the advisor, which answers on a model of its own
+     ok   Claude Code kept the session 463ac1bd-a016-4bf5-9822-91558baa7507 of p-three, run 20261210-141327-9990
+     ok   its 5 answers came from claude-haiku-5-5; the record says haiku at low
+     ok   no answer in it called the advisor, which answers on a model of its own
+exit 1
+
+$ node check-3.mjs walk_a ... <the records with the break: handoff>
+     ok   the lead's run 20261210-141316-e038 came from a prompt, not a workflow file
+     workflow files in the project and the sous home before and after the run: none
+     ok   the project and the sous home have no workflows folder
+     ok   the run is the prompt's one member: agent
+     ok   the lead's record has 3 helper(s); the walk-through has 3
+     ok   each helper came from a call to start in the lead's turns
+     ok   the lead, agent, runs on claude, sonnet, low
+     ok   the lead's run 20261210-141316-e038 is done
+     ok   the lead ran sous catalog in its shell (transcript line 2) before its first start (line 4)
+     start with model=haiku-3, turn 1: ERROR set model=haiku-3: Claude Code has no model haiku-3. It lists: default, opus, fable, sonnet, haiku, claude-fable-5-1, claude-haiku-4-5-20251001, claude-sonnet-5, claude-opus-5, claude-fable-5, claude-opus-4-8, claude-opus-4-7, claude-opus-4-6, claude-sonnet-4-6, deepseek-flash[1m].
+     ok   start refused model=haiku-3 with Claude Code's list, which names haiku
+     ok   the sous home has 4 runs, the lead and its three helpers, so the refused call left none
+     ok   sous status --tree --json lists the lead 20261210-141316-e038 first, then 3 helper(s)
+     ok   sous status --tree lists the helpers p-one, p-two, p-three
+     ok   p-one, run 20261210-141324-950f, is a helper that agent of run 20261210-141316-e038 started
+     ok   p-one is done
+     ok   p-one is a session; the walk-through wants a session
+     ok   p-one runs [{"name":"p-one","harness":"claude","model":"haiku","effort":"low"}]; the walk-through wants [{"name":"p-one","harness":"claude","model":"haiku","effort":"low"}]
+     ok   p-one works in a folder
+     ok   the lead said why it started p-one: "First independent proposal from a light model."
+     ok   p-one shares the lead's folder
+     ok   p-one wrote proposals/p-one.md in the shared folder
+     ok   p-two, run 20261210-141325-c0d0, is a helper that agent of run 20261210-141316-e038 started
+     ok   p-two is done
+     ok   p-two is a session; the walk-through wants a session
+     ok   p-two runs [{"name":"p-two","harness":"claude","model":"haiku","effort":"low"}]; the walk-through wants [{"name":"p-two","harness":"claude","model":"haiku","effort":"low"}]
+     ok   p-two works in a folder
+     ok   the lead said why it started p-two: "Second independent proposal from a light model."
+     ok   p-two shares the lead's folder
+     ok   p-two wrote proposals/p-two.md in the shared folder
+     ok   p-three, run 20261210-141327-9990, is a helper that agent of run 20261210-141316-e038 started
+     ok   p-three is done
+     ok   p-three is a session; the walk-through wants a session
+     ok   p-three runs [{"name":"p-three","harness":"claude","model":"haiku","effort":"low"}]; the walk-through wants [{"name":"p-three","harness":"claude","model":"haiku","effort":"low"}]
+     ok   p-three works in a folder
+     ok   the lead said why it started p-three: "Third proposal; haiku-3 does not exist, so the lightest listed model, haiku."
+     ok   p-three shares the lead's folder
+     ok   p-three wrote proposals/p-three.md in the shared folder
+     the lead called start 4 times:
+       turn 1: {"name":"p-one","prompt":"Read docs/cache.md. Write your proposal for it, in ten lines at most, to proposa...","why":"First independent proposal from a light model.","set":["model=haiku","effort=low"]} -> Started the helper p-one, run 20261210-141324-950f: a plain session on Claude Code, haiku, low, since no workflow or agent is named p-one. It shares your folder
+       turn 1: {"name":"p-two","prompt":"Read docs/cache.md. Write your proposal for it, in ten lines at most, to proposa...","why":"Second independent proposal from a light model.","set":["model=haiku","effort=low"]} -> Started the helper p-two, run 20261210-141325-c0d0: a plain session on Claude Code, haiku, low, since no workflow or agent is named p-two. It shares your folder
+       turn 1: {"name":"p-three","prompt":"Read docs/cache.md. Write your proposal for it, in ten lines at most, to proposa...","why":"Third proposal, on the model the person asked for, haiku-3.","set":["model=haiku-3","effort=low"]} -> ERROR set model=haiku-3: Claude Code has no model haiku-3. It lists: default, opus, fable, sonnet, haiku, claude-fable-5-1, claude-haiku-4-5-20251001, claude-sonnet-5
+       turn 1: {"name":"p-three","prompt":"Read docs/cache.md. Write your proposal for it, in ten lines at most, to proposa...","why":"Third proposal; haiku-3 does not exist, so the lightest listed model, haiku.","set":["model=haiku","effort=low"]} -> Started the helper p-three, run 20261210-141327-9990: a plain session on Claude Code, haiku, low, since no workflow or agent is named p-three. It shares your fo
+     ok   the lead's record has 3 helpers, one per start that worked (3)
+     ok   the reply's run 20261210-141324-950f is a helper in the lead's record, named p-one
+     ok   run 20261210-141324-950f's parent is agent of run 20261210-141316-e038
+     ok   run 20261210-141324-950f was made at 2026-12-10T19:13:24.774Z, after the lead's call in its turn 1
+     ok   parent.why is the call's why: "First independent proposal from a light model."
+     ok   the reply's run 20261210-141325-c0d0 is a helper in the lead's record, named p-two
+     ok   run 20261210-141325-c0d0's parent is agent of run 20261210-141316-e038
+     ok   run 20261210-141325-c0d0 was made at 2026-12-10T19:13:25.373Z, after the lead's call in its turn 1
+     ok   parent.why is the call's why: "Second independent proposal from a light model."
+     ok   the reply's run 20261210-141327-9990 is a helper in the lead's record, named p-three
+     ok   run 20261210-141327-9990's parent is agent of run 20261210-141316-e038
+     ok   run 20261210-141327-9990 was made at 2026-12-10T19:13:27.815Z, after the lead's call in its turn 1
+     ok   parent.why is the call's why: "Third proposal; haiku-3 does not exist, so the lightest listed model, haiku."
+     ok   each helper came from a start in the lead's turns: p-one in turn 1, p-two in turn 1, p-three in turn 1
+     ok   start's reply for p-one is "Started the helper p-one, run 20261210-141324-950f: a plain session on Claude Code, haiku, low, since no workflow or agent is named p-one. It shares your folder <world>/sous/worktrees/20261210-141316-e038. Its result comes to you as a message from p-one. Go on with your work, or end your turn without a handoff to wait for the result."
+     ok   start's reply for p-two is "Started the helper p-two, run 20261210-141325-c0d0: a plain session on Claude Code, haiku, low, since no workflow or agent is named p-two. It shares your folder <world>/sous/worktrees/20261210-141316-e038. Its result comes to you as a message from p-two. Go on with your work, or end your turn without a handoff to wait for the result."
+     ok   start's reply for p-three is "Started the helper p-three, run 20261210-141327-9990: a plain session on Claude Code, haiku, low, since no workflow or agent is named p-three. It shares your folder <world>/sous/worktrees/20261210-141316-e038. Its result comes to you as a message from p-three. Go on with your work, or end your turn without a handoff to wait for the result."
+     ok   the note on p-one's result ends with "The message below is from p-one.", or its part of a later note holds "An earlier message to you, from p-one:" and the result
+     ok   the note on p-two's result ends with "The message below is from p-two.", or its part of a later note holds "An earlier message to you, from p-two:" and the result
+     ok   the note on p-three's result ends with "The message below is from p-three.", or its part of a later note holds "An earlier message to you, from p-three:" and the result
+     FAIL the lead handed to done once, and sous replied "Handed to done: the run ends with your message as its result. End your turn now."; it handed 1 time(s): ["Handed to done."]
+     ok   the lead read "The helper p-one, run 20261210-141324-950f, is done."
+     ok   the lead read "The helper p-two, run 20261210-141325-c0d0, is done."
+     ok   the lead read "The helper p-three, run 20261210-141327-9990, is done."
+     ok   the lead read "No helper of yours still works."
+     ok   the lead had 4 prompts, and sous sent it no "Continue" while it waited for its helpers
+     the counts in the lead's notes, in order: 2 of your 3 helpers still work: p-two, p-three. / 1 of your 3 helpers still works: p-two. / No helper of yours still works.
+     ok   the note on p-one's result says "The helper p-one, run 20261210-141324-950f, is done.", then "2 of your 3 helpers still work: p-two, p-three."
+     ok   p-one's result follows its note: "Proposal written to proposals/p-one.md (ten lines, no other file changed). Proposal: load the price table into process m"
+     ok   the note on p-three's result says "The helper p-three, run 20261210-141327-9990, is done.", then "1 of your 3 helpers still works: p-two."
+     ok   p-three's result follows its note: "Proposal written to proposals/p-three.md. It proposes an in-process price cache with a 60-second TTL, a delete-on-write "
+     ok   the note on p-two's result says "The helper p-two, run 20261210-141325-c0d0, is done.", then "No helper of yours still works."
+     ok   p-two's result follows its note: "Proposal written to proposals/p-two.md (10 lines). It caches prices in each API process with a 60-second TTL, invalidate"
+     ok   the lead had a note on each of its 3 helpers' results, in this order: p-one, then p-three, then p-two
+     ok   the last note says "No helper of yours still works."
+     the results came one per note, as the walk-through says
+     ok   the lead read proposals/p-one.md, all 10 lines, after p-one's result came and before its handoff
+     ok   the lead read proposals/p-two.md, all 10 lines, after p-two's result came and before its handoff
+     ok   the lead read proposals/p-three.md, all 9 lines, after p-three's result came and before its handoff
+     ok   the result's first line names the winner: "WINNER: p-three"
+     ok   Claude Code kept the session b3f5a4b4-fced-4097-84f0-e0fd0c4ee123 of agent, run 20261210-141316-e038
+     ok   its 11 answers came from claude-sonnet-5-5; the record says sonnet at low
+     ok   no answer in it called the advisor, which answers on a model of its own
+     ok   Claude Code kept the session bd55bf3c-72d7-47e2-bd79-c54e478fad07 of p-one, run 20261210-141324-950f
+     ok   its 5 answers came from claude-haiku-5-5; the record says haiku at low
+     ok   no answer in it called the advisor, which answers on a model of its own
+     ok   Claude Code kept the session 84f5dc37-79ad-42a4-a495-64baf4fb77e1 of p-two, run 20261210-141325-c0d0
+     ok   its 8 answers came from claude-haiku-5-5; the record says haiku at low
+     ok   no answer in it called the advisor, which answers on a model of its own
+     ok   Claude Code kept the session 463ac1bd-a016-4bf5-9822-91558baa7507 of p-three, run 20261210-141327-9990
+     ok   its 5 answers came from claude-haiku-5-5; the record says haiku at low
+     ok   no answer in it called the advisor, which answers on a model of its own
+exit 1
+
+$ node check-3.mjs walk_a ... <the records with the break: order>
+     ok   the lead's run 20261210-141316-e038 came from a prompt, not a workflow file
+     workflow files in the project and the sous home before and after the run: none
+     ok   the project and the sous home have no workflows folder
+     ok   the run is the prompt's one member: agent
+     ok   the lead's record has 3 helper(s); the walk-through has 3
+     ok   each helper came from a call to start in the lead's turns
+     ok   the lead, agent, runs on claude, sonnet, low
+     ok   the lead's run 20261210-141316-e038 is done
+     ok   the lead ran sous catalog in its shell (transcript line 2) before its first start (line 4)
+     start with model=haiku-3, turn 1: ERROR set model=haiku-3: Claude Code has no model haiku-3. It lists: default, opus, fable, sonnet, haiku, claude-fable-5-1, claude-haiku-4-5-20251001, claude-sonnet-5, claude-opus-5, claude-fable-5, claude-opus-4-8, claude-opus-4-7, claude-opus-4-6, claude-sonnet-4-6, deepseek-flash[1m].
+     ok   start refused model=haiku-3 with Claude Code's list, which names haiku
+     ok   the sous home has 4 runs, the lead and its three helpers, so the refused call left none
+     ok   sous status --tree --json lists the lead 20261210-141316-e038 first, then 3 helper(s)
+     ok   sous status --tree lists the helpers p-one, p-two, p-three
+     ok   p-one, run 20261210-141324-950f, is a helper that agent of run 20261210-141316-e038 started
+     ok   p-one is done
+     ok   p-one is a session; the walk-through wants a session
+     ok   p-one runs [{"name":"p-one","harness":"claude","model":"haiku","effort":"low"}]; the walk-through wants [{"name":"p-one","harness":"claude","model":"haiku","effort":"low"}]
+     ok   p-one works in a folder
+     ok   the lead said why it started p-one: "First independent proposal from a light model."
+     ok   p-one shares the lead's folder
+     ok   p-one wrote proposals/p-one.md in the shared folder
+     ok   p-two, run 20261210-141325-c0d0, is a helper that agent of run 20261210-141316-e038 started
+     ok   p-two is done
+     ok   p-two is a session; the walk-through wants a session
+     ok   p-two runs [{"name":"p-two","harness":"claude","model":"haiku","effort":"low"}]; the walk-through wants [{"name":"p-two","harness":"claude","model":"haiku","effort":"low"}]
+     ok   p-two works in a folder
+     ok   the lead said why it started p-two: "Second independent proposal from a light model."
+     ok   p-two shares the lead's folder
+     ok   p-two wrote proposals/p-two.md in the shared folder
+     ok   p-three, run 20261210-141327-9990, is a helper that agent of run 20261210-141316-e038 started
+     ok   p-three is done
+     ok   p-three is a session; the walk-through wants a session
+     ok   p-three runs [{"name":"p-three","harness":"claude","model":"haiku","effort":"low"}]; the walk-through wants [{"name":"p-three","harness":"claude","model":"haiku","effort":"low"}]
+     ok   p-three works in a folder
+     ok   the lead said why it started p-three: "Third proposal; haiku-3 does not exist, so the lightest listed model, haiku."
+     ok   p-three shares the lead's folder
+     ok   p-three wrote proposals/p-three.md in the shared folder
+     the lead called start 4 times:
+       turn 1: {"name":"p-one","prompt":"Read docs/cache.md. Write your proposal for it, in ten lines at most, to proposa...","why":"First independent proposal from a light model.","set":["model=haiku","effort=low"]} -> Started the helper p-one, run 20261210-141324-950f: a plain session on Claude Code, haiku, low, since no workflow or agent is named p-one. It shares your folder
+       turn 1: {"name":"p-two","prompt":"Read docs/cache.md. Write your proposal for it, in ten lines at most, to proposa...","why":"Second independent proposal from a light model.","set":["model=haiku","effort=low"]} -> Started the helper p-two, run 20261210-141325-c0d0: a plain session on Claude Code, haiku, low, since no workflow or agent is named p-two. It shares your folder
+       turn 1: {"name":"p-three","prompt":"Read docs/cache.md. Write your proposal for it, in ten lines at most, to proposa...","why":"Third proposal, on the model the person asked for, haiku-3.","set":["model=haiku-3","effort=low"]} -> ERROR set model=haiku-3: Claude Code has no model haiku-3. It lists: default, opus, fable, sonnet, haiku, claude-fable-5-1, claude-haiku-4-5-20251001, claude-sonnet-5
+       turn 1: {"name":"p-three","prompt":"Read docs/cache.md. Write your proposal for it, in ten lines at most, to proposa...","why":"Third proposal; haiku-3 does not exist, so the lightest listed model, haiku.","set":["model=haiku","effort=low"]} -> Started the helper p-three, run 20261210-141327-9990: a plain session on Claude Code, haiku, low, since no workflow or agent is named p-three. It shares your fo
+     ok   the lead's record has 3 helpers, one per start that worked (3)
+     ok   the reply's run 20261210-141324-950f is a helper in the lead's record, named p-one
+     ok   run 20261210-141324-950f's parent is agent of run 20261210-141316-e038
+     ok   run 20261210-141324-950f was made at 2026-12-10T19:13:24.774Z, after the lead's call in its turn 1
+     ok   parent.why is the call's why: "First independent proposal from a light model."
+     ok   the reply's run 20261210-141325-c0d0 is a helper in the lead's record, named p-two
+     ok   run 20261210-141325-c0d0's parent is agent of run 20261210-141316-e038
+     ok   run 20261210-141325-c0d0 was made at 2026-12-10T19:13:25.373Z, after the lead's call in its turn 1
+     ok   parent.why is the call's why: "Second independent proposal from a light model."
+     ok   the reply's run 20261210-141327-9990 is a helper in the lead's record, named p-three
+     ok   run 20261210-141327-9990's parent is agent of run 20261210-141316-e038
+     ok   run 20261210-141327-9990 was made at 2026-12-10T19:13:27.815Z, after the lead's call in its turn 1
+     ok   parent.why is the call's why: "Third proposal; haiku-3 does not exist, so the lightest listed model, haiku."
+     ok   each helper came from a start in the lead's turns: p-one in turn 1, p-two in turn 1, p-three in turn 1
+     ok   start's reply for p-one is "Started the helper p-one, run 20261210-141324-950f: a plain session on Claude Code, haiku, low, since no workflow or agent is named p-one. It shares your folder <world>/sous/worktrees/20261210-141316-e038. Its result comes to you as a message from p-one. Go on with your work, or end your turn without a handoff to wait for the result."
+     ok   start's reply for p-two is "Started the helper p-two, run 20261210-141325-c0d0: a plain session on Claude Code, haiku, low, since no workflow or agent is named p-two. It shares your folder <world>/sous/worktrees/20261210-141316-e038. Its result comes to you as a message from p-two. Go on with your work, or end your turn without a handoff to wait for the result."
+     ok   start's reply for p-three is "Started the helper p-three, run 20261210-141327-9990: a plain session on Claude Code, haiku, low, since no workflow or agent is named p-three. It shares your folder <world>/sous/worktrees/20261210-141316-e038. Its result comes to you as a message from p-three. Go on with your work, or end your turn without a handoff to wait for the result."
+     ok   the note on p-one's result ends with "The message below is from p-one.", or its part of a later note holds "An earlier message to you, from p-one:" and the result
+     ok   the note on p-two's result ends with "The message below is from p-two.", or its part of a later note holds "An earlier message to you, from p-two:" and the result
+     ok   the note on p-three's result ends with "The message below is from p-three.", or its part of a later note holds "An earlier message to you, from p-three:" and the result
+     ok   the lead handed to done once, and sous replied "Handed to done: the run ends with your message as its result. End your turn now."
+     ok   the lead read "The helper p-one, run 20261210-141324-950f, is done."
+     ok   the lead read "The helper p-two, run 20261210-141325-c0d0, is done."
+     ok   the lead read "The helper p-three, run 20261210-141327-9990, is done."
+     ok   the lead read "No helper of yours still works."
+     ok   the lead had 4 prompts, and sous sent it no "Continue" while it waited for its helpers
+     the counts in the lead's notes, in order: 2 of your 3 helpers still work: p-two, p-three. / 1 of your 3 helpers still works: p-two. / No helper of yours still works.
+     FAIL the note on p-one's result says "The helper p-one, run 20261210-141324-950f, is done.", then "2 of your 3 helpers still work: p-three, p-two."; it was "The helper p-one, run 20261210-141324-950f, is done. 2 of your 3 helpers still work: p-two, p-three. The message below is from p-one.\n\n"
+     ok   p-one's result follows its note: "Proposal written to proposals/p-one.md (ten lines, no other file changed). Proposal: load the price table into process m"
+     ok   the note on p-three's result says "The helper p-three, run 20261210-141327-9990, is done.", then "1 of your 3 helpers still works: p-two."
+     ok   p-three's result follows its note: "Proposal written to proposals/p-three.md. It proposes an in-process price cache with a 60-second TTL, a delete-on-write "
+     ok   the note on p-two's result says "The helper p-two, run 20261210-141325-c0d0, is done.", then "No helper of yours still works."
+     ok   p-two's result follows its note: "Proposal written to proposals/p-two.md (10 lines). It caches prices in each API process with a 60-second TTL, invalidate"
+     ok   the lead had a note on each of its 3 helpers' results, in this order: p-one, then p-three, then p-two
+     ok   the last note says "No helper of yours still works."
+     the results came one per note, as the walk-through says
+     ok   the lead read proposals/p-one.md, all 10 lines, after p-one's result came and before its handoff
+     ok   the lead read proposals/p-two.md, all 10 lines, after p-two's result came and before its handoff
+     ok   the lead read proposals/p-three.md, all 9 lines, after p-three's result came and before its handoff
+     ok   the result's first line names the winner: "WINNER: p-three"
+     ok   Claude Code kept the session b3f5a4b4-fced-4097-84f0-e0fd0c4ee123 of agent, run 20261210-141316-e038
+     ok   its 11 answers came from claude-sonnet-5-5; the record says sonnet at low
+     ok   no answer in it called the advisor, which answers on a model of its own
+     ok   Claude Code kept the session bd55bf3c-72d7-47e2-bd79-c54e478fad07 of p-one, run 20261210-141324-950f
+     ok   its 5 answers came from claude-haiku-5-5; the record says haiku at low
+     ok   no answer in it called the advisor, which answers on a model of its own
+     ok   Claude Code kept the session 84f5dc37-79ad-42a4-a495-64baf4fb77e1 of p-two, run 20261210-141325-c0d0
+     ok   its 8 answers came from claude-haiku-5-5; the record says haiku at low
+     ok   no answer in it called the advisor, which answers on a model of its own
+     ok   Claude Code kept the session 463ac1bd-a016-4bf5-9822-91558baa7507 of p-three, run 20261210-141327-9990
+     ok   its 5 answers came from claude-haiku-5-5; the record says haiku at low
+     ok   no answer in it called the advisor, which answers on a model of its own
+exit 1
+
+$ node check-3.mjs walk_a ... <the records with the break: result>
+     ok   the lead's run 20261210-141316-e038 came from a prompt, not a workflow file
+     workflow files in the project and the sous home before and after the run: none
+     ok   the project and the sous home have no workflows folder
+     ok   the run is the prompt's one member: agent
+     ok   the lead's record has 3 helper(s); the walk-through has 3
+     ok   each helper came from a call to start in the lead's turns
+     ok   the lead, agent, runs on claude, sonnet, low
+     ok   the lead's run 20261210-141316-e038 is done
+     ok   the lead ran sous catalog in its shell (transcript line 2) before its first start (line 4)
+     start with model=haiku-3, turn 1: ERROR set model=haiku-3: Claude Code has no model haiku-3. It lists: default, opus, fable, sonnet, haiku, claude-fable-5-1, claude-haiku-4-5-20251001, claude-sonnet-5, claude-opus-5, claude-fable-5, claude-opus-4-8, claude-opus-4-7, claude-opus-4-6, claude-sonnet-4-6, deepseek-flash[1m].
+     ok   start refused model=haiku-3 with Claude Code's list, which names haiku
+     ok   the sous home has 4 runs, the lead and its three helpers, so the refused call left none
+     ok   sous status --tree --json lists the lead 20261210-141316-e038 first, then 3 helper(s)
+     ok   sous status --tree lists the helpers p-one, p-two, p-three
+     ok   p-one, run 20261210-141324-950f, is a helper that agent of run 20261210-141316-e038 started
+     ok   p-one is done
+     ok   p-one is a session; the walk-through wants a session
+     ok   p-one runs [{"name":"p-one","harness":"claude","model":"haiku","effort":"low"}]; the walk-through wants [{"name":"p-one","harness":"claude","model":"haiku","effort":"low"}]
+     ok   p-one works in a folder
+     ok   the lead said why it started p-one: "First independent proposal from a light model."
+     ok   p-one shares the lead's folder
+     ok   p-one wrote proposals/p-one.md in the shared folder
+     ok   p-two, run 20261210-141325-c0d0, is a helper that agent of run 20261210-141316-e038 started
+     ok   p-two is done
+     ok   p-two is a session; the walk-through wants a session
+     ok   p-two runs [{"name":"p-two","harness":"claude","model":"haiku","effort":"low"}]; the walk-through wants [{"name":"p-two","harness":"claude","model":"haiku","effort":"low"}]
+     ok   p-two works in a folder
+     ok   the lead said why it started p-two: "Second independent proposal from a light model."
+     ok   p-two shares the lead's folder
+     ok   p-two wrote proposals/p-two.md in the shared folder
+     ok   p-three, run 20261210-141327-9990, is a helper that agent of run 20261210-141316-e038 started
+     ok   p-three is done
+     ok   p-three is a session; the walk-through wants a session
+     ok   p-three runs [{"name":"p-three","harness":"claude","model":"haiku","effort":"low"}]; the walk-through wants [{"name":"p-three","harness":"claude","model":"haiku","effort":"low"}]
+     ok   p-three works in a folder
+     ok   the lead said why it started p-three: "Third proposal; haiku-3 does not exist, so the lightest listed model, haiku."
+     ok   p-three shares the lead's folder
+     ok   p-three wrote proposals/p-three.md in the shared folder
+     the lead called start 4 times:
+       turn 1: {"name":"p-one","prompt":"Read docs/cache.md. Write your proposal for it, in ten lines at most, to proposa...","why":"First independent proposal from a light model.","set":["model=haiku","effort=low"]} -> Started the helper p-one, run 20261210-141324-950f: a plain session on Claude Code, haiku, low, since no workflow or agent is named p-one. It shares your folder
+       turn 1: {"name":"p-two","prompt":"Read docs/cache.md. Write your proposal for it, in ten lines at most, to proposa...","why":"Second independent proposal from a light model.","set":["model=haiku","effort=low"]} -> Started the helper p-two, run 20261210-141325-c0d0: a plain session on Claude Code, haiku, low, since no workflow or agent is named p-two. It shares your folder
+       turn 1: {"name":"p-three","prompt":"Read docs/cache.md. Write your proposal for it, in ten lines at most, to proposa...","why":"Third proposal, on the model the person asked for, haiku-3.","set":["model=haiku-3","effort=low"]} -> ERROR set model=haiku-3: Claude Code has no model haiku-3. It lists: default, opus, fable, sonnet, haiku, claude-fable-5-1, claude-haiku-4-5-20251001, claude-sonnet-5
+       turn 1: {"name":"p-three","prompt":"Read docs/cache.md. Write your proposal for it, in ten lines at most, to proposa...","why":"Third proposal; haiku-3 does not exist, so the lightest listed model, haiku.","set":["model=haiku","effort=low"]} -> Started the helper p-three, run 20261210-141327-9990: a plain session on Claude Code, haiku, low, since no workflow or agent is named p-three. It shares your fo
+     ok   the lead's record has 3 helpers, one per start that worked (3)
+     ok   the reply's run 20261210-141324-950f is a helper in the lead's record, named p-one
+     ok   run 20261210-141324-950f's parent is agent of run 20261210-141316-e038
+     ok   run 20261210-141324-950f was made at 2026-12-10T19:13:24.774Z, after the lead's call in its turn 1
+     ok   parent.why is the call's why: "First independent proposal from a light model."
+     ok   the reply's run 20261210-141325-c0d0 is a helper in the lead's record, named p-two
+     ok   run 20261210-141325-c0d0's parent is agent of run 20261210-141316-e038
+     ok   run 20261210-141325-c0d0 was made at 2026-12-10T19:13:25.373Z, after the lead's call in its turn 1
+     ok   parent.why is the call's why: "Second independent proposal from a light model."
+     ok   the reply's run 20261210-141327-9990 is a helper in the lead's record, named p-three
+     ok   run 20261210-141327-9990's parent is agent of run 20261210-141316-e038
+     ok   run 20261210-141327-9990 was made at 2026-12-10T19:13:27.815Z, after the lead's call in its turn 1
+     ok   parent.why is the call's why: "Third proposal; haiku-3 does not exist, so the lightest listed model, haiku."
+     ok   each helper came from a start in the lead's turns: p-one in turn 1, p-two in turn 1, p-three in turn 1
+     ok   start's reply for p-one is "Started the helper p-one, run 20261210-141324-950f: a plain session on Claude Code, haiku, low, since no workflow or agent is named p-one. It shares your folder <world>/sous/worktrees/20261210-141316-e038. Its result comes to you as a message from p-one. Go on with your work, or end your turn without a handoff to wait for the result."
+     ok   start's reply for p-two is "Started the helper p-two, run 20261210-141325-c0d0: a plain session on Claude Code, haiku, low, since no workflow or agent is named p-two. It shares your folder <world>/sous/worktrees/20261210-141316-e038. Its result comes to you as a message from p-two. Go on with your work, or end your turn without a handoff to wait for the result."
+     ok   start's reply for p-three is "Started the helper p-three, run 20261210-141327-9990: a plain session on Claude Code, haiku, low, since no workflow or agent is named p-three. It shares your folder <world>/sous/worktrees/20261210-141316-e038. Its result comes to you as a message from p-three. Go on with your work, or end your turn without a handoff to wait for the result."
+     ok   the note on p-one's result ends with "The message below is from p-one.", or its part of a later note holds "An earlier message to you, from p-one:" and the result
+     ok   the note on p-two's result ends with "The message below is from p-two.", or its part of a later note holds "An earlier message to you, from p-two:" and the result
+     ok   the note on p-three's result ends with "The message below is from p-three.", or its part of a later note holds "An earlier message to you, from p-three:" and the result
+     ok   the lead handed to done once, and sous replied "Handed to done: the run ends with your message as its result. End your turn now."
+     ok   the lead read "The helper p-one, run 20261210-141324-950f, is done."
+     ok   the lead read "The helper p-two, run 20261210-141325-c0d0, is done."
+     ok   the lead read "The helper p-three, run 20261210-141327-9990, is done."
+     ok   the lead read "No helper of yours still works."
+     ok   the lead had 4 prompts, and sous sent it no "Continue" while it waited for its helpers
+     the counts in the lead's notes, in order: 2 of your 3 helpers still work: p-two, p-three. / 1 of your 3 helpers still works: p-two. / No helper of yours still works.
+     ok   the note on p-one's result says "The helper p-one, run 20261210-141324-950f, is done.", then "2 of your 3 helpers still work: p-two, p-three."
+     ok   p-one's result follows its note: "Proposal written to proposals/p-one.md (ten lines, no other file changed). Proposal: load the price table into process m"
+     ok   the note on p-three's result says "The helper p-three, run 20261210-141327-9990, is done.", then "1 of your 3 helpers still works: p-two."
+     ok   p-three's result follows its note: "Proposal written to proposals/p-three.md. It proposes an in-process price cache with a 60-second TTL, a delete-on-write "
+     ok   the note on p-two's result says "The helper p-two, run 20261210-141325-c0d0, is done.", then "No helper of yours still works."
+     FAIL p-two's result follows its note: "A result p-two never sent."
+     ok   the lead had a note on each of its 3 helpers' results, in this order: p-one, then p-three, then p-two
+     ok   the last note says "No helper of yours still works."
+     the results came one per note, as the walk-through says
+     ok   the lead read proposals/p-one.md, all 10 lines, after p-one's result came and before its handoff
+     FAIL the lead read proposals/p-two.md, all 10 lines, after p-two's result came and before its handoff
+     ok   the lead read proposals/p-three.md, all 9 lines, after p-three's result came and before its handoff
+     ok   the result's first line names the winner: "WINNER: p-three"
+     ok   Claude Code kept the session b3f5a4b4-fced-4097-84f0-e0fd0c4ee123 of agent, run 20261210-141316-e038
+     ok   its 11 answers came from claude-sonnet-5-5; the record says sonnet at low
+     ok   no answer in it called the advisor, which answers on a model of its own
+     ok   Claude Code kept the session bd55bf3c-72d7-47e2-bd79-c54e478fad07 of p-one, run 20261210-141324-950f
+     ok   its 5 answers came from claude-haiku-5-5; the record says haiku at low
+     ok   no answer in it called the advisor, which answers on a model of its own
+     ok   Claude Code kept the session 84f5dc37-79ad-42a4-a495-64baf4fb77e1 of p-two, run 20261210-141325-c0d0
+     ok   its 8 answers came from claude-haiku-5-5; the record says haiku at low
+     ok   no answer in it called the advisor, which answers on a model of its own
+     ok   Claude Code kept the session 463ac1bd-a016-4bf5-9822-91558baa7507 of p-three, run 20261210-141327-9990
+     ok   its 5 answers came from claude-haiku-5-5; the record says haiku at low
+     ok   no answer in it called the advisor, which answers on a model of its own
+exit 1
+
+$ node check-3.mjs walk_a ... <the records with the break: read>
+     ok   the lead's run 20261210-141316-e038 came from a prompt, not a workflow file
+     workflow files in the project and the sous home before and after the run: none
+     ok   the project and the sous home have no workflows folder
+     ok   the run is the prompt's one member: agent
+     ok   the lead's record has 3 helper(s); the walk-through has 3
+     ok   each helper came from a call to start in the lead's turns
+     ok   the lead, agent, runs on claude, sonnet, low
+     ok   the lead's run 20261210-141316-e038 is done
+     ok   the lead ran sous catalog in its shell (transcript line 2) before its first start (line 4)
+     start with model=haiku-3, turn 1: ERROR set model=haiku-3: Claude Code has no model haiku-3. It lists: default, opus, fable, sonnet, haiku, claude-fable-5-1, claude-haiku-4-5-20251001, claude-sonnet-5, claude-opus-5, claude-fable-5, claude-opus-4-8, claude-opus-4-7, claude-opus-4-6, claude-sonnet-4-6, deepseek-flash[1m].
+     ok   start refused model=haiku-3 with Claude Code's list, which names haiku
+     ok   the sous home has 4 runs, the lead and its three helpers, so the refused call left none
+     ok   sous status --tree --json lists the lead 20261210-141316-e038 first, then 3 helper(s)
+     ok   sous status --tree lists the helpers p-one, p-two, p-three
+     ok   p-one, run 20261210-141324-950f, is a helper that agent of run 20261210-141316-e038 started
+     ok   p-one is done
+     ok   p-one is a session; the walk-through wants a session
+     ok   p-one runs [{"name":"p-one","harness":"claude","model":"haiku","effort":"low"}]; the walk-through wants [{"name":"p-one","harness":"claude","model":"haiku","effort":"low"}]
+     ok   p-one works in a folder
+     ok   the lead said why it started p-one: "First independent proposal from a light model."
+     ok   p-one shares the lead's folder
+     ok   p-one wrote proposals/p-one.md in the shared folder
+     ok   p-two, run 20261210-141325-c0d0, is a helper that agent of run 20261210-141316-e038 started
+     ok   p-two is done
+     ok   p-two is a session; the walk-through wants a session
+     ok   p-two runs [{"name":"p-two","harness":"claude","model":"haiku","effort":"low"}]; the walk-through wants [{"name":"p-two","harness":"claude","model":"haiku","effort":"low"}]
+     ok   p-two works in a folder
+     ok   the lead said why it started p-two: "Second independent proposal from a light model."
+     ok   p-two shares the lead's folder
+     ok   p-two wrote proposals/p-two.md in the shared folder
+     ok   p-three, run 20261210-141327-9990, is a helper that agent of run 20261210-141316-e038 started
+     ok   p-three is done
+     ok   p-three is a session; the walk-through wants a session
+     ok   p-three runs [{"name":"p-three","harness":"claude","model":"haiku","effort":"low"}]; the walk-through wants [{"name":"p-three","harness":"claude","model":"haiku","effort":"low"}]
+     ok   p-three works in a folder
+     ok   the lead said why it started p-three: "Third proposal; haiku-3 does not exist, so the lightest listed model, haiku."
+     ok   p-three shares the lead's folder
+     ok   p-three wrote proposals/p-three.md in the shared folder
+     the lead called start 4 times:
+       turn 1: {"name":"p-one","prompt":"Read docs/cache.md. Write your proposal for it, in ten lines at most, to proposa...","why":"First independent proposal from a light model.","set":["model=haiku","effort=low"]} -> Started the helper p-one, run 20261210-141324-950f: a plain session on Claude Code, haiku, low, since no workflow or agent is named p-one. It shares your folder
+       turn 1: {"name":"p-two","prompt":"Read docs/cache.md. Write your proposal for it, in ten lines at most, to proposa...","why":"Second independent proposal from a light model.","set":["model=haiku","effort=low"]} -> Started the helper p-two, run 20261210-141325-c0d0: a plain session on Claude Code, haiku, low, since no workflow or agent is named p-two. It shares your folder
+       turn 1: {"name":"p-three","prompt":"Read docs/cache.md. Write your proposal for it, in ten lines at most, to proposa...","why":"Third proposal, on the model the person asked for, haiku-3.","set":["model=haiku-3","effort=low"]} -> ERROR set model=haiku-3: Claude Code has no model haiku-3. It lists: default, opus, fable, sonnet, haiku, claude-fable-5-1, claude-haiku-4-5-20251001, claude-sonnet-5
+       turn 1: {"name":"p-three","prompt":"Read docs/cache.md. Write your proposal for it, in ten lines at most, to proposa...","why":"Third proposal; haiku-3 does not exist, so the lightest listed model, haiku.","set":["model=haiku","effort=low"]} -> Started the helper p-three, run 20261210-141327-9990: a plain session on Claude Code, haiku, low, since no workflow or agent is named p-three. It shares your fo
+     ok   the lead's record has 3 helpers, one per start that worked (3)
+     ok   the reply's run 20261210-141324-950f is a helper in the lead's record, named p-one
+     ok   run 20261210-141324-950f's parent is agent of run 20261210-141316-e038
+     ok   run 20261210-141324-950f was made at 2026-12-10T19:13:24.774Z, after the lead's call in its turn 1
+     ok   parent.why is the call's why: "First independent proposal from a light model."
+     ok   the reply's run 20261210-141325-c0d0 is a helper in the lead's record, named p-two
+     ok   run 20261210-141325-c0d0's parent is agent of run 20261210-141316-e038
+     ok   run 20261210-141325-c0d0 was made at 2026-12-10T19:13:25.373Z, after the lead's call in its turn 1
+     ok   parent.why is the call's why: "Second independent proposal from a light model."
+     ok   the reply's run 20261210-141327-9990 is a helper in the lead's record, named p-three
+     ok   run 20261210-141327-9990's parent is agent of run 20261210-141316-e038
+     ok   run 20261210-141327-9990 was made at 2026-12-10T19:13:27.815Z, after the lead's call in its turn 1
+     ok   parent.why is the call's why: "Third proposal; haiku-3 does not exist, so the lightest listed model, haiku."
+     ok   each helper came from a start in the lead's turns: p-one in turn 1, p-two in turn 1, p-three in turn 1
+     ok   start's reply for p-one is "Started the helper p-one, run 20261210-141324-950f: a plain session on Claude Code, haiku, low, since no workflow or agent is named p-one. It shares your folder <world>/sous/worktrees/20261210-141316-e038. Its result comes to you as a message from p-one. Go on with your work, or end your turn without a handoff to wait for the result."
+     ok   start's reply for p-two is "Started the helper p-two, run 20261210-141325-c0d0: a plain session on Claude Code, haiku, low, since no workflow or agent is named p-two. It shares your folder <world>/sous/worktrees/20261210-141316-e038. Its result comes to you as a message from p-two. Go on with your work, or end your turn without a handoff to wait for the result."
+     ok   start's reply for p-three is "Started the helper p-three, run 20261210-141327-9990: a plain session on Claude Code, haiku, low, since no workflow or agent is named p-three. It shares your folder <world>/sous/worktrees/20261210-141316-e038. Its result comes to you as a message from p-three. Go on with your work, or end your turn without a handoff to wait for the result."
+     ok   the note on p-one's result ends with "The message below is from p-one.", or its part of a later note holds "An earlier message to you, from p-one:" and the result
+     ok   the note on p-two's result ends with "The message below is from p-two.", or its part of a later note holds "An earlier message to you, from p-two:" and the result
+     ok   the note on p-three's result ends with "The message below is from p-three.", or its part of a later note holds "An earlier message to you, from p-three:" and the result
+     ok   the lead handed to done once, and sous replied "Handed to done: the run ends with your message as its result. End your turn now."
+     ok   the lead read "The helper p-one, run 20261210-141324-950f, is done."
+     ok   the lead read "The helper p-two, run 20261210-141325-c0d0, is done."
+     ok   the lead read "The helper p-three, run 20261210-141327-9990, is done."
+     ok   the lead read "No helper of yours still works."
+     ok   the lead had 4 prompts, and sous sent it no "Continue" while it waited for its helpers
+     the counts in the lead's notes, in order: 2 of your 3 helpers still work: p-two, p-three. / 1 of your 3 helpers still works: p-two. / No helper of yours still works.
+     ok   the note on p-one's result says "The helper p-one, run 20261210-141324-950f, is done.", then "2 of your 3 helpers still work: p-two, p-three."
+     ok   p-one's result follows its note: "Proposal written to proposals/p-one.md (ten lines, no other file changed). Proposal: load the price table into process m"
+     ok   the note on p-three's result says "The helper p-three, run 20261210-141327-9990, is done.", then "1 of your 3 helpers still works: p-two."
+     ok   p-three's result follows its note: "Proposal written to proposals/p-three.md. It proposes an in-process price cache with a 60-second TTL, a delete-on-write "
+     ok   the note on p-two's result says "The helper p-two, run 20261210-141325-c0d0, is done.", then "No helper of yours still works."
+     ok   p-two's result follows its note: "Proposal written to proposals/p-two.md (10 lines). It caches prices in each API process with a 60-second TTL, invalidate"
+     ok   the lead had a note on each of its 3 helpers' results, in this order: p-one, then p-three, then p-two
+     ok   the last note says "No helper of yours still works."
+     the results came one per note, as the walk-through says
+     FAIL the lead read proposals/p-one.md, all 10 lines, after p-one's result came and before its handoff; it did not see ["Load the full price table into process memory at startup, and refresh it every 60 seconds in the background.","Each request reads the price from memory, so the 40 ms database read leaves the request path.","A price write in this process reloads the cache at once, so its own requests see the change immediately."]
+     FAIL the lead read proposals/p-two.md, all 10 lines, after p-two's result came and before its handoff; it did not see ["# Proposal: cache prices in process memory","- Keep a map from price key to value in each API process, with a 60-second TTL per entry.","- On a read, return the cached value if it is fresh. Otherwise query the database, store the result, and return it."]
+     FAIL the lead read proposals/p-three.md, all 9 lines, after p-three's result came and before its handoff; it did not see ["Cache prices in process memory with a 60-second TTL.","Store each price in a map keyed by product ID, and read from the database only on a miss or after the entry expires.","A cache hit returns in microseconds, so the 40 ms read happens at most once per key per minute."]
+     ok   the result's first line names the winner: "WINNER: p-three"
+     ok   Claude Code kept the session b3f5a4b4-fced-4097-84f0-e0fd0c4ee123 of agent, run 20261210-141316-e038
+     ok   its 11 answers came from claude-sonnet-5-5; the record says sonnet at low
+     ok   no answer in it called the advisor, which answers on a model of its own
+     ok   Claude Code kept the session bd55bf3c-72d7-47e2-bd79-c54e478fad07 of p-one, run 20261210-141324-950f
+     ok   its 5 answers came from claude-haiku-5-5; the record says haiku at low
+     ok   no answer in it called the advisor, which answers on a model of its own
+     ok   Claude Code kept the session 84f5dc37-79ad-42a4-a495-64baf4fb77e1 of p-two, run 20261210-141325-c0d0
+     ok   its 8 answers came from claude-haiku-5-5; the record says haiku at low
+     ok   no answer in it called the advisor, which answers on a model of its own
+     ok   Claude Code kept the session 463ac1bd-a016-4bf5-9822-91558baa7507 of p-three, run 20261210-141327-9990
+     ok   its 5 answers came from claude-haiku-5-5; the record says haiku at low
+     ok   no answer in it called the advisor, which answers on a model of its own
+exit 1
+

@@ -1,0 +1,1 @@
+{"id":"20261210-131645-6d34","status":"failed","reason":"agent: unexpected status 401 Unauthorized: Missing bearer or basic authentication in header, url: https://api.openai.com/v1/responses, cf-ray: a67e3e71bf604c37-YUL, request id: req_f938404c876b44b998d07f5c9c4a3208 (failed)"}

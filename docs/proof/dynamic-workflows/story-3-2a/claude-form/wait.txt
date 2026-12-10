@@ -1,0 +1,3 @@
+exit 0
+{"id":"20261210-141316-e038","status":"done","result":"WINNER: p-three\nIt covers the TTL, the invalidate-on-write, the staleness bound to document, the Redis fallback, and specific tests, in the fewest assumptions. Note: haiku-3 was refused by start, so p-three ran on haiku."}
+

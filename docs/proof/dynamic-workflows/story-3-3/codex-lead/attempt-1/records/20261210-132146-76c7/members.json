@@ -1,0 +1,10 @@
+{
+  "agent": {
+    "handed": false,
+    "running": true,
+    "turn": 1,
+    "sessionId": "01a26130-a0b5-7bf1-96ab-70fabea65104",
+    "briefed": true,
+    "goOn": true
+  }
+}

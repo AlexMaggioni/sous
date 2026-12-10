@@ -1,0 +1,29 @@
+# The one Codex probe the brief allows, run once at the start of the QA, from a folder in the
+# verifier's scratch space, with the person's own Codex login:
+#   codex exec -m gpt-6-luna -c model_reasoning_effort=low --skip-git-repo-check "Reply ok"
+# The workdir line names that scratch folder. Nothing was cut.
+2026-12-10T18:09:07Z
+Reading additional input from stdin...
+OpenAI Codex v0.169.0
+--------
+workdir: /private/tmp/claude-501/s/720440280546/scratchpad/dw/s3/probe
+model: gpt-6-luna
+provider: openai
+approval: never
+sandbox: read-only
+reasoning effort: low
+reasoning summaries: none
+session id: 01a26125-0d5c-7c93-b008-af7daaa75b92
+--------
+user
+Reply ok
+warning: `--dangerously-bypass-hook-trust` is enabled. Enabled hooks may run without review for this invocation.
+warning: `--dangerously-bypass-hook-trust` is enabled. Enabled hooks may run without review for this invocation.
+hook: SessionStart
+hook: SessionStart Completed
+hook: UserPromptSubmit
+hook: UserPromptSubmit Completed
+ERROR: You’ve hit your usage limit. Upgrade to Plus to continue using Codex (https://chatgpt.com/explore/plus), or try again at Dec 28th, 2026 1:16 PM.
+ERROR: You’ve hit your usage limit. Upgrade to Plus to continue using Codex (https://chatgpt.com/explore/plus), or try again at Dec 28th, 2026 1:16 PM.
+exit 1
+2026-12-10T18:09:10Z

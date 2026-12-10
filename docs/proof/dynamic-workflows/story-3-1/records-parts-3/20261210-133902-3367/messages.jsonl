@@ -1,0 +1,2 @@
+{"seq":1,"from":"person","to":"agent","text":"Read src/text.js and write docs/title-case.md: one standalone paragraph explaining the titleCase function (what it does, inputs, output, notable edge cases). Only create that one file. Do not commit.","brief":true,"at":"2026-12-10T18:39:02.344Z"}
+{"read":1,"at":"2026-12-10T18:39:05.169Z"}

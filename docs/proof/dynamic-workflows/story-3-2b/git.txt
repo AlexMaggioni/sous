@@ -1,0 +1,84 @@
+$ git log --oneline --all --graph
+* af0e924 Add LRU cache in src/cache.js
+| * 1bb8c23 Add LRU cache in src/cache.js
+|/  
+| * 4ec3225 Add LRU cache in src/cache.js
+|/  
+* 9e5c8f8 Assert c is cached in cache test
+* 3080e4d Add test/cache.test.js
+* 9bdaa33 First commit
+
+$ git show sous/20261210-141328-c852:src/cache.js
+// lru(size) returns a cache that keeps the `size` most recently used keys.
+function lru(size) {
+  const map = new Map();
+  return {
+    get(key) {
+      if (!map.has(key)) return undefined;
+      const value = map.get(key);
+      map.delete(key);
+      map.set(key, value);
+      return value;
+    },
+    set(key, value) {
+      if (map.has(key)) map.delete(key);
+      map.set(key, value);
+      if (map.size > size) map.delete(map.keys().next().value);
+    },
+  };
+}
+
+module.exports = { lru };
+
+$ git show sous/20261210-141329-edf8:src/cache.js
+// lru(size) returns a cache that keeps the `size` most recently used keys.
+function lru(size) {
+  const map = new Map();
+  return {
+    get(key) {
+      if (!map.has(key)) return undefined;
+      const value = map.get(key);
+      map.delete(key);
+      map.set(key, value);
+      return value;
+    },
+    set(key, value) {
+      if (map.has(key)) map.delete(key);
+      map.set(key, value);
+      if (map.size > size) map.delete(map.keys().next().value);
+      return this;
+    },
+  };
+}
+
+module.exports = { lru };
+
+$ git show sous/20261210-141330-cd70:src/cache.js
+"use strict";
+
+// lru(size) returns a cache that holds at most `size` entries.
+// Reading or writing a key marks it as most recently used.
+// When a new key would exceed `size`, the least recently used key is dropped.
+function lru(size) {
+  const map = new Map();
+
+  return {
+    get(key) {
+      if (!map.has(key)) return undefined;
+      const value = map.get(key);
+      map.delete(key);
+      map.set(key, value);
+      return value;
+    },
+    set(key, value) {
+      if (map.has(key)) map.delete(key);
+      map.set(key, value);
+      if (map.size > size) {
+        map.delete(map.keys().next().value);
+      }
+      return this;
+    },
+  };
+}
+
+module.exports = { lru };

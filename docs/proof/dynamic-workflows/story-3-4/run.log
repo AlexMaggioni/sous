@@ -1,0 +1,147 @@
+# story 3, gate 4, commit cd673c99, 2026-12-10T18:16:27Z
+== a temporary HOME, CLAUDE_CONFIG_DIR, CODEX_HOME and SOUS_HOME, all empty, and a scratch project
+   world: /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-dw-proof.6fZ6WO
+     claude: <a path in the real home, cut>
+     codex: /opt/homebrew/bin/codex
+     temporary HOME /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-dw-proof.6fZ6WO/no-login/home, CLAUDE_CONFIG_DIR /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-dw-proof.6fZ6WO/no-login/claude-config, CODEX_HOME /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-dw-proof.6fZ6WO/no-login/codex-home, SOUS_HOME /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-dw-proof.6fZ6WO/sous
+     each is empty: 0 files
+   ok
+== claude and codex print their version and say whether they are logged in
+   $ claude --version
+     exit 0 after 0 s
+     stdout: 2.1.341 (Claude Code)
+   $ claude auth status
+     exit 1 after 0 s
+     stdout: {
+     stdout:   "loggedIn": false,
+     stdout:   "authMethod": "none",
+     stdout:   "apiProvider": "firstParty",
+     stdout:   "analyticsDisabled": false,
+     stdout:   "projectsDirectory": "/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-dw-proof.6fZ6WO/no-login/claude-config/projects",
+     stdout:   "configDirectory": "/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-dw-proof.6fZ6WO/no-login/claude-config",
+     stdout:   "loginExpiresAt": null,
+     stdout:   "consoleProfileSignInOffered": true
+     stdout: }
+   $ codex --version
+     exit 0 after 0 s
+     stdout: codex-cli 0.169.0
+   $ codex login status
+     exit 1 after 0 s
+     stderr: Not logged in
+   ok
+== each program's model list, as sous asks for it, and codex debug models
+   $ node <world>/models.mjs
+     exit 0 after 0 s
+     stdout: [
+     stdout:   {
+     stdout:     "id": "claude",
+     stdout:     "models": [
+     stdout:       "default",
+     stdout:       "opus",
+     stdout:       "fable",
+     stdout:       "sonnet",
+     stdout:       "haiku"
+     stdout:     ],
+     stdout:     "ms": 67
+     stdout:   },
+     stdout:   {
+     stdout:     "id": "codex",
+     stdout:     "models": [
+     stdout:       "gpt-6.1-sol",
+     stdout:       "gpt-6-astra",
+     stdout:       "gpt-6-sol",
+     stdout:       "gpt-6-luna",
+     stdout:       "gpt-5.6-sol",
+     stdout:       "gpt-6.1-terra",
+     stdout:       "gpt-5.6-terra",
+     stdout:       "gpt-5.6-luna",
+     stdout:       "gpt-5.5"
+     stdout:     ],
+     stdout:     "ms": 114
+     stdout:   }
+     stdout: ]
+   $ codex debug models
+     exit 0 after 0 s
+     codex debug models: gpt-6-astra (list), gpt-6.1-sol (list), gpt-6.1-terra (list), gpt-6-sol (list), gpt-6-luna (list), gpt-5.6-sol (list), gpt-5.6-terra (list), gpt-5.6-luna (list), gpt-daybreak-blue-latest (hide), gpt-daybreak-red-latest (hide), gpt-5.5 (list), codex-auto-review (hide)
+   ok
+== a turn on each program
+   $ claude -p Reply ok --model haiku --effort low
+     exit 1 after 0 s
+     stdout: Not logged in · Please run /login
+   $ codex exec -m gpt-6-luna -c model_reasoning_effort=low --skip-git-repo-check Reply ok
+     exit 1 after 15 s
+     stderr: Reading additional input from stdin...
+     stderr: OpenAI Codex v0.169.0
+     stderr: --------
+     stderr: workdir: /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-dw-proof.6fZ6WO/no-login/work
+     stderr: model: gpt-6-luna
+     stderr: provider: openai
+     stderr: approval: never
+     stderr: sandbox: read-only
+     stderr: reasoning effort: low
+     stderr: reasoning summaries: none
+     stderr: session id: 01a2612b-c655-7152-b380-68219c9beab1
+     stderr: --------
+   ok
+== sous catalog and sous catalog --json
+   $ sous catalog
+     exit 0 after 1 s
+     stdout: harnesses
+     stdout:   claude  ready  Claude Code 2.1.341  models: default, opus, fable, sonnet, haiku
+     stdout:                                       efforts: low, medium, high, xhigh, max
+     stdout:   codex   ready  Codex 0.169.0        models: gpt-6.1-sol, gpt-6-astra, gpt-6-sol, gpt-6-luna, gpt-5.6-sol, gpt-6.1-terra, gpt-5.6-terra, gpt-5.6-luna, gpt-5.5
+     stdout:                                       efforts: none, minimal, low, medium, high, xhigh
+     stdout: workflows
+     stdout:   none
+     stdout: agents
+     stdout:   none
+   $ sous catalog --json
+     exit 0 after 0 s
+   ok
+== sous run on each program
+   $ sous run --wait --json --timeout 120 --set model=haiku --set effort=low Reply ok, then hand to done.
+     exit 1 after 1 s
+     stdout: {"id":"20261210-131644-8dda","status":"failed","reason":"agent: Not logged in · Please run /login (auth)"}
+     stderr: run 20261210-131644-8dda
+     stderr: #1 person -> agent: Reply ok, then hand to done.
+   $ sous run --wait --json --timeout 120 --set harness=codex --set model=gpt-6-luna --set effort=low Reply ok, then hand to done.
+     exit 1 after 15 s
+     stdout: {"id":"20261210-131645-6d34","status":"failed","reason":"agent: unexpected status 401 Unauthorized: Missing bearer or basic authentication in header, url: https://api.openai.com/v1/responses, cf-ray: a67e3e71bf604c37-YUL, request id: req_f938404c876b44b998d07f5c9c4a3208 (failed)"}
+     stderr: run 20261210-131645-6d34
+     stderr: #1 person -> agent: Reply ok, then hand to done.
+   ok
+== what each program and sous catalog report, and whether ready means less than logged in
+     ok   claude --version exited 0 and printed "2.1.341 (Claude Code)"
+     ok   claude auth status exited 1 with loggedIn false, authMethod none
+     ok   codex --version exited 0 and printed "codex-cli 0.169.0"
+     ok   codex login status exited 1 and printed "Not logged in"
+     ok   Claude Code's harness models(), as sous asks (the SDK's supportedModels()), listed 5 models in 67 ms: default, opus, fable, sonnet, haiku
+     ok   Codex's harness models(), as sous asks (app-server model/list, no hidden ones), listed 9 models in 114 ms: gpt-6.1-sol, gpt-6-astra, gpt-6-sol, gpt-6-luna, gpt-5.6-sol, gpt-6.1-terra, gpt-5.6-terra, gpt-5.6-luna, gpt-5.5
+     ok   codex debug models exited 0 and listed 12 models: gpt-6-astra, gpt-6.1-sol, gpt-6.1-terra, gpt-6-sol, gpt-6-luna, gpt-5.6-sol, gpt-5.6-terra, gpt-5.6-luna, gpt-daybreak-blue-latest, gpt-daybreak-red-latest, gpt-5.5, codex-auto-review
+     of those, 9 have visibility "list": gpt-6-astra, gpt-6.1-sol, gpt-6.1-terra, gpt-6-sol, gpt-6-luna, gpt-5.6-sol, gpt-5.6-terra, gpt-5.6-luna, gpt-5.5; the others: gpt-daybreak-blue-latest (hide), gpt-daybreak-red-latest (hide), codex-auto-review (hide)
+     ok   model/list gives the 9 models with visibility "list", which sous catalog shows
+     ok   a Claude Code turn exited 1 after 0 s: "Not logged in · Please run /login"
+     ok   a Codex turn exited 1 after 15 s, with 9 reconnect lines, and ended: "ERROR: unexpected status 401 Unauthorized: Missing bearer or basic authentication in header, url: https://api.openai.com/v1/responses, cf-ray: a67e3e07dda2a25a-YUL, request id: req_dff1e561dff64c25926f6140655684c4"
+     ok   the Codex turn never reached the account: it names no usage limit
+     ok   sous catalog exited 0
+     ok   sous catalog's claude row says ready
+     ok   sous catalog's codex row says ready
+     ok   sous catalog --json exited 0
+     ok   sous catalog --json: claude has state ready, version 2.1.341, 5 models
+     ok   sous catalog --json: codex has state ready, version 0.169.0, 9 models
+     ok   sous run on claude exited 1 after 1 s with status failed: "agent: Not logged in · Please run /login (auth)"
+     ok   sous gives that failure the kind (auth)
+     ok   sous run on codex exited 1 after 15 s with status failed: "agent: unexpected status 401 Unauthorized: Missing bearer or basic authentication in header, url: https://api.openai.com/v1/responses, cf-ray: a67e3e71bf604c37-YUL, request id: req_f938404c876b44b998d07f5c9c4a3208 (failed)"
+     ok   sous gives that failure the kind (failed), so it does not read Codex's 401 as a login problem
+     ok   "ready" means less than "logged in": sous catalog calls both ready while each program's own status says it is not logged in
+     ok   the temporary claude-config/.credentials.json does not exist
+     ok   the temporary codex-home/auth.json does not exist
+     files in the temporary CLAUDE_CONFIG_DIR: 15, in CODEX_HOME: 8169
+   ok
+== the check fails on outputs where Claude Code is logged in and Codex is not ready
+     check-3.mjs point8 on the broken outputs exited 1; its FAIL lines:
+     FAIL claude auth status exited 1 with loggedIn true, authMethod none
+     FAIL sous catalog --json: codex has state failing, version 0.169.0, 0 models
+     FAIL "ready" means less than "logged in": sous catalog calls both ready while each program's own status says it is not logged in
+   ok
+story 3, gate 4: all steps passed

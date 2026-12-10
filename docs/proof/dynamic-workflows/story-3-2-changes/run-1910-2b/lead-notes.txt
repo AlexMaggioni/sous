@@ -1,0 +1,27 @@
+# Run 20261210-141039-1826, gate 2b at 19:10 UTC: the lead's prompts that carry its helpers' results, from the lead's Claude Code session (kept in the person's Claude config, not copied).
+
+== the prompt sous gave the lead at 2026-12-10T19:10:56.910Z, its text parts joined by a blank line
+
+The helper builder, run 20261210-141046-38df, is done. It worked on the branch sous/20261210-141046-38df in /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-dw-proof.8O1nme/sous/worktrees/20261210-141046-38df. 2 of your 3 helpers still work: builder-2, builder-3. The message below is from builder.
+
+
+
+Added src/cache.js: lru(size) returns a Map-backed cache (get/set mark keys most recent, set evicts the least recent past size). `node test/cache.test.js` prints "cache test passes". Committed as 511e73b on sous/20261210-141046-38df.
+
+== the prompt sous gave the lead at 2026-12-10T19:10:58.200Z, its text parts joined by a blank line
+
+The helper builder-2, run 20261210-141047-be93, is done. It worked on the branch sous/20261210-141047-be93 in /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-dw-proof.8O1nme/sous/worktrees/20261210-141047-be93.
+
+An earlier message to you, from builder-2:
+
+Added src/cache.js: lru(size) returns a Map-backed get/set cache that evicts the least recently used key; get and set both count as use.
+`node test/cache.test.js` prints "cache test passes".
+Committed as 505e2b0 on sous/20261210-141047-be93.
+
+---
+
+The helper builder-3, run 20261210-141048-1ef1, is done. It worked on the branch sous/20261210-141048-1ef1 in /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-dw-proof.8O1nme/sous/worktrees/20261210-141048-1ef1. No helper of yours still works. The message below is from builder-3.
+
+
+
+Added src/cache.js: an lru(size) cache with get/set that evicts the least recently used key. node test/cache.test.js passes. Committed as de6ca34 on sous/20261210-141048-1ef1.

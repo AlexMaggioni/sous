@@ -1,0 +1,5 @@
+     COST run 20261210-141316-e038 agent: Claude Code sonnet low, $0.1076
+     COST run 20261210-141324-950f p-one: Claude Code haiku low, $0.0048
+     COST run 20261210-141325-c0d0 p-two: Claude Code haiku low, $0.0057
+     COST run 20261210-141327-9990 p-three: Claude Code haiku low, $0.0048
+     COST total: $0.1229 on Claude Code

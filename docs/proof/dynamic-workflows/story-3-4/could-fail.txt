@@ -1,0 +1,25 @@
+$ node check-3.mjs point8 ... <outputs with loggedIn true and Codex failing>
+     ok   claude --version exited 0 and printed "2.1.341 (Claude Code)"
+     FAIL claude auth status exited 1 with loggedIn true, authMethod none
+     ok   codex --version exited 0 and printed "codex-cli 0.169.0"
+     ok   codex login status exited 1 and printed "Not logged in"
+     ok   Claude Code's harness models(), as sous asks (the SDK's supportedModels()), listed 5 models in 67 ms: default, opus, fable, sonnet, haiku
+     ok   Codex's harness models(), as sous asks (app-server model/list, no hidden ones), listed 9 models in 114 ms: gpt-6.1-sol, gpt-6-astra, gpt-6-sol, gpt-6-luna, gpt-5.6-sol, gpt-6.1-terra, gpt-5.6-terra, gpt-5.6-luna, gpt-5.5
+     ok   codex debug models exited 0 and listed 12 models: gpt-6-astra, gpt-6.1-sol, gpt-6.1-terra, gpt-6-sol, gpt-6-luna, gpt-5.6-sol, gpt-5.6-terra, gpt-5.6-luna, gpt-daybreak-blue-latest, gpt-daybreak-red-latest, gpt-5.5, codex-auto-review
+     of those, 9 have visibility "list": gpt-6-astra, gpt-6.1-sol, gpt-6.1-terra, gpt-6-sol, gpt-6-luna, gpt-5.6-sol, gpt-5.6-terra, gpt-5.6-luna, gpt-5.5; the others: gpt-daybreak-blue-latest (hide), gpt-daybreak-red-latest (hide), codex-auto-review (hide)
+     ok   model/list gives the 9 models with visibility "list", which sous catalog shows
+     ok   a Claude Code turn exited 1 after 0 s: "Not logged in · Please run /login"
+     ok   a Codex turn exited 1 after 15 s, with 9 reconnect lines, and ended: "ERROR: unexpected status 401 Unauthorized: Missing bearer or basic authentication in header, url: https://api.openai.com/v1/responses, cf-ray: a67e3e07dda2a25a-YUL, request id: req_dff1e561dff64c25926f6140655684c4"
+     ok   the Codex turn never reached the account: it names no usage limit
+     ok   sous catalog exited 0
+     ok   sous catalog's claude row says ready
+     ok   sous catalog's codex row says ready
+     ok   sous catalog --json exited 0
+     ok   sous catalog --json: claude has state ready, version 2.1.341, 5 models
+     FAIL sous catalog --json: codex has state failing, version 0.169.0, 0 models
+     ok   sous run on claude exited 1 after 1 s with status failed: "agent: Not logged in · Please run /login (auth)"
+     ok   sous gives that failure the kind (auth)
+     ok   sous run on codex exited 1 after 15 s with status failed: "agent: unexpected status 401 Unauthorized: Missing bearer or basic authentication in header, url: https://api.openai.com/v1/responses, cf-ray: a67e3e71bf604c37-YUL, request id: req_f938404c876b44b998d07f5c9c4a3208 (failed)"
+     ok   sous gives that failure the kind (failed), so it does not read Codex's 401 as a login problem
+     FAIL "ready" means less than "logged in": sous catalog calls both ready while each program's own status says it is not logged in
+exit 1

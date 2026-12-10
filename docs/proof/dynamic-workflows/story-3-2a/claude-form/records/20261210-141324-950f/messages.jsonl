@@ -1,0 +1,3 @@
+{"seq":1,"from":"person","to":"p-one","text":"Read docs/cache.md. Write your proposal for it, in ten lines at most, to proposals/p-one.md. Change no other file. Then hand to done with the path of your proposal.","brief":true,"at":"2026-12-10T19:13:24.775Z"}
+{"read":1,"at":"2026-12-10T19:13:28.024Z"}
+{"seq":2,"from":"p-one","to":"done","text":"Proposal written to proposals/p-one.md (ten lines, no other file changed). Proposal: load the price table into process memory, refresh every 60 seconds in the background, and reload on local writes. Assumes a 60-second staleness bound is acceptable.","at":"2026-12-10T19:13:34.515Z"}

@@ -1,0 +1,21 @@
+     the session: Claude Code 2.1.341, model claude-sonnet-5-5, permission mode bypassPermissions, skills it could load: sous, deep-research, design, design-sync, dataviz, update-config, verify, debug, code-review, simplify, batch, fewer-permission-prompts, doctor, claude-approvals, loop, schedule, claude-api, workflow-authoring, run, run-skill-generator, plugin-authoring
+     ok   the session's answers came from claude-sonnet-5-5
+     Skill call {"skill":"sous"} -> Launching skill: sous
+     a skill loaded from /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-dw-proof.h0PpPg/project/.claude/skills/sous: 17562 characters, with "## Lead with helpers" and with "### Pick the shape"
+     ok   the session read the branch's skill, the copy of packages/cli/skill/sous/SKILL.md in the project's .claude/skills/sous, with its "Lead with helpers" section
+     ok   no other sous skill loaded
+     $ for p in "slugify:slugify" "title-case:titleCase" "truncate:truncate"; do f=${p%%:*}; fn=${p##*:}; sous run --set model=haiku --set effort=low --place folder "Read src/text.js and write docs/$f.md: one standalone paragraph explaining the $fn function (what it does, inputs, output, notable edge cases). Only create that one file. Do not commit." --json; done
+       -> {"id":"20261210-133900-f8d6"}
+          {"id":"20261210-133902-3367"}
+          {"id":"20261210-133904-38e3"}
+     run 20261210-133900-f8d6, done: from a prompt, inputs {}, members agent on claude haiku low, 0 helpers; brief: "Read src/text.js and write docs/slugify.md: one standalone paragraph explaining the slugify function (what it does, inputs, output, notable edge cases). Only cr"
+     run 20261210-133902-3367, running: from a prompt, inputs {}, members agent on claude haiku low, 0 helpers; brief: "Read src/text.js and write docs/title-case.md: one standalone paragraph explaining the titleCase function (what it does, inputs, output, notable edge cases). On"
+     run 20261210-133904-38e3, running: from a prompt, inputs {}, members agent on claude haiku low, 0 helpers; brief: "Read src/text.js and write docs/truncate.md: one standalone paragraph explaining the truncate function (what it does, inputs, output, notable edge cases). Only "
+     ok   the project's .sous/workflows holds only the saved changelog.md, unchanged: changelog.md
+     ok   the sous home holds no workflow file
+     ok   the session started 3 runs, one per part
+     ok   each is a run of one member from a prompt, with no workflow file
+     ok   each run's prompt names one doc, and together they name the three: docs/slugify.md, docs/title-case.md, docs/truncate.md
+     ok   the session wrote and checked no workflow file
+     ok   no run started helpers of its own
+     ok   each runs on Claude Code, Haiku, low, as the prompt asked

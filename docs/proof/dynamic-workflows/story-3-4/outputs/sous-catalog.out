@@ -1,0 +1,9 @@
+harnesses
+  claude  ready  Claude Code 2.1.341  models: default, opus, fable, sonnet, haiku
+                                      efforts: low, medium, high, xhigh, max
+  codex   ready  Codex 0.169.0        models: gpt-6.1-sol, gpt-6-astra, gpt-6-sol, gpt-6-luna, gpt-5.6-sol, gpt-6.1-terra, gpt-5.6-terra, gpt-5.6-luna, gpt-5.5
+                                      efforts: none, minimal, low, medium, high, xhigh
+workflows
+  none
+agents
+  none

@@ -1,0 +1,32 @@
+{
+  "id": "20261210-133904-38e3",
+  "status": "stopped",
+  "createdAt": "2026-12-10T18:39:04.339Z",
+  "projectDir": "/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-dw-proof.h0PpPg/project",
+  "folder": "/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-dw-proof.h0PpPg/project",
+  "place": "folder",
+  "inputs": {},
+  "brief": "Read src/text.js and write docs/truncate.md: one standalone paragraph explaining the truncate function (what it does, inputs, output, notable edge cases). Only create that one file. Do not commit.",
+  "team": {
+    "start": "agent",
+    "members": {
+      "agent": {
+        "fresh": false,
+        "to": {
+          "done": {}
+        },
+        "next": "done",
+        "model": "haiku",
+        "effort": "low"
+      }
+    }
+  },
+  "agents": {
+    "agent": {
+      "program": "claude"
+    }
+  },
+  "pid": 66825,
+  "endedAt": "2026-12-10T18:39:17.796Z",
+  "reason": "The worker got SIGTERM, from sous stop or by hand."
+}

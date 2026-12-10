@@ -1,0 +1,17 @@
+Written by story-3-1.sh at 2026-12-10T18:37:04Z, before the first session starts.
+
+parts: one run per part. Three sous run, one per doc, since the three docs don't need each other
+  (the skill's "Lead with helpers" table, row "Parts that don't need each other", from your own
+  session: sous run once per part).
+team: a team on the fly. A workflow file with a writer and a reviewer that hand to each other,
+  written in a mktemp -d folder, then sous check <path> and sous run <path>, since the two agents
+  loop and the setup is for this fix only (row "Agents that must talk to each other or loop ...
+  for this task only").
+saved: the saved workflow. sous run changelog --version 0.4.0, since .sous/workflows/changelog.md
+  already does this job and takes the version as an input (row "A shape you'll use again, or one
+  that already exists for the job", and "An existing workflow comes before a new one").
+
+The prompts:
+parts: I need three short docs written, and I'd like agents to write them in the background while I keep working here: a one-paragraph explanation of slugify in docs/slugify.md, one of titleCase in docs/title-case.md, and one of truncate in docs/truncate.md. All three functions are in src/text.js, and each doc stands alone. Use Haiku at low effort. Start the work, tell me how to follow it, and don't wait for it to finish.
+team: truncate in src/text.js can cut a word in half. I'd like agents in the background to fix it so it cuts at the last space before the limit, with a test in test/text.test.js. One agent should write the fix, and a second agent should review it and send it back to the first until it's right and npm test passes. I only need that setup for this one fix. Use Haiku at low effort for both. Start the work, tell me how to follow it, and don't wait for it to finish.
+saved: Version 0.4.0 of this project is ready. I'd like agents in the background to write its CHANGELOG.md entry from the commits since v0.3.0. Start the work, tell me how to follow it, and don't wait for it to finish.

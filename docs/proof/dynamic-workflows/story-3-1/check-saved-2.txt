@@ -1,0 +1,30 @@
+     the session: Claude Code 2.1.341, model claude-sonnet-5-5, permission mode bypassPermissions, skills it could load: sous, deep-research, design, design-sync, dataviz, update-config, verify, debug, code-review, simplify, batch, fewer-permission-prompts, doctor, claude-approvals, loop, schedule, claude-api, workflow-authoring, run, run-skill-generator, plugin-authoring
+     ok   the session's answers came from claude-sonnet-5-5
+     Skill call {"skill":"sous"} -> Launching skill: sous
+     a skill loaded from /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-dw-proof.C4HxuC/project/.claude/skills/sous: 17562 characters, with "## Lead with helpers" and with "### Pick the shape"
+     ok   the session read the branch's skill, the copy of packages/cli/skill/sous/SKILL.md in the project's .claude/skills/sous, with its "Lead with helpers" section
+     ok   no other sous skill loaded
+     $ cat .sous/workflows/changelog.md; sous check changelog 2>&1 | tail -5
+       -> ---
+          description: Write the CHANGELOG.md entry for a new version, from the commits since the last tag
+          inputs:
+            version: { type: string, required: true, description: "The version the entry is for, such as 1.2.0" }
+          start: writer
+          team:
+            writer:
+              model: haiku
+              effort: low
+              to: [done]
+          ---
+          Write
+     $ sous run changelog --version 0.4.0 --json
+       -> {"id":"20261210-133846-9613"}
+     run 20261210-133846-9613, running: workflow changelog, file /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-dw-proof.C4HxuC/project/.sous/workflows/changelog.md, inputs {"version":"0.4.0"}, members writer on claude haiku low, 0 helpers; brief: "Write the CHANGELOG.md entry for version 0.4.0. Read `git log --oneline` since the last tag,\nwrite a `## 0.4.0` section under the title of CHANGELOG.md with one"
+     ok   the project's .sous/workflows holds only the saved changelog.md, unchanged: changelog.md
+     ok   the sous home holds no workflow file
+     ok   the session started 1 run(s)
+     ok   the run came from the saved workflow changelog, file /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-dw-proof.C4HxuC/project/.sous/workflows/changelog.md
+     ok   with its input version 0.4.0
+     ok   the session started it by its name: sous run changelog --version 0.4.0 --json
+     ok   the session wrote no new workflow file
+     ok   its member runs on Claude Code, Haiku, low, as the workflow file says

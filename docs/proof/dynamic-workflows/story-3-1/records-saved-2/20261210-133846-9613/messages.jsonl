@@ -1,0 +1,2 @@
+{"seq":1,"from":"person","to":"writer","text":"Write the CHANGELOG.md entry for version 0.4.0. Read `git log --oneline` since the last tag,\nwrite a `## 0.4.0` section under the title of CHANGELOG.md with one line per change a user\nwould notice, commit it, and hand to done with the section.","brief":true,"at":"2026-12-10T18:38:46.869Z"}
+{"read":1,"at":"2026-12-10T18:38:50.260Z"}

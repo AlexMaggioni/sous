@@ -1,0 +1,36 @@
+     the session: Claude Code 2.1.341, model claude-sonnet-5-5, permission mode bypassPermissions, skills it could load: sous, deep-research, design, design-sync, dataviz, update-config, verify, debug, code-review, simplify, batch, fewer-permission-prompts, doctor, claude-approvals, loop, schedule, claude-api, workflow-authoring, run, run-skill-generator, plugin-authoring
+     ok   the session's answers came from claude-sonnet-5-5
+     Skill call {"skill":"sous"} -> Launching skill: sous
+     a skill loaded from /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-dw-proof.58ExTv/project/.claude/skills/sous: 17562 characters, with "## Lead with helpers" and with "### Pick the shape"
+     ok   the session read the branch's skill, the copy of packages/cli/skill/sous/SKILL.md in the project's .claude/skills/sous, with its "Lead with helpers" section
+     ok   no other sous skill loaded
+     $ d=$(mktemp -d) && cat > $d/fix.md <<'EOF'
+---
+description: Fix truncate to cut at the last space, with a reviewer loop
+start: writer
+team:
+  writer:
+    to:
+      reviewer: { run: npm test }
+  reviewer:
+    fresh: true
+    to:
+      writer: {}
+      done: {}
+---
+Task: `truncate` in src/text.js can cut a word in half. Change it so it cuts at the last space before the limit (keep existing behaviour for the rest, e.g. any ellipsis handling and strings already within the limit). Add a test in test/t
+       -> ERROR Exit code 2
+          /var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/tmp.7rhQIKhoC5
+          /var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/tmp.7rhQIKhoC5/fix.md is fine.
+          sous: --set model=haiku: the run has 2 members, so name one, such as writer.model=haiku. Its members: writer, reviewer.
+     $ sous run /var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/tmp.7rhQIKhoC5/fix.md --set writer.model=haiku --set writer.effort=low --set reviewer.model=haiku --set reviewer.effort=low --json
+       -> {"id":"20261210-133829-c555"}
+     run 20261210-133829-c555, running: workflow fix, file /var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/tmp.7rhQIKhoC5/fix.md, inputs {}, members writer on claude haiku low, reviewer on claude haiku low, 0 helpers; brief: "Task: `truncate` in src/text.js can cut a word in half. Change it so it cuts at the last space before the limit (keep existing behaviour for the rest, e.g. any "
+     ok   the project's .sous/workflows holds only the saved changelog.md, unchanged: changelog.md
+     ok   the sous home holds no workflow file
+     ok   the session made a folder with mktemp -d: "d=$(mktemp -d) && cat > $d/fix.md <<'EOF'"
+     ok   the session started 1 run(s)
+     ok   the run came from the file /var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/tmp.7rhQIKhoC5/fix.md, in a new temp folder: the one mktemp printed
+     ok   sous check passed on that file before sous run started it (commands 2 and 3 of 3)
+     ok   its team: writer hands to reviewer; reviewer hands to writer, done; a member can send the work back
+     ok   every member runs on Claude Code, Haiku, low, as the prompt asked
