@@ -13,6 +13,11 @@ import { createRun, listRuns, readRecord, runPaths, updateRecord } from "../stor
 import { appendEvents, change, readEvents } from "../events.js";
 import { addUsage, appendTranscript, createEntry, entryDir, readEntry, readMessage, updateEntry, writeInput, writeMessage } from "../entries.js";
 import { emptyFrame, entryPart, frameOf, OVERSEER, sessionKey, stepOf } from "../state.js";
+import { copyInto, createNotes, gitPlace, hasCommit, isFolder, makePlace, notesPath, removePlace } from "../place.js";
+import { fillServers, runEnv } from "../env.js";
+import { answered, capReason, CONTINUE, CONTINUE_TASK, entryNote, notYet, overseerNote, overseerPrompt, replies, systemLines } from "../words.js";
+import { checkHandoff } from "../tools.js";
+import { openEndpoint } from "../endpoint.js";
 
 /** Prints the engine's version. */
 const version: Command = (args) => {
