@@ -86,7 +86,7 @@ const HOMES = [
   {
     idea: "making a git worktree",
     pattern: /["'`]worktree["'`]\s*,\s*["'`]add["'`]|worktree add/,
-    home: ["packages/cli/src/place.ts"],
+    home: ["packages/cli/src/place.ts", "packages/engine/src/place.ts"],
   },
   {
     idea: "naming a program's login or folder variable",
@@ -161,12 +161,15 @@ const TOUCHES_MACHINE = [
   "packages/cli/src/skill.ts",
   "packages/cli/src/store.ts",
   "packages/cli/src/workflow.ts",
+  "packages/engine/src/endpoint.ts",
   "packages/engine/src/entries.ts",
+  "packages/engine/src/env.ts",
   "packages/engine/src/events.ts",
   "packages/engine/src/home.ts",
   "packages/engine/src/lock.ts",
   "packages/engine/src/agents.ts",
   "packages/engine/src/project.ts",
+  "packages/engine/src/place.ts",
   "packages/engine/src/store.ts",
 ];
 
