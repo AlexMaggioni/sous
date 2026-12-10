@@ -9,6 +9,10 @@ import { noArguments, type Command } from "./command.js";
 // source, which the architecture test asks of every exported value (design 13).
 import { ensureHome, keptEnv, personEnv } from "../home.js";
 import { alive, lockFile, locked, newRunId } from "../lock.js";
+import { createRun, listRuns, readRecord, runPaths, updateRecord } from "../store.js";
+import { appendEvents, change, readEvents } from "../events.js";
+import { addUsage, appendTranscript, createEntry, entryDir, readEntry, readMessage, updateEntry, writeInput, writeMessage } from "../entries.js";
+import { emptyFrame, entryPart, frameOf, OVERSEER, sessionKey, stepOf } from "../state.js";
 
 /** Prints the engine's version. */
 const version: Command = (args) => {
