@@ -38,7 +38,9 @@ architecture test and every package's tests. It needs no credentials and starts 
 The runs use the fake programs in `test/fakes`. The page's browser stories need Chromium, which
 `pnpm --filter @sous-run/cli exec playwright install chromium` installs once. The cli's stories
 also run on the real `claude`, on Haiku at low effort, with `SOUS_LIVE=1`. The header of
-`packages/cli/test/live/stories.test.ts` shows how.
+`packages/cli/test/live/stories.test.ts` shows how. The walk-throughs of dynamic workflows in
+`packages/cli/test/live/walkthroughs.test.ts` run the same way on `claude` and `codex`, with Codex
+on its lightest model at low effort.
 
 `pnpm install` points git at the hooks in `.githooks`. The pre-push hook runs `pnpm test` and stops
 the push when it fails.

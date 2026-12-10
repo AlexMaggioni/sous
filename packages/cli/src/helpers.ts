@@ -296,14 +296,18 @@ export function tellStopped(run: RunPaths): RunMember | undefined {
  * Starts the worker of the run's starter when the starter's run waits for the person, as a tell
  * does, after sous resume brought the run back. The helper is pending again, so the worker keeps
  * going until the helper's ending, its question or a stop of it reaches the member that started
- * it. A starter's run that is stopped, interrupted, done or failed stays as it is.
+ * it. A starter's run that is stopped, interrupted, done or failed stays as it is. Gives the member
+ * that started the run when its run goes on.
  */
-export function startWaitingStarter(run: RunPaths): void {
+export function startWaitingStarter(run: RunPaths): RunMember | undefined {
   const starter = starterRun(run);
-  if (!starter) return;
-  locked(starter, () => {
+  if (!starter) return undefined;
+  return locked(starter, () => {
     const record = readRecord(starter)!;
-    if (shownStatus(record) === "waiting") startWorker(starter, record.projectDir);
+    if (shownStatus(record) !== "waiting") return undefined;
+    startWorker(starter, record.projectDir);
+    const helper = record.helpers?.find((h) => h.id === run.id);
+    return helper && { run: starter.id, member: helper.member };
   });
 }
 
@@ -400,11 +404,15 @@ export function helperTree(run: RunPaths, depth = 1): Array<{ run: RunPaths; hel
   return helpersOf(run).flatMap((one) => [{ ...one, depth }, ...helperTree(one.run, depth + 1)]);
 }
 
-/** The helpers a resume of the run's tree brings back, in helperTree's order: each that was stopped or interrupted, but none stopped alone, nor any helper below one. */
+/**
+ * The helpers a resume of the run's tree brings back, in helperTree's order: each that was stopped
+ * or interrupted, but none stopped alone, nor any helper below one. Nor any helper below a helper
+ * that is done or failed, since its ending would go to a run that ended.
+ */
 export function resumedHelpers(run: RunPaths): Array<{ run: RunPaths; helper: Helper }> {
   const left = new Set<string>();
   return helperTree(run).filter(({ run: child, helper, record }) => {
-    if (left.has(record.parent!.run) || stoppedAlone(helper, record)) left.add(child.id);
+    if (left.has(record.parent!.run) || stoppedAlone(helper, record) || ended(record)) left.add(child.id);
     return !left.has(child.id) && ["stopped", "interrupted"].includes(shownStatus(record));
   });
 }

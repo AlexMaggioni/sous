@@ -1,5 +1,5 @@
 import type { MemberView, Run, RunStatus } from "../api/contract.ts";
-import { programName } from "../format.ts";
+import { plainSession } from "../format.ts";
 import { JoinActions } from "../member/join.tsx";
 import { AvatarSvg } from "../ui/avatar.tsx";
 import { MemberIcon } from "../ui/icons.tsx";
@@ -38,7 +38,7 @@ export function SoloCard({ run, onMessage }: { run: Run; onMessage?: (member: st
         <div>
           <div className="solo-n">
             {member.name}{" "}
-            <span className="muted">{member.agentFile ? `the ${member.agent} agent` : `a plain ${programName(member.program)} session`}</span>
+            <span className="muted">{member.agentFile ? `the ${member.agent} agent` : plainSession(member.program)}</span>
           </div>
           <div className="solo-now">
             <MemberIcon state={member.state} />

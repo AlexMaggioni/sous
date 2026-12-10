@@ -5,46 +5,16 @@
 // brief names the member that started it.
 
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import { test } from "node:test";
 import { runOf } from "../src/api.js";
-import { ensureHome, homePaths, type HomePaths } from "../src/home.js";
-import { appendMessage, createRun, markRead, runPaths, type RunRecord } from "../src/store.js";
-import { teamOfNames } from "../src/workflow.js";
-
-/** An empty sous home in a temp folder, which goes when the test ends. */
-function homeOf(t: { after(fn: () => void): void }): HomePaths {
-  const dir = mkdtempSync(join(tmpdir(), "sous-api-asks-"));
-  t.after(() => rmSync(dir, { recursive: true, force: true }));
-  return ensureHome(homePaths(join(dir, "home")));
-}
-
-/** A run of one member, running in this process, its fields over these defaults. */
-function makeRun(home: HomePaths, id: string, member: string, more: Partial<RunRecord> = {}): void {
-  const { team } = teamOfNames([member]);
-  assert.ok(team);
-  createRun(runPaths(home, id), {
-    id,
-    status: "running",
-    pid: process.pid,
-    createdAt: "2026-12-08T10:00:00.000Z",
-    projectDir: "/work/billing-api",
-    folder: "/work/billing-api",
-    place: "folder",
-    inputs: {},
-    brief: "Move the billing tables.",
-    team,
-    agents: { [member]: { program: "claude" } },
-    ...more,
-  });
-}
+import type { HomePaths } from "../src/home.js";
+import { appendMessage, markRead, runPaths } from "../src/store.js";
+import { plainRun, tempHome } from "./helpers/plain-run.js";
 
 /** r-top, whose member lead started the helper migrator, run r-mig, which waits with a message to the person. */
 function asked(home: HomePaths, text: string, approval = false): void {
-  makeRun(home, "r-top", "lead", { helpers: [{ id: "r-mig", name: "migrator", member: "lead" }] });
-  makeRun(home, "r-mig", "migrator", { status: "waiting", pid: undefined, parent: { run: "r-top", member: "lead", name: "migrator" } });
+  plainRun(home, "r-top", "lead", { pid: process.pid, helpers: [{ id: "r-mig", name: "migrator", member: "lead" }] });
+  plainRun(home, "r-mig", "migrator", { status: "waiting", parent: { run: "r-top", member: "lead", name: "migrator" } });
   appendMessage(runPaths(home, "r-mig"), "person", "migrator", "Move the tables.", { brief: true });
   appendMessage(runPaths(home, "r-mig"), "migrator", "person", text, { approval });
 }
@@ -56,7 +26,7 @@ const run = (home: HomePaths, id: string) => {
 };
 
 test("a helper's question shows on its card as asked of its starter, and needs nobody but the starter", (t) => {
-  const home = homeOf(t);
+  const home = tempHome(t, "sous-api-asks");
   asked(home, "Which database?");
 
   const top = run(home, "r-top");
@@ -79,7 +49,7 @@ test("a helper's question shows on its card as asked of its starter, and needs n
 });
 
 test("an approval in a helper needs the person, in the helper's row and its starter's", (t) => {
-  const home = homeOf(t);
+  const home = tempHome(t, "sous-api-asks");
   asked(home, "Draft: drop the legacy tables.", true);
 
   const top = run(home, "r-top");
@@ -91,7 +61,7 @@ test("an approval in a helper needs the person, in the helper's row and its star
 });
 
 test("the thread names the member that sent a tell, and the run it is in", (t) => {
-  const home = homeOf(t);
+  const home = tempHome(t, "sous-api-asks");
   asked(home, "Which database?");
   const helper = runPaths(home, "r-mig");
   appendMessage(helper, "person", "migrator", "Use Postgres.", { by: { run: "r-top", member: "lead" } });

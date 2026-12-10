@@ -243,12 +243,30 @@ const holding = new Set<string>();
 /** How many locks this process has made, so no two of its locks hold the same text. */
 let made = 0;
 
-/** The text of a lock file, or undefined when there is none. */
+/**
+ * The text of a lock file, or undefined when there is none: a lock that was let go. Only a missing
+ * lock (ENOENT) counts as let go, and a link to nothing reads as missing too. Any other read error
+ * throws, such as ENOTDIR for a link to a path below a file, since a wait for that lock would never
+ * end.
+ */
 function lockText(file: string): string | undefined {
   try {
     return readFileSync(file, "utf8");
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === "ENOENT") return undefined;
+    throw error;
+  }
+}
+
+/**
+ * The text of a run's file, or undefined when it is not there: a file that sous discard deleted at
+ * any moment, or a path below a file, such as a run id that names the .DS_Store in the runs folder.
+ */
+function textIfThere(path: string): string | undefined {
+  try {
+    return readFileSync(path, "utf8");
+  } catch (error) {
+    if (["ENOENT", "ENOTDIR"].includes((error as NodeJS.ErrnoException).code ?? "")) return undefined;
     throw error;
   }
 }
@@ -382,9 +400,10 @@ export function createRun(run: RunPaths, record: RunRecord): void {
   writeJson(run.members, {});
 }
 
+/** The run's record, or none when the run is not there. */
 export function readRecord(run: RunPaths): RunRecord | undefined {
-  if (!existsSync(run.record)) return undefined;
-  return JSON.parse(readFileSync(run.record, "utf8")) as RunRecord;
+  const text = textIfThere(run.record);
+  return text === undefined ? undefined : (JSON.parse(text) as RunRecord);
 }
 
 /** Changes the record under the run's lock and gives the new one. */
@@ -421,8 +440,7 @@ type Line =
   | Note;
 
 function lines(run: RunPaths): Line[] {
-  if (!existsSync(run.messages)) return [];
-  return readFileSync(run.messages, "utf8")
+  return (textIfThere(run.messages) ?? "")
     .split("\n")
     .filter(Boolean)
     .map((line) => JSON.parse(line) as Line);
@@ -521,8 +539,8 @@ export function markRead(run: RunPaths, seqs: number[], steered = false): void {
 }
 
 export function readMembers(run: RunPaths): Record<string, MemberState> {
-  if (!existsSync(run.members)) return {};
-  return JSON.parse(readFileSync(run.members, "utf8")) as Record<string, MemberState>;
+  const text = textIfThere(run.members);
+  return text === undefined ? {} : (JSON.parse(text) as Record<string, MemberState>);
 }
 
 /** Where the member works: its own worktree once `place: worktree` made it, else the run's folder. */

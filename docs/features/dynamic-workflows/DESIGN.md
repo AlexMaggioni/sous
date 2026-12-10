@@ -110,6 +110,29 @@ the stage it touches.
    check that calls no model. Default: keep "ready" as defined. Stage 11 tests a logged-out
    program on each harness, and a new `harnesses` method needs the owner's OK. Stages 4 and 11.
 
+   Stage 11's record, on 2026-12-10, on a temporary HOME with an empty `CLAUDE_CONFIG_DIR` and
+   `CODEX_HOME` and no login:
+
+   - Claude Code 2.1.341. `claude --version` prints `2.1.341 (Claude Code)`. `claude auth status`
+     prints `"loggedIn": false` and exits 1. A turn (`claude -p ... --model haiku`) prints
+     `Not logged in · Please run /login` and exits 1. The Claude Agent SDK's `supportedModels()`,
+     which sous calls (harnesses/src/claude/index.ts:50), still lists the models: default, opus,
+     fable, sonnet and haiku.
+   - Codex 0.169.0. `codex --version` prints `codex-cli 0.169.0`. `codex login status` prints
+     `Not logged in` and exits 1. `codex debug models` lists 12 models. A turn (`codex exec -m
+     gpt-6-luna`) retries five times over a WebSocket and five over HTTPS, then prints
+     `unexpected status 401 Unauthorized: Missing bearer or basic authentication` and exits 1,
+     after about 20 seconds.
+   - `sous catalog` shows both harnesses as `ready`, with their versions, models and efforts, and
+     exits 0. `sous catalog --json` gives `"state": "ready"` for both.
+   - `sous run` then fails at the first turn. On Claude Code it says `agent: Not logged in ·
+     Please run /login (auth)`. On Codex it says `agent: unexpected status 401 Unauthorized: ...
+     (failed)`, so sous does not read Codex's 401 as a login problem.
+
+   So "ready" means less than "logged in" on both programs. Each has a status command that calls
+   no model (`claude auth status`, `codex login status`), and a check on it would be a new
+   `harnesses` method. None was added, since that needs the owner's OK. Section 14 has the risk.
+
 ## 4. The design in ten lines
 
 1. A helper stays what it is today: a run with a parent. A lead shapes its run by calling `start`.
@@ -476,10 +499,13 @@ resume brings both back with the question still open. When the starter's run has
 stopped the helper (worker.ts:115). After `sous resume <helper>` while its starter is stopped, the
 question waits for the starter's resume, or for the person.
 
-The system words of a helper member change in two places (words.ts:43-54):
+The system words of a helper member change in three places (words.ts:43-54):
 
 - The line for `person`, when the route needs no approval:
   `- person, to ask. In this helper run your question goes to lead, which started it.`
+- The line on `done`: `A handoff to done ends this helper run, and its message goes to lead,
+  which started it, as the result. Send your result that way and not to person, since after a
+  handoff to person you wait for an answer.`
 - A helper in its own worktree gets one more line: `You work in a worktree of your own, on the
   branch sous/<id>. Commit your work there before you hand to done, since lead takes it from the
   branch.`
@@ -497,7 +523,16 @@ the results you need, or to stop the rest on purpose. `sous status --tree <this 
 your helpers, and the sous skill says how to choose and lead them.
 ```
 
-The sentence on `done` comes only for a member with a route to `done`.
+The sentence on `done` comes only for a member with a route to `done`. Such a member, when it
+may start helpers, also reads a last line of its own: `Call handoff once, when your part is done
+and no helper of yours still works or you mean to stop the rest, then end your turn.` The last
+clause keeps the early stop that the helper sentence allows, such as when the first good result
+wins. Every other member keeps `Call handoff once, when your part is done, then end your turn.`
+
+A member on Codex that may start helpers reads one more line after the helper sentence:
+`Codex's tools for its own agents, such as wait_agent, do not see sous helpers. To wait for a
+helper, end your turn.` Codex gives each session tools for agents of its own, and a lead on Codex
+that waits with `wait_agent` holds its turn, so a helper's message never starts its next one.
 
 ### 5.6 The wait rule
 
@@ -669,11 +704,14 @@ Then:
 
 - `pendingHelpers` skips a helper whose run is stopped with `delivered === endedAt`, so the lead
   no longer waits for it.
-- A resume of the tree skips the same helper.
+- A resume of the tree skips the same helper, and every helper below it. It also skips each
+  helper below a helper that is done or failed, such as one that its starter's handoff to done
+  stopped, since its ending would go to a run that ended (helpers.ts `resumedHelpers`).
 - `sous resume <helper>` brings it back. The resume deletes `endedAt` (main.ts:611), so the helper
   is pending again, and its next ending is delivered as any other. When the starter's run waits
   for the person, the resume starts that run's worker too, as a tell does, so the helper's ending,
-  its question and a stop of it reach the starter without the person's answer.
+  its question and a stop of it reach the starter without the person's answer. Then the command
+  prints a second line: `Its starter, lead of run <id>, goes on.`
 - A stop of the starter's run stops the helpers as today and tells nobody, since `stopTree` stops
   the starter first and waits for its worker (helpers.ts:181-184).
 - An interrupted helper stays pending, as today.
@@ -947,7 +985,7 @@ answering a ticket helper's question with `sous tell`.
 | Where the team file goes | the skill: a folder from `mktemp -d` | Nothing reads the file after `start` |
 | Passing the person's words down, and to whom | the skill | The lead knows which helpers the words change |
 | Keeping or cleaning the losers' branches | the skill: leave them | `sous discard` of the run removes each helper's worktree and branch (main.ts:647-661) |
-| Not ending while helpers work | the skill, and the count in each note | Ending early is sometimes right, such as when the first good result wins |
+| Not ending while helpers work | the skill, the count in each note, and the last line of a member's system words, which allows a stop on purpose | Ending early is sometimes right, such as when the first good result wins |
 
 ## 10. What it adds and what it reuses
 
@@ -1049,11 +1087,18 @@ request. The new texts:
 
 ## 11. The build stages
 
-Each stage is one pull request. Tests are in `packages/cli/test/` unless a path says otherwise,
-and each runs on the fake programs of `test/fakes/` with no credentials. Each test file a stage
-names is new, unless the stage says it exists or stays as it is. Each stage keeps
-`pnpm test` green, rewrites the docs it changes (README, `docs/reference.md`, the skill and teams
-DESIGN.md), and updates "State" below.
+The whole build is one pull request, in seven tickets and three slices:
+
+- Slice 1. Ticket 1 holds stages 0 and 1, ticket 2 stages 2 and 3, and ticket 3 stage 4 with the
+  parts of stage 9 it shows.
+- Slice 2. Ticket 4 holds stage 5 with the card's "Asked lead:", and ticket 5 stages 6, 7 and 8.
+- Slice 3. Ticket 6 holds stage 10, and ticket 7 stage 11.
+
+Tests are in `packages/cli/test/` unless a path says otherwise, and each runs on the fake
+programs of `test/fakes/` with no credentials. Each test file a stage names is new, unless the
+stage says it exists or stays as it is. Each ticket keeps `pnpm test` green, rewrites the docs
+it changes (README, `docs/reference.md`, the skill and teams DESIGN.md), and updates "State"
+below.
 
 The fakes already list their models (`test/fakes/claude:123-128`, `test/fakes/codex:1186`) and
 log each turn's program, model and effort (`packages/cli/test/helpers/world.ts:56-62`).
@@ -1127,6 +1172,8 @@ log each turn's program, model and effort (`packages/cli/test/helpers/world.ts:5
 11. **The live gate.** The three walk-throughs on Haiku at low effort and on the lightest Codex
     model, behind `SOUS_LIVE`, as the live stories are. It also proves a `sous tell` from a Codex
     lead inside its sandbox, and what each program does when it is logged out (open point 8).
+    Proof: `packages/cli/test/live/walkthroughs.test.ts`, which runs with the live stories'
+    command and `SOUS_LIVE=1`, and point 8's record in section 3.
 
 Tests that call `start` today keep working, since `name` and `prompt` stay valid:
 `helper-runs.test.ts:22`, `helper-stop.test.ts:17`, `join-page.test.ts:28`,
@@ -1316,7 +1363,8 @@ Tokens are estimates, at about four characters each.
 | What enters the lead's context | When | Tokens, about |
 | --- | --- | --- |
 | The definitions of `handoff` and `start` | once per session | 110 and 340 |
-| The helper sentence of the system words | once per session | 180 |
+| The helper sentence of the system words, and on Codex the line on `wait_agent` | once per session | 180, and 30 on Codex |
+| The last line's clause on helpers, and in a lead that is itself a helper the sentence "Send your result that way and not to person, since after a handoff to person you wait for an answer." | once per session | 15, and 25 in a helper |
 | The skill's section "Lead with helpers", when the lead loads it | once | 1,250 |
 | `sous catalog` | once | 300 to 800 |
 | Ten `start` calls, as the lead writes them | once each | about 150 each |
@@ -1339,14 +1387,34 @@ helper's run. A helper that sends nothing costs nothing.
   a command (`docs/reference.md:147-148`). A `sous tell` from a Codex lead writes outside its
   workspace and can start a worker, so it depends on that request going through. The scout
   pattern has the same dependency today for `sous run`. If it proves unreliable, `tell` and
-  `stop` become tools over the same functions. Stage 11 tests it.
+  `stop` become tools over the same functions. Stage 11's walk-through c tests it, and has not
+  yet: in its five runs on 2026-12-10 the Codex lead never reached its `sous tell`. Two runs
+  ended early and one waited with `wait_agent`, as "A lead that ends early" says. In the last
+  two, the Codex account reached its 30-day usage limit: one lead got no reply for four minutes
+  after its first call, and the other got "You've hit your usage limit. ... try again at Dec
+  28th, 2026 1:16 PM.", so sous made its run wait for the reset. The risk stays open until
+  walk-through c passes.
 - **The model check can refuse a model that works**, such as a hidden Codex model. The way out is
   a `model` line in a file. A wrong model in a file fails the helper's first turn, and the lead
   learns it from the failure message.
-- **"Ready" is not "logged in"** until stage 11 shows what a logged-out program does (open point
-  8).
+- **"Ready" is not "logged in".** Stage 11 showed it on both programs (open point 8): a
+  logged-out Claude Code and Codex still list their models, so `sous catalog` calls them ready,
+  and a lead that picks a program from the catalog learns it is logged out only when its helper's
+  first turn fails. A login check that calls no model (`claude auth status`, `codex login
+  status`) would close the gap, as a new `harnesses` method, which waits for the owner's OK.
 - **A lead that ends early.** A handoff to done stops every helper that still works. The count in
-  each note and the skill are the only guard.
+  each note, the skill and the member's system words are the only guard. Stage 11 met it with a
+  Codex lead at low effort. In walk-through c, the lead twice handed to done right after its own
+  part while its helper still worked, the second time though its prompt said "Call no handoff
+  before step 4". Its last line then said "Call handoff once, when your part is done, then end
+  your turn." After that line named the helpers (5.5), the lead waited instead with Codex's own
+  `wait_agent`, which does not see sous helpers and held its turn, so the helper's question never
+  reached it. The Codex line in 5.5 came from that run. No live run has shown yet whether a Codex
+  lead follows that line. The two walk-throughs after it, c-4 and c-5, hit the Codex account's
+  usage limit in the lead's first turn. The last line also allows a stop on purpose, with "or you
+  mean to stop the rest", so a lead whose first good result wins may still hand to done. No live
+  run has tested that clause either, and it allows what the leads in c-1 and c-2 did: hand to done
+  while their helper still worked.
 - **A helper that does not commit** leaves a branch with nothing to merge. Its system words tell
   it to commit, and the skill has the lead check the worktree's status first.
 - **The plan before helpers is an instruction.** `start` does not check that the person said yes.
@@ -1640,9 +1708,11 @@ from this file.
     main.ts does for a tell, and `sous resume <helper>` calls it after the resume. The helper is
     pending again, so that worker keeps going until the helper's ending, its question or a stop of
     it reaches the starter. A starter's run that is stopped, interrupted, done or failed stays as it
-    is. A resume of the tree sends no stop message, and its starter already runs. 5.8 says so.
-  - A session member with no agent file names the program it runs on, on the solo card and in the
-    member card's Agent row: "a plain Codex session" for a member on Codex.
+    is. A resume of the tree sends no stop message, and its starter already runs. 5.8's bullet on
+    `sous resume <helper>` says that the resume starts the worker of a starter that waits for the
+    person.
+  - The solo card and the member card's Agent row name the program of a session member with no
+    agent file: "a plain Codex session" for a member on Codex.
   - On a helper's page the thread heads the brief with the member that started the helper, "lead
     to", as it heads that member's tell. The API gives a helper's brief entry its run's `parent`
     run and member as `by`. The stored brief keeps no `by`, so the helper's first turn and the
@@ -1689,11 +1759,12 @@ from this file.
     `sous wait <helper>` on a question that went to its starter prints "It is a question to
     <member> of run <id>, which started this run." on stderr, and its JSON holds `to`, the run and
     member.
-  - `sous status`, `sous status <run>`, `sous status --json`, `sous status --tree` and `sous stop`
-    read each record once, so a run that `sous discard` deletes meanwhile is left out and fails
-    nothing. `sous status <run>` shows the run as it was when it read the record. `sous stop` on
-    such a run prints "Run <id> is gone.". `sous stop` skips a write into a run that `sous discard`
-    deleted, such as the stop of a helper that waits, or the message that tells its starter.
+  - `sous status` and `sous status --json` read each record once, so a run that `sous discard`
+    deletes meanwhile is left out and fails nothing. `sous status <run>`, `sous status --tree` and
+    `sous stop` read a record more than once. The head line of `sous status <run>` shows the run as
+    it was when it read the record. `sous stop` on a run that `sous discard` deleted prints "Run
+    <id> is gone.". `sous stop` skips a write into a run that `sous discard` deleted, such as the
+    stop of a helper that waits, or the message that tells its starter.
     `unlessDiscarded` in store.ts gives a fallback value when a change throws and the run's record
     is gone. `topRuns` gives each run with its record, and the show.ts functions that read a record
     take it as an optional argument. `questionsOf` gives a run's open questions to the person and to
@@ -1702,3 +1773,61 @@ from this file.
     read: <why>." for the catalog and the schedules.
   - In the tests, world.ts's `turnOn` became `turnWith`, since `turnOn` in schedules.ts turns a
     schedule on, and `taskRead` waits until a helper read its task.
+- 2026-12-10, ticket 7 (stage 11): `packages/cli/test/live/walkthroughs.test.ts` plays
+  walk-throughs a, b and c on the real `claude` and `codex` behind `SOUS_LIVE=1`, every member on
+  Haiku at low effort or gpt-6-luna at low effort, and `assertModels` checks each session and
+  rollout. Each run is a prompt alone. The test checks that the project has no workflow file, that
+  the run has the prompt's one member, and that the lead started each helper with `start`. It
+  checks code words, the records, the notes and each question's route, and prints what the
+  sessions cost. Live results:
+  - b passed on its third run, for $0.0222 over four sessions, all on Haiku. Its first two runs
+    ($0.0230 and $0.0233) failed on the test's own checks: an agent's helper keeps the agent's
+    name, and the lead named a branch through a shell variable.
+  - c failed five times, and its lead never reached the `sous tell` it exists to prove. Two
+    runs ended early, one waited with `wait_agent`, and the last two met Codex's usage limit
+    (section 14). Each cost under $0.01 on Claude Code. On Codex the first four read 156,042,
+    136,607, 97,133 and 18,688 input tokens, most of them cached, and the last read none.
+  - a has not run, since its one Codex helper needs the account that reached its limit. a and c
+    wait for the limit's reset on 2026-12-28, or for another Codex login.
+  Point 8's record is in section 3 and section 14: "ready" means less than "logged in" on both
+  programs, and no harness method was added. Section 11 names the one pull request and its
+  seven tickets. Changes from this file:
+  - 5.5, from slice 2's QA: a helper member's line on `done` adds "Send your result that way and
+    not to person, since after a handoff to person you wait for an answer."
+  - 5.5, from walk-through c: a member with a route to `done` that may start helpers ends on
+    "Call handoff once, when your part is done and no helper of yours still works or you mean to
+    stop the rest, then end your turn.", and a member on Codex that may start helpers reads the
+    line on `wait_agent`. Section 14's "A lead that ends early" has the runs behind both. The
+    clause "or you mean to stop the rest" came from ticket 7's review. Without it, the last line
+    forbade the early stop that the helper sentence allows.
+  - 5.8: a resume of a tree leaves out each helper below a helper that is done or failed.
+    `sous resume <helper>` prints "Its starter, <member> of run <id>, goes on." when it sets the
+    starter's run going, and `startWaitingStarter` gives that member.
+  - `sous status` and `sous log` show a helper's brief as from its starter, as the page does.
+    Ticket 5's line said they still showed it as from the person.
+  - `sous status --tree <run>` and `sous wait <run>` read the run's record once, through
+    `oneRecord`, and pass it down. `treeLines` and `treeJson` take it, and `follow` takes it and
+    gives the record it read last. When a later read finds no record, `sous wait` ends with "Run
+    <id> is gone." `sous wait` on a waiting run whose question and record are gone by the time
+    `ending` reads them ends the same way. `readRecord`, the thread's lines and `readMembers` read
+    a file that `sous discard` deleted after the check as not there, and a path below a file, such
+    as a run id that names the `.DS_Store` in the runs folder, as not there too (`textIfThere` in
+    store.ts). The lock code keeps its own read, `lockText`. Only a missing lock (ENOENT) counts
+    as let go, and a link to nothing reads as missing too. Any other read error throws, such as
+    ENOTDIR for a link to a path below a file, since a wait for that lock would never end.
+  - `questionsOf` also gives the open questions in the thread's order, which `sous status <run>`
+    prints. `gitPlace` reads the branch with `git branch --show-current`. `plainSession` in the
+    page's format.ts words "a plain <program> session" for both cards.
+  - In the tests, `plain-run.ts`, `discard.ts` and the page's `thread.ts` in `test/helpers/` hold
+    what two test files each copied, and world.ts's `firstTurn` waits for a member's first turn.
+    `keepRuns` in `discard.ts` puts a run's folder back through a copy and one rename, so a worker
+    that reads the run meanwhile never finds a record half written. The test world records each
+    worker's pid it finds in a run's record, after every sous command and at each look of
+    `until`, and kills them all when it closes, so a worker whose run's folder a test deleted ends
+    with its fakes. The live world gains
+    `ownTmp`, `assertModels`, `reportCost`, more of each Codex rollout and each Claude Code
+    session's cost. The merge walk-through counts a look at the branches only in a command before
+    the one that merges.
+  api.ts still reads a record with `!` in four places, so a page request that races `sous
+  discard` answers 500. This ticket left that as it was.
+- 2026-12-10, slice 3's QA: not yet run.

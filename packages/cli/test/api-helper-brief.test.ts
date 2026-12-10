@@ -6,41 +6,15 @@
 // brief from the person.
 
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import { test } from "node:test";
 import { runOf } from "../src/api.js";
-import { ensureHome, homePaths, type HomePaths } from "../src/home.js";
-import { appendBrief, createRun, readMessages, runPaths, type RunRecord } from "../src/store.js";
-import { teamOfNames } from "../src/workflow.js";
-
-/** An empty sous home in a temp folder that goes when the test ends. */
-function home(t: { after(fn: () => void): void }): HomePaths {
-  const dir = mkdtempSync(join(tmpdir(), "sous-api-helper-brief-"));
-  t.after(() => rmSync(dir, { recursive: true, force: true }));
-  return ensureHome(homePaths(join(dir, "home")));
-}
+import type { HomePaths } from "../src/home.js";
+import { appendBrief, readMessages, runPaths, type RunRecord } from "../src/store.js";
+import { plainRun, tempHome } from "./helpers/plain-run.js";
 
 /** A running run of one plain member, `name`, with its brief written as a run's start writes it. */
 function started(at: HomePaths, id: string, name: string, brief: string, more: Partial<RunRecord> = {}): void {
-  const { team } = teamOfNames([name]);
-  assert.ok(team);
-  const record: RunRecord = {
-    id,
-    status: "running",
-    createdAt: "2026-12-08T10:00:00.000Z",
-    projectDir: "/work/billing-api",
-    folder: "/work/billing-api",
-    place: "folder",
-    inputs: {},
-    brief,
-    team,
-    agents: { [name]: { program: "claude" } },
-    ...more,
-  };
-  createRun(runPaths(at, id), record);
-  appendBrief(runPaths(at, id), record);
+  appendBrief(runPaths(at, id), plainRun(at, id, name, { brief, ...more }));
 }
 
 /** The brief entry of the run `id`, as GET /api/runs/<id> gives it. */
@@ -51,7 +25,7 @@ function briefOf(at: HomePaths, id: string) {
 }
 
 test("the brief of a helper's run names the member that started the helper", (t) => {
-  const at = home(t);
+  const at = tempHome(t, "sous-api-helper-brief");
   started(at, "r-top", "lead", "Make the date parser accept ISO weeks.");
   started(at, "r-slow", "worker", "Time the parser on the big fixture.", { parent: { run: "r-top", member: "lead", name: "slow-helper" } });
 
@@ -68,7 +42,7 @@ test("the brief of a helper's run names the member that started the helper", (t)
 });
 
 test("the brief of a run that no member started stays from the person", (t) => {
-  const at = home(t);
+  const at = tempHome(t, "sous-api-helper-brief");
   started(at, "r-top", "lead", "Make the date parser accept ISO weeks.");
 
   const brief = briefOf(at, "r-top");

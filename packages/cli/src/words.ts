@@ -41,13 +41,17 @@ const targetsOf = (member: Member): string[] => [...Object.keys(member.to).filte
  *
  * A member that may start helpers reads how to wait for them: end the turn, since a handoff to the
  * person asks a question. One with a route to done also reads that a handoff to done stops every
- * helper that still works.
+ * helper that still works, and its last line says to call handoff once no helper of its still works
+ * or it means to stop the rest. One on Codex (codex) also reads that Codex's tools for its own
+ * agents, such as wait_agent, do not see sous helpers, so it ends its turn to wait. A helper member
+ * with a route to done reads to send its result there and not to the person, since after a handoff
+ * to the person it waits for an answer.
  */
 export function systemWords(
   name: string,
   member: Member,
   notes: string,
-  options: { runId: string; overseer?: boolean; starter?: string; branch?: string; codexGit?: { linked: boolean; branch?: string } },
+  options: { runId: string; overseer?: boolean; starter?: string; branch?: string; codex?: boolean; codexGit?: { linked: boolean; branch?: string } },
 ): string {
   const routes = Object.entries(member.to)
     .filter(([to]) => to !== PERSON)
@@ -66,7 +70,11 @@ export function systemWords(
   else if (member.next) lines.push(`Leave out \`to\` to hand to ${member.next}.`);
   const toDone = Object.hasOwn(member.to, DONE);
   if (toDone) {
-    lines.push(options.starter ? `A handoff to ${DONE} ends this helper run, and its message goes to ${options.starter}, which started it, as the result.` : `A handoff to ${DONE} ends the run, and its message is the run's result.`);
+    lines.push(
+      options.starter
+        ? `A handoff to ${DONE} ends this helper run, and its message goes to ${options.starter}, which started it, as the result. Send your result that way and not to ${PERSON}, since after a handoff to ${PERSON} you wait for an answer.`
+        : `A handoff to ${DONE} ends the run, and its message is the run's result.`,
+    );
   }
   if (options.starter && options.branch) {
     lines.push(`You work in a worktree of your own, on the branch ${options.branch}. Commit your work there before you hand to ${DONE}, since ${options.starter} takes it from the branch.`);
@@ -77,6 +85,7 @@ export function systemWords(
         toDone ? `A handoff to ${DONE} stops every helper that still works, so hand to ${DONE} only once you have the results you need, or to stop the rest on purpose. ` : ""
       }\`sous status --tree ${options.runId}\` lists your helpers, and the sous skill says how to choose and lead them.`,
     );
+    if (options.codex) lines.push("Codex's tools for its own agents, such as wait_agent, do not see sous helpers. To wait for a helper, end your turn.");
   }
   lines.push(`The notes file of the run is ${notes}. Write your decisions and assumptions there, in one or two lines each, and read what the others wrote.`);
   if (options.codexGit) {
@@ -87,7 +96,7 @@ export function systemWords(
       }`,
     );
   }
-  lines.push("Call handoff once, when your part is done, then end your turn.");
+  lines.push(`Call handoff once, when your part is done${toDone && member.helpers !== false ? " and no helper of yours still works or you mean to stop the rest" : ""}, then end your turn.`);
   return lines.join("\n");
 }
 

@@ -4,7 +4,9 @@
 // where it always does. Every member runs on haiku at low effort, and assertHaiku proves it from
 // the run's record and from the session files claude kept, in which no answer called the advisor.
 // A story on Codex writes its agent with codexAgent, on gpt-6-luna at low effort, and assertLuna
-// proves it from the run's record and from the rollout files Codex kept.
+// proves it from the run's record and from the rollout files Codex kept. A story on both programs
+// uses assertModels, which checks each member by its program, and reportCost says what the world's
+// sessions and rollouts spent.
 //
 // The world's bin folder holds a `sous` script that runs the built cli. Each sous the world starts
 // has that folder first on its PATH, so a member's shell calls the same sous.
@@ -160,6 +162,8 @@ export interface Session {
   calls: string[];
   /** The name of each tool, in the requests claude kept, whose definition names a model of its own. */
   advisors: string[];
+  /** What the session cost in dollars, from the last cost line claude kept, when it kept one. */
+  costUsd?: number;
 }
 
 /** One turn of a member, from the run's transcript. */
@@ -220,10 +224,12 @@ function readSession(file: string, subagent: boolean): Session {
   const models: string[] = [];
   const calls: string[] = [];
   const advisors: string[] = [];
+  let costUsd: number | undefined;
   for (const text of readFileSync(file, "utf8").split("\n")) {
     if (!text.trim()) continue;
     let line: {
       type?: string;
+      totalCostUSD?: number;
       isMeta?: boolean;
       message?: { role?: string; model?: string; content?: unknown };
       attachment?: { type?: string; prompt?: Array<{ type?: string; text?: string }> };
@@ -234,6 +240,7 @@ function readSession(file: string, subagent: boolean): Session {
     } catch {
       continue;
     }
+    if (line.type === "cost-state" && typeof line.totalCostUSD === "number") costUsd = line.totalCostUSD;
     if (line.type === "attachment" && line.attachment?.type === "queued_command")
       for (const block of line.attachment.prompt ?? []) if (block.type === "text" && typeof block.text === "string") queued.push(block.text);
     if (line.type === "api-request-shape")
@@ -247,7 +254,7 @@ function readSession(file: string, subagent: boolean): Session {
     if (typeof content === "string") texts.push(content);
     else if (Array.isArray(content)) for (const block of content as Array<{ type?: string; text?: string }>) if (block.type === "text" && typeof block.text === "string") texts.push(block.text);
   }
-  return { id: file.split("/").at(-1)!.replace(/\.jsonl$/, ""), file, subagent, texts, queued, models, calls, advisors };
+  return { id: file.split("/").at(-1)!.replace(/\.jsonl$/, ""), file, subagent, texts, queued, models, calls, advisors, ...(costUsd === undefined ? {} : { costUsd }) };
 }
 
 /** Each .jsonl file under the folder, searched depth first, with whether it is a subagent's. */
@@ -274,8 +281,12 @@ export function sessionsIn(dir: string, projects = join(CLAUDE_CONFIG, "projects
 
 const quote = (word: string) => `'${word.replaceAll("'", `'\\''`)}'`;
 
-/** A new world. It closes when the test ends. */
-export function liveWorld(t: TestContext): LiveWorld {
+/**
+ * A new world. It closes when the test ends. With ownTmp, the processes the world starts get a
+ * TMPDIR of their own, the folder tmp in the world. Codex lets a member write its TMPDIR, so the
+ * world's sous home then lies outside what a Codex member may write without asking, as ~/.sous does.
+ */
+export function liveWorld(t: TestContext, options: { ownTmp?: boolean } = {}): LiveWorld {
   const dir = realpathSync(mkdtempSync(join(tmpdir(), "sous-live-")));
   t.diagnostic(`world: ${dir}`);
   const home = join(dir, "home");
@@ -299,6 +310,10 @@ export function liveWorld(t: TestContext): LiveWorld {
   chmodSync(join(bin, "sous"), 0o755);
 
   const env = personEnv(home, bin);
+  if (options.ownTmp) {
+    env.TMPDIR = join(dir, "tmp");
+    mkdirSync(env.TMPDIR);
+  }
   const running = new Set<ChildProcess>();
   const terminals: Terminal[] = [];
 
@@ -574,33 +589,75 @@ export interface Rollout {
   id: string;
   file: string;
   cwd: string;
+  /** What started the thread when it is not a session of its own, such as guardian_review for Codex's reviewer of a request to escalate. */
+  source?: string;
+  /** The thread a review or a subagent works for. */
+  parent?: string;
   /** The model and the effort of each turn, from its turn_context line. */
   turns: Array<{ model?: string; effort?: string }>;
   /** How many messages the model answered with. */
   answers: number;
+  /** The text of each answer, in order. A review answers with JSON that holds its outcome. */
+  answerTexts: string[];
+  /** The text of each user message, in order: notes, prompts and messages steered into a turn. */
+  texts: string[];
+  /** Each call that runs a shell command, as the model wrote it, and whether it asked to run outside the sandbox. */
+  shell: Array<{ input: string; escalated: boolean }>;
+  /** Each shell command that ran, with its exit code and what it printed. */
+  commands: Array<{ command: string; exitCode?: number; output: string }>;
+  /** The thread's tokens, from the last count Codex kept. */
+  tokens?: { input: number; cached: number; output: number };
 }
 
+/** The text of each text part of a message's content. */
+const partTexts = (content: unknown): string[] =>
+  Array.isArray(content) ? (content as Array<{ text?: unknown }>).flatMap((part) => (typeof part.text === "string" ? [part.text] : [])) : [];
+
 function readRollout(file: string): Rollout {
-  let cwd = "";
-  let id = "";
+  let meta: { id?: string; cwd?: string; thread_source?: string; parent_thread_id?: string } = {};
   const turns: Rollout["turns"] = [];
-  let answers = 0;
+  const answerTexts: string[] = [];
+  const texts: string[] = [];
+  const shell: Rollout["shell"] = [];
+  const commands: Rollout["commands"] = [];
+  let tokens: Rollout["tokens"];
   for (const text of readFileSync(file, "utf8").split("\n")) {
     if (!text.trim()) continue;
-    let line: { type?: string; payload?: { id?: string; cwd?: string; model?: string; effort?: string; type?: string; role?: string } };
+    let line: { type?: string; payload?: Record<string, unknown> };
     try {
       line = JSON.parse(text) as typeof line;
     } catch {
       continue;
     }
-    if (line.type === "session_meta") {
-      cwd = line.payload?.cwd ?? "";
-      id = line.payload?.id ?? "";
+    const payload = line.payload ?? {};
+    if (line.type === "session_meta") meta = payload as typeof meta;
+    if (line.type === "turn_context") turns.push({ model: payload.model as string | undefined, effort: payload.effort as string | undefined });
+    if (line.type === "response_item" && payload.type === "message" && payload.role === "assistant") answerTexts.push(partTexts(payload.content).join(""));
+    if (line.type === "response_item" && payload.type === "message" && payload.role === "user") texts.push(...partTexts(payload.content));
+    if (line.type === "response_item" && (payload.type === "custom_tool_call" || payload.type === "function_call")) {
+      const input = String(payload.input ?? payload.arguments ?? "");
+      if (/exec_command|shell/.test(`${String(payload.name)} ${input}`)) shell.push({ input, escalated: input.includes("require_escalated") });
     }
-    if (line.type === "turn_context") turns.push({ model: line.payload?.model, effort: line.payload?.effort });
-    if (line.type === "response_item" && line.payload?.type === "message" && line.payload.role === "assistant") answers++;
+    const item = payload.item as { type?: string; command?: string[]; exit_code?: number; aggregated_output?: string } | undefined;
+    if (line.type === "event_msg" && payload.type === "item_completed" && item?.type === "CommandExecution")
+      commands.push({ command: item.command?.at(-1) ?? "", ...(item.exit_code === undefined ? {} : { exitCode: item.exit_code }), output: item.aggregated_output ?? "" });
+    const total = (payload.info as { total_token_usage?: { input_tokens: number; cached_input_tokens: number; output_tokens: number } } | undefined)?.total_token_usage;
+    if (line.type === "event_msg" && payload.type === "token_count" && total) tokens = { input: total.input_tokens, cached: total.cached_input_tokens, output: total.output_tokens };
   }
-  return { id, file, cwd, turns, answers };
+  return {
+    id: meta.id ?? "",
+    file,
+    cwd: meta.cwd ?? "",
+    ...(meta.thread_source === undefined ? {} : { source: meta.thread_source }),
+    ...(meta.parent_thread_id === undefined ? {} : { parent: meta.parent_thread_id }),
+    turns,
+    answers: answerTexts.length,
+    answerTexts,
+    texts,
+    shell,
+    commands,
+    ...(tokens ? { tokens } : {}),
+  };
 }
 
 /**
@@ -655,6 +712,84 @@ export function assertLuna(t: TestContext, w: LiveWorld, since: Date, ...ids: st
   const turns = rollouts.reduce((sum, rollout) => sum + rollout.turns.length, 0);
   const answers = rollouts.reduce((sum, rollout) => sum + rollout.answers, 0);
   t.diagnostic(`models: ${rollouts.length} rollouts, ${turns} turns and ${answers} answers, all on ${LUNA} at ${LUNA_EFFORT} effort`);
+}
+
+/** The thread source of a rollout Codex's reviewer kept, when it judged a member's request to run a command outside the sandbox. */
+export const REVIEW = "guardian_review";
+
+/** The model Codex's reviewer runs on. Neither sous nor the member chooses it. */
+const REVIEW_MODEL = "codex-auto-review";
+
+/**
+ * Checks a world whose runs use both programs: every member of each run and of its helper runs is
+ * on haiku at low effort on Claude Code, or on gpt-6-luna at low effort on Codex, by its program.
+ * Each session the members files name has answers in it. Every answer of every session claude kept
+ * for the world's folders came from a haiku model and called no advisor, and every turn of every
+ * rollout Codex kept for them since `since` ran on gpt-6-luna at low effort. The one exception is a
+ * review: Codex's reviewer judges a member's request to run a command outside the sandbox on a model
+ * of its own, in a rollout whose parent is a member's thread. The check counts the reviews apart and
+ * says their models in the test's output.
+ */
+export function assertModels(t: TestContext, w: LiveWorld, since: Date, ...ids: string[]): void {
+  const rollouts = rolloutsIn(w.dir, since);
+  const sessions = w.sessions();
+  const threads = new Set<string>();
+  for (const record of ids.flatMap((id) => runAndHelpers(w, id))) {
+    const members = readMembers(runOf(w, record.id));
+    for (const [name, member] of Object.entries(record.team.members)) {
+      const agent = record.agents[name];
+      const program = agent?.program ?? member.harness ?? "claude";
+      const [model, effort] = program === "codex" ? [LUNA, LUNA_EFFORT] : [MODEL, EFFORT];
+      assert.equal(member.model ?? agent?.model, model, `${name} of run ${record.id} runs on ${model}`);
+      assert.equal(member.effort ?? agent?.effort, effort, `${name} of run ${record.id} runs at ${effort} effort`);
+      const sessionId = members[name]?.sessionId;
+      if (!sessionId) continue;
+      if (program === "codex") {
+        const kept = rollouts.find((rollout) => rollout.id === sessionId);
+        assert.ok(kept && kept.turns.length > 0 && kept.answers > 0, `${name} of run ${record.id} has turns and answers in its rollout ${sessionId}`);
+        threads.add(sessionId);
+      } else assert.ok(sessionById(w, sessionId).models.length > 0, `${name} of run ${record.id} has answers in its session`);
+    }
+  }
+  const claudeModels = new Set<string>();
+  const advisors = new Set([ADVISOR, ...sessions.flatMap((session) => session.advisors)]);
+  for (const session of sessions) {
+    for (const model of session.models) {
+      assert.match(model, /haiku/, `${session.file} ran on ${model}`);
+      claudeModels.add(model);
+    }
+    for (const name of session.calls) assert.ok(!advisors.has(name), `${session.file} called the ${name} tool, which answers on a model of its own`);
+  }
+  const reviews = rollouts.filter((rollout) => rollout.source === REVIEW);
+  for (const review of reviews) {
+    assert.ok(review.parent && threads.has(review.parent), `the review ${review.file} judged a member's request`);
+    for (const turn of review.turns) assert.equal(turn.model, REVIEW_MODEL, `${review.file} has a turn on ${turn.model}`);
+  }
+  const own = rollouts.filter((rollout) => rollout.source !== REVIEW);
+  for (const rollout of own) {
+    for (const turn of rollout.turns) {
+      assert.equal(turn.model, LUNA, `${rollout.file} has a turn on ${turn.model}`);
+      assert.equal(turn.effort, LUNA_EFFORT, `${rollout.file} has a turn at ${turn.effort} effort`);
+    }
+  }
+  const answers = sessions.reduce((sum, session) => sum + session.models.length, 0);
+  const turns = own.reduce((sum, rollout) => sum + rollout.turns.length, 0);
+  const reviewTurns = reviews.flatMap((review) => review.turns.map((turn) => `${turn.model} at ${turn.effort} effort`));
+  t.diagnostic(
+    `models: ${sessions.length} Claude Code sessions with ${answers} answers, all on ${[...claudeModels].join(", ") || "none"}, none calling ${[...advisors].join(" or ")}; ${own.length} Codex rollouts with ${turns} turns, all on ${LUNA} at ${LUNA_EFFORT} effort; ${reviews.length} reviews by Codex's reviewer${reviewTurns.length > 0 ? `, on ${[...new Set(reviewTurns)].join(", ")}` : ""}`,
+  );
+}
+
+/** Says in the test's output what the world's sessions and rollouts since `since` spent: dollars for Claude Code, tokens for Codex. */
+export function reportCost(t: TestContext, w: LiveWorld, since: Date): void {
+  const sessions = w.sessions();
+  const priced = sessions.filter((session) => session.costUsd !== undefined);
+  const dollars = priced.reduce((sum, session) => sum + session.costUsd!, 0);
+  const rollouts = rolloutsIn(w.dir, since);
+  const sum = (key: "input" | "cached" | "output") => rollouts.reduce((total, rollout) => total + (rollout.tokens?.[key] ?? 0), 0);
+  t.diagnostic(
+    `cost: Claude Code $${dollars.toFixed(4)} over ${priced.length} of ${sessions.length} sessions; Codex ${sum("input")} input tokens, ${sum("cached")} of them cached, and ${sum("output")} output tokens over ${rollouts.length} rollouts`,
+  );
 }
 
 /** Says the run's id and the first line of its result in the test's output. */

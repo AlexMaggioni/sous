@@ -28,14 +28,18 @@
 - A helper keeps its starter's `--hands-off` and `--env-file`, and no longer gets its starter's
   overseer. In a hands-off run, the starter's thread shows each question a helper sent it with the
   member that answers in the person's place, and the run's result ends with the notes file.
-- A helper member's system prompt says its question goes to its starter. A helper in a worktree of
-  its own is told to commit there before it hands to `done`, and a member that may start helpers
-  is told that `sous status --tree <run>` lists them.
-- A member that may start helpers is told how to wait for them. It ends its turn with no handoff,
-  and its next turn starts when a helper's message comes. A handoff to `person` asks a question,
-  so it is no way to wait. A member that may hand to `done` is told that this stops every helper
-  that still works, so it hands to `done` once it has the results it needs, or to stop the rest
-  on purpose. The description of `start` says the same.
+- A helper member's system prompt says its question goes to its starter, and that its result goes
+  with a handoff to `done`, not to `person`, since after a handoff to `person` it waits for an
+  answer. A helper in a worktree of its own is told to commit there before it hands to `done`.
+- A member that may start helpers is told that `sous status --tree <run>` lists them, and how to
+  wait for them. It ends its turn with no handoff, and its next turn starts when a helper's
+  message comes. A handoff to `person` asks a question, so it is no way to wait. A member that may
+  hand to `done` is told that this stops every helper that still works, so it hands to `done` once
+  it has the results it needs, or to stop the rest on purpose. The description of `start` says
+  the same. Its system prompt's last line says to call handoff once its part is done and none of
+  its helpers still works, or once it means to stop the rest.
+- A member on Codex that may start helpers is told that Codex's tools for its own agents, such as
+  `wait_agent`, do not see sous helpers, so it ends its turn to wait for one.
 - A helper's message reaches its starter as the helper wrote it. A note before it says how the
   helper's run is now, such as "The helper p-sonnet, run <id>, is done.". A helper can also have
   failed, be stopped, be interrupted or work again. A done helper in a worktree of its own adds
@@ -54,6 +58,10 @@
   of run <id>, gets a message that it stopped.". The member no longer waits for that helper. A
   resume of the starter's run leaves it stopped, and `sous resume <helper>` brings it back. A stop
   of the starter's run tells nobody, as before.
+- `sous resume <helper>` sets the helper's starter going when its run waits for the person, so the
+  helper's ending reaches it without the person's answer, and prints "Its starter, lead of run
+  <id>, goes on.". A resume of a tree leaves out each helper below a helper that is done or
+  failed, since its ending would go to a run that ended.
 - `sous status --tree <run> [--json]` prints the run and its helpers at every depth, one line
   each, with each run's harness, model and effort, or its workflow and number of members, the
   `worktree` mark and the member a question went to. A helper that works "asks" that member, and
@@ -85,8 +93,11 @@
   run <id> -> migrator" when lead did not start the run, in place of "person". A helper's question
   that went to its starter reads "migrator asked lead: ..." in place of "waits for you". A stop of
   that helper gives the reason "Stopped while it waited for lead's answer.".
-- `sous status`, `sous status --tree` and `sous stop` no longer fail when `sous discard` deletes a
-  run while they read it.
+- `sous status`, `sous status --tree`, `sous stop` and `sous wait` no longer crash when `sous
+  discard` deletes a run while they read it. They show the run as they read it, leave it out of
+  the list, or say "Run <id> is gone.".
+- `sous status` and `sous log` show a helper's brief as from the member that started it, as
+  "lead -> migrator", in place of "person".
 
 ### Codex members
 
@@ -147,7 +158,10 @@
 - In a hands-off run, the thread names the member that answers a helper's question in the
   person's place.
 - The thread names the member that sent a `sous tell`, with its run when that member did not
-  start the run, in place of "You".
+  start the run, in place of "You". On a helper's page it heads the helper's brief with the member
+  that started it.
+- A session's card and a member card's Agent row name the program of a session with no agent
+  file: "a plain Claude Code session" or "a plain Codex session".
 - A workflow file outside the workflow folders reads "made for this run", and its name is no
   link.
 - Start has "Where it works", with "A new worktree" and "This folder". It shows the workflow's

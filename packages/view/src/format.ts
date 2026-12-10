@@ -8,6 +8,9 @@ const PROGRAMS: Record<Program, string> = { claude: "Claude Code", codex: "Codex
 /** A program as E's pages name it: Claude Code or Codex. */
 export const programName = (program: Program): string => PROGRAMS[program];
 
+/** A member that no agent file started, as its card names it: "a plain Claude Code session" or "a plain Codex session". */
+export const plainSession = (program: Program): string => `a plain ${programName(program)} session`;
+
 /** A member's model and effort, as a card shows them: "opus, high effort", with "the program's default model" when it sets none. */
 export const modelText = (model: string | undefined, effort: string | undefined): string => [model ?? "the program's default model", effort === undefined ? undefined : `${effort} effort`].filter(Boolean).join(", ");
 

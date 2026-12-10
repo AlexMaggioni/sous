@@ -14,12 +14,12 @@
 
 import assert from "node:assert/strict";
 import { execFileSync, spawn, type ChildProcess } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { delimiter, dirname, join, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { homePaths } from "../../src/home.js";
-import { readMessages, readRecord, runPaths, type RunPaths, type RunRecord } from "../../src/store.js";
+import { listRuns, readMessages, readRecord, runPaths, type RunPaths, type RunRecord } from "../../src/store.js";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const FAKES = resolve(HERE, "../../../../test/fakes");
@@ -108,14 +108,17 @@ export interface World {
   log(): FakeLine[];
   /** The turns' lines only: the lines with a prompt. */
   turns(): FakeLine[];
-  /** Wait until `check` gives true, polling, or fail after `timeoutMs`. */
+  /** Wait until `check` gives true, polling, or fail after `timeoutMs`. Each look also records each run worker's pid for close. */
   until(what: string, check: () => boolean, timeoutMs?: number): Promise<void>;
   /**
    * Start `sous serve --no-open --port 0` in `cwd`, the project by default, with `args` after it,
    * and give the page's address once it prints it. The server runs until the world closes.
    */
   serve(args?: string[], cwd?: string): Promise<string>;
-  /** Kill what the world started: sous commands still running and the run workers. */
+  /**
+   * Kill what the world started: sous commands still running, and each run worker the world saw in
+   * a run's record, also one whose run's folder a test deleted since.
+   */
   close(): void;
 }
 
@@ -158,6 +161,20 @@ export function world(t: { after(fn: () => void): void }, rules: FakeRule[] = []
   const running = new Set<ChildProcess>();
   const worldEnv: Record<string, string> = {};
 
+  // Each worker starts detached, as the leader of a process group that holds the fakes it starts.
+  // The world records each worker's pid after every sous command and at each look of `until`, and
+  // kills them all when it closes, so a worker whose run's folder a test deleted still ends. A
+  // fixture's running run names the test's own process as its worker, which stays. sous writes a
+  // record whole, through a rename, so a look never reads one half written.
+  const workers = new Set<number>();
+  const seeWorkers = () => {
+    const paths = homePaths(home);
+    for (const id of listRuns(paths)) {
+      const pid = readRecord(runPaths(paths, id))?.pid;
+      if (pid !== undefined && pid !== process.pid) workers.add(pid);
+    }
+  };
+
   const write = (path: string, text: string) => {
     const file = join(projectDir, path);
     mkdirSync(dirname(file), { recursive: true });
@@ -192,6 +209,7 @@ export function world(t: { after(fn: () => void): void }, rules: FakeRule[] = []
       child.on("close", (code, signal) => {
         clearTimeout(timer);
         running.delete(child);
+        seeWorkers();
         done({ code: code ?? (signal ? 128 : 1), stdout, stderr });
       });
     });
@@ -233,15 +251,8 @@ export function world(t: { after(fn: () => void): void }, rules: FakeRule[] = []
 
   const close = () => {
     for (const child of running) child.kill("SIGKILL");
-    // Each worker starts detached, as the leader of a process group that holds the fakes it starts.
-    // A fixture's running run names the test's own process as its worker, which stays.
-    const runs = join(home, "runs");
-    if (!existsSync(runs)) return;
-    for (const id of readdirSync(runs)) {
-      const file = join(runs, id, "run.json");
-      if (!existsSync(file)) continue;
-      const pid = (JSON.parse(readFileSync(file, "utf8")) as { pid?: number }).pid;
-      if (pid === undefined || pid === process.pid) continue;
+    seeWorkers();
+    for (const pid of workers) {
       for (const target of [-pid, pid]) {
         try {
           process.kill(target, "SIGKILL");
@@ -270,7 +281,10 @@ export function world(t: { after(fn: () => void): void }, rules: FakeRule[] = []
     turns: () => log().filter((line) => typeof line.prompt === "string"),
     async until(what, check, timeoutMs = 30_000) {
       const end = Date.now() + timeoutMs;
-      while (!check()) {
+      for (;;) {
+        const met = check();
+        seeWorkers();
+        if (met) return;
         if (Date.now() > end) throw new Error(`Waited ${timeoutMs} ms for ${what}.`);
         await new Promise((r) => setTimeout(r, 50));
       }
@@ -316,9 +330,15 @@ export const release = (w: World, name: string) => writeFileSync(join(w.dir, nam
 /** The texts of the steers the fakes logged in `state`, oldest first. */
 export const steers = (w: World, state: "queued" | "read") => w.log().flatMap((line) => (line.steer !== undefined && line.state === state ? [(line.steer as { text: string }).text] : []));
 
+/** The member's first turn, once the fakes log it. The member is agent unless the call names another. */
+export async function firstTurn(w: World, member = "agent"): Promise<FakeLine> {
+  await w.until(`${member}'s first turn`, () => turnsOf(w.turns(), member).length > 0);
+  return turnsOf(w.turns(), member)[0]!;
+}
+
 /** Waits for the member's first turn to be logged, and gives the start calls of its turns so far, in order. */
 export async function firstStarts(w: World, member: string): Promise<FakeCall[]> {
-  await w.until(`${member}'s first turn`, () => turnsOf(w.turns(), member).length > 0);
+  await firstTurn(w, member);
   return turnsOf(w.turns(), member)
     .flatMap((turn) => turn.calls ?? [])
     .filter((call) => call.tool === "start");

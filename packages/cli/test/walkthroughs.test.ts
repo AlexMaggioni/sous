@@ -12,6 +12,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { readMembers, readMessages } from "../src/store.js";
 import {
+  firstTurn,
   handoff,
   helpersBy,
   promptOf,
@@ -89,9 +90,8 @@ test("walk-through a: a council of three plain sessions on three models, each in
   const folder = recordOf(w, id).folder;
 
   // 1. The catalog lists the harnesses, their models and efforts, and no workflow or agent.
-  await w.until("the lead's first turn", () => turnsOf(w.turns(), "agent").length > 0);
-  const [first] = turnsOf(w.turns(), "agent");
-  assert.ok(first!.system!.includes(WAIT), first!.system!);
+  const first = await firstTurn(w);
+  assert.ok(first.system!.includes(WAIT), first.system!);
   assert.equal(
     readFileSync(catalogFile, "utf8").trimEnd(),
     [
@@ -109,13 +109,17 @@ test("walk-through a: a council of three plain sessions on three models, each in
 
   // 2 to 4. Three replies name what each runs and where, and the model Codex does not list is refused, with no run.
   const shares = `It shares your folder ${folder}.`;
-  assert.deepEqual(repliesOf(first!.calls!.slice(1)), [
+  assert.deepEqual(repliesOf(first.calls!.slice(1)), [
     [false, startedText("p-opus", ids["p-opus"]!, "a plain session on Claude Code, opus, high, since no workflow or agent is named p-opus.", shares)],
     [false, startedText("p-sonnet", ids["p-sonnet"]!, "a plain session on Claude Code, sonnet, since no workflow or agent is named p-sonnet.", shares)],
     [true, "set model=gpt-5: Codex has no model gpt-5. It lists: gpt-fake."],
     [false, startedText("p-codex", ids["p-codex"]!, "a plain session on Codex, gpt-fake, since no workflow or agent is named p-codex.", shares)],
   ]);
-  assert.deepEqual(Object.keys(ids), ["p-opus", "p-sonnet", "p-codex"], "the refused call started no run");
+  assert.deepEqual(
+    recordOf(w, id).helpers!.map((helper) => helper.name),
+    ["p-opus", "p-sonnet", "p-codex"],
+    "the refused call started no run",
+  );
   for (const name of Object.keys(ids)) {
     const helper = recordOf(w, ids[name]!);
     assert.equal(helper.folder, folder, `${name} shares the lead's folder`);
@@ -173,14 +177,19 @@ test("walk-through b: best of three builders, each in a worktree of its own, and
     answer: "Built.",
   });
   // The lead commits the failing test, starts three builders, and once the last result is in
-  // takes the second builder's branch, named in the file merge.txt, then ends the run.
+  // looks at the second builder's work from its own folder and takes its branch, then ends the
+  // run. The files merge.txt and second.txt name that branch and its worktree. The fake project
+  // has no npm, so the lead runs the test with node.
   const mergeFile = join(w.dir, "merge.txt");
+  const secondFile = join(w.dir, "second.txt");
+  const branch = `"$(cat '${mergeFile}')"`;
+  const secondFolder = `"$(cat '${secondFile}')"`;
   w.rules([
     {
       system: "You are agent,",
       match: "^Build the cache, best of three\\.$",
       calls: [
-        bash("mkdir -p test && printf 'test(\"cache\")\\n' > test/cache.test.js && git add -A && git commit --quiet -m 'Add the failing cache test'"),
+        bash(`mkdir -p test && printf '%s\\n' 'require("node:fs").readFileSync("src/cache.js"); console.log("1 test passes");' > test/cache.test.js && git add -A && git commit --quiet -m 'Add the failing cache test'`),
         startCall({ name: "implementer", place: "worktree", set: ["model=opus"], why, prompt: task }),
         startCall({ name: "implementer", place: "worktree", set: ["model=sonnet"], why, prompt: task }),
         startCall({ name: "implementer", place: "worktree", set: ["effort=high"], why, prompt: task }),
@@ -191,7 +200,14 @@ test("walk-through b: best of three builders, each in a worktree of its own, and
     {
       system: "You are agent,",
       match: `^${said.high.replace(/\./g, "\\.")}$`,
-      calls: [bash(`git merge --quiet --ff-only "$(cat '${mergeFile}')"`), handoff("Took implementer-2. Not taken: the other two.", "done")],
+      calls: [
+        bash(`git log --oneline HEAD..${branch}`),
+        bash(`git -C ${secondFolder} status --short`),
+        bash(`git diff --stat HEAD...${branch}`),
+        bash(`(cd ${secondFolder} && node test/cache.test.js)`),
+        bash(`git merge --quiet --ff-only ${branch}`),
+        handoff("Took implementer-2. Not taken: the other two.", "done"),
+      ],
       answer: "Done.",
     },
     builder("opus", "export const cache = new Map();", said.opus),
@@ -206,14 +222,14 @@ test("walk-through b: best of three builders, each in a worktree of its own, and
   assert.equal(lead.branch, `sous/${id}`);
   const helper = (name: string) => recordOf(w, ids[name]!);
   writeFileSync(mergeFile, `sous/${second}\n`);
+  writeFileSync(secondFile, `${helper("implementer-2").folder}\n`);
 
   // 1 and 2. The lead's commit is in each worktree, and the replies name each builder and its branch.
-  await w.until("the lead's first turn", () => turnsOf(w.turns(), "agent").length > 0);
-  const [first] = turnsOf(w.turns(), "agent");
-  assert.ok(first!.system!.includes(WAIT), first!.system!);
-  assert.equal(repliesOf([first!.calls![0]!])[0]![0], false, first!.calls![0]!.reply?.text);
+  const first = await firstTurn(w);
+  assert.ok(first.system!.includes(WAIT), first.system!);
+  assert.equal(repliesOf([first.calls![0]!])[0]![0], false, first.calls![0]!.reply?.text);
   const place = (name: string) => `It works in ${helper(name).folder} on the branch sous/${ids[name]}, made from your last commit. Your uncommitted changes are not in it.`;
-  assert.deepEqual(repliesOf(first!.calls!.slice(1)), [
+  assert.deepEqual(repliesOf(first.calls!.slice(1)), [
     [false, startedText("implementer", ids.implementer!, "the agent implementer on Claude Code, opus.", place("implementer"))],
     [false, startedText("implementer-2", second, "the agent implementer on Claude Code, sonnet.", place("implementer-2"))],
     [false, startedText("implementer-3", ids["implementer-3"]!, "the agent implementer on Claude Code, high.", place("implementer-3"))],
@@ -241,7 +257,16 @@ test("walk-through b: best of three builders, each in a worktree of its own, and
   await waitsForHelpers(w, id);
   release(w, "third-go");
 
+  // 4. With all three in, the lead looks at the second builder's branch and worktree from its own folder.
+  const last = await turnWith(w, said.high);
+  const [log, status, diff, tested, merged] = repliesOf(last.calls!);
+  assert.match(log![1]!, /^[0-9a-f]+ export const cache = lru\(100\);\n$/, "the branch holds one commit past the lead's");
+  assert.deepEqual(status, [false, ""], "the worktree has nothing uncommitted");
+  assert.match(diff![1]!, /^ src\/cache\.js \| 1 \+\n 1 file changed, 1 insertion\(\+\)\n$/);
+  assert.deepEqual(tested, [false, "1 test passes\n"]);
+
   // 5 and 6. The lead takes the second builder's work, and ends the run.
+  assert.deepEqual(merged, [false, ""]);
   const ended = await w.sous("wait", id);
   assert.equal(ended.code, 0, ended.stderr);
   assert.equal(ended.stdout.trim(), "Took implementer-2. Not taken: the other two.");
@@ -253,7 +278,10 @@ test("walk-through b: best of three builders, each in a worktree of its own, and
   }
   assert.equal(w.git(lead.folder, "log", "-1", "--format=%s"), "export const cache = lru(100);", "the lead's branch holds the second builder's commit");
   assert.equal(w.git(lead.folder, "rev-parse", "HEAD"), w.git(lead.folder, "rev-parse", `sous/${second}`));
-  for (const name of ["implementer", "implementer-3"]) assert.ok(existsSync(helper(name).folder), `${name} keeps its worktree`);
+  for (const name of ["implementer", "implementer-3"]) {
+    assert.ok(existsSync(helper(name).folder), `${name} keeps its worktree`);
+    assert.equal(w.git(w.projectDir, "branch", "--list", "--format=%(refname:short)", `sous/${ids[name]}`), `sous/${ids[name]}`, `${name} keeps its branch`);
+  }
 
   // The discard of the run takes the helpers' worktrees and branches with the run's.
   const folders = Object.keys(ids).map((name) => helper(name).folder);
@@ -307,10 +335,9 @@ test("walk-through c: a hands-off lead decides its helper's question, and passes
   const folder = recordOf(w, id).folder;
 
   // 1. The reply names a plain session in the lead's folder.
-  await w.until("the lead's first turn", () => turnsOf(w.turns(), "agent").length > 0);
-  const [first] = turnsOf(w.turns(), "agent");
-  assert.ok(first!.system!.includes(WAIT), first!.system!);
-  assert.deepEqual(repliesOf(first!.calls!), [
+  const first = await firstTurn(w);
+  assert.ok(first.system!.includes(WAIT), first.system!);
+  assert.deepEqual(repliesOf(first.calls!), [
     [false, startedText("migrator", helper.id, "a plain session on Claude Code, since no workflow or agent is named migrator.", `It shares your folder ${folder}.`)],
   ]);
 

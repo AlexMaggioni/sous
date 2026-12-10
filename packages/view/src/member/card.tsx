@@ -1,7 +1,7 @@
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useId, type ReactNode } from "react";
 import type { MemberView, Run } from "../api/contract.ts";
-import { modelText, programName } from "../format.ts";
+import { modelText, plainSession } from "../format.ts";
 import { ENDED, memberLine } from "../pages/solo-card.tsx";
 import { AvatarSvg } from "../ui/avatar.tsx";
 import { MemberIcon } from "../ui/icons.tsx";
@@ -50,7 +50,7 @@ function agentOf(run: Run, member: MemberView): ReactNode {
         {member.agent}
       </Link>
     );
-  return run.size === "session" ? `none, a plain ${programName(member.program)} session` : member.agent;
+  return run.size === "session" ? `none, ${plainSession(member.program)}` : member.agent;
 }
 
 /** E's popMember on a run. `onSeeMessages` and `onMessage` are E's see-msgs and message actions. */

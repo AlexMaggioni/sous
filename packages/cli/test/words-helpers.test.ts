@@ -3,14 +3,16 @@
 // the member that started its run, unless its route to the person needs approval. A helper in a
 // worktree of its own reads that it commits there. Every member that may start helpers reads how
 // to start one and how to wait for them: it ends its turn, and each result comes as a message. A
-// handoff to the person is a question, so it is no way to wait. A handoff to done stops the
-// helpers that still work, so a member that may hand to done reads to make it only once it has
-// the results it needs, or to stop the rest on purpose.
+// handoff to the person is a question, so it is no way to wait, and a helper sends its result with
+// a handoff to done, not to the person, since after a question it waits for the answer. A handoff
+// to done stops the helpers that still work, so a member that may hand to done reads to make it
+// only once it has the results it needs, or to stop the rest on purpose, and its last line says
+// to call handoff once no helper of its still works or it means to stop the rest.
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { notesPath } from "../src/place.js";
-import { handoff, recordOf, REVIEW, start, startCall, startedHelper, turnsOf, workflowText, world, type World } from "./helpers/world.js";
+import { firstTurn, handoff, recordOf, REVIEW, start, startCall, startedHelper, workflowText, world, type World } from "./helpers/world.js";
 
 /** What a member that may hand to done reads on a handoff to done while its helpers work. */
 const DONE_STOPS = "A handoff to done stops every helper that still works, so hand to done only once you have the results you need, or to stop the rest on purpose. ";
@@ -32,13 +34,18 @@ const HEAD = (name: string) => [
 /** The notes line, for a run that works in `folder`. */
 const notesLine = (folder: string) => `The notes file of the run is ${notesPath(folder)}. Write your decisions and assumptions there, in one or two lines each, and read what the others wrote.`;
 
+/** The last line of a member that may not start helpers, or may not hand to done. */
 const LAST = "Call handoff once, when your part is done, then end your turn.";
 
+/** The last line of a member that may start helpers and hand to done: it calls handoff once no helper of its still works, or once it means to stop the rest. */
+const LAST_WAIT = "Call handoff once, when your part is done and no helper of yours still works or you mean to stop the rest, then end your turn.";
+
+/** A helper's done line: its result goes to its starter with a handoff to done, never to the person, since that asks a question and waits. */
+const HELPER_DONE =
+  "A handoff to done ends this helper run, and its message goes to agent, which started it, as the result. Send your result that way and not to person, since after a handoff to person you wait for an answer.";
+
 /** The system text of the member's first turn. */
-async function systemOf(w: World, member: string): Promise<string> {
-  await w.until(`${member}'s first turn`, () => turnsOf(w.turns(), member).length > 0);
-  return turnsOf(w.turns(), member)[0]!.system!;
-}
+const systemOf = async (w: World, member: string): Promise<string> => (await firstTurn(w, member)).system!;
 
 test("a helper member's question and result go to the member that started it, and every member reads how to wait for its helpers", async (t) => {
   const w = world(t, [
@@ -59,10 +66,10 @@ test("a helper member's question and result go to the member that started it, an
       ...HEAD("migrator"),
       "- person, to ask. In this helper run your question goes to agent, which started it.",
       "Leave out `to` to hand to done.",
-      "A handoff to done ends this helper run, and its message goes to agent, which started it, as the result.",
+      HELPER_DONE,
       helperSentence(helper.id),
       notesLine(folder),
-      LAST,
+      LAST_WAIT,
     ].join("\n"),
   );
   assert.equal(
@@ -74,7 +81,7 @@ test("a helper member's question and result go to the member that started it, an
       "A handoff to done ends the run, and its message is the run's result.",
       helperSentence(id),
       notesLine(folder),
-      LAST,
+      LAST_WAIT,
     ].join("\n"),
   );
 });
@@ -98,11 +105,11 @@ test("a helper in a worktree of its own reads that it commits its work on its br
       ...HEAD("migrator"),
       "- person, to ask. In this helper run your question goes to agent, which started it.",
       "Leave out `to` to hand to done.",
-      "A handoff to done ends this helper run, and its message goes to agent, which started it, as the result.",
+      HELPER_DONE,
       `You work in a worktree of your own, on the branch sous/${helper.id}. Commit your work there before you hand to done, since agent takes it from the branch.`,
       helperSentence(helper.id),
       notesLine(child.folder),
-      LAST,
+      LAST_WAIT,
     ].join("\n"),
   );
 });
@@ -124,7 +131,7 @@ test("a helper member whose route to the person needs approval asks the person, 
     reviewer.includes("- person, to ask the person who started the run. The person must approve what you hand there before you go on, so hand your draft there and wait for the answer."),
     reviewer.join("\n"),
   );
-  assert.ok(reviewer.includes("A handoff to done ends this helper run, and its message goes to agent, which started it, as the result."), reviewer.join("\n"));
+  assert.ok(reviewer.includes(HELPER_DONE), reviewer.join("\n"));
 });
 
 test("a member with no route to done reads how to wait for its helpers, and nothing on a handoff to done", async (t) => {
@@ -141,7 +148,19 @@ test("a member with no route to done reads how to wait for its helpers, and noth
   assert.ok(writer.includes("- editor"), writer.join("\n"));
   assert.ok(!writer.includes("- done"), "the writer hands only to the editor");
   assert.ok(writer.includes(helperSentence(id, false)), writer.join("\n"));
-  assert.ok((await systemOf(w, "editor")).split("\n").includes(helperSentence(id)), "the editor may hand to done");
+  assert.equal(writer.at(-1), LAST, "a handoff to the editor stops no helper");
+  const editor = (await systemOf(w, "editor")).split("\n");
+  assert.ok(editor.includes(helperSentence(id)), "the editor may hand to done");
+  assert.equal(editor.at(-1), LAST_WAIT);
+});
+
+test("a member that may not start helpers reads the plain line on its handoff", async (t) => {
+  const w = world(t, [{ system: "You are agent,", match: "^Port the parser\\.$", calls: [handoff("Ported.")], answer: "Done." }]);
+  w.workflow("port", workflowText(["team:", "  agent:", "    helpers: false", "    to: [done]"], "Port the parser."));
+  const id = await start(w, "port");
+  const ended = await w.sous("wait", id);
+  assert.equal(ended.stdout.trim(), "Ported.", ended.stderr);
+  assert.equal((await systemOf(w, "agent")).split("\n").at(-1), LAST);
 });
 
 test("the help is section 5.9's text, and its line on the tools says start takes more than a name and a prompt", async (t) => {

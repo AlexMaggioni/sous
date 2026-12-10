@@ -58,13 +58,9 @@ export function gitPlace(dir: string): { linked: boolean; branch?: string } | un
     return undefined;
   }
   const linked = dirs[0] !== dirs[1];
-  try {
-    // symbolic-ref fails on a detached HEAD, which names no branch.
-    const branch = git(dir, "symbolic-ref", "--quiet", "--short", "HEAD");
-    return branch ? { linked, branch } : { linked };
-  } catch {
-    return { linked };
-  }
+  // It prints nothing on a detached HEAD, which names no branch.
+  const branch = git(dir, "branch", "--show-current");
+  return branch ? { linked, branch } : { linked };
 }
 
 /** The folder exists, as a folder. */

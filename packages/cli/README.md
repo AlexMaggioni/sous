@@ -40,6 +40,8 @@ worktree is `<home>/worktrees/<run>`, on the branch `sous/<run>`.
 `pnpm --filter @sous-run/cli test` runs the stories of the design and the other tests on the fake
 programs in `test/fakes`, with no credentials. The same stories run on the real `claude`, on Haiku
 at low effort, with `SOUS_LIVE=1`. The header of `test/live/stories.test.ts` shows how.
+`test/live/walkthroughs.test.ts` runs the three walk-throughs of dynamic workflows the same way,
+on `claude` and `codex`.
 
 ## Inside
 
@@ -67,7 +69,7 @@ skill an agent reads to drive `sous`. A packed `sous` also carries `view/`, the 
 | `src/agents.ts` | finding and reading a member's agent file, and the program of each member of a team |
 | `src/store.ts` | the run files, read and written under the run's lock, and the home's state files under their locks |
 | `src/home.ts` | the home folder, its `config.json`, and the member that `SOUS_MEMBER` names |
-| `src/place.ts` | where the members work: a new worktree or the project folder, the notes file, and the git branch a Codex member's words name |
+| `src/place.ts` | where the members work: a new worktree or the project folder, the notes file, and for a Codex member's words whether its folder is in a linked worktree and the branch HEAD names |
 | `src/env.ts` | the variables of `--env-file` and `.sous/secrets.env` |
 | `src/command.ts` | a route's command, and the program `sous join` opens |
 | `src/show.ts` | what `sous status` and `sous log` print, which questions need the person, and who gets a tell that names no member |

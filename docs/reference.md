@@ -215,6 +215,10 @@ Nobody watches a member, so it never stops at a permission prompt.
   each one. A request it refuses doesn't run, and the member reads the refusal. The member's
   system prompt says to ask for escalation on the first try, and names its folder's branch, or
   says that its HEAD is detached.
+- Codex gives each session tools for agents of its own, such as `wait_agent`. They don't see sous
+  helpers, and a member that waits with `wait_agent` holds its turn, so a helper's message never
+  starts its next one. A Codex member that may start helpers reads this in its system prompt, and
+  that it ends its turn to wait for a helper.
 - sous doesn't open the git data to the sandbox. Your own git runs outside the sandbox, and so do
   sous's and a Claude Code member's, and each follows what those files say. A member that could
   write them could make that git run its hooks, move any branch, or write through a link to any
@@ -316,8 +320,12 @@ the `start` tool.
 - `sous stop <helper>` stops that helper and its own helpers, and tells the member that started
   it: "The helper migrator was stopped before it sent a result." The page's Stop does the same.
   That member no longer waits for it. A resume of the starter's run leaves it stopped, and
-  `sous resume <helper>` brings it back. A stop of the starter's run stops its helpers and tells
-  nobody.
+  `sous resume <helper>` brings it back. When the starter's run waits for the person, that resume
+  sets it going too, and prints "Its starter, fixer of run <id>, goes on." A stop of the
+  starter's run stops its helpers and tells nobody. A resume of that run brings back each helper
+  that was stopped or interrupted, but none stopped alone and none below one. Nor does it bring
+  back any helper below a helper that is done or failed, since their endings would go to a run that
+  ended.
 - `sous status --tree <run>` prints the run and its helpers at every depth. Each line has the
   helper's name, its harness, model and effort, or its workflow and number of members, and the
   `worktree` mark. A helper whose question went to its starter adds `asks fixer` while it works,
@@ -583,8 +591,10 @@ sous wait <run> --json
 
 `sous wait` and `sous run --wait` exit 0 when the run is done, 1 when it failed, 2 on a wrong call
 or an unknown run, 3 when it waits for the person, 4 when it was stopped, and 5 when `--timeout`
-passed. When the run waits, the JSON of `wait` and of `status` holds `question`, and
-`"approval": true` when the member waits for an approval.
+passed. When `sous discard` deletes the run while `sous wait` waits for it, `sous wait` exits 1,
+with "sous: Run <id> is gone." on stderr and no JSON under `--json`. When the run waits, the JSON of
+`wait` and of `status` holds `question`, and `"approval": true` when the member waits for an
+approval.
 
 `sous wait` also exits 3 while the run still runs, as soon as a question waits for the person
 anywhere in its tree. That is a question in the run while one of its helpers has not sent its result

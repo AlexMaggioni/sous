@@ -5,7 +5,7 @@
 // endedAt, so the helper is pending again, and its next ending is delivered as any other." Here the
 // member that started the helper asked the person after the helper's first stop, so its run waits,
 // and nobody answers. The resumed helper's ending, its question and a second stop of it each give
-// the member a turn, with no answer from the person.
+// the member a turn, with no answer from the person. The resume says the starter's run goes on.
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
@@ -41,11 +41,12 @@ async function resumedWhileWaiting(t: { after(fn: () => void): void }, migrator:
 
   const back = await w.sous("resume", helper);
   assert.equal(back.code, 0, back.stdout + back.stderr);
+  assert.equal(back.stdout, `Run ${helper} goes on.\nIts starter, agent of run ${id}, goes on.\n`, "the resume says that the starter's run goes on too");
   return { w, id, helper };
 }
 
 /** The texts of the person's messages in the run: the brief alone, since the person never answers. */
-const fromPerson = (w: World, id: string) => readMessages(runOf(w, id)).filter((m) => m.from === "person").map((m) => m.text);
+const fromPerson = (w: World, id: string) => messagesFrom(w, id, "person").map(([, text]) => text);
 
 
 test("the ending of a helper resumed while its starter waits for the person reaches the starter", async (t) => {

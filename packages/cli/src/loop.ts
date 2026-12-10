@@ -307,7 +307,7 @@ async function work(name: string, record: RunRecord, one: Live, options: LoopOpt
         protocol: {
           url: one.url!,
           token: one.token!,
-          instructions: systemWords(name, member, notesPath(record.folder), { runId: run.id, overseer: name === record.overseer, starter: record.parent?.member, branch: record.branch, codexGit }),
+          instructions: systemWords(name, member, notesPath(record.folder), { runId: run.id, overseer: name === record.overseer, starter: record.parent?.member, branch: record.branch, codex: agent.program === "codex", codexGit }),
         },
         signal: turnSignal,
         env,

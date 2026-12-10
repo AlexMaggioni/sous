@@ -37,9 +37,14 @@ export function local(at: Date): string {
 /** Who answers a question that a hands-off run refused: its helper's starter, or nobody. */
 const answerer = (item: Refused) => (item.starter ? `${item.starter} answers in the person's place` : "nobody is available");
 
-/** Who sent a message: its from, or for a message from the person that a member's sous tell wrote, that member. parent is the run's parent. */
+/**
+ * Who sent a message: its from, or for a message from the person that a member's sous tell wrote,
+ * that member. A helper's brief, which sous stores as from the person, is from the member that
+ * started the helper, as the page heads it. parent is the run's parent.
+ */
 function senderOf(item: Message, parent: RunRecord["parent"]): string {
-  if (item.from !== PERSON || !item.by) return item.from;
+  if (item.from !== PERSON) return item.from;
+  if (!item.by) return item.brief && parent ? parent.member : item.from;
   return byStarter(item.by, parent) ? item.by.member : `${item.by.member} of run ${item.by.run}`;
 }
 
@@ -95,14 +100,15 @@ export function starterRun(run: RunPaths, record = readRecord(run)): RunPaths | 
 }
 
 /**
- * The run's open questions, split by who answers them. In a run whose starter takes its questions,
- * only an approval waits for the person, and each other question went to the member that started
- * the run. In any other run, each waits for the person. started says the run has such a starter.
+ * The run's open questions in the thread's order, then split by who answers them. In a run whose
+ * starter takes its questions, only an approval waits for the person, and each other question went
+ * to the member that started the run. In any other run, each waits for the person. started says
+ * the run has such a starter.
  */
-export function questionsOf(run: RunPaths, record = readRecord(run)): { person: Message[]; starter: Message[]; started: boolean } {
+export function questionsOf(run: RunPaths, record = readRecord(run)): { open: Message[]; person: Message[]; starter: Message[]; started: boolean } {
   const open = openQuestions(run, record);
-  if (!starterRun(run, record)) return { person: open, starter: [], started: false };
-  return { person: open.filter((m) => m.approval), starter: open.filter((m) => !m.approval), started: true };
+  if (!starterRun(run, record)) return { open, person: open, starter: [], started: false };
+  return { open, person: open.filter((m) => m.approval), starter: open.filter((m) => !m.approval), started: true };
 }
 
 /** The questions that wait for the person, as questionsOf splits them. */
@@ -157,8 +163,8 @@ export function statusText(run: RunPaths, record = readRecord(run)!): string {
   });
   if (helpers.length) lines.push("helpers:", ...helpers);
   lines.push("", ...readThread(run).map((item) => threadLine(item, record.parent)));
-  const { person, starter } = questionsOf(run, record);
-  const questions = [...person, ...starter].sort((a, b) => a.seq - b.seq).map((open) => asked(open, record, starter.includes(open)));
+  const { open, starter } = questionsOf(run, record);
+  const questions = open.map((one) => asked(one, record, starter.includes(one)));
   if (status === "done") lines.push("", `result: ${record.result ?? ""}`);
   if (questions.length) lines.push("", ...questions);
   else if (status === "waiting") lines.push("", "waits for you");

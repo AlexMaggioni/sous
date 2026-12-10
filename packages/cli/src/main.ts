@@ -128,7 +128,7 @@ function oneRun(home: HomePaths, positionals: string[], command: string): RunPat
   return oneRecord(home, positionals, command).run;
 }
 
-/** The run the positionals name, with its record as read once here, so a run discarded after this read still shows as it was. */
+/** The run the positionals name, with its record as read once here. What a command prints from this record, such as the head line of sous status, shows the run as it was at this read, even when sous discard deletes the run later. */
 function oneRecord(home: HomePaths, positionals: string[], command: string): { run: RunPaths; record: RunRecord } {
   if (positionals.length !== 1) throw new Usage(`sous ${command} takes one run id.`);
   const run = runPaths(home, positionals[0]!);
@@ -353,34 +353,40 @@ async function joinFromPage(home: HomePaths, id: string, member: string, app: Ap
 
 const EXIT: Record<Shown, number> = { done: 0, failed: 1, interrupted: 1, running: 5, waiting: 3, stopped: 4 };
 
-type Followed = { status: Shown; found?: ReturnType<typeof treeQuestion> };
+type Followed = { status: Shown; found?: ReturnType<typeof treeQuestion>; record: RunRecord };
 /**
  * Waits until the run is no longer running, or the timeout passes. Each new thread line goes to
  * `each`. With tree, it also stops once a question in the run's tree waits for the person, and
- * gives that question as found.
+ * gives that question as found. It gives the record it read last. first is the run's record as the
+ * command read it, which the first look uses. A run that sous discard deleted meanwhile is gone.
  */
-async function follow(run: RunPaths, timeoutMs: number | undefined, options: { each?: (line: string) => void; tree?: boolean } = {}): Promise<Followed> {
+async function follow(run: RunPaths, timeoutMs: number | undefined, options: { each?: (line: string) => void; tree?: boolean } = {}, first?: RunRecord): Promise<Followed> {
   const end = timeoutMs === undefined ? Infinity : Date.now() + timeoutMs;
   let shown = 0;
+  let record = first;
   for (;;) {
-    const record = readRecord(run)!;
+    record ??= readRecord(run);
+    if (!record) throw new Problem(`Run ${run.id} is gone.`);
     const status = shownStatus(record);
     const thread = readThread(run);
     for (const item of thread.slice(shown)) options.each?.(threadLine(item, record.parent));
     shown = thread.length;
     const found = options.tree && status === "running" ? treeQuestion(run) : undefined;
-    if (status !== "running" || Date.now() >= end || found) return { status, found };
+    if (status !== "running" || Date.now() >= end || found) return { status, found, record };
+    record = undefined;
     await sleep(200);
   }
 }
 
 /**
  * Prints how the run ended and gives wait's exit code. A run that still runs with a question for
- * the person in its tree gives 3, and the helper the question is in, when it is in one.
+ * the person in its tree gives 3, and the helper the question is in, when it is in one. A waiting
+ * run whose question is not there and whose record is gone was discarded after follow read it, and
+ * this throws "Run <id> is gone.".
  */
-function ending(run: RunPaths, { status, found: inTree }: Followed, json: boolean, io: Io): number {
-  const record = readRecord(run)!;
+function ending(run: RunPaths, { status, found: inTree, record }: Followed, json: boolean, io: Io): number {
   const found = status === "waiting" ? { question: openQuestion(run), helper: undefined } : inTree;
+  if (status === "waiting" && !found?.question && !readRecord(run)) throw new Problem(`Run ${run.id} is gone.`);
   const open = found?.question;
   const asks = open?.text;
   // A helper's question that is no approval went to the member that started the helper.
@@ -588,7 +594,7 @@ function pick<T extends Record<string, string | undefined>>(fields: T): Partial<
   return Object.fromEntries(Object.entries(fields).filter(([, value]) => value !== undefined)) as Partial<Record<keyof T, string>>;
 }
 
-/** Resumes the run, then each of its helpers that was stopped or interrupted, but one stopped alone, as resumedHelpers says. A helper's starter whose run waits goes on too. --set is the run's own. */
+/** Resumes the run, then each of its helpers that was stopped or interrupted, as resumedHelpers says. A helper's starter whose run waits goes on too, and the resume says so. --set is the run's own. */
 async function resume(home: HomePaths, args: string[], io: Io): Promise<number> {
   const parsed = parseArgs(args, { set: "many" });
   const run = oneRun(home, parsed.positionals, "resume");
@@ -600,7 +606,8 @@ async function resume(home: HomePaths, args: string[], io: Io): Promise<number> 
   const added = [...(record.setup ? [SETUP] : []), ...(record.overseer !== undefined ? [record.overseer] : [])];
   await resumeOne(run, await checkedSettings(sets, record.team, record.agents, { by: "resume", added }, offerReader(harnessMaker(home))));
   io.out(`Run ${record.id} goes on.`);
-  startWaitingStarter(run);
+  const starter = startWaitingStarter(run);
+  if (starter) io.out(`Its starter, ${starter.member} of run ${starter.run}, goes on.`);
   let code = 0;
   for (const { run: child, helper } of resumedHelpers(run)) {
     try {
@@ -639,8 +646,8 @@ async function discard(home: HomePaths, args: string[], io: Io): Promise<number>
 function status(home: HomePaths, args: string[], io: Io): number {
   const parsed = parseArgs(args, { json: false, tree: false });
   if (parsed.flags.tree) {
-    const run = oneRun(home, parsed.positionals, "status --tree");
-    io.out(parsed.flags.json ? JSON.stringify(treeJson(run), null, 2) : treeLines(run).join("\n"));
+    const { run, record } = oneRecord(home, parsed.positionals, "status --tree");
+    io.out(parsed.flags.json ? JSON.stringify(treeJson(run, record), null, 2) : treeLines(run, record).join("\n"));
     return 0;
   }
   if (parsed.positionals.length === 0) {
@@ -686,8 +693,8 @@ async function command(name: string, args: string[], home: HomePaths, io: Io): P
     }
     case "wait": {
       const parsed = parseArgs(args, { timeout: true, json: false });
-      const run = oneRun(home, parsed.positionals, "wait");
-      return ending(run, await follow(run, timeoutOf(parsed), { tree: true }), parsed.flags.json === true, io);
+      const { run, record } = oneRecord(home, parsed.positionals, "wait");
+      return ending(run, await follow(run, timeoutOf(parsed), { tree: true }, record), parsed.flags.json === true, io);
     }
     case "status":
       return status(home, args, io);

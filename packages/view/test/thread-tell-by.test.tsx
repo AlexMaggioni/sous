@@ -1,9 +1,10 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { waitFor } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
 import type { MessageEntry, Run } from "../src/api/contract.ts";
 import { router } from "../src/router.tsx";
 import { openAt } from "./helpers/app.tsx";
 import { runs } from "./helpers/runs.ts";
+import { at, headOf } from "./helpers/thread.ts";
 
 // A message a member sent with sous tell (dynamic workflows DESIGN.md section 6, "On the page"):
 // the thread names that member in place of "You". The member that started this helper run is named
@@ -13,8 +14,6 @@ afterEach(() => {
   vi.unstubAllGlobals();
   localStorage.clear();
 });
-
-const at = (minute: number) => `2026-12-08T09:${String(minute).padStart(2, "0")}:00.000Z`;
 
 /** A message from the person to implementer, read, sent by `by` when given. */
 function told(seq: number, text: string, by?: { run: string; member: string }): MessageEntry {
@@ -43,13 +42,6 @@ runs["r-tb"] = helper;
 async function openHelper(): Promise<void> {
   openAt("/runs/r-tb");
   await waitFor(() => expect(router.state.location.pathname).toBe("/runs/r-tb"));
-}
-
-/** The head of the thread's message that holds `text`. */
-async function headOf(text: string): Promise<string | null | undefined> {
-  const pane = await screen.findByRole("complementary", { name: "Thread" });
-  const row = (await within(pane).findByText(text)).closest(".msg");
-  return row?.querySelector(".mh .to-l")?.textContent;
 }
 
 test("a tell from the member that started the run names that member", async () => {

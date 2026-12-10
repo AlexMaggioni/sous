@@ -1,9 +1,10 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { waitFor } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
 import type { Run } from "../src/api/contract.ts";
 import { router } from "../src/router.tsx";
 import { openAt } from "./helpers/app.tsx";
 import { runs } from "./helpers/runs.ts";
+import { at, headOf } from "./helpers/thread.ts";
 
 // The brief of a helper's run (dynamic workflows DESIGN.md section 6, "On the page"): the API sends
 // it with its starter as its by, so the thread heads it with that member, as it heads the member's
@@ -14,7 +15,6 @@ afterEach(() => {
   localStorage.clear();
 });
 
-const at = (minute: number) => `2026-12-08T09:${String(minute).padStart(2, "0")}:00.000Z`;
 const BRIEF = "Time the parser on the big fixture.";
 
 /** r-7k2m, a run the person started, as the run `id` with only its brief, or as a helper that lead of r-top started when `parent` is set. */
@@ -48,9 +48,7 @@ function briefed(id: string, parent: boolean): void {
 async function briefHead(id: string): Promise<string | null | undefined> {
   openAt(`/runs/${id}`);
   await waitFor(() => expect(router.state.location.pathname).toBe(`/runs/${id}`));
-  const pane = await screen.findByRole("complementary", { name: "Thread" });
-  const row = (await within(pane).findByText(BRIEF)).closest(".msg");
-  return row?.querySelector(".mh .to-l")?.textContent;
+  return headOf(BRIEF);
 }
 
 test("a helper's brief is headed with the member that started the helper", async () => {
