@@ -329,7 +329,8 @@ const checks = {
 
   // Gate 4. args: the lead's run id, the stopped helper's run id, the folder of the saved command
   // outputs (stop-helper.txt, stop-lead.txt, resume-lead.txt, resume-helper.txt, tree-before.json,
-  // tree-after.json, finding.json).
+  // tree-after.json) and of what the script saw around the helper's resume (before-resume.json,
+  // after-ending.json, wait-again.txt).
   stopOne() {
     const [lead, aId, saved] = args;
     const text = (f) => (existsSync(join(saved, f)) ? readFileSync(join(saved, f), "utf8") : "");
@@ -401,12 +402,31 @@ const checks = {
     for (const h of hs) ranAsRecorded(h.id);
     ranAsRecorded(lead);
 
-    // The finding: where the helper's ending went while the lead waited for the person.
-    const f = JSON.parse(text("finding.json") || "{}");
-    const answer = lm.find((m) => m.from === "person" && m.to === "agent" && !m.by && m.seq > (asked.at(-1)?.seq ?? Infinity));
-    info(`FINDING: the lead's run was ${f.leadStatus} while ${a.name} ran again and ended at ${ar.endedAt}.`);
-    info(`FINDING: ${f.seconds} seconds after ${a.name} ended, the lead's thread had ${f.endingsThen} message(s) with its result; the lead's helper entry had delivered ${JSON.stringify(f.deliveredThen)}.`);
-    info(`FINDING: the person answered the lead as #${answer?.seq} at ${answer?.at}; ${a.name}'s result came as #${aEnds[0]?.seq} at ${aEnds[0]?.at}, ${aEnds[0] && answer ? (aEnds[0].seq > answer.seq ? "after the person's answer" : "before the person's answer") : "?"}.`);
+    // The gate's last criterion: while the lead's run waited for the person with its question open,
+    // sous resume <helper> and the helper's ending reached the lead in a turn of its own before the
+    // person answered, once, and the lead's run then waited for the person again, or ended.
+    // before-resume.json, after-ending.json and wait-again.txt are what the script saw at the time.
+    const pre = JSON.parse(text("before-resume.json") || "null");
+    const post = JSON.parse(text("after-ending.json") || "null");
+    const waitAgain = text("wait-again.txt");
+    const readAt = new Map(thread(lead).filter((l) => "read" in l).map((l) => [l.read, l.at]));
+    const aEnd = aEnds[0];
+    const answer = lm.find((m) => m.from === "person" && m.to === "agent" && !m.by && m.seq > (asked[0]?.seq ?? Infinity));
+    info(`the lead's question(s) to the person: ${asked.map((m) => `#${m.seq} at ${m.at}`).join(", ")}; the person answered as #${answer?.seq} at ${answer?.at}: ${JSON.stringify(answer?.text)}`);
+    ok(pre?.leadStatus === "waiting" && pre.open?.length >= 1, `when sous resume ${a.id} ran, at ${pre?.at}, the lead's run was ${pre?.leadStatus}, with its question(s) to the person open: ${JSON.stringify(pre?.open)} (before-resume.json)`);
+    ok(aEnd !== undefined && (answer === undefined || aEnd.seq < answer.seq), `${a.name}'s result entered the lead's thread as #${aEnd?.seq} at ${aEnd?.at}, before the person answered`);
+    const aRead = aEnd ? readAt.get(aEnd.seq) : undefined;
+    ok(aRead !== undefined && (answer === undefined || aRead < answer.at), `the lead read it at ${aRead}, before the person answered`);
+    const holding = leadIn.filter((u) => u.texts.some((t) => t.trim() === ar.result?.trim()));
+    ok(holding.length === 1, `one turn of the lead took ${a.name}'s result: ${holding.length} input(s), at ${holding.map((u) => u.at).join(", ")}`);
+    const own = holding[0];
+    const ownTurn = own !== undefined && (answer === undefined || own.at < answer.at) && own.texts.some((t) => t.includes(aNote)) && !(answer && own.texts.some((t) => t.includes(answer.text)));
+    ok(ownTurn, `that turn, at ${own?.at}, is its own: it has the note "${aNote}" and the result, comes before the person's answer, and holds no message from the person:\n         ${JSON.stringify(own?.texts ?? []).slice(0, 700)}`);
+    const again = lm.filter((m) => m.from === "agent" && m.to === "person" && m.seq > (aEnd?.seq ?? Infinity) && (answer === undefined || m.seq < answer.seq));
+    const waits = post?.leadStatus === "waiting" && post.open?.length >= 1 && /^exit 3$/m.test(waitAgain);
+    const ended = post?.leadStatus === "done" && /^exit 0$/m.test(waitAgain);
+    ok(post !== null && post.ending?.readAt && !post.personAnswered && (waits || ended), `then, at ${post?.at}, with no answer from the person yet, the lead's run was ${post?.leadStatus}, with ${JSON.stringify(post?.open)} open, and sous wait <lead> printed ${JSON.stringify(waitAgain.split("\n").slice(0, 2).join(" | "))}`);
+    info(`after ${a.name}'s result the lead ${again.length ? `asked the person again, #${again.map((m) => m.seq).join(", #")}: ${JSON.stringify(again[0].text)}` : post?.leadStatus === "done" ? "ended its run" : "asked nothing new"}`);
   },
 
   // Gate 5. args: the lead's run id (its member is lead), the asking helper's run id, the stopped

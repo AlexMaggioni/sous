@@ -12,9 +12,13 @@
 # after: the stopped helper stays stopped and the lead gets no second stop message. Then
 # `sous resume <helper>` brings it back and its ending reaches the lead once.
 #
-# The lead's run waits for the person (its handoff question is open) while the helper is resumed
-# and ends, so the script also records when the helper's ending reached the lead: in the 60
-# seconds after it ended, or only once the person answered the lead. That is a finding either way.
+# The last criterion: the lead's run waits for the person, with its question open, while the helper
+# is resumed and ends. The helper's ending must reach the lead in a turn of its own before the
+# person answers, once, and the lead's run must then wait for the person again, or end. The script
+# saves what it saw before the resume (before-resume.json) and once the lead read the ending
+# (after-ending.json, wait-again.txt), and only then answers as the person. Its last step runs the
+# same check on the first run's records, from commit d84faf4d, where the ending came only after the
+# person's answer, and wants it to fail (could-fail.txt).
 #
 # Run from the repository root, after `pnpm install` and `pnpm build`:
 #   bash docs/proof/dynamic-workflows/story-2-4.sh
@@ -29,11 +33,11 @@ begin 4
 
 step "a scratch project and a sous home, with no workflow file" new_world
 
-TASK='write COUNT numbered lines to the file FILE in your current folder, one line per shell command and one command per tool call: for each N from 1 to COUNT, run sleep 4; echo "line N" >> FILE as its own command, and wait for it before the next. Do not put two lines in one command and do not write a script. After the last line, hand your result to your starter with handoff, saying how many lines FILE has.'
+TASK='write COUNT numbered lines to the file FILE in your current folder, one line per shell command and one command per tool call: for each N from 1 to COUNT, run sleep 4; echo "line N" >> FILE as its own command, and wait for it before the next. Do not put two lines in one command and do not write a script. After the last line, hand your result with handoff to done, which gives it to your starter, saying how many lines FILE has.'
 job() { local t=${TASK//FILE/$1}; echo "${t//COUNT/$2}"; }
 
 start() {
-  start_lead "You lead a small job with two helpers, started with your start tool, each with a name and a why of your choice. Start the first on Claude Code: set harness=claude, model=haiku and effort=low; its job: $(job lines-a.txt 15) Start the second on Codex: set harness=codex, model=$LUNA and effort=low; its job: $(job lines-b.txt 10) Pass each job word for word in the helper's prompt. After you start them, end your turn without a handoff. Each time a message reaches you, read the note on it: while a helper of yours still works, end your turn without a handoff again. Do not wait for a helper that was stopped and do not resume it. When no helper of yours still works, ask the person with handoff to person whether to finish, naming the helpers that sent a result. When the person says to finish, hand to done naming each helper that sent a result and what it said."
+  start_lead "You lead a small job with two helpers, started with your start tool, each with a name and a why of your choice. Start the first on Claude Code: set harness=claude, model=haiku and effort=low; its job: $(job lines-a.txt 15) Start the second on Codex: set harness=codex, model=$LUNA and effort=low; its job: $(job lines-b.txt 10) Pass each job word for word in the helper's prompt. After you start them, end your turn without a handoff. Each time a message reaches you, read the note on it: while a helper of yours still works, end your turn without a handoff again. Do not wait for a helper that was stopped and do not resume it. If a helper asks you a question, answer it with sous tell as its note says. When no helper of yours still works, ask the person with handoff to person whether to finish, naming the helpers that sent a result. When the person says to finish, hand to done naming each helper that sent a result and what it said."
 }
 step "a lead on Sonnet, with the person in the run, starts a Haiku helper and a Codex helper with long tasks" start
 
@@ -111,34 +115,56 @@ step "sous stop <lead> and sous resume <lead>: the stopped helper stays stopped"
 
 step "sous status --tree <lead> and --json, after the lead's resume" tree after
 
+# What the lead's run and thread show now, as JSON: its status, its unread questions to the person,
+# the helper's ending (its seq, when it came and when the lead read it) when the helper's result is
+# given, its questions to the person, and whether the person answered one.
+lead_state() { "$NODE" -e '
+  const fs = require("fs"), path = require("path");
+  const [home, lead, id, result] = process.argv.slice(1);
+  const r = JSON.parse(fs.readFileSync(path.join(home, "runs", lead, "run.json"), "utf8"));
+  const alive = (pid) => { try { process.kill(pid, 0); return true; } catch { return false; } };
+  const status = r.status === "running" && r.pid !== undefined && !alive(r.pid) ? "interrupted" : r.status;
+  const name = (r.helpers ?? []).find((h) => h.id === id).name;
+  const lines = fs.readFileSync(path.join(home, "runs", lead, "messages.jsonl"), "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l));
+  const read = new Map(lines.filter((l) => "read" in l).map((l) => [l.read, l.at]));
+  const msgs = lines.filter((l) => "seq" in l);
+  const asked = msgs.filter((m) => m.to === "person");
+  const open = asked.filter((m) => !read.has(m.seq)).map((m) => m.seq);
+  const ending = result ? msgs.find((m) => m.from === name && m.to === "agent" && m.text === result) : undefined;
+  const answered = msgs.some((m) => m.from === "person" && m.to === "agent" && !m.by && asked.some((q) => q.seq < m.seq));
+  console.log(JSON.stringify({ leadStatus: status, open, asked: asked.map((m) => ({ seq: m.seq, at: m.at })), ending: ending ? { seq: ending.seq, at: ending.at, readAt: read.get(ending.seq) ?? null } : null, personAnswered: answered, at: new Date().toISOString() }));' "$H" "$RUN" "$A" "${1:-}"; }
+state_has() { lead_state "${2:-}" | "$NODE" -e 'const s=JSON.parse(require("fs").readFileSync(0,"utf8"));process.exit(eval(process.argv[1])?0:1)' "$1"; }
+
 resume_helper() {
+  lead_state > "$OUT/before-resume.json"
+  echo "     before the resume: $(cat "$OUT/before-resume.json")"
+  state_has 's.leadStatus === "waiting" && s.open.length >= 1' || { echo "     the lead's run does not wait for the person with its question open"; return 1; }
   call resume "$A"
   printf '%s\n%s\n' "$OUT_" "$ERR_" | redact > "$OUT/resume-helper.txt"
   want_code 0 || return 1
+  echo "     the lead's run is $(status_of "$RUN") right after the resume"
   until_ 400 "the resumed helper ended" is_status "$A" done || return 1
-  local ended; ended=$(date +%s)
-  local result
-  result=$(record "$A" r.result)
-  ending_reached() { [ "$(from_helper "$A" "$result")" -ge 1 ]; }
-  until_ 60 "the helper's result reached the lead's thread" ending_reached || true
-  # Read again once the 60 seconds passed, for the record.
-  "$NODE" -e '
-    const fs = require("fs"), path = require("path");
-    const [home, lead, id, result, secs] = process.argv.slice(1);
-    const r = JSON.parse(fs.readFileSync(path.join(home, "runs", lead, "run.json"), "utf8"));
-    const h = r.helpers.find((x) => x.id === id);
-    const lines = fs.readFileSync(path.join(home, "runs", lead, "messages.jsonl"), "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l));
-    const out = { leadStatus: r.status, seconds: Number(secs), endingsThen: lines.filter((m) => m.from === h.name && m.text === result).length, deliveredThen: h.delivered ?? null, helperEndedAt: JSON.parse(fs.readFileSync(path.join(home, "runs", id, "run.json"), "utf8")).endedAt, at: new Date().toISOString() };
-    console.log(JSON.stringify(out));' "$H" "$RUN" "$A" "$result" "$(( $(date +%s) - ended ))" > "$OUT/finding.json"
-  echo "     $(cat "$OUT/finding.json")"
+  RESULT_A=$(record "$A" r.result)
+  local ok_=0
+  until_ 240 "the helper's ending reached the lead's thread and a turn of the lead read it" state_has 's.ending && s.ending.readAt' "$RESULT_A" || ok_=1
+  until_ 240 "the lead's run waits for the person again, or ended" state_has '["waiting","done"].includes(s.leadStatus)' "$RESULT_A" || ok_=1
+  lead_state "$RESULT_A" > "$OUT/after-ending.json"
+  echo "     after the ending: $(cat "$OUT/after-ending.json")"
+  call wait "$RUN" --json --timeout 30
+  printf 'exit %s\n%s\n%s\n' "$CODE_" "$OUT_" "$ERR_" | redact > "$OUT/wait-again.txt"
   cp "$H/runs/$RUN/messages.jsonl" "$W/lead-thread-before-answer.jsonl"
   redact < "$W/lead-thread-before-answer.jsonl" > "$OUT/lead-thread-before-answer.jsonl"
+  return $ok_
 }
-step "sous resume <the Haiku helper> while the lead waits for the person; it ends" resume_helper
+step "sous resume <the Haiku helper> while the lead waits for the person; it ends, and its ending reaches the lead before the person answers" resume_helper
 
 answer() {
-  call tell "$RUN" "Yes, finish now."
-  want_code 0 || return 1
+  if is_status "$RUN" waiting; then
+    call tell "$RUN" "Yes, finish now."
+    want_code 0 || return 1
+  else
+    echo "     the lead's run is $(status_of "$RUN"), so the person sends no answer"
+  fi
   call wait "$RUN" --timeout 600 --json
   want_code 0 || return 1
   keep_records "$OUT/records" "$RUN"
@@ -148,6 +174,23 @@ answer() {
 step "the person tells the lead to finish, and the lead's run ends done" answer
 
 checks() { check2 stopOne "$RUN" "$A" "$OUT"; }
-step "the stop told the lead once, the lead did not wait for the stopped helper, the tree resume left it stopped, and its ending reached the lead once" checks
+step "the stop told the lead once, the lead did not wait for the stopped helper, the tree resume left it stopped, and its ending reached the lead once, in a turn of its own before the person answered" checks
+
+# The same check on the first run's records, at commit d84faf4d (sous at ffb50a4b), where helper-a's
+# ending reached the lead only with the person's answer. The last criterion must fail there.
+FIRST=d84faf4d FIRST_LEAD=20261210-013657-7588 FIRST_A=20261210-013701-4afb
+could_fail() {
+  local d="$W/first-run" out code
+  mkdir -p "$d/home/runs"
+  git -C "$ROOT" archive "$FIRST" docs/proof/dynamic-workflows/story-2-4 | tar -x -C "$d" || return 1
+  cp -R "$d/docs/proof/dynamic-workflows/story-2-4/records/." "$d/home/runs/"
+  out=$("$NODE" "$PROOF/check-2.mjs" stopOne "$d/home" "$d" 0 "$FIRST_LEAD" "$FIRST_A" "$d/docs/proof/dynamic-workflows/story-2-4" 2>&1)
+  code=$?
+  { echo "\$ node check-2.mjs stopOne <a home whose runs are story-2-4/records at $FIRST> <world> 0 $FIRST_LEAD $FIRST_A <story-2-4 at $FIRST>"; printf '%s\n' "$out"; echo "exit $code"; } | sed "s#$d#<the first run, from git>#g" | redact > "$OUT/could-fail.txt"
+  echo "     check-2.mjs stopOne on the first run's records exited $code; its FAIL lines:"
+  printf '%s\n' "$out" | grep "FAIL" | sed "s#$d#<the first run, from git>#g" | redact
+  [ "$code" = 1 ] && printf '%s\n' "$out" | grep -q "FAIL .*result entered the lead's thread as #.*before the person answered" && printf '%s\n' "$out" | grep -q "FAIL that turn, at .*is its own"
+}
+step "the last criterion fails on the first run's records, at $FIRST" could_fail
 
 finish

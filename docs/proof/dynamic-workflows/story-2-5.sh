@@ -4,10 +4,11 @@
 # ask its starter for a word only the person knows, so the lead asks the person, and one on Codex
 # (gpt-6-luna, low) with a long task. While the question waits, `sous serve --port <free port>
 # --no-open` runs on the same SOUS_HOME. page-2.mjs takes a screenshot of the asking helper's card
-# ("Asked lead:" with its question), looks for the stop button on the working helper's card, and
-# stops that helper from the page. The checks read the records: the starter got the same message
-# as `sous stop <helper>` sends from the terminal. Then the person answers the lead and the tree
-# ends. The server is stopped by its pid.
+# ("Asked lead:" with its question), opens the Codex helper's own page, where its solo card reads
+# "a plain Codex session" and its brief is headed "lead to", not "You to", and stops that helper
+# with the Stop on that page, the page's stop button (5.8). The checks read the records: the
+# starter got the same message as `sous stop <helper>` sends from the terminal. Then the person
+# answers the lead and the tree ends. The server is stopped by its pid.
 #
 # Run from the repository root, after `pnpm install` and `pnpm build`, with Chromium installed once
 # (`pnpm --filter @sous-run/cli exec playwright install chromium`):
@@ -86,7 +87,7 @@ page_() {
   echo "     page-2.mjs exited $code; the screenshots are story-2-5/*.png"
   return $code
 }
-step "the page: the asking helper's card reads Asked lead:, and the working helper is stopped from the page" page_
+step "the page: the asking helper's card reads Asked lead:, the Codex helper's page names Codex and heads its brief with lead, and its Stop stops it" page_
 
 answer() {
   # The record of the run as it stood before the person answered.

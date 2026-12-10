@@ -1,6 +1,6 @@
 [
   {
-    "id": "20261210-013657-7588",
+    "id": "20261210-025134-d08b",
     "depth": 0,
     "status": "waiting",
     "kind": "session",
@@ -13,15 +13,15 @@
       }
     ],
     "place": "worktree",
-    "branch": "sous/20261210-013657-7588",
-    "folder": "/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-dw-proof.UwnJZi/sous/worktrees/20261210-013657-7588",
-    "says": "No helper is still working. helper-b sent a result: it created lines-b.txt with 10 numbered lines and checked that wc -l reports 10. helper-a was stopped before it sent a result, so I did not resume it. Should I finish?"
+    "branch": "sous/20261210-025134-d08b",
+    "folder": "/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-dw-proof.MWKmsd/sous/worktrees/20261210-025134-d08b",
+    "says": "No helper of mine still works. helper-b sent a result: lines-b.txt has 10 lines. helper-a was stopped before it sent a result, so I did not wait for it or resume it. Should I finish now?"
   },
   {
-    "id": "20261210-013701-4afb",
+    "id": "20261210-025139-cae6",
     "name": "helper-a",
     "starter": {
-      "run": "20261210-013657-7588",
+      "run": "20261210-025134-d08b",
       "member": "agent"
     },
     "depth": 1,
@@ -36,15 +36,15 @@
       }
     ],
     "place": "folder",
-    "folder": "/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-dw-proof.UwnJZi/sous/worktrees/20261210-013657-7588",
-    "why": "Claude helper writing 15 lines to lines-a.txt",
+    "folder": "/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-dw-proof.MWKmsd/sous/worktrees/20261210-025134-d08b",
+    "why": "Writes lines-a.txt slowly, on Claude haiku at low effort.",
     "says": "The worker got SIGTERM, from sous stop or by hand."
   },
   {
-    "id": "20261210-013703-bf56",
+    "id": "20261210-025141-d6f9",
     "name": "helper-b",
     "starter": {
-      "run": "20261210-013657-7588",
+      "run": "20261210-025134-d08b",
       "member": "agent"
     },
     "depth": 1,
@@ -59,8 +59,8 @@
       }
     ],
     "place": "folder",
-    "folder": "/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-dw-proof.UwnJZi/sous/worktrees/20261210-013657-7588",
-    "why": "Codex helper writing 10 lines to lines-b.txt",
-    "says": "Created lines-b.txt with 10 numbered lines. Verified wc -l reports 10."
+    "folder": "/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-dw-proof.MWKmsd/sous/worktrees/20261210-025134-d08b",
+    "why": "Writes lines-b.txt slowly, on Codex gpt-6-luna at low effort.",
+    "says": "Completed the 10 sequential sleep-and-append commands. lines-b.txt has 10 lines."
   }
 ]

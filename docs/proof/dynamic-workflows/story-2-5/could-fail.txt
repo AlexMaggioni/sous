@@ -1,42 +1,42 @@
-$ node check-2.mjs pageStop <a home whose runs are story-2-5/records> ... 20261210-013901-3714 20261210-013908-1f67 20261210-013907-b422 juniper tree.txt   (the two helpers swapped)
-     ok   the lead's run 20261210-013901-3714 came from a prompt, not a workflow file
+$ node check-2.mjs pageStop <a home whose runs are story-2-5/records> <an empty world> 0 20261210-024151-6964 20261210-024207-36d0 20261210-024206-6968 juniper tree.txt   (the two helpers swapped)
+     ok   the lead's run 20261210-024151-6964 came from a prompt, not a workflow file
      workflow files in the project and the sous home before and after the run: none
      the lead called start 2 times:
-       turn 1: {"name":"tree-helper","prompt":"Write the file tree.txt in your current folder holding one line: the name of a t...","set":["harness=claude","model=haiku","effort=low"],"why":"Needs the tree name from the person, so it asks via handoff."} -> Started the helper tree-helper, run 20261210-013907-b422: a plain session on Claude Code, haiku, low, since no workflow or agent is named tree-helper. It shares
-       turn 1: {"name":"slow-helper","prompt":"Write twenty numbered lines to the file slow.txt in your current folder, one lin...","set":["harness=codex","model=gpt-6-luna","effort=low"],"why":"Slow sequential job to run alongside the first helper."} -> Started the helper slow-helper, run 20261210-013908-1f67: a plain session on Codex, gpt-6-luna, low, since no workflow or agent is named slow-helper. It shares 
+       turn 1: {"name":"tree-writer","prompt":"Your job: write the file tree.txt in your current folder holding exactly one lin...","set":["harness=claude","model=haiku","effort=low"],"why":"Claude helper that must ask which tree to write."} -> Started the helper tree-writer, run 20261210-024206-6968: a plain session on Claude Code, haiku, low, since no workflow or agent is named tree-writer. It shares
+       turn 1: {"name":"slow-writer","prompt":"Your job: write twenty numbered lines to the file slow.txt in your current folde...","set":["harness=codex","model=gpt-6-luna","effort=low"],"why":"Codex helper doing slow sequential writes."} -> Started the helper slow-writer, run 20261210-024207-36d0: a plain session on Codex, gpt-6-luna, low, since no workflow or agent is named slow-writer. It shares 
      ok   the lead's record has 2 helpers, one per start that worked (2)
-     ok   the reply's run 20261210-013907-b422 is a helper in the lead's record, named tree-helper
-     ok   run 20261210-013907-b422's parent is lead of run 20261210-013901-3714
-     ok   run 20261210-013907-b422 was made at 2026-12-10T06:39:07.169Z, after the lead's call in its turn 1
-     ok   parent.why is the call's why: "Needs the tree name from the person, so it asks via handoff."
-     ok   the reply's run 20261210-013908-1f67 is a helper in the lead's record, named slow-helper
-     ok   run 20261210-013908-1f67's parent is lead of run 20261210-013901-3714
-     ok   run 20261210-013908-1f67 was made at 2026-12-10T06:39:08.419Z, after the lead's call in its turn 1
-     ok   parent.why is the call's why: "Slow sequential job to run alongside the first helper."
-     ok   the lead started two helpers: tree-helper (claude), run 20261210-013907-b422, slow-helper (codex), run 20261210-013908-1f67
+     ok   the reply's run 20261210-024206-6968 is a helper in the lead's record, named tree-writer
+     ok   run 20261210-024206-6968's parent is lead of run 20261210-024151-6964
+     ok   run 20261210-024206-6968 was made at 2026-12-10T07:42:06.248Z, after the lead's call in its turn 1
+     ok   parent.why is the call's why: "Claude helper that must ask which tree to write."
+     ok   the reply's run 20261210-024207-36d0 is a helper in the lead's record, named slow-writer
+     ok   run 20261210-024207-36d0's parent is lead of run 20261210-024151-6964
+     ok   run 20261210-024207-36d0 was made at 2026-12-10T07:42:07.441Z, after the lead's call in its turn 1
+     ok   parent.why is the call's why: "Codex helper doing slow sequential writes."
+     ok   the lead started two helpers: tree-writer (claude), run 20261210-024206-6968, slow-writer (codex), run 20261210-024207-36d0
      FAIL the lead's thread has the stop message once, #undefined from undefined to undefined at undefined: "undefined"
-     FAIL tree-helper is done, ended at 2026-12-10T06:39:29.199Z, and the lead's entry has delivered 2026-12-10T06:39:29.199Z
+     FAIL tree-writer is done, ended at 2026-12-10T07:42:35.597Z, and the lead's entry has delivered 2026-12-10T07:42:35.597Z
      ok   its reason: undefined
-     FAIL the lead had asked the person, #3 at 2026-12-10T06:39:13.050Z, before the stop
-     FINDING: the stop message #undefined came at undefined and was read at undefined; the person answered the lead as #5 at 2026-12-10T06:39:21.047Z.
+     FAIL the lead had asked the person, #3 at 2026-12-10T07:42:14.312Z, before the stop
+     FINDING: the stop message #undefined came at undefined and was read at undefined; the person answered the lead as #5 at 2026-12-10T07:42:25.024Z.
      FAIL the lead read the stop message in a turn before the person answered
-     FAIL the lead's turn at undefined has the prompt "The helper tree-helper was stopped before it sent a result." and the note
-         "The helper tree-helper, run 20261210-013907-b422, is stopped. sous resume 20261210-013907-b422 lets it go on. 1 of your 2 helpers still works: slow-helper. slow-helper waits for your answer. The message below is from tree-helper."
-       the lead's session, user input at 2026-12-10T06:39:04.651Z: ["You lead a small job with two helpers, started with your start tool, each with a name and a why of your choice. Start the first on Claude Code: set harness=claude, model=haiku and effort=low. Its job: write the file tree.txt in its current folder holding one line, the name of a tree; before it writes the file it must ask its starter which tree to use, with handoff to person, then end its turn and wait for the answer. Start the second on Codex: set harness=codex, model=gpt-6-luna and effort=low
-       the lead's session, user input at 2026-12-10T06:39:11.906Z: ["The helper tree-helper, run 20261210-013907-b422, asks the question below and waits for your answer. Answer with: sous tell 20261210-013907-b422 \"<answer>\". If only the person can answer, ask them with handoff, then pass the answer on. 2 of your 2 helpers still work: tree-helper, slow-helper. tree-helper waits for your answer. The message below is from tree-helper.\n\n","Which tree name should I write into tree.txt? Reply with the name as a single line."]
-       the lead's session, user input at 2026-12-10T06:39:19.003Z: ["The helper slow-helper, run 20261210-013908-1f67, is stopped. sous resume 20261210-013908-1f67 lets it go on. 1 of your 2 helpers still works: tree-helper. tree-helper waits for your answer. The message below is from slow-helper.\n\n","The helper slow-helper was stopped before it sent a result."]
-       the lead's session, user input at 2026-12-10T06:39:21.129Z: ["The message below is from person.\n\n","The tree is juniper."]
-       the lead's session, user input at 2026-12-10T06:39:29.341Z: ["The helper tree-helper, run 20261210-013907-b422, is done. No helper of yours still works. The message below is from tree-helper.\n\n","Wrote tree.txt in the worktree with the single line \"juniper\", the tree name lead gave."]
-     FAIL slow-helper's question reached the lead once: 
-     FAIL the lead told slow-helper the answer with by undefined: 
-     FAIL slow-helper is stopped and tree.txt holds undefined
-     ok   the lead's run is done, with the result "tree.txt holds the single line \"juniper\", which the person gave as the tree. tree-helper sent a result. slow-helper was stopped before it sent a result, and I did not resume it."
-     ok   Claude Code kept the session 562fa80d-504c-49fd-9884-872a32e3b2af of tree-helper, run 20261210-013907-b422
-     ok   its 6 answers came from claude-haiku-5-5; the record says haiku at low
+     FAIL the lead's turn at undefined has the prompt "The helper tree-writer was stopped before it sent a result." and the note
+         "The helper tree-writer, run 20261210-024206-6968, is stopped. sous resume 20261210-024206-6968 lets it go on. 1 of your 2 helpers still works: slow-writer. slow-writer waits for your answer. The message below is from tree-writer."
+       the lead's session, user input at 2026-12-10T07:42:03.567Z: ["You lead a small job with two helpers, started with your start tool, each with a name and a why of your choice. Start the first on Claude Code: set harness=claude, model=haiku and effort=low. Its job: write the file tree.txt in its current folder holding one line, the name of a tree; before it writes the file it must ask its starter which tree to use, with handoff to person, then end its turn and wait for the answer. Start the second on Codex: set harness=codex, model=gpt-6-luna and effort=low
+       the lead's session, user input at 2026-12-10T07:42:13.050Z: ["The helper tree-writer, run 20261210-024206-6968, asks the question below and waits for your answer. Answer with: sous tell 20261210-024206-6968 \"<answer>\". If only the person can answer, ask them with handoff, then pass the answer on. 2 of your 2 helpers still work: tree-writer, slow-writer. tree-writer waits for your answer. The message below is from tree-writer.\n\n","Which tree should I write into tree.txt? I need the exact name of the tree (one line, no extra text). I will not guess; I'
+       the lead's session, user input at 2026-12-10T07:42:22.859Z: ["The helper slow-writer, run 20261210-024207-36d0, is stopped. sous resume 20261210-024207-36d0 lets it go on. 1 of your 2 helpers still works: tree-writer. tree-writer waits for your answer. The message below is from slow-writer.\n\n","The helper slow-writer was stopped before it sent a result."]
+       the lead's session, user input at 2026-12-10T07:42:25.178Z: ["The message below is from person.\n\n","The tree is juniper."]
+       the lead's session, user input at 2026-12-10T07:42:35.805Z: ["The helper tree-writer, run 20261210-024206-6968, is done. No helper of yours still works. The message below is from tree-writer.\n\n","tree.txt is written in the working folder with one line: juniper. The lead gave me that tree name. I also added a one-line note to .sous/notes.md."]
+     FAIL slow-writer's question reached the lead once: 
+     FAIL the lead told slow-writer the answer with by undefined: 
+     FAIL slow-writer is stopped and tree.txt holds undefined
+     ok   the lead's run is done, with the result "tree.txt holds one line: juniper (the person's answer, passed on to tree-writer). Only tree-writer sent a result. slow-writer was stopped before it sent one, and I did not resume it."
+     ok   Claude Code kept the session 9bbd9571-a7c3-473a-9603-0d4835cccf81 of tree-writer, run 20261210-024206-6968
+     ok   its 7 answers came from claude-haiku-5-5; the record says haiku at low
      ok   no answer in it called the advisor, which answers on a model of its own
-     ok   Codex kept the rollout 01a25ead-5978-7a93-b229-e1550be702b1 of slow-helper, run 20261210-013908-1f67
+     ok   Codex kept the rollout 01a25ee7-0388-7b43-a523-ecf73b410be8 of slow-writer, run 20261210-024207-36d0
      ok   its 1 turns ran on gpt-6-luna at low; the record says gpt-6-luna at low
-     ok   Claude Code kept the session db5e2452-c40d-454a-aee6-1674e3e851c2 of lead, run 20261210-013901-3714
-     ok   its 11 answers came from claude-sonnet-5-5; the record says sonnet at low
+     ok   Claude Code kept the session c6007957-a6e7-4f5d-9900-1aea957e6f32 of lead, run 20261210-024151-6964
+     ok   its 10 answers came from claude-sonnet-5-5; the record says sonnet at low
      ok   no answer in it called the advisor, which answers on a model of its own
 exit 1

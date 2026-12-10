@@ -1,138 +1,158 @@
-# story 2, gate 4, commit ffb50a4b, 2026-12-10T06:36:56Z
+# story 2, gate 4, commit eef109f3, 2026-12-10T07:51:34Z
 == a scratch project and a sous home, with no workflow file
-   world: /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-dw-proof.UwnJZi
+   world: /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-dw-proof.MWKmsd
    ok
 == a lead on Sonnet, with the person in the run, starts a Haiku helper and a Codex helper with long tasks
-   $ sous run --json --set model=sonnet --set effort=low You lead a small job with two helpers, started with your start tool, each with a name and a why of your choice. Start the first on Claude Code: set harness=claude, model=haiku and effort=low; its job: write 15 numbered lines to the file lines-a.txt in your current folder, one line per shell command and one command per tool call: for each N from 1 to 15, run sleep 4; echo "line N" >> lines-a.txt as its own command, and wait for it before the next. Do not put two lines in one command and do not write a script. After the last line, hand your result to your starter with handoff, saying how many lines lines-a.txt has. Start the second on Codex: set harness=codex, model=gpt-6-luna and effort=low; its job: write 10 numbered lines to the file lines-b.txt in your current folder, one line per shell command and one command per tool call: for each N from 1 to 10, run sleep 4; echo "line N" >> lines-b.txt as its own command, and wait for it before the next. Do not put two lines in one command and do not write a script. After the last line, hand your result to your starter with handoff, saying how many lines lines-b.txt has. Pass each job word for word in the helper's prompt. After you start them, end your turn without a handoff. Each time a message reaches you, read the note on it: while a helper of yours still works, end your turn without a handoff again. Do not wait for a helper that was stopped and do not resume it. When no helper of yours still works, ask the person with handoff to person whether to finish, naming the helpers that sent a result. When the person says to finish, hand to done naming each helper that sent a result and what it said.
+   $ sous run --json --set model=sonnet --set effort=low You lead a small job with two helpers, started with your start tool, each with a name and a why of your choice. Start the first on Claude Code: set harness=claude, model=haiku and effort=low; its job: write 15 numbered lines to the file lines-a.txt in your current folder, one line per shell command and one command per tool call: for each N from 1 to 15, run sleep 4; echo "line N" >> lines-a.txt as its own command, and wait for it before the next. Do not put two lines in one command and do not write a script. After the last line, hand your result with handoff to done, which gives it to your starter, saying how many lines lines-a.txt has. Start the second on Codex: set harness=codex, model=gpt-6-luna and effort=low; its job: write 10 numbered lines to the file lines-b.txt in your current folder, one line per shell command and one command per tool call: for each N from 1 to 10, run sleep 4; echo "line N" >> lines-b.txt as its own command, and wait for it before the next. Do not put two lines in one command and do not write a script. After the last line, hand your result with handoff to done, which gives it to your starter, saying how many lines lines-b.txt has. Pass each job word for word in the helper's prompt. After you start them, end your turn without a handoff. Each time a message reaches you, read the note on it: while a helper of yours still works, end your turn without a handoff again. Do not wait for a helper that was stopped and do not resume it. If a helper asks you a question, answer it with sous tell as its note says. When no helper of yours still works, ask the person with handoff to person whether to finish, naming the helpers that sent a result. When the person says to finish, hand to done naming each helper that sent a result and what it said.
      exit 0
-     stdout: {"id":"20261210-013657-7588"}
-     run 20261210-013657-7588
+     stdout: {"id":"20261210-025134-d08b"}
+     run 20261210-025134-d08b
    ok
 == sous stop <the Haiku helper> once its file has two lines; the lead reads the stop message
-     the lead started two helpers, after 4 seconds
-     the Claude Code helper is run 20261210-013701-4afb, the Codex helper run 20261210-013703-bf56
-     lines-a.txt has two lines, after 12 seconds
-   $ sous stop 20261210-013701-4afb
+     the lead started two helpers, after 6 seconds
+     the Claude Code helper is run 20261210-025139-cae6, the Codex helper run 20261210-025141-d6f9
+     lines-a.txt has two lines, after 10 seconds
+   $ sous stop 20261210-025139-cae6
      exit 0
-     stdout: Run 20261210-013701-4afb is stopped.
-     stdout: Its starter, agent of run 20261210-013657-7588, gets a message that it stopped.
+     stdout: Run 20261210-025139-cae6 is stopped.
+     stdout: Its starter, agent of run 20261210-025134-d08b, gets a message that it stopped.
      the lead read the stop message in a new turn, after 2 seconds
    ok
 == the Codex helper finishes while the stopped one stays stopped, and the lead asks the person
-     the Codex helper finished and the lead asked the person (the lead's run waits), after 47 seconds
+     the Codex helper finished and the lead asked the person (the lead's run waits), after 130 seconds
      the Haiku helper is stopped, the Codex helper done
    ok
 == sous status --tree <lead> and --json, before the lead's stop
-   $ sous status --tree 20261210-013657-7588
+   $ sous status --tree 20261210-025134-d08b
      exit 0
-     stdout: 20261210-013657-7588  waiting      (claude sonnet low, worktree): No helper is still working. helper-b sent a result: it created line...
-     stdout:   20261210-013701-4afb  stopped      helper-a (claude haiku low): The worker got SIGTERM, from sous stop or by hand.
-     stdout:   20261210-013703-bf56  done         helper-b (codex gpt-6-luna low): Created lines-b.txt with 10 numbered lines. Verified wc -l reports 10.
-   $ sous status --tree 20261210-013657-7588 --json
+     stdout: 20261210-025134-d08b  waiting      (claude sonnet low, worktree): No helper of mine still works. helper-b sent a result: lines-b.txt ...
+     stdout:   20261210-025139-cae6  stopped      helper-a (claude haiku low): The worker got SIGTERM, from sous stop or by hand.
+     stdout:   20261210-025141-d6f9  done         helper-b (codex gpt-6-luna low): Completed the 10 sequential sleep-and-append commands. lines-b.txt ...
+   $ sous status --tree 20261210-025134-d08b --json
      exit 0
    ok
 == sous stop <lead> and sous resume <lead>: the stopped helper stays stopped
-   $ sous stop 20261210-013657-7588
+   $ sous stop 20261210-025134-d08b
      exit 0
-     stdout: Run 20261210-013657-7588 is stopped.
-     stdout: Its helper helper-a, run 20261210-013701-4afb, is stopped.
-     stdout: Its helper helper-b, run 20261210-013703-bf56, is done.
-   $ sous resume 20261210-013657-7588
+     stdout: Run 20261210-025134-d08b is stopped.
+     stdout: Its helper helper-a, run 20261210-025139-cae6, is stopped.
+     stdout: Its helper helper-b, run 20261210-025141-d6f9, is done.
+   $ sous resume 20261210-025134-d08b
      exit 0
-     stdout: Run 20261210-013657-7588 goes on.
+     stdout: Run 20261210-025134-d08b goes on.
      the lead's run waits for the person again, after 2 seconds
      the Haiku helper is stopped; the lead's thread has 1 stop message(s)
    ok
 == sous status --tree <lead> and --json, after the lead's resume
-   $ sous status --tree 20261210-013657-7588
+   $ sous status --tree 20261210-025134-d08b
      exit 0
-     stdout: 20261210-013657-7588  waiting      (claude sonnet low, worktree): No helper is still working. helper-b sent a result: it created line...
-     stdout:   20261210-013701-4afb  stopped      helper-a (claude haiku low): The worker got SIGTERM, from sous stop or by hand.
-     stdout:   20261210-013703-bf56  done         helper-b (codex gpt-6-luna low): Created lines-b.txt with 10 numbered lines. Verified wc -l reports 10.
-   $ sous status --tree 20261210-013657-7588 --json
+     stdout: 20261210-025134-d08b  waiting      (claude sonnet low, worktree): No helper of mine still works. helper-b sent a result: lines-b.txt ...
+     stdout:   20261210-025139-cae6  stopped      helper-a (claude haiku low): The worker got SIGTERM, from sous stop or by hand.
+     stdout:   20261210-025141-d6f9  done         helper-b (codex gpt-6-luna low): Completed the 10 sequential sleep-and-append commands. lines-b.txt ...
+   $ sous status --tree 20261210-025134-d08b --json
      exit 0
    ok
-== sous resume <the Haiku helper> while the lead waits for the person; it ends
-   $ sous resume 20261210-013701-4afb
+== sous resume <the Haiku helper> while the lead waits for the person; it ends, and its ending reaches the lead before the person answers
+     before the resume: {"leadStatus":"waiting","open":[4],"asked":[{"seq":4,"at":"2026-12-10T07:54:04.409Z"}],"ending":null,"personAnswered":false,"at":"2026-12-10T07:54:18.128Z"}
+   $ sous resume 20261210-025139-cae6
      exit 0
-     stdout: Run 20261210-013701-4afb goes on.
-     the resumed helper ended, after 80 seconds
-     waited 60 seconds for the helper's result reached the lead's thread
-     {"leadStatus":"waiting","seconds":61,"endingsThen":0,"deliveredThen":"2026-12-10T06:37:19.067Z","helperEndedAt":"2026-12-10T06:39:30.502Z","at":"2026-12-10T06:40:32.879Z"}
+     stdout: Run 20261210-025139-cae6 goes on.
+     the lead's run is running right after the resume
+     the resumed helper ended, after 88 seconds
+     the helper's ending reached the lead's thread and a turn of the lead read it, after 4 seconds
+     the lead's run waits for the person again, or ended, after 2 seconds
+     after the ending: {"leadStatus":"waiting","open":[4,6],"asked":[{"seq":4,"at":"2026-12-10T07:54:04.409Z"},{"seq":6,"at":"2026-12-10T07:55:51.015Z"}],"ending":{"seq":5,"at":"2026-12-10T07:55:46.069Z","readAt":"2026-12-10T07:55:50.230Z"},"personAnswered":false,"at":"2026-12-10T07:55:53.884Z"}
+   $ sous wait 20261210-025134-d08b --json --timeout 30
+     exit 3
+     stdout: {"id":"20261210-025134-d08b","status":"waiting","question":"No helper of mine still works. Two helpers sent a result. helper-a said lines-a.txt has 15 lines, \"line 1\" through \"line 15\". It was stopped earlier and later finished. helper-b said lines-b.txt has 10 lines. Should I finish now?"}
    ok
 == the person tells the lead to finish, and the lead's run ends done
-   $ sous tell 20261210-013657-7588 Yes, finish now.
+   $ sous tell 20261210-025134-d08b Yes, finish now.
      exit 0
      stdout: Sent to agent.
-   $ sous wait 20261210-013657-7588 --timeout 600 --json
+   $ sous wait 20261210-025134-d08b --timeout 600 --json
      exit 0
-     stdout: {"id":"20261210-013657-7588","status":"done","result":"Two helpers sent results. helper-b created lines-b.txt with 10 numbered lines and confirmed wc -l reports 10. helper-a was stopped earlier, but later sent a result: lines-a.txt has 15 lines, \"line 1\" through \"line 15\", each written by its own sleep 4 command, and wc -l reports 15."}
+     stdout: {"id":"20261210-025134-d08b","status":"done","result":"Both helpers sent a result. helper-a said lines-a.txt has 15 lines, \"line 1\" through \"line 15\". helper-b said lines-b.txt has 10 lines."}
    ok
-== the stop told the lead once, the lead did not wait for the stopped helper, the tree resume left it stopped, and its ending reached the lead once
-     ok   the lead's run 20261210-013657-7588 came from a prompt, not a workflow file
+== the stop told the lead once, the lead did not wait for the stopped helper, the tree resume left it stopped, and its ending reached the lead once, in a turn of its own before the person answered
+     ok   the lead's run 20261210-025134-d08b came from a prompt, not a workflow file
      workflow files in the project and the sous home before and after the run: none
      the lead called start 2 times:
-       turn 1: {"name":"helper-a","prompt":"Write 15 numbered lines to the file lines-a.txt in your current folder, one line...","set":["harness=claude","model=haiku","effort=low"],"why":"Claude helper writing 15 lines to lines-a.txt"} -> Started the helper helper-a, run 20261210-013701-4afb: a plain session on Claude Code, haiku, low, since no workflow or agent is named helper-a. It shares your 
-       turn 1: {"name":"helper-b","prompt":"Write 10 numbered lines to the file lines-b.txt in your current folder, one line...","set":["harness=codex","model=gpt-6-luna","effort=low"],"why":"Codex helper writing 10 lines to lines-b.txt"} -> Started the helper helper-b, run 20261210-013703-bf56: a plain session on Codex, gpt-6-luna, low, since no workflow or agent is named helper-b. It shares your f
+       turn 1: {"name":"helper-a","prompt":"Your job: write 15 numbered lines to the file lines-a.txt in your current folder...","why":"Writes lines-a.txt slowly, on Claude haiku at low effort.","set":["harness=claude","model=haiku","effort=low"]} -> Started the helper helper-a, run 20261210-025139-cae6: a plain session on Claude Code, haiku, low, since no workflow or agent is named helper-a. It shares your 
+       turn 1: {"name":"helper-b","prompt":"Your job: write 10 numbered lines to the file lines-b.txt in your current folder...","why":"Writes lines-b.txt slowly, on Codex gpt-6-luna at low effort.","set":["harness=codex","model=gpt-6-luna","effort=low"]} -> Started the helper helper-b, run 20261210-025141-d6f9: a plain session on Codex, gpt-6-luna, low, since no workflow or agent is named helper-b. It shares your f
      ok   the lead's record has 2 helpers, one per start that worked (2)
-     ok   the reply's run 20261210-013701-4afb is a helper in the lead's record, named helper-a
-     ok   run 20261210-013701-4afb's parent is agent of run 20261210-013657-7588
-     ok   run 20261210-013701-4afb was made at 2026-12-10T06:37:01.991Z, after the lead's call in its turn 1
-     ok   parent.why is the call's why: "Claude helper writing 15 lines to lines-a.txt"
-     ok   the reply's run 20261210-013703-bf56 is a helper in the lead's record, named helper-b
-     ok   run 20261210-013703-bf56's parent is agent of run 20261210-013657-7588
-     ok   run 20261210-013703-bf56 was made at 2026-12-10T06:37:03.075Z, after the lead's call in its turn 1
-     ok   parent.why is the call's why: "Codex helper writing 10 lines to lines-b.txt"
-     ok   the lead started two helpers: helper-a (claude), run 20261210-013701-4afb, helper-b (codex), run 20261210-013703-bf56
-     sous stop 20261210-013701-4afb printed:
-         | Run 20261210-013701-4afb is stopped.
-         | Its starter, agent of run 20261210-013657-7588, gets a message that it stopped.
+     ok   the reply's run 20261210-025139-cae6 is a helper in the lead's record, named helper-a
+     ok   run 20261210-025139-cae6's parent is agent of run 20261210-025134-d08b
+     ok   run 20261210-025139-cae6 was made at 2026-12-10T07:51:39.680Z, after the lead's call in its turn 1
+     ok   parent.why is the call's why: "Writes lines-a.txt slowly, on Claude haiku at low effort."
+     ok   the reply's run 20261210-025141-d6f9 is a helper in the lead's record, named helper-b
+     ok   run 20261210-025141-d6f9's parent is agent of run 20261210-025134-d08b
+     ok   run 20261210-025141-d6f9 was made at 2026-12-10T07:51:41.382Z, after the lead's call in its turn 1
+     ok   parent.why is the call's why: "Writes lines-b.txt slowly, on Codex gpt-6-luna at low effort."
+     ok   the lead started two helpers: helper-a (claude), run 20261210-025139-cae6, helper-b (codex), run 20261210-025141-d6f9
+     sous stop 20261210-025139-cae6 printed:
+         | Run 20261210-025139-cae6 is stopped.
+         | Its starter, agent of run 20261210-025134-d08b, gets a message that it stopped.
          | 
          | 
      ok   it says the helper's run is stopped
-     ok   it prints "Its starter, agent of run 20261210-013657-7588, gets a message that it stopped."
-     ok   the lead's thread has the stop message 1 time(s): #2 at 2026-12-10T06:37:19.129Z
-     ok   the lead's next turn, at 2026-12-10T06:37:19.171Z, has the prompt "The helper helper-a was stopped before it sent a result." and the note
-         "The helper helper-a, run 20261210-013701-4afb, is stopped. sous resume 20261210-013701-4afb lets it go on. 1 of your 2 helpers still works: helper-b. The message below is from helper-a."
-     ok   helper-b's result reached the lead after the stop message, as #3 at 2026-12-10T06:38:04.507Z
-     ok   the lead's turn on it has the note "The helper helper-b, run 20261210-013703-bf56, is done. No helper of yours still works. The message below is from helper-b.", so the stopped helper-a does not count as working
-     ok   the lead then asked the person with handoff, #4: "No helper is still working. helper-b sent a result: it created lines-b.txt with 10 numbered lines and checked that wc -l reports 10. helper-a was stopped before it sent a result, so I did not resume it. Should I finish?"
+     ok   it prints "Its starter, agent of run 20261210-025134-d08b, gets a message that it stopped."
+     ok   the lead's thread has the stop message 1 time(s): #2 at 2026-12-10T07:51:56.111Z
+     ok   the lead's next turn, at 2026-12-10T07:51:56.261Z, has the prompt "The helper helper-a was stopped before it sent a result." and the note
+         "The helper helper-a, run 20261210-025139-cae6, is stopped. sous resume 20261210-025139-cae6 lets it go on. 1 of your 2 helpers still works: helper-b. The message below is from helper-a."
+     ok   helper-b's result reached the lead after the stop message, as #3 at 2026-12-10T07:54:02.800Z
+     ok   the lead's turn on it has the note "The helper helper-b, run 20261210-025141-d6f9, is done. No helper of yours still works. The message below is from helper-b.", so the stopped helper-a does not count as working
+     ok   the lead then asked the person with handoff, #4: "No helper of mine still works. helper-b sent a result: lines-b.txt has 10 lines. helper-a was stopped before it sent a result, so I did not wait for it or resume it. Should I finish now?"
      ok   the lead ran no sous wait or sous resume on helper-a from its shell
-     sous stop 20261210-013657-7588 printed:
-         | Run 20261210-013657-7588 is stopped.
-         | Its helper helper-a, run 20261210-013701-4afb, is stopped.
-         | Its helper helper-b, run 20261210-013703-bf56, is done.
+     sous stop 20261210-025134-d08b printed:
+         | Run 20261210-025134-d08b is stopped.
+         | Its helper helper-a, run 20261210-025139-cae6, is stopped.
+         | Its helper helper-b, run 20261210-025141-d6f9, is done.
          | 
          | 
-     sous resume 20261210-013657-7588 printed:
-         | Run 20261210-013657-7588 goes on.
+     sous resume 20261210-025134-d08b printed:
+         | Run 20261210-025134-d08b goes on.
          | 
          | 
      ok   the lead's run stopped
-     ok   sous resume 20261210-013657-7588 says the run goes on and names no resume of helper-a
+     ok   sous resume 20261210-025134-d08b says the run goes on and names no resume of helper-a
      ok   sous status --tree --json shows helper-a stopped before (stopped) and after (stopped) the lead's stop and resume
      the tree before: lead waiting, helper-a stopped, helper-b done; after: lead waiting, helper-a stopped, helper-b done
-     sous resume 20261210-013701-4afb printed:
-         | Run 20261210-013701-4afb goes on.
+     sous resume 20261210-025139-cae6 printed:
+         | Run 20261210-025139-cae6 goes on.
          | 
          | 
-     ok   sous resume 20261210-013701-4afb says the helper goes on
-     ok   helper-a is done, ended at 2026-12-10T06:39:30.502Z, with the result "lines-a.txt is done. It has 15 lines, \"line 1\" through \"line 15\", each written by its own sleep 4 command. I confirmed the count with wc -l, which returned 15. Lines 1 and 2 were written before a pause for your instructions, and lines 3 to 15 were written after you said to continue."
-     ok   helper-a's result reached the lead 1 time(s): #6 at 2026-12-10T06:40:33.159Z
+     ok   sous resume 20261210-025139-cae6 says the helper goes on
+     ok   helper-a is done, ended at 2026-12-10T07:55:45.997Z, with the result "lines-a.txt has 15 lines, \"line 1\" through \"line 15\", each written by its own sleep 4 command. Line 3 was declined once by the user, then written after you asked to continue."
+     ok   helper-a's result reached the lead 1 time(s): #5 at 2026-12-10T07:55:46.069Z
      ok   the lead got no second stop message
-     ok   the lead's entry for helper-a has delivered 2026-12-10T06:39:30.502Z, its endedAt
-     ok   a turn of the lead has "The helper helper-a, run 20261210-013701-4afb, is done." and the result
-     ok   the lead's run is done, with the result "Two helpers sent results. helper-b created lines-b.txt with 10 numbered lines and confirmed wc -l reports 10. helper-a was stopped earlier, but later sent a result: lines-a.txt has 15 lines, \"line 1\" through \"line 15\", each written by its own sleep 4 command, and wc -l reports 15."
-     ok   Claude Code kept the session 1b9ef34b-f9e7-4d34-b2b9-802447f7473b of helper-a, run 20261210-013701-4afb
-     ok   its 23 answers came from claude-haiku-5-5; the record says haiku at low
+     ok   the lead's entry for helper-a has delivered 2026-12-10T07:55:45.997Z, its endedAt
+     ok   a turn of the lead has "The helper helper-a, run 20261210-025139-cae6, is done." and the result
+     ok   the lead's run is done, with the result "Both helpers sent a result. helper-a said lines-a.txt has 15 lines, \"line 1\" through \"line 15\". helper-b said lines-b.txt has 10 lines."
+     ok   Claude Code kept the session f66c7ae1-2a8b-4923-99ed-201b1a0af85b of helper-a, run 20261210-025139-cae6
+     ok   its 21 answers came from claude-haiku-5-5; the record says haiku at low
      ok   no answer in it called the advisor, which answers on a model of its own
-     ok   Codex kept the rollout 01a25eab-6fe3-7531-bacd-0700ce95fdee of helper-b, run 20261210-013703-bf56
+     ok   Codex kept the rollout 01a25eef-c569-7b60-83e7-0e5336c13e0d of helper-b, run 20261210-025141-d6f9
      ok   its 1 turns ran on gpt-6-luna at low; the record says gpt-6-luna at low
-     ok   Claude Code kept the session 095a9d9c-31da-4bd4-949c-d55df8463ce8 of agent, run 20261210-013657-7588
-     ok   its 8 answers came from claude-sonnet-5-5; the record says sonnet at low
+     ok   Claude Code kept the session 56981d8b-c8a8-4cf8-8e3b-b98b07ec0d2c of agent, run 20261210-025134-d08b
+     ok   its 11 answers came from claude-sonnet-5-5; the record says sonnet at low
      ok   no answer in it called the advisor, which answers on a model of its own
-     FINDING: the lead's run was waiting while helper-a ran again and ended at 2026-12-10T06:39:30.502Z.
-     FINDING: 61 seconds after helper-a ended, the lead's thread had 0 message(s) with its result; the lead's helper entry had delivered "2026-12-10T06:37:19.067Z".
-     FINDING: the person answered the lead as #5 at 2026-12-10T06:40:33.038Z; helper-a's result came as #6 at 2026-12-10T06:40:33.159Z, after the person's answer.
+     the lead's question(s) to the person: #4 at 2026-12-10T07:54:04.409Z, #6 at 2026-12-10T07:55:51.015Z; the person answered as #7 at 2026-12-10T07:55:54.214Z: "Yes, finish now."
+     ok   when sous resume 20261210-025139-cae6 ran, at 2026-12-10T07:54:18.128Z, the lead's run was waiting, with its question(s) to the person open: [4] (before-resume.json)
+     ok   helper-a's result entered the lead's thread as #5 at 2026-12-10T07:55:46.069Z, before the person answered
+     ok   the lead read it at 2026-12-10T07:55:50.230Z, before the person answered
+     ok   one turn of the lead took helper-a's result: 1 input(s), at 2026-12-10T07:55:49.060Z
+     ok   that turn, at 2026-12-10T07:55:49.060Z, is its own: it has the note "The helper helper-a, run 20261210-025139-cae6, is done." and the result, comes before the person's answer, and holds no message from the person:
+         ["The helper helper-a, run 20261210-025139-cae6, is done. No helper of yours still works. The message below is from helper-a.\n\n","lines-a.txt has 15 lines, \"line 1\" through \"line 15\", each written by its own sleep 4 command. Line 3 was declined once by the user, then written after you asked to continue."]
+     ok   then, at 2026-12-10T07:55:53.884Z, with no answer from the person yet, the lead's run was waiting, with [4,6] open, and sous wait <lead> printed "exit 3 | {\"id\":\"20261210-025134-d08b\",\"status\":\"waiting\",\"question\":\"No helper of mine still works. Two helpers sent a result. helper-a said lines-a.txt has 15 lines, \\\"line 1\\\" through \\\"line 15\\\". It was stopped earlier and later finished. helper-b said lines-b.txt has 10 lines. Should I finish now?\"}"
+     after helper-a's result the lead asked the person again, #6: "No helper of mine still works. Two helpers sent a result. helper-a said lines-a.txt has 15 lines, \"line 1\" through \"line 15\". It was stopped earlier and later finished. helper-b said lines-b.txt has 10 lines. Should I finish now?"
+   ok
+== the last criterion fails on the first run's records, at d84faf4d
+     check-2.mjs stopOne on the first run's records exited 1; its FAIL lines:
+     FAIL when sous resume 20261210-013701-4afb ran, at undefined, the lead's run was undefined, with its question(s) to the person open: undefined (before-resume.json)
+     FAIL helper-a's result entered the lead's thread as #6 at 2026-12-10T06:40:33.159Z, before the person answered
+     FAIL the lead read it at 2026-12-10T06:40:37.156Z, before the person answered
+     FAIL that turn, at 2026-12-10T06:40:35.725Z, is its own: it has the note "The helper helper-a, run 20261210-013701-4afb, is done." and the result, comes before the person's answer, and holds no message from the person:
+     FAIL then, at undefined, with no answer from the person yet, the lead's run was undefined, with undefined open, and sous wait <lead> printed ""
    ok
 story 2, gate 4: all steps passed

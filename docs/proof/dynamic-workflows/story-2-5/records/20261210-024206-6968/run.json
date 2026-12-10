@@ -1,0 +1,40 @@
+{
+  "id": "20261210-024206-6968",
+  "status": "done",
+  "createdAt": "2026-12-10T07:42:06.248Z",
+  "projectDir": "/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-dw-proof.wUPhkK/project",
+  "folder": "/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-dw-proof.wUPhkK/sous/worktrees/20261210-024151-6964",
+  "place": "folder",
+  "inputs": {},
+  "brief": "Your job: write the file tree.txt in your current folder holding exactly one line, the name of a tree. Before you write the file, you must ask your starter (the lead) which tree to use. Do this with the handoff tool, to \"person\"... no: hand to your starter by calling handoff with your question, then end your turn and wait for the answer. Do not guess the tree. When the answer arrives, write it as the single line of tree.txt, then call handoff to report the result.",
+  "team": {
+    "start": "tree-writer",
+    "members": {
+      "tree-writer": {
+        "agent": "tree-writer",
+        "fresh": false,
+        "to": {
+          "done": {}
+        },
+        "next": "done",
+        "harness": "claude",
+        "model": "haiku",
+        "effort": "low"
+      }
+    }
+  },
+  "agents": {
+    "tree-writer": {
+      "program": "claude"
+    }
+  },
+  "parent": {
+    "run": "20261210-024151-6964",
+    "member": "lead",
+    "name": "tree-writer",
+    "why": "Claude helper that must ask which tree to write."
+  },
+  "pid": 22381,
+  "endedAt": "2026-12-10T07:42:35.597Z",
+  "result": "tree.txt is written in the working folder with one line: juniper. The lead gave me that tree name. I also added a one-line note to .sous/notes.md."
+}
