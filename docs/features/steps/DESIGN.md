@@ -1061,7 +1061,8 @@ for something that is not there, and 409 for a call the run's state refuses.
 | `GET /projects` | The projects the runs come from. |
 
 The types of every body and answer are in `packages/sdk/src/contract.ts`. The engine, the CLI, the
-MCP server and the page all import them from there.
+MCP server and the page all import them from there. A call that only acts, such as tell, approve,
+stop, resume, discard and the hold, answers `{}`.
 
 ### 9.4 Notifications
 
@@ -1390,9 +1391,11 @@ Gates:
   the background, notifications, recovery, the catalog, `check`, `doctor` and `init`. The SDK's
   client and `connect`.
 - Ticket 7. The CLI `sous2` with every command of 10.1, and `sous mcp`.
-- Ticket 8. The page's run view: the graph of steps and exits, the thread of events, the step
-  panel, the transcript view, the artifact view, the box with approvals.
-- Ticket 9. The page's Home, Start and Build views on the new API.
+- Ticket 8. `packages/view2`, copied from `packages/view`, and the page's run view: the graph of
+  steps and exits, the thread of events, the step panel, the transcript view, the artifact view,
+  the box with approvals.
+- Ticket 9. The page's Home, Start and Build views on the new API, and the browser stories of the
+  whole page on the real server.
 
 Gates:
 
@@ -1857,6 +1860,7 @@ interface ArtifactView {
 }
 
 interface ScriptView {
+  /** The entry's path, or "" for a setup or teardown script, which belongs to no entry. */
   entry: string;
   phase: "handoff" | "step" | "setup" | "teardown";
   command: string;
