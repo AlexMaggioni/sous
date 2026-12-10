@@ -1,4 +1,5 @@
-# A world for the live story scripts of dynamic workflows, sourced by each story-1-<n>.sh.
+# A world for the live story scripts of dynamic workflows, sourced by each story-<s>-<n>.sh. A story
+# script sets STORY before it sources this file; story 1's scripts leave it unset, which means 1.
 #
 # It runs the built sous (packages/cli/dist/cli.js) on the real Claude Code and Codex, with the
 # person's own logins: HOME, CLAUDE_CONFIG_DIR and CODEX_HOME stay as the caller has them, as
@@ -116,6 +117,19 @@ lead() {
 # check <what> [args...]: runs one check of check.mjs on the world, which prints what it read.
 check() { "$NODE" "$CHECK" "$1" "$H" "$W" "$STARTED_AT" "${@:2}" 2>&1 | redact; return "${PIPESTATUS[0]}"; }
 
+# check2 <check> [args...]: one check of story 2's check-2.mjs, as check runs one of check.mjs.
+check2() { "$NODE" "$PROOF/check-2.mjs" "$1" "$H" "$W" "$STARTED_AT" "${@:2}" 2>&1 | redact; return "${PIPESTATUS[0]}"; }
+
+# start_lead [run options...] <prompt>: starts a lead on Sonnet at low effort and returns at once,
+# with its run id in $RUN. Unlike lead, it waits for nothing and adds no --hands-off of its own.
+start_lead() {
+  call run --json --set "model=$LEAD_MODEL" --set "effort=$LEAD_EFFORT" "$@"
+  RUN=$("$NODE" -e 'try{console.log(JSON.parse(process.argv[1]).id)}catch{}' "$OUT_")
+  [ -n "$RUN" ] || { echo "     no run id in the output"; return 1; }
+  echo "     run $RUN"
+  want_code 0
+}
+
 # Saves the run's records and transcripts, each helper's too, under $1, with home paths cut.
 keep_records() {
   local out=$1 id=$2 dir f
@@ -132,15 +146,16 @@ keep_records() {
 }
 
 # begin <n>: the gate's folder for its evidence, its log, and the step counter.
+STORY="${STORY:-1}"
 begin() {
   GATE=$1
-  OUT="$PROOF/story-1-$GATE"
+  OUT="$PROOF/story-$STORY-$GATE"
   rm -rf "$OUT"; mkdir -p "$OUT"
   LOG="$OUT/run.log"
   : > "$LOG"
   failed=0
   trap drop_worlds EXIT
-  echo "# story 1, gate $GATE, commit $(git -C "$ROOT" rev-parse --short HEAD), $(date -u +%Y-%m-%dT%H:%M:%SZ)" | tee -a "$LOG"
+  echo "# story $STORY, gate $GATE, commit $(git -C "$ROOT" rev-parse --short HEAD), $(date -u +%Y-%m-%dT%H:%M:%SZ)" | tee -a "$LOG"
 }
 
 # step <name> <function>: runs a step, with what it printed in the log.
@@ -157,7 +172,7 @@ step() {
 
 # finish: says whether every step passed, and exits with it.
 finish() {
-  if [ "$failed" = 0 ]; then echo "story 1, gate $GATE: all steps passed" | tee -a "$LOG"; else echo "story 1, gate $GATE: FAILED, see ${LOG#"$ROOT"/}" | tee -a "$LOG"; fi
+  if [ "$failed" = 0 ]; then echo "story $STORY, gate $GATE: all steps passed" | tee -a "$LOG"; else echo "story $STORY, gate $GATE: FAILED, see ${LOG#"$ROOT"/}" | tee -a "$LOG"; fi
   exit $failed
 }
 

@@ -1,0 +1,3 @@
+20261210-013657-7588  waiting      (claude sonnet low, worktree): No helper is still working. helper-b sent a result: it created line...
+  20261210-013701-4afb  stopped      helper-a (claude haiku low): The worker got SIGTERM, from sous stop or by hand.
+  20261210-013703-bf56  done         helper-b (codex gpt-6-luna low): Created lines-b.txt with 10 numbered lines. Verified wc -l reports 10.

@@ -1,0 +1,48 @@
+{
+  "id": "20261210-014206-cbe5",
+  "status": "done",
+  "createdAt": "2026-12-10T06:42:06.929Z",
+  "projectDir": "/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-dw-proof.r3ZEdP/project",
+  "folder": "/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-dw-proof.r3ZEdP/sous/worktrees/20261210-014206-cbe5",
+  "place": "worktree",
+  "inputs": {},
+  "brief": "You lead a small job with two helpers, started with your start tool, each with a name and a why of your choice. Start the first on Claude Code: set harness=claude, model=haiku and effort=low; its job: write ten numbered lines to the file lines-claude.txt in your current folder, one line per shell command and one command per tool call: for each N from 1 to 10, run sleep 6; echo \"line N\" >> lines-claude.txt as its own command, and wait for it before the next. Do not put two lines in one command and do not write a script. If a message reaches you while you work, do what it asks before the next line. After line 10, hand your result to your starter with handoff, saying how many lines lines-claude.txt has. Start the second on Codex: set harness=codex, model=gpt-6-luna and effort=low; its job: write ten numbered lines to the file lines-codex.txt in your current folder, one line per shell command and one command per tool call: for each N from 1 to 10, run sleep 6; echo \"line N\" >> lines-codex.txt as its own command, and wait for it before the next. Do not put two lines in one command and do not write a script. If a message reaches you while you work, do what it asks before the next line. After line 10, hand your result to your starter with handoff, saying how many lines lines-codex.txt has. Pass each job word for word in the helper's prompt. Then, for each helper in turn, wait in your shell until its file has at least three lines, and then tell that helper with sous tell <its run id> \"Before your next numbered line, run echo LEAD-4419 >> <its file> as its own command, then go on with the numbered lines.\", with the helper's file in place of <its file>. Do this from your shell while the helpers work. After both tells, end your turn without a handoff. A helper's result comes to you as a message; end your turn without a handoff after the first one. Hand to done only once both helpers have sent their results, saying how many lines each file has.",
+  "team": {
+    "start": "agent",
+    "members": {
+      "agent": {
+        "fresh": false,
+        "to": {
+          "done": {}
+        },
+        "next": "done",
+        "model": "sonnet",
+        "effort": "low"
+      }
+    }
+  },
+  "agents": {
+    "agent": {
+      "program": "claude"
+    }
+  },
+  "branch": "sous/20261210-014206-cbe5",
+  "handsOff": true,
+  "pid": 2655,
+  "helpers": [
+    {
+      "id": "20261210-014219-d94f",
+      "name": "helper-claude",
+      "member": "agent",
+      "delivered": "2026-12-10T06:43:43.530Z"
+    },
+    {
+      "id": "20261210-014220-942e",
+      "name": "helper-codex",
+      "member": "agent",
+      "delivered": "2026-12-10T06:43:48.420Z"
+    }
+  ],
+  "endedAt": "2026-12-10T06:43:54.104Z",
+  "result": "Both helpers finished. lines-claude.txt has 12 lines (10 numbered plus LEAD-4419 and PERSON-7731). lines-codex.txt has 12 lines (10 numbered plus LEAD-4419 and PERSON-7731). I sent only the LEAD-4419 tells. The PERSON-7731 line came from another message, not from me. I did not check the file line counts myself. They are the helpers' own reports."
+}

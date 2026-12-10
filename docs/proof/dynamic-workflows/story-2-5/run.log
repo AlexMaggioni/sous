@@ -1,0 +1,94 @@
+# story 2, gate 5, commit ffb50a4b, 2026-12-10T06:39:01Z
+== a scratch project and a sous home, with no workflow file
+   world: /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-dw-proof.xhiJHz
+   ok
+== a lead named lead on Sonnet, with the person in the run, starts a Haiku helper that must ask and a long Codex helper
+   $ sous run --json --set model=sonnet --set effort=low --team lead You lead a small job with two helpers, started with your start tool, each with a name and a why of your choice. Start the first on Claude Code: set harness=claude, model=haiku and effort=low. Its job: write the file tree.txt in its current folder holding one line, the name of a tree; before it writes the file it must ask its starter which tree to use, with handoff to person, then end its turn and wait for the answer. Start the second on Codex: set harness=codex, model=gpt-6-luna and effort=low. Its job: write twenty numbered lines to the file slow.txt in its current folder, one line per shell command and one command per tool call: for each N from 1 to 20, run sleep 4; echo "line N" >> slow.txt as its own command, and wait for it before the next; then hand its result to its starter with handoff. Pass each job in the helper's prompt. You do not know the tree either: only the person knows it, so do not guess. When the first helper's question reaches you, ask the person with your own handoff to person, and when the person answers, pass the answer on to the helper as the note on its question says. While a helper of yours still works, end your turn without a handoff after each message, and do not wait for a helper that was stopped or resume it. When no helper of yours still works, hand to done saying what tree.txt holds and which helpers sent a result.
+     exit 0
+     stdout: {"id":"20261210-013901-3714"}
+     run 20261210-013901-3714
+   ok
+== the question goes up to the lead, which asks the person, while the Codex helper works
+     the lead started two helpers, after 6 seconds
+     the asking helper is run 20261210-013907-b422, the long one run 20261210-013908-1f67
+     the lead asked the person while the asking helper waits and the other runs, after 6 seconds
+   ok
+== sous serve --no-open on a free port, on the world's sous home
+   $ sous serve --port 59804 --no-open   (pid 86149, in the project)
+     the server answers on port 59804, after 2 seconds
+   ok
+== the page: the asking helper's card reads Asked lead:, and the working helper is stopped from the page
+   the card of tree-helper, run 20261210-013907-b422, whose question waits for lead:
+     ok   its card opens, at /runs/20261210-013901-3714/20261210-013907-b422
+     ok   its Now reads "Asked lead: Which tree name should I write into tree.txt? Reply with the name as a single line."
+   the card of slow-helper, run 20261210-013908-1f67, which works:
+     ok   its card opens, at /runs/20261210-013901-3714/20261210-013908-1f67
+     ok   its Now reads "Working on its task."
+     FAIL its card has a stop button; the card's buttons are ["","Join in paradev",""]
+     ok   the helper's own page, /runs/20261210-013908-1f67, has Stop on its run head
+STOPPED_FROM=run-head
+     ok   the helper's run is stopped after the click: stopped
+     ok   the lead's page shows "The helper slow-helper was stopped before it sent a result."
+     ok   the stopped helper's card reads "Stopped before it sent a result."
+     page-2.mjs exited 1; the screenshots are story-2-5/*.png
+   FAILED (exit 1)
+== the person answers the lead with sous tell, and the lead's run ends done
+   $ sous status --tree 20261210-013901-3714
+     exit 0
+     stdout: 20261210-013901-3714  running      (claude sonnet low, worktree): My helper tree-helper needs to know which tree name to write into t...
+     stdout:   20261210-013907-b422  waiting      tree-helper (claude haiku low) asks lead: Which tree name should I write into tree.txt? Reply with the name a...
+     stdout:   20261210-013908-1f67  stopped      slow-helper (codex gpt-6-luna low): The worker got SIGTERM, from sous stop or by hand.
+   $ sous tell 20261210-013901-3714 The tree is juniper.
+     exit 0
+     stdout: Sent to lead.
+   $ sous wait 20261210-013901-3714 --timeout 600 --json
+     exit 0
+     stdout: {"id":"20261210-013901-3714","status":"done","result":"tree.txt holds the single line \"juniper\", which the person gave as the tree. tree-helper sent a result. slow-helper was stopped before it sent a result, and I did not resume it."}
+   $ sous status --tree 20261210-013901-3714
+     exit 0
+     stdout: 20261210-013901-3714  done         (claude sonnet low, worktree): tree.txt holds the single line "juniper", which the person gave as ...
+     stdout:   20261210-013907-b422  done         tree-helper (claude haiku low): Wrote tree.txt in the worktree with the single line "juniper", the ...
+     stdout:   20261210-013908-1f67  stopped      slow-helper (codex gpt-6-luna low): The worker got SIGTERM, from sous stop or by hand.
+   ok
+== the starter got the same stop message as from the terminal, and the rest of the tree ended
+     ok   the lead's run 20261210-013901-3714 came from a prompt, not a workflow file
+     workflow files in the project and the sous home before and after the run: none
+     the lead called start 2 times:
+       turn 1: {"name":"tree-helper","prompt":"Write the file tree.txt in your current folder holding one line: the name of a t...","set":["harness=claude","model=haiku","effort=low"],"why":"Needs the tree name from the person, so it asks via handoff."} -> Started the helper tree-helper, run 20261210-013907-b422: a plain session on Claude Code, haiku, low, since no workflow or agent is named tree-helper. It shares
+       turn 1: {"name":"slow-helper","prompt":"Write twenty numbered lines to the file slow.txt in your current folder, one lin...","set":["harness=codex","model=gpt-6-luna","effort=low"],"why":"Slow sequential job to run alongside the first helper."} -> Started the helper slow-helper, run 20261210-013908-1f67: a plain session on Codex, gpt-6-luna, low, since no workflow or agent is named slow-helper. It shares 
+     ok   the lead's record has 2 helpers, one per start that worked (2)
+     ok   the reply's run 20261210-013907-b422 is a helper in the lead's record, named tree-helper
+     ok   run 20261210-013907-b422's parent is lead of run 20261210-013901-3714
+     ok   run 20261210-013907-b422 was made at 2026-12-10T06:39:07.169Z, after the lead's call in its turn 1
+     ok   parent.why is the call's why: "Needs the tree name from the person, so it asks via handoff."
+     ok   the reply's run 20261210-013908-1f67 is a helper in the lead's record, named slow-helper
+     ok   run 20261210-013908-1f67's parent is lead of run 20261210-013901-3714
+     ok   run 20261210-013908-1f67 was made at 2026-12-10T06:39:08.419Z, after the lead's call in its turn 1
+     ok   parent.why is the call's why: "Slow sequential job to run alongside the first helper."
+     ok   the lead started two helpers: tree-helper (claude), run 20261210-013907-b422, slow-helper (codex), run 20261210-013908-1f67
+     ok   the lead's thread has the stop message once, #4 from slow-helper to lead at 2026-12-10T06:39:18.856Z: "The helper slow-helper was stopped before it sent a result."
+     ok   slow-helper is stopped, ended at 2026-12-10T06:39:18.776Z, and the lead's entry has delivered 2026-12-10T06:39:18.776Z
+     ok   its reason: "The worker got SIGTERM, from sous stop or by hand."
+     ok   the lead had asked the person, #3 at 2026-12-10T06:39:13.050Z, before the stop
+     FINDING: the stop message #4 came at 2026-12-10T06:39:18.856Z and was read at 2026-12-10T06:39:19.756Z; the person answered the lead as #5 at 2026-12-10T06:39:21.047Z.
+     ok   the lead read the stop message in a turn before the person answered
+     ok   the lead's turn at 2026-12-10T06:39:19.003Z has the prompt "The helper slow-helper was stopped before it sent a result." and the note
+         "The helper slow-helper, run 20261210-013908-1f67, is stopped. sous resume 20261210-013908-1f67 lets it go on. 1 of your 2 helpers still works: tree-helper. tree-helper waits for your answer. The message below is from slow-helper."
+     ok   tree-helper's question reached the lead once: "Which tree name should I write into tree.txt? Reply with the name as a single line."
+     ok   the lead told tree-helper the answer with by {"run":"20261210-013901-3714","member":"lead"}: "juniper"
+     ok   tree-helper is done and tree.txt holds "juniper\n"
+     ok   the lead's run is done, with the result "tree.txt holds the single line \"juniper\", which the person gave as the tree. tree-helper sent a result. slow-helper was stopped before it sent a result, and I did not resume it."
+     ok   Claude Code kept the session 562fa80d-504c-49fd-9884-872a32e3b2af of tree-helper, run 20261210-013907-b422
+     ok   its 6 answers came from claude-haiku-5-5; the record says haiku at low
+     ok   no answer in it called the advisor, which answers on a model of its own
+     ok   Codex kept the rollout 01a25ead-5978-7a93-b229-e1550be702b1 of slow-helper, run 20261210-013908-1f67
+     ok   its 1 turns ran on gpt-6-luna at low; the record says gpt-6-luna at low
+     ok   Claude Code kept the session db5e2452-c40d-454a-aee6-1674e3e851c2 of lead, run 20261210-013901-3714
+     ok   its 11 answers came from claude-sonnet-5-5; the record says sonnet at low
+     ok   no answer in it called the advisor, which answers on a model of its own
+   ok
+== stop the server by its pid
+     stopped the server, pid 86149
+     the port no longer answers
+   ok
+story 2, gate 5: FAILED, see docs/proof/dynamic-workflows/story-2-5/run.log

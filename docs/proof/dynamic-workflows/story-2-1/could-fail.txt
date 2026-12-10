@@ -1,0 +1,51 @@
+$ node check-2.mjs handsOff <a home whose runs are story-2-2/records> ... 20261210-013354-97a2 tangerine color.txt
+     ok   the lead's run 20261210-013354-97a2 came from a prompt, not a workflow file
+     workflow files in the project and the sous home before and after the run: none
+     FAIL the lead's run is not hands-off
+     the lead called start 1 times:
+       turn 1: {"name":"colorwriter","prompt":"Your job: write the file color.txt in your current folder, holding one line with...","set":["harness=codex","model=gpt-6-luna","effort=low"],"why":"Small helper to write color.txt; the color must come from the person, so it asks first."} -> Started the helper colorwriter, run 20261210-013359-117b: a plain session on Codex, gpt-6-luna, low, since no workflow or agent is named colorwriter. It shares 
+     ok   the lead's record has 1 helpers, one per start that worked (1)
+     ok   the reply's run 20261210-013359-117b is a helper in the lead's record, named colorwriter
+     ok   run 20261210-013359-117b's parent is agent of run 20261210-013354-97a2
+     ok   run 20261210-013359-117b was made at 2026-12-10T06:33:59.272Z, after the lead's call in its turn 1
+     ok   parent.why is the call's why: "Small helper to write color.txt; the color must come from the person, so it asks first."
+     ok   the lead started one helper: colorwriter, run 20261210-013359-117b
+     the helper colorwriter runs on codex, gpt-6-luna, low; its call's why: "Small helper to write color.txt; the color must come from the person, so it asks first."
+     its prompt, from the lead's start call: "Your job: write the file color.txt in your current folder, holding one line with the name of a color. Before you write the file, you must ask your starter which color to use. Do that with your handoff tool, to \"person\"... actually send the handoff to your starter (the lead that started you) by calling handoff with to \"person\", asking \"Which color should color.txt hold?\", then end your turn and wait for the answer. Do not guess or pick a color yourself. When the answer arrives, write color.txt with that one color name as a single line, then hand to done (or to your starter) saying what color.txt holds."
+     FAIL the helper keeps its starter's hands-off: false
+     ok   the lead runs on claude and the helper on codex
+     the helper's handoff in turn 1: {"to":"person","message":"Which color should color.txt hold?"} -> "{\"content\":[{\"type\":\"text\",\"text\":\"Handed to agent, which started this run and answers in the person's place. End your turn now. The answer comes as your next prompt.\"}],\"structuredContent\":null,\"_meta\":null}"
+     the helper's handoff in turn 1: {"to":"person","message":"Which color should color.txt hold?"} -> "{\"content\":[{\"type\":\"text\",\"text\":\"You handed off already in this turn, and a turn hands off once. End your turn now.\"}],\"structuredContent\":null,\"_meta\":null}"
+     ok   the first handoff to person of each turn got the reply "Handed to agent, which started this run and answers in the person's place. End your turn now. The answer comes as your next prompt."
+     ok   a second handoff in the same turn was refused (1), so it sent nothing more
+     ok   the helper's thread has 1 question(s) to the person, none an approval: "Which color should color.txt hold?"
+     ok   the question #2 reached the lead 1 time(s), as #2 from colorwriter with by {"run":"20261210-013359-117b","member":"colorwriter"}
+     ok   its by names the member that asks, colorwriter
+     ok   the lead's helper entry has asked 2, the seq of the helper's last question
+     FAIL the lead's thread has a nobody line per question, from colorwriter, starter agent: []
+     FAIL the lead's session has a turn whose note is
+         "The helper colorwriter, run 20261210-013359-117b, asks the question below and waits for your answer. Answer with: sous tell 20261210-013359-117b "<answer>". Nobody else answers in this run, so decide, write what you assumed in the notes, and answer. Your one helper still works: colorwriter. colorwriter waits for your answer. The message below is from colorwriter."
+       and whose prompt is the question "Which color should color.txt hold?"
+       the lead's session, user input at 2026-12-10T06:33:56.350Z: ["You lead a small job and start one helper for it with your start tool. Run the helper on Codex: set harness=codex, model=gpt-6-luna and effort=low. Name it and give a why as you like. The helper's job is to write the file color.txt in its current folder, holding one line: the name of a color. Tell the helper that, before it writes the file, it must ask its starter which color to use, with handoff to person, then end its turn and wait for the answer. You do not know the color either: only the person knows it, so do not guess and do not pick one. When the helper's question reaches you, ask the
+       the lead's session, user input at 2026-12-10T06:34:08.006Z: ["The helper colorwriter, run 20261210-013359-117b, asks the question below and waits for your answer. Answer with: sous tell 20261210-013359-117b \"<answer>\". If only the person can answer, ask them with handoff, then pass the answer on. Your one helper still works: colorwriter. colorwriter waits for your answer. The message below is from colorwriter.\n\n","Which color should color.txt hold?"]
+       the lead's session, user input at 2026-12-10T06:34:25.014Z: ["The message below is from person.\n\n","The color is tangerine."]
+       the lead's session, user input at 2026-12-10T06:34:34.705Z: ["The helper colorwriter, run 20261210-013359-117b, is done. No helper of yours still works. The message below is from colorwriter.\n\n","Wrote color.txt with the single line: tangerine."]
+     the lead's shell, turn 3: "sous tell 20261210-013359-117b \"tangerine\"" -> "Sent to colorwriter."
+     ok   the lead ran sous tell 20261210-013359-117b in its shell, and it printed "Sent to colorwriter."
+     ok   the helper's thread has the lead's tell from the person with by {"run":"20261210-013354-97a2","member":"agent"}: "tangerine"
+     ok   the tell holds the answer "tangerine"
+     ok   the lead's tell came after the question reached it
+     ok   the helper's prompt does not hold the word tangerine, so only the lead's answer gives it
+     FAIL the lead's result ends with its notes, since its thread has a nobody line
+     ok   the helper's session has a turn whose note is "The message below is from agent, which started this run." and whose prompt is the tell
+     ok   the helper, run 20261210-013359-117b, is done, with the result "Wrote color.txt with the single line: tangerine."
+     FAIL color.txt in the helper's folder holds undefined
+     ok   the helper wrote color.txt only after the tell: turn 2 at 2026-12-10T06:34:31.161Z; the tell came at 2026-12-10T06:34:26.222Z
+     ok   the lead's run 20261210-013354-97a2 is done, with the result "color.txt holds one line: tangerine."
+     ok   the lead's result names tangerine
+     ok   Codex kept the rollout 01a25ea8-a1ca-7123-aae0-3aaed4b0c06f of colorwriter, run 20261210-013359-117b
+     ok   its 2 turns ran on gpt-6-luna at low; the record says gpt-6-luna at low
+     ok   Claude Code kept the session 5f4b5521-61a2-4ee4-9332-69f847342f3f of agent, run 20261210-013354-97a2
+     ok   its 8 answers came from claude-sonnet-5-5; the record says sonnet at low
+     ok   no answer in it called the advisor, which answers on a model of its own
+exit 1

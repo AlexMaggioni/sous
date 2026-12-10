@@ -1,4 +1,4 @@
-// The checks of the story 1 scripts. Each reads a world's records, the members' transcripts, and the
+// The checks of the story 1 scripts, and the helpers story 2's check-2.mjs imports. Each reads a world's records, the members' transcripts, and the
 // session files Claude Code and Codex kept, prints what it read, and exits 1 when a check fails.
 //
 //   node check.mjs <check> <sous home> <world> <started, seconds since 1970> [args...]
@@ -10,6 +10,7 @@ import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
+import { pathToFileURL } from "node:url";
 
 const [check, home, world, startedText, ...args] = process.argv.slice(2);
 const started = Number(startedText) * 1000;
@@ -474,9 +475,17 @@ const checks = {
   },
 };
 
-if (!checks[check]) {
-  console.error(`no check ${check}`);
-  process.exit(2);
+/** How many checks failed so far, for a script that imports these helpers. */
+export const failedChecks = () => failures;
+
+export { ok, info, read, record, members, lines, transcript, messages, tree, calls, shellCalls, settings, jsonlFiles, claudeSession, codexRollout, allowed, ranAsRecorded, noShapeFile, startedHelpers, memberSettings, home, world, started, args, CLAUDE_CONFIG, CODEX_HOME, LUNA };
+
+// Run as a script, it runs one check. Imported, it runs none.
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  if (!checks[check]) {
+    console.error(`no check ${check}`);
+    process.exit(2);
+  }
+  checks[check]();
+  process.exit(failures ? 1 : 0);
 }
-checks[check]();
-process.exit(failures ? 1 : 0);

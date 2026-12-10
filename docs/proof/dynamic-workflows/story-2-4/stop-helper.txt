@@ -1,0 +1,3 @@
+Run 20261210-013701-4afb is stopped.
+Its starter, agent of run 20261210-013657-7588, gets a message that it stopped.
+

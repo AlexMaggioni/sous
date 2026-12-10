@@ -1,0 +1,146 @@
+# story 2, gate 2, commit ffb50a4b, 2026-12-10T06:33:53Z
+== a scratch project and a sous home, with no workflow file
+   world: /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-dw-proof.U7vApc
+   ok
+== a lead on Sonnet, with the person in the run, starts a Codex helper that must ask for a color only the person knows
+   $ sous run --json --set model=sonnet --set effort=low You lead a small job and start one helper for it with your start tool. Run the helper on Codex: set harness=codex, model=gpt-6-luna and effort=low. Name it and give a why as you like. The helper's job is to write the file color.txt in its current folder, holding one line: the name of a color. Tell the helper that, before it writes the file, it must ask its starter which color to use, with handoff to person, then end its turn and wait for the answer. You do not know the color either: only the person knows it, so do not guess and do not pick one. When the helper's question reaches you, ask the person with your own handoff to person, and when the person answers, pass the answer on to the helper as the note on its question says. While the helper works, end your turn without a handoff. When it sends its result, hand to done saying what color.txt holds.
+     exit 0
+     stdout: {"id":"20261210-013354-97a2"}
+     run 20261210-013354-97a2
+   ok
+== the helper's question reaches the lead, which asks the person
+     the lead asked the person while its helper waits, after 29 seconds
+   ok
+== sous wait <lead> and sous wait <lead> --json exit 3 with the question while the helper waits
+   $ sous wait 20261210-013354-97a2 --timeout 20
+     exit 3
+     stdout: The helper writing color.txt asks: which color should color.txt hold? Please reply with the color name.
+   $ sous wait 20261210-013354-97a2 --timeout 20 --json
+     exit 3
+     stdout: {"id":"20261210-013354-97a2","status":"running","question":"The helper writing color.txt asks: which color should color.txt hold? Please reply with the color name."}
+   $ sous status --tree 20261210-013354-97a2
+     exit 0
+     stdout: 20261210-013354-97a2  running      (claude sonnet low, worktree): The helper writing color.txt asks: which color should color.txt hol...
+     stdout:   20261210-013359-117b  waiting      colorwriter (codex gpt-6-luna low) asks agent: Which color should color.txt hold?
+   $ sous status --tree 20261210-013354-97a2 --json
+     exit 0
+     stdout: [
+     stdout:   {
+     stdout:     "id": "20261210-013354-97a2",
+     stdout:     "depth": 0,
+     stdout:     "status": "running",
+     stdout:     "kind": "session",
+     stdout:     "members": [
+     stdout:       {
+     stdout:         "name": "agent",
+     stdout:         "harness": "claude",
+     stdout:         "model": "sonnet",
+     stdout:         "effort": "low"
+     stdout:       }
+     stdout:     ],
+     stdout:     "place": "worktree",
+     stdout:     "branch": "sous/20261210-013354-97a2",
+     stdout:     "folder": "/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-dw-proof.U7vApc/sous/worktrees/20261210-013354-97a2",
+     stdout:     "says": "The helper writing color.txt asks: which color should color.txt hold? Please reply with the color name."
+     stdout:   },
+     stdout:   {
+     stdout:     "id": "20261210-013359-117b",
+     stdout:     "name": "colorwriter",
+     stdout:     "starter": {
+     stdout:       "run": "20261210-013354-97a2",
+     stdout:       "member": "agent"
+     stdout:     },
+     stdout:     "depth": 1,
+     stdout:     "status": "waiting",
+     stdout:     "kind": "session",
+     stdout:     "members": [
+     stdout:       {
+     stdout:         "name": "colorwriter",
+     stdout:         "harness": "codex",
+     stdout:         "model": "gpt-6-luna",
+     stdout:         "effort": "low"
+     stdout:       }
+     stdout:     ],
+     stdout:     "place": "folder",
+     stdout:     "folder": "/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-dw-proof.U7vApc/sous/worktrees/20261210-013354-97a2",
+     stdout:     "why": "Small helper to write color.txt; the color must come from the person, so it asks first.",
+   ok
+== the question went up to the lead, which asked the person, and wait shows the lead's question
+     ok   the lead's run 20261210-013354-97a2 came from a prompt, not a workflow file
+     workflow files in the project and the sous home before and after the run: none
+     ok   the lead's run is not hands-off
+     the lead called start 1 times:
+       turn 1: {"name":"colorwriter","prompt":"Your job: write the file color.txt in your current folder, holding one line with...","set":["harness=codex","model=gpt-6-luna","effort=low"],"why":"Small helper to write color.txt; the color must come from the person, so it asks first."} -> Started the helper colorwriter, run 20261210-013359-117b: a plain session on Codex, gpt-6-luna, low, since no workflow or agent is named colorwriter. It shares 
+     ok   the lead's record has 1 helpers, one per start that worked (1)
+     ok   the reply's run 20261210-013359-117b is a helper in the lead's record, named colorwriter
+     ok   run 20261210-013359-117b's parent is agent of run 20261210-013354-97a2
+     ok   run 20261210-013359-117b was made at 2026-12-10T06:33:59.272Z, after the lead's call in its turn 1
+     ok   parent.why is the call's why: "Small helper to write color.txt; the color must come from the person, so it asks first."
+     ok   the lead started one helper: colorwriter, run 20261210-013359-117b
+     the helper colorwriter runs on codex, gpt-6-luna, low; its call's why: "Small helper to write color.txt; the color must come from the person, so it asks first."
+     its prompt, from the lead's start call: "Your job: write the file color.txt in your current folder, holding one line with the name of a color. Before you write the file, you must ask your starter which color to use. Do that with your handoff tool, to \"person\"... actually send the handoff to your starter (the lead that started you) by calling handoff with to \"person\", asking \"Which color should color.txt hold?\", then end your turn and wait for the answer. Do not guess or pick a color yourself. When the answer arrives, write color.txt with that one color name as a single line, then hand to done (or to your starter) saying what color.txt holds."
+     ok   the helper keeps its starter's hands-off: false
+     the lead runs on claude and the helper on codex
+     the helper's handoff in turn 1: {"to":"person","message":"Which color should color.txt hold?"} -> "{\"content\":[{\"type\":\"text\",\"text\":\"Handed to agent, which started this run and answers in the person's place. End your turn now. The answer comes as your next prompt.\"}],\"structuredContent\":null,\"_meta\":null}"
+     the helper's handoff in turn 1: {"to":"person","message":"Which color should color.txt hold?"} -> "{\"content\":[{\"type\":\"text\",\"text\":\"You handed off already in this turn, and a turn hands off once. End your turn now.\"}],\"structuredContent\":null,\"_meta\":null}"
+     ok   the first handoff to person of each turn got the reply "Handed to agent, which started this run and answers in the person's place. End your turn now. The answer comes as your next prompt."
+     ok   a second handoff in the same turn was refused (1), so it sent nothing more
+     ok   the helper's thread has 1 question(s) to the person, none an approval: "Which color should color.txt hold?"
+     ok   the question #2 reached the lead 1 time(s), as #2 from colorwriter with by {"run":"20261210-013359-117b","member":"colorwriter"}
+     ok   its by names the member that asks, colorwriter
+     ok   the lead's helper entry has asked 2, the seq of the helper's last question
+     ok   the lead's thread has no nobody line
+     ok   the lead's session has a turn whose note is
+         "The helper colorwriter, run 20261210-013359-117b, asks the question below and waits for your answer. Answer with: sous tell 20261210-013359-117b "<answer>". If only the person can answer, ask them with handoff, then pass the answer on. Your one helper still works: colorwriter. colorwriter waits for your answer. The message below is from colorwriter."
+       and whose prompt is the question "Which color should color.txt hold?"
+     ok   the lead asked the person with its handoff question, still open: #3 "The helper writing color.txt asks: which color should color.txt hold? Please reply with the color name."
+     the lead's handoff in turn 2: {"to":"person","message":"The helper writing color.txt asks: which color should color.txt hold? Please reply with the color name."} -> "Handed to the person, who will read your message. End your turn now."
+     ok   the lead asked after the helper's question reached it
+     ok   sous wait --json: {"id":"20261210-013354-97a2","status":"running","question":"The helper writing color.txt asks: which color should color.txt hold? Please reply with the color name."}
+     ok   its question is the lead's own question, and it names no helper
+     ok   sous wait's text is the question: "The helper writing color.txt asks: which color should color.txt hold? Please reply with the color name."
+     ok   the helper's run 20261210-013359-117b still waits: waiting
+     ok   the lead's run still runs: running
+   ok
+== the person answers with sous tell <lead run>, and sous wait exits 0
+   $ sous tell 20261210-013354-97a2 The color is tangerine.
+     exit 0
+     stdout: Sent to agent.
+   $ sous wait 20261210-013354-97a2 --timeout 600 --json
+     exit 0
+     stdout: {"id":"20261210-013354-97a2","status":"done","result":"color.txt holds one line: tangerine."}
+   $ sous status --tree 20261210-013354-97a2
+     exit 0
+     stdout: 20261210-013354-97a2  done         (claude sonnet low, worktree): color.txt holds one line: tangerine.
+     stdout:   20261210-013359-117b  done         colorwriter (codex gpt-6-luna low): Wrote color.txt with the single line: tangerine.
+   ok
+== the answer reached the helper through the lead, the helper used it, and the tree ended done
+     the lead called start 1 times:
+       turn 1: {"name":"colorwriter","prompt":"Your job: write the file color.txt in your current folder, holding one line with...","set":["harness=codex","model=gpt-6-luna","effort=low"],"why":"Small helper to write color.txt; the color must come from the person, so it asks first."} -> Started the helper colorwriter, run 20261210-013359-117b: a plain session on Codex, gpt-6-luna, low, since no workflow or agent is named colorwriter. It shares 
+     ok   the lead's record has 1 helpers, one per start that worked (1)
+     ok   the reply's run 20261210-013359-117b is a helper in the lead's record, named colorwriter
+     ok   run 20261210-013359-117b's parent is agent of run 20261210-013354-97a2
+     ok   run 20261210-013359-117b was made at 2026-12-10T06:33:59.272Z, after the lead's call in its turn 1
+     ok   parent.why is the call's why: "Small helper to write color.txt; the color must come from the person, so it asks first."
+     ok   the lead has its helper
+     ok   the lead's question is answered: a read line for each of #3
+     ok   the person's answer reached the lead: "The color is tangerine."
+     the lead's shell, turn 3: "sous tell 20261210-013359-117b \"tangerine\"" -> "Sent to colorwriter."
+     ok   the lead ran sous tell 20261210-013359-117b in its shell, and it printed "Sent to colorwriter."
+     ok   the helper's thread has the lead's tell from the person with by {"run":"20261210-013354-97a2","member":"agent"}: "tangerine"
+     ok   the tell holds the answer "tangerine"
+     ok   the lead passed it on after the person answered
+     ok   the helper's session has a turn whose note is "The message below is from agent, which started this run." and whose prompt is the tell
+     ok   the helper, run 20261210-013359-117b, is done, with the result "Wrote color.txt with the single line: tangerine."
+     ok   color.txt in the helper's folder holds "tangerine\n"
+     ok   the helper wrote color.txt only after the tell: turn 2 at 2026-12-10T06:34:31.161Z; the tell came at 2026-12-10T06:34:26.222Z
+     ok   the lead's run 20261210-013354-97a2 is done, with the result "color.txt holds one line: tangerine."
+     ok   the lead's result names tangerine
+     ok   Codex kept the rollout 01a25ea8-a1ca-7123-aae0-3aaed4b0c06f of colorwriter, run 20261210-013359-117b
+     ok   its 2 turns ran on gpt-6-luna at low; the record says gpt-6-luna at low
+     ok   Claude Code kept the session 5f4b5521-61a2-4ee4-9332-69f847342f3f of agent, run 20261210-013354-97a2
+     ok   its 8 answers came from claude-sonnet-5-5; the record says sonnet at low
+     ok   no answer in it called the advisor, which answers on a model of its own
+     ok   the tree ends done: the lead done, the helper done
+   ok
+story 2, gate 2: all steps passed

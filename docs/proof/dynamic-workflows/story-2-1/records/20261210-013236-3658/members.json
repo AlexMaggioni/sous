@@ -1,0 +1,10 @@
+{
+  "greeter": {
+    "handed": true,
+    "running": false,
+    "turn": 2,
+    "sessionId": "01a25ea7-5ed5-7c12-860f-37bc6664f1e9",
+    "briefed": true,
+    "turns": 2
+  }
+}
