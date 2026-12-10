@@ -1212,6 +1212,9 @@ when one failed:
 - the skill is installed and current
 
 At least one program must pass. The other may be missing, and its line says so without failing.
+In the API's answer each check is `{ name, state, text }`, where `state` is `ok`, `failed`, or
+`skipped` for a missing program while the other one passes. The answer's `ok` is false when a
+check failed.
 
 ### 11.3 The examples
 
