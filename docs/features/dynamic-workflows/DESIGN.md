@@ -497,7 +497,8 @@ and lead them.
 ### 5.6 The wait rule
 
 `pendingHelpers` (helpers.ts:126-133) keeps its meaning, with one change from 5.8: a helper
-stopped alone is not pending once its stop went to its starter.
+stopped alone is not pending once its stop went to its starter. A helper whose run is gone, such
+as a discarded one, counts for none.
 
 - A helper that waits for its starter's answer stays pending, so the starter's run stays running
   and its worker stays alive (step 3 #17, #18).
@@ -604,19 +605,19 @@ only the tree of that run, at every depth, with `listLine`'s lines, and adds eac
 harness, model and effort and the worktree mark. No thread:
 
 ```text
-20261208-100000-aaaa  running      session: agent waits for 2 of 3 helpers
+20261208-100000-aaaa  running      (claude, worktree): Build the cache.
   20261208-141530-a1b2  done         p-opus (claude opus high): The proposal is in proposals/opus.md.
   20261208-141531-c3d4  running      p-sonnet (claude sonnet): Write a proposal for the cache des...
   20261208-141532-e5f6  waiting      p-codex (codex gpt-6 high) asks agent: Which brief...
 ```
 
-- A helper with more than one member shows `(workflow fix-loop, 2 members)`. A helper in its own
-  worktree adds `, worktree`.
+- A helper with more than one member shows `(workflow fix-loop, 2 members)`. A run in its own
+  worktree adds `, worktree`. The top run has no name, since no member started it.
 - The last part is what today's list line says (show.ts:110-118): the result, the reason, the
   question or the task, cut to 70 characters.
-- `--json` prints one object per line of the tree: `id`, `name`, `starter`, `depth`, `status`,
-  `kind`, `members` (each with `harness`, `model`, `effort`), `place`, `branch`, `folder`, `why`,
-  `asks` and `says`.
+- `--json` prints a JSON array, one object for each run of the tree: `id`, `name`, `starter`,
+  `depth`, `status`, `kind`, `members` (each with `harness`, `model`, `effort`), `place`, `branch`,
+  `folder`, `why`, `asks` and `says`.
 - `sous status <run>` and `sous log <run>` stay as they are, for the detail of one run.
 
 **`sous run --place worktree|folder`**, new flag. It wins over the workflow's `place` line.
@@ -790,7 +791,7 @@ Two things the council proposed are not fields:
 | from the person, with `by` | a member's tell: `from lead, which started this run`, or `from lead of run <id>` |
 | from a helper's name, with `by` | a forwarded question, with the question note |
 | from a helper's name, no `by` | an ending or a stop, with the sentence from the helper's record |
-| any of the three | the count line at the end, from the starter's helpers at that moment |
+| either of the last two | the count line, once at the end of the turn, from the member's own helpers at that moment |
 
 What a starter set is not kept apart. `set` writes `team.members`, as `--set` does
 (main.ts:164-166), and a plain member's harness lands in `agents[name].program`. The record shows
@@ -1517,6 +1518,8 @@ from this file.
     differs, the card shows none. And the description of `set` names the harness values, and 5.2's
     schema matches it: "The keys are model, effort and harness, and harness is claude or codex. sous
     catalog lists the models and efforts each harness offers."
+- 2026-12-08, slice 1's QA passed (story 1, six gates; gates 5 and 6 at 8e3935d2, proofs at
+  29e7c37e).
 - 2026-12-08, ticket 4 (stage 5, and the parts of stage 9 it shows): a helper's question to the
   person goes to the member that started it, in the handoff order of 5.5, and the helper reads the
   reply of 5.5. `forwardQuestions` sends each question on once from the starter's loop, with `by`
@@ -1563,3 +1566,55 @@ from this file.
     "lead of run <id> to" when lead did not start this run.
   - A forwarded question's `by` reaches the page's `MessageEntry` too, and no view code reads it
     there yet.
+- 2026-12-09, ticket 5 (stages 6, 7 and 8): when a helper's message reaches its starter, the turn's
+  note says what happened, with the sentences of 5.4 and the count line. `helperNotes` in
+  helpers.ts derives each note when the turn starts, from the waiting messages and the helpers'
+  records, and `turnPrompt` puts it before "The message below is from <name>.". Nothing new is
+  stored. `sous stop <helper>` tells the member that started it: after `stopTree`, `tellStopped`
+  writes the message and `delivered` under the starter's lock. The page's Stop runs the same
+  command, and `helper-stop-alone.test.ts` proves it. `resumedHelpers` gives the helpers that a
+  resume of the tree brings back. `sous status --tree <run> [--json]` prints the tree, from the new
+  file tree.ts. Open points 4 and 6 took their defaults. `--tree` is a flag, and
+  `sous status <run>` stays as it was. A stop of one helper tells its starter, and the helper stops
+  counting as pending. The help's status line shows `[--tree]`, and `commands.test.ts` passes as it
+  was. Teams DESIGN.md step 3 #16, #17, #21 and #22 have the texts of section 10.
+  Changes from this file:
+  - 5.8's example of `--tree` began with `session: agent waits for 2 of 3 helpers`. The top line is
+    a list line like the others, `(claude, worktree): Build the cache.`, and 5.8 now shows it.
+  - 5.6 now says that a helper whose run is gone counts for none, as `pendingHelpers` reads only
+    the helpers whose record exists.
+  - `resumeOne` moved from main.ts to runs.ts, and `listTrees` to tree.ts, so main.ts stays under
+    its line cap. `helperMembers` moved from api.ts to show.ts, since the tree prints each run's
+    members too.
+  - `sous status` and `sous log` name the member that sent a tell, as the page does: "agent ->
+    migrator", or "agent of run <id> -> migrator" when agent did not start the run. A helper's
+    question that went to its starter reads "migrator asked agent: <question>" in place of "waits
+    for you", in any status, so a stopped helper no longer says it waits for the person.
+  - The head of a helper's page says "Waits for <member>" in place of "Needs you" while its
+    question waits for its starter.
+  - A stop of a helper whose question waits for its starter writes the reason "Stopped while it
+    waited for agent's answer.", with its starter's member. A run whose question waits for the
+    person still gets "Stopped while it waited for the person.".
+  - Section 7's table gave the count line to any of the three notes. It comes only with a helper's
+    message, as walk-through c says, and the table now says so.
+  - `starterRun` in show.ts gives a run's starter while its record is there. `personQuestions`,
+    `needsYou`, `topRuns` and `tellStopped` all ask it. `helpersOf` gives each helper's record
+    with its run, so `pendingHelpers` and `helperNotes` read it once, and a helper discarded
+    between two reads cannot stop its starter's loop.
+  Texts and choices the design left open:
+  - An interrupted helper's note reads as a stopped one's: "The helper <name>, run <id>, is
+    interrupted. sous resume <id> lets it go on."
+  - The unread message is the last message with `by` from this member to the helper that the
+    helper never read, quoted for a helper that is done, failed or stopped. Its first 200
+    characters come with no ellipsis.
+  - The branch sentence comes only for a done helper in a worktree of its own.
+  - The count line comes only in a turn that has a helper's message, and leaves out a helper whose
+    run is gone.
+  - In the tree, the name, the settings and the question's member come first, and only what the
+    run says is cut to 70 characters. `--tree --json` is printed with an indent, as `--json` is.
+  - The tree shows a helper's question to its starter in any status, as `asks` on the page's
+    helper row does. The card shows it only while the helper works.
+  - `sous status --tree` with no run, or with two, exits 2 with "sous status --tree takes one run
+    id."
+  - `sous wait <helper>` exits 3 while the helper waits for its starter's answer, since the
+    helper's run waits.

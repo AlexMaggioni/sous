@@ -6,7 +6,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { readMessages } from "../src/store.js";
-import { handoff, recordOf, runOf, start, startCall, startedHelper, turnsOf, workflowText, world, type FakeRule, type World } from "./helpers/world.js";
+import { handoff, recordOf, REVIEW, runOf, start, startCall, startedHelper, turnsOf, workflowText, world, type FakeRule, type World } from "./helpers/world.js";
 
 /** A migrator whose turn holds until the world ends, so it stays pending. */
 const BUSY: FakeRule = { system: "You are migrator,", match: "^Move the tables\\.$", hold: "never-made", answer: "Moving." };
@@ -23,9 +23,6 @@ const ASK_WHILE_HELPED: FakeRule = {
 const helperId = async (w: World, id: string) => (await startedHelper(w, id)).id;
 
 const json = (stdout: string) => JSON.parse(stdout) as Record<string, unknown>;
-
-/** A workflow whose reviewer hands its draft to the person on a route that needs approval. */
-const REVIEW = workflowText(["team:", "  reviewer:", "    to:", "      person: { approval: true }", "      done: {}"], "Review the change.");
 
 /** The reviewer hands its draft to the person. */
 const DRAFT: FakeRule = { system: "You are reviewer,", match: "^Review the change\\.$", calls: [handoff("Draft: the change is safe.", "person")], answer: "Asked." };

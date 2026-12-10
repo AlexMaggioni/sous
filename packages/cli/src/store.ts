@@ -89,11 +89,17 @@ export interface RunRecord {
   /** The helper runs the members started, in order. delivered: the end time of the helper's ending its starter got. */
   helpers?: Helper[];
   /** For a helper run: the run and the member that started it, the helper's name there, and the starter's one line on why, when it gave one. */
-  parent?: { run: string; member: string; name: string; why?: string };
+  parent?: RunMember & { name: string; why?: string };
   /** The files git ignores that a new worktree gets: the workflow's `copy` and the project's. */
   copy?: string[];
   /** The schedule that started the run: its project, its workflow and the cron minute it fired for, as a UTC ISO time. */
   schedule?: { project: string; workflow: string; minute: string };
+}
+
+/** A member of a run: one that sent a message with its sous tell, or that asks in a helper. */
+export interface RunMember {
+  run: string;
+  member: string;
 }
 
 /** A helper run a member started with the start tool. */
@@ -135,8 +141,8 @@ export interface Message {
   brief?: true;
   /** One of a send to several members: the seq of the send's first line, on each line after it. */
   group?: number;
-  /** A tell from a member, or a helper's question sent on to its starter: the run and the member it came from. from stays the person. */
-  by?: { run: string; member: string };
+  /** A tell from a member, whose from stays the person, or a helper's question sent on to its starter, from the helper's name: the run and the member it came from. */
+  by?: RunMember;
 }
 
 /** A route's command that failed, so no message went. */
@@ -394,7 +400,7 @@ export function listRuns(home: Pick<HomePaths, "runs">): string[] {
 }
 
 type Line =
-  | { seq: number; from: string; to: string; text: string; command?: CommandResult; approval?: true; brief?: true; group?: number; by?: { run: string; member: string }; at: string }
+  | { seq: number; from: string; to: string; text: string; command?: CommandResult; approval?: true; brief?: true; group?: number; by?: RunMember; at: string }
   | { read: number; steered?: true; at: string }
   | { failed: CommandResult; from: string; to: string; at: string }
   | Refused
@@ -445,7 +451,7 @@ export function appendMessage(
   from: string,
   to: string,
   text: string,
-  extra: { command?: CommandResult; approval?: boolean; brief?: boolean; group?: number; by?: { run: string; member: string } } = {},
+  extra: { command?: CommandResult; approval?: boolean; brief?: boolean; group?: number; by?: RunMember } = {},
 ): Message {
   return locked(run, () => {
     const seq = lines(run).filter((line) => "seq" in line).length + 1;

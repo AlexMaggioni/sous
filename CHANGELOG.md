@@ -31,6 +31,24 @@
 - A helper member's system prompt says its question goes to its starter. A helper in a worktree of
   its own is told to commit there before it hands to `done`, and a member that may start helpers
   is told that `sous status --tree <run>` lists them.
+- A helper's message reaches its starter as the helper wrote it, after a note on how the helper's
+  run is now: "The helper p-sonnet, run <id>, is done.", failed, is stopped or works again, with
+  the branch and folder of a helper in a worktree of its own. When a helper ended before it read
+  its starter's last message, the note quotes the first 200 characters of that message. The
+  note's last sentence counts the member's helpers that still work, such as "2 of your 3 helpers
+  still work: p-opus, p-codex.", and names each helper that waits for the member's answer.
+- A helper's question comes with the command that answers it, `sous tell <id> "<answer>"`, which
+  names the member that asks when the helper has more than one. In a hands-off run the note says
+  to decide, write the assumption in the notes, and answer.
+- `sous stop <helper>`, and the page's Stop on a helper, tell the member that started it with "The
+  helper <name> was stopped before it sent a result.", and the command prints "Its starter, lead
+  of run <id>, gets a message that it stopped.". The member no longer waits for that helper. A
+  resume of the starter's run leaves it stopped, and `sous resume <helper>` brings it back. A stop
+  of the starter's run tells nobody, as before.
+- `sous status --tree <run> [--json]` prints the run and its helpers at every depth, one line
+  each, with each run's harness, model and effort, or its workflow and number of members, the
+  `worktree` mark and the member a question went to. `--json` prints a JSON array, one object for
+  each run of the tree.
 
 ### Messages from members
 
@@ -42,7 +60,12 @@
 - `sous wait` and `sous run --wait` exit 3 while the run still runs, as soon as a question waits for
   the person anywhere in its tree: the run's own question while one of its helpers has not sent its
   result back, or an approval in a helper. For an approval in a helper, they name the helper's run,
-  and the JSON holds `helper`. A helper's question to its starter does not count.
+  and the JSON holds `helper`. A helper's question to its starter does not count. `sous wait` on
+  the helper itself still exits 3 while it waits for its starter's answer.
+- `sous status` and `sous log` name the member that sent a tell, as "lead -> migrator", or "lead of
+  run <id> -> migrator" when lead did not start the run, in place of "person". A helper's question
+  that went to its starter reads "migrator asked lead: ..." in place of "waits for you". A stop of
+  that helper gives the reason "Stopped while it waited for lead's answer.".
 
 ### Codex members
 
@@ -94,7 +117,8 @@
 - A helper's page says "Started by <member> in run <id>: <why>" in its head, and links to the
   starter's run.
 - A helper that asked its starter shows "Asked <member>:" and the question on its card while it
-  runs. Needs you counts only the approvals of a helper.
+  runs. Needs you counts only the approvals of a helper. The helper's own page says "Waits for
+  <member>" in place of "Needs you".
 - In a hands-off run, the thread names the member that answers a helper's question in the
   person's place.
 - The thread names the member that sent a `sous tell`, with its run when that member did not

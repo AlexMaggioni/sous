@@ -1,12 +1,15 @@
 // What sous status and sous log print. A message is one line in the short thread and its whole
 // text in the log. A route's command shows as passed or failed, a question a hands-off run
 // refused shows as one nobody answered, or that a helper's starter answers, and a note from sous
-// itself shows as from sous. A run's helpers show under it, and a run a schedule started names
-// that schedule. It also says who gets a sous tell that names no member.
+// itself shows as from sous. A message a member's sous tell wrote names that member, as the page
+// does: the member that started the run alone, and a member of another run with its run. A run's
+// helpers show under it, and a run a schedule started names that schedule. It also says who gets a
+// sous tell that names no member.
 
+import type { HelperMember } from "@sous-run/view";
 import { dirname } from "node:path";
 import { alive, readMembers, readMessages, readRecord, readThread, runPaths, type Message, type Refused, type RunPaths, type RunRecord, type ThreadItem } from "./store.js";
-import { PERSON } from "./workflow.js";
+import { PERSON, SETUP } from "./workflow.js";
 
 /** A run's status, or interrupted when the record says running and its worker is gone. */
 export type Shown = RunRecord["status"] | "interrupted";
@@ -16,7 +19,8 @@ export function shownStatus(record: RunRecord): Shown {
   return alive(record.pid) ? "running" : "interrupted";
 }
 
-const oneLine = (text: string, width = 90) => {
+/** The text on one line, cut to `width` characters with ... at the end. */
+export const oneLine = (text: string, width = 90) => {
   const flat = text.replace(/\s+/g, " ").trim();
   return flat.length > width ? `${flat.slice(0, width - 3)}...` : flat;
 };
@@ -32,13 +36,19 @@ export function local(at: Date): string {
 /** Who answers a question that a hands-off run refused: its helper's starter, or nobody. */
 const answerer = (item: Refused) => (item.starter ? `${item.starter} answers in the person's place` : "nobody is available");
 
-/** One line of the short thread. */
-export function threadLine(item: ThreadItem): string {
+/** Who sent a message: its from, or for a message from the person that a member's sous tell wrote, that member. parent is the run's parent. */
+function senderOf(item: Message, parent: RunRecord["parent"]): string {
+  if (item.from !== PERSON || !item.by) return item.from;
+  return parent?.run === item.by.run && parent.member === item.by.member ? item.by.member : `${item.by.member} of run ${item.by.run}`;
+}
+
+/** One line of the short thread. parent is the run's parent, which names the member whose sous tell wrote a message. */
+export function threadLine(item: ThreadItem, parent?: RunRecord["parent"]): string {
   if ("note" in item) return `   sous: ${oneLine(item.note)}`;
   if ("nobody" in item) return `   ${item.from} -> ${PERSON}, ${answerer(item)}: ${oneLine(item.nobody)}`;
   if (!isMessage(item)) return `   ${item.from} -> ${item.to}: the command \`${oneLine(item.command.run, 50)}\` failed with exit code ${item.command.code}`;
   const how = [item.command ? "the command passed" : "", item.steered ? "delivered mid-turn" : "", item.approval ? "for approval" : ""].filter(Boolean);
-  return `#${item.seq} ${item.from} -> ${item.to}${how.length ? ` (${how.join(", ")})` : ""}: ${oneLine(item.text)}`;
+  return `#${item.seq} ${senderOf(item, parent)} -> ${item.to}${how.length ? ` (${how.join(", ")})` : ""}: ${oneLine(item.text)}`;
 }
 
 /** For each member, its last message to the person that nobody answered yet, in the thread's order. */
@@ -72,8 +82,15 @@ export function receiverOf(run: RunPaths, record: RunRecord): string {
   return record.team.start;
 }
 
-/** The run has a parent whose record is there, so the member that started it takes its questions. */
-const hasStarter = (run: RunPaths, record: RunRecord) => record.parent !== undefined && readRecord(runPaths({ runs: dirname(run.dir) }, record.parent.run)) !== undefined;
+/**
+ * The run that started this one, when its record is still there. Such a run's member takes the
+ * run's questions, and gets a message when it is stopped alone. A run with no starter here is a top
+ * run.
+ */
+export function starterRun(run: RunPaths, record = readRecord(run)): RunPaths | undefined {
+  const starter = record?.parent && runPaths({ runs: dirname(run.dir) }, record.parent.run);
+  return starter && readRecord(starter) ? starter : undefined;
+}
 
 /**
  * The questions that wait for the person: each member's open question, or in a run whose starter
@@ -82,7 +99,13 @@ const hasStarter = (run: RunPaths, record: RunRecord) => record.parent !== undef
 export function personQuestions(run: RunPaths): Message[] {
   const record = readRecord(run);
   const open = openQuestions(run);
-  return record && hasStarter(run, record) ? open.filter((m) => m.approval) : open;
+  return starterRun(run, record) ? open.filter((m) => m.approval) : open;
+}
+
+/** The question a helper asked the member that started it, still open: the last open question that is no approval, of a run whose starter takes its questions. */
+export function starterQuestion(run: RunPaths): Message | undefined {
+  const record = readRecord(run);
+  return starterRun(run, record) ? openQuestions(run).filter((m) => !m.approval).at(-1) : undefined;
 }
 
 /**
@@ -91,12 +114,19 @@ export function personQuestions(run: RunPaths): Message[] {
  */
 export function needsYou(run: RunPaths): boolean {
   const record = readRecord(run)!;
-  if (hasStarter(run, record)) return personQuestions(run).length > 0;
-  return openQuestions(run).length > 0 || shownStatus(record) === "waiting";
+  const open = openQuestions(run);
+  if (starterRun(run, record)) return open.some((m) => m.approval);
+  return open.length > 0 || shownStatus(record) === "waiting";
 }
 
-/** What the person is asked: an approval, or a question. */
-const asked = (open: Message) => `${open.approval ? "waits for your approval" : "waits for you"}: ${open.text}`;
+/**
+ * Who a question waits for: an approval waits for the person, and so does any other question,
+ * but in a run whose starter takes its questions, which asked the member that started it.
+ */
+function asked(open: Message, record: RunRecord, starter: boolean): string {
+  if (open.approval) return `${open.from} waits for your approval: ${open.text}`;
+  return starter ? `${open.from} asked ${record.parent!.member}: ${open.text}` : `${open.from} waits for you: ${open.text}`;
+}
 
 /** What `sous status --json` prints for a run. */
 export function statusJson(run: RunPaths): Record<string, unknown> {
@@ -129,30 +159,58 @@ export function statusText(run: RunPaths): string {
     return child ? [`  ${helper.name}  ${helper.id}  ${shownStatus(child)}`] : [];
   });
   if (helpers.length) lines.push("helpers:", ...helpers);
-  lines.push("", ...readThread(run).map(threadLine));
-  const questions = openQuestions(run);
+  lines.push("", ...readThread(run).map((item) => threadLine(item, record.parent)));
+  const starter = starterRun(run, record) !== undefined;
+  const questions = openQuestions(run).map((open) => asked(open, record, starter));
   if (status === "done") lines.push("", `result: ${record.result ?? ""}`);
-  if (questions.length) lines.push("", ...questions.map((open) => `${open.from} ${asked(open)}`));
+  if (questions.length) lines.push("", ...questions);
   else if (status === "waiting") lines.push("", "waits for you");
   if (status === "failed" || status === "stopped") lines.push("", `${status}: ${record.reason ?? ""}`);
   if (status === "interrupted") lines.push("", "interrupted: the worker ended without writing how the run ended. Its worker.log may say why.");
   return lines.join("\n");
 }
 
-/** One line of `sous status` for a run. A helper's line is indented by its depth, with its name before what it says. */
-export function listLine(run: RunPaths, depth = 0, name?: string): string {
-  const record = readRecord(run)!;
+/** What a run's line in `sous status` says, uncut: its open question, the usage limit it waits for, its result, its reason, or its task. */
+export function saidOf(run: RunPaths, record = readRecord(run)!): string {
   const status = shownStatus(record);
   const open = openQuestions(run).at(-1);
-  let said = status === "done" ? record.result : status === "failed" || status === "stopped" ? record.reason : record.brief;
-  if (status === "running" && record.limit) said = `waiting for the usage limit until ${record.limit.until}`;
-  if (open) said = open.approval ? `for approval: ${open.text}` : open.text;
-  return `${"  ".repeat(depth)}${record.id}  ${status.padEnd(11)}  ${oneLine(`${name !== undefined ? `${name}: ` : ""}${said ?? ""}`, 70)}`;
+  if (open) return open.approval ? `for approval: ${open.text}` : open.text;
+  if (status === "running" && record.limit) return `waiting for the usage limit until ${record.limit.until}`;
+  return (status === "done" ? record.result : status === "failed" || status === "stopped" ? record.reason : record.brief) ?? "";
+}
+
+/** A line of the run in `sous status`: indented by its depth, its id, its status, then `text`. */
+export const lineOf = (record: RunRecord, depth: number, text: string) => `${"  ".repeat(depth)}${record.id}  ${shownStatus(record).padEnd(11)}  ${text}`;
+
+/** One line of `sous status` for a run. A helper's line is indented by its depth, with its name before what it says. */
+export function listLine(run: RunPaths, depth = 0, name?: string): string {
+  return lineOf(readRecord(run)!, depth, oneLine(`${name !== undefined ? `${name}: ` : ""}${saidOf(run)}`, 70));
+}
+
+/** What the run is: a workflow, one member that uses an agent file, or a plain session. members are helperMembers'. */
+export function runKind(record: RunRecord, members: Array<{ name: string }>): "workflow" | "agent" | "session" {
+  if (record.workflow) return "workflow";
+  return members.length === 1 && record.agents[members[0]!.name]?.file !== undefined ? "agent" : "session";
+}
+
+/** The members a helper's starter chose, in team order: each but setup and the overseer, with its program, and its model and effort, the member's over its agent's. */
+export function helperMembers(record: RunRecord): HelperMember[] {
+  const added = (name: string) => (record.setup && name === SETUP) || name === record.overseer;
+  return Object.keys(record.team.members)
+    .filter((name) => !added(name))
+    .map((name) => {
+      const member = record.team.members[name]!;
+      const agent = record.agents[name];
+      const model = member.model ?? agent?.model;
+      const effort = member.effort ?? agent?.effort;
+      return { name, harness: agent?.program ?? member.harness ?? "claude", ...(model === undefined ? {} : { model }), ...(effort === undefined ? {} : { effort }) };
+    });
 }
 
 /** The thread in full, for `sous log`, from the item at `from`. */
 export function logEntries(run: RunPaths, from = 0): { text: string; count: number } {
   const items = readThread(run);
+  const parent = readRecord(run)?.parent;
   const text = items
     .slice(from)
     .map((item) => {
@@ -161,7 +219,7 @@ export function logEntries(run: RunPaths, from = 0): { text: string; count: numb
       if (!isMessage(item)) return `-- ${item.from} -> ${item.to}: the command \`${item.command.run}\` failed with exit code ${item.command.code}\n${item.command.output}\n`;
       const command = item.command ? `\n\n[the command \`${item.command.run}\` passed]\n${item.command.output}` : "";
       const how = item.steered ? "  (delivered mid-turn)" : item.approval ? "  (for approval)" : "";
-      return `-- #${item.seq} ${item.from} -> ${item.to}  ${item.at}${how}\n${item.text}${command}\n`;
+      return `-- #${item.seq} ${senderOf(item, parent)} -> ${item.to}  ${item.at}${how}\n${item.text}${command}\n`;
     })
     .join("\n");
   return { text, count: items.length };

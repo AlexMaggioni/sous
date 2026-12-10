@@ -211,7 +211,7 @@ work lit.
 | Command | Does |
 |---|---|
 | `sous run` | start a run, in one of the three sizes |
-| `sous status [run]` | what needs you, what runs, what finished. With a run: its thread, short |
+| `sous status [run] [--tree]` | what needs you, what runs, what finished. With a run: its thread, short. With `--tree` and a run: the run and its helpers at every depth, one line each |
 | `sous log <run> [-f]` | the thread in full |
 | `sous tell <run> [member] <message>` | send a message. It answers a question, sends work back, or steers a running agent |
 | `sous approve <run>` | approve a route that waits |
@@ -538,14 +538,17 @@ The design was silent on these, and step 2 took the simplest choice that fits th
     place.
 16. **The starter's worker delivers a helper's ending.** A helper that ends done sends its result,
     and one that fails sends `The helper <name> failed: <reason>`, as a message from the helper to
-    the member that started it. A stopped helper sends nothing until it is resumed and ends. sous2
-    keeps the end time of the ending it sent, so each ending arrives once, and a helper that ends
-    again after a resume sends its new ending.
-17. **A helper is pending until its ending arrives,** also while it waits for the person, is
-    stopped or is interrupted. A helper whose run was discarded is not. When a member's turn ends
-    with no handoff and no message waits for it, a pending helper makes the member wait for the
-    helper's message instead of getting `Continue, or hand off when you are done.` With no helper
-    pending, rule 3 holds.
+    the member that started it. A helper stopped alone, by `sous stop <helper>` or the page, sends
+    `The helper <name> was stopped before it sent a result.`, which the stop writes. A helper
+    stopped with its starter sends nothing until it is resumed and ends. sous2 keeps the end time
+    of the ending it sent, so each ending arrives once, and a helper that ends again after a resume
+    sends its new ending.
+17. **A helper is pending until its ending arrives,** also while it waits for the person or its
+    starter, is stopped with its starter, or is interrupted. A helper stopped alone is not pending
+    once its stop went to its starter. A helper whose run was discarded is not. When a member's
+    turn ends with no handoff and no message waits for it, a pending helper makes the member wait
+    for the helper's message instead of getting `Continue, or hand off when you are done.` With no
+    helper pending, rule 3 holds.
 18. **A run with a pending helper stays running,** also while one of its members waits for the
     person, since its worker delivers the helper's ending. `sous wait` on it exits 3 as soon as a
     question waits for the person anywhere in its tree, and otherwise waits until no helper is
@@ -558,7 +561,8 @@ The design was silent on these, and step 2 took the simplest choice that fits th
     endings any more. Their reason is the one of any stop.
 21. **`stop`, `resume` and `discard` of a run go down its helpers.** `stop` stops the run, then its
     helpers, and prints a line for each. `resume` resumes the run with its `--set`, then each
-    helper that is stopped or interrupted. A helper that cannot go on is a line on stderr and exit
+    helper that is stopped or interrupted. A resume of the tree skips a helper stopped alone. Only
+    `sous resume <helper>` brings it back. A helper that cannot go on is a line on stderr and exit
     code 1, while the run goes on. `discard` refuses while any run of the tree runs, then deletes
     the helpers, the deepest first, each with its worktree, then the run. A helper's own id works
     with each command and acts on that helper and its own helpers.
@@ -566,7 +570,8 @@ The design was silent on these, and step 2 took the simplest choice that fits th
     helper's line is indented two spaces for each level, with its name before what it says. A
     helper whose starter was discarded is listed at the top. `sous2 status <run>` lists the run's
     helpers with their status, and a helper's own status names its starter. `--json` stays a flat
-    list of every run, each record with its `helpers` and `parent`.
+    list of every run, each record with its `helpers` and `parent`. `sous status --tree <run>`
+    prints the run and its tree, one line each, with each member's harness, model and effort.
 23. **A member with `place: worktree` gets the branch `sous2/<run>-<member>`,** in a worktree of
     that name in the home's worktrees folder. sous2 makes it from the HEAD of the run's folder when
     the member's first turn starts, so it has what the members before it committed, and not their

@@ -7,7 +7,8 @@
 //
 // The record and the worker agree under the run's lock. A worker starts only from a record that
 // says running, and goes away at once when a stop came first. A stop that finds a live worker
-// signals it, and writes stopped itself only while the record still names the worker it ended.
+// signals it, and writes stopped itself only while the record still names the worker it ended. A
+// resume starts the worker of a run that stopped, failed or was interrupted.
 
 import { spawn } from "node:child_process";
 import { closeSync, existsSync, openSync, readFileSync } from "node:fs";
@@ -15,7 +16,8 @@ import { projectHasAgent, resolveTeam } from "./agents.js";
 import { Problem } from "./errors.js";
 import { ensureHome, personEnv, type HomePaths } from "./home.js";
 import { copyInto, createNotes, makePlace, projectCopy, topOf } from "./place.js";
-import { shownStatus } from "./show.js";
+import { applySettings, type Setting } from "./settings.js";
+import { shownStatus, starterQuestion, type Shown } from "./show.js";
 import {
   alive,
   appendBrief,
@@ -227,6 +229,8 @@ const NO_PID_MS = 5_000;
  * Stops the run and keeps its folder and sessions. A worker that lives gets SIGTERM and writes the
  * stop itself; after 10 seconds it is killed. When a resume starts another worker meanwhile, the
  * stop looks again and signals that one too, so the run never shows stopped with a worker alive.
+ * A run that waits gets a reason that names whom it waited for: the person, or for a helper whose
+ * question went to its starter, that starter's member.
  */
 export async function stopRun(run: RunPaths): Promise<void> {
   const noPidUntil = Date.now() + NO_PID_MS;
@@ -234,7 +238,9 @@ export async function stopRun(run: RunPaths): Promise<void> {
     const record = readRecord(run)!;
     const status = shownStatus(record);
     if (status === "waiting") {
-      if (stopAsSeen(run, record, "Stopped while it waited for the person.")) return;
+      // A helper's question that went to its starter waited for that member, not for the person.
+      const waitedFor = starterQuestion(run) ? `${record.parent!.member}'s answer` : "the person";
+      if (stopAsSeen(run, record, `Stopped while it waited for ${waitedFor}.`)) return;
       continue;
     }
     if (status === "interrupted") {
@@ -262,4 +268,34 @@ export async function stopRun(run: RunPaths): Promise<void> {
     await endLeftovers(run, worker);
     if (stopAsSeen(run, { ...record, pid: worker }, "Stopped by sous stop, which killed the worker after 10 seconds.")) return;
   }
+}
+
+/**
+ * Resumes one run with the settings, and throws when it cannot go on. The record is read again
+ * under the lock: another resume, a tell or a join may have started a worker since the caller
+ * looked, and a stop may have stopped the run. Of a stop and a resume at once, the stop wins. With
+ * `onlyInterrupted`, as recovery calls it, a run that is not interrupted at either read stays as it is.
+ */
+export async function resumeOne(run: RunPaths, settings: Setting[], onlyInterrupted = false): Promise<void> {
+  const record = readRecord(run)!;
+  const status = shownStatus(record);
+  const left = (shown: Shown) => new Problem(`Run ${record.id} ${shown === "stopped" ? "was stopped" : `became ${shown}`} meanwhile, so sous left it as it is.`);
+  if (status === "done") throw new Problem(`Run ${record.id} is done, so there is nothing to resume.`);
+  if (status === "running") throw new Problem(`Run ${record.id} runs already.`);
+  if (onlyInterrupted && status !== "interrupted") throw left(status);
+  if (status === "interrupted") await endLeftovers(run, record.pid);
+  locked(run, () => {
+    const again = readRecord(run)!;
+    const now = shownStatus(again);
+    if (now === "running" || now === "done") throw new Problem(`Run ${record.id} ${now === "done" ? "is done, so there is nothing to resume" : "runs already"}.`);
+    if (onlyInterrupted && now !== "interrupted") throw left(now);
+    if (again.status !== record.status || again.pid !== record.pid) throw new Problem(`Run ${record.id} became ${now} meanwhile, so sous resume left it as it is. Resume it again to go on.`);
+    updateRecord(run, (r) => {
+      applySettings(r.team, r.agents, settings);
+      delete r.endedAt;
+      delete r.reason;
+      delete r.limit;
+    });
+    startWorker(run, record.projectDir);
+  });
 }

@@ -9,7 +9,7 @@
 //
 // A send from the person to several members is one entry, with each line's seq and each member.
 
-import type { Check, HelperMember, HelperRow, Home, Join, MemberAvatar, MemberView, MemberWord, MessageEntry, Need, Project, RouteView, Run, RunRow, RunStatus, RunWorkflow, ScheduleRow, Size, TeamGraph, ThreadEntry } from "@sous-run/view";
+import type { Check, HelperRow, Home, Join, MemberAvatar, MemberView, MemberWord, MessageEntry, Need, Project, RouteView, Run, RunRow, RunStatus, RunWorkflow, ScheduleRow, Size, TeamGraph, ThreadEntry } from "@sous-run/view";
 import { basename } from "node:path";
 import { pickAvatar } from "./avatar.js";
 import { helpersOf, helperTree, topRuns } from "./helpers.js";
@@ -17,7 +17,7 @@ import { userHome, VERSION, type HomePaths } from "./home.js";
 import { plain } from "./markdown.js";
 import { hasCommit, isFolder, topOf } from "./place.js";
 import { scheduledProjects, scheduleRows, type Row } from "./schedules.js";
-import { joinRefusal, needsYou, openQuestions, shownStatus, type Shown } from "./show.js";
+import { helperMembers, joinRefusal, needsYou, openQuestions, runKind, shownStatus, starterQuestion, type Shown } from "./show.js";
 import {
   alive,
   readMembers,
@@ -509,20 +509,6 @@ function workflowOf(home: HomePaths, record: RunRecord): RunWorkflow | undefined
   return { name: workflow.name, file: workflow.file, ...(madeForRun(workflow.file, record.projectDir, home.workflows) ? { made: true as const } : {}) };
 }
 
-/** The members a helper's starter chose, in team order: each but setup and the overseer, with its program, and its model and effort, the member's over its agent's. */
-function helperMembers(record: RunRecord): HelperMember[] {
-  const added = (name: string) => (record.setup && name === SETUP) || name === record.overseer;
-  return Object.keys(record.team.members)
-    .filter((name) => !added(name))
-    .map((name) => {
-      const member = record.team.members[name]!;
-      const agent = record.agents[name];
-      const model = member.model ?? agent?.model;
-      const effort = member.effort ?? agent?.effort;
-      return { name, harness: agent?.program ?? member.harness ?? "claude", ...(model === undefined ? {} : { model }), ...(effort === undefined ? {} : { effort }) };
-    });
-}
-
 function helperRow(home: HomePaths, child: RunPaths, helper: Helper, depth: number): HelperRow {
   const record = readRecord(child)!;
   const start = record.team.start;
@@ -532,9 +518,7 @@ function helperRow(home: HomePaths, child: RunPaths, helper: Helper, depth: numb
   const why = record.parent?.why;
   const shared = record.branch === undefined ? sharedBranch(home, record) : undefined;
   // A question that is no approval goes to the member that started the helper, so the card says so.
-  const asks = openQuestions(child)
-    .filter((open) => !open.approval)
-    .at(-1)?.text;
+  const asks = starterQuestion(child)?.text;
   return {
     id: helper.id,
     name: helper.name,
@@ -549,7 +533,7 @@ function helperRow(home: HomePaths, child: RunPaths, helper: Helper, depth: numb
     join: joinOf(child, record, start),
     ...(asks === undefined ? {} : { asks }),
     ...(why === undefined ? {} : { why }),
-    kind: workflow ? "workflow" : members.length === 1 && record.agents[members[0]!.name]?.file !== undefined ? "agent" : "session",
+    kind: runKind(record, members),
     ...(workflow ? { workflow } : {}),
     members,
     place: record.place,

@@ -10,16 +10,17 @@ import { catalog } from "./catalog.js";
 import { joinApps, openIn, runByHand, shellWord } from "./command.js";
 import { runEnv } from "./env.js";
 import { Problem, Usage } from "./errors.js";
-import { helperTree, stopTree, topRuns, treeQuestion } from "./helpers.js";
-import { addSousMembers, endLeftovers, launchRun, loadWorkflow, sleep, startWorker, type Launch } from "./runs.js";
+import { helperTree, resumedHelpers, stopTree, tellStopped, treeQuestion } from "./helpers.js";
+import { addSousMembers, endLeftovers, launchRun, loadWorkflow, resumeOne, sleep, startWorker, type Launch } from "./runs.js";
 import { forgetMemberMark, homePaths, memberMark, pinHome, VERSION, type HomePaths } from "./home.js";
 import { limit } from "./limits.js";
 import { hasCommit, memberPlaceId, removePlace } from "./place.js";
 import { round, schedule, scheduleFromPage, type RoundDeps } from "./schedules.js";
 import { serve, type Answer, type PageAction } from "./serve.js";
-import { applySettings, checkedSettings, membersOf, offerReader, type Setting } from "./settings.js";
+import { listTrees, treeJson, treeLines } from "./tree.js";
+import { applySettings, checkedSettings, membersOf, offerReader } from "./settings.js";
 import { installService, serviceInstalled, serviceSetup, serviceStatus, uninstallService } from "./service.js";
-import { joinRefusal, listLine, logEntries, needsYou, openQuestion, receiverOf, shownStatus, statusJson, statusText, threadLine, type Shown } from "./show.js";
+import { joinRefusal, logEntries, needsYou, openQuestion, receiverOf, shownStatus, statusJson, statusText, threadLine, type Shown } from "./show.js";
 import {
   alive,
   appendBrief,
@@ -35,6 +36,7 @@ import {
   runPaths,
   updateMember,
   updateRecord,
+  type RunMember,
   type RunPaths,
   type RunRecord,
 } from "./store.js";
@@ -52,7 +54,7 @@ const HELP = `sous runs a team of agent sessions that hand work to each other, i
     --set [<member>.]model|effort|harness=<value>, on run and resume; --place worktree|folder
     --env-file <path>     variables for each turn and route command, read again each time
   sous wait <run> [--timeout N] [--json]   wait for the run to end, N seconds at most
-  sous status [run] [--json]           runs and helpers, what needs you first, or one run's thread
+  sous status [run] [--tree] [--json]  runs and helpers, what needs you first, or one run's thread
   sous log <run> [-f]                  the messages in full, -f follows the run
   sous tell <run> [member|a,b] "<text>"   answer a question, or tell members, also mid-turn
   sous approve <run> [member] [--note "<text>"]   approve what waits for you, with a note
@@ -356,9 +358,10 @@ async function follow(run: RunPaths, timeoutMs: number | undefined, options: { e
   const end = timeoutMs === undefined ? Infinity : Date.now() + timeoutMs;
   let shown = 0;
   for (;;) {
-    const status = shownStatus(readRecord(run)!);
+    const record = readRecord(run)!;
+    const status = shownStatus(record);
     const thread = readThread(run);
-    for (const item of thread.slice(shown)) options.each?.(threadLine(item));
+    for (const item of thread.slice(shown)) options.each?.(threadLine(item, record.parent));
     shown = thread.length;
     const found = options.tree && status === "running" ? treeQuestion(run) : undefined;
     if (status !== "running" || Date.now() >= end || found) return { status, found };
@@ -406,7 +409,7 @@ function answer(run: RunPaths, member: string): void {
  * set to the first line's seq, and starts one worker. by is the member whose sous tell sends it,
  * which may not answer an approval, so a send by a member to one that waits for one writes nothing.
  */
-function send(run: RunPaths, to: string[] | undefined, text: string, io: Io, by?: { run: string; member: string }): number {
+function send(run: RunPaths, to: string[] | undefined, text: string, io: Io, by?: RunMember): number {
   return locked(run, () => {
     const record = readRecord(run)!;
     const status = shownStatus(record);
@@ -438,7 +441,7 @@ function tell(home: HomePaths, args: string[], io: Io): number {
 }
 
 /** What sous tell does once its args are read. The page's box and its Send back call it too, with no by. */
-function tellRun(home: HomePaths, id: string, list: string[] | undefined, message: string, io: Io, by?: { run: string; member: string }): number {
+function tellRun(home: HomePaths, id: string, list: string[] | undefined, message: string, io: Io, by?: RunMember): number {
   const run = oneRun(home, [id], "tell");
   const members = list && [...new Set(list)];
   const record = readRecord(run)!;
@@ -577,37 +580,7 @@ function pick<T extends Record<string, string | undefined>>(fields: T): Partial<
   return Object.fromEntries(Object.entries(fields).filter(([, value]) => value !== undefined)) as Partial<Record<keyof T, string>>;
 }
 
-/**
- * Resumes one run with the settings, and throws when it cannot go on. The record is read again
- * under the lock: another resume, a tell or a join may have started a worker since the caller
- * looked, and a stop may have stopped the run. Of a stop and a resume at once, the stop wins. With
- * `onlyInterrupted`, as recovery calls it, a run that is not interrupted at either read stays as it is.
- */
-async function resumeOne(run: RunPaths, settings: Setting[], onlyInterrupted = false): Promise<void> {
-  const record = readRecord(run)!;
-  const status = shownStatus(record);
-  const left = (shown: Shown) => new Problem(`Run ${record.id} ${shown === "stopped" ? "was stopped" : `became ${shown}`} meanwhile, so sous left it as it is.`);
-  if (status === "done") throw new Problem(`Run ${record.id} is done, so there is nothing to resume.`);
-  if (status === "running") throw new Problem(`Run ${record.id} runs already.`);
-  if (onlyInterrupted && status !== "interrupted") throw left(status);
-  if (status === "interrupted") await endLeftovers(run, record.pid);
-  locked(run, () => {
-    const again = readRecord(run)!;
-    const now = shownStatus(again);
-    if (now === "running" || now === "done") throw new Problem(`Run ${record.id} ${now === "done" ? "is done, so there is nothing to resume" : "runs already"}.`);
-    if (onlyInterrupted && now !== "interrupted") throw left(now);
-    if (again.status !== record.status || again.pid !== record.pid) throw new Problem(`Run ${record.id} became ${now} meanwhile, so sous resume left it as it is. Resume it again to go on.`);
-    updateRecord(run, (r) => {
-      applySettings(r.team, r.agents, settings);
-      delete r.endedAt;
-      delete r.reason;
-      delete r.limit;
-    });
-    startWorker(run, record.projectDir);
-  });
-}
-
-/** Resumes the run, then each of its helpers that was stopped or interrupted. --set is the run's own. */
+/** Resumes the run, then each of its helpers that was stopped or interrupted, but one stopped alone, as resumedHelpers says. --set is the run's own. */
 async function resume(home: HomePaths, args: string[], io: Io): Promise<number> {
   const parsed = parseArgs(args, { set: "many" });
   const run = oneRun(home, parsed.positionals, "resume");
@@ -620,8 +593,7 @@ async function resume(home: HomePaths, args: string[], io: Io): Promise<number> 
   await resumeOne(run, await checkedSettings(sets, record.team, record.agents, { by: "resume", added }, offerReader(harnessMaker(home))));
   io.out(`Run ${record.id} goes on.`);
   let code = 0;
-  for (const { run: child, helper } of helperTree(run)) {
-    if (!["stopped", "interrupted"].includes(shownStatus(readRecord(child)!))) continue;
+  for (const { run: child, helper } of resumedHelpers(run)) {
     try {
       await resumeOne(child, []);
       io.out(`Its helper ${helper.name}, run ${child.id}, goes on.`);
@@ -655,15 +627,13 @@ async function discard(home: HomePaths, args: string[], io: Io): Promise<number>
   return 0;
 }
 
-/** The runs no other run started, each followed by its helpers, indented. The trees that need the person come first. */
-function listTrees(home: HomePaths): string[] {
-  const trees = topRuns(home).map((run) => [{ run, depth: 0, name: undefined as string | undefined }, ...helperTree(run).map(({ run: child, helper, depth }) => ({ run: child, depth, name: helper.name }))]);
-  const needs = (tree: typeof trees[number]) => tree.some(({ run }) => needsYou(run));
-  return [...trees.filter(needs), ...trees.filter((tree) => !needs(tree))].flat().map(({ run, depth, name }) => listLine(run, depth, name));
-}
-
 function status(home: HomePaths, args: string[], io: Io): number {
-  const parsed = parseArgs(args, { json: false });
+  const parsed = parseArgs(args, { json: false, tree: false });
+  if (parsed.flags.tree) {
+    const run = oneRun(home, parsed.positionals, "status --tree");
+    io.out(parsed.flags.json ? JSON.stringify(treeJson(run), null, 2) : treeLines(run).join("\n"));
+    return 0;
+  }
   if (parsed.positionals.length === 0) {
     if (parsed.flags.json) {
       const runs = listRuns(home).map((id) => runPaths(home, id));
@@ -729,7 +699,9 @@ async function command(name: string, args: string[], home: HomePaths, io: Io): P
       const run = oneRun(home, parseArgs(args, {}).positionals, "stop");
       await stopTree(run);
       io.out(`Run ${run.id} is ${shownStatus(readRecord(run)!)}.`);
-      for (const { run: child, helper } of helperTree(run)) io.out(`Its helper ${helper.name}, run ${child.id}, is ${shownStatus(readRecord(child)!)}.`);
+      const told = tellStopped(run);
+      if (told) io.out(`Its starter, ${told.member} of run ${told.run}, gets a message that it stopped.`);
+      for (const { run: child, helper, record } of helperTree(run)) io.out(`Its helper ${helper.name}, run ${child.id}, is ${shownStatus(record)}.`);
       return 0;
     }
     case "resume":

@@ -2,7 +2,8 @@
 // handoff and start, and the note that frames a turn's prompt. It decides from what it is given.
 
 import { PROGRAM_NAMES } from "./settings.js";
-import type { CommandResult, Message, ResolvedAgent, RunRecord } from "./store.js";
+import type { Shown } from "./show.js";
+import type { CommandResult, Message, ResolvedAgent, RunMember, RunRecord } from "./store.js";
 import { DONE, PERSON, type Member } from "./workflow.js";
 
 /** The prompt of a turn that follows a turn with no accepted handoff. */
@@ -195,9 +196,54 @@ export function deliveredText(message: Pick<Message, "text" | "command">): strin
  * Who sent a message that a member's sous tell wrote: the member that started the receiver's run,
  * or a member of another run, named with its run. parent is the receiver's run's parent.
  */
-export function fromSentence(by: { run: string; member: string }, parent: RunRecord["parent"]): string {
+export function fromSentence(by: RunMember, parent: RunRecord["parent"]): string {
   if (parent?.run === by.run && parent.member === by.member) return `The message below is from ${by.member}, which started this run.`;
   return `The message below is from ${by.member} of run ${by.run}.`;
+}
+
+/**
+ * What a member's note says of its helpers, section 5.4 of the dynamic workflows design. sous
+ * derives it when the turn starts, from the message and the helper's record, and stores none of it.
+ */
+export const helperNote = {
+  /** The message a stop of the helper alone sends its starter. */
+  stopped: (name: string) => `The helper ${name} was stopped before it sent a result.`,
+  /** A helper's question, and the command that answers it. member names the member that asks, in a helper with more than one. */
+  asks: (name: string, id: string, member: string | undefined, handsOff: boolean) =>
+    `The helper ${name}, run ${id}, asks the question below and waits for your answer. Answer with: sous tell ${id}${member === undefined ? "" : ` ${member}`} "<answer>". ${
+      handsOff ? "Nobody else answers in this run, so decide, write what you assumed in the notes, and answer." : "If only the person can answer, ask them with handoff, then pass the answer on."
+    }`,
+  /**
+   * What the helper's run is now. worktree is the branch and folder of a done helper that worked in
+   * a worktree of its own, and unread a message of the member's that the helper ended before it read.
+   */
+  is: (name: string, id: string, status: Shown, worktree?: { branch: string; folder: string }, unread?: string) => {
+    const now: Record<Shown, string> = {
+      done: `is done.${worktree ? ` It worked on the branch ${worktree.branch} in ${worktree.folder}.` : ""}`,
+      failed: "failed.",
+      stopped: `is stopped. sous resume ${id} lets it go on.`,
+      interrupted: `is interrupted. sous resume ${id} lets it go on.`,
+      running: "works again.",
+      waiting: "works again.",
+    };
+    return `The helper ${name}, run ${id}, ${now[status]}${unread === undefined ? "" : ` It ended before it read your message: "${unread.slice(0, 200)}"`}`;
+  },
+  /** The member's helpers that still work, of all it has, and those whose question waits for its answer. */
+  count: (working: string[], total: number, waits: string[]) => {
+    const still =
+      working.length === 0
+        ? "No helper of yours still works."
+        : total === 1
+          ? `Your one helper still works: ${working[0]}.`
+          : `${working.length} of your ${total} helpers still ${working.length === 1 ? "works" : "work"}: ${working.join(", ")}.`;
+    return [still, ...waits.map((name) => `${name} waits for your answer.`)].join(" ");
+  },
+};
+
+/** The sentences of a turn's note on the member's helpers: one for each message from a helper, by its seq, and the count. */
+export interface HelperNotes {
+  said: Map<number, string>;
+  count?: string;
 }
 
 /** A turn's prompt, its note, the messages it carries, and whether the session has the brief after it. */
@@ -222,6 +268,9 @@ const briefPart = (brief: string) => `The brief of this run, from the person who
  * A message from the person that a member's sous tell wrote names that member, as fromSentence
  * says. parent is the receiver's run's parent, for that sentence.
  *
+ * helpers holds what the note says of the member's helpers. A message's sentences go first in its
+ * part, and the count goes once, in the last part, before the sentence that names the sender.
+ *
  * takesNote says whether the program keeps the note of a prompt. When it drops it, such as for
  * Codex's /compact, the earlier waiting messages go first in a turn of their own, and the prompt
  * then goes alone.
@@ -230,7 +279,7 @@ export function turnPrompt(
   waiting: Message[],
   briefed: boolean,
   brief: string | undefined,
-  options: { goOn?: boolean; takesNote?: (prompt: string) => boolean; parent?: RunRecord["parent"] } = {},
+  options: { goOn?: boolean; takesNote?: (prompt: string) => boolean; parent?: RunRecord["parent"]; helpers?: HelperNotes } = {},
 ): TurnPrompt {
   const last = waiting.at(-1);
   const giveBrief = !briefed && brief !== undefined;
@@ -247,11 +296,14 @@ export function turnPrompt(
   }
   const parts: string[] = [];
   if (giveBrief && !last.brief) parts.push(briefPart(brief));
+  const said = (message: Message) => options.helpers?.said.get(message.seq);
   for (const message of earlier) {
-    if (!message.brief) parts.push(`An earlier message to you, from ${message.from}:\n\n${deliveredText(message)}`);
+    if (!message.brief) parts.push([said(message), `An earlier message to you, from ${message.from}:\n\n${deliveredText(message)}`].filter(Boolean).join("\n\n"));
   }
   if (last.brief) parts.push(`The message below is the brief of this run, from ${last.from}.`);
-  else if (last.from === PERSON && last.by) parts.push(fromSentence(last.by, options.parent));
-  else parts.push(`The message below is from ${last.from}.`);
+  else {
+    const from = last.from === PERSON && last.by ? fromSentence(last.by, options.parent) : `The message below is from ${last.from}.`;
+    parts.push([said(last), options.helpers?.count, from].filter(Boolean).join(" "));
+  }
   return { prompt, note: parts.join("\n\n---\n\n"), seqs: waiting.map((m) => m.seq), briefed: giveBrief || last.brief ? true : briefed };
 }

@@ -301,6 +301,21 @@ export function turnsOf(lines: FakeLine[], member: string): FakeLine[] {
   return lines.filter((line) => line.system?.startsWith(`You are ${member},`));
 }
 
+/** The member's turn whose prompt is `prompt`, once it is logged. The member is agent unless the call names another. */
+export async function turnOn(w: World, prompt: string, member = "agent"): Promise<FakeLine> {
+  await w.until(`${member}'s turn on "${prompt}"`, () => turnsOf(w.turns(), member).some((turn) => promptOf(turn) === prompt));
+  return turnsOf(w.turns(), member).find((turn) => promptOf(turn) === prompt)!;
+}
+
+/** A shell command that waits until the file `name` is in the world's folder, so a turn that runs it waits there. */
+export const waitFor = (w: World, name: string) => `while [ ! -f '${join(w.dir, name)}' ]; do sleep 0.1; done`;
+
+/** Makes the file `name` in the world's folder, which a hold or waitFor waits for. */
+export const release = (w: World, name: string) => writeFileSync(join(w.dir, name), "");
+
+/** The texts of the steers the fakes logged in `state`, oldest first. */
+export const steers = (w: World, state: "queued" | "read") => w.log().flatMap((line) => (line.steer !== undefined && line.state === state ? [(line.steer as { text: string }).text] : []));
+
 /** Waits for the member's first turn to be logged, and gives the start calls of its turns so far, in order. */
 export async function firstStarts(w: World, member: string): Promise<FakeCall[]> {
   await w.until(`${member}'s first turn`, () => turnsOf(w.turns(), member).length > 0);
@@ -318,6 +333,9 @@ export function repliesOf(calls: FakeCall[]): Array<[boolean, string | undefined
 export function workflowText(frontmatter: string[], brief: string): string {
   return ["---", ...frontmatter, "---", brief, ""].join("\n");
 }
+
+/** A workflow whose reviewer hands its draft to the person on a route that needs approval. */
+export const REVIEW = workflowText(["team:", "  reviewer:", "    to:", "      person: { approval: true }", "      done: {}"], "Review the change.");
 
 /**
  * The sentence start adds to a workflow file's problems when the helper's name it gives breaks the
@@ -369,6 +387,15 @@ export async function startedHelper(w: World, id: string): Promise<NonNullable<R
   return recordOf(w, id).helpers![0]!;
 }
 
+/** The run's helpers by name, once it lists `count` of them and each helper's record is there. */
+export async function helpersBy(w: World, id: string, count: number): Promise<Record<string, string>> {
+  await w.until(`run ${id} to start ${count} helpers`, () => {
+    const helpers = recordOf(w, id).helpers ?? [];
+    return helpers.length === count && helpers.every((helper) => readMessages(runOf(w, helper.id)).length > 0);
+  });
+  return Object.fromEntries(recordOf(w, id).helpers!.map((helper) => [helper.name, helper.id]));
+}
+
 /** The files of a run in the world's home. */
 export function runOf(w: World, id: string): RunPaths {
   return runPaths(homePaths(w.home), id);
@@ -385,6 +412,9 @@ export function recordOf(w: World, id: string): RunRecord {
 export function thread(w: World, id: string): Array<[number, string, string, string]> {
   return readMessages(runOf(w, id)).map((m) => [m.seq, m.from, m.to, m.text]);
 }
+
+/** The run's messages from `name`, as [to, text, by] rows. */
+export const messagesFrom = (w: World, id: string, name: string) => readMessages(runOf(w, id)).filter((m) => m.from === name).map((m) => [m.to, m.text, m.by]);
 
 /** Starts a run with --wait --json and gives what it printed. */
 export async function runToEnd(w: World, ...args: string[]): Promise<{ id: string; status: string; result?: string; reason?: string }> {

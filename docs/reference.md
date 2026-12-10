@@ -12,7 +12,7 @@ Everything your agent and the page do is a command you can type. `sous help` lis
 | --- | --- |
 | `sous run "<prompt>"` | starts one session. `--team a,b` starts a chain of agents |
 | `sous run <workflow> --<input> <value>` | starts a workflow |
-| `sous status [run]` | lists what needs you first, then what runs, or shows one run's thread |
+| `sous status [run] [--tree]` | lists what needs you first, then what runs, or shows one run's thread. `--tree <run>` shows the run and its helpers at every depth, one line each |
 | `sous log <run> [-f]` | prints the messages in full, and `-f` follows the run |
 | `sous wait <run> [--timeout N]` | waits for the run, and its exit code says why it returned |
 | `sous tell <run> [member] "<text>"` | answers a question, or tells members something, also while a turn runs |
@@ -293,6 +293,38 @@ the `start` tool.
 - A helper keeps its starter's `--hands-off` and `--env-file`, and gets no overseer. In a hands-off
   run, the starter's thread shows each question a helper sent it with the member that answers in
   your place, and the run's result ends with the notes file.
+- A helper's message reaches its starter as the helper wrote it. sous puts what happened in the
+  turn's note, before "The message below is from p-sonnet.", and ends with a count of the
+  member's helpers that still work:
+
+  ```text
+  The helper p-sonnet, run H2, is done. 2 of your 3 helpers still work: p-opus, p-codex. The
+  message below is from p-sonnet.
+  ```
+
+  A helper in a worktree of its own adds "It worked on the branch sous/<id> in <folder>." A
+  helper that failed, was stopped or was resumed says so, and one that ended before it read the
+  starter's last message quotes its first 200 characters. A helper's question comes with the
+  command that answers it, `sous tell <id> "<answer>"`, with the member that asks when the helper
+  has more than one, and the count adds "migrator waits for your answer."
+- `sous stop <helper>` stops that helper and its own helpers, and tells the member that started
+  it: "The helper migrator was stopped before it sent a result." The page's Stop does the same.
+  That member no longer waits for it. A resume of the starter's run leaves it stopped, and
+  `sous resume <helper>` brings it back. A stop of the starter's run stops its helpers and tells
+  nobody.
+- `sous status --tree <run>` prints the run and its helpers at every depth. Each line has the
+  helper's name, its harness, model and effort, or its workflow and number of members, the
+  `worktree` mark, the member a question went to, and what its line in `sous status` says:
+
+  ```text
+  20261208-100000-aaaa  running      (claude, worktree): Build the cache.
+    20261208-141530-a1b2  done         p-opus (claude opus high, worktree): The proposal is in proposals/opus.md.
+    20261208-141531-c3d4  running      fix-loop (workflow fix-loop, 2 members): Fix the flaky test.
+      20261208-141532-e5f6  waiting      deep (codex gpt-6) asks fixer: Which log file?
+  ```
+
+  `--json` prints a JSON array, one object for each run of the tree, with `id`, `name`, `starter`,
+  `depth`, `status`, `kind`, `members`, `place`, `branch`, `folder`, `why`, `asks` and `says`.
 - The reply to a start that worked names the helper's run, what it runs with each member's
   program, model and effort, and where it works: "Started the helper p-codex, run
   20261208-141532-e5f6: a plain session on Codex, high, since no workflow or agent is named
@@ -550,7 +582,8 @@ back, or an approval in a helper. A helper that waits for the run's answer has n
 back either. With no such helper, `sous wait` returns for the run's own question only once the run
 waits, as before. For a helper's approval it prints "It is in run <helper>, a helper of run <run>,
 which still runs.", and its JSON holds `helper`, the run to answer. A helper's other questions go to
-its starter, so `sous wait` goes on waiting through them.
+its starter, so `sous wait` goes on waiting through them. `sous wait` on the helper itself exits 3
+while it waits for its starter's answer, since the helper's run waits.
 
 The skill in [`packages/cli/skill/sous/SKILL.md`](../packages/cli/skill/sous/SKILL.md) tells an
 agent how to drive sous: which kind of run to start, one run from start to end, when to answer for

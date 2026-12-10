@@ -25,6 +25,9 @@ const STATUS_WORD: Record<RunStatus, string> = {
   interrupted: "Interrupted",
 };
 
+/** The run's status word. A helper's question that is no approval went to the member that started it, so the helper waits for that member, not for you. */
+const statusWord = (run: Run) => (run.status === "waiting" && !run.needsYou && run.parent ? `Waits for ${run.parent.member}` : STATUS_WORD[run.status]);
+
 /** A run act's mutation, which shows a refused POST's err as a toast. */
 function useAct(id: string, act: RunAct, onDone?: () => void) {
   const toast = useToast();
@@ -183,7 +186,7 @@ export function RunHead({ run, tab, onTab }: { run: Run; tab: RunTab; onTab: (ta
       <div className="meta">
         <span>
           <RunIcon status={run.status} />
-          <b>{STATUS_WORD[run.status]}</b>
+          <b>{statusWord(run)}</b>
         </span>
         {run.holder?.state === "joined" ? (
           <span>

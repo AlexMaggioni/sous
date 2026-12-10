@@ -10,7 +10,7 @@ import { existsSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { readMembers, readMessages, readThread } from "../src/store.js";
-import { alive, handoff, holdLock, promptOf, recordOf, runOf, start, startCall, startedHelper, turnsOf, world, type FakeRule, type World } from "./helpers/world.js";
+import { alive, handoff, holdLock, promptOf, recordOf, REVIEW, runOf, start, startCall, startedHelper, turnsOf, world, type FakeRule, type World } from "./helpers/world.js";
 
 // A file URL, so a path with a space stays one word of NODE_OPTIONS.
 const KILLER = new URL("./helpers/kill-after-save.mjs", import.meta.url).href;
@@ -155,7 +155,7 @@ test("a helper's handoff on a route that needs approval waits for the person, an
     { system: "You are reviewer,", match: "^Review the change\\.$", calls: [handoff("Draft: the change is safe.", "person")], answer: "Asked." },
     { system: "You are reviewer,", match: "^Approved\\.$", calls: [handoff("Reviewed.", "done")], answer: "Done." },
   ]);
-  w.workflow("review", ["---", "team:", "  reviewer:", "    to:", "      person: { approval: true }", "      done: {}", "---", "Review the change.", ""].join("\n"));
+  w.workflow("review", REVIEW);
   const id = await start(w, "Ship the release.");
   const helper = await startedHelper(w, id);
   await w.until("the review to wait for the person", () => recordOf(w, helper.id).status === "waiting");

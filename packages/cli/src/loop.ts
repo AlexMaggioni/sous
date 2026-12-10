@@ -30,7 +30,7 @@ import type { Harness, HarnessFailure, Steer, Step } from "@sous-run/harnesses";
 import { runCommand } from "./command.js";
 import type { Endpoint, HandoffArgs, StartArgs } from "./endpoint.js";
 import { commandEnv, runEnv } from "./env.js";
-import { deliverHelpers, forwardQuestions, pendingHelpers, startHelper } from "./helpers.js";
+import { deliverHelpers, forwardQuestions, helperNotes, pendingHelpers, startHelper } from "./helpers.js";
 import type { HomePaths } from "./home.js";
 import { copyInto, makePlace, memberPlaceId, notesPath, worktreeBranch } from "./place.js";
 import type { Asked, Offers } from "./settings.js";
@@ -293,7 +293,8 @@ async function work(name: string, record: RunRecord, one: Live, options: LoopOpt
       // command that writes needs an escalated request there, and the branch HEAD names.
       const codexBranch = agent.program === "codex" ? worktreeBranch(folder) : undefined;
       const brief = record.setup && name === SETUP ? undefined : record.brief;
-      const shaped = turnPrompt(waiting, saved.briefed === true, brief, { goOn: saved.goOn === true, takesNote: (prompt) => harness.takesNote?.(prompt) ?? true, parent: record.parent });
+      const notes = { parent: record.parent, helpers: helperNotes(run, name, waiting) };
+      const shaped = turnPrompt(waiting, saved.briefed === true, brief, { goOn: saved.goOn === true, takesNote: (prompt) => harness.takesNote?.(prompt) ?? true, ...notes });
       const cut = new AbortController();
       const turnSignal = AbortSignal.any([signal, cut.signal]);
       Object.assign(one, { cut, signal: turnSignal, cuttable: false, seqs: new Set(shaped.seqs) });

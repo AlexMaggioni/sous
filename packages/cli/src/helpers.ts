@@ -24,11 +24,18 @@
 //   name breaks the rule of NAME does not start.
 // - The starter's loop delivers a helper's done or failed ending as a message from the helper to
 //   the member that started it. A helper counts as pending until then, also while it waits for the
-//   person, was stopped or was interrupted, and the starter's run keeps running meanwhile.
+//   person, was stopped with its starter or was interrupted, and the starter's run keeps running
+//   meanwhile.
+// - A stop of the helper alone, by sous stop or the page, tells the member that started it with a
+//   message from the helper, and counts as its ending: the helper is no longer pending, and a
+//   resume of its starter's tree leaves it stopped. sous resume <helper> brings it back, and its
+//   next ending is delivered as any other. A stop of the starter's run tells nobody.
 // - A helper's question to the person goes to the member that started it, unless its route needs
 //   approval. The starter's loop sends each one on, once, as a message from the helper whose by
 //   names the helper's run and the member that asks. The question stays open in the helper's
 //   thread, so the person may answer it first, and then it is not sent on.
+// - The note of the turn that reads a helper's message says what is true of the helper when the
+//   turn starts, and how many of the member's helpers still work. Nothing of it is stored.
 
 import { basename, dirname, resolve } from "node:path";
 import { resolveTeam } from "./agents.js";
@@ -38,7 +45,7 @@ import type { HomePaths } from "./home.js";
 import { hasCommit } from "./place.js";
 import { launchRun, loadWorkflow, stopRun, type Launch } from "./runs.js";
 import { applySettings, checkedSettings, type Asked, type Offers, type Setting } from "./settings.js";
-import { personQuestions } from "./show.js";
+import { helperMembers, openQuestions, personQuestions, shownStatus, starterRun } from "./show.js";
 import {
   appendMessage,
   appendRefused,
@@ -51,10 +58,11 @@ import {
   updateRecord,
   type Helper,
   type Message,
+  type RunMember,
   type RunPaths,
   type RunRecord,
 } from "./store.js";
-import { FILE_NAME, helperPlace, helperShape, replies, type Reply } from "./words.js";
+import { FILE_NAME, helperNote, helperPlace, helperShape, replies, type HelperNotes, type Reply } from "./words.js";
 import { DONE, isInputs, isPlace, PERSON, workflowNames, type Team } from "./workflow.js";
 
 /** A helper's name: letters, digits, dashes and underscores, so it is also a file name. */
@@ -221,14 +229,21 @@ function failUnstarted(child: RunPaths, reason: string): RunRecord | undefined {
 /** True when the helper's ending went to its starter, or has to: it ended done or failed. */
 const ended = (child: RunRecord) => child.status === "done" || child.status === "failed";
 
+/** True when the helper was stopped alone: its stop went to its starter, as its ending. */
+const stoppedAlone = (helper: Helper, child: RunRecord) => child.status === "stopped" && helper.delivered === child.endedAt;
+
+/** True while the member that started the helper waits for its ending: it has not got it yet, and the helper was not stopped alone. */
+const pending = (helper: Helper, child: RunRecord) => !((ended(child) || child.status === "stopped") && helper.delivered === child.endedAt);
+
 /** The members of the run with a helper whose ending they have not got yet. A helper whose run is gone counts for none. */
 export function pendingHelpers(run: RunPaths): Set<string> {
-  const pending = new Set<string>();
-  for (const helper of readRecord(run)!.helpers ?? []) {
-    const child = readRecord(helperRun(run, helper.id));
-    if (child && !(ended(child) && helper.delivered === child.endedAt)) pending.add(helper.member);
-  }
-  return pending;
+  return new Set(helpersOf(run).flatMap(({ helper, record }) => (pending(helper, record) ? [helper.member] : [])));
+}
+
+/** Writes the helper's ending to the member that started it, as a message from the helper, and marks it delivered. Runs under the starter's lock. */
+function sendEnding(run: RunPaths, helper: Helper, text: string, endedAt: string | undefined): void {
+  appendMessage(run, helper.name, helper.member, text);
+  updateRecord(run, (r) => (r.helpers!.find((h) => h.id === helper.id)!.delivered = endedAt));
 }
 
 /**
@@ -244,12 +259,61 @@ export function deliverHelpers(run: RunPaths): boolean {
       const now = readRecord(run)!.helpers!.find((h) => h.id === helper.id)!;
       if (now.delivered === child.endedAt) return;
       const text = child.status === "done" ? (child.result ?? "") : `The helper ${helper.name} failed: ${child.reason ?? "it gave no reason."}`;
-      appendMessage(run, helper.name, helper.member, text);
-      updateRecord(run, (r) => (r.helpers!.find((h) => h.id === helper.id)!.delivered = child.endedAt));
+      sendEnding(run, helper, text, child.endedAt);
     });
     sent = true;
   }
   return sent;
+}
+
+/**
+ * Tells the member that started the run that it was stopped alone, after sous stop or the page's
+ * Stop of the run: a message from the helper, and its delivered set to its endedAt, in one locked
+ * change of its starter's run. A starter's run that is done or failed, a run that is no helper or
+ * did not stop, and a stop its starter knows already tell nobody. Gives the member it told.
+ */
+export function tellStopped(run: RunPaths): RunMember | undefined {
+  const starter = starterRun(run);
+  if (!starter) return undefined;
+  return locked(starter, () => {
+    const record = readRecord(starter)!;
+    const helper = record.helpers?.find((h) => h.id === run.id);
+    const child = readRecord(run)!;
+    if (record.status === "done" || record.status === "failed" || !helper || child.status !== "stopped" || helper.delivered === child.endedAt) return undefined;
+    sendEnding(starter, helper, helperNote.stopped(helper.name), child.endedAt);
+    return { run: starter.id, member: helper.member };
+  });
+}
+
+/**
+ * What the note of `member`'s turn says of its helpers, as words.ts helperNote words it: for each
+ * waiting message from one of them, its question note, or what is true of its run now, with a
+ * message of the member's it ended before it read. When one came, the count of the member's
+ * helpers that still work, with those whose question waits for the member's answer.
+ */
+export function helperNotes(run: RunPaths, member: string, waiting: Message[]): HelperNotes {
+  const mine = helpersOf(run).filter(({ helper }) => helper.member === member);
+  const said = new Map<number, string>();
+  for (const message of waiting) {
+    const found = mine.find(({ helper }) => helper.name === message.from);
+    if (!found) continue;
+    const child = found.record;
+    const status = shownStatus(child);
+    if (message.by) {
+      const asker = helperMembers(child).length > 1 ? message.by.member : undefined;
+      said.set(message.seq, helperNote.asks(found.helper.name, child.id, asker, readRecord(run)!.handsOff === true));
+      continue;
+    }
+    const worktree = status === "done" && child.place === "worktree" && child.branch ? { branch: child.branch, folder: child.folder } : undefined;
+    const yours = (m: Message) => m.from === PERSON && !m.read && m.by?.run === run.id && m.by.member === member;
+    const unread = ["done", "failed", "stopped"].includes(status) ? readMessages(found.run).filter(yours).at(-1)?.text : undefined;
+    said.set(message.seq, helperNote.is(found.helper.name, child.id, status, worktree, unread));
+  }
+  if (said.size === 0) return { said };
+  const working = mine.filter(({ helper, record }) => pending(helper, record));
+  const waits = working.filter(({ run: child, helper }) => openQuestions(child).some((m) => !m.approval && m.seq <= (helper.asked ?? 0)));
+  const names = (list: typeof mine) => list.map(({ helper }) => helper.name);
+  return { said, count: helperNote.count(names(working), mine.length, names(waits)) };
 }
 
 /**
@@ -296,27 +360,34 @@ export function treeQuestion(run: RunPaths): { question: Message; helper?: strin
   return undefined;
 }
 
-/** The run's own helpers, in the order they started, each with its run. Helpers whose run is gone are left out. */
-export function helpersOf(run: RunPaths): Array<{ run: RunPaths; helper: Helper }> {
+/** The run's own helpers, in the order they started, each with its run and its record as read now. Helpers whose run is gone are left out. */
+export function helpersOf(run: RunPaths): Array<{ run: RunPaths; helper: Helper; record: RunRecord }> {
   return (readRecord(run)?.helpers ?? []).flatMap((helper) => {
     const child = helperRun(run, helper.id);
-    return readRecord(child) ? [{ run: child, helper }] : [];
+    const record = readRecord(child);
+    return record ? [{ run: child, helper, record }] : [];
   });
 }
 
-/** The run's helpers, each with its own helpers after it, depth first, with their depth under the run. Helpers whose run is gone are left out. */
-export function helperTree(run: RunPaths, depth = 1): Array<{ run: RunPaths; helper: Helper; depth: number }> {
-  return helpersOf(run).flatMap(({ run: child, helper }) => [{ run: child, helper, depth }, ...helperTree(child, depth + 1)]);
+/** The run's helpers, each with its own helpers after it, depth first, with their record and their depth under the run. Helpers whose run is gone are left out. */
+export function helperTree(run: RunPaths, depth = 1): Array<{ run: RunPaths; helper: Helper; record: RunRecord; depth: number }> {
+  return helpersOf(run).flatMap((one) => [{ ...one, depth }, ...helperTree(one.run, depth + 1)]);
+}
+
+/** The helpers a resume of the run's tree brings back, in helperTree's order: each that was stopped or interrupted, but none stopped alone, nor any helper below one. */
+export function resumedHelpers(run: RunPaths): Array<{ run: RunPaths; helper: Helper }> {
+  const left = new Set<string>();
+  return helperTree(run).filter(({ run: child, helper, record }) => {
+    if (left.has(record.parent!.run) || stoppedAlone(helper, record)) left.add(child.id);
+    return !left.has(child.id) && ["stopped", "interrupted"].includes(shownStatus(record));
+  });
 }
 
 /** The runs no other run started, newest first. A helper whose starter is gone is one of them. */
 export function topRuns(home: Pick<HomePaths, "runs">): RunPaths[] {
   return listRuns(home)
     .map((id) => runPaths(home, id))
-    .filter((run) => {
-      const parent = readRecord(run)?.parent;
-      return parent === undefined || !readRecord(runPaths(home, parent.run));
-    });
+    .filter((run) => !starterRun(run));
 }
 
 /** Stops the run, then each of its helpers, so none of them goes on without the others. */

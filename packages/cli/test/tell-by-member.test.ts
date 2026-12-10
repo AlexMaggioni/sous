@@ -9,10 +9,7 @@ import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { readMessages } from "../src/store.js";
-import { handoff, recordOf, runOf, runToEnd, sousAs, start, startCall, turnsOf, world, type World } from "./helpers/world.js";
-
-/** The texts of the steers the fakes logged in `state`, oldest first. */
-const steers = (w: World, state: "queued" | "read") => w.log().flatMap((line) => (line.steer !== undefined && line.state === state ? [(line.steer as { text: string }).text] : []));
+import { handoff, recordOf, runOf, runToEnd, sousAs, start, startCall, steers, turnsOf, world, type World } from "./helpers/world.js";
 
 /** A run of the member agent that ends at once, so its id can sign a tell. */
 async function otherRun(w: World): Promise<string> {
