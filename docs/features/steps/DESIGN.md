@@ -279,7 +279,9 @@ A workflow step has `workflow`:
 
 A parallel step has `parallel`, a list of branches. A branch has an `id` and the keys of one
 agent step, one script step or one workflow step, without `to`, `on_fail` and `max_entries`.
-A branch with more than one step is a `workflow`.
+A branch with more than one step is a `workflow`. A branch written as one step is a plan of that
+one step, named by the branch's id, and it takes the `context` of the workflow that holds the
+parallel step.
 
 ### 3.5 What the file no longer takes
 
@@ -375,7 +377,9 @@ So an existing Claude Code or Codex agent file stays usable by name. From a Clau
 takes the body, `model`, `effort`, `tools`, `disallowedTools`, `skills`, the inline servers of
 `mcpServers` and `avatar`, and the harness is `claude`. From a Codex file it takes
 `developer_instructions`, `model`, `model_reasoning_effort` and `avatar`, and the harness is
-`codex`. A name with no file is a problem. Today such a name runs as a plain session, which hides
+`codex`. When a Claude Code file lists `tools` and has inline servers, sous adds
+`mcp__<server>` for each of those servers to the allow list, so the servers the file names can
+run. A name with no file is a problem. Today such a name runs as a plain session, which hides
 a typo. A step that wants a plain session leaves `agent` out.
 
 ### 4.3 How a session gets its settings
@@ -423,8 +427,13 @@ The settings of an agent step come from five layers. The first that sets a value
 
 `--set [<step>.]<key>=<value>` on `sous run` and `sous resume` sits above all five for one run,
 for `model` and `effort`. `--set harness=` works on `sous run` only, and only for a step whose
-agent file names no harness, as today: a session cannot move to another program. `<step>` is a
-step's id in the run's own workflow. The form with no step sets every agent step of it.
+agent file names no harness, as today: a session cannot move to another program. On `sous resume`
+it is refused with "--set harness=<value>: a session cannot move to another program, so sous
+resume takes model and effort only." A resume's settings change the plan in `run.json` for the
+rest of the run, under the run's lock. `<step>` is the id of an agent step or a parallel step in
+the run's own workflow, and a parallel step's setting reaches each of its branches. The form with
+no step sets every agent step of the run's own workflow and of its parallel steps' branches. A
+`--set` never reaches into a nested workflow, whose steps keep their own layers.
 
 A nested workflow's steps take that workflow's own `defaults`, then the project's and the user's.
 The `defaults` of the workflow that contains it do not reach into it.
@@ -438,9 +447,10 @@ The `defaults` of the workflow that contains it do not reach into it.
 
 `harness`, `model`, `effort`, `agent` and `helpers` take the first value set. `skills`,
 `mcp_servers` and the two `tools` lists add up across the layers, and for a server of the same
-name the higher layer wins. A harness the agent file names cannot be changed by a lower layer, and
-a step that sets another one is a problem, since an agent file written for one program's tools
-would run on the other.
+name the higher layer wins. When the agent file names a harness, that harness holds for every step
+that runs the agent. A step or a `--set` that names another harness for it is a problem, since an
+agent file written for one program's tools would run on the other. A Claude Code agent file names
+`claude`, and a Codex one names `codex`.
 
 The project's `.sous/config.json` also takes `copy`, `setup` and `teardown` (6.9). The user's
 `~/.sous/config.json` also takes `claudePath`, `codexPath`, `port` and `notifications`.
@@ -1549,6 +1559,27 @@ Each choice the scope left open, the option taken, and why.
     then runs the same nested as alone.
 36. The acceptance scenario runs in a clean home with the packed package, which stands in for a
     fresh machine.
+37. A run started from a prompt has a plan named `main`, with one step.
+38. A script step has `to` and `on_fail`, and a workflow step and a parallel step have one exit.
+    Only an agent picks among exits, and these steps have no agent.
+39. The project's `copy` list comes before the workflow's. A nested workflow's `place` and `copy`
+    do not count, since the run has one place, chosen at its start.
+40. A workflow name is looked up in the project, then in the home, and in each as `.yaml`, `.yml`,
+    then `.md`, so that a 0.2.0 file gets its own sentence. In `check`, a workflow wins over an
+    agent of the same name.
+41. A bad `.sous/config.json` stops `check` and `run` with its problem. Keys it does not know are
+    left alone, so a newer sous can add one.
+42. In a project with no commit, every script is copied from the project folder, with the warning
+    "The project is no git repository with a commit, so sous copies the script X from the project
+    folder."
+43. `check` skips the root workflow's required inputs, which only `run` has. An exit to a step
+    that does not exist counts as reaching `done` in the reachability walk, since it is already a
+    problem of its own.
+44. An agent checked alone runs on the harness its file names, else on Claude Code.
+45. A resume's `--set` changes the plan in `run.json` for the rest of the run. The plan is frozen
+    against the workflow file, not against the person who runs it.
+46. sous adds `mcp__<server>` to a Claude Code agent file's `tools` list for each of its inline
+    servers, so a file that names a server can use it.
 
 ## 16. Risks and what is left out
 
