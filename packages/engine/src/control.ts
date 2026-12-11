@@ -177,8 +177,8 @@ export async function stopRun(home: HomePaths, id: string): Promise<RunRecord> {
   }
 }
 
-/** The entry `wanted` names for a hold: the path, or for a bare step id its current or last entry. */
-function heldPath(state: RunState, wanted: string): string {
+/** The entry `wanted` names: the path, or for a bare step id its current or last entry. */
+export function entryPath(state: RunState, wanted: string): string {
   const { step, n } = entryPart(wanted);
   if (n !== undefined) return wanted;
   const current = state.frames[""]?.current;
@@ -208,7 +208,7 @@ export async function holdEntry(home: HomePaths, id: string, request: HoldReques
   withRun(run, () => {
     const now = recordOf(home, id);
     const state = readState(run);
-    const path = heldPath(state, request.entry);
+    const path = entryPath(state, request.entry);
     if (!sessionIdOf(run, now, state, path)) throw new Problem(`${path} has no session yet, so there is nothing to join.`);
     const hold = readHold(run);
     if (hold && alive(hold.pid) && hold.pid !== request.pid) throw new Problem(`Process ${hold.pid} holds the session of ${hold.entry} already.`);
@@ -223,6 +223,6 @@ export function releaseHold(home: HomePaths, id: string, request: ReleaseRequest
   recordOf(home, id);
   withRun(run, () => {
     const hold = readHold(run);
-    if (hold && hold.entry === heldPath(readState(run), request.entry)) writeHold(run, undefined);
+    if (hold && hold.entry === entryPath(readState(run), request.entry)) writeHold(run, undefined);
   });
 }

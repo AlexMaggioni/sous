@@ -4,6 +4,7 @@
 // the run's lock, and the views read them.
 
 import type { Harness } from "@sous-run/harnesses";
+import type { TranscriptLine } from "@sous-run/sdk";
 import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import type { PlanStep } from "./plan.js";
@@ -102,6 +103,29 @@ export function appendTranscript(run: RunPaths, path: string, turn: number, line
   const dir = entryDir(run, path);
   mkdirSync(dir, { recursive: true });
   appendFileSync(join(dir, "transcript.jsonl"), `${JSON.stringify({ turn, ...line })}\n`);
+}
+
+/**
+ * The lines of the entry's transcript after the first `after`, without the turn each came in. A
+ * last line still being written is left out. An entry with no transcript has none.
+ */
+export function readTranscript(run: RunPaths, path: string, after = 0): TranscriptLine[] {
+  let text: string;
+  try {
+    text = readFileSync(join(entryDir(run, path), "transcript.jsonl"), "utf8");
+  } catch {
+    return [];
+  }
+  return text
+    .split("\n")
+    .slice(0, -1)
+    .filter(Boolean)
+    .slice(after)
+    .map((text) => {
+      const line = JSON.parse(text) as TranscriptLine & { turn?: number };
+      delete line.turn;
+      return line;
+    });
 }
 
 function writeText(file: string, text: string): void {
