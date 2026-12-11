@@ -612,6 +612,15 @@ The reply is one of:
 - in a hands-off run: "Nobody is available. Decide yourself, write what you assumed in the notes,
   and go on." The call is not accepted, and the question is kept in the run's events.
 
+These calls are refused:
+
+- an empty question: "The question is empty. Write it in `question`."
+- a second question in one entry: "You asked already. End your turn now. The answer comes as your
+  next message."
+- a question after the entry handed off: "You handed off already, so there is nobody to ask. End
+  your turn now."
+- a call when no turn of the session runs: "No turn of yours runs now, so there is nobody to ask."
+
 The tools `start` and `tell` are in 8.3.
 
 ### 5.5 The endpoint
@@ -731,7 +740,15 @@ move. The worker then ends, as today, and the call that answers starts a new one
 
 `--hands-off` makes `ask` reply that nobody is available. `--overseer <agent>` sends each question
 to a session of that agent in the root frame. The agent is found as a step's `agent` is (4.2), and
-its settings come from its file and the layers below it, as for a step that names it. Its message says which step asks, and its handoff
+its settings come from its file and the layers below it, as for a step that names it.
+
+The overseer's session is the entry `~overseer` of the root frame. Its first message is the run's
+`context`, if any, then "You are the overseer of this run of the workflow <workflow>. You answer
+the questions of its steps in the person's place." Each question then comes as "The step <step>
+asks this question, in its entry <entry>:", the question, and "When you have the answer, call the
+tool handoff with it as your message. It goes to the step that asked." Its handoff replies
+"Handed off. Your answer goes to the step <step>. End your turn now: nothing you write after this
+reaches anyone." Its message says which step asks, and its handoff
 message is the answer. Neither changes an approval step.
 
 ### 6.8 Steering, stop and resume
@@ -740,7 +757,10 @@ message is the answer. Neither changes an approval step.
 asked a question. It reaches a running turn at the agent's next tool call, through the harness's
 steer, as today. For an entry that asked, it is the answer. With several entries at work or
 asking, the command needs the entry, and without it the command is refused with the list. A tell
-to an entry that ended, or to an approval, is refused with what the run is doing.
+to an entry that ended, or to an approval, is refused with what the run is doing. A tell to a run
+that is stopped, blocked, failed or interrupted is kept for its current entry and sent when the run
+resumes, as today. Tells kept for one entry go one at a time, each as its own prompt, so a kept
+`/compact` still runs as a command.
 
 Wherever a command, an API call or an MCP tool takes an entry, it takes an entry path (7.1). A
 path whose last part has no number, such as `implement` or `wrap-up.1/summary`, means the step's
@@ -764,7 +784,8 @@ A run's status:
 | `failed` | A program failed, or the setup script did. The reason says which. |
 | `stopped` | `sous stop`, or the worker got SIGTERM or SIGINT. |
 
-A run whose record says `running` and whose worker is dead shows as `interrupted`, as today.
+A run whose record says `running` and whose worker is dead shows as `interrupted`, as today. Its
+entry at work then shows `stopped`.
 
 ### 6.9 Place, setup and teardown
 
@@ -841,6 +862,8 @@ all use it:
   `review.1/correctness/correctness.1`
 - a helper's frame is the starter's entry, then `~` and the helper's name:
   `implement.1/~scout/main.1`
+- the overseer's session is the entry `~overseer`, with its folder at `helpers/overseer/` in the
+  run's folder
 
 A frame's path is the same without the last part, and `""` for the root. An id that names a
 worktree or a git branch has every character outside letters, digits, dashes and underscores
@@ -977,7 +1000,9 @@ An agent starts a helper with the tool `start`, when its step's `helpers` allows
 | `ask` | Each start waits for the person's approval. |
 | `{ mode, max, depth }` | `mode` is one of the three. `max` caps the helpers one entry may start. Default 8. `depth` caps how deep helpers of helpers go below the step. Default 2. |
 
-`start` keeps today's inputs: `name`, `prompt`, `inputs`, `set`, `place` and `why`. `name` is a
+`start` keeps today's inputs: `name`, `prompt`, `inputs`, `set`, `place` and `why`. Its
+descriptions and those of `tell` lose today's words about members and run ids and speak of steps
+and helpers. `name` is a
 saved workflow, an agent, the path of a workflow file that ends in `.yaml` or `.yml`, or a name of
 the agent's choosing for a plain session. The helper is a child frame under the entry that started
 it. A second helper of one entry with a name already taken gets the name and a number, as today.
