@@ -194,7 +194,11 @@ test("the handoff scripts follow the exits on the next line, one or several", ()
     ].join("\n"),
   );
   assert.match(
+    entryNote({ workflow: "ticket", step: "implement", n: 1, exits, handoff: [".sous/scripts/a.sh", ".sous/scripts/b.sh"] }),
+    /It goes to the step review\.\nWhen you call handoff, sous first runs \.sous\/scripts\/a\.sh, then \.sous\/scripts\/b\.sh\. If one fails, you get its output and go on in this turn\.\n\nThe task/,
+  );
+  assert.match(
     entryNote({ workflow: "ticket", step: "implement", n: 1, exits, handoff: ["lint.sh", "pnpm test", "types.sh --strict"] }),
-    /It goes to the step review\.\nWhen you call handoff, sous runs lint\.sh, then pnpm test, then types\.sh --strict first\. If one fails, you get its output and go on in this turn\.\n\nThe task/,
+    /It goes to the step review\.\nWhen you call handoff, sous first runs lint\.sh, then pnpm test, then types\.sh --strict\. If one fails, you get its output and go on in this turn\.\n\nThe task/,
   );
 });

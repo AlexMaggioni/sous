@@ -105,6 +105,7 @@ test("wait exits 3 for a run that waits, 6 for a blocked one, 1 for a failed one
 test("a wrong call exits 2 with what is wrong, and a plan file that cannot be read exits 1", (t) => {
   const w = world(t);
   const file = planFile(w, plan("fix", [agent("fix", "Fix the bug.")]));
+  write(w.projectDir, { "w.yaml": "steps:\n  - id: a\n    prompt: Do it.\n" });
   const wrong: Array<[string[], string]> = [
     [["wait"], "wait takes one run id."],
     [["wait", "20261210-101500-3f9a"], "There is no run 20261210-101500-3f9a. sous status lists the runs."],
@@ -117,6 +118,8 @@ test("a wrong call exits 2 with what is wrong, and a plan file that cannot be re
     [["run", file, "--overseer"], "--overseer needs a value."],
     [["run", file, "--ticket", "T-1"], "Unknown option --ticket."],
     [["run", "Fix", "the bug.", "--ticket", "T-1"], "Unknown option --ticket. Inputs go with a workflow, and no workflow is named Fix."],
+    [["run", "nope.yaml", "--who", "Ada"], "Unknown option --who. Inputs go with a workflow, and no workflow is named nope.yaml."],
+    [["run", "Fix the login/logout bug", "--ticket", "T-1"], "Unknown option --ticket. Inputs go with a workflow, and no workflow is named Fix the login/logout bug."],
     [["run", "w.yaml", "more", "words"], "A workflow takes its inputs as --name value, not as more words: more words"],
     [["run", file, "--agent", "fixer"], "--agent goes with a prompt."],
     [["run", file, "--timeout", "5"], "--timeout goes with --wait."],
@@ -145,15 +148,15 @@ test("a wrong call exits 2 with what is wrong, and a plan file that cannot be re
   assert.deepEqual([empty.code, empty.out, empty.err], [1, "", `sous: The plan file ${notPlan} holds no plan. A plan has a name and at least one step.\n`]);
   const overseer = devIn(w, ["run", file, "--overseer", "gpt"]);
   assert.deepEqual([overseer.code, overseer.out, overseer.err], [1, "", `sous: The overseer agent gpt has no file. sous looks for it in .sous/agents, ${w.home.agents}, and the agents folders of Claude Code and Codex.\n`]);
-  const noFile = devIn(w, ["run", "nope.yaml"]);
-  assert.deepEqual([noFile.code, noFile.out, noFile.err], [1, "", "sous: nope.yaml is not there.\n"]);
 });
 
-test("run takes a workflow by its name or its path with --<input> and --set, or a prompt with --agent", async (t) => {
+test("run takes a workflow by its name or its path with --<input> and --set, or a prompt with --agent, and a first word that names no workflow and no file is a prompt", async (t) => {
   const w = world(t, [
     { match: "Greet Ada", calls: [handoff("Hello, Ada.")] },
     { match: "Greet Bo", calls: [handoff("Hello, Bo.")] },
     { match: "Fix the bug", calls: [handoff("Fixed the bug.")] },
+    { match: "nope\\.yaml$", calls: [handoff("There is no nope.yaml.")] },
+    { match: "Fix the login/logout bug$", calls: [handoff("Fixed the login.")] },
   ]);
   const greet = ".sous/workflows/greet.yaml";
   write(w.projectDir, {
@@ -184,6 +187,17 @@ test("run takes a workflow by its name or its path with --<input> and --set, or 
   assert.deepEqual([prompt.code, prompt.out], [0, "Fixed the bug.\n"], prompt.err);
   const step = w.record(idOf(prompt.err)).plan.steps[0] as AgentStep;
   assert.deepEqual([step.id, step.prompt, step.settings.agent, step.settings.instructions], ["main", "Fix the bug.", "fixer", "You fix bugs."]);
+
+  const prompts: Array<[string, string]> = [
+    ["nope.yaml", "There is no nope.yaml."],
+    ["Fix the login/logout bug", "Fixed the login."],
+  ];
+  for (const [words, result] of prompts) {
+    const ran = devIn(w, ["run", words, "--wait", "--place", "folder"]);
+    assert.deepEqual([ran.code, ran.out], [0, `${result}\n`], ran.err);
+    const main = w.record(idOf(ran.err)).plan.steps[0] as AgentStep;
+    assert.deepEqual([main.id, main.prompt], ["main", words], "the word is the prompt");
+  }
 });
 
 test("approve picks an exit of the approval that waits, resume takes --set, and wait --json prints the scripts", async (t) => {

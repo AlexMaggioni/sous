@@ -1,13 +1,13 @@
 // Script steps on the fakes with a real worker process (design 5.2, 6.2, 6.4 and 6.8): exit 0 takes
 // the step's exit, another code takes on_fail, a failure with no on_fail blocks the run until a
-// resume runs the script again, the next step's note, what the script reads, and a stop while it
-// runs.
+// resume runs the script again, the next step's note, what the script reads, a stop while it runs,
+// and a tell while it runs.
 
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
-import { resumeRun, stopRun } from "../src/control.js";
+import { resumeRun, stopRun, tellRun } from "../src/control.js";
 import { entryDir, readEntry } from "../src/entries.js";
 import { readEvents } from "../src/events.js";
 import { startRun } from "../src/runs.js";
@@ -33,8 +33,6 @@ function scriptLines(w: World, id: string, entry: string): Array<Record<string, 
     .filter(Boolean)
     .map((line) => JSON.parse(line) as Record<string, unknown>);
 }
-
-// The Claude adapter ends a note with a blank line, since the model gets its texts with nothing between them.
 
 /** The entered events of a run, as [entry, from, exit]. */
 const entered = (w: World, id: string) => readEvents(w.run(id)).flatMap((event) => (event.kind === "entered" ? [[event.entry, event.from, event.exit]] : []));
@@ -69,6 +67,7 @@ test("a script step that exits 0 takes its exit, reads the message it received o
     "",
     "The task of this step follows.",
   ].join("\n");
+  // The Claude adapter ends a note with a blank line, since the model gets its texts with nothing between them.
   assert.deepEqual(w.turns()[1]!.texts, [`${note}\n\n`, "Review the draft."]);
 
   assert.deepEqual(entered(w, id), [
@@ -110,6 +109,7 @@ test("a script step that exits with another code takes on_fail, and the step the
     "",
     "The task of this step follows.",
   ].join("\n");
+  // The Claude adapter ends a note with a blank line, since the model gets its texts with nothing between them.
   assert.deepEqual(w.turns()[0]!.texts, [`${note}\n\n`, "Fix the tests."]);
   assert.deepEqual(entered(w, id), [
     ["check.1", undefined, undefined],
@@ -121,6 +121,7 @@ test("a script step that exits with another code takes on_fail, and the step the
     [[3, "test 3 failed"]],
   );
   assert.deepEqual(readEntry(w.run(id), "check.1")!.to, "fix");
+  assert.equal(readEntry(w.run(id), "check.1")!.exit, "on_fail", "the failed step took the exit named on_fail");
 });
 
 test("a script step that fails with no on_fail blocks the run, and a resume runs it again in the same entry", async (t) => {
@@ -171,4 +172,20 @@ test("a stop during a script step neither passes nor fails it, and a resume runs
     scriptLines(w, id, "slow.1").map((line) => [line.code, line.output]),
     [[0, "passed"]],
   );
+});
+
+test("a tell to a script step that runs is refused with what the run is doing, since no agent reads it", async (t) => {
+  const w = world(t);
+  const p = plan("w", [script("slow", { run: "touch started.txt; sleep 30" })]);
+  const { id } = startRun(w.home, p, { project: w.projectDir });
+  await w.until("the script to start", () => existsSync(join(w.record(id).folder, "started.txt")));
+
+  const doing = `Run ${id} is running, with slow.1 running its script.`;
+  assert.throws(() => tellRun(w.home, id, { text: "Hurry up." }), { message: `No step of run ${id} is at work or asking, so no step reads a message. ${doing}` });
+  assert.throws(() => tellRun(w.home, id, { entry: "slow", text: "Hurry up." }), { message: `slow is not at work or asking, so it reads no message. ${doing}` });
+  assert.deepEqual(
+    readEvents(w.run(id)).filter((event) => event.kind === "tell"),
+    [],
+  );
+  assert.equal((await stopRun(w.home, id)).status, "stopped");
 });

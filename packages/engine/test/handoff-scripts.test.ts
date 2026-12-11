@@ -10,6 +10,7 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 
 import { dirname, join, resolve } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+import { isDeepStrictEqual } from "node:util";
 import { resumeRun, stopRun } from "../src/control.js";
 import { entryDir, readTranscript } from "../src/entries.js";
 import { readEvents } from "../src/events.js";
@@ -24,7 +25,9 @@ const TSX = import.meta.resolve("tsx");
 
 const TESTS = ".sous/scripts/tests.sh";
 const FAILING = '#!/bin/bash\nif [ -f fixed.txt ]; then echo "14 pass"; else echo "1 failing: fixed.txt is missing"; exit 1; fi\n';
-const REFUSED = "The handoff did not go through. The handoff script .sous/scripts/tests.sh failed with exit code 1. Its output:\n\n1 failing: fixed.txt is missing\n\nFix the cause and call handoff again.";
+/** The reply of check 8 when the handoff script `script`, named with its args, fails as FAILING does. */
+const refused = (script: string) => `The handoff did not go through. The handoff script ${script} failed with exit code 1. Its output:\n\n1 failing: fixed.txt is missing\n\nFix the cause and call handoff again.`;
+const REFUSED = refused(TESTS);
 const COPY = "sous runs its own copy of .sous/scripts/tests.sh, saved when the run started. Changes to that file do not change what runs.";
 const LAST = "Handed off. This was the last step, so the run ends with your message as its result. End your turn now.";
 
@@ -114,7 +117,7 @@ test("a handoff script that fails refuses the handoff with its output, the turn 
   );
 });
 
-test("an agent that overwrites its handoff script in its folder still runs sous's copy, and the reply and the record say the file changed", async (t) => {
+test("an agent that overwrites its handoff script in its folder still runs sous's copy, and the reply names the script with its args and the copy by its file", async (t) => {
   const w = world(t, [
     {
       match: "Build the parser",
@@ -122,20 +125,20 @@ test("an agent that overwrites its handoff script in its folder still runs sous'
     },
   ]);
   commit(w, { [TESTS]: FAILING });
-  const { id } = startRun(w.home, build([{ script: TESTS, args: [] }]), { project: w.projectDir });
+  const { id } = startRun(w.home, build([{ script: TESTS, args: ["--strict"] }]), { project: w.projectDir });
   assert.equal(await w.settled(id), "done");
 
   assert.equal(readFileSync(join(w.record(id).folder, TESTS), "utf8"), "exit 0\n", "the agent did overwrite the file");
   assert.deepEqual(handoffReplies(w.turns()[0]!), [
-    [false, `${REFUSED}\n\n${COPY}`],
+    [false, `${refused(`${TESTS} --strict`)}\n\n${COPY}`],
     [true, LAST],
   ]);
   const lines = scriptLines(w, id, "build.1");
   assert.deepEqual(
-    lines.map((line) => [line.code, line.changed]),
+    lines.map((line) => [line.command, line.code, line.changed]),
     [
-      [1, true],
-      [0, true],
+      [`${TESTS} --strict`, 1, true],
+      [`${TESTS} --strict`, 0, true],
     ],
   );
   const scripts = readEvents(w.run(id)).flatMap((event) => (event.kind === "script" ? [event.changed] : []));
@@ -208,7 +211,7 @@ test("a { run } line runs with bash in the step's folder, a script takes its arg
     ],
   );
   assert.ok(
-    w.turns()[0]!.prompt!.includes("When you call handoff, sous runs pwd -P > run.txt && echo ran, then args.sh one 'two words', then node.js x y first. If one fails, you get its output and go on in this turn."),
+    w.turns()[0]!.prompt!.includes("When you call handoff, sous first runs pwd -P > run.txt && echo ran, then args.sh one 'two words', then node.js x y. If one fails, you get its output and go on in this turn."),
     w.turns()[0]!.prompt,
   );
 });
@@ -234,7 +237,11 @@ test("a stop during a handoff script neither passes nor fails it, and after a re
   assert.equal(await w.settled(id), "done");
   assert.equal(w.record(id).result, "Ready again.");
   // The fake logs a turn that makes calls once its calls return, so the cut turn may have no line.
-  assert.deepEqual(w.turns().map(promptOf).filter((prompt) => prompt !== "Build the parser."), ["Continue the task."]);
+  const prompts = w.turns().map(promptOf);
+  assert.ok(
+    [["Build the parser.", "Continue the task."], ["Continue the task."]].some((one) => isDeepStrictEqual(prompts, one)),
+    JSON.stringify(prompts),
+  );
   assert.deepEqual(
     scriptLines(w, id, "build.1").map((line) => [line.code, line.output]),
     [[0, "passed"]],
@@ -274,7 +281,11 @@ test("a worker killed during a handoff script leaves the script to the resume, w
   assert.equal(w.record(id).scriptPids, undefined);
   assert.equal(pids().length, 2, "the script ran again");
   // The fake logs a turn that makes calls once its calls return, so the cut turn may have no line.
-  assert.deepEqual(w.turns().map(promptOf).filter((prompt) => prompt !== "Build the parser."), ["Continue the task."]);
+  const prompts = w.turns().map(promptOf);
+  assert.ok(
+    [["Build the parser.", "Continue the task."], ["Continue the task."]].some((one) => isDeepStrictEqual(prompts, one)),
+    JSON.stringify(prompts),
+  );
   assert.deepEqual(
     scriptLines(w, id, "build.1").map((line) => [line.code, line.output]),
     [[0, "passed"]],
