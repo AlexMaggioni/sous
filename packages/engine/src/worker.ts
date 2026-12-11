@@ -63,13 +63,13 @@ function startJob(ctx: Ctx, key: string): void {
   ctx.jobs.set(key, job);
 }
 
-/** Sends the seat's tells that its running turn does not carry into that turn, each once. */
+/** Sends the tells that came for the seat after its running turn started into that turn, each once. */
 function steer(ctx: Ctx, key: string): void {
   const live = ctx.live.get(key);
   const seat = seatOf(ctx.state, key);
   if (!live?.send || !seat) return;
   for (const item of seat.inbox) {
-    if (item.kind !== "tell" || live.tried.has(item.seq) || live.carried.includes(item.seq)) continue;
+    if (item.kind !== "tell" || live.tried.has(item.seq) || live.kept.includes(item.seq)) continue;
     live.tried.add(item.seq);
     live.send(item.text, randomUUID()).then(
       (outcome) => {

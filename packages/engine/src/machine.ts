@@ -31,8 +31,8 @@ export interface Live {
   send?: Steer;
   /** The inbox items this turn tried to steer in, by seq. */
   tried: Set<number>;
-  /** The inbox items this turn's message carries, by seq. */
-  carried: number[];
+  /** The inbox items, by seq, that waited when this turn started: its message and the next turns'. None is steered in. */
+  kept: number[];
 }
 
 /** How a worker's loop ends. */

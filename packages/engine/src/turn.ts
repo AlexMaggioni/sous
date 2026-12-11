@@ -3,9 +3,11 @@
 // worker's loop, and the loop decides after each turn what comes next.
 //
 // The message of a turn, first match wins: the note and the prompt the program does not have
-// yet, the messages in the seat's inbox, "Continue the task." after a cut turn, and "Continue, or
-// call handoff when this step's work is done." after any other. The state forgets a message only
-// once the program has it, so a worker killed at any moment sends it again or not at all.
+// yet, the oldest message in the seat's inbox, "Continue the task." after a cut turn, and
+// "Continue, or call handoff when this step's work is done." after any other. Each kept message
+// is a turn of its own, so a kept /compact still runs as a command (6.8). The state forgets a
+// message only once the program has it, so a worker killed at any moment sends it again or not
+// at all.
 //
 // A usage limit makes the turn wait for the reset, with the run's record saying so, and the next
 // turn goes on in the same session with "Continue the task.", as the old loop does.
@@ -93,7 +95,8 @@ function shape(ctx: Ctx, key: string, takesNote: (prompt: string) => boolean): S
     return { note: first.note, prompt: first.prompt, unsent: "all", carried: [], context: first.context };
   }
   if (seat.unsent === "prompt") return { prompt: firstMessage(ctx, state, key).prompt, unsent: "prompt", carried: [], context: false };
-  if (seat.inbox.length) return { prompt: seat.inbox.map((item) => item.text).join("\n\n"), carried: seat.inbox.map((item) => item.seq), context: false };
+  const oldest = seat.inbox[0];
+  if (oldest) return { prompt: oldest.text, carried: [oldest.seq], context: false };
   return { prompt: seat.goOn ? CONTINUE_TASK : CONTINUE, carried: [], context: false };
 }
 
@@ -117,7 +120,7 @@ export async function runTurn(ctx: Ctx, key: string): Promise<void> {
     return { turn: seat.turn, resume: sessionOf(ctx, state, key).id };
   });
   if (shaped.unsent === "all" && key !== OVERSEER) writeInput(ctx.run, key, shaped.note === undefined ? shaped.prompt : `${shaped.note}\n\n${shaped.prompt}`);
-  const live: Live = { turn: true, handed: !!seatOf(ctx.state, key)!.handed, checking: false, cuttable: false, cut: new AbortController(), tried: new Set(), carried: shaped.carried };
+  const live: Live = { turn: true, handed: !!seatOf(ctx.state, key)!.handed, checking: false, cuttable: false, cut: new AbortController(), tried: new Set(), kept: seatOf(ctx.state, key)!.inbox.map((item) => item.seq) };
   ctx.live.set(key, live);
 
   // The program has the message: the state forgets what it carried. It runs again on success, and does nothing the second time.

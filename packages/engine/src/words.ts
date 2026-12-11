@@ -99,7 +99,7 @@ export const answered = (by: "person" | "overseer", text: string): string => `Th
 export const capReason = (step: string, entries: number): string => `The step ${step} was entered ${entries} times, its cap.`;
 
 /** The reason of a run that reached a kind of step a later ticket builds. */
-export const notYet = (kind: string): string => `sous cannot run a ${kind} step yet.`;
+export const notYet = (kind: string): string => `sous cannot run ${/^[aeiou]/.test(kind) ? "an" : "a"} ${kind} step yet.`;
 
 /** The overseer's note, before each question it gets (6.7). */
 export function overseerNote(workflow: string, context: string | undefined): string {
