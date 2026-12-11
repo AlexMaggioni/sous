@@ -95,7 +95,7 @@ test("--set harness= moves a step whose agent file names no harness, and is refu
 test("--set is refused in the words of the old --set, with steps in place of members", async (t) => {
   const set = async (sets: string[]) => (await first(t, { sets }, fixedOffers())).problems;
   assert.deepEqual(await set(["opus"]), ["--set opus: write it as [<step>.]<key>=<value>, where the key is model, effort or harness."]);
-  assert.deepEqual(await set(["b.model=opus"]), ["--set b.model=opus: the run has no agent step b. Its agent steps: a."]);
+  assert.deepEqual(await set(["b.model=opus"]), ["--set b.model=opus: the run has no step b that a --set can name. The steps a --set can name: a."]);
   assert.deepEqual(await set(["a.colour=red"]), ["--set a.colour=red: colour is not a setting. Set model, effort or harness."]);
   assert.deepEqual(await set(["harness=gemini"]), ["--set harness=gemini: there is no harness gemini. The harnesses are claude and codex."]);
   assert.deepEqual(await set(["effort=extreme"]), ["--set effort=extreme: Claude Code has no effort extreme. It takes low, medium, high, xhigh, max."]);
@@ -127,7 +127,7 @@ test("--set with no step sets every agent step of the run's own workflow, branch
   assert.equal(((branch.plan!.steps[1] as ParallelStep).branches[0]!.plan.steps[0] as AgentStep).settings.model, "m8");
   assert.equal((branch.plan!.steps[0] as AgentStep).settings.model, undefined);
   const nested = await resolvePlan({ workflow: "w", inputs: {}, project, home, offers: noModels, sets: ["n.model=m8"] });
-  assert.deepEqual(nested.problems, ["--set n.model=m8: the run has no agent step n. Its agent steps: a and r."]);
+  assert.deepEqual(nested.problems, ["--set n.model=m8: the run has no step n that a --set can name. The steps a --set can name: a and r."]);
 });
 
 test("agent: the step, then the workflow, the project and the user", async (t) => {

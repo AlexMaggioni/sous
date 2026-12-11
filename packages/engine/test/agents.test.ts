@@ -180,7 +180,7 @@ test("a sous agent file is read as strict YAML with the keys of design 4.1", (t)
   });
   const loose = join(project, ".sous/agents/loose.md");
   assert.equal(readAgentFile(loose).problems.length, 1);
-  assert.match(readAgentFile(loose).problems[0]!, new RegExp(`^${loose} does not parse: `));
+  assert.match(readAgentFile(loose).problems[0]!, new RegExp(`^${loose} does not parse: [^\\n]+ at line \\d+, column \\d+\\.$`));
   const wrong = join(project, ".sous/agents/wrong.md");
   assert.deepEqual(readAgentFile(wrong).problems, [`model in ${wrong} must be a string that is not empty.`]);
 });

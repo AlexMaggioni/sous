@@ -117,6 +117,14 @@ test("the schemas refuse what the reader refuses", () => {
   assert.notDeepEqual(steps({ id: "a" }), []);
   assert.notDeepEqual(steps({ id: "done", prompt: "Do a." }), []);
   assert.notDeepEqual(steps({ id: "a", script: "x.sh", run: "echo" }), []);
+  assert.notDeepEqual(steps({ id: "a", run: "echo", args: ["x"] }), []);
+  assert.notDeepEqual(steps({ id: "p", parallel: [{ id: "x", run: "echo", args: ["x"] }, { id: "y", prompt: "Do y." }] }), []);
+  assert.deepEqual(steps({ id: "p", parallel: [{ id: "x", script: "x.sh", args: ["x"] }, { id: "y", run: "echo" }] }), []);
+  const inputs = (name: string) => mismatches({ inputs: { [name]: {} }, steps: [{ id: "a", prompt: "Do a." }] }, WORKFLOW, WORKFLOW);
+  assert.notDeepEqual(inputs("my input"), []);
+  assert.notDeepEqual(inputs("place"), []);
+  assert.notDeepEqual(inputs("set"), []);
+  assert.deepEqual(inputs("ticket"), []);
   assert.notDeepEqual(steps({ id: "a", run: "echo", to: [{ step: "b" }, { step: "c" }] }), []);
   assert.notDeepEqual(steps({ id: "a", parallel: [{ id: "x", prompt: "Do x.", to: "done" }] }), []);
   assert.notDeepEqual(mismatches({ steps: [] }, WORKFLOW, WORKFLOW), []);

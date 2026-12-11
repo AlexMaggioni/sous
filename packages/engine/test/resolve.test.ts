@@ -366,9 +366,23 @@ test("a workflow name sous does not find, and a .md workflow, are problems", asy
 });
 
 test("a workflow in the home's workflows is found after the project's", async (t) => {
-  const { home, resolve } = setUp(t, { ".sous/agents/implementer.md": IMPLEMENTER });
-  write(home.workflows, { "mine.yml": "steps:\n  - id: a\n    agent: implementer\n    prompt: Do a.\n" });
+  const { project, home, resolve } = setUp(t, { ".sous/agents/implementer.md": IMPLEMENTER, ".sous/workflows/both.yml": "steps:\n  - id: a\n    prompt: From the project.\n" });
+  write(home.workflows, { "mine.yml": "steps:\n  - id: a\n    agent: implementer\n    prompt: Do a.\n", "both.yaml": "steps:\n  - id: a\n    prompt: From the home.\n" });
   const resolved = await resolve({ workflow: "mine", inputs: {} });
   assert.deepEqual(resolved.problems, []);
   assert.equal((resolved.plan!.steps[0] as AgentStep).settings.model, "sonnet");
+  // Both folders have a workflow both. The project's wins, though it ends in .yml and the home's in .yaml.
+  const both = await resolve({ workflow: "both", inputs: {} });
+  assert.deepEqual(both.workflow, { name: "both", file: join(project, ".sous/workflows/both.yml") });
+  assert.equal((both.plan!.steps[0] as AgentStep).prompt, "From the project.");
+});
+
+test("a name every object inherits is no input, at the run and in `with`", async (t) => {
+  const files = {
+    ".sous/workflows/ctor.yaml": "inputs:\n  t: {}\nsteps:\n  - id: a\n    prompt: Do {{t}}.\n  - id: b\n    workflow: inner\n    with: { toString: x }\n",
+    ".sous/workflows/inner.yaml": "inputs:\n  n: {}\nsteps:\n  - id: i\n    prompt: Do i.\n",
+  };
+  const { resolve } = setUp(t, files);
+  const { problems } = await resolve({ workflow: "ctor", inputs: { constructor: "x", t: "y" } });
+  assert.deepEqual(problems, ["ctor has no input constructor. Its inputs: t.", "`with` of step b gives toString, which is no input of inner. Its inputs: n."]);
 });

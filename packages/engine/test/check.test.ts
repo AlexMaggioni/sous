@@ -127,12 +127,39 @@ test("a workflow that contains itself is a problem, also two deep", async (t) =>
 test("an agent with no file and an agent file that does not parse are problems", async (t) => {
   const none = await checked(t, w(`${A}    agent: nobody\n`));
   assert.deepEqual(none.problems, [`The agent nobody of step a has no file. sous looks for it in .sous/agents, ${none.home.agents}, and the agents folders of Claude Code and Codex.`]);
+  // Each is one sentence on one line: the parser's message without its code frame, and where it stopped.
   const broken = await checked(t, { ...w(`${A}    agent: broken\n`), ".sous/agents/broken.md": "---\nmodel: [\n---\nBody.\n" });
   assert.equal(broken.problems.length, 1);
-  assert.match(broken.problems[0]!, new RegExp(`^${join(broken.project, ".sous/agents/broken.md")} does not parse: `));
+  assert.match(broken.problems[0]!, new RegExp(`^${join(broken.project, ".sous/agents/broken.md")} does not parse: [^\\n]+ at line \\d+, column \\d+\\.$`));
   const toml = await checked(t, { ...w(`${A}    agent: codexer\n`), ".codex/agents/codexer.toml": "model = \n" });
   assert.equal(toml.problems.length, 1);
-  assert.match(toml.problems[0]!, new RegExp(`^${join(toml.project, ".codex/agents/codexer.toml")} is not valid TOML: `));
+  assert.match(toml.problems[0]!, new RegExp(`^${join(toml.project, ".codex/agents/codexer.toml")} is not valid TOML: [^\\n]+ at line 1, column \\d+\\.$`));
+});
+
+test("a workflow file that does not parse is one problem, one sentence on one line", async (t) => {
+  const { problems, project } = await checked(t, w("  - id: a\n    prompt: [Do\n"));
+  assert.equal(problems.length, 1);
+  assert.match(problems[0]!, new RegExp(`^${join(project, ".sous/workflows/w.yaml")} does not parse: [^\\n]+ at line \\d+, column \\d+\\.$`));
+});
+
+test("a copy path outside the project, and an input named after a flag of sous run, are problems", async (t) => {
+  const outside = (where: string, path: string) => `${where} lists ${path}, which is outside the project. List paths from the project's folder, such as .env.`;
+  const copy = await checked(t, w(A, "copy: [../secrets.env, /etc/hosts, .env]\n"));
+  assert.deepEqual(copy.problems, [outside("`copy`", "../secrets.env"), outside("`copy`", "/etc/hosts")]);
+  const config = await checked(t, { ...w(A), ".sous/config.json": JSON.stringify({ copy: ["../secrets.env", ".env"] }) });
+  assert.deepEqual(config.problems, [outside(`\`copy\` in ${join(config.project, ".sous/config.json")}`, "../secrets.env")]);
+  const flags = await checked(t, w("  - id: a\n    prompt: Deploy to {{place}} {{set}}.\n", "inputs:\n  place: { default: staging }\n  set: {}\n"));
+  assert.deepEqual(flags.problems, [
+    "The input place has the name of a sous run flag, so --place cannot give it. Rename it.",
+    "The input set has the name of a sous run flag, so --set cannot give it. Rename it.",
+  ]);
+});
+
+test("`args` with `run` is a problem, since a command line takes its arguments in itself", async (t) => {
+  const step = await checked(t, w("  - id: a\n    run: echo hi\n    args: [x]\n"));
+  assert.deepEqual(step.problems, ["`args` of step a goes with `script`, and the step has `run`. Write the arguments in its command line."]);
+  const branch = await checked(t, w("  - id: p\n    parallel:\n      - { id: x, run: echo hi, args: [x] }\n      - { id: y, prompt: Do y. }\n"));
+  assert.deepEqual(branch.problems, ["`args` of branch x of step p goes with `script`, and the branch has `run`. Write the arguments in its command line."]);
 });
 
 test("a session shared by steps that resolve to different agents or harnesses is a problem", async (t) => {
