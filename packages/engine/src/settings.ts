@@ -154,7 +154,8 @@ export interface ReadSet {
 
 /**
  * Reads each --set against the targets. The form with no step reaches every target. A set is
- * refused with a sentence when it does not match the grammar, names no agent step, names no
+ * refused with a sentence when it does not match the grammar, names no step a --set can name (an
+ * agent step of the run's own workflow, or a parallel step with an agent branch), names no
  * setting, names no harness, or moves a session whose agent file names another harness. A harness set
  * then moves its targets, so a model or an effort is checked against the program after it.
  */
@@ -172,7 +173,7 @@ export function readSets(sets: string[], targets: SetTarget[]): { read: ReadSet[
     }
     const [, step, key, value] = match as unknown as [string, string | undefined, string, string];
     if (step !== undefined && !steps.includes(step)) {
-      refuse(`the run has no agent step ${step}. Its agent steps: ${joined(steps) || "none"}.`);
+      refuse(`the run has no step ${step} that a --set can name. The steps a --set can name: ${joined(steps) || "none"}.`);
       continue;
     }
     if (!(KEYS as readonly string[]).includes(key)) {

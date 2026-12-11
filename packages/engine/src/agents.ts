@@ -17,7 +17,7 @@ import type { Avatar } from "@sous-run/sdk";
 import { parse as parseToml } from "smol-toml";
 import { parse as parseYaml } from "yaml";
 import { readAvatar } from "./avatar.js";
-import { unreadable } from "./errors.js";
+import { parseError, unreadable } from "./errors.js";
 import { readDefaults, userHome, type Defaults, type HomePaths, type McpServerSetting } from "./home.js";
 import type { Program } from "./settings.js";
 
@@ -197,7 +197,7 @@ function readCodexAgent(file: string, source: string, agent: AgentFile): void {
   try {
     data = record(parseToml(source));
   } catch (error) {
-    agent.problems.push(`${file} is not valid TOML: ${(error as Error).message}`);
+    agent.problems.push(`${file} is not valid TOML: ${parseError(error)}`);
     return;
   }
   const description = text(data.description);
@@ -217,7 +217,7 @@ function readSousAgent(file: string, source: string, agent: AgentFile): void {
   try {
     parsed = splitFrontmatter(source, false);
   } catch (error) {
-    agent.problems.push(`${file} does not parse: ${(error as Error).message}`);
+    agent.problems.push(`${file} does not parse: ${parseError(error)}`);
     return;
   }
   if (parsed.body) agent.instructions = parsed.body;

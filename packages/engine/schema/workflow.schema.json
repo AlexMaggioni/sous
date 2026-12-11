@@ -18,6 +18,7 @@
     "inputs": {
       "description": "The run's inputs, by name. `sous run <workflow> --<input> <value>` gives one.",
       "type": "object",
+      "propertyNames": { "$ref": "#/$defs/inputName" },
       "additionalProperties": { "$ref": "#/$defs/input" }
     },
     "context": {
@@ -45,6 +46,12 @@
     }
   },
   "$defs": {
+    "inputName": {
+      "description": "An input's name: letters, digits, dashes and underscores, and not place or set, which are flags of sous run.",
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_-]+$",
+      "not": { "enum": ["place", "set"] }
+    },
     "name": {
       "description": "Letters, digits, dashes and underscores.",
       "type": "string",
@@ -366,7 +373,7 @@
       "description": "A step that runs a script file or a command line, and leaves by its exit code.",
       "type": "object",
       "required": ["id"],
-      "oneOf": [{ "required": ["script"] }, { "required": ["run"] }],
+      "oneOf": [{ "required": ["script"] }, { "required": ["run"], "not": { "required": ["args"] } }],
       "additionalProperties": false,
       "properties": {
         "id": { "description": "Required. The step's name, unique in the file. Letters, digits, dashes and underscores. done is reserved.", "$ref": "#/$defs/stepId" },
@@ -446,7 +453,7 @@
       "description": "A branch that is one script step.",
       "type": "object",
       "required": ["id"],
-      "oneOf": [{ "required": ["script"] }, { "required": ["run"] }],
+      "oneOf": [{ "required": ["script"] }, { "required": ["run"], "not": { "required": ["args"] } }],
       "additionalProperties": false,
       "properties": {
         "id": { "description": "Required. The branch's name, unique in its step. Letters, digits, dashes and underscores.", "$ref": "#/$defs/stepId" },

@@ -6,7 +6,7 @@
 
 import { basename, extname, isAbsolute } from "node:path";
 import { parse } from "yaml";
-import { joined } from "./errors.js";
+import { joined, parseError } from "./errors.js";
 import { readDefaults, type Defaults } from "./home.js";
 import type { Exit, Output, Script } from "./plan.js";
 
@@ -370,7 +370,9 @@ function readKindKeys(value: Record<string, unknown>, step: StepSource, key: str
   step.handoff = readHandoff(value.handoff, label, problems);
   if ("script" in value) step.script = word(`\`script\` of ${label}`, value.script, "the path of a script file", problems);
   if ("run" in value) step.run = word(`\`run\` of ${label}`, value.run, "a command line", problems);
-  step.args = readArgs(`\`args\` of ${label}`, value.args, problems);
+  // A command line takes its arguments in itself, so `args` goes only with `script`. Two kind keys already have their problem.
+  if ("run" in value && !("script" in value) && value.args !== undefined) problems.push(`\`args\` of ${label} goes with \`script\`, and the ${label.startsWith("branch ") ? "branch" : "step"} has \`run\`. Write the arguments in its command line.`);
+  else step.args = readArgs(`\`args\` of ${label}`, value.args, problems);
   if ("workflow" in value) step.workflow = word(`\`workflow\` of ${label}`, value.workflow, "a workflow's name, or a path that ends in .yaml or .yml", problems);
   if (value.with !== undefined && value.with !== null) {
     if (!isMap(value.with)) problems.push(`\`with\` of ${label} must be a map from an input's name to its value.`);
@@ -414,7 +416,7 @@ export function readWorkflow(source: string, file: string): { workflow?: Workflo
   try {
     data = parse(source);
   } catch (error) {
-    return { problems: [`${file} does not parse: ${(error as Error).message}`] };
+    return { problems: [`${file} does not parse: ${parseError(error)}`] };
   }
   if (!isMap(data)) return { problems: [`${file} must hold a map of keys, such as steps.`] };
   unknownKeys("The workflow", data, TOP_KEYS, problems);
