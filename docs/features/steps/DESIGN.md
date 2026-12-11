@@ -730,7 +730,8 @@ move. The worker then ends, as today, and the call that answers starts a new one
 `sous tell <run> "<answer>"` answers the question, and the answer is the agent's next message.
 
 `--hands-off` makes `ask` reply that nobody is available. `--overseer <agent>` sends each question
-to a session of that agent in the root frame. Its message says which step asks, and its handoff
+to a session of that agent in the root frame. The agent is found as a step's `agent` is (4.2), and
+its settings come from its file and the layers below it, as for a step that names it. Its message says which step asks, and its handoff
 message is the answer. Neither changes an approval step.
 
 ### 6.8 Steering, stop and resume
@@ -907,8 +908,9 @@ half checked.
 ### 7.5 The result
 
 The result of a run is the last step's message. Beside it, sous gives what it knows for a fact:
-every artifact of the run and the outcome of each script. `sous wait <run> --json` prints all
-three:
+every artifact of the run and the outcome of each script. `sous wait <run> --json` and `sous run
+--wait --json` print all three as `WaitResult` of 17.4, with the run's `reason` and what it waits
+for when it did not end done:
 
 ```json
 {
@@ -1902,6 +1904,9 @@ interface ScriptView {
   ms: number;
   changed?: true;
 }
+
+/** What `sous wait --json` and `sous run --wait --json` print, taken from the RunView. */
+type WaitResult = Pick<RunView, "id" | "status" | "result" | "reason" | "waits" | "artifacts" | "scripts">;
 ```
 
 `EventView` is an event of 17.3 as it is. The usage figures are in no view.
