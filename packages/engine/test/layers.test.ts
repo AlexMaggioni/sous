@@ -26,7 +26,7 @@ interface Layers {
 }
 
 /** The resolved first step of a workflow of one agent step, with these layers. Offers list no model, so any model passes. */
-async function first(t: Cleanup, layers: Layers, offers = noModels) {
+async function first(t: Cleanup, layers: Layers, offers: (asked: Asked) => Promise<Offers> = noModels) {
   const step = { id: "a", prompt: "Do a.", ...(layers.file && !layers.step?.agent ? { agent: "x" } : {}), ...layers.step };
   const files: Record<string, string> = {
     ".sous/workflows/w.yaml": `${layers.workflow ? `defaults: ${JSON.stringify(layers.workflow)}\n` : ""}steps:\n  - ${JSON.stringify(step)}\n`,
