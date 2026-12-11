@@ -163,6 +163,8 @@ const TOUCHES_MACHINE = [
   "packages/cli/src/workflow.ts",
   "packages/engine/src/home.ts",
   "packages/engine/src/lock.ts",
+  "packages/engine/src/agents.ts",
+  "packages/engine/src/project.ts",
 ];
 
 /**
