@@ -166,6 +166,25 @@ test("the cap blocks the run and keeps its worktree and sessions, and a resume a
     [["review.2", "The step write was entered 2 times, its cap."]],
   );
 
+  // The review still sends the draft back, so the run blocks again after exactly one more entry.
+  await resumeRun(w.home, id);
+  assert.equal(await w.settled(id), "blocked");
+  const third = turnsOf(w.turns(), "Write it.");
+  assert.equal(third.length, 3);
+  assert.equal(third[2]!.sessionId, writes[0]!.sessionId);
+  assert.match(third[2]!.prompt!, /Shorter, please\./);
+  assert.match(third[2]!.prompt!, /This is entry 3 of at most 3\./);
+  assert.equal(w.record(id).reason, "The step write was entered 3 times, its cap.");
+  assert.deepEqual(
+    readEvents(w.run(id))
+      .filter((event) => event.kind === "blocked")
+      .map((event) => [event.entry, event.reason]),
+    [
+      ["review.2", "The step write was entered 2 times, its cap."],
+      ["review.3", "The step write was entered 3 times, its cap."],
+    ],
+  );
+
   w.rules([
     { match: "Write it", calls: [handoff("A short draft.")] },
     { match: "Review it", calls: [handoff("Shipped.", "ship")] },
@@ -173,8 +192,8 @@ test("the cap blocks the run and keeps its worktree and sessions, and a resume a
   await resumeRun(w.home, id);
   assert.equal(await w.settled(id), "done");
   const after = turnsOf(w.turns(), "Write it.");
-  assert.equal(after.length, 3);
-  assert.equal(after[2]!.sessionId, writes[0]!.sessionId);
-  assert.match(after[2]!.prompt!, /Shorter, please\./);
+  assert.equal(after.length, 4);
+  assert.equal(after[3]!.sessionId, writes[0]!.sessionId);
+  assert.match(after[3]!.prompt!, /This is entry 4 of at most 4\./);
   assert.equal(w.record(id).result, "Shipped.");
 });

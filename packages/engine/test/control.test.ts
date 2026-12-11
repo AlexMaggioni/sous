@@ -1,7 +1,8 @@
 // tell, stop, resume, the hold of sous join and discard (design 6.8), on the fakes with a real
 // worker process: a tell steers a running turn and is refused for a step that is not current, a
 // stop during a turn and a resume go on in the same session with "Continue the task.", a hold cuts
-// the entry's turn and its release lets the entry go on, and discard deletes a run that ended.
+// the entry's turn and its release lets the entry go on, two resumes at once start one worker,
+// tells kept while the run is stopped go one at a time, and discard deletes a run that ended.
 
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
@@ -9,7 +10,7 @@ import { test } from "node:test";
 import { holdEntry, releaseHold, resumeRun, stopRun, tellRun } from "../src/control.js";
 import { readEvents } from "../src/events.js";
 import { alive } from "../src/lock.js";
-import { discardRun, startRun } from "../src/runs.js";
+import { discardRun, shownStatus, startRun } from "../src/runs.js";
 import { readHold, readState } from "../src/store.js";
 import { agent, plan } from "./helpers/plan.js";
 import { git, handoff, promptOf, steers, world, type World } from "./helpers/world.js";
@@ -110,6 +111,65 @@ test("a hold cuts the entry's turn, and once it is let go the entry goes on in i
   assert.equal(turns[1]!.sessionId, session);
   assert.equal(turns[1]!.resume, true);
   await assert.rejects(holdEntry(w.home, id, { entry: "fix", pid: process.pid }), { message: `Run ${id} is done, so its steps take no more turns.` });
+});
+
+test("two resumes at once of an interrupted run start one worker, and the entry goes on once", async (t) => {
+  const w = world(t, CUT_THEN_GO_ON);
+  const { id, pid } = startRun(w.home, ONE, { project: w.projectDir });
+  await delivered(w, id, "fix");
+  const session = readState(w.run(id)).frames[""]!.sessions.fix!.id;
+  process.kill(pid!, "SIGKILL");
+  await w.until("the worker to end", () => !alive(pid!), 15_000);
+  assert.equal(shownStatus(w.record(id)), "interrupted");
+
+  const both = await Promise.allSettled([resumeRun(w.home, id), resumeRun(w.home, id)]);
+  const started = both.flatMap((one) => (one.status === "fulfilled" ? [one.value] : []));
+  const refused = both.flatMap((one) => (one.status === "rejected" ? [(one.reason as Error).message] : []));
+  assert.equal(started.length, 1, "one resume started a worker");
+  assert.deepEqual(refused, [`Run ${id} runs already.`]);
+  const worker = started[0]!.pid!;
+  assert.notEqual(worker, pid);
+  assert.equal(w.record(id).pid, worker);
+
+  assert.equal(await w.settled(id), "done");
+  const turns = w.turns();
+  assert.deepEqual(turns.map(promptOf), ["Fix the bug.", "Continue the task."]);
+  assert.equal(turns[1]!.sessionId, session);
+});
+
+test("tells kept while a run is stopped go one at a time after the resume, each as its own prompt, so a kept /compact runs as a command", async (t) => {
+  const w = world(t, [
+    { match: "Fix the dates\\.$", program: "codex", sleep: { ms: 60_000 }, calls: [] },
+    // Long enough that a steer of the kept /compact would reach this turn.
+    { match: "^Use ISO dates\\.", program: "codex", sleep: { ms: 1500 }, calls: [] },
+    { match: "^Continue, or call handoff", program: "codex", calls: [handoff("ISO dates it is.")] },
+  ]);
+  const { id } = startRun(w.home, plan("dates", [agent("fix", "Fix the dates.", { harness: "codex" })]), { project: w.projectDir });
+  await delivered(w, id, "fix");
+  assert.equal((await stopRun(w.home, id)).status, "stopped");
+  const waits = `Run ${id} is stopped, so the message waits for sous resume ${id}.`;
+  assert.equal(tellRun(w.home, id, { text: "Use ISO dates." }), `Sent to fix.1. ${waits}`);
+  assert.equal(tellRun(w.home, id, { entry: "fix", text: "/compact" }), `Sent to fix.1. ${waits}`);
+  assert.equal(w.record(id).status, "stopped", "a tell to a stopped run starts nothing");
+
+  await resumeRun(w.home, id);
+  assert.equal(await w.settled(id), "done");
+  assert.equal(w.record(id).result, "ISO dates it is.");
+  assert.deepEqual(
+    w.turns().map(promptOf),
+    ["Fix the dates.", "Use ISO dates.", CONTINUE],
+  );
+  assert.deepEqual(steers(w, "read"), [], "no kept tell went into a running turn");
+  const log = w.log();
+  const told = log.findIndex((line) => line.prompt === "Use ISO dates.");
+  const compact = log.findIndex((line) => line.compact === true);
+  const after = log.findIndex((line) => line.prompt === CONTINUE);
+  assert.ok(told >= 0 && compact > told && after > compact, "the session got the text, then ran /compact, then went on");
+  const session = readState(w.run(id)).frames[""]!.sessions.fix!.id;
+  assert.ok(
+    log.filter((line) => line.prompt !== undefined || line.compact).every((line) => line.sessionId === session),
+    "every turn ran in the step's session",
+  );
 });
 
 test("discard deletes a run that does not run, with its worktree and its branch", async (t) => {

@@ -1,16 +1,21 @@
-// The step machine with agent steps, on the fakes with a real worker process (design 5.2, 6.3, 6.4
-// and 6.10): a run of two steps on two programs, what an entry's folder holds, the usage an entry
-// sums, the variables of a turn, and the world's check of the fakes' rules.
+// The step machine with agent steps, on the fakes with a real worker process (design 5.2, 6.3, 6.4,
+// 6.9 and 6.10): a run of two steps on two programs, what an entry's folder holds, the usage an
+// entry sums, the variables of a turn, a step prompt that drops the note, a step kind the engine
+// does not build yet, the refusal of start and tell, the .sous/.gitignore of the run's folder, and
+// the world's check of the fakes' rules.
 
 import assert from "node:assert/strict";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { entryDir, readEntry } from "../src/entries.js";
 import { readEvents } from "../src/events.js";
 import { startRun } from "../src/runs.js";
+import type { PlanStep } from "../src/plan.js";
 import { agent, exit, plan } from "./helpers/plan.js";
-import { handoff, repliesOf, world, type FakeRule } from "./helpers/world.js";
+import { git, handoff, promptOf, repliesOf, world, type FakeRule } from "./helpers/world.js";
+
+const CONTINUE = "Continue, or call handoff when this step's work is done.";
 
 test("two steps, Claude then Codex, run to done, and the second step's note holds the first's message", async (t) => {
   const w = world(t, [
@@ -77,6 +82,80 @@ test("a turn's environment has SOUS_RUN_ID and SOUS_ENTRY", async (t) => {
   const { id } = startRun(w.home, plan("one", [agent("work", "Do the work.")]), { project: w.projectDir });
   assert.equal(await w.settled(id), "done");
   assert.equal(readFileSync(join(w.record(id).folder, ".sous", "env.txt"), "utf8"), `${id}|work.1`);
+});
+
+test("a Codex step whose prompt is a slash command that drops the note gets the note as a turn of its own, then runs the command", async (t) => {
+  const w = world(t, [
+    { match: "^You are in the step tidy of the workflow one\\.", program: "codex", calls: [] },
+    { match: "^Continue, or call handoff", program: "codex", calls: [handoff("Compacted.")] },
+  ]);
+  const { id } = startRun(w.home, plan("one", [agent("tidy", "/compact", { harness: "codex" })]), { project: w.projectDir });
+  assert.equal(await w.settled(id), "done");
+
+  const log = w.log();
+  const noted = log.findIndex((line) => line.prompt?.startsWith("You are in the step tidy of the workflow one."));
+  const compact = log.findIndex((line) => line.compact === true);
+  const after = log.findIndex((line) => line.prompt === CONTINUE);
+  assert.ok(noted >= 0, "the note reached the session as a turn of its own");
+  assert.ok(!log[noted]!.prompt!.includes("/compact"));
+  assert.ok(compact > noted && after > compact, "the command ran after the note, and the step went on after it");
+  assert.deepEqual(w.turns().map(promptOf).slice(1), [CONTINUE]);
+});
+
+test("a step of a kind the engine does not build yet fails the run with what it cannot run", async (t) => {
+  const w = world(t, [{ match: "Write the draft", calls: [handoff("The draft is in draft.md.")] }]);
+  const check: PlanStep = { kind: "script", id: "check", exits: [exit("done")], inputs: [], command: { run: "true" }, outputs: [] };
+  const { id } = startRun(w.home, plan("two", [agent("draft", "Write the draft.", { exits: [exit("check")] }), check]), { project: w.projectDir });
+  assert.equal(await w.settled(id), "failed");
+  assert.equal(w.record(id).reason, "sous cannot run a script step yet.");
+  const statuses = readEvents(w.run(id)).flatMap((event) => (event.kind === "status" ? [[event.status, event.reason]] : []));
+  assert.deepEqual(statuses, [["failed", "sous cannot run a script step yet."]]);
+
+  const approve: PlanStep = { kind: "approval", id: "approve", exits: [exit("done")], inputs: [], text: "Ship it?" };
+  const first = startRun(w.home, plan("first", [approve]), { project: w.projectDir }).id;
+  assert.equal(await w.settled(first), "failed");
+  assert.equal(w.record(first).reason, "sous cannot run an approval step yet.");
+  assert.deepEqual(w.turns().map(promptOf), ["Write the draft."]);
+});
+
+test("start and tell are refused, since the steps allow no helpers yet, and the turn goes on", async (t) => {
+  const w = world(t, [
+    {
+      match: "Write the draft",
+      calls: [{ tool: "start", args: { name: "scout", prompt: "Look around." } }, { tool: "tell", args: { helper: "scout", message: "Hurry." } }, handoff("I wrote it myself.")],
+    },
+  ]);
+  const { id } = startRun(w.home, plan("one", [agent("draft", "Write the draft.")]), { project: w.projectDir });
+  assert.equal(await w.settled(id), "done");
+  const refusal = "This step does not allow helpers. Do the side task yourself.";
+  assert.deepEqual(repliesOf(w.turns()[0]!.calls).slice(0, 2), [
+    [false, refusal],
+    [false, refusal],
+  ]);
+  assert.equal(repliesOf(w.turns()[0]!.calls)[2]![0], true);
+  assert.equal(w.record(id).result, "I wrote it myself.");
+});
+
+test("the run's folder gets a .sous/.gitignore that keeps the notes, the saved files and itself out of git, unless the project has one", async (t) => {
+  const w = world(t, [{ match: "Write the draft", calls: [handoff("Done.")] }]);
+  // The world keeps .sous/ out of git for every test. This test needs the run's own file to do it.
+  writeFileSync(join(w.projectDir, ".git", "info", "exclude"), ".claude/\n.codex/\n");
+  const { id } = startRun(w.home, plan("one", [agent("draft", "Write the draft.")]), { project: w.projectDir });
+  assert.equal(await w.settled(id), "done");
+  const folder = w.record(id).folder;
+  assert.equal(readFileSync(join(folder, ".sous", ".gitignore"), "utf8"), "notes.md\nout/\n.gitignore\n");
+  assert.ok(existsSync(join(folder, ".sous", "notes.md")));
+  mkdirSync(join(folder, ".sous", "out"));
+  writeFileSync(join(folder, ".sous", "out", "report.md"), "A report.\n");
+  assert.equal(git(folder, "status", "--porcelain", "--untracked-files=all"), "", "git sees nothing in .sous");
+
+  mkdirSync(join(w.projectDir, ".sous"));
+  writeFileSync(join(w.projectDir, ".sous", ".gitignore"), "notes.md\n");
+  git(w.projectDir, "add", ".sous/.gitignore");
+  git(w.projectDir, "commit", "--quiet", "-m", "Ignore the notes");
+  const own = startRun(w.home, plan("one", [agent("draft", "Write the draft.")]), { project: w.projectDir }).id;
+  assert.equal(await w.settled(own), "done");
+  assert.equal(readFileSync(join(w.record(own).folder, ".sous", ".gitignore"), "utf8"), "notes.md\n");
 });
 
 test("every fake rule lists its calls, and the world refuses a rule without them", (t) => {

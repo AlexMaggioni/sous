@@ -196,6 +196,20 @@ export function world(t: { after(fn: () => void): void }, rules: FakeRule[] = []
   };
 }
 
+/** Runs `start` with these variables set in this process's environment, so the worker it starts gets them. */
+export function withEnv<T>(vars: Record<string, string>, start: () => T): T {
+  const before = Object.fromEntries(Object.keys(vars).map((name) => [name, process.env[name]]));
+  Object.assign(process.env, vars);
+  try {
+    return start();
+  } finally {
+    for (const [name, value] of Object.entries(before)) {
+      if (value === undefined) delete process.env[name];
+      else process.env[name] = value;
+    }
+  }
+}
+
 /** A handoff call for a fake rule. */
 export function handoff(message: string, to?: string): FakeCallRule {
   return { tool: "handoff", args: to === undefined ? { message } : { to, message } };

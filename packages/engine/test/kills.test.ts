@@ -14,7 +14,7 @@ import { alive } from "../src/lock.js";
 import { shownStatus, startRun } from "../src/runs.js";
 import { readState, type RunPaths } from "../src/store.js";
 import { agent, plan } from "./helpers/plan.js";
-import { handoff, promptOf, world, type FakeLine, type FakeRule, type World } from "./helpers/world.js";
+import { handoff, promptOf, withEnv, world, type FakeLine, type FakeRule, type World } from "./helpers/world.js";
 
 // A file URL, so a path with a space stays one word of NODE_OPTIONS.
 const KILLER = new URL("./helpers/kill-after-save.mjs", import.meta.url).href;
@@ -24,20 +24,6 @@ const THREE = plan("three", [agent("implement", "Implement the parser.", { exits
 
 const IMPLEMENT: FakeRule = { match: "Implement the parser\\.$", calls: [handoff("Ready for review.")] };
 const WRAP: FakeRule = { match: "Wrap up\\.$", calls: [handoff("Wrapped.")] };
-
-/** Runs `start` with these variables set in this process's environment, so the worker it starts gets them. */
-function withEnv<T>(vars: Record<string, string>, start: () => T): T {
-  const before = Object.fromEntries(Object.keys(vars).map((name) => [name, process.env[name]]));
-  Object.assign(process.env, vars);
-  try {
-    return start();
-  } finally {
-    for (const [name, value] of Object.entries(before)) {
-      if (value === undefined) delete process.env[name];
-      else process.env[name] = value;
-    }
-  }
-}
 
 /** The variables that make the worker kill itself after the first save of state.json that matches `match`. */
 const killAt = (match: string): Record<string, string> => ({ NODE_OPTIONS: `--import ${KILLER}`, SOUS_TEST_KILL_MATCH: match });
