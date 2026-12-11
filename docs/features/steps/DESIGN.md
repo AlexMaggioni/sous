@@ -1626,6 +1626,13 @@ Each choice the scope left open, the option taken, and why.
 55. `sous run` takes its first word as a workflow when sous finds a workflow by that name, or when
     it is the path of a file that exists, as today. Otherwise all its words are the prompt, and an
     input flag is refused, since only a workflow takes inputs.
+56. Check 8's first sentence names a handoff script with its args, such as "The handoff script
+    .sous/scripts/tests.sh --strict failed", and a `run` line by its command. The sentence about
+    sous's copy names the file alone, since the copy is a file.
+57. With several handoff scripts, the step's note says "When you call handoff, sous first runs
+    .sous/scripts/a.sh, then .sous/scripts/b.sh. If one fails, you get its output and go on in this
+    turn."
+58. A script step that fails and has `on_fail` takes the exit named `on_fail` in its events.
 
 ## 16. Risks and what is left out
 
