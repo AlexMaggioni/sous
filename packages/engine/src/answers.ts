@@ -1,0 +1,112 @@
+// How the worker answers the tool calls of its sessions (design 5.3, 5.4 and 6.7). Each session has
+// one place on the endpoint, and a call on it goes to the seat that holds the session now: the
+// frame's current entry when its step has the session's key, or the overseer. The steps of this
+// slice allow no helpers, so start and tell are refused.
+
+import { readEntry, createEntry, writeMessage } from "./entries.js";
+import { appendEvents } from "./events.js";
+import { agentStep, currentEntry, type Ctx, type Live } from "./machine.js";
+import { OVERSEER } from "./state.js";
+import { checkHandoff, type HandoffCall } from "./tools.js";
+import { answered, replies, type Reply } from "./words.js";
+
+/** What a tool call sees of a seat that has no running turn. */
+const NO_TURN = (): Pick<Live, "turn" | "handed" | "checking"> => ({ turn: false, handed: false, checking: false });
+
+/** The session's place on the endpoint: made at its first turn, the same for its later turns. */
+export function placeFor(ctx: Ctx, key: string): { url: string; token: string } {
+  const place = key === OVERSEER ? OVERSEER : `\n${agentStep(ctx.plan, currentEntry(ctx.state)!.step).session}`;
+  let found = ctx.places.get(place);
+  if (!found) {
+    found = ctx.endpoint.session((tool, args, meta) => {
+      const seat = seatAt(ctx, place);
+      if (tool === "handoff") return seat === OVERSEER ? overseerHandoff(ctx, args) : handoff(ctx, seat, args, meta);
+      if (tool === "ask") return Promise.resolve(ask(ctx, seat, args));
+      return Promise.resolve(replies.noHelpers());
+    });
+    ctx.places.set(place, found);
+  }
+  return found;
+}
+
+/** The seat that holds the place's session now, or undefined when none does. */
+function seatAt(ctx: Ctx, place: string): string | undefined {
+  if (place === OVERSEER) return ctx.state.overseer ? OVERSEER : undefined;
+  const current = currentEntry(ctx.state);
+  if (!current) return undefined;
+  return `\n${agentStep(ctx.plan, current.step).session}` === place ? current.path : undefined;
+}
+
+/** The handoff of an entry: the checks, then the exit, the message and its event. */
+async function handoff(ctx: Ctx, key: string | undefined, args: Record<string, unknown>, meta: Record<string, unknown>): Promise<Reply> {
+  const live = (key === undefined ? undefined : ctx.live.get(key)) ?? NO_TURN();
+  const entry = currentEntry(ctx.state);
+  if (key === undefined || !entry) return replies.noTurn();
+  const step = agentStep(ctx.plan, entry.step);
+  const call: HandoffCall = { step, entry: key, folder: ctx.record.folder, message: args.message, to: args.to, live };
+  const refusal = await checkHandoff(call);
+  if (refusal) {
+    if (refusal.why) appendEvents(ctx.run, [{ kind: "refused", frame: "", entry: key, why: refusal.why, text: refusal.reply.text }]);
+    return refusal.reply;
+  }
+  const exit = call.exit!;
+  const message = args.message as string;
+  const codex = meta["x-codex-turn-metadata"];
+  const turnId = typeof codex === "object" && codex !== null ? (codex as { turn_id?: unknown }).turn_id : undefined;
+  live.handed = true;
+  ctx.update((state, emit) => {
+    const current = currentEntry(state)!;
+    current.handed = { exit: exit.name, to: exit.to, message, ...(typeof turnId === "string" ? { turnId } : {}) };
+    writeMessage(ctx.run, key, message);
+    emit({ kind: "handoff", frame: "", entry: key, exit: exit.name, to: exit.to, message, artifacts: [] });
+  });
+  return exit.to === "done" ? replies.handedLast() : replies.handedOff(exit.to);
+}
+
+/** A question of an entry, or of the overseer, which gets nobody. */
+function ask(ctx: Ctx, key: string | undefined, args: Record<string, unknown>): Reply {
+  const live = key === undefined ? undefined : ctx.live.get(key);
+  if (key === undefined || !live?.turn) return replies.noTurnToAsk();
+  const entry = currentEntry(ctx.state);
+  if (key !== OVERSEER && (live.handed || entry?.handed)) return replies.askAfterHandoff();
+  if (key !== OVERSEER && entry?.asked) return replies.askedAlready();
+  const question = typeof args.question === "string" ? args.question.trim() : "";
+  if (!question) return replies.emptyQuestion();
+  if (key === OVERSEER || ctx.record.handsOff) {
+    appendEvents(ctx.run, [{ kind: "question", frame: "", entry: key, text: question, to: "nobody" }]);
+    return replies.nobody();
+  }
+  const to = ctx.record.overseer ? "overseer" : "person";
+  ctx.update((state, emit) => {
+    const current = currentEntry(state)!;
+    const event = emit({ kind: "question", frame: "", entry: key, text: question, to });
+    current.asked = { seq: event.seq, text: question, to };
+    if (to === "person") return;
+    state.overseer ??= { session: {}, inbox: [], turn: 0 };
+    state.overseer.asking = { entry: key, step: current.step, seq: event.seq, text: question };
+    // The overseer's session has its note once: a later question sends the prompt alone.
+    state.overseer.unsent = state.overseer.session.id ? "prompt" : "all";
+    if (!readEntry(ctx.run, OVERSEER)) createEntry(ctx.run, OVERSEER, { kind: "agent", startedAt: new Date().toISOString(), turns: 0 });
+  });
+  return to === "person" ? replies.askedPerson() : replies.askedOverseer();
+}
+
+/** The overseer's handoff: its message is the answer to the question it has. */
+async function overseerHandoff(ctx: Ctx, args: Record<string, unknown>): Promise<Reply> {
+  const live = ctx.live.get(OVERSEER);
+  const asking = ctx.state.overseer?.asking;
+  if (!live?.turn || !asking) return replies.noTurn();
+  if (live.handed) return replies.handedAlready();
+  const message = typeof args.message === "string" ? args.message : "";
+  if (!message.trim()) return replies.emptyMessage();
+  live.handed = true;
+  ctx.update((state, emit) => {
+    delete state.overseer!.asking;
+    const event = emit({ kind: "answer", frame: "", entry: asking.entry, text: message, by: "overseer" });
+    const current = currentEntry(state);
+    if (current?.path !== asking.entry || !current.asked) return;
+    delete current.asked;
+    current.inbox.push({ seq: event.seq, kind: "answer", text: answered("overseer", message) });
+  });
+  return replies.answeredStep(asking.step);
+}

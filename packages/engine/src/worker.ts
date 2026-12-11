@@ -1,0 +1,231 @@
+// The run's worker (design 9.1): one process per run, started detached by the run functions. It
+// takes the run, opens the endpoint, and loops: it takes in the tells and answers the run
+// functions wrote, moves the frame, starts a turn for each seat that needs one, and steers the
+// messages that came meanwhile into running turns. It ends when the run ends or can only wait,
+// and writes how the run ended. A run that waits for the person gets a new worker from the call
+// that answers it.
+
+import { randomUUID } from "node:crypto";
+import { createHarness, type Harness } from "@sous-run/harnesses";
+import type { NewEvent } from "./events.js";
+import { appendEvents, change, readEvents } from "./events.js";
+import { openEndpoint } from "./endpoint.js";
+import { readConfig, type HomePaths } from "./home.js";
+import { alive } from "./lock.js";
+import { currentEntry, seatOf, seats, type Ctx, type Outcome } from "./machine.js";
+import { absorb, advance, forSeat, pickUpState } from "./move.js";
+import type { SessionSettings } from "./plan.js";
+import type { RunRecord } from "./record.js";
+import { OVERSEER } from "./state.js";
+import { readRecord, readState, runPaths, updateRecord, withRun, type RunPaths } from "./store.js";
+import { pause, runTurn } from "./turn.js";
+
+/** How often the loop looks at the run's files while turns run. */
+const POLL_MS = 200;
+/** How long the worker waits for each program to close at its end. */
+const RELEASE_MS = 10_000;
+
+/** Takes the run for this process: only a running run that no other live worker has. */
+function pickUp(run: RunPaths): RunRecord | undefined {
+  return withRun(run, () => {
+    const record = readRecord(run);
+    if (record?.status !== "running") return undefined;
+    if (record.pid !== undefined && record.pid !== process.pid && alive(record.pid)) return undefined;
+    const taken = updateRecord(run, (r) => {
+      r.pid = process.pid;
+      delete r.limit;
+    });
+    change(run, (state) => pickUpState(state));
+    return taken;
+  });
+}
+
+/** True when a seat needs a turn and none runs for it. */
+function needsTurn(ctx: Ctx, key: string): boolean {
+  if (ctx.jobs.has(key)) return false;
+  if (key === OVERSEER) return ctx.state.overseer?.asking !== undefined;
+  const entry = currentEntry(ctx.state);
+  return entry?.path === key && !entry.handed && !entry.asked;
+}
+
+/** Starts a turn of the seat as a job. A job that throws fails the run. */
+function startJob(ctx: Ctx, key: string): void {
+  const job = runTurn(ctx, key)
+    .catch((error: unknown) => {
+      ctx.failure ??= `${key}: ${error instanceof Error ? error.message : String(error)}`;
+    })
+    .finally(() => ctx.jobs.delete(key));
+  ctx.jobs.set(key, job);
+}
+
+/** Sends the seat's tells that its running turn does not carry into that turn, each once. */
+function steer(ctx: Ctx, key: string): void {
+  const live = ctx.live.get(key);
+  const seat = seatOf(ctx.state, key);
+  if (!live?.send || !seat) return;
+  for (const item of seat.inbox) {
+    if (item.kind !== "tell" || live.tried.has(item.seq) || live.carried.includes(item.seq)) continue;
+    live.tried.add(item.seq);
+    live.send(item.text, randomUUID()).then(
+      (outcome) => {
+        if (outcome !== "delivered") return;
+        ctx.update((state) => {
+          const now = seatOf(state, key);
+          if (now) now.inbox = now.inbox.filter((one) => one.seq !== item.seq);
+        });
+      },
+      () => {},
+    );
+  }
+}
+
+/** Cuts every running turn and waits until each has ended. */
+async function cutAll(ctx: Ctx): Promise<void> {
+  for (const live of ctx.live.values()) live.cut.abort();
+  await Promise.all(ctx.jobs.values());
+}
+
+/** The loop. It gives how it ends: an end of the run, or idle when nothing can move. */
+async function drive(ctx: Ctx): Promise<Outcome> {
+  for (;;) {
+    if (ctx.signal.aborted) {
+      await cutAll(ctx);
+      return { kind: "stopped" };
+    }
+    if (ctx.failure !== undefined) {
+      await cutAll(ctx);
+      return { kind: "failed", reason: ctx.failure };
+    }
+    absorb(ctx);
+    const outcome = advance(ctx);
+    if (outcome) {
+      await cutAll(ctx);
+      return outcome;
+    }
+    for (const key of seats(ctx.state)) {
+      if (ctx.jobs.has(key)) steer(ctx, key);
+      else if (needsTurn(ctx, key)) startJob(ctx, key);
+    }
+    if (ctx.jobs.size === 0) return { kind: "idle" };
+    await Promise.race([...ctx.jobs.values(), pause(POLL_MS, ctx.signal)]);
+  }
+}
+
+/**
+ * What an idle worker does, under the run's lock: nothing when a tell or an answer came meanwhile,
+ * so the loop goes on, and otherwise the run waits for the person or fails. Gives true once it
+ * wrote the run's end.
+ */
+function finish(ctx: Ctx): boolean {
+  return withRun(ctx.run, () => {
+    if (readEvents(ctx.run, readState(ctx.run).seen).some(forSeat)) return false;
+    const record = readRecord(ctx.run);
+    if (record?.status !== "running" || record.pid !== process.pid) return true;
+    const asked = seats(ctx.state).some((key) => seatOf(ctx.state, key)?.asked?.to === "person");
+    if (asked) {
+      updateRecord(ctx.run, (r) => {
+        r.status = "waiting";
+        delete r.limit;
+      });
+      appendEvents(ctx.run, [{ kind: "status", frame: "", status: "waiting" }]);
+      return true;
+    }
+    end(ctx, { kind: "failed", reason: "No step can go on, and no step waits for the person." }, undefined);
+    return true;
+  });
+}
+
+/** Writes how the run ended to its record and its events, while the run is still this worker's. */
+function end(ctx: Ctx, outcome: Exclude<Outcome, { kind: "idle" }>, signal: string | undefined): void {
+  withRun(ctx.run, () => {
+    const record = readRecord(ctx.run);
+    if (record?.status !== "running" || record.pid !== process.pid) return;
+    const reason =
+      outcome.kind === "failed" || outcome.kind === "blocked" ? outcome.reason : outcome.kind === "stopped" ? `The worker got ${signal ?? "a signal"}, from sous stop or by hand.` : undefined;
+    updateRecord(ctx.run, (r) => {
+      r.status = outcome.kind;
+      r.endedAt = new Date().toISOString();
+      delete r.limit;
+      if (outcome.kind === "done") r.result = outcome.result;
+      if (reason !== undefined) r.reason = reason;
+    });
+    const events: NewEvent[] = [];
+    if (outcome.kind === "blocked") events.push({ kind: "blocked", frame: "", entry: outcome.taking.from, reason: outcome.reason });
+    events.push({ kind: "status", frame: "", status: outcome.kind, ...(reason === undefined ? {} : { reason }) });
+    change(ctx.run, (state, emit) => {
+      if (outcome.kind === "blocked") state.frames[""]!.blocked = outcome.taking;
+      for (const event of events) emit(event);
+    });
+  });
+}
+
+/** Closes every program the worker kept open, waiting at most RELEASE_MS. */
+async function closePrograms(harnesses: Map<string, Harness>): Promise<void> {
+  const all = Promise.all([...harnesses.values()].map((harness) => harness.release()));
+  await Promise.race([all, pause(RELEASE_MS)]);
+}
+
+/** Runs the worker of run `id` until the run ends or can only wait. */
+export async function runWorker(home: HomePaths, id: string): Promise<void> {
+  const run = runPaths(home, id);
+  const record = pickUp(run);
+  if (!record) return;
+  const controller = new AbortController();
+  let signal: string | undefined;
+  const onSignal = (name: string) => () => {
+    signal ??= name;
+    controller.abort();
+  };
+  process.on("SIGTERM", onSignal("SIGTERM"));
+  process.on("SIGINT", onSignal("SIGINT"));
+
+  const config = readConfig(home);
+  const harnesses = new Map<string, Harness>();
+  const harness = (program: SessionSettings["harness"]): Harness => {
+    let made = harnesses.get(program);
+    if (!made) {
+      const path = program === "claude" ? config.claudePath : config.codexPath;
+      made = createHarness(program, { ...(path ? { path } : {}), setting: `${program}Path in ${home.config}` });
+      harnesses.set(program, made);
+    }
+    return made;
+  };
+  const ctx: Ctx = {
+    home,
+    run,
+    record,
+    plan: record.plan,
+    state: readState(run),
+    signal: controller.signal,
+    endpoint: await openEndpoint(),
+    harness,
+    live: new Map(),
+    places: new Map(),
+    jobs: new Map(),
+    update(edit) {
+      return change(run, (state, emit) => {
+        const result = edit(state, emit);
+        ctx.state = state;
+        return result;
+      });
+    },
+  };
+
+  let outcome: Outcome;
+  for (;;) {
+    try {
+      outcome = await drive(ctx);
+    } catch (error) {
+      await cutAll(ctx);
+      outcome = { kind: "failed", reason: error instanceof Error ? error.message : String(error) };
+    }
+    await closePrograms(harnesses);
+    if (outcome.kind !== "idle") break;
+    if (finish(ctx)) {
+      await ctx.endpoint.close();
+      return;
+    }
+  }
+  await ctx.endpoint.close();
+  end(ctx, outcome, signal);
+}
