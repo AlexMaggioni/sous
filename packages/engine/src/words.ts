@@ -49,8 +49,11 @@ export function systemLines(folder: string, options: { handsOff?: boolean; codex
   return lines.join("\n");
 }
 
-/** What an entry received from the entry before it (part 3 of 5.2). */
-export type Received = { kind: "handoff"; step: string; message: string };
+/** What an entry received from the entry before it (part 3 of 5.2): an agent's handoff, a script step's outcome, or the person's choice at an approval. */
+export type Received =
+  | { kind: "handoff"; step: string; message: string }
+  | { kind: "script"; step: string; code: number; output: string }
+  | { kind: "approval"; step: string; exit: string; note?: string };
 
 /** What the note of an entry says. */
 export interface NoteParts {
@@ -64,6 +67,8 @@ export interface NoteParts {
   cap?: number;
   received?: Received;
   exits: Exit[];
+  /** The step's handoff scripts, each as scriptName gives it. */
+  handoff?: string[];
 }
 
 /** The note sous sends before the step's prompt, the parts of 5.2 in order, each left out when it has nothing to say. */
@@ -71,10 +76,25 @@ export function entryNote(parts: NoteParts): string {
   const out: string[] = [];
   if (parts.context !== undefined) out.push(`The context of this run:\n\n${parts.context}\n\n---`);
   out.push(`You are in the step ${parts.step} of the workflow ${parts.workflow}. This is entry ${parts.n}${parts.cap === undefined ? "" : ` of at most ${parts.cap}`}.`);
-  if (parts.received) out.push(`The step ${parts.received.step} handed off to this step with this message:\n\n${parts.received.message}`);
-  out.push(exitsPart(parts.exits));
+  if (parts.received) out.push(receivedPart(parts.received));
+  out.push(parts.handoff?.length ? `${exitsPart(parts.exits)}\n${handoffPart(parts.handoff)}` : exitsPart(parts.exits));
   out.push("The task of this step follows.");
   return out.join("\n\n");
+}
+
+/** How much of a script step's output the next step's note keeps, from the end. */
+const NOTE_OUTPUT = 4000;
+
+function receivedPart(received: Received): string {
+  if (received.kind === "handoff") return `The step ${received.step} handed off to this step with this message:\n\n${received.message}`;
+  if (received.kind === "script") return `The script step ${received.step} exited with code ${received.code}. Its output:\n\n${received.output.slice(-NOTE_OUTPUT) || "(none)"}`;
+  const chose = `The person chose the exit ${received.exit} at the approval step ${received.step}.`;
+  return received.note === undefined ? chose : `${chose} Their note:\n\n${received.note}`;
+}
+
+function handoffPart(scripts: string[]): string {
+  if (scripts.length === 1) return `When you call handoff, sous runs ${scripts[0]} first. If it fails, you get its output and go on in this turn.`;
+  return `When you call handoff, sous runs ${scripts.join(", then ")} first. If one fails, you get its output and go on in this turn.`;
 }
 
 function exitsPart(exits: Exit[]): string {
@@ -97,6 +117,13 @@ export const answered = (by: "person" | "overseer", text: string): string => `Th
 
 /** The reason of a run blocked at a step's cap (6.6). */
 export const capReason = (step: string, entries: number): string => `The step ${step} was entered ${entries} times, its cap.`;
+
+/** The reason of a run blocked at a script step that failed with no on_fail (6.8). */
+export const scriptBlocked = (step: string, code: number): string => `The script step ${step} exited with code ${code} and has no on_fail. sous resume runs it again.`;
+
+/** What a project's setup or teardown script that failed says: the run's reason, or a line of discard's reply. */
+export const setupFailed = (phase: "setup" | "teardown", script: string, code: number, output: string): string =>
+  `The ${phase} script ${script} failed with exit code ${code}. Its output:\n\n${output || "(none)"}`;
 
 /** The reason of a run that reached a kind of step a later ticket builds. */
 export const notYet = (kind: string): string => `sous cannot run ${/^[aeiou]/.test(kind) ? "an" : "a"} ${kind} step yet.`;
@@ -132,4 +159,10 @@ export const replies = {
   askAfterHandoff: () => no("You handed off already, so there is nobody to ask. End your turn now."),
   noHelpers: () => no("This step does not allow helpers. Do the side task yourself."),
   noTool: (name: string) => no(`sous has no tool ${name}. Its tools are handoff, ask, start and tell.`),
+  scriptFailed: (script: string, code: number, output: string, changed: boolean) =>
+    no(
+      `The handoff did not go through. The handoff script ${script} failed with exit code ${code}. Its output:\n\n${output || "(none)"}\n\nFix the cause and call handoff again.${
+        changed ? `\n\nsous runs its own copy of ${script}, saved when the run started. Changes to that file do not change what runs.` : ""
+      }`,
+    ),
 };

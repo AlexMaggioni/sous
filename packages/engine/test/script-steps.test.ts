@@ -34,6 +34,8 @@ function scriptLines(w: World, id: string, entry: string): Array<Record<string, 
     .map((line) => JSON.parse(line) as Record<string, unknown>);
 }
 
+// The Claude adapter ends a note with a blank line, since the model gets its texts with nothing between them.
+
 /** The entered events of a run, as [entry, from, exit]. */
 const entered = (w: World, id: string) => readEvents(w.run(id)).flatMap((event) => (event.kind === "entered" ? [[event.entry, event.from, event.exit]] : []));
 
@@ -67,7 +69,7 @@ test("a script step that exits 0 takes its exit, reads the message it received o
     "",
     "The task of this step follows.",
   ].join("\n");
-  assert.deepEqual(w.turns()[1]!.texts, [note, "Review the draft."]);
+  assert.deepEqual(w.turns()[1]!.texts, [`${note}\n\n`, "Review the draft."]);
 
   assert.deepEqual(entered(w, id), [
     ["draft.1", undefined, undefined],
@@ -108,7 +110,7 @@ test("a script step that exits with another code takes on_fail, and the step the
     "",
     "The task of this step follows.",
   ].join("\n");
-  assert.deepEqual(w.turns()[0]!.texts, [note, "Fix the tests."]);
+  assert.deepEqual(w.turns()[0]!.texts, [`${note}\n\n`, "Fix the tests."]);
   assert.deepEqual(entered(w, id), [
     ["check.1", undefined, undefined],
     ["fix.1", "check.1", "on_fail"],

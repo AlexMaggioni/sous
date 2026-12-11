@@ -1,7 +1,7 @@
 // The folder of each entry (design 7.1): entry.json with its times, session, model, turns, usage
 // and the exit it took, input.md with the message it received, transcript.jsonl with the session's
-// history during the entry, and message.md with its handoff message. The worker writes them under
-// the run's lock, and the views read them.
+// history during the entry, scripts.jsonl with each script that ran for it, and message.md with its
+// handoff message. The worker writes them under the run's lock, and the views read them.
 
 import type { Harness } from "@sous-run/harnesses";
 import type { TranscriptLine } from "@sous-run/sdk";
@@ -96,6 +96,28 @@ export function readMessage(run: RunPaths, path: string): string | undefined {
   } catch {
     return undefined;
   }
+}
+
+/** A line of an entry's scripts.jsonl: one run of a script that passed or failed. */
+export interface ScriptRun {
+  phase: "handoff" | "step";
+  /** The script's path and args, or its command line. */
+  command: string;
+  code: number;
+  /** The last 200,000 characters of its output. */
+  output: string;
+  ms: number;
+  /** When it ended, as an ISO time. */
+  at: string;
+  /** Set when the file in the working folder differs from the run's copy. */
+  changed?: true;
+}
+
+/** Appends a run of a script to the entry's scripts.jsonl. */
+export function appendScriptRun(run: RunPaths, path: string, line: ScriptRun): void {
+  const dir = entryDir(run, path);
+  mkdirSync(dir, { recursive: true });
+  appendFileSync(join(dir, "scripts.jsonl"), `${JSON.stringify(line)}\n`);
 }
 
 /** Appends a line of the session's history, with the turn it came in, to the entry's transcript.jsonl. */

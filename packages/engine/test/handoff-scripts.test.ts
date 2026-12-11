@@ -11,7 +11,7 @@ import { dirname, join, resolve } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { resumeRun, stopRun } from "../src/control.js";
-import { entryDir } from "../src/entries.js";
+import { entryDir, readTranscript } from "../src/entries.js";
 import { readEvents } from "../src/events.js";
 import { alive } from "../src/lock.js";
 import type { Script } from "../src/plan.js";
@@ -233,7 +233,8 @@ test("a stop during a handoff script neither passes nor fails it, and after a re
   await resumeRun(w.home, id);
   assert.equal(await w.settled(id), "done");
   assert.equal(w.record(id).result, "Ready again.");
-  assert.deepEqual(w.turns().map(promptOf).slice(1), ["Continue the task."]);
+  // The fake logs a turn that makes calls once its calls return, so the cut turn may have no line.
+  assert.deepEqual(w.turns().map(promptOf).filter((prompt) => prompt !== "Build the parser."), ["Continue the task."]);
   assert.deepEqual(
     scriptLines(w, id, "build.1").map((line) => [line.code, line.output]),
     [[0, "passed"]],
@@ -272,7 +273,8 @@ test("a worker killed during a handoff script leaves the script to the resume, w
   assert.equal(w.record(id).result, "Ready again.");
   assert.equal(w.record(id).scriptPids, undefined);
   assert.equal(pids().length, 2, "the script ran again");
-  assert.deepEqual(w.turns().map(promptOf).slice(1), ["Continue the task."]);
+  // The fake logs a turn that makes calls once its calls return, so the cut turn may have no line.
+  assert.deepEqual(w.turns().map(promptOf).filter((prompt) => prompt !== "Build the parser."), ["Continue the task."]);
   assert.deepEqual(
     scriptLines(w, id, "build.1").map((line) => [line.code, line.output]),
     [[0, "passed"]],
@@ -293,7 +295,8 @@ test("a worker killed before it records its handoff script leaves no script runn
     }
   });
   const { id } = startRun(w.home, build([{ run: `: ${marker}; echo $$ > cmd.pid; sleep 300; true` }]), { project: w.projectDir });
-  await w.until("the turn to wait at its hold", () => existsSync(join(w.record(id).folder, "at-hold.txt")));
+  // The fake runs no tool command, but the worker writes the tool call in the transcript before the hold.
+  await w.until("the turn to wait at its hold", () => JSON.stringify(readTranscript(w.run(id), "build.1")).includes("at-hold.txt"));
 
   // With the run's lock held, the worker starts the script's process and then waits to record it.
   const free = join(w.dir, "free");

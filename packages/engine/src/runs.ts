@@ -1,20 +1,26 @@
-// The run functions that start a run and its worker (design 9.1 and 17.2), and the ones that end
-// what a dead worker left and discard a run. A run starts from a plan with its launch options: the
-// run's folder gets the record, the place gets made, and a worker starts detached, one per run, as
-// the leader of a process group that holds the programs it starts. The other run functions start a
-// new worker the same way when a run goes on.
+// The run functions that start a run and its worker (design 6.1, 9.1 and 17.2), and the ones that
+// end what a dead worker left and discard a run. A run starts from a plan with its launch options:
+// sous reads the copies of its scripts, makes the place, writes the run's folder with the record and
+// the copies, and starts a worker detached, one per run, as the leader of a process group that holds
+// the programs it starts. The worker runs the project's setup in a new worktree before the first
+// step. The other run functions start a new worker the same way when a run goes on. Discard runs the
+// project's teardown in each worktree before it removes the worktree (6.9).
 
 import { spawn } from "node:child_process";
 import { closeSync, existsSync, openSync, rmSync } from "node:fs";
 import { basename, extname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Problem } from "./errors.js";
+import { appendEvents } from "./events.js";
 import { ensureHome, personEnv, type HomePaths } from "./home.js";
 import { alive, newRunId } from "./lock.js";
-import { createNotes, hasCommit, isFolder, makePlace, removePlace } from "./place.js";
+import { copyInto, createNotes, hasCommit, isFolder, makePlace, removePlace } from "./place.js";
 import type { Plan, SessionSettings } from "./plan.js";
 import type { RunRecord } from "./record.js";
+import { placeEnv } from "./script-runs.js";
+import { planScripts, readCopies, runScript, scriptLine, writeCopies } from "./scripts.js";
 import { createRun, readRecord, runPaths, updateRecord, withRun } from "./store.js";
+import { setupFailed } from "./words.js";
 
 /** The file the worker process runs, next to this one: worker-entry.ts under tsx, worker-entry.js once built. */
 const WORKER = fileURLToPath(new URL(`./worker-entry${extname(fileURLToPath(import.meta.url))}`, import.meta.url));
@@ -32,18 +38,31 @@ export interface Launch {
   envFile?: string;
   title?: string;
   workflow?: { name: string; file: string };
+  /** The files git ignores that sous copies into a new worktree. */
+  copy?: string[];
+  /** The project's setup script, as a path from the project folder. */
+  setup?: string;
+  /** The project's teardown script, as a path from the project folder. */
+  teardown?: string;
 }
 
-/** Starts a run of `plan` and its worker, and gives the run's record. */
+/**
+ * Starts a run of `plan` and its worker, and gives the run's record. A script the project lacks
+ * starts nothing: sous reads every copy before it makes the place.
+ */
 export function startRun(home: HomePaths, plan: Plan, launch: Launch): RunRecord {
   ensureHome(home);
   const projectDir = resolve(launch.project);
   if (!isFolder(projectDir)) throw new Problem(`The project folder ${projectDir} is not a folder.`);
   const envFile = launch.envFile === undefined ? undefined : resolve(launch.envFile);
   if (envFile !== undefined && !existsSync(envFile)) throw new Problem(`The --env-file ${envFile} does not exist.`);
+  const own = [launch.setup, launch.teardown].filter((path): path is string => path !== undefined);
+  const copies = readCopies(projectDir, [...new Set([...own, ...planScripts(plan)])]);
   const id = newRunId();
   const wanted = launch.place ?? (hasCommit(projectDir) ? "worktree" : "folder");
   const place = makePlace(id, projectDir, home.worktrees, wanted);
+  const copy = [...new Set(launch.copy ?? [])];
+  const missing = place.place === "worktree" ? copyInto(projectDir, place.folder, copy) : [];
   createNotes(place.folder);
   const record: RunRecord = {
     format: "steps-1",
@@ -61,9 +80,17 @@ export function startRun(home: HomePaths, plan: Plan, launch: Launch): RunRecord
     ...(launch.handsOff ? { handsOff: true as const } : {}),
     ...(launch.overseer ? { overseer: launch.overseer } : {}),
     ...(envFile ? { envFile } : {}),
+    ...(copies.commit ? { startCommit: copies.commit } : {}),
+    ...(copy.length ? { copy } : {}),
+    ...(launch.setup ? { setup: launch.setup } : {}),
+    ...(launch.teardown ? { teardown: launch.teardown } : {}),
     worktrees: place.branch ? [{ folder: join(home.worktrees, id), branch: place.branch }] : [],
   };
-  createRun(runPaths(home, id), record);
+  const run = runPaths(home, id);
+  createRun(run, record);
+  writeCopies(run.scripts, copies);
+  const notes = [...copies.notes, ...missing.map((path) => `The project has no ${path}, so sous did not copy it into the worktree.`)];
+  if (notes.length) appendEvents(run, notes.map((text) => ({ kind: "note" as const, frame: "", text })));
   return startWorker(home, id);
 }
 
@@ -136,17 +163,52 @@ export function signal(target: number, name: NodeJS.Signals): void {
 /** Waits `ms` milliseconds. */
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
+/** Ends the process groups `groups`: SIGTERM, then SIGKILL to those still there after LEFTOVER_MS. */
+async function endGroups(groups: number[]): Promise<void> {
+  for (const group of groups) signal(-group, "SIGTERM");
+  const end = Date.now() + LEFTOVER_MS;
+  while (groups.some((group) => alive(-group)) && Date.now() < end) await sleep(100);
+  for (const group of groups) signal(-group, "SIGKILL");
+}
+
 /**
- * Ends what a worker that died left: its process group, which holds the programs it started.
- * `worker` is the worker the caller found dead. When the record names another one by now, a call
- * that ran at the same time started it, and nothing is ended.
+ * Ends what a worker that died left: its process group, which holds the programs it started, and
+ * the process group of each script that ran. `worker` is the worker the caller found dead. When
+ * the record names another one by now, a call that ran at the same time started it, and nothing is
+ * ended.
  */
 export async function endLeftovers(home: HomePaths, id: string, worker: number | undefined): Promise<void> {
-  if (worker === undefined || alive(worker) || readRecord(runPaths(home, id))?.pid !== worker) return;
-  signal(-worker, "SIGTERM");
+  const run = runPaths(home, id);
+  const record = readRecord(run);
+  if (worker === undefined || alive(worker) || record?.pid !== worker) return;
+  const scripts = record.scriptPids ?? [];
+  await endGroups([worker, ...scripts]);
+  // A script's process is gone once its parent, which died with the worker, is no longer there to keep it.
   const end = Date.now() + LEFTOVER_MS;
-  while (alive(-worker) && Date.now() < end) await sleep(100);
-  signal(-worker, "SIGKILL");
+  while (scripts.some((pid) => alive(pid)) && Date.now() < end) await sleep(50);
+  if (!scripts.length) return;
+  withRun(run, () => {
+    const now = readRecord(run);
+    if (now?.pid === worker && now.scriptPids) updateRecord(run, (r) => void delete r.scriptPids);
+  });
+}
+
+/**
+ * Runs the project's teardown from its copy in each worktree of the run that is still there, and
+ * gives what to add to the discard's line for each one that failed (6.9).
+ */
+async function tearDown(home: HomePaths, record: RunRecord): Promise<string> {
+  const run = runPaths(home, record.id);
+  if (record.teardown === undefined || !existsSync(join(run.scripts, record.teardown))) return "";
+  const script = { script: record.teardown, args: [] };
+  let said = "";
+  for (const one of record.worktrees) {
+    if (!isFolder(one.folder)) continue;
+    const ran = await runScript(scriptLine(run.scripts, script), { cwd: one.folder, stdin: "", env: placeEnv(record, one.folder, one.branch) });
+    appendEvents(run, [{ kind: "script", frame: "", phase: "teardown", command: record.teardown, code: ran.code, ms: ran.ms }]);
+    if (ran.code !== 0) said += ` Its ${setupFailed("teardown", record.teardown, ran.code, ran.output).replace(/^The /, "")}`;
+  }
+  return said;
 }
 
 /**
@@ -160,7 +222,8 @@ export async function discardRun(home: HomePaths, id: string): Promise<string> {
   const status = shownStatus(record);
   if (status === "running") throw new Problem(`Run ${id} runs. Stop the run first with sous stop ${id}.`);
   if (status === "interrupted") await endLeftovers(home, id, record.pid);
+  const torn = await tearDown(home, record);
   for (const one of record.worktrees) removePlace(record.projectDir, home.worktrees, basename(one.folder), one.branch);
   rmSync(run.dir, { recursive: true, force: true });
-  return record.place === "worktree" ? `Run ${id} is gone, with its worktree and its branch ${record.branch ?? ""}.` : `Run ${id} is gone.`;
+  return `${record.place === "worktree" ? `Run ${id} is gone, with its worktree and its branch ${record.branch ?? ""}.` : `Run ${id} is gone.`}${torn}`;
 }

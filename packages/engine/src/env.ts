@@ -5,13 +5,14 @@
 //
 // The file takes NAME=value lines. A line may start with `export`, a value may be in quotes, and a
 // line that is empty or starts with # is skipped. Carried from packages/cli/src/env.ts. The
-// project's secrets.env reaches only scripts, which the scripts ticket adds.
+// project's .sous/secrets.env, in the same form, reaches only scripts, never a session.
 //
 // `${NAME}` in an MCP server's env or headers is read from the run's environment at the turn's
 // start: the person's variables, then those of the env file (design 4.1).
 
 import type { McpServer } from "@sous-run/harnesses";
 import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 import type { RunRecord } from "./record.js";
 
 /** The variables of an env file's text. */
@@ -34,6 +35,12 @@ export function runEnv(record: Pick<RunRecord, "envFile">): Record<string, strin
   if (record.envFile === undefined) return {};
   if (!existsSync(record.envFile)) throw new Error(`The run's --env-file ${record.envFile} is gone.`);
   return parseEnv(readFileSync(record.envFile, "utf8"));
+}
+
+/** The variables of the project's .sous/secrets.env, or none when it has no such file. */
+export function secretsEnv(projectDir: string): Record<string, string> {
+  const file = join(projectDir, ".sous", "secrets.env");
+  return existsSync(file) ? parseEnv(readFileSync(file, "utf8")) : {};
 }
 
 /** `text` with each `${NAME}` read from `env`. A name `env` lacks reads as empty. */

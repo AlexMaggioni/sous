@@ -51,6 +51,8 @@ export interface RunRecord {
   result?: string;
   /** Why the run failed, stopped or is blocked. */
   reason?: string;
+  /** The process groups of the scripts that run now, so a new worker or a stop ends those a dead worker left. */
+  scriptPids?: number[];
   /** An entry that waits for its program's usage limit to reset. The run stays `running`. */
   limit?: { entry: string; until: string };
   /** Every worktree sous made for the run, its branches and its helpers, so discard finds them. */

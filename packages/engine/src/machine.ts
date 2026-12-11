@@ -40,7 +40,7 @@ export type Outcome =
   | { kind: "done"; result: string }
   | { kind: "failed"; reason: string }
   | { kind: "stopped" }
-  | { kind: "blocked"; reason: string; taking: Taking }
+  | { kind: "blocked"; reason: string; entry: string; taking?: Taking }
   | { kind: "idle" };
 
 /** One worker's context. */
@@ -62,6 +62,8 @@ export interface Ctx {
   places: Map<string, { url: string; token: string }>;
   /** The running turns' jobs, by seat key. */
   jobs: Map<string, Promise<void>>;
+  /** The scripts that run: the setup, a script step's, and the handoff scripts a call runs. */
+  scripts: Set<Promise<unknown>>;
   /** Why the run fails, once a job failed. */
   failure?: string;
   /** Changes the state under the run's lock with the events the change makes, and keeps the new state. */

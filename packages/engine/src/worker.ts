@@ -5,6 +5,9 @@
 // and writes how the run ended. A run that waits for the person gets a new worker from the call
 // that answers it.
 //
+// Before the first step works in a new worktree, the worker runs the project's setup there (6.9).
+// A script step's entry runs its script as a job, as an agent step's entry runs a turn.
+//
 // While a live process holds an entry's session (sous join, design 6.8), the worker cuts the
 // entry's turn once the program has its message, closes the program, writes the hold given, and
 // starts no turn of the entry until the hold is let go. The entry then goes on in its session with
@@ -18,10 +21,11 @@ import { openEndpoint } from "./endpoint.js";
 import { readConfig, type HomePaths } from "./home.js";
 import { alive } from "./lock.js";
 import { agentStep, currentEntry, seatOf, seats, settingsOf, type Ctx, type Outcome } from "./machine.js";
-import { absorb, advance, forSeat, pickUpState } from "./move.js";
+import { absorb, advance, approving, forSeat, pickUpState } from "./move.js";
 import type { SessionSettings } from "./plan.js";
 import type { RunRecord } from "./record.js";
-import { OVERSEER } from "./state.js";
+import { needsSetup, runScriptStep, runSetup } from "./script-runs.js";
+import { OVERSEER, stepOf } from "./state.js";
 import { readHold, readRecord, readState, runPaths, updateRecord, withRun, writeHold, type Hold, type RunPaths } from "./store.js";
 import { pause, runTurn } from "./turn.js";
 
@@ -45,17 +49,20 @@ function pickUp(run: RunPaths): RunRecord | undefined {
   });
 }
 
-/** True when a seat needs a turn and none runs for it. */
+/** True when a seat needs a turn, or a script step's entry its script, and no job runs for it. An approval needs none. */
 function needsTurn(ctx: Ctx, key: string): boolean {
   if (ctx.jobs.has(key)) return false;
   if (key === OVERSEER) return ctx.state.overseer?.asking !== undefined;
   const entry = currentEntry(ctx.state);
-  return entry?.path === key && !entry.handed && !entry.asked;
+  if (entry?.path !== key || entry.handed || entry.blocked) return false;
+  const kind = stepOf(ctx.plan, entry.step)?.kind;
+  return kind === "script" || (kind === "agent" && !entry.asked);
 }
 
-/** Starts a turn of the seat as a job. A job that throws fails the run. */
+/** Starts a turn of the seat, or the script of a script step's entry, as a job. A job that throws fails the run. */
 function startJob(ctx: Ctx, key: string): void {
-  const job = runTurn(ctx, key)
+  const script = key !== OVERSEER && stepOf(ctx.plan, currentEntry(ctx.state)!.step)?.kind === "script";
+  const job = (script ? runScriptStep(ctx, key) : runTurn(ctx, key))
     .catch((error: unknown) => {
       ctx.failure ??= `${key}: ${error instanceof Error ? error.message : String(error)}`;
     })
@@ -113,10 +120,11 @@ async function holdSeat(ctx: Ctx, key: string, hold: Hold): Promise<boolean> {
   return !!seat && !seat.handed && !seat.asked;
 }
 
-/** Cuts every running turn and waits until each has ended. */
+/** Cuts every running turn and waits until each has ended, with the scripts that run. */
 async function cutAll(ctx: Ctx): Promise<void> {
   for (const live of ctx.live.values()) live.cut.abort();
   await Promise.all(ctx.jobs.values());
+  await Promise.allSettled(ctx.scripts);
 }
 
 /** The loop. It gives how it ends: an end of the run, or idle when nothing can move. */
@@ -129,6 +137,11 @@ async function drive(ctx: Ctx): Promise<Outcome> {
     if (ctx.failure !== undefined) {
       await cutAll(ctx);
       return { kind: "failed", reason: ctx.failure };
+    }
+    if (needsSetup(ctx)) {
+      const failed = await runSetup(ctx);
+      if (failed) return failed;
+      continue;
     }
     absorb(ctx);
     const outcome = advance(ctx);
@@ -149,8 +162,9 @@ async function drive(ctx: Ctx): Promise<Outcome> {
 }
 
 /**
- * What an idle worker does, under the run's lock: nothing when a tell or an answer came meanwhile,
- * so the loop goes on, and otherwise the run waits for the person or fails. Gives true once it
+ * What an idle worker does, under the run's lock: nothing when a tell, an answer or a choice came
+ * meanwhile, so the loop goes on, and otherwise the run waits for the person or fails. A run waits
+ * for the person when a seat asked them, or an approval waits for their choice. Gives true once it
  * wrote the run's end.
  */
 function finish(ctx: Ctx): boolean {
@@ -159,7 +173,7 @@ function finish(ctx: Ctx): boolean {
     const record = readRecord(ctx.run);
     if (record?.status !== "running" || record.pid !== process.pid) return true;
     const asked = seats(ctx.state).some((key) => seatOf(ctx.state, key)?.asked?.to === "person");
-    if (asked) {
+    if (asked || approving(ctx.plan, currentEntry(ctx.state))) {
       updateRecord(ctx.run, (r) => {
         r.status = "waiting";
         delete r.limit;
@@ -187,10 +201,10 @@ function end(ctx: Ctx, outcome: Exclude<Outcome, { kind: "idle" }>, signal: stri
       if (reason !== undefined) r.reason = reason;
     });
     const events: NewEvent[] = [];
-    if (outcome.kind === "blocked") events.push({ kind: "blocked", frame: "", entry: outcome.taking.from, reason: outcome.reason });
+    if (outcome.kind === "blocked") events.push({ kind: "blocked", frame: "", entry: outcome.entry, reason: outcome.reason });
     events.push({ kind: "status", frame: "", status: outcome.kind, ...(reason === undefined ? {} : { reason }) });
     change(ctx.run, (state, emit) => {
-      if (outcome.kind === "blocked") state.frames[""]!.blocked = outcome.taking;
+      if (outcome.kind === "blocked" && outcome.taking) state.frames[""]!.blocked = outcome.taking;
       for (const event of events) emit(event);
     });
   });
@@ -241,6 +255,7 @@ export async function runWorker(home: HomePaths, id: string): Promise<void> {
     live: new Map(),
     places: new Map(),
     jobs: new Map(),
+    scripts: new Set(),
     update(edit) {
       return change(run, (state, emit) => {
         const result = edit(state, emit);

@@ -9,6 +9,7 @@
 
 import type { EventView } from "@sous-run/sdk";
 import type { AgentStep, Plan, PlanStep } from "./plan.js";
+import type { Received } from "./words.js";
 
 /** A run's state.json. */
 export interface RunState {
@@ -20,6 +21,8 @@ export interface RunState {
   outbox?: EventView[];
   /** The overseer's session, for a run with --overseer. */
   overseer?: OverseerState;
+  /** True once the project's setup script passed in the run's worktree. */
+  setup?: true;
 }
 
 /** Where one frame is. */
@@ -52,7 +55,12 @@ export interface Taking {
   step: string;
   exit: string;
   to: string;
+  /** The entry's message: an agent's handoff, a script step's output, or the person's note at an approval. */
   message: string;
+  /** A script step's exit code. */
+  code?: number;
+  /** The note the person wrote at an approval. */
+  note?: string;
 }
 
 /** What one session's turns go on with. An entry has these, and so does the overseer. */
@@ -69,8 +77,8 @@ export interface Seat {
   turn: number;
   /** The question it asked, until the answer comes. */
   asked?: { seq: number; text: string; to: "person" | "overseer" };
-  /** The handoff that went through. */
-  handed?: { exit: string; to: string; message: string; turnId?: string };
+  /** The handoff that went through, or the exit a script step's outcome or the person took. */
+  handed?: { exit: string; to: string; message: string; turnId?: string; code?: number; note?: string };
 }
 
 /** A message for a session: a tell, or the answer to its question. */
@@ -93,8 +101,10 @@ export interface EntryState extends Seat {
   from?: string;
   /** The exit it came by. */
   exit?: string;
-  /** What the entry received: the message of the step before it. */
-  received?: { step: string; message: string };
+  /** What the entry received from the step before it. */
+  received?: Received;
+  /** Why the run blocked at this entry: a script step that failed with no on_fail. A resume runs the step again. */
+  blocked?: string;
 }
 
 /** The overseer: one session that answers the questions in the person's place. */

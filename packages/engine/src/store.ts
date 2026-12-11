@@ -26,6 +26,8 @@ export interface RunPaths {
   lock: string;
   /** hold.json: the entry whose session the person holds, and the process that holds it. */
   hold: string;
+  /** The folder of the copies of the run's scripts, at their paths from the project folder. */
+  scripts: string;
 }
 
 /** The paths of run `id` in the home. */
@@ -40,6 +42,7 @@ export function runPaths(home: HomePaths, id: string): RunPaths {
     workerLog: join(dir, "worker.log"),
     lock: join(dir, "lock"),
     hold: join(dir, "hold.json"),
+    scripts: join(dir, "scripts"),
   };
 }
 

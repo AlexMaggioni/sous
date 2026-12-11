@@ -17,6 +17,7 @@ import { fillServers, runEnv } from "./env.js";
 import { personEnv } from "./home.js";
 import { agentStep, currentEntry, seatOf, sessionOf, settingsOf, type Ctx, type Live } from "./machine.js";
 import { gitPlace } from "./place.js";
+import { scriptName } from "./scripts.js";
 import { OVERSEER, type RunState, type Seat } from "./state.js";
 import { updateRecord, withRun } from "./store.js";
 import { placeFor } from "./answers.js";
@@ -79,8 +80,9 @@ function firstMessage(ctx: Ctx, state: RunState, key: string): { note: string; p
     step: step.id,
     n: entry.n,
     ...(cap === undefined ? {} : { cap }),
-    ...(entry.received ? { received: { kind: "handoff" as const, ...entry.received } } : {}),
+    ...(entry.received ? { received: entry.received } : {}),
     exits: step.exits,
+    ...(step.handoff.length ? { handoff: step.handoff.map(scriptName) } : {}),
   });
   return { note, prompt: step.prompt, context: context !== undefined };
 }

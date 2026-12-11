@@ -1,7 +1,7 @@
 // The tools of the server sous (design 5.3, 5.4 and 8.3): their schemas, which every session gets,
 // and the checks a handoff call goes through. The checks are one ordered list, and the first one
-// that refuses gives the reply. The tickets of scripts and artifacts add theirs at the end: a
-// missing output, an output against its schema, and a handoff script that fails.
+// that refuses gives the reply. The worker adds the handoff scripts at the end, and the ticket of
+// artifacts adds a missing output and an output against its schema before them.
 
 import type { RefusedEvent } from "@sous-run/sdk";
 import type { AgentStep, Exit } from "./plan.js";
@@ -102,8 +102,8 @@ export interface Refusal {
 /** One check of a handoff call. It gives a refusal, or nothing when the call passes. */
 export type HandoffCheck = (call: HandoffCall) => Refusal | undefined | Promise<Refusal | undefined>;
 
-/** The checks of a handoff call, in order (5.3). The first refusal is the reply. */
-const HANDOFF_CHECKS: HandoffCheck[] = [
+/** The checks of a handoff call that need no run, in order (5.3). The worker adds the handoff scripts at the end. The first refusal is the reply. */
+export const HANDOFF_CHECKS: HandoffCheck[] = [
   (call) => (call.live.turn ? undefined : { reply: replies.noTurn() }),
   (call) => (call.live.handed ? { reply: replies.handedAlready() } : undefined),
   (call) => (call.live.checking ? { reply: replies.checking() } : undefined),

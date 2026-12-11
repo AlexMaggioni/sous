@@ -6,8 +6,9 @@
 import { readEntry, createEntry, writeMessage } from "./entries.js";
 import { appendEvents } from "./events.js";
 import { agentStep, currentEntry, type Ctx, type Live } from "./machine.js";
-import { OVERSEER } from "./state.js";
-import { checkHandoff, type HandoffCall } from "./tools.js";
+import { handoffScripts } from "./script-runs.js";
+import { OVERSEER, stepOf } from "./state.js";
+import { checkHandoff, HANDOFF_CHECKS, type HandoffCall } from "./tools.js";
 import { answered, replies, type Reply } from "./words.js";
 
 /** What a tool call sees of a seat that has no running turn. */
@@ -33,8 +34,8 @@ export function placeFor(ctx: Ctx, key: string): { url: string; token: string } 
 function seatAt(ctx: Ctx, place: string): string | undefined {
   if (place === OVERSEER) return ctx.state.overseer ? OVERSEER : undefined;
   const current = currentEntry(ctx.state);
-  if (!current) return undefined;
-  return `\n${agentStep(ctx.plan, current.step).session}` === place ? current.path : undefined;
+  const step = current && stepOf(ctx.plan, current.step);
+  return step?.kind === "agent" && `\n${step.session}` === place ? current!.path : undefined;
 }
 
 /** The handoff of an entry: the checks, then the exit, the message and its event. */
@@ -44,7 +45,7 @@ async function handoff(ctx: Ctx, key: string | undefined, args: Record<string, u
   if (key === undefined || !entry) return replies.noTurn();
   const step = agentStep(ctx.plan, entry.step);
   const call: HandoffCall = { step, entry: key, folder: ctx.record.folder, message: args.message, to: args.to, live };
-  const refusal = await checkHandoff(call);
+  const refusal = await checkHandoff(call, [...HANDOFF_CHECKS, handoffScripts(ctx, key, ctx.live.get(key))]);
   if (refusal) {
     if (refusal.why) appendEvents(ctx.run, [{ kind: "refused", frame: "", entry: key, why: refusal.why, text: refusal.reply.text }]);
     return refusal.reply;

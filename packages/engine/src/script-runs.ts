@@ -1,0 +1,169 @@
+// The scripts the worker runs (design 5.3, 6.2, 6.4 and 6.9): the project's setup in a new
+// worktree, the handoff scripts of a handoff call, and a script step. Each runs from the run's copy
+// with its variables. Its process group is on the run's record while it runs, so a stop or a resume
+// ends a script that a dead worker left. Each run of a handoff script or a script step goes to the
+// entry's scripts.jsonl, and each run of any script to the events, passed or failed. A script that
+// a stop cut neither passed nor failed, so nothing records it, and it runs again after a resume.
+
+import type { ScriptEvent } from "@sous-run/sdk";
+import { appendScriptRun, writeMessage } from "./entries.js";
+import { runEnv, secretsEnv } from "./env.js";
+import type { Emit } from "./events.js";
+import { personEnv } from "./home.js";
+import { currentEntry, type Ctx, type Live, type Outcome } from "./machine.js";
+import type { Script } from "./plan.js";
+import type { RunRecord } from "./record.js";
+import { changedFrom, inputVariable, makeFolder, outFolder, runScript, scriptLine, scriptName, type ScriptResult } from "./scripts.js";
+import { stepOf, type RunState } from "./state.js";
+import { updateRecord, type RunPaths } from "./store.js";
+import type { HandoffCheck } from "./tools.js";
+import { replies, scriptBlocked, setupFailed, type Received } from "./words.js";
+
+/** The person's variables that have a value. */
+function baseEnv(): Record<string, string> {
+  return Object.fromEntries(Object.entries(personEnv()).filter((pair): pair is [string, string] => pair[1] !== undefined));
+}
+
+/**
+ * The variables of a script of entry `entry` (6.4): the person's, those of .sous/secrets.env and of
+ * the --env-file, the inputs, SOUS_RUN_ID, SOUS_ENTRY and SOUS_OUT. It makes the SOUS_OUT folder.
+ */
+function scriptEnv(record: RunRecord, entry: string): Record<string, string> {
+  const out = outFolder(record.folder, entry);
+  makeFolder(out);
+  const inputs = Object.fromEntries(Object.entries(record.inputs).map(([name, value]) => [inputVariable(name), value]));
+  return { ...baseEnv(), ...secretsEnv(record.projectDir), ...runEnv(record), ...inputs, SOUS_RUN_ID: record.id, SOUS_ENTRY: entry, SOUS_OUT: out };
+}
+
+/** The variables of the setup and the teardown (6.9): the person's, those of .sous/secrets.env, and where the run works. */
+export function placeEnv(record: RunRecord, folder: string, branch: string | undefined): Record<string, string> {
+  return { ...baseEnv(), ...secretsEnv(record.projectDir), SOUS_RUN_ID: record.id, SOUS_PROJECT: record.projectDir, SOUS_FOLDER: folder, SOUS_BRANCH: branch ?? "" };
+}
+
+/** Adds the process group of a script that starts to the record, or takes one that ended off it. */
+function keepPid(run: RunPaths, pid: number, running: boolean): void {
+  updateRecord(run, (record) => {
+    const pids = (record.scriptPids ?? []).filter((one) => one !== pid);
+    if (running) pids.push(pid);
+    if (pids.length) record.scriptPids = pids;
+    else delete record.scriptPids;
+  });
+}
+
+/** A script to run, where, and on what. */
+interface Run {
+  phase: ScriptEvent["phase"];
+  /** The entry it runs for. The setup has none. */
+  entry?: string;
+  script: Script;
+  cwd: string;
+  stdin: string;
+  env: Record<string, string>;
+  signal: AbortSignal;
+}
+
+/** What a script that ran to its end gave, and whether the working folder's file differs from the copy. */
+type Ran = ScriptResult & { changed: boolean };
+
+/**
+ * Runs a script from the run's copy, with its process group on the record while it runs, and gives
+ * what it gave. A script that the signal cut gives undefined.
+ */
+async function runKept(ctx: Ctx, run: Run): Promise<Ran | undefined> {
+  const job = (async () => {
+    const line = scriptLine(ctx.run.scripts, run.script);
+    let pid: number | undefined;
+    try {
+      const result = await runScript(line, { cwd: run.cwd, stdin: run.stdin, env: run.env, signal: run.signal, onStart: (started) => keepPid(ctx.run, (pid = started), true) });
+      return run.signal.aborted ? undefined : { ...result, command: scriptName(run.script), changed: changedFrom(ctx.run.scripts, run.cwd, run.script) };
+    } finally {
+      if (pid !== undefined) keepPid(ctx.run, pid, false);
+    }
+  })();
+  ctx.scripts.add(job);
+  try {
+    return await job;
+  } finally {
+    ctx.scripts.delete(job);
+  }
+}
+
+/** Records a run of a script: its line in the entry's scripts.jsonl, and its event. The setup has no line. */
+function recordRun(ctx: Ctx, run: Run, ran: Ran, emit: Emit): void {
+  const changed = ran.changed ? { changed: true as const } : {};
+  if (run.entry !== undefined && (run.phase === "handoff" || run.phase === "step")) {
+    appendScriptRun(ctx.run, run.entry, { phase: run.phase, command: ran.command, code: ran.code, output: ran.output, ms: ran.ms, at: new Date().toISOString(), ...changed });
+  }
+  emit({ kind: "script", frame: "", ...(run.entry === undefined ? {} : { entry: run.entry }), phase: run.phase, command: ran.command, code: ran.code, ms: ran.ms, ...changed });
+}
+
+/** True when the run works in a worktree with a setup script that has not passed there yet. */
+export const needsSetup = (ctx: Ctx): boolean => ctx.record.place === "worktree" && ctx.record.setup !== undefined && !ctx.state.setup;
+
+/**
+ * Runs the project's setup in the run's worktree before any step works there (6.9). Gives a
+ * failure with its output, a stop when the signal cut it, or nothing once it passed.
+ */
+export async function runSetup(ctx: Ctx): Promise<Outcome | undefined> {
+  const script: Script = { script: ctx.record.setup!, args: [] };
+  const run: Run = { phase: "setup", script, cwd: ctx.record.folder, stdin: "", env: placeEnv(ctx.record, ctx.record.folder, ctx.record.branch), signal: ctx.signal };
+  const ran = await runKept(ctx, run);
+  if (!ran) return { kind: "stopped" };
+  ctx.update((state, emit) => {
+    recordRun(ctx, run, ran, emit);
+    if (ran.code === 0) state.setup = true;
+  });
+  return ran.code === 0 ? undefined : { kind: "failed", reason: setupFailed("setup", ctx.record.setup!, ran.code, ran.output) };
+}
+
+/**
+ * The check of a handoff that runs the step's handoff scripts in order (5.3, check 8). The first
+ * that fails refuses the handoff with its output. A script that a stop or a cut of the turn ended
+ * refuses it with no record, since the turn has ended.
+ */
+export function handoffScripts(ctx: Ctx, key: string, live: Live | undefined): HandoffCheck {
+  return async (call) => {
+    const signal = live ? AbortSignal.any([ctx.signal, live.cut.signal]) : ctx.signal;
+    for (const script of call.step.handoff) {
+      const run: Run = { phase: "handoff", entry: key, script, cwd: call.folder, stdin: call.message as string, env: scriptEnv(ctx.record, key), signal };
+      const ran = await runKept(ctx, run);
+      if (!ran) return { reply: replies.noTurn() };
+      ctx.update((_state, emit) => recordRun(ctx, run, ran, emit));
+      if (ran.code !== 0) return { reply: replies.scriptFailed(ran.command, ran.code, ran.output, ran.changed), why: "script" };
+    }
+    return undefined;
+  };
+}
+
+/** What a script step reads on stdin: the message its entry received (6.4). */
+function stdinOf(received: Received | undefined): string {
+  if (received?.kind === "handoff") return received.message;
+  if (received?.kind === "script") return received.output;
+  return received?.note ?? "";
+}
+
+/**
+ * Runs the script of a script step's entry (6.2). Code 0 takes the step's exit, another code takes
+ * on_fail, and with no on_fail the entry blocks the run until a resume runs it again. The output is
+ * the entry's message. A script that a stop cut changes nothing.
+ */
+export async function runScriptStep(ctx: Ctx, key: string): Promise<void> {
+  const entry = currentEntry(ctx.state)!;
+  const step = stepOf(ctx.plan, entry.step);
+  if (step?.kind !== "script") throw new Error(`The plan has no script step ${entry.step}.`);
+  const run: Run = { phase: "step", entry: key, script: step.command, cwd: ctx.record.folder, stdin: stdinOf(entry.received), env: scriptEnv(ctx.record, key), signal: ctx.signal };
+  const ran = await runKept(ctx, run);
+  if (!ran) return;
+  ctx.update((state: RunState, emit) => {
+    recordRun(ctx, run, ran, emit);
+    const current = currentEntry(state);
+    if (current?.path !== key) return;
+    const exit = ran.code === 0 ? step.exits[0]! : step.onFail === undefined ? undefined : { name: "on_fail", to: step.onFail };
+    if (!exit) {
+      current.blocked = scriptBlocked(step.id, ran.code);
+      return;
+    }
+    current.handed = { exit: exit.name, to: exit.to, message: ran.output, code: ran.code };
+    writeMessage(ctx.run, key, ran.output);
+  });
+}
