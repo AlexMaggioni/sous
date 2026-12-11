@@ -90,6 +90,9 @@ export interface RunView extends RunRow {
   can: { tell: boolean; approve: boolean; stop: boolean; resume: boolean; discard: boolean };
 }
 
+/** What `sous wait --json` and `sous run --wait --json` print, taken from the RunView. */
+export type WaitResult = Pick<RunView, "id" | "status" | "result" | "reason" | "waits" | "artifacts" | "scripts">;
+
 /** A frame: a workflow running its steps. The root frame is the run's workflow. */
 export interface FrameView {
   /** "" for the root. */

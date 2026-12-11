@@ -20,6 +20,16 @@ export const forSeat = (event: EventView): event is Extract<EventView, { kind: "
 /** True when the entry is an approval step's that waits for the person's choice. */
 export const approving = (plan: Plan, entry: EntryState | undefined): entry is EntryState => !!entry && !entry.handed && stepOf(plan, entry.step)?.kind === "approval";
 
+/**
+ * The approval that waits for the person's choice: the current entry's, unless a choice for it is in
+ * the events already and the worker has not taken it in yet.
+ */
+export function openApproval(plan: Plan, state: RunState, events: EventView[]): EntryState | undefined {
+  const current = state.frames[""]?.current;
+  if (!approving(plan, current)) return undefined;
+  return events.some((event) => event.kind === "approved" && event.entry === current.path && event.seq > state.seen) ? undefined : current;
+}
+
 /** Takes the person's choice at the current approval as its exit, with the note as its message. */
 function approved(ctx: Ctx, entry: EntryState | undefined, event: Extract<EventView, { kind: "approved" }>, emit: Emit): void {
   const waits = approving(ctx.plan, entry) && entry.path === event.entry;

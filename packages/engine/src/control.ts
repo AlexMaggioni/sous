@@ -1,21 +1,25 @@
-// The run functions that act on a run that exists (design 6.7 and 6.8): tell, stop, resume and
-// the hold of sous join. Each changes the run's files under its lock, and starts a new worker when
-// the run goes on. A tell writes an event that the worker takes into the entry's inbox, so a tell
-// reaches a worker that runs, and waits in the events for the worker a resume starts.
+// The run functions that act on a run that exists (design 4.4, 6.5, 6.7 and 6.8): tell, approve,
+// stop, resume and the hold of sous join. Each changes the run's files under its lock, and starts a
+// new worker when the run goes on. A tell or a choice at an approval writes an event that the worker
+// takes in, so it reaches a worker that runs, and waits in the events for the worker a resume
+// starts. A resume's --set changes the model and the effort of the plan in run.json.
 //
 // Between a record, a worker and a stop, the rules of the old runs.ts hold. A stop signals the
 // worker, which writes the stop itself. When a resume starts another worker meanwhile, the stop
 // looks again and signals that one too, so the run never shows stopped with a worker alive. Of a
 // stop and a resume at once, the stop wins.
 
-import type { HoldRequest, ReleaseRequest, ResumeRequest, TellRequest } from "@sous-run/sdk";
+import type { ApproveRequest, HoldRequest, ReleaseRequest, ResumeRequest, TellRequest } from "@sous-run/sdk";
 import { readEntry } from "./entries.js";
 import { Problem, Usage } from "./errors.js";
-import { appendEvents } from "./events.js";
+import { appendEvents, readEvents } from "./events.js";
 import type { HomePaths } from "./home.js";
 import { alive } from "./lock.js";
+import { openApproval } from "./move.js";
+import type { AgentStep, Plan } from "./plan.js";
 import type { RunRecord } from "./record.js";
 import { endLeftovers, shownStatus, signal, startWorker } from "./runs.js";
+import { checkSets, readSets, setsAsk, type Asked, type Offers, type SetTarget } from "./settings.js";
 import { entryPart, stepOf, type EntryState, type RunState } from "./state.js";
 import { readHold, readRecord, readState, runPaths, updateRecord, withRun, writeHold, type RunPaths } from "./store.js";
 
@@ -33,18 +37,23 @@ export function recordOf(home: HomePaths, id: string): RunRecord {
   return record;
 }
 
-/** The entries a tell may reach: each one at work or asking. */
-function reachable(state: RunState): EntryState[] {
+/** The entries a tell may reach: each agent step's entry at work or asking. */
+function reachable(plan: Plan, state: RunState): EntryState[] {
   const current = state.frames[""]?.current;
-  return current && !current.handed ? [current] : [];
+  return current && !current.handed && stepOf(plan, current.step)?.kind === "agent" ? [current] : [];
 }
 
-/** What the run is doing, for a refused tell. */
-function doing(record: RunRecord, state: RunState): string {
+/** What the run is doing, for a refused tell or choice. */
+function doing(run: RunPaths, record: RunRecord, state: RunState): string {
   const status = shownStatus(record);
-  const [entry] = reachable(state);
-  if (!entry) return `Run ${record.id} is ${status}, with no step at work.`;
-  return `Run ${record.id} is ${status}, with ${entry.path} ${entry.asked ? "asking a question" : "at work"}.`;
+  const start = `Run ${record.id} is ${status}`;
+  const approval = openApproval(record.plan, state, readEvents(run, state.seen));
+  if (approval) return `${start}, with ${approval.path} waiting for sous approve.`;
+  const current = state.frames[""]?.current;
+  if (current && !current.handed && stepOf(record.plan, current.step)?.kind === "script") return `${start}, with ${current.path} running its script.`;
+  const [entry] = reachable(record.plan, state);
+  if (!entry) return `${start}, with no step at work.`;
+  return `${start}, with ${entry.path} ${entry.asked ? "asking a question" : "at work"}.`;
 }
 
 /** The entry that the path `wanted` names among `entries`. A path with no number means the step's current entry. */
@@ -67,15 +76,15 @@ export function tellRun(home: HomePaths, id: string, request: TellRequest): stri
     const status = shownStatus(record);
     if (status === "done") throw new Problem(`Run ${id} is done, so no step reads a message to it.`);
     const state = readState(run);
-    const entries = reachable(state);
+    const entries = reachable(record.plan, state);
     let entry: EntryState | undefined;
     if (request.entry !== undefined) {
       entry = named(entries, request.entry);
-      if (!entry) throw new Problem(`${request.entry} is not at work or asking, so it reads no message. ${doing(record, state)}`);
+      if (!entry) throw new Problem(`${request.entry} is not at work or asking, so it reads no message. ${doing(run, record, state)}`);
     } else if (entries.length === 1) {
       entry = entries[0];
     } else if (entries.length === 0) {
-      throw new Problem(`No step of run ${id} is at work or asking, so no step reads a message. ${doing(record, state)}`);
+      throw new Problem(`No step of run ${id} is at work or asking, so no step reads a message. ${doing(run, record, state)}`);
     } else {
       throw new Usage(`Name the entry. These are at work or asking: ${entries.map((one) => one.path).join(", ")}.`);
     }
@@ -88,23 +97,95 @@ export function tellRun(home: HomePaths, id: string, request: TellRequest): stri
 }
 
 /**
+ * Picks an exit of the approval that waits, the first one when none is named, with the person's
+ * note. Gives the line a person reads. A run that is stopped, blocked, failed or interrupted keeps
+ * the choice for the worker a resume starts.
+ */
+export function approveRun(home: HomePaths, id: string, request: ApproveRequest): string {
+  const run = runPaths(home, id);
+  recordOf(home, id);
+  return withRun(run, () => {
+    const record = recordOf(home, id);
+    const status = shownStatus(record);
+    if (status === "done") throw new Problem(`Run ${id} is done, so there is nothing to approve.`);
+    const state = readState(run);
+    const open = openApproval(record.plan, state, readEvents(run, state.seen));
+    const entries = open ? [open] : [];
+    let entry: EntryState | undefined;
+    if (request.entry !== undefined) {
+      entry = named(entries, request.entry);
+      if (!entry) throw new Problem(`${request.entry} is not an approval that waits, so there is nothing to approve. ${doing(run, record, state)}`);
+    } else {
+      entry = entries[0];
+      if (!entry) throw new Problem(`No approval of run ${id} waits, so there is nothing to approve. ${doing(run, record, state)}`);
+    }
+    const names = stepOf(record.plan, entry.step)!.exits.map((exit) => exit.name);
+    const exit = request.exit ?? names[0]!;
+    if (!names.includes(exit)) throw new Usage(`The approval ${entry.path} has no exit named ${exit}. Its exits: ${names.join(", ")}.`);
+    const note = request.note?.trim();
+    appendEvents(run, [{ kind: "approved", frame: "", entry: entry.path, exit, ...(note ? { note } : {}) }]);
+    if (status === "waiting") startWorker(home, id);
+    const chose = `Chose the exit ${exit} at ${entry.path}.`;
+    if (status === "running" || status === "waiting") return chose;
+    return `${chose} Run ${id} is ${status}, so the choice waits for sous resume ${id}.`;
+  });
+}
+
+/** The agent steps a --set can name, each with that name: an agent step of the run's own workflow, or an agent branch of a parallel step by the parallel step's id. */
+function setSteps(plan: Plan): Array<{ name: string; step: AgentStep }> {
+  return plan.steps.flatMap((step) => {
+    if (step.kind === "agent") return [{ name: step.id, step }];
+    if (step.kind !== "parallel") return [];
+    return step.branches.flatMap((branch) => branch.plan.steps.flatMap((one) => (one.kind === "agent" ? [{ name: step.id, step: one }] : [])));
+  });
+}
+
+/**
+ * Checks a resume's --set values against the plan, as a run's start checks them, and gives what
+ * writes them into a plan. A session cannot move to another program, so a harness is refused.
+ */
+async function resumeSets(plan: Plan, sets: string[], offers?: (asked: Asked) => Promise<Offers>): Promise<(plan: Plan) => void> {
+  for (const text of sets) {
+    if (/^(?:[^.=]+\.)?harness=/.test(text)) throw new Usage(`--set ${text}: a session cannot move to another program, so sous resume takes model and effort only.`);
+  }
+  const targets: SetTarget[] = setSteps(plan).map(({ name, step }) => ({ step: name, harness: step.settings.harness }));
+  const { read, problems } = readSets(sets, targets);
+  if (!problems.length) {
+    const asked: Asked = {};
+    setsAsk(read, asked);
+    problems.push(...checkSets(read, offers && Object.keys(asked).length ? await offers(asked) : {}));
+  }
+  if (problems.length) throw new Usage(problems.join(" "));
+  return (fresh) =>
+    setSteps(fresh).forEach(({ step }, index) => {
+      const { model, effort } = targets[index]!;
+      if (model !== undefined) step.settings.model = model;
+      if (effort !== undefined) step.settings.effort = effort;
+    });
+}
+
+/**
  * Starts a worker again after a stop, a failure, a kill or a block. A blocked step gets one more
  * entry, and a turn that was cut goes on in its session with "Continue the task." The record is
  * read again under the lock: another call may have started a worker since, or stopped the run.
+ * The --set values change the plan under the same lock. `offers` checks a model against what the
+ * program offers.
  */
-export async function resumeRun(home: HomePaths, id: string, request: ResumeRequest = {}): Promise<RunRecord> {
-  if (request.set?.length) throw new Usage("sous cannot change a setting on resume yet.");
+export async function resumeRun(home: HomePaths, id: string, request: ResumeRequest = {}, offers?: (asked: Asked) => Promise<Offers>): Promise<RunRecord> {
   const record = recordOf(home, id);
   const refuse = (status: ReturnType<typeof shownStatus>) => {
     if (status === "done") throw new Problem(`Run ${id} is done, so there is nothing to resume.`);
     if (status === "running") throw new Problem(`Run ${id} runs already.`);
   };
   refuse(shownStatus(record));
+  const apply = request.set?.length ? await resumeSets(record.plan, request.set, offers) : undefined;
   if (shownStatus(record) === "interrupted") await endLeftovers(home, id, record.pid);
-  return withRun(runPaths(home, id), () => {
+  const run = runPaths(home, id);
+  return withRun(run, () => {
     const again = recordOf(home, id);
     refuse(shownStatus(again));
     if (again.status !== record.status || again.pid !== record.pid) throw new Problem(`Run ${id} became ${shownStatus(again)} meanwhile, so sous resume left it as it is. Resume it again to go on.`);
+    if (apply) updateRecord(run, (now) => apply(now.plan));
     return startWorker(home, id);
   });
 }

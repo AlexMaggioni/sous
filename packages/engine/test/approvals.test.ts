@@ -29,7 +29,7 @@ const RULES = [
 /** The entered events of a run, as [entry, from, exit]. */
 const entered = (w: World, id: string) => readEvents(w.run(id)).flatMap((event) => (event.kind === "entered" ? [[event.entry, event.from, event.exit]] : []));
 
-/** The note an entry of a step after the approval gets. */
+/** The note an entry of a step after the approval gets, with the blank line the Claude adapter ends a note with. */
 function noteAfter(step: string, n: number, exitName: string, note: string, exits: string): string {
   return [
     `You are in the step ${step} of the workflow w. This is entry ${n}.`,
@@ -41,6 +41,8 @@ function noteAfter(step: string, n: number, exitName: string, note: string, exit
     `When the work of this step is done, call the tool handoff with your message. ${exits}`,
     "",
     "The task of this step follows.",
+    "",
+    "",
   ].join("\n");
 }
 
@@ -154,6 +156,8 @@ test("a choice made while the run is stopped waits for the resume", async (t) =>
     "When the work of this step is done, call the tool handoff with your message. It ends the run, as its result.",
     "",
     "The task of this step follows.",
+    "",
+    "",
   ].join("\n"));
 });
 

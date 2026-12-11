@@ -2,12 +2,10 @@
 // <workflow>`. The project is the folder the command runs in. dev.ts joins this table with the one
 // of runs.ts, so the two tickets never edit the same file.
 
-import { createHarness } from "@sous-run/harnesses";
 import { Usage } from "../errors.js";
-import { homePaths, readConfig, type HomePaths } from "../home.js";
+import { homePaths } from "../home.js";
 import { check as checkFiles, resolvePlan } from "../resolve.js";
-import { offerReader, type Program } from "../settings.js";
-import { noArguments, type Command } from "./command.js";
+import { noArguments, offersOf, type Command } from "./command.js";
 
 // Imported for the ticket that calls it first. Until then this import is its importer in the
 // source, which the architecture test asks of every exported value (design 13).
@@ -19,21 +17,6 @@ const home: Command = (args) => {
   process.stdout.write(`${JSON.stringify(homePaths(), null, 2)}\n`);
   return 0;
 };
-
-/** What the programs offer, found with the paths the user's config.json gives, if it can be read. */
-function offersOf(paths: HomePaths) {
-  let config: { claudePath?: string; codexPath?: string } = {};
-  try {
-    config = readConfig(paths);
-  } catch {
-    // resolvePlan names the problem of the file. The programs are then found without its paths.
-  }
-  const given: Record<Program, string | undefined> = { claude: config.claudePath, codex: config.codexPath };
-  return offerReader((program) => {
-    const path = given[program];
-    return createHarness(program, path !== undefined ? { path, setting: `${program}Path in ${paths.config}` } : {});
-  });
-}
 
 /** Whether an argument names a file by its path rather than a workflow or an agent by its name. */
 const byPath = (name: string): boolean => /[\\/]/.test(name) || /\.(ya?ml|md|toml)$/.test(name);

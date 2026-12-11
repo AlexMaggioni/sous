@@ -1,20 +1,22 @@
-// The dev command's commands for runs (design 10.1 and 14): `run <plan.json>`, `status`, `wait`,
-// `tell`, `stop`, `resume`, `discard` and `log`, with the syntax and the exit codes of the CLI to
-// come, and `version`. Each parses its words, calls the engine's run functions and prints what they
-// give, as JSON under --json. `approve` comes with ticket 4. dev.ts joins this table with the one
-// of files.ts, so the two tickets never edit the same file.
+// The dev command's commands for runs (design 10.1 and 14): `run` of a workflow, a prompt or a
+// plan file, `status`, `wait`, `tell`, `approve`, `stop`, `resume`, `discard` and `log`, with the
+// syntax and the exit codes of the CLI to come, and `version`. Each parses its words, calls the
+// engine's run functions and prints what they give, as JSON under --json. A plan file, a plan in
+// JSON, is how a test starts a run that no workflow gives.
 
-import type { RunView, ShownStatus } from "@sous-run/sdk";
-import { entryPath, resumeRun, stopRun, tellRun } from "../control.js";
+import type { RunView, ShownStatus, Waits, WaitResult } from "@sous-run/sdk";
+import { approveRun, entryPath, resumeRun, stopRun, tellRun } from "../control.js";
 import { readEntry, readTranscript } from "../entries.js";
 import { Problem, Usage } from "../errors.js";
 import { readEvents } from "../events.js";
 import { homePaths, VERSION, type HomePaths } from "../home.js";
-import type { Plan, SessionSettings } from "../plan.js";
-import { discardRun, shownStatus, startRun } from "../runs.js";
+import type { Plan } from "../plan.js";
+import { findWorkflow, isPath } from "../project.js";
+import { resolveOverseerAlone, resolvePlan } from "../resolve.js";
+import { discardRun, shownStatus, startRun, type Launch } from "../runs.js";
 import { readJson, readRecord, readState, runPaths, withRun } from "../store.js";
 import { runRows, runView } from "../views.js";
-import { noArguments, type Command } from "./command.js";
+import { noArguments, offersOf, type Command } from "./command.js";
 
 // Imported for the ticket that calls them first. Until then this import is their importer in the
 // source, which the architecture test asks of every exported value (design 13).
@@ -25,18 +27,25 @@ import { frameOf, sessionKey } from "../state.js";
 import { copyInto, notesPath } from "../place.js";
 import { holdEntry, recordOf, releaseHold } from "../control.js";
 
-/** The options a command knows: true for one that takes a value. */
-type Known = Record<string, boolean>;
+/** The options a command knows: true for one that takes a value, "many" for one that takes a value and may come more than once. */
+type Known = Record<string, boolean | "many">;
 
 /** A command's words, split into its positionals and its options. */
 interface Parsed {
   positionals: string[];
   options: Record<string, string | true>;
+  /** The values of each option that may come more than once, in order. */
+  lists: Record<string, string[]>;
+  /** The options the command does not know, when it takes them as a workflow's inputs: each --name with its value, in order. */
+  others: Array<{ flag: string; name: string; value?: string }>;
 }
 
-/** Splits `args` by the options `known`. An option it does not know is a wrong call. After `--`, every word is a positional. */
-function parse(args: string[], known: Known): Parsed {
-  const parsed: Parsed = { positionals: [], options: {} };
+/**
+ * Splits `args` by the options `known`. An option it does not know is a wrong call, unless
+ * `others` takes it as --name value or --name=value. After `--`, every word is a positional.
+ */
+function parse(args: string[], known: Known, others = false): Parsed {
+  const parsed: Parsed = { positionals: [], options: {}, lists: {}, others: [] };
   for (let at = 0; at < args.length; at++) {
     const arg = args[at]!;
     if (arg === "--") {
@@ -49,7 +58,13 @@ function parse(args: string[], known: Known): Parsed {
       continue;
     }
     const [, name, inline] = option as unknown as [string, string, string | undefined];
-    if (!Object.hasOwn(known, name)) throw new Usage(`Unknown option ${arg}.`);
+    if (!Object.hasOwn(known, name)) {
+      const input = /^--([^=]+)/.exec(arg);
+      if (!others || !input) throw new Usage(`Unknown option ${arg}.`);
+      const value = inline ?? args[++at];
+      parsed.others.push({ flag: `--${input[1]!}`, name: input[1]!, ...(value !== undefined ? { value } : {}) });
+      continue;
+    }
     if (!known[name]) {
       if (inline !== undefined) throw new Usage(`${arg.slice(0, arg.indexOf("="))} takes no value.`);
       parsed.options[name] = true;
@@ -57,7 +72,8 @@ function parse(args: string[], known: Known): Parsed {
     }
     const value = inline ?? args[++at];
     if (value === undefined) throw new Usage(`${arg} needs a value.`);
-    parsed.options[name] = value;
+    if (known[name] === "many") (parsed.lists[name] ??= []).push(value);
+    else parsed.options[name] = value;
   }
   return parsed;
 }
@@ -121,7 +137,7 @@ async function waitFor(home: HomePaths, id: string, timeoutMs: number | undefine
 }
 
 /** What `wait --json` prints of a run's view. */
-const waitAnswer = (view: RunView) => ({
+const waitAnswer = (view: RunView): WaitResult => ({
   id: view.id,
   status: view.status,
   ...(view.result !== undefined ? { result: view.result } : {}),
@@ -141,30 +157,90 @@ function readPlan(file: string): Plan {
   return plan;
 }
 
-/** The overseer's settings from --overseer, which names the program its session runs on. */
-function overseerOf(value: string | undefined): SessionSettings | undefined {
-  if (value === undefined) return undefined;
-  if (value !== "claude" && value !== "codex") throw new Usage("--overseer takes claude or codex.");
-  return { harness: value, avatar: { shape: "circle", color: "sage" } };
+/** The words of `run` with nothing to run. */
+const RUN_USAGE = 'run takes a workflow, a plan file or a prompt: run <workflow> [--<input> <value>], run <plan.json> or run "<prompt>".';
+
+/** What `run` starts: a plan file, a workflow by its name or its path, or a prompt. A name that no workflow has is a prompt. */
+function runKind(first: string, home: HomePaths): "plan" | "workflow" | "prompt" {
+  if (/\.json$/.test(first)) return "plan";
+  return isPath(first) || findWorkflow(first, process.cwd(), home) !== undefined ? "workflow" : "prompt";
 }
 
-/** Starts a run of the plan in a JSON file, in this folder, and prints its id, or with --wait waits for it. */
+/** The inputs of a workflow from the options `run` does not know, or a wrong call for a run that takes none. */
+function inputsOf(parsed: Parsed, kind: ReturnType<typeof runKind>): Record<string, string> {
+  const [other] = parsed.others;
+  if (kind === "plan" && other) throw new Usage(`Unknown option ${other.flag}.`);
+  if (kind === "prompt" && other) throw new Usage(`Unknown option ${other.flag}. Inputs go with a workflow, and no workflow is named ${parsed.positionals[0]!}.`);
+  const inputs: Record<string, string> = {};
+  for (const { flag, name, value } of parsed.others) {
+    if (value === undefined) throw new Usage(`${flag} needs a value.`);
+    inputs[name] = value;
+  }
+  return inputs;
+}
+
+/**
+ * The plan of what `run` names and what its launch takes from the plan's files. A workflow or a
+ * prompt goes through resolvePlan with the inputs, the --set values and the overseer's agent. A
+ * plan file is read as it is, and only its overseer's agent is resolved. A problem exits 1.
+ */
+async function runPlan(parsed: Parsed, home: HomePaths): Promise<{ plan: Plan; launch: Omit<Launch, "project"> }> {
+  const [first, ...more] = parsed.positionals as [string, ...string[]];
+  const kind = runKind(first, home);
+  const inputs = inputsOf(parsed, kind);
+  const agent = valueOf(parsed, "agent");
+  if (agent !== undefined && kind !== "prompt") throw new Usage("--agent goes with a prompt.");
+  if (kind === "workflow" && more.length) throw new Usage(`A workflow takes its inputs as --name value, not as more words: ${more.join(" ")}`);
+  if (kind === "plan" && more.length) throw new Usage(`A plan file takes no more words: ${more.join(" ")}`);
+  const sets = parsed.lists.set ?? [];
+  if (kind === "plan" && sets.length) throw new Usage("--set goes with a workflow or a prompt.");
+  const overseerName = valueOf(parsed, "overseer");
+  const project = process.cwd();
+  const offers = offersOf(home);
+  if (kind === "plan") {
+    const plan = readPlan(first);
+    if (overseerName === undefined) return { plan, launch: {} };
+    const { overseer, problems } = await resolveOverseerAlone({ project, home, offers, overseer: overseerName });
+    if (overseer === undefined) throw new Problem(problems.join("\n"));
+    return { plan, launch: { overseer } };
+  }
+  const what = kind === "workflow" ? { workflow: first } : { prompt: [first, ...more].join(" "), ...(agent !== undefined ? { agent } : {}) };
+  const resolved = await resolvePlan({ ...what, inputs, sets, project, home, offers, ...(overseerName !== undefined ? { overseer: overseerName } : {}) });
+  for (const warning of resolved.warnings) err(`warning: ${warning}`);
+  if (resolved.plan === undefined) throw new Problem(resolved.problems.join("\n"));
+  const { workflow, setup, teardown, overseer } = resolved;
+  return {
+    plan: resolved.plan,
+    launch: {
+      inputs: resolved.inputs,
+      copy: resolved.copy,
+      // A workflow's `place: worktree` is the default, so it leaves startRun to choose: a worktree when the project has a commit.
+      ...(resolved.place === "folder" ? { place: "folder" as const } : {}),
+      ...(workflow ? { workflow } : {}),
+      ...(setup !== undefined ? { setup } : {}),
+      ...(teardown !== undefined ? { teardown } : {}),
+      ...(overseer ? { overseer } : {}),
+    },
+  };
+}
+
+/** Starts a run of a workflow, a prompt or a plan file, in this folder, and prints its id, or with --wait waits for it. */
 const run: Command = async (args) => {
-  const parsed = parse(args, { wait: false, json: false, "hands-off": false, overseer: true, place: true, "env-file": true, timeout: true });
-  if (parsed.positionals.length !== 1) throw new Usage("run takes one plan file: run <plan.json>.");
+  const known = { wait: false, json: false, "hands-off": false, overseer: true, place: true, "env-file": true, timeout: true, set: "many", agent: true } as const;
+  const parsed = parse(args, known, true);
+  if (!parsed.positionals.length) throw new Usage(RUN_USAGE);
   const timeout = timeoutOf(parsed);
   if (timeout !== undefined && !parsed.options.wait) throw new Usage("--timeout goes with --wait.");
   const place = valueOf(parsed, "place");
   if (place !== undefined && place !== "worktree" && place !== "folder") throw new Usage("--place takes worktree or folder.");
-  const overseer = overseerOf(valueOf(parsed, "overseer"));
   const home = homePaths();
-  const plan = readPlan(parsed.positionals[0]!);
+  const { plan, launch } = await runPlan(parsed, home);
   const envFile = valueOf(parsed, "env-file");
   const record = startRun(home, plan, {
+    ...launch,
     project: process.cwd(),
     ...(place ? { place } : {}),
     ...(parsed.options["hands-off"] ? { handsOff: true } : {}),
-    ...(overseer ? { overseer } : {}),
     ...(envFile !== undefined ? { envFile } : {}),
   });
   if (!parsed.options.wait) {
@@ -189,6 +265,12 @@ function stepLine(step: RunView["frame"]["steps"][number]): string {
   return `  ${step.id}  ${step.state}${entries ? `  (${entries})` : ""}`;
 }
 
+/** The line of what a run waits for: a question, or an approval with its exits. */
+function waitLine(wait: Waits): string {
+  if (wait.kind === "question") return `${wait.entry} asks: ${wait.text}`;
+  return `${wait.entry} needs approval: ${wait.text} Exits: ${(wait.exits ?? []).map((exit) => exit.name).join(", ")}.`;
+}
+
 /** Lists the runs, those that need the person first, or shows one run. */
 const status: Command = (args) => {
   const parsed = parse(args, { json: false });
@@ -200,7 +282,7 @@ const status: Command = (args) => {
     else {
       out(`${view.id}  ${view.status}  ${view.title}`);
       for (const step of view.frame.steps) out(stepLine(step));
-      for (const one of view.waits) out(`${one.entry} asks: ${one.text}`);
+      for (const one of view.waits) out(waitLine(one));
       if (view.result !== undefined) out(`Result: ${view.result}`);
       if (view.reason !== undefined) out(`Reason: ${view.reason}`);
     }
@@ -214,7 +296,7 @@ const status: Command = (args) => {
   else {
     for (const row of sorted) {
       out(`${row.id}  ${row.status}  ${row.title}${row.at.length ? `  at ${row.at.join(", ")}` : ""}`);
-      for (const one of row.waits) out(`  ${one.entry} asks: ${one.text}`);
+      for (const one of row.waits) out(`  ${waitLine(one)}`);
     }
   }
   return 0;
@@ -232,6 +314,19 @@ const tell: Command = (args) => {
   return 0;
 };
 
+/** Picks an exit of the approval that waits: approve <run> [<entry>] [--exit <name>] [--note "<text>"]. */
+const approve: Command = (args) => {
+  const parsed = parse(args, { exit: true, note: true });
+  const home = homePaths();
+  const [id, ...rest] = parsed.positionals;
+  if (id === undefined || rest.length > 1) throw new Usage('approve takes a run, and an entry if you name one: approve <run> [<entry>] [--exit <name>] [--note "<text>"].');
+  oneRun(home, [id], "approve");
+  const exit = valueOf(parsed, "exit");
+  const note = valueOf(parsed, "note");
+  out(approveRun(home, id, { ...(rest.length ? { entry: rest[0]! } : {}), ...(exit !== undefined ? { exit } : {}), ...(note !== undefined ? { note } : {}) }));
+  return 0;
+};
+
 /** Stops a run and keeps its sessions. */
 const stop: Command = async (args) => {
   const home = homePaths();
@@ -240,11 +335,13 @@ const stop: Command = async (args) => {
   return 0;
 };
 
-/** Starts a run's worker again after a stop, a failure, a kill or a block. */
+/** Starts a run's worker again after a stop, a failure, a kill or a block, with the model and the effort of --set. */
 const resume: Command = async (args) => {
+  const parsed = parse(args, { set: "many" });
   const home = homePaths();
-  const id = oneRun(home, parse(args, {}).positionals, "resume");
-  await resumeRun(home, id);
+  const id = oneRun(home, parsed.positionals, "resume");
+  const set = parsed.lists.set ?? [];
+  await resumeRun(home, id, set.length ? { set } : {}, offersOf(home));
   out(`Run ${id} goes on.`);
   return 0;
 };
@@ -294,4 +391,4 @@ const version: Command = (args) => {
 };
 
 /** The commands of this file, by name. */
-export const runs: Record<string, Command> = { run, status, wait, tell, stop, resume, discard, log, version };
+export const runs: Record<string, Command> = { run, status, wait, tell, approve, stop, resume, discard, log, version };

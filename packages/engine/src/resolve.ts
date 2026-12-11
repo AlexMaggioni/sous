@@ -1,6 +1,7 @@
 // resolvePlan (design 6.1 step 1): it reads a workflow, its nested workflows, its prompt files and
 // its agent files, checks them (design 3.6), binds the inputs and resolves each agent step's
-// settings through the layers of 4.4 and --set, into the plan of 17.1. check gives the problems and
+// settings through the layers of 4.4 and --set, into the plan of 17.1. The overseer's agent goes
+// through the same layers below the step's own, and no --set reaches it. check gives the problems and
 // the warnings of a workflow, or of an agent file alone, as `sous check` and POST /check answer.
 // Ticket 3's run start and ticket 6's POST /check call these two.
 //
@@ -14,8 +15,9 @@ import { graphProblems, type Node, type Reference } from "./checks.js";
 import { joined } from "./errors.js";
 import { readConfig, type Defaults, type HomePaths } from "./home.js";
 import { schemaProblems } from "./json-schema.js";
+import type { Avatar } from "@sous-run/sdk";
 import type { AgentStep, ParallelStep, Plan, PlanStep, Script, SessionSettings, StepBase, WorkflowStep } from "./plan.js";
-import { findWorkflow, gitWarnings, isFile, isPath, noWorkflow, OLD, outside, readProjectConfig, readSource, shown, workflowNames } from "./project.js";
+import { findWorkflow, gitWarnings, isFile, isPath, noWorkflow, OLD, outside, readProjectConfig, readSource, shown, workflowNames, type ProjectConfig } from "./project.js";
 import {
   checkSets,
   codexWarnings,
@@ -49,6 +51,8 @@ export interface PlanRequest {
   home: HomePaths;
   /** The --set values, each [<step>.]<key>=<value>. */
   sets?: string[];
+  /** The overseer's agent, as `--overseer <agent>` names it. */
+  overseer?: string;
   /** What the programs offer. It is called once, and only when a setting needs it. */
   offers: (asked: Asked) => Promise<Offers>;
 }
@@ -72,6 +76,8 @@ export interface Resolved {
   /** The project's setup and teardown scripts, from its .sous/config.json. */
   setup?: string;
   teardown?: string;
+  /** The overseer's settings, when the request names an overseer and there is no problem. */
+  overseer?: SessionSettings;
 }
 
 /** A workflow file as resolvePlan reads it: the run's own, a nested one, or a branch of a parallel step. */
@@ -95,15 +101,21 @@ interface Frame {
   context?: string;
 }
 
-/** An agent step whose settings wait for the --set values and the programs' offers. */
-interface Session {
-  step: AgentStep;
-  frame: Frame;
-  /** "Step a", with the frame's prefix in front. */
+/** An agent whose settings wait for the programs' offers: the overseer's, or a step's. */
+interface Layering {
+  /** What starts each problem of its settings. */
   title: string;
   agent?: string;
   file?: AgentFile;
   layered: Layered;
+}
+
+/** An agent step whose settings wait for the --set values and the programs' offers. */
+interface Session extends Layering {
+  step: AgentStep;
+  frame: Frame;
+  /** "Step a", with the frame's prefix in front. */
+  title: string;
   target?: SetTarget;
 }
 
@@ -125,6 +137,8 @@ interface State {
   /** Each agent read so far, by its name. Undefined when it has no file. */
   agents: Map<string, AgentFile | undefined>;
   frames: number;
+  /** The overseer's agent, with its avatar. */
+  overseer?: Layering & { avatar: Avatar };
 }
 
 /** What a step resolves to: its plan step, and the files a reference to it may name, unknown when undefined. */
@@ -139,16 +153,10 @@ interface Step {
  * need none. The plan is left out when there is a problem.
  */
 export async function resolvePlan(request: PlanRequest): Promise<Resolved> {
-  const state: State = { request, checking: request.inputs === undefined, problems: [], warnings: [], scripts: [], parallels: [], sessions: [], targets: [], project: {}, user: {}, agents: new Map(), frames: 0 };
+  const state = newState(request);
   const result: Resolved = { problems: [], warnings: [], scripts: [], inputs: {}, place: "worktree", copy: [] };
-  try {
-    state.user = readConfig(request.home).defaults;
-  } catch (error) {
-    state.problems.push((error as Error).message);
-  }
-  const config = readProjectConfig(request.project, state.problems);
+  const config = readConfigs(state);
   if (config === undefined) return settled(state, result);
-  state.project = config.defaults;
   result.copy = config.copy;
   for (const key of ["setup", "teardown"] as const) {
     const script = config[key];
@@ -159,8 +167,36 @@ export async function resolvePlan(request: PlanRequest): Promise<Resolved> {
   const root = rootFrame(state, result);
   if (root === undefined) return settled(state, result);
   const { plan } = resolveFrame(state, root);
-  await finish(state);
-  return settled(state, result, plan);
+  if (request.overseer !== undefined) resolveOverseer(state, root.workflow.defaults, request.overseer);
+  const overseer = await finish(state);
+  return settled(state, overseer === undefined ? result : { ...result, overseer }, plan);
+}
+
+/**
+ * The overseer's settings alone, for a run of a plan that no workflow gave, as the dev command
+ * starts one from a plan file: the layers of its agent, with no workflow's defaults.
+ */
+export async function resolveOverseerAlone(request: Pick<PlanRequest, "project" | "home" | "offers"> & { overseer: string }): Promise<{ overseer?: SessionSettings; problems: string[] }> {
+  const state = newState({ ...request, inputs: {} });
+  if (readConfigs(state) !== undefined) resolveOverseer(state, {}, request.overseer);
+  const overseer = await finish(state);
+  const problems = [...new Set(state.problems)];
+  return problems.length || overseer === undefined ? { problems } : { overseer, problems };
+}
+
+/** The state of a request that nothing is resolved of yet. */
+const newState = (request: PlanRequest): State => ({ request, checking: request.inputs === undefined, problems: [], warnings: [], scripts: [], parallels: [], sessions: [], targets: [], project: {}, user: {}, agents: new Map(), frames: 0 });
+
+/** Reads the defaults of the user's config.json and of the project's .sous/config.json into the state, and gives the project's config. Undefined when that file has a problem. */
+function readConfigs(state: State): ProjectConfig | undefined {
+  try {
+    state.user = readConfig(state.request.home).defaults;
+  } catch (error) {
+    state.problems.push((error as Error).message);
+  }
+  const config = readProjectConfig(state.request.project, state.problems);
+  if (config !== undefined) state.project = config.defaults;
+  return config;
 }
 
 /** The result, with the problems, warnings and scripts each once, the warnings of git, and the plan when there is no problem. */
@@ -168,7 +204,9 @@ function settled(state: State, result: Resolved, plan?: Plan): Resolved {
   const scripts = [...new Set(state.scripts)];
   const problems = [...new Set(state.problems)];
   const warnings = [...new Set([...state.warnings, ...gitWarnings(state.request.project, scripts, state.parallels)])];
-  return { ...(plan !== undefined && problems.length === 0 ? { plan } : {}), ...result, problems, warnings, scripts };
+  const { overseer, ...rest } = result;
+  const ok = plan !== undefined && problems.length === 0;
+  return { ...(ok ? { plan } : {}), ...rest, ...(ok && overseer !== undefined ? { overseer } : {}), problems, warnings, scripts };
 }
 
 /** The frame of the run's own workflow, with its inputs bound, or of a prompt as one agent step with the id main. Undefined when there is no workflow to read. */
@@ -359,6 +397,26 @@ function resolveAgent(state: State, frame: Frame, source: StepSource, base: Step
   return { step, declares: source.outputs.map((output) => output.file) };
 }
 
+/** The overseer's agent, found as a step's is, over the layers of the run's own workflow, the project and the user. */
+function resolveOverseer(state: State, defaults: Defaults, name: string): void {
+  const { request } = state;
+  const file = agentFile(state, name);
+  if (file === undefined) {
+    state.problems.push(`The overseer agent ${name} has no file. sous looks for it in .sous/agents, ${request.home.agents}, and the agents folders of Claude Code and Codex.`);
+    return;
+  }
+  const result = layered(
+    [
+      { from: `the agent file ${file.file}`, values: file.defaults },
+      { from: "the workflow's defaults", values: defaults },
+      { from: "the defaults of .sous/config.json", values: state.project },
+      { from: `the defaults of ${request.home.config}`, values: state.user },
+    ],
+    file.harness,
+  );
+  state.overseer = { title: `The overseer agent ${name}`, agent: name, file, layered: result, avatar: file.avatar ?? pickAvatar("overseer") };
+}
+
 /** The files a nested workflow ends with: those its steps that can end it declare. Unknown when one of those is. */
 function endDeclares(nodes: Node[]): string[] | undefined {
   const ends = nodes.filter((node) => node.onFail === "done" || node.exits.some((exit) => exit.to === "done"));
@@ -464,12 +522,13 @@ function sessionProblems(state: State): void {
 }
 
 /**
- * Applies the --set values, then checks each session: the steps that share it, the model and the
- * effort its layers give against what its program offers, and the warnings of Codex. The programs
- * are asked once, for what the sets and the layers' models need.
+ * Applies the --set values, then checks each session and the overseer: the steps that share a
+ * session, the model and the effort its layers give against what its program offers, and the
+ * warnings of Codex. The programs are asked once, for what the sets and the layers' models need.
+ * Gives the overseer's settings.
  */
-async function finish(state: State): Promise<void> {
-  const { problems, request } = state;
+async function finish(state: State): Promise<SessionSettings | undefined> {
+  const { problems, request, overseer } = state;
   const { read, problems: refused } = readSets(request.sets ?? [], state.targets);
   problems.push(...refused);
   sessionProblems(state);
@@ -479,32 +538,41 @@ async function finish(state: State): Promise<void> {
   const asked: Asked = {};
   setsAsk(read, asked);
   for (const session of state.sessions) if (session.layered.model !== undefined && !isSet(session, "model")) asked[programOf(session)] = "models";
+  if (overseer?.layered.model !== undefined) asked[overseer.layered.harness] = "models";
   const offers = Object.keys(asked).length ? await request.offers(asked) : {};
   problems.push(...checkSets(read, offers));
   for (const session of state.sessions) {
-    const { layered: result, title, file } = session;
-    const program = programOf(session);
-    const model = isSet(session, "model") ? session.target!.model : result.model?.value;
-    const effort = isSet(session, "effort") ? session.target!.effort : result.effort?.value;
-    const wrongModel = isSet(session, "model") || result.model === undefined ? undefined : modelProblem(program, result.model.value, offers);
-    if (wrongModel !== undefined) problems.push(`${title}: ${wrongModel}, from ${result.model!.from}. ${modelList(program, offers)}`);
-    const wrongEffort = isSet(session, "effort") || result.effort === undefined ? undefined : effortProblem(program, result.effort.value);
-    if (wrongEffort !== undefined) problems.push(`${title}: ${wrongEffort}, from ${result.effort!.from}. ${effortList(program)}`);
-    if (program === "codex") state.warnings.push(...codexWarnings(title, result.skills, result.tools));
-    const settings: SessionSettings = {
-      ...(session.agent !== undefined ? { agent: session.agent } : {}),
-      ...(file !== undefined ? { agentFile: file.file } : {}),
-      harness: program,
-      ...(model !== undefined ? { model } : {}),
-      ...(effort !== undefined ? { effort } : {}),
-      ...(file?.instructions !== undefined ? { instructions: file.instructions } : {}),
-      ...(result.skills !== undefined ? { skills: result.skills } : {}),
-      ...(result.mcpServers !== undefined ? { mcpServers: result.mcpServers } : {}),
-      ...(result.tools !== undefined ? { tools: result.tools } : {}),
-      avatar: session.step.settings.avatar,
+    const set = {
+      ...(isSet(session, "model") ? { model: session.target!.model } : {}),
+      ...(isSet(session, "effort") ? { effort: session.target!.effort } : {}),
     };
-    session.step.settings = settings;
+    session.step.settings = settingsOf(state, session, programOf(session), set, offers, session.step.settings.avatar);
   }
+  return overseer === undefined ? undefined : settingsOf(state, overseer, overseer.layered.harness, {}, offers, overseer.avatar);
+}
+
+/** The settings of an agent on `program`, with the model and effort a --set gave over its layers, and a problem for what its layers give and the program does not offer. */
+function settingsOf(state: State, one: Layering, program: Program, set: { model?: string | undefined; effort?: string | undefined }, offers: Offers, avatar: Avatar): SessionSettings {
+  const { layered: result, title, file } = one;
+  const model = "model" in set ? set.model : result.model?.value;
+  const effort = "effort" in set ? set.effort : result.effort?.value;
+  const wrongModel = "model" in set || result.model === undefined ? undefined : modelProblem(program, result.model.value, offers);
+  if (wrongModel !== undefined) state.problems.push(`${title}: ${wrongModel}, from ${result.model!.from}. ${modelList(program, offers)}`);
+  const wrongEffort = "effort" in set || result.effort === undefined ? undefined : effortProblem(program, result.effort.value);
+  if (wrongEffort !== undefined) state.problems.push(`${title}: ${wrongEffort}, from ${result.effort!.from}. ${effortList(program)}`);
+  if (program === "codex") state.warnings.push(...codexWarnings(title, result.skills, result.tools));
+  return {
+    ...(one.agent !== undefined ? { agent: one.agent } : {}),
+    ...(file !== undefined ? { agentFile: file.file } : {}),
+    harness: program,
+    ...(model !== undefined ? { model } : {}),
+    ...(effort !== undefined ? { effort } : {}),
+    ...(file?.instructions !== undefined ? { instructions: file.instructions } : {}),
+    ...(result.skills !== undefined ? { skills: result.skills } : {}),
+    ...(result.mcpServers !== undefined ? { mcpServers: result.mcpServers } : {}),
+    ...(result.tools !== undefined ? { tools: result.tools } : {}),
+    avatar,
+  };
 }
 
 /** What check is asked about: a workflow or an agent of the project, by its name or by its path from the project folder. */
