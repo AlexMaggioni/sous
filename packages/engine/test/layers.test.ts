@@ -1,10 +1,11 @@
 // The layers of design 4.4: the step, the agent file, the workflow's defaults, the project's
 // defaults and the user's defaults, with --set above them all. Each layer wins for model, effort,
 // harness, agent and helpers when the layers above it say nothing, and skills, MCP servers and
-// tools add up.
+// tools add up. --overseer names an agent whose settings layer the same way.
 
 import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { test } from "node:test";
 import { homePaths } from "../src/home.js";
 import type { AgentStep, ParallelStep, WorkflowStep } from "../src/plan.js";
@@ -190,4 +191,30 @@ test("a user config.json with a wrong default is a problem of the plan", async (
   writeFileSync(home.config, JSON.stringify({ defaults: { modle: "x" } }));
   const { problems } = await resolvePlan({ workflow: "w", inputs: {}, project, home, offers: noModels });
   assert.deepEqual(problems, [`defaults in ${home.config} has the key modle, which is not one of agent, harness, model, effort, skills, mcp_servers, tools and helpers.`]);
+});
+
+test("--overseer: the agent is found as a step's, its file's settings over the layers below it, and an agent with no file is a problem", async (t) => {
+  const project = folder(t, {
+    ".sous/workflows/w.yaml": 'defaults: {"model":"m3","effort":"low"}\nsteps:\n  - {"id":"a","prompt":"Do a.","model":"m1","effort":"high"}\n',
+    ".sous/agents/boss.md": '---\n{"model":"m2"}\n---\nYou oversee.\n',
+    ".sous/agents/plain.md": "---\ndescription: A plain agent.\n---\nYou are plain.\n",
+    ".sous/config.json": JSON.stringify({ defaults: { model: "m4" } }),
+  });
+  const home = homePaths(folder(t));
+  const resolve = (overseer: string, sets: string[] = []) => resolvePlan({ workflow: "w", inputs: {}, project, home, offers: noModels, overseer, sets });
+
+  const boss = await resolve("boss", ["model=m0"]);
+  assert.deepEqual(boss.problems, []);
+  const { avatar, ...settings } = boss.overseer!;
+  assert.deepEqual(settings, { agent: "boss", agentFile: join(project, ".sous/agents/boss.md"), harness: "claude", model: "m2", effort: "low", instructions: "You oversee." });
+  assert.equal(typeof avatar.shape, "string");
+  assert.equal((boss.plan!.steps[0] as AgentStep).settings.model, "m0", "a --set reaches the steps and not the overseer");
+  assert.equal((await resolve("plain")).overseer!.model, "m3", "the workflow's defaults come below the agent file");
+
+  const prompt = await resolvePlan({ prompt: "Do it.", project, home, offers: noModels, overseer: "plain" });
+  assert.equal(prompt.overseer!.model, "m4", "a run of a prompt has no workflow defaults, so the project's apply");
+
+  const nobody = await resolve("nobody");
+  assert.deepEqual(nobody.problems, [`The overseer agent nobody has no file. sous looks for it in .sous/agents, ${home.agents}, and the agents folders of Claude Code and Codex.`]);
+  assert.equal(nobody.plan, undefined);
 });

@@ -104,17 +104,17 @@ test("a Codex step whose prompt is a slash command that drops the note gets the 
 
 test("a step of a kind the engine does not build yet fails the run with what it cannot run", async (t) => {
   const w = world(t, [{ match: "Write the draft", calls: [handoff("The draft is in draft.md.")] }]);
-  const check: PlanStep = { kind: "script", id: "check", exits: [exit("done")], inputs: [], command: { run: "true" }, outputs: [] };
-  const { id } = startRun(w.home, plan("two", [agent("draft", "Write the draft.", { exits: [exit("check")] }), check]), { project: w.projectDir });
+  const nested: PlanStep = { kind: "workflow", id: "nested", exits: [exit("done")], inputs: [], plan: plan("inner", [agent("inner", "Do the inner work.")]) };
+  const { id } = startRun(w.home, plan("two", [agent("draft", "Write the draft.", { exits: [exit("nested")] }), nested]), { project: w.projectDir });
   assert.equal(await w.settled(id), "failed");
-  assert.equal(w.record(id).reason, "sous cannot run a script step yet.");
+  assert.equal(w.record(id).reason, "sous cannot run a workflow step yet.");
   const statuses = readEvents(w.run(id)).flatMap((event) => (event.kind === "status" ? [[event.status, event.reason]] : []));
-  assert.deepEqual(statuses, [["failed", "sous cannot run a script step yet."]]);
+  assert.deepEqual(statuses, [["failed", "sous cannot run a workflow step yet."]]);
 
-  const approve: PlanStep = { kind: "approval", id: "approve", exits: [exit("done")], inputs: [], text: "Ship it?" };
-  const first = startRun(w.home, plan("first", [approve]), { project: w.projectDir }).id;
+  const fan: PlanStep = { kind: "parallel", id: "fan", exits: [exit("done")], inputs: [], branches: [{ id: "a", plan: plan("a", [agent("a", "Do a.")]) }] };
+  const first = startRun(w.home, plan("first", [fan]), { project: w.projectDir }).id;
   assert.equal(await w.settled(first), "failed");
-  assert.equal(w.record(first).reason, "sous cannot run an approval step yet.");
+  assert.equal(w.record(first).reason, "sous cannot run a parallel step yet.");
   assert.deepEqual(w.turns().map(promptOf), ["Write the draft."]);
 });
 

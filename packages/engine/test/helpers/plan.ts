@@ -1,7 +1,7 @@
 // Plans built by hand, since the tests of the runs do not read workflow files. Each builder fills
 // what a test leaves out with what a workflow file that does not say would give.
 
-import type { AgentStep, Exit, Plan, PlanStep, SessionSettings } from "../../src/plan.js";
+import type { AgentStep, ApprovalStep, Exit, Plan, PlanStep, Script, ScriptStep, SessionSettings } from "../../src/plan.js";
 import type { RunRecord } from "../../src/record.js";
 
 /** What a test may set of an agent step. */
@@ -12,6 +12,7 @@ export interface AgentOptions {
   fresh?: boolean;
   harness?: SessionSettings["harness"];
   settings?: Partial<SessionSettings>;
+  handoff?: Script[];
 }
 
 /** An agent step with the prompt `prompt` and one exit to done, unless the test gives exits. */
@@ -27,13 +28,21 @@ export function agent(id: string, prompt: string, options: AgentOptions = {}): A
     fresh: options.fresh ?? false,
     settings: { harness: options.harness ?? "claude", avatar: { shape: "circle", color: "sage" }, ...options.settings },
     outputs: [],
-    handoff: [],
+    handoff: options.handoff ?? [],
     helpers: { mode: "off", max: 0, depth: 0 },
   };
 }
 
 /** An exit named `name` to the step `to`. */
 export const exit = (name: string, to = name, when?: string): Exit => ({ name, to, ...(when ? { when } : {}) });
+
+/** A script step that runs `command`, with one exit to done unless the test gives exits. */
+export function script(id: string, command: Script, options: { exits?: Exit[]; onFail?: string } = {}): ScriptStep {
+  return { kind: "script", id, exits: options.exits ?? [{ name: "done", to: "done" }], inputs: [], command, ...(options.onFail !== undefined ? { onFail: options.onFail } : {}), outputs: [] };
+}
+
+/** An approval step with the text `text` and these exits. */
+export const approval = (id: string, text: string, exits: Exit[]): ApprovalStep => ({ kind: "approval", id, exits, inputs: [], text });
 
 /** A plan of these steps. */
 export const plan = (name: string, steps: PlanStep[], context?: string): Plan => ({ name, ...(context ? { context } : {}), steps });

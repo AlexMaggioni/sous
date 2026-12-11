@@ -1,10 +1,10 @@
 // What an agent reads (design 5.1 and 5.2), as whole strings: the system lines, the note of an
-// entry in each of its shapes, and the prompts that make a turn go on. The parts on files and on
-// handoff scripts come with the tickets that add them.
+// entry in each of its shapes, and the prompts that make a turn go on. The parts on files come with
+// the ticket that adds them.
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { CONTINUE, CONTINUE_TASK, capReason, entryNote, systemLines } from "../src/words.js";
+import { CONTINUE, CONTINUE_TASK, capReason, entryNote, notYet, systemLines } from "../src/words.js";
 
 const LINES = [
   "You work in a sous workflow run. The run moves through steps, and you do the work of one step at a time.",
@@ -126,4 +126,75 @@ test("the prompts that make a turn go on, and the reason of a cap", () => {
   assert.equal(CONTINUE, "Continue, or call handoff when this step's work is done.");
   assert.equal(CONTINUE_TASK, "Continue the task.");
   assert.equal(capReason("implement", 3), "The step implement was entered 3 times, its cap.");
+  assert.equal(notYet("approval"), "sous cannot run an approval step yet.");
+  assert.equal(notYet("workflow"), "sous cannot run a workflow step yet.");
+});
+
+test("an entry after an approval gets the exit the person chose, and their note when they wrote one", () => {
+  const exits = [{ name: "done", to: "done" }];
+  assert.equal(
+    entryNote({ workflow: "ticket", step: "implement", n: 1, received: { kind: "approval", step: "approve-plan", exit: "approve" }, exits }),
+    [
+      "You are in the step implement of the workflow ticket. This is entry 1.",
+      "",
+      "The person chose the exit approve at the approval step approve-plan.",
+      "",
+      "When the work of this step is done, call the tool handoff with your message. It ends the run, as its result.",
+      "",
+      "The task of this step follows.",
+    ].join("\n"),
+  );
+  assert.equal(
+    entryNote({ workflow: "ticket", step: "plan", n: 2, received: { kind: "approval", step: "approve-plan", exit: "rework", note: "Split step 3 in two." }, exits }),
+    [
+      "You are in the step plan of the workflow ticket. This is entry 2.",
+      "",
+      "The person chose the exit rework at the approval step approve-plan. Their note:",
+      "",
+      "Split step 3 in two.",
+      "",
+      "When the work of this step is done, call the tool handoff with your message. It ends the run, as its result.",
+      "",
+      "The task of this step follows.",
+    ].join("\n"),
+  );
+});
+
+test("an entry after a script step gets its code and the last 4000 characters of its output", () => {
+  const exits = [{ name: "done", to: "done" }];
+  const output = `${"x".repeat(1000)}${"y".repeat(3990)}0123456789`;
+  assert.equal(
+    entryNote({ workflow: "ticket", step: "fix", n: 1, received: { kind: "script", step: "last-tests", code: 3, output }, exits }),
+    [
+      "You are in the step fix of the workflow ticket. This is entry 1.",
+      "",
+      "The script step last-tests exited with code 3. Its output:",
+      "",
+      `${"y".repeat(3990)}0123456789`,
+      "",
+      "When the work of this step is done, call the tool handoff with your message. It ends the run, as its result.",
+      "",
+      "The task of this step follows.",
+    ].join("\n"),
+  );
+  assert.match(entryNote({ workflow: "ticket", step: "fix", n: 1, received: { kind: "script", step: "last-tests", code: 0, output: "" }, exits }), /Its output:\n\n\(none\)\n\n/);
+});
+
+test("the handoff scripts follow the exits on the next line, one or several", () => {
+  const exits = [{ name: "review", to: "review" }];
+  assert.equal(
+    entryNote({ workflow: "ticket", step: "implement", n: 1, exits, handoff: [".sous/scripts/tests.sh"] }),
+    [
+      "You are in the step implement of the workflow ticket. This is entry 1.",
+      "",
+      "When the work of this step is done, call the tool handoff with your message. It goes to the step review.",
+      "When you call handoff, sous runs .sous/scripts/tests.sh first. If it fails, you get its output and go on in this turn.",
+      "",
+      "The task of this step follows.",
+    ].join("\n"),
+  );
+  assert.match(
+    entryNote({ workflow: "ticket", step: "implement", n: 1, exits, handoff: ["lint.sh", "pnpm test", "types.sh --strict"] }),
+    /It goes to the step review\.\nWhen you call handoff, sous runs lint\.sh, then pnpm test, then types\.sh --strict first\. If one fails, you get its output and go on in this turn\.\n\nThe task/,
+  );
 });

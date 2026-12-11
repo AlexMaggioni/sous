@@ -1,18 +1,20 @@
 // The dev command's commands for runs (design 10.1 and 14), on the fakes with a real worker
-// process: run with --wait and --json, the exit codes of wait (done 0, failed 1, wrong call 2,
-// waiting 3, stopped 4, timeout 5, blocked 6), and status, tell, resume, log and discard, which
-// print what the engine's functions give.
+// process: run of a plan file, a workflow with its inputs and --set, or a prompt, with --wait and
+// --json, the exit codes of wait (done 0, failed 1, wrong call 2, waiting 3, stopped 4, timeout 5,
+// blocked 6), and status, tell, approve, resume with --set, log and discard, which print what the
+// engine's functions give.
 
 import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import type { EventView, RunRow, RunView } from "@sous-run/sdk";
-import type { Plan } from "../src/plan.js";
+import type { EventView, RunRow, RunView, WaitResult } from "@sous-run/sdk";
+import type { AgentStep, Plan } from "../src/plan.js";
 import { startRun } from "../src/runs.js";
 import { readEvents } from "../src/events.js";
 import { dev } from "./helpers/dev.js";
-import { agent, exit, plan } from "./helpers/plan.js";
+import { write } from "./helpers/files.js";
+import { agent, approval, exit, plan, script } from "./helpers/plan.js";
 import { ask, handoff, world, type World } from "./helpers/world.js";
 
 /** Writes `p` to a JSON file in the world's folder and gives its path. */
@@ -110,15 +112,23 @@ test("a wrong call exits 2 with what is wrong, and a plan file that cannot be re
     [["wait", "x", "--timeout", "soon"], "--timeout takes a number of seconds."],
     [["wait", "x", "--timeout"], "--timeout needs a value."],
     [["wait", "x", "--follow"], "Unknown option --follow."],
-    [["run"], "run takes one plan file: run <plan.json>."],
+    [["run"], 'run takes a workflow, a plan file or a prompt: run <workflow> [--<input> <value>], run <plan.json> or run "<prompt>".'],
     [["run", file, "--place", "elsewhere"], "--place takes worktree or folder."],
-    [["run", file, "--overseer", "gpt"], "--overseer takes claude or codex."],
+    [["run", file, "--overseer"], "--overseer needs a value."],
+    [["run", file, "--ticket", "T-1"], "Unknown option --ticket."],
+    [["run", "Fix", "the bug.", "--ticket", "T-1"], "Unknown option --ticket. Inputs go with a workflow, and no workflow is named Fix."],
+    [["run", "w.yaml", "more", "words"], "A workflow takes its inputs as --name value, not as more words: more words"],
+    [["run", file, "--agent", "fixer"], "--agent goes with a prompt."],
     [["run", file, "--timeout", "5"], "--timeout goes with --wait."],
     [["run", file, "--wait=yes"], "--wait takes no value."],
     [["status", "a", "b"], "status takes at most one run id."],
     [["tell", "x"], 'tell takes a run, an entry if you name one, and the message: tell <run> [<entry>] "<text>".'],
     [["stop"], "stop takes one run id."],
     [["resume", "x"], "There is no run x. sous status lists the runs."],
+    [["resume", "x", "--set"], "--set needs a value."],
+    [["approve"], 'approve takes a run, and an entry if you name one: approve <run> [<entry>] [--exit <name>] [--note "<text>"].'],
+    [["approve", "x"], "There is no run x. sous status lists the runs."],
+    [["approve", "x", "--exit"], "--exit needs a value."],
     [["discard", "x", "y"], "discard takes one run id."],
     [["log", "x", "--entry"], "--entry needs a value."],
   ];
@@ -133,6 +143,98 @@ test("a wrong call exits 2 with what is wrong, and a plan file that cannot be re
   const notPlan = planFile(w, { name: "empty", steps: [] }, "empty.json");
   const empty = devIn(w, ["run", notPlan]);
   assert.deepEqual([empty.code, empty.out, empty.err], [1, "", `sous: The plan file ${notPlan} holds no plan. A plan has a name and at least one step.\n`]);
+  const overseer = devIn(w, ["run", file, "--overseer", "gpt"]);
+  assert.deepEqual([overseer.code, overseer.out, overseer.err], [1, "", `sous: The overseer agent gpt has no file. sous looks for it in .sous/agents, ${w.home.agents}, and the agents folders of Claude Code and Codex.\n`]);
+  const noFile = devIn(w, ["run", "nope.yaml"]);
+  assert.deepEqual([noFile.code, noFile.out, noFile.err], [1, "", "sous: nope.yaml is not there.\n"]);
+});
+
+test("run takes a workflow by its name or its path with --<input> and --set, or a prompt with --agent", async (t) => {
+  const w = world(t, [
+    { match: "Greet Ada", calls: [handoff("Hello, Ada.")] },
+    { match: "Greet Bo", calls: [handoff("Hello, Bo.")] },
+    { match: "Fix the bug", calls: [handoff("Fixed the bug.")] },
+  ]);
+  const greet = ".sous/workflows/greet.yaml";
+  write(w.projectDir, {
+    [greet]: "inputs:\n  who: { type: string, required: true }\nsteps:\n  - id: greet\n    prompt: Greet {{who}}.\n",
+    ".sous/agents/fixer.md": "---\ndescription: Fixes bugs.\n---\nYou fix bugs.\n",
+  });
+  const idOf = (err: string) => /^run (\S+)$/m.exec(err)![1]!;
+
+  const byName = devIn(w, ["run", "greet", "--who", "Ada", "--set", "model=opus", "--set", "greet.effort=high", "--wait", "--place", "folder"]);
+  assert.deepEqual([byName.code, byName.out], [0, "Hello, Ada.\n"], byName.err);
+  const named = w.record(idOf(byName.err));
+  const settings = (named.plan.steps[0] as AgentStep).settings;
+  assert.deepEqual(
+    [named.inputs, named.workflow, settings.model, settings.effort],
+    [{ who: "Ada" }, { name: "greet", file: join(w.projectDir, greet) }, "opus", "high"],
+  );
+
+  const byPath = devIn(w, ["run", greet, "--who=Bo", "--wait", "--place", "folder"]);
+  assert.deepEqual([byPath.code, byPath.out], [0, "Hello, Bo.\n"], byPath.err);
+  assert.deepEqual(w.record(idOf(byPath.err)).inputs, { who: "Bo" });
+
+  const missing = devIn(w, ["run", "greet"]);
+  assert.deepEqual([missing.code, missing.out, missing.err], [1, "", "sous: The input who is required. Give it as --who <value>.\n"]);
+  const wrongSet = devIn(w, ["run", "greet", "--who", "Ada", "--set", "effort=extreme"]);
+  assert.deepEqual([wrongSet.code, wrongSet.err], [1, "sous: --set effort=extreme: Claude Code has no effort extreme. It takes low, medium, high, xhigh, max.\n"]);
+
+  const prompt = devIn(w, ["run", "Fix the bug.", "--agent", "fixer", "--wait", "--place", "folder"]);
+  assert.deepEqual([prompt.code, prompt.out], [0, "Fixed the bug.\n"], prompt.err);
+  const step = w.record(idOf(prompt.err)).plan.steps[0] as AgentStep;
+  assert.deepEqual([step.id, step.prompt, step.settings.agent, step.settings.instructions], ["main", "Fix the bug.", "fixer", "You fix bugs."]);
+});
+
+test("approve picks an exit of the approval that waits, resume takes --set, and wait --json prints the scripts", async (t) => {
+  const w = world(t, [{ match: "Write the draft", calls: [handoff("The draft is in draft.md.")] }]);
+  write(w.projectDir, { "check.sh": "echo checked\n" });
+  const file = planFile(
+    w,
+    plan("w", [
+      agent("draft", "Write the draft.", { exits: [exit("approve")], handoff: [{ run: "echo handoff-ok" }] }),
+      approval("approve", "Is the draft ready?", [exit("check"), exit("redo", "draft")]),
+      script("check", { script: "check.sh", args: [] }),
+    ]),
+  );
+  const id = devIn(w, ["run", file, "--place", "folder"]).out.trim();
+  const waiting = devIn(w, ["wait", id]);
+  assert.deepEqual([waiting.code, waiting.out, waiting.err], [3, "Is the draft ready?\n", ""]);
+  const shown = devIn(w, ["status", id]).out.split("\n");
+  assert.ok(shown.includes("approve.1 needs approval: Is the draft ready? Exits: check, redo."), shown.join("\n"));
+  assert.ok(devIn(w, ["status"]).out.split("\n").includes("  approve.1 needs approval: Is the draft ready? Exits: check, redo."));
+
+  assert.deepEqual(devIn(w, ["stop", id]).out, `Run ${id} is stopped.\n`);
+  const harness = devIn(w, ["resume", id, "--set", "harness=codex"]);
+  assert.deepEqual([harness.code, harness.out, harness.err], [2, "", "sous: --set harness=codex: a session cannot move to another program, so sous resume takes model and effort only.\n"]);
+  const resumed = devIn(w, ["resume", id, "--set", "draft.effort=high"]);
+  assert.deepEqual([resumed.code, resumed.out, resumed.err], [0, `Run ${id} goes on.\n`, ""]);
+  assert.equal((w.record(id).plan.steps[0] as AgentStep).settings.effort, "high");
+  assert.equal(devIn(w, ["wait", id]).code, 3);
+
+  const wrong = devIn(w, ["approve", id, "--exit", "nope"]);
+  assert.deepEqual([wrong.code, wrong.out, wrong.err], [2, "", "sous: The approval approve.1 has no exit named nope. Its exits: check, redo.\n"]);
+  const approved = devIn(w, ["approve", id, "approve", "--note", "Fine."]);
+  assert.deepEqual([approved.code, approved.out, approved.err], [0, "Chose the exit check at approve.1.\n", ""]);
+  const done = devIn(w, ["wait", id, "--json"]);
+  assert.equal(done.code, 0, done.err);
+  const answer = JSON.parse(done.out) as WaitResult;
+  assert.deepEqual(
+    { ...answer, scripts: answer.scripts.map((one) => ({ ...one, ms: 0 })) },
+    {
+      id,
+      status: "done",
+      result: "checked",
+      waits: [],
+      artifacts: [],
+      scripts: [
+        { entry: "draft.1", phase: "handoff", command: "echo handoff-ok", code: 0, ms: 0 },
+        { entry: "check.1", phase: "step", command: "check.sh", code: 0, ms: 0 },
+      ],
+    },
+  );
+  const again = devIn(w, ["approve", id]);
+  assert.deepEqual([again.code, again.err], [1, `sous: Run ${id} is done, so there is nothing to approve.\n`]);
 });
 
 test("status, tell, log, resume and discard print what the engine gives", async (t) => {
