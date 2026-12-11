@@ -4,6 +4,7 @@
 // engine's run functions and prints what they give, as JSON under --json. A plan file, a plan in
 // JSON, is how a test starts a run that no workflow gives.
 
+import { resolve } from "node:path";
 import type { RunView, ShownStatus, Waits, WaitResult } from "@sous-run/sdk";
 import { approveRun, entryPath, resumeRun, stopRun, tellRun } from "../control.js";
 import { readEntry, readTranscript } from "../entries.js";
@@ -11,7 +12,7 @@ import { Problem, Usage } from "../errors.js";
 import { readEvents } from "../events.js";
 import { homePaths, VERSION, type HomePaths } from "../home.js";
 import type { Plan } from "../plan.js";
-import { findWorkflow, isPath } from "../project.js";
+import { findWorkflow, isFile, isPath } from "../project.js";
 import { resolveOverseerAlone, resolvePlan } from "../resolve.js";
 import { discardRun, shownStatus, startRun, type Launch } from "../runs.js";
 import { readJson, readRecord, readState, runPaths, withRun } from "../store.js";
@@ -160,10 +161,16 @@ function readPlan(file: string): Plan {
 /** The words of `run` with nothing to run. */
 const RUN_USAGE = 'run takes a workflow, a plan file or a prompt: run <workflow> [--<input> <value>], run <plan.json> or run "<prompt>".';
 
-/** What `run` starts: a plan file, a workflow by its name or its path, or a prompt. A name that no workflow has is a prompt. */
+/**
+ * What `run` starts: a plan file, a workflow by its name or by the path of a file that exists, or
+ * a prompt (decision 55). A first word that names no workflow and no file is a prompt, also one
+ * with a slash, such as "Fix the login/logout bug".
+ */
 function runKind(first: string, home: HomePaths): "plan" | "workflow" | "prompt" {
   if (/\.json$/.test(first)) return "plan";
-  return isPath(first) || findWorkflow(first, process.cwd(), home) !== undefined ? "workflow" : "prompt";
+  const cwd = process.cwd();
+  if (findWorkflow(first, cwd, home) !== undefined) return "workflow";
+  return isPath(first) && isFile(resolve(cwd, first)) ? "workflow" : "prompt";
 }
 
 /** The inputs of a workflow from the options `run` does not know, or a wrong call for a run that takes none. */

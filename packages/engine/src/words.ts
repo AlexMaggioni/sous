@@ -94,7 +94,7 @@ function receivedPart(received: Received): string {
 
 function handoffPart(scripts: string[]): string {
   if (scripts.length === 1) return `When you call handoff, sous runs ${scripts[0]} first. If it fails, you get its output and go on in this turn.`;
-  return `When you call handoff, sous runs ${scripts.join(", then ")} first. If one fails, you get its output and go on in this turn.`;
+  return `When you call handoff, sous first runs ${scripts.join(", then ")}. If one fails, you get its output and go on in this turn.`;
 }
 
 function exitsPart(exits: Exit[]): string {
@@ -159,10 +159,14 @@ export const replies = {
   askAfterHandoff: () => no("You handed off already, so there is nobody to ask. End your turn now."),
   noHelpers: () => no("This step does not allow helpers. Do the side task yourself."),
   noTool: (name: string) => no(`sous has no tool ${name}. Its tools are handoff, ask, start and tell.`),
-  scriptFailed: (script: string, code: number, output: string, changed: boolean) =>
+  /**
+   * Check 8 (decision 56): `script` names the script with its args, or the run line. `changed` is
+   * the file of a script whose working copy differs from sous's copy.
+   */
+  scriptFailed: (script: string, code: number, output: string, changed: string | undefined) =>
     no(
       `The handoff did not go through. The handoff script ${script} failed with exit code ${code}. Its output:\n\n${output || "(none)"}\n\nFix the cause and call handoff again.${
-        changed ? `\n\nsous runs its own copy of ${script}, saved when the run started. Changes to that file do not change what runs.` : ""
+        changed === undefined ? "" : `\n\nsous runs its own copy of ${changed}, saved when the run started. Changes to that file do not change what runs.`
       }`,
     ),
 };

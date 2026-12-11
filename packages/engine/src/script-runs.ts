@@ -129,7 +129,8 @@ export function handoffScripts(ctx: Ctx, key: string, live: Live | undefined): H
       const ran = await runKept(ctx, run);
       if (!ran) return { reply: replies.noTurn() };
       ctx.update((_state, emit) => recordRun(ctx, run, ran, emit));
-      if (ran.code !== 0) return { reply: replies.scriptFailed(ran.command, ran.code, ran.output, ran.changed), why: "script" };
+      const changed = ran.changed && "script" in script ? script.script : undefined;
+      if (ran.code !== 0) return { reply: replies.scriptFailed(ran.command, ran.code, ran.output, changed), why: "script" };
     }
     return undefined;
   };
