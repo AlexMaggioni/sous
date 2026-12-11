@@ -6,9 +6,9 @@
 // HOME, CLAUDE_CONFIG_DIR, CODEX_HOME and XDG_CONFIG_HOME point into a new folder. The Claude
 // token and SOUS_HOME are removed, and so are the markers of a Claude Code or Codex session, of a
 // sous run's member (SOUS_RUN_ID and SOUS_MEMBER) and of a step's entry (SOUS_ENTRY), so a test
-// started from an agent's shell runs as a person would. The agent lookup then reads empty login folders. A test gives the same result
-// on every machine and under every login. SOUS_LIVE is removed too, so a package's test command
-// never runs the live stories.
+// started from an agent's shell runs as a person would. The agent lookup then reads empty login
+// folders. A test gives the same result on every machine and under every login. SOUS_LIVE is
+// removed too, so a package's test command never runs the live stories.
 //
 // Before HOME moves, PLAYWRIGHT_BROWSERS_PATH, when it is unset, points at the real home's browser
 // cache, so the browser stories find the Chromium that `playwright install` put there. That is
