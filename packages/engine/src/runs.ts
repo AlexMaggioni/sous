@@ -1,16 +1,17 @@
-// The run functions that start a run and its worker (design 9.1 and 17.2). A run starts from a
-// plan with its launch options: the run's folder gets the record, the place gets made, and a
-// worker starts detached, one per run. The other run functions start a new worker the same way
-// when a run goes on.
+// The run functions that start a run and its worker (design 9.1 and 17.2), and the ones that end
+// what a dead worker left and discard a run. A run starts from a plan with its launch options: the
+// run's folder gets the record, the place gets made, and a worker starts detached, one per run, as
+// the leader of a process group that holds the programs it starts. The other run functions start a
+// new worker the same way when a run goes on.
 
 import { spawn } from "node:child_process";
-import { closeSync, existsSync, openSync } from "node:fs";
-import { extname, join, resolve } from "node:path";
+import { closeSync, existsSync, openSync, rmSync } from "node:fs";
+import { basename, extname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Problem } from "./errors.js";
 import { ensureHome, personEnv, type HomePaths } from "./home.js";
 import { alive, newRunId } from "./lock.js";
-import { createNotes, hasCommit, isFolder, makePlace } from "./place.js";
+import { createNotes, hasCommit, isFolder, makePlace, removePlace } from "./place.js";
 import type { Plan, SessionSettings } from "./plan.js";
 import type { RunRecord } from "./record.js";
 import { createRun, readRecord, runPaths, updateRecord, withRun } from "./store.js";
@@ -118,4 +119,48 @@ export function startWorker(home: HomePaths, id: string): RunRecord {
 export function shownStatus(record: RunRecord): RunRecord["status"] | "interrupted" {
   if (record.status !== "running") return record.status;
   return record.pid !== undefined && alive(record.pid) ? "running" : "interrupted";
+}
+
+/** How long the end of a dead worker's programs waits for them to end on SIGTERM before it kills them. */
+const LEFTOVER_MS = 3000;
+
+/** Sends `signal` to a process, or to a process group for a negative id. One that has ended already is fine. */
+export function signal(target: number, name: NodeJS.Signals): void {
+  try {
+    process.kill(target, name);
+  } catch {
+    // It has ended.
+  }
+}
+
+/** Waits `ms` milliseconds. */
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+/**
+ * Ends what a worker that died left: its process group, which holds the programs it started.
+ * `worker` is the worker the caller found dead. When the record names another one by now, a call
+ * that ran at the same time started it, and nothing is ended.
+ */
+export async function endLeftovers(home: HomePaths, id: string, worker: number | undefined): Promise<void> {
+  if (worker === undefined || alive(worker) || readRecord(runPaths(home, id))?.pid !== worker) return;
+  signal(-worker, "SIGTERM");
+  const end = Date.now() + LEFTOVER_MS;
+  while (alive(-worker) && Date.now() < end) await sleep(100);
+  signal(-worker, "SIGKILL");
+}
+
+/**
+ * Deletes a run that does not run: its folder, and each worktree and branch sous made for it. Gives
+ * the line a person reads.
+ */
+export async function discardRun(home: HomePaths, id: string): Promise<string> {
+  const run = runPaths(home, id);
+  const record = readRecord(run);
+  if (!record) throw new Problem(`There is no run ${id}.`);
+  const status = shownStatus(record);
+  if (status === "running") throw new Problem(`Run ${id} runs. Stop the run first with sous stop ${id}.`);
+  if (status === "interrupted") await endLeftovers(home, id, record.pid);
+  for (const one of record.worktrees) removePlace(record.projectDir, home.worktrees, basename(one.folder), one.branch);
+  rmSync(run.dir, { recursive: true, force: true });
+  return record.place === "worktree" ? `Run ${id} is gone, with its worktree and its branch ${record.branch ?? ""}.` : `Run ${id} is gone.`;
 }

@@ -1,16 +1,30 @@
-// The run functions that act on a run that exists (design 6.7 and 6.8): tell and resume. Each
-// changes the run's files under its lock, and starts a new worker when the run goes on. A tell
-// writes an event that the worker takes into the entry's inbox, so a tell reaches a worker that
-// runs, and waits in the events for the worker a resume starts.
+// The run functions that act on a run that exists (design 6.7 and 6.8): tell, stop, resume and
+// the hold of sous join. Each changes the run's files under its lock, and starts a new worker when
+// the run goes on. A tell writes an event that the worker takes into the entry's inbox, so a tell
+// reaches a worker that runs, and waits in the events for the worker a resume starts.
+//
+// Between a record, a worker and a stop, the rules of the old runs.ts hold. A stop signals the
+// worker, which writes the stop itself. When a resume starts another worker meanwhile, the stop
+// looks again and signals that one too, so the run never shows stopped with a worker alive. Of a
+// stop and a resume at once, the stop wins.
 
-import type { ResumeRequest, TellRequest } from "@sous-run/sdk";
+import type { HoldRequest, ReleaseRequest, ResumeRequest, TellRequest } from "@sous-run/sdk";
+import { readEntry } from "./entries.js";
 import { Problem, Usage } from "./errors.js";
 import { appendEvents } from "./events.js";
 import type { HomePaths } from "./home.js";
+import { alive } from "./lock.js";
 import type { RunRecord } from "./record.js";
-import { shownStatus, startWorker } from "./runs.js";
-import { entryPart, type EntryState, type RunState } from "./state.js";
-import { readRecord, readState, runPaths, withRun } from "./store.js";
+import { endLeftovers, shownStatus, signal, startWorker } from "./runs.js";
+import { entryPart, stepOf, type EntryState, type RunState } from "./state.js";
+import { readHold, readRecord, readState, runPaths, updateRecord, withRun, writeHold, type RunPaths } from "./store.js";
+
+/** How long a stop waits for a worker to end on SIGTERM before it kills it. */
+const STOP_MS = 10_000;
+/** How long a stop waits for a starting worker to have a pid. */
+const NO_PID_MS = 5_000;
+
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /** The record of run `id`, or a Problem when there is none. */
 export function recordOf(home: HomePaths, id: string): RunRecord {
@@ -75,15 +89,140 @@ export function tellRun(home: HomePaths, id: string, request: TellRequest): stri
 
 /**
  * Starts a worker again after a stop, a failure, a kill or a block. A blocked step gets one more
- * entry, and a turn that was cut goes on in its session with "Continue the task."
+ * entry, and a turn that was cut goes on in its session with "Continue the task." The record is
+ * read again under the lock: another call may have started a worker since, or stopped the run.
  */
-export function resumeRun(home: HomePaths, id: string, request: ResumeRequest = {}): RunRecord {
+export async function resumeRun(home: HomePaths, id: string, request: ResumeRequest = {}): Promise<RunRecord> {
   if (request.set?.length) throw new Usage("sous cannot change a setting on resume yet.");
-  recordOf(home, id);
-  return withRun(runPaths(home, id), () => {
-    const status = shownStatus(recordOf(home, id));
+  const record = recordOf(home, id);
+  const refuse = (status: ReturnType<typeof shownStatus>) => {
     if (status === "done") throw new Problem(`Run ${id} is done, so there is nothing to resume.`);
     if (status === "running") throw new Problem(`Run ${id} runs already.`);
+  };
+  refuse(shownStatus(record));
+  if (shownStatus(record) === "interrupted") await endLeftovers(home, id, record.pid);
+  return withRun(runPaths(home, id), () => {
+    const again = recordOf(home, id);
+    refuse(shownStatus(again));
+    if (again.status !== record.status || again.pid !== record.pid) throw new Problem(`Run ${id} became ${shownStatus(again)} meanwhile, so sous resume left it as it is. Resume it again to go on.`);
     return startWorker(home, id);
+  });
+}
+
+/**
+ * Writes the run stopped, under the lock, only while its record is as `seen` left it: the same
+ * status and the same worker. Gives false when another call changed it meanwhile, so the caller
+ * reads the record again.
+ */
+function stopAsSeen(run: RunPaths, seen: RunRecord, reason: string): boolean {
+  return withRun(run, () => {
+    const now = readRecord(run);
+    if (!now || now.status !== seen.status || now.pid !== seen.pid) return false;
+    updateRecord(run, (record) => {
+      record.status = "stopped";
+      record.endedAt = new Date().toISOString();
+      record.reason = reason;
+      delete record.limit;
+    });
+    appendEvents(run, [{ kind: "status", frame: "", status: "stopped", reason }]);
+    return true;
+  });
+}
+
+/**
+ * Stops the run and keeps its folder and its sessions, and gives its record after. A worker that
+ * lives gets SIGTERM and writes the stop itself, and after STOP_MS it is killed. A run that is
+ * done, failed, stopped or blocked stays as it is.
+ */
+export async function stopRun(home: HomePaths, id: string): Promise<RunRecord> {
+  const run = runPaths(home, id);
+  recordOf(home, id);
+  const noPidUntil = Date.now() + NO_PID_MS;
+  for (;;) {
+    const record = recordOf(home, id);
+    const status = shownStatus(record);
+    if (status === "waiting") {
+      stopAsSeen(run, record, "Stopped while it waited for the person.");
+      continue;
+    }
+    if (status === "interrupted") {
+      await endLeftovers(home, id, record.pid);
+      stopAsSeen(run, record, "Stopped after its worker had ended. sous stop ended the programs it left.");
+      continue;
+    }
+    if (status !== "running") return record;
+    if (record.pid === undefined) {
+      // A worker is being started. One that never got a pid is no worker at all.
+      if (Date.now() > noPidUntil) stopAsSeen(run, record, "Stopped before its worker started.");
+      else await sleep(100);
+      continue;
+    }
+    const worker = record.pid;
+    signal(worker, "SIGTERM");
+    const same = () => {
+      const now = readRecord(run);
+      return now?.pid === worker && shownStatus(now) === "running";
+    };
+    const end = Date.now() + STOP_MS;
+    while (same() && Date.now() < end) await sleep(100);
+    if (!same()) {
+      // The worker wrote its end, and it exits next. The stop returns once it has.
+      while (alive(worker) && Date.now() < end) await sleep(50);
+      continue;
+    }
+    signal(worker, "SIGKILL");
+    while (alive(worker)) await sleep(50);
+    await endLeftovers(home, id, worker);
+    stopAsSeen(run, { ...record, pid: worker }, `Stopped by sous stop, which killed the worker after ${STOP_MS / 1000} seconds.`);
+  }
+}
+
+/** The entry `wanted` names for a hold: the path, or for a bare step id its current or last entry. */
+function heldPath(state: RunState, wanted: string): string {
+  const { step, n } = entryPart(wanted);
+  if (n !== undefined) return wanted;
+  const current = state.frames[""]?.current;
+  if (current?.step === step) return current.path;
+  const count = state.frames[""]?.counts[step];
+  return count ? `${step}.${count}` : wanted;
+}
+
+/** The program's session id of entry `path`: from the state for a frame's current entry, else from its entry.json. */
+function sessionIdOf(run: RunPaths, record: RunRecord, state: RunState, path: string): string | undefined {
+  const root = state.frames[""];
+  if (root?.current?.path !== path) return readEntry(run, path)?.session;
+  const step = stepOf(record.plan, root.current.step);
+  return step?.kind === "agent" ? root.sessions[step.session]?.id : undefined;
+}
+
+/**
+ * Marks an entry's session as held by process `pid`, as sous join does before it opens the session.
+ * A worker that runs cuts the entry's turn, closes its program, and writes the hold given. With no
+ * worker, the hold is given at once.
+ */
+export async function holdEntry(home: HomePaths, id: string, request: HoldRequest): Promise<void> {
+  const run = runPaths(home, id);
+  const record = recordOf(home, id);
+  if (record.status === "done") throw new Problem(`Run ${id} is done, so its steps take no more turns.`);
+  if (shownStatus(record) === "interrupted") await endLeftovers(home, id, record.pid);
+  withRun(run, () => {
+    const now = recordOf(home, id);
+    const state = readState(run);
+    const path = heldPath(state, request.entry);
+    if (!sessionIdOf(run, now, state, path)) throw new Problem(`${path} has no session yet, so there is nothing to join.`);
+    const hold = readHold(run);
+    if (hold && alive(hold.pid) && hold.pid !== request.pid) throw new Problem(`Process ${hold.pid} holds the session of ${hold.entry} already.`);
+    const worker = shownStatus(now) === "running" && state.frames[""]?.current?.path === path;
+    writeHold(run, { entry: path, pid: request.pid, ...(worker ? {} : { given: true as const }) });
+  });
+}
+
+/** Lets go of the hold on an entry's session. The entry goes on in its session with "Continue the task." */
+export function releaseHold(home: HomePaths, id: string, request: ReleaseRequest): void {
+  const run = runPaths(home, id);
+  recordOf(home, id);
+  withRun(run, () => {
+    const hold = readHold(run);
+    if (hold && hold.entry === heldPath(readState(run), request.entry)) writeHold(run, undefined);
   });
 }

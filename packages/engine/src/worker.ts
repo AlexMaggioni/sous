@@ -4,6 +4,11 @@
 // messages that came meanwhile into running turns. It ends when the run ends or can only wait,
 // and writes how the run ended. A run that waits for the person gets a new worker from the call
 // that answers it.
+//
+// While a live process holds an entry's session (sous join, design 6.8), the worker cuts the
+// entry's turn once the program has its message, closes the program, writes the hold given, and
+// starts no turn of the entry until the hold is let go. The entry then goes on in its session with
+// "Continue the task."
 
 import { randomUUID } from "node:crypto";
 import { createHarness, type Harness } from "@sous-run/harnesses";
@@ -12,12 +17,12 @@ import { appendEvents, change, readEvents } from "./events.js";
 import { openEndpoint } from "./endpoint.js";
 import { readConfig, type HomePaths } from "./home.js";
 import { alive } from "./lock.js";
-import { currentEntry, seatOf, seats, type Ctx, type Outcome } from "./machine.js";
+import { agentStep, currentEntry, seatOf, seats, settingsOf, type Ctx, type Outcome } from "./machine.js";
 import { absorb, advance, forSeat, pickUpState } from "./move.js";
 import type { SessionSettings } from "./plan.js";
 import type { RunRecord } from "./record.js";
 import { OVERSEER } from "./state.js";
-import { readRecord, readState, runPaths, updateRecord, withRun, type RunPaths } from "./store.js";
+import { readHold, readRecord, readState, runPaths, updateRecord, withRun, writeHold, type Hold, type RunPaths } from "./store.js";
 import { pause, runTurn } from "./turn.js";
 
 /** How often the loop looks at the run's files while turns run. */
@@ -79,6 +84,35 @@ function steer(ctx: Ctx, key: string): void {
   }
 }
 
+/** The hold of a process that lives, or undefined. */
+function liveHold(ctx: Ctx): Hold | undefined {
+  const hold = readHold(ctx.run);
+  return hold && alive(hold.pid) ? hold : undefined;
+}
+
+/**
+ * Does for a held seat what its hold asks: cuts its turn once the program has the message, or,
+ * with no turn, closes the program that keeps its session open and writes the hold given. Gives
+ * true while the seat would take a turn, so the worker waits for the hold instead of ending.
+ */
+async function holdSeat(ctx: Ctx, key: string, hold: Hold): Promise<boolean> {
+  const seat = seatOf(ctx.state, key);
+  const live = ctx.live.get(key);
+  if (ctx.jobs.has(key)) {
+    if (live?.cuttable) live.cut.abort();
+    return true;
+  }
+  if (!hold.given) {
+    const session = key === OVERSEER ? ctx.state.overseer?.session.id : ctx.state.frames[""]?.sessions[agentStep(ctx.plan, currentEntry(ctx.state)!.step).session]?.id;
+    if (session) await ctx.harness(settingsOf(ctx, key).harness).release(session);
+    withRun(ctx.run, () => {
+      const now = readHold(ctx.run);
+      if (now?.entry === hold.entry && now.pid === hold.pid) writeHold(ctx.run, { ...now, given: true });
+    });
+  }
+  return !!seat && !seat.handed && !seat.asked;
+}
+
 /** Cuts every running turn and waits until each has ended. */
 async function cutAll(ctx: Ctx): Promise<void> {
   for (const live of ctx.live.values()) live.cut.abort();
@@ -102,11 +136,14 @@ async function drive(ctx: Ctx): Promise<Outcome> {
       await cutAll(ctx);
       return outcome;
     }
+    const hold = liveHold(ctx);
+    let holding = false;
     for (const key of seats(ctx.state)) {
-      if (ctx.jobs.has(key)) steer(ctx, key);
+      if (hold?.entry === key) holding = (await holdSeat(ctx, key, hold)) || holding;
+      else if (ctx.jobs.has(key)) steer(ctx, key);
       else if (needsTurn(ctx, key)) startJob(ctx, key);
     }
-    if (ctx.jobs.size === 0) return { kind: "idle" };
+    if (ctx.jobs.size === 0 && !holding) return { kind: "idle" };
     await Promise.race([...ctx.jobs.values(), pause(POLL_MS, ctx.signal)]);
   }
 }
@@ -161,8 +198,10 @@ function end(ctx: Ctx, outcome: Exclude<Outcome, { kind: "idle" }>, signal: stri
 
 /** Closes every program the worker kept open, waiting at most RELEASE_MS. */
 async function closePrograms(harnesses: Map<string, Harness>): Promise<void> {
-  const all = Promise.all([...harnesses.values()].map((harness) => harness.release()));
-  await Promise.race([all, pause(RELEASE_MS)]);
+  // The wait ends with the closes, so its timer does not keep the process alive after them.
+  const closed = new AbortController();
+  const all = Promise.all([...harnesses.values()].map((harness) => harness.release())).finally(() => closed.abort());
+  await Promise.race([all, pause(RELEASE_MS, closed.signal)]);
 }
 
 /** Runs the worker of run `id` until the run ends or can only wait. */

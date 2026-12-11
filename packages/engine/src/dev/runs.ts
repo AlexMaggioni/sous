@@ -13,8 +13,8 @@ import { listRuns } from "../store.js";
 import { entryDir, readMessage } from "../entries.js";
 import { entryPart, frameOf, sessionKey } from "../state.js";
 import { copyInto, notesPath, removePlace } from "../place.js";
-import { shownStatus, startRun, startWorker } from "../runs.js";
-import { recordOf, resumeRun, tellRun } from "../control.js";
+import { discardRun, shownStatus, startRun, startWorker } from "../runs.js";
+import { holdEntry, recordOf, releaseHold, resumeRun, stopRun, tellRun } from "../control.js";
 
 /** Prints the engine's version. */
 const version: Command = (args) => {

@@ -170,7 +170,7 @@ test("the cap blocks the run and keeps its worktree and sessions, and a resume a
     { match: "Write it", calls: [handoff("A short draft.")] },
     { match: "Review it", calls: [handoff("Shipped.", "ship")] },
   ]);
-  resumeRun(w.home, id);
+  await resumeRun(w.home, id);
   assert.equal(await w.settled(id), "done");
   const after = turnsOf(w.turns(), "Write it.");
   assert.equal(after.length, 3);

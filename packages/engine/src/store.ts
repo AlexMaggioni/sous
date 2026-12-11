@@ -3,7 +3,7 @@
 // through the run's lock. A folder in runs/ whose run.json lacks the format steps-1 is a run of an
 // older sous, which this one neither lists nor reads.
 
-import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { HomePaths } from "./home.js";
 import { locked } from "./lock.js";
@@ -91,6 +91,25 @@ export const readState = (run: RunPaths): RunState => readJson<RunState>(run.sta
 
 /** Writes the run's state. Only the worker calls it, under the run's lock, through events.ts. */
 export const writeState = (run: RunPaths, state: RunState): void => writeJson(run.state, state);
+
+/** Who holds an entry's session in a terminal (sous join), from hold.json. */
+export interface Hold {
+  /** The entry path. */
+  entry: string;
+  /** The process that holds the session. */
+  pid: number;
+  /** True once no program of the worker has the session open, so the person may open it. */
+  given?: true;
+}
+
+/** The run's hold, or undefined when nobody holds a session. */
+export const readHold = (run: RunPaths): Hold | undefined => readJson<Hold>(run.hold);
+
+/** Writes the run's hold, or deletes it. Called under the run's lock. */
+export function writeHold(run: RunPaths, hold: Hold | undefined): void {
+  if (hold) writeJson(run.hold, hold);
+  else rmSync(run.hold, { force: true });
+}
 
 /** Makes the run's folder with its record, an empty state and no events. A folder that exists throws. */
 export function createRun(run: RunPaths, record: RunRecord): void {
