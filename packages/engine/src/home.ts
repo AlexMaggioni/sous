@@ -204,26 +204,33 @@ function count(value: unknown, key: string, file: string): number {
   return value as number;
 }
 
-/** A layer of defaults at `key` of `file`, checked key by key. */
-function readDefaults(value: unknown, key: string, file: string): Defaults {
+/** The name of `name` inside `key`: "<key>.<name>", or `name` alone when `key` is empty. */
+const at = (key: string, name: string): string => (key ? `${key}.${name}` : name);
+
+/**
+ * A layer of defaults at `key` of `file`, checked key by key. A key of "" reads a layer that is the
+ * file's own top level, such as an agent file's settings, so each sentence names the plain key.
+ * A wrong value throws a sentence that names the key and the file.
+ */
+export function readDefaults(value: unknown, key: string, file: string): Defaults {
   const data = objectOf(value, DEFAULT_KEYS, key, file);
   const defaults: Defaults = {};
-  for (const name of ["agent", "model", "effort"] as const) if (data[name] !== undefined) defaults[name] = text(data[name], `${key}.${name}`, file);
+  for (const name of ["agent", "model", "effort"] as const) if (data[name] !== undefined) defaults[name] = text(data[name], at(key, name), file);
   if (data.harness !== undefined) {
-    if (data.harness !== "claude" && data.harness !== "codex") throw wrong(`${key}.harness`, file, 'must be "claude" or "codex".');
+    if (data.harness !== "claude" && data.harness !== "codex") throw wrong(at(key, "harness"), file, 'must be "claude" or "codex".');
     defaults.harness = data.harness;
   }
-  if (data.skills !== undefined) defaults.skills = names(data.skills, `${key}.skills`, file);
+  if (data.skills !== undefined) defaults.skills = names(data.skills, at(key, "skills"), file);
   if (data.mcp_servers !== undefined) {
-    if (!isObject(data.mcp_servers)) throw wrong(`${key}.mcp_servers`, file, "must be an object.");
-    defaults.mcp_servers = Object.fromEntries(Object.entries(data.mcp_servers).map(([name, server]) => [name, readServer(server, `${key}.mcp_servers.${name}`, file)]));
+    if (!isObject(data.mcp_servers)) throw wrong(at(key, "mcp_servers"), file, "must be an object.");
+    defaults.mcp_servers = Object.fromEntries(Object.entries(data.mcp_servers).map(([name, server]) => [name, readServer(server, at(key, `mcp_servers.${name}`), file)]));
   }
   if (data.tools !== undefined) {
-    const tools = objectOf(data.tools, ["allow", "deny"], `${key}.tools`, file);
+    const tools = objectOf(data.tools, ["allow", "deny"], at(key, "tools"), file);
     defaults.tools = {};
-    for (const list of ["allow", "deny"] as const) if (tools[list] !== undefined) defaults.tools[list] = names(tools[list], `${key}.tools.${list}`, file);
+    for (const list of ["allow", "deny"] as const) if (tools[list] !== undefined) defaults.tools[list] = names(tools[list], at(key, `tools.${list}`), file);
   }
-  if (data.helpers !== undefined) defaults.helpers = readHelpers(data.helpers, `${key}.helpers`, file);
+  if (data.helpers !== undefined) defaults.helpers = readHelpers(data.helpers, at(key, "helpers"), file);
   return defaults;
 }
 
