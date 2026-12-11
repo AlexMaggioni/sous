@@ -1,0 +1,106 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/AlexMaggioni/sous/main/packages/engine/schema/agent.schema.json",
+  "title": "sous agent file",
+  "description": "The frontmatter of a sous agent file, .sous/agents/<name>.md in the project or <name>.md in the agents folder of sous's home. The same file runs on Claude Code and on Codex. The body after the frontmatter is the role instructions, added after the program's own system prompt.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "description": {
+      "description": "One line for the catalog and the page.",
+      "type": "string"
+    },
+    "harness": {
+      "description": "claude or codex. Left out, the layers below decide, and with none it is claude.",
+      "enum": ["claude", "codex"]
+    },
+    "model": {
+      "description": "The session's model.",
+      "$ref": "#/$defs/word"
+    },
+    "effort": {
+      "description": "The session's reasoning effort.",
+      "$ref": "#/$defs/word"
+    },
+    "skills": {
+      "description": "The skills the session may use, by name.",
+      "type": "array",
+      "items": { "$ref": "#/$defs/word" }
+    },
+    "mcp_servers": {
+      "description": "MCP servers for the session, by name. A stdio server takes command, args and env. An HTTP server takes url and headers. ${NAME} in a value is read from the environment of the run. A value of false drops one of a lower layer.",
+      "type": "object",
+      "additionalProperties": {
+        "oneOf": [{ "const": false }, { "$ref": "#/$defs/stdioServer" }, { "$ref": "#/$defs/httpServer" }]
+      }
+    },
+    "tools": {
+      "description": "allow and deny, lists of tool names such as Bash, Bash(git *) or mcp__linear__create_issue.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "allow": {
+          "description": "The tools the session may use.",
+          "type": "array",
+          "items": { "$ref": "#/$defs/word" }
+        },
+        "deny": {
+          "description": "The tools the session may not use.",
+          "type": "array",
+          "items": { "$ref": "#/$defs/word" }
+        }
+      }
+    },
+    "avatar": {
+      "description": "{ shape, color }: how the page draws the agent. A key left out is picked from the agent's name.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "shape": {
+          "description": "The shape the page draws.",
+          "enum": ["circle", "square", "hex", "blob", "drop"]
+        },
+        "color": {
+          "description": "The shape's color.",
+          "enum": ["sage", "lavender", "teal", "rose", "olive", "sand", "slate", "stone"]
+        }
+      }
+    }
+  },
+  "$defs": {
+    "word": {
+      "description": "A text that is not empty.",
+      "type": "string",
+      "minLength": 1
+    },
+    "stdioServer": {
+      "description": "An MCP server sous starts.",
+      "type": "object",
+      "required": ["command"],
+      "additionalProperties": false,
+      "properties": {
+        "command": { "description": "The command that starts the server.", "$ref": "#/$defs/word" },
+        "args": { "description": "The command's arguments.", "type": "array", "items": { "type": "string" } },
+        "env": {
+          "description": "Variables for the server. ${NAME} in a value is read from the environment of the run.",
+          "type": "object",
+          "additionalProperties": { "type": "string" }
+        }
+      }
+    },
+    "httpServer": {
+      "description": "An MCP server reached by its URL.",
+      "type": "object",
+      "required": ["url"],
+      "additionalProperties": false,
+      "properties": {
+        "url": { "description": "The server's URL.", "$ref": "#/$defs/word" },
+        "headers": {
+          "description": "Headers of each request. ${NAME} in a value is read from the environment of the run.",
+          "type": "object",
+          "additionalProperties": { "type": "string" }
+        }
+      }
+    }
+  }
+}

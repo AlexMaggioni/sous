@@ -1,0 +1,473 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/AlexMaggioni/sous/main/packages/engine/schema/workflow.schema.json",
+  "title": "sous workflow",
+  "description": "A workflow of sous: a list of steps. sous check applies this schema and then the rules a schema cannot state.",
+  "type": "object",
+  "required": ["steps"],
+  "additionalProperties": false,
+  "properties": {
+    "name": {
+      "description": "The workflow's name. Default: the file's name without its ending. Letters, digits, dashes and underscores.",
+      "$ref": "#/$defs/name"
+    },
+    "description": {
+      "description": "One line for the catalog and the page.",
+      "type": "string"
+    },
+    "inputs": {
+      "description": "The run's inputs, by name. `sous run <workflow> --<input> <value>` gives one.",
+      "type": "object",
+      "additionalProperties": { "$ref": "#/$defs/input" }
+    },
+    "context": {
+      "description": "Text every agent step of this workflow gets once per session, before its first task. Text, or { file: <path> }.",
+      "$ref": "#/$defs/text"
+    },
+    "defaults": {
+      "description": "The workflow's layer of settings for its agent steps.",
+      "$ref": "#/$defs/defaults"
+    },
+    "place": {
+      "description": "worktree (default) or folder. --place on sous run wins.",
+      "enum": ["worktree", "folder"]
+    },
+    "copy": {
+      "description": "Files git ignores to copy into a new worktree, as paths from the project's folder.",
+      "type": "array",
+      "items": { "type": "string", "minLength": 1 }
+    },
+    "steps": {
+      "description": "The steps, in order. At least one.",
+      "type": "array",
+      "minItems": 1,
+      "items": { "$ref": "#/$defs/step" }
+    }
+  },
+  "$defs": {
+    "name": {
+      "description": "Letters, digits, dashes and underscores.",
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_-]+$"
+    },
+    "text": {
+      "description": "Text, or { file: <path> } to read a Markdown file, with the path relative to the workflow file.",
+      "oneOf": [
+        { "type": "string" },
+        {
+          "type": "object",
+          "required": ["file"],
+          "additionalProperties": false,
+          "properties": {
+            "file": {
+              "description": "The path of a Markdown file, relative to the workflow file. sous reads it when the run starts.",
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        }
+      ]
+    },
+    "scalar": {
+      "description": "A value given as text, a number or true or false.",
+      "type": ["string", "number", "boolean"]
+    },
+    "input": {
+      "description": "An input of the run.",
+      "type": ["object", "null"],
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "description": "string, number or boolean.",
+          "enum": ["string", "number", "boolean"]
+        },
+        "required": {
+          "description": "true when a run must give the input.",
+          "type": "boolean"
+        },
+        "default": {
+          "description": "The value when a run gives none.",
+          "$ref": "#/$defs/scalar"
+        },
+        "description": {
+          "description": "What the input is, for the catalog and the page.",
+          "type": "string"
+        }
+      }
+    },
+    "defaults": {
+      "description": "A layer of settings for agent steps. The first layer that sets harness, model, effort, agent or helpers wins. skills, mcp_servers and the two tools lists add up across the layers.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "agent": {
+          "description": "The agent of a step that names none. This is the default session.",
+          "$ref": "#/$defs/word"
+        },
+        "harness": { "description": "As on a step.", "$ref": "#/$defs/harness" },
+        "model": { "description": "As on a step.", "$ref": "#/$defs/word" },
+        "effort": { "description": "As on a step.", "$ref": "#/$defs/word" },
+        "skills": { "description": "As on a step.", "$ref": "#/$defs/skills" },
+        "mcp_servers": { "description": "As on a step.", "$ref": "#/$defs/mcpServers" },
+        "tools": { "description": "As on a step.", "$ref": "#/$defs/tools" },
+        "helpers": { "description": "As on a step.", "$ref": "#/$defs/helpers" }
+      }
+    },
+    "word": {
+      "description": "A text that is not empty.",
+      "type": "string",
+      "minLength": 1
+    },
+    "harness": {
+      "description": "The program the session runs on.",
+      "enum": ["claude", "codex"]
+    },
+    "skills": {
+      "description": "Skills the session may use, by name.",
+      "type": "array",
+      "items": { "$ref": "#/$defs/word" }
+    },
+    "mcpServers": {
+      "description": "MCP servers for the session, by name. A value of false drops an inherited one.",
+      "type": "object",
+      "additionalProperties": {
+        "oneOf": [{ "const": false }, { "$ref": "#/$defs/stdioServer" }, { "$ref": "#/$defs/httpServer" }]
+      }
+    },
+    "stdioServer": {
+      "description": "An MCP server sous starts.",
+      "type": "object",
+      "required": ["command"],
+      "additionalProperties": false,
+      "properties": {
+        "command": { "description": "The command that starts the server.", "$ref": "#/$defs/word" },
+        "args": { "description": "The command's arguments.", "type": "array", "items": { "type": "string" } },
+        "env": {
+          "description": "Variables for the server. ${NAME} in a value is read from the environment of the run.",
+          "type": "object",
+          "additionalProperties": { "type": "string" }
+        }
+      }
+    },
+    "httpServer": {
+      "description": "An MCP server reached by its URL.",
+      "type": "object",
+      "required": ["url"],
+      "additionalProperties": false,
+      "properties": {
+        "url": { "description": "The server's URL.", "$ref": "#/$defs/word" },
+        "headers": {
+          "description": "Headers of each request. ${NAME} in a value is read from the environment of the run.",
+          "type": "object",
+          "additionalProperties": { "type": "string" }
+        }
+      }
+    },
+    "tools": {
+      "description": "{ allow: [...], deny: [...] }, added to the agent's lists.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "allow": {
+          "description": "The tools the session may use, such as Bash, Bash(git *) or mcp__linear__create_issue.",
+          "type": "array",
+          "items": { "$ref": "#/$defs/word" }
+        },
+        "deny": {
+          "description": "The tools the session may not use.",
+          "type": "array",
+          "items": { "$ref": "#/$defs/word" }
+        }
+      }
+    },
+    "helpers": {
+      "description": "off, on or ask, or { mode, max, depth }. Whether the agent may start helpers with the tool start.",
+      "oneOf": [
+        { "$ref": "#/$defs/helperMode" },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "mode": { "description": "One of off, on and ask. Default on.", "$ref": "#/$defs/helperMode" },
+            "max": { "description": "The cap on the helpers one entry may start. Default 8.", "type": "integer", "minimum": 0 },
+            "depth": { "description": "The cap on how deep helpers of helpers go below the step. Default 2.", "type": "integer", "minimum": 0 }
+          }
+        }
+      ]
+    },
+    "helperMode": {
+      "description": "on lets the agent start helpers and is the default, off refuses them, and ask waits for the person's approval of each.",
+      "enum": ["off", "on", "ask"]
+    },
+    "stepId": {
+      "description": "Required. The step's name, unique in the file. Letters, digits, dashes and underscores. done is reserved.",
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_-]+$",
+      "not": { "const": "done" }
+    },
+    "target": {
+      "description": "A step id, or done.",
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_-]+$"
+    },
+    "to": {
+      "description": "The exits. A step id or done for one exit, or a list of { step, when, name } for several. Left out, the exit goes to the next step in the list, or to done for the last step.",
+      "oneOf": [{ "$ref": "#/$defs/target" }, { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/exit" } }]
+    },
+    "oneExit": {
+      "description": "The one exit of a step that has one way out: a step id or done, or a list of one { step, when, name }. Left out, the exit goes to the next step in the list, or to done for the last step.",
+      "oneOf": [{ "$ref": "#/$defs/target" }, { "type": "array", "minItems": 1, "maxItems": 1, "items": { "$ref": "#/$defs/exit" } }]
+    },
+    "exit": {
+      "description": "An exit of a list.",
+      "type": "object",
+      "required": ["step"],
+      "additionalProperties": false,
+      "properties": {
+        "step": { "description": "The target: a step id, or done.", "$ref": "#/$defs/target" },
+        "when": { "description": "Prose for whoever picks: when to take this exit.", "type": "string" },
+        "name": {
+          "description": "How the exit is picked. Default: the target's id. Two exits to the same target need names.",
+          "$ref": "#/$defs/name"
+        }
+      }
+    },
+    "inputs": {
+      "description": "The artifacts the step gets, each as <step>/<file>.",
+      "type": "array",
+      "items": { "type": "string", "pattern": "^[A-Za-z0-9_-]+/.+$" }
+    },
+    "maxEntries": {
+      "description": "The cap on how many times a run enters the step. Left out, there is none.",
+      "type": "integer",
+      "minimum": 1
+    },
+    "outputs": {
+      "description": "The files the step must save, by file name. A value is a description, nothing, or { description, schema } for a JSON file.",
+      "type": "object",
+      "propertyNames": { "pattern": "^[^/\\\\]+$" },
+      "additionalProperties": {
+        "oneOf": [
+          { "type": "string" },
+          { "type": "null" },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "description": { "description": "What the file holds, for whoever writes it.", "type": "string" },
+              "schema": {
+                "description": "A JSON Schema the file must match. It may use type, properties, required, additionalProperties, items, enum, const, minimum, maximum, minLength, maxLength, minItems and maxItems.",
+                "type": "object"
+              }
+            }
+          }
+        ]
+      }
+    },
+    "scriptPath": {
+      "description": "The path of a script file in the project, from the project folder.",
+      "type": "string",
+      "minLength": 1
+    },
+    "args": {
+      "description": "The script's arguments.",
+      "type": "array",
+      "items": { "$ref": "#/$defs/scalar" }
+    },
+    "handoff": {
+      "description": "The handoff scripts, in order. Each is a script's path, { script, args }, or { run: <command> }.",
+      "type": "array",
+      "items": {
+        "oneOf": [
+          { "$ref": "#/$defs/scriptPath" },
+          {
+            "type": "object",
+            "required": ["script"],
+            "additionalProperties": false,
+            "properties": {
+              "script": { "description": "The path of a script file in the project.", "$ref": "#/$defs/scriptPath" },
+              "args": { "description": "The script's arguments.", "$ref": "#/$defs/args" }
+            }
+          },
+          {
+            "type": "object",
+            "required": ["run"],
+            "additionalProperties": false,
+            "properties": {
+              "run": { "description": "A command line for bash.", "$ref": "#/$defs/word" }
+            }
+          }
+        ]
+      }
+    },
+    "with": {
+      "description": "Values for the nested workflow's inputs.",
+      "type": "object",
+      "additionalProperties": { "$ref": "#/$defs/scalar" }
+    },
+    "step": {
+      "description": "A step. Exactly one of prompt, approval, script or run, workflow and parallel says its kind.",
+      "oneOf": [
+        { "$ref": "#/$defs/agentStep" },
+        { "$ref": "#/$defs/approvalStep" },
+        { "$ref": "#/$defs/scriptStep" },
+        { "$ref": "#/$defs/workflowStep" },
+        { "$ref": "#/$defs/parallelStep" }
+      ]
+    },
+    "agentStep": {
+      "description": "A step an agent session does.",
+      "type": "object",
+      "required": ["id", "prompt"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "description": "Required. The step's name, unique in the file. Letters, digits, dashes and underscores. done is reserved.", "$ref": "#/$defs/stepId" },
+        "to": { "description": "The exits the agent picks from with its handoff.", "$ref": "#/$defs/to" },
+        "inputs": { "description": "The artifacts the step gets, each as <step>/<file>.", "$ref": "#/$defs/inputs" },
+        "max_entries": { "description": "The cap on how many times a run enters the step. Left out, there is none.", "$ref": "#/$defs/maxEntries" },
+        "prompt": {
+          "description": "The task, sent as typed after the inputs are filled in. Text, or { file: <path> }. A prompt that starts with a slash command or a skill works as in a session opened by hand.",
+          "$ref": "#/$defs/text"
+        },
+        "agent": {
+          "description": "The agent file to use, by name. Left out, the layers' agent default applies, and with none the step runs as a plain session.",
+          "$ref": "#/$defs/word"
+        },
+        "harness": { "description": "The program of the session, over the agent's.", "$ref": "#/$defs/harness" },
+        "model": { "description": "The session's model, over the agent's.", "$ref": "#/$defs/word" },
+        "effort": { "description": "The session's reasoning effort, over the agent's.", "$ref": "#/$defs/word" },
+        "skills": { "description": "Skills the session may use, added to the agent's.", "$ref": "#/$defs/skills" },
+        "mcp_servers": { "description": "MCP servers for the session, by name, added to the agent's. A value of false drops an inherited one.", "$ref": "#/$defs/mcpServers" },
+        "tools": { "description": "{ allow: [...], deny: [...] }, added to the agent's lists.", "$ref": "#/$defs/tools" },
+        "helpers": { "description": "off, on or ask, or { mode, max, depth }.", "$ref": "#/$defs/helpers" },
+        "fresh": { "description": "true starts a new session at each entry. Default false: the step continues its session.", "type": "boolean" },
+        "session": {
+          "description": "A name. Steps with the same name share one session. They must resolve to the same agent and harness.",
+          "$ref": "#/$defs/name"
+        },
+        "outputs": { "description": "The files the step must save, by file name.", "$ref": "#/$defs/outputs" },
+        "handoff": { "description": "The handoff scripts, in order.", "$ref": "#/$defs/handoff" }
+      }
+    },
+    "approvalStep": {
+      "description": "A step that waits for the person to pick one of its exits.",
+      "type": "object",
+      "required": ["id", "approval"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "description": "Required. The step's name, unique in the file. Letters, digits, dashes and underscores. done is reserved.", "$ref": "#/$defs/stepId" },
+        "to": { "description": "The exits the person picks from. A single exit is named approve unless it says otherwise.", "$ref": "#/$defs/to" },
+        "inputs": { "description": "The artifacts shown with it.", "$ref": "#/$defs/inputs" },
+        "max_entries": { "description": "The cap on how many times a run enters the step. Left out, there is none.", "$ref": "#/$defs/maxEntries" },
+        "approval": { "description": "What the person reads. Text, or { file: <path> }.", "$ref": "#/$defs/text" }
+      }
+    },
+    "scriptStep": {
+      "description": "A step that runs a script file or a command line, and leaves by its exit code.",
+      "type": "object",
+      "required": ["id"],
+      "oneOf": [{ "required": ["script"] }, { "required": ["run"] }],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "description": "Required. The step's name, unique in the file. Letters, digits, dashes and underscores. done is reserved.", "$ref": "#/$defs/stepId" },
+        "to": { "description": "Where the run goes when the command exits 0.", "$ref": "#/$defs/oneExit" },
+        "inputs": { "description": "The artifacts the step gets, each as <step>/<file>.", "$ref": "#/$defs/inputs" },
+        "max_entries": { "description": "The cap on how many times a run enters the step. Left out, there is none.", "$ref": "#/$defs/maxEntries" },
+        "script": { "description": "The path of a script file in the project. sous runs its copy from the run's start.", "$ref": "#/$defs/scriptPath" },
+        "args": { "description": "A list of arguments for the script.", "$ref": "#/$defs/args" },
+        "run": { "description": "A command line for bash, in place of script.", "$ref": "#/$defs/word" },
+        "on_fail": { "description": "Where the run goes when the command exits with another code. Left out, the run is blocked.", "$ref": "#/$defs/target" },
+        "outputs": { "description": "Files the command must save in $SOUS_OUT.", "$ref": "#/$defs/outputs" }
+      }
+    },
+    "workflowStep": {
+      "description": "A step that runs another workflow.",
+      "type": "object",
+      "required": ["id", "workflow"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "description": "Required. The step's name, unique in the file. Letters, digits, dashes and underscores. done is reserved.", "$ref": "#/$defs/stepId" },
+        "to": { "description": "Where the run goes when the nested workflow ends.", "$ref": "#/$defs/oneExit" },
+        "inputs": { "description": "The artifacts the nested workflow's first step gets, each as <step>/<file>.", "$ref": "#/$defs/inputs" },
+        "max_entries": { "description": "The cap on how many times a run enters the step. Left out, there is none.", "$ref": "#/$defs/maxEntries" },
+        "workflow": {
+          "description": "The workflow to run: a name, found as sous run finds it, or a path that ends in .yaml or .yml, relative to this file.",
+          "$ref": "#/$defs/word"
+        },
+        "with": { "description": "Values for that workflow's inputs.", "$ref": "#/$defs/with" }
+      }
+    },
+    "parallelStep": {
+      "description": "A step that runs its branches at once, each in a worktree of its own, and waits for all of them.",
+      "type": "object",
+      "required": ["id", "parallel"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "description": "Required. The step's name, unique in the file. Letters, digits, dashes and underscores. done is reserved.", "$ref": "#/$defs/stepId" },
+        "to": { "description": "Where the run goes when every branch has ended.", "$ref": "#/$defs/oneExit" },
+        "inputs": { "description": "The artifacts the step gets, each as <step>/<file>.", "$ref": "#/$defs/inputs" },
+        "max_entries": { "description": "The cap on how many times a run enters the step. Left out, there is none.", "$ref": "#/$defs/maxEntries" },
+        "parallel": {
+          "description": "The branches. A branch has an id and the keys of one agent step, one script step or one workflow step, without to, on_fail and max_entries. A branch with more than one step is a workflow.",
+          "type": "array",
+          "minItems": 1,
+          "items": { "$ref": "#/$defs/branch" }
+        }
+      }
+    },
+    "branch": {
+      "description": "A branch of a parallel step.",
+      "oneOf": [{ "$ref": "#/$defs/agentBranch" }, { "$ref": "#/$defs/scriptBranch" }, { "$ref": "#/$defs/workflowBranch" }]
+    },
+    "agentBranch": {
+      "description": "A branch that is one agent step.",
+      "type": "object",
+      "required": ["id", "prompt"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "description": "Required. The branch's name, unique in its step. Letters, digits, dashes and underscores.", "$ref": "#/$defs/stepId" },
+        "inputs": { "description": "The artifacts the branch gets, each as <step>/<file> of a step around the parallel step.", "$ref": "#/$defs/inputs" },
+        "prompt": { "description": "The task, sent as typed after the inputs are filled in. Text, or { file: <path> }.", "$ref": "#/$defs/text" },
+        "agent": { "description": "The agent file to use, by name.", "$ref": "#/$defs/word" },
+        "harness": { "description": "The program of the session, over the agent's.", "$ref": "#/$defs/harness" },
+        "model": { "description": "The session's model, over the agent's.", "$ref": "#/$defs/word" },
+        "effort": { "description": "The session's reasoning effort, over the agent's.", "$ref": "#/$defs/word" },
+        "skills": { "description": "Skills the session may use, added to the agent's.", "$ref": "#/$defs/skills" },
+        "mcp_servers": { "description": "MCP servers for the session, by name, added to the agent's. A value of false drops an inherited one.", "$ref": "#/$defs/mcpServers" },
+        "tools": { "description": "{ allow: [...], deny: [...] }, added to the agent's lists.", "$ref": "#/$defs/tools" },
+        "helpers": { "description": "off, on or ask, or { mode, max, depth }.", "$ref": "#/$defs/helpers" },
+        "fresh": { "description": "true starts a new session at each entry. Default false.", "type": "boolean" },
+        "session": { "description": "A name. Steps with the same name share one session.", "$ref": "#/$defs/name" },
+        "outputs": { "description": "The files the branch must save, by file name.", "$ref": "#/$defs/outputs" },
+        "handoff": { "description": "The handoff scripts, in order.", "$ref": "#/$defs/handoff" }
+      }
+    },
+    "scriptBranch": {
+      "description": "A branch that is one script step.",
+      "type": "object",
+      "required": ["id"],
+      "oneOf": [{ "required": ["script"] }, { "required": ["run"] }],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "description": "Required. The branch's name, unique in its step. Letters, digits, dashes and underscores.", "$ref": "#/$defs/stepId" },
+        "inputs": { "description": "The artifacts the branch gets, each as <step>/<file> of a step around the parallel step.", "$ref": "#/$defs/inputs" },
+        "script": { "description": "The path of a script file in the project.", "$ref": "#/$defs/scriptPath" },
+        "args": { "description": "A list of arguments for the script.", "$ref": "#/$defs/args" },
+        "run": { "description": "A command line for bash, in place of script.", "$ref": "#/$defs/word" },
+        "outputs": { "description": "Files the command must save in $SOUS_OUT.", "$ref": "#/$defs/outputs" }
+      }
+    },
+    "workflowBranch": {
+      "description": "A branch that runs a workflow.",
+      "type": "object",
+      "required": ["id", "workflow"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "description": "Required. The branch's name, unique in its step. Letters, digits, dashes and underscores.", "$ref": "#/$defs/stepId" },
+        "inputs": { "description": "The artifacts the nested workflow's first step gets, each as <step>/<file> of a step around the parallel step.", "$ref": "#/$defs/inputs" },
+        "workflow": { "description": "The workflow to run: a name, or a path that ends in .yaml or .yml, relative to this file.", "$ref": "#/$defs/word" },
+        "with": { "description": "Values for that workflow's inputs.", "$ref": "#/$defs/with" }
+      }
+    }
+  }
+}
