@@ -10,18 +10,7 @@ import { entryDir, readEntry } from "../src/entries.js";
 import { readEvents } from "../src/events.js";
 import { startRun } from "../src/runs.js";
 import { agent, exit, plan } from "./helpers/plan.js";
-import { handoff, repliesOf, world, type FakeRule, type World } from "./helpers/world.js";
-
-/** Waits until the run is no longer running, and gives its status. */
-async function ended(w: World, id: string): Promise<string> {
-  try {
-    await w.until(`run ${id} to end`, () => w.record(id).status !== "running");
-  } catch (error) {
-    const log = existsSync(w.run(id).workerLog) ? readFileSync(w.run(id).workerLog, "utf8") : "";
-    throw new Error(`${(error as Error).message} The worker's log:\n${log}\nThe record: ${JSON.stringify(w.record(id))}`);
-  }
-  return w.record(id).status;
-}
+import { handoff, repliesOf, world, type FakeRule } from "./helpers/world.js";
 
 test("two steps, Claude then Codex, run to done, and the second step's note holds the first's message", async (t) => {
   const w = world(t, [
@@ -31,7 +20,7 @@ test("two steps, Claude then Codex, run to done, and the second step's note hold
   const p = plan("draft-review", [agent("draft", "Write the draft.", { exits: [exit("review")] }), agent("review", "Review the draft.", { harness: "codex" })]);
   const { id } = startRun(w.home, p, { project: w.projectDir });
 
-  assert.equal(await ended(w, id), "done");
+  assert.equal(await w.settled(id), "done");
   const record = w.record(id);
   assert.equal(record.result, "The draft reads well.");
   assert.equal(record.place, "worktree");
@@ -53,7 +42,7 @@ test("two steps, Claude then Codex, run to done, and the second step's note hold
 test("an entry's folder holds input.md, transcript.jsonl and message.md", async (t) => {
   const w = world(t, [{ match: "Write the draft", calls: [handoff("The draft is in draft.md.")] }]);
   const { id } = startRun(w.home, plan("one", [agent("draft", "Write the draft.")]), { project: w.projectDir });
-  assert.equal(await ended(w, id), "done");
+  assert.equal(await w.settled(id), "done");
 
   const dir = entryDir(w.run(id), "draft.1");
   assert.equal(dir, join(w.run(id).dir, "steps", "draft", "1"));
@@ -76,7 +65,7 @@ test("each turn's usage lands in the entry's entry.json as one sum", async (t) =
     { match: "Do the work", program: "codex", calls: [] },
   ]);
   const { id } = startRun(w.home, plan("one", [agent("work", "Do the work.", { harness: "codex" })]), { project: w.projectDir });
-  assert.equal(await ended(w, id), "done");
+  assert.equal(await w.settled(id), "done");
 
   const file = readEntry(w.run(id), "work.1")!;
   assert.equal(file.turns, 2);
@@ -86,7 +75,7 @@ test("each turn's usage lands in the entry's entry.json as one sum", async (t) =
 test("a turn's environment has SOUS_RUN_ID and SOUS_ENTRY", async (t) => {
   const w = world(t, [{ match: "Do the work", calls: [handoff("Done.")], run: `printf '%s|%s' "$SOUS_RUN_ID" "$SOUS_ENTRY" > .sous/env.txt` }]);
   const { id } = startRun(w.home, plan("one", [agent("work", "Do the work.")]), { project: w.projectDir });
-  assert.equal(await ended(w, id), "done");
+  assert.equal(await w.settled(id), "done");
   assert.equal(readFileSync(join(w.record(id).folder, ".sous", "env.txt"), "utf8"), `${id}|work.1`);
 });
 

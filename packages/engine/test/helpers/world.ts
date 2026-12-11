@@ -82,6 +82,8 @@ export interface World {
   record(id: string): RunRecord;
   /** Waits until `check` gives true, polling, or fails after `timeoutMs`. */
   until(what: string, check: () => boolean, timeoutMs?: number): Promise<void>;
+  /** Waits until run `id` is no longer running, and gives its status. A timeout shows the worker's log. */
+  settled(id: string, timeoutMs?: number): Promise<RunRecord["status"]>;
   /** Kills each run's worker and its process group. */
   close(): void;
 }
@@ -179,6 +181,16 @@ export function world(t: { after(fn: () => void): void }, rules: FakeRule[] = []
         if (Date.now() > end) throw new Error(`Waited ${timeoutMs} ms for ${what}.`);
         await new Promise((r) => setTimeout(r, 50));
       }
+    },
+    async settled(id, timeoutMs) {
+      try {
+        await this.until(`run ${id} to stop running`, () => this.record(id).status !== "running", timeoutMs);
+      } catch (error) {
+        const file = runPaths(home, id).workerLog;
+        const said = existsSync(file) ? readFileSync(file, "utf8") : "";
+        throw new Error(`${(error as Error).message} The worker's log:\n${said}\nThe record: ${JSON.stringify(this.record(id))}`);
+      }
+      return this.record(id).status;
     },
     close,
   };
