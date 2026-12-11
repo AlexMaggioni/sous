@@ -170,6 +170,7 @@ const TOUCHES_MACHINE = [
   "packages/engine/src/agents.ts",
   "packages/engine/src/project.ts",
   "packages/engine/src/place.ts",
+  "packages/engine/src/runs.ts",
   "packages/engine/src/store.ts",
 ];
 
