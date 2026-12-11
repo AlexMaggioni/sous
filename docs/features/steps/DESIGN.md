@@ -1607,6 +1607,25 @@ Each choice the scope left open, the option taken, and why.
     against the workflow file, not against the person who runs it.
 46. sous adds `mcp__<server>` to a Claude Code agent file's `tools` list for each of its inline
     servers, so a file that names a server can use it.
+47. The setup script runs in the run's worker, before the first step. Setup and teardown get the
+    person's environment, the project's `.sous/secrets.env` and the four variables of 6.9, but not
+    the `--env-file`. A setup run is an event of the run and has no `scripts.jsonl` line, since no
+    entry holds it.
+48. A teardown that fails adds a line to the reply of `sous discard`, and the discard goes on, so a
+    broken teardown never keeps a worktree.
+49. A blocked script step runs again in the same entry when the run resumes. A stop during a
+    handoff script records no run of it. On resume the turn goes on with "Continue the task.", and
+    the agent calls `handoff` again.
+50. A script's empty output is written `(none)` in a reply or a note.
+51. A script step's message is its output. An approval's message is the person's note, or nothing.
+52. A tell to a script step that runs is refused, since it has no agent to reach.
+53. `sous approve` on a run that is stopped, blocked or failed keeps the choice, and the run takes
+    it when it resumes. The run's `waits` stay empty until then.
+54. The overseer's settings come from its agent file, then the workflow's defaults, the project's
+    config and the user's config. No `--set` reaches it.
+55. `sous run` takes its first word as a workflow when sous finds a workflow by that name, or when
+    it is the path of a file that exists, as today. Otherwise all its words are the prompt, and an
+    input flag is refused, since only a workflow takes inputs.
 
 ## 16. Risks and what is left out
 
