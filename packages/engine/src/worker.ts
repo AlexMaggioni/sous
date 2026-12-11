@@ -174,11 +174,12 @@ function finish(ctx: Ctx): boolean {
     if (record?.status !== "running" || record.pid !== process.pid) return true;
     const asked = seats(ctx.state).some((key) => seatOf(ctx.state, key)?.asked?.to === "person");
     if (asked || approving(ctx.plan, currentEntry(ctx.state))) {
+      // The event goes first, so a reader that sees the record waiting finds its event.
+      appendEvents(ctx.run, [{ kind: "status", frame: "", status: "waiting" }]);
       updateRecord(ctx.run, (r) => {
         r.status = "waiting";
         delete r.limit;
       });
-      appendEvents(ctx.run, [{ kind: "status", frame: "", status: "waiting" }]);
       return true;
     }
     end(ctx, { kind: "failed", reason: "No step can go on, and no step waits for the person." }, undefined);
@@ -186,26 +187,29 @@ function finish(ctx: Ctx): boolean {
   });
 }
 
-/** Writes how the run ended to its record and its events, while the run is still this worker's. */
+/**
+ * Writes how the run ended to its events and then its record, while the run is still this
+ * worker's. A reader that sees the end in the record, such as sous wait, finds its events.
+ */
 function end(ctx: Ctx, outcome: Exclude<Outcome, { kind: "idle" }>, signal: string | undefined): void {
   withRun(ctx.run, () => {
     const record = readRecord(ctx.run);
     if (record?.status !== "running" || record.pid !== process.pid) return;
     const reason =
       outcome.kind === "failed" || outcome.kind === "blocked" ? outcome.reason : outcome.kind === "stopped" ? `The worker got ${signal ?? "a signal"}, from sous stop or by hand.` : undefined;
-    updateRecord(ctx.run, (r) => {
-      r.status = outcome.kind;
-      r.endedAt = new Date().toISOString();
-      delete r.limit;
-      if (outcome.kind === "done") r.result = outcome.result;
-      if (reason !== undefined) r.reason = reason;
-    });
     const events: NewEvent[] = [];
     if (outcome.kind === "blocked") events.push({ kind: "blocked", frame: "", entry: outcome.entry, reason: outcome.reason });
     events.push({ kind: "status", frame: "", status: outcome.kind, ...(reason === undefined ? {} : { reason }) });
     change(ctx.run, (state, emit) => {
       if (outcome.kind === "blocked" && outcome.taking) state.frames[""]!.blocked = outcome.taking;
       for (const event of events) emit(event);
+    });
+    updateRecord(ctx.run, (r) => {
+      r.status = outcome.kind;
+      r.endedAt = new Date().toISOString();
+      delete r.limit;
+      if (outcome.kind === "done") r.result = outcome.result;
+      if (reason !== undefined) r.reason = reason;
     });
   });
 }

@@ -199,13 +199,14 @@ function stopAsSeen(run: RunPaths, seen: RunRecord, reason: string): boolean {
   return withRun(run, () => {
     const now = readRecord(run);
     if (!now || now.status !== seen.status || now.pid !== seen.pid) return false;
+    // The event goes first, so a reader that sees the record stopped finds its event.
+    appendEvents(run, [{ kind: "status", frame: "", status: "stopped", reason }]);
     updateRecord(run, (record) => {
       record.status = "stopped";
       record.endedAt = new Date().toISOString();
       record.reason = reason;
       delete record.limit;
     });
-    appendEvents(run, [{ kind: "status", frame: "", status: "stopped", reason }]);
     return true;
   });
 }
