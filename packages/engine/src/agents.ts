@@ -1,0 +1,264 @@
+// Agent files (design 4.1 and 4.2). findAgent finds an agent's file by its name, in the order of
+// 4.2: the project's .sous/agents, the home's agents, the Claude Code agents folders and the Codex
+// agents folders. readAgentFile reads a file of each of the three formats into one shape: a sous
+// file as strict YAML with the keys of 4.1, a Claude Code file with a loose frontmatter, and a Codex
+// file as TOML. It never throws: what is wrong with a file comes back as its problems.
+//
+// A value such as ${LINEAR_API_KEY} in a server's env or headers stays as the file writes it. The
+// run engine fills it in from the environment when a turn starts, so a secret never lands in the
+// plan or in run.json.
+//
+// splitFrontmatter and the Claude Code and Codex readers are carried from packages/cli/src/agents.ts.
+
+import { existsSync, readFileSync, statSync } from "node:fs";
+import { basename, extname, join, sep } from "node:path";
+import { createHarness } from "@sous-run/harnesses";
+import type { Avatar } from "@sous-run/sdk";
+import { parse as parseToml } from "smol-toml";
+import { parse as parseYaml } from "yaml";
+import { readAvatar } from "./avatar.js";
+import { unreadable } from "./errors.js";
+import { readDefaults, userHome, type Defaults, type HomePaths, type McpServerSetting } from "./home.js";
+import type { Program } from "./settings.js";
+
+/** The three formats of an agent file. */
+export type AgentFormat = "sous" | "claude" | "codex";
+
+/** An agent file, read. */
+export interface AgentFile {
+  /** The agent's name: the file's name without its ending. */
+  name: string;
+  file: string;
+  format: AgentFormat;
+  /** The program the file names. A Claude Code file names claude and a Codex file codex. A sous file names one when it has a harness line. */
+  harness?: Program;
+  description?: string;
+  /** The body, or a Codex file's developer_instructions: the role instructions. */
+  instructions?: string;
+  /** The file's layer of settings: model, effort, skills, mcp_servers and tools. */
+  defaults: Defaults;
+  avatar: Avatar;
+  /** Each problem of the file as one sentence that names the file. */
+  problems: string[];
+}
+
+/** The keys of a sous agent file's frontmatter, in the order of design 4.1. */
+const AGENT_KEYS = ["description", "harness", "model", "effort", "skills", "mcp_servers", "tools", "avatar"];
+/** The keys of AGENT_KEYS that are settings, read as a layer of defaults. */
+const SETTING_KEYS = ["harness", "model", "effort", "skills", "mcp_servers", "tools"];
+
+/** A name sous looks for: no slash, and not . or .. */
+const NAME = /^[A-Za-z0-9._-]+$/;
+
+const isFile = (file: string): boolean => existsSync(file) && statSync(file).isFile();
+
+/**
+ * The file of the agent `name`, and its format, in the order of design 4.2, or undefined when no
+ * place has one. The Claude Code folder that its own variable moves is read at each call.
+ */
+export function findAgent(name: string, project: string, home: HomePaths): { file: string; format: AgentFormat } | undefined {
+  if (!NAME.test(name) || name === "." || name === "..") return undefined;
+  const user = userHome();
+  const moved = createHarness("claude").login().value;
+  const places: [string, AgentFormat][] = [
+    [join(project, ".sous", "agents", `${name}.md`), "sous"],
+    [join(home.agents, `${name}.md`), "sous"],
+    [join(project, ".claude", "agents", `${name}.md`), "claude"],
+    ...(moved ? [[join(moved, "agents", `${name}.md`), "claude"] as [string, AgentFormat]] : []),
+    [join(user, ".claude", "agents", `${name}.md`), "claude"],
+    [join(project, ".codex", "agents", `${name}.toml`), "codex"],
+    [join(user, ".codex", "agents", `${name}.toml`), "codex"],
+  ];
+  const found = places.find(([file]) => isFile(file));
+  return found === undefined ? undefined : { file: found[0], format: found[1] };
+}
+
+/** The format of a file by where it is: .toml is Codex, a file in a .claude folder or in the folder Claude Code's variable names is Claude Code, and any other is sous. */
+function formatOf(file: string): AgentFormat {
+  if (extname(file) === ".toml") return "codex";
+  const moved = createHarness("claude").login().value;
+  if (file.split(/[\\/]/).includes(".claude") || (moved && file.startsWith(join(moved, "agents") + sep))) return "claude";
+  return "sous";
+}
+
+const text = (value: unknown): string | undefined => (typeof value === "string" && value.trim() ? value.trim() : undefined);
+
+const strings = (value: unknown): string[] | undefined => {
+  if (typeof value === "string") {
+    const items = value
+      .split(",")
+      .map((item) => item.trim())
+      .filter(Boolean);
+    return items.length ? items : undefined;
+  }
+  if (Array.isArray(value)) return value.filter((item): item is string => typeof item === "string");
+  return undefined;
+};
+
+const record = (value: unknown): Record<string, unknown> => (value && typeof value === "object" && !Array.isArray(value) ? (value as Record<string, unknown>) : {});
+
+/** Top-level `key: value` lines, for a frontmatter strict YAML rejects, such as a description with a colon in it, which Claude Code accepts. */
+function looseFrontmatter(yaml: string): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  for (const line of yaml.split(/\r?\n/)) {
+    const match = /^([A-Za-z0-9_-]+):[ \t]*(.*)$/.exec(line);
+    if (!match || !match[2]) continue;
+    const value = match[2].trim();
+    out[match[1]!] =
+      value.startsWith("[") && value.endsWith("]")
+        ? value
+            .slice(1, -1)
+            .split(",")
+            .map((item) => item.trim().replace(/^["']|["']$/g, ""))
+            .filter(Boolean)
+        : value.replace(/^["']|["']$/g, "");
+  }
+  return out;
+}
+
+/**
+ * A Markdown file's frontmatter, which may be empty, and its body. With `loose`, a frontmatter
+ * strict YAML rejects gives its top-level `key: value` lines. Without it, it throws.
+ */
+function splitFrontmatter(content: string, loose: boolean): { data: unknown; body: string } {
+  const match = /^﻿?---[ \t]*\r?\n(?:([\s\S]*?)\r?\n)?---[ \t]*(?:\r?\n([\s\S]*))?$/.exec(content);
+  if (!match) return { data: {}, body: content.trim() };
+  let data: unknown;
+  try {
+    data = parseYaml(match[1] ?? "") ?? {};
+  } catch (error) {
+    if (!loose) throw error;
+    data = looseFrontmatter(match[1] ?? "");
+  }
+  return { data, body: (match[2] ?? "").trim() };
+}
+
+/** The servers an agent's mcpServers names: each entry is a server's name or an inline server keyed by its name. */
+const entriesOf = (value: unknown): unknown[] => (value === undefined ? [] : Array.isArray(value) ? value : [value]);
+
+/** The names of the servers mcpServers names, by name or inline. */
+const serverNames = (value: unknown): string[] => entriesOf(value).flatMap((entry) => (typeof entry === "string" ? (strings(entry) ?? []) : Object.keys(record(entry))));
+
+/** The inline servers of a Claude Code file's mcpServers, as a layer's mcp_servers, and a problem for each it cannot run. */
+function inlineServers(value: unknown, file: string, problems: string[]): Record<string, McpServerSetting> | undefined {
+  const servers: Record<string, McpServerSetting> = {};
+  for (const entry of entriesOf(value)) {
+    for (const [name, spec] of Object.entries(record(entry))) {
+      const server = record(spec);
+      const type = server.type ?? (server.url !== undefined ? "http" : "stdio");
+      if (type === "stdio" && text(server.command)) {
+        const args = strings(server.args);
+        servers[name] = { command: text(server.command)!, ...(args ? { args } : {}), ...(server.env !== undefined ? { env: record(server.env) as Record<string, string> } : {}) };
+      } else if (type === "http" && text(server.url)) {
+        servers[name] = { url: text(server.url)!, ...(server.headers !== undefined ? { headers: record(server.headers) as Record<string, string> } : {}) };
+      } else if (type === "stdio" || type === "http") problems.push(`${file}: the MCP server ${name} has no ${type === "stdio" ? "command" : "url"}.`);
+      else problems.push(`${file}: the MCP server ${name} has the type ${String(type)}. sous runs stdio and http servers.`);
+    }
+  }
+  return Object.keys(servers).length ? servers : undefined;
+}
+
+/** The avatar of a file's avatar line, for the agent the file's name names, and its problems, each with the file in front. */
+function avatarOf(value: unknown, file: string, problems: string[]): Avatar {
+  const read = readAvatar(value, basename(file, extname(file)));
+  problems.push(...read.problems.map((problem) => `${file}: ${problem}`));
+  return read.avatar;
+}
+
+/** A Claude Code agent file, with a loose frontmatter. */
+function readClaudeAgent(file: string, source: string, agent: AgentFile): void {
+  const { data: parsed, body } = splitFrontmatter(source, true);
+  const data = record(parsed);
+  agent.harness = "claude";
+  const description = text(data.description);
+  if (description !== undefined) agent.description = description;
+  if (body) agent.instructions = body;
+  const model = text(data.model);
+  if (model !== undefined && model !== "inherit") agent.defaults.model = model;
+  const effort = text(data.effort);
+  if (effort !== undefined) agent.defaults.effort = effort;
+  const skills = strings(data.skills);
+  if (skills?.length) agent.defaults.skills = skills;
+  const servers = inlineServers(data.mcpServers, file, agent.problems);
+  if (servers !== undefined) agent.defaults.mcp_servers = servers;
+  // Claude Code gives a subagent the tools of the servers its mcpServers names, so a tools list
+  // that names only built-in tools still lets those servers' tools run. mcp__<server> allows them.
+  const listed = strings(data.tools);
+  const allow = listed?.length ? [...new Set([...listed, ...serverNames(data.mcpServers).map((name) => `mcp__${name}`)])] : undefined;
+  const deny = strings(data.disallowedTools);
+  if (allow?.length || deny?.length) agent.defaults.tools = { ...(allow?.length ? { allow } : {}), ...(deny?.length ? { deny } : {}) };
+  agent.avatar = avatarOf(data.avatar, file, agent.problems);
+}
+
+/** A Codex agent file, as TOML. */
+function readCodexAgent(file: string, source: string, agent: AgentFile): void {
+  agent.harness = "codex";
+  let data: Record<string, unknown>;
+  try {
+    data = record(parseToml(source));
+  } catch (error) {
+    agent.problems.push(`${file} is not valid TOML: ${(error as Error).message}`);
+    return;
+  }
+  const description = text(data.description);
+  if (description !== undefined) agent.description = description;
+  const instructions = text(data.developer_instructions);
+  if (instructions !== undefined) agent.instructions = instructions;
+  const model = text(data.model);
+  if (model !== undefined) agent.defaults.model = model;
+  const effort = text(data.model_reasoning_effort);
+  if (effort !== undefined) agent.defaults.effort = effort;
+  agent.avatar = avatarOf(data.avatar, file, agent.problems);
+}
+
+/** A sous agent file: strict YAML with the keys of design 4.1. */
+function readSousAgent(file: string, source: string, agent: AgentFile): void {
+  let parsed: { data: unknown; body: string };
+  try {
+    parsed = splitFrontmatter(source, false);
+  } catch (error) {
+    agent.problems.push(`${file} does not parse: ${(error as Error).message}`);
+    return;
+  }
+  if (parsed.body) agent.instructions = parsed.body;
+  if (typeof parsed.data !== "object" || parsed.data === null || Array.isArray(parsed.data)) {
+    agent.problems.push(`${file} does not parse: its frontmatter is no map of keys.`);
+    return;
+  }
+  const data = parsed.data as Record<string, unknown>;
+  for (const key of Object.keys(data)) if (!AGENT_KEYS.includes(key)) agent.problems.push(`The agent file ${file} has an unknown key \`${key}\`. It takes ${AGENT_KEYS.join(", ")}.`);
+  if (data.description !== undefined) {
+    if (typeof data.description === "string") agent.description = data.description;
+    else agent.problems.push(`description in ${file} must be a text.`);
+  }
+  const settings = Object.fromEntries(SETTING_KEYS.filter((key) => data[key] !== undefined).map((key) => [key, data[key]]));
+  try {
+    const { harness, ...defaults } = readDefaults(settings, "", file);
+    if (harness !== undefined) agent.harness = harness;
+    agent.defaults = defaults;
+  } catch (error) {
+    agent.problems.push((error as Error).message);
+  }
+  agent.avatar = avatarOf(data.avatar, file, agent.problems);
+}
+
+/**
+ * The agent file `file`, read in its format: the one `format` names, else the one where the file
+ * is gives. A file that cannot be read or parsed comes back with its problem, the avatar its name
+ * picks and no settings.
+ */
+export function readAgentFile(file: string, format: AgentFormat = formatOf(file)): AgentFile {
+  const name = basename(file, extname(file));
+  const agent: AgentFile = { name, file, format, defaults: {}, avatar: readAvatar(undefined, name).avatar, problems: [] };
+  let source: string;
+  try {
+    source = readFileSync(file, "utf8");
+  } catch (error) {
+    agent.problems.push(unreadable(file, error));
+    return agent;
+  }
+  if (format === "codex") readCodexAgent(file, source, agent);
+  else if (format === "claude") readClaudeAgent(file, source, agent);
+  else readSousAgent(file, source, agent);
+  return agent;
+}
