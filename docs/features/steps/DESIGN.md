@@ -1861,6 +1861,9 @@ Each choice the scope left open, the option taken, and why.
      at work, never the workflow step's entry. A nested workflow's agent steps get that
      workflow's `context`, not the outer one's. `waits` holds one item for each frame that waits.
      A child's first entry has no `from`, since no exit led to it.
+115. When a nested workflow's last step leaves an empty message, as an approval taken with no note
+     does, the step after the workflow step reads "The workflow step X ended. Its last step left
+     no message." in place of "Its last step said:" and blank lines.
 
 ## 16. Risks and what is left out
 
