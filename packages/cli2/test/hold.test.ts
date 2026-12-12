@@ -27,7 +27,9 @@ test("join asks for the hold again while the worker has not given it, and opens 
   // A stopped worker gives no hold, so the server's hold call answers { given: false } after 200 ms.
   const worker = (JSON.parse(readFileSync(join(w.runDir(id), "run.json"), "utf8")) as { pid: number }).pid;
   process.kill(worker, "SIGSTOP");
+  // When the test fails, the person leaves a session that join opened, so its program ends too.
   t.after(() => {
+    writeFileSync(join(w.dir, "left"), "");
     try {
       process.kill(worker, "SIGCONT");
     } catch {
