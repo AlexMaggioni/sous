@@ -2,6 +2,7 @@
 // fakes: status lists what needs you first and shows a run with the command that answers what waits,
 // log prints the events in full, follows them and prints a transcript, approve takes --exit and
 // --note, an agent's own tell names the entry it came from, and discard prints the lines sous adds.
+// status --tree shows a parallel step's branches, and approve needs the entry when two approvals wait.
 
 import assert from "node:assert/strict";
 import { cpSync, existsSync, writeFileSync } from "node:fs";
@@ -276,6 +277,44 @@ test("status --tree lists a helper as a frame under the entry that started it, w
 
   writeFileSync(join(w.dir, "go"), "");
   assert.deepEqual(Object.values(await w.sous("wait", id)), [0, "Used the result.\n", ""]);
+});
+
+test("status --tree lists each branch of a parallel step as a frame under the step's entry, and wait prints the step's message once both ended", async (t) => {
+  const w = await world(t, [
+    { match: "Check A\\.$", calls: [handoff("A is fine.")] },
+    { match: "Check B\\.$", calls: [handoff("B is fine.")], hold: "go" },
+  ]);
+  w.write(".sous/workflows/review.yaml", "steps:\n  - id: review\n    parallel:\n      - { id: a, prompt: Check A. }\n      - { id: b, prompt: Check B. }\n");
+  const id = await start(w, "review", "--place", "folder");
+  let tree: string[] = [];
+  await w.until("branch a to end while b runs", async () => (tree = lines((await w.sous("status", id, "--tree")).out)).includes("    a  done  (review.1/a/a.1 done)"));
+
+  const at = tree.indexOf("  review  running  (review.1 running)");
+  assert.deepEqual(tree.slice(at, at + 3), ["  review  running  (review.1 running)", "    a  done  (review.1/a/a.1 done)", "    b  running  (review.1/b/b.1 running)"], tree.join("\n"));
+  const flat = lines((await w.sous("status", id)).out);
+  assert.ok(flat.includes("  review  running  (review.1 running)"), flat.join("\n"));
+  assert.ok(!flat.some((line) => line.startsWith("    a  ") || line.startsWith("    b  ")), flat.join("\n"));
+
+  writeFileSync(join(w.dir, "go"), "");
+  const branch = (name: string, said: string) => `The branch ${name} worked on the git branch sous/${id}-review-1-${name} in ${join(w.home, "worktrees", `${id}-review-1-${name}`)}. It said:\n\n${said}`;
+  assert.deepEqual(Object.values(await w.sous("wait", id)), [0, `${branch("a", "A is fine.")}\n\n${branch("b", "B is fine.")}\n`, ""]);
+});
+
+test("with an approval waiting in each branch of a parallel step, approve needs the entry and names both", async (t) => {
+  const w = await world(t, []);
+  w.write(".sous/workflows/gate.yaml", "steps:\n  - id: gate\n    approval: Ship it?\n");
+  w.write(".sous/workflows/gates.yaml", "steps:\n  - id: gates\n    parallel:\n      - { id: a, workflow: gate }\n      - { id: b, workflow: gate }\n");
+  const id = await start(w, "gates", "--place", "folder");
+  const waited = await w.sous("wait", id);
+  assert.deepEqual([waited.code, waited.out], [3, "gates.1/a/a.1/gate.1 needs approval: Ship it? Exits: approve.\ngates.1/b/b.1/gate.1 needs approval: Ship it? Exits: approve.\n"], waited.err);
+
+  assert.deepEqual(Object.values(await w.sous("approve", id)), [2, "", "sous2: Name the entry. These approvals wait: gates.1/a/a.1/gate.1, gates.1/b/b.1/gate.1.\n"]);
+  assert.deepEqual(Object.values(await w.sous("approve", id, "gates.1/b/b.1/gate.1", "--note", "Ship it.")), [0, "Chose the exit approve at gates.1/b/b.1/gate.1.\n", ""]);
+  assert.equal((await w.sous("wait", id)).code, 3);
+  assert.deepEqual(Object.values(await w.sous("approve", id)), [0, "Chose the exit approve at gates.1/a/a.1/gate.1.\n", ""]);
+  const done = await w.sous("wait", id);
+  assert.equal(done.code, 0, done.err);
+  assert.match(done.out, /^The branch a worked on the git branch \S+ in \S+\. It left no message\.\n\nThe branch b worked on the git branch \S+ in \S+\. It said:\n\nShip it\.\n$/);
 });
 
 test("under helpers ask, approve takes the helper's frame path and says it, and log names the helper in the approval and in the choice", async (t) => {

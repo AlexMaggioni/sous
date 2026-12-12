@@ -2,7 +2,7 @@
 // starts in the background: the run forms of decision 55, the flags of run, the exit codes of wait
 // (done 0, failed 1, wrong call 2, waiting 3, stopped 4, timeout 5, blocked 6) and the artifacts a
 // run saved, in text and in JSON. A run of a ticket workflow takes the design's nested workflow
-// wrap-up as a step.
+// wrap-up as a step, and the ticket workflow sous2 init writes runs to done.
 
 import assert from "node:assert/strict";
 import { chmodSync, existsSync, writeFileSync } from "node:fs";
@@ -198,6 +198,57 @@ test("wait and run --wait print each thing that waits on its own line, as status
   assert.deepEqual(Object.values(await w.sous("wait", two)), [3, `${both.join("\n")}\n`, ""]);
   const shown = (await w.sous("status", two)).out;
   for (const line of both) assert.ok(shown.includes(`\n${line}\n`), shown);
+});
+
+test("two branches of a parallel step that ask at once show as two lines of wait, which exits 3 (decision 117), and each answer goes to its branch", async (t) => {
+  const w = await world(t, [
+    { match: "^The person answered[\\s\\S]*Spaces\\.", calls: [handoff("Used spaces.")] },
+    { match: "^The person answered[\\s\\S]*On purpose\\.", calls: [handoff("Kept the check.")] },
+    { match: "Check the parser\\.$", calls: [ask("Is the null check in parse() on purpose?")] },
+    { match: "Check the style\\.$", calls: [ask("Tabs or spaces in the new file?")] },
+  ]);
+  w.write(".sous/workflows/review.yaml", "steps:\n  - id: review\n    parallel:\n      - { id: correctness, prompt: Check the parser. }\n      - { id: style, prompt: Check the style. }\n");
+  const ran = await w.sous("run", "review", "--place", "folder");
+  assert.equal(ran.code, 0, ran.err);
+  const id = idOf(ran);
+  await w.until("both questions to wait", async () => (JSON.parse((await w.sous("status", id, "--json")).out) as RunView).waits.length === 2);
+  const both = ["review.1/correctness/correctness.1 asks: Is the null check in parse() on purpose?", "review.1/style/style.1 asks: Tabs or spaces in the new file?"];
+  assert.deepEqual(Object.values(await w.sous("wait", id)), [3, `${both.join("\n")}\n`, ""]);
+
+  assert.equal((await w.sous("tell", id, "review.1/style/style.1", "Spaces.")).code, 0);
+  assert.equal((await w.sous("tell", id, "review.1/correctness/correctness.1", "On purpose.")).code, 0);
+  const done = await w.sous("wait", id);
+  assert.equal(done.code, 0, done.err);
+  assert.match(done.out, /^The branch correctness worked on .+ It said:\n\nKept the check\.\n\nThe branch style worked on .+ It said:\n\nUsed spaces\.\n$/);
+});
+
+test("after init, run ticket goes through the whole ticket workflow of design 3.1 to done with one approve, with each branch of its review step in a frame", async (t) => {
+  const w = await world(t, [
+    { match: "write the plan\\.$", calls: [save("plan.1", "plan.md", "1. Add the CSV export."), handoff("The plan is in plan.md.")] },
+    { match: "Implement the plan with its tests", calls: [handoff("Added the CSV export with its test.")] },
+    { match: "Review the last commits for bugs", calls: [save("review.1/correctness/correctness.1", "findings.md", "No blockers."), handoff("No bugs.")] },
+    { match: "Review the tests of the last commits", calls: [save("review.1/tests/tests.1", "findings.md", "No blockers."), handoff("Each behavior has a test.")] },
+    { match: "decide whether the change can ship\\.$", calls: [save("decide.1", "verdict.json", '{"ship":true,"blockers":[]}'), handoff("It can ship.", "wrap-up")] },
+    { match: "Write the summary of what this run changed", calls: [save("wrap-up.1/summary.1", "summary.md", "Adds the CSV export."), handoff("The summary is in summary.md.")] },
+  ]);
+  assert.equal((await w.sous("init")).code, 0);
+  const ran = await w.sous("run", "ticket", "--ticket", "Add a CSV export.", "--wait");
+  assert.deepEqual([ran.code, ran.out], [3, "approve-plan.1 needs approval: Read the plan. Approve it, or send it back with a note. Exits: approve, revise.\n"], ran.err);
+  const id = startedOf(ran.err);
+  assert.deepEqual(Object.values(await w.sous("approve", id)), [0, "Chose the exit approve at approve-plan.1.\n", ""]);
+  const done = await w.sous("wait", id);
+  assert.deepEqual([done.code, done.out], [0, "The summary is in summary.md.\n"], done.err);
+
+  const tree = (await w.sous("status", id, "--tree")).out.split("\n");
+  for (const line of ["  plan  done  (plan.1 done)", "  approve-plan  done  (approve-plan.1 done)", "  implement  done  (implement.1 done)", "  review  done  (review.1 done)", "    correctness  done  (review.1/correctness/correctness.1 done)", "    tests  done  (review.1/tests/tests.1 done)", "  decide  done  (decide.1 done)", "  wrap-up  done  (wrap-up.1 done)", "    last-tests  done  (wrap-up.1/last-tests.1 done)", "    summary  done  (wrap-up.1/summary.1 done)"]) {
+    assert.ok(tree.includes(line), `${line}\n${tree.join("\n")}`);
+  }
+  const decides = w.turns().map((line) => line.prompt!).find((prompt) => prompt.includes("decide whether the change can ship"))!;
+  for (const branch of ["correctness", "tests"]) {
+    const path = join(w.runDir(id), "steps", "review", "1", "branches", branch, "steps", branch, "1", "out", "findings.md");
+    assert.ok(decides.includes(`- review/${branch}/findings.md: ${path}`), decides);
+  }
+  assert.deepEqual(Object.values(await w.sous("artifacts", id, "decide.1", "verdict.json")), [0, '{"ship":true,"blockers":[]}', ""]);
 });
 
 test("artifacts lists a run's files in text and in JSON, and prints one", async (t) => {
