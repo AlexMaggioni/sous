@@ -1701,8 +1701,8 @@ Each choice the scope left open, the option taken, and why.
 77. sous removes an entry's output folder once it has moved its files, and the run's
     `.sous/out/<run>/` when the run is done, and at `sous discard`. A stopped, blocked or failed
     run keeps it, since a resume goes on there.
-78. The engine's functions that read a run's artifacts refuse a run id with a character outside
-    letters, digits and dashes, so no id reaches outside `runs/`.
+78. sous refuses a run id with a character outside letters, digits and dashes where every id
+    becomes a path, so no id reaches outside `runs/`. The reply is "There is no run <id>."
 
 ## 16. Risks and what is left out
 
