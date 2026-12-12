@@ -258,6 +258,23 @@ test("open refuses as join does an entry with no session, one that does not exis
   assert.deepEqual(await client.runs.stop(id), {});
 });
 
+test("the transcript, the hold and its release refuse an entry that is no entry path, as join does, and write no hold", async (t) => {
+  const w = world(t, CUT_THEN_GO_ON);
+  write(w.projectDir, { ".sous/workflows/fix.yaml": "steps:\n  - id: fix\n    prompt: Fix the bug.\n" });
+  const { client } = await server(t, w);
+  const { id } = await client.runs.start({ project: w.projectDir, workflow: "fix", place: "folder" });
+  await delivered(w, id, "fix");
+
+  for (const entry of ["../fix.1", "fix.1; touch x", "fix.1/../fix.1"]) {
+    const sentence = `Run ${id} has no entry ${entry}.`;
+    await refused(client.runs.transcript(id, { entry }), 404, sentence);
+    await refused(client.runs.hold(id, { entry, pid: process.pid }), 404, sentence);
+    await refused(client.runs.release(id, { entry }), 404, sentence);
+  }
+  assert.equal(existsSync(join(w.run(id).dir, "hold.json")), false, "no hold was written");
+  assert.deepEqual(await client.runs.stop(id), {});
+});
+
 test("stop stops a run, resume goes on with it, and discard deletes a run that does not run", async (t) => {
   const w = world(t, CUT_THEN_GO_ON);
   write(w.projectDir, { ".sous/workflows/fix.yaml": "steps:\n  - id: fix\n    prompt: Fix the bug.\n" });
