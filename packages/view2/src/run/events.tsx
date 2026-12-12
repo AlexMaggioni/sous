@@ -68,9 +68,13 @@ function Line(props: RowProps & { event: EventView; icon: ReactNode; className?:
   );
 }
 
-/** A message from an entry's agent: its avatar, its head and its body. */
-function FromEntry(props: RowProps & { event: EventView & { entry: string }; head: ReactNode; tag?: ReactNode; open?: boolean; children: ReactNode }) {
-  const { run, event, head, tag, open, onSelect, onHover, children } = props;
+/**
+ * A message from an entry's agent: its avatar, its head and its body. `sous` marks sous's own
+ * question about the entry, whose head reads "sous asks about <entry>:" (decision 107).
+ */
+function FromEntry(props: RowProps & { event: EventView & { entry: string }; head: ReactNode; tag?: ReactNode; open?: boolean; sous?: boolean; children: ReactNode }) {
+  const { run, event, head, tag, open, sous, onSelect, onHover, children } = props;
+  const name = <EntryName run={run} entry={event.entry} onSelect={onSelect} />;
   const className = useClass(open ? "msg asks" : "msg");
   return (
     <div className={className} data-kind={event.kind} {...lights(onHover, litOfEvent(event))}>
@@ -79,7 +83,7 @@ function FromEntry(props: RowProps & { event: EventView & { entry: string }; hea
       </span>
       <div className="mc">
         <div className="mh">
-          <EntryName run={run} entry={event.entry} onSelect={onSelect} />{" "}
+          {sous ? <span className="asks-h">sous asks about {name}:</span> : name}{" "}
           {head}
           {tag ? <span className="tag">{tag}</span> : null}
           <When at={event.at} />
@@ -203,6 +207,14 @@ export function EventRow(props: RowProps & { event: EventView; open?: boolean })
       );
     }
     case "question":
+      // sous's own question names the entry in its head, so its tag says only that it waits.
+      if (event.from === "sous") {
+        return (
+          <FromEntry {...props} event={event} head={null} open={open} sous tag={open ? <span className="needs-t">needs you</span> : undefined}>
+            <Markdown className="mt">{event.text}</Markdown>
+          </FromEntry>
+        );
+      }
       return (
         <FromEntry {...props} event={event} head={null} open={open} tag={open ? <span className="needs-t">asks you</span> : QUESTION_TO[event.to]}>
           <Markdown className="mt">{event.text}</Markdown>

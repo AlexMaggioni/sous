@@ -15,9 +15,10 @@ import { activePaths, entriesWord, type Found, findEntry, lastOf, receivedOf, sh
 import { ArtifactLinks, EntryAvatar } from "./parts.tsx";
 
 // The panel of a step, opened by a click on its box: its settings and exits, then each entry with
-// the message it received, its handoff message, its scripts with their exit codes and output, its
-// artifacts and a link to its transcript. Message aims the box at the step's entry, and Join opens
-// the entry's session in a terminal app, as a member's card did (join.tsx).
+// the message it received, the question that waits for the person, its handoff message, its
+// scripts with their exit codes and output, its artifacts and a link to its transcript. sous's own
+// question reads "sous asks about <entry>:" (decision 107). Message aims the box at the step's
+// entry, and Join opens the entry's session in a terminal app, as a member's card did (join.tsx).
 
 /** What a step's entry says it handed on: a handoff message, a script's output, or a note. */
 const MESSAGE_LABEL: Record<StepView["kind"], string> = {
@@ -79,6 +80,7 @@ function EntrySection({ run, step, entry }: { run: RunView; step: StepView; entr
   const received = receivedOf(run, entry);
   const into = exitInto(run, entry);
   const refused = refusedTexts(run, entry.path, entry.scripts);
+  const asks = run.waits.find((wait) => wait.kind === "question" && wait.entry === entry.path);
   return (
     <section className="entry-sec" data-entry={entry.path} aria-label={`Entry ${entry.path}`}>
       <div className="entry-h">
@@ -113,6 +115,20 @@ function EntrySection({ run, step, entry }: { run: RunView; step: StepView; entr
         <div className="pop-sec">
           <div className="lbl">Message it received</div>
           <Markdown className="quote">{received}</Markdown>
+        </div>
+      ) : null}
+      {asks ? (
+        <div className="pop-sec asks-sec">
+          <div className="lbl">
+            {asks.from === "sous" ? (
+              <>
+                sous asks about <span className="mono">{entry.path}</span>:
+              </>
+            ) : (
+              "It asks you"
+            )}
+          </div>
+          <Markdown className="quote">{asks.text}</Markdown>
         </div>
       ) : null}
       {entry.message ? (

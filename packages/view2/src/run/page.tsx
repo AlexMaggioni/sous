@@ -41,7 +41,10 @@ const firstLine = (text: string) =>
     .replace(/^\s*(#{1,6}\s+|>\s*|[-*+]\s+|\d+\.\s+)/, "")
     .replace(/\*\*|`/g, "");
 
-/** The strip at the foot of the canvas while the thread is folded: what waits, else the last handoff. */
+/**
+ * The strip at the foot of the canvas while the thread is folded: what waits, else the last
+ * handoff. sous's own question reads "sous asks about <entry>:" (decision 107).
+ */
 function Strip({ run, onOpen }: { run: RunView; onOpen: () => void }) {
   const wait = run.waits[0];
   if (wait) {
@@ -50,7 +53,15 @@ function Strip({ run, onOpen }: { run: RunView; onOpen: () => void }) {
         <EntryAvatar run={run} entry={wait.entry} size={28} />
         <span className="pk">
           <span className="ph1">
-            <b className="mono">{wait.entry}</b> {wait.kind === "approval" ? "waits for your approval" : "asks you"}
+            {wait.from === "sous" ? (
+              <span className="asks-h">
+                sous asks about <b className="mono">{wait.entry}</b>:
+              </span>
+            ) : (
+              <>
+                <b className="mono">{wait.entry}</b> {wait.kind === "approval" ? "waits for your approval" : "asks you"}
+              </>
+            )}
           </span>
           <span className="pt">
             {visible(firstLine(wait.text))}

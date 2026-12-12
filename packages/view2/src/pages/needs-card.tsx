@@ -11,7 +11,8 @@ import { RelativeTime } from "../ui/relative-time.tsx";
 import { useToast } from "../ui/toast.tsx";
 
 // E's needsCard: one Waits of a run, answered from Home with the requests of the run view's box.
-// A question takes an answer, a tell to its entry. An approval takes one button per exit and a
+// A question takes an answer, a tell to its entry, and sous's own reads "sous asks about <entry>:"
+// (decision 107). An approval takes one button per exit and a
 // note, an approve of its entry with that exit. A sent post clears the text, a refused one shows
 // its err as a toast, and once it settles the runs read again, so the card goes once it is answered.
 
@@ -53,8 +54,16 @@ export function NeedsCard({ run, wait }: { run: RunRow; wait: Waits }) {
       </h3>
       <div className="ihead">
         <WaitAvatar wait={wait} />
-        <span className="who mono">{wait.entry}</span>
-        <span>{approval ? "waits for your approval" : "asks you"}</span>
+        {wait.from === "sous" ? (
+          <span className="asks-h">
+            sous asks about <span className="who mono">{wait.entry}</span>:
+          </span>
+        ) : (
+          <>
+            <span className="who mono">{wait.entry}</span>
+            <span>{approval ? "waits for your approval" : "asks you"}</span>
+          </>
+        )}
         <span className="when">
           <RelativeTime at={wait.since} />
         </span>
