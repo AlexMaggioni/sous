@@ -275,6 +275,27 @@ test("the transcript, the hold and its release refuse an entry that is no entry 
   assert.deepEqual(await client.runs.stop(id), {});
 });
 
+test("an agent's own tell carries by, the entry that sent it, the person's has none, and a by that is no entry path is 400", async (t) => {
+  const w = world(t, CUT_THEN_GO_ON);
+  write(w.projectDir, { ".sous/workflows/fix.yaml": "steps:\n  - id: fix\n    prompt: Fix the bug.\n" });
+  const { client } = await server(t, w);
+  const { id } = await client.runs.start({ project: w.projectDir, workflow: "fix", place: "folder" });
+  await delivered(w, id, "fix");
+
+  for (const by of ["../fix.1", "fix", " "]) await refused(client.runs.tell(id, { text: "Hi.", by }), 400, "`by` must be an entry path, such as fix.1.");
+  assert.deepEqual(await client.runs.tell(id, { text: "Check the docs too.", by: "fix.1" }), {});
+  assert.deepEqual(await client.runs.tell(id, { text: "And the tests." }), {});
+  const tells = (await client.runs.events(id)).filter((event) => event.kind === "tell");
+  assert.deepEqual(
+    tells.map((event) => [event.entry, event.text, event.by]),
+    [
+      ["fix.1", "Check the docs too.", "fix.1"],
+      ["fix.1", "And the tests.", undefined],
+    ],
+  );
+  assert.deepEqual(await client.runs.stop(id), {});
+});
+
 test("stop stops a run, resume goes on with it, and discard deletes a run that does not run", async (t) => {
   const w = world(t, CUT_THEN_GO_ON);
   write(w.projectDir, { ".sous/workflows/fix.yaml": "steps:\n  - id: fix\n    prompt: Fix the bug.\n" });
