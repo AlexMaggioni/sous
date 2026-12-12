@@ -1825,6 +1825,8 @@ Each choice the scope left open, the option taken, and why.
      before the layers.
 110. With no step lit or asking, as on a workflow's page or a run at rest, the graph scrolls across
      to center its first step, and does not scroll down.
+111. A person can join `~overseer`, from the CLI or the page, as any entry of an agent step. The
+     join takes the overseer's settings from the run's record, where `--overseer` put them.
 
 ## 16. Risks and what is left out
 
@@ -1999,7 +2001,7 @@ interface RunRecord {
 }
 ```
 
-The worker writes `state.json`, with one exception: a join given while no worker runs clears the
+The worker writes `state.json`, with one exception: a hold given while no worker runs clears the
 held entry's count of bare turns (decision 107), under the run's lock. It holds, per frame, the current step and entry, the count of
 entries per step, the extra entries a resume allowed, each session's id, whether it has the context
 and the last cost it reported, and what a cut turn must go on with. The runs ticket declares it. No
