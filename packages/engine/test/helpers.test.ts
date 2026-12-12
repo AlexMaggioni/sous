@@ -1,6 +1,6 @@
 // Helpers, on the fakes with a real worker process (design 8.3, 5.1, 5.2 part 6, 5.4, 7.1 and
 // 17.3): an agent starts two helpers, ends its turn, gets both results as messages and hands off,
-// a result steers into a running turn, a helper is a saved workflow, an agent, a workflow file or
+// the transcript holds the note and the prompt of each turn, a result steers into a running turn, a helper is a saved workflow, an agent, a workflow file or
 // a plain session, a helper's question goes to its starter, which answers with tell, unless the
 // person answers first, a handoff stops the helpers that still work, a kill with two helpers at
 // work goes on after a resume, a helper may work in a worktree of its own where the setup runs
@@ -11,7 +11,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { resumeRun, tellRun } from "../src/control.js";
-import { readTranscript } from "../src/entries.js";
+import { entryDir, readTranscript } from "../src/entries.js";
 import { readEvents } from "../src/events.js";
 import { alive } from "../src/lock.js";
 import { shownStatus, startRun } from "../src/runs.js";
@@ -140,6 +140,38 @@ test("an agent starts two helpers, ends its turn, gets both results as messages 
   );
   assert.equal(frames[0]!.steps[0]!.entries[0]!.message, "The parser is in src/parse.ts.");
   assert.ok(existsSync(join(w.run(id).dir, "steps", "implement", "1", "helpers", "scout", "steps", "main", "1", "entry.json")), "a helper's frame is helpers/<name> in the starter's entry folder");
+});
+
+test("the transcript holds the whole prompt of each turn the agent got: the step's note before its task, and a helper's note before its result", async (t) => {
+  const w = world(t, [
+    { match: "The helper scout is done", calls: [handoff("Used the result.")] },
+    { match: "Implement the ticket\\.$", calls: [start("scout", "Find the parser.")] },
+    { match: "Find the parser\\.$", hold: "scout-go", calls: [handoff("The parser is in src/parse.ts.")] },
+  ]);
+  const { id } = startRun(w.home, TICKET, { project: w.projectDir });
+  // The result starts a turn of its own only when the starter's first turn has ended.
+  await w.until("the starter's first turn to end", () => starterOf(w, id)?.turn === 1 && !starterOf(w, id)?.running);
+  release(w, "scout-go");
+  assert.equal(await w.settled(id), "done");
+  assert.equal(w.record(id).result, "Used the result.");
+
+  // What the agent got in a turn: the note and the prompt, as the fake read them.
+  const got = (line: FakeLine) => line.texts?.join("") ?? line.prompt!;
+  const RESULT = "The helper scout is done. No helper of yours still works. The message below is from scout.\n\nThe parser is in src/parse.ts.";
+  assert.equal(got(turnOf(w, "The parser is in src/parse.ts.")), RESULT);
+  const said = (path: string) =>
+    readFileSync(join(entryDir(w.run(id), path), "transcript.jsonl"), "utf8")
+      .trim()
+      .split("\n")
+      .map((line) => JSON.parse(line) as { turn: number; role: string; text: string })
+      .filter((line) => line.role === "user")
+      .map((line) => [line.turn, line.text]);
+  assert.deepEqual(said("implement.1"), [
+    [1, got(turnOf(w, "Implement the ticket."))],
+    [2, RESULT],
+  ]);
+  assert.ok(String(said("implement.1")[0]![1]).startsWith("You are in the step implement of the workflow ticket."), "the first turn's line has the step's note");
+  assert.deepEqual(said("implement.1/~scout/main.1"), [[1, got(turnOf(w, "Find the parser."))]]);
 });
 
 test("a helper's result steers into the starter's running turn", async (t) => {
