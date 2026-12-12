@@ -8,6 +8,7 @@ import { cpSync, existsSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import type { EventView, RunRow, RunView, WaitResult } from "@sous-run/sdk";
+import { COMMANDS } from "../src/main.js";
 import { ask, handoff, idOf, world, type World } from "./helpers/world.js";
 
 const DRAFT = `steps:
@@ -42,6 +43,10 @@ async function start(w: World, ...args: string[]): Promise<string> {
 }
 
 const lines = (text: string) => text.split("\n");
+
+test("status, log, tell, approve, stop, resume and discard are commands of sous2", () => {
+  for (const name of ["status", "log", "tell", "approve", "stop", "resume", "discard"]) assert.ok(COMMANDS.includes(name), name);
+});
 
 test("approve picks an exit of the approval that waits, status shows it with the command that answers it, and resume takes --set", async (t) => {
   const w = await world(t, [{ match: "Write the draft", calls: [handoff("The draft is in draft.md.")] }]);
