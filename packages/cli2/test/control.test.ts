@@ -54,7 +54,7 @@ test("approve picks an exit of the approval that waits, status shows it with the
   w.write("check.sh", "echo checked\n");
   const id = await start(w, "draft", "--place", "folder");
   const waiting = await w.sous("wait", id);
-  assert.deepEqual(Object.values(waiting), [3, "Is the draft ready?\n", ""]);
+  assert.deepEqual(Object.values(waiting), [3, "approve.1 needs approval: Is the draft ready? Exits: check, redo.\n", ""]);
 
   const shown = lines((await w.sous("status", id)).out);
   const at = shown.indexOf("approve.1 needs approval: Is the draft ready? Exits: check, redo.");
