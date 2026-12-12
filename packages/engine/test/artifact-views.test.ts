@@ -112,7 +112,9 @@ test("a workflow step's entry has its nested frame's last files, a parallel step
 test("the first step of a branch reads its own inputs, then those of the parallel step", (t) => {
   const run = runPaths(homePaths(folder(t)), "20261211-100000-abcd");
   const p: Plan = plan("ticket", [
-    agent("plan", "Write the plan.", { exits: [exit("review")], outputs: [{ file: "plan.md", description: "The plan." }, { file: "risks.md", description: "The risks." }] }),
+    agent("plan", "Write the plan.", { exits: [exit("triage")], outputs: [{ file: "plan.md", description: "The plan." }, { file: "risks.md", description: "The risks." }] }),
+    // The step that sends to the parallel step saves neither file, so only the inputs name them, in their order (decision 68).
+    agent("triage", "Triage the plan.", { exits: [exit("review")] }),
     {
       kind: "parallel",
       id: "review",
@@ -122,7 +124,8 @@ test("the first step of a branch reads its own inputs, then those of the paralle
     },
   ]);
   entryWith(run, "plan.1", "agent", { "plan.md": PLAN, "risks.md": "None.\n" });
-  entryWith(run, "review.1", "parallel", {}, "plan.1");
+  entryWith(run, "triage.1", "agent", {}, "plan.1");
+  entryWith(run, "review.1", "parallel", {}, "triage.1");
   entryWith(run, "review.1/tests/tests.1", "agent");
   const out = (file: string) => join(entryDir(run, "plan.1"), "out", file);
 

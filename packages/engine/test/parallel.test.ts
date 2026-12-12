@@ -131,7 +131,7 @@ test("two branches run at once, each in a worktree and on a git branch of its ow
   assert.equal(
     noteOf(turnOf(w, "Review the last commits for bugs.")),
     [
-      "You are in the step correctness of the workflow correctness. This is entry 1.",
+      "You are in the step correctness of the parallel step review. This is entry 1.",
       "",
       "The step implement handed off to this step with this message:",
       "",
@@ -140,14 +140,14 @@ test("two branches run at once, each in a worktree and on a git branch of its ow
       `Before you hand off, save these files in ${correctness.folder}/.sous/out/${id}/review.1_correctness_correctness.1:`,
       `- findings.md: ${BUGS.description}`,
       "",
-      "When the work of this step is done, call the tool handoff with your message. It ends the workflow correctness, as its result.",
+      "When the work of this step is done, call the tool handoff with your message. It ends the branch correctness of the parallel step review, as its result.",
       "",
       "The task of this step follows.",
     ].join("\n"),
   );
   assert.deepEqual(repliesOf(turnOf(w, "Review the last commits for bugs.").calls).at(-1), [
     true,
-    "Handed off. This was the last step of the workflow correctness, so it ends with your message as its result. End your turn now.",
+    "Handed off. This ends the branch correctness of the parallel step review, with your message as its result. End your turn now.",
   ]);
 
   const message = [
@@ -373,8 +373,8 @@ test("a blocked branch holds the step while the other goes on, the run is blocke
   ]);
   const { id } = startRun(w.home, p, { project: w.projectDir });
   await w.until("the tests branch to hand off to its cap", () => readEvents(w.run(id)).some((event) => event.kind === "handoff" && event.entry === "review.1/tests/tests.1"));
+  await w.until("the tests branch to be blocked", () => readState(w.run(id)).frames["review.1/tests"]?.blocked !== undefined);
   // The correctness branch still works, so the run runs.
-  await new Promise((resolve) => setTimeout(resolve, 600));
   assert.equal(shownStatus(w.record(id)), "running");
   assert.deepEqual(runView(w.home, id).at, ["review.1/correctness/correctness.1"]);
 
