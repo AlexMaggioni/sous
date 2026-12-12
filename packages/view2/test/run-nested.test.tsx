@@ -7,8 +7,8 @@ import { NESTED_DONE, NESTED_RUNNING } from "./helpers/nested-run.ts";
 
 // The page on a real run of a workflow step (ticket 10): the step wrap-up opens round its child
 // frame with the nested workflow's steps, the child's done lights when the child ends, the step
-// after it shows the message the nested workflow's last step handed on, and the thread of the
-// workflow step holds its child's events.
+// after it shows the message the nested workflow's last step handed on, the step after a script
+// step shows the script's last output, and the thread of the workflow step holds its child's events.
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -105,6 +105,14 @@ test("the panel of the nested workflow's first step shows the message the workfl
   const entry = entrySection(panel, "wrap-up.1/last-tests.1");
   expect(entry).toHaveTextContent("Message it received");
   expect(entry).toHaveTextContent("Implemented TK-7 in src/export.ts.");
+});
+
+test("the panel of the step after a script step shows the script's last output as the message it received", async () => {
+  const panel = await panelAt(`/runs/${ID}?step=wrap-up.1%2Fsummary`);
+  const entry = entrySection(panel, "wrap-up.1/summary.1");
+  expect(entry.querySelector(".entry-from")).toHaveTextContent("After wrap-up.1/last-tests.1 took summary.");
+  expect(entry).toHaveTextContent("Message it received");
+  expect(entry).toHaveTextContent("12 tests pass.");
 });
 
 test("the workflow step's panel shows its entry's result and the nested workflow's summary.md", async () => {

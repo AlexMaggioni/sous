@@ -85,6 +85,18 @@ test("an entry another handed off to shows the exit that led to it and the messa
   expect(within(entry).queryByText("Handoff message")).toBeNull();
 });
 
+test("a branch's first entry shows the message its parallel step's entry received (8.2)", async () => {
+  const run = runViews["r-p4r1"]!;
+  const [review, merge] = run.frame.steps;
+  const handed: EventView = { seq: 99, at: run.events[0]!.at, kind: "handoff", frame: "", entry: "triage.1", exit: "review", to: "review", message: "Two files changed.", artifacts: [] };
+  const views = { ...runViews, "r-p4r1": { ...run, events: [handed, ...run.events], frame: { ...run.frame, steps: [{ ...review!, entries: [{ ...review!.entries[0]!, from: "triage.1" }] }, merge!] } } };
+  const panel = await panelAt("/runs/r-p4r1?step=review.1%2Fcorrectness%2Fcorrectness", views);
+  const entry = entrySection(panel, "review.1/correctness/correctness.1");
+  expect(entry.querySelector(".entry-from")).toBeNull();
+  expect(entry).toHaveTextContent("Message it received");
+  expect(entry).toHaveTextContent("Two files changed.");
+});
+
 test("a step with no entry says when it starts, and has no Message or Join", async () => {
   const panel = await panelAt("/runs/r-7k2m?step=verify");
   expect(kv(panel, "Kind")).toBe("script");
