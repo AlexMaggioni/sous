@@ -1722,8 +1722,9 @@ Each choice the scope left open, the option taken, and why.
     as it is until a person acts.
 85. On a run that is stopped, blocked, failed or interrupted, the page's box says what 6.8 does
     with the text. Its placeholder reads "Leave a message for when the run resumes." and its hint
-    "sous keeps it and sends it to the step's agent when the run resumes." It sends no entry, and
-    the engine keeps the tell for the run's current entry.
+    "sous keeps it and sends it to the step's agent when the run resumes." It sends the entry that
+    a step panel's Message aimed it at. With no aim it sends no entry, and the engine keeps the
+    tell for the run's current entry, or refuses with the list when the run rests on several.
 86. The page shows Markdown headings and bold text at weight 500 everywhere, in messages too, as
     view decision 183 says for documents. The page loads its font only at 400 and 500.
 87. The sentence for a taken port names the port in use and the home's `config.json` by its full
