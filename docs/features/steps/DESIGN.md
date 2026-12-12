@@ -1979,3 +1979,41 @@ type WaitResult = Pick<RunView, "id" | "status" | "result" | "reason" | "waits" 
 ## 18. State
 
 The results of each slice's gates go here, with the command that reruns each proof.
+
+### Slice 1
+
+A QA agent that wrote none of the code ran the gates on macOS, on Claude Code 2.1.341 with haiku at
+low effort. Codex 0.169.0 was at its usage limit until 2026-12-28 13:16, so no gate ran on Codex.
+`docs/proof/steps/slice-1/codex-check.log` holds the refusal Codex gave. Each command runs from the
+repository's root, and each log ends with the number of checks that passed.
+
+| Gate | Result | Rerun with | Log |
+| --- | --- | --- | --- |
+| 1 | Passed, 32 checks | `bash docs/proof/steps/slice-1/gate-1.sh` | `gate-1.log` |
+| 2 | Claude Code part passed, 24 checks, with Claude Code in place of Codex. Codex part not run. | `bash docs/proof/steps/slice-1/gate-2.sh` | `gate-2-on-claude.log` |
+| 3 | Passed, 22 checks | `bash docs/proof/steps/slice-1/gate-3.sh` | `gate-3.log` |
+| 4 | Passed, 14 checks, on the second try | `bash docs/proof/steps/slice-1/gate-4.sh` | `gate-4.log` |
+| 5 | Passed, 14 checks | `bash docs/proof/steps/slice-1/gate-5.sh` | `gate-5.log` |
+| 6 | Passed, 22 checks | `bash docs/proof/steps/slice-1/gate-6.sh` | `gate-6.log` |
+| 7 | Passed, 25 checks, on the second pass | `SUFFIX=-pass-3 bash docs/proof/steps/slice-1/gate-7.sh` | `gate-7-pass-2.log` |
+| 8 | Passed, 29 checks, on the second try | `bash docs/proof/steps/slice-1/gate-8.sh` | `gate-8.log` |
+| 9 | Passed, 42 checks, on the second pass | `SUFFIX=-pass-3 bash docs/proof/steps/slice-1/gate-9.sh` | `gate-9-pass-2.log` |
+| 10 | Passed, 33 checks | `bash docs/proof/steps/slice-1/gate-10.sh` | `gate-10.log` |
+| 11 | Claude Code part passed, 40 checks, on the second pass. Codex part not run. | `H2=claude SUFFIX=-pass-3 bash docs/proof/steps/slice-1/gate-11.sh` | `gate-11-on-claude-pass-2.log` |
+
+What the first pass found, and what changed:
+
+- Gate 11 failed. An entry's cost counted the earlier turns of its session again after a resume,
+  up to 4.75 times its own tokens. `cost-probe.log` shows that Claude Code reports the session's
+  cost so far. Ticket 4b counts each turn from the last figure, decisions 59 and 63. The second
+  pass found each entry's cost within the check's estimate of its own tokens.
+- Gate 7 passed, but the reason of a cap of 1 said "entered 1 times". Ticket 4b made it "once",
+  decision 60, and the second pass checks the exact words.
+- Gate 9 passed, but the overseer's folder had no `input.md` and no `endedAt`. Ticket 4b added
+  both, decision 61, and the second pass checks them.
+- The first tries of gates 4 and 8 stopped for reasons outside sous. In gate 4, a call to the API
+  hung for 15 minutes. In gate 8, Claude Code refused the agent's foreground `sleep`. Their logs
+  are `gate-4-try-1.log` and `gate-8-try-1.log`.
+
+Codex parts to run once its limit resets: gate 2 with `bash docs/proof/steps/slice-1/gate-2.sh`,
+and gate 11 with `bash docs/proof/steps/slice-1/gate-11.sh`.
