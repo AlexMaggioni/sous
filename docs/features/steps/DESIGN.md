@@ -1643,6 +1643,10 @@ Each choice the scope left open, the option taken, and why.
 61. The overseer's `input.md` holds its note, then each question as sous sends it. Its entry ends
     when the run is done or failed, and its `entry.json` then has `endedAt`. A resume takes
     `endedAt` away again.
+62. When the run ends, the worker cuts every turn still running, also a turn that handed off and
+    the overseer's. A cut turn's usage counts, but it does not count as a turn.
+63. A worker killed between saving an entry's usage and the session's last cost counts that turn's
+    cost twice. No command and no page shows cost, so sous accepts it.
 
 ## 16. Risks and what is left out
 
