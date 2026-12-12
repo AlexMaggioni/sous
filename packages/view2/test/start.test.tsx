@@ -380,6 +380,22 @@ test("a project that GET /projects marks gone, picked from the list, says so und
   await waitFor(() => expect(main.queryByText(/There is no folder at/)).toBeNull());
 });
 
+test("once a gone project is picked, Start lists no workflows, not even the last project's own implement-ticket (decision 112)", async () => {
+  const user = userEvent.setup();
+  const marked = projects.map((project) => (project === web ? { ...project, gone: true as const } : project));
+  const main = await start("?size=workflow", { ...catalogWorld(), projects: marked, gone: [web.dir] });
+  const workflow = main.getByRole("combobox", { name: "Workflow" });
+  await waitFor(() => expect(workflow).toHaveTextContent("implement-ticket"));
+  expect(main.getByRole("textbox", { name: /^ticket\b/ })).toBeInTheDocument();
+
+  await pick(user, main, "Project", web.name);
+  await main.findByText(`There is no folder at ${web.dir}.`);
+  expect(main.getByRole("combobox", { name: "Workflow" })).not.toHaveTextContent("implement-ticket");
+  expect(main.getByRole("combobox", { name: "Workflow" })).not.toHaveTextContent("triage");
+  expect(main.queryByRole("textbox", { name: /^ticket\b/ })).toBeNull();
+  expect(main.queryByRole("link", { name: "See its steps" })).toBeNull();
+});
+
 test("Start opened with ?project of a project that GET /projects marks gone says so under Project and asks no GET /catalog of it (decision 112)", async () => {
   const marked = projects.map((project) => (project === web ? { ...project, gone: true as const } : project));
   const main = await start(`?size=workflow&project=${encodeURIComponent(web.dir)}`, { ...catalogWorld(), projects: marked, gone: [web.dir] });

@@ -136,6 +136,20 @@ test("a user workflow's Start leaves out a project whose folder is gone, and pic
   expect(await started()).toEqual({ project: web.dir, workflow: triage.file, inputs: {} });
 });
 
+test("a user workflow whose projects are all gone says so in place of No project has a run yet, disables Start and links to Start a run (decision 112)", async () => {
+  const user = userEvent.setup();
+  const marked = projects.map((project) => ({ ...project, gone: true as const }));
+  const pane = await details(triage, { ...catalogWorld(), projects: marked });
+  expect(await pane.findByText(/^The folder of every project is gone\./)).toBeInTheDocument();
+  expect(pane.queryByText(/No project has a run yet\./)).toBeNull();
+  const link = pane.getByRole("link", { name: "Start it in a folder" });
+  expect(link).toHaveAttribute("href", "/start?size=workflow&workflow=triage");
+  const start = pane.getByRole("button", { name: "Start" });
+  expect(start).toBeDisabled();
+  await user.click(start);
+  expect(acts()).toEqual([]);
+});
+
 test("a user workflow with no project yet disables Start and links to Start a run with the workflow", async () => {
   const user = userEvent.setup();
   const pane = await details(triage, { ...catalogWorld(), projects: [] });
