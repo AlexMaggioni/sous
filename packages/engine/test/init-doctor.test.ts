@@ -48,6 +48,13 @@ function installSkill(w: World): void {
   }
 }
 
+/** Writes a shell script with `body` at `file`, and gives its path. */
+function script(file: string, body: string): string {
+  writeFileSync(file, `#!/bin/sh\n${body}\n`);
+  chmodSync(file, 0o755);
+  return file;
+}
+
 /** Changes the home's config.json. */
 function configure(w: World, change: Record<string, string>): void {
   const config = JSON.parse(readFileSync(w.home.config, "utf8")) as Record<string, string>;
@@ -56,7 +63,7 @@ function configure(w: World, change: Record<string, string>): void {
 
 const states = (doctor: Doctor) => doctor.checks.map((check) => [check.name, check.state]);
 
-test("GET /doctor is all ok on the fakes, fails a program nobody is logged in to, and cannot tell for a program that does not say", async (t) => {
+test("GET /doctor is all ok on the fakes, keeps a login answer a minute, fails a program nobody is logged in to, and cannot tell for a program that does not say", async (t) => {
   const w = world(t);
   const { client } = await server(t, w);
 
@@ -79,8 +86,14 @@ test("GET /doctor is all ok on the fakes, fails a program nobody is logged in to
     checks: ["git", "Node.js", "Claude Code", "Codex", "Home", "Server", "Skill"].map((name) => ({ name, state: "ok", text: "ok" })),
   });
 
+  // The fakes said a moment ago that someone is logged in, and that answer is kept one minute
+  // (decision 100). Programs at other files are asked anew.
   process.env.FAKE_LOGGED_OUT = "1";
   t.after(() => delete process.env.FAKE_LOGGED_OUT);
+  assert.equal((await client.doctor()).ok, true, "the login answer from a moment ago is kept");
+  const fakes = JSON.parse(readFileSync(w.home.config, "utf8")) as { claudePath: string; codexPath: string };
+  mkdirSync(join(w.dir, "out"));
+  configure(w, { claudePath: script(join(w.dir, "out", "claude"), `exec '${fakes.claudePath}' "$@"`), codexPath: script(join(w.dir, "out", "codex"), `exec '${fakes.codexPath}' "$@"`) });
   const out = await client.doctor();
   assert.equal(out.ok, false);
   assert.deepEqual(
@@ -93,11 +106,8 @@ test("GET /doctor is all ok on the fakes, fails a program nobody is logged in to
   delete process.env.FAKE_LOGGED_OUT;
 
   // A program whose login command answers neither yes nor no.
-  const claude = (JSON.parse(readFileSync(w.home.config, "utf8")) as { claudePath: string }).claudePath;
-  const unsure = join(w.dir, "claude");
-  writeFileSync(unsure, `#!/bin/sh\nif [ "$1" = auth ]; then echo "unknown command auth" >&2; exit 2; fi\nexec '${claude}' "$@"\n`);
-  chmodSync(unsure, 0o755);
-  configure(w, { claudePath: unsure });
+  const unsure = script(join(w.dir, "claude"), `if [ "$1" = auth ]; then echo "unknown command auth" >&2; exit 2; fi\nexec '${fakes.claudePath}' "$@"`);
+  configure(w, { claudePath: unsure, codexPath: fakes.codexPath });
   const cannot = await client.doctor();
   assert.equal(cannot.ok, true);
   assert.deepEqual(cannot.checks[2], { name: "Claude Code", state: "ok", text: "ok, but sous cannot tell whether someone is logged in to Claude Code." });

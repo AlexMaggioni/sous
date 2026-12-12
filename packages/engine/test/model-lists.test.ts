@@ -1,19 +1,21 @@
-// The server asks each program for its models at most once in five minutes, and calls that come
-// at the same time share the one answer (decision 100). The unit tests drive offerReader with fake
-// harnesses that count their lists. The catalog test runs the fakes through scripts that log each
-// launch, so it counts how often GET /catalog starts each program.
+// The server asks each program for its models at most once in five minutes, and whether someone is
+// logged in at most once a minute, and calls that come at the same time share the one answer
+// (decision 100). The unit tests drive offerReader with fake harnesses that count their lists, and
+// loginChecks with asks that count their calls. The catalog test runs the fakes through scripts
+// that log each launch, so it counts how often GET /catalog starts each program.
 
 import assert from "node:assert/strict";
 import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import type { Harness } from "@sous-run/harnesses";
-import { modelLists, offerReader, type Program } from "../src/settings.js";
+import { loginChecks, modelLists, offerReader, type Login, type Program } from "../src/settings.js";
 import { write } from "./helpers/files.js";
 import { server } from "./helpers/server.js";
 import { world, type World } from "./helpers/world.js";
 
 const FIVE_MINUTES = 5 * 60_000;
+const ONE_MINUTE = 60_000;
 
 /** A harness of a program at `path` that counts each list it gives, and gives what `list` gives. */
 function counted(path: string, list: () => Promise<string[]>): { harness: Harness; asked: () => number } {
@@ -97,6 +99,45 @@ test("lists are kept by program and by the program's file, so another file is as
   assert.deepEqual([first.asked(), second.asked(), codex.asked()], [1, 1, 1]);
 });
 
+test("a login answer is kept one minute from when it was asked, and calls that come while it is asked share it", async () => {
+  let now = 1_000_000;
+  const said: Login[] = ["no", "yes"];
+  let asked = 0;
+  const answer = gate<void>();
+  const ask = async (): Promise<Login> => {
+    const login = said[asked++]!;
+    await answer.promise;
+    return login;
+  };
+  const checks = loginChecks(() => now);
+
+  const together = Promise.all([checks("claude", "/bin/claude", ask), checks("claude", "/bin/claude", ask)]);
+  answer.open();
+  assert.deepEqual(await together, ["no", "no"]);
+  assert.equal(asked, 1);
+  now += ONE_MINUTE - 1;
+  assert.equal(await checks("claude", "/bin/claude", ask), "no", "an answer is kept for a minute");
+  assert.equal(asked, 1);
+  now += 1;
+  assert.equal(await checks("claude", "/bin/claude", ask), "yes", "a person who just logged in sees it a minute later at most");
+  assert.equal(asked, 2);
+  assert.equal(await checks("codex", "/bin/claude", async () => "unknown"), "unknown", "another program is asked on its own");
+});
+
+test("a login check that failed or timed out is not kept, so the next call asks again", async () => {
+  const checks = loginChecks();
+  const said: Login[] = ["unknown", "yes"];
+  let asked = 0;
+  const ask = async () => said[asked++]!;
+  assert.equal(await checks("codex", "/bin/codex", ask), "unknown");
+  assert.equal(await checks("codex", "/bin/codex", ask), "yes");
+  assert.equal(await checks("codex", "/bin/codex", ask), "yes");
+  assert.equal(asked, 2, "a yes is kept, an answer sous cannot read is not");
+
+  await assert.rejects(checks("claude", "/bin/claude", async () => Promise.reject(new Error("claude did not start."))));
+  assert.equal(await checks("claude", "/bin/claude", async () => "no"), "no", "a check that threw is not kept");
+});
+
 /** What a logged launch did: asked the version, asked about the login, or anything else, which lists the models. */
 const kindOf = (args: string) => (args === "--version" ? "version" : /^(auth|login) /.test(args) ? "login" : "models");
 
@@ -124,7 +165,7 @@ function countLaunches(w: World, folder: string): () => Record<Program, Record<s
   return () => ({ claude: launches("claude"), codex: launches("codex") });
 }
 
-test("two catalog calls in a row, and two at once, start each program once for its models, though each workflow names a model", async (t) => {
+test("two catalog calls in a row, and two at once, start each program once for its version, its models and its login, though each workflow names a model", async (t) => {
   const w = world(t);
   write(w.projectDir, {
     ".sous/workflows/opus.yaml": "steps:\n  - id: a\n    prompt: Do a.\n    model: opus\n",
@@ -154,12 +195,14 @@ test("two catalog calls in a row, and two at once, start each program once for i
   const counts = inRow();
   assert.deepEqual([counts.claude.models, counts.codex.models], [1, 1], JSON.stringify(counts));
   assert.deepEqual([counts.claude.version, counts.codex.version], [1, 1], JSON.stringify(counts));
+  assert.deepEqual([counts.claude.login, counts.codex.login], [1, 1], JSON.stringify(counts));
 
-  // New scripts are new program files, so their lists are not kept yet.
+  // New scripts are new program files, so their lists and logins are not kept yet.
   const atOnce = countLaunches(w, "at-once");
   const both = await Promise.all([client.catalog(project), client.catalog(project)]);
   assert.deepEqual(both[1].workflows, both[0].workflows);
   const shared = atOnce();
   assert.deepEqual([shared.claude.models, shared.codex.models], [1, 1], JSON.stringify(shared));
   assert.deepEqual([shared.claude.version, shared.codex.version], [1, 1], JSON.stringify(shared));
+  assert.deepEqual([shared.claude.login, shared.codex.login], [1, 1], JSON.stringify(shared));
 });
