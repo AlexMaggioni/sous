@@ -152,9 +152,14 @@ test("with nothing waiting, the box writes to the entry at work", async () => {
   await waitFor(() => expect(acts()).toEqual([expect.objectContaining({ path: "/api/v1/runs/r-7k2m/tell", body: { text: "Check the header row.", entry: "review.1" } })]));
 });
 
-/** Says the box of a run that is not running keeps a message for when it resumes, as decision 85 words it. */
-function keepsForResume(box: HTMLElement): void {
-  expect(box.querySelector(".to-row")).toBeNull();
+/**
+ * Says the box of a run that is not running keeps a message for when it resumes, as decision 85
+ * words it. With no aim it names no entry. Aimed at an entry by a step panel's Message, its to-row
+ * names that entry.
+ */
+function keepsForResume(box: HTMLElement, aimedAt?: string): void {
+  if (aimedAt) expect(box.querySelector(".to-row .rchip .mono")).toHaveTextContent(aimedAt);
+  else expect(box.querySelector(".to-row")).toBeNull();
   expect(within(box).getByRole("textbox", { name: "Message" })).toHaveAttribute("placeholder", "Leave a message for when the run resumes.");
   expect(box.querySelector(".c-foot .hint")).toHaveTextContent(/^sous keeps it and sends it to the step's agent when the run resumes\.$/);
   expect(box).not.toHaveTextContent("Steer the agent at work.");
@@ -178,9 +183,9 @@ test("a stopped run's box keeps a message for when the run resumes, and sends it
   await waitFor(() => expect(acts()).toEqual([expect.objectContaining({ path: "/api/v1/runs/r-5s0p/tell", body: { text: "Keep the old name as an alias." } })]));
 });
 
-test("a failed or interrupted run's box keeps a message for when the run resumes, even when a step panel aims it at an entry", async () => {
-  const user = userEvent.setup();
-  const run = { ...runViews["r-5s0p"]!, status: "failed" as const };
+/** The box of r-5s0p with `status` and `aim`, alone, with fetch answering `{}` to each call. */
+function restingBox() {
+  const run = runViews["r-5s0p"]!;
   const queries = new QueryClient();
   const draw = (status: "failed" | "interrupted", aim: Aim | null) => (
     <QueryClientProvider client={queries}>
@@ -190,16 +195,37 @@ test("a failed or interrupted run's box keeps a message for when the run resumes
     </QueryClientProvider>
   );
   vi.stubGlobal("fetch", vi.fn(async () => new Response("{}", { status: 200, headers: { "content-type": "application/json" } })));
-  const { rerender, container } = render(draw("failed", null));
-  keepsForResume(container.querySelector<HTMLElement>("#composer")!);
-  rerender(draw("interrupted", { entry: "rename.1", n: 1 }));
+  return draw;
+}
+
+/** The path and JSON body of the last call the box made. */
+function lastSent(): [string, unknown] {
+  const [path, init] = vi.mocked(fetch).mock.calls.at(-1)!;
+  return [String(path), JSON.parse(String(init?.body)) as unknown];
+}
+
+test("a failed run's box keeps a message for when the run resumes, and with no aim sends it with no entry", async () => {
+  const user = userEvent.setup();
+  const draw = restingBox();
+  const { container } = render(draw("failed", null));
   keepsForResume(container.querySelector<HTMLElement>("#composer")!);
   await user.type(screen.getByRole("textbox", { name: "Message" }), "Use the new name.");
   await user.click(screen.getByRole("button", { name: "Send" }));
   await waitFor(() => expect(vi.mocked(fetch)).toHaveBeenCalledTimes(1));
-  const [path, init] = vi.mocked(fetch).mock.calls[0]!;
-  expect(path).toBe("/api/v1/runs/r-5s0p/tell");
-  expect(JSON.parse(String(init?.body))).toEqual({ text: "Use the new name." });
+  expect(lastSent()).toEqual(["/api/v1/runs/r-5s0p/tell", { text: "Use the new name." }]);
+});
+
+test("an interrupted run's box, aimed at an entry by a step panel's Message, keeps the message for that entry (decision 85)", async () => {
+  const user = userEvent.setup();
+  const draw = restingBox();
+  const { rerender, container } = render(draw("interrupted", null));
+  keepsForResume(container.querySelector<HTMLElement>("#composer")!);
+  rerender(draw("interrupted", { entry: "rename.1", n: 1 }));
+  keepsForResume(container.querySelector<HTMLElement>("#composer")!, "rename.1");
+  await user.type(screen.getByRole("textbox", { name: "Message" }), "Use the new name.");
+  await user.click(screen.getByRole("button", { name: "Send" }));
+  await waitFor(() => expect(vi.mocked(fetch)).toHaveBeenCalledTimes(1));
+  expect(lastSent()).toEqual(["/api/v1/runs/r-5s0p/tell", { text: "Use the new name.", entry: "rename.1" }]);
 });
 
 /**

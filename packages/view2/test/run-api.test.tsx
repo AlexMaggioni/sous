@@ -1,13 +1,13 @@
-import type { RunView } from "@sous-run/sdk";
+import { createClient, type RunView, SousError } from "@sous-run/sdk";
 import { screen, waitFor, within } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
-import { SousError, sous } from "../src/api/sous.ts";
-import { calls, openAt } from "./helpers/app.tsx";
+import { sous } from "../src/api/sous.ts";
+import { calls, openAt, serveApi } from "./helpers/app.tsx";
 import { runViews } from "./helpers/run-views.ts";
 
-// The run view's calls on the sous API under /api/v1 (brief item 2): each sends the token the
-// server put in the page's <meta name="sous-token"> as a bearer, the run view reads its run each
-// second, and a refused call shows the server's sentence.
+// The page's calls on the sous API under /api/v1, through the SDK's client (ticket 9, item 0):
+// each sends the token the server put in the page's <meta name="sous-token"> as a bearer, the run
+// view reads its run each second, and a refused call shows the server's sentence.
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -59,7 +59,7 @@ test("a run the server does not know shows No such run with the server's sentenc
 
 test("each call of the client goes to its path under /api/v1 with its method and JSON body", async () => {
   pageToken("tok-1");
-  openAt("/");
+  serveApi();
   await sous.runs.tell("r-7k2m", { text: "Check the header row.", entry: "review.1" });
   await sous.runs.approve("r-2b7e", { entry: "check.1", exit: "ship", note: "Ship it." });
   await sous.runs.stop("r-7k2m");
@@ -70,8 +70,18 @@ test("each call of the client goes to its path under /api/v1 with its method and
   expect(await sous.runs.transcript("r-7k2m", { entry: "review.1", after: 1 })).toHaveLength(1);
   expect((await sous.artifacts.list("r-8c1d")).map((artifact) => artifact.file)).toEqual(["report.md", "words.txt", "data.json", "chart.png", "bundle.zip"]);
   const file = await sous.artifacts.read("r-8c1d", { entry: "build.1", file: "words.txt" });
-  expect(await file.text()).toBe("WORDS-2643113570\n");
+  expect(new TextDecoder().decode(file.data)).toBe("WORDS-2643113570\n");
   expect(file.type).toBe("text/plain");
+  await sous.runs.list();
+  await sous.runs.start({ project: "/work/web", workflow: "release-notes", inputs: { since: "v2.3.0" } });
+  await sous.projects();
+  await sous.health();
+  await sous.catalog();
+  await sous.catalog({ project: "/work/web" });
+  await sous.catalog.workflow("release-notes", { project: "/work/web" }).catch(() => undefined);
+  await sous.catalog.agent("reviewer").catch(() => undefined);
+  await sous.catalog.skill("reviewing").catch(() => undefined);
+  await sous.catalog.mcp("linear").catch(() => undefined);
   expect(calls.filter((call) => call.path.startsWith("/api/v1/")).map(({ method, path, body }) => [method, path, body])).toEqual([
     ["POST", "/api/v1/runs/r-7k2m/tell", { text: "Check the header row.", entry: "review.1" }],
     ["POST", "/api/v1/runs/r-2b7e/approve", { entry: "check.1", exit: "ship", note: "Ship it." }],
@@ -83,18 +93,31 @@ test("each call of the client goes to its path under /api/v1 with its method and
     ["GET", "/api/v1/runs/r-7k2m/transcript?entry=review.1&after=1", null],
     ["GET", "/api/v1/runs/r-8c1d/artifacts", null],
     ["GET", "/api/v1/runs/r-8c1d/artifact?entry=build.1&file=words.txt", null],
+    ["GET", "/api/v1/runs", null],
+    ["POST", "/api/v1/runs", { project: "/work/web", workflow: "release-notes", inputs: { since: "v2.3.0" } }],
+    ["GET", "/api/v1/projects", null],
+    ["GET", "/api/v1/health", null],
+    ["GET", "/api/v1/catalog", null],
+    ["GET", "/api/v1/catalog?project=%2Fwork%2Fweb", null],
+    ["GET", "/api/v1/workflows/release-notes?project=%2Fwork%2Fweb", null],
+    ["GET", "/api/v1/agents/reviewer", null],
+    ["GET", "/api/v1/skills/reviewing", null],
+    ["GET", "/api/v1/mcp/linear", null],
   ]);
   expect(calls.every((call) => call.authorization === "Bearer tok-1")).toBe(true);
 });
 
-test("the client has a method for each call the page makes, and no other", () => {
-  expect(Object.keys(sous).sort()).toEqual(["artifacts", "joinApps", "runs"]);
-  expect(Object.keys(sous.runs).sort()).toEqual(["approve", "discard", "get", "open", "resume", "stop", "tell", "transcript"]);
+test("the page's client is the SDK's client, with each of its calls", () => {
+  const client = createClient({ url: "", token: "" });
+  expect(Object.keys(sous).sort()).toEqual(Object.keys(client).sort());
+  expect(Object.keys(sous.runs).sort()).toEqual(Object.keys(client.runs).sort());
   expect(Object.keys(sous.artifacts).sort()).toEqual(["list", "read"]);
+  expect(typeof sous.catalog).toBe("function");
+  expect(Object.keys(sous.catalog).sort()).toEqual(["agent", "mcp", "skill", "workflow"]);
 });
 
 test("a refused call throws a SousError with the server's sentence and status", async () => {
-  openAt("/");
+  serveApi();
   const refused = sous.runs.get("r-gone");
   await expect(refused).rejects.toBeInstanceOf(SousError);
   await expect(refused).rejects.toMatchObject({ message: "Nothing at /api/v1/runs/r-gone.", status: 404 });

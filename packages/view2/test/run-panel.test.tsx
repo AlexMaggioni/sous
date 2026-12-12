@@ -363,7 +363,7 @@ test("a done entry's panel has Join and no Message, since the engine refuses a m
   expect(within(panel).queryByRole("button", { name: "Message" })).toBeNull();
 });
 
-test("a blocked entry's panel has Message, and the box it opens keeps the message for when the run resumes (decision 94)", async () => {
+test("a blocked entry's panel has Message, and the box it opens keeps the message for that entry when the run resumes (decisions 85 and 94)", async () => {
   const user = userEvent.setup();
   const panel = await panelAt("/runs/r-6e0b?step=review");
   await user.click(within(panel).getByRole("button", { name: "Message" }));
@@ -371,6 +371,10 @@ test("a blocked entry's panel has Message, and the box it opens keeps the messag
   const box = within(pane).getByRole("textbox", { name: "Message" });
   await waitFor(() => expect(box).toHaveFocus());
   expect(box).toHaveAttribute("placeholder", "Leave a message for when the run resumes.");
+  expect(pane.querySelector("#composer .to-row .rchip .mono")).toHaveTextContent("review.1");
+  await user.type(box, "Take one more pass.");
+  await user.click(within(pane).getByRole("button", { name: "Send" }));
+  await waitFor(() => expect(acts()).toEqual([expect.objectContaining({ method: "POST", path: "/api/v1/runs/r-6e0b/tell", body: { text: "Take one more pass.", entry: "review.1" } })]));
 });
 
 test("a helper's step opens its panel beside the helper", async () => {

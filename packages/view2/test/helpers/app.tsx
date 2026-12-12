@@ -85,6 +85,9 @@ export interface Serves {
   transcripts?: Record<string, TranscriptLine[]>;
 }
 
+/** What GET /health answers: the sous home is /home/me/.sous. */
+const HEALTH = { name: "sous", version: "0.9.0", home: "/home/me/.sous", pid: 4242 };
+
 const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
 
 /**
@@ -95,6 +98,11 @@ const json = (status: number, body: unknown) => new Response(JSON.stringify(body
 function serveV1(method: string, path: string, serves: Serves): Response {
   const url = new URL(path, "http://sous.test");
   if (method === "GET" && url.pathname === "/api/v1/join-apps") return json(200, JOIN_APPS);
+  if (method === "GET" && url.pathname === "/api/v1/runs") return json(200, []);
+  if (method === "GET" && url.pathname === "/api/v1/projects") return json(200, []);
+  if (method === "GET" && url.pathname === "/api/v1/health") return json(200, HEALTH);
+  if (method === "GET" && url.pathname === "/api/v1/catalog") return json(200, { harnesses: [], workflows: [], agents: [], skills: [], mcp: [] });
+  if (method === "POST" && url.pathname === "/api/v1/runs") return refusal === undefined ? json(200, { id: serves.run ?? "r-new" }) : json(400, { error: refusal });
   const parts = /^\/api\/v1\/runs\/([^/]+)(?:\/([a-z]+))?$/.exec(url.pathname);
   const id = decodeURIComponent(parts?.[1] ?? "");
   const what = parts?.[2];
@@ -184,6 +192,11 @@ export function openAt(path: string, home: Home = homeWith([]), serves: Serves =
       </Toasts>
     </QueryClientProvider>,
   );
+}
+
+/** Makes fetch answer as openAt says, with no page, for a test that calls the client itself. */
+export function serveApi(home: Home = homeWith([]), serves: Serves = {}): void {
+  serve(home, serves);
 }
 
 /**
