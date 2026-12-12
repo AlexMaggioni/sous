@@ -2109,8 +2109,12 @@ interface RunRecord {
   reason?: string;
   /** An entry that waits for its program's usage limit to reset. The run stays `running`. */
   limit?: { entry: string; until: string };
-  /** Every worktree sous made for the run, its branches and its helpers, so discard finds them. */
-  worktrees: { folder: string; branch: string }[];
+  /**
+   * Every worktree sous made for the run, its branches and its helpers, so discard finds them.
+   * `frame` is the branch's or the helper's frame path, written before git makes the worktree
+   * (decision 122). The run's own worktree has none.
+   */
+  worktrees: { folder: string; branch: string; frame?: string }[];
 }
 ```
 
