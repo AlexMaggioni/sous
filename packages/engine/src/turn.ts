@@ -30,10 +30,10 @@ import { addUsage, appendInput, appendTranscript, updateEntry, writeInput, type 
 import { fillServers, runEnv } from "./env.js";
 import type { Emit } from "./events.js";
 import { personEnv } from "./home.js";
-import { agentStep, currentEntry, seatOf, sessionOf, settingsOf, type Ctx, type Live } from "./machine.js";
+import { agentStep, seatOf, sessionOf, settingsOf, type Ctx, type Live } from "./machine.js";
 import { gitPlace } from "./place.js";
 import { outFolder, scriptName } from "./scripts.js";
-import { OVERSEER, type RunState, type Seat, type SessionState } from "./state.js";
+import { entryAt, frameOf, OVERSEER, planOf, type RunState, type Seat, type SessionState } from "./state.js";
 import { updateRecord } from "./store.js";
 import { placeFor } from "./answers.js";
 import { bareTurns, CONTINUE, CONTINUE_TASK, entryNote, overseerNote, overseerPrompt, systemLines } from "./words.js";
@@ -81,20 +81,27 @@ interface Shaped {
   context: boolean;
 }
 
-/** The first message of a seat: its note and its prompt. */
+/**
+ * The first message of a seat: its note and its prompt. An entry's note names the workflow of its
+ * frame, gives that workflow's context, and counts the step's entries and cap in that frame. A step
+ * of a child frame ends that frame's workflow by an exit to done, not the run.
+ */
 function firstMessage(ctx: Ctx, state: RunState, key: string): { note: string; prompt: string; context: boolean } {
-  const context = sessionOf(ctx, state, key).context ? undefined : ctx.plan.context;
+  const frame = key === OVERSEER ? "" : frameOf(key);
+  const plan = planOf(ctx.plan, frame)!;
+  const context = sessionOf(ctx, state, key).context ? undefined : plan.context;
   if (key === OVERSEER) {
     const asking = state.overseer!.asking!;
     return { note: overseerNote(ctx.plan.name, context), prompt: overseerPrompt(asking.step, asking.entry, asking.text), context: context !== undefined };
   }
-  const entry = currentEntry(state)!;
-  const step = agentStep(ctx.plan, entry.step);
-  const cap = step.maxEntries === undefined ? undefined : step.maxEntries + (state.frames[""]!.extra[step.id] ?? 0);
+  const entry = entryAt(state, key)!;
+  const step = agentStep(ctx.plan, key);
+  const cap = step.maxEntries === undefined ? undefined : step.maxEntries + (state.frames[frame]!.extra[step.id] ?? 0);
   const read = filesToRead(ctx.run, ctx.plan, key);
   const note = entryNote({
     ...(context === undefined ? {} : { context }),
-    workflow: ctx.plan.name,
+    workflow: plan.name,
+    ...(frame ? { ends: plan.name } : {}),
     step: step.id,
     n: entry.n,
     ...(cap === undefined ? {} : { cap }),
@@ -265,7 +272,7 @@ function countBare(state: RunState, key: string, first: boolean, emit: Emit): vo
   delete seat.bare;
   if (key === OVERSEER) return toPerson(state, emit);
   const text = bareTurns(key);
-  const event = emit({ kind: "question", frame: "", entry: key, text, to: "person", from: "sous" });
+  const event = emit({ kind: "question", frame: frameOf(key), entry: key, text, to: "person", from: "sous" });
   seat.asked = { seq: event.seq, text, to: "person", from: "sous" };
 }
 
@@ -273,9 +280,9 @@ function countBare(state: RunState, key: string, first: boolean, emit: Emit): vo
 function toPerson(state: RunState, emit: Emit): void {
   const asking = state.overseer!.asking!;
   delete state.overseer!.asking;
-  const entry = currentEntry(state);
-  if (entry?.path !== asking.entry || entry.asked?.to !== "overseer") return;
-  const event = emit({ kind: "question", frame: "", entry: asking.entry, text: asking.text, to: "person" });
+  const entry = entryAt(state, asking.entry);
+  if (entry?.asked?.to !== "overseer") return;
+  const event = emit({ kind: "question", frame: frameOf(asking.entry), entry: asking.entry, text: asking.text, to: "person" });
   entry.asked = { seq: event.seq, text: asking.text, to: "person" };
 }
 

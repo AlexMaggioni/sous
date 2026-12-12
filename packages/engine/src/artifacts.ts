@@ -10,7 +10,7 @@ import { entryPaths, isEntryPath, outFiles, readEntry, readOutFile, type OutFile
 import { Missing } from "./errors.js";
 import type { HomePaths } from "./home.js";
 import type { Plan, PlanStep } from "./plan.js";
-import { entryPart, frameOf, stepOf } from "./state.js";
+import { entryPart, frameKind, frameOf, inFrame, planOf, runnerOf, stepOf } from "./state.js";
 import { readRecord, runPaths, type RunPaths } from "./store.js";
 import type { FileToRead } from "./words.js";
 
@@ -33,25 +33,11 @@ function entryArtifacts(run: RunPaths, path: string): Artifact[] {
   });
 }
 
-/** The path of the part `part` in the frame `frame`. */
-const inFrame = (frame: string, part: string) => (frame ? `${frame}/${part}` : part);
+/** The names of an entry's artifacts, as its handoff event lists them. */
+export const artifactNames = (run: RunPaths, path: string): string[] => entryArtifacts(run, path).map((one) => one.name);
 
-/** True when the frame is a parallel step's branch: its last part is a bare branch id. */
-const isBranch = (frame: string) => frame !== "" && !/\.\d+$/.test(frame) && !frame.slice(frame.lastIndexOf("/") + 1).startsWith("~");
-
-/** The plan of a frame: the run's, a nested workflow's, or a branch's. A helper's frame has none here. */
-export function planOf(plan: Plan, frame: string): Plan | undefined {
-  if (!frame) return plan;
-  const parts = frame.split("/");
-  let current: Plan | undefined = plan;
-  for (let i = 0; i < parts.length && current; i++) {
-    const step = stepOf(current, entryPart(parts[i]!).step);
-    if (step?.kind === "workflow") current = step.plan;
-    else if (step?.kind === "parallel") current = step.branches.find((branch) => branch.id === parts[++i])?.plan;
-    else return undefined;
-  }
-  return current;
-}
+/** True when the frame is a parallel step's branch. */
+const isBranch = (frame: string) => frameKind(frame) === "branch";
 
 /** The description of the artifact `name` of the step `id` among `steps`, as the step or the steps inside it declare it. */
 function described(steps: PlanStep[], id: string, name: string): string | undefined {
@@ -106,12 +92,23 @@ function inputsOf(run: RunPaths, plan: Plan, path: string): Input[] {
 }
 
 /**
+ * The entry that handed off to the entry `path`. The first entry of a workflow step's child frame
+ * came by no exit, so it has the one that handed off to the workflow step's entry, as it has what
+ * that entry received (8.1). A branch's first entry reads the parallel step's inputs alone.
+ */
+function fromOf(run: RunPaths, path: string): string | undefined {
+  const from = readEntry(run, path)?.from;
+  const frame = frameOf(path);
+  return from || frameKind(frame) !== "workflow" ? from : fromOf(run, runnerOf(frame));
+}
+
+/**
  * The files the note of the entry `path` names to read (5.2, part 4): the artifacts the entry that
  * handed off to it saved, each as <step>/<name>, then the step's inputs. An input no entry has
  * saved yet has no path. Each name comes once.
  */
 export function filesToRead(run: RunPaths, plan: Plan, path: string): FileToRead[] {
-  const from = readEntry(run, path)?.from;
+  const from = fromOf(run, path);
   const files: FileToRead[] = [];
   if (from) {
     const step = entryPart(from).step;

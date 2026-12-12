@@ -1,14 +1,15 @@
 // How the worker answers the tool calls of its sessions (design 5.3, 5.4 and 6.7). Each session has
 // one place on the endpoint, and a call on it goes to the seat that holds the session now: the
-// frame's current entry when its step has the session's key, or the overseer. The steps of this
-// slice allow no helpers, so start and tell are refused.
+// frame's current entry when its step has the session's key, or the overseer. A session belongs to
+// its frame, so the same key in two frames is two places. The steps of this slice allow no
+// helpers, so start and tell are refused.
 
 import { readEntry, createEntry, saveOut, writeMessage } from "./entries.js";
 import { appendEvents } from "./events.js";
-import { agentStep, currentEntry, type Ctx, type Live } from "./machine.js";
+import { agentStep, type Ctx, type Live } from "./machine.js";
 import { handoffScripts } from "./script-runs.js";
 import { outFolder } from "./scripts.js";
-import { OVERSEER, stepOf } from "./state.js";
+import { entryAt, frameOf, OVERSEER, planOf, stepAt } from "./state.js";
 import { checkHandoff, HANDOFF_CHECKS, type HandoffCall } from "./tools.js";
 import { answered, replies, type Reply } from "./words.js";
 
@@ -17,7 +18,7 @@ const NO_TURN = (): Pick<Live, "turn" | "handed" | "checking"> => ({ turn: false
 
 /** The session's place on the endpoint: made at its first turn, the same for its later turns. */
 export function placeFor(ctx: Ctx, key: string): { url: string; token: string } {
-  const place = key === OVERSEER ? OVERSEER : `\n${agentStep(ctx.plan, currentEntry(ctx.state)!.step).session}`;
+  const place = key === OVERSEER ? OVERSEER : `${frameOf(key)}\n${agentStep(ctx.plan, key).session}`;
   let found = ctx.places.get(place);
   if (!found) {
     found = ctx.endpoint.session((tool, args, meta) => {
@@ -34,9 +35,10 @@ export function placeFor(ctx: Ctx, key: string): { url: string; token: string } 
 /** The seat that holds the place's session now, or undefined when none does. */
 function seatAt(ctx: Ctx, place: string): string | undefined {
   if (place === OVERSEER) return ctx.state.overseer ? OVERSEER : undefined;
-  const current = currentEntry(ctx.state);
-  const step = current && stepOf(ctx.plan, current.step);
-  return step?.kind === "agent" && `\n${step.session}` === place ? current!.path : undefined;
+  const frame = place.slice(0, place.indexOf("\n"));
+  const current = ctx.state.frames[frame]?.current;
+  const step = current && stepAt(ctx.plan, current.path);
+  return step?.kind === "agent" && `${frame}\n${step.session}` === place ? current!.path : undefined;
 }
 
 /**
@@ -46,14 +48,14 @@ function seatAt(ctx: Ctx, place: string): string | undefined {
  */
 async function handoff(ctx: Ctx, key: string | undefined, args: Record<string, unknown>, meta: Record<string, unknown>): Promise<Reply> {
   const live = (key === undefined ? undefined : ctx.live.get(key)) ?? NO_TURN();
-  const entry = currentEntry(ctx.state);
+  const entry = key === undefined ? undefined : entryAt(ctx.state, key);
   if (key === undefined || !entry) return replies.noTurn();
-  const step = agentStep(ctx.plan, entry.step);
+  const step = agentStep(ctx.plan, key);
   const out = outFolder(ctx.record.folder, ctx.record.id, key);
   const call: HandoffCall = { step, entry: key, folder: ctx.record.folder, out, message: args.message, to: args.to, live };
   const refusal = await checkHandoff(call, [...HANDOFF_CHECKS, handoffScripts(ctx, key, ctx.live.get(key))]);
   if (refusal) {
-    if (refusal.why) appendEvents(ctx.run, [{ kind: "refused", frame: "", entry: key, why: refusal.why, text: refusal.reply.text }]);
+    if (refusal.why) appendEvents(ctx.run, [{ kind: "refused", frame: frameOf(key), entry: key, why: refusal.why, text: refusal.reply.text }]);
     return refusal.reply;
   }
   const exit = call.exit!;
@@ -62,11 +64,11 @@ async function handoff(ctx: Ctx, key: string | undefined, args: Record<string, u
   const turnId = typeof codex === "object" && codex !== null ? (codex as { turn_id?: unknown }).turn_id : undefined;
   try {
     ctx.update((state, emit) => {
-      const current = currentEntry(state)!;
+      const current = entryAt(state, key)!;
       current.handed = { exit: exit.name, to: exit.to, message, ...(typeof turnId === "string" ? { turnId } : {}) };
       writeMessage(ctx.run, key, message);
       const artifacts = saveOut(ctx.run, key, out);
-      emit({ kind: "handoff", frame: "", entry: key, exit: exit.name, to: exit.to, message, artifacts });
+      emit({ kind: "handoff", frame: frameOf(key), entry: key, exit: exit.name, to: exit.to, message, artifacts });
     });
   } catch (error) {
     // The state stays as it was, and the run fails as it does when a turn's job throws.
@@ -74,26 +76,29 @@ async function handoff(ctx: Ctx, key: string | undefined, args: Record<string, u
     throw error;
   }
   live.handed = true;
-  return exit.to === "done" ? replies.handedLast() : replies.handedOff(exit.to);
+  if (exit.to !== "done") return replies.handedOff(exit.to);
+  // An exit to done in a child frame ends that frame's workflow, and the run goes on (8.1).
+  const frame = frameOf(key);
+  return frame ? replies.handedEnd(planOf(ctx.plan, frame)!.name) : replies.handedLast();
 }
 
 /** A question of an entry, or of the overseer, which gets nobody. */
 function ask(ctx: Ctx, key: string | undefined, args: Record<string, unknown>): Reply {
   const live = key === undefined ? undefined : ctx.live.get(key);
   if (key === undefined || !live?.turn) return replies.noTurnToAsk();
-  const entry = currentEntry(ctx.state);
+  const entry = key === OVERSEER ? undefined : entryAt(ctx.state, key);
   if (key !== OVERSEER && (live.handed || entry?.handed)) return replies.askAfterHandoff();
   if (key !== OVERSEER && entry?.asked) return replies.askedAlready();
   const question = typeof args.question === "string" ? args.question.trim() : "";
   if (!question) return replies.emptyQuestion();
   if (key === OVERSEER || ctx.record.handsOff) {
-    appendEvents(ctx.run, [{ kind: "question", frame: "", entry: key, text: question, to: "nobody" }]);
+    appendEvents(ctx.run, [{ kind: "question", frame: key === OVERSEER ? "" : frameOf(key), entry: key, text: question, to: "nobody" }]);
     return replies.nobody();
   }
   const to = ctx.record.overseer ? "overseer" : "person";
   ctx.update((state, emit) => {
-    const current = currentEntry(state)!;
-    const event = emit({ kind: "question", frame: "", entry: key, text: question, to });
+    const current = entryAt(state, key)!;
+    const event = emit({ kind: "question", frame: frameOf(key), entry: key, text: question, to });
     current.asked = { seq: event.seq, text: question, to };
     if (to === "person") return;
     state.overseer ??= { session: {}, inbox: [], turn: 0 };
@@ -116,9 +121,9 @@ async function overseerHandoff(ctx: Ctx, args: Record<string, unknown>): Promise
   live.handed = true;
   ctx.update((state, emit) => {
     delete state.overseer!.asking;
-    const event = emit({ kind: "answer", frame: "", entry: asking.entry, text: message, by: "overseer" });
-    const current = currentEntry(state);
-    if (current?.path !== asking.entry || !current.asked) return;
+    const event = emit({ kind: "answer", frame: frameOf(asking.entry), entry: asking.entry, text: message, by: "overseer" });
+    const current = entryAt(state, asking.entry);
+    if (!current?.asked) return;
     delete current.asked;
     current.inbox.push({ seq: event.seq, kind: "answer", text: answered("overseer", message) });
   });

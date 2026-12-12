@@ -15,11 +15,11 @@ import { appendScriptRun, saveOut, writeMessage } from "./entries.js";
 import { runEnv, secretsEnv } from "./env.js";
 import type { Emit } from "./events.js";
 import { personEnv } from "./home.js";
-import { currentEntry, type Ctx, type Live, type Outcome } from "./machine.js";
+import type { Ctx, Live, Outcome } from "./machine.js";
 import type { Script } from "./plan.js";
 import type { RunRecord } from "./record.js";
 import { changedFrom, inputVariable, makeFolder, outFolder, runScript, scriptLine, scriptName, startOut, type ScriptResult } from "./scripts.js";
-import { stepOf, type RunState } from "./state.js";
+import { entryAt, frameOf, stepAt, type RunState } from "./state.js";
 import { updateRecord, type RunPaths } from "./store.js";
 import { outputProblems, type HandoffCheck } from "./tools.js";
 import { replies, scriptBlocked, scriptProblems, setupFailed, type FileToRead, type Received } from "./words.js";
@@ -106,7 +106,7 @@ function recordRun(ctx: Ctx, run: Run, ran: Ran, emit: Emit, problems: string[] 
   if (run.entry !== undefined && (run.phase === "handoff" || run.phase === "step")) {
     appendScriptRun(ctx.run, run.entry, { phase: run.phase, command: ran.command, code: ran.code, output: ran.output, ms: ran.ms, at: new Date().toISOString(), ...changed, ...found });
   }
-  emit({ kind: "script", frame: "", ...(run.entry === undefined ? {} : { entry: run.entry }), phase: run.phase, command: ran.command, code: ran.code, ms: ran.ms, ...changed, ...found });
+  emit({ kind: "script", frame: run.entry === undefined ? "" : frameOf(run.entry), ...(run.entry === undefined ? {} : { entry: run.entry }), phase: run.phase, command: ran.command, code: ran.code, ms: ran.ms, ...changed, ...found });
 }
 
 /** True when the run works in a worktree with a setup script that has not passed there yet. */
@@ -150,7 +150,7 @@ export function handoffScripts(ctx: Ctx, key: string, live: Live | undefined): H
 
 /** What a script step reads on stdin: the message its entry received (6.4). */
 function stdinOf(received: Received | undefined): string {
-  if (received?.kind === "handoff") return received.message;
+  if (received?.kind === "handoff" || received?.kind === "workflow") return received.message;
   if (received?.kind === "script") return received.output;
   return received?.note ?? "";
 }
@@ -165,9 +165,9 @@ function stdinOf(received: Received | undefined): string {
  * stop cut changes nothing else.
  */
 export async function runScriptStep(ctx: Ctx, key: string): Promise<void> {
-  const entry = currentEntry(ctx.state)!;
-  const step = stepOf(ctx.plan, entry.step);
-  if (step?.kind !== "script") throw new Error(`The plan has no script step ${entry.step}.`);
+  const entry = entryAt(ctx.state, key)!;
+  const step = stepAt(ctx.plan, key);
+  if (step?.kind !== "script") throw new Error(`The plan has no script step ${key}.`);
   startOut(ctx.record.folder, ctx.record.id, key);
   const env = { ...scriptEnv(ctx.record, key), SOUS_FILES: filesVariable(filesToRead(ctx.run, ctx.plan, key)) };
   const run: Run = { phase: "step", entry: key, script: step.command, cwd: ctx.record.folder, stdin: stdinOf(entry.received), env, signal: ctx.signal };
@@ -177,8 +177,8 @@ export async function runScriptStep(ctx: Ctx, key: string): Promise<void> {
   const problems = ran.code === 0 ? outputProblems(step.outputs, out) : [];
   ctx.update((state: RunState, emit) => {
     recordRun(ctx, run, ran, emit, problems);
-    const current = currentEntry(state);
-    if (current?.path !== key) return;
+    const current = entryAt(state, key);
+    if (!current) return;
     saveOut(ctx.run, key, out);
     const passed = ran.code === 0 && !problems.length;
     const exit = passed ? step.exits[0]! : step.onFail === undefined ? undefined : { name: "on_fail", to: step.onFail };

@@ -327,7 +327,7 @@ test("an approval inside a nested workflow waits with its path, approve takes th
   assert.equal(await w.settled(id), "waiting");
   const second = runView(w.home, id);
   assert.deepEqual(
-    second.waits.map((wait) => [wait.entry, wait.kind === "approval" && wait.exits.map((one) => [one.name, one.taken])]),
+    second.waits.map((wait) => [wait.entry, wait.kind === "approval" && wait.exits?.map((one) => [one.name, one.taken])]),
     [
       [
         "notes.1/approve.2",

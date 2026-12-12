@@ -9,7 +9,7 @@ import type { Emit } from "./events.js";
 import type { HomePaths } from "./home.js";
 import type { AgentStep, Plan, SessionSettings } from "./plan.js";
 import type { RunRecord } from "./record.js";
-import { OVERSEER, stepOf, type EntryState, type RunState, type Seat, type SessionState, type Taking } from "./state.js";
+import { currentEntries, entryAt, frameOf, OVERSEER, stepAt, type RunState, type Seat, type SessionState, type Taking } from "./state.js";
 import type { RunPaths } from "./store.js";
 
 /** The steer the harness gives a running turn. */
@@ -72,42 +72,35 @@ export interface Ctx {
   update<T>(edit: (state: RunState, emit: Emit) => T): T;
 }
 
-/** The seat of key `key` in `state`: the root frame's current entry of that path, or the overseer. */
+/** The seat of key `key` in `state`: the current entry of that path in its frame, or the overseer. */
 export function seatOf(state: RunState, key: string): Seat | undefined {
   if (key === OVERSEER) return state.overseer;
-  const current = state.frames[""]?.current;
-  return current?.path === key ? current : undefined;
+  return entryAt(state, key);
 }
 
-/** The root frame's current entry. */
-export const currentEntry = (state: RunState): EntryState | undefined => state.frames[""]?.current;
-
-/** The agent step of an entry. */
-export function agentStep(plan: Plan, id: string): AgentStep {
-  const step = stepOf(plan, id);
-  if (step?.kind !== "agent") throw new Error(`The plan has no agent step ${id}.`);
+/** The agent step of an entry path, in the plan of its frame. A root step's bare id names that step too. */
+export function agentStep(plan: Plan, path: string): AgentStep {
+  const step = stepAt(plan, path);
+  if (step?.kind !== "agent") throw new Error(`The plan has no agent step ${path}.`);
   return step;
 }
 
 /** The settings of a seat's session. */
 export function settingsOf(ctx: Ctx, key: string): SessionSettings {
   if (key === OVERSEER) return ctx.record.overseer!;
-  return agentStep(ctx.plan, currentEntry(ctx.state)!.step).settings;
+  return agentStep(ctx.plan, key).settings;
 }
 
-/** The session of a seat in `state`, made when the frame has none for its key. */
+/** The session of a seat in `state`, made when its frame has none for its key. */
 export function sessionOf(ctx: Ctx, state: RunState, key: string): SessionState {
   if (key === OVERSEER) return state.overseer!.session;
-  const frame = state.frames[""]!;
-  const step = agentStep(ctx.plan, frame.current!.step);
-  return (frame.sessions[step.session] ??= {});
+  const frame = state.frames[frameOf(key)]!;
+  return (frame.sessions[agentStep(ctx.plan, key).session] ??= {});
 }
 
-/** The seats that may take a turn, in order: the current entry, then the overseer. */
+/** The seats that may take a turn, in order: each frame's current entry, the root's first, then the overseer. */
 export function seats(state: RunState): string[] {
-  const keys: string[] = [];
-  const current = currentEntry(state);
-  if (current) keys.push(current.path);
+  const keys = currentEntries(state).map((entry) => entry.path);
   if (state.overseer) keys.push(OVERSEER);
   return keys;
 }

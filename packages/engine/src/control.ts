@@ -12,6 +12,9 @@
 // A hold given while no worker runs starts the held entry's count of turns with no handoff over in
 // state.json, since the person speaks to the agent in the session (decision 107). A worker that
 // runs does this itself when it gives the hold.
+//
+// An entry is named by its path in any frame (7.1), and a path whose last part has no number names
+// that step's current or last entry in its frame.
 
 import type { ApproveRequest, HoldAnswer, HoldRequest, ReleaseRequest, ResumeRequest, TellRequest } from "@sous-run/sdk";
 import { isEntryPath, readEntry } from "./entries.js";
@@ -20,12 +23,12 @@ import { appendEvents, change, readEvents } from "./events.js";
 import { keptEnv, type HomePaths } from "./home.js";
 import { alive } from "./lock.js";
 import { seatOf } from "./machine.js";
-import { openApproval } from "./move.js";
+import { openApprovals } from "./move.js";
 import type { AgentStep, Plan } from "./plan.js";
 import type { RunRecord } from "./record.js";
 import { endLeftovers, shownStatus, signal, startWorker } from "./runs.js";
 import { checkSets, readSets, setsAsk, type Asked, type Offers, type SetTarget } from "./settings.js";
-import { entryPart, stepOf, type EntryState, type RunState } from "./state.js";
+import { currentEntries, entryAt, entryPart, frameOf, inFrame, OVERSEER, stepAt, type EntryState, type RunState } from "./state.js";
 import { readHold, readRecord, readState, runPaths, updateRecord, withRun, writeHold, type RunPaths } from "./store.js";
 
 /** How long a stop waits for a worker to end on SIGTERM before it kills it. */
@@ -54,29 +57,28 @@ export function recordOf(home: HomePaths, id: string): RunRecord {
   return record;
 }
 
-/** The entries a tell may reach: each agent step's entry at work or asking. */
+/** The entries a tell may reach: each agent step's entry at work or asking, in any frame. */
 function reachable(plan: Plan, state: RunState): EntryState[] {
-  const current = state.frames[""]?.current;
-  return current && !current.handed && stepOf(plan, current.step)?.kind === "agent" ? [current] : [];
+  return currentEntries(state).filter((entry) => !entry.handed && stepAt(plan, entry.path)?.kind === "agent");
 }
 
 /** What the run is doing, for a refused tell or choice. */
 function doing(run: RunPaths, record: RunRecord, state: RunState): string {
   const status = shownStatus(record);
   const start = `Run ${record.id} is ${status}`;
-  const approval = openApproval(record.plan, state, readEvents(run, state.seen));
+  const [approval] = openApprovals(record.plan, state, readEvents(run, state.seen));
   if (approval) return `${start}, with ${approval.path} waiting for sous approve.`;
-  const current = state.frames[""]?.current;
-  if (current && !current.handed && stepOf(record.plan, current.step)?.kind === "script") return `${start}, with ${current.path} running its script.`;
+  const script = currentEntries(state).find((entry) => !entry.handed && stepAt(record.plan, entry.path)?.kind === "script");
+  if (script) return `${start}, with ${script.path} running its script.`;
   const [entry] = reachable(record.plan, state);
   if (!entry) return `${start}, with no step at work.`;
   return `${start}, with ${entry.path} ${entry.asked ? "asking a question" : "at work"}.`;
 }
 
-/** The entry that the path `wanted` names among `entries`. A path with no number means the step's current entry. */
+/** The entry that the path `wanted` names among `entries`. A path with no number means the step's current entry in its frame. */
 function named(entries: EntryState[], wanted: string): EntryState | undefined {
-  const { n } = entryPart(wanted);
-  return entries.find((entry) => (n === undefined ? entry.step === wanted : entry.path === wanted));
+  const { step, n } = entryPart(wanted);
+  return entries.find((entry) => (n === undefined ? frameOf(entry.path) === frameOf(wanted) && entry.step === step : entry.path === wanted));
 }
 
 /**
@@ -109,7 +111,8 @@ export function tellRun(home: HomePaths, id: string, request: TellRequest): stri
     }
     const path = entry!.path;
     const by = request.by === undefined ? {} : { by: request.by };
-    appendEvents(run, [entry!.asked ? { kind: "answer", frame: "", entry: path, text, by: request.by ?? "person" } : { kind: "tell", frame: "", entry: path, text, ...by }]);
+    const frame = frameOf(path);
+    appendEvents(run, [entry!.asked ? { kind: "answer", frame, entry: path, text, by: request.by ?? "person" } : { kind: "tell", frame, entry: path, text, ...by }]);
     if (status === "waiting") startWorker(home, id);
     if (status === "running" || status === "waiting") return `Sent to ${path}.`;
     return `Sent to ${path}. Run ${id} is ${status}, so the message waits for sous resume ${id}.`;
@@ -129,8 +132,7 @@ export function approveRun(home: HomePaths, id: string, request: ApproveRequest)
     const status = shownStatus(record);
     if (status === "done") throw new Problem(`Run ${id} is done, so there is nothing to approve.`);
     const state = readState(run);
-    const open = openApproval(record.plan, state, readEvents(run, state.seen));
-    const entries = open ? [open] : [];
+    const entries = openApprovals(record.plan, state, readEvents(run, state.seen));
     let entry: EntryState | undefined;
     if (request.entry !== undefined) {
       entry = named(entries, request.entry);
@@ -139,11 +141,11 @@ export function approveRun(home: HomePaths, id: string, request: ApproveRequest)
       entry = entries[0];
       if (!entry) throw new Problem(`No approval of run ${id} waits, so there is nothing to approve. ${doing(run, record, state)}`);
     }
-    const names = stepOf(record.plan, entry.step)!.exits.map((exit) => exit.name);
+    const names = stepAt(record.plan, entry.path)!.exits.map((exit) => exit.name);
     const exit = request.exit ?? names[0]!;
     if (!names.includes(exit)) throw new Usage(`The approval ${entry.path} has no exit named ${exit}. Its exits: ${names.join(", ")}.`);
     const note = request.note?.trim();
-    appendEvents(run, [{ kind: "approved", frame: "", entry: entry.path, exit, ...(note ? { note } : {}) }]);
+    appendEvents(run, [{ kind: "approved", frame: frameOf(entry.path), entry: entry.path, exit, ...(note ? { note } : {}) }]);
     if (status === "waiting") startWorker(home, id);
     const chose = `Chose the exit ${exit} at ${entry.path}.`;
     if (status === "running" || status === "waiting") return chose;
@@ -284,22 +286,25 @@ export async function stopRun(home: HomePaths, id: string): Promise<RunRecord> {
   }
 }
 
-/** The entry `wanted` names: the path, or for a bare step id its current or last entry. */
+/** The entry `wanted` names: the path, or for a last part with no number that step's current or last entry in its frame. */
 export function entryPath(state: RunState, wanted: string): string {
   const { step, n } = entryPart(wanted);
-  if (n !== undefined) return wanted;
-  const current = state.frames[""]?.current;
-  if (current?.step === step) return current.path;
-  const count = state.frames[""]?.counts[step];
-  return count ? `${step}.${count}` : wanted;
+  if (n !== undefined || wanted === OVERSEER) return wanted;
+  const frame = state.frames[frameOf(wanted)];
+  if (frame?.current?.step === step) return frame.current.path;
+  const count = frame?.counts[step];
+  return count ? inFrame(frameOf(wanted), `${step}.${count}`) : wanted;
 }
 
-/** The program's session id of entry `path`: from the state for a frame's current entry, else from its entry.json. */
+/**
+ * The program's session id of entry `path`: from the state for a frame's current entry or the
+ * overseer, else from its entry.json.
+ */
 export function sessionIdOf(run: RunPaths, record: RunRecord, state: RunState, path: string): string | undefined {
-  const root = state.frames[""];
-  if (root?.current?.path !== path) return readEntry(run, path)?.session;
-  const step = stepOf(record.plan, root.current.step);
-  return step?.kind === "agent" ? root.sessions[step.session]?.id : undefined;
+  if (path === OVERSEER) return state.overseer?.session.id ?? readEntry(run, path)?.session;
+  if (!entryAt(state, path)) return readEntry(run, path)?.session;
+  const step = stepAt(record.plan, path);
+  return step?.kind === "agent" ? state.frames[frameOf(path)]?.sessions[step.session]?.id : undefined;
 }
 
 /**

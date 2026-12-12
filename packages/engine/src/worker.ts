@@ -1,6 +1,6 @@
 // The run's worker (design 9.1): one process per run, started detached by the run functions. It
 // takes the run, opens the endpoint, and loops: it takes in the tells and answers the run
-// functions wrote, moves the frame, starts a turn for each seat that needs one, and steers the
+// functions wrote, moves the frames, starts a turn for each seat that needs one, and steers the
 // messages that came meanwhile into running turns. It ends when the run ends or can only wait,
 // and writes how the run ended. A run that waits for the person gets a new worker from the call
 // that answers it.
@@ -22,13 +22,13 @@ import { openEndpoint } from "./endpoint.js";
 import { updateEntry } from "./entries.js";
 import { readConfig, type HomePaths } from "./home.js";
 import { alive } from "./lock.js";
-import { agentStep, currentEntry, seatOf, seats, settingsOf, type Ctx, type Outcome } from "./machine.js";
+import { agentStep, seatOf, seats, settingsOf, type Ctx, type Outcome } from "./machine.js";
 import { absorb, advance, approving, forSeat, pickUpState } from "./move.js";
 import type { SessionSettings } from "./plan.js";
 import type { RunRecord } from "./record.js";
 import { needsSetup, runScriptStep, runSetup } from "./script-runs.js";
 import { endOut } from "./scripts.js";
-import { OVERSEER, stepOf } from "./state.js";
+import { currentEntries, entryAt, frameOf, OVERSEER, stepAt } from "./state.js";
 import { readHold, readRecord, readState, runPaths, updateRecord, withRun, writeHold, type Hold, type RunPaths } from "./store.js";
 import { pause, runTurn } from "./turn.js";
 
@@ -62,15 +62,15 @@ function pickUp(run: RunPaths): RunRecord | undefined {
 function needsTurn(ctx: Ctx, key: string): boolean {
   if (ctx.jobs.has(key)) return false;
   if (key === OVERSEER) return ctx.state.overseer?.asking !== undefined;
-  const entry = currentEntry(ctx.state);
-  if (entry?.path !== key || entry.handed || entry.blocked) return false;
-  const kind = stepOf(ctx.plan, entry.step)?.kind;
+  const entry = entryAt(ctx.state, key);
+  if (!entry || entry.handed || entry.blocked) return false;
+  const kind = stepAt(ctx.plan, key)?.kind;
   return kind === "script" || (kind === "agent" && !entry.asked);
 }
 
 /** Starts a turn of the seat, or the script of a script step's entry, as a job. A job that throws fails the run. */
 function startJob(ctx: Ctx, key: string): void {
-  const script = key !== OVERSEER && stepOf(ctx.plan, currentEntry(ctx.state)!.step)?.kind === "script";
+  const script = key !== OVERSEER && stepAt(ctx.plan, key)?.kind === "script";
   const job = (script ? runScriptStep(ctx, key) : runTurn(ctx, key))
     .catch((error: unknown) => {
       ctx.failure ??= `${key}: ${error instanceof Error ? error.message : String(error)}`;
@@ -121,7 +121,7 @@ async function holdSeat(ctx: Ctx, key: string, hold: Hold): Promise<boolean> {
     return true;
   }
   if (!hold.given) {
-    const session = key === OVERSEER ? ctx.state.overseer?.session.id : ctx.state.frames[""]?.sessions[agentStep(ctx.plan, currentEntry(ctx.state)!.step).session]?.id;
+    const session = key === OVERSEER ? ctx.state.overseer?.session.id : ctx.state.frames[frameOf(key)]?.sessions[agentStep(ctx.plan, key).session]?.id;
     if (session) await ctx.harness(settingsOf(ctx, key).harness).release(session);
     withRun(ctx.run, () => {
       const now = readHold(ctx.run);
@@ -189,7 +189,7 @@ function finish(ctx: Ctx): boolean {
     const record = readRecord(ctx.run);
     if (record?.status !== "running" || record.pid !== process.pid) return true;
     const asked = seats(ctx.state).some((key) => seatOf(ctx.state, key)?.asked?.to === "person");
-    if (asked || approving(ctx.plan, currentEntry(ctx.state))) {
+    if (asked || currentEntries(ctx.state).some((entry) => approving(ctx.plan, entry))) {
       // The event goes first, so a reader that sees the record waiting finds its event.
       appendEvents(ctx.run, [{ kind: "status", frame: "", status: "waiting" }]);
       updateRecord(ctx.run, (r) => {
@@ -215,10 +215,10 @@ function end(ctx: Ctx, outcome: Exclude<Outcome, { kind: "idle" }>, signal: stri
     const reason =
       outcome.kind === "failed" || outcome.kind === "blocked" ? outcome.reason : outcome.kind === "stopped" ? `The worker got ${signal ?? "a signal"}, from sous stop or by hand.` : undefined;
     const events: NewEvent[] = [];
-    if (outcome.kind === "blocked") events.push({ kind: "blocked", frame: "", entry: outcome.entry, reason: outcome.reason });
+    if (outcome.kind === "blocked") events.push({ kind: "blocked", frame: frameOf(outcome.entry), entry: outcome.entry, reason: outcome.reason });
     events.push({ kind: "status", frame: "", status: outcome.kind, ...(reason === undefined ? {} : { reason }) });
     change(ctx.run, (state, emit) => {
-      if (outcome.kind === "blocked" && outcome.taking) state.frames[""]!.blocked = outcome.taking;
+      if (outcome.kind === "blocked" && outcome.taking) state.frames[frameOf(outcome.entry)]!.blocked = outcome.taking;
       for (const event of events) emit(event);
     });
     // The overseer's entry ends with the run, when it is done or failed. A run that has no overseer

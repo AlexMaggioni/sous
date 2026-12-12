@@ -1,20 +1,20 @@
 // The page's Join (design 9.3): what opens an entry's session by hand, the terminal apps that can
 // open `sous join`, and the opening itself. joinApps and openIn are carried from
 // packages/cli/src/command.ts. With SOUS_JOIN_LOG set, as in tests, openIn writes what it would
-// open to that file and opens nothing.
+// open to that file and opens nothing. A join opens an entry of any frame by its path, or the
+// overseer's session by ~overseer (decision 111).
 
 import type { Join, JoinApp } from "@sous-run/sdk";
 import { execFile } from "node:child_process";
 import { appendFileSync, existsSync, realpathSync, writeFileSync } from "node:fs";
 import { delimiter, dirname, join } from "node:path";
-import { planOf } from "./artifacts.js";
 import { recordOf, sessionIdOf, entryPath } from "./control.js";
 import { entryPaths, isEntryPath } from "./entries.js";
 import { fillServers, runEnv } from "./env.js";
 import { Missing, Problem, Usage } from "./errors.js";
 import { keptEnv, personEnv, userHome, type HomePaths } from "./home.js";
 import { harnessOf } from "./programs.js";
-import { entryPart, frameOf, stepOf } from "./state.js";
+import { currentEntries, OVERSEER, stepAt } from "./state.js";
 import { readState, runPaths } from "./store.js";
 
 /** The terminal apps the page's Join can open. */
@@ -147,8 +147,9 @@ export async function openIn(app: AppId, folder: string, line: string): Promise<
 }
 
 /**
- * The entry a join opens: the one named, else the root frame's entry at work when it has a
- * session, else the one entry of the run that has a session. A run with several needs the entry.
+ * The entry a join opens: the one named, else the first entry at work that has a session, the
+ * root's before a child frame's, else the one entry of the run that has a session. A run with
+ * several needs the entry.
  * A name that is no entry path is a run with no such entry.
  */
 function joinEntry(home: HomePaths, id: string, wanted: string | undefined): string {
@@ -157,8 +158,8 @@ function joinEntry(home: HomePaths, id: string, wanted: string | undefined): str
   const state = readState(run);
   if (wanted !== undefined && !isEntryPath(wanted)) throw new Missing(`Run ${id} has no entry ${wanted}.`);
   if (wanted !== undefined) return entryPath(state, wanted);
-  const current = state.frames[""]?.current?.path;
-  if (current !== undefined && sessionIdOf(run, record, state, current)) return current;
+  const current = currentEntries(state).find((entry) => sessionIdOf(run, record, state, entry.path));
+  if (current) return current.path;
   const withSession = entryPaths(run).filter((path) => sessionIdOf(run, record, state, path));
   if (withSession.length === 1) return withSession[0]!;
   if (withSession.length === 0) throw new Problem(`Run ${id} has no session yet, so there is nothing to join.`);
@@ -167,7 +168,8 @@ function joinEntry(home: HomePaths, id: string, wanted: string | undefined): str
 
 /**
  * The entry a join opens, its session and its step's settings, and the program, after the checks
- * of a join: the entry has a session, its step is an agent step, and its program is there.
+ * of a join: the entry has a session, its step is an agent step, and its program is there. The
+ * overseer's settings are the run's `overseer`.
  */
 function joinable(home: HomePaths, id: string, wanted: string | undefined) {
   const run = runPaths(home, id);
@@ -175,12 +177,13 @@ function joinable(home: HomePaths, id: string, wanted: string | undefined) {
   const entry = joinEntry(home, id, wanted);
   const sessionId = sessionIdOf(run, record, readState(run), entry);
   if (!sessionId) throw new Problem(`${entry} has no session yet, so there is nothing to join.`);
-  const step = stepOf(planOf(record.plan, frameOf(entry)) ?? { name: "", steps: [] }, entryPart(entry.slice(entry.lastIndexOf("/") + 1)).step);
-  if (step?.kind !== "agent") throw new Usage(`${entry} is no entry of an agent step, so it has no session to join.`);
-  const harness = harnessOf(home, step.settings.harness);
+  const step = entry === OVERSEER ? undefined : stepAt(record.plan, entry);
+  const settings = entry === OVERSEER ? record.overseer : step?.kind === "agent" ? step.settings : undefined;
+  if (!settings) throw new Usage(`${entry} is no entry of an agent step, so it has no session to join.`);
+  const harness = harnessOf(home, settings.harness);
   const found = harness.find();
   if (!("path" in found)) throw new Problem(found.problem);
-  return { run, record, entry, sessionId, settings: step.settings, harness, program: found.path };
+  return { run, record, entry, sessionId, settings, harness, program: found.path };
 }
 
 /** The entry POST /runs/<id>/open opens, after the checks of GET /runs/<id>/join, so open refuses what join refuses with the same sentence. */

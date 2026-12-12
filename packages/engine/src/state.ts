@@ -1,7 +1,9 @@
 // The run's state.json (design 17.2): where each frame is. Only the worker writes it, and the views
 // read it. It holds each frame's current entry, its entry counts, the extra entries a resume
 // allowed, its sessions with the last cost each one reported, and what a cut turn goes on with. The
-// overseer's session is apart, since it is no step.
+// overseer's session is apart, since it is no step. A frame is the root, "", or a child frame by
+// its path (7.1), and the functions at the end find a frame's plan, and an entry's step and its
+// state, by path.
 //
 // A change to the state and the events it makes are one step: the state takes the events in its
 // outbox, and the events file gets them after. A worker killed between the two leaves them in the
@@ -143,8 +145,64 @@ export function entryPart(path: string): { step: string; n?: number } {
 /** The plan's step with this id. */
 export const stepOf = (plan: Plan, id: string): PlanStep | undefined => plan.steps.find((step) => step.id === id);
 
+/** The path of the part `part` in the frame `frame`. */
+export const inFrame = (frame: string, part: string): string => (frame ? `${frame}/${part}` : part);
+
+/**
+ * The kind of a frame, by its path (7.1): the root, a workflow step's child, whose last part is an
+ * entry, a helper's, whose last part starts with `~`, or a parallel step's branch, whose last part
+ * is a bare branch id.
+ */
+export function frameKind(frame: string): "root" | "workflow" | "branch" | "helper" {
+  if (!frame) return "root";
+  const last = frame.slice(frame.lastIndexOf("/") + 1);
+  if (last.startsWith("~")) return "helper";
+  return /\.\d+$/.test(last) ? "workflow" : "branch";
+}
+
+/**
+ * The entry that runs a child frame: the workflow step's entry that is the frame, the parallel
+ * step's entry of a branch, or the entry that started a helper.
+ */
+export const runnerOf = (frame: string): string => (frameKind(frame) === "workflow" ? frame : frameOf(frame));
+
+/** The plan of a frame: the run's, a nested workflow's, or a branch's. A helper's frame has none here. */
+export function planOf(plan: Plan, frame: string): Plan | undefined {
+  if (!frame) return plan;
+  const parts = frame.split("/");
+  let current: Plan | undefined = plan;
+  for (let i = 0; i < parts.length && current; i++) {
+    const step = stepOf(current, entryPart(parts[i]!).step);
+    if (step?.kind === "workflow") current = step.plan;
+    else if (step?.kind === "parallel") current = step.branches.find((branch) => branch.id === parts[++i])?.plan;
+    else return undefined;
+  }
+  return current;
+}
+
+/** The step of the entry path `path`, in the plan of its frame. A root step's bare id names that step too. */
+export function stepAt(plan: Plan, path: string): PlanStep | undefined {
+  const framePlan = planOf(plan, frameOf(path));
+  return framePlan && stepOf(framePlan, entryPart(path).step);
+}
+
+/** The current entry of the frame of `path`, when that entry is `path`. */
+export function entryAt(state: RunState, path: string): EntryState | undefined {
+  const current = state.frames[frameOf(path)]?.current;
+  return current?.path === path ? current : undefined;
+}
+
+/** Each frame's current entry, by the frames' paths, so the root's comes first. */
+export const currentEntries = (state: RunState): EntryState[] =>
+  Object.keys(state.frames)
+    .sort()
+    .flatMap((frame) => {
+      const current = state.frames[frame]!.current;
+      return current ? [current] : [];
+    });
+
 /** The session key of a frame's agent step. */
 export const sessionKey = (step: AgentStep): string => step.session;
 
-/** The key of the overseer's session in the root frame. */
+/** The overseer's entry path, and the key of its seat. */
 export const OVERSEER = "~overseer";

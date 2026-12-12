@@ -50,11 +50,16 @@ export function systemLines(folder: string, options: { handsOff?: boolean; codex
   return lines.join("\n");
 }
 
-/** What an entry received from the entry before it (part 3 of 5.2): an agent's handoff, a script step's outcome, or the person's choice at an approval. */
+/**
+ * What an entry received from the entry before it (part 3 of 5.2): an agent's handoff, a script
+ * step's outcome, the person's choice at an approval, or the last message of a workflow step's
+ * child frame.
+ */
 export type Received =
   | { kind: "handoff"; step: string; message: string }
   | { kind: "script"; step: string; code: number; output: string; problems?: string[] }
-  | { kind: "approval"; step: string; exit: string; note?: string };
+  | { kind: "approval"; step: string; exit: string; note?: string }
+  | { kind: "workflow"; step: string; message: string };
 
 /** What the note of an entry says. */
 export interface NoteParts {
@@ -72,6 +77,8 @@ export interface NoteParts {
   /** The output folder and the files to save there. */
   save?: { folder: string; outputs: Output[] };
   exits: Exit[];
+  /** The workflow a child frame runs, whose end an exit to done is, in place of the run's. */
+  ends?: string;
   /** The step's handoff scripts, each as scriptName gives it. */
   handoff?: string[];
 }
@@ -91,7 +98,8 @@ export function entryNote(parts: NoteParts): string {
   if (parts.received) out.push(receivedPart(parts.received));
   if (parts.read?.length) out.push(readPart(parts.read));
   if (parts.save?.outputs.length) out.push(savePart(parts.save.folder, parts.save.outputs));
-  out.push(parts.handoff?.length ? `${exitsPart(parts.exits)}\n${handoffPart(parts.handoff)}` : exitsPart(parts.exits));
+  const exits = exitsPart(parts.exits, parts.ends);
+  out.push(parts.handoff?.length ? `${exits}\n${handoffPart(parts.handoff)}` : exits);
   out.push("The task of this step follows.");
   return out.join("\n\n");
 }
@@ -101,6 +109,7 @@ const NOTE_OUTPUT = 4000;
 
 function receivedPart(received: Received): string {
   if (received.kind === "handoff") return `The step ${received.step} handed off to this step with this message:\n\n${received.message}`;
+  if (received.kind === "workflow") return `The workflow step ${received.step} ended. Its last step said:\n\n${received.message}`;
   if (received.kind === "script") {
     const problems = received.problems?.length ? ` ${received.problems.join(" ")}` : "";
     return `The script step ${received.step} exited with code ${received.code}.${problems} Its output:\n\n${received.output.slice(-NOTE_OUTPUT) || "(none)"}`;
@@ -131,11 +140,13 @@ function handoffPart(scripts: string[]): string {
   return `When you call handoff, sous first runs ${scripts.join(", then ")}. If one fails, you get its output and go on in this turn.`;
 }
 
-function exitsPart(exits: Exit[]): string {
+/** The exits part. An exit to done ends the run, or the workflow `ends` of a child frame. */
+function exitsPart(exits: Exit[], ends: string | undefined): string {
   const start = "When the work of this step is done, call the tool handoff with your message";
   if (exits.length === 1) {
     const to = exits[0]!.to;
-    return `${start}. ${to === "done" ? "It ends the run, as its result." : `It goes to the step ${to}.`}`;
+    const done = ends === undefined ? "It ends the run, as its result." : `It ends the workflow ${ends}, as its result.`;
+    return `${start}. ${to === "done" ? done : `It goes to the step ${to}.`}`;
   }
   return [`${start} and one of these exits in \`to\`:`, ...exits.map((exit) => `- ${exit.name}${exit.when ? `: ${exit.when}` : ""}`)].join("\n");
 }
@@ -198,6 +209,8 @@ export const replies = {
   noExit: (name: string, exits: Exit[]) => no(`This step has no exit named ${name}. Its exits: ${exits.map((exit) => exit.name).join(", ")}.`),
   handedOff: (to: string) => ok(`Handed off. The run goes to the step ${to}. End your turn now: nothing you write after this reaches anyone.`),
   handedLast: () => ok("Handed off. This was the last step, so the run ends with your message as its result. End your turn now."),
+  /** The handoff to done of a step in a child frame, which ends the frame's workflow and not the run. */
+  handedEnd: (workflow: string) => ok(`Handed off. This was the last step of the workflow ${workflow}, so it ends with your message as its result. End your turn now.`),
   answeredStep: (step: string) => ok(`Handed off. Your answer goes to the step ${step}. End your turn now: nothing you write after this reaches anyone.`),
   askedPerson: () => ok("Asked the person. End your turn now. The answer comes as your next message."),
   askedOverseer: () => ok("Asked the overseer, who answers in the person's place. End your turn now. The answer comes as your next message."),
