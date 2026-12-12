@@ -1,8 +1,8 @@
 // Helpers, on the fakes with a real worker process (design 8.3, 5.1, 5.2 part 6, 5.4, 7.1 and
 // 17.3): an agent starts two helpers, ends its turn, gets both results as messages and hands off,
 // the transcript holds the note and the prompt of each turn, a result steers into a running turn, a helper is a saved workflow, an agent, a workflow file or
-// a plain session, a helper's question goes to its starter, which answers with tell, unless the
-// person answers first, a handoff stops the helpers that still work, a kill with two helpers at
+// a plain session, a helper's question goes to its starter, which answers with tell, also when the
+// question steers into the starter's running turn, unless the person answers first, a handoff stops the helpers that still work, a kill with two helpers at
 // work goes on after a resume, a helper may work in a worktree of its own where the setup runs
 // first, and the views show the helpers as frames under the entry that started them.
 
@@ -329,6 +329,43 @@ test("a helper's question goes to its starter, which answers with tell", async (
   );
   assert.deepEqual(
     events.flatMap((event) => (event.kind === "answer" ? [[event.entry, event.by, event.text]] : [])),
+    [["implement.1/~scout/main.1", "implement.1", "The new one."]],
+  );
+});
+
+test("a helper's question steers into the starter's running turn and reaches it once, and the starter answers in that turn", async (t) => {
+  const QUESTION = "Which parser, the old or the new?";
+  const w = world(t, [
+    { match: "Implement the ticket\\.$", calls: [start("alpha", "Read the tests."), start("scout", "Find the parser.")] },
+    { match: "Read the tests\\.$", hold: "alpha-go", calls: [handoff("Alpha read the tests.")] },
+    { match: "Find the parser\\.$", hold: "scout-go", calls: [ask(QUESTION)] },
+    // The turn alpha's result starts holds in a tool call, reads the question after it, and answers.
+    { match: "The helper alpha is done", tool: "true", hold: "starter-go", calls: [tell("scout", "The new one.")] },
+    { match: "which started you, answered:", calls: [handoff("The new parser is in src/new.ts.")] },
+    { match: "The helper scout is done", calls: [handoff("Done.")] },
+  ]);
+  const { id } = startRun(w.home, TICKET, { project: w.projectDir });
+  await w.until("the starter's first turn to end", () => starterOf(w, id)?.turn === 1 && !starterOf(w, id)?.running);
+  release(w, "alpha-go");
+  await w.until("the starter's turn for alpha's result to run", () => starterOf(w, id)?.turn === 2 && starterOf(w, id)?.running === true);
+  release(w, "scout-go");
+  await w.until("the question to reach the running turn", () => steers(w, "queued").length === 1);
+  release(w, "starter-go");
+  assert.equal(await w.settled(id), "done");
+  assert.equal(w.record(id).result, "Done.");
+
+  assert.deepEqual(steers(w, "read"), [
+    `The helper scout asks the question below and waits for your answer. Answer with the tool tell, with scout as the helper. If only the person can answer, ask them with the tool ask, then pass the answer on. 1 of your 2 helpers still works: scout.\n\n${QUESTION}`,
+  ]);
+  const starter = turnOf(w, "Implement the ticket.").sessionId;
+  assert.deepEqual(
+    w.turns().filter((line) => line.sessionId === starter).map(promptOf),
+    ["Implement the ticket.", "Alpha read the tests.", "The new parser is in src/new.ts."],
+    "the question started a turn of the starter's",
+  );
+  assert.deepEqual(repliesOf(turnOf(w, "Alpha read the tests.").calls), [[true, "Sent to the helper scout. It reaches its running turn, or comes as its next message."]]);
+  assert.deepEqual(
+    readEvents(w.run(id)).flatMap((event) => (event.kind === "answer" ? [[event.entry, event.by, event.text]] : [])),
     [["implement.1/~scout/main.1", "implement.1", "The new one."]],
   );
 });
