@@ -2021,12 +2021,23 @@ interface RunRow {
   at: string[];
   /** An entry that waits for its program's usage limit to reset, and until when. */
   limit?: { entry: string; until: string };
+  /** The avatar and the latest action of the first entry at work (decision 95). */
+  avatar?: Avatar;
+  now?: string;
+  /** Once the run ended: the first line of its result, or of the reason it stopped or failed. */
+  result?: string;
+  reason?: string;
 }
 
 interface Waits {
   kind: "question" | "approval";
   entry: string;
   text: string;
+  /** When the entry began to wait, as an ISO time (decision 95). */
+  since: string;
+  /** The entry's agent and its avatar, when the step has an agent (decisions 95 and 102). */
+  agent?: string;
+  avatar?: Avatar;
   /** For an approval. */
   exits?: ExitView[];
   artifacts?: ArtifactView[];
