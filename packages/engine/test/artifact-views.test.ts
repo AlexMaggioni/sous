@@ -102,7 +102,11 @@ test("a workflow step's entry has its nested frame's last files, a parallel step
     { name: "plan/plan.md", path: out("plan.1", "plan.md"), description: "The plan." },
   ]);
   assert.deepEqual(filesToRead(run, p, "wrap-up.1/summary.1"), [{ name: "plan/plan.md", path: out("plan.1", "plan.md"), description: "The plan." }]);
-  assert.deepEqual(filesToRead(run, p, "review.1/tests/tests.1"), [{ name: "plan/plan.md", path: out("plan.1", "plan.md"), description: "The plan." }]);
+  // A branch's first step gets what the parallel step received (8.2), so it also reads the files the step that sent to the parallel step saved.
+  assert.deepEqual(filesToRead(run, p, "review.1/tests/tests.1"), [
+    { name: "wrap-up/summary.md", path: out("wrap-up.1/summary.1", "summary.md"), description: "The summary." },
+    { name: "plan/plan.md", path: out("plan.1", "plan.md"), description: "The plan." },
+  ]);
 });
 
 test("the first step of a branch reads its own inputs, then those of the parallel step", (t) => {

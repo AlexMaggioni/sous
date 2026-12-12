@@ -4,7 +4,7 @@
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { CONTINUE, CONTINUE_TASK, capReason, entryNote, notYet, systemLines } from "../src/words.js";
+import { CONTINUE, CONTINUE_TASK, capReason, entryNote, systemLines } from "../src/words.js";
 
 const LINES = [
   "You work in a sous workflow run. The run moves through steps, and you do the work of one step at a time.",
@@ -126,8 +126,6 @@ test("the prompts that make a turn go on, and the reason of a cap", () => {
   assert.equal(CONTINUE, "Continue, or call handoff when this step's work is done.");
   assert.equal(CONTINUE_TASK, "Continue the task.");
   assert.equal(capReason("implement", 3), "The step implement was entered 3 times, its cap.");
-  assert.equal(notYet("approval"), "sous cannot run an approval step yet.");
-  assert.equal(notYet("workflow"), "sous cannot run a workflow step yet.");
 });
 
 test("the reason of a cap of 1 says once, and of a larger cap the number of times", () => {

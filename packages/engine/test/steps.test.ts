@@ -102,21 +102,25 @@ test("a Codex step whose prompt is a slash command that drops the note gets the 
   assert.deepEqual(w.turns().map(promptOf).slice(1), [CONTINUE]);
 });
 
-test("a step of a kind the engine does not build yet fails the run with what it cannot run", async (t) => {
-  const w = world(t, [{ match: "Write the draft", calls: [handoff("The draft is in draft.md.")] }]);
-  // The parallel step is the first step of a nested workflow, so the child frame fails the run.
+test("a turn that fails in a branch of a parallel step, at any depth, fails the run with its reason", async (t) => {
+  const w = world(t, [
+    { match: "Write the draft", calls: [handoff("The draft is in draft.md.")] },
+    { match: "Do a\\.$", calls: [], fail: "The model is overloaded." },
+  ]);
+  // The parallel step is the first step of a nested workflow, so its branch's failure fails the run from two frames down.
   const fan: PlanStep = { kind: "parallel", id: "fan", exits: [exit("done")], inputs: [], branches: [{ id: "a", plan: plan("a", [agent("a", "Do a.")]) }] };
   const nested: PlanStep = { kind: "workflow", id: "nested", exits: [exit("done")], inputs: [], plan: plan("inner", [fan]) };
   const { id } = startRun(w.home, plan("two", [agent("draft", "Write the draft.", { exits: [exit("nested")] }), nested]), { project: w.projectDir });
   assert.equal(await w.settled(id), "failed");
-  assert.equal(w.record(id).reason, "sous cannot run a parallel step yet.");
+  const reason = "nested.1/fan.1/a/a.1: API Error: 500 The model is overloaded. (failed)";
+  assert.equal(w.record(id).reason, reason);
   const statuses = readEvents(w.run(id)).flatMap((event) => (event.kind === "status" ? [[event.status, event.reason]] : []));
-  assert.deepEqual(statuses, [["failed", "sous cannot run a parallel step yet."]]);
+  assert.deepEqual(statuses, [["failed", reason]]);
 
   const first = startRun(w.home, plan("first", [fan]), { project: w.projectDir }).id;
   assert.equal(await w.settled(first), "failed");
-  assert.equal(w.record(first).reason, "sous cannot run a parallel step yet.");
-  assert.deepEqual(w.turns().map(promptOf), ["Write the draft."]);
+  assert.equal(w.record(first).reason, "fan.1/a/a.1: API Error: 500 The model is overloaded. (failed)");
+  assert.deepEqual(w.turns().map(promptOf), ["Write the draft.", "Do a.", "Do a."]);
 });
 
 test("start and tell are refused, since the steps allow no helpers yet, and the turn goes on", async (t) => {

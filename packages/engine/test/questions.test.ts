@@ -409,13 +409,14 @@ test("the overseer's entry ends when the run fails", async (t) => {
     { match: "^The overseer answered", hold: "overseer-ended", calls: [handoff("Built on SQLite.")] },
     { match: "asks this question", mark: "overseer-ended", calls: [handoff("Use SQLite.")] },
     { match: "Build the store", calls: [ask("Which database should I use?")] },
+    { match: "Do a\\.$", calls: [], fail: "The model is overloaded." },
   ]);
-  // The build hands off to a step of a kind the engine cannot run yet, so the run fails.
+  // The build hands off to a parallel step whose one branch's turn fails, so the run fails.
   const fan: PlanStep = { kind: "parallel", id: "fan", exits: [{ name: "done", to: "done" }], inputs: [], branches: [{ id: "a", plan: plan("a", [agent("a", "Do a.")]) }] };
   const p = plan("one", [agent("build", "Build the store.", { exits: [{ name: "fan", to: "fan" }] }), fan]);
   const { id } = startRun(w.home, p, { project: w.projectDir, overseer: OVERSEER });
   assert.equal(await w.settled(id), "failed");
-  assert.equal(w.record(id).reason, "sous cannot run a parallel step yet.");
+  assert.equal(w.record(id).reason, "fan.1/a/a.1: API Error: 500 The model is overloaded. (failed)");
   const file = readEntry(w.run(id), "~overseer")!;
   assert.equal(file.turns, 1);
   assert.ok(file.endedAt, "the overseer's entry.json has endedAt");
