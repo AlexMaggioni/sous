@@ -135,7 +135,8 @@ test("a hold let go while holdEntry waits for the worker ends the wait with a re
   releaseHold(w.home, id, { entry: "fix.1" });
   await assert.rejects(held, { message: "The hold of fix.1 was let go before the worker gave it." });
   assert.equal(readHold(w.run(id)), undefined);
-  assert.equal(await w.settled(id), "done");
+  // The worker may not have seen the hold, so the turn may still be at work.
+  await stopRun(w.home, id);
 });
 
 test("two resumes at once of an interrupted run start one worker, and the entry goes on once", async (t) => {
