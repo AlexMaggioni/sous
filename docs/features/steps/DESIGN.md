@@ -1873,8 +1873,10 @@ Each choice the scope left open, the option taken, and why.
      set it in the workflow, in `.sous/config.json` or in `~/.sous/config.json`." (`depth` for
      the other cap). A step names its starter by the starter's step, and adds the frame that step
      is in when it is not the run's own workflow: "You are in the step main of the helper deep,
-     which the step main of the helper scout started." The last-step line and the handoff reply
-     name the starter the same way.
+     which the step main of the helper scout started." Every text a helper reads that names its
+     starter names it the same way: the last-step line, the handoff reply, the reply to `ask`
+     ("Asked the step main of the helper scout, which started you ...") and the message that
+     carries the starter's answer.
 
 ## 16. Risks and what is left out
 
