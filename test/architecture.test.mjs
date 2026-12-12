@@ -31,9 +31,10 @@ const SCOPE = "@sous-run";
 /** The only packages. cli is the sous command: it runs the runs and serves their page. harnesses
  *  runs a session on Claude Code or Codex. view is the page that sous serve sends. engine is the
  *  new engine of workflows made of steps, and later its server. sdk holds the types of its API,
- *  and later its client. Until the switch, the dev command of engine runs it, and cli and view
+ *  and later its client. view2 is the new page, a copy of view that reads the engine's runs
+ *  through sdk's contract. Until the switch, the dev command of engine runs it, and cli and view
  *  stay as they are. */
-const PACKAGES = ["cli", "harnesses", "view", "engine", "sdk"];
+const PACKAGES = ["cli", "harnesses", "view", "engine", "sdk", "view2"];
 
 /** Old folder names of the table's packages, while the refactor moves them. Empty at the end. */
 const OLD_NAMES = {};
@@ -58,6 +59,15 @@ const MAY_IMPORT = {
   // engine takes the types of its API from sdk.
   engine: { ours: ["harnesses", "sdk"], outside: ["yaml", "smol-toml"] },
   sdk: { ours: [], outside: [] },
+  // view2 takes the contract of the engine's API, and later its client, from sdk.
+  view2: {
+    ours: ["sdk"],
+    outside: [
+      "react", "react-dom", "@tanstack/react-router", "@tanstack/react-query", "@base-ui/react",
+      "@xyflow/react", "cmdk", "react-markdown", "remark-gfm",
+      "@fontsource/ibm-plex-sans", "@fontsource/ibm-plex-mono", "@fontsource-variable/newsreader",
+    ],
+  },
 };
 
 /** No file of any package imports these. */
