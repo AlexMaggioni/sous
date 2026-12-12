@@ -118,9 +118,33 @@ test("holdEntry answers once the worker gave the hold, so sous join opens a sess
   const { id } = startRun(w.home, ONE, { project: w.projectDir });
   await delivered(w, id, "fix");
 
-  await holdEntry(w.home, id, { entry: "fix", pid: process.pid });
+  assert.deepEqual(await holdEntry(w.home, id, { entry: "fix", pid: process.pid }), { given: true });
   assert.deepEqual(readHold(w.run(id)), { entry: "fix.1", pid: process.pid, given: true });
   assert.deepEqual(readState(w.run(id)).frames[""]!.current!.running, undefined, "the turn was cut before the answer");
+
+  releaseHold(w.home, id, { entry: "fix.1" });
+  assert.equal(await w.settled(id), "done");
+});
+
+test("a hold the worker has not given within the call's time answers given false and stays marked, and a later call of the same process answers given true", { timeout: 60_000 }, async (t) => {
+  const w = world(t, CUT_THEN_GO_ON);
+  const { id, pid } = startRun(w.home, ONE, { project: w.projectDir });
+  await delivered(w, id, "fix");
+
+  // A stopped worker gives no hold, so each call's 200 ms pass first. Node's fetch gives up on an
+  // answer after 300 s, so the API's hold call must answer before the worker gives the hold.
+  process.kill(pid, "SIGSTOP");
+  t.after(() => void (alive(pid) && process.kill(pid, "SIGCONT")));
+  assert.deepEqual(await holdEntry(w.home, id, { entry: "fix", pid: process.pid }, 200), { given: false });
+  assert.deepEqual(readHold(w.run(id)), { entry: "fix.1", pid: process.pid }, "the hold stays marked");
+  assert.deepEqual(await holdEntry(w.home, id, { entry: "fix.1", pid: process.pid }, 200), { given: false });
+  assert.deepEqual(readHold(w.run(id)), { entry: "fix.1", pid: process.pid }, "asking again keeps the hold as it was");
+
+  process.kill(pid, "SIGCONT");
+  await w.until("the worker to give the hold", () => readHold(w.run(id))?.given === true);
+  assert.deepEqual(await holdEntry(w.home, id, { entry: "fix", pid: process.pid }, 200), { given: true });
+  assert.deepEqual(readHold(w.run(id)), { entry: "fix.1", pid: process.pid, given: true }, "asking again after the worker gave it keeps it given");
+  assert.deepEqual(readState(w.run(id)).frames[""]!.current!.running, undefined, "the turn was cut");
 
   releaseHold(w.home, id, { entry: "fix.1" });
   assert.equal(await w.settled(id), "done");

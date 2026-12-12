@@ -222,7 +222,7 @@ test("join gives what opens a session, join-apps lists the terminal apps, open t
   await refused(client.runs.open("20990101-000000-none", { entry: "fix.1", app: "terminal" }), 404, "There is no run 20990101-000000-none.");
 
   await refused(client.runs.hold(id, { entry: "fix.1", pid: 0 }), 400, "`pid` must be a process id.");
-  assert.deepEqual(await client.runs.hold(id, { entry: "fix", pid: process.pid }), {});
+  assert.deepEqual(await client.runs.hold(id, { entry: "fix", pid: process.pid }), { given: true });
   await w.until("the worker to give the hold", () => {
     try {
       return (JSON.parse(readFileSync(join(w.run(id).dir, "hold.json"), "utf8")) as { given?: boolean }).given === true;
