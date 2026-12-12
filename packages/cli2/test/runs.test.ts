@@ -169,6 +169,37 @@ test("wait exits 0 for a done run, 1 for a failed one, 3 for one that waits, 4 f
   assert.equal(runWait.code, 6, runWait.err);
 });
 
+test("wait and run --wait print each thing that waits on its own line, as status prints it: a question at a nested entry path, an approval, and two waits at once (decision 117)", async (t) => {
+  const w = await world(t, [
+    { match: "Ask for the code word", calls: [ask("What is the code word?")] },
+    { match: "Implement the ticket\\.$", calls: ["alpha", "beta"].map((name) => ({ tool: "start", args: { name, prompt: `Look for the ${name} files.` } })) },
+    { match: "Look for the alpha files", calls: [ask("Which folder holds alpha?")] },
+    { match: "Look for the beta files", calls: [ask("Which folder holds beta?")] },
+  ]);
+  w.write(".sous/workflows/asker.yaml", "steps:\n  - id: asker\n    prompt: Ask for the code word.\n");
+  w.write(".sous/workflows/outer.yaml", "steps:\n  - id: wrap\n    workflow: asker\n");
+  w.write(".sous/workflows/gate.yaml", "steps:\n  - id: gate\n    approval: Ship it?\n    to:\n      - { step: done, name: ship }\n      - { step: redo }\n  - id: redo\n    prompt: Do it again.\n");
+  w.write(".sous/workflows/ticket.yaml", "steps:\n  - id: implement\n    prompt: Implement the ticket.\n");
+
+  const nested = await w.sous("run", "outer", "--place", "folder", "--wait");
+  const id = startedOf(nested.err);
+  assert.deepEqual([nested.code, nested.out, nested.err], [3, "wrap.1/asker.1 asks: What is the code word?\n", `run ${id}\n`]);
+  assert.deepEqual(Object.values(await w.sous("wait", id)), [3, "wrap.1/asker.1 asks: What is the code word?\n", ""]);
+
+  const gate = await w.sous("run", "gate", "--place", "folder");
+  assert.equal(gate.code, 0, gate.err);
+  assert.deepEqual(Object.values(await w.sous("wait", idOf(gate))), [3, "gate.1 needs approval: Ship it? Exits: ship, redo.\n", ""]);
+
+  const ticket = await w.sous("run", "ticket", "--place", "folder");
+  assert.equal(ticket.code, 0, ticket.err);
+  const two = idOf(ticket);
+  await w.until("both helpers to ask", async () => (JSON.parse((await w.sous("status", two, "--json")).out) as RunView).waits.length === 2);
+  const both = ["implement.1/~alpha/main.1 asks: Which folder holds alpha?", "implement.1/~beta/main.1 asks: Which folder holds beta?"];
+  assert.deepEqual(Object.values(await w.sous("wait", two)), [3, `${both.join("\n")}\n`, ""]);
+  const shown = (await w.sous("status", two)).out.split("\n");
+  for (const line of both) assert.ok(shown.includes(line), shown.join("\n"));
+});
+
 test("artifacts lists a run's files in text and in JSON, and prints one", async (t) => {
   const w = await world(t, [
     { match: "Write the plan", calls: [save("plan.1", "plan.md", "1. Add the test.\n"), handoff("The plan is saved.")] },
