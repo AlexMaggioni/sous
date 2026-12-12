@@ -937,12 +937,12 @@ handoff. It checks these JSON Schema keywords: `type`, `properties`, `required`,
 `minItems` and `maxItems`. Each takes one form:
 
 - `type`: one of `object`, `array`, `string`, `number`, `integer`, `boolean` and `null`, or a list
-  of them
+  of one or more of them
 - `properties`: an object whose every value is a schema, and a schema is always an object
 - `required`: a list of strings
 - `additionalProperties`: `true`, `false` or a schema
 - `items`: one schema
-- `enum`: a list
+- `enum`: a list of one or more values
 - `const`: any value
 - `minimum` and `maximum`: a number
 - `minLength`, `maxLength`, `minItems` and `maxItems`: an integer of 0 or more
@@ -1699,8 +1699,8 @@ Each choice the scope left open, the option taken, and why.
     `items: [ ... ]` or `type: numbr` cannot pass the check and then be skipped or refuse every
     handoff.
 77. sous removes an entry's output folder once it has moved its files, and the run's
-    `.sous/out/<run>/` when the run is done or failed, and at `sous discard`. A stopped or
-    blocked run keeps it for the resume.
+    `.sous/out/<run>/` when the run is done, and at `sous discard`. A stopped, blocked or failed
+    run keeps it, since a resume goes on there.
 78. The engine's functions that read a run's artifacts refuse a run id with a character outside
     letters, digits and dashes, so no id reaches outside `runs/`.
 
