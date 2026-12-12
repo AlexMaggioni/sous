@@ -1,0 +1,207 @@
+import type { EventView, RunView } from "@sous-run/sdk";
+import { screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, expect, test, vi } from "vitest";
+import { router } from "../src/router.tsx";
+import { acts, openAt, refusePosts } from "./helpers/app.tsx";
+import { HANDOFF_MESSAGE, runViews } from "./helpers/run-views.ts";
+
+// The step panel (brief item 5): a click on a step opens it beside the step, and it shows the
+// step's settings and exits, then each entry with the message it received, its handoff message,
+// its scripts with their exit codes and output, its artifacts and a link to its transcript. Message
+// aims the box at the entry, and Join opens the entry's session, as a member's card did.
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  localStorage.clear();
+});
+
+/** Opens the run page at `path` and returns the step panel, once it shows. */
+async function panelAt(path: string, views?: Record<string, RunView>): Promise<HTMLElement> {
+  openAt(path, undefined, views ? { views } : {});
+  await waitFor(() => expect(document.querySelector(".step-pop")).not.toBeNull());
+  return document.querySelector<HTMLElement>(".step-pop")!;
+}
+
+/** The value of the panel's line `term`. */
+function kv(panel: HTMLElement, term: string): string {
+  const dt = [...panel.querySelectorAll("dt")].find((each) => each.textContent === term);
+  return dt?.nextElementSibling?.textContent ?? "";
+}
+
+/** The section of the entry `path`. */
+const entrySection = (panel: HTMLElement, path: string) => within(panel).getByRole("region", { name: `Entry ${path}` });
+
+test("a click on a step opens its panel, and the URL names the step", async () => {
+  const user = userEvent.setup();
+  openAt("/runs/r-7k2m");
+  const box = await waitFor(() => {
+    const found = document.querySelector<HTMLElement>('button.node.step[data-step="review"]');
+    if (!found) throw new Error("no review box yet");
+    return found;
+  });
+  await user.click(box);
+  await waitFor(() => expect(router.state.location.href).toBe("/runs/r-7k2m?step=review"));
+  const panel = document.querySelector<HTMLElement>(".step-pop")!;
+  expect(within(panel).getByRole("heading", { level: 3, name: "review" })).toBeInTheDocument();
+});
+
+test("the panel of an agent step shows its settings, its exits and its entry: what it handed on, its scripts, its artifacts and its transcript", async () => {
+  const panel = await panelAt("/runs/r-7k2m?step=implement");
+  expect(within(panel).getByRole("heading", { level: 3, name: "implement" })).toBeInTheDocument();
+  expect(panel.querySelector(".pop-head .st")).toHaveTextContent("done, 1 entry");
+  expect(kv(panel, "Kind")).toBe("agent");
+  expect(kv(panel, "Agent")).toBe("implementer");
+  expect(kv(panel, "Model")).toBe("Claude Code, opus, high effort");
+  expect(kv(panel, "Exits")).toBe("review to review, when The tests pass.");
+
+  const entry = entrySection(panel, "implement.1");
+  expect(entry.querySelector(".entry-from")).toHaveTextContent(/^It took review\.$/);
+  expect(within(entry).queryByText("Message it received")).toBeNull();
+  expect(within(entry).getByText("Handoff message")).toBeInTheDocument();
+  expect(within(entry).getByRole("heading", { level: 2, name: "Done" })).toBeInTheDocument();
+  expect(HANDOFF_MESSAGE).toContain("## Done");
+  const script = entry.querySelector(".script-l")!;
+  expect(script).toHaveAttribute("data-code", "0");
+  expect(script).toHaveTextContent(".sous/scripts/check.sh exited with code 0 in 812ms.");
+  expect(within(entry).getByRole("link", { name: "notes.md" })).toHaveAttribute("href", "/runs/r-7k2m/artifact?entry=implement.1&file=notes.md");
+  expect(within(entry).getByRole("link", { name: "Read its transcript" })).toHaveAttribute("href", "/runs/r-7k2m/transcript?entry=implement.1");
+  expect(within(panel).getByRole("button", { name: "Message" })).toBeInTheDocument();
+  expect(within(panel).getByRole("button", { name: "Join" })).toBeInTheDocument();
+  expect(within(panel).getByRole("button", { name: "Copy the join command" })).toBeInTheDocument();
+});
+
+test("an entry another handed off to shows the exit that led to it and the message it received", async () => {
+  const panel = await panelAt("/runs/r-7k2m?step=review");
+  expect(kv(panel, "Cap")).toBe("3 entries");
+  expect(kv(panel, "Exits")).toBe("changes to implement, when The change needs more work.ship to verify");
+  const entry = entrySection(panel, "review.1");
+  expect(entry.querySelector(".entry-from")).toHaveTextContent(/^After implement\.1 took review\.$/);
+  expect(within(entry).getByText("Message it received")).toBeInTheDocument();
+  expect(within(entry).getByRole("heading", { level: 2, name: "Done" })).toBeInTheDocument();
+  expect(within(entry).queryByText("Handoff message")).toBeNull();
+});
+
+test("a step with no entry says when it starts, and has no Message or Join", async () => {
+  const panel = await panelAt("/runs/r-7k2m?step=verify");
+  expect(kv(panel, "Kind")).toBe("script");
+  expect(kv(panel, "Agent")).toBe("");
+  expect(within(panel).getByText("No entry yet. It starts when an exit leads to it.")).toBeInTheDocument();
+  expect(within(panel).queryByRole("button", { name: "Message" })).toBeNull();
+  expect(within(panel).queryByRole("button", { name: "Join" })).toBeNull();
+});
+
+test("an approval's entry shows the message it received, and has no transcript", async () => {
+  const panel = await panelAt("/runs/r-2b7e?step=check");
+  expect(kv(panel, "Kind")).toBe("approval");
+  const entry = entrySection(panel, "check.1");
+  expect(entry.querySelector(".entry-from")).toHaveTextContent("After draft.1 took ready.");
+  expect(within(entry).getByText("Message it received")).toBeInTheDocument();
+  expect(entry).toHaveTextContent("The draft is in draft.md.");
+  expect(within(entry).queryByRole("link", { name: "Read its transcript" })).toBeNull();
+});
+
+test("a blocked entry shows the handoff message that the cap stopped", async () => {
+  const panel = await panelAt("/runs/r-6e0b?step=review");
+  const entry = entrySection(panel, "review.1");
+  expect(entry.querySelector(".entry-h")).toHaveTextContent("review.1blocked");
+  expect(entry.querySelector(".entry-from")).toHaveTextContent(/^After work\.1 took review\.$/);
+  expect(within(entry).getByText("Handoff message")).toBeInTheDocument();
+  expect(entry).toHaveTextContent("Do one more pass.");
+});
+
+test("a step's entries show newest first", async () => {
+  const run = runViews["r-7k2m"]!;
+  const [implement, review, verify] = run.frame.steps;
+  const again = { ...implement!.entries[0]!, path: "implement.2", entry: 2, state: "running" as const, from: "review.1", artifacts: [], scripts: [] };
+  const views = { ...runViews, "r-7k2m": { ...run, frame: { ...run.frame, steps: [{ ...implement!, state: "running" as const, entries: [...implement!.entries, again] }, review!, verify!] } } };
+  const panel = await panelAt("/runs/r-7k2m?step=implement", views);
+  expect([...panel.querySelectorAll(".entry-sec")].map((section) => section.getAttribute("data-entry"))).toEqual(["implement.2", "implement.1"]);
+  expect(panel.querySelector(".pop-head .st")).toHaveTextContent("running, 2 entries");
+});
+
+test("a handoff script that refused shows its exit code, its problems and the output sous gave the agent", async () => {
+  const run = runViews["r-7k2m"]!;
+  const [implement, review, verify] = run.frame.steps;
+  const failed = { entry: "implement.1", phase: "handoff" as const, command: ".sous/scripts/check.sh", code: 1, ms: 1500, problems: ["It did not save report.json."] };
+  const entry = { ...implement!.entries[0]!, scripts: [failed, implement!.entries[0]!.scripts[0]!] };
+  const refused = { kind: "refused", entry: "implement.1", why: "script", text: "FAIL src/export.test.ts\n1 test failed", seq: 99, at: run.events[0]!.at, frame: "" } as EventView;
+  const views = {
+    ...runViews,
+    "r-7k2m": { ...run, events: [...run.events, refused], frame: { ...run.frame, steps: [{ ...implement!, entries: [entry] }, review!, verify!] } },
+  };
+  const panel = await panelAt("/runs/r-7k2m?step=implement", views);
+  const scripts = panel.querySelectorAll(".script-l");
+  expect(scripts[0]).toHaveAttribute("data-code", "1");
+  expect(scripts[0]).toHaveTextContent(".sous/scripts/check.sh exited with code 1 in 2s.");
+  expect(scripts[0]!.querySelector(".bad")).not.toBeNull();
+  expect(within(scripts[0] as HTMLElement).getByRole("listitem")).toHaveTextContent("It did not save report.json.");
+  expect(scripts[0]!.querySelector("pre.out")).toHaveTextContent("FAIL src/export.test.ts 1 test failed");
+  expect(scripts[1]!.querySelector("pre.out")).toBeNull();
+  expect(scripts[1]!.querySelector(".ok")).not.toBeNull();
+});
+
+test("Join asks the server to open the entry's session in a terminal app", async () => {
+  const user = userEvent.setup();
+  const panel = await panelAt("/runs/r-7k2m?step=review");
+  await user.click(within(panel).getByRole("button", { name: "Join" }));
+  await waitFor(() => expect(acts()).toEqual([expect.objectContaining({ method: "POST", path: "/api/v1/runs/r-7k2m/open", body: { entry: "review.1" } })]));
+});
+
+test("a Join the server refuses shows its sentence", async () => {
+  const user = userEvent.setup();
+  const panel = await panelAt("/runs/r-7k2m?step=review");
+  refusePosts("No terminal app was found.");
+  await user.click(within(panel).getByRole("button", { name: "Join" }));
+  expect(await screen.findByText("No terminal app was found.")).toBeInTheDocument();
+});
+
+test("the copy button copies the join command of the entry", async () => {
+  const user = userEvent.setup();
+  const panel = await panelAt("/runs/r-7k2m?step=review");
+  await user.click(within(panel).getByRole("button", { name: "Copy the join command" }));
+  expect(await navigator.clipboard.readText()).toBe("sous join r-7k2m review.1");
+  expect(await screen.findByText("Command copied")).toBeInTheDocument();
+});
+
+test("an entry with no session has no Join", async () => {
+  const panel = await panelAt("/runs/r-n3st?step=implement");
+  expect(within(panel).getByRole("button", { name: "Message" })).toBeInTheDocument();
+  expect(within(panel).queryByRole("button", { name: "Join" })).toBeNull();
+});
+
+test("Message aims the box at the step's entry, and what the box sends goes to it", async () => {
+  const user = userEvent.setup();
+  const panel = await panelAt("/runs/r-n3st?step=implement");
+  const pane = screen.getByRole("complementary", { name: "Thread" });
+  const target = () => pane.querySelector("#composer .to-row .rchip .mono");
+  expect(target()).toHaveTextContent("wrap-up.1/summary.1");
+  await user.click(within(panel).getByRole("button", { name: "Message" }));
+  await waitFor(() => expect(target()).toHaveTextContent("implement.1"));
+  const box = within(pane).getByRole("textbox", { name: "Message" });
+  await waitFor(() => expect(box).toHaveFocus());
+  await user.type(box, "Add the index page too.");
+  await user.click(within(pane).getByRole("button", { name: "Send" }));
+  await waitFor(() =>
+    expect(acts()).toEqual([expect.objectContaining({ method: "POST", path: "/api/v1/runs/r-n3st/tell", body: { text: "Add the index page too.", entry: "implement.1" } })]),
+  );
+});
+
+test("a helper's step opens its panel beside the helper", async () => {
+  const panel = await panelAt("/runs/r-n3st?step=implement.1%2F~scout%2Fmain");
+  expect(within(panel).getByRole("heading", { level: 3, name: "main" })).toBeInTheDocument();
+  expect(entrySection(panel, "implement.1/~scout/main.1")).toHaveTextContent("Found 3 pages.");
+});
+
+test("Close and Escape close the panel and clear the step from the URL", async () => {
+  const user = userEvent.setup();
+  const panel = await panelAt("/runs/r-7k2m?step=review");
+  await user.click(within(panel).getByRole("button", { name: "Close" }));
+  await waitFor(() => expect(router.state.location.href).toBe("/runs/r-7k2m"));
+  await waitFor(() => expect(document.querySelector(".step-pop")).toBeNull());
+
+  await user.click(document.querySelector<HTMLElement>('button.node.step[data-step="implement"]')!);
+  await waitFor(() => expect(document.querySelector(".step-pop")).not.toBeNull());
+  await user.keyboard("{Escape}");
+  await waitFor(() => expect(router.state.location.href).toBe("/runs/r-7k2m"));
+});

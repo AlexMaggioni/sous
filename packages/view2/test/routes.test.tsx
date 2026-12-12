@@ -33,12 +33,11 @@ test.each([
 });
 
 // The run's routes: the route they match, its params and the search it reads, and the run page,
-// whose run head names the run's id and whose h1 is the run's title (helpers/runs.ts).
+// whose run head names the run's id and whose h1 is the run's title (helpers/run-views.ts).
 test.each([
   ["/runs/r-7k2m", "/runs/$id", { id: "r-7k2m" }, {}],
-  ["/runs/r-7k2m?from=implementer&to=reviewer", "/runs/$id", { id: "r-7k2m" }, { from: "implementer", to: "reviewer" }],
-  ["/runs/r-7k2m?member=reviewer", "/runs/$id", { id: "r-7k2m" }, { member: "reviewer" }],
-  ["/runs/r-7k2m/reviewer", "/runs/$id/$member", { id: "r-7k2m", member: "reviewer" }, {}],
+  ["/runs/r-7k2m?from=implement&to=review", "/runs/$id", { id: "r-7k2m" }, { from: "implement", to: "review" }],
+  ["/runs/r-7k2m?step=review", "/runs/$id", { id: "r-7k2m" }, { step: "review" }],
 ])("%s matches %s and renders the run page", async (path, routeId, params, search) => {
   openAt(path);
   const main = within(await screen.findByRole("main"));
@@ -52,14 +51,33 @@ test.each([
   expect(router.state.location.href).toBe(path);
 });
 
+// The routes under a run: an entry's transcript, the list of the run's artifacts and one artifact,
+// each with its own h1 and its search.
+test.each([
+  ["/runs/r-7k2m/transcript?entry=review.1", "/runs/$id/transcript", { entry: "review.1" }, "Transcript of review.1"],
+  ["/runs/r-8c1d/artifacts", "/runs/$id/artifacts", {}, "Artifacts"],
+  ["/runs/r-8c1d/artifact?entry=build.1&file=report.md", "/runs/$id/artifact", { entry: "build.1", file: "report.md" }, "report.md"],
+])("%s matches %s and renders its page", async (path, routeId, search, heading) => {
+  openAt(path);
+  const main = within(await screen.findByRole("main"));
+  expect(await main.findByRole("heading", { level: 1, name: heading })).toBeInTheDocument();
+  expect(main.getAllByRole("heading", { level: 1 })).toHaveLength(1);
+  const match = router.state.matches.at(-1);
+  expect(match?.routeId).toBe(routeId);
+  expect(match?.search).toEqual(search);
+  expect(router.state.location.href).toBe(path);
+});
+
 // The search each page reads keeps the keys DESIGN.md section 2 names, as strings, and drops the
 // rest, and a size that is not one of the three.
 test.each([
   ["/start?size=workflow&workflow=implement-ticket&project=web", "/start", { size: "workflow", workflow: "implement-ticket", project: "web" }],
   ["/start?size=session", "/start", { size: "session" }],
   ["/start?size=huge&other=1", "/start", {}],
-  ["/runs/r-7k2m?from=implementer&to=reviewer&other=1", "/runs/$id", { from: "implementer", to: "reviewer" }],
-  ["/runs/r-7k2m?member=42", "/runs/$id", { member: "42" }],
+  ["/runs/r-7k2m?from=implement&to=review&other=1", "/runs/$id", { from: "implement", to: "review" }],
+  ["/runs/r-7k2m?step=42", "/runs/$id", { step: "42" }],
+  ["/runs/r-7k2m?member=reviewer", "/runs/$id", {}],
+  ["/runs/r-7k2m/transcript?entry=review.1&step=x", "/runs/$id/transcript", { entry: "review.1" }],
 ])("%s reads its search as %s's keys", async (path, routeId, search) => {
   openAt(path);
   await screen.findByRole("main");
@@ -88,7 +106,7 @@ test.each([
   expect(match?.search).toEqual(search);
 });
 
-test.each(["/nowhere", "/runs", "/runs/r-7k2m/reviewer/more", "/workflow/implement-ticket"])(
+test.each(["/nowhere", "/runs", "/runs/r-7k2m/reviewer", "/runs/r-7k2m/transcript/more", "/workflow/implement-ticket"])(
   "an unknown path, %s, renders the not-found page inside the shell",
   async (path) => {
     openAt(path);

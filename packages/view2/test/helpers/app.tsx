@@ -3,9 +3,11 @@ import { RouterContextProvider, RouterProvider } from "@tanstack/react-router";
 import { type RenderResult, cleanup, render, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { afterEach, expect, vi } from "vitest";
+import type { RunView, TranscriptLine } from "@sous-run/sdk";
 import type { Answer, Home, Missing, RunRow, RunStatus } from "../../src/api/contract.ts";
 import { router } from "../../src/router.tsx";
 import { Toasts } from "../../src/ui/toast.tsx";
+import { files, runViews, transcripts } from "./run-views.ts";
 import { runs } from "./runs.ts";
 
 const web = { name: "web", dir: "/work/web" };
@@ -45,39 +47,97 @@ export const posts: Post[] = [];
 /** The path and search of each GET the page sent since the last openAt, oldest first. */
 export const fetched: string[] = [];
 
+/** A call the page made to /api/v1: its method, path with search, bearer header and JSON body. */
+export interface Call {
+  method: string;
+  path: string;
+  authorization: string | null;
+  body: unknown;
+}
+
+/** The calls the page made to /api/v1 since the last openAt, oldest first, GETs too. */
+export const calls: Call[] = [];
+
+/** The calls to /api/v1 that were not a GET: the acts, such as tell, approve and stop. */
+export const acts = (): Call[] => calls.filter((call) => call.method !== "GET");
+
 let refusal: string | undefined;
 
-/** Makes sous serve refuse each POST after this, until the next openAt, with code 1 and `err`. */
+/**
+ * Makes sous serve refuse each POST after this, until the next openAt: an old POST with code 1 and
+ * `err`, and an act of /api/v1 with a 409 and `{ error: err }`.
+ */
 export function refusePosts(err: string): void {
   refusal = err;
 }
 
 /**
  * More of what sous serve answers: the body of each GET at its path with its search, the status of
- * a path of gets that is not 200, and the run a code 0 POST started.
+ * a path of gets that is not 200, the run a code 0 POST started, the run views of /api/v1 in place
+ * of helpers/run-views.ts, and the transcripts by `<run> <entry>`. A test may change a view or a
+ * transcript it passed while the page runs, and the next read sees the change.
  */
 export interface Serves {
   gets?: Record<string, unknown>;
   statuses?: Record<string, number>;
   run?: string;
+  views?: Record<string, RunView>;
+  transcripts?: Record<string, TranscriptLine[]>;
 }
 
 const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
 
 /**
+ * The answer of the API under /api/v1 (design 9.3) to a call: a run view, its artifacts, the lines
+ * of a transcript after `after`, the file of an artifact with its content type, `{}` for an act, or
+ * a 404 or 409 with `{ error }`.
+ */
+function serveV1(method: string, path: string, serves: Serves): Response {
+  const url = new URL(path, "http://sous.test");
+  const parts = /^\/api\/v1\/runs\/([^/]+)(?:\/([a-z]+))?$/.exec(url.pathname);
+  const id = decodeURIComponent(parts?.[1] ?? "");
+  const what = parts?.[2];
+  const view = (serves.views ?? runViews)[id];
+  if (method !== "GET") return refusal === undefined ? json(200, {}) : json(409, { error: refusal });
+  const missing = json(404, { error: `Nothing at ${path}.` });
+  if (!view) return missing;
+  const entry = url.searchParams.get("entry") ?? "";
+  if (what === undefined) return json(200, view);
+  if (what === "artifacts") return json(200, view.artifacts);
+  if (what === "transcript") {
+    const lines = (serves.transcripts ?? transcripts)[`${id} ${entry}`] ?? [];
+    return json(200, lines.slice(Number(url.searchParams.get("after") ?? 0)));
+  }
+  if (what === "artifact") {
+    const file = files[`${id} ${entry}/${url.searchParams.get("file") ?? ""}`];
+    return file ? new Response(file.body, { status: 200, headers: { "content-type": file.type } }) : missing;
+  }
+  return missing;
+}
+
+/**
  * Makes fetch answer /api/home with `home`, /api/runs/<id> with E's run of that id (helpers/runs.ts),
- * a path of `serves.gets` with its body and its status of `serves.statuses`, else 200, every other
- * GET with a 404 Missing, and every POST with an Answer of code 0 that names `serves.run`, or the
- * refusal refusePosts set. It records each POST in posts and each GET's path in fetched.
+ * a path of `serves.gets` with its body and its status of `serves.statuses`, else 200, a call under
+ * /api/v1 as serveV1 does, every other GET with a 404 Missing, and every POST with an Answer of
+ * code 0 that names `serves.run`, or the refusal refusePosts set. It records each POST in posts,
+ * each call under /api/v1 in calls, and each GET's path in fetched.
  */
 function serve(home: Home, serves: Serves): void {
   posts.length = 0;
   fetched.length = 0;
+  calls.length = 0;
   refusal = undefined;
   vi.stubGlobal(
     "fetch",
     vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const path = String(input);
+      if (path.startsWith("/api/v1/") && !(serves.gets && Object.hasOwn(serves.gets, path))) {
+        const method = init?.method ?? "GET";
+        const text = typeof init?.body === "string" ? init.body : "";
+        calls.push({ method, path, authorization: new Headers(init?.headers).get("authorization"), body: JSON.parse(text || "null") as unknown });
+        if (method === "GET") fetched.push(path);
+        return serveV1(method, path, serves);
+      }
       if (init?.method === "POST") {
         const text = typeof init.body === "string" ? init.body : "";
         posts.push({ path, contentType: new Headers(init.headers).get("content-type"), body: JSON.parse(text || "null") as unknown });

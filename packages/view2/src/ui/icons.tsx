@@ -283,3 +283,45 @@ export function PlugIcon() {
 
 // ── build: workflow ─────────────────────────────────────────────────────────────────────────────
 // The workflow page's sous check line uses CheckIcon and FailedIcon, above.
+
+// ── the run view ────────────────────────────────────────────────────────────────────────────────
+
+/** A state the run view shows: a run's status, or a step's or an entry's state. */
+export type StateWord = "running" | "waiting" | "blocked" | "done" | "failed" | "stopped" | "interrupted" | "idle";
+
+/** A run blocked at a cap or a failed script step: a bar in a red ring, red as the word blocked is. */
+function BlockedIcon() {
+  return (
+    <svg className="ico" viewBox="0 0 14 14" fill="none" stroke="var(--fail)" strokeWidth="1.5" strokeLinecap="round" aria-hidden="true">
+      <circle cx="7" cy="7" r="5" />
+      <path d="M4.75 7h4.5" />
+    </svg>
+  );
+}
+
+const STATE_ICONS: Record<StateWord, () => ReactNode> = {
+  running: RunningIcon,
+  waiting: WaitingIcon,
+  blocked: BlockedIcon,
+  done: DoneIcon,
+  failed: FailedIcon,
+  stopped: StoppedIcon,
+  interrupted: InterruptedIcon,
+  idle: IdleIcon,
+};
+
+/** The icon of a state of the run view. Running spins, waiting is the copper dot, blocked a copper bar. */
+export function StateIcon({ state }: { state: StateWord }) {
+  const Icon = STATE_ICONS[state];
+  return <Icon />;
+}
+
+/** A file an entry saved, on the run head's Artifacts link and in the lists. */
+export function FileIcon() {
+  return (
+    <Stroke>
+      <path d="M3.25 1.75h4.5l3 3v7.5H3.25z" />
+      <path d="M7.75 1.75v3h3" />
+    </Stroke>
+  );
+}

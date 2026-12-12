@@ -40,8 +40,8 @@ const home = homeWith([
 test("the switch moves Run to Build and back, and opens the last page of each mode", async () => {
   windowOf(1440);
   const user = userEvent.setup();
-  openAt("/runs/r-7k2m?member=reviewer", home, { gets: catalogPaths() });
-  await runPage("r-7k2m", { member: "reviewer" });
+  openAt("/runs/r-7k2m?step=review", home, { gets: catalogPaths() });
+  await runPage("r-7k2m", { step: "review" });
   expect(screen.getByRole("button", { name: "Run" })).toHaveAttribute("aria-pressed", "true");
 
   // Build has no last page yet and no page of its own, so it opens the first workflow.
@@ -55,9 +55,9 @@ test("the switch moves Run to Build and back, and opens the last page of each mo
 
   // Run opens the run it left, with its search.
   await user.click(screen.getByRole("button", { name: "Run" }));
-  await runPage("r-7k2m", { member: "reviewer" });
-  expect(pathNow()).toBe("/runs/r-7k2m?member=reviewer");
-  expect(router.state.location.href).toBe("/runs/r-7k2m?member=reviewer");
+  await runPage("r-7k2m", { step: "review" });
+  expect(pathNow()).toBe("/runs/r-7k2m?step=review");
+  expect(router.state.location.href).toBe("/runs/r-7k2m?step=review");
 
   await user.click(screen.getByRole("button", { name: "Build" }));
   await heading("reviewer");
@@ -122,7 +122,7 @@ test("after a good run page, the switch skips a later not-found path and reopens
   expect(pathNow()).toBe("/runs/r-7k2m");
 });
 
-test.each(["/runs/r-7k2m", "/runs/r-7k2m/reviewer", "/runs/r-7k2m?member=x", "/runs/r-7k2m/reviewer?member=x"])(
+test.each(["/runs/r-7k2m", "/runs/r-7k2m/transcript?entry=review.1", "/runs/r-7k2m?step=x", "/runs/r-7k2m/artifacts"])(
   "at %s the run's sidebar link is on and no other run's is",
   async (path) => {
     windowOf(1440);
@@ -162,7 +162,8 @@ test.each([
   ["/", "Home"],
   ["/start", "Start a run"],
   ["/runs/r-7k2m", "Fix the invoice filter"],
-  ["/runs/r-7k2m/reviewer", "Fix the invoice filter"],
+  ["/runs/r-7k2m/transcript?entry=review.1", "Fix the invoice filter"],
+  ["/runs/r-7k2m/artifact?entry=implement.1&file=notes.md", "Fix the invoice filter"],
   ["/workflows/implement-ticket", "implement-ticket"],
   ["/agents/reviewer", "reviewer"],
   ["/skills/release-notes", "release-notes"],

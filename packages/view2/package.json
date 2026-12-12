@@ -3,7 +3,7 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
-  "description": "The page sous serve sends to the browser: runs, their team and thread, and what you build them from.",
+  "description": "The new page sous serve sends to the browser: a run's steps and exits, its events, transcripts and artifacts.",
   "exports": {
     ".": {
       "types": "./src/api/contract.ts"
@@ -21,6 +21,7 @@
     "@fontsource-variable/newsreader": "5.3.0",
     "@fontsource/ibm-plex-mono": "5.3.0",
     "@fontsource/ibm-plex-sans": "5.3.0",
+    "@sous-run/sdk": "workspace:*",
     "@tanstack/react-query": "5.108.2",
     "@tanstack/react-router": "1.170.46",
     "@xyflow/react": "13.0.2",

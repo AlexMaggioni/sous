@@ -1,15 +1,18 @@
 import type { FetchQueryOptions, QueryClient, QueryKey } from "@tanstack/react-query";
-import { createRootRouteWithContext, createRoute, createRouter, defaultStringifySearch, useMatch } from "@tanstack/react-router";
+import { createRootRouteWithContext, createRoute, createRouter, defaultStringifySearch } from "@tanstack/react-router";
 import type { Size } from "./api/contract.ts";
-import { agentQuery, EACH_SECOND, homeQuery, mcpServerQuery, runQuery, skillQuery, workflowQuery } from "./api/queries.ts";
+import { agentQuery, EACH_SECOND, homeQuery, mcpServerQuery, skillQuery, workflowQuery } from "./api/queries.ts";
+import { artifactQuery, artifactsQuery, runViewQuery } from "./api/run-queries.ts";
 import { AgentPage } from "./pages/agent.tsx";
 import { HomePage } from "./pages/home.tsx";
 import { McpPage } from "./pages/mcp.tsx";
 import { NotFound } from "./pages/not-found.tsx";
-import { RunPage, type RunSearch } from "./pages/run.tsx";
 import { SkillPage } from "./pages/skill.tsx";
 import { StartPage } from "./pages/start.tsx";
 import { WorkflowPage } from "./pages/workflow.tsx";
+import { ArtifactPage, ArtifactsPage } from "./run/artifact.tsx";
+import { RunPage, type RunSearch } from "./run/page.tsx";
+import { TranscriptPage } from "./run/transcript.tsx";
 import { Shell } from "./shell/shell.tsx";
 
 // The routes of DESIGN.md section 2, as code routes on paths from /. A path that names no route
@@ -93,28 +96,61 @@ const startRoute = createRoute({
   component: StartPage,
 });
 
-// /runs/$id/$member is a child of /runs/$id, so opening or closing a card keeps the run page
-// mounted, with its fold, its tab and its scroll (W1). The child draws nothing: the run page reads
-// its member and opens that card.
+// The run page keys its selection in the search, so selecting a step or an exit keeps the page
+// mounted, with its fold, its tab and its scroll. A transcript and an artifact have routes of their
+// own beside it.
 const runRoute = createRoute({
   getParentRoute: () => root,
   path: "/runs/$id",
-  validateSearch: (search: Record<string, unknown>): RunSearch => strings(search, ["from", "to", "member"]),
-  // The loader notes when the visit started, as it judges the cached run's age then, and RunPage
-  // counts the run current from that time (RunPage's `visited`).
-  loader: async ({ context, params }) => {
-    const visited = Date.now();
-    await preload(context.queries, runQuery(params.id));
-    return { visited };
-  },
+  validateSearch: (search: Record<string, unknown>): RunSearch => strings(search, ["step", "from", "to"]),
+  loader: ({ context, params }) => preload(context.queries, runViewQuery(params.id)),
   component: function Run() {
     const { id } = runRoute.useParams();
-    const { visited } = runRoute.useLoaderData();
-    const member = useMatch({ from: memberRoute.id, shouldThrow: false })?.params.member;
-    return <RunPage key={id} id={id} member={member} search={runRoute.useSearch()} visited={visited} />;
+    return <RunPage key={id} id={id} search={runRoute.useSearch()} />;
   },
 });
-const memberRoute = createRoute({ getParentRoute: () => runRoute, path: "$member", component: () => null });
+
+/** The search of /runs/$id/transcript and /runs/$id/artifact. */
+interface EntrySearch {
+  entry?: string;
+  file?: string;
+}
+
+const transcriptRoute = createRoute({
+  getParentRoute: () => root,
+  path: "/runs/$id/transcript",
+  validateSearch: (search: Record<string, unknown>): EntrySearch => strings(search, ["entry"]),
+  loader: ({ context, params }) => preload(context.queries, runViewQuery(params.id)),
+  component: function Transcript() {
+    const { id } = transcriptRoute.useParams();
+    const { entry = "" } = transcriptRoute.useSearch();
+    return <TranscriptPage key={`${id}\n${entry}`} id={id} entry={entry} />;
+  },
+});
+
+const artifactsRoute = createRoute({
+  getParentRoute: () => root,
+  path: "/runs/$id/artifacts",
+  validateSearch: (search: Record<string, unknown>) => strings(search, []),
+  loader: ({ context, params }) => preload(context.queries, artifactsQuery(params.id)),
+  component: function Artifacts() {
+    const { id } = artifactsRoute.useParams();
+    return <ArtifactsPage key={id} id={id} />;
+  },
+});
+
+const artifactRoute = createRoute({
+  getParentRoute: () => root,
+  path: "/runs/$id/artifact",
+  validateSearch: (search: Record<string, unknown>): EntrySearch => strings(search, ["entry", "file"]),
+  loaderDeps: ({ search }) => ({ entry: search.entry ?? "", file: search.file ?? "" }),
+  loader: ({ context, params, deps }) => preload(context.queries, artifactQuery(params.id, deps)),
+  component: function Artifact() {
+    const { id } = artifactRoute.useParams();
+    const { entry = "", file = "" } = artifactRoute.useSearch();
+    return <ArtifactPage key={`${id}\n${entry}\n${file}`} id={id} entry={entry} file={file} />;
+  },
+});
 
 /** The search of a Build page that names one thing: the dir of the project whose thing it is, or ~ for the user's (G1). */
 interface ThingSearch {
@@ -191,7 +227,10 @@ const mcpRoute = createRoute({
 const routeTree = root.addChildren([
   homeRoute,
   startRoute,
-  runRoute.addChildren([memberRoute]),
+  runRoute,
+  transcriptRoute,
+  artifactsRoute,
+  artifactRoute,
   workflowRoute,
   agentRoute,
   skillRoute,

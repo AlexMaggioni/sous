@@ -118,6 +118,16 @@ const rehypeVisibleText = () => (tree: MdNode) => {
   walk(tree);
 };
 
+/** Moves each heading one level down, h1 to h2 and so on, and leaves an h6 as it is. */
+const rehypeUnder = () => (tree: MdNode) => {
+  const walk = (node: MdNode) => {
+    const level = /^h([1-5])$/.exec(node.tagName ?? "")?.[1];
+    if (node.type === "element" && level) node.tagName = `h${Number(level) + 1}`;
+    for (const child of node.children ?? []) walk(child);
+  };
+  walk(tree);
+};
+
 const COMPONENTS: Components = {
   // A task list item wraps its checkbox and its text in a label, so the checkbox has a name. Each
   // item keeps the style rehypeVisible gives it.
@@ -168,12 +178,16 @@ const DOC_COMPONENTS: Components = {
  * The doc variant is a document, such as a skill's body or an agent's instructions, in a div of
  * .doc and `className`. Its elements carry no style of their own, and the .doc rules of style.css
  * give the headings their steps, the lists their markers and the code and tables their boxes.
+ *
+ * `under` moves each heading one level down, for a document under a page's own h1, such as an
+ * artifact of a run, so the page keeps one h1.
  */
-export function Markdown({ children, className, variant = "chat" }: { children: string; className?: string; variant?: "chat" | "doc" }) {
+export function Markdown({ children, className, variant = "chat", under = false }: { children: string; className?: string; variant?: "chat" | "doc"; under?: boolean }) {
   const doc = variant === "doc";
+  const plugins = [doc ? rehypeVisibleText : rehypeVisible, ...(under ? [rehypeUnder] : [])];
   return (
     <div className={doc ? ["doc", className].filter(Boolean).join(" ") : className}>
-      <ReactMarkdown remarkPlugins={[remarkGfm]} rehypePlugins={[doc ? rehypeVisibleText : rehypeVisible]} components={doc ? DOC_COMPONENTS : COMPONENTS}>
+      <ReactMarkdown remarkPlugins={[remarkGfm]} rehypePlugins={plugins} components={doc ? DOC_COMPONENTS : COMPONENTS}>
         {visibleLines(children.replace(/\r\n?/g, "\n"))}
       </ReactMarkdown>
     </div>

@@ -1,4 +1,4 @@
-import { type QueryClient, queryOptions, useIsMutating, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { type QueryClient, queryOptions, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { shortPath } from "../format.ts";
 import { getJson, postJson, SousError } from "./client.ts";
 import type {
@@ -9,7 +9,6 @@ import type {
   McpRow,
   McpView,
   Project,
-  Run,
   ScheduleRequest,
   SkillRow,
   SkillView,
@@ -30,7 +29,7 @@ export const EACH_SECOND = 1000;
  * the answer it just got, and reads again only once it is a second old, so a click reads once. A
  * read that failed in the loader is not tried again as the page mounts: the loader tried it.
  */
-const ONCE = {
+export const ONCE = {
   refetchOnMount: (query: { state: { dataUpdatedAt: number; errorUpdatedAt: number } }) => Date.now() - Math.max(query.state.dataUpdatedAt, query.state.errorUpdatedAt) >= EACH_SECOND,
   retryOnMount: false,
 } as const;
@@ -47,10 +46,6 @@ export function useShortPath(): (path: string) => string {
   const { data: home } = useQuery({ ...homeQuery(), select: (answer: Home) => answer.userHome });
   return (path) => shortPath(path, home);
 }
-
-/** GET /api/runs/<id>: one run, or a SousError with the 404's text. */
-export const runQuery = (id: string) =>
-  queryOptions({ queryKey: ["run", id], queryFn: () => getJson<Run>(`/api/runs/${encodeURIComponent(id)}`), refetchInterval: EACH_SECOND, ...ONCE });
 
 // The catalog's reads. They have no refetchInterval: a Build page reads again when the window
 // comes back into focus, and not on a timer (DESIGN.md decision 1). Start and the Build pages share
@@ -135,61 +130,32 @@ export function useScheduleAct() {
   });
 }
 
-/** The acts of the run head (Q7). */
-export type RunAct = "stop" | "resume" | "discard";
-
-/** Makes the run of `id` and the home page read again, after a post that changes them. */
-const readAgain = (queries: QueryClient, id: string) =>
-  Promise.all([queries.invalidateQueries({ queryKey: runQuery(id).queryKey }), queries.invalidateQueries({ queryKey: homeQuery().queryKey })]);
+/**
+ * Makes home read again, after a post from a needs card. The run page reads its run each second
+ * on its own (run-queries.ts), so it needs no read here.
+ */
+const readAgain = (queries: QueryClient) => queries.invalidateQueries({ queryKey: homeQuery().queryKey });
 
 /**
- * POST /runs/<id>/tell, from the box or a needs card. Once it settles, the run and home queries
- * read again, so an answered need leaves both. A refused post rejects with sous serve's err.
+ * POST /runs/<id>/tell, from a needs card. Once it settles, home reads again, so an answered need
+ * leaves it. A refused post rejects with sous serve's err.
  */
 export function useTell(id: string) {
   const queries = useQueryClient();
   return useMutation({
     mutationFn: (body: TellRequest) => postJson(`/runs/${encodeURIComponent(id)}/tell`, body),
-    onSettled: () => readAgain(queries, id),
+    onSettled: () => readAgain(queries),
   });
 }
 
 /**
- * POST /runs/<id>/approve, from the box or a needs card. Once it settles, the run and home queries
- * read again. A refused post rejects with sous serve's err.
+ * POST /runs/<id>/approve, from a needs card. Once it settles, home reads again. A refused post
+ * rejects with sous serve's err.
  */
 export function useApprove(id: string) {
   const queries = useQueryClient();
   return useMutation({
     mutationFn: (body: ApproveRequest) => postJson(`/runs/${encodeURIComponent(id)}/approve`, body),
-    onSettled: () => readAgain(queries, id),
+    onSettled: () => readAgain(queries),
   });
 }
-
-/** The key of the mutation of `act` on the run of `id`. */
-const actKey = (id: string, act: RunAct) => ["run-act", id, act];
-
-/**
- * POST /runs/<id>/<act> with an empty JSON body. Once it settles, the run and home queries read
- * again, so the page shows the new status. A discard that lands reads home only: the run is gone,
- * and a read of it would answer 404. A refused act rejects with sous serve's err.
- */
-export function useRunAct(id: string, act: RunAct) {
-  const queries = useQueryClient();
-  return useMutation({
-    mutationKey: actKey(id, act),
-    mutationFn: () => postJson(`/runs/${encodeURIComponent(id)}/${act}`, {}),
-    onSettled: (_answer, error) =>
-      act === "discard" && !error ? queries.invalidateQueries({ queryKey: homeQuery().queryKey }) : readAgain(queries, id),
-  });
-}
-
-/**
- * True while a discard of the run of `id` is posted. The run's page stops polling the run then,
- * since sous discard deletes it and the next read would answer 404. The page goes home once the
- * discard lands, within the second before the poll would start again.
- */
-export const useDiscarding = (id: string): boolean => useIsMutating({ mutationKey: actKey(id, "discard") }) > 0;
-
-/** Drops the run of `id` from the cache, once the page left it after its discard. */
-export const forgetRun = (queries: QueryClient, id: string) => queries.removeQueries({ queryKey: runQuery(id).queryKey });
