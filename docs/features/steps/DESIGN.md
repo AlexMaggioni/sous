@@ -1796,13 +1796,23 @@ Each choice the scope left open, the option taken, and why.
      handoff. Tell it what to do, or stop the run." Only sous's own prompts keep the count going.
      A turn whose prompt holds the step's task, a message or an answer counts as the first of a
      new count, so kept tells read one by one never count against the agent. A tell that steers
-     a turn also makes that turn the first. sous asks this question itself: the question event
-     and the wait carry `from: "sous"`, and the CLI and the page show "sous asks about <entry>:".
+     a turn also makes that turn the first, and so does a turn the person cuts to join the
+     session, since the person spoke to the agent there. A turn cut by a stop or a usage limit
+     adds nothing, and one whose prompt held a message still starts a new count. In a hands-off
+     run, a question that nobody answers does not stop the count, so an agent that asks every
+     turn still ends in this wait. sous asks this question itself: the question event and the
+     wait carry `from: "sous"`. Every place in the CLI and the page that shows the question shows
+     "sous asks about <entry>:": `status`, the exit 3 line of `wait`, and the question line of
+     `log` and of the last events in `status <run>`, which reads "question from sous about
+     <entry> to person". The desktop notification keeps the bare text, which names the entry.
+     The API and the MCP answers keep the bare `text` and mark it with `from: "sous"`, and the
+     MCP tools' descriptions say what that mark means.
      The tell that answers it reaches the agent as a message, as a tell to an entry at rest does,
      not as "The person answered:".
      The overseer's session counts its turns the same way. After three turns in a row with no
      answer, sous gives the question to the person on behalf of the entry that asked, as if the
-     run had no overseer, and the person's tell answers that entry.
+     run had no overseer, and the person's tell answers that entry. The hand-over writes a second
+     question event, `{ entry, text, to: "person" }`, with no `from`, since the entry asked it.
      Today's engine sends "Continue" with no end, which costs a turn each time. This is not a
      limit on time or spend: it stops a loop only the person can untangle.
 108. A resume writes a status event, so the log shows the run running again.
