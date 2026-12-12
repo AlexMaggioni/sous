@@ -12,8 +12,8 @@
 //
 //   cd packages/cli2 && SOUS_PACK=1 node ../../test/with-temp-home.mjs ../../node_modules/.bin/tsx --test test/pack.test.ts
 //
-// When the test runner was given other test files too, or a glob, the test fails before it packs,
-// and its message says to run it alone.
+// When the test runner was given other test files too, or a glob, or `ps` cannot read what it was
+// given, the test fails before it packs, and its message says to run it alone and why.
 
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
@@ -122,22 +122,28 @@ const ON = process.env.SOUS_PACK === "1";
 const ALONE = "cd packages/cli2 && SOUS_PACK=1 node ../../test/with-temp-home.mjs ../../node_modules/.bin/tsx --test test/pack.test.ts";
 
 /**
- * The test files given to the test runner that started this file, a glob as one word. node --test
- * runs each file in a process of its own, whose parent is the runner, so the runner's command line
- * names them. A file that no runner started names itself in its own arguments.
+ * Why this file must not pack: the test runner that started it was given other test files too, or
+ * a glob, or its command line could not be read. Undefined when the file runs alone. node --test
+ * runs each file in a process of its own, whose parent is the runner, so `ps` shows the runner's
+ * command line with the files. A file that no runner started names itself in its own arguments.
  */
-function runnerFiles(): string[] {
-  const command = process.env.NODE_TEST_CONTEXT === undefined ? process.argv.slice(1) : execFileSync("ps", ["-ww", "-o", "command=", "-p", String(process.ppid)], { encoding: "utf8" }).trim().split(/\s+/);
-  return command.filter((word) => word.includes("*") || /\.test\.[cm]?[jt]s$/.test(word));
+function notAlone(): string | undefined {
+  let command: string[];
+  try {
+    command = process.env.NODE_TEST_CONTEXT === undefined ? process.argv.slice(1) : execFileSync("ps", ["-ww", "-o", "command=", "-p", String(process.ppid)], { encoding: "utf8", stdio: "pipe" }).trim().split(/\s+/);
+  } catch (error) {
+    return `ps could not read the test runner's command line: ${(error as Error).message}`;
+  }
+  const files = command.filter((word) => word.includes("*") || /\.test\.[cm]?[jt]s$/.test(word));
+  return files.length === 1 && /(^|\/)pack\.test\.ts$/.test(files[0]!) ? undefined : `The test runner was given ${files.join(" ") || "no test file"}.`;
 }
 
 test(
   "the packed sous2, installed with npm into an empty folder, serves the page with the token's meta tag",
   { skip: ON ? false : "set SOUS_PACK=1 to pack and install sous2, which needs the npm registry", timeout: 300_000 },
   async (t) => {
-    const files = runnerFiles();
-    const alone = files.length === 1 && /(^|\/)pack\.test\.ts$/.test(files[0]!);
-    assert.ok(alone, `Run this test alone, with this line: ${ALONE}. It writes the page into packages/cli2/view while it packs, and another test of this package that starts a server would serve that copy. The test runner was given ${files.join(" ") || "no test file"}.`);
+    const why = notAlone();
+    if (why !== undefined) assert.fail(`Run this test alone, with this line: ${ALONE}. It writes the page into packages/cli2/view while it packs, and another test of this package that starts a server would serve that copy. ${why}`);
 
     const dir = folder(t);
     const packs = join(dir, "packs");
