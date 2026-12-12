@@ -615,7 +615,7 @@ The reply is one of:
 - "Asked the person. End your turn now. The answer comes as your next message."
 - with `--overseer`: "Asked the overseer, who answers in the person's place. End your turn now.
   The answer comes as your next message."
-- in a helper: "Asked <step>, which started you and answers in the person's place. End your turn
+- in a helper: "Asked the step <step>, which started you and answers in the person's place. End your turn
   now. The answer comes as your next message."
 - in a hands-off run: "Nobody is available. Decide yourself, write what you assumed in the notes,
   and go on." The call is not accepted, and the question is kept in the run's events.
