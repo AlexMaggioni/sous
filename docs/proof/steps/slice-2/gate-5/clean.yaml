@@ -1,0 +1,40 @@
+name: clean
+steps:
+  - id: write
+    harness: claude
+    model: haiku
+    effort: low
+    outputs:
+      report.md: The one line REPORT-111157477.
+    handoff:
+      - .sous/scripts/check.sh
+    prompt: |
+      Save report.md in the folder this message names, with the one line its description gives. Change no other file. Then call the tool handoff with the message "Report saved." If the reply says the handoff did not go through, call handoff again with the same message. Do nothing else.
+  - id: pack
+    run: |
+      printf '{"files": 1}' >"$SOUS_OUT/summary.json"
+      echo "a file the step does not declare" >"$SOUS_OUT/extra.txt"
+      echo "git status --porcelain:"
+      git status --porcelain
+      echo "git status --porcelain --ignored:"
+      git status --porcelain --ignored
+    outputs:
+      summary.json:
+        description: The count of files.
+        schema:
+          type: object
+          required: [files]
+          properties:
+            files: { type: integer }
+  - id: probe
+    run: echo "probe failed on purpose"; exit 3
+    on_fail: last
+  - id: last
+    harness: claude
+    model: haiku
+    effort: low
+    inputs: [write/report.md, pack/summary.json]
+    outputs:
+      final.md: The one line FINAL.
+    prompt: |
+      Save final.md in the folder this message names, with the one line FINAL. Change no other file. Then call the tool handoff with the message "Final saved." Do nothing else.

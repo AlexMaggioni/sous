@@ -1,0 +1,29 @@
+gate-4, 2026-12-11 23:16:36 EST
+SOUS=node /Users/alexmaggioni/.paradev/worktrees/sous/steps-qa2/packages/engine/dist/dev.js
+world: /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa2-gate-4.dT5zSQ
+harness: claude
+ok   sous check passes the workflow
+--   run 20261211-231638-13bb: twice
+--   wait 20261211-231638-13bb exited 0, status done
+--   kept the files of 20261211-231638-13bb in gate-4/run
+ok   the run ended: done
+ok   wait exit code: 0
+ok   the entries, in order: draft.1 gate.1 draft.2 gate.2 
+ok   draft.1's draft.md: draft of entry 1
+ok   draft.2's draft.md: draft of entry 2
+ok   the two versions differ
+{"entry":"draft.1","file":"draft.md","path":"/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa2-gate-4.dT5zSQ/home/runs/20261211-231638-13bb/steps/draft/1/out/draft.md","bytes":17,"at":"2026-12-12T04:16:43.509Z"}
+{"entry":"draft.2","file":"draft.md","path":"/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa2-gate-4.dT5zSQ/home/runs/20261211-231638-13bb/steps/draft/2/out/draft.md","bytes":17,"at":"2026-12-12T04:16:47.669Z"}
+ok   the run's artifacts: draft.1 draft.md /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa2-gate-4.dT5zSQ/home/runs/20261211-231638-13bb/steps/draft/1/out/draft.md|draft.2 draft.md /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa2-gate-4.dT5zSQ/home/runs/20261211-231638-13bb/steps/draft/2/out/draft.md|
+ok   draft.1's bytes in the result: 17
+ok   draft.2's bytes in the result: 17
+{"phase":"step","code":1,"output":"draft/draft.md\t/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa2-gate-4.dT5zSQ/home/runs/20261211-231638-13bb/steps/draft/1/out/draft.md\nsha: 8815576bf88a9d3d10f1b20eabc3185b5cfdd8317b4b400c649dcbf0b4e290e3"}
+ok   gate.1 got draft.1's path
+ok   gate.1 read draft.1's content
+{"phase":"step","code":0,"output":"draft/draft.md\t/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa2-gate-4.dT5zSQ/home/runs/20261211-231638-13bb/steps/draft/2/out/draft.md\nsha: e20b0329c8112593472d1c12ef8265bb6c256c2049e6af1726913d65a08ffecc"}
+ok   gate.2 got draft.2's path
+ok   gate.2 read draft.2's content
+ok   gate's exit codes: 1 0 
+ok   draft.2 saves in its own output folder
+
+gate-4 passed: 16 checks

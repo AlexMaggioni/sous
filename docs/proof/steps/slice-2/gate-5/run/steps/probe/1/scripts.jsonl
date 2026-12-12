@@ -1,0 +1,1 @@
+{"phase":"step","command":"echo \"probe failed on purpose\"; exit 3","code":3,"output":"probe failed on purpose","ms":4,"at":"2026-12-12T04:18:11.979Z"}

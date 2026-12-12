@@ -1,0 +1,9 @@
+{
+  "kind": "script",
+  "startedAt": "2026-12-12T04:18:11.936Z",
+  "from": "write.1",
+  "turns": 0,
+  "endedAt": "2026-12-12T04:18:11.972Z",
+  "exit": "probe",
+  "to": "probe"
+}

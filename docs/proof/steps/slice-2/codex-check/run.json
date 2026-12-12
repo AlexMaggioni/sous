@@ -1,0 +1,61 @@
+{
+  "format": "steps-1",
+  "id": "20261211-231109-eebb",
+  "status": "stopped",
+  "createdAt": "2026-12-12T04:11:09.137Z",
+  "title": "probe",
+  "projectDir": "/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa2-codex-check.dMW64l/project",
+  "folder": "/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa2-codex-check.dMW64l/home/worktrees/20261211-231109-eebb",
+  "place": "worktree",
+  "branch": "sous/20261211-231109-eebb",
+  "workflow": {
+    "name": "probe",
+    "file": "/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa2-codex-check.dMW64l/project/.sous/workflows/probe.yaml"
+  },
+  "inputs": {},
+  "plan": {
+    "name": "probe",
+    "steps": [
+      {
+        "kind": "agent",
+        "id": "hello",
+        "exits": [
+          {
+            "name": "done",
+            "to": "done"
+          }
+        ],
+        "inputs": [],
+        "prompt": "Call the tool handoff with the message \"CODEX-OK\". Do nothing else.",
+        "session": "hello",
+        "fresh": false,
+        "settings": {
+          "harness": "codex",
+          "model": "gpt-6-luna",
+          "effort": "low",
+          "avatar": {
+            "shape": "drop",
+            "color": "sand"
+          }
+        },
+        "outputs": [],
+        "handoff": [],
+        "helpers": {
+          "mode": "on",
+          "max": 8,
+          "depth": 2
+        }
+      }
+    ]
+  },
+  "startCommit": "5ceb5fd574b0d28944c3f00dbba98f8d3f63af4c",
+  "worktrees": [
+    {
+      "folder": "/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa2-codex-check.dMW64l/home/worktrees/20261211-231109-eebb",
+      "branch": "sous/20261211-231109-eebb"
+    }
+  ],
+  "pid": 17975,
+  "endedAt": "2026-12-12T04:11:11.651Z",
+  "reason": "The worker got SIGTERM, from sous stop or by hand."
+}

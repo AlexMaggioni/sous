@@ -1,0 +1,38 @@
+{
+  "seen": 0,
+  "frames": {
+    "": {
+      "counts": {
+        "write": 1,
+        "pack": 1,
+        "probe": 1,
+        "last": 1
+      },
+      "extra": {},
+      "sessions": {
+        "write": {
+          "id": "8eeb2a6d-fbc7-42f4-bde9-6481db3215cc",
+          "cost": 0.00448005
+        },
+        "last": {
+          "id": "beed6b2f-687b-4672-9493-5d5d7fb8bd5b",
+          "cost": 0.0034703499999999997
+        }
+      },
+      "ended": {
+        "message": "Final saved.",
+        "entry": "last.1"
+      }
+    }
+  },
+  "setup": true,
+  "outbox": [
+    {
+      "seq": 13,
+      "at": "2026-12-12T04:18:19.331Z",
+      "kind": "status",
+      "frame": "",
+      "status": "done"
+    }
+  ]
+}

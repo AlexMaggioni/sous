@@ -1,0 +1,57 @@
+gate-2-on-claude, 2026-12-11 23:17:59 EST
+SOUS=node /Users/alexmaggioni/.paradev/worktrees/sous/steps-qa2/packages/engine/dist/dev.js
+world: /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa2-gate-2-on-claude.LjbHMz
+harnesses: save-1 and use-1 claude, save-2 and use-2 claude
+--   code words: CODE1 CODE-2795324535, CODE2 CODE-244198946
+--   run 20261211-231800-1261: pass
+--   wait 20261211-231800-1261 exited 0, status done
+--   kept the files of 20261211-231800-1261 in gate-2-on-claude/run
+ok   the run ended: done
+ok   wait exit code: 0
+--   save-1 runs on claude, model claude-haiku-5-5
+--   use-1 runs on claude, model claude-haiku-5-5
+--   save-2 runs on claude, model claude-haiku-5-5
+--   use-2 runs on claude, model claude-haiku-5-5
+ok   use-1 runs on: claude
+ok   use-2 runs on: claude
+ok   save-1's code.md: CODE-2795324535
+ok   save-2's code.md: CODE-244198946
+ok   save-1's message does not hold its word
+ok   save-2's message does not hold its word
+--   use-1's files to read:
+Files you can read:
+- save-1/code.md: /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa2-gate-2-on-claude.LjbHMz/home/runs/20261211-231800-1261/steps/save-1/1/out/code.md
+  The code word.
+
+ok   use-1's message names the files with their paths in the run's folder: Files you can read:
+- save-1/code.md: /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa2-gate-2-on-claude.LjbHMz/home/runs/20261211-231800-1261/steps/save-1/1/out/code.md
+  The code word.
+ok   use-1's message does not hold CODE-2795324535
+--   use-1's tool calls on /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa2-gate-2-on-claude.LjbHMz/home/runs/20261211-231800-1261/steps/save-1/1/out/code.md: {"toolName":"Read","text":"{\"file_path\":\"/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa2-gate-2-on-claude.LjbHMz/home/runs/20261211-231800-1261/steps/save-1/1/out/code.md\"}"}
+ok   use-1's transcript reads /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa2-gate-2-on-claude.LjbHMz/home/runs/20261211-231800-1261/steps/save-1/1/out/code.md
+--   use-1 handed off: CODE-2795324535|
+ok   use-1 handed off the files' lines, in order: CODE-2795324535 
+--   use-2's files to read:
+Files you can read:
+- save-2/code.md: /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa2-gate-2-on-claude.LjbHMz/home/runs/20261211-231800-1261/steps/save-2/1/out/code.md
+  The code word.
+- save-1/code.md: /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa2-gate-2-on-claude.LjbHMz/home/runs/20261211-231800-1261/steps/save-1/1/out/code.md
+  The code word.
+
+ok   use-2's message names the files with their paths in the run's folder: Files you can read:
+- save-2/code.md: /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa2-gate-2-on-claude.LjbHMz/home/runs/20261211-231800-1261/steps/save-2/1/out/code.md
+  The code word.
+- save-1/code.md: /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa2-gate-2-on-claude.LjbHMz/home/runs/20261211-231800-1261/steps/save-1/1/out/code.md
+  The code word.
+ok   use-2's message does not hold CODE-244198946
+ok   use-2's message does not hold CODE-2795324535
+--   use-2's tool calls on /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa2-gate-2-on-claude.LjbHMz/home/runs/20261211-231800-1261/steps/save-2/1/out/code.md: {"toolName":"Read","text":"{\"file_path\":\"/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa2-gate-2-on-claude.LjbHMz/home/runs/20261211-231800-1261/steps/save-2/1/out/code.md\"}"}
+ok   use-2's transcript reads /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa2-gate-2-on-claude.LjbHMz/home/runs/20261211-231800-1261/steps/save-2/1/out/code.md
+--   use-2's tool calls on /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa2-gate-2-on-claude.LjbHMz/home/runs/20261211-231800-1261/steps/save-1/1/out/code.md: {"toolName":"Read","text":"{\"file_path\":\"/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa2-gate-2-on-claude.LjbHMz/home/runs/20261211-231800-1261/steps/save-1/1/out/code.md\"}"}
+ok   use-2's transcript reads /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa2-gate-2-on-claude.LjbHMz/home/runs/20261211-231800-1261/steps/save-1/1/out/code.md
+--   use-2 handed off: CODE-244198946|CODE-2795324535|
+ok   use-2 handed off the files' lines, in order: CODE-244198946 CODE-2795324535 
+ok   the run's result holds CODE2
+ok   the run's result holds CODE1
+
+gate-2-on-claude passed: 20 checks
