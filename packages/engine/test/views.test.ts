@@ -28,7 +28,8 @@ test("the view of a run that waits shows the question, the entry that asks, and 
   );
   assert.equal(view.workflow, undefined);
   assert.equal(view.endedAt, undefined);
-  assert.deepEqual(view.waits, [{ kind: "question", entry: "build.1", text: "Which database should I use?" }]);
+  const asked = view.events.find((event) => event.kind === "question")!;
+  assert.deepEqual(view.waits, [{ kind: "question", entry: "build.1", text: "Which database should I use?", since: asked.at, avatar: { shape: "hex", color: "teal" } }]);
   assert.deepEqual(view.at, []);
   assert.deepEqual(view.can, { tell: true, approve: false, stop: true, resume: false, discard: true });
   assert.deepEqual([view.frame.path, view.frame.kind, view.frame.workflow, view.frame.ended], ["", "root", "store", false]);

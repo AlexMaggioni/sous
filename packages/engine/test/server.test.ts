@@ -5,6 +5,7 @@
 
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { homedir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { VERSION } from "../src/home.js";
@@ -57,7 +58,7 @@ test("an API call needs the token, a Host of 127.0.0.1 or localhost, no Origin o
   const right = await s.raw("/api/v1/health", { headers: auth });
   assert.equal(right.status, 200);
   assert.equal(right.headers["content-type"], "application/json; charset=utf-8");
-  assert.deepEqual(json(right.text), { name: "sous", version: VERSION, home: w.home.home, pid: process.pid });
+  assert.deepEqual(json(right.text), { name: "sous", version: VERSION, home: w.home.home, pid: process.pid, userHome: homedir() });
   const local = await s.raw("/api/v1/health", { headers: { ...auth, host: `localhost:${s.port}`, origin: `http://localhost:${s.port}` } });
   assert.equal(local.status, 200, "localhost and the page's own Origin pass");
   assert.deepEqual(await s.client.health(), json(right.text));

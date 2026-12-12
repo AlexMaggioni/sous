@@ -148,7 +148,8 @@ test("tell answers a question, approve picks an exit, a call the run's state ref
   // wait gives the run once something waits for the person, which may be before its worker writes it waiting.
   const asking = await client.runs.wait(id, WAIT);
   assert.ok(["running", "waiting"].includes(asking.status), asking.status);
-  assert.deepEqual(asking.waits, [{ kind: "question", entry: "build.1", text: "Which database should I use?" }]);
+  const asked = asking.events.find((event) => event.kind === "question")!;
+  assert.deepEqual(asking.waits, [{ kind: "question", entry: "build.1", text: "Which database should I use?", since: asked.at, avatar: asking.frame.steps[0]!.avatar }]);
   await refused(client.runs.approve(id, { note: "Go." }), 409, /^No approval of run \S+ waits, so there is nothing to approve\./);
   await refused(client.runs.tell(id, { text: " " }), 400, "The body needs `text`.");
   await refused(client.runs.tell(id, {} as { text: string }), 400, "The body needs `text`.");

@@ -61,6 +61,7 @@ test("an approval stops a hands-off run, the views show it, approve with no exit
       kind: "approval",
       entry: "approve.1",
       text: TEXT,
+      since: readEntry(w.run(id), "approve.1")!.startedAt,
       exits: [
         { name: "ship", to: "ship", taken: 0 },
         { name: "redo", to: "draft", taken: 0 },

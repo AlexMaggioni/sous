@@ -8,7 +8,7 @@ import { cpSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { entryArtifactViews, filesToRead, readArtifact, runArtifacts } from "../src/artifacts.js";
-import { createEntry, entryDir, recordEndedWith, type EntryFile } from "../src/entries.js";
+import { createEntry, entryDir, readEntry, recordEndedWith, type EntryFile } from "../src/entries.js";
 import { homePaths } from "../src/home.js";
 import type { Plan } from "../src/plan.js";
 import { startRun } from "../src/runs.js";
@@ -37,7 +37,7 @@ test("the entry, the run and the approval that reads it show a saved file, and a
   assert.deepEqual(runArtifacts(w.home, id), [artifact]);
   assert.deepEqual(view.frame.steps[0]!.entries[0]!.artifacts, [artifact]);
   assert.deepEqual(view.frame.steps[1]!.entries[0]!.artifacts, []);
-  assert.deepEqual(view.waits, [{ kind: "approval", entry: "approve.1", text: "Read the plan.", exits: [{ name: "ship", to: "done", taken: 0 }], artifacts: [artifact] }]);
+  assert.deepEqual(view.waits, [{ kind: "approval", entry: "approve.1", text: "Read the plan.", since: readEntry(w.run(id), "approve.1")!.startedAt, exits: [{ name: "ship", to: "done", taken: 0 }], artifacts: [artifact] }]);
 
   const read = readArtifact(w.home, id, { entry: "plan.1", file: "plan.md" });
   assert.deepEqual([read.path, read.data.toString("utf8")], [artifact.path, PLAN]);
