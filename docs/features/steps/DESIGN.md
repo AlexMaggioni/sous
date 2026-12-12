@@ -1123,7 +1123,7 @@ for something that is not there, and 409 for a call the run's state refuses.
 
 The types of every body and answer are in `packages/sdk/src/contract.ts`. The engine, the CLI, the
 MCP server and the page all import them from there. A call that only acts, such as tell, approve,
-stop, resume, discard and letting a hold go, answers `{}`. The CLI words what happened from the run's
+stop, resume and letting a hold go, answers `{}`. The discard answers `{ notes }` (decision 104). The CLI words what happened from the run's
 view after the call.
 
 ### 9.4 Notifications
@@ -1780,10 +1780,11 @@ Each choice the scope left open, the option taken, and why.
      from the agent and not from the step.
 103. `GET /catalog?project=<folder>` answers 404 "There is no folder at <folder>." when the folder
      is missing, and Start says so under Another folder.
-104. `POST /runs/<id>/discard` answers `{ notes }`, the lines sous adds to the reply, such as a
+104. `DELETE /runs/<id>`, the discard, answers `{ notes }`, the lines sous adds to the reply, such as a
      failed teardown (decision 48). `sous discard` prints them. The join answer also carries the
      harness's `notes`, and `sous join` prints them as it does today.
-105. A tell with `by` that answers a question records that entry as `answer.by`, not "person".
+105. A tell with `by` that answers a question records that entry as `answer.by`, not "person",
+     and the asking agent reads "<entry> answered:" in place of "The person answered:".
 106. Until the switch, `sous2 skill install` writes the skill as `sous2`, in its own folder, so the
      person's working `sous` skill stays as it is. The switch renames it `sous`.
 107. After three turns in a row that end with no accepted handoff and no question, the entry
