@@ -22,7 +22,9 @@
 //               fail       fail with this message
 //               limit      fail with a usage limit: { "resetsAt": epoch seconds }. With
 //                          "first": true, Claude hits it before any answer. With "silent":
-//                          true, Codex sends no rate-limit update before the error.
+//                          true, Codex sends no rate-limit update before the error. Claude
+//                          only: "resetsIn": seconds, in place of resetsAt, puts the reset
+//                          that long after the fake hits the limit and logs it as resetsAt.
 //               auth       fail as a program that is not logged in
 //               exit       the program exits mid-turn with this code, as a crash does
 //               stop       Claude ends its answer with this stop reason, such as refusal
@@ -560,8 +562,9 @@ function sameSession(wanted, session) {
 
 /**
  * The answer for one request. Returns { rule, kind, text, value, delayMs, hold, message,
- * resetsAt, first, silent, usage, approval, listTools, tool, notSteerable, noSteer, mark, stop,
- * errorInfo, code, goal, ask, files, run }. kind is "answer", "fail", "limit", "auth" or "exit".
+ * resetsAt, resetsIn, first, silent, usage, approval, listTools, tool, notSteerable, noSteer,
+ * mark, stop, errorInfo, code, goal, ask, files, run }. kind is "answer", "fail", "limit", "auth"
+ * or "exit".
  *
  * context holds what a rule may match beyond the prompt: { session, system, earlier, last }, the
  * session id, its system text, the user messages it got before this one and the message's last
@@ -627,7 +630,7 @@ function decideRule(program, prompt, schema, context) {
   const rule = picked?.rule ?? {};
   const out = { rule: picked?.index ?? null, noHooks: rule.hooks === false, delayMs: rule.delayMs ?? 0, initDelayMs: rule.initDelayMs ?? 0, hold: rule.hold, usage: rule.usage, approval: rule.approval, listTools: rule.listTools === true, tool: rule.tool, notSteerable: rule.notSteerable, noSteer: rule.noSteer === true, mark: rule.mark, stop: rule.stop, errorInfo: rule.errorInfo, goal: rule.goal, turnCalls: rule.turnCalls, goalGap: rule.goalGap, turnDelayMs: rule.turnDelayMs, startDelayMs: rule.startDelayMs, pauseFails: rule.pauseFails === true, lateInterrupt: rule.lateInterrupt === true, lateReply: rule.lateReply === true, ask: rule.ask, files: rule.files, run: rule.run, calls: Array.isArray(rule.calls) ? rule.calls : undefined, subagent: rule.subagent && typeof rule.subagent === "object" ? rule.subagent : undefined, backgroundShell: rule.backgroundShell && typeof rule.backgroundShell === "object" ? rule.backgroundShell : undefined, compacts: rule.compacts === true, uuids: rule.uuids, sleep: rule.sleep && typeof rule.sleep === "object" ? rule.sleep : undefined };
   if (rule.exit !== undefined) return { ...out, kind: "exit", code: rule.exit };
-  if (rule.limit) return { ...out, kind: "limit", resetsAt: rule.limit.resetsAt, first: rule.limit.first === true, silent: rule.limit.silent === true };
+  if (rule.limit) return { ...out, kind: "limit", resetsAt: rule.limit.resetsAt, resetsIn: rule.limit.resetsIn, first: rule.limit.first === true, silent: rule.limit.silent === true };
   if (rule.auth) return { ...out, kind: "auth" };
   if (rule.fail) return { ...out, kind: "fail", message: rule.fail };
   let fields;

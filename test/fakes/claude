@@ -443,7 +443,10 @@ async function runTurn(message, fromTell = false) {
       streamText(model, "Working on it.");
       write(assistant(model, "Working on it."));
     }
-    write({ type: "rate_limit_event", rate_limit_info: { status: "rejected", resetsAt: decision.resetsAt, rateLimitType: "five_hour", overageStatus: "rejected" }, ...base() });
+    // A resetsIn rule counts its reset from now and logs it, so a test knows the reset it got.
+    const resetsAt = decision.resetsIn === undefined ? decision.resetsAt : Math.ceil(Date.now() / 1000 + decision.resetsIn);
+    if (decision.resetsIn !== undefined) appendLog({ program: "claude", sessionId, turnPrompt: prompt, resetsAt });
+    write({ type: "rate_limit_event", rate_limit_info: { status: "rejected", resetsAt, rateLimitType: "five_hour", overageStatus: "rejected" }, ...base() });
     const text = "You've hit your limit · resets soon";
     write(assistant("<synthetic>", text, { error: "rate_limit" }));
     result({ subtype: "success", is_error: true, result: text, ...(decision.first ? { usage: { ...apiUsage({}), server_tool_use: { web_search_requests: 0, web_fetch_requests: 0 }, service_tier: "standard" }, total_cost_usd: 0 } : {}) });

@@ -1,6 +1,8 @@
 // The usage-limit wait, on the fakes with a real worker process (design 6.8, as the old loop does
 // it): a limit makes the run wait for the reset with its record and its views saying so, and the
 // entry then goes on in its session with "Continue the task."; a stop during the wait stops the run.
+// The first test's reset counts from when the fake hits the limit, so the machine's speed does not
+// decide whether it has passed.
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
@@ -13,14 +15,16 @@ import { handoff, promptOf, world } from "./helpers/world.js";
 const PORT = plan("port", [agent("port", "Port the parser.")]);
 
 test("a usage limit makes the run wait until the reset, and the entry then goes on in its session with Continue the task", async (t) => {
-  // Far enough ahead that the reset has not passed when the limit hits, even on a busy machine.
-  const resetsAt = Math.floor(Date.now() / 1000) + 5;
+  // The fake puts the reset 5 seconds after it hits the limit, so a slow start cannot let the reset
+  // pass first. It logs the reset it sent before the run can show the limit.
   const w = world(t, [
-    { match: "Port the parser\\.$", limit: { resetsAt }, times: 1, calls: [] },
+    { match: "Port the parser\\.$", limit: { resetsIn: 5 }, times: 1, calls: [] },
     { match: "^Continue the task\\.$", calls: [handoff("Ported the parser.")] },
   ]);
   const { id } = startRun(w.home, PORT, { project: w.projectDir });
   await w.until("the run to show the limit", () => w.record(id).limit !== undefined, 15_000);
+  const resetsAt = w.log().find((line) => line.resetsAt !== undefined)?.resetsAt;
+  assert.ok(typeof resetsAt === "number", "the fake logged the reset it sent");
   const limit = w.record(id).limit!;
   assert.equal(limit.entry, "port.1");
   const until = Date.parse(limit.until);
