@@ -1,10 +1,15 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { configure, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, expect, test, vi } from "vitest";
 import { router } from "../src/router.tsx";
 import { homeWith, openAt, runRow } from "./helpers/app.tsx";
 import { agentViews, catalogWorld, mcpViews, skillViews, workflowViews } from "./helpers/catalog.ts";
 import { windowOf } from "./helpers/window.ts";
+
+// The first test of this file renders the run page for the first time in its worker. A wait for
+// that page takes about 0.2 s on an idle machine and up to 1.5 s while the tests of four packages
+// run at once, longer than testing-library's 1 s, so each wait here allows 5 s.
+configure({ asyncUtilTimeout: 5_000 });
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -43,7 +48,10 @@ const home = homeWith(runs);
 // The runs with E's catalog: the user's things and those of billing-api, web and sous.
 const built = catalogWorld(runs);
 
-test("the switch moves Run to Build and back, and opens the last page of each mode", async () => {
+// Five pages open in turn, and the run page, the workflow page and the agent page each render for
+// the first time in this worker. That takes about 0.5 s on an idle machine and up to 5.6 s while
+// the tests of four packages run at once, so the test allows 20 s.
+test("the switch moves Run to Build and back, and opens the last page of each mode", { timeout: 20_000 }, async () => {
   windowOf(1440);
   const user = userEvent.setup();
   openAt("/runs/r-7k2m?step=review", built);
