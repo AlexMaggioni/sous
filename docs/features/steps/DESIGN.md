@@ -1839,11 +1839,14 @@ Each choice the scope left open, the option taken, and why.
      project is gone, a workflow page's Start section reads "The folder of every project is gone."
      in place of "No project has a run yet.", with the same "Start it in a folder" link.
 113. A placeholder is `{{name}}`, with optional spaces inside the braces, as `{{ name }}`. A
-     `{{ inputs.<name> }}`, with any spaces, is a problem, since other tools write inputs that way
-     and the person meant a placeholder. When `<name>` is an input, `sous check` names it as
+     `{{ inputs.<name> }}`, with any spaces or line breaks between the braces and `inputs.<name>`,
+     is a problem, since other tools write inputs that way and the person meant a placeholder. The
+     problem writes it as `{{ inputs.<name> }}` with one space at each end, whatever spaces the
+     text had. When `<name>` is an input, `sous check` names it as
      "<where> uses {{ inputs.<name> }}. Write {{<name>}}.", where `<where>` names the text as the
-     older problem does, such as "`prompt` of step a". When it is no input, the problem reads as
-     for any `{{name}}` that is no input. A run refuses to start with either. Any other text
+     older problem does, such as "`prompt` of step a". When it is no input, the problem is "<where>
+     uses {{ inputs.<name> }}, which is not an input." followed by the inputs, as for a `{{name}}`
+     that is no input. A run refuses to start with either. Any other text
      between braces stays as written and is no problem, because scripts and prompts quote other
      templates: `docker ps --format '{{.Names}}'`, Go templates, and `${{ secrets.X }}` or
      `${{ inputs.x }}` of a GitHub Actions file, which a `$` before the braces marks.
