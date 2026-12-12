@@ -107,9 +107,16 @@ export function entryNote(parts: NoteParts): string {
 /** How much of a script step's output the next step's note keeps, from the end. */
 const NOTE_OUTPUT = 4000;
 
+/**
+ * What an entry received, as its note says it. A nested workflow whose last step left an empty
+ * message, as an approval taken with no note does, says so in place of blank lines (decision 115).
+ */
 function receivedPart(received: Received): string {
   if (received.kind === "handoff") return `The step ${received.step} handed off to this step with this message:\n\n${received.message}`;
-  if (received.kind === "workflow") return `The workflow step ${received.step} ended. Its last step said:\n\n${received.message}`;
+  if (received.kind === "workflow") {
+    const ended = `The workflow step ${received.step} ended.`;
+    return received.message.trim() === "" ? `${ended} Its last step left no message.` : `${ended} Its last step said:\n\n${received.message}`;
+  }
   if (received.kind === "script") {
     const problems = received.problems?.length ? ` ${received.problems.join(" ")}` : "";
     return `The script step ${received.step} exited with code ${received.code}.${problems} Its output:\n\n${received.output.slice(-NOTE_OUTPUT) || "(none)"}`;
