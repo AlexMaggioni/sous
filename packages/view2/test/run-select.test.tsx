@@ -31,7 +31,7 @@ test("a step, an exit and the empty canvas each replace the history entry, so Ba
 
   await user.click(step);
   await waitFor(() => expect(router.state.location.search).toEqual({ step: "review" }));
-  await user.click(screen.getByRole("button", { name: /^Exit review, when/ }));
+  await user.click(screen.getByRole("button", { name: /^Exit review from implement to review\./ }));
   await waitFor(() => expect(router.state.location.search).toEqual({ from: "implement", to: "review" }));
   await user.click(await graphPart(".react-flow__pane"));
   await waitFor(() => expect(router.state.location.href).toBe("/runs/r-7k2m"));

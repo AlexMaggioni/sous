@@ -4,7 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, expect, test, vi } from "vitest";
 import { type Aim, RunBox } from "../src/run/box.tsx";
 import { Toasts } from "../src/ui/toast.tsx";
-import { acts, holdPolls, homeReads, openAt, refusePosts, settledHomeReads } from "./helpers/app.tsx";
+import { acts, holdActs, holdPolls, homeReads, openAt, refusePosts, settledHomeReads } from "./helpers/app.tsx";
 import { runViews } from "./helpers/run-views.ts";
 
 // The box under the thread (brief item 8): it answers the question that waits, or shows the
@@ -208,20 +208,7 @@ test("a failed or interrupted run's box keeps a message for when the run resumes
  */
 async function boxHeld(id: string): Promise<{ box: HTMLElement; release: () => void }> {
   const box = await boxOf(id);
-  const answer = globalThis.fetch;
-  let release = () => {};
-  const held = new Promise<void>((resolve) => {
-    release = resolve;
-  });
-  vi.stubGlobal(
-    "fetch",
-    vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-      const response = answer(input, init);
-      if (init?.method && init.method !== "GET") await held;
-      return response;
-    }),
-  );
-  return { box, release };
+  return { box, release: holdActs() };
 }
 
 test("while a message is out, Send is disabled, and Command or Control and Enter posts nothing more", async () => {

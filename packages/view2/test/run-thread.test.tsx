@@ -188,7 +188,7 @@ test("a click on a step shows only its events, and Show all shows every one agai
 test("an exit's label shows only the events of that exit, with its when and how often it was taken", async () => {
   const user = userEvent.setup();
   const pane = await thread("/runs/r-7k2m");
-  await user.click(screen.getByRole("button", { name: /^Exit review, when/ }));
+  await user.click(screen.getByRole("button", { name: /^Exit review from implement to review\./ }));
   await waitFor(() => expect(router.state.location.href).toBe("/runs/r-7k2m?from=implement&to=review"));
   const filter = pane.querySelector(".filter")!;
   expect(filter.querySelector(".fl")).toHaveTextContent("Only implement review Show all");

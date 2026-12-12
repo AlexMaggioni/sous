@@ -224,6 +224,27 @@ export function holdPolls(): () => void {
   return () => focusManager.setFocused(undefined);
 }
 
+/**
+ * Holds each act after this, each call that is not a GET, until the returned release runs. The
+ * call counts in acts() at once, and its answer comes only after the release.
+ */
+export function holdActs(): () => void {
+  const answer = globalThis.fetch;
+  let release = () => {};
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const response = answer(input, init);
+      if (init?.method && init.method !== "GET") await held;
+      return response;
+    }),
+  );
+  return () => release();
+}
+
 /** How many times the page asked sous serve for /api/home since the last openAt. */
 export function homeReads(): number {
   return vi.mocked(fetch).mock.calls.filter(([input, init]) => String(input) === "/api/home" && init?.method !== "POST").length;

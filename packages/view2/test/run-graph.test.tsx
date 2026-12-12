@@ -102,7 +102,7 @@ test("a step that waits for the person is lit and asking, and a blocked step is 
 
 test("each exit is an arrow whose label names it, its when cut short and the times the run took it, and the exit taken last is marked", () => {
   draw(view("r-7k2m"));
-  const review = screen.getByRole("button", { name: "Exit review, when The tests pass., from implement to review, taken 1 time" });
+  const review = screen.getByRole("button", { name: "Exit review from implement to review. The tests pass. Taken 1 time." });
   expect(review).toHaveClass("elabel", "exit");
   expect(review).toHaveAttribute("data-edge", "implement>review");
   expect(review.querySelector(".cmd")).toHaveTextContent("review");
@@ -112,16 +112,16 @@ test("each exit is an arrow whose label names it, its when cut short and the tim
   expect(arrow("implement>review").getAttribute("marker-end")).toBe("url(#ah-last)");
 
   // A when longer than 24 characters shows cut, and the label's title and name hold it whole.
-  const changes = screen.getByRole("button", { name: "Exit changes, when The change needs more work., from review to implement" });
+  const changes = screen.getByRole("button", { name: "Exit changes from review to implement. The change needs more work." });
   expect(changes.querySelector(".xw")).toHaveTextContent("The change needs more w…");
-  expect(changes).toHaveAttribute("title", "Exit changes, when The change needs more work., from review to implement");
+  expect(changes).toHaveAttribute("title", "Exit changes from review to implement. The change needs more work.");
   expect(changes.querySelector(".cnt")).toBeNull();
   expect(arrow("review>implement")).not.toHaveClass("taken");
   expect(arrow("review>implement")).not.toHaveClass("last");
 
-  expect(screen.getByRole("button", { name: "Exit ship, from review to verify" })).toHaveAttribute("data-edge", "review>verify");
-  expect(screen.getByRole("button", { name: "Exit pass, from verify to done" })).toHaveAttribute("data-edge", "verify>done:");
-  expect(screen.getByRole("button", { name: "Exit fail, when The checks fail., from verify to implement" })).toHaveAttribute("data-edge", "verify>implement");
+  expect(screen.getByRole("button", { name: "Exit ship from review to verify." })).toHaveAttribute("data-edge", "review>verify");
+  expect(screen.getByRole("button", { name: "Exit pass from verify to done." })).toHaveAttribute("data-edge", "verify>done:");
+  expect(screen.getByRole("button", { name: "Exit fail from verify to implement. The checks fail." })).toHaveAttribute("data-edge", "verify>implement");
 });
 
 test("an exit the run took before the last one is marked taken, with its own arrowhead", () => {
@@ -131,8 +131,17 @@ test("an exit the run took before the last one is marked taken, with its own arr
   draw({ ...run, frame: { ...run.frame, steps: [implement!, sentBack, verify!] } });
   expect(arrow("review>implement")).toHaveClass("taken");
   expect(arrow("review>implement").getAttribute("marker-end")).toBe("url(#ah-taken)");
-  expect(screen.getByRole("button", { name: "Exit changes, when The change needs more work., from review to implement, taken 2 times" })).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Exit changes from review to implement. The change needs more work. Taken 2 times." })).toBeInTheDocument();
   expect(arrow("implement>review")).toHaveClass("last");
+});
+
+test("a when that is not a sentence follows its exit as a clause in the label's name and title", () => {
+  const run = view("r-7k2m");
+  const [implement, review, verify] = run.frame.steps;
+  const clause = { ...review!, exits: review!.exits.map((exit) => (exit.name === "ship" ? { ...exit, when: "the review passes", taken: 2 } : exit)) };
+  draw({ ...run, frame: { ...run.frame, steps: [implement!, clause, verify!] } });
+  const ship = screen.getByRole("button", { name: "Exit ship from review to verify, when the review passes. Taken 2 times." });
+  expect(ship).toHaveAttribute("title", "Exit ship from review to verify, when the review passes. Taken 2 times.");
 });
 
 test("an exit to done ends at its frame's done, which lights once the run is done", () => {
@@ -140,7 +149,7 @@ test("an exit to done ends at its frame's done, which lights once the run is don
   const done = document.querySelector('button.node.end[data-done=""]');
   expect(done).toHaveClass("done-lit");
   expect(arrow("build>done:")).toHaveClass("last");
-  expect(screen.getByRole("button", { name: "Exit done, from build to done, taken 1 time" })).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Exit done from build to done. Taken 1 time." })).toBeInTheDocument();
 });
 
 test("the done of a run at work does not light", () => {
@@ -163,7 +172,7 @@ test("a workflow step opens in place round its frame, with the frame's steps, ex
   expect(arrow("wrap-up.1/summary>wrap-up.1/check")).toHaveClass("e");
   expect(arrow("wrap-up.1/check>done:wrap-up.1")).toHaveClass("e");
   expect(document.querySelector('button.node.end[data-done="wrap-up.1"]')).not.toBeNull();
-  expect(screen.getByRole("button", { name: "Exit fail, when The check fails., from check to summary" })).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Exit fail from check to summary. The check fails." })).toBeInTheDocument();
 
   const open = placeOf("wrap-up");
   for (const id of ["wrap-up.1/summary", "wrap-up.1/check", "done:wrap-up.1"]) {
@@ -211,7 +220,7 @@ test("a click on a step selects it, and a click on a label selects its exit", as
   const onSelect = draw(view("r-7k2m"));
   await user.click(stepBox("review"));
   expect(onSelect).toHaveBeenLastCalledWith({ step: "review" });
-  await user.click(screen.getByRole("button", { name: /^Exit review, when/ }));
+  await user.click(screen.getByRole("button", { name: /^Exit review from implement to review\./ }));
   expect(onSelect).toHaveBeenLastCalledWith({ from: "implement", to: "review" });
 });
 
