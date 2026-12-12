@@ -5,14 +5,14 @@
 // the API's sentence.
 
 import { createInterface } from "node:readline";
-import type { RunView, ShownStatus, StartRequest } from "@sous-run/sdk";
+import type { RunView, ShownStatus, StartRequest, Waits } from "@sous-run/sdk";
 import type { Client } from "@sous-run/sdk/node";
 import { noArguments, parse } from "./args.js";
 import { approved, resumed, stopped, told } from "./control.js";
 import { checkRequest } from "./files.js";
 import { agentEntry, client, VERSION } from "./home.js";
 import { waitFor, type Command } from "./runs.js";
-import { waitResult } from "./show.js";
+import { sousAsks, waitResult } from "./show.js";
 
 /** The protocol versions sous speaks, newest first. A client that asks for another gets the first. */
 const PROTOCOL_VERSIONS = ["2025-11-25", "2025-06-18", "2025-03-26"];
@@ -153,10 +153,13 @@ function startOf(args: Args, project: string): StartRequest {
   return { project, workflow: workflow!, inputs, ...handsOff };
 }
 
+/** A wait as the MCP answers give it: the question sous asks reads "sous asks about <entry>:" (decision 107). */
+const shown = <T extends Waits>(wait: T): T => (wait.from === "sous" ? { ...wait, text: sousAsks(wait) } : wait);
+
 /** wait_run's answer: the result of design 7.5, with each exit of a wait by its name. */
 function waited(view: RunView) {
   const result = waitResult(view);
-  return { ...result, waits: result.waits.map((wait) => ({ ...wait, ...(wait.exits ? { exits: wait.exits.map((exit) => exit.name) } : {}) })) };
+  return { ...result, waits: result.waits.map((wait) => ({ ...shown(wait), ...(wait.exits ? { exits: wait.exits.map((exit) => exit.name) } : {}) })) };
 }
 
 /** A file's text, cut at CUT characters with a line that says so. */
@@ -180,10 +183,13 @@ async function callTool(sous: () => Promise<Client>, name: string, args: Args): 
     case "list_runs": {
       const status = maybe(name, args, "status") as ShownStatus | undefined;
       const only = maybe(name, args, "project");
-      return asJson(await (await sous()).runs.list({ ...(only !== undefined ? { project: only } : {}), ...(status !== undefined ? { status } : {}) }));
+      const rows = await (await sous()).runs.list({ ...(only !== undefined ? { project: only } : {}), ...(status !== undefined ? { status } : {}) });
+      return asJson(rows.map((row) => ({ ...row, waits: row.waits.map(shown) })));
     }
-    case "get_run":
-      return asJson(await (await sous()).runs.get(need(name, args, "run")));
+    case "get_run": {
+      const view = await (await sous()).runs.get(need(name, args, "run"));
+      return asJson({ ...view, waits: view.waits.map(shown) });
+    }
     case "wait_run": {
       const run = need(name, args, "run");
       const given = args.timeout_seconds ?? WAIT_SECONDS;

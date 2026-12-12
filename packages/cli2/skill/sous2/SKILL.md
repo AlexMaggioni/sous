@@ -80,6 +80,9 @@ A step that asks waits for an answer. Ask the user, then pass their words on:
 sous2 tell <run> build.1 "Use SQLite."
 ```
 
+When a step ends three turns in a row without calling handoff, sous asks the user about it, and
+`sous2 status` shows "sous asks about build.1:". Answer it with `tell` too.
+
 An approval waits for the user to pick an exit. Show them the files it lists, then:
 
 ```sh

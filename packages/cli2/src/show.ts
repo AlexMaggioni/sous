@@ -17,9 +17,12 @@ const EXIT: Record<ShownStatus, number> = { done: 0, failed: 1, interrupted: 1, 
 /** How many events `status <run>` shows at its end. */
 const LAST_EVENTS = 5;
 
+/** The question sous asks about an entry, as the CLI and the MCP answers show it (decision 107). */
+export const sousAsks = (wait: Waits): string => `sous asks about ${wait.entry}: ${wait.text}`;
+
 /** The line of what a run waits for: a question, or an approval with its exits. */
 function waitLine(wait: Waits): string {
-  if (wait.kind === "question") return `${wait.entry} asks: ${wait.text}`;
+  if (wait.kind === "question") return wait.from === "sous" ? sousAsks(wait) : `${wait.entry} asks: ${wait.text}`;
   return `${wait.entry} needs approval: ${wait.text} Exits: ${(wait.exits ?? []).map((exit) => exit.name).join(", ")}.`;
 }
 
