@@ -221,6 +221,28 @@ test("status --tree shows the frames of a workflow step, and log -f follows the 
   assert.deepEqual(Object.values(await w.sous("wait", id)), [0, "Fixed the bug.\n", ""]);
 });
 
+test("on a flat workflow, log -f prints the entry, the handoff and the end, then exits, status --tree shows the step with its entry, and wait exits 0", async (t) => {
+  const w = await world(t, [{ match: "Fix the bug", calls: [handoff("Fixed the bug.")], hold: "go" }]);
+  w.write(".sous/workflows/fix.yaml", "steps:\n  - id: fix\n    prompt: Fix the bug.\n");
+  const id = await start(w, "fix", "--place", "folder");
+  const follow = w.start({}, "log", id, "-f");
+  let followed = "";
+  follow.stdout!.setEncoding("utf8").on("data", (chunk: string) => (followed += chunk));
+  const ended = new Promise<number | null>((done) => follow.on("close", done));
+  await w.until("log -f to print the entry of fix", () => /\n#\d+ {2}\S+ {2}entered fix\.1\n/.test(`\n${followed}`));
+
+  const running = lines((await w.sous("status", id, "--tree")).out);
+  assert.ok(running.includes("  fix  running  (fix.1 running)"), running.join("\n"));
+
+  writeFileSync(join(w.dir, "go"), "");
+  assert.equal(await ended, 0, followed);
+  assert.match(followed, /\n#\d+ {2}\S+ {2}handoff from fix\.1 to done, exit done\n {4}Fixed the bug\.\n/);
+  assert.match(followed, /\n#\d+ {2}\S+ {2}status done\n$/);
+  const done = lines((await w.sous("status", id, "--tree")).out);
+  assert.ok(done.includes("  fix  done  (fix.1 done)"), done.join("\n"));
+  assert.deepEqual(Object.values(await w.sous("wait", id)), [0, "Fixed the bug.\n", ""]);
+});
+
 test("an agent's own tell, with SOUS_RUN_ID and SOUS_ENTRY of the run, names the entry it came from, and the person's names none", async (t) => {
   const w = await world(t, [{ match: "Wait here", hold: "never-made", calls: [] }]);
   const id = await start(w, "Wait here.", "--place", "folder");
