@@ -104,7 +104,10 @@ test("a look while the worker ends the run sends nothing and waits for no lock, 
   holder.stdout.on("data", (chunk: Buffer) => (said += chunk.toString()));
   await w.until("the holder to write the status event under the run's lock", () => said.includes("holding\n"));
   assert.deepEqual(watch.look(), [], "the end is half written, so the look leaves the done event to the next look");
-  assert.ok(!said.includes("done\n"), "the look took no lock, so the holder still holds it");
+  // A lock file starts with the id of the process that holds it. Had the look waited for the lock,
+  // the holder would have let go of it by now.
+  const lockedBy = () => (existsSync(w.run(id).lock) ? Number.parseInt(readFileSync(w.run(id).lock, "utf8"), 10) : undefined);
+  assert.equal(lockedBy(), holder.pid, "the look waited for no lock, so the holder still holds the run's lock");
   writeFileSync(go, "");
   await w.until("the holder to write the result and let go of the lock", () => said.includes("done\n"));
   assert.deepEqual(watch.look(), [{ run: id, status: "done", title: "hello", text: "Said hello." }]);

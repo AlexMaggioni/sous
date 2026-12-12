@@ -2,10 +2,11 @@
 // 8.1, 5.2 part 3 and 17.3): a workflow step runs its nested workflow as a child frame and the step
 // after it gets the last step's message and artifacts, two levels deep too, the child's first step
 // gets what the workflow step received and its inputs, a question, an approval and a cap inside a
-// child are the run's and take the entry's path, a join opens an entry inside a child and the
-// overseer's session, a kill and a stop inside a child go on in the same session after a resume,
-// each entry of a workflow step is a new child frame with sessions and caps of its own, and the
-// views show the child frame under the workflow step's entry.
+// child are the run's and take the entry's path, a child that ends at an approval with no note
+// leaves no message (decision 115), each workflow's agent steps get its own context (decision 114),
+// a join opens an entry inside a child and the overseer's session, a kill and a stop inside a child
+// go on in the same session after a resume, each entry of a workflow step is a new child frame with
+// sessions and caps of its own, and the views show the child frame under the workflow step's entry.
 
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -358,6 +359,96 @@ test("an approval inside a nested workflow waits with its path, approve takes th
     ["notes.1", "notes.1/approve.2", "notes.1/draft.2", "approve"],
     ["", "publish.1", "notes.1", "publish"],
   ]);
+});
+
+test("a nested workflow that ends at an approval taken with no note: the step after the workflow step reads that its last step left no message (decision 115)", async (t) => {
+  const w = world(t, [
+    { match: "Draft the notes\\.$", calls: [handoff("The notes are drafted.")] },
+    { match: "Publish the notes\\.$", calls: [handoff("Published.")] },
+  ]);
+  const shipping = plan("shipping", [agent("draft", "Draft the notes.", { exits: [exit("approve")] }), approval("approve", "Ship the release?", [exit("ship", "done")])]);
+  const p = plan("release", [workflow("notes", shipping, { exits: [exit("publish")] }), agent("publish", "Publish the notes.")]);
+  const { id } = startRun(w.home, p, { project: w.projectDir });
+  assert.equal(await w.settled(id), "waiting");
+  assert.equal(approveRun(w.home, id, { entry: "notes.1/approve", exit: "ship" }), "Chose the exit ship at notes.1/approve.1.");
+  assert.equal(await w.settled(id), "done");
+
+  assert.equal(
+    noteOf(turnOf(w, "Publish the notes.")),
+    [
+      "You are in the step publish of the workflow release. This is entry 1.",
+      "",
+      "The workflow step notes ended. Its last step left no message.",
+      "",
+      "When the work of this step is done, call the tool handoff with your message. It ends the run, as its result.",
+      "",
+      "The task of this step follows.",
+    ].join("\n"),
+  );
+});
+
+test("a nested workflow's agent steps get that workflow's context, and the outer workflow's steps get the outer one's, before and after the child (decision 114)", async (t) => {
+  const w = world(t, [
+    { match: "Prepare the release\\.$", calls: [handoff("Prepared.")] },
+    { match: "Draft the notes\\.$", calls: [handoff("Drafted.")] },
+    { match: "Publish the notes\\.$", calls: [handoff("Published.")] },
+  ]);
+  const shipping = plan("shipping", [agent("draft", "Draft the notes.")], "Write the notes for users, not for developers.");
+  const p = plan(
+    "release",
+    [agent("prepare", "Prepare the release.", { exits: [exit("notes")] }), workflow("notes", shipping, { exits: [exit("publish")] }), agent("publish", "Publish the notes.")],
+    "Ship version 2 of the app.",
+  );
+  const { id } = startRun(w.home, p, { project: w.projectDir });
+  assert.equal(await w.settled(id), "done");
+
+  const outer = ["The context of this run:", "", "Ship version 2 of the app.", "", "---", ""];
+  assert.equal(
+    noteOf(turnOf(w, "Prepare the release.")),
+    [
+      ...outer,
+      "You are in the step prepare of the workflow release. This is entry 1.",
+      "",
+      "When the work of this step is done, call the tool handoff with your message. It goes to the step notes.",
+      "",
+      "The task of this step follows.",
+    ].join("\n"),
+  );
+  assert.equal(
+    noteOf(turnOf(w, "Draft the notes.")),
+    [
+      "The context of this run:",
+      "",
+      "Write the notes for users, not for developers.",
+      "",
+      "---",
+      "",
+      "You are in the step draft of the workflow shipping. This is entry 1.",
+      "",
+      "The step prepare handed off to this step with this message:",
+      "",
+      "Prepared.",
+      "",
+      "When the work of this step is done, call the tool handoff with your message. It ends the workflow shipping, as its result.",
+      "",
+      "The task of this step follows.",
+    ].join("\n"),
+  );
+  assert.equal(
+    noteOf(turnOf(w, "Publish the notes.")),
+    [
+      ...outer,
+      "You are in the step publish of the workflow release. This is entry 1.",
+      "",
+      "The workflow step notes ended. Its last step said:",
+      "",
+      "Drafted.",
+      "",
+      "When the work of this step is done, call the tool handoff with your message. It ends the run, as its result.",
+      "",
+      "The task of this step follows.",
+    ].join("\n"),
+  );
 });
 
 test("a cap inside a nested workflow blocks the run at the entry's path, and a resume allows one more entry in the child", async (t) => {
