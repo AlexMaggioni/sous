@@ -27,10 +27,11 @@
 //
 // The entry's entry.json adds up each turn's tokens and its own cost, the session's reported cost
 // less the last one the state keeps for the session. The overseer's input.md gets its note and
-// each question once the program has it.
+// each question once the program has it. The transcript's line of the turn's message holds the
+// note and the prompt, as the agent got them, though the harness writes the prompt alone.
 
 import { filesToRead } from "./artifacts.js";
-import { addUsage, appendInput, appendTranscript, updateEntry, writeInput, type Usage } from "./entries.js";
+import { addUsage, appendInput, appendTranscript, updateEntry, writeInput, type HistoryLine, type Usage } from "./entries.js";
 import { fillServers, runEnv } from "./env.js";
 import type { Emit } from "./events.js";
 import { personEnv } from "./home.js";
@@ -179,6 +180,14 @@ export async function runTurn(ctx: Ctx, key: string): Promise<void> {
       if (shaped.context) session.context = true;
     });
 
+  // The harness writes the turn's message as its first line, the prompt without the note.
+  let noted = shaped.note === undefined;
+  const whole = (line: HistoryLine): HistoryLine => {
+    if (noted || line.role !== "user" || line.kind !== "text" || line.text !== shaped.prompt) return line;
+    noted = true;
+    return { ...line, text: `${shaped.note}\n\n${shaped.prompt}` };
+  };
+
   const env = { ...runEnv(ctx.record), SOUS_RUN_ID: ctx.record.id, SOUS_ENTRY: key };
   const folder = key === OVERSEER ? ctx.record.folder : folderOf(ctx.record.folder, ctx.state, key);
   const place = placeFor(ctx, key);
@@ -213,7 +222,7 @@ export async function runTurn(ctx: Ctx, key: string): Promise<void> {
       {
         session: (id) => (sessionId = id),
         model: (name) => (model = name),
-        history: (line) => appendTranscript(ctx.run, key, turn, line),
+        history: (line) => appendTranscript(ctx.run, key, turn, whole(line)),
         steer: (send) => {
           if (send) live.send = send;
           else delete live.send;
