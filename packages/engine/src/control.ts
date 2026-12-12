@@ -19,6 +19,7 @@ import { Missing, Problem, Usage } from "./errors.js";
 import { appendEvents, change, readEvents } from "./events.js";
 import { keptEnv, type HomePaths } from "./home.js";
 import { alive } from "./lock.js";
+import { seatOf } from "./machine.js";
 import { openApproval } from "./move.js";
 import type { AgentStep, Plan } from "./plan.js";
 import type { RunRecord } from "./record.js";
@@ -303,8 +304,8 @@ export function sessionIdOf(run: RunPaths, record: RunRecord, state: RunState, p
 
 /**
  * Marks an entry's session as held by process `pid`, as sous join does before it opens the session.
- * A worker that runs cuts the entry's turn, closes its program, and writes the hold given. With no
- * worker, the hold is given at once. It answers { given: true } once the hold is given, so the
+ * When the entry is the one at work or the overseer, a worker that runs cuts the entry's turn,
+ * closes its program, and writes the hold given. Otherwise the hold is given at once. It answers { given: true } once the hold is given, so the
  * caller may open the session: when the worker gave it, or when the worker ended, since then no
  * program has the session open. When the hold is not given within `waitMs`, it answers
  * { given: false }, the hold stays marked, and the caller asks again with the same pid. A call of
@@ -326,7 +327,7 @@ export async function holdEntry(home: HomePaths, id: string, request: HoldReques
     const hold = readHold(run);
     if (hold && alive(hold.pid) && hold.pid !== request.pid) throw new Problem(`Process ${hold.pid} holds the session of ${hold.entry} already.`);
     if (hold?.entry === path && hold.pid === request.pid) return path;
-    const worker = shownStatus(now) === "running" && state.frames[""]?.current?.path === path;
+    const worker = shownStatus(now) === "running" && seatOf(state, path) !== undefined;
     writeHold(run, { entry: path, pid: request.pid, ...(worker ? {} : { given: true as const }) });
     if (!worker) startOver(run, path);
     return path;
@@ -335,14 +336,13 @@ export async function holdEntry(home: HomePaths, id: string, request: HoldReques
 }
 
 /**
- * Starts the count of turns with no handoff of entry `path` over, when it is the entry at work, for
- * a hold given while no worker runs (decision 107). Called under the run's lock.
+ * Starts the count of turns with no handoff of entry `path` over, when it is the entry at work or
+ * the overseer, for a hold given while no worker runs (decision 107). Called under the run's lock.
  */
 function startOver(run: RunPaths, path: string): void {
-  const current = readState(run).frames[""]?.current;
-  if (current?.path !== path || current.bare === undefined) return;
+  if (seatOf(readState(run), path)?.bare === undefined) return;
   change(run, (state) => {
-    delete state.frames[""]!.current!.bare;
+    delete seatOf(state, path)!.bare;
   });
 }
 
