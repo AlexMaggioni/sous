@@ -267,8 +267,8 @@ function keeper<T>(keptMs: number, now: () => number, kept: (answer: T) => boole
   };
 }
 
-/** The lists of models of the programs, each kept five minutes. */
-export const modelLists = (now: () => number = Date.now) => keeper<string[]>(MODELS_KEPT_MS, now);
+/** The lists of models of the programs, each kept five minutes. An empty list counts as a failed ask, so it is not kept. */
+export const modelLists = (now: () => number = Date.now) => keeper<string[]>(MODELS_KEPT_MS, now, (list) => list.length > 0);
 
 /**
  * The programs' answers on their logins, each kept one minute. "unknown" comes from a check that

@@ -32,9 +32,10 @@ const lineOf = (avatar: Avatar, harness: AgentView["harness"]) =>
 
 /**
  * The Avatar row of an agent: the avatar, "shape, color" with the keys sous picked, and the avatar
- * line as the file writes it, even a half-bad one. With none, it shows the line that would set this
- * avatar in the agent file's syntax. The swatches mark the shown shape and color with .on. They are
- * a focusable group whose hint says a pick comes with editing (G12).
+ * line as the file writes it, even a half-bad one, with all the lines of a block. With none, it
+ * shows the line that would set this avatar in the agent file's syntax. The swatches mark the
+ * shown shape and color with .on. They are a focusable group whose hint says a pick comes with
+ * editing (G12).
  */
 export function AvatarBlock({ name, avatar: served, harness }: { name: string; avatar: ViewAvatar; harness: AgentView["harness"] }) {
   const letter = name.charAt(0).toUpperCase();

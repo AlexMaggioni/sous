@@ -453,7 +453,8 @@ a.chip:hover { background: var(--bg-selected); }
 .check-line { display: flex; align-items: center; gap: 8px; }
 
 .av-row { display: flex; align-items: center; gap: 12px; }
-.av-row .mono { margin-top: 2px; }
+/* An avatar written as a block shows its lines as the file writes them (decision 101). */
+.av-row .mono { margin-top: 2px; white-space: pre-wrap; }
 .swatches { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin-top: 10px; cursor: not-allowed; }
 .swatches .sw { width: 32px; height: 32px; display: inline-grid; place-items: center; border-radius: 8px; border: 1px solid transparent; opacity: 0.55; }
 .swatches .sw.on { opacity: 1; border-color: var(--border-strong); background: var(--bg-raised); }

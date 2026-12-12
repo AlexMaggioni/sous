@@ -107,7 +107,7 @@ export function RunGraph({ run, selection, lit, onSelect }: RunGraphProps) {
   const flow = useMemo(() => flowOf(run, layout, selection, lit, onSelect), [run, layout, selection, lit, onSelect]);
   const root = useRef<HTMLDivElement>(null);
 
-  // After the run's first layout, the canvas scrolls once to the step at work.
+  // After the run's first layout, the canvas scrolls once to the step at work, else to the first step.
   const centered = useRef<string | null>(null);
   useEffect(() => {
     if (centered.current === run.id) return;

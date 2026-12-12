@@ -178,19 +178,38 @@ function inlineServers(value: unknown, file: string, problems: string[]): Record
   return Object.keys(servers).length ? servers : undefined;
 }
 
+/** `lines` with each line's trailing spaces cut, up to the last line that is not blank or a comment. */
+function asWritten(lines: string[]): string[] {
+  const cut = lines.map((one) => one.trimEnd());
+  while (cut.length > 1 && /^\s*(#.*)?$/.test(cut.at(-1) as string)) cut.pop();
+  return cut;
+}
+
 /**
- * The first line of `source` that sets the avatar, as the file writes it: in a frontmatter, the line
- * that starts with `avatar:`, and in a Codex file, the line that starts with `avatar =` before the
- * first table. Carried from linesOf in packages/cli/src/catalog.ts.
+ * The lines of `source` that set the avatar, as the file writes them, joined with newlines
+ * (decision 101). In a frontmatter, the line that starts with `avatar:` and, for a block, each
+ * indented line under it. In a Codex file, the lines that start with `avatar =` or `avatar.`
+ * before the first table, and an `[avatar]` table with its lines. Carried from linesOf in
+ * packages/cli/src/catalog.ts, which kept the first line only.
  */
 function avatarLineOf(source: string, format: AgentFormat): string | undefined {
   if (format === "codex") {
     const lines = source.split(/\r?\n/);
-    const tables = lines.findIndex((one) => /^\s*\[/.test(one));
-    return (tables < 0 ? lines : lines.slice(0, tables)).find((one) => /^avatar\s*=/.test(one))?.trimEnd();
+    const isTable = (one: string) => /^\s*\[/.test(one);
+    const tables = lines.findIndex(isTable);
+    const top = (tables < 0 ? lines : lines.slice(0, tables)).filter((one) => /^avatar\s*[=.]/.test(one));
+    const start = lines.findIndex((one) => /^\s*\[\s*avatar\s*\]\s*(#.*)?$/.test(one));
+    const end = start < 0 ? -1 : lines.findIndex((one, index) => index > start && isTable(one));
+    const table = start < 0 ? [] : lines.slice(start, end < 0 ? undefined : end);
+    const found = [...top.map((one) => one.trimEnd()), ...(table.length ? asWritten(table) : [])];
+    return found.length ? found.join("\n") : undefined;
   }
-  const front = /^\uFEFF?---[ \t]*\r?\n([\s\S]*?)\r?\n---/.exec(source)?.[1] ?? "";
-  return front.split(/\r?\n/).find((one) => /^avatar\s*:/.test(one))?.trimEnd();
+  const front = (/^\uFEFF?---[ \t]*\r?\n([\s\S]*?)\r?\n---/.exec(source)?.[1] ?? "").split(/\r?\n/);
+  const start = front.findIndex((one) => /^avatar\s*:/.test(one));
+  if (start < 0) return undefined;
+  const after = front.slice(start + 1);
+  const under = after.findIndex((one) => !/^([ \t]|$)/.test(one));
+  return asWritten([front[start] as string, ...(under < 0 ? after : after.slice(0, under))]).join("\n");
 }
 
 /**
