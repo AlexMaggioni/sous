@@ -14,7 +14,7 @@
 // list, which the files ticket reads.
 
 import { execFileSync } from "node:child_process";
-import { cpSync, existsSync, mkdirSync, statSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, realpathSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
 
 /** Where a run works. */
@@ -36,6 +36,13 @@ function topOf(dir: string): string | undefined {
     return undefined;
   }
 }
+
+/**
+ * The path of the folder `dir` from the repository's top folder `top`, as topOf gives it. git prints
+ * the top folder as its real path, so both are compared by their real paths: a home or a project
+ * reached through a symlink still gives the subfolder, or none.
+ */
+const fromTop = (top: string, dir: string): string => relative(realpathSync(top), realpathSync(dir));
 
 /** True when the folder is in a git repository with a commit, so a worktree can branch from its HEAD. */
 export function hasCommit(dir: string): boolean {
@@ -105,7 +112,7 @@ export function makePlace(id: string, projectDir: string, worktrees: string, wan
     const said = (error as { stderr?: string }).stderr?.trim() || (error as Error).message;
     throw new Error(`Could not make the run's worktree in ${dir}: ${said}`);
   }
-  return { folder: join(dir, relative(top, projectDir)), place: "worktree", branch };
+  return { folder: join(dir, fromTop(top, projectDir)), place: "worktree", branch };
 }
 
 /** True when the repository at `top` has the branch `branch`. */
@@ -141,7 +148,7 @@ export function takeWorktree(id: string, from: string, worktrees: string): Place
   const branch = `sous/${id}`;
   const dir = join(worktrees, id);
   if (top === undefined || !hasBranch(top, branch)) return makePlace(id, from, worktrees, "worktree");
-  const place: Place = { folder: join(dir, relative(top, from)), place: "worktree", branch };
+  const place: Place = { folder: join(dir, fromTop(top, from)), place: "worktree", branch };
   if (gitPlace(dir)?.branch === branch) return place;
   const [other] = checkouts(top, branch);
   if (other !== undefined) throw new Error(`Could not make the run's worktree in ${dir}: the branch ${branch} is checked out in ${other}.`);
