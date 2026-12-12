@@ -1773,13 +1773,16 @@ Each choice the scope left open, the option taken, and why.
      for decision 95's counts, starts each program at most once, and only when its list is older
      than five minutes. A login check follows the same rule, kept one minute, so a person who
      just logged in sees it soon. A failed or timed-out ask is not kept. `GET /doctor` always asks
-     afresh and keeps the new answer, since the person runs it to see the state now.
+     afresh and keeps the new answer, since the person runs it to see the state now. An empty
+     model list counts as a failed ask.
 101. An agent's avatar says which of its keys sous picked from the name (`picked`), and carries the
      avatar line as written in the file (`line`), so the agent page shows both as it did before.
+     An avatar written as a block carries all its lines.
 102. `Waits` carries the agent's name, so a needs card draws the same letter as the run's page,
      from the agent and not from the step.
 103. `GET /catalog?project=<folder>` answers 404 "There is no folder at <folder>." when the folder
-     is missing, and Start says so under Another folder.
+     is missing. Start says so for any folder it would start in, typed under Another folder or
+     picked from the list.
 104. `DELETE /runs/<id>`, the discard, answers `{ notes }`, the lines sous adds to the reply, such as a
      failed teardown (decision 48). `sous discard` prints them. The join answer also carries the
      harness's `notes`, and `sous join` prints them as it does today.
@@ -1794,6 +1797,9 @@ Each choice the scope left open, the option taken, and why.
      Today's engine sends "Continue" with no end, which costs a turn each time. This is not a
      limit on time or spend: it stops a loop only the person can untangle.
 108. A resume writes a status event, so the log shows the run running again.
+109. Start's agent select names its empty choice "None, a plain session", since a defaults layer
+     may set the harness to Codex. The view design's "None, a plain Claude Code session" is from
+     before the layers.
 
 ## 16. Risks and what is left out
 
