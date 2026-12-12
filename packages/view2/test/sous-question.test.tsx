@@ -2,6 +2,7 @@ import type { RunView } from "@sous-run/sdk";
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, expect, test, vi } from "vitest";
+import { router } from "../src/router.tsx";
 import { acts, homeWith, openAt, rowOf } from "./helpers/app.tsx";
 import { QUESTION, runViews } from "./helpers/run-views.ts";
 
@@ -27,7 +28,7 @@ const sousAsks: RunView = {
 };
 const views = { ...runViews, [sousAsks.id]: sousAsks };
 
-test("Home's needs card reads sous asks about decide.1, then the bare text, and its answer is a tell to decide.1", async () => {
+test("Home's needs card reads sous asks about decide.1, then the bare text, its answer is a tell to decide.1, and its title opens the run", async () => {
   const user = userEvent.setup();
   openAt("/", homeWith([rowOf(sousAsks)]));
   const main = within(await screen.findByRole("main"));
@@ -40,6 +41,9 @@ test("Home's needs card reads sous asks about decide.1, then the bare text, and 
   await user.type(within(card).getByRole("textbox", { name: "Your answer" }), "Use SQLite.");
   await user.click(within(card).getByRole("button", { name: "Send answer" }));
   await waitFor(() => expect(acts()).toEqual([expect.objectContaining({ method: "POST", path: "/api/v1/runs/r-3f9a/tell", body: { text: "Use SQLite.", entry: "decide.1" } })]));
+
+  await user.click(within(card).getByRole("link", { name: sousAsks.title }));
+  await waitFor(() => expect(router.state.location.href).toBe("/runs/r-3f9a"));
 });
 
 test("the strip under the run's canvas and the thread's row read sous asks about decide.1, then the bare text, and the box answers it with a tell", async () => {
