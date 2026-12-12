@@ -75,6 +75,22 @@ test("a script that is stopped ends with its whole process group, and keeps only
   assert.ok(Date.now() - started < 10_000);
   assert.ok(pid > 0);
   const child = Number(readFileSync(pidFile, "utf8"));
+  // runScript gives its result once every process of the group has closed the output pipes, so the
+  // child has ended by then. kill(pid, 0) still answers for an ended process until it is reaped.
+  // The child's parent, the script's shell, ended in the same stop, so launchd, or init on Linux,
+  // reaps the child, and on a loaded machine that can come a few milliseconds after runScript's
+  // result. The test waits for it, with a bound far below the 30 seconds a child the stop missed
+  // would sleep.
+  const reaped = Date.now() + 5_000;
+  for (;;) {
+    try {
+      process.kill(child, 0);
+    } catch {
+      break;
+    }
+    if (Date.now() > reaped) break;
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  }
   assert.throws(() => process.kill(child, 0), "the script's child ended with it");
 
   const long = await runScript("head -c 250000 /dev/zero | tr '\\0' a; printf END", { cwd: dir, stdin: "", env: { PATH: "/usr/bin:/bin" } });
