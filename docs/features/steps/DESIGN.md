@@ -1743,6 +1743,9 @@ Each choice the scope left open, the option taken, and why.
     other text its first line.
 93. The client's `artifacts.read` answers `{ type, data }`, with `data` an `ArrayBuffer`, which
     Node.js and a browser both read.
+94. The step panel offers Message only on an entry that is not done: running, waiting, blocked,
+    stopped or failed. The engine refuses a tell to an entry that ended, so a done entry's panel
+    has no Message.
 
 ## 16. Risks and what is left out
 
