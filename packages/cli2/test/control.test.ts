@@ -278,6 +278,25 @@ test("status --tree lists a helper as a frame under the entry that started it, w
   assert.deepEqual(Object.values(await w.sous("wait", id)), [0, "Used the result.\n", ""]);
 });
 
+test("under helpers ask, approve takes the helper's frame path and says it, and log names the helper in the approval and in the choice", async (t) => {
+  const w = await world(t, [
+    { match: "The helper scout is done", calls: [handoff("Used the result.")] },
+    { match: "Implement the ticket\\.$", calls: [{ tool: "start", args: { name: "scout", prompt: "Find the parser." } }] },
+    { match: "Find the parser\\.$", calls: [handoff("Found it.")] },
+  ]);
+  w.write(".sous/workflows/ticket.yaml", "steps:\n  - id: implement\n    prompt: Implement the ticket.\n    helpers: ask\n");
+  const id = await start(w, "ticket", "--place", "folder");
+  assert.equal((await w.sous("wait", id)).code, 3);
+  const shown = lines((await w.sous("status", id)).out);
+  assert.ok(shown.includes(`  sous2 approve ${id} implement.1/~scout [--exit approve|refuse] [--note "<text>"]`), shown.join("\n"));
+
+  assert.deepEqual(Object.values(await w.sous("approve", id, "implement.1/~scout")), [0, "Chose the exit approve at implement.1/~scout.\n", ""]);
+  assert.deepEqual(Object.values(await w.sous("wait", id)), [0, "Used the result.\n", ""]);
+  const log = lines((await w.sous("log", id)).out);
+  assert.ok(log.some((line) => line.endsWith("  approval at implement.1 to start the helper scout, exits approve, refuse")), log.join("\n"));
+  assert.ok(log.some((line) => line.endsWith("  approved the helper implement.1/~scout, exit approve")), log.join("\n"));
+});
+
 test("on a flat workflow, log -f prints the entry, the handoff and the end, then exits, status --tree shows the step with its entry, and wait exits 0", async (t) => {
   const w = await world(t, [{ match: "Fix the bug", calls: [handoff("Fixed the bug.")], hold: "go" }]);
   w.write(".sous/workflows/fix.yaml", "steps:\n  - id: fix\n    prompt: Fix the bug.\n");

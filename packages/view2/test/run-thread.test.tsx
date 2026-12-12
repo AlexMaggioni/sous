@@ -129,6 +129,22 @@ test("two questions that wait both show as asking you", async () => {
   expect(row(pane, "question", 0)).toHaveTextContent(ASK_CORRECTNESS);
 });
 
+test("a helper's approval that waits shows as one that waits for your approval", async () => {
+  const run = runViews["r-7k2m"]!;
+  const last = run.events.at(-1)!;
+  const text = "review.1 asks to start the helper scout.";
+  const approval: EventView = { kind: "approval", seq: last.seq + 1, at: last.at, frame: "", entry: "review.1", text, exits: ["approve", "refuse"], inputs: [], helper: "review.1/~scout" };
+  const exits = [
+    { name: "approve", to: "review.1/~scout", taken: 0 },
+    { name: "refuse", to: "review.1", taken: 0 },
+  ];
+  const waiting = { ...run, events: [...run.events, approval], waits: [{ kind: "approval" as const, entry: "review.1/~scout", text, since: last.at, exits, artifacts: [] }] };
+  const pane = await thread("/runs/r-7k2m", { ...runViews, "r-7k2m": waiting });
+  expect(row(pane, "approval")).toHaveClass("asks");
+  expect(row(pane, "approval").querySelector(".needs-t")).toHaveTextContent("waits for your approval");
+  expect(row(pane, "approval").querySelector(".exits-l")).toHaveTextContent("Starts the helper scout. Exits: approve, refuse");
+});
+
 /** An event with no seq, at or frame, of any kind. */
 type Body<E = EventView> = E extends EventView ? Omit<E, "seq" | "at" | "frame"> : never;
 
@@ -139,8 +155,9 @@ function withEveryKind(): Record<string, RunView> {
     { kind: "question", entry: "review.1", text: "Which date format?", to: "overseer" },
     { kind: "answer", entry: "review.1", text: "ISO 8601.", by: "overseer" },
     { kind: "tell", entry: "review.1", text: "Look at the footer.", by: "implement.1" },
-    { kind: "approval", entry: "review.1", text: "Old approval.", exits: ["ship"], inputs: [], helper: "scout" },
+    { kind: "approval", entry: "review.1", text: "Old approval.", exits: ["ship"], inputs: [], helper: "review.1/~scout" },
     { kind: "approved", entry: "review.1", exit: "ship", note: "Go **now**." },
+    { kind: "approved", entry: "review.1", helper: "review.1/~scout", exit: "refuse", note: "Not now." },
     { kind: "script", entry: "review.1", phase: "step", command: "scripts/report.sh", code: 0, ms: 2400, changed: true, problems: ["It did not save report.json."] },
     { kind: "refused", entry: "review.1", why: "script", text: "lint failed" },
     { kind: "helper", entry: "review.1", name: "scout", what: "refused", why: "It is not in the step's helpers" },
@@ -163,6 +180,7 @@ test("each other kind of event has its own row and words", async () => {
   expect(row(pane, "approval")).toHaveTextContent("Starts the helper scout. Exits: ship");
   expect(row(pane, "approved")).toHaveTextContent("You picked ship at review.1.");
   expect(within(row(pane, "approved")).getByText("now").tagName).toBe("STRONG");
+  expect(row(pane, "approved", 1)).toHaveTextContent("You picked refuse for the helper scout of review.1.Not now.");
   const script = row(pane, "script", 2);
   expect(script).toHaveTextContent("The script scripts/report.sh of review.1 exited with code 0 in 2s. The agent changed the script file, and sous ran its own copy.");
   expect(within(script).getByRole("listitem")).toHaveTextContent("It did not save report.json.");
