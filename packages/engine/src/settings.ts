@@ -247,15 +247,16 @@ export type Login = "yes" | "no" | "unknown";
 /**
  * Answers of the programs, kept by program and file: the answer of `program` at `path`, which `ask`
  * gives. An answer is kept `keptMs` from when it was asked, and calls that come while it is asked
- * share it, so a program starts at most once in that time (decision 100). A failed ask, or an
- * answer `kept` refuses, is forgotten, so the next call asks again.
+ * share it, so a program starts at most once in that time (decision 100). A call `afresh` asks
+ * anyway, and its answer replaces the kept one. A failed ask, or an answer `kept` refuses, is
+ * forgotten, so the next call asks again.
  */
-function keeper<T>(keptMs: number, now: () => number, kept: (answer: T) => boolean = () => true): (program: Program, path: string, ask: () => Promise<T>) => Promise<T> {
+function keeper<T>(keptMs: number, now: () => number, kept: (answer: T) => boolean = () => true): (program: Program, path: string, ask: () => Promise<T>, afresh?: boolean) => Promise<T> {
   const answers = new Map<string, { at: number; answer: Promise<T> }>();
-  return (program, path, ask) => {
+  return (program, path, ask, afresh = false) => {
     const key = `${program}\n${path}`;
     const known = answers.get(key);
-    if (known && now() - known.at < keptMs) return known.answer;
+    if (!afresh && known && now() - known.at < keptMs) return known.answer;
     const asked = { at: now(), answer: ask() };
     answers.set(key, asked);
     const forget = () => {

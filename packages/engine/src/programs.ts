@@ -1,6 +1,7 @@
 // The adapter of each program with the path the user's config.json gives it, and what the programs
 // offer, which a start, a resume and a check test a model against. The lists of models are kept
-// for the whole process, so a program is asked at most once in five minutes (decision 100).
+// for the whole process, so a program is asked at most once in five minutes, except by the doctor,
+// which asks afresh (decision 100).
 
 import { createHarness, type Harness } from "@sous-run/harnesses";
 import { readConfig, type HomePaths } from "./home.js";
@@ -26,8 +27,8 @@ export function harnessOf(paths: HomePaths, program: Program): Harness {
 /** The lists of models that each reader in this process shares. */
 const lists = modelLists();
 
-/** The list of models of `program` at `path`, which `harness` gives, from the lists this process shares. */
-export const modelsOf = (program: Program, path: string, harness: Harness) => lists(program, path, () => harness.models());
+/** The list of models of `program` at `path`, which `harness` gives, from the lists this process shares, or asked `afresh`. */
+export const modelsOf = (program: Program, path: string, harness: Harness, afresh = false) => lists(program, path, () => harness.models(), afresh);
 
 /** What the programs offer, found with the paths the user's config.json gives, if it can be read. */
 export const offersOf = (paths: HomePaths) => offerReader((program) => harnessOf(paths, program), lists);

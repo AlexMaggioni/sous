@@ -2,7 +2,8 @@
 // ok or the problem with what to do. Each program's check asks it whether someone is logged in, with
 // `claude auth status` and `codex login status`, which call no model. When the program answers
 // neither yes nor no, the check says sous cannot tell, and does not fail. A yes or a no is kept one
-// minute for the whole process, and calls at the same time share it (decision 100).
+// minute for the whole process, and calls at the same time share it. The doctor asks each program
+// afresh for its models and its login, and keeps the new answers for the catalog (decision 100).
 
 import type { Doctor, DoctorCheck, HarnessRow } from "@sous-run/sdk";
 import { execFile } from "node:child_process";
@@ -64,8 +65,8 @@ async function askLogin(program: Program, path: string): Promise<Login> {
 /** The answers on the logins that each check in this process shares. */
 const logins = loginChecks();
 
-/** Whether someone is logged in to `program` at `path`, from the answers this process shares. */
-const loginOf = (program: Program, path: string) => logins(program, path, () => askLogin(program, path));
+/** Whether someone is logged in to `program` at `path`, from the answers this process shares, or asked `afresh`. */
+const loginOf = (program: Program, path: string, afresh: boolean) => logins(program, path, () => askLogin(program, path), afresh);
 
 /** What a program is on this machine, as the catalog's row, whether it is missing, and what it said of its login. */
 export interface ProgramState {
@@ -76,9 +77,10 @@ export interface ProgramState {
 
 /**
  * Whether a program is ready: found, a version sous supports, lists its models, and logged in. A
- * program that cannot tell whether someone is logged in is ready.
+ * program that cannot tell whether someone is logged in is ready. `afresh` asks the program again
+ * for its models and its login, as the doctor does, in place of the answers kept.
  */
-export async function programState(home: HomePaths, program: Program): Promise<ProgramState> {
+export async function programState(home: HomePaths, program: Program, afresh = false): Promise<ProgramState> {
   const name = PROGRAM_NAMES[program];
   const efforts = EFFORTS[program];
   const harness = harnessOf(home, program);
@@ -89,12 +91,12 @@ export async function programState(home: HomePaths, program: Program): Promise<P
   if (problem !== undefined) return { row: { ...base, ready: false, models: [], problem }, missing: false };
   let models: string[];
   try {
-    models = await modelsOf(program, found.path, harness);
+    models = await modelsOf(program, found.path, harness, afresh);
   } catch (error) {
     return { row: { ...base, ready: false, models: [], problem: error instanceof Error ? error.message : String(error) }, missing: false };
   }
   if (!models.length) return { row: { ...base, ready: false, models, problem: `${name} listed no models. Run ${program} once by hand and see what it says.` }, missing: false };
-  const login = await loginOf(program, found.path);
+  const login = await loginOf(program, found.path, afresh);
   if (login === "no") return { row: { ...base, ready: false, models, problem: `Nobody is logged in to ${name}. Run ${program} and log in.` }, missing: false, login };
   return { row: { ...base, ready: true, models }, missing: false, login };
 }
@@ -163,7 +165,7 @@ function skillCheck(home: HomePaths, programs: Program[]): DoctorCheck {
  */
 export async function doctor(home: HomePaths, server: DoctorCheck): Promise<Doctor> {
   const names: Program[] = ["claude", "codex"];
-  const [git, states] = await Promise.all([gitCheck(), Promise.all(names.map((program) => programState(home, program)))]);
+  const [git, states] = await Promise.all([gitCheck(), Promise.all(names.map((program) => programState(home, program, true)))]);
   const passed = states.some((state) => state.row.ready);
   const shown = names.map((program, i): DoctorCheck => {
     const check = programCheck(program, states[i]!);
