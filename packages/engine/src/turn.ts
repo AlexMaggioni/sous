@@ -13,9 +13,12 @@
 // turn goes on in the same session with "Continue the task.", as the old loop does.
 //
 // After three turns of an entry in a row that end with no accepted handoff and no question, the
-// third "Continue" is not sent: the entry asks the person what to do (decision 107). A tell or an
-// answer starts the count over when the worker takes it in. A cut turn neither counts nor starts
-// the count over.
+// third "Continue" is not sent: sous asks the person about the entry (decision 107). Only sous's own
+// prompts keep the count going. A turn whose prompt holds the task, a message or an answer, or that
+// reads a steered tell, is the first of a new count. The overseer counts its turns with no answer
+// the same way, and after the third, sous gives the question to the person on behalf of the entry
+// that asked. A turn that did not end well, such as a cut one, adds nothing, but one that would be
+// the first of a new count starts the count over.
 //
 // The entry's entry.json adds up each turn's tokens and its own cost, the session's reported cost
 // less the last one the state keeps for the session. The overseer's input.md gets its note and
@@ -228,7 +231,9 @@ export async function runTurn(ctx: Ctx, key: string): Promise<void> {
         delete seat.running;
         const wanted = key === OVERSEER ? !!state.overseer?.asking : !seat.handed;
         if (!ok && wanted) seat.goOn = true;
-        if (ok && key !== OVERSEER) countBare(seat, key, emit);
+        const first = shaped.unsent !== undefined || shaped.carried.length > 0 || !!live.steered;
+        if (ok) countBare(state, key, first, emit);
+        else if (first) delete seat.bare;
       }
       const own = seat ? ownUsage(sessionOf(ctx, state, key), usage) : usage;
       updateEntry(ctx.run, key, (file) => {
@@ -242,22 +247,35 @@ export async function runTurn(ctx: Ctx, key: string): Promise<void> {
 }
 
 /**
- * Counts an entry's turn that ended well. One with no accepted handoff and no question adds one, and
- * a third in a row asks the person in place of the next "Continue" (decision 107). One that handed
- * off or asked starts the count over. A tell or an answer does too, in absorb. While a message
- * waits in the inbox, the next turn sends it and no "Continue", so the entry does not ask.
+ * Counts a seat's turn that ended well (decision 107). One that handed off or asked, or for the
+ * overseer one after which it has no question, starts the count over. Any other adds one, or is the
+ * first of a new count when `first`. At the third, sous asks the person about the entry in place of
+ * the next "Continue", and the overseer's question goes to the person. While a message waits in the
+ * inbox, the next turn sends it and no "Continue", so sous does not ask.
  */
-function countBare(seat: Seat, key: string, emit: Emit): void {
-  if (seat.handed || seat.asked) {
+function countBare(state: RunState, key: string, first: boolean, emit: Emit): void {
+  const seat = seatOf(state, key)!;
+  if (key === OVERSEER ? !state.overseer!.asking : seat.handed || seat.asked) {
     delete seat.bare;
     return;
   }
-  seat.bare = (seat.bare ?? 0) + 1;
+  seat.bare = first ? 1 : (seat.bare ?? 0) + 1;
   if (seat.bare < BARE_TURNS || seat.inbox.length) return;
   delete seat.bare;
+  if (key === OVERSEER) return toPerson(state, emit);
   const text = bareTurns(key);
-  const event = emit({ kind: "question", frame: "", entry: key, text, to: "person" });
-  seat.asked = { seq: event.seq, text, to: "person" };
+  const event = emit({ kind: "question", frame: "", entry: key, text, to: "person", from: "sous" });
+  seat.asked = { seq: event.seq, text, to: "person", from: "sous" };
+}
+
+/** Gives the overseer's question to the person, on behalf of the entry that asked, as in a run with no overseer (decision 107). */
+function toPerson(state: RunState, emit: Emit): void {
+  const asking = state.overseer!.asking!;
+  delete state.overseer!.asking;
+  const entry = currentEntry(state);
+  if (entry?.path !== asking.entry || entry.asked?.to !== "overseer") return;
+  const event = emit({ kind: "question", frame: "", entry: asking.entry, text: asking.text, to: "person" });
+  entry.asked = { seq: event.seq, text: asking.text, to: "person" };
 }
 
 /**

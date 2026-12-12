@@ -50,7 +50,8 @@ function approved(ctx: Ctx, entry: EntryState | undefined, event: Extract<EventV
 
 /**
  * Takes the tells, the answers sent by a tell and the choices the worker has not seen into their
- * entry. A tell or an answer starts the entry's count of turns with no handoff over (decision 107).
+ * entry. The tell that answers the question sous asks goes in as a message, as a tell to an entry at
+ * rest does (decision 107).
  */
 export function absorb(ctx: Ctx): void {
   const events = readEvents(ctx.run, ctx.state.seen).filter(forSeat);
@@ -68,13 +69,13 @@ export function absorb(ctx: Ctx): void {
         emit({ kind: "note", frame: "", text: `The message for ${event.entry} came after it handed off, so no step reads it.` });
         continue;
       }
-      // A tell or an answer starts the count of turns with no handoff over (decision 107).
-      delete entry.bare;
-      if (!entry.asked) {
+      const asked = entry.asked;
+      if (!asked || asked.from === "sous") {
+        delete entry.asked;
         entry.inbox.push({ seq: event.seq, kind: "tell", text: event.text });
         continue;
       }
-      if (entry.asked.to === "overseer" && state.overseer) delete state.overseer.asking;
+      if (asked.to === "overseer" && state.overseer) delete state.overseer.asking;
       delete entry.asked;
       entry.inbox.push({ seq: event.seq, kind: "answer", text: answered(event.by ?? "person", event.text) });
     }

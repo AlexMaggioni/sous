@@ -79,10 +79,14 @@ export interface Seat {
   running?: true;
   /** How many turns started. */
   turn: number;
-  /** How many turns in a row ended with no accepted handoff and no question, since the last one that did or the last tell or answer (decision 107). */
+  /**
+   * How many turns in a row ended with no accepted handoff and no question, or for the overseer with
+   * no answer. A turn whose prompt held the task, a message or an answer, or that read a steered
+   * tell, is the first of a new count (decision 107).
+   */
   bare?: number;
-  /** The question it asked, until the answer comes. */
-  asked?: { seq: number; text: string; to: "person" | "overseer" };
+  /** The question it asked, or the one sous asks about it (from "sous", decision 107), until the answer comes. */
+  asked?: { seq: number; text: string; to: "person" | "overseer"; from?: "sous" };
   /** The handoff that went through, or the exit a script step's outcome or the person took. */
   handed?: { exit: string; to: string; message: string; turnId?: string; code?: number; problems?: string[]; note?: string };
 }

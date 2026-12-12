@@ -89,6 +89,7 @@ function steer(ctx: Ctx, key: string): void {
     live.send(item.text, randomUUID()).then(
       (outcome) => {
         if (outcome !== "delivered") return;
+        live.steered = true;
         ctx.update((state) => {
           const now = seatOf(state, key);
           if (now) now.inbox = now.inbox.filter((one) => one.seq !== item.seq);

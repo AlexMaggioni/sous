@@ -46,14 +46,15 @@ function openChoice(run: RunPaths, plan: Plan, state: RunState, events: EventVie
 }
 
 /**
- * The question that waits for the person, unless the person's answer is in the events already and
- * the worker has not taken it in yet.
+ * The question that waits for the person, with from "sous" for the one sous asks (decision 107),
+ * unless the person's answer is in the events already and the worker has not taken it in yet.
  */
 function openQuestion(state: RunState, events: EventView[]): Waits | undefined {
   const current = state.frames[""]?.current;
   if (current?.asked?.to !== "person") return undefined;
   const answered = events.some((event) => event.kind === "answer" && event.entry === current.path && event.seq > state.seen);
-  return answered ? undefined : { kind: "question", entry: current.path, text: current.asked.text };
+  if (answered) return undefined;
+  return { kind: "question", entry: current.path, text: current.asked.text, ...(current.asked.from ? { from: current.asked.from } : {}) };
 }
 
 /** The row of a run, from its record, its state and its events. */

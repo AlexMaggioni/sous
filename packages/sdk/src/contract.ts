@@ -56,6 +56,8 @@ export interface Waits {
   entry: string;
   /** The question, or the approval step's text. */
   text: string;
+  /** "sous" for the question sous asks about a step that does not hand off (decision 107). */
+  from?: "sous";
   /** For an approval. */
   exits?: ExitView[];
   /** For an approval: the artifacts shown with it. */
@@ -285,7 +287,7 @@ export interface ScriptEvent extends EventBase {
   problems?: string[];
 }
 
-/** An agent asked a question. */
+/** An agent asked a question, or sous asks the person about an entry (decision 107). */
 export interface QuestionEvent extends EventBase {
   /** What happened. */
   kind: "question";
@@ -295,6 +297,8 @@ export interface QuestionEvent extends EventBase {
   text: string;
   /** Who it went to: the person, the overseer, a helper's starter, or nobody in a hands-off run. */
   to: "person" | "overseer" | "starter" | "nobody";
+  /** "sous" for the question sous asks about a step that does not hand off (decision 107). */
+  from?: "sous";
 }
 
 /** A question got its answer. */

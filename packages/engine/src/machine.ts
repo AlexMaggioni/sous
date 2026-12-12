@@ -33,6 +33,8 @@ export interface Live {
   tried: Set<number>;
   /** The inbox items, by seq, that waited when this turn started: its message and the next turns'. None is steered in. */
   kept: number[];
+  /** True once the turn read a steered tell, so it is the first of a new count (decision 107). */
+  steered?: true;
 }
 
 /** How a worker's loop ends. */
