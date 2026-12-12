@@ -6,7 +6,7 @@ import { WorkflowDetails } from "../src/pages/workflow-details.tsx";
 import { WorkflowPage } from "../src/pages/workflow.tsx";
 import { router } from "../src/router.tsx";
 import { acts, refusePosts, renderAt, runRow, type World } from "./helpers/app.tsx";
-import { billing, catalogWorld, sousProject, web, workflowViews } from "./helpers/catalog.ts";
+import { billing, catalogWorld, projects, sousProject, web, workflowViews } from "./helpers/catalog.ts";
 
 // E's details pane of a workflow (app.js:741-749): Start with the inputs, sous check, the last runs
 // and the source file, and the phone's Steps and Details tabs. The projects of GET /projects are
@@ -121,6 +121,19 @@ test("a user workflow's Start picks a project, the first of GET /projects at fir
   await user.type(field(pane, "team"), "ENG");
   await user.click(pane.getByRole("button", { name: "Start" }));
   expect(await started()).toEqual({ project: web.dir, workflow: triage.file, inputs: { team: "ENG" } });
+});
+
+test("a user workflow's Start leaves out a project whose folder is gone, and picks the first that is there (decision 112)", async () => {
+  const user = userEvent.setup();
+  const marked = projects.map((project) => (project === billing ? { ...project, gone: true as const } : project));
+  const pane = await details(triage, { ...catalogWorld(), projects: marked });
+  const project = await pane.findByRole("combobox", { name: "Project" });
+  await waitFor(() => expect(project).toHaveTextContent(web.name));
+  await user.click(project);
+  expect((await screen.findAllByRole("option")).map((option) => option.textContent)).toEqual([web.name, sousProject.name]);
+  await user.keyboard("{Escape}");
+  await user.click(pane.getByRole("button", { name: "Start" }));
+  expect(await started()).toEqual({ project: web.dir, workflow: triage.file, inputs: {} });
 });
 
 test("a user workflow with no project yet disables Start and links to Start a run with the workflow", async () => {

@@ -4,7 +4,7 @@ import { afterEach, expect, test, vi } from "vitest";
 import type { Catalog, StartRequest, WorkflowRow } from "@sous-run/sdk";
 import { router } from "../src/router.tsx";
 import { acts, fetched, openAt, refusePosts, runRow, type Serves, type World } from "./helpers/app.tsx";
-import { billing, catalogWorld, projects, web } from "./helpers/catalog.ts";
+import { billing, catalogWorld, projects, sousProject, web } from "./helpers/catalog.ts";
 import { runViews } from "./helpers/run-views.ts";
 
 // Start (design 10.4): a workflow with its inputs, or one session from a prompt with an optional
@@ -12,8 +12,8 @@ import { runViews } from "./helpers/run-views.ts";
 // POST /runs. The projects are E's billing-api, web and sous, billing-api first. GET /catalog of a
 // project lists its own things and the user's: billing-api has implement-ticket and the user's
 // triage, and web has release-notes, triage and its own agent writer. A project whose folder is gone
-// says so under Project (decision 103), and one that GET /projects marks gone is not asked for its
-// catalog (decision 112).
+// says so under Project (decision 103). One that GET /projects marks gone is not asked for its
+// catalog, and Start's first pick skips it (decision 112).
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -84,6 +84,28 @@ test("Start picks the project of the newest run first, as GET /projects lists it
   await user.type(main.getByRole("textbox", { name: "Prompt" }), "Fix the footer.");
   await user.click(main.getByRole("button", { name: "Start" }));
   expect(await started()).toEqual({ project: web.dir, prompt: "Fix the footer." });
+});
+
+test("Start whose newest run's project is gone opens on the next project that is there, and still offers the gone one, which says so (decision 112)", async () => {
+  const user = userEvent.setup();
+  const marked = projects.map((project) => (project === billing ? { ...project, gone: true as const } : project));
+  const main = await start("?size=workflow", { ...catalogWorld(), projects: marked, gone: [billing.dir] });
+  expect(main.getByRole("combobox", { name: "Project" })).toHaveTextContent(web.name);
+  await waitFor(() => expect(fetched).toContain(`/api/v1/catalog?project=${encodeURIComponent(web.dir)}`));
+  expect(main.queryByText(/There is no folder at/)).toBeNull();
+  expect(fetched).not.toContain(`/api/v1/catalog?project=${encodeURIComponent(billing.dir)}`);
+
+  expect(await offered(user, main, "Project")).toEqual([billing.name, web.name, sousProject.name, "Another folder"]);
+  await pick(user, main, "Project", billing.name);
+  await main.findByText(`There is no folder at ${billing.dir}.`);
+});
+
+test("Start whose projects are all gone opens on Another folder, as with no project yet (decision 112)", async () => {
+  const marked = projects.map((project) => ({ ...project, gone: true as const }));
+  const main = await start("?size=session", { ...catalogWorld(), projects: marked, gone: projects.map((project) => project.dir) });
+  expect(main.getByRole("combobox", { name: "Project" })).toHaveTextContent("Another folder");
+  expect(main.getByRole("textbox", { name: "Folder" })).toHaveValue("");
+  expect(main.queryByText(/There is no folder at/)).toBeNull();
 });
 
 test("One session posts its prompt and the agent picked, in the project, with no place and no hands-off", async () => {
