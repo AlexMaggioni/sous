@@ -21,7 +21,7 @@ import { Missing } from "./errors.js";
 import { readEvents } from "./events.js";
 import type { HomePaths } from "./home.js";
 import { plain } from "./markdown.js";
-import { helperApprovals, helperName } from "./helpers.js";
+import { helperApprovals } from "./helpers.js";
 import { openApprovals } from "./move.js";
 import { nowLine } from "./now.js";
 import type { Plan, PlanStep } from "./plan.js";
@@ -62,7 +62,7 @@ function openChoices(run: RunPaths, plan: Plan, state: RunState, events: EventVi
   });
   const helpers = helperApprovals(state, events).map((path): Waits => {
     const starter = frameOf(path);
-    const asked = [...events].reverse().find((event) => event.kind === "approval" && event.entry === starter && event.helper === helperName(path));
+    const asked = [...events].reverse().find((event) => event.kind === "approval" && event.helper === path);
     const exits = [
       { name: "approve", to: path, taken: 0 },
       { name: "refuse", to: starter, taken: 0 },

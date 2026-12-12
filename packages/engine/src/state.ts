@@ -42,8 +42,8 @@ export interface HelperState {
   wantsWorktree?: true;
   /** Its worktree, once made. */
   worktree?: { folder: string; branch: string };
-  /** What it waits for before it starts. */
-  waits?: "approval" | "setup";
+  /** What it waits for before it starts: the person's approval, its worktree once approved, or the project's setup there. */
+  waits?: "approval" | "worktree" | "setup";
   /** How it ended, once it did. */
   over?: "ended" | "stopped" | "refused";
 }

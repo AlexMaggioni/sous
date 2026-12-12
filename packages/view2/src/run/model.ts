@@ -156,7 +156,7 @@ export function receivedOf(run: Pick<RunView, "events" | "frame">, entry: EntryV
   }
   const handoff = lastOf(run.events, (e) => e.kind === "handoff" && e.entry === entry.from);
   if (handoff?.kind === "handoff") return handoff.message;
-  const approved = lastOf(run.events, (e) => e.kind === "approved" && e.entry === entry.from);
+  const approved = lastOf(run.events, (e) => e.kind === "approved" && e.helper === undefined && e.entry === entry.from);
   return approved?.kind === "approved" ? approved.note : undefined;
 }
 

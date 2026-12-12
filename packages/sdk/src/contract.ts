@@ -60,7 +60,7 @@ export interface RunRow {
 export interface Waits {
   /** A question an agent asked, or an approval step's choice. */
   kind: "question" | "approval";
-  /** The entry path of the entry that waits. */
+  /** The entry path of the entry that waits, or the helper's frame path for the approval of a helper's start. */
   entry: string;
   /** The question, or the approval step's text. */
   text: string;
@@ -341,7 +341,7 @@ export interface ApprovalEvent extends EventBase {
   exits: string[];
   /** The artifact references shown with it, as written: "<step>/<file>". */
   inputs: string[];
-  /** The helper's name, for a helper's start under `helpers: ask`. */
+  /** The helper's frame path, such as "implement.1/~scout", for a helper's start under `helpers: ask` (decision 116). The person approves with it. */
   helper?: string;
 }
 
@@ -349,8 +349,10 @@ export interface ApprovalEvent extends EventBase {
 export interface ApprovedEvent extends EventBase {
   /** What happened. */
   kind: "approved";
-  /** The entry of the approval. */
+  /** The entry of the approval: the approval step's entry, or the entry that asked to start a helper. */
   entry: string;
+  /** The helper's frame path, for the approval of a helper's start (decision 116). */
+  helper?: string;
   /** The exit picked. */
   exit: string;
   /** The person's note, when they wrote one. */

@@ -150,7 +150,9 @@ export function approveRun(home: HomePaths, id: string, request: ApproveRequest)
     const exit = request.exit ?? names[0]!;
     if (!names.includes(exit)) throw new Usage(`The approval ${path} has no exit named ${exit}. Its exits: ${names.join(", ")}.`);
     const note = request.note?.trim();
-    appendEvents(run, [{ kind: "approved", frame: frameOf(path), entry: path, exit, ...(note ? { note } : {}) }]);
+    // A helper's choice carries its starter's entry in entry and the helper's frame path in helper (decision 116).
+    const at = helpers.includes(path) ? { frame: frameOf(frameOf(path)), entry: frameOf(path), helper: path } : { frame: frameOf(path), entry: path };
+    appendEvents(run, [{ kind: "approved", ...at, exit, ...(note ? { note } : {}) }]);
     if (status === "waiting") startWorker(home, id);
     const chose = `Chose the exit ${exit} at ${path}.`;
     if (status === "running" || status === "waiting") return chose;

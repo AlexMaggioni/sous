@@ -27,7 +27,7 @@ import { updateEntry } from "./entries.js";
 import { readConfig, type HomePaths } from "./home.js";
 import { alive } from "./lock.js";
 import { agentStep, seatOf, seats, settingsOf, type Ctx, type Outcome } from "./machine.js";
-import { helperApprovals, openHelpers } from "./helpers.js";
+import { helperApprovals, helperPlaces, openHelpers, placeApproved } from "./helpers.js";
 import { absorb, advance, approving, forSeat, pickUpState } from "./move.js";
 import type { SessionSettings } from "./plan.js";
 import type { RunRecord } from "./record.js";
@@ -176,6 +176,7 @@ async function drive(ctx: Ctx): Promise<Outcome> {
       continue;
     }
     absorb(ctx);
+    for (const path of helperPlaces(ctx.state)) placeApproved(ctx, path);
     const outcome = advance(ctx);
     if (outcome) {
       await cutAll(ctx);

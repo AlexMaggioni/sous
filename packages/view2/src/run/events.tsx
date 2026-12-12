@@ -5,7 +5,7 @@ import { CheckIcon, StateIcon } from "../ui/icons.tsx";
 import { Markdown } from "../ui/markdown.tsx";
 import { RelativeTime } from "../ui/relative-time.tsx";
 import { visibleLines } from "../visible.ts";
-import { edgeOfEvent, stepOfEntry, targetKey, type ThreadFilter } from "./model.ts";
+import { edgeOfEvent, lastPart, stepOfEntry, targetKey, type ThreadFilter } from "./model.ts";
 import { ArtifactLinks, EntryAvatar, EntryName } from "./parts.tsx";
 
 // One row of the run's thread for each kind of event of the design's 17.3. Each row has its kind in
@@ -231,7 +231,7 @@ export function EventRow(props: RowProps & { event: EventView; open?: boolean })
         <FromEntry {...props} event={event} head={null} open={open} tag={open ? <span className="needs-t">waits for your approval</span> : "approval"}>
           <Markdown className="mt">{event.text}</Markdown>
           <div className="exits-l muted">
-            {event.helper ? `Starts the helper ${event.helper}. ` : null}
+            {event.helper ? `Starts the helper ${lastPart(event.helper)}. ` : null}
             Exits: <span className="mono">{event.exits.join(", ")}</span>
             {event.inputs.length ? (
               <>
@@ -244,7 +244,15 @@ export function EventRow(props: RowProps & { event: EventView; open?: boolean })
     case "approved":
       return (
         <Line {...props} event={event} icon={<CheckIcon />}>
-          You picked <span className="mono">{event.exit}</span> at <EntryName run={run} entry={event.entry} onSelect={onSelect} />.
+          You picked <span className="mono">{event.exit}</span>{" "}
+          {event.helper ? (
+            <>
+              for the helper <b>{lastPart(event.helper)}</b> of{" "}
+            </>
+          ) : (
+            "at "
+          )}
+          <EntryName run={run} entry={event.entry} onSelect={onSelect} />.
           {event.note ? <Markdown className="mt">{event.note}</Markdown> : null}
         </Line>
       );

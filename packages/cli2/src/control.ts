@@ -32,7 +32,7 @@ export async function approved(sous: Client, id: string, request: ApproveRequest
   const after = before.events.at(-1)?.seq ?? 0;
   await sous.runs.approve(id, request);
   const chose = (await sous.runs.events(id, { after })).find((event) => event.kind === "approved");
-  const what = chose?.kind === "approved" ? `Chose the exit ${chose.exit} at ${chose.entry}.` : "Chose an exit.";
+  const what = chose?.kind === "approved" ? `Chose the exit ${chose.exit} at ${chose.helper ?? chose.entry}.` : "Chose an exit.";
   return `${what}${later(id, before.status, "choice")}`;
 }
 

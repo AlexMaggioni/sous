@@ -10,7 +10,8 @@
 // answers first. A starter's handoff stops its helpers that still work, and theirs. Under `ask`, a
 // start waits for the person's approval, with the exits approve and refuse. With `place: worktree`,
 // a helper works in a worktree of its own, made from the starter's last commit, where the project's
-// setup runs first (script-runs.ts).
+// setup runs first (script-runs.ts). The worktree is made outside the run's lock: at the start, or
+// by the worker once the person approves.
 
 import type { EventView } from "@sous-run/sdk";
 import { isAbsolute, join } from "node:path";
@@ -25,7 +26,7 @@ import { findWorkflow, isFile, isPath, workflowNames } from "./project.js";
 import { resolvePlan, type Resolved } from "./resolve.js";
 import { addCopies, planScripts } from "./scripts.js";
 import { PROGRAM_NAMES } from "./settings.js";
-import { emptyFrame, entryAt, entryPart, folderOf, frameOf, helperOf, OVERSEER, stepAt, type HelperState, type InboxItem, type RunState } from "./state.js";
+import { emptyFrame, entryAt, entryPart, folderOf, frameKind, frameOf, helperOf, OVERSEER, planOf, stepAt, type HelperState, type InboxItem, type RunState } from "./state.js";
 import { updateRecord } from "./store.js";
 import { FILE_NAME, helperCount, helperReplies, helperWords, replies, type Received, type Reply } from "./words.js";
 
@@ -37,6 +38,19 @@ const START_KEYS = ["name", "prompt", "inputs", "set", "place", "why"];
 
 /** The name of the helper whose frame is `path`. */
 export const helperName = (path: string): string => path.slice(path.lastIndexOf("/~") + 2);
+
+/**
+ * How the steps of the helper whose frame is `path` name its starter (decision 116): the starter's
+ * step, and the frame that step is in when it is not the run's own workflow, such as "main of the
+ * helper scout".
+ */
+export function starterName(plan: Plan, path: string): string {
+  const starter = frameOf(path);
+  const step = entryPart(starter).step;
+  const frame = frameOf(starter);
+  if (!frame) return step;
+  return frameKind(frame) === "helper" ? `${step} of the helper ${helperName(frame)}` : `${step} of the workflow ${planOf(plan, frame)?.name ?? frame}`;
+}
 
 /** The helpers an entry started, by frame path, those the person refused left out. */
 function helpersOf(state: RunState, entry: string): Array<[string, HelperState]> {
@@ -51,7 +65,7 @@ const countOf = (state: RunState, entry: string): string => helperCount(openHelp
 
 /** The helpers that wait for the person's approval, by frame path, unless a choice for one is in `events` and the worker has not taken it in. */
 export function helperApprovals(state: RunState, events: EventView[]): string[] {
-  const chosen = (path: string) => events.some((event) => event.kind === "approved" && event.entry === path && event.seq > state.seen);
+  const chosen = (path: string) => events.some((event) => event.kind === "approved" && event.helper === path && event.seq > state.seen);
   return Object.entries(state.helpers ?? {}).flatMap(([path, helper]) => (helper.waits === "approval" && !helper.over && !chosen(path) ? [path] : []));
 }
 
@@ -193,13 +207,16 @@ function freeName(state: RunState, key: string, name: string): string {
   return free;
 }
 
+/** The name of the worktree of the helper whose frame is `path`, and of its branch after `sous/`. */
+const worktreeId = (ctx: Ctx, path: string): string => `${ctx.record.id}-${frameOf(path).replace(/[^A-Za-z0-9_-]/g, "-")}-${helperName(path)}`;
+
 /**
  * Makes the worktree of a helper, from the last commit of its starter's folder, with the project's
  * copied files and a notes file, and adds it to the run's worktrees so discard finds it.
  */
 function makeWorktree(ctx: Ctx, path: string): { folder: string; branch: string } {
   const starter = frameOf(path);
-  const id = `${ctx.record.id}-${starter.replace(/[^A-Za-z0-9_-]/g, "-")}-${helperName(path)}`;
+  const id = worktreeId(ctx, path);
   const made = makePlace(id, folderOf(ctx.record.folder, ctx.state, starter), ctx.home.worktrees, "worktree");
   if (made.place !== "worktree" || made.branch === undefined) throw new Error(`Could not make a worktree for the helper ${helperName(path)}.`);
   copyInto(ctx.record.projectDir, made.folder, ctx.record.copy ?? []);
@@ -237,25 +254,30 @@ export function helperFailed(state: RunState, emit: Emit, path: string, reason: 
   deliver(state, starter, { seq: event.seq, kind: "tell", text: helperWords.setupFailed(helperName(path), reason) });
 }
 
+/** The frame paths of the approved helpers that wait for their worktree. */
+export const helperPlaces = (state: RunState): string[] => Object.entries(state.helpers ?? {}).flatMap(([path, helper]) => (helper.waits === "worktree" && !helper.over ? [path] : []));
+
 /**
- * Gives a helper that may start its place: a worktree when it wants one, where it waits for the
- * project's setup when there is one, then its frame. Called in a change of the state.
+ * Makes the worktree of an approved helper outside the run's lock, then starts the helper, or makes
+ * it wait for the project's setup there. A worktree that cannot be made ends the helper, with a
+ * message to its starter.
  */
-function placeHelper(ctx: Ctx, state: RunState, emit: Emit, path: string): void {
-  const helper = state.helpers![path]!;
-  if (helper.wantsWorktree && !helper.worktree) {
-    try {
-      helper.worktree = makeWorktree(ctx, path);
-    } catch (error) {
-      helperFailed(state, emit, path, error instanceof Error ? error.message : String(error));
-      return;
-    }
-    if (ctx.record.setup !== undefined) {
-      helper.waits = "setup";
-      return;
-    }
+export function placeApproved(ctx: Ctx, path: string): void {
+  let worktree: { folder: string; branch: string } | undefined;
+  let failed: string | undefined;
+  try {
+    worktree = makeWorktree(ctx, path);
+  } catch (error) {
+    failed = error instanceof Error ? error.message : String(error);
   }
-  beginHelper(state, emit, path);
+  ctx.update((state, emit) => {
+    const helper = state.helpers?.[path];
+    if (helper?.waits !== "worktree" || helper.over) return;
+    if (!worktree) return helperFailed(state, emit, path, failed!);
+    helper.worktree = worktree;
+    if (ctx.record.setup !== undefined) helper.waits = "setup";
+    else beginHelper(state, emit, path);
+  });
 }
 
 /** The tool start of the seat `key` (8.3). */
@@ -308,8 +330,9 @@ export async function startHelper(ctx: Ctx, key: string | undefined, input: Reco
     (state.helpers ??= {})[path] = helper;
     if (ask) {
       helper.waits = "approval";
-      const text = helperWords.approval(seat, name, shaped.shape, args.why, args.prompt);
-      emit({ kind: "approval", frame: frameOf(seat), entry: seat, text, exits: ["approve", "refuse"], inputs: [], helper: name });
+      const worktree = helper.wantsWorktree ? { branch: `sous/${worktreeId(ctx, path)}`, from: starterFolder, setup: ctx.record.setup !== undefined } : undefined;
+      const text = helperWords.approval(seat, name, shaped.shape, args.why, args.prompt, worktree);
+      emit({ kind: "approval", frame: frameOf(seat), entry: seat, text, exits: ["approve", "refuse"], inputs: [], helper: path });
       return helperReplies.askedApproval(name);
     }
     if (helper.worktree && ctx.record.setup !== undefined) helper.waits = "setup";
@@ -319,16 +342,23 @@ export async function startHelper(ctx: Ctx, key: string | undefined, input: Reco
   });
 }
 
-/** Takes the person's choice at a helper's approval: approve starts it, refuse tells the starter. Called in a change of the state. */
-export function helperApproved(ctx: Ctx, state: RunState, emit: Emit, event: Extract<EventView, { kind: "approved" }>): void {
-  const path = event.entry;
+/**
+ * Takes the person's choice at a helper's approval: approve starts it, or makes it wait for the
+ * worktree the worker makes, and refuse tells the starter. Called in a change of the state.
+ */
+export function helperApproved(state: RunState, emit: Emit, event: Extract<EventView, { kind: "approved" }>): void {
+  const path = event.helper!;
   const helper = state.helpers?.[path];
   if (helper?.waits !== "approval" || helper.over || !["approve", "refuse"].includes(event.exit)) {
     emit({ kind: "note", frame: frameOf(path), text: `The choice of ${event.exit} at ${path} came when no such approval waited, so no step takes it.` });
     return;
   }
   delete helper.waits;
-  if (event.exit === "approve") return placeHelper(ctx, state, emit, path);
+  if (event.exit === "approve") {
+    if (helper.wantsWorktree && !helper.worktree) helper.waits = "worktree";
+    else beginHelper(state, emit, path);
+    return;
+  }
   helper.over = "refused";
   const starter = frameOf(path);
   const name = helperName(path);

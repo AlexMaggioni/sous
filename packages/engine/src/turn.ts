@@ -34,7 +34,7 @@ import { addUsage, appendInput, appendTranscript, updateEntry, writeInput, type 
 import { fillServers, runEnv } from "./env.js";
 import type { Emit } from "./events.js";
 import { personEnv } from "./home.js";
-import { helpersPart, helperName, openHelpers } from "./helpers.js";
+import { helpersPart, helperName, openHelpers, starterName } from "./helpers.js";
 import { agentStep, seatOf, sessionOf, settingsOf, type Ctx, type Live } from "./machine.js";
 import { gitPlace } from "./place.js";
 import { outFolder, scriptName } from "./scripts.js";
@@ -107,7 +107,7 @@ function firstMessage(ctx: Ctx, state: RunState, key: string): { note: string; p
   const note = entryNote({
     ...(context === undefined ? {} : { context }),
     workflow: plan.name,
-    ...(frameKind(frame) === "helper" ? { helper: { name: helperName(frame), starter: entryPart(frameOf(frame)).step } } : frame ? { ends: plan.name } : {}),
+    ...(frameKind(frame) === "helper" ? { helper: { name: helperName(frame), starter: starterName(ctx.plan, frame) } } : frame ? { ends: plan.name } : {}),
     step: step.id,
     n: entry.n,
     ...(cap === undefined ? {} : { cap }),

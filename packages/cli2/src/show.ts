@@ -94,6 +94,9 @@ function pathOf(event: EventView, entry: string): string {
   return event.frame && !entry.startsWith(`${event.frame}/`) ? `${event.frame}/${entry}` : entry;
 }
 
+/** The name of the helper whose frame path is `path`, such as scout for implement.1/~scout. */
+const helperOfPath = (path: string): string => path.slice(path.lastIndexOf("/~") + 2);
+
 /** What an event says, on one line. */
 function eventHead(event: EventView): string {
   switch (event.kind) {
@@ -110,9 +113,9 @@ function eventHead(event: EventView): string {
     case "answer":
       return `answer to ${pathOf(event, event.entry)} by ${event.by}`;
     case "approval":
-      return `approval at ${pathOf(event, event.entry)}, exits ${event.exits.join(", ")}`;
+      return `approval at ${pathOf(event, event.entry)}${event.helper !== undefined ? ` to start the helper ${helperOfPath(event.helper)}` : ""}, exits ${event.exits.join(", ")}`;
     case "approved":
-      return `approved ${pathOf(event, event.entry)}, exit ${event.exit}`;
+      return `approved ${event.helper !== undefined ? `the helper ${event.helper}` : pathOf(event, event.entry)}, exit ${event.exit}`;
     case "tell":
       return `tell to ${pathOf(event, event.entry)}${event.by !== undefined ? ` by ${event.by}` : ""}`;
     case "helper":

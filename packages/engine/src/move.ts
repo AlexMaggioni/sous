@@ -36,7 +36,7 @@ export const approving = (plan: Plan, entry: EntryState | undefined): entry is E
  * not taken it in yet.
  */
 export function openApprovals(plan: Plan, state: RunState, events: EventView[]): EntryState[] {
-  const chosen = (entry: EntryState) => events.some((event) => event.kind === "approved" && event.entry === entry.path && event.seq > state.seen);
+  const chosen = (entry: EntryState) => events.some((event) => event.kind === "approved" && event.helper === undefined && event.entry === entry.path && event.seq > state.seen);
   return currentEntries(state).filter((entry) => approving(plan, entry) && !chosen(entry));
 }
 
@@ -67,7 +67,7 @@ export function absorb(ctx: Ctx): void {
       state.seen = event.seq;
       const entry = entryAt(state, event.entry);
       if (event.kind === "approved") {
-        if (frameKind(event.entry) === "helper") helperApproved(ctx, state, emit, event);
+        if (event.helper !== undefined) helperApproved(state, emit, event);
         else approved(ctx, entry, event, emit);
         continue;
       }

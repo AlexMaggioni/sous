@@ -22,7 +22,8 @@ const ARRIVING_MS = 400;
 function openSeqs(run: RunView): Set<number> {
   const open = new Set<number>();
   for (const wait of run.waits) {
-    const event = lastOf(run.events, (each) => each.kind === wait.kind && "entry" in each && each.entry === wait.entry);
+    // A helper's approval waits at the helper's frame path, which its event carries in helper (decision 116).
+    const event = lastOf(run.events, (each) => each.kind === wait.kind && "entry" in each && (each.kind === "approval" && each.helper !== undefined ? each.helper : each.entry) === wait.entry);
     if (event) open.add(event.seq);
   }
   return open;

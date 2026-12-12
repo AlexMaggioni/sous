@@ -289,15 +289,25 @@ export const helperWords = {
   setupFailed: (name: string, reason: string) => `The helper ${name} did not start. ${reason}`,
   /** The prompt that carries a starter's answer to its helper's question. */
   answered: (step: string, text: string) => `The step ${step}, which started you, answered:\n\n${text}`,
-  /** The text of the approval of a helper under `ask`. */
-  approval: (starter: string, name: string, shape: string, why: string | undefined, prompt: string) =>
-    `${starter} asks to start the helper ${name}: ${shape}${why === undefined ? "" : ` Why: ${why}`}${prompt ? `\n\nIts task:\n\n${prompt}` : ""}`,
+  /**
+   * The text of the approval of a helper under `ask`. worktree is the branch a helper with
+   * `place: worktree` gets, the folder whose last commit it starts from, and whether the project's
+   * setup runs there first.
+   */
+  approval: (starter: string, name: string, shape: string, why: string | undefined, prompt: string, worktree?: { branch: string; from: string; setup: boolean }) =>
+    `${starter} asks to start the helper ${name}: ${shape}${
+      worktree ? ` It works in a worktree of its own, on the new branch ${worktree.branch}, made from the last commit in ${worktree.from}.${worktree.setup ? " The project's setup runs there first." : ""}` : ""
+    }${why === undefined ? "" : ` Why: ${why}`}${prompt ? `\n\nIts task:\n\n${prompt}` : ""}`,
   /** Where a helper works, as the reply to its start says it. setup is true when the project's setup runs there first. */
   place: (folder: string, branch: string | undefined, setup: boolean) =>
     branch === undefined
       ? `It shares your folder ${folder}.`
       : `It works in ${folder} on the branch ${branch}, made from your last commit. Your uncommitted changes are not in it.${setup ? " The project's setup runs there first." : ""}`,
 };
+
+/** Where a cap of helpers is set, whatever layer set it (decision 116). */
+const capSet = (cap: "max" | "depth") =>
+  `The cap is \`${cap}\` under \`helpers\`. A step sets it in the workflow file, and \`defaults\` set it in the workflow, in \`.sous/config.json\` or in \`~/.sous/config.json\`.`;
 
 /** The replies of start and tell, and of a helper's handoff and question (8.3 and 5.4). */
 export const helperReplies = {
@@ -328,12 +338,12 @@ export const helperReplies = {
   /** A start past `max`: the helpers this entry started, the cap's step, and the helper that does not start. */
   startMax: (started: number, step: string, name: string) =>
     no(
-      `This entry started ${started} ${started === 1 ? "helper" : "helpers"} already, the cap of the step ${step}, so ${name} does not start. Do the side task yourself. The cap is \`max\` in the step's \`helpers\` in the workflow file, and a higher one there allows more.`,
+      `This entry started ${started} ${started === 1 ? "helper" : "helpers"} already, the cap of the step ${step}, so ${name} does not start. Do the side task yourself. ${capSet("max")}`,
     ),
   /** A start past `depth`: how many levels of helpers the new one would be below the step whose cap it passes. */
   startDepth: (levels: number, step: string, depth: number, name: string) =>
     no(
-      `A helper here would be ${levels} levels of helpers below the step ${step}, past its cap of ${depth}, so ${name} does not start. Do the side task yourself. The cap is \`depth\` in the step's \`helpers\` in the workflow file, and a higher one there allows deeper helpers.`,
+      `A helper here would be ${levels} levels of helpers below the step ${step}, past its cap of ${depth}, so ${name} does not start. Do the side task yourself. ${capSet("depth")}`,
     ),
   told: (name: string) => ok(`Sent to the helper ${name}. It reaches its running turn, or comes as its next message.`),
   tellNoTurn: () => no("No turn of yours runs now, so you cannot tell a helper."),
