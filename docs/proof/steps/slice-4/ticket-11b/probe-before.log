@@ -1,0 +1,110 @@
+probe-before, 2026-12-12 15:24:17 EST
+SOUS=node /private/tmp/claude-501/s/217604298411/scratchpad/t11b-before/packages/cli2/dist/cli.js
+claude: 2.1.346 (Claude Code)
+runs: 10, delay after the marker: 1s
+
+== run 1
+--   world /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-t11b-probe.yeIB0U, port 65019, code PROBE-2681026532
+--   run 20261212-152417-2e73
+--   tell exited 0: Sent to work.1.
+--   marker seen at 1797107061.657, tell sent at 1797107062.671
+--   wait: status done, result PROBE-2681026532
+--   the tell: first after the agent's text; Claude Code wrote the poem 1.9s after the tell went out
+--   messages with the code: 2; cut calls: 1; bare continue prompts: 0
+--   sous's transcript: the tell in turn(s) 2 ; calls 2, cut 0; Claude Code's file has 3 calls
+
+== run 2
+--   world /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-t11b-probe.GO83GK, port 65141, code PROBE-2560819473
+--   run 20261212-152435-2fc9
+--   tell exited 0: Sent to work.1.
+--   marker seen at 1797107079.929, tell sent at 1797107080.941
+--   wait: status done, result PROBE-2560819473
+--   the tell: first after the agent's text; Claude Code wrote the poem 2.1s after the tell went out
+--   messages with the code: 2; cut calls: 1; bare continue prompts: 0
+--   sous's transcript: the tell in turn(s) 2 ; calls 2, cut 0; Claude Code's file has 3 calls
+
+== run 3
+--   world /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-t11b-probe.uWfjOc, port 65254, code PROBE-1742728105
+--   run 20261212-152453-4be2
+--   tell exited 0: Sent to work.1.
+--   marker seen at 1797107097.352, tell sent at 1797107098.366
+--   wait: status done, result PROBE-1742728105
+--   the tell: first after the agent's text; Claude Code wrote the poem 2.6s after the tell went out
+--   messages with the code: 2; cut calls: 1; bare continue prompts: 0
+--   sous's transcript: the tell in turn(s) 2 ; calls 2, cut 0; Claude Code's file has 3 calls
+
+== run 4
+--   world /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-t11b-probe.gnjDWM, port 65361, code PROBE-24376435
+--   run 20261212-152512-b82b
+--   tell exited 0: Sent to work.1.
+--   marker seen at 1797107116.426, tell sent at 1797107117.441
+--   wait: status done, result PROBE-24376435
+--   the tell: first after the agent's text; Claude Code wrote the poem 2.0s after the tell went out
+--   messages with the code: 2; cut calls: 1; bare continue prompts: 0
+--   sous's transcript: the tell in turn(s) 2 ; calls 2, cut 0; Claude Code's file has 3 calls
+
+== run 5
+--   world /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-t11b-probe.dJUAIm, port 65470, code PROBE-17189933
+--   run 20261212-152530-2dbe
+--   tell exited 0: Sent to work.1.
+--   marker seen at 1797107133.745, tell sent at 1797107134.763
+--   wait: status done, result PROBE-17189933
+--   the tell: first after the agent's text; Claude Code wrote the poem 1.7s after the tell went out
+--   messages with the code: 2; cut calls: 1; bare continue prompts: 0
+--   sous's transcript: the tell in turn(s) 2 ; calls 2, cut 0; Claude Code's file has 3 calls
+
+== run 6
+--   world /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-t11b-probe.pcsXUm, port 49213, code PROBE-2638016554
+--   run 20261212-152546-393d
+--   tell exited 0: Sent to work.1.
+--   marker seen at 1797107150.844, tell sent at 1797107151.858
+--   wait: status done, result PROBE-2638016554
+--   the tell: first after the agent's text; Claude Code wrote the poem 2.0s after the tell went out
+--   messages with the code: 2; cut calls: 1; bare continue prompts: 0
+--   sous's transcript: the tell in turn(s) 2 ; calls 2, cut 0; Claude Code's file has 3 calls
+
+== run 7
+--   world /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-t11b-probe.tpCpmu, port 49508, code PROBE-11497426
+--   run 20261212-152604-0e5f
+--   tell exited 0: Sent to work.1.
+--   marker seen at 1797107169.074, tell sent at 1797107170.106
+--   wait: status done, result PROBE-11497426
+--   the tell: first after the agent's text; Claude Code wrote the poem 1.7s after the tell went out
+--   messages with the code: 2; cut calls: 1; bare continue prompts: 0
+--   sous's transcript: the tell in turn(s) 2 ; calls 2, cut 0; Claude Code's file has 3 calls
+
+== run 8
+--   world /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-t11b-probe.HeRhek, port 49618, code PROBE-2963510063
+--   run 20261212-152624-9d77
+--   tell exited 0: Sent to work.1.
+--   marker seen at 1797107188.417, tell sent at 1797107189.446
+--   wait: status done, result PROBE-2963510063
+--   the tell: first after the agent's text; Claude Code wrote the poem 1.9s after the tell went out
+--   messages with the code: 2; cut calls: 1; bare continue prompts: 0
+--   sous's transcript: the tell in turn(s) 2 ; calls 2, cut 0; Claude Code's file has 3 calls
+
+== run 9
+--   world /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-t11b-probe.IAaycr, port 49723, code PROBE-1190110790
+--   run 20261212-152642-031e
+--   tell exited 0: Sent to work.1.
+--   marker seen at 1797107206.760, tell sent at 1797107207.774
+--   wait: status done, result PROBE-1190110790
+--   the tell: first after the agent's text; Claude Code wrote the poem 1.7s after the tell went out
+--   messages with the code: 2; cut calls: 1; bare continue prompts: 0
+--   sous's transcript: the tell in turn(s) 2 ; calls 2, cut 0; Claude Code's file has 3 calls
+
+== run 10
+--   world /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-t11b-probe.FQS5br, port 49831, code PROBE-43586538
+--   run 20261212-152700-2e85
+--   tell exited 0: Sent to work.1.
+--   marker seen at 1797107223.595, tell sent at 1797107224.624
+--   wait: status done, result PROBE-43586538
+--   the tell: first after the agent's text; Claude Code wrote the poem 2.1s after the tell went out
+--   messages with the code: 2; cut calls: 1; bare continue prompts: 0
+--   sous's transcript: the tell in turn(s) 2 ; calls 2, cut 0; Claude Code's file has 3 calls
+
+probe-before: 10 runs, 10 done
+runs where the tell reached the agent after the turn's last text: 10
+runs where a message went twice: 10
+runs where a call was cut: 10
+runs with a bare continue prompt: 0
