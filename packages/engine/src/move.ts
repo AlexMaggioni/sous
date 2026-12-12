@@ -71,7 +71,7 @@ export function absorb(ctx: Ctx): void {
       }
       if (entry.asked.to === "overseer" && state.overseer) delete state.overseer.asking;
       delete entry.asked;
-      entry.inbox.push({ seq: event.seq, kind: "answer", text: answered("person", event.text) });
+      entry.inbox.push({ seq: event.seq, kind: "answer", text: answered(event.by ?? "person", event.text) });
     }
   });
 }

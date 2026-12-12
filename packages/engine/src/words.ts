@@ -149,8 +149,11 @@ export const CONTINUE_TASK = "Continue the task.";
 /** The question an entry waits on after three turns in a row with no accepted handoff and no question (decision 107). */
 export const bareTurns = (entry: string): string => `${entry} ended three turns in a row without calling handoff. Tell it what to do, or stop the run.`;
 
-/** The prompt that carries the answer to an agent's question. */
-export const answered = (by: "person" | "overseer", text: string): string => `The ${by} answered:\n\n${text}`;
+/**
+ * The prompt that carries the answer to an agent's question: from the person, the overseer, or the
+ * entry of the agent whose tell answered it (decision 105).
+ */
+export const answered = (by: string, text: string): string => `${by === "person" || by === "overseer" ? `The ${by}` : by} answered:\n\n${text}`;
 
 /** The reason of a run blocked at a step's cap (6.6). */
 export const capReason = (step: string, entries: number): string => `The step ${step} was entered ${entries === 1 ? "once" : `${entries} times`}, its cap.`;
