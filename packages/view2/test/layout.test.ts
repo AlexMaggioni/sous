@@ -227,7 +227,9 @@ test("a member in team.asked with no route to the person still gets an ask edge 
   });
 });
 
-test("a skip back takes a lane on the left and a skip ahead one on the right", () => {
+// Not E's numbers: E puts the label of planner>tester on its lane at 238, where its left half covers
+// coder's box. The lane moves out until the label keeps 8 pixels clear of the column.
+test("a skip back takes a lane on the left and a skip ahead one on the right, far enough out that its label clears the column", () => {
   const team: TeamGraph = {
     start: "planner",
     members: ["planner", "coder", "tester"],
@@ -249,11 +251,11 @@ test("a skip back takes a lane on the left and a skip ahead one on the right", (
       { key: "coder>tester", kind: "near", ask: false, path: "M106 200 L106 258", label: [116, 229], lane: undefined },
       { key: "tester>done", kind: "near", ask: false, path: "M106 330 L106 388", label: [116, 359], lane: undefined },
       { key: "tester>planner", kind: "back", ask: false, path: "M0 295 C-34.666666666666664 295 -34.666666666666664 35 -2 35", label: [-26, 165], lane: -26 },
-      { key: "planner>tester", kind: "ahead", ask: false, path: "M212 35 C246.66666666666666 35 246.66666666666666 295 214 295", label: [238, 165], lane: 238 },
+      { key: "planner>tester", kind: "ahead", ask: false, path: "M212 35 C274.4666666666667 35 274.4666666666667 295 214 295", label: [258.85, 165], lane: 258.85 },
     ]),
-    width: 371,
+    width: 392,
     height: 480,
     origin: { x: 60, y: 28 },
   });
-  expect(lanes(layout)).toEqual({ "tester>planner": -26, "planner>tester": 238 });
+  expect(lanes(layout)).toEqual({ "tester>planner": -26, "planner>tester": 258.85 });
 });
