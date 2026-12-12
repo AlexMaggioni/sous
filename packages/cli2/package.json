@@ -38,6 +38,8 @@
     "build": "tsc -b",
     "typecheck": "tsc -p tsconfig.test.json",
     "test": "node ../../test/with-temp-home.mjs tsx --test \"test/**/*.test.ts\"",
+    "prepack": "node scripts/pack.mjs",
+    "postpack": "node scripts/pack.mjs clean",
     "prepublishOnly": "tsc -b"
   },
   "dependencies": {
