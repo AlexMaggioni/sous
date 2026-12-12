@@ -1898,6 +1898,10 @@ Risks:
   its reviewers nothing to read. The example's prompt says to commit.
 - The page polls each second and reads files on each call. A run with very long transcripts is
   read by tail, as today.
+- After a worker dies, `resume` ends the worker's process group, which holds each Claude Code
+  program and its MCP servers. Claude Code's Bash tool runs its shell in a group of its own, so
+  that shell ends only through Claude Code's own handling of SIGTERM. Slice 4's QA saw it end
+  within 0.1 s of the resume. A Claude Code program that died first would leave its shell running.
 
 Left out, on purpose:
 
