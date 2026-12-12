@@ -23,7 +23,7 @@ import { addUsage, checkStep, noUsage, StepFailure, usage } from "../failure.js"
 import { toolName } from "../tools.js";
 import type { Failure, HistoryEntry, McpServer, Step, StepEvents, StepResult, Usage } from "../types.js";
 import type { Held, HeldProgram } from "../held.js";
-import { claudeEnv, spawnClaude } from "./program.js";
+import { claudeEnv, spawnClaude, tellWaitMs } from "./program.js";
 import { addProtocol, ProtocolTurn, toolRefusal } from "./protocol.js";
 import { claudeSandbox } from "./sandbox.js";
 import { Subagents } from "./subagents.js";
@@ -35,18 +35,6 @@ export const EFFORTS: EffortLevel[] = ["low", "medium", "high", "xhigh", "max"];
 const ASK = "AskUserQuestion";
 /** How long a step reads on with nothing running once a background subagent ends, for the turn the program may start by itself. */
 const GRACE_MS = 5000;
-/**
- * How long a step reads on with no frame while only a tell that Claude Code has neither run nor
- * ended keeps it open (DESIGN.md decision 118). The tell then ends, and the engine sends it as the
- * next turn. Tests set a shorter time with SOUS_TELL_WAIT_MS.
- */
-const TELL_WAIT_MS = 60_000;
-
-/** How long a step waits for a pending tell's turn: SOUS_TELL_WAIT_MS when it is a number above 0, else TELL_WAIT_MS. */
-function tellWaitMs(): number {
-  const set = Number(process.env.SOUS_TELL_WAIT_MS);
-  return set > 0 ? set : TELL_WAIT_MS;
-}
 
 /** Where the program's question tool reports to the turn that runs now. */
 interface Asking {
