@@ -5,10 +5,12 @@
 //
 // Two processes that connect at once start one server: the one that starts it holds the lock
 // <home>/server.lock, and the other waits for the lock and then finds the server through
-// server.json. A lock whose process is dead, or that is older than LOCK_MS, is stale.
+// server.json. The lock holds its process's id and the time by which that process is done with it,
+// as the engine's lock.ts makes its locks. A lock whose process died, or whose time is up, was left
+// behind.
 
 import { spawn } from "node:child_process";
-import { closeSync, mkdirSync, openSync, readFileSync, rmSync, statSync, writeSync } from "node:fs";
+import { closeSync, linkSync, mkdirSync, openSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { homedir } from "node:os";
 import { join } from "node:path";
@@ -42,7 +44,8 @@ const VERSION = (createRequire(import.meta.url)("../package.json") as { version:
 /** The home's folder in the person's home folder, and the command, until the switch (design 13). */
 const HOME_FOLDER = ".sous2";
 const COMMAND = "sous2";
-const LOCK_MS = 30_000;
+/** The time a holder of server.lock may take for its health checks, on top of the stop of an old server and the start of a new one. */
+const SPARE_MS = 10_000;
 const HEALTH_MS = 2_000;
 const TIMEOUT_MS = 20_000;
 
@@ -102,27 +105,72 @@ async function current(home: string, version: string): Promise<Client | undefine
   return undefined;
 }
 
-/** Takes the lock <home>/server.lock, waiting while another live process holds it, and gives its release. */
-async function lock(home: string): Promise<() => void> {
+/** The text of the lock file, or undefined when there is none. */
+function lockText(file: string): string | undefined {
+  try {
+    return readFileSync(file, "utf8");
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return undefined;
+    throw error;
+  }
+}
+
+/** True when the lock with this text was left behind: its process died, or its time is up. */
+function leftBehind(text: string): boolean {
+  const [pid, until] = text.split(" ").map(Number);
+  return !(Date.now() < until!) || !(pid! > 0 && alive(pid!));
+}
+
+/**
+ * Removes the lock at `file` if it still holds `text`. It moves the lock aside and reads what it
+ * moved, so a lock that another process took since goes back, as in the engine's lock.ts. Two
+ * waiters that both find the lock left behind cannot remove each other's new lock.
+ */
+function removeLeftBehind(file: string, text: string): void {
+  const aside = `${file}.${process.pid}.aside`;
+  try {
+    renameSync(file, aside);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return;
+    throw error;
+  }
+  try {
+    if (lockText(aside) !== text) linkSync(aside, file);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
+  } finally {
+    rmSync(aside, { force: true });
+  }
+}
+
+/**
+ * Takes the lock <home>/server.lock for `holdMs`, waiting while another process holds it, and gives
+ * its release. The process writes the lock whole to a file of its own and links that to the lock's
+ * name, so a lock is never there without its text. The release removes the lock only while it holds
+ * this process's text.
+ */
+async function lock(home: string, holdMs: number): Promise<() => void> {
   const file = join(home, "server.lock");
-  for (;;) {
-    try {
-      const fd = openSync(file, "wx");
-      writeSync(fd, String(process.pid));
-      closeSync(fd);
-      return () => rmSync(file, { force: true });
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
+  const mine = `${file}.${process.pid}.tmp`;
+  try {
+    for (;;) {
+      const text = `${process.pid} ${Date.now() + holdMs}`;
+      writeFileSync(mine, text);
+      try {
+        linkSync(mine, file);
+        return () => {
+          if (lockText(file) === text) rmSync(file, { force: true });
+        };
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
+      }
+      const held = lockText(file);
+      if (held === undefined) continue;
+      if (leftBehind(held)) removeLeftBehind(file, held);
+      else await sleep(50);
     }
-    let stale = false;
-    try {
-      const pid = Number(readFileSync(file, "utf8"));
-      stale = (Number.isInteger(pid) && pid > 0 && !alive(pid)) || Date.now() - statSync(file).mtimeMs > LOCK_MS;
-    } catch {
-      // The holder let go meanwhile, or has not written its pid yet.
-    }
-    if (stale) rmSync(file, { force: true });
-    else await sleep(50);
+  } finally {
+    rmSync(mine, { force: true });
   }
 }
 
@@ -174,9 +222,11 @@ export async function connect(options: ConnectOptions = {}): Promise<Client> {
   const found = await current(home, version);
   if (found) return found;
   mkdirSync(home, { recursive: true });
-  const release = await lock(home);
+  const timeout = options.timeout ?? TIMEOUT_MS;
+  // The most the lock's holder takes: a stop of a server of another version, a start, and the spare.
+  const release = await lock(home, TIMEOUT_MS + timeout + SPARE_MS);
   try {
-    return (await current(home, version)) ?? (await start(home, command, version, options.timeout ?? TIMEOUT_MS));
+    return (await current(home, version)) ?? (await start(home, command, version, timeout));
   } finally {
     release();
   }
