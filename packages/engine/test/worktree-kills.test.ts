@@ -4,13 +4,17 @@
 // git branch and the folder, then writes the state's. A kill before or after any of those writes,
 // also one that left the git branch with no folder, resumes: the resume takes up the line, the
 // branch and the folder it finds for that frame, and the run ends done with one worktree and one
-// line per branch or helper.
+// line per branch or helper. A worktree numbered -2, since another frame holds its name, resumes to
+// that numbered name. A later frame of the same name never takes up the worktree a killed make left
+// for another frame, and a resume never adds a second checkout of a git branch that a worktree
+// outside the run has checked out.
 
 import assert from "node:assert/strict";
-import { rmSync } from "node:fs";
+import { realpathSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { approveRun, resumeRun } from "../src/control.js";
+import { readEvents } from "../src/events.js";
 import { alive } from "../src/lock.js";
 import { shownStatus, startRun } from "../src/runs.js";
 import { agent, exit, parallel, plan } from "./helpers/plan.js";
@@ -138,3 +142,126 @@ for (const point of POINTS) {
     assert.equal(git(scout.folder, "branch", "--show-current"), scout.branch);
   });
 }
+
+/** Two parallel steps whose branches' worktree names come out the same: r.1/1-x and r-1.1/x both give <run>-r-1-1-x (decision 122). */
+const SAME = plan("ticket", [
+  parallel("r", [agent("1-x", "Do one.")], { exits: [exit("r-1")] }),
+  parallel("r-1", [agent("x", "Do two.")], { exits: [exit("report")] }),
+  agent("report", "Report."),
+]);
+
+for (const point of POINTS) {
+  test(`a kill ${point.label}, for a branch's worktree numbered -2 since another frame holds its name, resumes to that numbered worktree`, async (t) => {
+    const w = world(t, [
+      { match: "Do one\\.$", calls: [handoff("One.")] },
+      { match: "Do two\\.$", calls: [handoff("Two.")] },
+      { match: "^Continue the task\\.$", calls: [handoff("Resumed.")] },
+      { match: "Report\\.$", calls: [handoff("Reported.")] },
+    ]);
+    const { id, pid } = withEnv({ NODE_OPTIONS: `--import ${KILLER}`, ...point.vars("r-1-1-x-2") }, () => startRun(w.home, SAME, { project: w.projectDir }));
+    const one = placeOf(w, id, "r-1-1-x", "r.1/1-x");
+    const two = placeOf(w, id, "r-1-1-x-2", "r-1.1/x");
+    await afterKill(w, id, pid!, point, two);
+
+    await resumeRun(w.home, id);
+    assert.equal(await w.settled(id), "done", w.record(id).reason);
+    assert.deepEqual(w.record(id).worktrees, [{ folder: join(w.home.worktrees, id), branch: `sous/${id}` }, one, two]);
+    assert.equal(turnOf(w, "Do one.").cwd, one.folder);
+    assert.equal(turnOf(w, "Do two.").cwd, two.folder);
+    assert.equal(git(two.folder, "branch", "--show-current"), two.branch);
+  });
+}
+
+const ON = { mode: "on", max: 2, depth: 2 } as const;
+
+/** Two helpers whose worktree names come out the same: a.1/~1-x and a-1.1/~x both give <run>-a-1-1-x (decision 122). The second waits for the person. */
+const HELPERS = plan("ticket", [
+  agent("a", "Lead one.", { helpers: ON, exits: [exit("a-1")] }),
+  agent("a-1", "Lead two.", { helpers: { mode: "ask", max: 2, depth: 2 } }),
+]);
+
+for (const point of POINTS) {
+  test(`a kill ${point.label}, for an approved helper's worktree numbered -2 since another frame holds its name, resumes to that numbered worktree`, async (t) => {
+    const w = world(t, [
+      { match: "Lead one\\.$", calls: [{ tool: "start", args: { name: "1-x", prompt: "Find one.", place: "worktree" } }] },
+      { match: "Find one\\.$", calls: [handoff("Found one.")] },
+      { match: "The helper 1-x is done", calls: [handoff("Led one.")] },
+      { match: "Lead two\\.$", calls: [{ tool: "start", args: { name: "x", prompt: "Find two.", place: "worktree" } }] },
+      { match: "Find two\\.$", calls: [handoff("Found two.")] },
+      { match: "The helper x is done", calls: [handoff("Done.")] },
+    ]);
+    const { id } = startRun(w.home, HELPERS, { project: w.projectDir });
+    assert.equal(await w.settled(id), "waiting");
+    const one = placeOf(w, id, "a-1-1-x", "a.1/~1-x");
+    const two = placeOf(w, id, "a-1-1-x-2", "a-1.1/~x");
+    const approval = readEvents(w.run(id)).find((event) => event.kind === "approval");
+    assert.ok(approval?.kind === "approval" && approval.text.includes(`on the new branch ${two.branch}, made from`), "the approval names the numbered branch");
+    withEnv({ NODE_OPTIONS: `--import ${KILLER}`, ...point.vars("a-1-1-x-2") }, () => approveRun(w.home, id, {}));
+    await afterKill(w, id, w.record(id).pid!, point, two);
+
+    await resumeRun(w.home, id);
+    assert.equal(await w.settled(id), "done", w.record(id).reason);
+    assert.equal(w.record(id).result, "Done.");
+    assert.deepEqual(w.record(id).worktrees, [{ folder: join(w.home.worktrees, id), branch: `sous/${id}` }, one, two]);
+    assert.equal(turnOf(w, "Find one.").cwd, one.folder);
+    assert.equal(turnOf(w, "Find two.").cwd, two.folder);
+    assert.equal(git(two.folder, "branch", "--show-current"), two.branch);
+  });
+}
+
+test("a kill in the make of a helper's worktree at its start leaves that worktree to the helper, so a later branch of the same name never takes it up and gets -2", async (t) => {
+  const w = world(t, [
+    { match: "Lead\\.$", calls: [{ tool: "start", args: { name: "1-x", prompt: "Find one.", place: "worktree" } }] },
+    { match: "Find one\\.$", calls: [handoff("Found one.")] },
+    { match: "^Continue the task\\.$", calls: [handoff("Led.")] },
+    { match: "Do two\\.$", calls: [handoff("Two.")] },
+    { match: "Report\\.$", calls: [handoff("Reported.")] },
+  ]);
+  // The helper a.1/~1-x and the branch a-1.1/x both give <run>-a-1-1-x.
+  const p = plan("ticket", [
+    agent("a", "Lead.", { helpers: ON, exits: [exit("a-1")] }),
+    parallel("a-1", [agent("x", "Do two.")], { exits: [exit("report")] }),
+    agent("report", "Report."),
+  ]);
+  const point = POINTS.find((one) => one.label === "after git makes the worktree, before the state has it")!;
+  const { id, pid } = withEnv({ NODE_OPTIONS: `--import ${KILLER}`, ...point.vars("a-1-1-x") }, () => startRun(w.home, p, { project: w.projectDir }));
+  const helper = placeOf(w, id, "a-1-1-x", "a.1/~1-x");
+  const branch = placeOf(w, id, "a-1-1-x-2", "a-1.1/x");
+  await afterKill(w, id, pid!, point, helper);
+
+  await resumeRun(w.home, id);
+  assert.equal(await w.settled(id), "done", w.record(id).reason);
+  assert.equal(turnOf(w, "Do two.").cwd, branch.folder, "the branch works in its own worktree, not in the one the helper's start left");
+  assert.equal(git(branch.folder, "branch", "--show-current"), branch.branch);
+  assert.deepEqual(w.record(id).worktrees, [{ folder: join(w.home.worktrees, id), branch: `sous/${id}` }, helper, branch]);
+  assert.equal(git(helper.folder, "branch", "--show-current"), helper.branch, "the helper's worktree is still on its branch");
+  assert.ok(!readEvents(w.run(id)).some((event) => event.kind === "helper"), "the helper never started");
+});
+
+test("a resume never adds a second checkout of a git branch that a worktree outside the run has checked out: the run fails and names it", async (t) => {
+  const w = world(t, [
+    { match: "Implement the ticket\\.$", calls: [handoff("Implemented.")] },
+    { match: "Review A\\.$", calls: [handoff("A done.")] },
+    { match: "Review B\\.$", calls: [handoff("B done.")] },
+    { match: "^Continue the task\\.$", calls: [handoff("Resumed.")] },
+    { match: "Report\\.$", calls: [handoff("Reported.")] },
+  ]);
+  const point = POINTS.find((one) => one.noFolder)!;
+  const { id, pid } = withEnv({ NODE_OPTIONS: `--import ${KILLER}`, ...point.vars("review-1-b") }, () => startRun(w.home, TICKET, { project: w.projectDir }));
+  const b = placeOf(w, id, "review-1-b", "review.1/b");
+  await afterKill(w, id, pid!, point, b);
+  // The person checks the branch out in a worktree of their own.
+  const mine = join(w.dir, "mine");
+  git(w.projectDir, "worktree", "prune");
+  git(w.projectDir, "worktree", "add", "--quiet", mine, b.branch);
+
+  await resumeRun(w.home, id);
+  assert.equal(await w.settled(id), "failed");
+  assert.equal(w.record(id).reason, `Could not make the run's worktree in ${b.folder}: the branch ${b.branch} is checked out in ${realpathSync(mine)}.`);
+  const holders = git(w.projectDir, "worktree", "list", "--porcelain")
+    .split("\n\n")
+    .filter((one) => one.includes(`branch refs/heads/${b.branch}\n`) || one.endsWith(`branch refs/heads/${b.branch}`))
+    .map((one) => one.split("\n")[0]);
+  assert.deepEqual(holders, [`worktree ${realpathSync(mine)}`], "only the person's worktree has the branch checked out");
+  assert.equal(w.turns().filter((line) => promptOf(line) === "Review B.").length, 0, "the branch b never started");
+});

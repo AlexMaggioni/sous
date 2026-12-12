@@ -2,16 +2,16 @@
 // process (design 8.2, 8.3, 6.9 and decision 123). The branches of a helper stopped while they
 // wait for their setup never start, and the setups still running end the way a stop ends them. A
 // run stopped while a branch's setup runs records no setup, and the resume runs it again. The note
-// about changes the parent has not committed leaves out the files the project's copy lists. A start
-// of a helper whose workflow has a parallel step is refused when the starter's folder is no git
-// repository with a commit.
+// about changes the parent has not committed leaves out the paths the project's copy lists, read
+// literally, and only a branch that goes on gets it. A start of a helper whose workflow has a
+// parallel step is refused when the starter's folder is no git repository with a commit.
 
 import assert from "node:assert/strict";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { resumeRun, stopRun, tellRun } from "../src/control.js";
-import { readEvents } from "../src/events.js";
+import { change, readEvents } from "../src/events.js";
 import { startRun } from "../src/runs.js";
 import { readState } from "../src/store.js";
 import { agent, exit, parallel, plan } from "./helpers/plan.js";
@@ -163,4 +163,63 @@ test("a start of a helper whose workflow has a parallel step is refused when the
     assert.ok(!readEvents(w.run(id)).some((event) => event.kind === "helper"), "no helper started");
     assert.deepEqual(w.record(id).worktrees, [], "no worktree was made");
   }
+});
+
+test("the note about uncommitted changes leaves out the copy's paths read literally, as the copy reads them, so a name like a glob hides no other file", async (t) => {
+  const w = world(t, [
+    { match: "Implement the ticket\\.$", calls: [handoff("Implemented.")] },
+    { match: "Review A\\.$", calls: [handoff("A done.")] },
+    { match: "Report\\.$", calls: [handoff("Reported.")] },
+  ]);
+  const p = plan("ticket", [
+    agent("implement", "Implement the ticket.", { exits: [exit("review")] }),
+    parallel("review", [agent("a", "Review A.")], { exits: [exit("report")] }),
+    agent("report", "Report."),
+  ]);
+  const noted = async (copy: string[], files: string[]): Promise<boolean> => {
+    git(w.projectDir, "clean", "-fdq");
+    for (const file of files) {
+      mkdirSync(dirname(join(w.projectDir, file)), { recursive: true });
+      writeFileSync(join(w.projectDir, file), "x\n");
+    }
+    const { id } = startRun(w.home, p, { project: w.projectDir, place: "folder", copy });
+    assert.equal(await w.settled(id), "done", w.record(id).reason);
+    return readEvents(w.run(id)).some((event) => event.kind === "note" && event.text.includes("has changes that are not committed"));
+  };
+
+  assert.equal(await noted(["conf[dev].json", "config"], ["conf[dev].json", "config/a.json"]), false, "the copied file and the copied folder are no change");
+  assert.equal(await noted(["conf[dev].json", "config"], ["conf[dev].json", "config/a.json", "confd.json"]), true, "conf[dev].json leaves out only itself, not confd.json");
+  assert.equal(await noted([".env.*", "config"], [".env.local", "config/a.json"]), true, ".env.* leaves out only a file of that name, not .env.local");
+});
+
+test("a branch that no longer waits once its worktree is made gets no note about uncommitted changes, as only a branch that goes on gets it", async (t) => {
+  const w = world(t, [{ match: "Implement the ticket\\.$", calls: [handoff("Implemented.")] }]);
+  const p = plan("ticket", [
+    agent("implement", "Implement the ticket.", { exits: [exit("review")] }),
+    parallel("review", [agent("a", "Review A."), agent("b", "Review B.")], { exits: [exit("report")] }),
+    agent("report", "Report."),
+  ]);
+  // git runs the post-checkout hook while it makes each worktree. In branch a's, it holds the make
+  // until the test has changed the state.
+  const hook = join(w.projectDir, ".git", "hooks", "post-checkout");
+  mkdirSync(dirname(hook), { recursive: true });
+  writeFileSync(hook, `#!/bin/sh\ncase "$PWD" in *-review-1-a) touch '${join(w.dir, "making-a")}'; ${waitFor(w, "go")};; esac\n`);
+  chmodSync(hook, 0o755);
+  writeFileSync(join(w.projectDir, "draft.txt"), "Not committed.\n");
+
+  const { id } = startRun(w.home, p, { project: w.projectDir, place: "folder" });
+  await w.until("git to make branch a's worktree", () => existsSync(join(w.dir, "making-a")));
+  // The branches stop waiting, as a stop of the frame above them leaves them.
+  change(w.run(id), (state) => {
+    for (const path of ["review.1/a", "review.1/b"]) delete state.branches![path]!.waits;
+  });
+  release(w, "go");
+  await w.settled(id);
+
+  const notes = readEvents(w.run(id)).flatMap((event) => (event.kind === "note" ? [event.text] : []));
+  assert.deepEqual(
+    notes.filter((text) => text.includes("has changes that are not committed")),
+    [],
+  );
+  assert.deepEqual(w.turns().map(promptOf), ["Implement the ticket."], "no branch started");
 });
