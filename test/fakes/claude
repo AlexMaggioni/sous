@@ -24,9 +24,10 @@
 // model turns, and an ask rule sends a can_use_tool request. lib.mjs says more.
 // A subagent with untilClose works until stdin ends, as when a stop reaches the program just as
 // the subagent finishes, and an ownTurn with untilClose starts only then.
-// Once stdin has ended, no control request can be answered. As Claude Code 2.1.346 does, the fake
-// then cancels each one: a tool call whose PreToolUse hook or permission request waits, or comes
-// after the end, gets CANCELLED as its result and does not run.
+// Once stdin has ended, no control request can be answered. As Claude Code 2.1.346 did in gate 3's
+// first try of slice 4, the fake then sends none: a tool call that comes after the end gets
+// CANCELLED as its result and does not run. A request already waiting when stdin ends stays
+// unanswered, since what Claude Code does with one is not known.
 // Cost: each result costs COST. A result's total_cost_usd is the session's whole cost so far, as
 // Claude Code restores a session's total on a resume. The totals live in claude-costs/<id>.
 
@@ -183,7 +184,7 @@ const REJECTED =
  * turn's handoff call got this result 6 ms after its tool_use, with toolDenialKind "cancelled".
  */
 const CANCELLED = "The user doesn't want to take this action right now. STOP what you are doing and wait for the user to tell you how to proceed.";
-/** The answer to a control request that stdin's end cancelled. */
+/** The answer to a control request the program would send after stdin's end: none is sent. */
 const CANCELLED_REPLY = { subtype: "error", error: "cancelled", cancelled: true };
 
 /** Control requests the fake sent and waits on, by request id. */
@@ -1028,15 +1029,10 @@ readJsonLines(process.stdin, (message) => {
 // turn. The program exits then. Without this, a held turn keeps it up until the SDK's SIGTERM,
 // two seconds later. A turn run for a message the first turn never read is the exception: it
 // runs to its end first, as Claude Code drains the messages it queued. So does a background
-// subagent that still runs, with the turn the program starts after it. A control request still
-// waiting then gets no answer, so it is cancelled, as Claude Code cancels it.
+// subagent that still runs, with the turn the program starts after it.
 let inputEnded = false;
 process.stdin.on("end", () => {
   inputEnded = true;
-  for (const [id, answer] of pending) {
-    pending.delete(id);
-    answer(CANCELLED_REPLY);
-  }
   if (!state.turn?.fromTell && !state.turn?.held) process.exit(0);
 });
 process.on("SIGTERM", () => process.exit(143));
