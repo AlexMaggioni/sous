@@ -1,0 +1,38 @@
+{
+  "seen": 0,
+  "frames": {
+    "": {
+      "counts": {
+        "decide": 1
+      },
+      "extra": {},
+      "sessions": {
+        "decide": {
+          "id": "afb096cd-551b-4786-9e67-b706f52b48cc",
+          "cost": 0.0040971900000000006
+        }
+      },
+      "ended": {
+        "message": "WORD: MANGO-32482",
+        "entry": "decide.1"
+      }
+    }
+  },
+  "overseer": {
+    "session": {
+      "id": "8c7a12f5-83d9-40db-92c1-e3b2babe695c",
+      "cost": 0.00343064
+    },
+    "inbox": [],
+    "turn": 1
+  },
+  "outbox": [
+    {
+      "seq": 5,
+      "at": "2026-12-12T02:08:20.538Z",
+      "kind": "status",
+      "frame": "",
+      "status": "done"
+    }
+  ]
+}

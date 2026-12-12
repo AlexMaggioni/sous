@@ -1,0 +1,97 @@
+{
+  "format": "steps-1",
+  "id": "20261211-210745-a667",
+  "status": "done",
+  "createdAt": "2026-12-12T02:07:45.657Z",
+  "title": "spend",
+  "projectDir": "/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa1-gate-11-on-claude-pass-2.jeIPuh/project",
+  "folder": "/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa1-gate-11-on-claude-pass-2.jeIPuh/home/worktrees/20261211-210745-a667",
+  "place": "worktree",
+  "branch": "sous/20261211-210745-a667",
+  "workflow": {
+    "name": "spend",
+    "file": "/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa1-gate-11-on-claude-pass-2.jeIPuh/project/.sous/workflows/spend.yaml"
+  },
+  "inputs": {},
+  "plan": {
+    "name": "spend",
+    "steps": [
+      {
+        "kind": "agent",
+        "id": "talk",
+        "exits": [
+          {
+            "name": "other",
+            "to": "other"
+          }
+        ],
+        "inputs": [],
+        "prompt": "This is a test that counts tokens, so follow these rules exactly. Look at the line \"This is entry N\" of this message. If N is 1, call the tool ask with the question \"Which color?\", then end your turn. When the answer comes, call the tool handoff with the message \"COLOR: \" followed by the answer. If N is 2 or more, call the tool handoff with the message \"AGAIN\" at once. Do nothing else.\n",
+        "session": "talk",
+        "fresh": false,
+        "settings": {
+          "harness": "claude",
+          "model": "haiku",
+          "effort": "low",
+          "avatar": {
+            "shape": "circle",
+            "color": "lavender"
+          }
+        },
+        "outputs": [],
+        "handoff": [],
+        "helpers": {
+          "mode": "on",
+          "max": 8,
+          "depth": 2
+        }
+      },
+      {
+        "kind": "agent",
+        "id": "other",
+        "exits": [
+          {
+            "name": "talk",
+            "to": "talk",
+            "when": "This is entry 1."
+          },
+          {
+            "name": "done",
+            "to": "done",
+            "when": "This is entry 2 or more."
+          }
+        ],
+        "inputs": [],
+        "prompt": "This is a test, so follow these rules exactly and do not judge anything. Look at the line \"This is entry N\" of this message. If N is 1, call the tool handoff with to \"talk\" and the message \"BACK\". If N is 2 or more, call the tool handoff with to \"done\" and the message \"END\". Do nothing else.\n",
+        "session": "other",
+        "fresh": false,
+        "settings": {
+          "harness": "claude",
+          "model": "haiku",
+          "effort": "low",
+          "avatar": {
+            "shape": "blob",
+            "color": "rose"
+          }
+        },
+        "outputs": [],
+        "handoff": [],
+        "helpers": {
+          "mode": "on",
+          "max": 8,
+          "depth": 2
+        }
+      }
+    ]
+  },
+  "startCommit": "2a9833536ad4bf6807b5d80a7b51e8d9f32b4735",
+  "worktrees": [
+    {
+      "folder": "/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa1-gate-11-on-claude-pass-2.jeIPuh/home/worktrees/20261211-210745-a667",
+      "branch": "sous/20261211-210745-a667"
+    }
+  ],
+  "pid": 67561,
+  "endedAt": "2026-12-12T02:08:10.052Z",
+  "result": "END"
+}

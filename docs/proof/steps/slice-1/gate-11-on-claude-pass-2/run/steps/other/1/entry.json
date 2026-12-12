@@ -1,0 +1,19 @@
+{
+  "kind": "agent",
+  "startedAt": "2026-12-12T02:08:00.240Z",
+  "from": "talk.1",
+  "turns": 1,
+  "usage": {
+    "input": 4,
+    "output": 163,
+    "cacheRead": 44806,
+    "cacheWrite": 10995,
+    "total": 55968,
+    "costUsd": 0.00287826
+  },
+  "session": "3bf0aaa0-4330-4b35-8671-b3b120636309",
+  "model": "claude-haiku-5-5",
+  "endedAt": "2026-12-12T02:08:04.016Z",
+  "exit": "talk",
+  "to": "talk"
+}

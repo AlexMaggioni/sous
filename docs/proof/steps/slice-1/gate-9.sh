@@ -102,8 +102,23 @@ check "part 3: the overseer has a transcript in helpers/overseer" test -n "$o"
 if [ -n "$o" ]; then
   jq -c '{turn, role, kind, toolName, text: (.text[0:160])}' "$o"
   has "part 3: the overseer got the question" "$o" "The step decide asks this question, in its entry decide.1:"
-  # The note goes before the prompt in the same message (6.7). The overseer has no input.md and its
-  # transcript keeps the prompt, so the note is read from the harness's own record of the session.
+  # Decision 61: the overseer's input.md holds its note, then each question as sous sends it. Its
+  # entry.json has endedAt once the run is done. The first pass had neither, so these checks are new.
+  oin="$RUN_DIR/helpers/overseer/input.md"
+  oentry="$RUN_DIR/helpers/overseer/entry.json"
+  check "part 3: the overseer has an input.md" test -s "$oin"
+  if [ -s "$oin" ]; then
+    has "part 3: the overseer's input.md holds its note" "$oin" "You are the overseer of this run of the workflow asking. You answer the questions of its steps in the person's place."
+    has "part 3: the overseer's input.md holds the question's heading" "$oin" "The step decide asks this question, in its entry decide.1:"
+    has "part 3: the overseer's input.md holds the question" "$oin" "What is the code word?"
+    nline=$(grep -n "You are the overseer of this run of the workflow" "$oin" | head -1 | cut -d: -f1)
+    qline=$(grep -n "What is the code word?" "$oin" | head -1 | cut -d: -f1)
+    check "part 3: in input.md the note comes before the question (lines ${nline:-none} and ${qline:-none})" test "${nline:-0}" -gt 0 -a "${qline:-0}" -gt "${nline:-0}"
+  fi
+  check "part 3: the overseer's entry.json has endedAt, since the run is done" jq -e '.endedAt != null and (.endedAt | type) == "string"' "$oentry"
+  note "the overseer's entry: $(jq -c '{kind, startedAt, endedAt, turns}' "$oentry" 2>/dev/null)"
+  # The note goes before the prompt in the same message (6.7), and the transcript keeps only the
+  # prompt, so the harness's own record of the session shows the note reached the agent.
   osession=$(jq -r .session "$(dirname "$o")/entry.json")
   note "the overseer's session: $osession"
   if [ "$HO" = claude ]; then

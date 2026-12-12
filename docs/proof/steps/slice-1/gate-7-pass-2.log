@@ -1,0 +1,43 @@
+gate-7-pass-2, 2026-12-11 21:07:42 EST
+SOUS=node /Users/alexmaggioni/.paradev/worktrees/sous/steps-qa1/packages/engine/dist/dev.js
+world: /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa1-gate-7-pass-2.wxhZeg
+harnesses: work claude, review claude
+--   run 20261211-210743-73b5: capped
+--   wait 20261211-210743-73b5 exited 6, status blocked
+{"status":"blocked","reason":"The step work was entered once, its cap.","waits":[]}
+ok   the run blocked: blocked
+ok   wait exit code: 6
+ok   the reason, in run.json, word for word: The step work was entered once, its cap.
+ok   the reason wait gives, word for word: The step work was entered once, its cap.
+ok   the entries before the block: work.1 review.1 
+ok   review.1 sent the work back: work.1>review review.1>work 
+ok   the blocked event's reason, word for word: The step work was entered once, its cap.
+20261211-210743-73b5  blocked  capped
+  work  done  (work.1 done)
+  review  blocked  (review.1 blocked)
+Reason: The step work was entered once, its cap.
+ok   status shows the reason, word for word: Reason: The step work was entered once, its cap.
+ok   the worker ended (pid 63811)
+--   worktree /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa1-gate-7-pass-2.wxhZeg/home/worktrees/20261211-210743-73b5, branch sous/20261211-210743-73b5
+ok   the worktree is kept
+ok   the worktree's branch is kept
+ok   the worktree still has work.txt
+ok   state.json keeps work's session: dfe5df77-afa9-4791-a460-867a66ea9011
+ok   state.json keeps review's session: 72ebf7ea-7a80-4920-bcbc-da739b5c69a7
+== resume
+Run 20261211-210743-73b5 goes on.
+ok   resume exit code: 0
+--   wait 20261211-210743-73b5 exited 0, status done
+--   kept the files of 20261211-210743-73b5 in gate-7-pass-2/run
+ok   the run ended: done
+ok   wait exit code: 0
+ok   the entries: work.1 review.1 work.2 review.2 
+ok   work.2 is the one more entry
+ok   work.2 got review's message
+ok   work.2 continues work.1's session: dfe5df77-afa9-4791-a460-867a66ea9011
+ok   review.2 continues review.1's session: 72ebf7ea-7a80-4920-bcbc-da739b5c69a7
+ok   the worktree is the same: /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa1-gate-7-pass-2.wxhZeg/home/worktrees/20261211-210743-73b5
+ok   work.txt has a line per entry of work: 2
+ok   the result
+
+gate-7-pass-2 passed: 25 checks

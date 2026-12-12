@@ -1,0 +1,98 @@
+{
+  "format": "steps-1",
+  "id": "20261211-210743-73b5",
+  "status": "blocked",
+  "createdAt": "2026-12-12T02:07:43.567Z",
+  "title": "capped",
+  "projectDir": "/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa1-gate-7-pass-2.wxhZeg/project",
+  "folder": "/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa1-gate-7-pass-2.wxhZeg/home/worktrees/20261211-210743-73b5",
+  "place": "worktree",
+  "branch": "sous/20261211-210743-73b5",
+  "workflow": {
+    "name": "capped",
+    "file": "/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa1-gate-7-pass-2.wxhZeg/project/.sous/workflows/capped.yaml"
+  },
+  "inputs": {},
+  "plan": {
+    "name": "capped",
+    "steps": [
+      {
+        "kind": "agent",
+        "id": "work",
+        "exits": [
+          {
+            "name": "review",
+            "to": "review"
+          }
+        ],
+        "inputs": [],
+        "maxEntries": 1,
+        "prompt": "Append the line \"work, entry N\" to the file work.txt in your folder (create it if it is missing), where N is the entry number of this step from the line \"This is entry N\" of this message. Then call the tool handoff with the message \"Done: work, entry N.\" Do nothing else.\n",
+        "session": "work",
+        "fresh": false,
+        "settings": {
+          "harness": "claude",
+          "model": "haiku",
+          "effort": "low",
+          "avatar": {
+            "shape": "blob",
+            "color": "slate"
+          }
+        },
+        "outputs": [],
+        "handoff": [],
+        "helpers": {
+          "mode": "on",
+          "max": 8,
+          "depth": 2
+        }
+      },
+      {
+        "kind": "agent",
+        "id": "review",
+        "exits": [
+          {
+            "name": "work",
+            "to": "work",
+            "when": "The work needs another pass."
+          },
+          {
+            "name": "done",
+            "to": "done",
+            "when": "The work is good."
+          }
+        ],
+        "inputs": [],
+        "prompt": "This is a test of a loop with a cap, so follow these rules exactly and do not judge the work. Look at the line \"This is entry N\" of this message. If N is 1, call the tool handoff with to \"work\" and the message \"Do one more pass.\" If N is 2 or more, call the tool handoff with to \"done\" and the message \"SHIPPED after entry N.\" Do nothing else.\n",
+        "session": "review",
+        "fresh": false,
+        "settings": {
+          "harness": "claude",
+          "model": "haiku",
+          "effort": "low",
+          "avatar": {
+            "shape": "blob",
+            "color": "lavender"
+          }
+        },
+        "outputs": [],
+        "handoff": [],
+        "helpers": {
+          "mode": "on",
+          "max": 8,
+          "depth": 2
+        }
+      }
+    ]
+  },
+  "startCommit": "1b57160a70748a9453f6fe08469ccf0811c800d3",
+  "worktrees": [
+    {
+      "folder": "/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa1-gate-7-pass-2.wxhZeg/home/worktrees/20261211-210743-73b5",
+      "branch": "sous/20261211-210743-73b5"
+    }
+  ],
+  "pid": 63811,
+  "endedAt": "2026-12-12T02:07:58.616Z",
+  "reason": "The step work was entered once, its cap."
+}

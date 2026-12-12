@@ -1,0 +1,11 @@
+{"seq":1,"at":"2026-12-12T02:07:43.670Z","kind":"entered","frame":"","entry":"work.1","step":"work","stepKind":"agent"}
+{"seq":2,"at":"2026-12-12T02:07:51.276Z","kind":"handoff","frame":"","entry":"work.1","exit":"review","to":"review","message":"Done: work, entry 1.","artifacts":[]}
+{"seq":3,"at":"2026-12-12T02:07:52.646Z","kind":"entered","frame":"","entry":"review.1","step":"review","stepKind":"agent","from":"work.1","exit":"review"}
+{"seq":4,"at":"2026-12-12T02:07:55.917Z","kind":"handoff","frame":"","entry":"review.1","exit":"work","to":"work","message":"Do one more pass.","artifacts":[]}
+{"seq":5,"at":"2026-12-12T02:07:58.615Z","kind":"blocked","frame":"","entry":"review.1","reason":"The step work was entered once, its cap."}
+{"seq":6,"at":"2026-12-12T02:07:58.615Z","kind":"status","frame":"","status":"blocked","reason":"The step work was entered once, its cap."}
+{"seq":7,"at":"2026-12-12T02:07:59.106Z","kind":"entered","frame":"","entry":"work.2","step":"work","stepKind":"agent","from":"review.1","exit":"work"}
+{"seq":8,"at":"2026-12-12T02:08:04.138Z","kind":"handoff","frame":"","entry":"work.2","exit":"review","to":"review","message":"Done: work, entry 2.","artifacts":[]}
+{"seq":9,"at":"2026-12-12T02:08:05.581Z","kind":"entered","frame":"","entry":"review.2","step":"review","stepKind":"agent","from":"work.2","exit":"review"}
+{"seq":10,"at":"2026-12-12T02:08:08.729Z","kind":"handoff","frame":"","entry":"review.2","exit":"done","to":"done","message":"SHIPPED after entry 2.","artifacts":[]}
+{"seq":11,"at":"2026-12-12T02:08:11.240Z","kind":"status","frame":"","status":"done"}

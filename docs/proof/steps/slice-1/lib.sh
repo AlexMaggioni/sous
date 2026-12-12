@@ -28,7 +28,8 @@ for name in CLAUDECODE CLAUDE_CODE_SESSION_ID CLAUDE_CODE_ENTRYPOINT CLAUDE_CODE
   unset "$name"
 done
 
-NAME=${NAME:-gate-$GATE}
+# SUFFIX names a later pass, such as -pass-2, so its log and files sit beside the first pass's.
+NAME=${NAME:-gate-$GATE}${SUFFIX:-}
 EVIDENCE=$PROOF_DIR/$NAME
 LOG=$PROOF_DIR/$NAME.log
 rm -rf "$EVIDENCE"
