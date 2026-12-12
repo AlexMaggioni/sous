@@ -146,11 +146,12 @@ function StartForm({ projects, size }: { projects: Project[]; size: StartSize })
   const marked = !project.other && projects.some((each) => each.dir === dir && each.gone);
   // The form keeps the catalog it shows while the next one loads, so it does not blink as the folder changes.
   const read = useQuery({ ...projectCatalogQuery(project.other ? typed || undefined : dir), enabled: !marked, placeholderData: keepPreviousData });
-  const catalog = read.data;
   // A folder that is not there answers 404, and Start says so under Folder, or under Project for a
   // project picked from the list, and does not start there (decision 103). A project marked gone
   // says the same without asking.
   const gone = marked ? `There is no folder at ${dir}.` : read.error instanceof SousError && read.error.status === 404 ? read.error.message : undefined;
+  // A gone folder lists no workflows or agents, not even the ones the last project kept (decision 112).
+  const catalog = gone ? undefined : read.data;
   const agents = (catalog?.agents ?? []).map((row) => row.name);
   const flows = catalog?.workflows ?? [];
   const flow = flows.find((row) => row.name === search.workflow) ?? flows[0];
