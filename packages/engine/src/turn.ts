@@ -88,7 +88,7 @@ function firstMessage(ctx: Ctx, state: RunState, key: string): { note: string; p
     ...(cap === undefined ? {} : { cap }),
     ...(entry.received ? { received: entry.received } : {}),
     ...(read.length ? { read } : {}),
-    ...(step.outputs.length ? { save: { folder: outFolder(ctx.record.folder, key), outputs: step.outputs } } : {}),
+    ...(step.outputs.length ? { save: { folder: outFolder(ctx.record.folder, ctx.record.id, key), outputs: step.outputs } } : {}),
     exits: step.exits,
     ...(step.handoff.length ? { handoff: step.handoff.map(scriptName) } : {}),
   });

@@ -45,7 +45,8 @@ async function handoff(ctx: Ctx, key: string | undefined, args: Record<string, u
   const entry = currentEntry(ctx.state);
   if (key === undefined || !entry) return replies.noTurn();
   const step = agentStep(ctx.plan, entry.step);
-  const call: HandoffCall = { step, entry: key, folder: ctx.record.folder, message: args.message, to: args.to, live };
+  const out = outFolder(ctx.record.folder, ctx.record.id, key);
+  const call: HandoffCall = { step, entry: key, folder: ctx.record.folder, out, message: args.message, to: args.to, live };
   const refusal = await checkHandoff(call, [...HANDOFF_CHECKS, handoffScripts(ctx, key, ctx.live.get(key))]);
   if (refusal) {
     if (refusal.why) appendEvents(ctx.run, [{ kind: "refused", frame: "", entry: key, why: refusal.why, text: refusal.reply.text }]);
@@ -60,7 +61,7 @@ async function handoff(ctx: Ctx, key: string | undefined, args: Record<string, u
     const current = currentEntry(state)!;
     current.handed = { exit: exit.name, to: exit.to, message, ...(typeof turnId === "string" ? { turnId } : {}) };
     writeMessage(ctx.run, key, message);
-    const artifacts = saveOut(ctx.run, key, outFolder(ctx.record.folder, key));
+    const artifacts = saveOut(ctx.run, key, out);
     emit({ kind: "handoff", frame: "", entry: key, exit: exit.name, to: exit.to, message, artifacts });
   });
   return exit.to === "done" ? replies.handedLast() : replies.handedOff(exit.to);

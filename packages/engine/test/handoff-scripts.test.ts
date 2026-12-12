@@ -181,7 +181,7 @@ test("a handoff script reads the message on stdin, SOUS_OUT, SOUS_ENTRY, SOUS_RU
   assert.equal(await w.settled(id), "done");
 
   const folder = w.record(id).folder;
-  const out = join(folder, ".sous", "out", "build.1");
+  const out = join(folder, ".sous", "out", id, "build.1");
   assert.equal(readFileSync(join(folder, "vars.txt"), "utf8"), `${out}|build.1|${id}|T-7|from-the-file|s3cret-value`);
   // The accepted handoff moves the files of the output folder into the entry's out folder (7.2).
   assert.equal(readFileSync(join(entryDir(w.run(id), "build.1"), "out", "stdin.txt"), "utf8"), "Ready for review.");

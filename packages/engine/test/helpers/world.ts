@@ -215,6 +215,16 @@ export function handoff(message: string, to?: string): FakeCallRule {
   return { tool: "handoff", args: to === undefined ? { message } : { to, message } };
 }
 
+/**
+ * A Bash call of a fake turn that saves `content` as `file` in the output folder of `entry`,
+ * .sous/out/<run>/<entry>/ from the session's folder, with the run's id from SOUS_RUN_ID (7.2).
+ */
+export function save(entry: string, file: string, content: string): FakeCallRule {
+  const path = `".sous/out/$SOUS_RUN_ID/${entry.replaceAll("/", "_")}/${file}"`;
+  const text = `'${content.replaceAll("'", "'\\''")}'`;
+  return { tool: "Bash", args: { command: `mkdir -p "$(dirname ${path})" && printf '%s' ${text} > ${path}` } };
+}
+
 /** An ask call for a fake rule. */
 export const ask = (question: string): FakeCallRule => ({ tool: "ask", args: { question } });
 

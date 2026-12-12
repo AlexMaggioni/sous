@@ -11,7 +11,7 @@ import { agent, exit } from "./helpers/plan.js";
 const two = agent("review", "Review it.", { exits: [exit("fix", "implement"), exit("done")] });
 const one = agent("implement", "Fix it.", { exits: [exit("review")] });
 
-const call = (over: Partial<HandoffCall>): HandoffCall => ({ step: two, entry: "review.1", folder: "/p", message: "Done.", to: "done", live: { turn: true, handed: false, checking: false }, ...over });
+const call = (over: Partial<HandoffCall>): HandoffCall => ({ step: two, entry: "review.1", folder: "/p", out: "/p/.sous/out/20261210-101500-3f9a/review.1", message: "Done.", to: "done", live: { turn: true, handed: false, checking: false }, ...over });
 const said = async (over: Partial<HandoffCall>) => (await checkHandoff(call(over)))?.reply.text;
 
 test("each check refuses with the design's words, in order", async () => {

@@ -5,9 +5,11 @@
 // entry's scripts.jsonl, and each run of any script to the events, passed or failed. A script that
 // a stop cut neither passed nor failed, so nothing records it, and it runs again after a resume.
 // When a script step ends, sous moves the files of its output folder into the run's folder, and a
-// declared output it did not save makes a code 0 a failure (7.2 and 7.4).
+// declared output it did not save, or one against its schema, makes a code 0 a failure (7.2 and
+// 7.4). A script step reads its files to read in SOUS_FILES.
 
 import type { ScriptEvent } from "@sous-run/sdk";
+import { filesToRead } from "./artifacts.js";
 import { appendScriptRun, saveOut, writeMessage } from "./entries.js";
 import { runEnv, secretsEnv } from "./env.js";
 import type { Emit } from "./events.js";
@@ -15,11 +17,11 @@ import { personEnv } from "./home.js";
 import { currentEntry, type Ctx, type Live, type Outcome } from "./machine.js";
 import type { Script } from "./plan.js";
 import type { RunRecord } from "./record.js";
-import { changedFrom, hasOut, inputVariable, makeFolder, outFolder, runScript, scriptLine, scriptName, type ScriptResult } from "./scripts.js";
+import { changedFrom, inputVariable, makeFolder, outFolder, runScript, scriptLine, scriptName, type ScriptResult } from "./scripts.js";
 import { stepOf, type RunState } from "./state.js";
 import { updateRecord, type RunPaths } from "./store.js";
-import type { HandoffCheck } from "./tools.js";
-import { replies, scriptBlocked, scriptMissing, setupFailed, type Received } from "./words.js";
+import { outputProblems, type HandoffCheck } from "./tools.js";
+import { replies, scriptBlocked, scriptProblems, setupFailed, type FileToRead, type Received } from "./words.js";
 
 /** The person's variables that have a value. */
 function baseEnv(): Record<string, string> {
@@ -31,11 +33,14 @@ function baseEnv(): Record<string, string> {
  * the --env-file, the inputs, SOUS_RUN_ID, SOUS_ENTRY and SOUS_OUT. It makes the SOUS_OUT folder.
  */
 function scriptEnv(record: RunRecord, entry: string): Record<string, string> {
-  const out = outFolder(record.folder, entry);
+  const out = outFolder(record.folder, record.id, entry);
   makeFolder(out);
   const inputs = Object.fromEntries(Object.entries(record.inputs).map(([name, value]) => [inputVariable(name), value]));
   return { ...baseEnv(), ...secretsEnv(record.projectDir), ...runEnv(record), ...inputs, SOUS_RUN_ID: record.id, SOUS_ENTRY: entry, SOUS_OUT: out };
 }
+
+/** SOUS_FILES of a script step (6.4): its files to read that have a path, one line each with the name, a tab and the path. */
+const filesVariable = (files: FileToRead[]): string => files.flatMap((file) => (file.path ? [`${file.name}\t${file.path}`] : [])).join("\n");
 
 /** The variables of the setup and the teardown (6.9): the person's, those of .sous/secrets.env, and where the run works. */
 export function placeEnv(record: RunRecord, folder: string, branch: string | undefined): Record<string, string> {
@@ -91,16 +96,16 @@ async function runKept(ctx: Ctx, run: Run): Promise<Ran | undefined> {
 }
 
 /**
- * Records a run of a script: its line in the entry's scripts.jsonl, with the declared outputs a
- * script step did not save, and its event. The setup has no line.
+ * Records a run of a script: its line in the entry's scripts.jsonl, and its event, each with the
+ * problems of a script step's outputs. The setup has no line.
  */
-function recordRun(ctx: Ctx, run: Run, ran: Ran, emit: Emit, missing: string[] = []): void {
+function recordRun(ctx: Ctx, run: Run, ran: Ran, emit: Emit, problems: string[] = []): void {
   const changed = ran.changed ? { changed: true as const } : {};
+  const found = problems.length ? { problems } : {};
   if (run.entry !== undefined && (run.phase === "handoff" || run.phase === "step")) {
-    const line = { phase: run.phase, command: ran.command, code: ran.code, output: ran.output, ms: ran.ms, at: new Date().toISOString(), ...changed };
-    appendScriptRun(ctx.run, run.entry, missing.length ? { ...line, missing } : line);
+    appendScriptRun(ctx.run, run.entry, { phase: run.phase, command: ran.command, code: ran.code, output: ran.output, ms: ran.ms, at: new Date().toISOString(), ...changed, ...found });
   }
-  emit({ kind: "script", frame: "", ...(run.entry === undefined ? {} : { entry: run.entry }), phase: run.phase, command: ran.command, code: ran.code, ms: ran.ms, ...changed });
+  emit({ kind: "script", frame: "", ...(run.entry === undefined ? {} : { entry: run.entry }), phase: run.phase, command: ran.command, code: ran.code, ms: ran.ms, ...changed, ...found });
 }
 
 /** True when the run works in a worktree with a setup script that has not passed there yet. */
@@ -150,32 +155,35 @@ function stdinOf(received: Received | undefined): string {
 }
 
 /**
- * Runs the script of a script step's entry (6.2). Code 0 with every declared output saved takes the
- * step's exit. Another code, or a declared output missing, takes on_fail, and with no on_fail the
- * entry blocks the run until a resume runs it again. The output is the entry's message, and the
- * files of the output folder go to the entry's out/ folder. A script that a stop cut changes
- * nothing.
+ * Runs the script of a script step's entry (6.2), with its files to read in SOUS_FILES. Code 0
+ * with every declared output saved and matching its schema takes the step's exit. Another code, or
+ * a problem with an output, takes on_fail, and with no on_fail the entry blocks the run until a
+ * resume runs it again. The output is the entry's message, the problems go before it in the next
+ * entry's note, and the files of the output folder go to the entry's out/ folder. A script that a
+ * stop cut changes nothing.
  */
 export async function runScriptStep(ctx: Ctx, key: string): Promise<void> {
   const entry = currentEntry(ctx.state)!;
   const step = stepOf(ctx.plan, entry.step);
   if (step?.kind !== "script") throw new Error(`The plan has no script step ${entry.step}.`);
-  const run: Run = { phase: "step", entry: key, script: step.command, cwd: ctx.record.folder, stdin: stdinOf(entry.received), env: scriptEnv(ctx.record, key), signal: ctx.signal };
+  const env = { ...scriptEnv(ctx.record, key), SOUS_FILES: filesVariable(filesToRead(ctx.run, ctx.plan, key)) };
+  const run: Run = { phase: "step", entry: key, script: step.command, cwd: ctx.record.folder, stdin: stdinOf(entry.received), env, signal: ctx.signal };
   const ran = await runKept(ctx, run);
   if (!ran) return;
-  const missing = ran.code === 0 ? step.outputs.filter((output) => !hasOut(ctx.record.folder, key, output.file)).map((output) => output.file) : [];
+  const out = outFolder(ctx.record.folder, ctx.record.id, key);
+  const problems = ran.code === 0 ? outputProblems(step.outputs, out) : [];
   ctx.update((state: RunState, emit) => {
-    recordRun(ctx, run, ran, emit, missing);
+    recordRun(ctx, run, ran, emit, problems);
     const current = currentEntry(state);
     if (current?.path !== key) return;
-    saveOut(ctx.run, key, outFolder(ctx.record.folder, key));
-    const passed = ran.code === 0 && !missing.length;
+    saveOut(ctx.run, key, out);
+    const passed = ran.code === 0 && !problems.length;
     const exit = passed ? step.exits[0]! : step.onFail === undefined ? undefined : { name: "on_fail", to: step.onFail };
     if (!exit) {
-      current.blocked = missing.length ? scriptMissing(step.id, missing) : scriptBlocked(step.id, ran.code);
+      current.blocked = problems.length ? scriptProblems(step.id, problems) : scriptBlocked(step.id, ran.code);
       return;
     }
-    current.handed = { exit: exit.name, to: exit.to, message: ran.output, code: ran.code };
+    current.handed = { exit: exit.name, to: exit.to, message: ran.output, code: ran.code, ...(problems.length ? { problems } : {}) };
     writeMessage(ctx.run, key, ran.output);
   });
 }

@@ -1,13 +1,14 @@
 // The tools of the server sous (design 5.3, 5.4 and 8.3): their schemas, which every session gets,
 // and the checks a handoff call goes through. The checks are one ordered list, and the first one
 // that refuses gives the reply. A missing output and a JSON output against its schema (7.4) come
-// after the exit, and the worker adds the handoff scripts at the end.
+// after the exit, and the worker adds the handoff scripts at the end. A script step that exits 0
+// gets the same two checks, as a sentence per problem.
 
 import type { RefusedEvent } from "@sous-run/sdk";
 import { jsonProblems } from "./json-schema.js";
-import type { AgentStep, Exit } from "./plan.js";
-import { hasOut, outFolder, readOut } from "./scripts.js";
-import { replies, type Reply } from "./words.js";
+import type { AgentStep, Exit, Output } from "./plan.js";
+import { hasOut, readOut } from "./scripts.js";
+import { notMatching, notSaved, replies, type Reply } from "./words.js";
 
 const HANDOFF_TOOL = {
   name: "handoff",
@@ -86,6 +87,8 @@ export interface HandoffCall {
   entry: string;
   /** The folder the entry works in. */
   folder: string;
+  /** The entry's output folder (7.2). */
+  out: string;
   /** The arguments as the program sent them. */
   message: unknown;
   to: unknown;
@@ -121,18 +124,30 @@ export const HANDOFF_CHECKS: HandoffCheck[] = [
     return call.exit ? undefined : { reply: replies.noExit(call.to, exits), why: "exit" };
   },
   (call) => {
-    const missing = call.step.outputs.find((output) => !hasOut(call.folder, call.entry, output.file));
-    return missing ? { reply: replies.missingOutput(missing.file, outFolder(call.folder, call.entry)), why: "outputs" } : undefined;
+    const missing = call.step.outputs.filter((output) => !hasOut(call.out, output.file)).map((output) => output.file);
+    return missing.length ? { reply: replies.missingOutput(missing, call.out), why: "outputs" } : undefined;
   },
   (call) => {
     for (const output of call.step.outputs) {
       if (!output.schema) continue;
-      const problems = jsonProblems(readOut(call.folder, call.entry, output.file) ?? "", output.schema);
+      const problems = jsonProblems(readOut(call.out, output.file) ?? "", output.schema);
       if (problems.length) return { reply: replies.badOutput(output.file, problems), why: "schema" };
     }
     return undefined;
   },
 ];
+
+/**
+ * Checks 6 and 7 for a script step that exited 0 (7.4): a sentence per declared output that is not
+ * in the output folder `out`, or that does not match its schema.
+ */
+export function outputProblems(outputs: Output[], out: string): string[] {
+  return outputs.flatMap((output) => {
+    if (!hasOut(out, output.file)) return [notSaved(output.file)];
+    const errors = output.schema ? jsonProblems(readOut(out, output.file) ?? "", output.schema) : [];
+    return errors.length ? [notMatching(output.file, errors)] : [];
+  });
+}
 
 /**
  * Runs the checks in order, and gives the first refusal. While a check that returns a promise

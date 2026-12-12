@@ -1,8 +1,9 @@
-// Artifacts on the fakes with a real worker process (design 5.2, 5.3, 7.2, 7.3 and 7.4): the output
-// folder an entry saves in, the files sous moves into the entry's out/ folder at the handoff, a
-// missing output and a JSON output against its schema refused with the design's words, the files a
-// note names to read and to save, the versions of a step entered twice, a script step's SOUS_OUT,
-// and git, which ignores the output folders.
+// Artifacts on the fakes with a real worker process (design 5.2, 5.3, 6.4, 7.2, 7.3 and 7.4): the
+// output folder an entry saves in, which holds the run's id, the files sous moves into the entry's
+// out/ folder at the handoff, missing outputs and a JSON output against its schema refused with the
+// design's words, the files a note names to read and to save, the versions of a step entered twice,
+// a script step's SOUS_OUT and SOUS_FILES, a script step's outputs checked as a handoff's are, and
+// git, which ignores the output folders.
 
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
@@ -12,13 +13,11 @@ import { entryDir } from "../src/entries.js";
 import { readEvents } from "../src/events.js";
 import type { Output } from "../src/plan.js";
 import { startRun } from "../src/runs.js";
+import { runView } from "../src/views.js";
 import { agent, exit, plan, script } from "./helpers/plan.js";
-import { git, handoff, repliesOf, world, type FakeCallRule, type FakeLine, type World } from "./helpers/world.js";
+import { git, handoff, release, repliesOf, save, waitFor, world, type FakeLine, type World } from "./helpers/world.js";
 
 const LAST = "Handed off. This was the last step, so the run ends with your message as its result. End your turn now.";
-
-/** A Write call of a fake turn: the file `file` in the output folder of `entry`, from the session's folder. */
-const save = (entry: string, file: string, content: string): FakeCallRule => ({ tool: "Write", args: { file_path: `.sous/out/${entry}/${file}`, content } });
 
 /** The replies of a turn's handoff calls, each [accepted, text]. */
 const handoffReplies = (line: FakeLine) => repliesOf(line.calls?.filter((call) => call.tool === "handoff"));
@@ -31,6 +30,16 @@ const turnOf = (w: World, prompt: string) => w.turns().find((line) => line.texts
 
 /** Where an entry's saved file is, in the run's folder. */
 const saved = (w: World, id: string, entry: string, file: string) => join(entryDir(w.run(id), entry), "out", file);
+
+/** The output folder of an entry of run `id`, in the run's working folder (7.2). */
+const outOf = (w: World, id: string, entry: string) => join(w.record(id).folder, ".sous", "out", id, entry);
+
+/** The lines of an entry's scripts.jsonl. */
+const scriptLines = (w: World, id: string, entry: string) =>
+  readFileSync(join(entryDir(w.run(id), entry), "scripts.jsonl"), "utf8")
+    .split("\n")
+    .filter(Boolean)
+    .map((line) => JSON.parse(line) as Record<string, unknown>);
 
 /** The files of a folder and its subfolders, by their paths from it, sorted. None when it does not exist. */
 function filesIn(dir: string): string[] {
@@ -64,7 +73,7 @@ test("a missing output refuses the handoff with the design's words, and the hand
   const { id } = startRun(w.home, p, { project: w.projectDir });
   assert.equal(await w.settled(id), "done");
 
-  const out = join(w.record(id).folder, ".sous", "out", "plan.1");
+  const out = outOf(w, id, "plan.1");
   assert.deepEqual(handoffReplies(w.turns()[0]!), [
     [false, `The handoff did not go through. This step must save plan.md in ${out} first. Save it and call handoff again.`],
     [true, LAST],
@@ -76,6 +85,44 @@ test("a missing output refuses the handoff with the design's words, and the hand
   assert.equal(readFileSync(saved(w, id, "plan.1", "plan.md"), "utf8"), "1. Add the test.\n");
 });
 
+test("a handoff with several outputs missing names each of them, and one missing keeps the words for one", async (t) => {
+  const w = world(t, [
+    {
+      match: "Write the plan",
+      calls: [handoff("Saved."), save("plan.1", "plan.md", "1. Add the test.\n"), handoff("Saved."), save("plan.1", "verdict.json", "{}"), handoff("Saved.")],
+    },
+  ]);
+  const p = plan("ticket", [agent("plan", "Write the plan.", { outputs: [{ file: "plan.md" }, { file: "verdict.json" }] })]);
+  const { id } = startRun(w.home, p, { project: w.projectDir });
+  assert.equal(await w.settled(id), "done");
+
+  const out = outOf(w, id, "plan.1");
+  assert.deepEqual(handoffReplies(w.turns()[0]!), [
+    [false, `The handoff did not go through. This step must save plan.md and verdict.json in ${out} first. Save them and call handoff again.`],
+    [false, `The handoff did not go through. This step must save verdict.json in ${out} first. Save it and call handoff again.`],
+    [true, LAST],
+  ]);
+});
+
+test("two runs with place folder in one project save in output folders of their own, so each keeps its own file of plan.1", async (t) => {
+  const w = world(t);
+  w.rules([
+    { match: "Write plan A", calls: [save("plan.1", "plan.md", "Plan A.\n"), { tool: "Bash", args: { command: waitFor(w, "b-done") } }, handoff("Plan A is saved.")] },
+    { match: "Write plan B", calls: [save("plan.1", "plan.md", "Plan B.\n"), handoff("Plan B is saved.")] },
+  ]);
+  const start = (prompt: string) => startRun(w.home, plan("ticket", [agent("plan", prompt, { outputs: [{ file: "plan.md" }] })]), { project: w.projectDir, place: "folder" }).id;
+  const a = start("Write plan A.");
+  await w.until("run A to save its plan", () => existsSync(join(outOf(w, a, "plan.1"), "plan.md")));
+  const b = start("Write plan B.");
+  assert.equal(await w.settled(b), "done");
+  release(w, "b-done");
+  assert.equal(await w.settled(a), "done");
+
+  assert.equal(w.record(a).folder, w.record(b).folder, "both runs work in the project folder");
+  assert.equal(readFileSync(saved(w, a, "plan.1", "plan.md"), "utf8"), "Plan A.\n");
+  assert.equal(readFileSync(saved(w, b, "plan.1", "plan.md"), "utf8"), "Plan B.\n");
+});
+
 test("at the handoff sous moves each saved file into the entry's out folder, and the working folder keeps none", async (t) => {
   const w = world(t, [{ match: "Write the plan", calls: [save("plan.1", "plan.md", "1. Add the test.\n"), handoff("The plan is saved.")] }]);
   const p = plan("ticket", [agent("plan", "Write the plan.", { outputs: [{ file: "plan.md" }] })]);
@@ -83,7 +130,7 @@ test("at the handoff sous moves each saved file into the entry's out folder, and
   assert.equal(await w.settled(id), "done");
 
   assert.equal(readFileSync(saved(w, id, "plan.1", "plan.md"), "utf8"), "1. Add the test.\n");
-  assert.deepEqual(filesIn(join(w.record(id).folder, ".sous", "out", "plan.1")), []);
+  assert.deepEqual(filesIn(outOf(w, id, "plan.1")), []);
   assert.deepEqual(
     readEvents(w.run(id)).flatMap((event) => (event.kind === "handoff" ? [[event.entry, event.artifacts]] : [])),
     [["plan.1", ["plan.md"]]],
@@ -100,7 +147,7 @@ test("a file the step did not declare is collected too, in its subfolder", async
 
   assert.deepEqual(filesIn(join(entryDir(w.run(id), "plan.1"), "out")), ["notes/risks.md", "plan.md"]);
   assert.equal(readFileSync(saved(w, id, "plan.1", "notes/risks.md"), "utf8"), "None.\n");
-  assert.deepEqual(filesIn(join(w.record(id).folder, ".sous", "out", "plan.1")), []);
+  assert.deepEqual(filesIn(outOf(w, id, "plan.1")), []);
   assert.deepEqual(
     readEvents(w.run(id)).flatMap((event) => (event.kind === "handoff" ? [event.artifacts] : [])),
     [["notes/risks.md", "plan.md"]],
@@ -108,10 +155,12 @@ test("a file the step did not declare is collected too, in its subfolder", async
 });
 
 test("the output folder is empty when an entry starts, even when a file of that name was left there", async (t) => {
-  const w = world(t, [{ match: "Write the plan", calls: [save("plan.1", "plan.md", "1. Add the test.\n"), handoff("The plan is saved.")] }]);
-  mkdirSync(join(w.projectDir, ".sous", "out", "plan.1"), { recursive: true });
-  writeFileSync(join(w.projectDir, ".sous", "out", "plan.1", "stale.md"), "From before.\n");
-  const p = plan("ticket", [agent("plan", "Write the plan.", { outputs: [{ file: "plan.md" }] })]);
+  const w = world(t, [
+    { match: "Get ready", calls: [save("plan.1", "stale.md", "From before.\n"), handoff("Ready.")] },
+    { match: "Write the plan", calls: [save("plan.1", "plan.md", "1. Add the test.\n"), handoff("The plan is saved.")] },
+  ]);
+  // The first step leaves a file in the output folder of plan.1 before that entry starts.
+  const p = plan("ticket", [agent("ready", "Get ready.", { exits: [exit("plan")] }), agent("plan", "Write the plan.", { outputs: [{ file: "plan.md" }] })]);
   const { id } = startRun(w.home, p, { project: w.projectDir, place: "folder" });
   assert.equal(await w.settled(id), "done");
 
@@ -191,7 +240,7 @@ test("the note names the files the sending entry saved, then the step's inputs, 
       `- plan/plan.md: ${run}/steps/plan/1/out/plan.md`,
       "  The plan, as numbered steps.",
       "",
-      `Before you hand off, save these files in ${folder}/.sous/out/decide.1:`,
+      `Before you hand off, save these files in ${folder}/.sous/out/${id}/decide.1:`,
       "- verdict.json: Your decision.",
       "  It must match this JSON Schema:",
       SHOWN_SCHEMA,
@@ -306,7 +355,7 @@ test("a script step saves its files in SOUS_OUT, and the next step's note names 
   assert.equal(await w.settled(id), "done");
 
   assert.equal(readFileSync(saved(w, id, "check.1", "report.txt"), "utf8"), "14 pass");
-  assert.deepEqual(filesIn(join(w.record(id).folder, ".sous", "out", "check.1")), []);
+  assert.deepEqual(filesIn(outOf(w, id, "check.1")), []);
   assert.equal(
     noteOf(turnOf(w, "Review the report.")),
     [
@@ -329,18 +378,13 @@ test("a script step saves its files in SOUS_OUT, and the next step's note names 
 
 test("a script step that exits 0 without a declared output has failed: it blocks the run, or takes on_fail, and its record names the file", async (t) => {
   const w = world(t, [{ match: "Fix the check", calls: [handoff("Fixed.")] }]);
-  const scriptLines = (id: string) =>
-    readFileSync(join(entryDir(w.run(id), "check.1"), "scripts.jsonl"), "utf8")
-      .split("\n")
-      .filter(Boolean)
-      .map((line) => JSON.parse(line) as Record<string, unknown>);
 
   const blocked = startRun(w.home, plan("check", [script("check", { run: "echo checked" }, { outputs: [{ file: "report.txt" }] })]), { project: w.projectDir }).id;
   assert.equal(await w.settled(blocked), "blocked");
-  assert.equal(w.record(blocked).reason, "The script step check exited with code 0 without saving report.txt, and has no on_fail. sous resume runs it again.");
+  assert.equal(w.record(blocked).reason, "The script step check exited with code 0. It did not save report.txt. It has no on_fail, so sous resume runs it again.");
   assert.deepEqual(
-    scriptLines(blocked).map((line) => [line.code, line.missing]),
-    [[0, ["report.txt"]]],
+    scriptLines(w, blocked, "check.1").map((line) => [line.code, line.problems]),
+    [[0, ["It did not save report.txt."]]],
   );
 
   const p = plan("check", [script("check", { run: "echo checked" }, { onFail: "fix", outputs: [{ file: "report.txt" }] }), agent("fix", "Fix the check.")]);
@@ -354,20 +398,83 @@ test("a script step that exits 0 without a declared output has failed: it blocks
     ],
   );
   assert.deepEqual(
-    scriptLines(failed).map((line) => [line.code, line.missing]),
-    [[0, ["report.txt"]]],
+    scriptLines(w, failed, "check.1").map((line) => [line.code, line.problems]),
+    [[0, ["It did not save report.txt."]]],
+  );
+});
+
+test("a script step's outputs get checks 6 and 7: each problem is a sentence in its record, its view, the reason it blocks and the next step's message", async (t) => {
+  const w = world(t, [{ match: "Fix the check", calls: [handoff("Fixed.")] }]);
+  const command = { run: `printf '{"ship": "yes", "blockers": []}' > "$SOUS_OUT/verdict.json"; echo checked` };
+  const outputs = [{ file: "report.txt" }, VERDICT];
+  const problems = ["It did not save report.txt.", "verdict.json does not match its schema: `ship` must be a boolean, and it is a string."];
+
+  const blocked = startRun(w.home, plan("check", [script("check", command, { outputs })]), { project: w.projectDir }).id;
+  assert.equal(await w.settled(blocked), "blocked");
+  assert.equal(w.record(blocked).reason, `The script step check exited with code 0. ${problems.join(" ")} It has no on_fail, so sous resume runs it again.`);
+  assert.deepEqual(
+    scriptLines(w, blocked, "check.1").map((line) => line.problems),
+    [problems],
+  );
+  assert.deepEqual(
+    runView(w.home, blocked).scripts.map((one) => [one.entry, one.phase, one.code, one.problems]),
+    [["check.1", "step", 0, problems]],
+  );
+
+  const failed = startRun(w.home, plan("check", [script("check", command, { onFail: "fix", outputs }), agent("fix", "Fix the check.")]), { project: w.projectDir }).id;
+  assert.equal(await w.settled(failed), "done");
+  assert.equal(
+    noteOf(turnOf(w, "Fix the check.")),
+    [
+      "You are in the step fix of the workflow check. This is entry 1.",
+      "",
+      `The script step check exited with code 0. ${problems.join(" ")} Its output:`,
+      "",
+      "checked",
+      "",
+      "Files you can read:",
+      `- check/verdict.json: ${w.run(failed).dir}/steps/check/1/out/verdict.json`,
+      "  Your decision.",
+      "",
+      "When the work of this step is done, call the tool handoff with your message. It ends the run, as its result.",
+      "",
+      "The task of this step follows.",
+    ].join("\n"),
+  );
+});
+
+test("a script step gets its files to read in SOUS_FILES, a line each with the name, a tab and the absolute path, without an input not saved yet", async (t) => {
+  const w = world(t, [
+    { match: "Write the draft", calls: [save("draft.1", "draft.md", "A draft.\n"), handoff("Drafted.")] },
+    { match: "Write the plan", calls: [save("plan.1", "plan.md", "1. Add the test.\n"), save("plan.1", "notes/risks.md", "None.\n"), handoff("The plan is saved.")] },
+    { match: "Review it", calls: [save("review.1", "findings.md", "No blockers.\n"), handoff("Reviewed.")] },
+  ]);
+  const p = plan("ticket", [
+    agent("draft", "Write the draft.", { exits: [exit("plan")], outputs: [{ file: "draft.md" }] }),
+    agent("plan", "Write the plan.", { exits: [exit("check")], outputs: [{ file: "plan.md" }] }),
+    script("check", { run: 'printf "%s" "$SOUS_FILES" > "$SOUS_OUT/files.txt"' }, { exits: [exit("review")], inputs: ["draft/draft.md", "plan/plan.md", "review/findings.md"] }),
+    agent("review", "Review it.", { outputs: [{ file: "findings.md" }] }),
+  ]);
+  const { id } = startRun(w.home, p, { project: w.projectDir });
+  assert.equal(await w.settled(id), "done");
+
+  const run = w.run(id).dir;
+  assert.equal(
+    readFileSync(saved(w, id, "check.1", "files.txt"), "utf8"),
+    [`plan/notes/risks.md\t${run}/steps/plan/1/out/notes/risks.md`, `plan/plan.md\t${run}/steps/plan/1/out/plan.md`, `draft/draft.md\t${run}/steps/draft/1/out/draft.md`].join("\n"),
   );
 });
 
 /** Runs a step that saves plan.md and hands off, then writes late.md in its output folder, and gives git's status of the run's worktree. */
 async function statusAfterRun(w: World): Promise<string[]> {
-  w.rules([{ match: "Write the plan", calls: [save("plan.1", "plan.md", "1. Add the test.\n"), handoff("The plan is saved.")], files: { ".sous/out/plan.1/late.md": "After the handoff.\n" } }]);
+  const late = 'mkdir -p ".sous/out/$SOUS_RUN_ID/plan.1" && printf "After the handoff.\\n" > ".sous/out/$SOUS_RUN_ID/plan.1/late.md"';
+  w.rules([{ match: "Write the plan", calls: [save("plan.1", "plan.md", "1. Add the test.\n"), handoff("The plan is saved.")], run: late }]);
   const p = plan("ticket", [agent("plan", "Write the plan.", { outputs: [{ file: "plan.md" }] })]);
   const { id } = startRun(w.home, p, { project: w.projectDir });
   assert.equal(await w.settled(id), "done");
   const folder = w.record(id).folder;
   assert.equal(w.record(id).place, "worktree");
-  assert.ok(existsSync(join(folder, ".sous", "out", "plan.1", "late.md")), "a file is left in the output folder");
+  assert.ok(existsSync(join(outOf(w, id, "plan.1"), "late.md")), "a file is left in the output folder");
   return git(folder, "status", "--porcelain", "--untracked-files=all").split("\n").filter(Boolean);
 }
 

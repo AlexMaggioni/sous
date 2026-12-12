@@ -124,8 +124,8 @@ export interface ScriptRun {
   at: string;
   /** Set when the file in the working folder differs from the run's copy. */
   changed?: true;
-  /** The declared outputs a script step that exited 0 did not save, which made it fail (7.4). */
-  missing?: string[];
+  /** For a script step that exited 0: a sentence per declared output that failed checks 6 and 7, which made it fail (7.4). */
+  problems?: string[];
 }
 
 /** Appends a run of a script to the entry's scripts.jsonl. */

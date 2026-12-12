@@ -34,8 +34,8 @@ export interface ScriptResult {
 /** The variable name of an input: SOUS_INPUT_ and the name in capitals, other characters as _. */
 export const inputVariable = (name: string): string => `SOUS_INPUT_${name.toUpperCase().replace(/[^A-Z0-9]/g, "_")}`;
 
-/** The folder an entry saves its files in, .sous/out/<entry> in the working folder, with each / as _. */
-export const outFolder = (folder: string, entry: string): string => join(folder, ".sous", "out", entry.replaceAll("/", "_"));
+/** The folder an entry of the run `run` saves its files in, .sous/out/<run>/<entry> in the working folder, with each / of the entry's path as _ (7.2). */
+export const outFolder = (folder: string, run: string, entry: string): string => join(folder, ".sous", "out", run, entry.replaceAll("/", "_"));
 
 /** One word for sh, in single quotes. */
 const shellWord = (word: string) => `'${word.replaceAll("'", "'\\''")}'`;
@@ -206,27 +206,27 @@ export const makeFolder = (folder: string): void => void mkdirSync(folder, { rec
  * .sous/out/.gitignore with the one line `*`, so git ignores every output folder whatever the
  * project's own ignore files say. Gives the folder.
  */
-export function startOut(folder: string, entry: string): string {
-  const out = outFolder(folder, entry);
+export function startOut(folder: string, run: string, entry: string): string {
+  const out = outFolder(folder, run, entry);
   rmSync(out, { recursive: true, force: true });
   mkdirSync(out, { recursive: true });
   writeFileSync(join(folder, ".sous", "out", ".gitignore"), "*\n");
   return out;
 }
 
-/** True when the entry's output folder holds the file `file`. A folder of that name is no file. */
-export function hasOut(folder: string, entry: string, file: string): boolean {
+/** True when the output folder `out` holds the file `file`. A folder of that name is no file. */
+export function hasOut(out: string, file: string): boolean {
   try {
-    return statSync(join(outFolder(folder, entry), file)).isFile();
+    return statSync(join(out, file)).isFile();
   } catch {
     return false;
   }
 }
 
-/** The text of the file `file` of the entry's output folder, or undefined when it holds no such file. */
-export function readOut(folder: string, entry: string, file: string): string | undefined {
+/** The text of the file `file` of the output folder `out`, or undefined when it holds no such file. */
+export function readOut(out: string, file: string): string | undefined {
   try {
-    return readFileSync(join(outFolder(folder, entry), file), "utf8");
+    return readFileSync(join(out, file), "utf8");
   } catch {
     return undefined;
   }

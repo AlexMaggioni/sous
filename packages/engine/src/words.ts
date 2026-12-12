@@ -53,7 +53,7 @@ export function systemLines(folder: string, options: { handsOff?: boolean; codex
 /** What an entry received from the entry before it (part 3 of 5.2): an agent's handoff, a script step's outcome, or the person's choice at an approval. */
 export type Received =
   | { kind: "handoff"; step: string; message: string }
-  | { kind: "script"; step: string; code: number; output: string }
+  | { kind: "script"; step: string; code: number; output: string; problems?: string[] }
   | { kind: "approval"; step: string; exit: string; note?: string };
 
 /** What the note of an entry says. */
@@ -101,7 +101,10 @@ const NOTE_OUTPUT = 4000;
 
 function receivedPart(received: Received): string {
   if (received.kind === "handoff") return `The step ${received.step} handed off to this step with this message:\n\n${received.message}`;
-  if (received.kind === "script") return `The script step ${received.step} exited with code ${received.code}. Its output:\n\n${received.output.slice(-NOTE_OUTPUT) || "(none)"}`;
+  if (received.kind === "script") {
+    const problems = received.problems?.length ? ` ${received.problems.join(" ")}` : "";
+    return `The script step ${received.step} exited with code ${received.code}.${problems} Its output:\n\n${received.output.slice(-NOTE_OUTPUT) || "(none)"}`;
+  }
   const chose = `The person chose the exit ${received.exit} at the approval step ${received.step}.`;
   return received.note === undefined ? chose : `${chose} Their note:\n\n${received.note}`;
 }
@@ -152,8 +155,14 @@ export const capReason = (step: string, entries: number): string => `The step ${
 /** The reason of a run blocked at a script step that failed with no on_fail (6.8). */
 export const scriptBlocked = (step: string, code: number): string => `The script step ${step} exited with code ${code} and has no on_fail. sous resume runs it again.`;
 
-/** Why the run blocked at a script step that exited 0 without saving its declared outputs (7.4). */
-export const scriptMissing = (step: string, missing: string[]): string => `The script step ${step} exited with code 0 without saving ${joined(missing)}, and has no on_fail. sous resume runs it again.`;
+/** Why the run blocked at a script step that exited 0 while its outputs failed checks 6 and 7, with a sentence per problem (7.4). */
+export const scriptProblems = (step: string, problems: string[]): string => `The script step ${step} exited with code 0. ${problems.join(" ")} It has no on_fail, so sous resume runs it again.`;
+
+/** A problem of a script step's outputs (7.4): a declared output it did not save. */
+export const notSaved = (file: string): string => `It did not save ${file}.`;
+
+/** A problem of an output against its schema, with each error, as check 7 and a script step's problems say it (5.3 and 7.4). */
+export const notMatching = (file: string, errors: string[]): string => `${file} does not match its schema: ${errors.join(" ")}`;
 
 /** What a project's setup or teardown script that failed says: the run's reason, or a line of discard's reply. */
 export const setupFailed = (phase: "setup" | "teardown", script: string, code: number, output: string): string =>
@@ -193,11 +202,12 @@ export const replies = {
   askAfterHandoff: () => no("You handed off already, so there is nobody to ask. End your turn now."),
   noHelpers: () => no("This step does not allow helpers. Do the side task yourself."),
   noTool: (name: string) => no(`sous has no tool ${name}. Its tools are handoff, ask, start and tell.`),
-  /** Check 6: a declared output is not in the output folder `folder`. */
-  missingOutput: (file: string, folder: string) => no(`The handoff did not go through. This step must save ${file} in ${folder} first. Save it and call handoff again.`),
+  /** Check 6: declared outputs are not in the output folder `folder`. It names each of them. */
+  missingOutput: (files: string[], folder: string) =>
+    no(`The handoff did not go through. This step must save ${joined(files)} in ${folder} first. Save ${files.length === 1 ? "it" : "them"} and call handoff again.`),
   /** Check 7: a JSON output does not parse or does not match its schema, one sentence per error. */
   badOutput: (file: string, problems: string[]) =>
-    no(`The handoff did not go through. ${file} does not match its schema: ${problems.join(" ")} Fix the file and call handoff again.`),
+    no(`The handoff did not go through. ${notMatching(file, problems)} Fix the file and call handoff again.`),
   /**
    * Check 8 (decision 56): `script` names the script with its args, or the run line. `changed` is
    * the file of a script whose working copy differs from sous's copy.

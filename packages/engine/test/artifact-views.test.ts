@@ -15,12 +15,12 @@ import { runPaths, type RunPaths } from "../src/store.js";
 import { runView } from "../src/views.js";
 import { folder, write } from "./helpers/files.js";
 import { agent, approval, exit, plan } from "./helpers/plan.js";
-import { handoff, world } from "./helpers/world.js";
+import { handoff, save, world } from "./helpers/world.js";
 
 const PLAN = "1. Add the test.\n";
 
 test("the entry, the run and the approval that reads it show a saved file, and a read of it stays in the entry's out folder", async (t) => {
-  const w = world(t, [{ match: "Write the plan", calls: [{ tool: "Write", args: { file_path: ".sous/out/plan.1/plan.md", content: PLAN } }, handoff("The plan is saved.")] }]);
+  const w = world(t, [{ match: "Write the plan", calls: [save("plan.1", "plan.md", PLAN), handoff("The plan is saved.")] }]);
   const p = plan("ticket", [
     agent("plan", "Write the plan.", { exits: [exit("approve")], outputs: [{ file: "plan.md" }] }),
     approval("approve", "Read the plan.", [exit("ship", "done")], ["plan/plan.md"]),

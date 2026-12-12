@@ -15,7 +15,7 @@ import { readEvents } from "../src/events.js";
 import { dev } from "./helpers/dev.js";
 import { write } from "./helpers/files.js";
 import { agent, approval, exit, plan, script } from "./helpers/plan.js";
-import { ask, handoff, world, type World } from "./helpers/world.js";
+import { ask, handoff, save, world, type World } from "./helpers/world.js";
 
 /** Writes `p` to a JSON file in the world's folder and gives its path. */
 function planFile(w: World, p: Plan, name = "plan.json"): string {
@@ -253,7 +253,7 @@ test("approve picks an exit of the approval that waits, resume takes --set, and 
 
 test("a run whose first step saves plan.md and whose second reads plan/plan.md runs to done, and wait --json shows the artifact", async (t) => {
   const w = world(t, [
-    { match: "Write the plan", calls: [{ tool: "Write", args: { file_path: ".sous/out/plan.1/plan.md", content: "1. Add the test.\n" } }, handoff("The plan is saved.")] },
+    { match: "Write the plan", calls: [save("plan.1", "plan.md", "1. Add the test.\n"), handoff("The plan is saved.")] },
     { match: "Implement the plan", calls: [handoff("Implemented.")] },
   ]);
   const file = planFile(

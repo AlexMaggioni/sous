@@ -205,6 +205,8 @@ export interface ScriptView {
   ms: number;
   /** True when the agent changed the script file in its folder. sous ran its copy all the same. */
   changed?: true;
+  /** For a script step that exited 0: a sentence per output that failed the checks of 7.4. */
+  problems?: string[];
 }
 
 // ── The events (design 17.3) ────────────────────────────────────────────────────────────────────
@@ -279,6 +281,8 @@ export interface ScriptEvent extends EventBase {
   ms: number;
   /** True when the agent changed the script file in its folder. */
   changed?: true;
+  /** For a script step that exited 0: a sentence per output that failed the checks of 7.4. */
+  problems?: string[];
 }
 
 /** An agent asked a question. */

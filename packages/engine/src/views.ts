@@ -105,6 +105,7 @@ const scriptOf = (event: Extract<EventView, { kind: "script" }>): ScriptView => 
   code: event.code,
   ms: event.ms,
   ...(event.changed ? { changed: true as const } : {}),
+  ...(event.problems ? { problems: event.problems } : {}),
 });
 
 /** What a view of a step reads: the run's files and where its root frame is. */

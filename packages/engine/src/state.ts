@@ -61,6 +61,8 @@ export interface Taking {
   message: string;
   /** A script step's exit code. */
   code?: number;
+  /** A script step's problems with its outputs, a sentence each (7.4). */
+  problems?: string[];
   /** The note the person wrote at an approval. */
   note?: string;
 }
@@ -80,7 +82,7 @@ export interface Seat {
   /** The question it asked, until the answer comes. */
   asked?: { seq: number; text: string; to: "person" | "overseer" };
   /** The handoff that went through, or the exit a script step's outcome or the person took. */
-  handed?: { exit: string; to: string; message: string; turnId?: string; code?: number; note?: string };
+  handed?: { exit: string; to: string; message: string; turnId?: string; code?: number; problems?: string[]; note?: string };
 }
 
 /** A message for a session: a tell, or the answer to its question. */

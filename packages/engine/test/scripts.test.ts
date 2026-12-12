@@ -127,13 +127,13 @@ test("a copy has changed when the working folder's file differs from it, and not
   assert.equal(changedFrom(scripts, work, { run: "true" }), false);
 });
 
-test("the scripts of a plan are each script file it names, once, and an entry's output folder is under .sous/out", () => {
+test("the scripts of a plan are each script file it names, once, and an entry's output folder is under .sous/out/<run>", () => {
   const p = plan("two", [
     agent("build", "Build it.", { handoff: [{ script: "a.sh", args: [] }, { run: "true" }, { script: "b.sh", args: ["x"] }] }),
     script("check", { script: "a.sh", args: [] }),
     script("lint", { run: "npm run lint" }),
   ]);
   assert.deepEqual(planScripts(p), ["a.sh", "b.sh"]);
-  assert.equal(outFolder("/w", "review.2"), "/w/.sous/out/review.2");
-  assert.equal(outFolder("/w", "fan/a/check.1"), "/w/.sous/out/fan_a_check.1");
+  assert.equal(outFolder("/w", "20261210-101500-3f9a", "review.2"), "/w/.sous/out/20261210-101500-3f9a/review.2");
+  assert.equal(outFolder("/w", "20261210-101500-3f9a", "fan/a/check.1"), "/w/.sous/out/20261210-101500-3f9a/fan_a_check.1");
 });

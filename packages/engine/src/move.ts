@@ -86,8 +86,8 @@ export function advance(ctx: Ctx): Outcome | undefined {
   if (ctx.jobs.has(current.path)) return undefined;
   if (current.blocked) return { kind: "blocked", reason: current.blocked, entry: current.path };
   if (!current.handed) return undefined;
-  const { exit, to, message, code, note } = current.handed;
-  const taking: Taking = { from: current.path, step: current.step, exit, to, message, ...(code === undefined ? {} : { code }), ...(note === undefined ? {} : { note }) };
+  const { exit, to, message, code, problems, note } = current.handed;
+  const taking: Taking = { from: current.path, step: current.step, exit, to, message, ...(code === undefined ? {} : { code }), ...(problems ? { problems } : {}), ...(note === undefined ? {} : { note }) };
   if (to === "done") {
     ctx.update((state) => {
       const root = state.frames[""]!;
@@ -114,7 +114,7 @@ function ended(ctx: Ctx, taking: Taking): void {
 /** What an entry receives by the exit it came by, after the kind of step that took it (5.2). */
 function receivedOf(plan: Plan, taking: Taking): Received {
   const kind = stepOf(plan, taking.step)?.kind;
-  if (kind === "script") return { kind: "script", step: taking.step, code: taking.code ?? 0, output: taking.message };
+  if (kind === "script") return { kind: "script", step: taking.step, code: taking.code ?? 0, output: taking.message, ...(taking.problems ? { problems: taking.problems } : {}) };
   if (kind === "approval") return { kind: "approval", step: taking.step, exit: taking.exit, ...(taking.note === undefined ? {} : { note: taking.note }) };
   return { kind: "handoff", step: taking.step, message: taking.message };
 }
@@ -141,7 +141,7 @@ function enter(ctx: Ctx, step: PlanStep, taking: Taking | undefined): Outcome | 
     root.current = { path, step: step.id, n, ...(step.kind === "agent" ? { unsent: "all" as const } : {}), inbox: [], turn: 0, ...from, ...(taking ? { received: receivedOf(ctx.plan, taking) } : {}) };
     if (taking) ended(ctx, taking);
     createEntry(ctx.run, path, { kind: step.kind, startedAt: new Date().toISOString(), ...(taking ? { from: taking.from } : {}), turns: 0 });
-    if (step.kind === "agent" || step.kind === "script") startOut(ctx.record.folder, path);
+    if (step.kind === "agent" || step.kind === "script") startOut(ctx.record.folder, ctx.record.id, path);
     emit({ kind: "entered", frame: "", entry: path, step: step.id, stepKind: step.kind, ...from });
     if (step.kind === "approval") emit({ kind: "approval", frame: "", entry: path, text: step.text, exits: step.exits.map((exit) => exit.name), inputs: step.inputs });
   });
