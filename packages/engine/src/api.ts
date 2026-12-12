@@ -285,10 +285,10 @@ const DETAILS: Record<string, (home: HomePaths, name: string, project: string | 
   mcp: mcpView,
 };
 
-/** The projects the runs come from, each once, the newest run's first. */
+/** The projects the runs come from, each once, the newest run's first. A folder that no longer exists is gone (decision 112). */
 function projects(home: HomePaths): Project[] {
   const dirs = [...new Set(listRuns(home).map((record) => record.projectDir))];
-  return dirs.map((dir) => ({ name: basename(dir), dir }));
+  return dirs.map((dir) => ({ name: basename(dir), dir, ...(isFolder(dir) ? {} : { gone: true as const }) }));
 }
 
 /** POST /check: a workflow or an agent, by its name or its path. */

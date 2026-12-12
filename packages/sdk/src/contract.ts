@@ -704,4 +704,6 @@ export interface Project {
   name: string;
   /** The folder. */
   dir: string;
+  /** Set when the folder no longer exists, so its catalog would answer 404 (decision 112). */
+  gone?: true;
 }

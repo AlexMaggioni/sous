@@ -76,10 +76,11 @@ const isGone = (error: unknown) => error instanceof SousError && error.status ==
 /**
  * GET /catalog for the user, then for each project of GET /projects. A project's catalog holds the
  * user's rows too, so a row of a project is one whose file the user's catalog does not hold. A
- * project whose folder is gone answers 404 and adds no row.
+ * project that GET /projects marks gone is not asked (decision 112), and one whose folder went
+ * since answers 404. Neither adds a row.
  */
 async function readCatalog(): Promise<CatalogRows> {
-  const projects = await sous.projects();
+  const projects = (await sous.projects()).filter((project) => !project.gone);
   const theirsOf = (project: Project) =>
     sous.catalog({ project: project.dir }).catch((error: unknown) => {
       if (isGone(error)) return undefined;
