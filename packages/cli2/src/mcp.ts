@@ -5,14 +5,14 @@
 // the API's sentence.
 
 import { createInterface } from "node:readline";
-import type { RunView, ShownStatus, StartRequest, Waits } from "@sous-run/sdk";
+import type { RunView, ShownStatus, StartRequest } from "@sous-run/sdk";
 import type { Client } from "@sous-run/sdk/node";
 import { noArguments, parse } from "./args.js";
 import { approved, resumed, stopped, told } from "./control.js";
 import { checkRequest } from "./files.js";
 import { agentEntry, client, VERSION } from "./home.js";
 import { waitFor, type Command } from "./runs.js";
-import { sousAsks, waitResult } from "./show.js";
+import { waitResult } from "./show.js";
 
 /** The protocol versions sous speaks, newest first. A client that asks for another gets the first. */
 const PROTOCOL_VERSIONS = ["2025-11-25", "2025-06-18", "2025-03-26"];
@@ -40,6 +40,10 @@ export interface Tool {
 const RUN: Property = { type: "string", description: "The run's id, such as 20261210-101500-3f9a, as start_run or list_runs gave it." };
 const PROJECT: Property = { type: "string", description: "The project folder, as an absolute path. Left out, the folder sous2 mcp runs in." };
 const STATUSES = ["running", "waiting", "done", "failed", "stopped", "interrupted", "blocked"];
+
+/** What the mark from "sous" means, for the tools whose answers carry it (decision 107). */
+const fromSous = (what: string): string =>
+  `${what} with from "sous" is the question sous asks the person about a step that ended three turns in a row without calling handoff. Answer it with tell_run.`;
 
 const tool = (name: string, description: string, properties: Record<string, Property>, required: string[] = []): Tool => ({
   name,
@@ -73,13 +77,13 @@ export const MCP_TOOLS: Tool[] = [
   ),
   tool(
     "list_runs",
-    "Lists the runs as JSON rows, each with its id, its status, its title and what waits. Left out, the project and the status list every run.",
+    `Lists the runs as JSON rows, each with its id, its status, its title and what waits. Left out, the project and the status list every run. ${fromSous("A wait")}`,
     { project: { type: "string", description: "Only the runs of this project folder, as an absolute path." }, status: { type: "string", description: "Only the runs with this status.", enum: STATUSES } },
   ),
-  tool("get_run", "Gives a run as JSON: its status, where each step is, what waits for an answer or an approval, its events and its result.", { run: RUN }, ["run"]),
+  tool("get_run", `Gives a run as JSON: its status, where each step is, what waits for an answer or an approval, its events and its result. ${fromSous("A wait or a question event")}`, { run: RUN }, ["run"]),
   tool(
     "wait_run",
-    "Waits until the run is done, failed, stopped, interrupted or blocked, or until something in it waits for an answer or an approval, or until the timeout passes. Gives the run's status, result, waits, artifacts and scripts as JSON.",
+    `Waits until the run is done, failed, stopped, interrupted or blocked, or until something in it waits for an answer or an approval, or until the timeout passes. Gives the run's status, result, waits, artifacts and scripts as JSON. ${fromSous("A wait")}`,
     { run: RUN, timeout_seconds: { type: "number", description: `The most seconds to wait. Left out, ${WAIT_SECONDS}. At most ${WAIT_MOST}. The status is running when it passed.` } },
     ["run"],
   ),
@@ -153,13 +157,10 @@ function startOf(args: Args, project: string): StartRequest {
   return { project, workflow: workflow!, inputs, ...handsOff };
 }
 
-/** A wait as the MCP answers give it: the question sous asks reads "sous asks about <entry>:" (decision 107). */
-const shown = <T extends Waits>(wait: T): T => (wait.from === "sous" ? { ...wait, text: sousAsks(wait) } : wait);
-
 /** wait_run's answer: the result of design 7.5, with each exit of a wait by its name. */
 function waited(view: RunView) {
   const result = waitResult(view);
-  return { ...result, waits: result.waits.map((wait) => ({ ...shown(wait), ...(wait.exits ? { exits: wait.exits.map((exit) => exit.name) } : {}) })) };
+  return { ...result, waits: result.waits.map((wait) => ({ ...wait, ...(wait.exits ? { exits: wait.exits.map((exit) => exit.name) } : {}) })) };
 }
 
 /** A file's text, cut at CUT characters with a line that says so. */
@@ -183,13 +184,10 @@ async function callTool(sous: () => Promise<Client>, name: string, args: Args): 
     case "list_runs": {
       const status = maybe(name, args, "status") as ShownStatus | undefined;
       const only = maybe(name, args, "project");
-      const rows = await (await sous()).runs.list({ ...(only !== undefined ? { project: only } : {}), ...(status !== undefined ? { status } : {}) });
-      return asJson(rows.map((row) => ({ ...row, waits: row.waits.map(shown) })));
+      return asJson(await (await sous()).runs.list({ ...(only !== undefined ? { project: only } : {}), ...(status !== undefined ? { status } : {}) }));
     }
-    case "get_run": {
-      const view = await (await sous()).runs.get(need(name, args, "run"));
-      return asJson({ ...view, waits: view.waits.map(shown) });
-    }
+    case "get_run":
+      return asJson(await (await sous()).runs.get(need(name, args, "run")));
     case "wait_run": {
       const run = need(name, args, "run");
       const given = args.timeout_seconds ?? WAIT_SECONDS;
