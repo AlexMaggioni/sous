@@ -1111,7 +1111,8 @@ for something that is not there, and 409 for a call the run's state refuses.
 | `GET /runs/<id>/artifact?entry=<path>&file=<name>` | The file's content, with its type. |
 | `GET /runs/<id>/join?entry=<path>` | The program, arguments, variables and folder that open the entry's session. |
 | `POST /runs/<id>/hold`, `DELETE /runs/<id>/hold` | Marks an entry's session as held by a process, and lets it go. `sous join` calls both. |
-| `POST /runs/<id>/open` | Opens `sous join` for an entry in a terminal app, for the page's Join. |
+| `POST /runs/<id>/open` | Body: `entry`, `app`. Opens `sous join` for the entry in that terminal app, for the page's Join. |
+| `GET /join-apps` | `{ apps }`: the terminal apps sous can open on this machine. |
 | `GET /catalog?project=` | Harnesses with their models and efforts, workflows, agents, skills and MCP servers. |
 | `GET /workflows/<name>?project=`, `GET /agents/<name>?project=`, `GET /skills/<name>?project=`, `GET /mcp/<name>?project=` | One of each, for the page. A workflow comes with its steps and exits as a graph. |
 | `POST /check` | Body: `project` and `name` or `path`. Answers `{ problems, warnings }`. |
@@ -1217,8 +1218,8 @@ const files = await sous.artifacts.list(id);
 ```
 
 The client has `health`, `runs` (`start`, `list`, `get`, `events`, `wait`, `tell`, `approve`,
-`stop`, `resume`, `discard`, `transcript`), `artifacts` (`list`, `read`), `catalog`, `check`,
-`doctor`, `init` and `projects`. Each method is one call of 9.3, and `wait` polls `get` until the
+`stop`, `resume`, `discard`, `transcript`, `join`, `hold`, `release`, `open`), `artifacts`
+(`list`, `read`), `catalog`, `check`, `doctor`, `init`, `projects` and `joinApps`. Each method is one call of 9.3, and `wait` polls `get` until the
 run is no longer `running`, or until something in it waits for the person.
 
 ### 10.4 The page
@@ -1706,6 +1707,19 @@ Each choice the scope left open, the option taken, and why.
 79. A write into the run's folder that throws at an accepted handoff fails the run, with
     "<entry>: <error>" as its reason, as a turn that throws does. The agent's call gets the error,
     and the entry is not handed.
+80. `ScriptView` carries no output. The page shows a script step's output from its entry's
+    `message`, and the output of a handoff script that refused from the text of the refused event.
+81. The transcript call's `after` counts lines: `after=n` answers the lines after the first `n`,
+    and no `after` answers them all. The page passes the number of lines it holds.
+82. The page reads an image, or a file it offers to download, from the artifact call with its
+    token, and shows it as a `data:` URL. The call needs the token and the page's CSP allows no
+    other source.
+83. Join on the page works as it does on `sous serve` today. `GET /join-apps` answers `{ apps }`,
+    the terminal apps sous can open, and `POST /runs/<id>/open` takes `entry` and `app`. The SDK's
+    client has `runs.join`, `runs.hold`, `runs.release`, `runs.open` and `joinApps`, one method per
+    call, so the CLI and the page reach them through it.
+84. The page draws a blocked step and a blocked run in the color of a failed one, since each stays
+    as it is until a person acts.
 
 ## 16. Risks and what is left out
 
