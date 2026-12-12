@@ -132,17 +132,24 @@ test("One session with no agent picked posts no agent, and with no prompt it foc
   expect(await started()).toEqual({ project: billing.dir, prompt: "Fix the failing date test." });
 });
 
-test("the Agent select offers None, then the agents of the project's catalog, and a switch of project changes them", async () => {
+// Each pass of the two waits for an agent opens the Agent select, reads its options and closes it
+// again. A pass takes about 0.05 s on an idle machine. While the tests of four packages start at
+// once, it took up to 0.7 s, and once over testing-library's 1 s. A wait whose bound ends before
+// any pass is done fails with "Timed out in waitFor." and does not name the agent, so these two
+// waits allow 5 s. The test opens the page once and a select five times, and took up to 4.8 s
+// under that load. It allows 20 s, so a missing agent fails with its name before the test's limit.
+test("the Agent select offers None, then the agents of the project's catalog, and a switch of project changes them", { timeout: 20_000 }, async () => {
+  const passes = { timeout: 5_000 };
   const user = userEvent.setup();
   const main = await start("?size=session");
   await waitFor(() => expect(main.getByRole("combobox", { name: "Agent" })).toBeEnabled());
-  await waitFor(async () => expect(await offered(user, main, "Agent")).toContain("implementer"));
+  await waitFor(async () => expect(await offered(user, main, "Agent")).toContain("implementer"), passes);
   expect(await offered(user, main, "Agent")).toEqual(["None, a plain session", "implementer", "reviewer", "verifier", "codex-fixer"]);
 
   await pick(user, main, "Project", web.name);
   expect(main.getByRole("combobox", { name: "Project" })).toHaveTextContent(web.name);
   expect(router.state.location.search).toMatchObject({ project: web.dir });
-  await waitFor(async () => expect(await offered(user, main, "Agent")).toContain("writer"));
+  await waitFor(async () => expect(await offered(user, main, "Agent")).toContain("writer"), passes);
   expect(await offered(user, main, "Agent")).toEqual(["None, a plain session", "implementer", "reviewer", "verifier", "writer", "codex-fixer"]);
 });
 
