@@ -116,7 +116,7 @@ export const CONTINUE_TASK = "Continue the task.";
 export const answered = (by: "person" | "overseer", text: string): string => `The ${by} answered:\n\n${text}`;
 
 /** The reason of a run blocked at a step's cap (6.6). */
-export const capReason = (step: string, entries: number): string => `The step ${step} was entered ${entries} times, its cap.`;
+export const capReason = (step: string, entries: number): string => `The step ${step} was entered ${entries === 1 ? "once" : `${entries} times`}, its cap.`;
 
 /** The reason of a run blocked at a script step that failed with no on_fail (6.8). */
 export const scriptBlocked = (step: string, code: number): string => `The script step ${step} exited with code ${code} and has no on_fail. sous resume runs it again.`;

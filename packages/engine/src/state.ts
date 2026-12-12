@@ -1,7 +1,7 @@
 // The run's state.json (design 17.2): where each frame is. Only the worker writes it, and the views
 // read it. It holds each frame's current entry, its entry counts, the extra entries a resume
-// allowed, its sessions, and what a cut turn goes on with. The overseer's session is apart, since
-// it is no step.
+// allowed, its sessions with the last cost each one reported, and what a cut turn goes on with. The
+// overseer's session is apart, since it is no step.
 //
 // A change to the state and the events it makes are one step: the state takes the events in its
 // outbox, and the events file gets them after. A worker killed between the two leaves them in the
@@ -47,6 +47,8 @@ export interface SessionState {
   id?: string;
   /** True once the session has had the run's context. */
   context?: true;
+  /** The last cost the program reported for the session: its cost so far, in US dollars (6.10). */
+  cost?: number;
 }
 
 /** An exit an entry takes: from the entry, by the exit's name, to a step id or "done". */

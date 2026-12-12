@@ -5,7 +5,7 @@
 
 import type { Harness } from "@sous-run/harnesses";
 import type { TranscriptLine } from "@sous-run/sdk";
-import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import type { PlanStep } from "./plan.js";
 import { readJson, writeJson, type RunPaths } from "./store.js";
@@ -85,6 +85,12 @@ export function addUsage(file: EntryFile, usage: Usage | undefined): void {
 
 /** Writes the message the entry received, note and prompt, to input.md. */
 export const writeInput = (run: RunPaths, path: string, text: string): void => writeText(join(entryDir(run, path), "input.md"), text);
+
+/** Adds a later message to the entry's input.md, after a blank line, as the overseer gets each question. */
+export function appendInput(run: RunPaths, path: string, text: string): void {
+  const file = join(entryDir(run, path), "input.md");
+  writeText(file, existsSync(file) ? `${readFileSync(file, "utf8")}\n\n${text}` : text);
+}
 
 /** Writes the entry's handoff message to message.md. */
 export const writeMessage = (run: RunPaths, path: string, text: string): void => writeText(join(entryDir(run, path), "message.md"), text);

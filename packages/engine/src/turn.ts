@@ -11,15 +11,19 @@
 //
 // A usage limit makes the turn wait for the reset, with the run's record saying so, and the next
 // turn goes on in the same session with "Continue the task.", as the old loop does.
+//
+// The entry's entry.json adds up each turn's tokens and its own cost, the session's reported cost
+// less the last one the state keeps for the session. The overseer's input.md gets its note and
+// each question once the program has it.
 
-import { addUsage, appendTranscript, updateEntry, writeInput, type Usage } from "./entries.js";
+import { addUsage, appendInput, appendTranscript, updateEntry, writeInput, type Usage } from "./entries.js";
 import { fillServers, runEnv } from "./env.js";
 import { personEnv } from "./home.js";
 import { agentStep, currentEntry, seatOf, sessionOf, settingsOf, type Ctx, type Live } from "./machine.js";
 import { gitPlace } from "./place.js";
 import { scriptName } from "./scripts.js";
-import { OVERSEER, type RunState, type Seat } from "./state.js";
-import { updateRecord, withRun } from "./store.js";
+import { OVERSEER, type RunState, type Seat, type SessionState } from "./state.js";
+import { updateRecord } from "./store.js";
 import { placeFor } from "./answers.js";
 import { CONTINUE, CONTINUE_TASK, entryNote, overseerNote, overseerPrompt, systemLines } from "./words.js";
 
@@ -131,6 +135,7 @@ export async function runTurn(ctx: Ctx, key: string): Promise<void> {
       const seat = seatOf(state, key);
       if (!seat) return;
       if (shaped.unsent !== undefined && seat.unsent === shaped.unsent) {
+        if (key === OVERSEER) overseerInput(ctx, shaped);
         if (shaped.next) seat.unsent = shaped.next;
         else delete seat.unsent;
       }
@@ -202,22 +207,42 @@ export async function runTurn(ctx: Ctx, key: string): Promise<void> {
     live.turn = false;
     delete live.send;
     ctx.live.delete(key);
+    // The entry's sum and the session's last cost change in one step, so a new worker counts the next turn from that cost.
     ctx.update((state) => {
       const seat = seatOf(state, key);
-      if (!seat) return;
-      delete seat.running;
-      const wanted = key === OVERSEER ? !!state.overseer?.asking : !seat.handed;
-      if (!ok && wanted) seat.goOn = true;
-    });
-    withRun(ctx.run, () =>
+      if (seat) {
+        delete seat.running;
+        const wanted = key === OVERSEER ? !!state.overseer?.asking : !seat.handed;
+        if (!ok && wanted) seat.goOn = true;
+      }
+      const own = seat ? ownUsage(sessionOf(ctx, state, key), usage) : usage;
       updateEntry(ctx.run, key, (file) => {
         if (ok) file.turns += 1;
-        addUsage(file, usage);
+        addUsage(file, own);
         if (sessionId) file.session = sessionId;
         if (model) file.model = model;
-      }),
-    );
+      });
+    });
   }
+}
+
+/**
+ * The turn's usage with its own cost. Claude Code reports the session's cost so far, across
+ * resumes, so the turn's cost is that figure less the last one the session reported, which the
+ * state keeps. A lower figure counts in full, since the program counted from zero again. A turn
+ * with no cost leaves the last one as it is (6.10).
+ */
+function ownUsage(session: SessionState, usage: Usage | undefined): Usage | undefined {
+  if (usage?.costUsd === undefined) return usage;
+  const last = session.cost ?? 0;
+  session.cost = usage.costUsd;
+  return { ...usage, costUsd: usage.costUsd >= last ? usage.costUsd - last : usage.costUsd };
+}
+
+/** Writes the overseer's input.md: its note and first question, then each later question as sous sent it. */
+function overseerInput(ctx: Ctx, shaped: Shaped): void {
+  if (shaped.unsent === "all") writeInput(ctx.run, OVERSEER, shaped.note === undefined ? shaped.prompt : `${shaped.note}\n\n${shaped.prompt}`);
+  else appendInput(ctx.run, OVERSEER, shaped.prompt);
 }
 
 /** Waits for a usage limit's reset, with the run's record saying which entry waits and until when. */

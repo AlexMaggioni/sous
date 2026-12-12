@@ -18,6 +18,7 @@ import { createHarness, type Harness } from "@sous-run/harnesses";
 import type { NewEvent } from "./events.js";
 import { appendEvents, change, readEvents } from "./events.js";
 import { openEndpoint } from "./endpoint.js";
+import { updateEntry } from "./entries.js";
 import { readConfig, type HomePaths } from "./home.js";
 import { alive } from "./lock.js";
 import { agentStep, currentEntry, seatOf, seats, settingsOf, type Ctx, type Outcome } from "./machine.js";
@@ -188,8 +189,9 @@ function finish(ctx: Ctx): boolean {
 }
 
 /**
- * Writes how the run ended to its events and then its record, while the run is still this
- * worker's. A reader that sees the end in the record, such as sous wait, finds its events.
+ * Writes how the run ended to its events, the overseer's entry.json and then its record, while the
+ * run is still this worker's. A reader that sees the end in the record, such as sous wait, finds
+ * its events.
  */
 function end(ctx: Ctx, outcome: Exclude<Outcome, { kind: "idle" }>, signal: string | undefined): void {
   withRun(ctx.run, () => {
@@ -204,6 +206,12 @@ function end(ctx: Ctx, outcome: Exclude<Outcome, { kind: "idle" }>, signal: stri
       if (outcome.kind === "blocked" && outcome.taking) state.frames[""]!.blocked = outcome.taking;
       for (const event of events) emit(event);
     });
+    // The overseer's entry ends with the run, when it is done or failed. A run that has no overseer entry has nothing to change.
+    if (outcome.kind === "done" || outcome.kind === "failed") {
+      updateEntry(ctx.run, OVERSEER, (file) => {
+        file.endedAt = new Date().toISOString();
+      });
+    }
     updateRecord(ctx.run, (r) => {
       r.status = outcome.kind;
       r.endedAt = new Date().toISOString();

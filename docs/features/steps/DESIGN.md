@@ -1816,8 +1816,8 @@ interface RunRecord {
 ```
 
 `state.json` is the worker's alone. It holds, per frame, the current step and entry, the count of
-entries per step, the extra entries a resume allowed, each session's id and whether it has the
-context, and what a cut turn must go on with. The runs ticket declares it. No other ticket reads
+entries per step, the extra entries a resume allowed, each session's id, whether it has the
+context and the last cost it reported, and what a cut turn must go on with. The runs ticket declares it. No other ticket reads
 it: the server reads a run through the views of 17.4, which the engine builds from the record, the
 state, the events and the entry folders.
 
