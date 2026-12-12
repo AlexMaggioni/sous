@@ -1,6 +1,7 @@
 // sous2 serve (design 9.1): runs the engine's server in this process, with the page's folder, until
-// Ctrl-C or serve --stop. serve --stop stops the server of this home, which stops no run. The page
-// is the packed view folder of this package, else the build of packages/view2 in a checkout.
+// Ctrl-C or serve --stop. serve --stop stops the server of this home, which stops no run. When a
+// server of this version already runs, serve opens its page and ends. The page is the packed view
+// folder of this package, else the build of packages/view2 in a checkout.
 
 import { spawn } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
@@ -95,6 +96,7 @@ export const serve: Command = async (args) => {
   }
   if (found?.version === VERSION) {
     out(`The sous server already runs at ${found.file.url}. sous2 serve --stop stops it.`);
+    if (!parsed.options["no-open"]) openBrowser(found.file.url);
     return 0;
   }
   // A server of another version gives way, as connect does (design 9.2).
