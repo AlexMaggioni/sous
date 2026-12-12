@@ -205,9 +205,11 @@ export const replies = {
   /** Check 6: declared outputs are not in the output folder `folder`. It names each of them. */
   missingOutput: (files: string[], folder: string) =>
     no(`The handoff did not go through. This step must save ${joined(files)} in ${folder} first. Save ${files.length === 1 ? "it" : "them"} and call handoff again.`),
-  /** Check 7: a JSON output does not parse or does not match its schema, one sentence per error. */
-  badOutput: (file: string, problems: string[]) =>
-    no(`The handoff did not go through. ${notMatching(file, problems)} Fix the file and call handoff again.`),
+  /** Check 7: JSON outputs that do not parse or do not match their schemas, each with its errors, one sentence per error (decision 75). */
+  badOutput: (outputs: { file: string; errors: string[] }[]) =>
+    no(
+      `The handoff did not go through. ${outputs.map((output) => notMatching(output.file, output.errors)).join(" ")} Fix the ${outputs.length === 1 ? "file" : "files"} and call handoff again.`,
+    ),
   /**
    * Check 8 (decision 56): `script` names the script with its args, or the run line. `changed` is
    * the file of a script whose working copy differs from sous's copy.

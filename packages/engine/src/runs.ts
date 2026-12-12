@@ -18,7 +18,7 @@ import { copyInto, createNotes, hasCommit, isFolder, makePlace, removePlace } fr
 import type { Plan, SessionSettings } from "./plan.js";
 import type { RunRecord } from "./record.js";
 import { placeEnv } from "./script-runs.js";
-import { planScripts, readCopies, runScript, scriptLine, writeCopies } from "./scripts.js";
+import { endOut, planScripts, readCopies, runScript, scriptLine, writeCopies } from "./scripts.js";
 import { createRun, readRecord, runPaths, updateRecord, withRun } from "./store.js";
 import { setupFailed } from "./words.js";
 
@@ -212,8 +212,8 @@ async function tearDown(home: HomePaths, record: RunRecord): Promise<string> {
 }
 
 /**
- * Deletes a run that does not run: its folder, and each worktree and branch sous made for it. Gives
- * the line a person reads.
+ * Deletes a run that does not run: its folder, its output folders (decision 77), and each worktree
+ * and branch sous made for it. Gives the line a person reads.
  */
 export async function discardRun(home: HomePaths, id: string): Promise<string> {
   const run = runPaths(home, id);
@@ -223,6 +223,7 @@ export async function discardRun(home: HomePaths, id: string): Promise<string> {
   if (status === "running") throw new Problem(`Run ${id} runs. Stop the run first with sous stop ${id}.`);
   if (status === "interrupted") await endLeftovers(home, id, record.pid);
   const torn = await tearDown(home, record);
+  endOut(record.folder, id);
   for (const one of record.worktrees) removePlace(record.projectDir, home.worktrees, basename(one.folder), one.branch);
   rmSync(run.dir, { recursive: true, force: true });
   return `${record.place === "worktree" ? `Run ${id} is gone, with its worktree and its branch ${record.branch ?? ""}.` : `Run ${id} is gone.`}${torn}`;

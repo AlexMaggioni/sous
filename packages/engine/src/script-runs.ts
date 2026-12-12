@@ -4,9 +4,10 @@
 // ends a script that a dead worker left. Each run of a handoff script or a script step goes to the
 // entry's scripts.jsonl, and each run of any script to the events, passed or failed. A script that
 // a stop cut neither passed nor failed, so nothing records it, and it runs again after a resume.
-// When a script step ends, sous moves the files of its output folder into the run's folder, and a
-// declared output it did not save, or one against its schema, makes a code 0 a failure (7.2 and
-// 7.4). A script step reads its files to read in SOUS_FILES.
+// A script step's output folder is empty at each start of its command. When the script ends, sous
+// moves the files of its output folder into the run's folder, and a declared output it did not
+// save, or one against its schema, makes a code 0 a failure (7.2 and 7.4). A script step reads its
+// files to read in SOUS_FILES.
 
 import type { ScriptEvent } from "@sous-run/sdk";
 import { filesToRead } from "./artifacts.js";
@@ -17,7 +18,7 @@ import { personEnv } from "./home.js";
 import { currentEntry, type Ctx, type Live, type Outcome } from "./machine.js";
 import type { Script } from "./plan.js";
 import type { RunRecord } from "./record.js";
-import { changedFrom, inputVariable, makeFolder, outFolder, runScript, scriptLine, scriptName, type ScriptResult } from "./scripts.js";
+import { changedFrom, inputVariable, makeFolder, outFolder, runScript, scriptLine, scriptName, startOut, type ScriptResult } from "./scripts.js";
 import { stepOf, type RunState } from "./state.js";
 import { updateRecord, type RunPaths } from "./store.js";
 import { outputProblems, type HandoffCheck } from "./tools.js";
@@ -155,17 +156,19 @@ function stdinOf(received: Received | undefined): string {
 }
 
 /**
- * Runs the script of a script step's entry (6.2), with its files to read in SOUS_FILES. Code 0
- * with every declared output saved and matching its schema takes the step's exit. Another code, or
- * a problem with an output, takes on_fail, and with no on_fail the entry blocks the run until a
+ * Runs the script of a script step's entry (6.2), with its files to read in SOUS_FILES. Each start
+ * makes the output folder empty first, also a run again after a stop or a block (decision 74). Code
+ * 0 with every declared output saved and matching its schema takes the step's exit. Another code,
+ * or a problem with an output, takes on_fail, and with no on_fail the entry blocks the run until a
  * resume runs it again. The output is the entry's message, the problems go before it in the next
  * entry's note, and the files of the output folder go to the entry's out/ folder. A script that a
- * stop cut changes nothing.
+ * stop cut changes nothing else.
  */
 export async function runScriptStep(ctx: Ctx, key: string): Promise<void> {
   const entry = currentEntry(ctx.state)!;
   const step = stepOf(ctx.plan, entry.step);
   if (step?.kind !== "script") throw new Error(`The plan has no script step ${entry.step}.`);
+  startOut(ctx.record.folder, ctx.record.id, key);
   const env = { ...scriptEnv(ctx.record, key), SOUS_FILES: filesVariable(filesToRead(ctx.run, ctx.plan, key)) };
   const run: Run = { phase: "step", entry: key, script: step.command, cwd: ctx.record.folder, stdin: stdinOf(entry.received), env, signal: ctx.signal };
   const ran = await runKept(ctx, run);

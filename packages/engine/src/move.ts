@@ -141,7 +141,8 @@ function enter(ctx: Ctx, step: PlanStep, taking: Taking | undefined): Outcome | 
     root.current = { path, step: step.id, n, ...(step.kind === "agent" ? { unsent: "all" as const } : {}), inbox: [], turn: 0, ...from, ...(taking ? { received: receivedOf(ctx.plan, taking) } : {}) };
     if (taking) ended(ctx, taking);
     createEntry(ctx.run, path, { kind: step.kind, startedAt: new Date().toISOString(), ...(taking ? { from: taking.from } : {}), turns: 0 });
-    if (step.kind === "agent" || step.kind === "script") startOut(ctx.record.folder, ctx.record.id, path);
+    // A script step's output folder is made empty at each start of its command instead (decision 74).
+    if (step.kind === "agent") startOut(ctx.record.folder, ctx.record.id, path);
     emit({ kind: "entered", frame: "", entry: path, step: step.id, stepKind: step.kind, ...from });
     if (step.kind === "approval") emit({ kind: "approval", frame: "", entry: path, text: step.text, exits: step.exits.map((exit) => exit.name), inputs: step.inputs });
   });

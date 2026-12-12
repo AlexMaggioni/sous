@@ -6,7 +6,7 @@
 
 import type { Harness } from "@sous-run/harnesses";
 import type { TranscriptLine } from "@sous-run/sdk";
-import { appendFileSync, copyFileSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, unlinkSync, utimesSync, writeFileSync } from "node:fs";
+import { appendFileSync, copyFileSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, unlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import type { PlanStep } from "./plan.js";
 import { readJson, writeJson, type RunPaths } from "./store.js";
@@ -176,8 +176,21 @@ export function recordEndedWith(run: RunPaths, path: string, entries: string[]):
   });
 }
 
-/** The regular files under `dir`, by their paths from it with `/` between the parts, sorted. Links are left out. */
-function filesUnder(dir: string, prefix = ""): string[] {
+/** True when `path` is a link to a file. */
+function linksToFile(path: string): boolean {
+  try {
+    return statSync(path).isFile();
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * The regular files under `dir`, by their paths from it with `/` between the parts, sorted. Links
+ * are left out. With `links`, a link to a file counts as that file, and a link to a folder is still
+ * left out (decision 73).
+ */
+function filesUnder(dir: string, links = false, prefix = ""): string[] {
   let names: string[];
   try {
     names = readdirSync(join(dir, prefix));
@@ -188,36 +201,42 @@ function filesUnder(dir: string, prefix = ""): string[] {
     .flatMap((name) => {
       const path = prefix ? `${prefix}/${name}` : name;
       const stat = lstatSync(join(dir, path));
-      if (stat.isDirectory()) return filesUnder(dir, path);
-      return stat.isFile() ? [path] : [];
+      if (stat.isDirectory()) return filesUnder(dir, links, path);
+      if (stat.isFile()) return [path];
+      return links && stat.isSymbolicLink() && linksToFile(join(dir, path)) ? [path] : [];
     })
     .sort();
 }
 
 /**
  * Moves every file of an entry's output folder, `from`, into the entry's out/ folder in the run's
- * folder, subfolders kept, and leaves `from` empty (7.2). A file the step did not declare goes too.
- * Each file's time becomes `at`, when the entry handed it over. Gives the files' names. A script
- * step that runs again replaces what its last run saved. Called under the run's lock.
+ * folder, subfolders kept, then removes `from` (7.2 and decision 77). A file the step did not
+ * declare goes too. Of a link to a file, sous saves a copy of the file it points to, and a link to a
+ * folder is left out (decision 73). Each file's time becomes `at`, when the entry handed it over.
+ * Gives the files' names. A script step that runs again replaces what its last run saved. Called
+ * under the run's lock.
  */
 export function saveOut(run: RunPaths, path: string, from: string, at: Date = new Date()): string[] {
   const out = join(entryDir(run, path), "out");
   rmSync(out, { recursive: true, force: true });
-  const names = filesUnder(from);
+  const names = filesUnder(from, true);
   for (const name of names) {
+    const source = join(from, name);
     const target = join(out, name);
     mkdirSync(dirname(target), { recursive: true });
-    try {
-      renameSync(join(from, name), target);
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== "EXDEV") throw error;
-      copyFileSync(join(from, name), target);
-      unlinkSync(join(from, name));
+    if (lstatSync(source).isSymbolicLink()) copyFileSync(source, target);
+    else {
+      try {
+        renameSync(source, target);
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code !== "EXDEV") throw error;
+        copyFileSync(source, target);
+        unlinkSync(source);
+      }
     }
     utimesSync(target, at, at);
   }
   rmSync(from, { recursive: true, force: true });
-  mkdirSync(from, { recursive: true });
   return names;
 }
 

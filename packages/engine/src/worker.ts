@@ -26,6 +26,7 @@ import { absorb, advance, approving, forSeat, pickUpState } from "./move.js";
 import type { SessionSettings } from "./plan.js";
 import type { RunRecord } from "./record.js";
 import { needsSetup, runScriptStep, runSetup } from "./script-runs.js";
+import { endOut } from "./scripts.js";
 import { OVERSEER, stepOf } from "./state.js";
 import { readHold, readRecord, readState, runPaths, updateRecord, withRun, writeHold, type Hold, type RunPaths } from "./store.js";
 import { pause, runTurn } from "./turn.js";
@@ -196,8 +197,8 @@ function finish(ctx: Ctx): boolean {
 
 /**
  * Writes how the run ended to its events, the overseer's entry.json and then its record, while the
- * run is still this worker's. A reader that sees the end in the record, such as sous wait, finds
- * its events.
+ * run is still this worker's, and removes the output folders of a run that is done or failed. A
+ * reader that sees the end in the record, such as sous wait, finds its events.
  */
 function end(ctx: Ctx, outcome: Exclude<Outcome, { kind: "idle" }>, signal: string | undefined): void {
   withRun(ctx.run, () => {
@@ -212,11 +213,13 @@ function end(ctx: Ctx, outcome: Exclude<Outcome, { kind: "idle" }>, signal: stri
       if (outcome.kind === "blocked" && outcome.taking) state.frames[""]!.blocked = outcome.taking;
       for (const event of events) emit(event);
     });
-    // The overseer's entry ends with the run, when it is done or failed. A run that has no overseer entry has nothing to change.
+    // The overseer's entry ends with the run, when it is done or failed. A run that has no overseer
+    // entry has nothing to change. The run's output folders go then too (decision 77).
     if (outcome.kind === "done" || outcome.kind === "failed") {
       updateEntry(ctx.run, OVERSEER, (file) => {
         file.endedAt = new Date().toISOString();
       });
+      endOut(ctx.record.folder, ctx.record.id);
     }
     updateRecord(ctx.run, (r) => {
       r.status = outcome.kind;

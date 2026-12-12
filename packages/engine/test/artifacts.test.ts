@@ -1,18 +1,20 @@
 // Artifacts on the fakes with a real worker process (design 5.2, 5.3, 6.4, 7.2, 7.3 and 7.4): the
 // output folder an entry saves in, which holds the run's id, the files sous moves into the entry's
-// out/ folder at the handoff, missing outputs and a JSON output against its schema refused with the
-// design's words, the files a note names to read and to save, the versions of a step entered twice,
-// a script step's SOUS_OUT and SOUS_FILES, a script step's outputs checked as a handoff's are, and
-// git, which ignores the output folders.
+// out/ folder at the handoff, a link that counts as the file it points to, missing outputs and JSON
+// outputs against their schemas refused with the design's words, the files a note names to read and
+// to save, the versions of a step entered twice, a script step's SOUS_OUT and SOUS_FILES, a script
+// step's outputs checked as a handoff's are, a script step's output folder empty at each start, when
+// the output folders go, and git, which ignores them.
 
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
+import { resumeRun, stopRun } from "../src/control.js";
 import { entryDir } from "../src/entries.js";
 import { readEvents } from "../src/events.js";
 import type { Output } from "../src/plan.js";
-import { startRun } from "../src/runs.js";
+import { discardRun, startRun } from "../src/runs.js";
 import { runView } from "../src/views.js";
 import { agent, exit, plan, script } from "./helpers/plan.js";
 import { git, handoff, release, repliesOf, save, waitFor, world, type FakeLine, type World } from "./helpers/world.js";
@@ -154,6 +156,52 @@ test("a file the step did not declare is collected too, in its subfolder", async
   );
 });
 
+test("a link to a file counts as that file and sous saves a copy of it, while a link to a folder is left out, for an agent step and a script step", async (t) => {
+  const w = world(t);
+  const notes = `mkdir -p '${w.dir}/notes' && printf 'None.\\n' > '${w.dir}/notes/risks.md'`;
+  const link = `printf '1. Add the test.\\n' > '${w.dir}/plan-source.md' && mkdir -p ".sous/out/$SOUS_RUN_ID/plan.1" && ln -s '${w.dir}/plan-source.md' ".sous/out/$SOUS_RUN_ID/plan.1/plan.md" && ln -s '${w.dir}/notes' ".sous/out/$SOUS_RUN_ID/plan.1/notes"`;
+  const folder = `cd ".sous/out/$SOUS_RUN_ID/plan.1" && rm notes && mkdir notes && ln -s '${w.dir}/notes/risks.md' notes/risks.md`;
+  w.rules([
+    {
+      match: "Write the plan",
+      calls: [{ tool: "Bash", args: { command: `${notes} && ${link}` } }, handoff("The plan is saved."), { tool: "Bash", args: { command: folder } }, handoff("The plan is saved.")],
+    },
+    { match: "Review it", calls: [handoff("Reviewed.")] },
+  ]);
+  const p = plan("ticket", [
+    agent("plan", "Write the plan.", { exits: [exit("check")], outputs: [{ file: "plan.md" }, { file: "notes/risks.md" }] }),
+    script("check", { run: `printf '14 pass' > '${w.dir}/report-source.txt' && ln -s '${w.dir}/report-source.txt' "$SOUS_OUT/report.txt" && ln -s '${w.dir}/notes' "$SOUS_OUT/notes"` }, { exits: [exit("review")], outputs: [{ file: "report.txt" }] }),
+    agent("review", "Review it.", { inputs: ["plan/plan.md"] }),
+  ]);
+  const { id } = startRun(w.home, p, { project: w.projectDir });
+  assert.equal(await w.settled(id), "done");
+
+  // notes/risks.md through the link to a folder is missing for check 6, and a link to it inside a folder is not.
+  assert.deepEqual(handoffReplies(turnOf(w, "Write the plan.")), [
+    [false, `The handoff did not go through. This step must save notes/risks.md in ${outOf(w, id, "plan.1")} first. Save it and call handoff again.`],
+    [true, "Handed off. The run goes to the step check. End your turn now: nothing you write after this reaches anyone."],
+  ]);
+  assert.deepEqual(
+    readEvents(w.run(id)).flatMap((event) => (event.kind === "handoff" ? [[event.entry, event.artifacts]] : [])),
+    [["plan.1", ["notes/risks.md", "plan.md"]], ["review.1", []]],
+  );
+  assert.deepEqual(filesIn(join(entryDir(w.run(id), "plan.1"), "out")), ["notes/risks.md", "plan.md"]);
+  assert.ok(lstatSync(saved(w, id, "plan.1", "plan.md")).isFile(), "the entry's out folder holds a copy, not the link");
+  assert.equal(readFileSync(saved(w, id, "plan.1", "plan.md"), "utf8"), "1. Add the test.\n");
+  assert.ok(lstatSync(saved(w, id, "plan.1", "notes/risks.md")).isFile());
+  assert.equal(readFileSync(saved(w, id, "plan.1", "notes/risks.md"), "utf8"), "None.\n");
+  assert.deepEqual(filesIn(join(entryDir(w.run(id), "check.1"), "out")), ["report.txt"]);
+  assert.ok(lstatSync(saved(w, id, "check.1", "report.txt")).isFile());
+  assert.equal(readFileSync(saved(w, id, "check.1", "report.txt"), "utf8"), "14 pass");
+  const run = w.run(id).dir;
+  assert.deepEqual(
+    noteOf(turnOf(w, "Review it.")).split("\n").filter((line) => line.startsWith("- ")),
+    [`- check/report.txt: ${run}/steps/check/1/out/report.txt`, `- plan/plan.md: ${run}/steps/plan/1/out/plan.md`],
+  );
+  assert.equal(readFileSync(join(w.dir, "plan-source.md"), "utf8"), "1. Add the test.\n", "the file a link points to stays");
+  assert.equal(readFileSync(join(w.dir, "notes", "risks.md"), "utf8"), "None.\n");
+});
+
 test("the output folder is empty when an entry starts, even when a file of that name was left there", async (t) => {
   const w = world(t, [
     { match: "Get ready", calls: [save("plan.1", "stale.md", "From before.\n"), handoff("Ready.")] },
@@ -209,6 +257,34 @@ test("a JSON output with a schema is refused while it does not parse or breaks t
     ["schema", "schema", "schema", "schema", "schema"],
   );
   assert.equal(readFileSync(saved(w, id, "decide.1", "verdict.json"), "utf8"), '{"ship": true, "blockers": [], "level": "low"}');
+});
+
+test("check 7 names the errors of every JSON output that fails, and with more than one the reply ends Fix the files", async (t) => {
+  const score: Output = { file: "score.json", schema: { type: "object", required: ["score"] } };
+  const w = world(t, [
+    {
+      match: "Decide",
+      calls: [
+        save("decide.1", "verdict.json", '{"ship": "yes", "blockers": []}'),
+        save("decide.1", "score.json", "{}"),
+        handoff("Ship it."),
+        save("decide.1", "score.json", '{"score": 3}'),
+        handoff("Ship it."),
+        save("decide.1", "verdict.json", '{"ship": true, "blockers": []}'),
+        handoff("Ship it."),
+      ],
+    },
+  ]);
+  const p = plan("ticket", [agent("decide", "Decide.", { outputs: [VERDICT, score] })]);
+  const { id } = startRun(w.home, p, { project: w.projectDir });
+  assert.equal(await w.settled(id), "done");
+
+  const ship = "verdict.json does not match its schema: `ship` must be a boolean, and it is a string.";
+  assert.deepEqual(handoffReplies(w.turns()[0]!), [
+    [false, `The handoff did not go through. ${ship} score.json does not match its schema: The file lacks the key \`score\`. Fix the files and call handoff again.`],
+    [false, `The handoff did not go through. ${ship} Fix the file and call handoff again.`],
+    [true, LAST],
+  ]);
 });
 
 test("the note names the files the sending entry saved, then the step's inputs, each with its absolute path and description, and the files to save", async (t) => {
@@ -465,30 +541,93 @@ test("a script step gets its files to read in SOUS_FILES, a line each with the n
   );
 });
 
-/** Runs a step that saves plan.md and hands off, then writes late.md in its output folder, and gives git's status of the run's worktree. */
-async function statusAfterRun(w: World): Promise<string[]> {
-  const late = 'mkdir -p ".sous/out/$SOUS_RUN_ID/plan.1" && printf "After the handoff.\\n" > ".sous/out/$SOUS_RUN_ID/plan.1/late.md"';
+/** The output a script prints: what its output folder held when it started, in brackets. */
+const FOUND = `echo "found [$(ls -A "$SOUS_OUT" | tr '\\n' ' ')]"`;
+
+test("a blocked script step that a resume runs again starts with an empty output folder, and its new files replace the entry's out folder", async (t) => {
+  const w = world(t);
+  const command = { run: `${FOUND}; if [ -f go.txt ]; then printf ok > "$SOUS_OUT/report.txt"; else printf old > "$SOUS_OUT/stale.txt"; fi` };
+  const { id } = startRun(w.home, plan("check", [script("check", command, { outputs: [{ file: "report.txt" }] })]), { project: w.projectDir });
+  assert.equal(await w.settled(id), "blocked");
+  assert.deepEqual(filesIn(join(entryDir(w.run(id), "check.1"), "out")), ["stale.txt"]);
+
+  writeFileSync(join(w.record(id).folder, "go.txt"), "");
+  await resumeRun(w.home, id);
+  assert.equal(await w.settled(id), "done");
+  assert.deepEqual(filesIn(join(entryDir(w.run(id), "check.1"), "out")), ["report.txt"]);
+  assert.deepEqual(
+    scriptLines(w, id, "check.1").map((line) => line.output),
+    ["found []", "found []"],
+  );
+});
+
+test("a script step that a stop cut starts again with an empty output folder after the resume, and the stopped run kept the folder", async (t) => {
+  const w = world(t);
+  const command = { run: `${FOUND}; if [ -f go.txt ]; then printf ok > "$SOUS_OUT/report.txt"; else printf old > "$SOUS_OUT/stale.txt"; touch started.txt; sleep 30; fi` };
+  const { id } = startRun(w.home, plan("check", [script("slow", command, { outputs: [{ file: "report.txt" }] })]), { project: w.projectDir });
+  await w.until("the script to start", () => existsSync(join(w.record(id).folder, "started.txt")));
+  assert.equal((await stopRun(w.home, id)).status, "stopped");
+  assert.ok(existsSync(join(outOf(w, id, "slow.1"), "stale.txt")), "a stopped run keeps its output folders");
+
+  writeFileSync(join(w.record(id).folder, "go.txt"), "");
+  await resumeRun(w.home, id);
+  assert.equal(await w.settled(id), "done");
+  assert.equal(w.record(id).result, "found []");
+  assert.deepEqual(filesIn(join(entryDir(w.run(id), "slow.1"), "out")), ["report.txt"]);
+});
+
+test("sous removes an entry's output folder once it moved its files, the run's when the run is done, and a blocked run's at discard", async (t) => {
+  const w = world(t);
+  const listing = join(w.dir, "listing.txt");
+  w.rules([
+    { match: "Write the plan", calls: [save("plan.1", "plan.md", "1. Add the test.\n"), handoff("The plan is saved.")] },
+    { match: "Implement it", calls: [{ tool: "Bash", args: { command: `ls -A ".sous/out/$SOUS_RUN_ID" > '${listing}'` } }, handoff("Implemented.")] },
+  ]);
+  const p = plan("ticket", [agent("plan", "Write the plan.", { exits: [exit("implement")], outputs: [{ file: "plan.md" }] }), agent("implement", "Implement it.")]);
+  const done = startRun(w.home, p, { project: w.projectDir, place: "folder" }).id;
+  assert.equal(await w.settled(done), "done");
+  assert.equal(readFileSync(listing, "utf8"), "implement.1\n", "plan.1's output folder went with its handoff");
+  assert.equal(existsSync(join(w.projectDir, ".sous", "out", done)), false);
+
+  const blocked = startRun(w.home, plan("check", [script("check", { run: 'printf old > "$SOUS_OUT/stale.txt"' }, { outputs: [{ file: "report.txt" }] })]), { project: w.projectDir, place: "folder" }).id;
+  assert.equal(await w.settled(blocked), "blocked");
+  assert.deepEqual(filesIn(join(entryDir(w.run(blocked), "check.1"), "out")), ["stale.txt"]);
+  assert.equal(existsSync(outOf(w, blocked, "check.1")), false, "the entry's output folder went once sous moved its files");
+  assert.ok(existsSync(join(w.projectDir, ".sous", "out", blocked)), "a blocked run keeps its output folder");
+  await discardRun(w.home, blocked);
+  assert.equal(existsSync(join(w.projectDir, ".sous", "out", blocked)), false);
+});
+
+/**
+ * Runs a step that saves plan.md and hands off, then writes late.md in its output folder and waits,
+ * and gives git's status of the run's worktree while late.md is there. The run is done after.
+ */
+async function statusAfterRun(w: World, name: string): Promise<string[]> {
+  const late = `mkdir -p ".sous/out/$SOUS_RUN_ID/plan.1" && printf "After the handoff.\\n" > ".sous/out/$SOUS_RUN_ID/plan.1/late.md" && touch '${join(w.dir, `${name}-late`)}' && ${waitFor(w, `${name}-go`)}`;
   w.rules([{ match: "Write the plan", calls: [save("plan.1", "plan.md", "1. Add the test.\n"), handoff("The plan is saved.")], run: late }]);
   const p = plan("ticket", [agent("plan", "Write the plan.", { outputs: [{ file: "plan.md" }] })]);
   const { id } = startRun(w.home, p, { project: w.projectDir });
-  assert.equal(await w.settled(id), "done");
+  await w.until("the turn to write late.md", () => existsSync(join(w.dir, `${name}-late`)));
   const folder = w.record(id).folder;
   assert.equal(w.record(id).place, "worktree");
   assert.ok(existsSync(join(outOf(w, id, "plan.1"), "late.md")), "a file is left in the output folder");
-  return git(folder, "status", "--porcelain", "--untracked-files=all").split("\n").filter(Boolean);
+  const status = git(folder, "status", "--porcelain", "--untracked-files=all").split("\n").filter(Boolean);
+  release(w, `${name}-go`);
+  assert.equal(await w.settled(id), "done");
+  return status;
 }
 
 test("git status in the run's worktree lists no file of .sous/out, also when the project's own .sous/.gitignore does not name it", async (t) => {
   const w = world(t);
   writeFileSync(join(w.projectDir, ".git", "info", "exclude"), ".claude/\n.codex/\n");
-  const first = await statusAfterRun(w);
+  const first = await statusAfterRun(w, "first");
   assert.deepEqual(first.filter((line) => line.includes(".sous/out")), [], first.join("\n"));
 
   mkdirSync(join(w.projectDir, ".sous"), { recursive: true });
   writeFileSync(join(w.projectDir, ".sous", ".gitignore"), "notes.md\n");
   git(w.projectDir, "add", ".sous/.gitignore");
   git(w.projectDir, "commit", "--quiet", "-m", "Ignore the notes");
-  const second = await statusAfterRun(w);
+  const second = await statusAfterRun(w, "second");
   assert.deepEqual(second.filter((line) => line.includes(".sous/out")), [], second.join("\n"));
   assert.deepEqual(second, [], "nothing else of sous shows either");
 });

@@ -1,26 +1,56 @@
 // The JSON Schema of an output (design 7.4). sous checks a JSON output against its schema with the
-// keywords KEYWORDS lists, and `sous check` names any other keyword in a schema as a problem, so no
-// schema is half checked. jsonProblems checks a file against its schema at the handoff.
+// keywords FORMS lists, each in the one form FORMS gives it, and `sous check` names any other
+// keyword in a schema, or a keyword in another form, as a problem, so no schema is half checked.
+// jsonProblems checks a file against its schema at the handoff.
 
 import { joined } from "./errors.js";
 
-/** The keywords sous checks, in the order of design 7.4. */
-const KEYWORDS = ["type", "properties", "required", "additionalProperties", "items", "enum", "const", "minimum", "maximum", "minLength", "maxLength", "minItems", "maxItems"];
-
 const isObject = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
 
+/** The JSON types a schema's `type` names. */
+const TYPES = ["object", "array", "string", "number", "integer", "boolean", "null"];
+
+const isTypeName = (value: unknown) => typeof value === "string" && TYPES.includes(value);
+const isNumber = (value: unknown) => typeof value === "number";
+const isCount = (value: unknown) => Number.isInteger(value) && (value as number) >= 0;
+
+/** The form of a keyword: whether a value has it, and the words that say it. */
+type Form = [has: (value: unknown) => boolean, words: string];
+
+/** The keywords sous checks, each in its one form, in the order of design 7.4. */
+const FORMS = new Map<string, Form>([
+  ["type", [(value) => isTypeName(value) || (Array.isArray(value) && value.every(isTypeName)), `one of ${joined(TYPES)}, or a list of them`]],
+  ["properties", [(value) => isObject(value) && Object.values(value).every(isObject), "an object whose every value is a schema, and a schema is always an object"]],
+  ["required", [(value) => Array.isArray(value) && value.every((one) => typeof one === "string"), "a list of strings"]],
+  ["additionalProperties", [(value) => typeof value === "boolean" || isObject(value), "true, false or a schema"]],
+  ["items", [isObject, "one schema"]],
+  ["enum", [Array.isArray, "a list"]],
+  ["const", [() => true, "any value"]],
+  ["minimum", [isNumber, "a number"]],
+  ["maximum", [isNumber, "a number"]],
+  ["minLength", [isCount, "an integer of 0 or more"]],
+  ["maxLength", [isCount, "an integer of 0 or more"]],
+  ["minItems", [isCount, "an integer of 0 or more"]],
+  ["maxItems", [isCount, "an integer of 0 or more"]],
+]);
+
+const KEYWORDS = [...FORMS.keys()];
+
 /**
- * The problems of a schema that sous cannot check: one for each keyword outside KEYWORDS, where it
- * is. `where` names the schema's place, such as "output verdict.json of step decide". A level's own
- * keywords come before those of the schemas inside it: each property's, the items', and those of
- * additionalProperties.
+ * The problems of a schema that sous cannot check: one for each keyword outside FORMS, and one for
+ * each keyword in another form than FORMS gives it, where it is. `where` names the schema's place,
+ * such as "output verdict.json of step decide". A level's own keywords come before those of the
+ * schemas inside it: each property's, the items', and those of additionalProperties.
  */
 export function schemaProblems(schema: unknown, where: string): string[] {
   if (!isObject(schema)) return [`The schema of ${where} must be an object, such as { type: object }.`];
   const problems: string[] = [];
   const walk = (level: Record<string, unknown>, path: string) => {
-    for (const key of Object.keys(level)) {
-      if (!KEYWORDS.includes(key)) problems.push(`The schema of ${where} uses the keyword \`${key}\`${path ? ` in ${path}` : ""}, which sous does not check. It checks ${joined(KEYWORDS)}.`);
+    const at = path ? ` in ${path}` : "";
+    for (const [key, value] of Object.entries(level)) {
+      const form = FORMS.get(key);
+      if (!form) problems.push(`The schema of ${where} uses the keyword \`${key}\`${at}, which sous does not check. It checks ${joined(KEYWORDS)}.`);
+      else if (!form[0](value)) problems.push(`The schema of ${where} has \`${key}: ${JSON.stringify(value)}\`${at}. \`${key}\` takes ${form[1]}.`);
     }
     const inside = (name: string) => (path ? `${path}.${name}` : name);
     if (isObject(level.properties)) for (const [name, one] of Object.entries(level.properties)) if (isObject(one)) walk(one, inside(`properties.${name}`));

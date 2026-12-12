@@ -1,9 +1,10 @@
 // The artifacts in the views and how one is read (design 7.3 and 17.4): an entry's files, the run's,
-// those shown with an approval, the read of one file that never leaves its entry's out folder, and
-// the artifacts of a workflow step's entry and a parallel step's entry, which the nested frames'
-// last entries saved.
+// those shown with an approval, the read of one file that never leaves its entry's out folder or
+// the runs folder, the artifacts of a workflow step's entry and a parallel step's entry, which the
+// nested frames' last entries saved, and the inputs a branch's first step reads.
 
 import assert from "node:assert/strict";
+import { cpSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { entryArtifactViews, filesToRead, readArtifact, runArtifacts } from "../src/artifacts.js";
@@ -47,6 +48,11 @@ test("the entry, the run and the approval that reads it show a saved file, and a
   assert.throws(() => readArtifact(w.home, id, { entry: "../../plan.1", file: "plan.md" }), { message: `Run ${id} has no entry ../../plan.1.` });
   assert.throws(() => readArtifact(w.home, id, { entry: "plan.1", file: "missing.md" }), { message: `The entry plan.1 of run ${id} saved no file missing.md.` });
   assert.throws(() => readArtifact(w.home, "20990101-000000-0000", { entry: "plan.1", file: "plan.md" }), { message: "There is no run 20990101-000000-0000." });
+
+  // A run's folder outside runs/, which a run id with .. would reach.
+  cpSync(w.run(id).dir, join(w.home.runs, "..", "x"), { recursive: true });
+  assert.throws(() => runArtifacts(w.home, "../x"), { message: "There is no run ../x." });
+  assert.throws(() => readArtifact(w.home, "../x", { entry: "plan.1", file: "plan.md" }), { message: "There is no run ../x." });
 });
 
 /** Makes the folder of an entry, with these files in its out folder. */
@@ -95,4 +101,27 @@ test("a workflow step's entry has its nested frame's last files, a parallel step
   ]);
   assert.deepEqual(filesToRead(run, p, "wrap-up.1/summary.1"), [{ name: "plan/plan.md", path: out("plan.1", "plan.md"), description: "The plan." }]);
   assert.deepEqual(filesToRead(run, p, "review.1/tests/tests.1"), [{ name: "plan/plan.md", path: out("plan.1", "plan.md"), description: "The plan." }]);
+});
+
+test("the first step of a branch reads its own inputs, then those of the parallel step", (t) => {
+  const run = runPaths(homePaths(folder(t)), "20261211-100000-abcd");
+  const p: Plan = plan("ticket", [
+    agent("plan", "Write the plan.", { exits: [exit("review")], outputs: [{ file: "plan.md", description: "The plan." }, { file: "risks.md", description: "The risks." }] }),
+    {
+      kind: "parallel",
+      id: "review",
+      exits: [exit("done")],
+      inputs: ["plan/risks.md"],
+      branches: [{ id: "tests", plan: plan("tests", [agent("tests", "Review the tests.", { inputs: ["plan/plan.md"] })]) }],
+    },
+  ]);
+  entryWith(run, "plan.1", "agent", { "plan.md": PLAN, "risks.md": "None.\n" });
+  entryWith(run, "review.1", "parallel", {}, "plan.1");
+  entryWith(run, "review.1/tests/tests.1", "agent");
+  const out = (file: string) => join(entryDir(run, "plan.1"), "out", file);
+
+  assert.deepEqual(filesToRead(run, p, "review.1/tests/tests.1"), [
+    { name: "plan/plan.md", path: out("plan.md"), description: "The plan." },
+    { name: "plan/risks.md", path: out("risks.md"), description: "The risks." },
+  ]);
 });

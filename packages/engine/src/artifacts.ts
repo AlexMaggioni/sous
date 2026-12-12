@@ -3,7 +3,8 @@
 // those of the entry that ended its nested frame, and a parallel step's entry those each branch
 // ended with, as <branch>/<file>. A step's `inputs` name them as <step>/<name>, and a reference
 // resolves to the last entry of that step in the frame that has an artifact of that name. The
-// views list them, and the read of one never leaves the out/ folder of the entry that saved it.
+// views list them, and the read of one never leaves the out/ folder of the entry that saved it. A
+// run id with a character outside letters, digits and dashes names no run.
 
 import type { ArtifactQuery, ArtifactView } from "@sous-run/sdk";
 import { entryPaths, outFiles, readEntry, readOutFile, type OutFile } from "./entries.js";
@@ -143,10 +144,13 @@ export function artifactsOf(run: RunPaths): ArtifactView[] {
   return all.sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : 0));
 }
 
-/** The record of run `id`'s paths, or a Problem when there is no such run. */
+/** A run id: letters, digits and dashes, so no id reaches outside runs/ (decision 78). */
+const RUN_ID = /^[A-Za-z0-9-]+$/;
+
+/** The paths of run `id`, or a Problem when there is no such run or the id has another character. */
 function existing(home: HomePaths, id: string): RunPaths {
-  const run = runPaths(home, id);
-  if (!readRecord(run)) throw new Problem(`There is no run ${id}.`);
+  const run = RUN_ID.test(id) ? runPaths(home, id) : undefined;
+  if (!run || !readRecord(run)) throw new Problem(`There is no run ${id}.`);
   return run;
 }
 

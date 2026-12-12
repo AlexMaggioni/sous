@@ -206,6 +206,59 @@ test("an output schema that uses a keyword outside the list of 7.4 is a problem"
   ]);
 });
 
+test("an output schema that uses a keyword in a form 7.4 does not allow is a problem, one case per form, and every form it allows passes", async (t) => {
+  const bad = [
+    "type: object",
+    "properties:",
+    "  m: { properties: { verdict: false } }",
+    "  a: { type: numbr }",
+    "  b: { type: [string, 3] }",
+    "  c: { required: ship }",
+    "  d: { additionalProperties: 3 }",
+    "  e: { items: [ { type: string } ] }",
+    "  f: { enum: a }",
+    '  g: { minimum: "1" }',
+    "  h: { maximum: [9] }",
+    "  i: { minLength: -1 }",
+    "  j: { maxLength: 1.5 }",
+    "  k: { minItems: x }",
+    "  l: { maxItems: -2 }",
+  ];
+  const outputs = (lines: string[]) => `${A}    outputs:\n      v.json:\n        schema:\n${lines.map((line) => `          ${line}\n`).join("")}`;
+  const { problems } = await checked(t, w(outputs(bad)));
+  const types = "one of object, array, string, number, integer, boolean and null, or a list of them";
+  const at = (place: string, keyword: string, value: string, form: string) => `The schema of output v.json of step a has \`${keyword}: ${value}\`${place ? ` in ${place}` : ""}. \`${keyword}\` takes ${form}.`;
+  assert.deepEqual(problems, [
+    at("properties.m", "properties", '{"verdict":false}', "an object whose every value is a schema, and a schema is always an object"),
+    at("properties.a", "type", '"numbr"', types),
+    at("properties.b", "type", '["string",3]', types),
+    at("properties.c", "required", '"ship"', "a list of strings"),
+    at("properties.d", "additionalProperties", "3", "true, false or a schema"),
+    at("properties.e", "items", '[{"type":"string"}]', "one schema"),
+    at("properties.f", "enum", '"a"', "a list"),
+    at("properties.g", "minimum", '"1"', "a number"),
+    at("properties.h", "maximum", "[9]", "a number"),
+    at("properties.i", "minLength", "-1", "an integer of 0 or more"),
+    at("properties.j", "maxLength", "1.5", "an integer of 0 or more"),
+    at("properties.k", "minItems", '"x"', "an integer of 0 or more"),
+    at("properties.l", "maxItems", "-2", "an integer of 0 or more"),
+  ]);
+
+  const good = [
+    'type: [object, "null"]',
+    "required: [ship]",
+    "additionalProperties: false",
+    "properties:",
+    "  ship: { type: boolean, const: true }",
+    "  tags: { type: array, items: { enum: [a, 2, null] }, minItems: 0, maxItems: 3 }",
+    "  name: { type: string, minLength: 1, maxLength: 40 }",
+    "  score: { type: number, minimum: 0.5, maximum: 10 }",
+    "  meta: { type: object, additionalProperties: { type: string } }",
+    "  any: { additionalProperties: true }",
+  ];
+  assert.deepEqual((await checked(t, w(outputs(good)))).problems, []);
+});
+
 test("a model or an effort the harness does not offer is a problem, with the layer that set it", async (t) => {
   const step = await checked(t, w(`${A}    model: gpt-9\n    effort: extreme\n`));
   assert.deepEqual(step.problems, [

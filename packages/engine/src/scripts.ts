@@ -8,10 +8,10 @@
 // whole by the caller.
 //
 // The output folder of an entry (design 7.2) is in the working folder too, so the functions that
-// make it empty and read its files are here.
+// make it empty, read its files and remove the run's output folders are here.
 
 import { execFileSync, spawn } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, lstatSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import type { Writable } from "node:stream";
 import { Problem } from "./errors.js";
@@ -202,7 +202,8 @@ export function changedFrom(scripts: string, folder: string, script: Script): bo
 export const makeFolder = (folder: string): void => void mkdirSync(folder, { recursive: true });
 
 /**
- * Makes the output folder of an entry empty when the entry starts (7.2), and writes
+ * Makes the output folder of an entry empty when an agent step's entry starts, and at each start of
+ * a script step's command (7.2 and decision 74), and writes
  * .sous/out/.gitignore with the one line `*`, so git ignores every output folder whatever the
  * project's own ignore files say. Gives the folder.
  */
@@ -214,9 +215,22 @@ export function startOut(folder: string, run: string, entry: string): string {
   return out;
 }
 
-/** True when the output folder `out` holds the file `file`. A folder of that name is no file. */
+/**
+ * Removes the run's output folders, .sous/out/<run> in the working folder `folder`, when the run is
+ * done or failed and at sous discard (decision 77). A stopped or blocked run keeps them for the
+ * resume.
+ */
+export const endOut = (folder: string, run: string): void => rmSync(join(folder, ".sous", "out", run), { recursive: true, force: true });
+
+/**
+ * True when the output folder `out` holds the file `file`, as sous saves it (decision 73): a file
+ * or a link to a file. A folder of that name is no file, and neither is a file reached through a
+ * link to a folder.
+ */
 export function hasOut(out: string, file: string): boolean {
+  const parts = file.split("/");
   try {
+    for (let n = 1; n < parts.length; n++) if (!lstatSync(join(out, ...parts.slice(0, n))).isDirectory()) return false;
     return statSync(join(out, file)).isFile();
   } catch {
     return false;
