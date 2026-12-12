@@ -146,6 +146,9 @@ export const CONTINUE = "Continue, or call handoff when this step's work is done
 /** The prompt of a turn that goes on after a stop, a kill, a usage limit or a join. */
 export const CONTINUE_TASK = "Continue the task.";
 
+/** The question an entry waits on after three turns in a row with no accepted handoff and no question (decision 107). */
+export const bareTurns = (entry: string): string => `${entry} ended three turns in a row without calling handoff. Tell it what to do, or stop the run.`;
+
 /** The prompt that carries the answer to an agent's question. */
 export const answered = (by: "person" | "overseer", text: string): string => `The ${by} answered:\n\n${text}`;
 

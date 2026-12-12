@@ -12,6 +12,10 @@
 // A usage limit makes the turn wait for the reset, with the run's record saying so, and the next
 // turn goes on in the same session with "Continue the task.", as the old loop does.
 //
+// After three turns of an entry in a row that end with no accepted handoff and no question, the
+// third "Continue" is not sent: the entry asks the person what to do (decision 107). A cut turn
+// neither counts nor starts the count over.
+//
 // The entry's entry.json adds up each turn's tokens and its own cost, the session's reported cost
 // less the last one the state keeps for the session. The overseer's input.md gets its note and
 // each question once the program has it.
@@ -19,6 +23,7 @@
 import { filesToRead } from "./artifacts.js";
 import { addUsage, appendInput, appendTranscript, updateEntry, writeInput, type Usage } from "./entries.js";
 import { fillServers, runEnv } from "./env.js";
+import type { Emit } from "./events.js";
 import { personEnv } from "./home.js";
 import { agentStep, currentEntry, seatOf, sessionOf, settingsOf, type Ctx, type Live } from "./machine.js";
 import { gitPlace } from "./place.js";
@@ -26,7 +31,7 @@ import { outFolder, scriptName } from "./scripts.js";
 import { OVERSEER, type RunState, type Seat, type SessionState } from "./state.js";
 import { updateRecord } from "./store.js";
 import { placeFor } from "./answers.js";
-import { CONTINUE, CONTINUE_TASK, entryNote, overseerNote, overseerPrompt, systemLines } from "./words.js";
+import { bareTurns, CONTINUE, CONTINUE_TASK, entryNote, overseerNote, overseerPrompt, systemLines } from "./words.js";
 
 /** The wait after a usage limit's reset, so the program counts it as passed. */
 const LIMIT_MARGIN_MS = 5_000;
@@ -34,6 +39,8 @@ const LIMIT_MARGIN_MS = 5_000;
 const LIMIT_PASSED_MS = 60_000;
 /** The wait when the program gives no reset time. */
 const LIMIT_UNKNOWN_MS = 30 * 60_000;
+/** The turns in a row with no accepted handoff and no question after which an entry asks the person (decision 107). */
+const BARE_TURNS = 3;
 
 /** When a turn that hit a usage limit tries again. */
 function limitEnd(resetAt: string | undefined, now = Date.now()): number {
@@ -214,12 +221,13 @@ export async function runTurn(ctx: Ctx, key: string): Promise<void> {
     // The worker writes the entry's sum and the session's last cost under the run's lock,
     // entry.json first and state.json after it, so a new worker counts the next turn from that
     // cost. A kill between the two writes counts that turn's cost twice.
-    ctx.update((state) => {
+    ctx.update((state, emit) => {
       const seat = seatOf(state, key);
       if (seat) {
         delete seat.running;
         const wanted = key === OVERSEER ? !!state.overseer?.asking : !seat.handed;
         if (!ok && wanted) seat.goOn = true;
+        if (ok && key !== OVERSEER) countBare(seat, key, emit);
       }
       const own = seat ? ownUsage(sessionOf(ctx, state, key), usage) : usage;
       updateEntry(ctx.run, key, (file) => {
@@ -230,6 +238,25 @@ export async function runTurn(ctx: Ctx, key: string): Promise<void> {
       });
     });
   }
+}
+
+/**
+ * Counts an entry's turn that ended well. One with no accepted handoff and no question adds one, and
+ * a third in a row asks the person in place of the next "Continue" (decision 107). One that handed
+ * off or asked starts the count over, and so does the person's answer to that question. While a
+ * message waits in the inbox, the next turn sends it and no "Continue", so the entry does not ask.
+ */
+function countBare(seat: Seat, key: string, emit: Emit): void {
+  if (seat.handed || seat.asked) {
+    delete seat.bare;
+    return;
+  }
+  seat.bare = (seat.bare ?? 0) + 1;
+  if (seat.bare < BARE_TURNS || seat.inbox.length) return;
+  delete seat.bare;
+  const text = bareTurns(key);
+  const event = emit({ kind: "question", frame: "", entry: key, text, to: "person" });
+  seat.asked = { seq: event.seq, text, to: "person" };
 }
 
 /**
