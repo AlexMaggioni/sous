@@ -58,9 +58,10 @@ export function placeBranches(ctx: Ctx): boolean {
       return true;
     }
     ctx.update((state, emit) => {
-      if (changed) emit({ kind: "note", frame: frameOf(entry), text: uncommitted(from, entry) });
       const branch = state.branches?.[path];
       if (branch?.waits !== "worktree") return;
+      // Only a branch that goes on starts without the changes.
+      if (changed) emit({ kind: "note", frame: frameOf(entry), text: uncommitted(from, entry) });
       branch.worktree = worktree;
       if (ctx.record.setup !== undefined) branch.waits = "setup";
       else beginBranch(state, path);

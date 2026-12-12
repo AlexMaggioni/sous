@@ -49,11 +49,12 @@ export function hasCommit(dir: string): boolean {
 
 /**
  * True when the folder's repository has changes that are not committed, untracked files too, other
- * than the paths `leaveOut` names from the folder. False outside a repository.
+ * than the paths `leaveOut` names from the folder. git reads each path literally, as copyInto does,
+ * so a name like conf[dev].json leaves out no other file (decision 123). False outside a repository.
  */
 export function hasChanges(dir: string, leaveOut: string[] = []): boolean {
   // ":/" keeps the whole repository in view once the paths to leave out narrow it.
-  const paths = leaveOut.length ? ["--", ":/", ...leaveOut.map((path) => `:(exclude)${path}`)] : [];
+  const paths = leaveOut.length ? ["--", ":/", ...leaveOut.map((path) => `:(exclude,literal)${path}`)] : [];
   try {
     return git(dir, "status", "--porcelain", ...paths) !== "";
   } catch {
@@ -117,10 +118,23 @@ function hasBranch(top: string, branch: string): boolean {
   }
 }
 
+/** The folders of the worktrees of the repository at `top` that have `branch` checked out and still exist. */
+function checkouts(top: string, branch: string): string[] {
+  const found: string[] = [];
+  let folder: string | undefined;
+  for (const line of git(top, "worktree", "list", "--porcelain").split("\n")) {
+    if (line.startsWith("worktree ")) folder = line.slice("worktree ".length);
+    else if (line === `branch refs/heads/${branch}` && folder !== undefined && isFolder(folder)) found.push(folder);
+  }
+  return found;
+}
+
 /**
  * Makes the worktree `id` from the last commit of `from`, as makePlace does, or takes up what a
  * worker killed while it made one left (decision 122): the folder, already a worktree on the
- * branch sous/<id>, or that branch with no folder, which gets its folder again.
+ * branch sous/<id>, or that branch with no folder, which gets its folder again. A branch that
+ * another worktree has checked out, such as the person's own, fails as a plain `git worktree add`
+ * does.
  */
 export function takeWorktree(id: string, from: string, worktrees: string): Place {
   const top = topOf(from);
@@ -129,6 +143,8 @@ export function takeWorktree(id: string, from: string, worktrees: string): Place
   if (top === undefined || !hasBranch(top, branch)) return makePlace(id, from, worktrees, "worktree");
   const place: Place = { folder: join(dir, relative(top, from)), place: "worktree", branch };
   if (gitPlace(dir)?.branch === branch) return place;
+  const [other] = checkouts(top, branch);
+  if (other !== undefined) throw new Error(`Could not make the run's worktree in ${dir}: the branch ${branch} is checked out in ${other}.`);
   try {
     // git still lists the worktree whose folder is gone, which --force allows.
     git(top, "worktree", "add", "--quiet", "--force", dir, branch);

@@ -55,6 +55,10 @@ export interface RunRecord {
   scriptPids?: number[];
   /** An entry that waits for its program's usage limit to reset. The run stays `running`. */
   limit?: { entry: string; until: string };
-  /** Every worktree sous made for the run, its branches and its helpers, so discard finds them. */
-  worktrees: { folder: string; branch: string }[];
+  /**
+   * Every worktree sous made for the run, its branches and its helpers, so discard finds them. A
+   * branch's or a helper's line names the frame that holds it, written before git makes the
+   * worktree (decision 122). The run's own line names none.
+   */
+  worktrees: { folder: string; branch: string; frame?: string }[];
 }
