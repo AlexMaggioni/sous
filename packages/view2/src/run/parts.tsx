@@ -1,11 +1,13 @@
-import type { ArtifactView, RunView } from "@sous-run/sdk";
+import type { ArtifactView, ExitView, RunView } from "@sous-run/sdk";
 import { Link } from "@tanstack/react-router";
 import { AvatarSvg } from "../ui/avatar.tsx";
 import { FileIcon } from "../ui/icons.tsx";
+import { whenAfter } from "./layout.ts";
 import { findStep, lastPart, stepOfEntry, type ThreadFilter } from "./model.ts";
 
 // Small parts the run view's thread, panel and box share: an entry's avatar, an entry's name that
-// selects its step, and a list of artifacts that link to the artifact view.
+// selects its step, a list of artifacts that link to the artifact view, and a step's exits, which a
+// workflow's step card shows too.
 
 /** The avatar of the step an entry belongs to: its agent's, the mark of its kind, or a helper's. */
 export function EntryAvatar({ run, entry, size }: { run: Pick<RunView, "frame">; entry: string; size: number }) {
@@ -57,6 +59,28 @@ export function ArtifactList({ run, artifacts }: { run: Pick<RunView, "id">; art
             <span className="mono">{artifact.file}</span>
           </Link>{" "}
           <span className="muted mono">{artifact.entry}</span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/**
+ * A step's exits, each as "<name> to <target>", or as the target alone when the exit is named as
+ * its target, as a plain `to: review` is, then its `when`.
+ */
+export function ExitList({ exits }: { exits: readonly ExitView[] }) {
+  return (
+    <ul className="exits">
+      {exits.map((exit) => (
+        <li key={exit.name}>
+          {exit.name === exit.to ? null : (
+            <>
+              <span className="mono">{exit.name}</span> to{" "}
+            </>
+          )}
+          <span className="mono">{exit.to}</span>
+          {exit.when ? <span className="muted">{whenAfter(exit.when)}</span> : null}
         </li>
       ))}
     </ul>

@@ -2,8 +2,8 @@ import type { StepView } from "@sous-run/sdk";
 import { Link } from "@tanstack/react-router";
 import { useId } from "react";
 import { modelText, programName } from "../format.ts";
-import { whenAfter } from "../run/layout.ts";
 import { entriesWord } from "../run/model.ts";
+import { ExitList } from "../run/parts.tsx";
 import { AvatarSvg } from "../ui/avatar.tsx";
 import { focusQuiet } from "../ui/panel.ts";
 import { CardPanel, controlOf, useCardPlace } from "./card-panel.tsx";
@@ -57,14 +57,7 @@ export function WorkflowCard({ step, place, onClose }: { step: StepView; place: 
           <>
             <dt>Exits</dt>
             <dd>
-              <ul className="exits">
-                {step.exits.map((exit) => (
-                  <li key={exit.name}>
-                    <span className="mono">{exit.name}</span> to <span className="mono">{exit.to}</span>
-                    {exit.when ? <span className="muted">{whenAfter(exit.when)}</span> : null}
-                  </li>
-                ))}
-              </ul>
+              <ExitList exits={step.exits} />
             </dd>
           </>
         ) : null}

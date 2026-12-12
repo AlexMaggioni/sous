@@ -10,9 +10,8 @@ import { focusQuiet } from "../ui/panel.ts";
 import { RelativeTime } from "../ui/relative-time.tsx";
 import { visibleLines } from "../visible.ts";
 import { JoinActions } from "./join.tsx";
-import { whenAfter } from "./layout.ts";
 import { activePaths, entriesWord, type Found, findEntry, lastOf, receivedOf, shownEntry } from "./model.ts";
-import { ArtifactLinks, EntryAvatar } from "./parts.tsx";
+import { ArtifactLinks, EntryAvatar, ExitList } from "./parts.tsx";
 
 // The panel of a step, opened by a click on its box: its settings and exits, then each entry with
 // the message it received, the question that waits for the person, its handoff message, its
@@ -225,14 +224,7 @@ export function StepPanel(props: { run: RunView; found: Found; anchor: string; e
           <>
             <dt>Exits</dt>
             <dd>
-              <ul className="exits">
-                {step.exits.map((exit) => (
-                  <li key={exit.name}>
-                    <span className="mono">{exit.name}</span> to <span className="mono">{exit.to}</span>
-                    {exit.when ? <span className="muted">{whenAfter(exit.when)}</span> : null}
-                  </li>
-                ))}
-              </ul>
+              <ExitList exits={step.exits} />
             </dd>
           </>
         ) : null}
