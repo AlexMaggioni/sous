@@ -1865,6 +1865,16 @@ Each choice the scope left open, the option taken, and why.
 115. When a nested workflow's last step leaves an empty message, as an approval taken with no note
      does, the step after the workflow step reads "The workflow step X ended. Its last step left
      no message." in place of "Its last step said:" and blank lines.
+116. Helpers, as ticket 11 builds them. The person approves a helper's start with the helper's
+     frame path, as `sous approve <run> implement.1/~scout`. Its `approval` and `approved` events
+     both carry the starter's entry in `entry` and the helper's frame path in `helper`, so `entry`
+     is always an entry path. A cap refusal names the cap and where it is set, whatever layer set
+     it: "The cap is `max` under `helpers`. A step sets it in the workflow file, and `defaults`
+     set it in the workflow, in `.sous/config.json` or in `~/.sous/config.json`." (`depth` for
+     the other cap). A step names its starter by the starter's step, and adds the frame that step
+     is in when it is not the run's own workflow: "You are in the step main of the helper deep,
+     which the step main of the helper scout started." The last-step line and the handoff reply
+     name the starter the same way.
 
 ## 16. Risks and what is left out
 
@@ -2061,7 +2071,7 @@ for the root. An `entry` is an entry path (7.1).
 | `question` | `entry`, `text`, `to` (`person`, `overseer`, `starter` or `nobody`) | worker |
 | `answer` | `entry`, `text`, `by` (`person`, `overseer` or an entry path) | the run functions for the person, worker otherwise |
 | `approval` | `entry`, `text`, `exits`, `inputs`, and `helper` for a helper's start | worker |
-| `approved` | `entry`, `exit`, `note` | the run functions |
+| `approved` | `entry`, `exit`, `note`, and `helper` for a helper's start (decision 116) | the run functions |
 | `tell` | `entry`, `text`, `by` (an entry path, for an agent's own `sous tell`) | the run functions |
 | `helper` | `entry`, `name`, `what` (`started`, `ended`, `stopped` or `refused`), `why` | worker |
 | `blocked` | `entry`, `reason` | worker |
