@@ -142,9 +142,18 @@ export function inFilter(event: EventView, filter: ThreadFilter): boolean {
   return event.kind === "handoff" && `${stepOfEntry(event.entry)}>${targetKey(event.frame, event.to)}` === edge;
 }
 
-/** The message an entry got as it started: the handoff, or the approval note, that led to it. */
-export function receivedOf(run: Pick<RunView, "events">, entry: EntryView): string | undefined {
-  if (!entry.from) return undefined;
+/** The path of the frame an entry path lies in: the path less its last part. */
+const frameOfEntry = (path: string): string => path.split("/").slice(0, -1).join("/");
+
+/**
+ * The message an entry got as it started: the handoff, or the approval note, that led to it. The
+ * first entry of a workflow step's child frame got what the workflow step's entry got (8.1).
+ */
+export function receivedOf(run: Pick<RunView, "events" | "frame">, entry: EntryView): string | undefined {
+  if (!entry.from) {
+    const runner = findEntry(run, frameOfEntry(entry.path));
+    return runner?.step.kind === "workflow" ? receivedOf(run, runner.entry) : undefined;
+  }
   const handoff = lastOf(run.events, (e) => e.kind === "handoff" && e.entry === entry.from);
   if (handoff?.kind === "handoff") return handoff.message;
   const approved = lastOf(run.events, (e) => e.kind === "approved" && e.entry === entry.from);
