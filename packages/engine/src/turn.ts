@@ -207,7 +207,9 @@ export async function runTurn(ctx: Ctx, key: string): Promise<void> {
     live.turn = false;
     delete live.send;
     ctx.live.delete(key);
-    // The entry's sum and the session's last cost change in one step, so a new worker counts the next turn from that cost.
+    // The worker writes the entry's sum and the session's last cost under the run's lock,
+    // entry.json first and state.json after it, so a new worker counts the next turn from that
+    // cost. A kill between the two writes counts that turn's cost twice.
     ctx.update((state) => {
       const seat = seatOf(state, key);
       if (seat) {
