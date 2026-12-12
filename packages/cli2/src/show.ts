@@ -98,7 +98,7 @@ function eventHead(event: EventView): string {
     case "script":
       return `script ${event.phase} ${event.command}${event.entry ? ` of ${pathOf(event, event.entry)}` : ""}, exit ${event.code} in ${event.ms} ms${event.changed ? ", the agent changed it" : ""}`;
     case "question":
-      return `question from ${pathOf(event, event.entry)} to ${event.to}`;
+      return event.from === "sous" ? `question from sous about ${pathOf(event, event.entry)} to ${event.to}` : `question from ${pathOf(event, event.entry)} to ${event.to}`;
     case "answer":
       return `answer to ${pathOf(event, event.entry)} by ${event.by}`;
     case "approval":
@@ -182,7 +182,7 @@ export const settled = (view: RunView): boolean => view.status !== "running" || 
 /** The exit code of a wait, and what it prints to the output or to the errors. */
 export function waitOutcome(view: RunView): { code: number; out?: string; err?: string } {
   const id = view.id;
-  if (view.status === "waiting" || (view.status === "running" && view.waits.length)) return { code: EXIT.waiting, out: view.waits.map((wait) => wait.text).join("\n") };
+  if (view.status === "waiting" || (view.status === "running" && view.waits.length)) return { code: EXIT.waiting, out: view.waits.map((wait) => (wait.from === "sous" ? sousAsks(wait) : wait.text)).join("\n") };
   switch (view.status) {
     case "done":
       return { code: EXIT.done, out: view.result ?? "" };
