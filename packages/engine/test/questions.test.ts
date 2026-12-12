@@ -1,6 +1,7 @@
 // Questions, on the fakes with a real worker process (design 5.4 and 6.7): a question makes the run
 // wait and tell's answer is the agent's next message, a tell with by records its entry as the
-// answer's (decision 105), three turns in a row with no handoff make the entry wait for the person
+// answer's and the agent reads that the entry answered (decision 105), three turns in a row with no
+// handoff make the entry wait for the person, and a tell that steers a turn starts the count over
 // (decision 107), a hands-off run refuses the question, an overseer answers in the person's place,
 // and the overseer's folder holds its input.md and an entry.json that ends with the run and goes on
 // again after a resume (decision 61).
@@ -15,8 +16,9 @@ import { readEvents } from "../src/events.js";
 import type { PlanStep } from "../src/plan.js";
 import { startRun } from "../src/runs.js";
 import { agent, plan } from "./helpers/plan.js";
+import { readState } from "../src/store.js";
 import { runView } from "../src/views.js";
-import { ask, handoff, promptOf, release, repliesOf, world } from "./helpers/world.js";
+import { ask, handoff, promptOf, release, repliesOf, steers, world } from "./helpers/world.js";
 
 const CONTINUE = "Continue, or call handoff when this step's work is done.";
 
@@ -50,9 +52,9 @@ test("on ask the run waits, tell answers, and the answer is the agent's next mes
   assert.equal(w.record(id).result, "Built on SQLite.");
 });
 
-test("a tell with by that answers a question records that entry as the answer's by", async (t) => {
+test("a tell with by that answers a question records that entry as the answer's by, and the agent reads that the entry answered", async (t) => {
   const w = world(t, [
-    { match: "^The person answered", calls: [handoff("Built on SQLite.")] },
+    { match: "^lead\\.1 answered", calls: [handoff("Built on SQLite.")] },
     { match: "Build the store", calls: [ask("Which database should I use?")] },
   ]);
   const { id } = startRun(w.home, plan("one", [agent("build", "Build the store.")]), { project: w.projectDir });
@@ -65,7 +67,7 @@ test("a tell with by that answers a question records that entry as the answer's 
     answers.map((event) => [event.entry, event.text, event.by]),
     [["build.1", "Use SQLite.", "lead.1"]],
   );
-  assert.equal(w.turns()[1]!.prompt, "The person answered:\n\nUse SQLite.");
+  assert.equal(w.turns()[1]!.prompt, "lead.1 answered:\n\nUse SQLite.");
   assert.equal(w.record(id).result, "Built on SQLite.");
 });
 
@@ -95,6 +97,27 @@ test("after three turns in a row with no handoff and no question, the entry wait
     answers.map((event) => [event.entry, event.text, event.by]),
     [["build.1", "Use SQLite.", "person"]],
   );
+  assert.equal(w.record(id).result, "Built on SQLite.");
+});
+
+test("a tell that steers a turn starts the count of turns with no handoff over", async (t) => {
+  const w = world(t, [
+    { match: "Build the store", calls: [] },
+    { match: "^Continue, or call handoff", times: 1, calls: [], sleep: { ms: 60_000 } },
+    { match: "^Continue, or call handoff", times: 1, calls: [] },
+    { match: "^Continue, or call handoff", calls: [handoff("Built on SQLite.")] },
+  ]);
+  const { id } = startRun(w.home, plan("one", [agent("build", "Build the store.")]), { project: w.projectDir });
+  await w.until("the second turn of build.1 to run", () => {
+    const current = readState(w.run(id)).frames[""]?.current;
+    return current?.turn === 2 && current.running === true;
+  });
+  assert.equal(tellRun(w.home, id, { text: "Use SQLite." }), "Sent to build.1.");
+
+  assert.equal(await w.settled(id), "done");
+  assert.deepEqual(steers(w, "read"), ["Use SQLite."], "the running turn read the tell");
+  assert.deepEqual(w.turns().map(promptOf), ["Build the store.", CONTINUE, CONTINUE, CONTINUE], "the steered turn is the first of a new count");
+  assert.deepEqual(readEvents(w.run(id)).filter((event) => event.kind === "question"), []);
   assert.equal(w.record(id).result, "Built on SQLite.");
 });
 
