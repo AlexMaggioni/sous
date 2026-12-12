@@ -1,7 +1,8 @@
 // sous2 join (design 10.1): opens an entry's session in this terminal. It asks the API for the
-// program and its arguments, marks the hold, which the server answers once the worker gave the
-// session, runs the program with the terminal's stdio, and lets the hold go when the program ends,
-// also on SIGTERM or SIGHUP. The entry then goes on with "Continue the task."
+// program and its arguments, and marks the hold. The server answers { given: false } when the
+// worker has not given the session within a minute, so join asks again until the answer is
+// { given: true }. It then runs the program with the terminal's stdio, and lets the hold go when
+// the program ends, also on SIGTERM or SIGHUP. The entry then goes on with "Continue the task."
 
 import { spawn } from "node:child_process";
 import { parse, Usage } from "./args.js";
@@ -58,7 +59,8 @@ export const join: Command = async (args) => {
   try {
     holding = true;
     try {
-      await sous.runs.hold(id, { entry: found.entry, pid: process.pid });
+      let given = false;
+      while (!given && !ended) given = (await sous.runs.hold(id, { entry: found.entry, pid: process.pid })).given;
     } catch (error) {
       if (ended) return SIGNAL_CODES[ended]!;
       holding = false;

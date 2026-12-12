@@ -272,7 +272,7 @@ const RUN_CALLS: Record<string, RunCall> = {
   "GET artifacts": ({ home }, id) => runArtifacts(home, id),
   "GET artifact": ({ home }, id, call) => artifact(home, id, call),
   "GET join": ({ home }, id, call) => joinOf(home, id, param(call, "entry")),
-  "POST hold": async ({ home }, id, { body }) => (await holdEntry(home, id, { entry: need(body, "entry"), pid: pidOf(body) }), {}),
+  "POST hold": ({ home }, id, { body }) => holdEntry(home, id, { entry: need(body, "entry"), pid: pidOf(body) }),
   "DELETE hold": ({ home }, id, { body }) => (releaseHold(home, id, { entry: need(body, "entry") }), {}),
   "POST open": (context, id, { body }) => open(context, id, body),
 };

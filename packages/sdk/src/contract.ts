@@ -415,7 +415,7 @@ export interface ApiError {
   error: string;
 }
 
-/** The answer of a call that changes a run and has nothing more to say: POST tell, approve, stop and resume, DELETE /runs/<id>, POST and DELETE hold, and POST open. */
+/** The answer of a call that changes a run and has nothing more to say: POST tell, approve, stop and resume, DELETE /runs/<id>, DELETE hold, and POST open. */
 export type Empty = Record<string, never>;
 
 /** The answer of GET /health. */
@@ -568,12 +568,22 @@ export interface Join {
   folder: string;
 }
 
-/** The body of POST /runs/<id>/hold, which marks an entry's session as held by a process. Its answer is Empty. */
+/** The body of POST /runs/<id>/hold, which marks an entry's session as held by a process. Its answer is a HoldAnswer. */
 export interface HoldRequest {
   /** The entry path. */
   entry: string;
   /** The process that holds the session. */
   pid: number;
+}
+
+/**
+ * The answer of POST /runs/<id>/hold. The server waits up to 60 s for the worker to give the hold,
+ * well under the 300 s that Node's fetch waits for an answer. When the hold is not given by then,
+ * given is false, the hold stays marked, and the caller asks again with the same pid.
+ */
+export interface HoldAnswer {
+  /** True once no program of the worker has the session open, so the caller may open it. */
+  given: boolean;
 }
 
 /** The body of DELETE /runs/<id>/hold, which lets go of an entry's session. Its answer is Empty. */

@@ -15,6 +15,7 @@ import type {
   EventsQuery,
   EventView,
   Health,
+  HoldAnswer,
   HoldRequest,
   InitRequest,
   InitResult,
@@ -122,7 +123,7 @@ export interface Client {
     discard(id: string): Promise<Empty>;
     transcript(id: string, query: TranscriptQuery): Promise<TranscriptLine[]>;
     join(id: string, query?: JoinQuery): Promise<Join>;
-    hold(id: string, request: HoldRequest): Promise<Empty>;
+    hold(id: string, request: HoldRequest): Promise<HoldAnswer>;
     release(id: string, request: ReleaseRequest): Promise<Empty>;
     open(id: string, request: OpenRequest): Promise<Empty>;
   };

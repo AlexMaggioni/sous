@@ -9,11 +9,11 @@
 // looks again and signals that one too, so the run never shows stopped with a worker alive. Of a
 // stop and a resume at once, the stop wins.
 
-import type { ApproveRequest, HoldRequest, ReleaseRequest, ResumeRequest, TellRequest } from "@sous-run/sdk";
+import type { ApproveRequest, HoldAnswer, HoldRequest, ReleaseRequest, ResumeRequest, TellRequest } from "@sous-run/sdk";
 import { isEntryPath, readEntry } from "./entries.js";
 import { Missing, Problem, Usage } from "./errors.js";
 import { appendEvents, readEvents } from "./events.js";
-import type { HomePaths } from "./home.js";
+import { keptEnv, type HomePaths } from "./home.js";
 import { alive } from "./lock.js";
 import { openApproval } from "./move.js";
 import type { AgentStep, Plan } from "./plan.js";
@@ -27,6 +27,18 @@ import { readHold, readRecord, readState, runPaths, updateRecord, withRun, write
 const STOP_MS = 10_000;
 /** How long a stop waits for a starting worker to have a pid. */
 const NO_PID_MS = 5_000;
+/**
+ * How long a hold call waits for the worker to give the hold before it answers { given: false }.
+ * Node's fetch gives up on an answer after 300 s, and a turn may take longer to cut. Tests set a
+ * shorter time with SOUS_HOLD_MS.
+ */
+const HOLD_MS = 60_000;
+
+/** How long a hold call waits: SOUS_HOLD_MS when it is a number above 0, else HOLD_MS. */
+function holdMs(): number {
+  const set = Number(keptEnv(["SOUS_HOLD_MS"]).SOUS_HOLD_MS);
+  return set > 0 ? set : HOLD_MS;
+}
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -284,12 +296,15 @@ export function sessionIdOf(run: RunPaths, record: RunRecord, state: RunState, p
 /**
  * Marks an entry's session as held by process `pid`, as sous join does before it opens the session.
  * A worker that runs cuts the entry's turn, closes its program, and writes the hold given. With no
- * worker, the hold is given at once. It answers once the hold is given, so the caller may open the
- * session: when the worker gave it, or when the worker ended, since then no program has the session
- * open. A hold let go, or taken by another process, while it waits ends the wait with a refusal.
- * A name that is no entry path is a run with no such entry, as in join.
+ * worker, the hold is given at once. It answers { given: true } once the hold is given, so the
+ * caller may open the session: when the worker gave it, or when the worker ended, since then no
+ * program has the session open. When the hold is not given within `waitMs`, it answers
+ * { given: false }, the hold stays marked, and the caller asks again with the same pid. A call of
+ * the process that holds the entry already keeps the hold as it is. A hold let go, or taken by
+ * another process, while it waits ends the wait with a refusal. A name that is no entry path is a
+ * run with no such entry, as in join.
  */
-export async function holdEntry(home: HomePaths, id: string, request: HoldRequest): Promise<void> {
+export async function holdEntry(home: HomePaths, id: string, request: HoldRequest, waitMs = holdMs()): Promise<HoldAnswer> {
   const run = runPaths(home, id);
   const record = recordOf(home, id);
   if (!isEntryPath(request.entry)) throw new Missing(`Run ${id} has no entry ${request.entry}.`);
@@ -302,25 +317,27 @@ export async function holdEntry(home: HomePaths, id: string, request: HoldReques
     if (!sessionIdOf(run, now, state, path)) throw new Problem(`${path} has no session yet, so there is nothing to join.`);
     const hold = readHold(run);
     if (hold && alive(hold.pid) && hold.pid !== request.pid) throw new Problem(`Process ${hold.pid} holds the session of ${hold.entry} already.`);
+    if (hold?.entry === path && hold.pid === request.pid) return path;
     const worker = shownStatus(now) === "running" && state.frames[""]?.current?.path === path;
     writeHold(run, { entry: path, pid: request.pid, ...(worker ? {} : { given: true as const }) });
     return path;
   });
-  await heldGiven(home, id, path, request.pid);
+  return { given: await heldGiven(home, id, path, request.pid, Date.now() + waitMs) };
 }
 
 /**
- * Waits until the hold of process `pid` on entry `path` is given. A worker that ended gives it, as
- * it left no program open. It refuses when the hold is let go or is another's, and stops waiting
- * when process `pid` died, as nothing waits for the answer then.
+ * Waits until the hold of process `pid` on entry `path` is given, and gives true then. A worker that
+ * ended gives it, as it left no program open. It refuses when the hold is let go or is another's. It
+ * gives false at time `until`, and when process `pid` died, as nothing waits for the answer then.
  */
-async function heldGiven(home: HomePaths, id: string, path: string, pid: number): Promise<void> {
+async function heldGiven(home: HomePaths, id: string, path: string, pid: number, until: number): Promise<boolean> {
   const run = runPaths(home, id);
   const mine = (hold: ReturnType<typeof readHold>) => hold?.entry === path && hold.pid === pid;
   for (;;) {
     const hold = readHold(run);
     if (!mine(hold)) throw new Problem(`The hold of ${path} was let go before the worker gave it.`);
-    if (hold!.given || !alive(pid)) return;
+    if (hold!.given) return true;
+    if (!alive(pid)) return false;
     if (shownStatus(recordOf(home, id)) !== "running") {
       withRun(run, () => {
         const now = readHold(run);
@@ -328,7 +345,8 @@ async function heldGiven(home: HomePaths, id: string, path: string, pid: number)
       });
       continue;
     }
-    await sleep(100);
+    if (Date.now() >= until) return false;
+    await sleep(Math.min(100, until - Date.now()));
   }
 }
 
