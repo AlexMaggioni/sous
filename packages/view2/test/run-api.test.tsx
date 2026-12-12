@@ -65,7 +65,8 @@ test("each call of the client goes to its path under /api/v1 with its method and
   await sous.runs.stop("r-7k2m");
   await sous.runs.resume("r-6e0b");
   await sous.runs.discard("r-8c1d");
-  await sous.runs.open("r-7k2m", { entry: "review.1" });
+  await sous.runs.open("r-7k2m", { entry: "review.1", app: "terminal" });
+  expect(await sous.joinApps()).toEqual({ apps: [{ id: "terminal", name: "Terminal" }, { id: "ghostty", name: "Ghostty" }] });
   expect(await sous.runs.transcript("r-7k2m", { entry: "review.1", after: 1 })).toHaveLength(1);
   expect((await sous.artifacts.list("r-8c1d")).map((artifact) => artifact.file)).toEqual(["report.md", "words.txt", "data.json", "chart.png", "bundle.zip"]);
   const file = await sous.artifacts.read("r-8c1d", { entry: "build.1", file: "words.txt" });
@@ -77,12 +78,19 @@ test("each call of the client goes to its path under /api/v1 with its method and
     ["POST", "/api/v1/runs/r-7k2m/stop", {}],
     ["POST", "/api/v1/runs/r-6e0b/resume", {}],
     ["DELETE", "/api/v1/runs/r-8c1d", null],
-    ["POST", "/api/v1/runs/r-7k2m/open", { entry: "review.1" }],
+    ["POST", "/api/v1/runs/r-7k2m/open", { entry: "review.1", app: "terminal" }],
+    ["GET", "/api/v1/join-apps", null],
     ["GET", "/api/v1/runs/r-7k2m/transcript?entry=review.1&after=1", null],
     ["GET", "/api/v1/runs/r-8c1d/artifacts", null],
     ["GET", "/api/v1/runs/r-8c1d/artifact?entry=build.1&file=words.txt", null],
   ]);
   expect(calls.every((call) => call.authorization === "Bearer tok-1")).toBe(true);
+});
+
+test("the client has a method for each call the page makes, and no other", () => {
+  expect(Object.keys(sous).sort()).toEqual(["artifacts", "joinApps", "runs"]);
+  expect(Object.keys(sous.runs).sort()).toEqual(["approve", "discard", "get", "open", "resume", "stop", "tell", "transcript"]);
+  expect(Object.keys(sous.artifacts).sort()).toEqual(["list", "read"]);
 });
 
 test("a refused call throws a SousError with the server's sentence and status", async () => {

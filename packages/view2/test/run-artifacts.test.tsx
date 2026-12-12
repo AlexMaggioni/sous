@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, expect, test, vi } from "vitest";
 import { router } from "../src/router.tsx";
 import { calls, openAt } from "./helpers/app.tsx";
+import { PNG_BASE64 } from "./helpers/run-views.ts";
 
 // The artifact views (brief item 7): the run head links to the list of a run's artifacts, and each
 // opens on its own route, where Markdown shows rendered, JSON pretty-printed, text as text, an image
@@ -43,7 +44,7 @@ test("the list of artifacts names each file, the entry that saved it and its siz
   expect(items.map((item) => item.querySelector(".file-link")?.textContent)).toEqual(["report.md", "words.txt", "data.json", "chart.png", "bundle.zip"]);
   expect(items[0]).toHaveTextContent("build.1");
   expect(items[0]).toHaveTextContent("18 bytes");
-  expect(items[3]).toHaveTextContent("8 bytes");
+  expect(items[3]).toHaveTextContent("70 bytes");
   expect(within(items[1]!).getByRole("link", { name: "words.txt" })).toHaveAttribute("href", "/runs/r-8c1d/artifact?entry=build.1&file=words.txt");
   expect(within(main).getByRole("link", { name: "Back to the run" })).toHaveAttribute("href", "/runs/r-8c1d");
   expect(calls.some((call) => call.method === "GET" && call.path === "/api/v1/runs/r-8c1d/artifacts")).toBe(true);
@@ -91,7 +92,7 @@ test("an image artifact shows as an image, from a data: URL the page's CSP allow
   const main = await artifactAt("r-8c1d", "build.1", "chart.png");
   const image = await within(main).findByRole("img", { name: "chart.png" });
   expect(image).toHaveClass("art-img");
-  expect(image).toHaveAttribute("src", "data:image/png;base64,iVBORw0KGgo=");
+  expect(image).toHaveAttribute("src", `data:image/png;base64,${PNG_BASE64}`);
 });
 
 test("any other artifact shows as a link that downloads it", async () => {

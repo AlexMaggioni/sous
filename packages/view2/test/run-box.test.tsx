@@ -4,7 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, expect, test, vi } from "vitest";
 import { type Aim, RunBox } from "../src/run/box.tsx";
 import { Toasts } from "../src/ui/toast.tsx";
-import { acts, openAt, refusePosts } from "./helpers/app.tsx";
+import { acts, holdPolls, homeReads, openAt, refusePosts, settledHomeReads } from "./helpers/app.tsx";
 import { runViews } from "./helpers/run-views.ts";
 
 // The box under the thread (brief item 8): it answers the question that waits, or shows the
@@ -92,9 +92,9 @@ test("an approval that waits: one button per exit, with its when, and the files 
   const exits = [...box.querySelectorAll<HTMLButtonElement>("button[data-exit]")];
   expect(exits.map((button) => button.dataset.exit)).toEqual(["ship", "revise"]);
   expect(exits[0]).toHaveAccessibleName("ship");
-  expect(exits[0]).toHaveAttribute("title", "ship, to publish");
+  expect(exits[0]).toHaveAttribute("title", "ship to publish");
   expect(exits[1]).toHaveAccessibleName("revise The draft needs changes…");
-  expect(exits[1]).toHaveAttribute("title", "revise: The draft needs changes. The note says which.");
+  expect(exits[1]).toHaveAttribute("title", "revise to draft. The draft needs changes. The note says which.");
   expect(within(box).queryByRole("button", { name: "Send" })).toBeNull();
 });
 
@@ -152,13 +152,146 @@ test("with nothing waiting, the box writes to the entry at work", async () => {
   await waitFor(() => expect(acts()).toEqual([expect.objectContaining({ path: "/api/v1/runs/r-7k2m/tell", body: { text: "Check the header row.", entry: "review.1" } })]));
 });
 
-test("a run with no entry at work that can still take a message lets sous pick the entry", async () => {
+/** Says the box of a run that is not running keeps a message for when it resumes, as decision 85 words it. */
+function keepsForResume(box: HTMLElement): void {
+  expect(box.querySelector(".to-row")).toBeNull();
+  expect(within(box).getByRole("textbox", { name: "Message" })).toHaveAttribute("placeholder", "Leave a message for when the run resumes.");
+  expect(box.querySelector(".c-foot .hint")).toHaveTextContent(/^sous keeps it and sends it to the step's agent when the run resumes\.$/);
+  expect(box).not.toHaveTextContent("Steer the agent at work.");
+}
+
+test("a blocked run's box keeps a message for when the run resumes, and sends it with no entry", async () => {
   const user = userEvent.setup();
   const box = await boxOf("r-6e0b");
-  expect(box.querySelector(".to-row")).toHaveTextContent("Tothe entry at work");
+  keepsForResume(box);
   await user.type(within(box).getByRole("textbox", { name: "Message" }), "Stop after this pass.");
   await user.click(within(box).getByRole("button", { name: "Send" }));
   await waitFor(() => expect(acts()).toEqual([expect.objectContaining({ path: "/api/v1/runs/r-6e0b/tell", body: { text: "Stop after this pass." } })]));
+});
+
+test("a stopped run's box keeps a message for when the run resumes, and sends it with no entry", async () => {
+  const user = userEvent.setup();
+  const box = await boxOf("r-5s0p");
+  keepsForResume(box);
+  await user.type(within(box).getByRole("textbox", { name: "Message" }), "Keep the old name as an alias.");
+  await user.keyboard("{Control>}{Enter}{/Control}");
+  await waitFor(() => expect(acts()).toEqual([expect.objectContaining({ path: "/api/v1/runs/r-5s0p/tell", body: { text: "Keep the old name as an alias." } })]));
+});
+
+test("a failed or interrupted run's box keeps a message for when the run resumes, even when a step panel aims it at an entry", async () => {
+  const user = userEvent.setup();
+  const run = { ...runViews["r-5s0p"]!, status: "failed" as const };
+  const queries = new QueryClient();
+  const draw = (status: "failed" | "interrupted", aim: Aim | null) => (
+    <QueryClientProvider client={queries}>
+      <Toasts>
+        <RunBox run={{ ...run, status }} aim={aim} />
+      </Toasts>
+    </QueryClientProvider>
+  );
+  vi.stubGlobal("fetch", vi.fn(async () => new Response("{}", { status: 200, headers: { "content-type": "application/json" } })));
+  const { rerender, container } = render(draw("failed", null));
+  keepsForResume(container.querySelector<HTMLElement>("#composer")!);
+  rerender(draw("interrupted", { entry: "rename.1", n: 1 }));
+  keepsForResume(container.querySelector<HTMLElement>("#composer")!);
+  await user.type(screen.getByRole("textbox", { name: "Message" }), "Use the new name.");
+  await user.click(screen.getByRole("button", { name: "Send" }));
+  await waitFor(() => expect(vi.mocked(fetch)).toHaveBeenCalledTimes(1));
+  const [path, init] = vi.mocked(fetch).mock.calls[0]!;
+  expect(path).toBe("/api/v1/runs/r-5s0p/tell");
+  expect(JSON.parse(String(init?.body))).toEqual({ text: "Use the new name." });
+});
+
+/**
+ * Opens the run page of `id` with each act held open until the returned release runs, and returns
+ * its box and that release.
+ */
+async function boxHeld(id: string): Promise<{ box: HTMLElement; release: () => void }> {
+  const box = await boxOf(id);
+  const answer = globalThis.fetch;
+  let release = () => {};
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const response = answer(input, init);
+      if (init?.method && init.method !== "GET") await held;
+      return response;
+    }),
+  );
+  return { box, release };
+}
+
+test("while a message is out, Send is disabled, and Command or Control and Enter posts nothing more", async () => {
+  const user = userEvent.setup();
+  const { box, release } = await boxHeld("r-7k2m");
+  const area = within(box).getByRole("textbox", { name: "Message" });
+  await user.type(area, "Check the header row.");
+  await user.keyboard("{Control>}{Enter}{/Control}");
+  await waitFor(() => expect(within(box).getByRole("button", { name: "Send" })).toBeDisabled());
+  await user.keyboard("{Meta>}{Enter}{/Meta}");
+  await user.keyboard("{Control>}{Enter}{/Control}");
+  release();
+  await waitFor(() => expect(area).toHaveValue(""));
+  expect(within(box).getByRole("button", { name: "Send" })).toBeEnabled();
+  expect(acts().map((call) => call.body)).toEqual([{ text: "Check the header row.", entry: "review.1" }]);
+});
+
+test("while an answer is out, Send answer is disabled, and Command and Enter posts nothing more", async () => {
+  const user = userEvent.setup();
+  const { box, release } = await boxHeld("r-3f9a");
+  const area = within(box).getByRole("textbox", { name: "Your answer" });
+  await user.type(area, "PLUM");
+  await user.keyboard("{Meta>}{Enter}{/Meta}");
+  await waitFor(() => expect(within(box).getByRole("button", { name: "Send answer" })).toBeDisabled());
+  await user.keyboard("{Meta>}{Enter}{/Meta}");
+  await user.keyboard("{Control>}{Enter}{/Control}");
+  release();
+  await waitFor(() => expect(area).toHaveValue(""));
+  expect(acts().map((call) => call.body)).toEqual([{ text: "PLUM", entry: "decide.1" }]);
+});
+
+test("while an approval is out, every exit's button is disabled", async () => {
+  const user = userEvent.setup();
+  const { box, release } = await boxHeld("r-2b7e");
+  await user.click(within(box).getByRole("button", { name: "ship" }));
+  const exits = [...box.querySelectorAll<HTMLButtonElement>("button[data-exit]")];
+  await waitFor(() => exits.forEach((button) => expect(button).toBeDisabled()));
+  await user.click(exits[1]!);
+  release();
+  await waitFor(() => exits.forEach((button) => expect(button).toBeEnabled()));
+  expect(acts().map((call) => call.body)).toEqual([{ entry: "check.1", exit: "ship" }]);
+});
+
+test("a message makes Home's list read again", async () => {
+  const release = holdPolls();
+  try {
+    const user = userEvent.setup();
+    const box = await boxOf("r-7k2m");
+    const before = await settledHomeReads();
+    await user.type(within(box).getByRole("textbox", { name: "Message" }), "Check the header row.");
+    await user.click(within(box).getByRole("button", { name: "Send" }));
+    await waitFor(() => expect(acts()).toHaveLength(1));
+    await waitFor(() => expect(homeReads()).toBeGreaterThan(before));
+  } finally {
+    release();
+  }
+});
+
+test("an approval makes Home's list read again", async () => {
+  const release = holdPolls();
+  try {
+    const user = userEvent.setup();
+    const box = await boxOf("r-2b7e");
+    const before = await settledHomeReads();
+    await user.click(within(box).getByRole("button", { name: "ship" }));
+    await waitFor(() => expect(acts()).toHaveLength(1));
+    await waitFor(() => expect(homeReads()).toBeGreaterThan(before));
+  } finally {
+    release();
+  }
 });
 
 test("a run that is done closes the box", async () => {

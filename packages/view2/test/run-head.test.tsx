@@ -109,3 +109,20 @@ test("Discard asks first: Cancel keeps the run, and Discard deletes it and goes 
   await waitFor(() => expect(acts()).toEqual([expect.objectContaining({ method: "DELETE", path: "/api/v1/runs/r-8c1d", body: null })]));
   await waitFor(() => expect(router.state.location.pathname).toBe("/"));
 });
+
+test("Copy the branch name puts the branch on the clipboard and says so", async () => {
+  const user = userEvent.setup();
+  const head = await headOf("r-7k2m");
+  await user.click(within(head).getByRole("button", { name: "Copy the branch name" }));
+  expect(await navigator.clipboard.readText()).toBe("sous/r-7k2m");
+  expect(await screen.findByText("Branch name copied")).toBeInTheDocument();
+});
+
+test("a run in a folder shows Works in with the folder, its home part as ~", async () => {
+  const inFolder: RunView = { ...runViews["r-7k2m"]!, id: "r-9f0d", title: "Fix the invoice total", place: "folder", folder: "/home/me/code/web" };
+  delete inFolder.branch;
+  const head = await headOf("r-9f0d", { ...runViews, "r-9f0d": inFolder });
+  expect(head).toHaveTextContent("Works in ~/code/web");
+  expect(head).not.toHaveTextContent("Branch");
+  expect(within(head).queryByRole("button", { name: "Copy the branch name" })).toBeNull();
+});

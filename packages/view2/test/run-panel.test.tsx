@@ -13,6 +13,7 @@ import { HANDOFF_MESSAGE, runViews } from "./helpers/run-views.ts";
 
 afterEach(() => {
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
   localStorage.clear();
 });
 
@@ -53,7 +54,7 @@ test("the panel of an agent step shows its settings, its exits and its entry: wh
   expect(kv(panel, "Kind")).toBe("agent");
   expect(kv(panel, "Agent")).toBe("implementer");
   expect(kv(panel, "Model")).toBe("Claude Code, opus, high effort");
-  expect(kv(panel, "Exits")).toBe("review to review, when The tests pass.");
+  expect(kv(panel, "Exits")).toBe("review to review. The tests pass.");
 
   const entry = entrySection(panel, "implement.1");
   expect(entry.querySelector(".entry-from")).toHaveTextContent(/^It took review\.$/);
@@ -67,14 +68,14 @@ test("the panel of an agent step shows its settings, its exits and its entry: wh
   expect(within(entry).getByRole("link", { name: "notes.md" })).toHaveAttribute("href", "/runs/r-7k2m/artifact?entry=implement.1&file=notes.md");
   expect(within(entry).getByRole("link", { name: "Read its transcript" })).toHaveAttribute("href", "/runs/r-7k2m/transcript?entry=implement.1");
   expect(within(panel).getByRole("button", { name: "Message" })).toBeInTheDocument();
-  expect(within(panel).getByRole("button", { name: "Join" })).toBeInTheDocument();
-  expect(within(panel).getByRole("button", { name: "Copy the join command" })).toBeInTheDocument();
+  expect(await within(panel).findByRole("button", { name: "Join in Terminal" })).toBeInTheDocument();
+  expect(within(panel).getByRole("button", { name: "Open with" })).toBeInTheDocument();
 });
 
 test("an entry another handed off to shows the exit that led to it and the message it received", async () => {
   const panel = await panelAt("/runs/r-7k2m?step=review");
   expect(kv(panel, "Cap")).toBe("3 entries");
-  expect(kv(panel, "Exits")).toBe("changes to implement, when The change needs more work.ship to verify");
+  expect(kv(panel, "Exits")).toBe("changes to implement. The change needs more work.ship to verify");
   const entry = entrySection(panel, "review.1");
   expect(entry.querySelector(".entry-from")).toHaveTextContent(/^After implement\.1 took review\.$/);
   expect(within(entry).getByText("Message it received")).toBeInTheDocument();
@@ -88,7 +89,7 @@ test("a step with no entry says when it starts, and has no Message or Join", asy
   expect(kv(panel, "Agent")).toBe("");
   expect(within(panel).getByText("No entry yet. It starts when an exit leads to it.")).toBeInTheDocument();
   expect(within(panel).queryByRole("button", { name: "Message" })).toBeNull();
-  expect(within(panel).queryByRole("button", { name: "Join" })).toBeNull();
+  expect(within(panel).queryByRole("button", { name: /^Join in/ })).toBeNull();
 });
 
 test("an approval's entry shows the message it received, and has no transcript", async () => {
@@ -141,33 +142,106 @@ test("a handoff script that refused shows its exit code, its problems and the ou
   expect(scripts[1]!.querySelector(".ok")).not.toBeNull();
 });
 
-test("Join asks the server to open the entry's session in a terminal app", async () => {
-  const user = userEvent.setup();
+test("each handoff script that refused shows the output of its own refusal, in order, and hidden characters as code points", async () => {
+  const run = runViews["r-7k2m"]!;
+  const [implement, review, verify] = run.frame.steps;
+  const script = (code: number, ms: number) => ({ entry: "implement.1", phase: "handoff" as const, command: ".sous/scripts/check.sh", code, ms });
+  const entry = { ...implement!.entries[0]!, scripts: [script(1, 1500), script(2, 900), script(0, 812)] };
+  const at = run.events[0]!.at;
+  const refused = (seq: number, why: string, text: string) => ({ kind: "refused", entry: "implement.1", why, text, seq, at, frame: "" }) as EventView;
+  const events = [
+    ...run.events,
+    refused(97, "script", "FAIL first try‮"),
+    refused(98, "artifacts", "It did not save report.json."),
+    refused(99, "script", "FAIL second try"),
+  ];
+  const views = { ...runViews, "r-7k2m": { ...run, events, frame: { ...run.frame, steps: [{ ...implement!, entries: [entry] }, review!, verify!] } } };
+  const panel = await panelAt("/runs/r-7k2m?step=implement", views);
+  const outputs = [...panel.querySelectorAll(".script-l")].map((line) => line.querySelector("pre.out")?.textContent ?? null);
+  expect(outputs).toEqual(["FAIL first try\\u{202e}", "FAIL second try", null]);
+});
+
+/** The panel of review.1 of r-7k2m, once its Join shows the first app the server found. */
+async function reviewJoin(): Promise<HTMLElement> {
   const panel = await panelAt("/runs/r-7k2m?step=review");
-  await user.click(within(panel).getByRole("button", { name: "Join" }));
-  await waitFor(() => expect(acts()).toEqual([expect.objectContaining({ method: "POST", path: "/api/v1/runs/r-7k2m/open", body: { entry: "review.1" } })]));
+  await within(panel).findByRole("button", { name: "Join in Terminal" });
+  return panel;
+}
+
+/** Opens the Open with menu of `panel`, and returns the menu. */
+async function openWith(user: ReturnType<typeof userEvent.setup>, panel: HTMLElement): Promise<HTMLElement> {
+  await user.click(within(panel).getByRole("button", { name: "Open with" }));
+  return screen.findByRole("menu");
+}
+
+test("Join asks the server to open the entry's session in the first terminal app it found", async () => {
+  const user = userEvent.setup();
+  const panel = await reviewJoin();
+  await user.click(within(panel).getByRole("button", { name: "Join in Terminal" }));
+  await waitFor(() => expect(acts()).toEqual([expect.objectContaining({ method: "POST", path: "/api/v1/runs/r-7k2m/open", body: { entry: "review.1", app: "terminal" } })]));
+});
+
+test("Open with lists the server's apps with the last used one checked, and a pick opens the session there and becomes the last used", async () => {
+  const user = userEvent.setup();
+  const panel = await reviewJoin();
+  let menu = await openWith(user, panel);
+  expect(within(menu).getByText("Open with")).toBeInTheDocument();
+  const items = within(menu).getAllByRole("menuitem");
+  expect(items.map((item) => item.textContent)).toEqual(["Terminallast used", "Ghostty", "Copy commandsous join r-7k2m review.1"]);
+
+  await user.click(within(menu).getByRole("menuitem", { name: "Ghostty" }));
+  await waitFor(() => expect(acts()).toEqual([expect.objectContaining({ method: "POST", path: "/api/v1/runs/r-7k2m/open", body: { entry: "review.1", app: "ghostty" } })]));
+  expect(await within(panel).findByRole("button", { name: "Join in Ghostty" })).toBeInTheDocument();
+  expect(localStorage.getItem("sous.joinApp")).toBe("ghostty");
+  await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
+  menu = await openWith(user, panel);
+  expect(within(menu).getAllByRole("menuitem").map((item) => item.textContent)).toEqual(["Terminal", "Ghosttylast used", "Copy commandsous join r-7k2m review.1"]);
 });
 
 test("a Join the server refuses shows its sentence", async () => {
   const user = userEvent.setup();
-  const panel = await panelAt("/runs/r-7k2m?step=review");
+  const panel = await reviewJoin();
   refusePosts("No terminal app was found.");
-  await user.click(within(panel).getByRole("button", { name: "Join" }));
+  await user.click(within(panel).getByRole("button", { name: "Join in Terminal" }));
   expect(await screen.findByText("No terminal app was found.")).toBeInTheDocument();
 });
 
-test("the copy button copies the join command of the entry", async () => {
+test("Copy command copies the join command of the entry", async () => {
   const user = userEvent.setup();
-  const panel = await panelAt("/runs/r-7k2m?step=review");
-  await user.click(within(panel).getByRole("button", { name: "Copy the join command" }));
+  const panel = await reviewJoin();
+  const menu = await openWith(user, panel);
+  await user.click(within(menu).getByText("Copy command"));
   expect(await navigator.clipboard.readText()).toBe("sous join r-7k2m review.1");
   expect(await screen.findByText("Command copied")).toBeInTheDocument();
+});
+
+const COULD_NOT_COPY = "Could not copy. The command is sous join r-7k2m review.1.";
+
+test("Copy command with no clipboard, as on a page served over plain http, shows the command in a toast", async () => {
+  const user = userEvent.setup();
+  vi.spyOn(navigator, "clipboard", "get").mockReturnValue(undefined as unknown as Clipboard);
+  const panel = await reviewJoin();
+  const menu = await openWith(user, panel);
+  await user.click(within(menu).getByText("Copy command"));
+  expect(await screen.findByText(COULD_NOT_COPY)).toBeInTheDocument();
+  expect(screen.queryByText("Command copied")).toBeNull();
+});
+
+test("Copy command with a clipboard that refuses shows the command in a toast", async () => {
+  const user = userEvent.setup();
+  vi.spyOn(navigator.clipboard, "writeText").mockRejectedValue(new DOMException("Write permission denied.", "NotAllowedError"));
+  const panel = await reviewJoin();
+  const menu = await openWith(user, panel);
+  await user.click(within(menu).getByText("Copy command"));
+  expect(await screen.findByText(COULD_NOT_COPY)).toBeInTheDocument();
+  expect(screen.queryByText("Command copied")).toBeNull();
 });
 
 test("an entry with no session has no Join", async () => {
   const panel = await panelAt("/runs/r-n3st?step=implement");
   expect(within(panel).getByRole("button", { name: "Message" })).toBeInTheDocument();
-  expect(within(panel).queryByRole("button", { name: "Join" })).toBeNull();
+  expect(within(panel).queryByRole("button", { name: /^Join in/ })).toBeNull();
+  expect(within(panel).queryByRole("button", { name: "Open with" })).toBeNull();
 });
 
 test("Message aims the box at the step's entry, and what the box sends goes to it", async () => {

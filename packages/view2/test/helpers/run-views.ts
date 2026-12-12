@@ -2,7 +2,7 @@ import type { ArtifactView, Avatar, EntryView, EventView, ExitView, FrameView, R
 
 // The runs the run view's tests read from GET /api/v1/runs/<id>, as the engine's views.ts builds
 // them: a run at work, one waiting on a question, one on an approval with two exits, one blocked,
-// one done with artifacts, one with a nested workflow and a helper, and one with a parallel step.
+// one stopped, one done with artifacts, one with a nested workflow and a helper, and one with a parallel step.
 // The events, the transcripts and the refused texts are the real lines of the QA runs of slices 1
 // and 2 (docs/proof/steps), with their folders made short. The nested and parallel runs come from
 // the contract's types alone, since the engine fills only the root frame so far.
@@ -173,7 +173,7 @@ const approval = run(
 
 // ── Blocked at a step's cap: slice 1, gate 7. ───────────────────────────────────────────────────
 
-export const BLOCKED_REASON = "The step work was entered 1 times, its cap.";
+export const BLOCKED_REASON = "The step work was entered once, its cap.";
 
 const blocked = run(
   "r-6e0b",
@@ -198,6 +198,17 @@ const blocked = run(
   { reason: BLOCKED_REASON, can: { ...ALL_OFF, tell: true, resume: true, discard: true } },
 );
 
+// ── Stopped by the person while its one step ran. ───────────────────────────────────────────────
+
+const stopped = run(
+  "r-5s0p",
+  "Rename the export",
+  "stopped",
+  frame("", "root", "rename", [agent("rename", "implementer", IMPLEMENTER, [exit("done", "done")], [entry("rename.1", "stopped")])]),
+  events({ kind: "entered", entry: "rename.1", step: "rename", stepKind: "agent" }, { kind: "status", status: "stopped" }),
+  { can: { ...ALL_OFF, tell: true, resume: true, discard: true } },
+);
+
 // ── Done, with artifacts: slice 2, gate 1, with three more files of other kinds. ────────────────
 
 export const REFUSED_TEXT = "The handoff did not go through. This step must save report.md and words.txt in .sous/out/r-8c1d/build.1 first. Save them and call handoff again.";
@@ -205,7 +216,7 @@ const builtFiles = [
   artifact("build.1", "report.md", 18),
   artifact("build.1", "words.txt", 17),
   artifact("build.1", "data.json", 31),
-  artifact("build.1", "chart.png", 8),
+  artifact("build.1", "chart.png", 70),
   artifact("build.1", "bundle.zip", 4),
 ];
 
@@ -307,7 +318,10 @@ const parallel = run(
 );
 
 /** The run views by id. */
-export const runViews: Record<string, RunView> = Object.fromEntries([working, question, approval, blocked, done, nested, parallel].map((view) => [view.id, view]));
+export const runViews: Record<string, RunView> = Object.fromEntries([working, question, approval, blocked, stopped, done, nested, parallel].map((view) => [view.id, view]));
+
+/** The terminal apps GET /api/v1/join-apps answers. */
+export const JOIN_APPS = { apps: [{ id: "terminal", name: "Terminal" }, { id: "ghostty", name: "Ghostty" }] };
 
 // ── Transcripts: the real lines of Claude Code, with a `turn` the contract leaves out. ──────────
 
@@ -368,8 +382,9 @@ export interface Served {
   body: string | Uint8Array<ArrayBuffer>;
 }
 
-/** The PNG signature, which is all the test image holds. */
-export const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+/** A real PNG of one pixel, 70 bytes. */
+export const PNG_BASE64 = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
+const PNG = Uint8Array.from(atob(PNG_BASE64), (char) => char.charCodeAt(0));
 
 /** The files of the artifacts, by `<run> <entry>/<file>`. */
 export const files: Record<string, Served> = {

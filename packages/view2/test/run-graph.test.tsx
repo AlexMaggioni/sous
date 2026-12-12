@@ -206,12 +206,22 @@ test("a helper sits beside the step that started it, joined by a line with no la
   expect(beside.y + beside.h).toBeGreaterThan(owner.y);
 });
 
-test("a click on a step selects it, a second click on the selected step clears it, and a click on a label selects its exit", async () => {
+test("a click on a step selects it, and a click on a label selects its exit", async () => {
   const user = userEvent.setup();
   const onSelect = draw(view("r-7k2m"));
   await user.click(stepBox("review"));
   expect(onSelect).toHaveBeenLastCalledWith({ step: "review" });
   await user.click(screen.getByRole("button", { name: /^Exit review, when/ }));
+  expect(onSelect).toHaveBeenLastCalledWith({ from: "implement", to: "review" });
+});
+
+test("a click on an arrow, on the wider path round it, selects its exit", async () => {
+  const user = userEvent.setup();
+  const onSelect = draw(view("r-7k2m"));
+  const hit = document.querySelector<SVGPathElement>('path.hit[data-edge="implement>review"]');
+  expect(hit).not.toBeNull();
+  await user.click(hit!);
+  expect(onSelect).toHaveBeenCalledTimes(1);
   expect(onSelect).toHaveBeenLastCalledWith({ from: "implement", to: "review" });
 });
 

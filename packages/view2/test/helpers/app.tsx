@@ -7,7 +7,7 @@ import type { RunView, TranscriptLine } from "@sous-run/sdk";
 import type { Answer, Home, Missing, RunRow, RunStatus } from "../../src/api/contract.ts";
 import { router } from "../../src/router.tsx";
 import { Toasts } from "../../src/ui/toast.tsx";
-import { files, runViews, transcripts } from "./run-views.ts";
+import { files, JOIN_APPS, runViews, transcripts } from "./run-views.ts";
 import { runs } from "./runs.ts";
 
 const web = { name: "web", dir: "/work/web" };
@@ -88,12 +88,13 @@ export interface Serves {
 const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
 
 /**
- * The answer of the API under /api/v1 (design 9.3) to a call: a run view, its artifacts, the lines
- * of a transcript after `after`, the file of an artifact with its content type, `{}` for an act, or
- * a 404 or 409 with `{ error }`.
+ * The answer of the API under /api/v1 (design 9.3) to a call: the terminal apps of /join-apps, a
+ * run view, its artifacts, the lines of a transcript after `after`, the file of an artifact with
+ * its content type, `{}` for an act, or a 404 or 409 with `{ error }`.
  */
 function serveV1(method: string, path: string, serves: Serves): Response {
   const url = new URL(path, "http://sous.test");
+  if (method === "GET" && url.pathname === "/api/v1/join-apps") return json(200, JOIN_APPS);
   const parts = /^\/api\/v1\/runs\/([^/]+)(?:\/([a-z]+))?$/.exec(url.pathname);
   const id = decodeURIComponent(parts?.[1] ?? "");
   const what = parts?.[2];

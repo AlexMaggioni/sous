@@ -11,7 +11,7 @@ import { agentViews, catalogPaths, detailPath, skillViews, workflowViews } from 
 
 // A file path under the person's home folder shows as "~" and the rest, as E's paths read: the
 // workflow page's file, and the agent and skill pages' File. A ?project and a post keep the whole
-// path. run-head-home.test.tsx tests the run head's Works in, since it opens the whole page.
+// path. run-head.test.tsx tests the run head's Works in, since it opens the whole page.
 
 afterEach(() => {
   vi.unstubAllGlobals();
