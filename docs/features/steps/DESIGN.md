@@ -1833,7 +1833,9 @@ Each choice the scope left open, the option taken, and why.
      for no catalog of a gone project, so a page load makes no request that answers 404. Start's
      first pick (decision 97) skips gone projects, and a workflow page's project select leaves
      them out. Picking a gone project in Start's list still shows "There is no folder at
-     <folder>." (decision 103).
+     <folder>." (decision 103), and Start then lists no workflows of that project. When every
+     project is gone, a workflow page's Start section reads "The folder of every project is gone."
+     in place of "No project has a run yet.", with the same "Start it in a folder" link.
 
 ## 16. Risks and what is left out
 
