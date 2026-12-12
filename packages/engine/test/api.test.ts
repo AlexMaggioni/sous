@@ -1,7 +1,7 @@
 // The calls on runs of design 9.3, through the SDK's client against a real server and real runs
 // on the fakes: start a workflow, get it, read its events after a seq, list the runs and the
-// projects, the transcript and the artifacts, tell, approve, join, open, the hold, stop, resume and
-// discard. A call the run's state refuses is 409 with its sentence, a wrong call 400, and an
+// projects, the transcript and the artifacts, tell, approve, join, the terminal apps of
+// /join-apps, open, the hold, stop, resume and discard. A call the run's state refuses is 409 with its sentence, a wrong call 400, and an
 // unknown run 404.
 
 import assert from "node:assert/strict";
@@ -178,7 +178,7 @@ const CUT_THEN_GO_ON = [
   { match: "^Continue the task\\.$", calls: [handoff("Fixed the bug.")] },
 ];
 
-test("join gives what opens a session, open types sous join in a terminal app, and the hold cuts the turn until its release", async (t) => {
+test("join gives what opens a session, join-apps lists the terminal apps, open types sous join in one of them, and the hold cuts the turn until its release", async (t) => {
   const w = world(t, CUT_THEN_GO_ON);
   write(w.projectDir, { ".sous/workflows/fix.yaml": "steps:\n  - id: fix\n    prompt: Fix the bug.\n" });
   const s = await server(t, w, { command: ["sous2"] });
@@ -193,15 +193,26 @@ test("join gives what opens a session, open types sous join in a terminal app, a
   assert.ok(joined.args.includes(session), joined.args.join(" "));
   assert.deepEqual(await client.runs.join(id, { entry: "fix" }), joined);
 
-  assert.deepEqual(await client.runs.open(id, { app: "terminal" }), {});
-  assert.deepEqual(await client.runs.open(id), {}, "with no app, the first app found");
+  assert.deepEqual(await client.joinApps(), {
+    apps: [
+      { id: "paradev", name: "paradev" },
+      { id: "terminal", name: "Terminal" },
+      { id: "iterm", name: "iTerm" },
+      { id: "ghostty", name: "Ghostty" },
+    ],
+  });
+  assert.deepEqual(await client.runs.open(id, { entry: "fix.1", app: "terminal" }), {});
+  assert.deepEqual(await client.runs.open(id, { entry: "fix", app: "ghostty" }), {});
   const opened = readFileSync(s.joinLog, "utf8").trim().split("\n").map((line) => JSON.parse(line) as unknown);
   const line = `SOUS_HOME='${w.home.home}' 'sous2' join '${id}' 'fix.1'`;
   assert.deepEqual(opened, [
     { app: "terminal", folder: w.projectDir, line },
-    { app: "paradev", folder: w.projectDir, line },
+    { app: "ghostty", folder: w.projectDir, line },
   ]);
-  await refused(client.runs.open(id, { app: "kitty" }), 400, "sous cannot open kitty here. It can open paradev, terminal, iterm and ghostty.");
+  await refused(client.runs.open(id, { entry: "fix.1", app: "kitty" }), 400, "sous cannot open kitty here. It can open paradev, terminal, iterm and ghostty.");
+  await refused(client.runs.open(id, { app: "terminal" } as never), 400, "The body needs `entry`.");
+  await refused(client.runs.open(id, { entry: "fix.1" } as never), 400, "The body needs `app`.");
+  await refused(client.runs.open("20990101-000000-none", { entry: "fix.1", app: "terminal" }), 404, "There is no run 20990101-000000-none.");
 
   await refused(client.runs.hold(id, { entry: "fix.1", pid: 0 }), 400, "`pid` must be a process id.");
   assert.deepEqual(await client.runs.hold(id, { entry: "fix", pid: process.pid }), {});

@@ -52,7 +52,7 @@ test("each call sends its method, path, query and body with the token", async ()
   await client.runs.join("r1", { entry: "fix.1" });
   await client.runs.hold("r1", { entry: "fix.1", pid: 42 });
   await client.runs.release("r1", { entry: "fix.1" });
-  await client.runs.open("r1", { app: "terminal" });
+  await client.runs.open("r1", { entry: "fix.1", app: "terminal" });
   await client.artifacts.list("r1");
   await client.catalog({ project: "/p" });
   await client.catalog.workflow("ticket", { project: "/p" });
@@ -63,6 +63,7 @@ test("each call sends its method, path, query and body with the token", async ()
   await client.doctor();
   await client.init({ project: "/p" });
   await client.projects();
+  await client.joinApps();
   assert.deepEqual(sent.map(shape), [
     ["GET", "/api/v1/health", undefined],
     ["POST", "/api/v1/runs", { project: "/p", workflow: "ticket", inputs: { ticket: "Fix it" } }],
@@ -80,7 +81,7 @@ test("each call sends its method, path, query and body with the token", async ()
     ["GET", "/api/v1/runs/r1/join?entry=fix.1", undefined],
     ["POST", "/api/v1/runs/r1/hold", { entry: "fix.1", pid: 42 }],
     ["DELETE", "/api/v1/runs/r1/hold", { entry: "fix.1" }],
-    ["POST", "/api/v1/runs/r1/open", { app: "terminal" }],
+    ["POST", "/api/v1/runs/r1/open", { entry: "fix.1", app: "terminal" }],
     ["GET", "/api/v1/runs/r1/artifacts", undefined],
     ["GET", "/api/v1/catalog?project=%2Fp", undefined],
     ["GET", "/api/v1/workflows/ticket?project=%2Fp", undefined],
@@ -91,6 +92,7 @@ test("each call sends its method, path, query and body with the token", async ()
     ["GET", "/api/v1/doctor", undefined],
     ["POST", "/api/v1/init", { project: "/p" }],
     ["GET", "/api/v1/projects", undefined],
+    ["GET", "/api/v1/join-apps", undefined],
   ]);
   for (const call of sent) {
     assert.equal(call.headers.authorization, "Bearer tok");
@@ -130,6 +132,7 @@ test("artifacts.read gives the bytes and the type the server gave", async () => 
   const { sent, client } = fake(() => answer(200, "# Plan\n", "text/markdown; charset=utf-8"));
   const file = await client.artifacts.read("r1", { entry: "plan.1", file: "plan.md" });
   assert.equal(file.type, "text/markdown; charset=utf-8");
+  assert.ok(file.data instanceof ArrayBuffer, "an ArrayBuffer, which a browser turns into a Blob and a data URL");
   assert.equal(new TextDecoder().decode(file.data), "# Plan\n");
   assert.deepEqual(shape(sent[0]!), ["GET", "/api/v1/runs/r1/artifact?entry=plan.1&file=plan.md", undefined]);
 });
