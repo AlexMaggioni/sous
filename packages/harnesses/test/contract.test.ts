@@ -615,6 +615,37 @@ describe("the claude adapter's steer seam, on what Claude Code does", () => {
     }
   });
 
+  test("answers ended to a tell that Claude Code drops, once no frame came for the tell wait after the result", async () => {
+    const c = newCase(CLAUDE);
+    // The program takes the tell in and never sends a frame for it, so only the tell keeps the step open.
+    c.rules([{ hold: "go", answer: "Done.", times: 1 }, { match: `^${TELL}$`, drop: true }]);
+    const WAIT_MS = 1000;
+    process.env.SOUS_TELL_WAIT_MS = String(WAIT_MS);
+    // The stop ends a step that would read on forever, so no fake stays up after a failed test.
+    const stop = new AbortController();
+    const held = heldStep(c, "Say done.", { signal: stop.signal });
+    try {
+      const send = await held.seam();
+      const id = randomUUID();
+      const told = send(TELL, id);
+      await until(() => steerLines(c).some((line) => line.steer?.id === id && line.state === "dropped"), 10_000, "the tell never reached the program");
+      held.open();
+      const opened = Date.now();
+      let timer: NodeJS.Timeout | undefined;
+      const waited = new Promise<never>((_, reject) => (timer = setTimeout(() => reject(new Error("the step never ended")), 10_000)));
+      const result = await Promise.race([held.run, waited]).finally(() => clearTimeout(timer));
+      assert.equal(await told, "ended");
+      assert.equal(result.text, "Done.");
+      const took = Date.now() - opened;
+      assert.ok(took >= WAIT_MS, `the step ended ${took} ms after the turn could end, before the tell wait`);
+      assert.equal(turnLines(c).length, 1, "the program ran a turn for the dropped tell");
+    } finally {
+      delete process.env.SOUS_TELL_WAIT_MS;
+      stop.abort();
+      await held.finish();
+    }
+  });
+
   test("sends every tell with priority next", async () => {
     const c = newCase(CLAUDE);
     c.rules([{ tool: "seq 1 10", hold: "go", answer: "Stopped at five." }]);

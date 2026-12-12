@@ -16,7 +16,7 @@
 // gets command_lifecycle frames (queued, started, completed), and the result lists the uuids the
 // turn read in user_message_uuids. A message the turn never read starts a turn of its own after
 // the result. A rule's queuedDelayMs holds back the intake of a message it matches, with its queued
-// frame. A message with priority now or later stops the fake with an error, since sous never
+// frame, and its drop drops the message with no frame. A message with priority now or later stops the fake with an error, since sous never
 // sends one. Each session keeps the user messages it read in claude-sessions/<id>, one per line.
 // --fork-session copies the parent's messages to the new session first. `claude --resume <id>`
 // with no stream is a person at a terminal: it adds the person's line and exits. Its log line keeps
@@ -988,8 +988,9 @@ function onUser(message) {
     process.stderr.write(`fake claude: a user message came with priority ${message.priority}. "now" aborts the turn and "later" starts a second one, so sous must send "next".\n`);
     process.exit(70);
   }
-  const { queuedDelayMs } = intakeRule(message);
-  if (queuedDelayMs) setTimeout(() => takeIn(message), queuedDelayMs);
+  const { queuedDelayMs, drop } = intakeRule(message);
+  if (drop) steerLine(message, "dropped");
+  else if (queuedDelayMs) setTimeout(() => takeIn(message), queuedDelayMs);
   else takeIn(message);
 }
 
