@@ -1,7 +1,7 @@
 // sous2 mcp (design 10.2): MCP over stdio, one JSON-RPC message per line. A test client starts the
 // command, lists the tools, starts a run, waits for it, approves it and reads its artifacts. A
 // failed call is a tool result with isError and the API's sentence. The question sous asks about a
-// step reads "sous asks about <entry>:" (decision 107).
+// step keeps its text and carries from "sous", and the tools' descriptions say so (decision 107).
 
 import assert from "node:assert/strict";
 import { createInterface } from "node:readline";
@@ -123,10 +123,17 @@ test("sous2 mcp answers initialize, ping and tools/list with no server, and name
     "True to start a run in which a question gets the reply that nobody is available, and the agent decides itself. The run can still wait for a person: an approval step waits for approve_run, and when a step ends three turns in a row without calling handoff, sous asks what to do and tell_run answers.",
   );
   assert.equal(said("start_run", "project"), "The project folder, as an absolute path. Left out, the folder sous2 mcp runs in.");
-  assert.equal(said("get_run"), "Gives a run as JSON: its status, where each step is, what waits for an answer or an approval, its events and its result.");
+  assert.equal(
+    said("list_runs"),
+    'Lists the runs as JSON rows, each with its id, its status, its title and what waits. Left out, the project and the status list every run. A wait with from "sous" is the question sous asks the person about a step that ended three turns in a row without calling handoff. Answer it with tell_run.',
+  );
+  assert.equal(
+    said("get_run"),
+    'Gives a run as JSON: its status, where each step is, what waits for an answer or an approval, its events and its result. A wait or a question event with from "sous" is the question sous asks the person about a step that ended three turns in a row without calling handoff. Answer it with tell_run.',
+  );
   assert.equal(
     said("wait_run"),
-    "Waits until the run is done, failed, stopped, interrupted or blocked, or until something in it waits for an answer or an approval, or until the timeout passes. Gives the run's status, result, waits, artifacts and scripts as JSON.",
+    'Waits until the run is done, failed, stopped, interrupted or blocked, or until something in it waits for an answer or an approval, or until the timeout passes. Gives the run\'s status, result, waits, artifacts and scripts as JSON. A wait with from "sous" is the question sous asks the person about a step that ended three turns in a row without calling handoff. Answer it with tell_run.',
   );
   assert.equal(
     said("tell_run"),
@@ -144,7 +151,7 @@ test("sous2 mcp answers initialize, ping and tools/list with no server, and name
   assert.equal(await mcp.closed(), 0);
 });
 
-test("through sous2 mcp, the question sous asks about a step reads \"sous asks about <entry>:\" in wait_run, get_run and list_runs, and tell_run answers it", async (t) => {
+test("through sous2 mcp, the question sous asks about a step keeps its text and carries from sous in wait_run, get_run and list_runs, and tell_run answers it", async (t) => {
   const w = await world(t, [
     { match: "^Use SQLite\\.$", calls: [handoff("Built on SQLite.")] },
     { match: "Build the store", calls: [] },
@@ -155,15 +162,16 @@ test("through sous2 mcp, the question sous asks about a step reads \"sous asks a
   await mcp.call("initialize", { protocolVersion: "2025-11-25" });
   const { id } = JSON.parse(await mcp.text("start_run", { project: w.projectDir, workflow: "store", hands_off: true })) as { id: string };
 
-  const wait = {
-    kind: "question",
-    entry: "build.1",
-    text: "sous asks about build.1: build.1 ended three turns in a row without calling handoff. Tell it what to do, or stop the run.",
-    from: "sous",
-  };
+  const text = "build.1 ended three turns in a row without calling handoff. Tell it what to do, or stop the run.";
+  const wait = { kind: "question", entry: "build.1", text, from: "sous" };
   const waited = JSON.parse(await mcp.text("wait_run", { run: id, timeout_seconds: 60 })) as { status: string; waits: unknown[] };
   assert.deepEqual([waited.status, waited.waits], ["waiting", [wait]], "a hands-off run waits for the person on this question");
-  assert.deepEqual((JSON.parse(await mcp.text("get_run", { run: id })) as { waits: unknown[] }).waits, [wait]);
+  const view = JSON.parse(await mcp.text("get_run", { run: id })) as { waits: unknown[]; events: Array<{ kind: string; entry: string; text: string; to: string; from?: string }> };
+  assert.deepEqual(view.waits, [wait]);
+  assert.deepEqual(
+    view.events.filter((event) => event.kind === "question").map((event) => [event.entry, event.text, event.to, event.from]),
+    [["build.1", text, "person", "sous"]],
+  );
   assert.deepEqual((JSON.parse(await mcp.text("list_runs", { project: w.projectDir })) as Array<{ waits: unknown[] }>).map((row) => row.waits), [[wait]]);
 
   assert.equal(await mcp.text("tell_run", { run: id, text: "Use SQLite." }), "Sent to build.1.");

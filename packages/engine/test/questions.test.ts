@@ -2,8 +2,8 @@
 // wait and tell's answer is the agent's next message, a tell with by records its entry as the
 // answer's and the agent reads that the entry answered (decision 105), three turns in a row with no
 // handoff make sous ask the person about the entry, and only sous's own prompts keep that count
-// going, so a tell, a steered tell or a kept tell starts it over (decision 107), a hands-off run
-// refuses the question, an overseer answers in the person's place and gives the question to the
+// going, so a tell, a steered tell, a kept tell or a join starts it over, and a hands-off question
+// nobody answers does not stop it (decision 107), a hands-off run refuses the question, an overseer answers in the person's place and gives the question to the
 // person after three turns with no answer, and the overseer's folder holds its input.md and an
 // entry.json that ends with the run and goes on again after a resume (decision 61).
 
@@ -11,13 +11,13 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import { resumeRun, stopRun, tellRun } from "../src/control.js";
+import { holdEntry, releaseHold, resumeRun, stopRun, tellRun } from "../src/control.js";
 import { entryDir, readEntry, readTranscript } from "../src/entries.js";
 import { readEvents } from "../src/events.js";
 import type { PlanStep } from "../src/plan.js";
 import { startRun } from "../src/runs.js";
 import { agent, plan } from "./helpers/plan.js";
-import { readState } from "../src/store.js";
+import { readHold, readState } from "../src/store.js";
 import { runView } from "../src/views.js";
 import { ask, handoff, promptOf, release, repliesOf, steers, world } from "./helpers/world.js";
 
@@ -144,6 +144,56 @@ test("a tell that steers a turn starts the count of turns with no handoff over",
   assert.deepEqual(w.turns().map(promptOf), ["Build the store.", CONTINUE, CONTINUE, CONTINUE], "the steered turn is the first of a new count");
   assert.deepEqual(readEvents(w.run(id)).filter((event) => event.kind === "question"), []);
   assert.equal(w.record(id).result, "Built on SQLite.");
+});
+
+test("a turn the person cuts to join the session starts the count over, so the two turns after the join do not make sous ask", async (t) => {
+  const w = world(t, [
+    { match: "Build the store", calls: [] },
+    { match: "^Continue, or call handoff", times: 1, calls: [], sleep: { ms: 60_000 } },
+    { match: "^Continue, or call handoff", calls: [] },
+    { match: "^Continue the task\\.$", calls: [] },
+  ]);
+  const { id } = startRun(w.home, plan("one", [agent("build", "Build the store.")]), { project: w.projectDir });
+  await w.until("the second turn of build.1 to run", () => {
+    const current = readState(w.run(id)).frames[""]?.current;
+    return current?.turn === 2 && current.running === true;
+  });
+  assert.deepEqual(await holdEntry(w.home, id, { entry: "build", pid: process.pid }), { given: true });
+  assert.deepEqual(readHold(w.run(id)), { entry: "build.1", pid: process.pid, given: true });
+  releaseHold(w.home, id, { entry: "build.1" });
+
+  assert.equal(await w.settled(id), "waiting");
+  assert.deepEqual(
+    w.turns().map(promptOf),
+    ["Build the store.", CONTINUE, "Continue the task.", CONTINUE, CONTINUE],
+    "the cut turn starts a new count, so sous asks only after the third whole turn after the join",
+  );
+  const questions = readEvents(w.run(id)).filter((event) => event.kind === "question");
+  assert.deepEqual(
+    questions.map((event) => [event.entry, event.text, event.from]),
+    [["build.1", BARE, "sous"]],
+  );
+});
+
+test("in a hands-off run, a question nobody answers does not stop the count, so an agent that asks in each turn still ends in sous's wait", async (t) => {
+  const w = world(t, [
+    { match: "Build the store", calls: [ask("Which database should I use?")] },
+    { match: "^Continue, or call handoff", calls: [ask("Which database should I use?")] },
+  ]);
+  const { id } = startRun(w.home, plan("one", [agent("build", "Build the store.")]), { project: w.projectDir, handsOff: true });
+  assert.equal(await w.settled(id), "waiting");
+  assert.deepEqual(w.turns().map(promptOf), ["Build the store.", CONTINUE, CONTINUE]);
+  const questions = readEvents(w.run(id)).filter((event) => event.kind === "question");
+  assert.deepEqual(
+    questions.map((event) => [event.text, event.to, event.from]),
+    [
+      ["Which database should I use?", "nobody", undefined],
+      ["Which database should I use?", "nobody", undefined],
+      ["Which database should I use?", "nobody", undefined],
+      [BARE, "person", "sous"],
+    ],
+  );
+  assert.deepEqual(runView(w.home, id).waits, [{ kind: "question", entry: "build.1", text: BARE, from: "sous" }]);
 });
 
 test("a hands-off run refuses the question, keeps it in the events, and the turn goes on", async (t) => {

@@ -202,7 +202,7 @@ test("status lists what needs you first, shows a run with what waits and its las
   assert.deepEqual((await w.sous("status")).out, "No runs yet. Start one with sous2 run.\n");
 });
 
-test("status shows the question sous asks about a step that ends three turns in a row without calling handoff, with the command that answers it", async (t) => {
+test("status, wait and log show the question sous asks about a step that ends three turns in a row without calling handoff as sous's, and status gives the command that answers it", async (t) => {
   const w = await world(t, [
     { match: "^Use SQLite\\.$", calls: [handoff("Built on SQLite.")] },
     { match: "Build the store", calls: [] },
@@ -210,15 +210,21 @@ test("status shows the question sous asks about a step that ends three turns in 
   ]);
   w.write(".sous/workflows/store.yaml", "steps:\n  - id: build\n    prompt: Build the store.\n");
   const id = await start(w, "store");
-  assert.equal((await w.sous("wait", id)).code, 3);
-
   const text = "build.1 ended three turns in a row without calling handoff. Tell it what to do, or stop the run.";
   const asks = `sous asks about build.1: ${text}`;
+  assert.deepEqual(Object.values(await w.sous("wait", id)), [3, `${asks}\n`, ""]);
+
   assert.deepEqual(lines((await w.sous("status")).out).slice(0, 2), [`${id}  waiting      store`, `  ${asks}`]);
   const one = lines((await w.sous("status", id)).out);
   const question = one.indexOf(asks);
   assert.ok(question > 0, one.join("\n"));
   assert.equal(one[question + 1], `  sous2 tell ${id} build.1 "<answer>"`);
+  const last = one.indexOf("last events:");
+  assert.ok(last > question, one.join("\n"));
+  assert.ok(one.slice(last + 1).some((line) => /^ {2}#\d+ {2}question from sous about build\.1 to person$/.test(line)), one.join("\n"));
+  const log = await w.sous("log", id);
+  assert.equal(log.code, 0, log.err);
+  assert.ok(log.out.includes(`  question from sous about build.1 to person\n    ${text}\n`), log.out);
   const view = JSON.parse((await w.sous("status", id, "--json")).out) as RunView;
   assert.deepEqual(view.waits, [{ kind: "question", entry: "build.1", text, from: "sous" }]);
 
