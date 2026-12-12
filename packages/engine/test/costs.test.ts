@@ -1,7 +1,8 @@
 // The cost of an entry, on the fakes with a real worker process (design 6.10 and decision 59).
 // Claude Code reports its session's cost so far, across resumes, so a turn's own cost is that
-// figure less the last one the session reported. The fake claude does the same: each result costs
-// 0.0012, and its total_cost_usd is the session's total so far, kept in claude-costs/<id>.
+// figure less the last one the session reported, and a figure of 0 counts nothing. The fake claude
+// reports as Claude Code does: each result costs 0.0012, and its total_cost_usd is the session's
+// total so far, kept in claude-costs/<id>. A usage limit before any answer reports 0.
 
 import assert from "node:assert/strict";
 import { rmSync } from "node:fs";
@@ -12,8 +13,9 @@ import { readEntry } from "../src/entries.js";
 import { alive } from "../src/lock.js";
 import { shownStatus, startRun } from "../src/runs.js";
 import { readState } from "../src/store.js";
+import { CONTINUE, CONTINUE_TASK } from "../src/words.js";
 import { agent, exit, plan } from "./helpers/plan.js";
-import { ask, handoff, withEnv, world, type World } from "./helpers/world.js";
+import { ask, handoff, promptOf, withEnv, world, type World } from "./helpers/world.js";
 
 /** What one result of the fake claude costs. */
 const COST = 0.0012;
@@ -99,6 +101,27 @@ test("a figure lower than the session's last one counts in full", async (t) => {
   assert.equal(await w.settled(id), "done");
   assert.equal(readEntry(w.run(id), "build.1")!.turns, 3);
   near(costOf(w, id, "build.1"), 3 * COST, "build.1");
+});
+
+test("a figure of 0 counts nothing, and the next turn counts from the figure before it", async (t) => {
+  // Far enough ahead that the reset has not passed when the limit hits, even on a busy machine.
+  const resetsAt = Math.floor(Date.now() / 1000) + 5;
+  const w = world(t, [
+    { match: "^Continue the task\\.$", calls: [handoff("Done.")] },
+    // A usage limit before any answer: the result reports 0, as Claude Code's does.
+    { match: "^Continue, or call handoff", limit: { resetsAt, first: true }, times: 1, calls: [] },
+    { match: "Do the work", calls: [] },
+  ]);
+  const { id } = startRun(w.home, plan("one", [agent("work", "Do the work.")]), { project: w.projectDir });
+  assert.equal(await w.settled(id, 30_000), "done");
+
+  const turns = w.turns();
+  assert.deepEqual(turns.map(promptOf), ["Do the work.", CONTINUE, CONTINUE_TASK]);
+  assert.ok(turns.every((line) => line.sessionId === turns[0]!.sessionId), "the three turns are in one session");
+  // The turns report 0.0012, then 0, then 0.0024. The 0 counts nothing, and 0.0024 counts from 0.0012.
+  assert.equal(readEntry(w.run(id), "work.1")!.turns, 2);
+  near(costOf(w, id, "work.1"), 2 * COST, "work.1");
+  near(readState(w.run(id)).frames[""]!.sessions.work?.cost, 2 * COST, "the session's last figure in state.json");
 });
 
 test("a fresh step's new session counts its first figure in full, and its later ones from it", async (t) => {

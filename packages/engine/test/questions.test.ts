@@ -1,19 +1,19 @@
 // Questions, on the fakes with a real worker process (design 5.4 and 6.7): a question makes the run
 // wait and tell's answer is the agent's next message, a hands-off run refuses the question, an
 // overseer answers in the person's place, and the overseer's folder holds its input.md and an
-// entry.json that ends with the run (decision 61).
+// entry.json that ends with the run and goes on again after a resume (decision 61).
 
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import { tellRun } from "../src/control.js";
-import { entryDir, readEntry } from "../src/entries.js";
+import { resumeRun, tellRun } from "../src/control.js";
+import { entryDir, readEntry, readTranscript } from "../src/entries.js";
 import { readEvents } from "../src/events.js";
 import type { PlanStep } from "../src/plan.js";
 import { startRun } from "../src/runs.js";
 import { agent, plan } from "./helpers/plan.js";
-import { ask, handoff, repliesOf, world } from "./helpers/world.js";
+import { ask, handoff, promptOf, release, repliesOf, world } from "./helpers/world.js";
 
 test("on ask the run waits, tell answers, and the answer is the agent's next message in its session", async (t) => {
   const w = world(t, [
@@ -70,7 +70,14 @@ test("an overseer answers a question in the person's place, and its handoff mess
   const { id } = startRun(w.home, plan("one", [agent("build", "Build the store.")]), { project: w.projectDir, overseer });
   assert.equal(await w.settled(id), "done");
 
-  const [asking, overseeing, answered] = w.turns();
+  // The overseer's handoff sends the answer before its turn ends, so the build's next turn may
+  // come first in the log. Each turn is found by its prompt.
+  const turns = w.turns();
+  assert.equal(turns.length, 3);
+  const asking = turns.find((line) => promptOf(line) === "Build the store.");
+  const overseeing = turns.find((line) => line.prompt!.includes("asks this question"));
+  const answered = turns.find((line) => line.prompt!.startsWith("The overseer answered"));
+  assert.ok(asking && overseeing && answered, "the build's question, the overseer's turn and the build's turn after the answer");
   assert.deepEqual(repliesOf(asking!.calls), [[true, "Asked the overseer, who answers in the person's place. End your turn now. The answer comes as your next message."]]);
   assert.match(overseeing!.prompt!, /You are the overseer of this run of the workflow one\./);
   assert.match(overseeing!.prompt!, /The step build asks this question, in its entry build\.1:\n\nWhich database should I use\?/);
@@ -139,4 +146,26 @@ test("the overseer's entry ends when the run fails", async (t) => {
   const file = readEntry(w.run(id), "~overseer")!;
   assert.equal(file.turns, 1);
   assert.ok(file.endedAt, "the overseer's entry.json has endedAt");
+});
+
+test("a resume takes endedAt away from the overseer's entry.json, and the run's end sets it again", async (t) => {
+  const w = world(t, [
+    // The resumed turn shows a tool call in the transcript, then waits at its hold.
+    { match: "^Continue the task\\.$", tool: "touch at-hold.txt", hold: "go", calls: [handoff("Built on SQLite.")] },
+    { match: "^The overseer answered", fail: "The model is overloaded.", calls: [] },
+    { match: "asks this question", calls: [handoff("Use SQLite.")] },
+    { match: "Build the store", calls: [ask("Which database should I use?")] },
+  ]);
+  const { id } = startRun(w.home, plan("one", [agent("build", "Build the store.")]), { project: w.projectDir, overseer: OVERSEER });
+  assert.equal(await w.settled(id), "failed");
+  assert.ok(readEntry(w.run(id), "~overseer")!.endedAt, "the failed run's overseer entry has endedAt");
+
+  await resumeRun(w.home, id);
+  await w.until("the build's turn to wait at its hold", () => JSON.stringify(readTranscript(w.run(id), "build.1")).includes("at-hold.txt"));
+  assert.equal(w.record(id).status, "running");
+  assert.equal(readEntry(w.run(id), "~overseer")!.endedAt, undefined, "the overseer's entry goes on while the run does");
+
+  release(w, "go");
+  assert.equal(await w.settled(id), "done");
+  assert.ok(readEntry(w.run(id), "~overseer")!.endedAt, "the done run's overseer entry has endedAt");
 });
