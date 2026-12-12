@@ -104,12 +104,15 @@ test("doctor fails until the skill is installed, and skill install, status and u
     assert.match(readFileSync(join(place, "SKILL.md"), "utf8"), /^---\nname: sous2\n/);
     assert.deepEqual(JSON.parse(readFileSync(join(place, ".sous.json"), "utf8")), { version: "0.2.0" });
   }
-  // What the skill says a tell and a hands-off run do, as design 6.5, 6.7 and 6.8 have it.
+  // What the skill says a tell and a hands-off run do, as design 6.5, 6.7, 6.8 and decision 107 have
+  // it, and the name it adds the MCP server under (decision 106).
   const words = readFileSync(join(claude, "SKILL.md"), "utf8").replace(/\s+/g, " ");
   for (const sentence of [
     "`tell` without a question sends a message to the step at work. It reaches the agent's running turn at its next tool call.",
-    "`--hands-off` starts a run that asks no one: a question gets the reply that nobody is available, and the agent decides itself.",
-    "An approval still waits for the user, also in a hands-off run and in a run with an overseer.",
+    "`--hands-off` starts a run in which a question gets the reply that nobody is available, and the agent decides itself.",
+    "A hands-off run can still wait for the user, on an approval, or when sous asks about a step that ended three turns in a row without calling handoff.",
+    "An approval still waits for the user in a run with an overseer, and so does a question the overseer leaves three turns in a row with no answer.",
+    "Add it once with `claude mcp add sous2 -- sous2 mcp`.",
   ])
     assert.ok(words.includes(sentence), sentence);
   const status = await w.sous("skill", "status", "--json");

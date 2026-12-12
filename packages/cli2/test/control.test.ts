@@ -202,6 +202,30 @@ test("status lists what needs you first, shows a run with what waits and its las
   assert.deepEqual((await w.sous("status")).out, "No runs yet. Start one with sous2 run.\n");
 });
 
+test("status shows the question sous asks about a step that ends three turns in a row without calling handoff, with the command that answers it", async (t) => {
+  const w = await world(t, [
+    { match: "^Use SQLite\\.$", calls: [handoff("Built on SQLite.")] },
+    { match: "Build the store", calls: [] },
+    { match: "^Continue, or call handoff", calls: [] },
+  ]);
+  w.write(".sous/workflows/store.yaml", "steps:\n  - id: build\n    prompt: Build the store.\n");
+  const id = await start(w, "store");
+  assert.equal((await w.sous("wait", id)).code, 3);
+
+  const text = "build.1 ended three turns in a row without calling handoff. Tell it what to do, or stop the run.";
+  const asks = `sous asks about build.1: ${text}`;
+  assert.deepEqual(lines((await w.sous("status")).out).slice(0, 2), [`${id}  waiting      store`, `  ${asks}`]);
+  const one = lines((await w.sous("status", id)).out);
+  const question = one.indexOf(asks);
+  assert.ok(question > 0, one.join("\n"));
+  assert.equal(one[question + 1], `  sous2 tell ${id} build.1 "<answer>"`);
+  const view = JSON.parse((await w.sous("status", id, "--json")).out) as RunView;
+  assert.deepEqual(view.waits, [{ kind: "question", entry: "build.1", text, from: "sous" }]);
+
+  assert.deepEqual(Object.values(await w.sous("tell", id, "build", "Use SQLite.")), [0, "Sent to build.1.\n", ""]);
+  assert.deepEqual(Object.values(await w.sous("wait", id)), [0, "Built on SQLite.\n", ""]);
+});
+
 test("status --tree shows the frames of a workflow step, and log -f follows the events until the run ends", { skip: "workflow steps come in ticket 10" }, async (t) => {
   const w = await world(t, [{ match: "Fix the bug", calls: [handoff("Fixed the bug.")], hold: "go" }]);
   w.write(".sous/workflows/fix.yaml", "steps:\n  - id: fix\n    prompt: Fix the bug.\n");

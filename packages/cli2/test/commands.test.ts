@@ -23,6 +23,7 @@ test("help names every command and every flag, and --help after a command prints
   for (const flag of FLAGS) assert.ok(help.out.includes(` ${flag}`), flag);
   assert.ok(help.out.includes("exit 0 when the run is done, 1 when it failed, 2 on a wrong call, 3 when it waits for you, 4 when it was stopped, 5 when the timeout passed and 6 when it is blocked"), help.out);
   assert.ok(help.out.includes("sous2 skill install|uninstall|status          Installs, removes or shows the sous2 skill of Claude Code and Codex."), help.out);
+  assert.ok(help.out.includes("Claude Code adds it with: claude mcp add sous2 -- sous2 mcp"), help.out);
   for (const args of [["--help"], ["-h"], ["run", "--help"], ["approve", "x", "--help"], ["mcp", "--help"], ["skill", "--help"]]) {
     const same = await w.sous(...args);
     assert.deepEqual([same.code, same.out, same.err], [0, help.out, ""], args.join(" "));

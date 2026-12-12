@@ -1,6 +1,7 @@
 // sous2 mcp (design 10.2): MCP over stdio, one JSON-RPC message per line. A test client starts the
 // command, lists the tools, starts a run, waits for it, approves it and reads its artifacts. A
-// failed call is a tool result with isError and the API's sentence.
+// failed call is a tool result with isError and the API's sentence. The question sous asks about a
+// step reads "sous asks about <entry>:" (decision 107).
 
 import assert from "node:assert/strict";
 import { createInterface } from "node:readline";
@@ -119,7 +120,7 @@ test("sous2 mcp answers initialize, ping and tools/list with no server, and name
   const said = (name: string, property?: string) => (property ? byName[name]!.inputSchema.properties[property]!.description : byName[name]!.description);
   assert.equal(
     said("start_run", "hands_off"),
-    "True when no person watches the run. A question then gets the reply that nobody is available, and the agent decides itself. An approval step still stops the run and waits for approve_run.",
+    "True to start a run in which a question gets the reply that nobody is available, and the agent decides itself. The run can still wait for a person: an approval step waits for approve_run, and when a step ends three turns in a row without calling handoff, sous asks what to do and tell_run answers.",
   );
   assert.equal(said("start_run", "project"), "The project folder, as an absolute path. Left out, the folder sous2 mcp runs in.");
   assert.equal(said("get_run"), "Gives a run as JSON: its status, where each step is, what waits for an answer or an approval, its events and its result.");
@@ -139,6 +140,35 @@ test("sous2 mcp answers initialize, ping and tools/list with no server, and name
   const unknown = await mcp.call("nope");
   assert.deepEqual(unknown.error, { code: -32601, message: "sous has no method nope." });
   assert.equal(w.server(), undefined, "no call so far needed the server");
+  mcp.child.stdin!.end();
+  assert.equal(await mcp.closed(), 0);
+});
+
+test("through sous2 mcp, the question sous asks about a step reads \"sous asks about <entry>:\" in wait_run, get_run and list_runs, and tell_run answers it", async (t) => {
+  const w = await world(t, [
+    { match: "^Use SQLite\\.$", calls: [handoff("Built on SQLite.")] },
+    { match: "Build the store", calls: [] },
+    { match: "^Continue, or call handoff", calls: [] },
+  ]);
+  w.write(".sous/workflows/store.yaml", "steps:\n  - id: build\n    prompt: Build the store.\n");
+  const mcp = client(w);
+  await mcp.call("initialize", { protocolVersion: "2025-11-25" });
+  const { id } = JSON.parse(await mcp.text("start_run", { project: w.projectDir, workflow: "store", hands_off: true })) as { id: string };
+
+  const wait = {
+    kind: "question",
+    entry: "build.1",
+    text: "sous asks about build.1: build.1 ended three turns in a row without calling handoff. Tell it what to do, or stop the run.",
+    from: "sous",
+  };
+  const waited = JSON.parse(await mcp.text("wait_run", { run: id, timeout_seconds: 60 })) as { status: string; waits: unknown[] };
+  assert.deepEqual([waited.status, waited.waits], ["waiting", [wait]], "a hands-off run waits for the person on this question");
+  assert.deepEqual((JSON.parse(await mcp.text("get_run", { run: id })) as { waits: unknown[] }).waits, [wait]);
+  assert.deepEqual((JSON.parse(await mcp.text("list_runs", { project: w.projectDir })) as Array<{ waits: unknown[] }>).map((row) => row.waits), [[wait]]);
+
+  assert.equal(await mcp.text("tell_run", { run: id, text: "Use SQLite." }), "Sent to build.1.");
+  const done = JSON.parse(await mcp.text("wait_run", { run: id })) as { status: string; result: string };
+  assert.deepEqual([done.status, done.result], ["done", "Built on SQLite."]);
   mcp.child.stdin!.end();
   assert.equal(await mcp.closed(), 0);
 });
