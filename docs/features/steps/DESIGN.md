@@ -1001,7 +1001,7 @@ its path.
 
 Entering a parallel step starts one child frame per branch, all at once. Each branch works in a
 worktree of its own, `~/.sous/worktrees/<run>-<step>-<entry>-<branch>` on the branch
-`sous/<run>-<step>-<entry>-<branch>`, made from the `HEAD` of the parent's folder at that moment.
+`sous/<run>-<step>-<entry>-<branch>` (decision 122 names it deeper in the run), made from the `HEAD` of the parent's folder at that moment.
 Changes the parent has not committed are not in it, and the run's events say so when the parent's
 folder has some. The project's `setup` runs in each. A parallel step needs a git repository with a
 commit, also for a run with `place: folder`. A run whose plan has one does not start anywhere
@@ -1042,7 +1042,7 @@ project's `setup` runs first. The tool answers at once, and the helper works mea
   as its next message when the starter ended its turn to wait.
 - A helper's question goes to its starter, which answers with the tool `tell(helper, message)`.
   The person may answer it first with `sous tell`.
-- A starter that hands off stops the helpers of its that still work.
+- A starter that hands off stops the helpers it started that still work.
 - With `ask`, the start is recorded and the run shows an approval with the exits `approve` and
   `refuse`. The helper starts once the person approves. A refusal reaches the starter as a
   message.
@@ -1901,6 +1901,37 @@ Each choice the scope left open, the option taken, and why.
      and the prompt. That holds for an entry's first turn, a helper's result or question that
      starts a turn, and a message steered into a running turn. The harnesses write the prompt
      alone, so the engine adds the note.
+120. A branch written as one step is named as a branch in every text, not as the workflow its
+     plan is. Its step line reads "You are in the step correctness of the parallel step review.
+     This is entry 1.", its exit line "It ends the branch correctness of the parallel step review,
+     as its result.", and its accepted handoff replies "Handed off. This ends the branch
+     correctness of the parallel step review, with your message as its result. End your turn
+     now." A helper started in it names its starter "the step correctness of the parallel step
+     review". A branch that is a workflow step keeps the nested workflow's names (decision 114).
+     Ticket 12's review found the step line saying "the step correctness of the workflow
+     correctness" while a helper read "correctness of the parallel step review".
+121. A branch's first step receives what the parallel step received, as a nested workflow's first
+     step does (8.1). Its files to read are the artifacts the step that sent to the parallel step
+     saved, then its own `inputs`, then the parallel step's `inputs` (decision 68).
+122. The worktree of a branch or a helper is named by the run's id, the path of the entry that
+     starts its frame and the branch's id or the helper's name, each character outside
+     `[A-Za-z0-9_-]` turned into a dash. At the root that is 8.2's `<run>-review-1-correctness`
+     and 8.3's `<run>-implement-1-scout`. Deeper, the name stays unique across entries, as
+     `<run>-lead-1--fan-fan-1-a` for the branch `a` in the helper `fan`. A worker killed while it
+     made a worktree leaves the folder, the git branch or the record's line behind. The resume
+     takes up what it finds, so a kill at any point of the make resumes.
+123. What else ticket 12 settled. A parallel step takes its one exit (decision 38). A failed
+     worktree or `setup` of one branch fails the run, as a failed turn does (decision 14). The
+     run is running while any branch works, and blocked or waiting only once nothing moves. A
+     resume after a cap block gives each blocked frame one more entry. The note about changes
+     the parent has not committed is written once per entry of the parallel step, counts
+     untracked files and leaves out the files the project's `copy` lists, since those are copied
+     in. Each branch's part of the next step's message reads "The branch correctness worked on
+     the git branch sous/... in <folder>. It said:" and its message, or "It left no message.",
+     with a blank line between branches. `sous approve` with no entry while several approvals
+     wait exits 2 with "Name the entry. These approvals wait: a, b." A helper whose workflow has
+     a parallel step is refused at `start`, with 8.2's words, when the starter's folder is no
+     git repository with a commit.
 
 ## 16. Risks and what is left out
 
