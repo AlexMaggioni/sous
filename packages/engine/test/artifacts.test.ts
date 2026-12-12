@@ -1,10 +1,11 @@
 // Artifacts on the fakes with a real worker process (design 5.2, 5.3, 6.4, 7.2, 7.3 and 7.4): the
 // output folder an entry saves in, which holds the run's id, the files sous moves into the entry's
-// out/ folder at the handoff, a link that counts as the file it points to, missing outputs and JSON
-// outputs against their schemas refused with the design's words, the files a note names to read and
-// to save, the versions of a step entered twice, a script step's SOUS_OUT and SOUS_FILES, a script
-// step's outputs checked as a handoff's are, a script step's output folder empty at each start, when
-// the output folders go, and git, which ignores them.
+// out/ folder at the handoff, a link that counts as the file it points to, also a link to another
+// file of the folder, a move that throws and fails the run, missing outputs and JSON outputs against
+// their schemas refused with the design's words, the files a note names to read and to save, the
+// versions of a step entered twice, a script step's SOUS_OUT and SOUS_FILES, which a handoff script
+// does not get, a script step's outputs checked as a handoff's are, a script step's output folder
+// empty at each start, when the output folders go, and git, which ignores them.
 
 import assert from "node:assert/strict";
 import { existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
@@ -15,6 +16,7 @@ import { entryDir } from "../src/entries.js";
 import { readEvents } from "../src/events.js";
 import type { Output } from "../src/plan.js";
 import { discardRun, startRun } from "../src/runs.js";
+import { readState } from "../src/store.js";
 import { runView } from "../src/views.js";
 import { agent, exit, plan, script } from "./helpers/plan.js";
 import { git, handoff, release, repliesOf, save, waitFor, world, type FakeLine, type World } from "./helpers/world.js";
@@ -200,6 +202,49 @@ test("a link to a file counts as that file and sous saves a copy of it, while a 
   );
   assert.equal(readFileSync(join(w.dir, "plan-source.md"), "utf8"), "1. Add the test.\n", "the file a link points to stays");
   assert.equal(readFileSync(join(w.dir, "notes", "risks.md"), "utf8"), "None.\n");
+});
+
+test("an agent step's link to another file of its output folder is saved as a copy, though its name sorts after that file", async (t) => {
+  const w = world(t);
+  const make = `mkdir -p ".sous/out/$SOUS_RUN_ID/plan.1" && cd ".sous/out/$SOUS_RUN_ID/plan.1" && printf '1. Add the test.\\n' > plan.md && ln -s plan.md summary.md`;
+  w.rules([{ match: "Write the plan", calls: [{ tool: "Bash", args: { command: make } }, handoff("The plan is saved.")] }]);
+  const p = plan("ticket", [agent("plan", "Write the plan.", { outputs: [{ file: "plan.md" }, { file: "summary.md" }] })]);
+  const { id } = startRun(w.home, p, { project: w.projectDir });
+  assert.equal(await w.settled(id), "done");
+
+  assert.deepEqual(
+    readEvents(w.run(id)).flatMap((event) => (event.kind === "handoff" ? [[event.entry, event.artifacts]] : [])),
+    [["plan.1", ["plan.md", "summary.md"]]],
+  );
+  assert.deepEqual(filesIn(join(entryDir(w.run(id), "plan.1"), "out")), ["plan.md", "summary.md"]);
+  for (const file of ["plan.md", "summary.md"]) assert.equal(readFileSync(saved(w, id, "plan.1", file), "utf8"), "1. Add the test.\n", file);
+});
+
+test("a script step's link to another file of its output folder is saved as a copy, though its name sorts after that file", async (t) => {
+  const w = world(t);
+  const command = { run: `cd "$SOUS_OUT" && printf '14 pass' > report.txt && ln -s report.txt summary.txt` };
+  const { id } = startRun(w.home, plan("check", [script("check", command, { outputs: [{ file: "report.txt" }, { file: "summary.txt" }] })]), { project: w.projectDir });
+  assert.equal(await w.settled(id), "done", w.record(id).reason);
+
+  assert.deepEqual(filesIn(join(entryDir(w.run(id), "check.1"), "out")), ["report.txt", "summary.txt"]);
+  for (const file of ["report.txt", "summary.txt"]) assert.equal(readFileSync(saved(w, id, "check.1", file), "utf8"), "14 pass", file);
+  assert.deepEqual(runView(w.home, id).artifacts.map((one) => one.file), ["report.txt", "summary.txt"]);
+});
+
+test("a handoff whose move into the run's folder throws fails the run with the error as its reason, and the entry is not handed", async (t) => {
+  const w = world(t);
+  // A link to a file that cannot be read: sous fails to copy it.
+  const secret = join(w.dir, "secret.md");
+  const link = `printf 'Hidden.\\n' > '${secret}' && chmod 000 '${secret}' && ln -s '${secret}' ".sous/out/$SOUS_RUN_ID/plan.1/seen.md"`;
+  w.rules([{ match: "Write the plan", calls: [save("plan.1", "plan.md", "1. Add the test.\n"), { tool: "Bash", args: { command: link } }, handoff("The plan is saved.")] }]);
+  const { id } = startRun(w.home, plan("ticket", [agent("plan", "Write the plan.", { outputs: [{ file: "plan.md" }] })]), { project: w.projectDir });
+  assert.equal(await w.settled(id), "failed");
+
+  const from = join(outOf(w, id, "plan.1"), "seen.md");
+  assert.equal(w.record(id).reason, `plan.1: EACCES: permission denied, copyfile '${from}' -> '${saved(w, id, "plan.1", "seen.md")}'`);
+  assert.deepEqual(readEvents(w.run(id)).filter((event) => event.kind === "handoff"), []);
+  assert.equal(readState(w.run(id)).frames[""]!.current!.handed, undefined);
+  assert.equal(readFileSync(join(outOf(w, id, "plan.1"), "plan.md"), "utf8"), "1. Add the test.\n", "the failed run keeps its output folder");
 });
 
 test("the output folder is empty when an entry starts, even when a file of that name was left there", async (t) => {
@@ -539,6 +584,23 @@ test("a script step gets its files to read in SOUS_FILES, a line each with the n
     readFileSync(saved(w, id, "check.1", "files.txt"), "utf8"),
     [`plan/notes/risks.md\t${run}/steps/plan/1/out/notes/risks.md`, `plan/plan.md\t${run}/steps/plan/1/out/plan.md`, `draft/draft.md\t${run}/steps/draft/1/out/draft.md`].join("\n"),
   );
+});
+
+test("SOUS_FILES is empty when a script step has no file to read, and a handoff script does not get it", async (t) => {
+  // Each script writes SOUS_FILES in brackets, or [unset] when it has no SOUS_FILES.
+  const seen = { run: 'printf "[%s]" "${SOUS_FILES-unset}" > "$SOUS_OUT/files.txt"' };
+  const w = world(t, [{ match: "Write the plan", calls: [save("plan.1", "plan.md", "1. Add the test.\n"), handoff("The plan is saved.")] }]);
+  const p = plan("ticket", [
+    script("first", seen, { exits: [exit("plan")] }),
+    // plan.1 has a file to read, first/files.txt from the entry that sent it.
+    agent("plan", "Write the plan.", { outputs: [{ file: "plan.md" }], handoff: [seen] }),
+  ]);
+  const { id } = startRun(w.home, p, { project: w.projectDir });
+  assert.equal(await w.settled(id), "done");
+
+  assert.equal(readFileSync(saved(w, id, "first.1", "files.txt"), "utf8"), "[]");
+  assert.equal(readFileSync(saved(w, id, "plan.1", "files.txt"), "utf8"), "[unset]");
+  assert.match(noteOf(turnOf(w, "Write the plan.")), /- first\/files\.txt: /, "plan.1 has a file to read");
 });
 
 /** The output a script prints: what its output folder held when it started, in brackets. */

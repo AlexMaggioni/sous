@@ -15,7 +15,7 @@ import type { Plan } from "../plan.js";
 import { findWorkflow, isFile, isPath } from "../project.js";
 import { resolveOverseerAlone, resolvePlan } from "../resolve.js";
 import { discardRun, shownStatus, startRun, type Launch } from "../runs.js";
-import { readJson, readRecord, readState, runPaths, withRun } from "../store.js";
+import { isRunId, readJson, readRecord, readState, runPaths, withRun } from "../store.js";
 import { runRows, runView } from "../views.js";
 import { noArguments, offersOf, type Command } from "./command.js";
 
@@ -83,11 +83,11 @@ function parse(args: string[], known: Known, others = false): Parsed {
 /** The value of a known option that takes one. */
 const valueOf = (parsed: Parsed, name: string): string | undefined => parsed.options[name] as string | undefined;
 
-/** The run id of a command that takes one run, or a wrong call. */
+/** The run id of a command that takes one run, or a wrong call. An id with a character outside letters, digits and dashes names no run (decision 78). */
 function oneRun(home: HomePaths, positionals: string[], command: string): string {
   if (positionals.length !== 1) throw new Usage(`${command} takes one run id.`);
   const id = positionals[0]!;
-  if (!readRecord(runPaths(home, id))) throw new Usage(`There is no run ${id}. sous status lists the runs.`);
+  if (!isRunId(id) || !readRecord(runPaths(home, id))) throw new Usage(`There is no run ${id}. sous status lists the runs.`);
   return id;
 }
 

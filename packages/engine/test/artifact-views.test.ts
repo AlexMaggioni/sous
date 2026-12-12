@@ -53,6 +53,8 @@ test("the entry, the run and the approval that reads it show a saved file, and a
   cpSync(w.run(id).dir, join(w.home.runs, "..", "x"), { recursive: true });
   assert.throws(() => runArtifacts(w.home, "../x"), { message: "There is no run ../x." });
   assert.throws(() => readArtifact(w.home, "../x", { entry: "plan.1", file: "plan.md" }), { message: "There is no run ../x." });
+  assert.throws(() => runView(w.home, "../x"), { message: "There is no run ../x." });
+  assert.throws(() => runPaths(w.home, "../x"), { message: "There is no run ../x." });
 });
 
 /** Makes the folder of an entry, with these files in its out folder. */

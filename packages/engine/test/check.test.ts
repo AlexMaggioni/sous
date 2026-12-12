@@ -225,11 +225,15 @@ test("an output schema that uses a keyword in a form 7.4 does not allow is a pro
     "  l: { maxItems: -2 }",
     "  n: { type: [] }",
     "  o: { enum: [] }",
+    "  p: { required: [ship, 3] }",
+    "  q: { type: array, items: { type: numbr, pattern: x } }",
+    "  r: { type: object, additionalProperties: { minItems: -1, title: R } }",
   ];
   const outputs = (lines: string[]) => `${A}    outputs:\n      v.json:\n        schema:\n${lines.map((line) => `          ${line}\n`).join("")}`;
   const { problems } = await checked(t, w(outputs(bad)));
   const types = "one of object, array, string, number, integer, boolean and null, or a list of one or more of them";
   const values = "a list of one or more values";
+  const checks = "It checks type, properties, required, additionalProperties, items, enum, const, minimum, maximum, minLength, maxLength, minItems and maxItems.";
   const at = (place: string, keyword: string, value: string, form: string) => `The schema of output v.json of step a has \`${keyword}: ${value}\`${place ? ` in ${place}` : ""}. \`${keyword}\` takes ${form}.`;
   assert.deepEqual(problems, [
     at("properties.m", "properties", '{"verdict":false}', "an object whose every value is a schema, and a schema is always an object"),
@@ -247,6 +251,11 @@ test("an output schema that uses a keyword in a form 7.4 does not allow is a pro
     at("properties.l", "maxItems", "-2", "an integer of 0 or more"),
     at("properties.n", "type", "[]", types),
     at("properties.o", "enum", "[]", values),
+    at("properties.p", "required", '["ship",3]', "a list of strings"),
+    at("properties.q.items", "type", '"numbr"', types),
+    `The schema of output v.json of step a uses the keyword \`pattern\` in properties.q.items, which sous does not check. ${checks}`,
+    at("properties.r.additionalProperties", "minItems", "-1", "an integer of 0 or more"),
+    `The schema of output v.json of step a uses the keyword \`title\` in properties.r.additionalProperties, which sous does not check. ${checks}`,
   ]);
 
   const good = [

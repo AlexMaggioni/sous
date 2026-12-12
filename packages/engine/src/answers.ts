@@ -39,7 +39,11 @@ function seatAt(ctx: Ctx, place: string): string | undefined {
   return step?.kind === "agent" && `\n${step.session}` === place ? current!.path : undefined;
 }
 
-/** The handoff of an entry: the checks, then the exit, the message, the files of its output folder moved into the run's folder (7.2), and its event. */
+/**
+ * The handoff of an entry: the checks, then the exit, the message, the files of its output folder
+ * moved into the run's folder (7.2), and its event. A throw while sous writes them fails the run
+ * with the error as its reason, and the entry is not handed.
+ */
 async function handoff(ctx: Ctx, key: string | undefined, args: Record<string, unknown>, meta: Record<string, unknown>): Promise<Reply> {
   const live = (key === undefined ? undefined : ctx.live.get(key)) ?? NO_TURN();
   const entry = currentEntry(ctx.state);
@@ -56,14 +60,20 @@ async function handoff(ctx: Ctx, key: string | undefined, args: Record<string, u
   const message = args.message as string;
   const codex = meta["x-codex-turn-metadata"];
   const turnId = typeof codex === "object" && codex !== null ? (codex as { turn_id?: unknown }).turn_id : undefined;
+  try {
+    ctx.update((state, emit) => {
+      const current = currentEntry(state)!;
+      current.handed = { exit: exit.name, to: exit.to, message, ...(typeof turnId === "string" ? { turnId } : {}) };
+      writeMessage(ctx.run, key, message);
+      const artifacts = saveOut(ctx.run, key, out);
+      emit({ kind: "handoff", frame: "", entry: key, exit: exit.name, to: exit.to, message, artifacts });
+    });
+  } catch (error) {
+    // The state stays as it was, and the run fails as it does when a turn's job throws.
+    ctx.failure ??= `${key}: ${error instanceof Error ? error.message : String(error)}`;
+    throw error;
+  }
   live.handed = true;
-  ctx.update((state, emit) => {
-    const current = currentEntry(state)!;
-    current.handed = { exit: exit.name, to: exit.to, message, ...(typeof turnId === "string" ? { turnId } : {}) };
-    writeMessage(ctx.run, key, message);
-    const artifacts = saveOut(ctx.run, key, out);
-    emit({ kind: "handoff", frame: "", entry: key, exit: exit.name, to: exit.to, message, artifacts });
-  });
   return exit.to === "done" ? replies.handedLast() : replies.handedOff(exit.to);
 }
 

@@ -2,10 +2,10 @@
 // process: run of a plan file, a workflow with its inputs and --set, or a prompt, with --wait and
 // --json, the exit codes of wait (done 0, failed 1, wrong call 2, waiting 3, stopped 4, timeout 5,
 // blocked 6), and status, tell, approve, resume with --set, log and discard, which print what the
-// engine's functions give.
+// engine's functions give and refuse a run id that would reach outside runs/.
 
 import assert from "node:assert/strict";
-import { writeFileSync } from "node:fs";
+import { cpSync, existsSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import type { EventView, RunRow, RunView, WaitResult } from "@sous-run/sdk";
@@ -296,6 +296,15 @@ test("status, tell, log, resume and discard print what the engine gives", async 
   assert.equal(await w.settled(asking), "waiting");
   const done = startRun(w.home, plan("fix", [agent("fix", "Fix the bug.")]), { project: w.projectDir, place: "folder" }).id;
   assert.equal(await w.settled(done), "done");
+
+  // A run's folder outside runs/, which a run id with .. would reach (decision 78).
+  const outside = join(w.home.runs, "..", "x");
+  cpSync(w.run(done).dir, outside, { recursive: true });
+  for (const command of ["status", "discard"]) {
+    const ran = devIn(w, [command, "../x"]);
+    assert.deepEqual([ran.code, ran.out, ran.err], [2, "", "sous: There is no run ../x. sous status lists the runs.\n"], command);
+  }
+  assert.ok(existsSync(join(outside, "run.json")), "discard left the folder outside runs/");
 
   // The run that waits for the person comes first, though it is the older one.
   const rows = devIn(w, ["status", "--json"]);

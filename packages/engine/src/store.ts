@@ -1,10 +1,12 @@
 // A run's folder (design 7.1): its paths, its record and its state. Each JSON file is written whole
 // to a file of its own and then renamed, so a reader never sees half of it. Every change goes
 // through the run's lock. A folder in runs/ whose run.json lacks the format steps-1 is a run of an
-// older sous, which this one neither lists nor reads.
+// older sous, which this one neither lists nor reads. A run id outside letters, digits and dashes
+// names no run, so no id reaches outside runs/.
 
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { Problem } from "./errors.js";
 import type { HomePaths } from "./home.js";
 import { locked } from "./lock.js";
 import type { RunRecord } from "./record.js";
@@ -30,8 +32,12 @@ export interface RunPaths {
   scripts: string;
 }
 
-/** The paths of run `id` in the home. */
+/** True for a run id of letters, digits and dashes only, which cannot reach outside runs/ (decision 78). */
+export const isRunId = (id: string): boolean => /^[A-Za-z0-9-]+$/.test(id);
+
+/** The paths of run `id` in the home. An id with another character is a Problem, since it names no run (decision 78). */
 export function runPaths(home: HomePaths, id: string): RunPaths {
+  if (!isRunId(id)) throw new Problem(`There is no run ${id}.`);
   const dir = join(home.runs, id);
   return {
     id,
@@ -131,7 +137,7 @@ export function listRuns(home: HomePaths): RunRecord[] {
       const record = readRecord(runPaths(home, id));
       if (record) records.push(record);
     } catch {
-      // A run.json that is not JSON is no run of this sous.
+      // A run.json that is not JSON is no run of this sous, and neither is a folder whose name is no run id.
     }
   }
   return records.sort((a, b) => b.createdAt.localeCompare(a.createdAt) || b.id.localeCompare(a.id));

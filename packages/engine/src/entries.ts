@@ -212,7 +212,8 @@ function filesUnder(dir: string, links = false, prefix = ""): string[] {
  * Moves every file of an entry's output folder, `from`, into the entry's out/ folder in the run's
  * folder, subfolders kept, then removes `from` (7.2 and decision 77). A file the step did not
  * declare goes too. Of a link to a file, sous saves a copy of the file it points to, and a link to a
- * folder is left out (decision 73). Each file's time becomes `at`, when the entry handed it over.
+ * folder is left out (decision 73). A link may point to another file of the folder, so sous copies
+ * every link before it moves any file. Each file's time becomes `at`, when the entry handed it over.
  * Gives the files' names. A script step that runs again replaces what its last run saved. Called
  * under the run's lock.
  */
@@ -220,11 +221,12 @@ export function saveOut(run: RunPaths, path: string, from: string, at: Date = ne
   const out = join(entryDir(run, path), "out");
   rmSync(out, { recursive: true, force: true });
   const names = filesUnder(from, true);
-  for (const name of names) {
+  const links = names.filter((name) => lstatSync(join(from, name)).isSymbolicLink());
+  for (const name of [...links, ...names.filter((name) => !links.includes(name))]) {
     const source = join(from, name);
     const target = join(out, name);
     mkdirSync(dirname(target), { recursive: true });
-    if (lstatSync(source).isSymbolicLink()) copyFileSync(source, target);
+    if (links.includes(name)) copyFileSync(source, target);
     else {
       try {
         renameSync(source, target);
