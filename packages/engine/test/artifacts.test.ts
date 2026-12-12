@@ -1,11 +1,12 @@
 // Artifacts on the fakes with a real worker process (design 5.2, 5.3, 6.4, 7.2, 7.3 and 7.4): the
 // output folder an entry saves in, which holds the run's id, the files sous moves into the entry's
 // out/ folder at the handoff, a link that counts as the file it points to, also a link to another
-// file of the folder, a move that throws and fails the run, missing outputs and JSON outputs against
-// their schemas refused with the design's words, the files a note names to read and to save, the
-// versions of a step entered twice, a script step's SOUS_OUT and SOUS_FILES, which a handoff script
-// does not get, a script step's outputs checked as a handoff's are, a script step's output folder
-// empty at each start, when the output folders go, and git, which ignores them.
+// file of the folder, a handoff whose write throws, which fails the run and gives the agent the
+// error, missing outputs and JSON outputs against their schemas refused with the design's words,
+// the files a note names to read and to save, the versions of a step entered twice, a script
+// step's SOUS_OUT and SOUS_FILES, which a handoff script does not get, a script step's outputs
+// checked as a handoff's are, a script step's output folder empty at each start, when the output
+// folders go, and git, which ignores them.
 
 import assert from "node:assert/strict";
 import { existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
@@ -231,17 +232,20 @@ test("a script step's link to another file of its output folder is saved as a co
   assert.deepEqual(runView(w.home, id).artifacts.map((one) => one.file), ["report.txt", "summary.txt"]);
 });
 
-test("a handoff whose move into the run's folder throws fails the run with the error as its reason, and the entry is not handed", async (t) => {
+test("a handoff whose write into the run's folder throws fails the run with the error as its reason, the agent gets the error, and the entry is not handed", async (t) => {
   const w = world(t);
-  // A link to a file that cannot be read: sous fails to copy it.
-  const secret = join(w.dir, "secret.md");
-  const link = `printf 'Hidden.\\n' > '${secret}' && chmod 000 '${secret}' && ln -s '${secret}' ".sous/out/$SOUS_RUN_ID/plan.1/seen.md"`;
-  w.rules([{ match: "Write the plan", calls: [save("plan.1", "plan.md", "1. Add the test.\n"), { tool: "Bash", args: { command: link } }, handoff("The plan is saved.")] }]);
+  // The agent makes a folder where sous must write the entry's message.md, so the write fails for
+  // every user, root too.
+  const block = `mkdir '${w.home.runs}'/"$SOUS_RUN_ID"/steps/plan/1/message.md`;
+  w.rules([{ match: "Write the plan", calls: [save("plan.1", "plan.md", "1. Add the test.\n"), { tool: "Bash", args: { command: block } }, handoff("The plan is saved.")] }]);
   const { id } = startRun(w.home, plan("ticket", [agent("plan", "Write the plan.", { outputs: [{ file: "plan.md" }] })]), { project: w.projectDir });
   assert.equal(await w.settled(id), "failed");
 
-  const from = join(outOf(w, id, "plan.1"), "seen.md");
-  assert.equal(w.record(id).reason, `plan.1: EACCES: permission denied, copyfile '${from}' -> '${saved(w, id, "plan.1", "seen.md")}'`);
+  const error = `EISDIR: illegal operation on a directory, open '${join(entryDir(w.run(id), "plan.1"), "message.md")}'`;
+  assert.equal(w.record(id).reason, `plan.1: ${error}`);
+  // The agent reads the error, not "Handed off".
+  const calls = turnOf(w, "Write the plan.").calls?.filter((call) => call.tool === "handoff");
+  assert.deepEqual(calls?.map((call) => call.reply), [{ error }]);
   assert.deepEqual(readEvents(w.run(id)).filter((event) => event.kind === "handoff"), []);
   assert.equal(readState(w.run(id)).frames[""]!.current!.handed, undefined);
   assert.equal(readFileSync(join(outOf(w, id, "plan.1"), "plan.md"), "utf8"), "1. Add the test.\n", "the failed run keeps its output folder");
