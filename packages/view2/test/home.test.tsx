@@ -29,7 +29,8 @@ const REVIEWER: Avatar = { shape: "hex", color: "lavender" };
 const IMPLEMENTER: Avatar = { shape: "blob", color: "sage" };
 
 // RelativeTime counts from a 15 second step, so half a minute more keeps its words at "3m ago".
-const question: Waits = { kind: "question", entry: "review.1", text: QUESTION, since: minutesAgo(3.5), avatar: REVIEWER };
+// The review step runs the agent critic, so its card draws a C (decision 102).
+const question: Waits = { kind: "question", entry: "review.1", text: QUESTION, since: minutesAgo(3.5), avatar: REVIEWER, agent: "critic" };
 const approval: Waits = {
   kind: "approval",
   entry: "approve.1",
@@ -94,9 +95,9 @@ test("r-7k2m's question and r-2b7e's approval show as needs cards, each with its
   expect(asked.getByText(QUESTION)).toBeInTheDocument();
   expect(asked.getByRole("textbox", { name: "Your answer" })).toHaveAttribute("placeholder", "Your answer goes to review.1");
   expect(asked.getByRole("button", { name: "Send answer" })).toBeInTheDocument();
-  // The asking agent's avatar, with the first letter of its step, as the run view draws an entry's.
+  // The asking agent's avatar, with the first letter of its agent, as the run view draws an entry's.
   const reviewer = askedCard.querySelector(".ihead svg.av");
-  expect(reviewer?.isEqualNode(avatarOf(REVIEWER, 22, "R")), reviewer?.outerHTML).toBe(true);
+  expect(reviewer?.isEqualNode(avatarOf(REVIEWER, 22, "C")), reviewer?.outerHTML).toBe(true);
   expect(askedCard.querySelector(".ihead .when time")).toHaveAttribute("datetime", question.since);
   expect(askedCard.querySelector(".ihead .when")).toHaveTextContent(/^3m ago$/);
 
@@ -224,6 +225,9 @@ test("a run with two waits shows a card for each, newest first, and Needs you co
   expect(within(cards[0] as HTMLElement).getByRole("textbox", { name: "Your answer" })).toHaveAttribute("placeholder", "Your answer goes to implement.2");
   expect(within(cards[1] as HTMLElement).getByText(QUESTION)).toBeInTheDocument();
   expect(within(cards[1] as HTMLElement).getByRole("textbox", { name: "Your answer" })).toHaveAttribute("placeholder", "Your answer goes to review.1");
+  // A step that names no agent draws the first letter of the step, as the run view does.
+  const drawn = (cards[0] as HTMLElement).querySelector(".ihead svg.av");
+  expect(drawn?.isEqualNode(avatarOf(IMPLEMENTER, 22, "I")), drawn?.outerHTML).toBe(true);
 });
 
 test("each of two cards of one run answers its own entry", async () => {

@@ -42,6 +42,18 @@ export const avatars: Record<string, Avatar> = {
 
 const NO_TOOLS = { allow: [], deny: [] };
 
+/** The avatar lines of E's agent files, as each file writes it. */
+const AVATAR_LINES: Record<string, string> = {
+  implementer: "avatar: { shape: blob, color: sage }",
+  reviewer: "avatar: { shape: hex, color: lavender }",
+  verifier: "avatar: { shape: square, color: teal }",
+  writer: "avatar: { shape: drop, color: rose }",
+  "codex-fixer": 'avatar = { shape = "circle", color = "olive" }',
+};
+
+/** An agent's avatar as GET /agents/<name> answers it: both keys set by its line, so none picked from the name (decision 101). */
+const viewAvatar = (name: string): AgentView["avatar"] => ({ ...(avatars[name] as Avatar), picked: { shape: false, color: false }, line: AVATAR_LINES[name] as string });
+
 /** The one line of each of E's workflows, as GET /catalog gives it. */
 const DESCRIBE = {
   "implement-ticket": "Implement a ticket until its tests pass and a reviewer approves, verify it, and commit",
@@ -61,7 +73,7 @@ export const agentViews: Record<string, AgentView> = {
     file: `${USER}/.claude/agents/implementer.md`,
     harness: "claude",
     description: "Builds one ticket, tests first, and answers its reviewer until nothing blocks",
-    avatar: avatars.implementer as Avatar,
+    avatar: viewAvatar("implementer"),
     model: "sonnet",
     effort: "medium",
     skills: ["implementing", "writing-tests"],
@@ -77,7 +89,7 @@ export const agentViews: Record<string, AgentView> = {
     file: `${USER}/.claude/agents/reviewer.md`,
     harness: "claude",
     description: "Reviews one change with a fresh context and says what blocks it",
-    avatar: avatars.reviewer as Avatar,
+    avatar: viewAvatar("reviewer"),
     model: "opus",
     effort: "high",
     skills: ["reviewing"],
@@ -93,7 +105,7 @@ export const agentViews: Record<string, AgentView> = {
     file: `${USER}/.claude/agents/verifier.md`,
     harness: "claude",
     description: "Tries each case the ticket names on the running result",
-    avatar: avatars.verifier as Avatar,
+    avatar: viewAvatar("verifier"),
     model: "sonnet",
     effort: "low",
     skills: ["qa-proof"],
@@ -108,7 +120,7 @@ export const agentViews: Record<string, AgentView> = {
     file: `${web.dir}/.claude/agents/writer.md`,
     harness: "claude",
     description: "Writes release notes and short announcements in the project's voice",
-    avatar: avatars.writer as Avatar,
+    avatar: viewAvatar("writer"),
     model: "sonnet",
     effort: "low",
     skills: ["release-notes"],
@@ -123,7 +135,7 @@ export const agentViews: Record<string, AgentView> = {
     file: `${USER}/.codex/agents/codex-fixer.toml`,
     harness: "codex",
     description: "Fixes a failing test with Codex",
-    avatar: avatars["codex-fixer"] as Avatar,
+    avatar: viewAvatar("codex-fixer"),
     model: "gpt-5.5-codex",
     effort: "medium",
     skills: [],
@@ -135,10 +147,10 @@ export const agentViews: Record<string, AgentView> = {
   },
 };
 
-/** An agent's row of GET /catalog: its view without the view's own fields. */
+/** An agent's row of GET /catalog: its view without the view's own fields, and its avatar alone. */
 function agentRowOf(view: AgentView): AgentRow {
   const { name, file, harness, description, avatar, model } = view;
-  return { name, file, harness, avatar, ...(description ? { description } : {}), ...(model ? { model } : {}) };
+  return { name, file, harness, avatar: { shape: avatar.shape, color: avatar.color }, ...(description ? { description } : {}), ...(model ? { model } : {}) };
 }
 
 // ── Workflows ──────────────────────────────────────────────────────────────────────────────────
@@ -155,7 +167,7 @@ function agentStep(id: string, agent: string, exits: ExitView[], more: Partial<S
   const view = agentViews[agent];
   return step(id, "agent", exits, {
     agent,
-    avatar: view?.avatar ?? { shape: "blob", color: "slate" },
+    avatar: view ? { shape: view.avatar.shape, color: view.avatar.color } : { shape: "blob", color: "slate" },
     harness: view?.harness ?? "claude",
     ...(view?.model ? { model: view.model } : {}),
     ...(view?.effort ? { effort: view.effort } : {}),

@@ -2,11 +2,16 @@
 // its entry at work and the first line of its result or reason, what waits has the time it began
 // and the avatar of the agent that asks, the catalog's rows count each workflow's problems and
 // warnings and give each agent's model, an agent's view names the workflows that use it, a
-// workflow's view has its file's text, and GET /health names the person's home folder.
+// workflow's view has its file's text, and GET /health names the person's home folder. Then
+// decisions 101 to 103: an agent's avatar says which keys sous picked and carries the line as
+// written, a question carries the name of its agent, and the catalog of a missing folder is a 404.
 
 import assert from "node:assert/strict";
 import { homedir } from "node:os";
+import { join } from "node:path";
 import { test } from "node:test";
+import { SousError } from "@sous-run/sdk";
+import { pickAvatar } from "../src/avatar.js";
 import { readEntry } from "../src/entries.js";
 import { startRun } from "../src/runs.js";
 import { runRows, runView } from "../src/views.js";
@@ -72,8 +77,19 @@ test("an approval that waits has the time the run entered its step, and no avata
   assert.equal(await w.settled(id), "waiting");
 
   const [wait] = runView(w.home, id).waits;
-  assert.deepEqual([wait!.kind, wait!.entry, wait!.since, "avatar" in wait!], ["approval", "ship.1", readEntry(w.run(id), "ship.1")!.startedAt, false]);
+  assert.deepEqual([wait!.kind, wait!.entry, wait!.since, "avatar" in wait!, "agent" in wait!], ["approval", "ship.1", readEntry(w.run(id), "ship.1")!.startedAt, false, false]);
   assert.deepEqual(runRows(w.home)[0]!.waits, [wait]);
+});
+
+test("a question of a step that names an agent carries the agent's name, so a needs card draws its letter from it (decision 102)", async (t) => {
+  const w = world(t, [{ match: "Review it", calls: [ask("Which branch?")] }]);
+  const { id } = startRun(w.home, plan("review", [agent("check", "Review it.", { settings: { agent: "critic", avatar: TEAL } })]), { project: w.projectDir });
+  assert.equal(await w.settled(id), "waiting");
+
+  const view = runView(w.home, id);
+  const asked = view.events.find((event) => event.kind === "question")!;
+  assert.deepEqual(view.waits, [{ kind: "question", entry: "check.1", text: "Which branch?", since: asked.at, avatar: TEAL, agent: "critic" }]);
+  assert.deepEqual(runRows(w.home)[0]!.waits, view.waits);
 });
 
 test("the catalog's rows count each workflow's problems and warnings and give each agent's model, an agent names the workflows that use it, and a workflow has its text", async (t) => {
@@ -125,6 +141,57 @@ test("the catalog's rows count each workflow's problems and warnings and give ea
   const view = await client.catalog.workflow("fix", { project: w.projectDir });
   assert.equal(view.source, fix.replace(TOKEN, "[REDACTED]"));
   assert.deepEqual([view.problems, view.warnings], [[], []]);
+});
+
+test("a workflow's defaults.agent names the agent for each agent step that names none, so the agent's view counts it", async (t) => {
+  const w = world(t);
+  write(w.projectDir, {
+    ".sous/workflows/fix.yaml": "description: Fix with the default.\ndefaults:\n  agent: fixer\nsteps:\n  - id: a\n    prompt: Fix it.\n  - id: b\n    agent: reviewer\n    prompt: Review.\n",
+    ".sous/workflows/plain.yaml": "steps:\n  - id: a\n    prompt: Do a.\n",
+    ".sous/agents/fixer.md": "---\ndescription: Fixes bugs.\n---\nYou fix bugs.\n",
+    ".sous/agents/reviewer.md": "---\ndescription: Reviews.\n---\nYou review.\n",
+  });
+  const { client } = await server(t, w);
+  assert.deepEqual((await client.catalog.agent("fixer", { project: w.projectDir })).usedBy, [{ name: "fix", description: "Fix with the default." }]);
+  assert.deepEqual((await client.catalog.agent("reviewer", { project: w.projectDir })).usedBy, [{ name: "fix", description: "Fix with the default." }]);
+});
+
+test("an agent's avatar says which keys sous picked from the name, and carries the avatar line as its file writes it (decision 101)", async (t) => {
+  const w = world(t);
+  write(w.projectDir, {
+    ".claude/agents/set.md": "---\ndescription: Set.\navatar: { shape: hex, color: teal }   \n---\nYou are set.\n",
+    ".claude/agents/half.md": "---\navatar: { shape: square, color: pink }\n---\nYou are half.\n",
+    ".claude/agents/bare.md": "---\ndescription: Bare.\n---\nYou are bare.\n",
+    ".codex/agents/tom.toml": 'developer_instructions = "You are tom."\navatar = { color = "rose" }\n\n[mcp_servers.docs]\nurl = "https://example.com"\n',
+    ".sous/agents/own.md": "---\ndescription: Own.\navatar: { shape: drop }\n---\nYou are own.\n",
+  });
+  const { client } = await server(t, w);
+  const avatar = async (name: string) => (await client.catalog.agent(name, { project: w.projectDir })).avatar;
+
+  assert.deepEqual(await avatar("set"), { shape: "hex", color: "teal", picked: { shape: false, color: false }, line: "avatar: { shape: hex, color: teal }" });
+  assert.deepEqual(await avatar("half"), { shape: "square", color: pickAvatar("half").color, picked: { shape: false, color: true }, line: "avatar: { shape: square, color: pink }" });
+  assert.deepEqual(await avatar("bare"), { ...pickAvatar("bare"), picked: { shape: true, color: true } });
+  assert.deepEqual(await avatar("tom"), { shape: pickAvatar("tom").shape, color: "rose", picked: { shape: true, color: false }, line: 'avatar = { color = "rose" }' });
+  assert.deepEqual(await avatar("own"), { shape: "drop", color: pickAvatar("own").color, picked: { shape: false, color: true }, line: "avatar: { shape: drop }" });
+
+  // The catalog's rows keep the avatar alone.
+  const rows = (await client.catalog({ project: w.projectDir })).agents;
+  assert.deepEqual(rows.find((row) => row.name === "set")?.avatar, { shape: "hex", color: "teal" });
+});
+
+test("GET /catalog of a folder that is not there answers 404 and says so (decision 103)", async (t) => {
+  const w = world(t);
+  const { client } = await server(t, w);
+  const gone = join(w.dir, "gone");
+  write(w.dir, { "a-file": "Not a folder.\n" });
+  for (const project of [gone, join(w.dir, "a-file")]) {
+    await assert.rejects(client.catalog({ project }), (thrown: unknown) => {
+      assert.ok(thrown instanceof SousError, String(thrown));
+      assert.deepEqual([thrown.status, thrown.message], [404, `There is no folder at ${project}.`]);
+      return true;
+    });
+  }
+  assert.ok((await client.catalog({ project: w.projectDir })).harnesses.length, "a folder that is there still has its catalog");
 });
 
 test("GET /health names the person's home folder", async (t) => {

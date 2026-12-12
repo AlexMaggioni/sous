@@ -109,6 +109,7 @@ test("sous takes the body, model, effort, tools, skills and avatar of a Claude C
     instructions: "You help.",
     defaults: { effort: "high", skills: ["tdd", "review"], tools: { allow: ["Read", "Bash"], deny: ["WebSearch"] } },
     avatar: pickAvatar("helper"),
+    picked: { shape: true, color: true },
     problems: [],
   });
 });
@@ -176,6 +177,7 @@ test("a sous agent file is read as strict YAML with the keys of design 4.1", (t)
     instructions: "You are s.",
     defaults: { model: "gpt-5.5", mcp_servers: { api: { url: "https://api.example.com", headers: { Authorization: "Bearer ${API_TOKEN}" } } } },
     avatar: pickAvatar("s"),
+    picked: { shape: true, color: true },
     problems: [],
   });
   const loose = join(project, ".sous/agents/loose.md");

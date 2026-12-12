@@ -21,8 +21,19 @@ export function runRow(id: string, title: string, status: ShownStatus): RunRow {
   };
 }
 
-/** The first line of a run's result or reason, as a row has it. */
-const firstLine = (text: string) => text.trim().split("\n")[0]!.trim();
+/** The text with its Markdown marks taken out, as the engine's markdown.ts plain() does. */
+function plain(text: string): string {
+  return text
+    .replace(/^ {0,3}(`{3,}|~{3,}).*$/gm, "")
+    .replace(/^ {0,3}(#{1,6}\s+|>\s?)/gm, "")
+    .replace(/\[([^\]\n]+)\]\((https?:\/\/[^\s)]+)\)/g, "$1")
+    .replace(/(\*\*|__)(?=\S)([^\n]*?\S)\1/g, "$2")
+    .replace(/(^|[\s(])\*(?=\S)([^*\n]*?\S)\*(?=$|[\s).,;:!?])/gm, "$1$2")
+    .replace(/`([^`\n]+)`/g, "$1");
+}
+
+/** The first line of a run's result or reason, as a row has it: its Markdown marks out, as the engine cuts it. */
+const firstLine = (text: string) => plain(text).trim().split("\n")[0]!.trim();
 
 /** A run view's row, as GET /runs lists it: its result and its reason cut to their first line. */
 export function rowOf(view: RunView): RunRow {
@@ -50,7 +61,9 @@ export function rowOf(view: RunView): RunRow {
  * out, each project of a run once, the newest run's first), the catalog of GET /catalog by project
  * dir ("" for the user's, and a project with none of its own answers the user's), the answer of a
  * detail read such as /agents/writer?project=%2Fwork%2Fweb by its path after /api/v1, the
- * status of a detail path that is not 200, and the answer of GET /health (left out, HEALTH).
+ * status of a detail path that is not 200, the folders that are not there, whose GET
+ * /catalog?project=<dir> answers 404 as the engine does (decision 103), and the answer of GET
+ * /health (left out, HEALTH).
  */
 export interface World {
   health?: Health;
@@ -59,6 +72,7 @@ export interface World {
   catalogs?: Record<string, Catalog>;
   details?: Record<string, unknown>;
   statuses?: Record<string, number>;
+  gone?: string[];
 }
 
 /** The world with these runs, newest first, and no catalog. */
@@ -128,7 +142,9 @@ function serveV1(method: string, path: string, world: World, serves: Serves): Re
     if (route === "/health") return json(200, world.health ?? HEALTH);
     if (route === "/catalog") {
       const catalogs = world.catalogs ?? {};
-      return json(200, catalogs[url.searchParams.get("project") ?? ""] ?? catalogs[""] ?? NO_CATALOG);
+      const project = url.searchParams.get("project") ?? "";
+      if (world.gone?.includes(project)) return json(404, { error: `There is no folder at ${project}.` });
+      return json(200, catalogs[project] ?? catalogs[""] ?? NO_CATALOG);
     }
     if (/^\/(workflows|agents|skills|mcp)\//.test(route)) {
       const key = `${route}${url.search}`;

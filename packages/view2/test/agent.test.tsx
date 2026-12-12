@@ -15,6 +15,12 @@ afterEach(() => {
 
 const view = (name: string) => agentViews[name] as AgentView;
 
+/** An avatar as GET /agents/<name> answers it: the avatar, the keys sous picked from the name, and the line as written. */
+type ViewAvatar = AgentView["avatar"];
+
+/** The avatar of a half-bad line: its shape as written, and its color picked from the name in place of pink. */
+const HALF_BAD: ViewAvatar = { shape: "square", color: "teal", picked: { shape: false, color: true }, line: "avatar: { shape: square, color: pink }" };
+
 /** The person's home folder, from the server's home /home/me/.sous. */
 const HOME = "/home/me";
 
@@ -235,7 +241,7 @@ test("Edit is aria-disabled, and keyboard focus shows its hint", async () => {
 });
 
 test("the head draws the avatar as served, and a problem shows under sous check with the failed icon", async () => {
-  const avatar: Avatar = { shape: "square", color: "teal" };
+  const avatar = HALF_BAD;
   const problem = `${view("reviewer").file}: avatar color "pink" is not one of sage, lavender, teal, rose, olive, sand, slate, stone.`;
   const { container, main } = await agentPage({ ...view("reviewer"), avatar, problems: [problem] });
   expect(container.querySelector(".head .h-av svg.av g")?.outerHTML).toBe(drawn(avatar));
@@ -247,16 +253,16 @@ test("the head draws the avatar as served, and a problem shows under sous check 
   expect(sectionsAfterRows(container)).toEqual(["Instructions", "Used by 1", "sous check"]);
 });
 
-test("reviewer's avatar block: hex, lavender, its line, and 12 swatches with hex and lavender on", async () => {
+test("reviewer's avatar block: hex, lavender with no picked text, its line as written, and 12 swatches with hex and lavender on", async () => {
   const user = userEvent.setup();
   const reviewer = view("reviewer");
-  expect(reviewer.avatar).toEqual({ shape: "hex", color: "lavender" });
+  expect(reviewer.avatar).toEqual({ shape: "hex", color: "lavender", picked: { shape: false, color: false }, line: "avatar: { shape: hex, color: lavender }" });
   const { container } = await agentPage(reviewer);
   const dd = row(container, "Avatar");
   expect(dd.querySelector(".av-row svg.av g")?.outerHTML).toBe(drawn(reviewer.avatar));
   expect(lineOf(dd, "hex, lavender")).toBeInTheDocument();
-  expect(within(dd).getByText("avatar: { shape: hex, color: lavender }")).toHaveClass("mono");
-  // The served avatar does not say which key sous picked from the name, so the block says none.
+  expect(within(dd).getByText(reviewer.avatar.line as string)).toHaveClass("mono");
+  // The line sets both keys, so sous picked none from the name and the block says none.
   expect(within(dd).queryByText(/picked from the name/)).toBeNull();
 
   const group = within(dd).getByRole("group", { name: "Avatar shapes and colors" });
@@ -274,13 +280,14 @@ test("reviewer's avatar block: hex, lavender, its line, and 12 swatches with hex
   expect(await screen.findByText("Picking it here comes with editing", {}, { timeout: 2000 })).toBeInTheDocument();
 });
 
-test("a half-bad line shows the avatar as served, the line that sets it, and its problem under sous check", async () => {
-  const avatar: Avatar = { shape: "square", color: "teal" };
+test("a half-bad line shows its shape, the picked color, the line as written, and its problem under sous check", async () => {
+  const avatar = HALF_BAD;
   const problem = `${view("reviewer").file}: avatar color "pink" is not one of sage, lavender, teal, rose, olive, sand, slate, stone.`;
   const { container, main } = await agentPage({ ...view("reviewer"), avatar, problems: [problem] });
   const dd = row(container, "Avatar");
-  expect(lineOf(dd, "square, teal")).toBeInTheDocument();
-  expect(within(dd).getByText("avatar: { shape: square, color: teal }")).toHaveClass("mono");
+  expect(lineOf(dd, "square, teal, color picked from the name")).toBeInTheDocument();
+  expect(within(dd).getByText("color picked from the name", { exact: false })).toHaveClass("muted");
+  expect(within(dd).getByText("avatar: { shape: square, color: pink }")).toHaveClass("mono");
   expect(container.querySelector(".head .h-av svg.av g")?.outerHTML).toBe(drawn(avatar));
 
   const check = section(main, "sous check");
@@ -288,24 +295,24 @@ test("a half-bad line shows the avatar as served, the line that sets it, and its
   expect(failed.parentElement?.querySelector('svg[stroke="var(--fail)"]')).not.toBeNull();
 });
 
-test("a Claude agent shows its avatar's line in Claude's syntax", async () => {
-  const avatar: Avatar = { shape: "drop", color: "sand" };
+test("a Claude agent with no avatar line shows both keys picked and the line in Claude's syntax", async () => {
+  const avatar: ViewAvatar = { shape: "drop", color: "sand", picked: { shape: true, color: true } };
   const { container } = await agentPage({ ...view("reviewer"), avatar });
   const dd = row(container, "Avatar");
-  expect(lineOf(dd, "drop, sand")).toBeInTheDocument();
+  expect(lineOf(dd, "drop, sand, picked from the name")).toBeInTheDocument();
   expect(within(dd).getByText("avatar: { shape: drop, color: sand }")).toHaveClass("mono");
 });
 
-test("a Codex agent shows its avatar's line in Codex's syntax", async () => {
-  const avatar: Avatar = { shape: "circle", color: "olive" };
+test("a Codex agent with no avatar line shows the line in Codex's syntax, and one picked key", async () => {
+  const avatar: ViewAvatar = { shape: "circle", color: "olive", picked: { shape: true, color: false } };
   const { container } = await agentPage({ ...view("codex-fixer"), avatar });
   const dd = row(container, "Avatar");
-  expect(lineOf(dd, "circle, olive")).toBeInTheDocument();
+  expect(lineOf(dd, "circle, olive, shape picked from the name")).toBeInTheDocument();
   expect(within(dd).getByText('avatar = { shape = "circle", color = "olive" }')).toHaveClass("mono");
 });
 
 test("a stone agent marks its shape's swatch and no color swatch, since stone has none", async () => {
-  const avatar: Avatar = { shape: "hex", color: "stone" };
+  const avatar: ViewAvatar = { shape: "hex", color: "stone", picked: { shape: false, color: false } };
   const { container } = await agentPage({ ...view("reviewer"), avatar });
   const group = within(row(container, "Avatar")).getByRole("group", { name: "Avatar shapes and colors" });
   const swatches = [...group.querySelectorAll(".sw")];

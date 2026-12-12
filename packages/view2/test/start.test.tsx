@@ -281,6 +281,27 @@ test("Another folder reads the catalog of the folder typed, so a fresh project's
   expect(await started()).toEqual({ project: fresh, workflow: "deploy-preview", inputs: {} });
 });
 
+test("Another folder that is not there says so under Folder, and a folder that is there does not (decision 103)", async () => {
+  const user = userEvent.setup();
+  const gone = "/work/gone";
+  const main = await start("?size=workflow", { ...catalogWorld(), gone: [gone] });
+  await pick(user, main, "Project", "Another folder");
+  await waitFor(() => expect(main.getByRole("combobox", { name: "Workflow" })).toHaveTextContent("triage"));
+  expect(main.queryByText(/There is no folder at/)).toBeNull();
+
+  const folder = main.getByRole("textbox", { name: "Folder" });
+  await user.type(folder, gone);
+  await waitFor(() => expect(fetched).toContain(`/api/v1/catalog?project=${encodeURIComponent(gone)}`), { timeout: 2000 });
+  const said = await main.findByText(`There is no folder at ${gone}.`);
+  // It shows under the Folder field, with the field's hint.
+  expect(said.closest(".field")).toBe(folder.closest(".field"));
+
+  await user.clear(folder);
+  await user.type(folder, "/work/fresh");
+  await waitFor(() => expect(fetched).toContain(`/api/v1/catalog?project=${encodeURIComponent("/work/fresh")}`), { timeout: 2000 });
+  await waitFor(() => expect(main.queryByText(/There is no folder at/)).toBeNull());
+});
+
 test("with no project yet, Start opens on Another folder", async () => {
   const user = userEvent.setup();
   const main = await start("?size=session", { projects: [] });

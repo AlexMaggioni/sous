@@ -1,0 +1,165 @@
+// The server asks each program for its models at most once in five minutes, and calls that come
+// at the same time share the one answer (decision 100). The unit tests drive offerReader with fake
+// harnesses that count their lists. The catalog test runs the fakes through scripts that log each
+// launch, so it counts how often GET /catalog starts each program.
+
+import assert from "node:assert/strict";
+import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { test } from "node:test";
+import type { Harness } from "@sous-run/harnesses";
+import { modelLists, offerReader, type Program } from "../src/settings.js";
+import { write } from "./helpers/files.js";
+import { server } from "./helpers/server.js";
+import { world, type World } from "./helpers/world.js";
+
+const FIVE_MINUTES = 5 * 60_000;
+
+/** A harness of a program at `path` that counts each list it gives, and gives what `list` gives. */
+function counted(path: string, list: () => Promise<string[]>): { harness: Harness; asked: () => number } {
+  let asked = 0;
+  const harness = {
+    find: () => ({ path, source: "config" }),
+    version: async () => ({ version: "2.1.330" }),
+    models: async () => {
+      asked++;
+      return list();
+    },
+  } as unknown as Harness;
+  return { harness, asked: () => asked };
+}
+
+/** A promise and the function that settles it. */
+function gate<T>(): { promise: Promise<T>; open: (value: T) => void } {
+  let open!: (value: T) => void;
+  const promise = new Promise<T>((resolve) => (open = resolve));
+  return { promise, open };
+}
+
+test("two readers that share the lists ask a program once, and calls that come while it answers share its one answer", async () => {
+  const answer = gate<string[]>();
+  const claude = counted("/bin/claude", () => answer.promise);
+  const lists = modelLists();
+  const one = offerReader(() => claude.harness, lists);
+  const two = offerReader(() => claude.harness, lists);
+
+  const waiting = Promise.all([one({ claude: "models" }), two({ claude: "models" }), one({ claude: "models" })]);
+  // Each reader waits for the version first, so let them reach the list before it answers.
+  await new Promise((resolve) => setImmediate(resolve));
+  answer.open(["opus", "sonnet"]);
+  assert.deepEqual(await waiting, [1, 2, 3].map(() => ({ claude: { models: ["opus", "sonnet"] } })));
+  assert.equal(claude.asked(), 1);
+
+  assert.deepEqual(await two({ claude: "models" }), { claude: { models: ["opus", "sonnet"] } });
+  assert.deepEqual(await offerReader(() => claude.harness, lists)({ claude: "models" }), { claude: { models: ["opus", "sonnet"] } });
+  assert.equal(claude.asked(), 1, "a list that came is kept for the next readers");
+});
+
+test("a list is kept five minutes from when it was asked, then asked again", async () => {
+  let now = 1_000_000;
+  let calls = 0;
+  const claude = counted("/bin/claude", async () => [`list ${++calls}`]);
+  const read = offerReader(() => claude.harness, modelLists(() => now));
+
+  assert.deepEqual(await read({ claude: "models" }), { claude: { models: ["list 1"] } });
+  now += FIVE_MINUTES - 1;
+  assert.deepEqual(await read({ claude: "models" }), { claude: { models: ["list 1"] } });
+  assert.equal(claude.asked(), 1);
+  now += 1;
+  assert.deepEqual(await read({ claude: "models" }), { claude: { models: ["list 2"] } });
+  assert.equal(claude.asked(), 2);
+});
+
+test("a list that failed is an empty offer, and the next call asks again", async () => {
+  let fail = true;
+  const codex = counted("/bin/codex", async () => {
+    if (fail) throw new Error("Codex gave no list of its models in 20 seconds.");
+    return ["gpt-5.5"];
+  });
+  const lists = modelLists();
+  assert.deepEqual(await offerReader(() => codex.harness, lists)({ codex: "models" }), { codex: {} });
+  fail = false;
+  assert.deepEqual(await offerReader(() => codex.harness, lists)({ codex: "models" }), { codex: { models: ["gpt-5.5"] } });
+  assert.equal(codex.asked(), 2);
+});
+
+test("lists are kept by program and by the program's file, so another file is asked on its own", async () => {
+  const lists = modelLists();
+  const first = counted("/one/claude", async () => ["opus"]);
+  const second = counted("/two/claude", async () => ["haiku"]);
+  const codex = counted("/one/claude", async () => ["gpt-5.5"]);
+  const harnesses: Record<string, Harness> = { a: first.harness, b: second.harness };
+  const read = (which: string) => offerReader((program: Program) => (program === "codex" ? codex.harness : harnesses[which]!), lists);
+
+  assert.deepEqual(await read("a")({ claude: "models", codex: "models" }), { claude: { models: ["opus"] }, codex: { models: ["gpt-5.5"] } });
+  assert.deepEqual(await read("b")({ claude: "models" }), { claude: { models: ["haiku"] } });
+  assert.deepEqual(await read("a")({ claude: "models" }), { claude: { models: ["opus"] } });
+  assert.deepEqual([first.asked(), second.asked(), codex.asked()], [1, 1, 1]);
+});
+
+/** What a logged launch did: asked the version, asked about the login, or anything else, which lists the models. */
+const kindOf = (args: string) => (args === "--version" ? "version" : /^(auth|login) /.test(args) ? "login" : "models");
+
+/**
+ * Points config.json at scripts in `folder` of the world that log each launch's arguments, then run
+ * the fakes. Gives a function that counts the launches since, by program and kind.
+ */
+function countLaunches(w: World, folder: string): () => Record<Program, Record<string, number>> {
+  const config = JSON.parse(readFileSync(w.home.config, "utf8")) as { claudePath: string; codexPath: string };
+  const dir = join(w.dir, folder);
+  mkdirSync(dir);
+  const script = (program: Program, fake: string) => {
+    const file = join(dir, program);
+    writeFileSync(file, `#!/bin/sh\nprintf '%s\\n' "$*" >> '${file}.log'\nexec '${fake}' "$@"\n`);
+    chmodSync(file, 0o755);
+    return file;
+  };
+  writeFileSync(w.home.config, JSON.stringify({ ...config, claudePath: script("claude", config.claudePath), codexPath: script("codex", config.codexPath) }));
+  const launches = (program: Program) => {
+    const log = join(dir, `${program}.log`);
+    const counts: Record<string, number> = {};
+    for (const args of existsSync(log) ? readFileSync(log, "utf8").split("\n").filter(Boolean) : []) counts[kindOf(args)] = (counts[kindOf(args)] ?? 0) + 1;
+    return counts;
+  };
+  return () => ({ claude: launches("claude"), codex: launches("codex") });
+}
+
+test("two catalog calls in a row, and two at once, start each program once for its models, though each workflow names a model", async (t) => {
+  const w = world(t);
+  write(w.projectDir, {
+    ".sous/workflows/opus.yaml": "steps:\n  - id: a\n    prompt: Do a.\n    model: opus\n",
+    ".sous/workflows/haiku.yaml": "steps:\n  - id: a\n    prompt: Do a.\n    model: haiku\n  - id: b\n    prompt: Do b.\n    model: sonnet\n",
+    ".sous/workflows/codex.yaml": "steps:\n  - id: a\n    prompt: Do a.\n    harness: codex\n    model: gpt-fake\n",
+    ".sous/workflows/fixer.yaml": "steps:\n  - id: a\n    agent: fixer\n    prompt: Fix it.\n",
+    ".sous/agents/fixer.md": "---\ndescription: Fixes bugs.\nmodel: sonnet\n---\nYou fix bugs.\n",
+  });
+  const { client } = await server(t, w);
+  const project = { project: w.projectDir };
+
+  const inRow = countLaunches(w, "in-a-row");
+  const first = await client.catalog(project);
+  await client.catalog(project);
+  // Each model a workflow names is one the fakes list, so each workflow checks clean.
+  assert.deepEqual(
+    first.workflows.map((row) => [row.name, row.problems, row.warnings]),
+    ["codex", "fixer", "haiku", "opus"].map((name) => [name, 0, 0]),
+  );
+  assert.deepEqual(
+    first.harnesses.map((row) => [row.name, row.ready]),
+    [
+      ["claude", true],
+      ["codex", true],
+    ],
+  );
+  const counts = inRow();
+  assert.deepEqual([counts.claude.models, counts.codex.models], [1, 1], JSON.stringify(counts));
+  assert.deepEqual([counts.claude.version, counts.codex.version], [1, 1], JSON.stringify(counts));
+
+  // New scripts are new program files, so their lists are not kept yet.
+  const atOnce = countLaunches(w, "at-once");
+  const both = await Promise.all([client.catalog(project), client.catalog(project)]);
+  assert.deepEqual(both[1].workflows, both[0].workflows);
+  const shared = atOnce();
+  assert.deepEqual([shared.claude.models, shared.codex.models], [1, 1], JSON.stringify(shared));
+  assert.deepEqual([shared.claude.version, shared.codex.version], [1, 1], JSON.stringify(shared));
+});
