@@ -1,0 +1,77 @@
+name: ticket
+description: Plan a ticket, get the plan approved, implement it behind a test script, review it from two sides at once, and wrap it up.
+inputs:
+  ticket:
+    type: string
+    required: true
+    description: The ticket to deliver, as text.
+context: |
+  You work on the repository in your folder. This run delivers one ticket:
+
+  {{ticket}}
+defaults:
+  model: sonnet
+steps:
+  - id: plan
+    agent: planner
+    prompt: Read the code the ticket touches and write the plan.
+    outputs:
+      plan.md: The plan, as numbered steps, each with the files it changes and how to test it.
+
+  - id: approve-plan
+    approval: Read the plan. Approve it, or send it back with a note.
+    inputs: [plan/plan.md]
+    to:
+      - step: implement
+        name: approve
+      - step: plan
+        name: revise
+        when: The plan needs changes. The note says which.
+
+  - id: implement
+    agent: implementer
+    prompt: Implement the plan with its tests, then commit your work on this branch.
+    inputs: [plan/plan.md]
+    handoff:
+      - .sous/scripts/tests.sh
+    max_entries: 3
+
+  - id: review
+    parallel:
+      - id: correctness
+        agent: reviewer
+        prompt: Review the last commits for bugs against the plan. Change no file.
+        inputs: [plan/plan.md]
+        outputs:
+          findings.md: Each blocker with its file and line, or "No blockers."
+      - id: tests
+        agent: reviewer
+        prompt: Review the tests of the last commits. Name each behavior of the plan no test covers. Change no file.
+        inputs: [plan/plan.md]
+        outputs:
+          findings.md: Each missing test, or "No blockers."
+
+  - id: decide
+    agent: reviewer
+    fresh: true
+    prompt: Read both findings files and decide whether the change can ship.
+    inputs: [review/correctness/findings.md, review/tests/findings.md]
+    outputs:
+      verdict.json:
+        description: Your decision.
+        schema:
+          type: object
+          required: [ship, blockers]
+          properties:
+            ship: { type: boolean }
+            blockers: { type: array, items: { type: string } }
+    to:
+      - step: implement
+        when: A finding is a blocker. Your message lists each one.
+      - step: wrap-up
+        when: No finding is a blocker.
+
+  - id: wrap-up
+    workflow: wrap-up
+    with:
+      ticket: "{{ticket}}"

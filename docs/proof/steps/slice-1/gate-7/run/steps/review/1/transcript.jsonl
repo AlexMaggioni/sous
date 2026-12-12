@@ -1,0 +1,4 @@
+{"turn":1,"role":"user","kind":"text","text":"This is a test of a loop with a cap, so follow these rules exactly and do not judge the work. Look at the line \"This is entry N\" of this message. If N is 1, call the tool handoff with to \"work\" and the message \"Do one more pass.\" If N is 2 or more, call the tool handoff with to \"done\" and the message \"SHIPPED after entry N.\" Do nothing else.\n","at":1797034426130}
+{"turn":1,"role":"assistant","kind":"toolCall","text":"{\"message\":\"Do one more pass.\",\"to\":\"work\"}","toolName":"mcp__sous__handoff","at":1797034429692}
+{"turn":1,"role":"tool","kind":"toolResult","text":"Handed off. The run goes to the step work. End your turn now: nothing you write after this reaches anyone.","at":1797034429784}
+{"turn":1,"role":"assistant","kind":"text","text":"Handed off to the work step with \"Do one more pass.\"","at":1797034431584}

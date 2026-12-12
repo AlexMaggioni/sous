@@ -1,0 +1,62 @@
+{
+  "format": "steps-1",
+  "id": "20261211-191816-eb7a",
+  "status": "done",
+  "createdAt": "2026-12-12T00:18:16.984Z",
+  "title": "asking",
+  "projectDir": "/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa1-gate-9.GINZ7D/project",
+  "folder": "/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa1-gate-9.GINZ7D/home/worktrees/20261211-191816-eb7a",
+  "place": "worktree",
+  "branch": "sous/20261211-191816-eb7a",
+  "workflow": {
+    "name": "asking",
+    "file": "/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa1-gate-9.GINZ7D/project/.sous/workflows/asking.yaml"
+  },
+  "inputs": {},
+  "plan": {
+    "name": "asking",
+    "steps": [
+      {
+        "kind": "agent",
+        "id": "decide",
+        "exits": [
+          {
+            "name": "done",
+            "to": "done"
+          }
+        ],
+        "inputs": [],
+        "prompt": "You need a code word that only the person who started this run knows. You cannot find it anywhere else, so do not look for it. Call the tool ask with the question \"What is the code word?\", then end your turn. When the answer comes, call the tool handoff with the message \"WORD: \" followed by the answer. If the reply to ask says that nobody is available, call the tool handoff with the message \"WORD: NONE\" at once.\n",
+        "session": "decide",
+        "fresh": false,
+        "settings": {
+          "harness": "claude",
+          "model": "haiku",
+          "effort": "low",
+          "avatar": {
+            "shape": "square",
+            "color": "sage"
+          }
+        },
+        "outputs": [],
+        "handoff": [],
+        "helpers": {
+          "mode": "on",
+          "max": 8,
+          "depth": 2
+        }
+      }
+    ]
+  },
+  "handsOff": true,
+  "startCommit": "638c2db84878716457f42185f99cde0944480400",
+  "worktrees": [
+    {
+      "folder": "/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa1-gate-9.GINZ7D/home/worktrees/20261211-191816-eb7a",
+      "branch": "sous/20261211-191816-eb7a"
+    }
+  ],
+  "pid": 37045,
+  "endedAt": "2026-12-12T00:18:27.110Z",
+  "result": "WORD: NONE"
+}

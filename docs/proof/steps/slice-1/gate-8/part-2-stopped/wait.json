@@ -1,0 +1,8 @@
+{
+  "id": "20261211-191749-2ff2",
+  "status": "stopped",
+  "reason": "The worker got SIGTERM, from sous stop or by hand.",
+  "waits": [],
+  "artifacts": [],
+  "scripts": []
+}

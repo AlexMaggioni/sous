@@ -1,0 +1,109 @@
+{
+  "format": "steps-1",
+  "id": "20261211-191313-b9c8",
+  "status": "done",
+  "createdAt": "2026-12-12T00:13:13.213Z",
+  "title": "publish",
+  "projectDir": "/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa1-gate-6.wbl2WI/project",
+  "folder": "/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa1-gate-6.wbl2WI/home/worktrees/20261211-191313-b9c8",
+  "place": "worktree",
+  "branch": "sous/20261211-191313-b9c8",
+  "workflow": {
+    "name": "publish",
+    "file": "/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa1-gate-6.wbl2WI/project/.sous/workflows/publish.yaml"
+  },
+  "inputs": {},
+  "plan": {
+    "name": "publish",
+    "steps": [
+      {
+        "kind": "agent",
+        "id": "draft",
+        "exits": [
+          {
+            "name": "check",
+            "to": "check"
+          }
+        ],
+        "inputs": [],
+        "prompt": "Call the tool handoff once and do nothing else. Its message is \"DRAFT, entry N\", where N is the entry number of this step from the line \"This is entry N\" of this message. If this message holds a note from the person, add a second line to your message: \"Note: \" and the note, word for word.\n",
+        "session": "draft",
+        "fresh": false,
+        "settings": {
+          "harness": "claude",
+          "model": "haiku",
+          "effort": "low",
+          "avatar": {
+            "shape": "square",
+            "color": "sand"
+          }
+        },
+        "outputs": [],
+        "handoff": [],
+        "helpers": {
+          "mode": "on",
+          "max": 8,
+          "depth": 2
+        }
+      },
+      {
+        "kind": "approval",
+        "id": "check",
+        "exits": [
+          {
+            "name": "ship",
+            "to": "publish"
+          },
+          {
+            "name": "revise",
+            "to": "draft",
+            "when": "The draft needs changes. The note says which."
+          }
+        ],
+        "inputs": [],
+        "text": "Read the draft. Ship it, or send it back with a note."
+      },
+      {
+        "kind": "agent",
+        "id": "publish",
+        "exits": [
+          {
+            "name": "done",
+            "to": "done"
+          }
+        ],
+        "inputs": [],
+        "prompt": "Call the tool handoff once and do nothing else. Its message is the note the person wrote at the approval step, word for word.\n",
+        "session": "publish",
+        "fresh": false,
+        "settings": {
+          "harness": "claude",
+          "model": "haiku",
+          "effort": "low",
+          "avatar": {
+            "shape": "blob",
+            "color": "lavender"
+          }
+        },
+        "outputs": [],
+        "handoff": [],
+        "helpers": {
+          "mode": "on",
+          "max": 8,
+          "depth": 2
+        }
+      }
+    ]
+  },
+  "handsOff": true,
+  "startCommit": "b1ca5cdd37ec3668710ebdae3cdce77936a1e20a",
+  "worktrees": [
+    {
+      "folder": "/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa1-gate-6.wbl2WI/home/worktrees/20261211-191313-b9c8",
+      "branch": "sous/20261211-191313-b9c8"
+    }
+  ],
+  "pid": 10624,
+  "endedAt": "2026-12-12T00:13:38.397Z",
+  "result": "SHIP-NOTE-9327"
+}

@@ -1,0 +1,5 @@
+20261211-191313-b9c8  waiting  publish
+  draft  done  (draft.1 done)
+  check  waiting  (check.1 waiting)
+  publish  idle
+check.1 needs approval: Read the draft. Ship it, or send it back with a note. Exits: ship, revise.

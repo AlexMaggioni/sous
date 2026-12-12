@@ -1,0 +1,15 @@
+{"seq":1,"at":"2026-12-12T00:13:13.303Z","kind":"entered","frame":"","entry":"draft.1","step":"draft","stepKind":"agent"}
+{"seq":2,"at":"2026-12-12T00:13:17.450Z","kind":"handoff","frame":"","entry":"draft.1","exit":"check","to":"check","message":"DRAFT, entry 1","artifacts":[]}
+{"seq":3,"at":"2026-12-12T00:13:19.332Z","kind":"entered","frame":"","entry":"check.1","step":"check","stepKind":"approval","from":"draft.1","exit":"check"}
+{"seq":4,"at":"2026-12-12T00:13:19.332Z","kind":"approval","frame":"","entry":"check.1","text":"Read the draft. Ship it, or send it back with a note.","exits":["ship","revise"],"inputs":[]}
+{"seq":5,"at":"2026-12-12T00:13:20.809Z","kind":"status","frame":"","status":"waiting"}
+{"seq":6,"at":"2026-12-12T00:13:21.135Z","kind":"approved","frame":"","entry":"check.1","exit":"revise","note":"REVISE-NOTE-487"}
+{"seq":7,"at":"2026-12-12T00:13:21.239Z","kind":"entered","frame":"","entry":"draft.2","step":"draft","stepKind":"agent","from":"check.1","exit":"revise"}
+{"seq":8,"at":"2026-12-12T00:13:25.046Z","kind":"handoff","frame":"","entry":"draft.2","exit":"check","to":"check","message":"DRAFT, entry 2\nNote: REVISE-NOTE-487","artifacts":[]}
+{"seq":9,"at":"2026-12-12T00:13:27.212Z","kind":"entered","frame":"","entry":"check.2","step":"check","stepKind":"approval","from":"draft.2","exit":"check"}
+{"seq":10,"at":"2026-12-12T00:13:27.212Z","kind":"approval","frame":"","entry":"check.2","text":"Read the draft. Ship it, or send it back with a note.","exits":["ship","revise"],"inputs":[]}
+{"seq":11,"at":"2026-12-12T00:13:28.875Z","kind":"status","frame":"","status":"waiting"}
+{"seq":12,"at":"2026-12-12T00:13:29.060Z","kind":"approved","frame":"","entry":"check.2","exit":"ship","note":"SHIP-NOTE-9327"}
+{"seq":13,"at":"2026-12-12T00:13:29.163Z","kind":"entered","frame":"","entry":"publish.1","step":"publish","stepKind":"agent","from":"check.2","exit":"ship"}
+{"seq":14,"at":"2026-12-12T00:13:34.428Z","kind":"handoff","frame":"","entry":"publish.1","exit":"done","to":"done","message":"SHIP-NOTE-9327","artifacts":[]}
+{"seq":15,"at":"2026-12-12T00:13:38.397Z","kind":"status","frame":"","status":"done"}

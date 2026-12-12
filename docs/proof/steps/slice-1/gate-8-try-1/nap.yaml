@@ -1,0 +1,8 @@
+name: nap
+steps:
+  - id: nap
+    harness: claude
+    model: haiku
+    effort: low
+    prompt: |
+      Run the shell command "sleep 40; echo SLEPT" with your shell tool, and wait until it ends. Then call the tool handoff with the message "AWAKE". If your shell call was cut off before it ended, do not run it again: call the tool handoff with the message "AWAKE" at once.

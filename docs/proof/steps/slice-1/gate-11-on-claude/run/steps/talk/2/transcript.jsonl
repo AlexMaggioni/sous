@@ -1,0 +1,4 @@
+{"turn":1,"role":"user","kind":"text","text":"This is a test that counts tokens, so follow these rules exactly. Look at the line \"This is entry N\" of this message. If N is 1, call the tool ask with the question \"Which color?\", then end your turn. When the answer comes, call the tool handoff with the message \"COLOR: \" followed by the answer. If N is 2 or more, call the tool handoff with the message \"AGAIN\" at once. Do nothing else.\n","at":1797035018810}
+{"turn":1,"role":"assistant","kind":"toolCall","text":"{\"message\":\"AGAIN\",\"to\":\"other\"}","toolName":"mcp__sous__handoff","at":1797035019715}
+{"turn":1,"role":"tool","kind":"toolResult","text":"Handed off. The run goes to the step other. End your turn now: nothing you write after this reaches anyone.","at":1797035019808}
+{"turn":1,"role":"assistant","kind":"text","text":"Handed off to the step `other` with the message \"AGAIN\".","at":1797035020976}

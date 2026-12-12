@@ -1,0 +1,5 @@
+{"seq":1,"at":"2026-12-12T00:18:27.715Z","kind":"entered","frame":"","entry":"decide.1","step":"decide","stepKind":"agent"}
+{"seq":2,"at":"2026-12-12T00:18:30.327Z","kind":"question","frame":"","entry":"decide.1","text":"What is the code word?","to":"overseer"}
+{"seq":3,"at":"2026-12-12T00:18:32.869Z","kind":"answer","frame":"","entry":"decide.1","text":"MANGO-3162","by":"overseer"}
+{"seq":4,"at":"2026-12-12T00:18:33.493Z","kind":"handoff","frame":"","entry":"decide.1","exit":"done","to":"done","message":"WORD: MANGO-3162","artifacts":[]}
+{"seq":5,"at":"2026-12-12T00:18:39.310Z","kind":"status","frame":"","status":"done"}

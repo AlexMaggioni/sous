@@ -1,0 +1,29 @@
+{
+  "seen": 0,
+  "frames": {
+    "": {
+      "counts": {
+        "build": 1
+      },
+      "extra": {},
+      "sessions": {
+        "build": {
+          "id": "8958dee6-a075-4d67-a69a-8cf1bb1d5cd1"
+        }
+      },
+      "ended": {
+        "message": "second try",
+        "entry": "build.1"
+      }
+    }
+  },
+  "outbox": [
+    {
+      "seq": 6,
+      "at": "2026-12-12T00:13:02.241Z",
+      "kind": "status",
+      "frame": "",
+      "status": "done"
+    }
+  ]
+}

@@ -1,0 +1,19 @@
+name: spend
+steps:
+  - id: talk
+    harness: claude
+    model: haiku
+    effort: low
+    prompt: |
+      This is a test that counts tokens, so follow these rules exactly. Look at the line "This is entry N" of this message. If N is 1, call the tool ask with the question "Which color?", then end your turn. When the answer comes, call the tool handoff with the message "COLOR: " followed by the answer. If N is 2 or more, call the tool handoff with the message "AGAIN" at once. Do nothing else.
+  - id: other
+    harness: claude
+    model: haiku
+    effort: low
+    prompt: |
+      This is a test, so follow these rules exactly and do not judge anything. Look at the line "This is entry N" of this message. If N is 1, call the tool handoff with to "talk" and the message "BACK". If N is 2 or more, call the tool handoff with to "done" and the message "END". Do nothing else.
+    to:
+      - step: talk
+        when: This is entry 1.
+      - step: done
+        when: This is entry 2 or more.

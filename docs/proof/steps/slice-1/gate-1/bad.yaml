@@ -1,0 +1,95 @@
+name: bad
+colour: red
+steps:
+  - id: start
+    prompt: Start.
+    outputs:
+      plan.md: The plan.
+    to: again
+  - id: again
+    prompt: Again.
+    to: start
+  - id: unknown-key
+    prompt: A step with a key the schema does not have.
+    colour: blue
+  - id: wrong-type
+    prompt: A step with a value of the wrong type.
+    max_entries: many
+  - id: no-kind
+    inputs: [start/plan.md]
+  - id: two-kinds
+    prompt: Two kinds.
+    script: .sous/scripts/ok.sh
+  - id: to-nowhere
+    prompt: An exit to no step.
+    to: nowhere
+  - id: fail-nowhere
+    script: .sous/scripts/ok.sh
+    on_fail: nowhere-else
+  - id: inputs-nowhere
+    prompt: An input from no step.
+    inputs: [ghost/notes.md]
+  - id: twin
+    prompt: The first twin.
+  - id: twin
+    prompt: The second twin.
+  - id: same-names
+    prompt: Two exits of one name.
+    to:
+      - step: start
+        name: back
+      - step: again
+        name: back
+  - id: undeclared
+    prompt: An input its step does not declare.
+    inputs: [start/notes.md]
+  - id: missing-file
+    prompt: { file: prompts/missing.md }
+  - id: missing-script
+    script: .sous/scripts/missing.sh
+  - id: missing-workflow
+    workflow: missing-flow
+  - id: itself
+    workflow: bad
+  - id: ghost-agent
+    agent: ghost
+    prompt: An agent with no file.
+  - id: broken-agent
+    agent: broken
+    prompt: An agent file that does not parse.
+  - id: share-a
+    agent: alpha
+    session: shared
+    prompt: The first of a session two agents share.
+  - id: share-b
+    agent: beta
+    session: shared
+    prompt: The second of a session two agents share.
+  - id: share-c
+    harness: claude
+    session: across
+    prompt: The first of a session two harnesses share.
+  - id: share-d
+    harness: codex
+    session: across
+    prompt: The second of a session two harnesses share.
+  - id: nest
+    workflow: child
+    with:
+      other: a value for an input child lacks
+  - id: no-input
+    prompt: "Use {{nothing}}."
+  - id: bad-schema
+    prompt: A schema with a keyword outside 7.4.
+    outputs:
+      out.json:
+        description: The output.
+        schema:
+          type: string
+          pattern: "^a"
+  - id: bad-model
+    prompt: A model Claude Code does not offer.
+    model: no-such-model
+  - id: bad-effort
+    prompt: An effort Claude Code does not offer.
+    effort: extreme

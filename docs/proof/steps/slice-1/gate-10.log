@@ -1,0 +1,54 @@
+gate-10, 2026-12-11 19:18:40 EST
+SOUS=node /Users/alexmaggioni/.paradev/worktrees/sous/steps-qa1/packages/engine/dist/dev.js
+world: /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa1-gate-10.Na0EmW
+
+== the five layers
+ok   plan layers exit code: 0
+ok   the step layer wins: haiku/low
+ok   the agent layer wins: sonnet/medium
+ok   the workflow layer wins: opus/high
+ok   a model from the agent, an effort from the workflow: claude-haiku-4-5-20251001/high
+ok   plan bare exit code: 0
+ok   the project layer wins: claude-sonnet-4-6/xhigh
+ok   plan bare2 exit code: 0
+ok   the user layer wins: claude-opus-4-6/max
+
+== --set over all
+ok   plan layers --set model=claude-sonnet-5 --set effort=low exit code: 0
+ok   --set wins at s-step: claude-sonnet-5/low
+ok   --set wins at s-agent: claude-sonnet-5/low
+ok   --set wins at s-workflow: claude-sonnet-5/low
+ok   --set wins at s-mixed: claude-sonnet-5/low
+ok   plan layers --set s-step.model=fable --set s-agent.effort=max exit code: 0
+ok   --set s-step.model wins over the step: fable/low
+ok   --set s-agent.effort wins over the agent file: sonnet/max
+ok   a --set of other steps leaves s-workflow: opus/high
+ok   plan bare --set model=opus --set effort=medium exit code: 0
+ok   --set wins over the project layer: opus/medium
+ok   plan bare2 --set model=sonnet --set effort=low exit code: 0
+ok   --set wins over the user layer: sonnet/low
+ok   plan bare2 --set effort=high exit code: 0
+ok   a --set of effort alone leaves the user layer's model: claude-opus-4-6/high
+
+== a real turn on the user layer
+--   run 20261211-191855-4227: bare2
+--   wait 20261211-191855-4227 exited 0, status done
+--   kept the files of 20261211-191855-4227 in gate-10/run-user-layer
+ok   the run ended: done
+ok   run.json's plan takes the user layer: haiku/low
+--   Claude Code reported the model claude-haiku-5-5
+ok   Claude Code ran a haiku model
+
+== a real turn where --set wins over the step
+ok   plan setstep --set model=haiku --set effort=low exit code: 0
+ok   plan with --set: haiku/low
+--   run 20261211-191903-cd57: setstep --set model=haiku --set effort=low
+--   wait 20261211-191903-cd57 exited 0, status done
+--   kept the files of 20261211-191903-cd57 in gate-10/run-set
+ok   the run ended: done
+ok   run.json's plan takes --set over the step's sonnet/high: haiku/low
+ok   run.json's settings equal the plan's: {"harness":"claude","model":"haiku","effort":"low","avatar":{"shape":"hex","color":"slate"}}
+--   Claude Code reported the model claude-haiku-5-5
+ok   Claude Code ran a haiku model, not sonnet
+
+gate-10 passed: 33 checks

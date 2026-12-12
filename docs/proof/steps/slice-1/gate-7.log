@@ -1,0 +1,42 @@
+gate-7, 2026-12-11 19:13:38 EST
+SOUS=node /Users/alexmaggioni/.paradev/worktrees/sous/steps-qa1/packages/engine/dist/dev.js
+world: /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa1-gate-7.DxtrAP
+harnesses: work claude, review claude
+--   run 20261211-191338-a50f: capped
+--   wait 20261211-191338-a50f exited 6, status blocked
+{"status":"blocked","reason":"The step work was entered 1 times, its cap.","waits":[]}
+ok   the run blocked: blocked
+ok   wait exit code: 6
+ok   the reason: The step work was entered 1 times, its cap.
+ok   the entries before the block: work.1 review.1 
+ok   review.1 sent the work back: work.1>review review.1>work 
+ok   a blocked event has the reason
+20261211-191338-a50f  blocked  capped
+  work  done  (work.1 done)
+  review  blocked  (review.1 blocked)
+Reason: The step work was entered 1 times, its cap.
+ok   status shows the reason
+ok   the worker ended (pid 11871)
+--   worktree /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa1-gate-7.DxtrAP/home/worktrees/20261211-191338-a50f, branch sous/20261211-191338-a50f
+ok   the worktree is kept
+ok   the worktree's branch is kept
+ok   the worktree still has work.txt
+ok   state.json keeps work's session: e39aaec0-e131-418a-9bf5-a0f5fb034023
+ok   state.json keeps review's session: fa163ec9-be83-47e8-a39b-8059e4f06705
+== resume
+Run 20261211-191338-a50f goes on.
+ok   resume exit code: 0
+--   wait 20261211-191338-a50f exited 0, status done
+--   kept the files of 20261211-191338-a50f in gate-7/run
+ok   the run ended: done
+ok   wait exit code: 0
+ok   the entries: work.1 review.1 work.2 review.2 
+ok   work.2 is the one more entry
+ok   work.2 got review's message
+ok   work.2 continues work.1's session: e39aaec0-e131-418a-9bf5-a0f5fb034023
+ok   review.2 continues review.1's session: fa163ec9-be83-47e8-a39b-8059e4f06705
+ok   the worktree is the same: /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa1-gate-7.DxtrAP/home/worktrees/20261211-191338-a50f
+ok   work.txt has a line per entry of work: 2
+ok   the result
+
+gate-7 passed: 24 checks

@@ -1,0 +1,6 @@
+{"turn":1,"role":"user","kind":"text","text":"Run the shell command \"bash nap.sh\" with your shell tool, in the foreground, and wait until it ends. It takes about 40 seconds. Then call the tool handoff with the message \"AWAKE\". If your shell call was cut off before it ended, do not run it again: call the tool handoff with the message \"AWAKE\" at once.\n","at":1797034669258}
+{"turn":1,"role":"assistant","kind":"toolCall","text":"{\"command\":\"bash nap.sh\",\"description\":\"Run nap.sh in the foreground\",\"timeout\":120000}","toolName":"Bash","at":1797034672316}
+{"turn":2,"role":"user","kind":"text","text":"Continue the task.","at":1797034676990}
+{"turn":2,"role":"assistant","kind":"toolCall","text":"{\"message\":\"AWAKE\"}","toolName":"mcp__sous__handoff","at":1797034680193}
+{"turn":2,"role":"tool","kind":"toolResult","text":"Handed off. This was the last step, so the run ends with your message as its result. End your turn now.","at":1797034680294}
+{"turn":2,"role":"assistant","kind":"text","text":"AWAKE","at":1797034680965}

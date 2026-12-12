@@ -1,0 +1,29 @@
+{
+  "seen": 0,
+  "frames": {
+    "": {
+      "counts": {
+        "s-user": 1
+      },
+      "extra": {},
+      "sessions": {
+        "s-user": {
+          "id": "87177053-2fd7-4c00-a333-041c6c3f90fc"
+        }
+      },
+      "ended": {
+        "message": "USER-LAYER",
+        "entry": "s-user.1"
+      }
+    }
+  },
+  "outbox": [
+    {
+      "seq": 3,
+      "at": "2026-12-12T00:19:01.431Z",
+      "kind": "status",
+      "frame": "",
+      "status": "done"
+    }
+  ]
+}

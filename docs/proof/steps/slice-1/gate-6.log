@@ -1,0 +1,50 @@
+gate-6, 2026-12-11 19:13:12 EST
+SOUS=node /Users/alexmaggioni/.paradev/worktrees/sous/steps-qa1/packages/engine/dist/dev.js
+world: /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa1-gate-6.wbl2WI
+harness: claude
+--   run 20261211-191313-b9c8: publish --hands-off
+ok   run.json says hands-off: true
+--   wait 20261211-191313-b9c8 exited 3, status waiting
+{"status":"waiting","waits":[{"kind":"approval","entry":"check.1","text":"Read the draft. Ship it, or send it back with a note.","exits":[{"name":"ship","to":"publish","taken":0},{"name":"revise","to":"draft","when":"The draft needs changes. The note says which.","taken":0}],"artifacts":[]}]}
+ok   the hands-off run waits at the approval: waiting
+ok   wait exit code: 3
+ok   what it waits for: check.1
+20261211-191313-b9c8  waiting  publish
+  draft  done  (draft.1 done)
+  check  waiting  (check.1 waiting)
+  publish  idle
+check.1 needs approval: Read the draft. Ship it, or send it back with a note. Exits: ship, revise.
+ok   status shows the approval's text
+ok   status shows the exit ship
+ok   status shows the exit revise
+== approve --exit revise --note REVISE-NOTE-487
+Chose the exit revise at check.1.
+ok   approve exit code: 0
+--   wait 20261211-191313-b9c8 exited 3, status waiting
+ok   the run waits at the approval again: waiting
+ok   what it waits for now: check.2
+== approve --exit ship --note SHIP-NOTE-9327
+Chose the exit ship at check.2.
+ok   approve exit code: 0
+--   wait 20261211-191313-b9c8 exited 0, status done
+--   kept the files of 20261211-191313-b9c8 in gate-6/run
+ok   the run ended: done
+ok   wait exit code: 0
+ok   the entries, in order: draft.1 check.1 draft.2 check.2 publish.1 
+ok   the exits the person picked: check.1>revise check.2>ship 
+ok   draft.2 received the choice
+ok   draft.2 received the note
+ok   draft.2's message carries the note
+ok   publish.1 received the choice
+ok   publish.1 received the note
+ok   publish.1 did not get the first note
+ok   the run's result is the second note
+{"seq":4,"at":"2026-12-12T00:13:19.332Z","kind":"approval","frame":"","entry":"check.1","text":"Read the draft. Ship it, or send it back with a note.","exits":["ship","revise"],"inputs":[]}
+{"seq":5,"at":"2026-12-12T00:13:20.809Z","kind":"status","frame":"","status":"waiting"}
+{"seq":6,"at":"2026-12-12T00:13:21.135Z","kind":"approved","frame":"","entry":"check.1","exit":"revise","note":"REVISE-NOTE-487"}
+{"seq":10,"at":"2026-12-12T00:13:27.212Z","kind":"approval","frame":"","entry":"check.2","text":"Read the draft. Ship it, or send it back with a note.","exits":["ship","revise"],"inputs":[]}
+{"seq":11,"at":"2026-12-12T00:13:28.875Z","kind":"status","frame":"","status":"waiting"}
+{"seq":12,"at":"2026-12-12T00:13:29.060Z","kind":"approved","frame":"","entry":"check.2","exit":"ship","note":"SHIP-NOTE-9327"}
+{"seq":15,"at":"2026-12-12T00:13:38.397Z","kind":"status","frame":"","status":"done"}
+
+gate-6 passed: 22 checks

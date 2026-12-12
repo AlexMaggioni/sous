@@ -1,0 +1,2 @@
+20261211-191425-ab4f  interrupted  nap
+  nap  stopped  (nap.1 stopped)

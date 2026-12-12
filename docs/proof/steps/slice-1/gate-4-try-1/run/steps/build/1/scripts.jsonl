@@ -1,0 +1,1 @@
+{"phase":"handoff","command":".sous/scripts/check.sh","code":1,"output":"CHECK-FAILED: the file ready.txt must hold the one line READY-1686730003","ms":220,"at":"2026-12-11T23:14:22.863Z"}

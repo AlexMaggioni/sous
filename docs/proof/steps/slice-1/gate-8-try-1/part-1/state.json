@@ -1,0 +1,29 @@
+{
+  "seen": 0,
+  "frames": {
+    "": {
+      "counts": {
+        "nap": 1
+      },
+      "extra": {},
+      "sessions": {
+        "nap": {
+          "id": "6f48184a-8e02-4312-a12a-843222781db4"
+        }
+      },
+      "ended": {
+        "message": "AWAKE",
+        "entry": "nap.1"
+      }
+    }
+  },
+  "outbox": [
+    {
+      "seq": 3,
+      "at": "2026-12-12T00:14:57.964Z",
+      "kind": "status",
+      "frame": "",
+      "status": "done"
+    }
+  ]
+}

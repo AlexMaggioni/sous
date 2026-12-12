@@ -1,0 +1,24 @@
+{
+  "seen": 0,
+  "frames": {
+    "": {
+      "counts": {
+        "hello": 1
+      },
+      "extra": {},
+      "sessions": {
+        "hello": {
+          "id": "01a2675a-bba4-7881-9693-96a9590dde2e"
+        }
+      },
+      "current": {
+        "path": "hello.1",
+        "step": "hello",
+        "n": 1,
+        "inbox": [],
+        "turn": 1,
+        "running": true
+      }
+    }
+  }
+}

@@ -1,0 +1,6 @@
+{"seq":1,"at":"2026-12-12T00:18:04.715Z","kind":"entered","frame":"","entry":"decide.1","step":"decide","stepKind":"agent"}
+{"seq":2,"at":"2026-12-12T00:18:07.428Z","kind":"question","frame":"","entry":"decide.1","text":"What is the code word?","to":"person"}
+{"seq":3,"at":"2026-12-12T00:18:10.335Z","kind":"status","frame":"","status":"waiting"}
+{"seq":4,"at":"2026-12-12T00:18:10.576Z","kind":"answer","frame":"","entry":"decide.1","text":"PAPAYA-26605","by":"person"}
+{"seq":5,"at":"2026-12-12T00:18:13.606Z","kind":"handoff","frame":"","entry":"decide.1","exit":"done","to":"done","message":"WORD: PAPAYA-26605","artifacts":[]}
+{"seq":6,"at":"2026-12-12T00:18:16.465Z","kind":"status","frame":"","status":"done"}
