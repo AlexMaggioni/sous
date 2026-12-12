@@ -130,6 +130,11 @@ test("the prompts that make a turn go on, and the reason of a cap", () => {
   assert.equal(notYet("workflow"), "sous cannot run a workflow step yet.");
 });
 
+test("the reason of a cap of 1 says once, and of a larger cap the number of times", () => {
+  assert.equal(capReason("work", 1), "The step work was entered once, its cap.");
+  assert.equal(capReason("work", 3), "The step work was entered 3 times, its cap.");
+});
+
 test("an entry after an approval gets the exit the person chose, and their note when they wrote one", () => {
   const exits = [{ name: "done", to: "done" }];
   assert.equal(

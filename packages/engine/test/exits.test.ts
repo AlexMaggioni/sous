@@ -197,3 +197,19 @@ test("the cap blocks the run and keeps its worktree and sessions, and a resume a
   assert.match(after[3]!.prompt!, /This is entry 4 of at most 4\./);
   assert.equal(w.record(id).result, "Shipped.");
 });
+
+test("a cap of 1 blocks the run with a reason that says once", async (t) => {
+  const w = world(t, [
+    { match: "Write it", calls: [handoff("A draft.")] },
+    { match: "Review it", calls: [handoff("Shorter, please.", "again")] },
+  ]);
+  const { id } = startRun(w.home, loop({ maxEntries: 1 }), { project: w.projectDir });
+  assert.equal(await w.settled(id), "blocked");
+  assert.equal(w.record(id).reason, "The step write was entered once, its cap.");
+  assert.deepEqual(
+    readEvents(w.run(id))
+      .filter((event) => event.kind === "blocked")
+      .map((event) => [event.entry, event.reason]),
+    [["review.1", "The step write was entered once, its cap."]],
+  );
+});

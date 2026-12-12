@@ -1,14 +1,16 @@
 // Questions, on the fakes with a real worker process (design 5.4 and 6.7): a question makes the run
-// wait and tell's answer is the agent's next message, a hands-off run refuses the question, and an
-// overseer answers in the person's place.
+// wait and tell's answer is the agent's next message, a hands-off run refuses the question, an
+// overseer answers in the person's place, and the overseer's folder holds its input.md and an
+// entry.json that ends with the run (decision 61).
 
 import assert from "node:assert/strict";
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { tellRun } from "../src/control.js";
 import { entryDir, readEntry } from "../src/entries.js";
 import { readEvents } from "../src/events.js";
+import type { PlanStep } from "../src/plan.js";
 import { startRun } from "../src/runs.js";
 import { agent, plan } from "./helpers/plan.js";
 import { ask, handoff, repliesOf, world } from "./helpers/world.js";
@@ -88,4 +90,53 @@ test("an overseer answers a question in the person's place, and its handoff mess
   assert.ok(!events.some((event) => event.kind === "status" && event.status === "waiting"));
   assert.equal(readEntry(w.run(id), "~overseer")!.turns, 1);
   assert.ok(existsSync(join(entryDir(w.run(id), "~overseer"), "transcript.jsonl")));
+});
+
+/** A question as sous sends it to the overseer (6.7). */
+const toOverseer = (question: string): string =>
+  `The step build asks this question, in its entry build.1:\n\n${question}\n\nWhen you have the answer, call the tool handoff with it as your message. It goes to the step that asked.`;
+
+const OVERSEER = { harness: "claude" as const, avatar: { shape: "circle" as const, color: "sage" as const } };
+
+test("the overseer's input.md holds its note and each question as sous sent it, and its entry ends when the run is done", async (t) => {
+  const w = world(t, [
+    { match: "^The overseer answered:\n\nPort 8080", calls: [handoff("Built on SQLite, on port 8080.")] },
+    { match: "^The overseer answered:\n\nUse SQLite", calls: [ask("Which port should it listen on?")] },
+    { match: "asks this question[\\s\\S]*Which port", calls: [handoff("Port 8080.")] },
+    { match: "asks this question[\\s\\S]*Which database", calls: [handoff("Use SQLite.")] },
+    { match: "Build the store", calls: [ask("Which database should I use?")] },
+  ]);
+  const { id } = startRun(w.home, plan("one", [agent("build", "Build the store.")]), { project: w.projectDir, overseer: OVERSEER });
+  assert.equal(await w.settled(id), "done");
+  assert.equal(w.record(id).result, "Built on SQLite, on port 8080.");
+
+  const dir = entryDir(w.run(id), "~overseer");
+  assert.equal(
+    readFileSync(join(dir, "input.md"), "utf8"),
+    [
+      "You are the overseer of this run of the workflow one. You answer the questions of its steps in the person's place.",
+      toOverseer("Which database should I use?"),
+      toOverseer("Which port should it listen on?"),
+    ].join("\n\n"),
+  );
+  const file = readEntry(w.run(id), "~overseer")!;
+  assert.equal(file.turns, 2);
+  assert.ok(file.endedAt, "the overseer's entry.json has endedAt");
+});
+
+test("the overseer's entry ends when the run fails", async (t) => {
+  const w = world(t, [
+    { match: "^The overseer answered", calls: [handoff("Built on SQLite.")] },
+    { match: "asks this question", calls: [handoff("Use SQLite.")] },
+    { match: "Build the store", calls: [ask("Which database should I use?")] },
+  ]);
+  // The build hands off to a step of a kind the engine cannot run yet, so the run fails.
+  const nested: PlanStep = { kind: "workflow", id: "nested", exits: [{ name: "done", to: "done" }], inputs: [], plan: plan("inner", [agent("inner", "Do the inner work.")]) };
+  const p = plan("one", [agent("build", "Build the store.", { exits: [{ name: "nested", to: "nested" }] }), nested]);
+  const { id } = startRun(w.home, p, { project: w.projectDir, overseer: OVERSEER });
+  assert.equal(await w.settled(id), "failed");
+  assert.equal(w.record(id).reason, "sous cannot run a workflow step yet.");
+  const file = readEntry(w.run(id), "~overseer")!;
+  assert.equal(file.turns, 1);
+  assert.ok(file.endedAt, "the overseer's entry.json has endedAt");
 });
