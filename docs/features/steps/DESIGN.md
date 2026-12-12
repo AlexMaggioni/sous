@@ -1726,6 +1726,23 @@ Each choice the scope left open, the option taken, and why.
     the engine keeps the tell for the run's current entry.
 86. The page shows Markdown headings and bold text at weight 500 everywhere, in messages too, as
     view decision 183 says for documents. The page loads its font only at 400 and 500.
+87. The sentence for a taken port names the port in use and the home's `config.json` by its full
+    path, since `SOUS_HOME` can move it. Until the switch the port is 4319.
+88. `doctor`'s login check runs `claude auth status` and `codex login status`, which call no
+    model. An answer sous cannot read passes as "ok, but sous cannot tell whether someone is
+    logged in to <program>."
+89. `connect` takes `<home>/server.lock` before it starts a server, so two at once start one. It
+    stops a server of another version and starts its own.
+90. The server checks `Origin` on every request that has one. A request with a body must send
+    `application/json`, else 415 "A call with a body sends JSON." An unknown route is a 404, and
+    an error sous did not expect a 500.
+91. `POST /runs` answers the check's problems as one 400, a line each, and starts nothing. It
+    drops the warnings. A run's title is `<workflow>: <the first line of its first input>`, or the
+    prompt's first line.
+92. Only a status event of the root frame sends a notification. A question shows whole, and any
+    other text its first line.
+93. The client's `artifacts.read` answers `{ type, data }`, with `data` an `ArrayBuffer`, which
+    Node.js and a browser both read.
 
 ## 16. Risks and what is left out
 
