@@ -95,7 +95,7 @@ test("a workflow's page shows its steps and exits, a step's card, and its detail
     const card = page.locator(".step-pop");
     await card.waitFor();
     const facts = await card.locator("dl.kv > *").allTextContents();
-    assert.deepEqual(facts, ["Kind", "agent", "Agent", "none, a plain session", "Model", "Claude Code, the program's default model", "Cap", "2 entries", "Exits", "review to review"]);
+    assert.deepEqual(facts, ["Kind", "agent", "Agent", "none, a plain session", "Model", "Claude Code, the program's default model", "Cap", "2 entries", "Exits", "review"]);
     await axe(page);
     await page.keyboard.press("Escape");
     await card.waitFor({ state: "detached" });

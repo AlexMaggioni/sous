@@ -159,13 +159,14 @@ test("a click on review opens its card with its kind, Agent link, model, cap and
   expect(stepBox("review")).not.toHaveClass("sel");
 });
 
-test("a step with no cap has no Cap row", async () => {
+test("a step with no cap has no Cap row, and an exit named as its target shows the target once", async () => {
   const user = userEvent.setup();
   await show(implement);
   await user.click(await waitFor(() => stepBox("implement")));
   const card = await cardOf("implement");
   expect(within(card).queryByText("Cap", { selector: "dt" })).toBeNull();
-  expect(row(card, "Exits")).toHaveTextContent("review to review. The tests pass.");
+  const exits = within(row(card, "Exits") as HTMLElement).getAllByRole("listitem");
+  expect(exits.map((exit) => exit.textContent)).toEqual(["review. The tests pass."]);
 });
 
 test("Close closes the card and gives focus back to its box", async () => {
@@ -230,17 +231,19 @@ test("an approval step's card and a script step's card have their kind and exits
   const script = await cardOf("post");
   expect(row(script, "Kind")).toHaveTextContent("script");
   expect(within(script).queryByText("Agent", { selector: "dt" })).toBeNull();
-  expect(row(script, "Exits")).toHaveTextContent("posted to done");
+  const posted = within(row(script, "Exits") as HTMLElement).getAllByRole("listitem");
+  expect(posted.map((exit) => exit.textContent)).toEqual(["posted to done"]);
 });
 
-test("a user's workflow links its step's Agent row to the agent with ?project=~, and a model it does not set reads as the program's default", async () => {
+test("a user's workflow links its step's Agent row to the agent with ?project=~, a model it does not set reads as the program's default, and its exit done to done reads done", async () => {
   const user = userEvent.setup();
   await show(triage);
   await user.click(await waitFor(() => stepBox("triage")));
   const card = await cardOf("triage");
   expect(within(card).getByRole("link", { name: "triager" })).toHaveAttribute("href", "/agents/triager?project=~");
   expect(row(card, "Model")).toHaveTextContent("Claude Code, the program's default model");
-  expect(row(card, "Exits")).toHaveTextContent("done to done");
+  const exits = within(row(card, "Exits") as HTMLElement).getAllByRole("listitem");
+  expect(exits.map((exit) => exit.textContent)).toEqual(["done"]);
 });
 
 test("an agent step that names no agent says it is a plain session, with no link", async () => {

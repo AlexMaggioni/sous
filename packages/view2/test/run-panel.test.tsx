@@ -54,7 +54,8 @@ test("the panel of an agent step shows its settings, its exits and its entry: wh
   expect(kv(panel, "Kind")).toBe("agent");
   expect(kv(panel, "Agent")).toBe("implementer");
   expect(kv(panel, "Model")).toBe("Claude Code, opus, high effort");
-  expect(kv(panel, "Exits")).toBe("review to review. The tests pass.");
+  // Its one exit is named as its target, so the panel names the target once.
+  expect(kv(panel, "Exits")).toBe("review. The tests pass.");
 
   const entry = entrySection(panel, "implement.1");
   expect(entry.querySelector(".entry-from")).toHaveTextContent(/^It took review\.$/);
