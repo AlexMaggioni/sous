@@ -74,7 +74,7 @@ test("with helpers ask, a start waits for the person's approval, and the helper 
   );
   assert.equal(view.can.approve, true);
   const approval = readEvents(w.run(id)).find((event) => event.kind === "approval");
-  assert.deepEqual(approval && [approval.entry, approval.helper, approval.exits], ["implement.1", "scout", ["approve", "refuse"]]);
+  assert.deepEqual(approval && [approval.entry, approval.helper, approval.exits], ["implement.1", "implement.1/~scout", ["approve", "refuse"]]);
 
   assert.equal(approveRun(w.home, id, { entry: "implement.1/~scout" }), "Chose the exit approve at implement.1/~scout.");
   assert.equal(await w.settled(id), "done");
@@ -113,7 +113,7 @@ test("a start past max is refused with the cap and how to raise it", async (t) =
   assert.equal(await w.settled(id), "done");
   assert.deepEqual(repliesOf(turnOf(w, "Implement the ticket.").calls)[1], [
     false,
-    "This entry started 1 helper already, the cap of the step implement, so critic does not start. Do the side task yourself. The cap is `max` in the step's `helpers` in the workflow file, and a higher one there allows more.",
+    "This entry started 1 helper already, the cap of the step implement, so critic does not start. Do the side task yourself. The cap is `max` under `helpers`. A step sets it in the workflow file, and `defaults` set it in the workflow, in `.sous/config.json` or in `~/.sous/config.json`.",
   ]);
   assert.deepEqual(helperEvents(w, id), [
     ["scout", "started"],
@@ -133,7 +133,7 @@ test("a helper's steps may start helpers while depth remains, and a start past d
   assert.doesNotMatch(noteOf(scout), /You may start helpers/, "the scout's step offers no helpers past the depth");
   assert.deepEqual(repliesOf(scout.calls)[0], [
     false,
-    "A helper here would be 2 levels of helpers below the step implement, past its cap of 1, so deep does not start. Do the side task yourself. The cap is `depth` in the step's `helpers` in the workflow file, and a higher one there allows deeper helpers.",
+    "A helper here would be 2 levels of helpers below the step implement, past its cap of 1, so deep does not start. Do the side task yourself. The cap is `depth` under `helpers`. A step sets it in the workflow file, and `defaults` set it in the workflow, in `.sous/config.json` or in `~/.sous/config.json`.",
   ]);
   assert.deepEqual(helperEvents(w, id), [
     ["scout", "started"],
