@@ -1,9 +1,9 @@
 import { Toggle } from "@base-ui/react/toggle";
 import { ToggleGroup } from "@base-ui/react/toggle-group";
 import type { InputView, Project, StartRequest, WorkflowRow } from "@sous-run/sdk";
-import { useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
-import { useId, useRef, useState, type FormEvent } from "react";
+import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { projectCatalogQuery, projectsQuery, useStartRun } from "../api/queries.ts";
 import type { StartSize } from "../router.tsx";
 import { useToast } from "../ui/toast.tsx";
@@ -12,9 +12,10 @@ import { StartSelect } from "./start-select.tsx";
 // E's pageStart: what the run starts, the project it runs in, and the fields of that start. Start
 // posts a StartRequest to POST /runs and opens the page of the run the answer names (design 9.3).
 // The size, the project and the workflow live in the search, so a link such as a workflow page's
-// can fill them. The projects are those of GET /projects, the folders runs came from. "Another
-// folder" takes any folder by its path, as a first run needs. The workflows and agents are those
-// GET /catalog lists for the project: its own, and the user's it does not shadow.
+// can fill them. The projects are those of GET /projects, the folders runs came from, the newest
+// run's first, so Start picks that one first (decision 97). "Another folder" takes any folder by
+// its path, as a first run needs. The workflows and agents are those GET /catalog lists for the
+// project or the folder typed: its own, and the user's it does not shadow.
 
 const SIZES: Array<{ size: StartSize; label: string; text: string }> = [
   { size: "session", label: "One session", text: "One agent session from a prompt. Its page shows the session and its transcript." },
@@ -28,6 +29,19 @@ const PLACES: Array<{ place: Place; label: string }> = [
   { place: "worktree", label: "A new worktree" },
   { place: "folder", label: "This folder" },
 ];
+
+/** How long, in ms, a typed folder stays the same before Start reads its catalog. */
+const SETTLE_MS = 300;
+
+/** `value` once it has stayed the same for SETTLE_MS, so a folder being typed is read once the person pauses. */
+function useSettled(value: string): string {
+  const [settled, setSettled] = useState(value);
+  useEffect(() => {
+    const timer = setTimeout(() => setSettled(value), SETTLE_MS);
+    return () => clearTimeout(timer);
+  }, [value]);
+  return settled;
+}
 
 /** The hands-off box: style.css gives a field's input the field's whole width, which a checkbox does not take. */
 const CHECKBOX = { width: "auto", padding: 0, marginTop: 10 } as const;
@@ -123,8 +137,11 @@ function StartForm({ projects, size }: { projects: Project[]; size: StartSize })
   const project = useProject(projects);
   const { dir } = project;
 
-  // Another folder reads the user's catalog: its own files show once a run there makes it a project.
-  const read = useQuery(projectCatalogQuery(project.other ? undefined : dir));
+  // Another folder reads the catalog of the folder typed, once the typing pauses, so a fresh
+  // project's own workflows and agents show. With no folder yet, it reads the user's.
+  const typed = useSettled(project.other ? dir : "");
+  // The form keeps the catalog it shows while the next one loads, so it does not blink as the folder changes.
+  const read = useQuery({ ...projectCatalogQuery(project.other ? typed || undefined : dir), placeholderData: keepPreviousData });
   const catalog = read.data;
   const agents = (catalog?.agents ?? []).map((row) => row.name);
   const flows = catalog?.workflows ?? [];

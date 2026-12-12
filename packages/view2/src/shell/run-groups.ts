@@ -13,8 +13,14 @@ export interface RunGroup {
   folded: boolean; // whether its fold key is in the folded list. A folded group shows none of its runs.
 }
 
-/** True when the run waits for the person: a question or an approval is open. */
-export const needsYou = (run: RunRow): boolean => run.waits.length > 0;
+/** The statuses of a run that is not at rest. */
+const LIVE = new Set<string>(["running", "waiting"]);
+
+/**
+ * True when the run waits for the person: it runs or waits, and a question or an approval is open.
+ * A run at rest needs no one, even with a question left open (view decision 67).
+ */
+export const needsYou = (run: RunRow): boolean => LIVE.has(run.status) && run.waits.length > 0;
 
 /** The key that folds a group in the folded list: a project's dir, or status:<key> for a status group. */
 export function foldKey(by: GroupBy, key: string): string {
@@ -25,16 +31,21 @@ const MIN = 60_000;
 
 /** E's rank: 0 for a run that needs the person, 1 for a run at work, 2 for the rest. */
 function rank(run: RunRow): number {
-  return needsYou(run) ? 0 : run.status === "running" || run.status === "waiting" ? 1 : 2;
+  return needsYou(run) ? 0 : LIVE.has(run.status) ? 1 : 2;
 }
 
+/** The time of the run's oldest wait, or NaN when no wait says when it began. */
+const oldestWait = (run: RunRow): number => Math.min(...run.waits.map((wait) => Date.parse(wait.since)).filter(Number.isFinite));
+
 /**
- * The whole minutes before `now` of the run's start while it has not ended, else of its end. A
- * wait carries no time, so a run that waits counts from its start.
+ * The whole minutes before `now` of the run's oldest wait while it needs the person, else of its
+ * start while it has not ended, else of its end.
  */
 export function ageOf(run: RunRow, now: number): number {
-  const at = run.endedAt !== undefined && rank(run) === 2 ? run.endedAt : run.createdAt;
-  return Math.max(0, Math.floor((now - Date.parse(at)) / MIN));
+  const rest = rank(run) === 2;
+  const waited = rank(run) === 0 ? oldestWait(run) : NaN;
+  const at = Number.isFinite(waited) ? waited : Date.parse(run.endedAt !== undefined && rest ? run.endedAt : run.createdAt);
+  return Math.max(0, Math.floor((now - at) / MIN));
 }
 
 /** E's shortAge of minutes: now, 12m, 3h. */

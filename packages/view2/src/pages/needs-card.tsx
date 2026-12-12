@@ -3,15 +3,27 @@ import { Link } from "@tanstack/react-router";
 import { useRef, useState } from "react";
 import { useApproveRun, useTellRun } from "../api/run-queries.ts";
 import { clipWhen, whenAfter } from "../run/layout.ts";
+import { lastPart, stepOfEntry } from "../run/model.ts";
 import { ArtifactList } from "../run/parts.tsx";
 import { folderName } from "../shell/run-groups.ts";
-import { WaitingIcon } from "../ui/icons.tsx";
+import { AvatarSvg } from "../ui/avatar.tsx";
+import { RelativeTime } from "../ui/relative-time.tsx";
 import { useToast } from "../ui/toast.tsx";
 
 // E's needsCard: one Waits of a run, answered from Home with the requests of the run view's box.
 // A question takes an answer, a tell to its entry. An approval takes one button per exit and a
 // note, an approve of its entry with that exit. A sent post clears the text, a refused one shows
 // its err as a toast, and once it settles the runs read again, so the card goes once it is answered.
+
+/**
+ * The avatar of the entry that waits: the asking agent's, with the first letter of its step as the
+ * run view draws an entry's, or the approval's mark. A question of a step with no agent, such as a
+ * script's, draws the helper's mark.
+ */
+function WaitAvatar({ wait }: { wait: Waits }) {
+  if (wait.avatar) return <AvatarSvg spec={wait.avatar} letter={lastPart(stepOfEntry(wait.entry)).charAt(0).toUpperCase()} size={22} />;
+  return <AvatarSvg spec={{ kind: wait.kind === "approval" ? "approval" : "helper" }} size={22} />;
+}
 
 /** The card of `wait`, one of the waits of `run`. The title links to the run's page. */
 export function NeedsCard({ run, wait }: { run: RunRow; wait: Waits }) {
@@ -40,9 +52,12 @@ export function NeedsCard({ run, wait }: { run: RunRow; wait: Waits }) {
         <span className="muted">{folderName(run.project)}</span>
       </h3>
       <div className="ihead">
-        <WaitingIcon />
+        <WaitAvatar wait={wait} />
         <span className="who mono">{wait.entry}</span>
-        <span>{approval ? "asks for your approval" : "asks you"}</span>
+        <span>{approval ? "waits for your approval" : "asks you"}</span>
+        <span className="when">
+          <RelativeTime at={wait.since} />
+        </span>
       </div>
       <div className={approval ? "draft" : "q"}>{wait.text}</div>
       {approval ? <ArtifactList run={run} artifacts={wait.artifacts ?? []} /> : null}

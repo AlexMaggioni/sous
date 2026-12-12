@@ -30,18 +30,12 @@ export const projectsQuery = () => queryOptions({ queryKey: ["projects"], queryF
 export const healthQuery = () => queryOptions({ queryKey: ["health"], queryFn: () => sous.health(), staleTime: Infinity });
 
 /**
- * The person's home folder, from the server's home: the folder that holds it when it is a .sous
- * folder, such as ~/.sous2. A home sous was given elsewhere tells nothing, so paths show whole.
- */
-const userHomeOf = (home: string): string | undefined => (/\/\.sous[^/]*\/?$/.test(home) ? home.replace(/\/\.sous[^/]*\/?$/, "") : undefined);
-
-/**
- * A function that shows a path as format.ts shortPath does, under the person's home folder. Until
- * /health answers, it shows each path whole. A link, a ?project and a post keep the whole path,
- * so only the text a page shows goes through it.
+ * A function that shows a path as format.ts shortPath does, under the person's home folder that
+ * GET /health names as userHome. Until /health answers, it shows each path whole. A link, a
+ * ?project and a post keep the whole path, so only the text a page shows goes through it.
  */
 export function useShortPath(): (path: string) => string {
-  const { data: home } = useQuery({ ...healthQuery(), select: (health) => userHomeOf(health.home) });
+  const { data: home } = useQuery({ ...healthQuery(), select: (health) => health.userHome });
   return (path) => shortPath(path, home);
 }
 

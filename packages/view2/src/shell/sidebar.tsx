@@ -4,7 +4,7 @@ import { ToggleGroup } from "@base-ui/react/toggle-group";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
 import { useId, useState, type ReactNode, type Ref } from "react";
-import type { Avatar, Project, RunRow } from "@sous-run/sdk";
+import type { Avatar, Project, RunRow, WorkflowRow } from "@sous-run/sdk";
 import { catalogQuery, placeOf, projectsQuery, runsQuery } from "../api/queries.ts";
 import { AvatarSvg } from "../ui/avatar.tsx";
 import { Hint } from "../ui/hint.tsx";
@@ -178,6 +178,18 @@ function BuildGroup({ kind, label, count, folds, first, children }: { kind: Buil
 }
 
 /**
+ * The words of a workflow's warning slot, and their title (G9). A workflow with problems shows
+ * "N problems". One with warnings shows "1 warning" or "N warnings". One with neither shows none.
+ */
+function checkOf(row: WorkflowRow): { words: string; title: string } | undefined {
+  const { problems, warnings } = row;
+  if (problems) return { words: `${problems} ${problems === 1 ? "problem" : "problems"}`, title: "sous check failed" };
+  if (warnings === 1) return { words: "1 warning", title: "sous check has a warning" };
+  if (warnings) return { words: `${warnings} warnings`, title: `sous check has ${warnings} warnings` };
+  return undefined;
+}
+
+/**
  * What a row of a Build list links to: its page, with ?project=<dir> for a project's thing (G1) and
  * ?project=~ for the user's, so every row has a URL of its own.
  */
@@ -210,19 +222,27 @@ function BuildMode(folds: Folds) {
   return (
     <>
       <BuildGroup kind="workflows" label="Workflows" count={workflows?.length} folds={folds} first>
-        {workflows?.map((row) => (
-          <Link key={key(row)} className="nav-item" to="/workflows/$name" params={{ name: row.name }} search={search(row)} activeProps={{ className: "on" }} activeOptions={exactly}>
-            <FlowIcon />
-            {nameOf(row)}
-          </Link>
-        ))}
+        {workflows?.map((row) => {
+          const check = checkOf(row);
+          return (
+            <Link key={key(row)} className="nav-item" to="/workflows/$name" params={{ name: row.name }} search={search(row)} activeProps={{ className: "on" }} activeOptions={exactly}>
+              <FlowIcon />
+              {nameOf(row)}
+              {check ? (
+                <span className="age" title={check.title}>
+                  {check.words}
+                </span>
+              ) : null}
+            </Link>
+          );
+        })}
       </BuildGroup>
       <BuildGroup kind="agents" label="Agents" count={agents?.length} folds={folds}>
         {agents?.map((row) => (
           <Link key={key(row)} className="nav-item" to="/agents/$name" params={{ name: row.name }} search={search(row)} activeProps={{ className: "on" }} activeOptions={exactly}>
             {avatarOf(row.name, row.avatar)}
             {nameOf(row)}
-            <span className="age">{row.harness}</span>
+            {row.model ? <span className="age">{row.model.replace("-codex", "")}</span> : null}
           </Link>
         ))}
         <Hint text="Creating agents from the page comes later">

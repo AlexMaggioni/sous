@@ -1,6 +1,6 @@
 import type { FetchQueryOptions, QueryClient, QueryKey } from "@tanstack/react-query";
 import { createRootRouteWithContext, createRoute, createRouter, defaultStringifySearch } from "@tanstack/react-router";
-import { agentQuery, EACH_SECOND, healthQuery, mcpServerQuery, runsQuery, skillQuery, workflowQuery } from "./api/queries.ts";
+import { agentQuery, EACH_SECOND, healthQuery, mcpServerQuery, projectCatalogQuery, runsQuery, skillQuery, workflowQuery } from "./api/queries.ts";
 import { artifactQuery, artifactsQuery, runViewQuery } from "./api/run-queries.ts";
 import { AgentPage } from "./pages/agent.tsx";
 import { HomePage } from "./pages/home.tsx";
@@ -196,7 +196,11 @@ const agentRoute = createRoute({
   path: "/agents/$name",
   validateSearch: thingSearch,
   loaderDeps: byProject,
-  loader: ({ context, params, deps }) => preload(context.queries, agentQuery(params.name, deps.project)),
+  // The page waits for the catalog of its place too, which says which MCP servers have a page.
+  loader: async ({ context, params, deps }) => {
+    const place = deps.project && deps.project !== "~" ? deps.project : undefined;
+    await Promise.all([preload(context.queries, agentQuery(params.name, deps.project)), preload(context.queries, projectCatalogQuery(place))]);
+  },
   component: function Agent() {
     const { name } = agentRoute.useParams();
     const { project } = agentRoute.useSearch();

@@ -8,7 +8,8 @@ import { defineConfig } from "vitest/config";
 // The server refuses a Host other than its own and any Origin, so the proxy sets the Host and
 // removes the Origin. The page Vite serves has no <meta name="sous-token">, so the proxy adds the
 // token of the server's server.json, in SOUS_HOME or else ~/.sous2, the new engine's home until
-// the switch.
+// the switch. The proxy adds the token to every call that reaches it, from any page or program
+// that can reach Vite's port, so it is for local development only.
 const sous = "http://127.0.0.1:4319";
 
 /** The running server's token, read at each call, or "" when no server runs. */

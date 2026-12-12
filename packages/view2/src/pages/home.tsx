@@ -1,16 +1,40 @@
-import type { RunRow } from "@sous-run/sdk";
+import type { RunRow, Waits } from "@sous-run/sdk";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { runsQuery } from "../api/queries.ts";
 import { formatAgo } from "../format.ts";
 import { folderName, needsYou } from "../shell/run-groups.ts";
+import { AvatarSvg } from "../ui/avatar.tsx";
 import { PlusIcon, StateIcon } from "../ui/icons.tsx";
 import { NeedsCard } from "./needs-card.tsx";
 
 // E's pageHome: what needs the person first, as one card for each question or approval that waits
 // in a run, then the running runs, then the finished runs, newest first.
 
-/** E's runRow: a live run, with its project, when it started and the entries at work. */
+/**
+ * What a live row says of its work: the avatar of the first entry at work and "<entry> is <now>"
+ * when the row has its now line, else the entries at work, else nothing.
+ */
+function AtWork({ row }: { row: RunRow }) {
+  const [first] = row.at;
+  if (row.now && first)
+    return (
+      <span className="s">
+        {row.avatar ? <AvatarSvg spec={row.avatar} size={16} /> : null}
+        <span>
+          {first} is {row.now}
+        </span>
+      </span>
+    );
+  if (!row.at.length) return null;
+  return (
+    <span className="s">
+      <span className="mono">At work: {row.at.join(", ")}</span>
+    </span>
+  );
+}
+
+/** E's runRow: a live run, with its project, when it started and what its entry at work does. */
 function LiveRow({ row }: { row: RunRow }) {
   return (
     <Link className="row" to="/runs/$id" params={{ id: row.id }}>
@@ -19,17 +43,14 @@ function LiveRow({ row }: { row: RunRow }) {
       <span className="r">
         {folderName(row.project)}, started {formatAgo(new Date(row.createdAt))}
       </span>
-      {row.at.length ? (
-        <span className="s">
-          <span className="mono">At work: {row.at.join(", ")}</span>
-        </span>
-      ) : null}
+      <AtWork row={row} />
     </Link>
   );
 }
 
-/** E's finRow: a run at rest, with its project, its status and when it ended. */
+/** E's finRow: a run at rest, with its project, its status, when it ended, and its result or reason. */
 function FinishedRow({ row }: { row: RunRow }) {
+  const said = row.result || row.reason;
   return (
     <Link className="row" to="/runs/$id" params={{ id: row.id }}>
       <StateIcon state={row.status} />
@@ -37,25 +58,36 @@ function FinishedRow({ row }: { row: RunRow }) {
       <span className="r">
         {folderName(row.project)}, {row.status} {formatAgo(new Date(row.endedAt ?? row.createdAt))}
       </span>
+      {said ? (
+        <span className="s">
+          <span>{said}</span>
+        </span>
+      ) : null}
     </Link>
   );
 }
 
 const live = (row: RunRow) => row.status === "running" || row.status === "waiting";
 const ended = (row: RunRow) => Date.parse(row.endedAt ?? row.createdAt);
+/** When a wait began, or 0 when it does not say, so it sorts last. */
+const began = (wait: Waits) => Date.parse(wait.since) || 0;
 
 /**
- * The home page at /. Needs you has one card for each wait of each run, in the order GET /runs
- * gives the runs and each run its waits, and its count is the number of cards. Running has the
- * live runs that wait for nobody. Finished has the rest that wait for nobody, latest end first:
- * a run that is blocked, stopped, failed or interrupted is at rest, so it shows there too. The
- * head's Start a run shows at every width, as E's does.
+ * The home page at /. Needs you has one card for each wait of each running or waiting run, the
+ * newest need first (view decision 123), and its count is the number of cards. A run at rest
+ * needs no one, even with a question left open (view decision 67). Running has the live runs that
+ * wait for nobody. Finished has the runs at rest, latest end first: a run that is blocked,
+ * stopped, failed or interrupted is at rest, so it shows there too. The head's Start a run shows
+ * at every width, as E's does.
  */
 export function HomePage() {
   const runs = useQuery(runsQuery()).data;
-  const needs = (runs ?? []).flatMap((row) => row.waits.map((wait) => ({ row, wait })));
+  const needs = (runs ?? [])
+    .filter(needsYou)
+    .flatMap((row) => row.waits.map((wait) => ({ row, wait })))
+    .sort((a, b) => began(b.wait) - began(a.wait));
   const running = (runs ?? []).filter((row) => live(row) && !needsYou(row));
-  const finished = (runs ?? []).filter((row) => !live(row) && !needsYou(row)).sort((a, b) => ended(b) - ended(a));
+  const finished = (runs ?? []).filter((row) => !live(row)).sort((a, b) => ended(b) - ended(a));
   return (
     <div className="scroll">
       <div className="page narrow">

@@ -1,7 +1,7 @@
 import type { InputView, WorkflowView } from "@sous-run/sdk";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { useId, useState, type FormEvent } from "react";
+import { Fragment, useId, useState, type FormEvent } from "react";
 import { projectsQuery, runsQuery, useShortPath, useStartRun } from "../api/queries.ts";
 import { formatAgo } from "../format.ts";
 import { CopyButton } from "../ui/copy.tsx";
@@ -146,15 +146,31 @@ function LastRuns({ workflow, place }: { workflow: WorkflowView; place: string }
   );
 }
 
-/** The workflow's source file: where it is, with a button that copies the path for an editor. */
-function Source({ file }: { file: string }) {
+/**
+ * The workflow's source file: where it is, with a button that copies the path for an editor, then
+ * E's text of the file, each line numbered from 1. A long line scrolls the pre sideways, so the pre
+ * takes the focus, and the arrow keys scroll it (gate 12, axe's scrollable-region-focusable).
+ */
+function Source({ file, source }: { file: string; source: string }) {
   const short = useShortPath();
+  const lines = source.replace(/\n$/, "").split("\n");
   return (
     <div className="sec">
       <h2>Source file</h2>
       <div className="check-line">
         <code className="mono">{short(file)}</code>
         <CopyButton text={file} label="Copy the path" done={TOASTS.path} />
+      </div>
+      <div className="box">
+        <pre className="code" tabIndex={0}>
+          {lines.map((line, at) => (
+            <Fragment key={at}>
+              {at > 0 ? "\n" : null}
+              <span className="ln">{at + 1}</span>
+              {line}
+            </Fragment>
+          ))}
+        </pre>
       </div>
     </div>
   );
@@ -172,7 +188,7 @@ export function WorkflowDetails({ workflow, place }: { workflow: WorkflowView; p
           <StartSection workflow={workflow} place={place} />
           <Check workflow={workflow} />
           <LastRuns workflow={workflow} place={place} />
-          <Source file={workflow.file} />
+          <Source file={workflow.file} source={workflow.source} />
         </div>
       </aside>
     </div>
