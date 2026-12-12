@@ -19,7 +19,7 @@ import { TOOLS } from "../src/tools.js";
 import { runView } from "../src/views.js";
 import { write } from "./helpers/files.js";
 import { agent, plan } from "./helpers/plan.js";
-import { ask, git, handoff, promptOf, release, repliesOf, steers, waitFor, withEnv, world, type FakeCallRule, type FakeLine, type World } from "./helpers/world.js";
+import { ask, git, handoff, promptOf, release, repliesOf, steers, withEnv, world, type FakeCallRule, type FakeLine, type World } from "./helpers/world.js";
 
 // A file URL, so a path with a space stays one word of NODE_OPTIONS.
 const KILLER = new URL("./helpers/kill-after-save.mjs", import.meta.url).href;
@@ -141,13 +141,13 @@ test("an agent starts two helpers, ends its turn, gets both results as messages 
 test("a helper's result steers into the starter's running turn", async (t) => {
   const w = world(t, []);
   w.rules([
-    { match: "Implement the ticket\\.$", calls: [start("scout", "Find the parser."), { tool: "Bash", args: { command: waitFor(w, "starter-go") } }] },
+    // The fake runs a Bash call with execSync and reads no message while it runs, so the turn sleeps instead.
+    { match: "Implement the ticket\\.$", calls: [start("scout", "Find the parser.")], sleep: { ms: 60_000 } },
     { match: "Find the parser\\.$", calls: [handoff("Found it.")] },
     { match: "^Continue, or call handoff", calls: [handoff("Used the result.")] },
   ]);
   const { id } = startRun(w.home, TICKET, { project: w.projectDir });
   await w.until("the result to reach the running turn", () => steers(w, "queued").length === 1);
-  release(w, "starter-go");
   assert.equal(await w.settled(id), "done");
   assert.equal(w.record(id).result, "Used the result.");
   assert.deepEqual(steers(w, "read"), ["The helper scout is done. No helper of yours still works. The message below is from scout.\n\nFound it."]);
@@ -317,7 +317,9 @@ test("a handoff stops the helpers that still work", async (t) => {
   const state = readState(w.run(id));
   assert.ok(state.frames["implement.1/~critic"]!.ended, "the stopped helper's frame has ended");
   assert.equal(state.frames["implement.1/~critic"]!.current, undefined);
-  assert.equal(w.log().find((line) => line.sleep !== undefined)?.sleep, "interrupted", "the helper's turn was cut");
+  // The Claude adapter cuts a turn by closing its program, which logs no end of its sleep.
+  turnOf(w, "Read the tests.");
+  assert.equal(w.log().find((line) => line.sleep !== undefined), undefined, "the helper's turn was cut before its sleep of 60 s ended");
   const critic = runView(w.home, id).frame.steps[0]!.entries[0]!.frames[1]!;
   assert.deepEqual([critic.path, critic.ended, critic.steps[0]!.entries[0]!.state], ["implement.1/~critic", true, "stopped"]);
 });
