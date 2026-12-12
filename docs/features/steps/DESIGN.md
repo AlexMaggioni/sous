@@ -1877,6 +1877,11 @@ Each choice the scope left open, the option taken, and why.
      starter names it the same way: the last-step line, the handoff reply, the reply to `ask`
      ("Asked the step main of the helper scout, which started you ...") and the message that
      carries the starter's answer.
+117. The exit 3 output of `wait` and `run --wait` prints each thing that waits on its own line,
+     as `status` prints it: "<entry> asks: <text>", "sous asks about <entry>: <text>", or
+     "<entry> needs approval: <text> Exits: <names>." So a script that drives sous learns the
+     entry path that `tell` or `approve` takes, and tells several waits apart. `--json` is
+     unchanged. Slice 4's QA found the bare question text there, with no path.
 
 ## 16. Risks and what is left out
 
