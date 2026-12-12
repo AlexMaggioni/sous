@@ -1850,6 +1850,17 @@ Each choice the scope left open, the option taken, and why.
      between braces stays as written and is no problem, because scripts and prompts quote other
      templates: `docker ps --format '{{.Names}}'`, Go templates, and `${{ secrets.X }}` or
      `${{ inputs.x }}` of a GitHub Actions file, which a `$` before the braces marks.
+114. Nesting, as ticket 10 built it. The exit line of a nested workflow's last step reads "It ends
+     the workflow <name>, as its result.", and its accepted handoff replies "Handed off. This was
+     the last step of the workflow <name>, so it ends with your message as its result. End your
+     turn now." When a child frame ends, the worker writes a `handoff` event for the workflow
+     step's entry in the parent frame, with the child's last message, its artifacts and the exit
+     the run takes. The page reads the next step's message and the exit's arrow from that event.
+     Child frames write no `status` event. While a child runs, the workflow step's entry shows the
+     state of its child's current entry, such as waiting or blocked, and `at` lists only entries
+     at work, never the workflow step's entry. A nested workflow's agent steps get that
+     workflow's `context`, not the outer one's. `waits` holds one item for each frame that waits.
+     A child's first entry has no `from`, since no exit led to it.
 
 ## 16. Risks and what is left out
 
@@ -2040,7 +2051,7 @@ for the root. An `entry` is an entry path (7.1).
 | `kind` | Other fields | Written by |
 | --- | --- | --- |
 | `entered` | `entry`, `step`, `stepKind`, `from` (the entry it came from), `exit` | worker |
-| `handoff` | `entry`, `exit`, `to`, `message`, `artifacts` (file names) | worker |
+| `handoff` | `entry`, `exit`, `to`, `message`, `artifacts` (file names). A workflow step's entry gets one when its child ends (decision 114). | worker |
 | `refused` | `entry`, `why` (`exit`, `outputs`, `schema` or `script`), `text` | worker |
 | `script` | `entry` (none for setup and teardown), `phase` (`handoff`, `step`, `setup` or `teardown`), `command`, `code`, `ms`, `changed` | worker, and the run functions for setup and teardown |
 | `question` | `entry`, `text`, `to` (`person`, `overseer`, `starter` or `nobody`) | worker |
