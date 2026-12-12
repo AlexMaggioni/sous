@@ -1830,8 +1830,10 @@ Each choice the scope left open, the option taken, and why.
 111. A person can join `~overseer`, from the CLI or the page, as any entry of an agent step. The
      join takes the overseer's settings from the run's record, where `--overseer` put them.
 112. A row of `GET /projects` carries `gone: true` when its folder no longer exists. The page asks
-     for no catalog of a gone project, so a page load makes no request that answers 404. Picking
-     a gone project still shows "There is no folder at <folder>." (decision 103).
+     for no catalog of a gone project, so a page load makes no request that answers 404. Start's
+     first pick (decision 97) skips gone projects, and a workflow page's project select leaves
+     them out. Picking a gone project in Start's list still shows "There is no folder at
+     <folder>." (decision 103).
 
 ## 16. Risks and what is left out
 
