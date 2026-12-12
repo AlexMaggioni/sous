@@ -1,15 +1,16 @@
 // The server and the runs, which it does not own (design 9.1, 9.5 and 10.3). Killing the server
 // stops no run, and a new server shows the run still going. The server's next look resumes a run
-// whose worker was killed. The SDK's connect starts the server with the dev command when none
-// answers, and the next connect reuses it.
+// whose worker was killed, and a sous stop while that look waits for the run's lock wins. The SDK's
+// connect starts the server with the dev command when none answers, and the next connect reuses it.
 
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
-import { join } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { test } from "node:test";
+import { fileURLToPath } from "node:url";
 import { createClient } from "@sous-run/sdk";
 import { connect } from "@sous-run/sdk/node";
 import { readEvents } from "../src/events.js";
@@ -17,6 +18,9 @@ import { readState } from "../src/store.js";
 import { DEV_COMMAND } from "./helpers/dev.js";
 import { server } from "./helpers/server.js";
 import { handoff, promptOf, world, type World } from "./helpers/world.js";
+
+const HELPERS = resolve(dirname(fileURLToPath(import.meta.url)), "helpers");
+const TSX = import.meta.resolve("tsx");
 
 /** One step whose first turn holds until it is cut, and whose "Continue the task." turn hands off. */
 const CUT_THEN_GO_ON = [
@@ -113,6 +117,35 @@ test("the server's next look resumes a run whose worker was killed with SIGKILL"
   const notes = readEvents(w.run(id)).flatMap((event) => (event.kind === "note" ? [event.text] : []));
   assert.deepEqual(notes, ["The run's worker stopped, so sous resumed the run (1 of 3)."]);
   assert.deepEqual(w.turns().map(promptOf), ["Fix the bug.", "Continue the task."]);
+});
+
+test("a sous stop while the look's note waits for the run's lock wins over the look's resume", async (t) => {
+  const w = world(t, CUT_THEN_GO_ON);
+  const s = await server(t, w, { every: 100 });
+  const { id } = await s.client.runs.start({ project: w.projectDir, prompt: "Fix the bug.", place: "folder" });
+  await delivered(w, id);
+  await w.until("a look to see the run running", () => seen(w).includes(id));
+  const first = w.record(id).pid!;
+
+  // The holder stands in for sous stop. It holds the run's lock until this process, where the
+  // server's look runs, waits for it, then writes the run stopped and lets go.
+  const holder = spawn(process.execPath, ["--import", TSX, join(HELPERS, "stop-holder.ts"), w.home.home, id, String(process.pid)], { stdio: ["ignore", "pipe", "inherit"] });
+  t.after(() => holder.kill("SIGKILL"));
+  let said = "";
+  holder.stdout.on("data", (chunk: Buffer) => (said += chunk.toString()));
+  await w.until("the holder to take the run's lock", () => said.includes("holding\n"));
+  process.kill(first, "SIGKILL");
+  await w.until("the holder to write the run stopped", () => said.includes("stopped\n"), 15_000);
+  const left = `sous could not resume the run: Run ${id} was stopped meanwhile, so sous left it as it is.`;
+  const notes = () => readEvents(w.run(id)).flatMap((event) => (event.kind === "note" ? [event.text] : []));
+  await w.until("the look to resume the run or note why it left it", () => notes().includes(left) || w.record(id).pid !== first);
+
+  const after = w.record(id);
+  assert.equal(after.status, "stopped", "the person's stop wins");
+  assert.equal(after.pid, first, "no new worker");
+  assert.equal((await s.client.runs.get(id)).status, "stopped");
+  assert.deepEqual(notes(), ["The run's worker stopped, so sous resumed the run (1 of 3).", left]);
+  assert.deepEqual(w.turns().map(promptOf), ["Fix the bug."], "no turn after the stop");
 });
 
 test("the SDK's connect starts the server with the command when none answers, the next connect reuses it, and a run goes through it", async (t) => {

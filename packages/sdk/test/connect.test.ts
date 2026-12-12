@@ -1,10 +1,11 @@
 // connect from @sous-run/sdk/node, against a fake server that starts as `sous serve` would: it
 // starts a server when none answers, reuses one that answers with its version, replaces one of
-// another version, and two processes that connect at once end with one server.
+// another version, and two processes that connect at once end with one server. A lock of
+// server.lock holds until its holder dies or its time is up.
 
 import assert from "node:assert/strict";
 import { execFile, spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { test, type TestContext } from "node:test";
@@ -93,6 +94,31 @@ test("connect takes a lock left by a process that ended", async (t) => {
   writeFileSync(join(dir, "server.lock"), String(ended));
   const health = await (await connect({ home: dir, command: fake("1.0.0"), version: "1.0.0" })).health();
   assert.deepEqual(starts(dir), [health.pid]);
+});
+
+test("connect waits for a lock whose holder lives and whose time is not up, however old its file, and goes on once it is let go", async (t) => {
+  const dir = home(t);
+  const file = join(dir, "server.lock");
+  // A holder that started a server with a timeout of a minute: its file is 40 seconds old.
+  const text = `${process.pid} ${Date.now() + 60_000}`;
+  writeFileSync(file, text);
+  const old = new Date(Date.now() - 40_000);
+  utimesSync(file, old, old);
+  const connecting = connect({ home: dir, command: fake("1.0.0"), version: "1.0.0", timeout: 60_000 });
+  await new Promise((done) => setTimeout(done, 500));
+  assert.deepEqual(starts(dir), [], "no server starts while the lock is held");
+  assert.equal(readFileSync(file, "utf8"), text, "the lock stays");
+  rmSync(file);
+  const health = await (await connecting).health();
+  assert.deepEqual(starts(dir), [health.pid]);
+});
+
+test("connect takes a lock whose holder lives but whose time is up", { timeout: 15_000 }, async (t) => {
+  const dir = home(t);
+  writeFileSync(join(dir, "server.lock"), `${process.pid} ${Date.now() - 1000}`);
+  const health = await (await connect({ home: dir, command: fake("1.0.0"), version: "1.0.0" })).health();
+  assert.deepEqual(starts(dir), [health.pid]);
+  assert.equal(existsSync(join(dir, "server.lock")), false, "connect lets go of the lock it took");
 });
 
 test("connect says why when the server does not start", async (t) => {

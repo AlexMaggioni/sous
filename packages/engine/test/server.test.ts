@@ -46,8 +46,16 @@ test("an API call needs the token, a Host of 127.0.0.1 or localhost, no Origin o
   assert.equal(bare.status, 415, "a POST says it sends JSON even with no body");
   const deleted = await s.raw("/api/v1/runs/20990101-000000-abc/hold", { method: "DELETE", headers: { ...auth, "content-type": "text/plain" }, body: "{}" });
   assert.equal(deleted.status, 415, "a DELETE with a body sends JSON too");
+  for (const type of ["application/json-patch+json", "application/jsonx", "application/json-seq; charset=utf-8"]) {
+    const near = await s.raw("/api/v1/runs", { method: "POST", headers: { ...auth, "content-type": type }, body: "{}" });
+    assert.deepEqual([near.status, json(near.text)], [415, { error: "A call with a body sends JSON." }], type);
+  }
   const notObject = await s.raw("/api/v1/runs", { method: "POST", headers: { ...auth, "content-type": "application/json" }, body: "[1]" });
   assert.deepEqual([notObject.status, json(notObject.text)], [400, { error: "The body is not a JSON object of at most 1 MB." }]);
+  for (const type of ["application/json; charset=utf-8", "Application/JSON;charset=UTF-8", "application/json ; charset=utf-8"]) {
+    const withParameter = await s.raw("/api/v1/runs", { method: "POST", headers: { ...auth, "content-type": type }, body: "[1]" });
+    assert.equal(withParameter.status, 400, `${type} is JSON, so the call reads the body`);
+  }
 
   const right = await s.raw("/api/v1/health", { headers: auth });
   assert.equal(right.status, 200);

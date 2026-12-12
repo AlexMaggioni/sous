@@ -1,11 +1,11 @@
 // The calls on runs of design 9.3, through the SDK's client against a real server and real runs
 // on the fakes: start a workflow, get it, read its events after a seq, list the runs and the
 // projects, the transcript and the artifacts, tell, approve, join, the terminal apps of
-// /join-apps, open, the hold, stop, resume and discard. A call the run's state refuses is 409 with its sentence, a wrong call 400, and an
-// unknown run 404.
+// /join-apps, open, the hold, stop, resume and discard. A call the run's state refuses is 409 with
+// its sentence, a wrong call 400, and an unknown run 404. Open refuses what join refuses.
 
 import assert from "node:assert/strict";
-import { appendFileSync, readFileSync } from "node:fs";
+import { appendFileSync, existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { SousError, type ShownStatus } from "@sous-run/sdk";
@@ -86,6 +86,13 @@ test("POST /runs starts a workflow by its name, and its view, its events after a
     ["Line 3998", "Line 3999"],
   );
   assert.equal((await client.runs.transcript(id, { entry: "write.1" })).length, lines.length + 4000);
+  // A broken line, such as one a crash cut short before the next line was added, is left out. As
+  // `after` counts the lines of the file, it counts that line too.
+  appendFileSync(file, `{"role":"assistant","kind":"te\n${JSON.stringify({ role: "assistant", kind: "text", text: "After the break." })}\n`);
+  const whole = await client.runs.transcript(id, { entry: "write.1" });
+  assert.equal(whole.length, lines.length + 4001);
+  assert.equal(whole.at(-1)?.text, "After the break.");
+  assert.deepEqual((await client.runs.transcript(id, { entry: "write.1", after: lines.length + 4001 })).map((line) => line.text), ["After the break."]);
   await refused(client.runs.transcript(id, { entry: "nope.1" }), 404, `Run ${id} has no entry nope.1.`);
   await refused(client.runs.transcript(id, { entry: "write.1", after: -1 }), 400, "`after` must be a whole number of 0 or more.");
 
@@ -228,6 +235,27 @@ test("join gives what opens a session, join-apps lists the terminal apps, open t
   const done = await client.runs.wait(id, WAIT);
   assert.deepEqual([done.status, done.result], ["done", "Fixed the bug."]);
   assert.deepEqual(w.turns().map(promptOf), ["Fix the bug.", "Continue the task."]);
+});
+
+test("open refuses as join does an entry with no session, one that does not exist and one that is no entry path, and opens nothing", async (t) => {
+  const w = world(t, CUT_THEN_GO_ON);
+  write(w.projectDir, { ".sous/workflows/fix.yaml": "steps:\n  - id: prep\n    run: echo ready\n  - id: fix\n    prompt: Fix the bug.\n" });
+  const s = await server(t, w, { command: ["sous2"] });
+  const { client } = s;
+  const { id } = await client.runs.start({ project: w.projectDir, workflow: "fix", place: "folder" });
+  await delivered(w, id, "fix");
+
+  for (const [entry, status, sentence] of [
+    ["prep.1", 409, "prep.1 has no session yet, so there is nothing to join."],
+    ["fix.2", 409, "fix.2 has no session yet, so there is nothing to join."],
+    ["../fix.1", 404, `Run ${id} has no entry ../fix.1.`],
+    ["fix.1; touch x", 404, `Run ${id} has no entry fix.1; touch x.`],
+  ] as const) {
+    await refused(client.runs.join(id, { entry }), status, sentence);
+    await refused(client.runs.open(id, { entry, app: "terminal" }), status, sentence);
+  }
+  assert.equal(existsSync(s.joinLog), false, "open opened nothing");
+  assert.deepEqual(await client.runs.stop(id), {});
 });
 
 test("stop stops a run, resume goes on with it, and discard deletes a run that does not run", async (t) => {
