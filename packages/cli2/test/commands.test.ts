@@ -1,7 +1,8 @@
 // sous2's help and its wrong calls (design 10.1): help, --help and <command> --help print the same
 // list of every command and flag, and a wrong call exits 2 with what is wrong. A call whose words
 // are wrong starts no server. A run that does not exist, and inputs that go with no workflow, are
-// the server's to find.
+// the server's to find. So is a workflow with a problem, such as `{{ inputs.word }}` (decision
+// 113). `sous2 check` names it, and `sous2 run` refuses to start it.
 
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
@@ -107,4 +108,15 @@ test("a run that does not exist, inputs given to a prompt and more words after a
     const ran = await w.sous(...args);
     assert.deepEqual([ran.code, ran.out, ran.err], [2, "", `sous2: ${message}\n`], args.join(" "));
   }
+});
+
+test("check names {{ inputs.word }} as a problem, and run refuses to start the workflow and makes no run", async (t) => {
+  const w = await world(t);
+  w.write(".sous/workflows/note.yaml", "inputs:\n  word: { required: true }\nsteps:\n  - id: write\n    prompt: Write a note on {{ inputs.word }}.\n");
+  const problem = "{{ inputs.word }} is no input of this workflow. Write {{word}}.";
+
+  assert.deepEqual(Object.values(await w.sous("check", "note")), [1, `${problem}\n`, ""]);
+  assert.deepEqual(Object.values(await w.sous("run", "note", "--word", "soup")), [2, "", `sous2: ${problem}\n`]);
+  assert.deepEqual(await w.client().runs.list(), [], "no run started");
+  assert.deepEqual(w.turns(), [], "no agent was given a turn");
 });
