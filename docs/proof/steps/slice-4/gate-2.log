@@ -1,0 +1,90 @@
+gate-2, 2026-12-12 14:35:19 EST
+SOUS=node /Users/alexmaggioni/.paradev/worktrees/sous/steps-qa4/packages/cli2/dist/cli.js
+claude: 2.1.346 (Claude Code)
+world: /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa4-gate-2.Px8DJN
+port: 55628
+--   the answer: PELICAN-19978
+--   run 20261212-143520-050d: qouter
+
+== sous2 wait
+What is the code word?
+ok   sous2 wait exits 3 for the question: 3
+ok   the exit 3 line of sous2 wait shows the question
+FAIL the exit 3 line of sous2 wait names the entry path wrap.1/asker.1: /Users/alexmaggioni/.paradev/worktrees/sous/steps-qa4/docs/proof/steps/slice-4/gate-2/wait.out lacks 'wrap.1/asker.1'
+--   wait 20261212-143520-050d exited 3, status waiting
+ok   sous2 wait --json exits 3: 3
+ok   sous2 wait --json names the question's entry and text: question wrap.1/asker.1 What is the code word?
+
+== sous2 status
+20261212-143520-050d  waiting      qouter
+  wrap.1/asker.1 asks: What is the code word?
+ok   the list shows the question with its entry path
+20261212-143520-050d  waiting  qouter
+folder: /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa4-gate-2.Px8DJN/home/worktrees/20261212-143520-050d (branch sous/20261212-143520-050d)
+
+  wrap  waiting  (wrap.1 waiting)
+    asker  waiting  (wrap.1/asker.1 waiting)
+  after  idle
+
+wrap.1/asker.1 asks: What is the code word?
+  sous2 tell 20261212-143520-050d wrap.1/asker.1 "<answer>"
+
+last events:
+  #1  entered wrap.1
+  #2  entered wrap.1/asker.1
+  #3  question from wrap.1/asker.1 to person
+  #4  status waiting
+ok   the run shows waiting: waiting
+ok   status <run> shows the question with its entry path
+ok   status <run> gives the command that answers it
+ok   status --tree shows the nested entry waiting under wrap
+
+== GET /api/v1/runs/<id>
+ok   GET /runs/<id> answers 200: 200
+{"status":"waiting","at":[],"waits":[{"kind":"question","entry":"wrap.1/asker.1","text":"What is the code word?","since":"2026-12-12T19:35:23.375Z","avatar":{"shape":"square","color":"sage"}}]}
+ok   the API's waits name the entry path: question wrap.1/asker.1 What is the code word?
+ok   the API's frames hold the entry waiting in wrap.1's child frame: wrap.1 workflow wrap.1/asker.1 waiting
+ok   the question event names the entry and the child frame: wrap.1 | wrap.1/asker.1 | person | What is the code word?
+--   asker's session: b8804298-f4d7-4912-a563-699a205b425f
+
+== sous2 tell 20261212-143520-050d wrap.1/asker.1 PELICAN-19978
+Sent to wrap.1/asker.1.
+ok   sous2 tell exits 0: 0
+--   wait 20261212-143520-050d exited 0, status done
+--   kept the files of 20261212-143520-050d in gate-2/run
+20261212-143520-050d  done  qouter
+folder: /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa4-gate-2.Px8DJN/home/worktrees/20261212-143520-050d (branch sous/20261212-143520-050d)
+
+  wrap  done  (wrap.1 done)
+    asker  done  (wrap.1/asker.1 done)
+  after  done  (after.1 done)
+
+result: AFTER got PELICAN-19978
+
+last events:
+  #6  handoff from wrap.1/asker.1 to done, exit done
+  #7  handoff from wrap.1 to after, exit after
+  #8  entered after.1 from wrap.1, exit after
+  #9  handoff from after.1 to done, exit done
+  #10  status done
+ok   the run ended: done
+ok   wait exits 0: 0
+ok   the answer event names the entry, by the person: wrap.1 | wrap.1/asker.1 | person | PELICAN-19978
+{"turn":1,"role":"user","kind":"text","toolName":null,"text":"Call the tool ask with the question \"What is the code word?\" and end your turn. When the answer comes, call the tool handoff with the answer as your message, ex"}
+{"turn":1,"role":"assistant","kind":"toolCall","toolName":"mcp__sous__ask","text":"{\"question\":\"What is the code word?\"}"}
+{"turn":1,"role":"tool","kind":"toolResult","toolName":null,"text":"Asked the person. End your turn now. The answer comes as your next message."}
+{"turn":1,"role":"assistant","kind":"text","toolName":null,"text":"I've asked for the code word and am waiting for the answer."}
+{"turn":2,"role":"user","kind":"text","toolName":null,"text":"The person answered:\n\nPELICAN-19978"}
+{"turn":2,"role":"assistant","kind":"toolCall","toolName":"mcp__sous__handoff","text":"{\"message\":\"PELICAN-19978\"}"}
+{"turn":2,"role":"tool","kind":"toolResult","toolName":null,"text":"Handed off. This was the last step of the workflow qinner, so it ends with your message as its result. End your turn now."}
+{"turn":2,"role":"assistant","kind":"text","toolName":null,"text":"PELICAN-19978"}
+ok   asker called ask with the question: What is the code word?
+ok   asker's next turn got the answer as "The person answered:"
+ok   the entry went on in the same session: b8804298-f4d7-4912-a563-699a205b425f
+ok   the entry had two turns: the question, then the answer: 2
+ok   asker handed off the answer: PELICAN-19978
+ok   each entry entered once: wrap.1 wrap.1/asker.1 after.1 
+ok   after got the answer as the nested workflow's last message
+ok   the run's result carries the answer
+
+gate-2 FAILED: 1 of 26 checks failed

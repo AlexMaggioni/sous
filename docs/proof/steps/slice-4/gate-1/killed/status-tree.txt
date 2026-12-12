@@ -1,0 +1,13 @@
+20261212-142825-37a8  interrupted  outer
+folder: /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa4-gate-1.nn6ov7/home/worktrees/20261212-142825-37a8 (branch sous/20261212-142825-37a8)
+
+  wrap  stopped  (wrap.1 stopped)
+    first  done  (wrap.1/first.1 done)
+    second  stopped  (wrap.1/second.1 stopped)
+  after  idle
+
+last events:
+  #1  entered wrap.1
+  #2  entered wrap.1/first.1
+  #3  handoff from wrap.1/first.1 to second, exit second
+  #4  entered wrap.1/second.1 from wrap.1/first.1, exit second

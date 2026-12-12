@@ -1,0 +1,4 @@
+{"turn":1,"role":"user","kind":"text","text":"Call the tool handoff with the message \"FIRST-DONE\".","at":1797103705559}
+{"turn":1,"role":"assistant","kind":"toolCall","text":"{\"message\":\"FIRST-DONE\"}","toolName":"mcp__sous__handoff","at":1797103708749}
+{"turn":1,"role":"tool","kind":"toolResult","text":"Handed off. The run goes to the step second. End your turn now: nothing you write after this reaches anyone.","at":1797103708842}
+{"turn":1,"role":"assistant","kind":"text","text":"FIRST-DONE","at":1797103709491}

@@ -1,0 +1,8 @@
+{"turn":1,"role":"user","kind":"text","text":"1. Call the tool start with name \"scout\", why \"finds the code\", and prompt: Call the tool handoff with the message \"SCOUT-186592357\".\n2. End your turn now, without a handoff. The helper's result comes to you as a message.\n3. When scout's result comes, call the tool handoff with the message \"scout said \" followed by scout's message.\n","at":1797104077073}
+{"turn":1,"role":"assistant","kind":"toolCall","text":"{\"name\":\"scout\",\"why\":\"finds the code\",\"prompt\":\"Call the tool handoff with the message \\\"SCOUT-186592357\\\".\"}","toolName":"mcp__sous__start","at":1797104080074}
+{"turn":1,"role":"tool","kind":"toolResult","text":"Asked the person to approve the helper scout. It starts once they approve, and a refusal comes to you as a message. Go on with your work, or end your turn without a handoff to wait.","at":1797104080443}
+{"turn":1,"role":"assistant","kind":"text","text":"I've asked you to approve the \"scout\" helper. It starts once you approve it, and its result will come back to me as a message. I'm waiting for that before I hand off.","at":1797104081038}
+{"turn":2,"role":"user","kind":"text","text":"SCOUT-186592357","at":1797104107318}
+{"turn":2,"role":"assistant","kind":"toolCall","text":"{\"message\":\"scout said SCOUT-186592357\"}","toolName":"mcp__sous__handoff","at":1797104109848}
+{"turn":2,"role":"tool","kind":"toolResult","text":"Handed off. This was the last step, so the run ends with your message as its result. End your turn now.","at":1797104109922}
+{"turn":2,"role":"assistant","kind":"text","text":"Handed off to the next step with the message \"scout said SCOUT-186592357\". This was the last step, so the run is finished.","at":1797104110833}

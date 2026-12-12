@@ -1,0 +1,4 @@
+{"seq":1,"at":"2026-12-12T19:28:25.541Z","kind":"entered","frame":"","entry":"wrap.1","step":"wrap","stepKind":"workflow"}
+{"seq":2,"at":"2026-12-12T19:28:25.542Z","kind":"entered","frame":"wrap.1","entry":"wrap.1/first.1","step":"first","stepKind":"agent"}
+{"seq":3,"at":"2026-12-12T19:28:28.759Z","kind":"handoff","frame":"wrap.1","entry":"wrap.1/first.1","exit":"second","to":"second","message":"FIRST-DONE","artifacts":[]}
+{"seq":4,"at":"2026-12-12T19:28:29.592Z","kind":"entered","frame":"wrap.1","entry":"wrap.1/second.1","step":"second","stepKind":"agent","from":"wrap.1/first.1","exit":"second"}

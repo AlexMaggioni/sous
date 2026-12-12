@@ -1,0 +1,52 @@
+{
+  "seen": 4,
+  "frames": {
+    "": {
+      "counts": {
+        "lead": 1
+      },
+      "extra": {},
+      "sessions": {
+        "lead": {
+          "id": "a51907cd-0aa5-421c-82c3-064787cb8edd",
+          "cost": 0.0047514
+        }
+      },
+      "ended": {
+        "message": "scout said SCOUT-186592357",
+        "entry": "lead.1"
+      }
+    },
+    "lead.1/~scout": {
+      "counts": {
+        "main": 1
+      },
+      "extra": {},
+      "sessions": {
+        "main": {
+          "id": "bcf4f643-5bbd-4676-b61a-f381b312e039",
+          "cost": 0.0033135
+        }
+      },
+      "ended": {
+        "message": "SCOUT-186592357",
+        "entry": "lead.1/~scout/main.1"
+      }
+    }
+  },
+  "helpers": {
+    "lead.1/~scout": {
+      "why": "finds the code",
+      "over": "ended"
+    }
+  },
+  "outbox": [
+    {
+      "seq": 10,
+      "at": "2026-12-12T19:35:12.624Z",
+      "kind": "status",
+      "frame": "",
+      "status": "done"
+    }
+  ]
+}

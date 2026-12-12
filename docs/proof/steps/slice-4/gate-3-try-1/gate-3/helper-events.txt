@@ -1,0 +1,4 @@
+{"seq":2,"at":"2026-12-12T19:31:02.827Z","kind":"helper","frame":"","entry":"work.1","name":"alpha","what":"started","why":"reads alpha.txt"}
+{"seq":3,"at":"2026-12-12T19:31:02.965Z","kind":"helper","frame":"","entry":"work.1","name":"beta","what":"started","why":"reads beta.txt"}
+{"seq":8,"at":"2026-12-12T19:31:41.961Z","kind":"helper","frame":"","entry":"work.1","name":"beta","what":"ended"}
+{"seq":9,"at":"2026-12-12T19:31:42.453Z","kind":"helper","frame":"","entry":"work.1","name":"alpha","what":"ended"}

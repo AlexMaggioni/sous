@@ -1,0 +1,8 @@
+{"turn":1,"role":"user","kind":"text","toolName":null,"text":"Call the tool ask with the question \"What is the code word?\" and end your turn. When the answer comes, call the tool handoff with the answer as your message, ex"}
+{"turn":1,"role":"assistant","kind":"toolCall","toolName":"mcp__sous__ask","text":"{\"question\":\"What is the code word?\"}"}
+{"turn":1,"role":"tool","kind":"toolResult","toolName":null,"text":"Asked the person. End your turn now. The answer comes as your next message."}
+{"turn":1,"role":"assistant","kind":"text","toolName":null,"text":"I've asked for the code word and am waiting for the answer."}
+{"turn":2,"role":"user","kind":"text","toolName":null,"text":"The person answered:\n\nPELICAN-19978"}
+{"turn":2,"role":"assistant","kind":"toolCall","toolName":"mcp__sous__handoff","text":"{\"message\":\"PELICAN-19978\"}"}
+{"turn":2,"role":"tool","kind":"toolResult","toolName":null,"text":"Handed off. This was the last step of the workflow qinner, so it ends with your message as its result. End your turn now."}
+{"turn":2,"role":"assistant","kind":"text","toolName":null,"text":"PELICAN-19978"}

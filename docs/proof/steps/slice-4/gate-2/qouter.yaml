@@ -1,0 +1,6 @@
+name: qouter
+steps:
+  - id: wrap
+    workflow: qinner
+  - id: after
+    prompt: Call the tool handoff with the message "AFTER got " followed by the message you received, word for word.

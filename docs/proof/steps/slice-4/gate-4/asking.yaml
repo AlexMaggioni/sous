@@ -1,0 +1,8 @@
+name: asking
+steps:
+  - id: lead
+    helpers: ask
+    prompt: |
+      1. Call the tool start with name "scout", why "finds the code", and prompt: Call the tool handoff with the message "SCOUT-186592357".
+      2. End your turn now, without a handoff. The helper's result comes to you as a message.
+      3. When scout's result comes, call the tool handoff with the message "scout said " followed by scout's message.

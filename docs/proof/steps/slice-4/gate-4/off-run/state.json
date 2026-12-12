@@ -1,0 +1,30 @@
+{
+  "seen": 0,
+  "frames": {
+    "": {
+      "counts": {
+        "solo": 1
+      },
+      "extra": {},
+      "sessions": {
+        "solo": {
+          "id": "54b1536d-6532-4d2e-b593-c07d84b621f3",
+          "cost": 0.00449248
+        }
+      },
+      "ended": {
+        "message": "start answered: This step does not allow helpers. Do the side task yourself.",
+        "entry": "solo.1"
+      }
+    }
+  },
+  "outbox": [
+    {
+      "seq": 3,
+      "at": "2026-12-12T19:34:45.186Z",
+      "kind": "status",
+      "frame": "",
+      "status": "done"
+    }
+  ]
+}

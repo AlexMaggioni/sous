@@ -1,0 +1,11 @@
+name: capping
+steps:
+  - id: capped
+    helpers:
+      mode: on
+      max: 1
+    prompt: |
+      1. Call the tool start with name "scout1" and prompt: Call the tool handoff with the message "ONE".
+      2. Call the tool start with name "scout2" and prompt: Call the tool handoff with the message "TWO".
+      3. End your turn now, without a handoff. A helper's result comes to you as a message.
+      4. When scout1's result comes, call the tool handoff with the message "scout1 said " followed by scout1's message.

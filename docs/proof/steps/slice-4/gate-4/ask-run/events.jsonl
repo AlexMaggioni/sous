@@ -1,0 +1,10 @@
+{"seq":1,"at":"2026-12-12T19:34:37.057Z","kind":"entered","frame":"","entry":"lead.1","step":"lead","stepKind":"agent"}
+{"seq":2,"at":"2026-12-12T19:34:40.354Z","kind":"approval","frame":"","entry":"lead.1","text":"lead.1 asks to start the helper scout: a plain session on Claude Code, haiku, low, since no workflow or agent is named scout. Why: finds the code\n\nIts task:\n\nCall the tool handoff with the message \"SCOUT-186592357\".","exits":["approve","refuse"],"inputs":[],"helper":"lead.1/~scout"}
+{"seq":3,"at":"2026-12-12T19:34:42.696Z","kind":"status","frame":"","status":"waiting"}
+{"seq":4,"at":"2026-12-12T19:35:03.375Z","kind":"approved","frame":"","entry":"lead.1","helper":"lead.1/~scout","exit":"approve"}
+{"seq":5,"at":"2026-12-12T19:35:03.481Z","kind":"helper","frame":"","entry":"lead.1","name":"scout","what":"started","why":"finds the code"}
+{"seq":6,"at":"2026-12-12T19:35:03.483Z","kind":"entered","frame":"lead.1/~scout","entry":"lead.1/~scout/main.1","step":"main","stepKind":"agent"}
+{"seq":7,"at":"2026-12-12T19:35:06.518Z","kind":"handoff","frame":"lead.1/~scout","entry":"lead.1/~scout/main.1","exit":"done","to":"done","message":"SCOUT-186592357","artifacts":[]}
+{"seq":8,"at":"2026-12-12T19:35:07.316Z","kind":"helper","frame":"","entry":"lead.1","name":"scout","what":"ended"}
+{"seq":9,"at":"2026-12-12T19:35:09.852Z","kind":"handoff","frame":"","entry":"lead.1","exit":"done","to":"done","message":"scout said SCOUT-186592357","artifacts":[]}
+{"seq":10,"at":"2026-12-12T19:35:12.624Z","kind":"status","frame":"","status":"done"}

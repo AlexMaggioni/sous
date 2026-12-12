@@ -1,0 +1,7 @@
+name: refusing
+steps:
+  - id: solo
+    helpers: off
+    prompt: |
+      1. Call the tool start with name "scout" and prompt: Call the tool handoff with the message "hi".
+      2. Then call the tool handoff with the message "start answered: " followed by the text start answered, word for word.

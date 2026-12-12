@@ -1,0 +1,11 @@
+{"seq":1,"at":"2026-12-12T19:30:59.538Z","kind":"entered","frame":"","entry":"work.1","step":"work","stepKind":"agent"}
+{"seq":2,"at":"2026-12-12T19:31:02.827Z","kind":"helper","frame":"","entry":"work.1","name":"alpha","what":"started","why":"reads alpha.txt"}
+{"seq":3,"at":"2026-12-12T19:31:02.965Z","kind":"helper","frame":"","entry":"work.1","name":"beta","what":"started","why":"reads beta.txt"}
+{"seq":4,"at":"2026-12-12T19:31:02.972Z","kind":"entered","frame":"work.1/~alpha","entry":"work.1/~alpha/main.1","step":"main","stepKind":"agent"}
+{"seq":5,"at":"2026-12-12T19:31:02.973Z","kind":"entered","frame":"work.1/~beta","entry":"work.1/~beta/main.1","step":"main","stepKind":"agent"}
+{"seq":6,"at":"2026-12-12T19:31:40.390Z","kind":"handoff","frame":"work.1/~alpha","entry":"work.1/~alpha/main.1","exit":"done","to":"done","message":"ALPHA-2817520917\n","artifacts":[]}
+{"seq":7,"at":"2026-12-12T19:31:40.644Z","kind":"handoff","frame":"work.1/~beta","entry":"work.1/~beta/main.1","exit":"done","to":"done","message":"BETA-26623962","artifacts":[]}
+{"seq":8,"at":"2026-12-12T19:31:41.961Z","kind":"helper","frame":"","entry":"work.1","name":"beta","what":"ended"}
+{"seq":9,"at":"2026-12-12T19:31:42.453Z","kind":"helper","frame":"","entry":"work.1","name":"alpha","what":"ended"}
+{"seq":10,"at":"2026-12-12T19:31:50.287Z","kind":"handoff","frame":"","entry":"work.1","exit":"done","to":"done","message":"alpha said ALPHA-2817520917, beta said BETA-26623962","artifacts":[]}
+{"seq":11,"at":"2026-12-12T19:31:53.240Z","kind":"status","frame":"","status":"done"}

@@ -1,0 +1,52 @@
+{
+  "seen": 0,
+  "frames": {
+    "": {
+      "counts": {
+        "capped": 1
+      },
+      "extra": {},
+      "sessions": {
+        "capped": {
+          "id": "c09ba234-d97f-4cf4-b477-f3019137102f",
+          "cost": 0.0047156
+        }
+      },
+      "ended": {
+        "message": "scout1 said ONE",
+        "entry": "capped.1"
+      }
+    },
+    "capped.1/~scout1": {
+      "counts": {
+        "main": 1
+      },
+      "extra": {},
+      "sessions": {
+        "main": {
+          "id": "e8525ae4-d355-43d1-849b-9504f0cc7337",
+          "cost": 0.00331232
+        }
+      },
+      "ended": {
+        "message": "ONE",
+        "entry": "capped.1/~scout1/main.1"
+      }
+    }
+  },
+  "helpers": {
+    "capped.1/~scout1": {
+      "why": "Run the first scout step of the gate test.",
+      "over": "ended"
+    }
+  },
+  "outbox": [
+    {
+      "seq": 7,
+      "at": "2026-12-12T19:34:51.424Z",
+      "kind": "status",
+      "frame": "",
+      "status": "done"
+    }
+  ]
+}

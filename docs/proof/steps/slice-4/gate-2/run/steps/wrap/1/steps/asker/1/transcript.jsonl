@@ -1,0 +1,8 @@
+{"turn":1,"role":"user","kind":"text","text":"Call the tool ask with the question \"What is the code word?\" and end your turn. When the answer comes, call the tool handoff with the answer as your message, exactly.","at":1797104120788}
+{"turn":1,"role":"assistant","kind":"toolCall","text":"{\"question\":\"What is the code word?\"}","toolName":"mcp__sous__ask","at":1797104123367}
+{"turn":1,"role":"tool","kind":"toolResult","text":"Asked the person. End your turn now. The answer comes as your next message.","at":1797104123461}
+{"turn":1,"role":"assistant","kind":"text","text":"I've asked for the code word and am waiting for the answer.","at":1797104125539}
+{"turn":2,"role":"user","kind":"text","text":"The person answered:\n\nPELICAN-19978","at":1797104128243}
+{"turn":2,"role":"assistant","kind":"toolCall","text":"{\"message\":\"PELICAN-19978\"}","toolName":"mcp__sous__handoff","at":1797104130802}
+{"turn":2,"role":"tool","kind":"toolResult","text":"Handed off. This was the last step of the workflow qinner, so it ends with your message as its result. End your turn now.","at":1797104130897}
+{"turn":2,"role":"assistant","kind":"text","text":"PELICAN-19978","at":1797104132812}

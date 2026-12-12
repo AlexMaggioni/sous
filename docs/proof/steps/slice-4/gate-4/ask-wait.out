@@ -1,0 +1,5 @@
+lead.1 asks to start the helper scout: a plain session on Claude Code, haiku, low, since no workflow or agent is named scout. Why: finds the code
+
+Its task:
+
+Call the tool handoff with the message "SCOUT-186592357".
