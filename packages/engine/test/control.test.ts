@@ -113,6 +113,31 @@ test("a hold cuts the entry's turn, and once it is let go the entry goes on in i
   await assert.rejects(holdEntry(w.home, id, { entry: "fix", pid: process.pid }), { message: `Run ${id} is done, so its steps take no more turns.` });
 });
 
+test("holdEntry answers once the worker gave the hold, so sous join opens a session no program has open", async (t) => {
+  const w = world(t, CUT_THEN_GO_ON);
+  const { id } = startRun(w.home, ONE, { project: w.projectDir });
+  await delivered(w, id, "fix");
+
+  await holdEntry(w.home, id, { entry: "fix", pid: process.pid });
+  assert.deepEqual(readHold(w.run(id)), { entry: "fix.1", pid: process.pid, given: true });
+  assert.deepEqual(readState(w.run(id)).frames[""]!.current!.running, undefined, "the turn was cut before the answer");
+
+  releaseHold(w.home, id, { entry: "fix.1" });
+  assert.equal(await w.settled(id), "done");
+});
+
+test("a hold let go while holdEntry waits for the worker ends the wait with a refusal", async (t) => {
+  const w = world(t, CUT_THEN_GO_ON);
+  const { id } = startRun(w.home, ONE, { project: w.projectDir });
+  await delivered(w, id, "fix");
+
+  const held = holdEntry(w.home, id, { entry: "fix", pid: process.pid });
+  releaseHold(w.home, id, { entry: "fix.1" });
+  await assert.rejects(held, { message: "The hold of fix.1 was let go before the worker gave it." });
+  assert.equal(readHold(w.run(id)), undefined);
+  assert.equal(await w.settled(id), "done");
+});
+
 test("two resumes at once of an interrupted run start one worker, and the entry goes on once", async (t) => {
   const w = world(t, CUT_THEN_GO_ON);
   const { id, pid } = startRun(w.home, ONE, { project: w.projectDir });
