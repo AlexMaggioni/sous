@@ -413,7 +413,7 @@ export function askStarter(ctx: Ctx, key: string, helper: string, question: stri
     const note = helperWords.asks(helperName(helper), !!ctx.record.handsOff, countOf(state, starter));
     deliver(state, starter, { seq: event.seq, kind: "tell", text: question, note, asks: key });
   });
-  return helperReplies.askedStarter(entryPart(starter).step);
+  return helperReplies.askedStarter(starterName(ctx.plan, helper));
 }
 
 /** The entry of a helper that a tell reaches: the one that asked its starter, else the agent entry at work in its frame. */

@@ -13,11 +13,11 @@ import type { EventView } from "@sous-run/sdk";
 import { artifactNames } from "./artifacts.js";
 import { createEntry, recordEndedWith, updateEntry, writeMessage } from "./entries.js";
 import { readEvents, type Emit } from "./events.js";
-import { helperApproved, helperDone } from "./helpers.js";
+import { helperApproved, helperDone, starterName } from "./helpers.js";
 import type { Ctx, Outcome } from "./machine.js";
 import type { Plan, PlanStep } from "./plan.js";
 import { startOut } from "./scripts.js";
-import { currentEntries, emptyFrame, entryAt, entryPart, folderOf, frameKind, frameOf, helperOf, inFrame, planOf, runnerOf, stepAt, stepOf, type EntryState, type RunState, type Taking } from "./state.js";
+import { currentEntries, emptyFrame, entryAt, folderOf, frameKind, frameOf, helperOf, inFrame, planOf, runnerOf, stepAt, stepOf, type EntryState, type RunState, type Taking } from "./state.js";
 import { answered, capReason, helperWords, notYet, type Received } from "./words.js";
 
 /**
@@ -83,17 +83,20 @@ export function absorb(ctx: Ctx): void {
       }
       if (asked.to === "overseer" && state.overseer) delete state.overseer.asking;
       delete entry.asked;
-      entry.inbox.push({ seq: event.seq, kind: "answer", text: answerText(event.entry, event.by, event.text) });
+      entry.inbox.push({ seq: event.seq, kind: "answer", text: answerText(ctx.plan, event.entry, event.by, event.text) });
       // The question a helper's entry asked its starter leaves the starter's inbox once it has its answer (5.4).
       if (asked.to === "starter") dropQuestion(state, event.entry);
     }
   });
 }
 
-/** The words of the answer to `entry`'s question: its starter's, when `by` names the entry that started its helper, else answered's. */
-function answerText(entry: string, by: string | undefined, text: string): string {
+/**
+ * The words of the answer to `entry`'s question: its starter's, named as the helper's steps name it
+ * (decision 116), when `by` names the entry that started its helper, else answered's.
+ */
+function answerText(plan: Plan, entry: string, by: string | undefined, text: string): string {
   const helper = helperOf(entry);
-  if (helper && by === frameOf(helper)) return helperWords.answered(entryPart(by).step, text);
+  if (helper && by === frameOf(helper)) return helperWords.answered(starterName(plan, helper), text);
   return answered(by ?? "person", text);
 }
 

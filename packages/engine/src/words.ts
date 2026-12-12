@@ -317,7 +317,7 @@ export const helperReplies = {
     ok(`Asked the person to approve the helper ${name}. It starts once they approve, and a refusal comes to you as a message. Go on with your work, or end your turn without a handoff to wait.`),
   /** The handoff to done of a helper's last step, whose message goes to the starter. */
   handedHelper: (name: string, step: string) => ok(`Handed off. This was the last step of the helper ${name}, so your message goes to the step ${step}, which started it. End your turn now.`),
-  askedStarter: (step: string) => ok(`Asked ${step}, which started you and answers in the person's place. End your turn now. The answer comes as your next message.`),
+  askedStarter: (step: string) => ok(`Asked the step ${step}, which started you and answers in the person's place. End your turn now. The answer comes as your next message.`),
   startNoTurn: () => no("No turn of yours runs now, so you cannot start a helper."),
   startAfterHandoff: () => no("You handed off already in this turn, so you cannot start a helper now. End your turn now."),
   startArgs: () =>
