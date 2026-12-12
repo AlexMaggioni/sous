@@ -1809,6 +1809,8 @@ Each choice the scope left open, the option taken, and why.
 109. Start's agent select names its empty choice "None, a plain session", since a defaults layer
      may set the harness to Codex. The view design's "None, a plain Claude Code session" is from
      before the layers.
+110. With no step lit or asking, as on a workflow's page or a run at rest, the graph scrolls across
+     to center its first step, and does not scroll down.
 
 ## 16. Risks and what is left out
 
