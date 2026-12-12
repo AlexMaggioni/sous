@@ -1772,7 +1772,8 @@ Each choice the scope left open, the option taken, and why.
      come at the same time share the one answer. So a catalog call that checks every workflow,
      for decision 95's counts, starts each program at most once, and only when its list is older
      than five minutes. A login check follows the same rule, kept one minute, so a person who
-     just logged in sees it soon. A failed or timed-out ask is not kept.
+     just logged in sees it soon. A failed or timed-out ask is not kept. `GET /doctor` always asks
+     afresh and keeps the new answer, since the person runs it to see the state now.
 101. An agent's avatar says which of its keys sous picked from the name (`picked`), and carries the
      avatar line as written in the file (`line`), so the agent page shows both as it did before.
 102. `Waits` carries the agent's name, so a needs card draws the same letter as the run's page,
