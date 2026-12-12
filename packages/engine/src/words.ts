@@ -2,7 +2,8 @@
 // note before each entry's prompt, the prompts that make a turn go on, and the replies of its
 // tools. The words are the design's, so a change here is a change to the design.
 
-import type { Exit } from "./plan.js";
+import { joined } from "./errors.js";
+import type { Exit, Output } from "./plan.js";
 
 /** A reply to a tool call. A reply that is not accepted goes back as an error. */
 export interface Reply {
@@ -66,9 +67,20 @@ export interface NoteParts {
   /** The step's cap, with the entries a resume allowed. */
   cap?: number;
   received?: Received;
+  /** The files to read: the sending entry's, then the step's inputs (7.3). */
+  read?: FileToRead[];
+  /** The output folder and the files to save there. */
+  save?: { folder: string; outputs: Output[] };
   exits: Exit[];
   /** The step's handoff scripts, each as scriptName gives it. */
   handoff?: string[];
+}
+
+/** A file a note names to read: its name, its absolute path once an entry saved it, and its description. */
+export interface FileToRead {
+  name: string;
+  path?: string;
+  description?: string;
 }
 
 /** The note sous sends before the step's prompt, the parts of 5.2 in order, each left out when it has nothing to say. */
@@ -77,6 +89,8 @@ export function entryNote(parts: NoteParts): string {
   if (parts.context !== undefined) out.push(`The context of this run:\n\n${parts.context}\n\n---`);
   out.push(`You are in the step ${parts.step} of the workflow ${parts.workflow}. This is entry ${parts.n}${parts.cap === undefined ? "" : ` of at most ${parts.cap}`}.`);
   if (parts.received) out.push(receivedPart(parts.received));
+  if (parts.read?.length) out.push(readPart(parts.read));
+  if (parts.save?.outputs.length) out.push(savePart(parts.save.folder, parts.save.outputs));
   out.push(parts.handoff?.length ? `${exitsPart(parts.exits)}\n${handoffPart(parts.handoff)}` : exitsPart(parts.exits));
   out.push("The task of this step follows.");
   return out.join("\n\n");
@@ -90,6 +104,23 @@ function receivedPart(received: Received): string {
   if (received.kind === "script") return `The script step ${received.step} exited with code ${received.code}. Its output:\n\n${received.output.slice(-NOTE_OUTPUT) || "(none)"}`;
   const chose = `The person chose the exit ${received.exit} at the approval step ${received.step}.`;
   return received.note === undefined ? chose : `${chose} Their note:\n\n${received.note}`;
+}
+
+/** A line, then the description under it, indented, when there is one. */
+const described = (line: string, description: string | undefined) => (description ? `${line}\n  ${description}` : line);
+
+function readPart(files: FileToRead[]): string {
+  return ["Files you can read:", ...files.map((file) => described(`- ${file.name}: ${file.path ?? "not saved yet"}`, file.description))].join("\n");
+}
+
+function savePart(folder: string, outputs: Output[]): string {
+  const lines = outputs.map((output) => {
+    const line = `- ${output.file}${output.description ? `: ${output.description}` : ""}`;
+    if (!output.schema) return line;
+    const schema = JSON.stringify(output.schema, null, 2).replaceAll("\n", "\n  ");
+    return `${line}\n  It must match this JSON Schema:\n  ${schema}`;
+  });
+  return [`Before you hand off, save these files in ${folder}:`, ...lines].join("\n");
 }
 
 function handoffPart(scripts: string[]): string {
@@ -120,6 +151,9 @@ export const capReason = (step: string, entries: number): string => `The step ${
 
 /** The reason of a run blocked at a script step that failed with no on_fail (6.8). */
 export const scriptBlocked = (step: string, code: number): string => `The script step ${step} exited with code ${code} and has no on_fail. sous resume runs it again.`;
+
+/** Why the run blocked at a script step that exited 0 without saving its declared outputs (7.4). */
+export const scriptMissing = (step: string, missing: string[]): string => `The script step ${step} exited with code 0 without saving ${joined(missing)}, and has no on_fail. sous resume runs it again.`;
 
 /** What a project's setup or teardown script that failed says: the run's reason, or a line of discard's reply. */
 export const setupFailed = (phase: "setup" | "teardown", script: string, code: number, output: string): string =>
@@ -159,6 +193,11 @@ export const replies = {
   askAfterHandoff: () => no("You handed off already, so there is nobody to ask. End your turn now."),
   noHelpers: () => no("This step does not allow helpers. Do the side task yourself."),
   noTool: (name: string) => no(`sous has no tool ${name}. Its tools are handoff, ask, start and tell.`),
+  /** Check 6: a declared output is not in the output folder `folder`. */
+  missingOutput: (file: string, folder: string) => no(`The handoff did not go through. This step must save ${file} in ${folder} first. Save it and call handoff again.`),
+  /** Check 7: a JSON output does not parse or does not match its schema, one sentence per error. */
+  badOutput: (file: string, problems: string[]) =>
+    no(`The handoff did not go through. ${file} does not match its schema: ${problems.join(" ")} Fix the file and call handoff again.`),
   /**
    * Check 8 (decision 56): `script` names the script with its args, or the run line. `changed` is
    * the file of a script whose working copy differs from sous's copy.

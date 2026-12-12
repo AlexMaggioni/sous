@@ -53,7 +53,9 @@ test("a script step that exits 0 takes its exit, reads the message it received o
   assert.equal(w.record(id).result, "The draft reads well.");
 
   const folder = w.record(id).folder;
-  assert.equal(readFileSync(join(folder, ".sous", "out", "check.1", "stdin.txt"), "utf8"), "The draft is in draft.md.");
+  // At the script's exit sous moves the files of its output folder into the entry's out folder (7.2).
+  const stdin = join(entryDir(w.run(id), "check.1"), "out", "stdin.txt");
+  assert.equal(readFileSync(stdin, "utf8"), "The draft is in draft.md.");
   assert.equal(readFileSync(join(folder, "entry.txt"), "utf8"), "check.1");
   const note = [
     "You are in the step review of the workflow w. This is entry 1.",
@@ -62,6 +64,9 @@ test("a script step that exits 0 takes its exit, reads the message it received o
     "",
     "14 pass",
     "no warnings",
+    "",
+    "Files you can read:",
+    `- check/stdin.txt: ${stdin}`,
     "",
     "When the work of this step is done, call the tool handoff with your message. It ends the run, as its result.",
     "",

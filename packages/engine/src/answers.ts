@@ -3,10 +3,11 @@
 // frame's current entry when its step has the session's key, or the overseer. The steps of this
 // slice allow no helpers, so start and tell are refused.
 
-import { readEntry, createEntry, writeMessage } from "./entries.js";
+import { readEntry, createEntry, saveOut, writeMessage } from "./entries.js";
 import { appendEvents } from "./events.js";
 import { agentStep, currentEntry, type Ctx, type Live } from "./machine.js";
 import { handoffScripts } from "./script-runs.js";
+import { outFolder } from "./scripts.js";
 import { OVERSEER, stepOf } from "./state.js";
 import { checkHandoff, HANDOFF_CHECKS, type HandoffCall } from "./tools.js";
 import { answered, replies, type Reply } from "./words.js";
@@ -38,7 +39,7 @@ function seatAt(ctx: Ctx, place: string): string | undefined {
   return step?.kind === "agent" && `\n${step.session}` === place ? current!.path : undefined;
 }
 
-/** The handoff of an entry: the checks, then the exit, the message and its event. */
+/** The handoff of an entry: the checks, then the exit, the message, the files of its output folder moved into the run's folder (7.2), and its event. */
 async function handoff(ctx: Ctx, key: string | undefined, args: Record<string, unknown>, meta: Record<string, unknown>): Promise<Reply> {
   const live = (key === undefined ? undefined : ctx.live.get(key)) ?? NO_TURN();
   const entry = currentEntry(ctx.state);
@@ -59,7 +60,8 @@ async function handoff(ctx: Ctx, key: string | undefined, args: Record<string, u
     const current = currentEntry(state)!;
     current.handed = { exit: exit.name, to: exit.to, message, ...(typeof turnId === "string" ? { turnId } : {}) };
     writeMessage(ctx.run, key, message);
-    emit({ kind: "handoff", frame: "", entry: key, exit: exit.name, to: exit.to, message, artifacts: [] });
+    const artifacts = saveOut(ctx.run, key, outFolder(ctx.record.folder, key));
+    emit({ kind: "handoff", frame: "", entry: key, exit: exit.name, to: exit.to, message, artifacts });
   });
   return exit.to === "done" ? replies.handedLast() : replies.handedOff(exit.to);
 }

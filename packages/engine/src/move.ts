@@ -3,13 +3,15 @@
 // An exit that would pass a step's cap blocks the run instead, and so does a script step that
 // failed with no on_fail. An approval step waits for the person's choice. The messages that the run
 // functions write as events, a tell or the person's answer, go into the inbox of the entry they are
-// for, and the person's choice at an approval becomes the approval's exit.
+// for, and the person's choice at an approval becomes the approval's exit. An agent step's or a
+// script step's entry starts with an empty output folder (7.2).
 
 import type { EventView } from "@sous-run/sdk";
 import { createEntry, updateEntry, writeMessage } from "./entries.js";
 import { readEvents, type Emit } from "./events.js";
 import { currentEntry, type Ctx, type Outcome } from "./machine.js";
 import type { Plan, PlanStep } from "./plan.js";
+import { startOut } from "./scripts.js";
 import { emptyFrame, stepOf, type EntryState, type RunState, type Taking } from "./state.js";
 import { answered, capReason, notYet, type Received } from "./words.js";
 
@@ -139,6 +141,7 @@ function enter(ctx: Ctx, step: PlanStep, taking: Taking | undefined): Outcome | 
     root.current = { path, step: step.id, n, ...(step.kind === "agent" ? { unsent: "all" as const } : {}), inbox: [], turn: 0, ...from, ...(taking ? { received: receivedOf(ctx.plan, taking) } : {}) };
     if (taking) ended(ctx, taking);
     createEntry(ctx.run, path, { kind: step.kind, startedAt: new Date().toISOString(), ...(taking ? { from: taking.from } : {}), turns: 0 });
+    if (step.kind === "agent" || step.kind === "script") startOut(ctx.record.folder, path);
     emit({ kind: "entered", frame: "", entry: path, step: step.id, stepKind: step.kind, ...from });
     if (step.kind === "approval") emit({ kind: "approval", frame: "", entry: path, text: step.text, exits: step.exits.map((exit) => exit.name), inputs: step.inputs });
   });

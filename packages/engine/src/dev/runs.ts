@@ -23,7 +23,8 @@ import { noArguments, offersOf, type Command } from "./command.js";
 // source, which the architecture test asks of every exported value (design 13).
 import { keptEnv } from "../home.js";
 import { lockFile } from "../lock.js";
-import { entryDir } from "../entries.js";
+import { entryDir, recordEndedWith } from "../entries.js";
+import { readArtifact, runArtifacts } from "../artifacts.js";
 import { frameOf, sessionKey } from "../state.js";
 import { copyInto, notesPath } from "../place.js";
 import { holdEntry, recordOf, releaseHold } from "../control.js";

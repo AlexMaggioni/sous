@@ -1,11 +1,12 @@
 // The folder of each entry (design 7.1): entry.json with its times, session, model, turns, usage
 // and the exit it took, input.md with the message it received, transcript.jsonl with the session's
-// history during the entry, scripts.jsonl with each script that ran for it, and message.md with its
-// handoff message. The worker writes them under the run's lock, and the views read them.
+// history during the entry, scripts.jsonl with each script that ran for it, message.md with its
+// handoff message, and out/ with the files it saved (7.2). The worker writes them under the run's
+// lock, and the views read them.
 
 import type { Harness } from "@sous-run/harnesses";
 import type { TranscriptLine } from "@sous-run/sdk";
-import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { appendFileSync, copyFileSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, unlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import type { PlanStep } from "./plan.js";
 import { readJson, writeJson, type RunPaths } from "./store.js";
@@ -34,6 +35,12 @@ export interface EntryFile {
   /** The exit the entry took, and where it went. */
   exit?: string;
   to?: string;
+  /**
+   * For a workflow step's entry, the entry that ended its nested frame. For a parallel step's
+   * entry, the entry that ended each branch's frame, in the order of the branches. Their files are
+   * this entry's artifacts (7.3).
+   */
+  endedWith?: string[];
 }
 
 /**
@@ -117,6 +124,8 @@ export interface ScriptRun {
   at: string;
   /** Set when the file in the working folder differs from the run's copy. */
   changed?: true;
+  /** The declared outputs a script step that exited 0 did not save, which made it fail (7.4). */
+  missing?: string[];
 }
 
 /** Appends a run of a script to the entry's scripts.jsonl. */
@@ -154,6 +163,122 @@ export function readTranscript(run: RunPaths, path: string, after = 0): Transcri
       delete line.turn;
       return line;
     });
+}
+
+/**
+ * Records the entries whose files are the artifacts of a workflow step's or a parallel step's
+ * entry: the entry that ended the nested frame, or the entry that ended each branch's frame, in
+ * the order of the branches (7.3). Called under the run's lock when the entry ends.
+ */
+export function recordEndedWith(run: RunPaths, path: string, entries: string[]): void {
+  updateEntry(run, path, (file) => {
+    file.endedWith = entries;
+  });
+}
+
+/** The regular files under `dir`, by their paths from it with `/` between the parts, sorted. Links are left out. */
+function filesUnder(dir: string, prefix = ""): string[] {
+  let names: string[];
+  try {
+    names = readdirSync(join(dir, prefix));
+  } catch {
+    return [];
+  }
+  return names
+    .flatMap((name) => {
+      const path = prefix ? `${prefix}/${name}` : name;
+      const stat = lstatSync(join(dir, path));
+      if (stat.isDirectory()) return filesUnder(dir, path);
+      return stat.isFile() ? [path] : [];
+    })
+    .sort();
+}
+
+/**
+ * Moves every file of an entry's output folder, `from`, into the entry's out/ folder in the run's
+ * folder, subfolders kept, and leaves `from` empty (7.2). A file the step did not declare goes too.
+ * Each file's time becomes `at`, when the entry handed it over. Gives the files' names. A script
+ * step that runs again replaces what its last run saved. Called under the run's lock.
+ */
+export function saveOut(run: RunPaths, path: string, from: string, at: Date = new Date()): string[] {
+  const out = join(entryDir(run, path), "out");
+  rmSync(out, { recursive: true, force: true });
+  const names = filesUnder(from);
+  for (const name of names) {
+    const target = join(out, name);
+    mkdirSync(dirname(target), { recursive: true });
+    try {
+      renameSync(join(from, name), target);
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "EXDEV") throw error;
+      copyFileSync(join(from, name), target);
+      unlinkSync(join(from, name));
+    }
+    utimesSync(target, at, at);
+  }
+  rmSync(from, { recursive: true, force: true });
+  mkdirSync(from, { recursive: true });
+  return names;
+}
+
+/** A file an entry saved, in its out/ folder. */
+export interface OutFile {
+  /** The file's path from the out/ folder, such as plan.md or notes/risks.md. */
+  file: string;
+  /** Its absolute path. */
+  path: string;
+  bytes: number;
+  /** When the entry handed it over, as an ISO time. */
+  at: string;
+}
+
+/** The files of the entry's out/ folder, sorted by name. None when it saved none. */
+export function outFiles(run: RunPaths, path: string): OutFile[] {
+  const out = join(entryDir(run, path), "out");
+  return filesUnder(out).map((file) => {
+    const stat = lstatSync(join(out, file));
+    return { file, path: join(out, file), bytes: stat.size, at: stat.mtime.toISOString() };
+  });
+}
+
+/** The contents of a file the entry saved, found by its name among outFiles, so a name never reaches outside out/. */
+export function readOutFile(run: RunPaths, path: string, file: string): { path: string; data: Buffer } | undefined {
+  const found = outFiles(run, path).find((one) => one.file === file);
+  return found && { path: found.path, data: readFileSync(found.path) };
+}
+
+/** The names in a folder, or none when it does not exist. */
+function namesIn(dir: string): string[] {
+  try {
+    return readdirSync(dir).sort();
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * The paths of every entry whose folder is in the run's folder, of every frame: the root's, each
+ * nested workflow's, each branch's and each helper's. A frame's entries come in the order of their
+ * steps' names and numbers, each followed by the entries of the frames inside it.
+ */
+export function entryPaths(run: RunPaths): string[] {
+  const frame = (dir: string, prefix: string): string[] =>
+    namesIn(join(dir, "steps")).flatMap((step) =>
+      namesIn(join(dir, "steps", step))
+        .filter((n) => /^\d+$/.test(n))
+        .sort((a, b) => Number(a) - Number(b))
+        .flatMap((n) => {
+          const path = `${prefix}${step}.${n}`;
+          const at = join(dir, "steps", step, n);
+          return [
+            path,
+            ...frame(at, `${path}/`),
+            ...namesIn(join(at, "branches")).flatMap((id) => frame(join(at, "branches", id), `${path}/${id}/`)),
+            ...namesIn(join(at, "helpers")).flatMap((name) => frame(join(at, "helpers", name), `${path}/~${name}/`)),
+          ];
+        }),
+    );
+  return frame(run.dir, "");
 }
 
 function writeText(file: string, text: string): void {

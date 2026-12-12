@@ -251,6 +251,38 @@ test("approve picks an exit of the approval that waits, resume takes --set, and 
   assert.deepEqual([again.code, again.err], [1, `sous: Run ${id} is done, so there is nothing to approve.\n`]);
 });
 
+test("a run whose first step saves plan.md and whose second reads plan/plan.md runs to done, and wait --json shows the artifact", async (t) => {
+  const w = world(t, [
+    { match: "Write the plan", calls: [{ tool: "Write", args: { file_path: ".sous/out/plan.1/plan.md", content: "1. Add the test.\n" } }, handoff("The plan is saved.")] },
+    { match: "Implement the plan", calls: [handoff("Implemented.")] },
+  ]);
+  const file = planFile(
+    w,
+    plan("ticket", [
+      agent("plan", "Write the plan.", { exits: [exit("implement")], outputs: [{ file: "plan.md", description: "The plan." }] }),
+      agent("implement", "Implement the plan.", { inputs: ["plan/plan.md"] }),
+    ]),
+  );
+  const ran = devIn(w, ["run", file, "--wait", "--json"]);
+  assert.equal(ran.code, 0, ran.err);
+  const { id } = JSON.parse(ran.out) as WaitResult;
+  const waited = devIn(w, ["wait", id, "--json"]);
+  assert.equal(waited.code, 0, waited.err);
+  const answer = JSON.parse(waited.out) as WaitResult;
+  const path = join(w.run(id).dir, "steps", "plan", "1", "out", "plan.md");
+  assert.deepEqual(answer, {
+    id,
+    status: "done",
+    result: "Implemented.",
+    waits: [],
+    artifacts: [{ entry: "plan.1", file: "plan.md", path, bytes: 17, at: answer.artifacts[0]?.at }],
+    scripts: [],
+  });
+  assert.match(answer.artifacts[0]!.at, /^\d{4}-\d\d-\d\dT/);
+  assert.deepEqual(JSON.parse(ran.out), answer);
+  assert.ok(w.turns()[1]!.texts![0]!.includes(`- plan/plan.md: ${path}\n  The plan.\n`));
+});
+
 test("status, tell, log, resume and discard print what the engine gives", async (t) => {
   const w = world(t, [
     { match: "^The person answered", calls: [handoff("Built on SQLite.")] },

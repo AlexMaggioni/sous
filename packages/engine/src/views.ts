@@ -1,10 +1,12 @@
 // The views of a run (design 17.4): the RunRow a list shows and the RunView of one run, built from
 // the run's files. The record gives the status and the result, state.json where the root frame is,
-// each entry.json its times and its exit, and events.jsonl the events and the scripts. A question
-// or an approval waits until the person's answer or choice is in the events. The server answers
-// the views as they are, and the dev command prints them.
+// each entry.json its times and its exit, each out/ folder the artifacts (artifacts.ts), and
+// events.jsonl the events and the scripts. A question or an approval waits until the person's
+// answer or choice is in the events. The server answers the views as they are, and the dev command
+// prints them.
 
 import type { EntryView, EventView, ExitView, FrameView, RunRow, RunsQuery, RunView, ScriptView, StepView, Waits } from "@sous-run/sdk";
+import { artifactsOf, entryArtifactViews, inputArtifacts } from "./artifacts.js";
 import { readEntry, readMessage, type EntryFile } from "./entries.js";
 import { Problem } from "./errors.js";
 import { readEvents } from "./events.js";
@@ -34,14 +36,14 @@ function exitViews(step: PlanStep, taken: Array<string | undefined>): ExitView[]
   }));
 }
 
-/** The approval that waits for the person's choice, with its text and its exits. */
+/** The approval that waits for the person's choice, with its text, its exits and the artifacts of its inputs. */
 function openChoice(run: RunPaths, plan: Plan, state: RunState, events: EventView[]): Waits | undefined {
   const entry = openApproval(plan, state, events);
   if (!entry) return undefined;
   const step = stepOf(plan, entry.step)!;
   const taken: Array<string | undefined> = [];
   for (let n = 1; n <= (state.frames[""]?.counts[step.id] ?? 0); n++) taken.push(readEntry(run, `${step.id}.${n}`)?.exit);
-  return { kind: "approval", entry: entry.path, text: step.kind === "approval" ? step.text : "", exits: exitViews(step, taken), artifacts: [] };
+  return { kind: "approval", entry: entry.path, text: step.kind === "approval" ? step.text : "", exits: exitViews(step, taken), artifacts: inputArtifacts(run, plan, entry.path) };
 }
 
 /**
@@ -132,7 +134,7 @@ function entryView(seen: Seen, step: PlanStep, n: number, file: EntryFile): Entr
     ...(message !== undefined ? { message } : {}),
     ...(session ? { sessionId: session } : {}),
     turns: file.turns,
-    artifacts: [],
+    artifacts: entryArtifactViews(seen.run, path),
     scripts: seen.scripts.filter((script) => script.entry === path),
     frames: [],
   };
@@ -190,7 +192,7 @@ export function runView(home: HomePaths, id: string): RunView {
     events,
     ...(record.result !== undefined ? { result: record.result } : {}),
     ...(record.reason !== undefined ? { reason: record.reason } : {}),
-    artifacts: [],
+    artifacts: artifactsOf(run),
     scripts,
     can: {
       tell: status !== "done" && reachable(record.plan, state) !== undefined,

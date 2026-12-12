@@ -1,10 +1,12 @@
 // The tools of the server sous (design 5.3, 5.4 and 8.3): their schemas, which every session gets,
 // and the checks a handoff call goes through. The checks are one ordered list, and the first one
-// that refuses gives the reply. The worker adds the handoff scripts at the end, and the ticket of
-// artifacts adds a missing output and an output against its schema before them.
+// that refuses gives the reply. A missing output and a JSON output against its schema (7.4) come
+// after the exit, and the worker adds the handoff scripts at the end.
 
 import type { RefusedEvent } from "@sous-run/sdk";
+import { jsonProblems } from "./json-schema.js";
 import type { AgentStep, Exit } from "./plan.js";
+import { hasOut, outFolder, readOut } from "./scripts.js";
 import { replies, type Reply } from "./words.js";
 
 const HANDOFF_TOOL = {
@@ -117,6 +119,18 @@ export const HANDOFF_CHECKS: HandoffCheck[] = [
     if (typeof call.to !== "string" || !call.to.trim()) return { reply: replies.nameExit(exits), why: "exit" };
     call.exit = exits.find((exit) => exit.name === call.to);
     return call.exit ? undefined : { reply: replies.noExit(call.to, exits), why: "exit" };
+  },
+  (call) => {
+    const missing = call.step.outputs.find((output) => !hasOut(call.folder, call.entry, output.file));
+    return missing ? { reply: replies.missingOutput(missing.file, outFolder(call.folder, call.entry)), why: "outputs" } : undefined;
+  },
+  (call) => {
+    for (const output of call.step.outputs) {
+      if (!output.schema) continue;
+      const problems = jsonProblems(readOut(call.folder, call.entry, output.file) ?? "", output.schema);
+      if (problems.length) return { reply: replies.badOutput(output.file, problems), why: "schema" };
+    }
+    return undefined;
   },
 ];
 

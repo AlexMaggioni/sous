@@ -145,7 +145,7 @@ test("the run's folder gets a .sous/.gitignore that keeps the notes, the saved f
   const folder = w.record(id).folder;
   assert.equal(readFileSync(join(folder, ".sous", ".gitignore"), "utf8"), "notes.md\nout/\n.gitignore\n");
   assert.ok(existsSync(join(folder, ".sous", "notes.md")));
-  mkdirSync(join(folder, ".sous", "out"));
+  mkdirSync(join(folder, ".sous", "out"), { recursive: true });
   writeFileSync(join(folder, ".sous", "out", "report.md"), "A report.\n");
   assert.equal(git(folder, "status", "--porcelain", "--untracked-files=all"), "", "git sees nothing in .sous");
 

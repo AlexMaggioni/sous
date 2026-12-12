@@ -16,12 +16,13 @@
 // less the last one the state keeps for the session. The overseer's input.md gets its note and
 // each question once the program has it.
 
+import { filesToRead } from "./artifacts.js";
 import { addUsage, appendInput, appendTranscript, updateEntry, writeInput, type Usage } from "./entries.js";
 import { fillServers, runEnv } from "./env.js";
 import { personEnv } from "./home.js";
 import { agentStep, currentEntry, seatOf, sessionOf, settingsOf, type Ctx, type Live } from "./machine.js";
 import { gitPlace } from "./place.js";
-import { scriptName } from "./scripts.js";
+import { outFolder, scriptName } from "./scripts.js";
 import { OVERSEER, type RunState, type Seat, type SessionState } from "./state.js";
 import { updateRecord } from "./store.js";
 import { placeFor } from "./answers.js";
@@ -78,6 +79,7 @@ function firstMessage(ctx: Ctx, state: RunState, key: string): { note: string; p
   const entry = currentEntry(state)!;
   const step = agentStep(ctx.plan, entry.step);
   const cap = step.maxEntries === undefined ? undefined : step.maxEntries + (state.frames[""]!.extra[step.id] ?? 0);
+  const read = filesToRead(ctx.run, ctx.plan, key);
   const note = entryNote({
     ...(context === undefined ? {} : { context }),
     workflow: ctx.plan.name,
@@ -85,6 +87,8 @@ function firstMessage(ctx: Ctx, state: RunState, key: string): { note: string; p
     n: entry.n,
     ...(cap === undefined ? {} : { cap }),
     ...(entry.received ? { received: entry.received } : {}),
+    ...(read.length ? { read } : {}),
+    ...(step.outputs.length ? { save: { folder: outFolder(ctx.record.folder, key), outputs: step.outputs } } : {}),
     exits: step.exits,
     ...(step.handoff.length ? { handoff: step.handoff.map(scriptName) } : {}),
   });

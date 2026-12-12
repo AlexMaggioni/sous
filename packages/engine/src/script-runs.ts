@@ -4,20 +4,22 @@
 // ends a script that a dead worker left. Each run of a handoff script or a script step goes to the
 // entry's scripts.jsonl, and each run of any script to the events, passed or failed. A script that
 // a stop cut neither passed nor failed, so nothing records it, and it runs again after a resume.
+// When a script step ends, sous moves the files of its output folder into the run's folder, and a
+// declared output it did not save makes a code 0 a failure (7.2 and 7.4).
 
 import type { ScriptEvent } from "@sous-run/sdk";
-import { appendScriptRun, writeMessage } from "./entries.js";
+import { appendScriptRun, saveOut, writeMessage } from "./entries.js";
 import { runEnv, secretsEnv } from "./env.js";
 import type { Emit } from "./events.js";
 import { personEnv } from "./home.js";
 import { currentEntry, type Ctx, type Live, type Outcome } from "./machine.js";
 import type { Script } from "./plan.js";
 import type { RunRecord } from "./record.js";
-import { changedFrom, inputVariable, makeFolder, outFolder, runScript, scriptLine, scriptName, type ScriptResult } from "./scripts.js";
+import { changedFrom, hasOut, inputVariable, makeFolder, outFolder, runScript, scriptLine, scriptName, type ScriptResult } from "./scripts.js";
 import { stepOf, type RunState } from "./state.js";
 import { updateRecord, type RunPaths } from "./store.js";
 import type { HandoffCheck } from "./tools.js";
-import { replies, scriptBlocked, setupFailed, type Received } from "./words.js";
+import { replies, scriptBlocked, scriptMissing, setupFailed, type Received } from "./words.js";
 
 /** The person's variables that have a value. */
 function baseEnv(): Record<string, string> {
@@ -88,11 +90,15 @@ async function runKept(ctx: Ctx, run: Run): Promise<Ran | undefined> {
   }
 }
 
-/** Records a run of a script: its line in the entry's scripts.jsonl, and its event. The setup has no line. */
-function recordRun(ctx: Ctx, run: Run, ran: Ran, emit: Emit): void {
+/**
+ * Records a run of a script: its line in the entry's scripts.jsonl, with the declared outputs a
+ * script step did not save, and its event. The setup has no line.
+ */
+function recordRun(ctx: Ctx, run: Run, ran: Ran, emit: Emit, missing: string[] = []): void {
   const changed = ran.changed ? { changed: true as const } : {};
   if (run.entry !== undefined && (run.phase === "handoff" || run.phase === "step")) {
-    appendScriptRun(ctx.run, run.entry, { phase: run.phase, command: ran.command, code: ran.code, output: ran.output, ms: ran.ms, at: new Date().toISOString(), ...changed });
+    const line = { phase: run.phase, command: ran.command, code: ran.code, output: ran.output, ms: ran.ms, at: new Date().toISOString(), ...changed };
+    appendScriptRun(ctx.run, run.entry, missing.length ? { ...line, missing } : line);
   }
   emit({ kind: "script", frame: "", ...(run.entry === undefined ? {} : { entry: run.entry }), phase: run.phase, command: ran.command, code: ran.code, ms: ran.ms, ...changed });
 }
@@ -144,9 +150,11 @@ function stdinOf(received: Received | undefined): string {
 }
 
 /**
- * Runs the script of a script step's entry (6.2). Code 0 takes the step's exit, another code takes
- * on_fail, and with no on_fail the entry blocks the run until a resume runs it again. The output is
- * the entry's message. A script that a stop cut changes nothing.
+ * Runs the script of a script step's entry (6.2). Code 0 with every declared output saved takes the
+ * step's exit. Another code, or a declared output missing, takes on_fail, and with no on_fail the
+ * entry blocks the run until a resume runs it again. The output is the entry's message, and the
+ * files of the output folder go to the entry's out/ folder. A script that a stop cut changes
+ * nothing.
  */
 export async function runScriptStep(ctx: Ctx, key: string): Promise<void> {
   const entry = currentEntry(ctx.state)!;
@@ -155,13 +163,16 @@ export async function runScriptStep(ctx: Ctx, key: string): Promise<void> {
   const run: Run = { phase: "step", entry: key, script: step.command, cwd: ctx.record.folder, stdin: stdinOf(entry.received), env: scriptEnv(ctx.record, key), signal: ctx.signal };
   const ran = await runKept(ctx, run);
   if (!ran) return;
+  const missing = ran.code === 0 ? step.outputs.filter((output) => !hasOut(ctx.record.folder, key, output.file)).map((output) => output.file) : [];
   ctx.update((state: RunState, emit) => {
-    recordRun(ctx, run, ran, emit);
+    recordRun(ctx, run, ran, emit, missing);
     const current = currentEntry(state);
     if (current?.path !== key) return;
-    const exit = ran.code === 0 ? step.exits[0]! : step.onFail === undefined ? undefined : { name: "on_fail", to: step.onFail };
+    saveOut(ctx.run, key, outFolder(ctx.record.folder, key));
+    const passed = ran.code === 0 && !missing.length;
+    const exit = passed ? step.exits[0]! : step.onFail === undefined ? undefined : { name: "on_fail", to: step.onFail };
     if (!exit) {
-      current.blocked = scriptBlocked(step.id, ran.code);
+      current.blocked = missing.length ? scriptMissing(step.id, missing) : scriptBlocked(step.id, ran.code);
       return;
     }
     current.handed = { exit: exit.name, to: exit.to, message: ran.output, code: ran.code };

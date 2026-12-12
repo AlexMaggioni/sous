@@ -1,7 +1,7 @@
 // Plans built by hand, since the tests of the runs do not read workflow files. Each builder fills
 // what a test leaves out with what a workflow file that does not say would give.
 
-import type { AgentStep, ApprovalStep, Exit, Plan, PlanStep, Script, ScriptStep, SessionSettings } from "../../src/plan.js";
+import type { AgentStep, ApprovalStep, Exit, Output, Plan, PlanStep, Script, ScriptStep, SessionSettings } from "../../src/plan.js";
 import type { RunRecord } from "../../src/record.js";
 
 /** What a test may set of an agent step. */
@@ -13,6 +13,8 @@ export interface AgentOptions {
   harness?: SessionSettings["harness"];
   settings?: Partial<SessionSettings>;
   handoff?: Script[];
+  outputs?: Output[];
+  inputs?: string[];
 }
 
 /** An agent step with the prompt `prompt` and one exit to done, unless the test gives exits. */
@@ -22,12 +24,12 @@ export function agent(id: string, prompt: string, options: AgentOptions = {}): A
     id,
     prompt,
     exits: options.exits ?? [{ name: "done", to: "done" }],
-    inputs: [],
+    inputs: options.inputs ?? [],
     ...(options.maxEntries !== undefined ? { maxEntries: options.maxEntries } : {}),
     session: options.session ?? id,
     fresh: options.fresh ?? false,
     settings: { harness: options.harness ?? "claude", avatar: { shape: "circle", color: "sage" }, ...options.settings },
-    outputs: [],
+    outputs: options.outputs ?? [],
     handoff: options.handoff ?? [],
     helpers: { mode: "off", max: 0, depth: 0 },
   };
@@ -37,12 +39,12 @@ export function agent(id: string, prompt: string, options: AgentOptions = {}): A
 export const exit = (name: string, to = name, when?: string): Exit => ({ name, to, ...(when ? { when } : {}) });
 
 /** A script step that runs `command`, with one exit to done unless the test gives exits. */
-export function script(id: string, command: Script, options: { exits?: Exit[]; onFail?: string } = {}): ScriptStep {
-  return { kind: "script", id, exits: options.exits ?? [{ name: "done", to: "done" }], inputs: [], command, ...(options.onFail !== undefined ? { onFail: options.onFail } : {}), outputs: [] };
+export function script(id: string, command: Script, options: { exits?: Exit[]; onFail?: string; outputs?: Output[]; inputs?: string[] } = {}): ScriptStep {
+  return { kind: "script", id, exits: options.exits ?? [{ name: "done", to: "done" }], inputs: options.inputs ?? [], command, ...(options.onFail !== undefined ? { onFail: options.onFail } : {}), outputs: options.outputs ?? [] };
 }
 
 /** An approval step with the text `text` and these exits. */
-export const approval = (id: string, text: string, exits: Exit[]): ApprovalStep => ({ kind: "approval", id, exits, inputs: [], text });
+export const approval = (id: string, text: string, exits: Exit[], inputs: string[] = []): ApprovalStep => ({ kind: "approval", id, exits, inputs, text });
 
 /** A plan of these steps. */
 export const plan = (name: string, steps: PlanStep[], context?: string): Plan => ({ name, ...(context ? { context } : {}), steps });
