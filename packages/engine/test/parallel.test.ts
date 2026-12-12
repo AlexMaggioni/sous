@@ -126,7 +126,7 @@ test("two branches run at once, each in a worktree and on a git branch of its ow
   assert.equal(git(correctness.folder, "branch", "--show-current"), correctness.branch);
   assert.equal(git(tests.folder, "branch", "--show-current"), tests.branch);
   assert.equal(git(correctness.folder, "rev-parse", "HEAD"), git(w.record(id).folder, "rev-parse", "HEAD"));
-  assert.deepEqual(w.record(id).worktrees, [{ folder: join(w.home.worktrees, id), branch: `sous/${id}` }, correctness, tests]);
+  assert.deepEqual(w.record(id).worktrees, [{ folder: join(w.home.worktrees, id), branch: `sous/${id}` }, { ...correctness, frame: "review.1/correctness" }, { ...tests, frame: "review.1/tests" }]);
 
   assert.equal(
     noteOf(turnOf(w, "Review the last commits for bugs.")),

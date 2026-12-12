@@ -512,7 +512,7 @@ test("a helper with place worktree works in a worktree of its own, where the pro
   ]);
   assert.equal(turnOf(w, "Find the parser.").cwd, folder);
   assert.equal(readFileSync(join(folder, "setup-ran"), "utf8").trim(), folder);
-  assert.deepEqual(w.record(id).worktrees.at(-1), { folder, branch });
+  assert.deepEqual(w.record(id).worktrees.at(-1), { folder, branch, frame: "implement.1/~scout" });
   assert.equal(git(folder, "branch", "--show-current"), branch);
   assert.equal(noteOf(turnOf(w, "Found it.")), `The helper scout is done. It worked on the branch ${branch} in ${folder}. No helper of yours still works. The message below is from scout.`);
   assert.deepEqual(

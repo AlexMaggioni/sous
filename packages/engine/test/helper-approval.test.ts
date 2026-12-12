@@ -104,7 +104,7 @@ test("under ask, a helper with place worktree gets its worktree once the person 
   assert.deepEqual(w.turns().map(promptOf), ["Implement the ticket.", "Find the parser.", "Found it."]);
   assert.equal(w.turns()[1]!.cwd, folder, "the helper works in its worktree");
   assert.equal(readFileSync(join(folder, "setup-ran"), "utf8").trim(), folder);
-  assert.deepEqual(w.record(id).worktrees.at(-1), { folder, branch });
+  assert.deepEqual(w.record(id).worktrees.at(-1), { folder, branch, frame: "implement.1/~scout" });
   assert.equal(git(folder, "branch", "--show-current"), branch);
   assert.deepEqual(
     readEvents(w.run(id)).flatMap((event) => (event.kind === "script" ? [[event.frame, event.phase, event.code]] : [])),
