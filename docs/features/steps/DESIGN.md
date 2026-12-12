@@ -1703,6 +1703,9 @@ Each choice the scope left open, the option taken, and why.
     run keeps it, since a resume goes on there.
 78. sous refuses a run id with a character outside letters, digits and dashes where every id
     becomes a path, so no id reaches outside `runs/`. The reply is "There is no run <id>."
+79. A write into the run's folder that throws at an accepted handoff fails the run, with
+    "<entry>: <error>" as its reason, as a turn that throws does. The agent's call gets the error,
+    and the entry is not handed.
 
 ## 16. Risks and what is left out
 
