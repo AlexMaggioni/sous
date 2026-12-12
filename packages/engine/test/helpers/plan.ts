@@ -1,7 +1,7 @@
 // Plans built by hand, since the tests of the runs do not read workflow files. Each builder fills
 // what a test leaves out with what a workflow file that does not say would give.
 
-import type { AgentStep, ApprovalStep, Exit, Output, Plan, PlanStep, Script, ScriptStep, SessionSettings, WorkflowStep } from "../../src/plan.js";
+import type { AgentStep, ApprovalStep, Exit, Output, ParallelStep, Plan, PlanStep, Script, ScriptStep, SessionSettings, WorkflowStep } from "../../src/plan.js";
 import type { RunRecord } from "../../src/record.js";
 
 /** What a test may set of an agent step. */
@@ -51,6 +51,11 @@ export const approval = (id: string, text: string, exits: Exit[], inputs: string
 /** A workflow step that runs the nested plan `nested`, with one exit to done unless the test gives exits. */
 export function workflow(id: string, nested: Plan, options: { exits?: Exit[]; inputs?: string[]; maxEntries?: number } = {}): WorkflowStep {
   return { kind: "workflow", id, exits: options.exits ?? [{ name: "done", to: "done" }], inputs: options.inputs ?? [], ...(options.maxEntries !== undefined ? { maxEntries: options.maxEntries } : {}), plan: nested };
+}
+
+/** A parallel step whose branches are these steps, each a plan of that one step named by its id, with one exit to done unless the test gives exits. */
+export function parallel(id: string, branches: PlanStep[], options: { exits?: Exit[]; inputs?: string[]; context?: string } = {}): ParallelStep {
+  return { kind: "parallel", id, exits: options.exits ?? [{ name: "done", to: "done" }], inputs: options.inputs ?? [], branches: branches.map((step) => ({ id: step.id, plan: plan(step.id, [step], options.context) })) };
 }
 
 /** A plan of these steps. */
