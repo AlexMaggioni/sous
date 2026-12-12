@@ -1,0 +1,268 @@
+// sous2 mcp (design 10.2): an MCP server over stdio, one JSON-RPC message per line, for an outside
+// agent, such as one added with `claude mcp add sous -- sous2 mcp`. It answers initialize, ping,
+// tools/list and tools/call. Each tool is one or two calls of the API through the SDK's client,
+// which starts the server at the first tool call. A failed call is a tool result with isError and
+// the API's sentence.
+
+import { createInterface } from "node:readline";
+import type { RunView, ShownStatus, StartRequest } from "@sous-run/sdk";
+import type { Client } from "@sous-run/sdk/node";
+import { noArguments, parse } from "./args.js";
+import { approved, resumed, stopped, told } from "./control.js";
+import { checkRequest } from "./files.js";
+import { agentEntry, client, VERSION } from "./home.js";
+import { waitFor, type Command } from "./runs.js";
+import { waitResult } from "./show.js";
+
+/** The protocol versions sous speaks, newest first. A client that asks for another gets the first. */
+const PROTOCOL_VERSIONS = ["2025-11-25", "2025-06-18", "2025-03-26"];
+
+/** The most characters read_artifact gives of a file. */
+const CUT = 200_000;
+/** wait_run's timeout when the call gives none, and the most it takes, in seconds. */
+const WAIT_SECONDS = 60;
+const WAIT_MOST = 600;
+
+interface Property {
+  type: "string" | "number" | "boolean" | "object";
+  description: string;
+  enum?: string[];
+  additionalProperties?: { type: "string" };
+}
+
+/** A tool as tools/list gives it. */
+export interface Tool {
+  name: string;
+  description: string;
+  inputSchema: { type: "object"; properties: Record<string, Property>; required?: string[]; additionalProperties: false };
+}
+
+const RUN: Property = { type: "string", description: "The run's id, such as 20261210-101500-3f9a, as start_run or list_runs gave it." };
+const PROJECT: Property = { type: "string", description: "The project folder, as an absolute path. Left out, the folder sous mcp runs in." };
+const ENTRY: Property = { type: "string", description: "The entry path, such as build.1. Left out, the one entry that waits, when there is one." };
+const STATUSES = ["running", "waiting", "done", "failed", "stopped", "interrupted", "blocked"];
+
+const tool = (name: string, description: string, properties: Record<string, Property>, required: string[] = []): Tool => ({
+  name,
+  description,
+  inputSchema: { type: "object", properties, ...(required.length ? { required } : {}), additionalProperties: false },
+});
+
+/** The tools of design 10.2, in its order. */
+export const MCP_TOOLS: Tool[] = [
+  tool("list_workflows", "Lists the workflows a run in the project can use, as JSON: each with its name, its file, its description and its inputs. Start one with start_run.", { project: PROJECT }),
+  tool(
+    "check_workflow",
+    "Checks a workflow or an agent file, by its name or its path, and gives its problems and warnings as JSON. A workflow with a problem does not start.",
+    { project: PROJECT, name: { type: "string", description: "The workflow's or the agent's name, such as ticket, or the file's path from the project." } },
+    ["name"],
+  ),
+  tool(
+    "start_run",
+    "Starts a run in the background and gives its id as JSON. Give `workflow` with its `inputs`, or a `prompt` for one agent with an `agent` if you name one. Then call wait_run.",
+    {
+      project: PROJECT,
+      workflow: { type: "string", description: "The workflow's name, as list_workflows gives it, or its file's path." },
+      inputs: { type: "object", description: "The workflow's inputs, by name, such as { \"ticket\": \"Fix the empty count\" }.", additionalProperties: { type: "string" } },
+      prompt: { type: "string", description: "The task for one agent, when no workflow is named." },
+      agent: { type: "string", description: "The agent that takes the prompt, by its name. Left out, the default agent." },
+      hands_off: { type: "boolean", description: "True when no person watches the run: questions and approvals go to the overseer agent." },
+    },
+  ),
+  tool(
+    "list_runs",
+    "Lists the runs as JSON rows, each with its id, its status, its title and what waits. Left out, the project and the status list every run.",
+    { project: { type: "string", description: "Only the runs of this project folder, as an absolute path." }, status: { type: "string", description: "Only the runs with this status.", enum: STATUSES } },
+  ),
+  tool("get_run", "Gives a run as JSON: its status, where each step is, what waits for an answer or an approval, its last events and its result.", { run: RUN }, ["run"]),
+  tool(
+    "wait_run",
+    "Waits until the run is done, failed, stopped or blocked, or until something in it waits for an answer or an approval, or until the timeout passes. Gives the run's status, result, waits, artifacts and scripts as JSON.",
+    { run: RUN, timeout_seconds: { type: "number", description: `The most seconds to wait. Left out, ${WAIT_SECONDS}. At most ${WAIT_MOST}. The status is running when it passed.` } },
+    ["run"],
+  ),
+  tool(
+    "tell_run",
+    "Answers the question of a step that asked, or sends a message to the step at work, which reads it in its next turn. Says which entry got it.",
+    { run: RUN, text: { type: "string", description: "The answer or the message." }, entry: ENTRY },
+    ["run", "text"],
+  ),
+  tool(
+    "approve_run",
+    "Picks an exit of the approval that waits, with a note for the step it goes to. Says which exit it chose. wait_run lists the exits of each approval.",
+    { run: RUN, exit: { type: "string", description: "The exit's name. Left out, the approval's first exit." }, note: { type: "string", description: "A note for the step the exit goes to." }, entry: ENTRY },
+    ["run"],
+  ),
+  tool("stop_run", "Stops a run, as `sous stop` does. Its folder and its sessions stay, and resume_run starts it again.", { run: RUN }, ["run"]),
+  tool("resume_run", "Starts a stopped, failed, interrupted or blocked run again from where it was, as `sous resume` does.", { run: RUN }, ["run"]),
+  tool("list_artifacts", "Lists the files the run's steps saved, as JSON: each with its entry, its file name, its path and its size in bytes.", { run: RUN }, ["run"]),
+  tool(
+    "read_artifact",
+    `Gives the text of a file a step of the run saved. A file over ${CUT.toLocaleString("en-US")} characters is cut, and the text says so.`,
+    { run: RUN, entry: { type: "string", description: "The entry that saved it, such as plan.1, as list_artifacts gives it." }, file: { type: "string", description: "The file's name, such as plan.md." } },
+    ["run", "entry", "file"],
+  ),
+];
+
+/** What each tool's argument is, for the sentence of an argument a call left out. */
+const NEEDS: Record<string, string> = { run: "the run's id", text: "the message", entry: "the entry path", file: "the file's name", name: "the workflow's name" };
+
+/** A call that went wrong in a way the agent can fix: its sentence is the tool's result. */
+class Refused extends Error {}
+
+type Args = Record<string, unknown>;
+
+/** The string argument `key`, or undefined when it is left out. */
+function maybe(name: string, args: Args, key: string): string | undefined {
+  const value = args[key];
+  if (value === undefined || value === null) return undefined;
+  if (typeof value !== "string") throw new Refused(`${name} takes \`${key}\` as a string.`);
+  return value;
+}
+
+/** The string argument `key`, which the tool needs. */
+function need(name: string, args: Args, key: string): string {
+  const value = maybe(name, args, key);
+  if (value === undefined || value === "") throw new Refused(`${name} needs \`${key}\`, ${NEEDS[key] ?? "a value"}.`);
+  return value;
+}
+
+/** What start_run asks the API to start. */
+function startOf(args: Args, project: string): StartRequest {
+  const workflow = maybe("start_run", args, "workflow");
+  const prompt = maybe("start_run", args, "prompt");
+  const agent = maybe("start_run", args, "agent");
+  if ((workflow === undefined) === (prompt === undefined)) throw new Refused("start_run takes `workflow` or `prompt`, and not both.");
+  const handsOff = args.hands_off === true ? { handsOff: true } : {};
+  if (prompt !== undefined) return { project, prompt, ...(agent !== undefined ? { agent } : {}), ...handsOff };
+  if (agent !== undefined) throw new Refused("start_run takes `agent` with a prompt, and a workflow names its own agents.");
+  const given = args.inputs ?? {};
+  if (typeof given !== "object" || Array.isArray(given)) throw new Refused("start_run takes `inputs` as an object of names and values.");
+  const inputs = Object.fromEntries(Object.entries(given as Args).map(([key, value]) => [key, String(value)]));
+  return { project, workflow: workflow!, inputs, ...handsOff };
+}
+
+/** wait_run's answer: the result of design 7.5, with each exit of a wait by its name. */
+function waited(view: RunView) {
+  const result = waitResult(view);
+  return { ...result, waits: result.waits.map((wait) => ({ ...wait, ...(wait.exits ? { exits: wait.exits.map((exit) => exit.name) } : {}) })) };
+}
+
+/** A file's text, cut at CUT characters with a line that says so. */
+function cut(text: string): string {
+  if (text.length <= CUT) return text;
+  return `${text.slice(0, CUT)}\n\n[sous cut this file at ${CUT.toLocaleString("en-US")} of its ${text.length.toLocaleString("en-US")} characters.]`;
+}
+
+const asJson = (value: unknown) => JSON.stringify(value);
+
+/** The text of a tool's result. Throws a Refused or the API's error when the call fails. */
+async function callTool(sous: () => Promise<Client>, name: string, args: Args): Promise<string> {
+  const project = maybe(name, args, "project") ?? process.cwd();
+  switch (name) {
+    case "list_workflows":
+      return asJson((await (await sous()).catalog({ project })).workflows);
+    case "check_workflow":
+      return asJson(await (await sous()).check(checkRequest(project, need(name, args, "name"))));
+    case "start_run":
+      return asJson(await (await sous()).runs.start(startOf(args, project)));
+    case "list_runs": {
+      const status = maybe(name, args, "status") as ShownStatus | undefined;
+      const only = maybe(name, args, "project");
+      return asJson(await (await sous()).runs.list({ ...(only !== undefined ? { project: only } : {}), ...(status !== undefined ? { status } : {}) }));
+    }
+    case "get_run":
+      return asJson(await (await sous()).runs.get(need(name, args, "run")));
+    case "wait_run": {
+      const run = need(name, args, "run");
+      const given = args.timeout_seconds ?? WAIT_SECONDS;
+      if (typeof given !== "number" || !(given >= 0)) throw new Refused("wait_run takes `timeout_seconds` as a number of seconds.");
+      return asJson(waited(await waitFor(await sous(), run, Math.min(given, WAIT_MOST) * 1000)));
+    }
+    case "tell_run": {
+      const run = need(name, args, "run");
+      const entry = maybe(name, args, "entry");
+      const by = agentEntry(run);
+      return told(await sous(), run, { text: need(name, args, "text"), ...(entry !== undefined ? { entry } : {}), ...(by !== undefined ? { by } : {}) });
+    }
+    case "approve_run": {
+      const run = need(name, args, "run");
+      const [entry, exit, note] = ["entry", "exit", "note"].map((key) => maybe(name, args, key));
+      return approved(await sous(), run, { ...(entry !== undefined ? { entry } : {}), ...(exit !== undefined ? { exit } : {}), ...(note !== undefined ? { note } : {}) });
+    }
+    case "stop_run":
+      return stopped(await sous(), need(name, args, "run"));
+    case "resume_run":
+      return resumed(await sous(), need(name, args, "run"));
+    case "list_artifacts":
+      return asJson(await (await sous()).artifacts.list(need(name, args, "run")));
+    case "read_artifact": {
+      const run = need(name, args, "run");
+      const { data } = await (await sous()).artifacts.read(run, { entry: need(name, args, "entry"), file: need(name, args, "file") });
+      return cut(new TextDecoder().decode(data));
+    }
+    default:
+      throw new Refused(`sous has no tool ${name}.`);
+  }
+}
+
+type Answer = { result: unknown } | { error: { code: number; message: string } };
+
+/** The answer to one request. */
+async function answer(sous: () => Promise<Client>, method: string, params: Args): Promise<Answer> {
+  switch (method) {
+    case "initialize": {
+      const asked = typeof params.protocolVersion === "string" && PROTOCOL_VERSIONS.includes(params.protocolVersion) ? params.protocolVersion : PROTOCOL_VERSIONS[0];
+      return { result: { protocolVersion: asked, capabilities: { tools: { listChanged: false } }, serverInfo: { name: "sous", version: VERSION } } };
+    }
+    case "ping":
+      return { result: {} };
+    case "tools/list":
+      return { result: { tools: MCP_TOOLS } };
+    case "tools/call": {
+      const args = (typeof params.arguments === "object" && params.arguments !== null ? params.arguments : {}) as Args;
+      try {
+        return { result: { content: [{ type: "text", text: await callTool(sous, String(params.name), args) }] } };
+      } catch (error) {
+        return { result: { content: [{ type: "text", text: error instanceof Error ? error.message : String(error) }], isError: true } };
+      }
+    }
+    default:
+      return { error: { code: -32601, message: `sous has no method ${method}.` } };
+  }
+}
+
+/** mcp: reads one JSON-RPC message per line on stdin and writes each answer as one line, until stdin ends. */
+export const mcp: Command = async (args) => {
+  noArguments(parse(args, {}), "mcp");
+  // The server starts at the first call that needs it. A failed start is tried again at the next.
+  let started: Promise<Client> | undefined;
+  const sous = () => (started ??= client().catch((error: unknown) => ((started = undefined), Promise.reject(error))));
+  const write = (message: Record<string, unknown>) => process.stdout.write(`${JSON.stringify({ jsonrpc: "2.0", ...message })}\n`);
+  const pending = new Set<Promise<void>>();
+  const lines = createInterface({ input: process.stdin, crlfDelay: Infinity });
+  for await (const line of lines) {
+    if (!line.trim()) continue;
+    let message: { id?: string | number | null; method?: unknown; params?: unknown };
+    try {
+      message = JSON.parse(line) as typeof message;
+    } catch {
+      write({ id: null, error: { code: -32700, message: "The line is not JSON." } });
+      continue;
+    }
+    if (typeof message !== "object" || message === null || Array.isArray(message) || typeof message.method !== "string") {
+      // An answer from the client, or a line that is no request, gets no answer.
+      continue;
+    }
+    const { id, method } = message;
+    const params = (typeof message.params === "object" && message.params !== null ? message.params : {}) as Args;
+    // A notification has no id and gets no answer.
+    if (id === undefined) continue;
+    // Each request is answered when its call ends, so a wait_run does not hold up the others.
+    const one = answer(sous, method, params).then((reply) => void write({ id, ...reply }));
+    pending.add(one);
+    void one.finally(() => pending.delete(one));
+  }
+  await Promise.all(pending);
+  return 0;
+};
