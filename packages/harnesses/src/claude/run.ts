@@ -33,7 +33,7 @@ export const MODES: PermissionMode[] = ["default", "acceptEdits", "bypassPermiss
 export const EFFORTS: EffortLevel[] = ["low", "medium", "high", "xhigh", "max"];
 // The program's own question tool. Only a step with ask has it.
 const ASK = "AskUserQuestion";
-/** How long a step reads on with nothing running: for the turn the program may start by itself once a background subagent ends, for a tell's turn, or for its prompt's turn after another. */
+/** How long a step reads on with nothing running once a background subagent ends, for the turn the program may start by itself. */
 const GRACE_MS = 5000;
 
 /** Where the program's question tool reports to the turn that runs now. */
@@ -373,6 +373,8 @@ export async function runClaude(path: string, step: Step, events: StepEvents, he
       const read = subagents.next(inTurn, answered, tells.pending());
       if (read === "end") break;
       const next = await nextFrame(program, read === "wait" ? undefined : GRACE_MS);
+      // A tell sent during the grace keeps the step reading, though Claude Code queued it after the grace.
+      if (next === undefined && tells.pending()) continue;
       if (next === undefined || next.done) break;
       const message = next.value as SDKMessage | Lifecycle;
       subagents.frame(message);
