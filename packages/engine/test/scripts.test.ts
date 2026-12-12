@@ -66,13 +66,15 @@ test("a script that is stopped ends with its whole process group, and keeps only
   let pid = 0;
   const started = Date.now();
   const running = runScript("(sleep 30; echo late > late.txt) & echo $! > child.pid; wait", { cwd: dir, stdin: "", env: { PATH: "/usr/bin:/bin" }, signal: stop.signal, onStart: (one) => (pid = one) });
-  while (!existsSync(join(dir, "child.pid"))) await new Promise((resolve) => setTimeout(resolve, 20));
+  // The shell makes child.pid before echo writes to it, so wait for the whole line with the number.
+  const pidFile = join(dir, "child.pid");
+  while (!(existsSync(pidFile) && /^\d+\n$/.test(readFileSync(pidFile, "utf8")))) await new Promise((resolve) => setTimeout(resolve, 20));
   stop.abort();
   const result = await running;
   assert.notEqual(result.code, 0);
   assert.ok(Date.now() - started < 10_000);
   assert.ok(pid > 0);
-  const child = Number(readFileSync(join(dir, "child.pid"), "utf8"));
+  const child = Number(readFileSync(pidFile, "utf8"));
   assert.throws(() => process.kill(child, 0), "the script's child ended with it");
 
   const long = await runScript("head -c 250000 /dev/zero | tr '\\0' a; printf END", { cwd: dir, stdin: "", env: { PATH: "/usr/bin:/bin" } });
