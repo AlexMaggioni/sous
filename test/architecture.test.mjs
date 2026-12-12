@@ -109,6 +109,7 @@ const HOMES = [
     home: [
       "packages/cli/src/home.ts",
       "packages/engine/src/home.ts",
+      "packages/sdk/src/node.ts",
       "packages/harnesses/src/lookup.ts",
       "packages/harnesses/src/claude/program.ts",
       "packages/harnesses/src/codex/program.ts",
@@ -121,6 +122,7 @@ const HOMES = [
     home: [
       "packages/cli/src/home.ts",
       "packages/engine/src/home.ts",
+      "packages/sdk/src/node.ts",
       "packages/cli/src/command.ts",
       "packages/harnesses/src/types.ts",
       "packages/harnesses/src/lookup.ts",
@@ -173,6 +175,13 @@ const TOUCHES_MACHINE = [
   "packages/engine/src/runs.ts",
   "packages/engine/src/scripts.ts",
   "packages/engine/src/store.ts",
+  "packages/engine/src/catalog.ts",
+  "packages/engine/src/doctor.ts",
+  "packages/engine/src/init.ts",
+  "packages/engine/src/join.ts",
+  "packages/engine/src/notify.ts",
+  "packages/engine/src/server.ts",
+  "packages/sdk/src/node.ts",
 ];
 
 /**
