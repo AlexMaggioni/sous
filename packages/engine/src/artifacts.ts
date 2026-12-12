@@ -93,13 +93,13 @@ function inputsOf(run: RunPaths, plan: Plan, path: string): Input[] {
 
 /**
  * The entry that handed off to the entry `path`. The first entry of a workflow step's child frame
- * came by no exit, so it has the one that handed off to the workflow step's entry, as it has what
- * that entry received (8.1). A branch's first entry reads the parallel step's inputs alone.
+ * or of a branch came by no exit, so it has the one that handed off to the entry that runs the
+ * frame, as it has what that entry received (8.1, 8.2).
  */
 function fromOf(run: RunPaths, path: string): string | undefined {
   const from = readEntry(run, path)?.from;
   const frame = frameOf(path);
-  return from || frameKind(frame) !== "workflow" ? from : fromOf(run, runnerOf(frame));
+  return from || (frameKind(frame) !== "workflow" && !isBranch(frame)) ? from : fromOf(run, runnerOf(frame));
 }
 
 /**

@@ -8,10 +8,12 @@
 // moves the files of its output folder into the run's folder, and a declared output it did not
 // save, or one against its schema, makes a code 0 a failure (7.2 and 7.4). A script step reads its
 // files to read in SOUS_FILES. A step in a helper with a worktree of its own runs its scripts
-// there, and the setup runs in a helper's new worktree before the helper starts (8.3).
+// there, and the setup runs in a helper's new worktree before the helper starts (8.3), and in a
+// parallel step's branch's before the branch starts (8.2).
 
 import type { ScriptEvent } from "@sous-run/sdk";
 import { filesToRead } from "./artifacts.js";
+import { beginBranch } from "./branches.js";
 import { appendScriptRun, saveOut, writeMessage } from "./entries.js";
 import { runEnv, secretsEnv } from "./env.js";
 import type { Emit } from "./events.js";
@@ -133,23 +135,39 @@ export async function runSetup(ctx: Ctx): Promise<Outcome | undefined> {
 }
 
 /**
- * Runs the project's setup in the new worktree of the helper whose frame is `path`, then starts the
- * helper. A setup that fails ends the helper, and its starter gets the output as a message. A setup
- * that a stop cut runs again after a resume.
+ * Runs the project's setup in the worktree `worktree` of the frame `path`, then, under the run's
+ * lock, gives `after` the failure's words, or none once it passed. A setup that a stop cut changes
+ * nothing, and runs again after a resume.
  */
-export async function runHelperSetup(ctx: Ctx, path: string): Promise<void> {
-  const worktree = ctx.state.helpers![path]!.worktree!;
+async function setupIn(ctx: Ctx, path: string, worktree: { folder: string; branch: string }, after: (state: RunState, emit: Emit, failed: string | undefined) => void): Promise<void> {
   const script: Script = { script: ctx.record.setup!, args: [] };
   const run: Run = { phase: "setup", frame: path, script, cwd: worktree.folder, stdin: "", env: placeEnv(ctx.record, worktree.folder, worktree.branch), signal: ctx.signal };
   const ran = await runKept(ctx, run);
   if (!ran) return;
   ctx.update((state, emit) => {
     recordRun(ctx, run, ran, emit);
-    if (state.helpers?.[path]?.waits !== "setup") return;
-    if (ran.code === 0) beginHelper(state, emit, path);
-    else helperFailed(state, emit, path, setupFailed("setup", ctx.record.setup!, ran.code, ran.output));
+    after(state, emit, ran.code === 0 ? undefined : setupFailed("setup", ctx.record.setup!, ran.code, ran.output));
   });
 }
+
+/**
+ * Runs the project's setup in the new worktree of the helper whose frame is `path`, then starts the
+ * helper. A setup that fails ends the helper, and its starter gets the output as a message.
+ */
+export const runHelperSetup = (ctx: Ctx, path: string): Promise<void> =>
+  setupIn(ctx, path, ctx.state.helpers![path]!.worktree!, (state, emit, failed) => {
+    if (state.helpers?.[path]?.waits !== "setup") return;
+    if (failed === undefined) beginHelper(state, emit, path);
+    else helperFailed(state, emit, path, failed);
+  });
+
+/** Runs the project's setup in the new worktree of the parallel step's branch whose frame is `path`, then starts the branch. A setup that fails fails the run. */
+export const runBranchSetup = (ctx: Ctx, path: string): Promise<void> =>
+  setupIn(ctx, path, ctx.state.branches![path]!.worktree!, (state, _emit, failed) => {
+    if (state.branches?.[path]?.waits !== "setup") return;
+    if (failed === undefined) beginBranch(state, path);
+    else ctx.failure ??= failed;
+  });
 
 /** The frame paths of the helpers whose worktree waits for the project's setup. */
 export const helperSetups = (state: RunState): string[] => Object.entries(state.helpers ?? {}).flatMap(([path, helper]) => (helper.waits === "setup" && !helper.over ? [path] : []));
@@ -176,7 +194,7 @@ export function handoffScripts(ctx: Ctx, key: string, live: Live | undefined): H
 
 /** What a script step reads on stdin: the message its entry received (6.4). */
 function stdinOf(received: Received | undefined): string {
-  if (received?.kind === "handoff" || received?.kind === "workflow" || received?.kind === "helper") return received.message;
+  if (received?.kind === "handoff" || received?.kind === "workflow" || received?.kind === "parallel" || received?.kind === "helper") return received.message;
   if (received?.kind === "script") return received.output;
   return received?.note ?? "";
 }

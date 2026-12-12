@@ -13,6 +13,11 @@
 // An agent step's entry holds the frames of the helpers it started (8.3) in `frames`, each with
 // why it started, in the order they started. A helper that waits for the person's approval waits
 // as an approval does, by its frame path, with the exits approve and refuse.
+//
+// A parallel step's entry holds a frame per branch in `frames`, in the plan's order (8.2). While its
+// branches run, it shows running while any branch's entry works, and waiting once every branch that
+// has not ended waits. Like a workflow step's entry, it is never in `at`, and neither is an entry
+// whose frame is blocked while the other frames go on.
 
 import type { EntryView, EventView, ExitView, FrameView, RunRow, RunsQuery, RunView, ScriptView, StepView, Waits } from "@sous-run/sdk";
 import { artifactsOf, entryArtifactViews, inputArtifacts } from "./artifacts.js";
@@ -31,6 +36,9 @@ import { currentEntries, entryAt, frameKind, frameOf, inFrame, stepAt, type Entr
 import { listRuns, readRecord, readState, runPaths, type RunPaths } from "./store.js";
 
 type Shown = ReturnType<typeof shownStatus>;
+
+/** True when the entry blocked the run at a cap or as a script step that failed, while other frames may still go on. */
+const isBlocked = (state: RunState, entry: EntryState): boolean => entry.blocked !== undefined || state.frames[frameOf(entry.path)]?.blocked?.from === entry.path;
 
 /** The agent entries at work or asking in any frame, those a tell reaches: none once it handed off. */
 function reachable(plan: Plan, state: RunState): EntryState[] {
@@ -110,8 +118,11 @@ function rowOf(run: RunPaths, record: RunRecord, state: RunState, events: EventV
   const status = shownStatus(record);
   const live = status === "running" || status === "waiting";
   const waits = live ? [...openQuestions(run, record.plan, state, events), ...openChoices(run, record.plan, state, events)] : [];
-  // A workflow step's entry is at work through its child frame's entry.
-  const atWork = status !== "running" ? [] : currentEntries(state).filter((entry) => entry.asked?.to !== "person" && !["approval", "workflow"].includes(stepAt(record.plan, entry.path)?.kind ?? ""));
+  // A workflow step's or a parallel step's entry is at work through its child frames' entries.
+  const atWork =
+    status !== "running"
+      ? []
+      : currentEntries(state).filter((entry) => entry.asked?.to !== "person" && !isBlocked(state, entry) && !["approval", "workflow", "parallel"].includes(stepAt(record.plan, entry.path)?.kind ?? ""));
   const first = atWork.find((entry) => stepAt(record.plan, entry.path)?.kind === "agent");
   const agent = first && stepAt(record.plan, first.path);
   return {
@@ -145,18 +156,33 @@ export function runRows(home: HomePaths, query: RunsQuery = {}): RunRow[] {
 
 /**
  * The state of a frame's current entry, by the run's status. An approval's entry waits for the
- * person. A workflow step's entry has the state of its child frame's current entry while that runs.
+ * person, and an entry whose frame is blocked shows blocked while other frames go on. A workflow
+ * step's entry has the state of its child frame's current entry while that runs. A parallel step's
+ * entry runs while any branch's current entry does, or a branch has not started, and else has the
+ * state its branches share, or blocked when one is.
  */
 function currentState(seen: Seen, step: PlanStep, entry: EntryState): EntryView["state"] {
   const { status } = seen;
-  if (status === "running" && step.kind === "workflow") {
-    const child = seen.state.frames[entry.path]?.current;
-    const inner = child && stepAt(seen.plan, child.path);
-    return inner ? currentState(seen, inner, child) : "running";
+  if (status === "running" && step.kind === "workflow") return childState(seen, entry.path);
+  if (status === "running" && step.kind === "parallel") {
+    const states = step.branches.flatMap((branch) => {
+      const frame = seen.state.frames[inFrame(entry.path, branch.id)];
+      return frame?.ended ? [] : [frame ? childState(seen, inFrame(entry.path, branch.id)) : "running"];
+    });
+    if (states.includes("running")) return "running";
+    return states.includes("blocked") ? "blocked" : (states[0] ?? "running");
   }
+  if (status === "running" && isBlocked(seen.state, entry)) return "blocked";
   if (status === "running") return entry.asked?.to === "person" || (step.kind === "approval" && !entry.handed) ? "waiting" : "running";
   if (status === "interrupted") return "stopped";
   return status;
+}
+
+/** The state of the current entry of the child frame `frame`, or running before it has one. */
+function childState(seen: Seen, frame: string): EntryView["state"] {
+  const child = seen.state.frames[frame]?.current;
+  const inner = child && stepAt(seen.plan, child.path);
+  return inner ? currentState(seen, inner, child) : "running";
 }
 
 /** The script of a script event, as the views show it. */
@@ -214,8 +240,15 @@ function entryView(seen: Seen, frame: string, step: PlanStep, n: number, file: E
     turns: file.turns,
     artifacts: entryArtifactViews(seen.run, path),
     scripts: seen.scripts.filter((script) => script.entry === path),
-    frames: step.kind === "workflow" ? [frameView(seen, path, step.plan)] : helperFrames(seen, path),
+    frames: framesOf(seen, path, step),
   };
+}
+
+/** The child frames of an entry: a workflow step's one, a parallel step's branches in the plan's order, or the helpers an agent step's entry started. */
+function framesOf(seen: Seen, path: string, step: PlanStep): FrameView[] {
+  if (step.kind === "workflow") return [frameView(seen, path, step.plan)];
+  if (step.kind === "parallel") return step.branches.map((branch) => frameView(seen, inFrame(path, branch.id), branch.plan));
+  return helperFrames(seen, path);
 }
 
 /** The frames of the helpers an entry started, in the order they started, those the person refused left out. */

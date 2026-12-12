@@ -27,6 +27,19 @@ export interface RunState {
   setup?: true;
   /** The helpers the run's agents started or asked to start, by the helper's frame path (8.3). */
   helpers?: Record<string, HelperState>;
+  /** The branches of the parallel steps entered, by the branch's frame path (8.2). */
+  branches?: Record<string, BranchState>;
+}
+
+/**
+ * A branch of a parallel step's entry (8.2). Its frame is made once its worktree is made and the
+ * project's setup passed there.
+ */
+export interface BranchState {
+  /** Its worktree, once made. */
+  worktree?: { folder: string; branch: string };
+  /** What it waits for before it starts: its worktree, or the project's setup there. */
+  waits?: "worktree" | "setup";
 }
 
 /**
@@ -207,7 +220,10 @@ export function planOf(plan: Plan, frame: string): Plan | undefined {
     }
     const step = stepOf(current, entryPart(parts[i]!).step);
     if (step?.kind === "workflow") current = step.plan;
-    else if (step?.kind === "parallel") current = step.branches.find((branch) => branch.id === parts[++i])?.plan;
+    else if (step?.kind === "parallel") {
+      const id = parts[++i];
+      current = step.branches.find((branch) => branch.id === id)?.plan;
+    }
     else return undefined;
   }
   return current;
@@ -242,10 +258,14 @@ export function helperOf(path: string): string | undefined {
   return undefined;
 }
 
-/** The folder an entry works in: its nearest helper's worktree, or `base`, the run's folder. */
+/**
+ * The folder an entry works in: the worktree of the nearest helper or branch it is in that has one,
+ * or `base`, the run's folder.
+ */
 export function folderOf(base: string, state: RunState, path: string): string {
-  for (let helper = helperOf(path); helper; helper = helperOf(frameOf(helper))) {
-    const worktree = state.helpers?.[helper]?.worktree;
+  for (let frame = path; frame; frame = frameOf(frame)) {
+    const kind = frameKind(frame);
+    const worktree = kind === "helper" ? state.helpers?.[frame]?.worktree : kind === "branch" ? state.branches?.[frame]?.worktree : undefined;
     if (worktree) return worktree.folder;
   }
   return base;

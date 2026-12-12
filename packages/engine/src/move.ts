@@ -8,9 +8,13 @@
 // inbox of the entry they are for, and the person's choice at an approval becomes the approval's
 // exit. An agent step's or a script step's entry starts with an empty output folder (7.2). A
 // helper's frame (8.3) starts once its helper does, and its end sends its message to its starter.
+// Entering a parallel step adds its branches (8.2), whose frames start once their worktrees are made
+// (branches.ts), and the end of the last branch's frame is the parallel step's handoff. A frame that
+// is blocked holds only itself, so the other frames go on, and the run is blocked once none moves.
 
 import type { EventView } from "@sous-run/sdk";
 import { artifactNames } from "./artifacts.js";
+import { addBranches, branchEnded } from "./branches.js";
 import { createEntry, recordEndedWith, updateEntry, writeMessage } from "./entries.js";
 import { readEvents, type Emit } from "./events.js";
 import { helperApproved, helperDone, starterName } from "./helpers.js";
@@ -18,7 +22,7 @@ import type { Ctx, Outcome } from "./machine.js";
 import type { Plan, PlanStep } from "./plan.js";
 import { startOut } from "./scripts.js";
 import { currentEntries, emptyFrame, entryAt, folderOf, frameKind, frameOf, helperOf, inFrame, planOf, runnerOf, stepAt, stepOf, type EntryState, type RunState, type Taking } from "./state.js";
-import { answered, capReason, helperWords, notYet, type Received } from "./words.js";
+import { answered, capReason, helperWords, type Received } from "./words.js";
 
 /**
  * A tell, an answer sent by a tell, or the person's choice at an approval: the events a worker takes
@@ -110,22 +114,26 @@ function dropQuestion(state: RunState, entry: string): void {
 /**
  * Moves each frame that can move, the root's first, until none can: a frame that has not started
  * enters its first step, and a frame whose current entry handed off and whose turn has ended takes
- * that exit. Gives how the loop ends, or undefined while the run goes on.
+ * that exit. Gives how the loop ends, or undefined while the run goes on. A blocked frame keeps no
+ * other frame from moving, so the first block comes only once no frame moves, and the worker ends
+ * the run with it once nothing else runs (8.2).
  */
 export function advance(ctx: Ctx): Outcome | undefined {
   for (;;) {
     const root = ctx.state.frames[""];
     if (root?.ended) return { kind: "done", result: root.ended.message };
     let moved = false;
+    let blocked: Outcome | undefined;
     for (const frame of ["", ...Object.keys(ctx.state.frames).filter(Boolean).sort()]) {
       const outcome = moveFrame(ctx, frame);
       if (outcome === "moved") {
         moved = true;
         break;
       }
-      if (outcome) return outcome;
+      if (outcome?.kind === "blocked") blocked ??= outcome;
+      else if (outcome) return outcome;
     }
-    if (!moved) return undefined;
+    if (!moved) return blocked;
   }
 }
 
@@ -137,8 +145,8 @@ function moveFrame(ctx: Ctx, path: string): Outcome | "moved" | undefined {
   const current = frame.current;
   if (!current) {
     if (Object.keys(frame.counts).length) return undefined;
-    // The first step of a child frame receives what the entry that runs the frame received (8.1),
-    // and a helper's first step what its starter wrote to it (8.3).
+    // The first step of a workflow's or a branch's frame receives what the entry that runs the
+    // frame received (8.1), and a helper's first step what its starter wrote to it (8.3).
     const received = frameKind(path) === "helper" ? ctx.state.helpers?.[path]?.received : path ? entryAt(ctx.state, runnerOf(path))?.received : undefined;
     return enter(ctx, path, plan.steps[0]!, undefined, received) ?? "moved";
   }
@@ -156,7 +164,8 @@ function moveFrame(ctx: Ctx, path: string): Outcome | "moved" | undefined {
 /**
  * Ends a frame at the exit to done that `taking` takes. The root's end is the run's. A workflow
  * step's child frame ends with the last step's message as the workflow step's handoff, by the
- * step's one exit, and the entry that ended it gives the workflow step's artifacts (7.3).
+ * step's one exit, and the entry that ended it gives the workflow step's artifacts (7.3). A branch's
+ * frame ends the parallel step's entry once every branch of it has ended.
  */
 function endFrame(ctx: Ctx, path: string, taking: Taking): Outcome | "moved" {
   ctx.update((state, emit) => {
@@ -165,6 +174,7 @@ function endFrame(ctx: Ctx, path: string, taking: Taking): Outcome | "moved" {
     delete frame.current;
     ended(ctx, taking);
     if (frameKind(path) === "helper") helperDone(state, emit, path, taking.message);
+    if (frameKind(path) === "branch") branchEnded(ctx, state, emit, path);
     if (frameKind(path) !== "workflow") return;
     const runner = entryAt(state, path)!;
     const exit = stepAt(ctx.plan, path)!.exits[0]!;
@@ -190,21 +200,26 @@ function receivedOf(plan: Plan | undefined, taking: Taking): Received {
   const kind = plan && stepOf(plan, taking.step)?.kind;
   if (kind === "script") return { kind: "script", step: taking.step, code: taking.code ?? 0, output: taking.message, ...(taking.problems ? { problems: taking.problems } : {}) };
   if (kind === "approval") return { kind: "approval", step: taking.step, exit: taking.exit, ...(taking.note === undefined ? {} : { note: taking.note }) };
-  if (kind === "workflow") return { kind: "workflow", step: taking.step, message: taking.message };
+  if (kind === "workflow" || kind === "parallel") return { kind, step: taking.step, message: taking.message };
   return { kind: "handoff", step: taking.step, message: taking.message };
 }
 
 /**
- * Enters `step` as a new entry of the frame `frame`, unless the step is of a kind this engine
- * cannot run yet or its cap in the frame is reached. The first entry of a frame comes by no exit and
- * gets `received`, what the entry that runs the frame received. A workflow step's entry starts its
- * child frame, whose path is the entry's.
+ * Enters `step` as a new entry of the frame `frame`, unless its cap in the frame is reached. The
+ * first entry of a frame comes by no exit and gets `received`, what the entry that runs the frame
+ * received. A workflow step's entry starts its child frame, whose path is the entry's, and a
+ * parallel step's entry adds its branches.
  */
 function enter(ctx: Ctx, frame: string, step: PlanStep, taking: Taking | undefined, received?: Received): Outcome | undefined {
-  if (step.kind === "parallel") return { kind: "failed", reason: notYet(step.kind) };
   const at = ctx.state.frames[frame] ?? emptyFrame();
   const count = at.counts[step.id] ?? 0;
   if (taking && step.maxEntries !== undefined && count >= step.maxEntries + (at.extra[step.id] ?? 0)) {
+    // The frame keeps the exit it could not take at once, so the views show it blocked while other frames go on.
+    if (!at.blocked) {
+      ctx.update((state) => {
+        state.frames[frame]!.blocked = taking;
+      });
+    }
     return { kind: "blocked", reason: capReason(step.id, count), entry: taking.from, taking };
   }
   let dropped: string | undefined;
@@ -228,6 +243,7 @@ function enter(ctx: Ctx, frame: string, step: PlanStep, taking: Taking | undefin
     if (step.kind === "approval") emit({ kind: "approval", frame, entry: path, text: step.text, exits: step.exits.map((exit) => exit.name), inputs: step.inputs });
     // Each entry of a workflow step is a new child frame, with caps and sessions that start over (8.1).
     if (step.kind === "workflow") state.frames[path] = emptyFrame();
+    if (step.kind === "parallel") addBranches(state, step, path);
   });
   if (dropped && step.kind === "agent") void ctx.harness(step.settings.harness).release(dropped);
   return undefined;

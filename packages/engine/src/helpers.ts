@@ -26,7 +26,7 @@ import { findWorkflow, isFile, isPath, workflowNames } from "./project.js";
 import { resolvePlan, type Resolved } from "./resolve.js";
 import { addCopies, planScripts } from "./scripts.js";
 import { PROGRAM_NAMES } from "./settings.js";
-import { emptyFrame, entryAt, entryPart, folderOf, frameKind, frameOf, helperOf, OVERSEER, planOf, stepAt, type HelperState, type InboxItem, type RunState } from "./state.js";
+import { emptyFrame, entryAt, entryPart, folderOf, frameKind, frameOf, helperOf, OVERSEER, planOf, runnerOf, stepAt, type HelperState, type InboxItem, type RunState } from "./state.js";
 import { updateRecord } from "./store.js";
 import { FILE_NAME, helperCount, helperReplies, helperWords, replies, type Received, type Reply } from "./words.js";
 
@@ -42,14 +42,17 @@ export const helperName = (path: string): string => path.slice(path.lastIndexOf(
 /**
  * How the steps of the helper whose frame is `path` name its starter (decision 116): the starter's
  * step, and the frame that step is in when it is not the run's own workflow, such as "main of the
- * helper scout".
+ * helper scout" or "correctness of the parallel step review".
  */
 export function starterName(plan: Plan, path: string): string {
   const starter = frameOf(path);
   const step = entryPart(starter).step;
   const frame = frameOf(starter);
   if (!frame) return step;
-  return frameKind(frame) === "helper" ? `${step} of the helper ${helperName(frame)}` : `${step} of the workflow ${planOf(plan, frame)?.name ?? frame}`;
+  const kind = frameKind(frame);
+  if (kind === "helper") return `${step} of the helper ${helperName(frame)}`;
+  if (kind === "branch") return `${step} of the parallel step ${entryPart(runnerOf(frame)).step}`;
+  return `${step} of the workflow ${planOf(plan, frame)?.name ?? frame}`;
 }
 
 /** The helpers an entry started, by frame path, those the person refused left out. */
@@ -207,18 +210,22 @@ function freeName(state: RunState, key: string, name: string): string {
   return free;
 }
 
-/** The name of the worktree of the helper whose frame is `path`, and of its branch after `sous/`. */
-const worktreeId = (ctx: Ctx, path: string): string => `${ctx.record.id}-${frameOf(path).replace(/[^A-Za-z0-9_-]/g, "-")}-${helperName(path)}`;
+/**
+ * The name of the worktree of the helper or the parallel step's branch whose frame is `path`, and of
+ * its git branch after `sous/`: the run, the entry that starts the frame, and the helper's name or
+ * the branch's id (8.2, 8.3).
+ */
+const worktreeId = (ctx: Ctx, path: string): string => `${ctx.record.id}-${frameOf(path).replace(/[^A-Za-z0-9_-]/g, "-")}-${path.slice(path.lastIndexOf("/") + 1).replace(/^~/, "")}`;
 
 /**
- * Makes the worktree of a helper, from the last commit of its starter's folder, with the project's
- * copied files and a notes file, and adds it to the run's worktrees so discard finds it.
+ * Makes the worktree of a helper or a parallel step's branch, `owner` as an error names it, from the
+ * last commit of the folder of the entry that starts its frame, with the project's copied files and
+ * a notes file, and adds it to the run's worktrees so discard finds it.
  */
-function makeWorktree(ctx: Ctx, path: string): { folder: string; branch: string } {
-  const starter = frameOf(path);
+export function makeWorktree(ctx: Ctx, path: string, owner: string): { folder: string; branch: string } {
   const id = worktreeId(ctx, path);
-  const made = makePlace(id, folderOf(ctx.record.folder, ctx.state, starter), ctx.home.worktrees, "worktree");
-  if (made.place !== "worktree" || made.branch === undefined) throw new Error(`Could not make a worktree for the helper ${helperName(path)}.`);
+  const made = makePlace(id, folderOf(ctx.record.folder, ctx.state, frameOf(path)), ctx.home.worktrees, "worktree");
+  if (made.place !== "worktree" || made.branch === undefined) throw new Error(`Could not make a worktree for ${owner}.`);
   copyInto(ctx.record.projectDir, made.folder, ctx.record.copy ?? []);
   createNotes(made.folder);
   const listed = { folder: join(ctx.home.worktrees, id), branch: made.branch };
@@ -266,7 +273,7 @@ export function placeApproved(ctx: Ctx, path: string): void {
   let worktree: { folder: string; branch: string } | undefined;
   let failed: string | undefined;
   try {
-    worktree = makeWorktree(ctx, path);
+    worktree = makeWorktree(ctx, path, `the helper ${helperName(path)}`);
   } catch (error) {
     failed = error instanceof Error ? error.message : String(error);
   }
@@ -321,7 +328,7 @@ export async function startHelper(ctx: Ctx, key: string | undefined, input: Reco
   // Under ask, the worktree is made once the person approves.
   if (!ask && helper.wantsWorktree) {
     try {
-      helper.worktree = makeWorktree(ctx, path);
+      helper.worktree = makeWorktree(ctx, path, `the helper ${name}`);
     } catch (error) {
       return helperReplies.startFailed(name, error instanceof Error ? error.message : String(error));
     }

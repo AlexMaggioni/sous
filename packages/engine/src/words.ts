@@ -53,13 +53,15 @@ export function systemLines(folder: string, options: { handsOff?: boolean; codex
 /**
  * What an entry received from the entry before it (part 3 of 5.2): an agent's handoff, a script
  * step's outcome, the person's choice at an approval, the last message of a workflow step's child
- * frame, or the message of the step that started a helper that runs a workflow (8.3).
+ * frame, the message of a parallel step's entry, or the message of the step that started a helper
+ * that runs a workflow (8.3).
  */
 export type Received =
   | { kind: "handoff"; step: string; message: string }
   | { kind: "script"; step: string; code: number; output: string; problems?: string[] }
   | { kind: "approval"; step: string; exit: string; note?: string }
   | { kind: "workflow"; step: string; message: string }
+  | { kind: "parallel"; step: string; message: string }
   | { kind: "helper"; step: string; message: string };
 
 /** What the note of an entry says. */
@@ -130,6 +132,7 @@ function receivedPart(received: Received): string {
     const ended = `The workflow step ${received.step} ended.`;
     return received.message.trim() === "" ? `${ended} Its last step left no message.` : `${ended} Its last step said:\n\n${received.message}`;
   }
+  if (received.kind === "parallel") return `The parallel step ${received.step} ended. Each branch said:\n\n${received.message}`;
   if (received.kind === "script") {
     const problems = received.problems?.length ? ` ${received.problems.join(" ")}` : "";
     return `The script step ${received.step} exited with code ${received.code}.${problems} Its output:\n\n${received.output.slice(-NOTE_OUTPUT) || "(none)"}`;
@@ -204,8 +207,26 @@ export const notMatching = (file: string, errors: string[]): string => `${file} 
 export const setupFailed = (phase: "setup" | "teardown", script: string, code: number, output: string): string =>
   `The ${phase} script ${script} failed with exit code ${code}. Its output:\n\n${output || "(none)"}`;
 
-/** The reason of a run that reached a kind of step a later ticket builds. */
-export const notYet = (kind: string): string => `sous cannot run ${/^[aeiou]/.test(kind) ? "an" : "a"} ${kind} step yet.`;
+/** A branch of a parallel step's entry as the step's message lists it (8.2): its id, its git branch and folder, and its last message. */
+export interface BranchEnd {
+  id: string;
+  branch: string;
+  folder: string;
+  message: string;
+}
+
+/** The message of a parallel step's entry once all its branches ended: a part per branch, in the plan's order (8.2). */
+export const branchesMessage = (ends: BranchEnd[]): string =>
+  ends
+    .map((end) => {
+      const worked = `The branch ${end.id} worked on the git branch ${end.branch} in ${end.folder}.`;
+      return end.message.trim() === "" ? `${worked} It left no message.` : `${worked} It said:\n\n${end.message}`;
+    })
+    .join("\n\n");
+
+/** The note that says a parallel step's branches start without the parent folder's changes that are not committed (8.2). */
+export const uncommitted = (folder: string, entry: string): string =>
+  `The folder ${folder} has changes that are not committed. The branches of ${entry} start from its last commit, without them.`;
 
 /** The overseer's note, before each question it gets (6.7). */
 export function overseerNote(workflow: string, context: string | undefined): string {

@@ -3,8 +3,10 @@
 // sous reads the copies of its scripts, makes the place, writes the run's folder with the record and
 // the copies, and starts a worker detached, one per run, as the leader of a process group that holds
 // the programs it starts. The worker runs the project's setup in a new worktree before the first
-// step. The other run functions start a new worker the same way when a run goes on. Discard runs the
-// project's teardown in each worktree before it removes the worktree (6.9).
+// step. The other run functions start a new worker the same way when a run goes on. A run whose plan
+// has a parallel step, at any depth, starts only in a git repository with a commit, since each branch
+// gets a worktree (8.2). Discard runs the project's teardown in each worktree before it removes the
+// worktree (6.9).
 
 import type { Discarded } from "@sous-run/sdk";
 import { spawn } from "node:child_process";
@@ -47,6 +49,9 @@ export interface Launch {
   teardown?: string;
 }
 
+/** True when the plan has a parallel step, also inside a nested workflow. */
+const hasParallel = (plan: Plan): boolean => plan.steps.some((step) => step.kind === "parallel" || (step.kind === "workflow" && hasParallel(step.plan)));
+
 /**
  * Starts a run of `plan` and its worker, and gives the run's record. A script the project lacks
  * starts nothing: sous reads every copy before it makes the place.
@@ -57,6 +62,7 @@ export function startRun(home: HomePaths, plan: Plan, launch: Launch): RunRecord
   if (!isFolder(projectDir)) throw new Problem(`The project folder ${projectDir} is not a folder.`);
   const envFile = launch.envFile === undefined ? undefined : resolve(launch.envFile);
   if (envFile !== undefined && !existsSync(envFile)) throw new Problem(`The --env-file ${envFile} does not exist.`);
+  if (hasParallel(plan) && !hasCommit(projectDir)) throw new Problem("A parallel step gives each branch a worktree, which needs a git repository with a commit.");
   const own = [launch.setup, launch.teardown].filter((path): path is string => path !== undefined);
   const copies = readCopies(projectDir, [...new Set([...own, ...planScripts(plan)])]);
   const id = newRunId();

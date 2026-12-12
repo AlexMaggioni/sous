@@ -47,6 +47,15 @@ export function hasCommit(dir: string): boolean {
   }
 }
 
+/** True when the folder's repository has changes that are not committed, untracked files too. False outside a repository. */
+export function hasChanges(dir: string): boolean {
+  try {
+    return git(dir, "status", "--porcelain") !== "";
+  } catch {
+    return false;
+  }
+}
+
 /**
  * Where the folder is in git: whether in a linked worktree, which keeps its git data in the main
  * checkout's .git, so git gives it a git dir apart from the common dir, or in a main checkout, and

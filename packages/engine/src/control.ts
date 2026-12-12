@@ -124,7 +124,8 @@ export function tellRun(home: HomePaths, id: string, request: TellRequest): stri
 
 /**
  * Picks an exit of the approval that waits, the first one when none is named, with the person's
- * note. Gives the line a person reads. A run that is stopped, blocked, failed or interrupted keeps
+ * note. With several waiting, such as one in each branch of a parallel step, the approval must be
+ * named (6.5). Gives the line a person reads. A run that is stopped, blocked, failed or interrupted keeps
  * the choice for the worker a resume starts.
  */
 export function approveRun(home: HomePaths, id: string, request: ApproveRequest): string {
@@ -143,7 +144,9 @@ export function approveRun(home: HomePaths, id: string, request: ApproveRequest)
       path = helpers.includes(request.entry) ? request.entry : named(entries, request.entry)?.path;
       if (!path) throw new Problem(`${request.entry} is not an approval that waits, so there is nothing to approve. ${doing(run, record, state)}`);
     } else {
-      path = entries[0]?.path ?? helpers[0];
+      const waiting = [...entries.map((one) => one.path), ...helpers];
+      if (waiting.length > 1) throw new Usage(`Name the entry. These approvals wait: ${waiting.join(", ")}.`);
+      path = waiting[0];
       if (!path) throw new Problem(`No approval of run ${id} waits, so there is nothing to approve. ${doing(run, record, state)}`);
     }
     const names = helpers.includes(path) ? ["approve", "refuse"] : stepAt(record.plan, path)!.exits.map((exit) => exit.name);

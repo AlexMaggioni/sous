@@ -10,7 +10,10 @@
 //
 // A step's agent whose helpers still work waits for their messages, with no "Continue" (8.3). A
 // helper's new worktree runs the project's setup as a job keyed by the helper's frame path, and a
-// helper that waits for the person's approval makes the run wait as an approval step does.
+// helper that waits for the person's approval makes the run wait as an approval step does. The
+// worktree of a parallel step's branch is made the same way, outside the run's lock, and its setup
+// runs as a job keyed by the branch's frame path (8.2). A blocked frame holds only itself: the run
+// is blocked once nothing else runs.
 //
 // While a live process holds an entry's session (sous join, design 6.8), the worker cuts the
 // entry's turn once the program has its message, closes the program, writes the hold given, and
@@ -27,13 +30,14 @@ import { updateEntry } from "./entries.js";
 import { readConfig, type HomePaths } from "./home.js";
 import { alive } from "./lock.js";
 import { agentStep, seatOf, seats, settingsOf, type Ctx, type Outcome } from "./machine.js";
+import { branchSetups, placeBranches } from "./branches.js";
 import { helperApprovals, helperPlaces, openHelpers, placeApproved } from "./helpers.js";
 import { absorb, advance, approving, forSeat, pickUpState } from "./move.js";
 import type { SessionSettings } from "./plan.js";
 import type { RunRecord } from "./record.js";
-import { helperSetups, needsSetup, runHelperSetup, runScriptStep, runSetup } from "./script-runs.js";
+import { helperSetups, needsSetup, runBranchSetup, runHelperSetup, runScriptStep, runSetup } from "./script-runs.js";
 import { endOut } from "./scripts.js";
-import { currentEntries, entryAt, frameOf, OVERSEER, stepAt } from "./state.js";
+import { currentEntries, entryAt, frameKind, frameOf, OVERSEER, stepAt } from "./state.js";
 import { readHold, readRecord, readState, runPaths, updateRecord, withRun, writeHold, type Hold, type RunPaths } from "./store.js";
 import { pause, runTurn } from "./turn.js";
 
@@ -85,9 +89,9 @@ function startJob(ctx: Ctx, key: string): void {
   ctx.jobs.set(key, job);
 }
 
-/** Runs the project's setup in a helper's new worktree as a job, keyed by the helper's frame path. A job that throws fails the run. */
+/** Runs the project's setup in a helper's or a branch's new worktree as a job, keyed by its frame path. A job that throws fails the run. */
 function startSetupJob(ctx: Ctx, path: string): void {
-  const job = runHelperSetup(ctx, path)
+  const job = (frameKind(path) === "branch" ? runBranchSetup(ctx, path) : runHelperSetup(ctx, path))
     .catch((error: unknown) => {
       ctx.failure ??= `${path}: ${error instanceof Error ? error.message : String(error)}`;
     })
@@ -178,10 +182,11 @@ async function drive(ctx: Ctx): Promise<Outcome> {
     absorb(ctx);
     for (const path of helperPlaces(ctx.state)) placeApproved(ctx, path);
     const outcome = advance(ctx);
-    if (outcome) {
+    if (outcome && outcome.kind !== "blocked") {
       await cutAll(ctx);
       return outcome;
     }
+    if (placeBranches(ctx)) continue;
     const hold = liveHold(ctx);
     let holding = false;
     for (const key of seats(ctx.state)) {
@@ -189,8 +194,8 @@ async function drive(ctx: Ctx): Promise<Outcome> {
       else if (ctx.jobs.has(key)) steer(ctx, key);
       else if (needsTurn(ctx, key)) startJob(ctx, key);
     }
-    for (const path of helperSetups(ctx.state)) if (!ctx.jobs.has(path)) startSetupJob(ctx, path);
-    if (ctx.jobs.size === 0 && !holding) return { kind: "idle" };
+    for (const path of [...helperSetups(ctx.state), ...branchSetups(ctx.state)]) if (!ctx.jobs.has(path)) startSetupJob(ctx, path);
+    if (ctx.jobs.size === 0 && !holding) return outcome ?? { kind: "idle" };
     await Promise.race([...ctx.jobs.values(), pause(POLL_MS, ctx.signal)]);
   }
 }
@@ -250,7 +255,7 @@ function end(ctx: Ctx, outcome: Exclude<Outcome, { kind: "idle" }>, signal: stri
     // The run's output folders go when it is done. A failed run keeps them, since a resume goes on there (decision 77).
     if (outcome.kind === "done") {
       endOut(ctx.record.folder, ctx.record.id);
-      for (const helper of Object.values(ctx.state.helpers ?? {})) if (helper.worktree) endOut(helper.worktree.folder, ctx.record.id);
+      for (const one of [...Object.values(ctx.state.helpers ?? {}), ...Object.values(ctx.state.branches ?? {})]) if (one.worktree) endOut(one.worktree.folder, ctx.record.id);
     }
     updateRecord(ctx.run, (r) => {
       r.status = outcome.kind;
