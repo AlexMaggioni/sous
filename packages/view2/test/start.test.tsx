@@ -4,14 +4,16 @@ import { afterEach, expect, test, vi } from "vitest";
 import type { Catalog, StartRequest, WorkflowRow } from "@sous-run/sdk";
 import { router } from "../src/router.tsx";
 import { acts, fetched, openAt, refusePosts, runRow, type Serves, type World } from "./helpers/app.tsx";
-import { billing, catalogWorld, web } from "./helpers/catalog.ts";
+import { billing, catalogWorld, projects, web } from "./helpers/catalog.ts";
 import { runViews } from "./helpers/run-views.ts";
 
 // Start (design 10.4): a workflow with its inputs, or one session from a prompt with an optional
 // agent, in a project of GET /projects or another folder, with the place and hands-off, posted to
 // POST /runs. The projects are E's billing-api, web and sous, billing-api first. GET /catalog of a
 // project lists its own things and the user's: billing-api has implement-ticket and the user's
-// triage, and web has release-notes, triage and its own agent writer.
+// triage, and web has release-notes, triage and its own agent writer. A project whose folder is gone
+// says so under Project (decision 103), and one that GET /projects marks gone is not asked for its
+// catalog (decision 112).
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -334,6 +336,35 @@ test("a project picked from the list whose folder is gone says so under Project,
 
   await pick(user, main, "Project", billing.name);
   await waitFor(() => expect(main.queryByText(/There is no folder at/)).toBeNull());
+});
+
+test("a project that GET /projects marks gone, picked from the list, says so under Project with no GET /catalog asked, and Start toasts it and posts nothing (decision 112)", async () => {
+  const user = userEvent.setup();
+  const marked = projects.map((project) => (project === web ? { ...project, gone: true as const } : project));
+  const main = await start("?size=workflow", { ...catalogWorld(), projects: marked, gone: [web.dir] });
+  await waitFor(() => expect(main.getByRole("combobox", { name: "Workflow" })).toHaveTextContent("implement-ticket"));
+  expect(main.queryByText(/There is no folder at/)).toBeNull();
+
+  await pick(user, main, "Project", web.name);
+  const said = await main.findByText(`There is no folder at ${web.dir}.`);
+  expect(said.closest(".field")).toBe(main.getByRole("combobox", { name: "Project" }).closest(".field"));
+  expect(said).toHaveClass("hint", "bad");
+  await user.click(main.getByRole("button", { name: "Start" }));
+  await waitFor(() => expect(document.querySelector(".toast")).toHaveTextContent(`There is no folder at ${web.dir}.`));
+  expect(acts()).toEqual([]);
+  expect(fetched).not.toContain(`/api/v1/catalog?project=${encodeURIComponent(web.dir)}`);
+
+  await pick(user, main, "Project", billing.name);
+  await waitFor(() => expect(main.queryByText(/There is no folder at/)).toBeNull());
+});
+
+test("Start opened with ?project of a project that GET /projects marks gone says so under Project and asks no GET /catalog of it (decision 112)", async () => {
+  const marked = projects.map((project) => (project === web ? { ...project, gone: true as const } : project));
+  const main = await start(`?size=workflow&project=${encodeURIComponent(web.dir)}`, { ...catalogWorld(), projects: marked, gone: [web.dir] });
+  expect(main.getByRole("combobox", { name: "Project" })).toHaveTextContent(web.name);
+  await main.findByText(`There is no folder at ${web.dir}.`);
+  await waitFor(() => expect(fetched).toContain(`/api/v1/catalog?project=${encodeURIComponent(billing.dir)}`));
+  expect(fetched).not.toContain(`/api/v1/catalog?project=${encodeURIComponent(web.dir)}`);
 });
 
 test("Another folder that is not there makes Start toast it and post nothing, in place of saying there is no workflow (decision 103)", async () => {

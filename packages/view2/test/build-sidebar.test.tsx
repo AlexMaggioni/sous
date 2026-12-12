@@ -118,6 +118,15 @@ test("a project whose folder is gone answers 404, and the lists still show the u
   expect(hrefsOf(container, "mcp")).toEqual(["/mcp/github?project=~", "/mcp/linear?project=~"]);
 });
 
+test("a project that GET /projects marks gone has no GET /catalog asked, and the lists still show the user's rows and the other projects' rows (decision 112)", async () => {
+  const marked = projects.map((project) => (project === web ? { ...project, gone: true as const } : project));
+  const { container } = await buildSidebarAt(NO_ROW, { ...catalogWorld(), projects: marked, gone: [web.dir] });
+  for (const project of [billing, sousProject]) expect(fetched).toContain(`/api/v1/catalog?project=${encodeURIComponent(project.dir)}`);
+  expect(fetched).not.toContain(`/api/v1/catalog?project=${encodeURIComponent(web.dir)}`);
+  expect(hrefsOf(container, "workflows")).toEqual(["/workflows/implement-ticket?project=%2Fwork%2Fbilling-api", "/workflows/triage?project=~"]);
+  expect(hrefsOf(container, "agents")).toEqual(["/agents/codex-fixer?project=~", "/agents/implementer?project=~", "/agents/reviewer?project=~", "/agents/verifier?project=~"]);
+});
+
 test("a user's thing that each project's catalog also holds is one row, the user's, and each list goes by name", async () => {
   const { container, side } = await buildSidebarAt(NO_ROW);
   expect(hrefsOf(container, "workflows")).toEqual(["/workflows/implement-ticket?project=%2Fwork%2Fbilling-api", "/workflows/release-notes?project=%2Fwork%2Fweb", "/workflows/triage?project=~"]);

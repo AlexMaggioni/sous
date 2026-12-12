@@ -1,10 +1,13 @@
 // The browser stories of Start and of a workflow's page, against the real server of a world on the
 // fakes, at both sizes in both themes, each with axe. Start picks a workflow, takes its input and
 // the place, and begins a run whose page opens. A workflow's page shows its head, its steps and
-// exits on the graph, a step's card, and its details, which a phone shows on the Details tab.
+// exits on the graph, a step's card, and its details, which a phone shows on the Details tab. A
+// project whose folder is gone stays in the list. Start opened on it says so under Project, and the
+// page asks no catalog of it, so it loads with no 404 and no console error (decision 112).
 
 import assert from "node:assert/strict";
-import { basename } from "node:path";
+import { mkdirSync, rmSync } from "node:fs";
+import { basename, join } from "node:path";
 import { after, test } from "node:test";
 import { createClient } from "@sous-run/sdk/node";
 import { atEach, axe, closeBrowser, keepsWidth, open, pageOf } from "../helpers/browser.js";
@@ -108,6 +111,42 @@ test("a workflow's page shows its steps and exits, a step's card, and its detail
       .locator("pre.code")
       .evaluate((pre: { childNodes: ArrayLike<{ nodeType: number; textContent: string | null }> }) => Array.from(pre.childNodes, (node) => (node.nodeType === 3 ? node.textContent : "")).join(""));
     assert.equal(source, REVIEW.trimEnd());
+    if (size === "phone") await keepsWidth(page);
+    await axe(page);
+    await story.close();
+  });
+});
+
+/** The path of GET /catalog of `dir`. */
+const catalogOf = (dir: string) => `/api/v1/catalog?project=${encodeURIComponent(dir)}`;
+
+/** Run in the page: whether it loaded a resource whose address ends with `path`, a 404 among them. */
+const loaded = (path: string) => performance.getEntriesByType("resource").some((entry) => entry.name.endsWith(path));
+
+test("a project whose folder is gone stays in the list, and Start opened on it says so and asks no catalog of it, at both sizes in both themes (decision 112)", async (t) => {
+  const w = await fixture(t);
+  const old = join(w.dir, "old");
+  mkdirSync(old);
+  const ran = await w.sousWith({ cwd: old }, "run", "Fix the bug.", "--place", "folder");
+  assert.equal(ran.code, 0, ran.err);
+  assert.equal((await w.sous("wait", idOf(ran))).code, 0);
+  rmSync(old, { recursive: true });
+  const url = pageOf(w);
+  const listed = await createClient({ url, token: w.server()!.token }).projects();
+  const [gone, there] = ["old", basename(w.projectDir)].map((name) => listed.find((project) => project.name === name)!);
+  assert.ok(gone && there, JSON.stringify(listed));
+
+  await atEach(t, async (size, theme) => {
+    const story = await open(`${url}/start?project=${encodeURIComponent(gone.dir)}`, size, theme);
+    const { page } = story;
+    const main = page.locator("#main");
+    await main.getByRole("heading", { level: 1, name: "Start a run" }).waitFor();
+    assert.equal(await main.getByRole("combobox", { name: "Project" }).textContent(), "old");
+    await main.getByText(`There is no folder at ${gone.dir}.`).waitFor();
+    // Search reads each project's catalog at once when the page is idle. Once the one that is there
+    // has answered, the gone one's would have been asked too.
+    await page.waitForFunction(loaded, catalogOf(there.dir));
+    assert.equal(await page.evaluate(loaded, catalogOf(gone.dir)), false, "the page asked the catalog of the gone project");
     if (size === "phone") await keepsWidth(page);
     await axe(page);
     await story.close();

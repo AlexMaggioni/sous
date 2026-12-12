@@ -5,8 +5,10 @@
 // workflow's view has its file's text, and GET /health names the person's home folder. Then
 // decisions 101 to 103: an agent's avatar says which keys sous picked and carries the line as
 // written, a question carries the name of its agent, and the catalog of a missing folder is a 404.
+// Decision 112: a project whose folder is gone is marked so in GET /projects.
 
 import assert from "node:assert/strict";
+import { mkdirSync, rmSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -211,6 +213,25 @@ test("GET /catalog of a folder that is not there answers 404 and says so (decisi
     });
   }
   assert.ok((await client.catalog({ project: w.projectDir })).harnesses.length, "a folder that is there still has its catalog");
+});
+
+test("GET /projects marks a project whose folder is gone with gone: true, and a project that is there has no such field (decision 112)", async (t) => {
+  const w = world(t, [{ match: "Note it", calls: [handoff("Noted.")] }]);
+  const other = join(w.dir, "other");
+  mkdirSync(other);
+  const there = startRun(w.home, plan("there", [agent("note", "Note it.")]), { project: w.projectDir });
+  const gone = startRun(w.home, plan("gone", [agent("note", "Note it.")]), { project: other });
+  assert.deepEqual([await w.settled(there.id), await w.settled(gone.id)], ["done", "done"]);
+  rmSync(other, { recursive: true });
+  const { client } = await server(t, w);
+  const rows = await client.projects();
+  assert.deepEqual(
+    [...rows].sort((a, b) => a.dir.localeCompare(b.dir)),
+    [
+      { name: "other", dir: other, gone: true },
+      { name: "project", dir: w.projectDir },
+    ],
+  );
 });
 
 test("GET /health names the person's home folder", async (t) => {
