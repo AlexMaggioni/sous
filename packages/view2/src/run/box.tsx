@@ -10,7 +10,8 @@ import { ArtifactList, EntryAvatar } from "./parts.tsx";
 // waits with one button per exit and a note. With several waiting, it says which entry it answers
 // and lets the reader pick another. Otherwise it writes to an entry at work, as sous tell does.
 // On a run at rest, stopped, blocked, failed or interrupted, it leaves a message for when the run
-// resumes, with no entry, and the engine keeps it for the run's current entry (decision 85).
+// resumes (decision 85). It sends the entry a step panel's Message aimed it at, and with no aim it
+// sends no entry, and the engine keeps it for the run's current entry.
 
 /** The statuses of a run at rest, whose box keeps a message for when the run resumes. */
 const AT_REST: ReadonlySet<RunView["status"]> = new Set(["stopped", "blocked", "failed", "interrupted"]);
@@ -79,7 +80,10 @@ export function RunBox({ run, aim }: { run: RunView; aim: Aim | null }) {
     const said = text.trim();
     if (!said || busy) return;
     if (wait?.kind === "question") telling.mutate({ text: said, entry: wait.entry }, after);
-    else if (!wait) telling.mutate(target && !atRest ? { text: said, entry: target } : { text: said }, after);
+    else if (!wait) {
+      const entry = atRest ? writeTo : target;
+      telling.mutate(entry ? { text: said, entry } : { text: said }, after);
+    }
   };
   const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
     if (event.nativeEvent.isComposing) return;
@@ -167,6 +171,13 @@ export function RunBox({ run, aim }: { run: RunView; aim: Aim | null }) {
   if (atRest) {
     return (
       <div className="composer" id="composer">
+        {writeTo ? (
+          <div className="to-row">
+            <span className="lbl">To</span>
+            <EntryChip run={run} entry={writeTo} />
+            {backToWait}
+          </div>
+        ) : null}
         {textarea("Leave a message for when the run resumes.", "Message")}
         <div className="c-foot">
           <span className="hint">sous keeps it and sends it to the step's agent when the run resumes.</span>

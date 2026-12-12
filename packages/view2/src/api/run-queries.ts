@@ -39,9 +39,9 @@ export type Shown =
   | { kind: "markdown" | "json" | "text"; text: string }
   | { kind: "image" | "file"; url: string; type: string };
 
-/** A Blob's bytes as a data: URL, which the page's CSP allows for an image (img-src 'self' data:). */
-async function dataUrl(blob: Blob, type: string): Promise<string> {
-  const bytes = new Uint8Array(await blob.arrayBuffer());
+/** A file's bytes as a data: URL, which the page's CSP allows for an image (img-src 'self' data:). */
+function dataUrl(data: ArrayBuffer, type: string): string {
+  const bytes = new Uint8Array(data);
   let binary = "";
   for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
   return `data:${type || "application/octet-stream"};base64,${btoa(binary)}`;
@@ -71,11 +71,10 @@ export const artifactQuery = (id: string, artifact: Pick<ArtifactView, "entry" |
   queryOptions({
     queryKey: ["run-artifact", id, artifact.entry, artifact.file],
     queryFn: async (): Promise<Shown> => {
-      const blob = await sous.artifacts.read(id, { entry: artifact.entry, file: artifact.file });
-      const type = blob.type;
+      const { type, data } = await sous.artifacts.read(id, { entry: artifact.entry, file: artifact.file });
       const kind = kindOf(artifact.file, type);
-      if (kind === "image" || kind === "file") return { kind, url: await dataUrl(blob, type), type };
-      const text = await blob.text();
+      if (kind === "image" || kind === "file") return { kind, url: dataUrl(data, type), type };
+      const text = new TextDecoder().decode(data);
       return { kind, text: kind === "json" ? pretty(text) : text };
     },
     ...ONCE,

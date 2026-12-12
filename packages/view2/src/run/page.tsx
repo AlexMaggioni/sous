@@ -1,9 +1,8 @@
-import type { RunView } from "@sous-run/sdk";
+import { type RunView, SousError } from "@sous-run/sdk";
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { type MouseEvent, useCallback, useEffect, useRef, useState } from "react";
 import { runViewQuery, useDiscarding } from "../api/run-queries.ts";
-import { SousError } from "../api/sous.ts";
 import { PHONE, useMedia } from "../ui/use-media.ts";
 import { visible } from "../visible.ts";
 import type { Aim } from "./box.tsx";
