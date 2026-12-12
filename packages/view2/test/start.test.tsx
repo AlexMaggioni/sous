@@ -1,9 +1,9 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent, { type UserEvent } from "@testing-library/user-event";
 import { afterEach, expect, test, vi } from "vitest";
-import type { StartRequest } from "@sous-run/sdk";
+import type { Catalog, StartRequest, WorkflowRow } from "@sous-run/sdk";
 import { router } from "../src/router.tsx";
-import { acts, openAt, refusePosts, type Serves, type World } from "./helpers/app.tsx";
+import { acts, fetched, openAt, refusePosts, runRow, type Serves, type World } from "./helpers/app.tsx";
 import { billing, catalogWorld, web } from "./helpers/catalog.ts";
 import { runViews } from "./helpers/run-views.ts";
 
@@ -69,6 +69,19 @@ test("the project defaults to the first of GET /projects, the sizes are a workfl
   expect(placeToggle(main, "A new worktree")).toHaveAttribute("aria-pressed", "false");
   expect(placeToggle(main, "This folder")).toHaveAttribute("aria-pressed", "false");
   expect(main.getByText(/In a new worktree, the run works on a branch/)).toHaveTextContent(PLACE_HINT);
+});
+
+test("Start picks the project of the newest run first, as GET /projects lists it", async () => {
+  const older = { ...runRow("r-old", "Older", "done"), project: billing.dir, createdAt: "2026-12-04T09:00:00.000Z" };
+  const newest = { ...runRow("r-new", "Newest", "done"), project: web.dir, createdAt: "2026-12-05T09:00:00.000Z" };
+  // The server lists the projects of its runs, the newest run's first.
+  const { projects: _projects, ...world } = catalogWorld([newest, older]);
+  const main = await start("?size=session", world);
+  expect(main.getByRole("combobox", { name: "Project" })).toHaveTextContent(web.name);
+  const user = userEvent.setup();
+  await user.type(main.getByRole("textbox", { name: "Prompt" }), "Fix the footer.");
+  await user.click(main.getByRole("button", { name: "Start" }));
+  expect(await started()).toEqual({ project: web.dir, prompt: "Fix the footer." });
 });
 
 test("One session posts its prompt and the agent picked, in the project, with no place and no hands-off", async () => {
@@ -245,6 +258,27 @@ test("Another folder takes a typed path and the user's workflows, and with no pa
   await user.type(folder, "/work/new-thing");
   await user.click(main.getByRole("button", { name: "Start" }));
   expect(await started()).toEqual({ project: "/work/new-thing", workflow: "triage", inputs: { team: "ENG" } });
+});
+
+test("Another folder reads the catalog of the folder typed, so a fresh project's own workflow shows and starts", async () => {
+  const user = userEvent.setup();
+  const fresh = "/work/fresh";
+  const world = catalogWorld();
+  const users = world.catalogs?.[""] as Catalog;
+  const own: WorkflowRow = { name: "deploy-preview", file: `${fresh}/.sous/workflows/deploy-preview.yaml`, description: "Deploy a preview", inputs: [], problems: 0, warnings: 0 };
+  world.catalogs = { ...world.catalogs, [fresh]: { ...users, workflows: [own, ...users.workflows] } };
+  const main = await start("?size=workflow", world);
+  await pick(user, main, "Project", "Another folder");
+  await waitFor(() => expect(main.getByRole("combobox", { name: "Workflow" })).toHaveTextContent("triage"));
+  await user.type(main.getByRole("textbox", { name: "Folder" }), fresh);
+  await waitFor(() => expect(fetched).toContain(`/api/v1/catalog?project=${encodeURIComponent(fresh)}`), { timeout: 2000 });
+  await waitFor(() => expect(main.getByRole("combobox", { name: "Workflow" })).toHaveTextContent("deploy-preview"));
+  expect(await offered(user, main, "Workflow")).toEqual(["deploy-preview", "triage"]);
+  const steps = main.getByRole("link", { name: "See its steps" });
+  expect(steps).toHaveAttribute("href", `/workflows/deploy-preview?project=${encodeURIComponent(fresh)}`);
+
+  await user.click(main.getByRole("button", { name: "Start" }));
+  expect(await started()).toEqual({ project: fresh, workflow: "deploy-preview", inputs: {} });
 });
 
 test("with no project yet, Start opens on Another folder", async () => {

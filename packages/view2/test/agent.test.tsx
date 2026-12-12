@@ -31,10 +31,10 @@ async function agentPage(agent: AgentView, place = "~") {
   const path = detailPath("agents", agent.name, place === "~" ? undefined : place);
   world.details = { ...world.details, [path]: agent };
   const page = `/agents/${agent.name}?project=${searchOf(place)}`;
-  const { container } = await renderAt(<AgentPage name={agent.name} project={place} />, page, world);
+  const { container, unmount } = await renderAt(<AgentPage name={agent.name} project={place} />, page, world);
   const main = within(container);
   await main.findByRole("heading", { level: 1, name: agent.name });
-  return { container, main };
+  return { container, main, unmount };
 }
 
 /** The dd of the row `label` of the page's kv list. */
@@ -61,6 +61,9 @@ function drawn(avatar: Avatar): string {
   return g;
 }
 
+/** The div of the avatar block whose whole text is `text`, such as "hex, lavender". */
+const lineOf = (dd: HTMLElement, text: string) => within(dd).getByText((_, element) => element?.tagName === "DIV" && element.textContent === text);
+
 /** The section of the page headed `title`. */
 const section = (main: ReturnType<typeof within>, title: string) => main.getByRole("heading", { level: 2, name: title }).closest(".sec") as HTMLElement;
 
@@ -73,14 +76,14 @@ function sectionsAfterRows(container: HTMLElement): Array<string | null | undefi
   return sections.slice(rows + 1).map((sec) => sec.querySelector(":scope > h2")?.textContent);
 }
 
-test("the rows say where the agent's file is, then its harness, model, effort, tools, skills and MCP servers", async () => {
+test("the rows show the agent's avatar, where its file is, then its harness, model, effort, tools, skills and MCP servers", async () => {
   const { container } = await agentPage(view("reviewer"));
-  expect([...container.querySelectorAll("dl.kv.wide dt")].map((dt) => dt.textContent)).toEqual(["File", "Harness", "Model", "Effort", "Tools", "Skills", "MCP servers"]);
+  expect([...container.querySelectorAll("dl.kv.wide dt")].map((dt) => dt.textContent)).toEqual(["Avatar", "File", "Harness", "Model", "Effort", "Tools", "Skills", "MCP servers"]);
 });
 
-test("reviewer shows its rows, its skill chip, no MCP server, its file and its instructions", async () => {
+test("reviewer, read in billing, shows its rows, its skill chip, no MCP server, its file, its instructions and the workflow that uses it", async () => {
   const reviewer = view("reviewer");
-  const { container, main } = await agentPage(reviewer);
+  const { container, main } = await agentPage(reviewer, billing.dir);
   const head = container.querySelector(".head") as HTMLElement;
   const avatar = head.querySelector(".h-av svg.av");
   expect(avatar).toHaveAttribute("width", "36");
@@ -92,7 +95,7 @@ test("reviewer shows its rows, its skill chip, no MCP server, its file and its i
   expect(row(container, "Effort")).toHaveTextContent(/^high$/);
   const tools = row(container, "Tools");
   expect(within(tools).getByText("Read, Grep, Glob, Bash(git diff:*)")).toHaveClass("mono");
-  const skill = linkAt(row(container, "Skills"), "/skills/reviewing?project=~");
+  const skill = linkAt(row(container, "Skills"), `/skills/reviewing?project=${encodeURIComponent(billing.dir)}`);
   expect(skill).toHaveClass("chip");
   expect(skill).toHaveTextContent(/^reviewing$/);
   expect(skill.querySelector("svg")).not.toBeNull();
@@ -111,11 +114,17 @@ test("reviewer shows its rows, its skill chip, no MCP server, its file and its i
     reviewer.instructions.split("\n\n").map((text) => ["P", text]),
   );
   expect(main.queryByRole("heading", { level: 2, name: "sous check" })).toBeNull();
+
+  // Used by links each workflow a run in billing can use with a step that names the agent.
+  const usedBy = section(main, "Used by 1");
+  const workflow = linkAt(usedBy, `/workflows/implement-ticket?project=${encodeURIComponent(billing.dir)}`);
+  expect(within(workflow).getByText("implement-ticket")).toBeInTheDocument();
+  expect(within(workflow).getByText(reviewer.usedBy[0]?.description as string)).toBeInTheDocument();
 });
 
 test("implementer's instructions render as a document: its numbered steps are an ol, between its two paragraphs", async () => {
   const implementer = view("implementer");
-  const { container, main } = await agentPage(implementer);
+  const { container, main } = await agentPage(implementer, billing.dir);
   const instructions = section(main, "Instructions");
   const doc = instructions.querySelector(".doc") as HTMLElement;
   expect(doc).not.toBeNull();
@@ -125,17 +134,21 @@ test("implementer's instructions render as a document: its numbered steps are an
   expect([...doc.querySelectorAll(":scope > p")].map((p) => p.textContent)).toEqual([first, last]);
   const items = [...doc.querySelectorAll(":scope > ol > li")].map((li) => li.textContent);
   expect(items).toEqual(steps.split("\n").map((line) => line.replace(/^\d+\. /, "")));
-  // The section keeps its place: right after the rows, and the last section of an agent with no problem.
-  expect(sectionsAfterRows(container)).toEqual(["Instructions"]);
+  // The section keeps its place: after the rows, before Used by.
+  expect(sectionsAfterRows(container)).toEqual(["Instructions", "Used by 1"]);
 });
 
-test("codex-fixer runs on Codex with every tool and Codex's skills text", async () => {
-  const { container } = await agentPage(view("codex-fixer"));
+test("codex-fixer runs on Codex with every tool, Codex's skills text, and no workflow that uses it", async () => {
+  const { container, main } = await agentPage(view("codex-fixer"));
   expect(row(container, "Harness")).toHaveTextContent(/^Codex$/);
   expect(row(container, "Model")).toHaveTextContent(/^gpt-5\.5-codex$/);
   expect(row(container, "Tools")).toHaveTextContent(/^all$/);
   expect(row(container, "Skills")).toHaveTextContent(/^all \(Codex has no per-agent skill list\)$/);
   expect(row(container, "Skills").querySelector("a")).toBeNull();
+  const usedBy = section(main, "Used by 0");
+  expect(within(usedBy).getByText("No workflow uses it yet.")).toBeInTheDocument();
+  expect(usedBy).not.toHaveTextContent(/team/i);
+  expect(usedBy.querySelector("a")).toBeNull();
 });
 
 test("writer's MCP chip links to slack in its project, and its skill chip to the skill of its project", async () => {
@@ -146,6 +159,31 @@ test("writer's MCP chip links to slack in its project, and its skill chip to the
   expect(slack).toHaveTextContent(/^slack$/);
   expect(slack.querySelector("svg")).not.toBeNull();
   expect(linkAt(row(container, "Skills"), `/skills/release-notes?project=${encodeURIComponent(web.dir)}`)).toHaveClass("chip");
+});
+
+test("an MCP server the catalog does not list, such as one in the agent's own file, shows as a plain name with no link", async () => {
+  const { container } = await agentPage({ ...view("reviewer"), mcpServers: ["linear", "own-tools"] });
+  expect(fetched).toContain("/api/v1/catalog");
+  const servers = row(container, "MCP servers");
+  // linear is the user's configured server, so the catalog lists it and its chip links.
+  expect(linkAt(servers, "/mcp/linear?project=~")).toHaveTextContent(/^linear$/);
+  const own = within(servers).getByText("own-tools");
+  expect(own.closest("a")).toBeNull();
+  expect(own).toHaveClass("chip");
+  expect(servers.querySelectorAll("a")).toHaveLength(1);
+});
+
+test("an MCP server that a project's catalog lists links there, and the user's catalog alone does not make it link", async () => {
+  const writer = view("writer");
+  const inWeb = await agentPage(writer, web.dir);
+  expect(fetched).toContain(`/api/v1/catalog?project=${encodeURIComponent(web.dir)}`);
+  expect(linkAt(row(inWeb.container, "MCP servers"), `/mcp/slack?project=${encodeURIComponent(web.dir)}`)).toHaveClass("chip");
+  inWeb.unmount();
+  // Read as the user's, writer's slack is a name no catalog of the user lists.
+  const { container } = await agentPage(writer);
+  const servers = row(container, "MCP servers");
+  expect(within(servers).getByText("slack").closest("a")).toBeNull();
+  expect(servers.querySelector("a")).toBeNull();
 });
 
 test("with ?project the page reads the agent as a run in that project finds it, and its chips link with that project", async () => {
@@ -205,7 +243,75 @@ test("the head draws the avatar as served, and a problem shows under sous check 
   const check = section(main, "sous check");
   const failed = within(check).getByText(problem);
   expect(failed.parentElement?.querySelector('svg[stroke="var(--fail)"]')).not.toBeNull();
-  expect(sectionsAfterRows(container)).toEqual(["Instructions", "sous check"]);
+  // The view served lists implement-ticket, so Used by counts 1.
+  expect(sectionsAfterRows(container)).toEqual(["Instructions", "Used by 1", "sous check"]);
+});
+
+test("reviewer's avatar block: hex, lavender, its line, and 12 swatches with hex and lavender on", async () => {
+  const user = userEvent.setup();
+  const reviewer = view("reviewer");
+  expect(reviewer.avatar).toEqual({ shape: "hex", color: "lavender" });
+  const { container } = await agentPage(reviewer);
+  const dd = row(container, "Avatar");
+  expect(dd.querySelector(".av-row svg.av g")?.outerHTML).toBe(drawn(reviewer.avatar));
+  expect(lineOf(dd, "hex, lavender")).toBeInTheDocument();
+  expect(within(dd).getByText("avatar: { shape: hex, color: lavender }")).toHaveClass("mono");
+  // The served avatar does not say which key sous picked from the name, so the block says none.
+  expect(within(dd).queryByText(/picked from the name/)).toBeNull();
+
+  const group = within(dd).getByRole("group", { name: "Avatar shapes and colors" });
+  expect(group).toHaveClass("swatches");
+  const swatches = [...group.querySelectorAll(".sw")];
+  expect(swatches).toHaveLength(12);
+  const on = swatches.flatMap((swatch, index) => (swatch.classList.contains("on") ? [index] : []));
+  // The third of the five shapes is hex, and the second of the seven colors is lavender.
+  expect(on).toEqual([2, 5 + 1]);
+  for (const index of on) expect(swatches[index]?.querySelector("svg.av g")?.outerHTML).toBe(drawn(reviewer.avatar));
+  expect(dd.querySelector(".hint")).toHaveTextContent("The avatar line of the agent file sets it. It shows on the graph, in the thread and in the box. Picking it here comes with editing.");
+
+  for (let tab = 0; tab < 40 && document.activeElement !== group; tab++) await user.tab();
+  expect(group).toHaveFocus();
+  expect(await screen.findByText("Picking it here comes with editing", {}, { timeout: 2000 })).toBeInTheDocument();
+});
+
+test("a half-bad line shows the avatar as served, the line that sets it, and its problem under sous check", async () => {
+  const avatar: Avatar = { shape: "square", color: "teal" };
+  const problem = `${view("reviewer").file}: avatar color "pink" is not one of sage, lavender, teal, rose, olive, sand, slate, stone.`;
+  const { container, main } = await agentPage({ ...view("reviewer"), avatar, problems: [problem] });
+  const dd = row(container, "Avatar");
+  expect(lineOf(dd, "square, teal")).toBeInTheDocument();
+  expect(within(dd).getByText("avatar: { shape: square, color: teal }")).toHaveClass("mono");
+  expect(container.querySelector(".head .h-av svg.av g")?.outerHTML).toBe(drawn(avatar));
+
+  const check = section(main, "sous check");
+  const failed = within(check).getByText(problem);
+  expect(failed.parentElement?.querySelector('svg[stroke="var(--fail)"]')).not.toBeNull();
+});
+
+test("a Claude agent shows its avatar's line in Claude's syntax", async () => {
+  const avatar: Avatar = { shape: "drop", color: "sand" };
+  const { container } = await agentPage({ ...view("reviewer"), avatar });
+  const dd = row(container, "Avatar");
+  expect(lineOf(dd, "drop, sand")).toBeInTheDocument();
+  expect(within(dd).getByText("avatar: { shape: drop, color: sand }")).toHaveClass("mono");
+});
+
+test("a Codex agent shows its avatar's line in Codex's syntax", async () => {
+  const avatar: Avatar = { shape: "circle", color: "olive" };
+  const { container } = await agentPage({ ...view("codex-fixer"), avatar });
+  const dd = row(container, "Avatar");
+  expect(lineOf(dd, "circle, olive")).toBeInTheDocument();
+  expect(within(dd).getByText('avatar = { shape = "circle", color = "olive" }')).toHaveClass("mono");
+});
+
+test("a stone agent marks its shape's swatch and no color swatch, since stone has none", async () => {
+  const avatar: Avatar = { shape: "hex", color: "stone" };
+  const { container } = await agentPage({ ...view("reviewer"), avatar });
+  const group = within(row(container, "Avatar")).getByRole("group", { name: "Avatar shapes and colors" });
+  const swatches = [...group.querySelectorAll(".sw")];
+  expect(swatches).toHaveLength(12);
+  // The third of the five shapes is hex. None of the seven colors after them is on.
+  expect(swatches.flatMap((swatch, index) => (swatch.classList.contains("on") ? [index] : []))).toEqual([2]);
 });
 
 test("two identical problems both show under sous check, with no duplicate key", async () => {

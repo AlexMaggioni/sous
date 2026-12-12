@@ -131,10 +131,40 @@ test("a user's thing that each project's catalog also holds is one row, the user
   }
 });
 
-test("an agent row shows the program it runs on", async () => {
+test("a workflow with a warning shows 1 warning with its title, and one without shows none", async () => {
   const { container } = await buildSidebarAt(NO_ROW);
-  expect(within(linkAt(container, hrefOf("agents", "codex-fixer"))).getByText("codex")).toBeInTheDocument();
-  expect(within(linkAt(container, hrefOf("agents", "reviewer"))).getByText("claude")).toBeInTheDocument();
+  const triage = linkAt(container, hrefOf("workflows", "triage"));
+  expect(within(triage).getByText("1 warning")).toHaveAttribute("title", "sous check has a warning");
+  const ticket = linkAt(container, hrefOf("workflows", "implement-ticket", billing));
+  expect(within(ticket).queryByText(/warning|problem/)).toBeNull();
+});
+
+test("a workflow with problems shows 2 problems titled sous check failed, and one with two warnings shows 2 warnings with their count", async () => {
+  const world = catalogWorld();
+  const catalogs = world.catalogs as Record<string, Catalog>;
+  for (const [dir, catalog] of Object.entries(catalogs)) {
+    const workflows = catalog.workflows.map((row) => {
+      if (row.name === "release-notes") return { ...row, problems: 2 };
+      if (row.name === "triage") return { ...row, warnings: 2 };
+      return row;
+    });
+    catalogs[dir] = { ...catalog, workflows };
+  }
+  const { container } = await buildSidebarAt(NO_ROW, world);
+  const release = linkAt(container, hrefOf("workflows", "release-notes", web));
+  expect(within(release).getByText("2 problems")).toHaveAttribute("title", "sous check failed");
+  const triage = linkAt(container, hrefOf("workflows", "triage"));
+  expect(within(triage).getByText("2 warnings")).toHaveAttribute("title", "sous check has 2 warnings");
+});
+
+test("an agent row shows its model without -codex, and an agent with no model shows none", async () => {
+  const world = catalogWorld();
+  const catalogs = world.catalogs as Record<string, Catalog>;
+  catalogs[""] = { ...(catalogs[""] as Catalog), agents: (catalogs[""] as Catalog).agents.map(({ model, ...row }) => (row.name === "verifier" ? row : { ...row, model })) };
+  const { container } = await buildSidebarAt(NO_ROW, world);
+  expect(within(linkAt(container, hrefOf("agents", "codex-fixer"))).getByText("gpt-5.5")).toBeInTheDocument();
+  expect(within(linkAt(container, hrefOf("agents", "reviewer"))).getByText("opus")).toBeInTheDocument();
+  expect(linkAt(container, hrefOf("agents", "verifier")).querySelector(".age")).toBeNull();
 });
 
 test("each agent row draws E's avatar of 18 in its shape and color", async () => {

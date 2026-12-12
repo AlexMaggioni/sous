@@ -103,7 +103,7 @@ test("with a localStorage that throws on every call, the sidebar still groups ru
   expect(readFolded()).toEqual([]);
 });
 
-test("by project the runs follow GET /projects, by status a run with a wait needs the person whatever its status, and Home counts those runs", async () => {
+test("by project the runs follow GET /projects, by status a running or waiting run with a wait needs the person and a stopped one is finished, and Home counts those runs", async () => {
   const user = userEvent.setup();
   const other = "/work/other";
   // GET /projects lists web before billing-api, and r-1c5f's folder is in no project. All runs
@@ -115,7 +115,7 @@ test("by project the runs follow GET /projects, by status a run with a wait need
     row("r-6e0b", "Upgrade to Node 24", "stopped", web),
     {
       ...row("r-2b7e", "Release notes since v2.3.0", "stopped", web),
-      waits: [{ kind: "approval", entry: "approve.1", text: "Ship it?", exits: [{ name: "ship", to: "post", taken: 0 }] }],
+      waits: [{ kind: "approval", entry: "approve.1", text: "Ship it?", since: "2026-12-05T09:01:00.000Z", exits: [{ name: "ship", to: "post", taken: 0 }] }],
     },
     { ...runRow("r-1c5f", "Try the new linter", "failed"), project: other },
   ];
@@ -131,25 +131,28 @@ test("by project the runs follow GET /projects, by status a run with a wait need
 
   await projectHead(side, "web");
   expect([...aside.querySelectorAll(".group-h.proj .pn")].map((name) => name.textContent)).toEqual(["web", "billing-api", "other"]);
-  expect(await linksOf("web")).toEqual(["/runs/r-2b7e", "/runs/r-6e0b"]);
+  // r-2b7e is stopped, so its open approval does not put it first (view decision 67).
+  expect(await linksOf("web")).toEqual(["/runs/r-6e0b", "/runs/r-2b7e"]);
   expect(await linksOf("billing-api")).toEqual(["/runs/r-7k2m", "/runs/r-3f9a", "/runs/r-4a2c"]);
   expect(await linksOf("other")).toEqual(["/runs/r-1c5f"]);
 
-  // A project with a run that waits for the person has the dot, and one without has none.
+  // A project with a run that waits for the person has the dot. web's only wait is in a stopped
+  // run, so web has none, as other has none.
   const dot = (head: HTMLElement) => head.querySelector(".pdot");
-  expect(dot(await projectHead(side, "web"))).toHaveAttribute("title", "1 run needs you");
+  expect(dot(await projectHead(side, "web"))).toBeNull();
   expect(dot(await projectHead(side, "billing-api"))).toHaveAttribute("title", "1 run needs you");
   expect(dot(await projectHead(side, "other"))).toBeNull();
 
-  // Home counts the runs with a wait: r-7k2m and the stopped r-2b7e.
+  // Home counts the live runs with a wait: r-7k2m, and not the stopped r-2b7e.
   const homeLink = side.getByRole("link", { name: /^Home/ });
-  expect(homeLink.querySelector(".count")).toHaveTextContent(/^2$/);
+  expect(homeLink.querySelector(".count")).toHaveTextContent(/^1$/);
 
   await user.click(side.getByRole("button", { name: "status" }));
   await side.findByText("Needs you");
   expect([...aside.querySelectorAll(".group-h.status")].map((head) => head.querySelector("span:not(.chev)")?.textContent)).toEqual(["Needs you", "Running", "Finished"]);
-  expect(await linksOf("Needs you")).toEqual(["/runs/r-7k2m", "/runs/r-2b7e"]);
+  expect(await linksOf("Needs you")).toEqual(["/runs/r-7k2m"]);
   // A waiting run with no wait for the person is at work.
   expect(await linksOf("Running")).toEqual(["/runs/r-3f9a", "/runs/r-4a2c"]);
-  expect(await linksOf("Finished")).toEqual(["/runs/r-6e0b", "/runs/r-1c5f"]);
+  // A stopped run with an open approval is finished.
+  expect(await linksOf("Finished")).toEqual(["/runs/r-6e0b", "/runs/r-2b7e", "/runs/r-1c5f"]);
 });

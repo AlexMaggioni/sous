@@ -137,7 +137,7 @@ const question = run(
     { kind: "question", entry: "decide.1", text: QUESTION, to: "person" },
     { kind: "status", status: "waiting" },
   ),
-  { waits: [{ kind: "question", entry: "decide.1", text: QUESTION }], can: { ...ALL_OFF, tell: true, stop: true, discard: true } },
+  { waits: [{ kind: "question", entry: "decide.1", text: QUESTION, since: at(3), avatar: { shape: "square", color: "teal" } }], can: { ...ALL_OFF, tell: true, stop: true, discard: true } },
 );
 
 // ── Waiting on an approval with two exits: slice 2, the approval gate. ──────────────────────────
@@ -165,7 +165,7 @@ const approval = run(
     { kind: "status", status: "waiting" },
   ),
   {
-    waits: [{ kind: "approval", entry: "check.1", text: APPROVAL_TEXT, exits: checkExits, artifacts: [draft] }],
+    waits: [{ kind: "approval", entry: "check.1", text: APPROVAL_TEXT, since: at(6), exits: checkExits, artifacts: [draft] }],
     artifacts: [draft],
     can: { ...ALL_OFF, approve: true, stop: true, discard: true },
   },
@@ -310,8 +310,8 @@ const parallel = run(
   ),
   {
     waits: [
-      { kind: "question", entry: "review.1/correctness/correctness.1", text: ASK_CORRECTNESS },
-      { kind: "question", entry: "review.1/style/style.1", text: ASK_STYLE },
+      { kind: "question", entry: "review.1/correctness/correctness.1", text: ASK_CORRECTNESS, since: at(9) },
+      { kind: "question", entry: "review.1/style/style.1", text: ASK_STYLE, since: at(12) },
     ],
     can: { ...ALL_OFF, tell: true, stop: true, discard: true },
   },

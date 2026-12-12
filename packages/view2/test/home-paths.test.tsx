@@ -8,12 +8,12 @@ import { SkillPage } from "../src/pages/skill.tsx";
 import { WorkflowPage } from "../src/pages/workflow.tsx";
 import { router } from "../src/router.tsx";
 import { acts, renderAt, type World } from "./helpers/app.tsx";
-import { agentViews, catalogWorld, detailPath, web, workflowViews } from "./helpers/catalog.ts";
+import { agentViews, billing, catalogWorld, detailPath, web, workflowViews } from "./helpers/catalog.ts";
 
 // A file path under the person's home folder shows as "~" and the rest, as E's paths read: the
-// workflow page's file and source, and the agent, skill and MCP pages' File. The server's home is
-// /home/me/.sous, so the person's home is /home/me. A ?project, a link and a post keep the whole
-// path. run-head.test.tsx tests the run head's Works in, since it opens the whole page.
+// workflow page's file and source, and the agent, skill and MCP pages' File. GET /health names the
+// person's home, /home/me. A ?project, a link and a post keep the whole path. run-head.test.tsx
+// tests the run head's Works in, since it opens the whole page.
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -28,10 +28,11 @@ const webHere: Project = { name: "web", dir: `${HOME}/code/web` };
 /** "~" and what follows HOME in `path`. */
 const tilde = (path: string) => `~${path.slice(HOME.length)}`;
 
-/** E's catalog world with `details` served beside its own, and these projects. */
+/** E's catalog world with `details` served beside its own, and these projects, whose catalogs are billing-api's and web's. */
 function worldWith(details: Record<string, unknown>, projects: Project[]): World {
   const world = catalogWorld();
-  return { ...world, projects, details: { ...world.details, ...details } };
+  const catalogs = { ...world.catalogs, [billingHere.dir]: world.catalogs?.[billing.dir], [webHere.dir]: world.catalogs?.[web.dir] } as World["catalogs"];
+  return { ...world, projects, catalogs, details: { ...world.details, ...details } };
 }
 
 /** E's implement-ticket, held in billing-api under HOME. */
@@ -95,6 +96,24 @@ test("a project agent's File outside the home folder shows whole", async () => {
   await within(container).findByRole("heading", { level: 1, name: "writer" });
   await waitFor(() => expect(rowOf(container, "Harness").textContent).toBe("Claude Code"));
   expect(rowOf(container, "File").textContent).toBe(writer.file);
+});
+
+test("the home folder is the one GET /health names, wherever the sous home is", async () => {
+  const elsewhere: World = { ...catalogWorld(), health: { name: "sous", version: "0.9.0", home: "/srv/sous-test", pid: 4242, userHome: HOME } };
+  const one = await renderAt(<AgentPage name="reviewer" project="~" />, "/agents/reviewer?project=~", elsewhere);
+  await within(one.container).findByRole("heading", { level: 1, name: "reviewer" });
+  await waitFor(() => expect(rowOf(one.container, "File").textContent).toBe("~/.claude/agents/reviewer.md"));
+  one.unmount();
+
+  // A sous home in a .sous folder does not make its parent the home folder: /health's userHome does.
+  const reviewer: AgentView = { ...(agentViews.reviewer as AgentView), file: "/Users/al/.claude/agents/reviewer.md" };
+  const other: World = {
+    ...worldWith({ [detailPath("agents", "reviewer")]: reviewer }, []),
+    health: { name: "sous", version: "0.9.0", home: `${HOME}/.sous`, pid: 4242, userHome: "/Users/al" },
+  };
+  const two = await renderAt(<AgentPage name="reviewer" project="~" />, "/agents/reviewer?project=~", other);
+  await within(two.container).findByRole("heading", { level: 1, name: "reviewer" });
+  await waitFor(() => expect(rowOf(two.container, "File").textContent).toBe("~/.claude/agents/reviewer.md"));
 });
 
 test("a user's skill page shows its File as ~/...", async () => {

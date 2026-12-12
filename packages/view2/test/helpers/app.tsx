@@ -3,7 +3,7 @@ import { RouterContextProvider, RouterProvider } from "@tanstack/react-router";
 import { type RenderResult, cleanup, render, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { afterEach, expect, vi } from "vitest";
-import type { Catalog, Project, RunRow, RunView, ShownStatus, TranscriptLine } from "@sous-run/sdk";
+import type { Catalog, Health, Project, RunRow, RunView, ShownStatus, TranscriptLine } from "@sous-run/sdk";
 import { router } from "../../src/router.tsx";
 import { Toasts } from "../../src/ui/toast.tsx";
 import { files, JOIN_APPS, runViews, transcripts } from "./run-views.ts";
@@ -16,25 +16,44 @@ export function runRow(id: string, title: string, status: ShownStatus): RunRow {
     title,
     project: "/work/web",
     createdAt: "2026-12-05T09:00:00.000Z",
-    waits: status === "waiting" ? [{ kind: "question", entry: "main.1", text: "Which list?" }] : [],
+    waits: status === "waiting" ? [{ kind: "question", entry: "main.1", text: "Which list?", since: "2026-12-05T09:01:00.000Z" }] : [],
     at: status === "running" || status === "waiting" ? ["main.1"] : [],
   };
 }
 
-/** A run view's row, as GET /runs lists it. */
+/** The first line of a run's result or reason, as a row has it. */
+const firstLine = (text: string) => text.trim().split("\n")[0]!.trim();
+
+/** A run view's row, as GET /runs lists it: its result and its reason cut to their first line. */
 export function rowOf(view: RunView): RunRow {
-  const { id, status, title, project, workflow, createdAt, endedAt, waits, at, limit } = view;
-  return { id, status, title, project, createdAt, waits, at, ...(workflow ? { workflow } : {}), ...(endedAt ? { endedAt } : {}), ...(limit ? { limit } : {}) };
+  const { id, status, title, project, workflow, createdAt, endedAt, waits, at, avatar, now, limit, result, reason } = view;
+  return {
+    id,
+    status,
+    title,
+    project,
+    createdAt,
+    waits,
+    at,
+    ...(workflow ? { workflow } : {}),
+    ...(endedAt ? { endedAt } : {}),
+    ...(avatar ? { avatar } : {}),
+    ...(now ? { now } : {}),
+    ...(limit ? { limit } : {}),
+    ...(result ? { result: firstLine(result) } : {}),
+    ...(reason ? { reason: firstLine(reason) } : {}),
+  };
 }
 
 /**
  * What the server holds: the runs of GET /runs, newest first, the projects of GET /projects (left
  * out, each project of a run once, the newest run's first), the catalog of GET /catalog by project
  * dir ("" for the user's, and a project with none of its own answers the user's), the answer of a
- * detail read such as /agents/writer?project=%2Fwork%2Fweb by its path after /api/v1, and the
- * status of a detail path that is not 200.
+ * detail read such as /agents/writer?project=%2Fwork%2Fweb by its path after /api/v1, the
+ * status of a detail path that is not 200, and the answer of GET /health (left out, HEALTH).
  */
 export interface World {
+  health?: Health;
   runs?: RunRow[];
   projects?: Project[];
   catalogs?: Record<string, Catalog>;
@@ -82,8 +101,8 @@ export interface Serves {
   transcripts?: Record<string, TranscriptLine[]>;
 }
 
-/** What GET /health answers: the sous home is /home/me/.sous, so the person's home is /home/me. */
-const HEALTH = { name: "sous", version: "0.9.0", home: "/home/me/.sous", pid: 4242 };
+/** What GET /health answers by default: the sous home is /home/me/.sous, and the person's home is /home/me. */
+const HEALTH: Health = { name: "sous", version: "0.9.0", home: "/home/me/.sous", pid: 4242, userHome: "/home/me" };
 
 const NO_CATALOG: Catalog = { harnesses: [], workflows: [], agents: [], skills: [], mcp: [] };
 
@@ -106,7 +125,7 @@ function serveV1(method: string, path: string, world: World, serves: Serves): Re
     if (route === "/join-apps") return json(200, JOIN_APPS);
     if (route === "/runs") return json(200, world.runs ?? []);
     if (route === "/projects") return json(200, world.projects ?? projectsOf(world.runs ?? []));
-    if (route === "/health") return json(200, HEALTH);
+    if (route === "/health") return json(200, world.health ?? HEALTH);
     if (route === "/catalog") {
       const catalogs = world.catalogs ?? {};
       return json(200, catalogs[url.searchParams.get("project") ?? ""] ?? catalogs[""] ?? NO_CATALOG);

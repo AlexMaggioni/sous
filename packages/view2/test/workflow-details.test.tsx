@@ -252,7 +252,10 @@ test("the source file is the workflow's path, its home part as ~, with a button 
   const pane = await details(triage);
   const source = section(pane, "Source file");
   await waitFor(() => expect(source.querySelector("code")).toHaveTextContent("~/.sous/workflows/triage.md"));
-  expect(source.querySelector("pre")).toBeNull();
+  // The file's text follows the path. jsdom misreads a "+" and ">" selector, so the test walks the tree.
+  const box = source.querySelector(".check-line")?.nextElementSibling;
+  expect(box).toHaveClass("box");
+  expect(box?.firstElementChild?.matches("pre.code")).toBe(true);
   await user.click(within(source).getByRole("button", { name: "Copy the path" }));
   expect(await navigator.clipboard.readText()).toBe(triage.file);
   expect(await screen.findByText("Path copied")).toBeInTheDocument();
@@ -262,6 +265,20 @@ test("a project's workflow shows its whole path, which is not under the home fol
   const pane = await details(implement);
   const source = section(pane, "Source file");
   expect(source.querySelector("code")).toHaveTextContent(implement.file);
+});
+
+test("the source file numbers its lines from 1", async () => {
+  const pane = await details(implement);
+  expect(pane.getByRole("heading", { level: 2, name: "Source file" })).toBeInTheDocument();
+  const code = document.querySelector("pre.code");
+  if (!(code instanceof HTMLElement)) throw new Error("no pre.code");
+  expect(code).toHaveAttribute("tabindex", "0");
+  const numbers = [...code.querySelectorAll(".ln")].map((ln) => ln.textContent);
+  const lines = implement.source.replace(/\n$/, "").split("\n");
+  expect(lines.length).toBeGreaterThan(5);
+  expect(numbers[0]).toBe("1");
+  expect(numbers).toEqual(lines.map((_, at) => String(at + 1)));
+  expect(code.textContent).toBe(lines.map((line, at) => `${at + 1}${line}`).join("\n"));
 });
 
 /** Renders the whole workflow page of `view`, as the router does. */

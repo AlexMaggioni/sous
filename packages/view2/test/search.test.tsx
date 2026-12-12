@@ -350,7 +350,7 @@ test("search never matches the text of what a run waits for", async () => {
   undoPlatform = platformOf("MacIntel");
   const asking: RunRow = {
     ...row("r-9", "Fix the invoice filter", "waiting", billing, 15),
-    waits: [{ kind: "question", entry: "review.1", text: "Should the quokka export keep its header?" }],
+    waits: [{ kind: "question", entry: "review.1", text: "Should the quokka export keep its header?", since: "2026-12-05T09:01:00.000Z" }],
   };
   openAt("/", worldOf([asking, ...runs]));
   await heading("Home");

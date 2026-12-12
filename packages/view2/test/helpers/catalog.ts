@@ -42,6 +42,16 @@ export const avatars: Record<string, Avatar> = {
 
 const NO_TOOLS = { allow: [], deny: [] };
 
+/** The one line of each of E's workflows, as GET /catalog gives it. */
+const DESCRIBE = {
+  "implement-ticket": "Implement a ticket until its tests pass and a reviewer approves, verify it, and commit",
+  "release-notes": "Draft release notes, get them approved, post them",
+  triage: "Read new tickets, start implement-ticket on the clear ones, ask about the rest",
+};
+
+/** A workflow that names an agent, as AgentView.usedBy lists it. */
+const usedBy = (name: keyof typeof DESCRIBE) => ({ name, description: DESCRIBE[name] });
+
 // ── Agents ─────────────────────────────────────────────────────────────────────────────────────
 
 /** E's five agents, as GET /agents/<name> answers each. writer is web's, the rest the user's. */
@@ -60,6 +70,7 @@ export const agentViews: Record<string, AgentView> = {
     instructions:
       "You build one ticket.\n\n1. Read the ticket and the code it touches.\n2. Write the tests first, and see them fail.\n3. Make them pass. Keep the rest green.\n4. Hand to the reviewer with what you changed and how you checked it.\n\nWhen the reviewer hands back, fix each blocker it names, most important first.",
     problems: [],
+    usedBy: [usedBy("implement-ticket")],
   },
   reviewer: {
     name: "reviewer",
@@ -75,6 +86,7 @@ export const agentViews: Record<string, AgentView> = {
     instructions:
       "You review one change. Read the diff, then the code around each change.\n\nHand back only what blocks the change: a bug, a missing test, a broken contract. Name the file and the line. When nothing blocks, hand it on.",
     problems: [],
+    usedBy: [usedBy("implement-ticket")],
   },
   verifier: {
     name: "verifier",
@@ -89,6 +101,7 @@ export const agentViews: Record<string, AgentView> = {
     tools: NO_TOOLS,
     instructions: "You prove the ticket works. For each case it names, run it and write what you ran and what it printed.",
     problems: [],
+    usedBy: [usedBy("implement-ticket")],
   },
   writer: {
     name: "writer",
@@ -103,6 +116,7 @@ export const agentViews: Record<string, AgentView> = {
     tools: { allow: ["Read", "Grep", "Bash(git log:*)", "mcp__slack"], deny: [] },
     instructions: "You write release notes from the git log. Group the changes under New and Fixed. One line per change, in the words a user would use.",
     problems: [],
+    usedBy: [usedBy("release-notes")],
   },
   "codex-fixer": {
     name: "codex-fixer",
@@ -117,13 +131,14 @@ export const agentViews: Record<string, AgentView> = {
     tools: NO_TOOLS,
     instructions: "Find why the test fails, fix the code, not the test.",
     problems: [],
+    usedBy: [],
   },
 };
 
 /** An agent's row of GET /catalog: its view without the view's own fields. */
 function agentRowOf(view: AgentView): AgentRow {
-  const { name, file, harness, description, avatar } = view;
-  return { name, file, harness, avatar, ...(description ? { description } : {}) };
+  const { name, file, harness, description, avatar, model } = view;
+  return { name, file, harness, avatar, ...(description ? { description } : {}), ...(model ? { model } : {}) };
 }
 
 // ── Workflows ──────────────────────────────────────────────────────────────────────────────────
@@ -152,12 +167,56 @@ const input = (name: string, description: string, more: Partial<InputView> = {})
 
 export const TRIAGE_WARNING = "the agent triager has no file; it runs as a plain session";
 
+/** The text of E's three workflow files. */
+const IMPLEMENT_SOURCE = `description: ${DESCRIBE["implement-ticket"]}
+inputs:
+  ticket: { type: string, required: true, description: The ticket id or its text }
+  test: { type: string, default: pnpm test, description: The command that runs the tests }
+steps:
+  - id: implement
+    agent: implementer
+    prompt: Implement {{ticket}}, tests first.
+    to: [{ step: review, name: review, when: The tests pass. }]
+  - id: review
+    agent: reviewer
+    max_entries: 3
+    prompt: Review the change.
+    to: [{ step: implement, name: changes, when: The change needs more work. }, { step: verify, name: ship }]
+  - id: verify
+    agent: verifier
+    prompt: Try each case the ticket names.
+    to: [{ step: implement, name: fail, when: A case fails. }, { step: done, name: pass }]
+`;
+const RELEASE_SOURCE = `description: ${DESCRIBE["release-notes"]}
+inputs:
+  since: { type: string, required: true, description: The tag to start from }
+steps:
+  - id: write
+    agent: writer
+    prompt: Write the release notes for every change since {{since}}.
+    to: [{ step: approve, name: ready }]
+  - id: approve
+    approval: Read the draft.
+    to: [{ step: post, name: ship }, { step: write, name: revise, when: The draft needs changes. The note says which. }]
+  - id: post
+    script: scripts/post-release.sh
+    to: [{ step: done, name: posted }]
+`;
+const TRIAGE_SOURCE = `description: ${DESCRIBE.triage}
+inputs:
+  team: { type: string, required: true, description: The Linear team key }
+steps:
+  - id: triage
+    agent: triager
+    prompt: Read the new tickets of the Linear team {{team}}.
+`;
+
 /** E's three workflows, as GET /workflows/<name> answers each. */
 export const workflowViews: Record<string, WorkflowView> = {
   "implement-ticket": {
     name: "implement-ticket",
     file: `${billing.dir}/.sous/workflows/implement-ticket.md`,
-    description: "Implement a ticket until its tests pass and a reviewer approves, verify it, and commit",
+    description: DESCRIBE["implement-ticket"],
     inputs: [input("ticket", "The ticket id or its text", { required: true }), input("test", "The command that runs the tests", { default: "pnpm test" })],
     problems: [],
     warnings: [],
@@ -166,11 +225,12 @@ export const workflowViews: Record<string, WorkflowView> = {
       agentStep("review", "reviewer", [exit("changes", "implement", "The change needs more work."), exit("ship", "verify")], { maxEntries: 3 }),
       agentStep("verify", "verifier", [exit("fail", "implement", "A case fails."), exit("pass", "done")]),
     ],
+    source: IMPLEMENT_SOURCE,
   },
   "release-notes": {
     name: "release-notes",
     file: `${web.dir}/.sous/workflows/release-notes.md`,
-    description: "Draft release notes, get them approved, post them",
+    description: DESCRIBE["release-notes"],
     inputs: [input("since", "The tag to start from", { required: true })],
     problems: [],
     warnings: [],
@@ -179,22 +239,24 @@ export const workflowViews: Record<string, WorkflowView> = {
       step("approve", "approval", [exit("ship", "post"), exit("revise", "write", "The draft needs changes. The note says which.")]),
       step("post", "script", [exit("posted", "done")]),
     ],
+    source: RELEASE_SOURCE,
   },
   triage: {
     name: "triage",
     file: `${USER}/.sous/workflows/triage.md`,
-    description: "Read new tickets, start implement-ticket on the clear ones, ask about the rest",
+    description: DESCRIBE.triage,
     inputs: [input("team", "The Linear team key", { required: true })],
     problems: [],
     warnings: [TRIAGE_WARNING],
     steps: [agentStep("triage", "triager", [exit("done", "done")])],
+    source: TRIAGE_SOURCE,
   },
 };
 
-/** A workflow's row of GET /catalog: its view without the view's own fields. */
+/** A workflow's row of GET /catalog: its view without the view's own fields, and how many problems and warnings it has. */
 function workflowRowOf(view: WorkflowView): WorkflowRow {
-  const { problems: _problems, warnings: _warnings, steps: _steps, ...row } = view;
-  return row;
+  const { problems, warnings, steps: _steps, source: _source, ...row } = view;
+  return { ...row, problems: problems.length, warnings: warnings.length };
 }
 
 // ── Skills ─────────────────────────────────────────────────────────────────────────────────────
@@ -296,6 +358,17 @@ export const detailPath = (kind: string, name: string, dir?: string) =>
 export const projects: Project[] = [billing, web, sousProject];
 
 /**
+ * A detail read's answer in `dir`, "" for the user's. An agent's usedBy holds only the workflows a
+ * run there can use, as the server's does: the user's and that project's own.
+ */
+function viewIn(kind: Kind, view: { name: string }, dir: string): unknown {
+  if (kind !== "agents") return view;
+  const agent = view as AgentView;
+  const seen = new Set(thingsOf("workflows", dir).map((one) => one.name));
+  return { ...agent, usedBy: agent.usedBy.filter((one) => seen.has(one.name)) };
+}
+
+/**
  * Each detail read and its answer: a user's thing with no project and with each project, as the
  * server falls back to the user's, and a project's thing with its own project only.
  */
@@ -304,8 +377,8 @@ function details(): Record<string, unknown> {
   for (const kind of Object.keys(VIEWS) as Kind[]) {
     for (const view of Object.values(VIEWS[kind])) {
       const owner = OWNERS[`${kind}/${view.name}`];
-      if (owner === undefined) paths[detailPath(kind, view.name)] = view;
-      for (const project of projects) if (owner === undefined || owner === project.dir) paths[detailPath(kind, view.name, project.dir)] = view;
+      if (owner === undefined) paths[detailPath(kind, view.name)] = viewIn(kind, view, "");
+      for (const project of projects) if (owner === undefined || owner === project.dir) paths[detailPath(kind, view.name, project.dir)] = viewIn(kind, view, project.dir);
     }
   }
   return paths;

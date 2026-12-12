@@ -18,25 +18,25 @@ const projects = [billing, web, sous];
 interface Times {
   started: number;
   ended?: number;
-  asks?: boolean;
+  need?: number;
 }
 
-/** E's run: started and ended are minutes before now, and a run that asks waits on one question. */
+/** E's run: started and ended are minutes before now, and need is the minutes since its open question. */
 function eRun(id: string, project: Project, status: ShownStatus, times: Times): RunRow {
   return {
     ...runRow(id, id, status),
     project: project.dir,
     createdAt: at(times.started),
     ...(times.ended === undefined ? {} : { endedAt: at(times.ended) }),
-    waits: times.asks ? [{ kind: "question", entry: "review.1", text: "Which list?" }] : [],
+    waits: times.need === undefined ? [] : [{ kind: "question", entry: "review.1", text: "Which list?", since: at(times.need) }],
   };
 }
 
 const eRuns: RunRow[] = [
-  eRun("r-7k2m", billing, "waiting", { started: 34, asks: true }),
+  eRun("r-7k2m", billing, "waiting", { started: 34, need: 3 }),
   eRun("r-3f9a", billing, "running", { started: 18 }),
   eRun("r-8c1d", web, "running", { started: 6 }),
-  eRun("r-2b7e", web, "waiting", { started: 14, asks: true }),
+  eRun("r-2b7e", web, "waiting", { started: 14, need: 9 }),
   eRun("r-9d4c", sous, "done", { started: 95, ended: 61 }),
   eRun("r-4a2c", billing, "done", { started: 220, ended: 162 }),
   eRun("r-6e0b", web, "stopped", { started: 300, ended: 280 }),
@@ -61,34 +61,37 @@ test("by project, E's runs group in the order of GET /projects, waiting first, t
   expect(ids(named(groups, "sous")!.runs)).toEqual(["r-9d4c"]);
 });
 
-test("a run's age is the minutes since its start while it runs or waits, else since its end", () => {
+test("a run's age is the minutes since its oldest wait, else since its start while it runs, else since its end", () => {
   const age = (id: string) => ageOf(eRuns.find((run) => run.id === id)!, NOW);
-  // A wait carries no time, so a run that waits counts from its start.
-  expect(["r-7k2m", "r-2b7e", "r-3f9a", "r-8c1d", "r-9d4c", "r-1c5f"].map(age)).toEqual([34, 14, 18, 6, 61, 371]);
+  expect(["r-7k2m", "r-2b7e", "r-3f9a", "r-8c1d", "r-9d4c", "r-1c5f"].map(age)).toEqual([3, 9, 18, 6, 61, 371]);
+  const two = eRun("r-tw0w", web, "waiting", { started: 40, need: 12 });
+  const newer = { kind: "question" as const, entry: "build.1", text: "Which port?", since: at(2) };
+  expect(ageOf({ ...two, waits: [newer, ...two.waits] }, NOW)).toBe(12);
   const ended = eRun("r-0000", web, "interrupted", { started: 50 });
   expect(ageOf(ended, NOW)).toBe(50);
   expect([0, 1, 59, 60, 162, 371].map(shortAge)).toEqual(["now", "1m", "59m", "1h", "2h", "6h"]);
 });
 
-test("by status, the groups are Needs you, Running and Finished, each youngest first", () => {
+test("by status, the groups are Needs you, Running and Finished, each in E's order", () => {
   const groups = groupRuns(eRuns, projects, "status", [], NOW);
   expect(groups.map((group) => [group.title, ids(group.runs)])).toEqual([
-    ["Needs you", ["r-2b7e", "r-7k2m"]],
+    ["Needs you", ["r-7k2m", "r-2b7e"]],
     ["Running", ["r-8c1d", "r-3f9a"]],
     ["Finished", ["r-9d4c", "r-4a2c", "r-6e0b", "r-1c5f"]],
   ]);
   for (const group of groups) expect(group.folded).toBe(false);
 });
 
-test("a run needs you when it has a wait, whatever its status, and a waiting run with no wait is at work", () => {
-  const stopped = eRun("r-st0p", web, "stopped", { started: 40, ended: 30, asks: true });
+test("a run needs you when it runs or waits and has a wait, so a stopped run with an open question is finished, and a waiting run with no wait is at work", () => {
+  const asking = eRun("r-as1k", web, "running", { started: 20, need: 4 });
+  const stopped = eRun("r-st0p", web, "stopped", { started: 40, ended: 30, need: 35 });
   const quiet = eRun("r-qu1t", web, "waiting", { started: 5 });
-  expect(needsYou(stopped)).toBe(true);
-  expect(needsYou(quiet)).toBe(false);
-  const groups = groupRuns([stopped, quiet], projects, "status", [], NOW);
+  expect([asking, stopped, quiet].map(needsYou)).toEqual([true, false, false]);
+  const groups = groupRuns([asking, stopped, quiet], projects, "status", [], NOW);
   expect(groups.map((group) => [group.title, ids(group.runs), group.waiting])).toEqual([
-    ["Needs you", ["r-st0p"], 1],
+    ["Needs you", ["r-as1k"], 1],
     ["Running", ["r-qu1t"], 0],
+    ["Finished", ["r-st0p"], 0],
   ]);
 });
 
