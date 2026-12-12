@@ -3,7 +3,7 @@
 // packages/cli/src/command.ts. With SOUS_JOIN_LOG set, as in tests, openIn writes what it would
 // open to that file and opens nothing.
 
-import type { Join } from "@sous-run/sdk";
+import type { Join, JoinApp } from "@sous-run/sdk";
 import { execFile } from "node:child_process";
 import { appendFileSync, existsSync, realpathSync, writeFileSync } from "node:fs";
 import { delimiter, dirname, join } from "node:path";
@@ -18,13 +18,10 @@ import { entryPart, frameOf, stepOf } from "./state.js";
 import { readState, runPaths } from "./store.js";
 
 /** The terminal apps the page's Join can open. */
-export type AppId = "paradev" | "terminal" | "iterm" | "ghostty";
+type AppId = JoinApp["id"];
 
 /** Each app the page's Join can open, with the name the page shows, in the order it lists them. */
 const APPS: Record<AppId, string> = { paradev: "paradev", terminal: "Terminal", iterm: "iTerm", ghostty: "Ghostty" };
-
-/** Whether `id` names an app the page's Join can open. */
-export const isApp = (id: string): id is AppId => Object.hasOwn(APPS, id);
 
 /** One word for sh, in single quotes. */
 export const shellWord = (word: string) => `'${word.replaceAll("'", "'\\''")}'`;
@@ -63,9 +60,10 @@ function foundApps(exists: (path: string) => boolean, home: string, path: string
 }
 
 /** The apps the page's Join can open on this machine. With SOUS_JOIN_LOG set, as in tests, all four. */
-export function joinApps(): AppId[] {
+export function joinApps(): JoinApp[] {
   const env = joinEnv();
-  return env.SOUS_JOIN_LOG ? (Object.keys(APPS) as AppId[]) : foundApps(existsSync, userHome(), env.PATH ?? "");
+  const ids = env.SOUS_JOIN_LOG ? (Object.keys(APPS) as AppId[]) : foundApps(existsSync, userHome(), env.PATH ?? "");
+  return ids.map((id) => ({ id, name: APPS[id] }));
 }
 
 /** Runs a program to its end and gives what it printed, or fails with what it said. */

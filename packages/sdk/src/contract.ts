@@ -577,12 +577,25 @@ export interface ReleaseRequest {
   entry: string;
 }
 
-/** The body of POST /runs/<id>/open, which opens `sous join` for an entry in a terminal app. Its answer is Empty. */
+/** The body of POST /runs/<id>/open, which opens `sous join` for an entry in a terminal app (decision 83). Its answer is Empty. */
 export interface OpenRequest {
-  /** The entry path. Needed when several entries have a session. */
-  entry?: string;
-  /** The terminal app's id. Left out, the first one found on the machine. */
-  app?: string;
+  /** The entry path. */
+  entry: string;
+  /** The id of a terminal app of GET /join-apps. The server refuses any other. */
+  app: string;
+}
+
+/** A terminal app the page's Join can open. */
+export interface JoinApp {
+  /** The id that POST /runs/<id>/open takes as `app`. */
+  id: "paradev" | "terminal" | "iterm" | "ghostty";
+  /** The app's name, as the page shows it. */
+  name: string;
+}
+
+/** The answer of GET /join-apps: the terminal apps sous can open on this machine, in the order the page lists them. */
+export interface JoinApps {
+  apps: JoinApp[];
 }
 
 /** The query of GET /catalog and of the calls for one workflow, agent, skill or MCP server. */

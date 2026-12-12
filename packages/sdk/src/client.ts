@@ -19,6 +19,7 @@ import type {
   InitRequest,
   InitResult,
   Join,
+  JoinApps,
   JoinQuery,
   McpView,
   OpenRequest,
@@ -86,10 +87,13 @@ export interface WaitOptions {
   timeout?: number;
 }
 
-/** An artifact's content, with the type the server gave it. */
+/**
+ * An artifact's content, with the type the server gave it. A browser makes a data URL of it with
+ * `new Blob([data], { type })` and FileReader, and Node.js reads it with `Buffer.from(data)`.
+ */
 export interface ArtifactData {
   type: string;
-  data: Uint8Array;
+  data: ArrayBuffer;
 }
 
 /** The calls of the catalog: the catalog itself, and one of each kind for the page. */
@@ -120,7 +124,7 @@ export interface Client {
     join(id: string, query?: JoinQuery): Promise<Join>;
     hold(id: string, request: HoldRequest): Promise<Empty>;
     release(id: string, request: ReleaseRequest): Promise<Empty>;
-    open(id: string, request?: OpenRequest): Promise<Empty>;
+    open(id: string, request: OpenRequest): Promise<Empty>;
   };
   artifacts: {
     list(id: string): Promise<ArtifactView[]>;
@@ -131,6 +135,8 @@ export interface Client {
   doctor(): Promise<Doctor>;
   init(request: InitRequest): Promise<InitResult>;
   projects(): Promise<Project[]>;
+  /** The terminal apps that runs.open can open on this machine. */
+  joinApps(): Promise<JoinApps>;
 }
 
 /** A query string from the fields that are set, with its "?", or "" for none. */
@@ -197,7 +203,7 @@ export function createClient(options: ClientOptions): Client {
     join: (id, query) => get(`${runPath(id, "join")}${queryOf(query)}`),
     hold: (id, request) => post(runPath(id, "hold"), request),
     release: (id, request) => call("DELETE", runPath(id, "hold"), request),
-    open: (id, request = {}) => post(runPath(id, "open"), request),
+    open: (id, request) => post(runPath(id, "open"), request),
   };
 
   const detail =
@@ -218,7 +224,7 @@ export function createClient(options: ClientOptions): Client {
       list: (id) => get(runPath(id, "artifacts")),
       async read(id, query) {
         const response = await send("GET", `${runPath(id, "artifact")}${queryOf(query)}`);
-        return { type: response.headers.get("content-type") ?? "application/octet-stream", data: new Uint8Array(await response.arrayBuffer()) };
+        return { type: response.headers.get("content-type") ?? "application/octet-stream", data: await response.arrayBuffer() };
       },
     },
     catalog,
@@ -226,5 +232,6 @@ export function createClient(options: ClientOptions): Client {
     doctor: () => get("/doctor"),
     init: (request) => post("/init", request),
     projects: () => get("/projects"),
+    joinApps: () => get("/join-apps"),
   };
 }

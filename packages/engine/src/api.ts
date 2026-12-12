@@ -14,7 +14,7 @@ import { joined, Missing, Problem, Usage } from "./errors.js";
 import { readEvents } from "./events.js";
 import { VERSION, type HomePaths } from "./home.js";
 import { initProject } from "./init.js";
-import { isApp, joinApps, joinEntry, joinOf, openIn, shellWord } from "./join.js";
+import { joinApps, joinEntry, joinOf, openIn, shellWord } from "./join.js";
 import { isFolder } from "./place.js";
 import { offersOf } from "./programs.js";
 import { check, resolvePlan } from "./resolve.js";
@@ -211,16 +211,16 @@ function artifact(home: HomePaths, id: string, call: Call): Bytes {
   return new Bytes(typeOf(found.path), found.data);
 }
 
-/** POST /runs/<id>/open: opens `sous join` for an entry in a terminal app. */
+/** POST /runs/<id>/open: opens `sous join` for an entry in a terminal app of GET /join-apps (decision 83). */
 async function open(context: ApiContext, id: string, body: Body): Promise<Empty> {
   const { home } = context;
-  const entry = joinEntry(home, id, maybe(body, "entry"));
+  const entry = joinEntry(home, id, need(body, "entry"));
+  const name = need(body, "app");
   const apps = joinApps();
-  const app = maybe(body, "app") ?? apps[0];
-  if (app === undefined) throw new Problem("No terminal app that sous can open is on this machine.");
-  if (!isApp(app) || !apps.includes(app)) throw new Usage(`sous cannot open ${app} here. It can open ${joined(apps)}.`);
+  const app = apps.find((known) => known.id === name);
+  if (!app) throw new Usage(`sous cannot open ${name} here. ${apps.length ? `It can open ${joined(apps.map((known) => known.id))}.` : "No terminal app that sous can open is on this machine."}`);
   const line = [`SOUS_HOME=${shellWord(resolve(home.home))}`, ...context.command.map(shellWord), "join", shellWord(id), shellWord(entry)].join(" ");
-  await openIn(app, recordOf(home, id).folder, line);
+  await openIn(app.id, recordOf(home, id).folder, line);
   return {};
 }
 
@@ -293,6 +293,7 @@ const TOP_CALLS: Record<string, (context: ApiContext, call: Call) => unknown> = 
   "GET doctor": ({ home }) => doctor(home, { name: "Server", state: "ok", text: "ok" }),
   "POST init": (_, { body }) => initProject(projectOf(body)),
   "GET projects": ({ home }) => projects(home),
+  "GET join-apps": () => ({ apps: joinApps() }),
 };
 
 /** The answer of a call, or undefined when there is no such call. */
