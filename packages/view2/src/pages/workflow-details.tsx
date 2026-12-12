@@ -18,13 +18,13 @@ import { StartSelect } from "./start-select.tsx";
  * and its description as the placeholder. Each field stacks its label above its input, as E's do,
  * with no hint line. A project's workflow, at `place` its dir, starts in its project. A user's
  * workflow, at place "~", starts in the project the select picks, the first of GET /projects at
- * first. Start posts a WorkflowStart with the workflow's file, so a project's workflow of the same
+ * first. The select leaves out a project whose folder is gone (decision 112). Start posts a WorkflowStart with the workflow's file, so a project's workflow of the same
  * name does not take its place, and with each input that is not blank. It checks no required input
  * first: the server refuses a start that lacks one, and its error shows as a toast (G8). Start is
  * disabled while the post is out, and the answer's run opens.
  */
 function StartSection({ workflow, place }: { workflow: WorkflowView; place: string }) {
-  const projects = useQuery(projectsQuery()).data ?? [];
+  const projects = (useQuery(projectsQuery()).data ?? []).filter((project) => !project.gone);
   const navigate = useNavigate();
   const toast = useToast();
   const ids = useId();

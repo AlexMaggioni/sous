@@ -103,16 +103,18 @@ function InputFields({ ids, inputs, valueOf, onChange }: { ids: string; inputs: 
 }
 
 /**
- * The project of the form: a known project's dir from ?project, else the first project. A ?project
- * that names no known project, or no project at all, starts on Another folder with that path.
+ * The project of the form: a known project's dir from ?project, else the first project whose folder
+ * is there (decisions 97 and 112). A ?project that names no known project starts on Another folder
+ * with that path, and with no ?project and no project that is there, it starts on Another folder.
  */
 function useProject(projects: Project[]) {
   const search = useSearch({ from: "/start" });
   const navigate = useNavigate();
   const isKnown = (dir?: string) => projects.some((project) => project.dir === dir);
-  const [other, setOther] = useState(() => !projects.length || (search.project !== undefined && !isKnown(search.project)));
+  const first = projects.find((project) => !project.gone)?.dir;
+  const [other, setOther] = useState(() => (search.project !== undefined ? !isKnown(search.project) : first === undefined));
   const [folder, setFolder] = useState(() => (search.project !== undefined && !isKnown(search.project) ? search.project : ""));
-  const known = isKnown(search.project) ? (search.project as string) : (projects[0]?.dir ?? "");
+  const known = isKnown(search.project) ? (search.project as string) : (first ?? "");
   const pick = (value: string | null) => {
     if (value === null) return setOther(true);
     setOther(false);
