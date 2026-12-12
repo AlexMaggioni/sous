@@ -105,12 +105,14 @@ export function refusePosts(err: string): void {
 }
 
 /**
- * More of what the server answers: the run a POST /runs started, the run views in place of
- * helpers/run-views.ts, and the transcripts by `<run> <entry>`. A test may change a view or a
- * transcript it passed while the page runs, and the next read sees the change.
+ * More of what the server answers: the run a POST /runs started, the notes a DELETE /runs/<id>
+ * answers (none by default), the run views in place of helpers/run-views.ts, and the transcripts by
+ * `<run> <entry>`. A test may change a view or a transcript it passed while the page runs, and the
+ * next read sees the change.
  */
 export interface Serves {
   run?: string;
+  notes?: string[];
   views?: Record<string, RunView>;
   transcripts?: Record<string, TranscriptLine[]>;
 }
@@ -128,8 +130,8 @@ const projectsOf = (runs: RunRow[]): Project[] => [...new Set(runs.map((run) => 
 /**
  * The answer of the API under /api/v1 (design 9.3) to a call: the world's runs, projects, catalogs
  * and details, the terminal apps of /join-apps, a run view, its artifacts, the lines of a
- * transcript after `after`, the file of an artifact with its content type, `{}` for an act,
- * `{ id }` for a start, or a 404, 400 or 409 with `{ error }`.
+ * transcript after `after`, the file of an artifact with its content type, `{ notes }` for a
+ * discard, `{}` for another act, `{ id }` for a start, or a 404, 400 or 409 with `{ error }`.
  */
 function serveV1(method: string, path: string, world: World, serves: Serves): Response {
   const url = new URL(path, "http://sous.test");
@@ -157,7 +159,10 @@ function serveV1(method: string, path: string, world: World, serves: Serves): Re
   const id = decodeURIComponent(parts?.[1] ?? "");
   const what = parts?.[2];
   const view = (serves.views ?? runViews)[id];
-  if (method !== "GET") return refusal === undefined ? json(200, {}) : json(409, { error: refusal });
+  if (method !== "GET") {
+    if (refusal !== undefined) return json(409, { error: refusal });
+    return json(200, method === "DELETE" && what === undefined ? { notes: serves.notes ?? [] } : {});
+  }
   if (!view) return missing;
   const entry = url.searchParams.get("entry") ?? "";
   if (what === undefined) return json(200, view);

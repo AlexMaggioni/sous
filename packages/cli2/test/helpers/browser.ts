@@ -77,9 +77,13 @@ export function pageOf(w: World): string {
   return server.url;
 }
 
-/** Opens `url` at `size` in `theme`, and waits until it loaded. */
-export async function open(url: string, size: Size, theme: Theme): Promise<Story> {
+/**
+ * Opens `url` at `size` in `theme`, and waits until it loaded. With `clock`, the page runs on
+ * Playwright's clock, whose time flows as it does until the story moves it on with fastForward.
+ */
+export async function open(url: string, size: Size, theme: Theme, options: { clock?: boolean } = {}): Promise<Story> {
   const context: BrowserContext = await (await browser()).newContext({ viewport: VIEWPORTS[size], colorScheme: theme });
+  if (options.clock) await context.clock.install();
   // A step that waits fails in 10 seconds, so a missing part names itself well within the test's time.
   context.setDefaultTimeout(10_000);
   const problems: string[] = [];

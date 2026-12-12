@@ -1,8 +1,9 @@
 // The browser stories of a run's page, against the real server of a world on the fakes, at both
 // sizes in both themes, each with axe: approving from the box moves the run on, a run's graph shows
 // a loop taken and a blocked step, a step's panel, the transcript of an entry, an artifact as
-// Markdown and as JSON, and sous's own question (decision 107), answered with the tell box. On a
-// phone the box is on the Thread tab, which the strip under the graph opens.
+// Markdown and as JSON, sous's own question (decision 107), answered with the tell box, and a
+// discard whose teardown fails, whose note stays until the person dismisses it (decision 104). On
+// a phone the box is on the Thread tab, which the strip under the graph opens.
 
 import assert from "node:assert/strict";
 import { after, test } from "node:test";
@@ -201,6 +202,46 @@ test("sous's own question reads sous asks about the entry, and the tell box answ
     await page.locator('.run-status[data-status="done"]').waitFor({ state: "attached" });
     assert.deepEqual(Object.values(await w.sous("wait", id)), [0, "Built on SQLite.\n", ""]);
     await axe(page);
+    await story.close();
+  });
+});
+
+test("a discard whose teardown fails goes home and shows sous's note until Dismiss, at both sizes in both themes", async (t) => {
+  const w = await world(t, [{ match: "Fix the bug", calls: [handoff("Fixed the bug.")] }]);
+  w.write(".sous/workflows/fix.yaml", "steps:\n  - id: fix\n    prompt: Fix the bug.\n");
+  w.write(".sous/teardown.sh", 'echo "docker is not running" >&2\nexit 2\n');
+  w.write(".sous/config.json", JSON.stringify({ teardown: ".sous/teardown.sh" }));
+  // Each run works in a worktree of its own, where the teardown runs when it is discarded.
+  const ids: string[] = [];
+  for (let n = 0; n < 4; n += 1) {
+    const ran = await w.sous("run", "fix");
+    assert.equal(ran.code, 0, ran.err);
+    ids.push(idOf(ran));
+  }
+  for (const id of ids) assert.equal((await w.sous("wait", id)).code, 0, `run ${id} is done`);
+  const url = pageOf(w);
+  const sous = createClient({ url, token: w.server()!.token });
+  const note = "The teardown script .sous/teardown.sh failed with exit code 2. Its output:\n\ndocker is not running";
+
+  await atEach(t, async (size, theme) => {
+    const id = ids.shift()!;
+    const story = await open(`${url}/runs/${id}`, size, theme, { clock: true });
+    const { page } = story;
+    await page.locator(".run-top .actions").getByRole("button", { name: "Discard" }).click();
+    await page.getByRole("alertdialog", { name: "Discard this run?" }).getByRole("button", { name: "Discard" }).click();
+    await page.waitForURL(new URL("/", url).href);
+    const toast = page.getByRole("dialog", { name: `Run ${id} is gone.` });
+    await toast.waitFor();
+    assert.deepEqual(await toast.locator(".toast-notes p").allTextContents(), [note]);
+    assert.ok(!(await sous.runs.list()).some((run) => run.id === id), `run ${id} is gone`);
+    if (size === "phone") await keepsWidth(page);
+    await axe(page);
+
+    // The other toasts go after 4 seconds. This one is still there after 10.
+    await page.clock.fastForward(10_000);
+    assert.equal(await toast.isVisible(), true);
+    await toast.getByRole("button", { name: "Dismiss" }).click();
+    await toast.waitFor({ state: "detached" });
     await story.close();
   });
 });
