@@ -112,7 +112,7 @@ test("a run that does not exist, inputs given to a prompt and more words after a
 
 test("check names {{ inputs.word }} as a problem, and run refuses to start the workflow and makes no run", async (t) => {
   const w = await world(t);
-  w.write(".sous/workflows/note.yaml", "inputs:\n  word: { required: true }\nsteps:\n  - id: write\n    prompt: Write a note on {{ inputs.word }}.\n");
+  w.write(".sous/workflows/note.yaml", "inputs:\n  topic: {}\n  word: { required: true }\nsteps:\n  - id: write\n    prompt: Write a note on {{ inputs.word }}.\n");
   const problem = "`prompt` of step write uses {{ inputs.word }}. Write {{word}}.";
 
   assert.deepEqual(Object.values(await w.sous("check", "note")), [1, `${problem}\n`, ""]);

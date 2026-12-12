@@ -1,10 +1,11 @@
 // Placeholders (design 3.2 and decision 113): `{{ name }}`, with spaces inside the braces, is filled
-// as `{{name}}` is, in each place 3.2 lists. `{{ inputs.<name> }}`, with any spaces, line breaks
-// among them, is a problem that `check` names with its place. When <name> is an input, the problem
-// reads "<where> uses {{ inputs.<name> }}. Write {{<name>}}.", and when it is none, it reads as for
-// a `{{name}}` that is no input. The same problem stops resolvePlan, so a run never starts with it.
-// Any other text between braces stays as written and is no problem, such as `{{.Names}}` of
-// `docker ps --format`, or `${{ secrets.X }}` and `${{ inputs.x }}` of a GitHub Actions file.
+// as `{{name}}` is, in each place 3.2 lists. `{{ inputs.<name> }}`, with any spaces or line breaks
+// between the braces and `inputs.<name>`, is a problem that `check` names with its place, written
+// with one space at each end. When <name> is an input, the problem reads "<where> uses
+// {{ inputs.<name> }}. Write {{<name>}}.", and when it is none, it reads as for a `{{name}}` that is
+// no input. The same problem stops resolvePlan, so a run never starts with it. Any other text
+// between braces stays as written and is no problem, such as `{{ inputs . word }}`, `{{.Names}}`
+// of `docker ps --format`, or `${{ secrets.X }}` and `${{ inputs.x }}` of a GitHub Actions file.
 
 import assert from "node:assert/strict";
 import { chmodSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -68,9 +69,10 @@ test("{{ name }} that names no input is the problem of a {{name}} that names no 
   assert.deepEqual((await check()).problems, ["`prompt` of step a uses {{nobody}}, which is not an input. The inputs are who."]);
 });
 
-test("{{ inputs.<name> }} of an input is a problem in each place inputs are filled, named with its place, and no run starts", async (t) => {
+test("{{ inputs.<name> }} of an input is a problem in each place inputs are filled, named with its place and its own input, and no run starts", async (t) => {
+  // Each frame has two inputs, and the texts use the second, so the problem must name the input the text names.
   const workflow = [
-    "inputs:\n  word: { required: true }\n",
+    "inputs:\n  topic: {}\n  word: { required: true }\n",
     "context: Write {{ inputs.word }}.\n",
     "steps:\n",
     '  - id: a\n    prompt: Read {{inputs.word}}.\n    handoff: [{ script: scripts/s.sh, args: ["{{ inputs.word }}"] }, { run: "echo {{  inputs.word  }}" }]\n',
@@ -83,7 +85,7 @@ test("{{ inputs.<name> }} of an input is a problem in each place inputs are fill
   const files = {
     ".sous/workflows/p.yaml": workflow,
     ".sous/workflows/b.md": "Do {{ inputs.word }}.\n",
-    ".sous/workflows/inner.yaml": "inputs:\n  name: { required: true }\nsteps:\n  - id: i\n    prompt: Say {{ inputs.name }}.\n",
+    ".sous/workflows/inner.yaml": "inputs:\n  title: {}\n  name: { required: true }\nsteps:\n  - id: i\n    prompt: Say {{ inputs.name }}.\n",
   };
   const problems = [
     "`context` uses {{ inputs.word }}. Write {{word}}.",
@@ -106,7 +108,7 @@ test("{{ inputs.<name> }} of an input is a problem in each place inputs are fill
 
 test("{{ inputs.word }} split over lines inside the braces is the same problem", async (t) => {
   const files = {
-    ".sous/workflows/p.yaml": "inputs:\n  word: {}\nsteps:\n  - id: a\n    prompt: { file: a.md }\n",
+    ".sous/workflows/p.yaml": "inputs:\n  topic: {}\n  word: {}\nsteps:\n  - id: a\n    prompt: { file: a.md }\n",
     ".sous/workflows/a.md": "Write {{\n  inputs.word\n}}.\n",
   };
   const { check, resolve } = project(t, files, "p");
@@ -118,8 +120,8 @@ test("{{ inputs.word }} split over lines inside the braces is the same problem",
 });
 
 test("{{ inputs.<name> }} that names no input is the problem of a {{name}} that names no input", async (t) => {
-  const { check, resolve } = project(t, { ".sous/workflows/p.yaml": "inputs:\n  word: {}\nsteps:\n  - id: a\n    prompt: Write {{ inputs.nope }}.\n" }, "p");
-  const problems = ["`prompt` of step a uses {{ inputs.nope }}, which is not an input. The inputs are word."];
+  const { check, resolve } = project(t, { ".sous/workflows/p.yaml": "inputs:\n  topic: {}\n  word: {}\nsteps:\n  - id: a\n    prompt: Write {{ inputs.nope }}.\n" }, "p");
+  const problems = ["`prompt` of step a uses {{ inputs.nope }}, which is not an input. The inputs are topic and word."];
   assert.deepEqual((await check()).problems, problems);
   const resolved = await resolve({ word: "soup" });
   assert.equal(resolved.plan, undefined, "no plan, so no run starts");
@@ -131,8 +133,8 @@ test("in a workflow with no inputs, {{ inputs.<name> }} is the problem of a {{na
   assert.deepEqual((await check()).problems, ["`prompt` of step a uses {{ inputs.word }}, which is not an input. The workflow has no inputs."]);
 });
 
-test("other templates between braces stay as written and are no problem, such as ${{ secrets.X }} and ${{ inputs.word }} in a prompt", async (t) => {
-  const prompt = "Keep ${{ secrets.X }} and ${{ inputs.word }} of the action, {{ json .Config }}, {{range .}} and {{.Names}}, for {{ word }}.";
+test("other templates between braces stay as written and are no problem, such as ${{ secrets.X }}, ${{ inputs.word }} and {{ inputs . word }} in a prompt", async (t) => {
+  const prompt = "Keep ${{ secrets.X }} and ${{ inputs.word }} of the action, {{ json .Config }}, {{range .}}, {{.Names}} and {{ inputs . word }}, for {{ word }}.";
   const { check, resolve } = project(t, { ".sous/workflows/p.yaml": `inputs:\n  word: {}\nsteps:\n  - id: a\n    prompt: "${prompt}"\n` }, "p");
   assert.deepEqual(await check(), { problems: [], warnings: [] });
   const { plan, problems } = await resolve({ word: "soup" });
