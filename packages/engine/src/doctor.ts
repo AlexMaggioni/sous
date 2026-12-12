@@ -1,7 +1,8 @@
 // sous doctor (design 11.2): git, Node.js, each program, the home, the server and the skill, each
 // ok or the problem with what to do. Each program's check asks it whether someone is logged in, with
 // `claude auth status` and `codex login status`, which call no model. When the program answers
-// neither yes nor no, the check says sous cannot tell, and does not fail.
+// neither yes nor no, the check says sous cannot tell, and does not fail. A yes or a no is kept one
+// minute for the whole process, and calls at the same time share it (decision 100).
 
 import type { Doctor, DoctorCheck, HarnessRow } from "@sous-run/sdk";
 import { execFile } from "node:child_process";
@@ -9,7 +10,7 @@ import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { VERSION, personEnv, type HomePaths } from "./home.js";
 import { harnessOf, modelsOf } from "./programs.js";
-import { EFFORTS, PROGRAM_NAMES, type Program } from "./settings.js";
+import { EFFORTS, PROGRAM_NAMES, loginChecks, type Login, type Program } from "./settings.js";
 
 /** The oldest Node.js sous runs on. */
 const NODE_MAJOR = 22;
@@ -48,7 +49,7 @@ function json(text: string): unknown {
  * status` prints { loggedIn } and exits 1 when nobody is, and `codex login status` exits 1 and says
  * "Not logged in". Any other answer is "unknown".
  */
-async function loginOf(program: Program, path: string): Promise<"yes" | "no" | "unknown"> {
+async function askLogin(program: Program, path: string): Promise<Login> {
   if (program === "claude") {
     const out = await ran(path, ["auth", "status"], LOGIN_MS);
     const said = (json(out.stdout) as { loggedIn?: unknown } | undefined)?.loggedIn;
@@ -60,11 +61,17 @@ async function loginOf(program: Program, path: string): Promise<"yes" | "no" | "
   return out.code === 1 && /not logged in/i.test(`${out.stdout}\n${out.stderr}`) ? "no" : "unknown";
 }
 
+/** The answers on the logins that each check in this process shares. */
+const logins = loginChecks();
+
+/** Whether someone is logged in to `program` at `path`, from the answers this process shares. */
+const loginOf = (program: Program, path: string) => logins(program, path, () => askLogin(program, path));
+
 /** What a program is on this machine, as the catalog's row, whether it is missing, and what it said of its login. */
 export interface ProgramState {
   row: HarnessRow;
   missing: boolean;
-  login?: "yes" | "no" | "unknown";
+  login?: Login;
 }
 
 /**

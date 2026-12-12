@@ -238,26 +238,42 @@ export function checkSets(read: ReadSet[], offers: Offers): string[] {
 /** How long, in ms, a program's list of models is kept before the next call asks it again (decision 100). */
 const MODELS_KEPT_MS = 5 * 60_000;
 
+/** How long, in ms, a program's answer on its login is kept, so a person who just logged in sees it soon (decision 100). */
+const LOGIN_KEPT_MS = 60_000;
+
+/** What a program said when asked whether someone is logged in to it. */
+export type Login = "yes" | "no" | "unknown";
+
 /**
- * The lists of models of the programs, kept by program and file: the list of `program` at `path`,
- * which `ask` gives. A list is kept five minutes from when it was asked, and calls that come while
- * it is asked share its one answer, so a program starts at most once in five minutes (decision
- * 100). A list that failed is forgotten, so the next call asks again.
+ * Answers of the programs, kept by program and file: the answer of `program` at `path`, which `ask`
+ * gives. An answer is kept `keptMs` from when it was asked, and calls that come while it is asked
+ * share it, so a program starts at most once in that time (decision 100). A failed ask, or an
+ * answer `kept` refuses, is forgotten, so the next call asks again.
  */
-export function modelLists(now: () => number = Date.now): (program: Program, path: string, ask: () => Promise<string[]>) => Promise<string[]> {
-  const kept = new Map<string, { at: number; list: Promise<string[]> }>();
+function keeper<T>(keptMs: number, now: () => number, kept: (answer: T) => boolean = () => true): (program: Program, path: string, ask: () => Promise<T>) => Promise<T> {
+  const answers = new Map<string, { at: number; answer: Promise<T> }>();
   return (program, path, ask) => {
     const key = `${program}\n${path}`;
-    const known = kept.get(key);
-    if (known && now() - known.at < MODELS_KEPT_MS) return known.list;
-    const asked = { at: now(), list: ask() };
-    kept.set(key, asked);
-    asked.list.catch(() => {
-      if (kept.get(key) === asked) kept.delete(key);
-    });
-    return asked.list;
+    const known = answers.get(key);
+    if (known && now() - known.at < keptMs) return known.answer;
+    const asked = { at: now(), answer: ask() };
+    answers.set(key, asked);
+    const forget = () => {
+      if (answers.get(key) === asked) answers.delete(key);
+    };
+    asked.answer.then((answer) => (kept(answer) ? undefined : forget()), forget);
+    return asked.answer;
   };
 }
+
+/** The lists of models of the programs, each kept five minutes. */
+export const modelLists = (now: () => number = Date.now) => keeper<string[]>(MODELS_KEPT_MS, now);
+
+/**
+ * The programs' answers on their logins, each kept one minute. "unknown" comes from a check that
+ * failed, timed out or said something sous cannot read, so it is not kept.
+ */
+export const loginChecks = (now: () => number = Date.now) => keeper<Login>(LOGIN_KEPT_MS, now, (said) => said !== "unknown");
 
 /** The lists of models a reader shares with the others, as modelLists gives them. */
 export type ModelLists = ReturnType<typeof modelLists>;
