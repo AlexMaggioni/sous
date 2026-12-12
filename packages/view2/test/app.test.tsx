@@ -14,7 +14,7 @@ beforeAll(async () => {
   await import("../src/main.tsx");
 }, 30_000);
 
-// The first render takes about 0.1 s on an idle machine and up to 0.9 s under that load.
+// The first render takes about 0.1 s on an idle machine and about 1 s under that load.
 async function started(): Promise<HTMLElement> {
   await waitFor(() => expect(root).not.toBeEmptyDOMElement(), { timeout: 4_000 });
   return root;

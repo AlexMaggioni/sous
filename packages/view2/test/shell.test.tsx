@@ -1,4 +1,4 @@
-import { configure, screen, waitFor, within } from "@testing-library/react";
+import { screen, waitFor, type waitForOptions, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, expect, test, vi } from "vitest";
 import { router } from "../src/router.tsx";
@@ -6,26 +6,23 @@ import { homeWith, openAt, runRow } from "./helpers/app.tsx";
 import { agentViews, catalogWorld, mcpViews, skillViews, workflowViews } from "./helpers/catalog.ts";
 import { windowOf } from "./helpers/window.ts";
 
-// The first test of this file renders the run page for the first time in its worker. A wait for
-// that page takes about 0.2 s on an idle machine and up to 1.5 s while the tests of four packages
-// run at once, longer than testing-library's 1 s, so each wait here allows 5 s.
-configure({ asyncUtilTimeout: 5_000 });
-
 afterEach(() => {
   vi.unstubAllGlobals();
   localStorage.clear();
 });
 
 const where = async () => within(await screen.findByRole("banner"));
-const heading = async (name: string) => within(await screen.findByRole("main")).findByRole("heading", { level: 1, name });
+// `wait` sets how long each wait for the page allows, testing-library's 1 s when it is left out.
+const heading = async (name: string, wait?: waitForOptions) =>
+  within(await screen.findByRole("main", undefined, wait)).findByRole("heading", { level: 1, name }, wait);
 const pathNow = () => window.location.pathname + window.location.search;
 
 /**
  * The run page of `id` shows: the route /runs/$id matched with `id` and `search`, and the run head
- * names the id.
+ * names the id. `wait` sets how long each wait for the page allows, as for `heading`.
  */
-async function runPage(id: string, search: Record<string, string> = {}) {
-  await within(await screen.findByRole("main")).findByText(id, { selector: ".run-top .meta .mono" });
+async function runPage(id: string, search: Record<string, string> = {}, wait?: waitForOptions) {
+  await within(await screen.findByRole("main", undefined, wait)).findByText(id, { selector: ".run-top .meta .mono" }, wait);
   const match = router.state.matches.at(-1);
   expect(match?.routeId).toBe("/runs/$id");
   expect(match?.params).toEqual({ id });
@@ -50,31 +47,33 @@ const built = catalogWorld(runs);
 
 // Five pages open in turn, and the run page, the workflow page and the agent page each render for
 // the first time in this worker. That takes about 0.5 s on an idle machine and up to 5.6 s while
-// the tests of four packages run at once, so the test allows 20 s.
+// the tests of four packages run at once, so the test allows 20 s. One wait for the run page took
+// up to 1.5 s under that load, longer than testing-library's 1 s, so each wait here allows 5 s.
 test("the switch moves Run to Build and back, and opens the last page of each mode", { timeout: 20_000 }, async () => {
+  const slow = { timeout: 5_000 };
   windowOf(1440);
   const user = userEvent.setup();
   openAt("/runs/r-7k2m?step=review", built);
-  await runPage("r-7k2m", { step: "review" });
+  await runPage("r-7k2m", { step: "review" }, slow);
   expect(screen.getByRole("button", { name: "Run" })).toHaveAttribute("aria-pressed", "true");
 
   // Build has no last page yet and no page of its own, so it opens the first workflow.
   await user.click(screen.getByRole("button", { name: "Build" }));
-  await heading("implement-ticket");
+  await heading("implement-ticket", slow);
   expect(pathNow()).toBe("/workflows/implement-ticket?project=%2Fwork%2Fbilling-api");
   expect(screen.getByRole("button", { name: "Build" })).toHaveAttribute("aria-pressed", "true");
 
   await router.navigate({ href: "/agents/reviewer" });
-  await heading("reviewer");
+  await heading("reviewer", slow);
 
   // Run opens the run it left, with its search.
   await user.click(screen.getByRole("button", { name: "Run" }));
-  await runPage("r-7k2m", { step: "review" });
+  await runPage("r-7k2m", { step: "review" }, slow);
   expect(pathNow()).toBe("/runs/r-7k2m?step=review");
   expect(router.state.location.href).toBe("/runs/r-7k2m?step=review");
 
   await user.click(screen.getByRole("button", { name: "Build" }));
-  await heading("reviewer");
+  await heading("reviewer", slow);
   expect(pathNow()).toBe("/agents/reviewer");
 });
 

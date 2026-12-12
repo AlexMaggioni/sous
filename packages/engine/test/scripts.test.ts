@@ -77,10 +77,11 @@ test("a script that is stopped ends with its whole process group, and keeps only
   const child = Number(readFileSync(pidFile, "utf8"));
   // runScript gives its result once every process of the group has closed the output pipes, so the
   // child has ended by then. kill(pid, 0) still answers for an ended process until it is reaped.
-  // The child's parent, the script's shell, ended in the same stop, so launchd, or init on Linux,
-  // reaps the child, and on a loaded machine that can come a few milliseconds after runScript's
-  // result. The test waits for it, with a bound far below the 30 seconds a child the stop missed
-  // would sleep.
+  // The child's parent, the script's shell, ended in the same stop, so another process reaps the
+  // child. On macOS that is launchd. On Linux it is the nearest subreaper, such as `systemd --user`
+  // or a container's init, or else init. On a loaded machine the reaping can come a few
+  // milliseconds after runScript's result. The test waits for it, with a bound far below the 30
+  // seconds a child the stop missed would sleep.
   const reaped = Date.now() + 5_000;
   for (;;) {
     try {
