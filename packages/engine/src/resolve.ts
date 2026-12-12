@@ -172,18 +172,6 @@ export async function resolvePlan(request: PlanRequest): Promise<Resolved> {
   return settled(state, overseer === undefined ? result : { ...result, overseer }, plan);
 }
 
-/**
- * The overseer's settings alone, for a run of a plan that no workflow gave, as the dev command
- * starts one from a plan file: the layers of its agent, with no workflow's defaults.
- */
-export async function resolveOverseerAlone(request: Pick<PlanRequest, "project" | "home" | "offers"> & { overseer: string }): Promise<{ overseer?: SessionSettings; problems: string[] }> {
-  const state = newState({ ...request, inputs: {} });
-  if (readConfigs(state) !== undefined) resolveOverseer(state, {}, request.overseer);
-  const overseer = await finish(state);
-  const problems = [...new Set(state.problems)];
-  return problems.length || overseer === undefined ? { problems } : { overseer, problems };
-}
-
 /** The state of a request that nothing is resolved of yet. */
 const newState = (request: PlanRequest): State => ({ request, checking: request.inputs === undefined, problems: [], warnings: [], scripts: [], parallels: [], sessions: [], targets: [], project: {}, user: {}, agents: new Map(), frames: 0 });
 

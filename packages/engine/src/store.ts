@@ -33,7 +33,7 @@ export interface RunPaths {
 }
 
 /** True for a run id of letters, digits and dashes only, which cannot reach outside runs/ (decision 78). */
-export const isRunId = (id: string): boolean => /^[A-Za-z0-9-]+$/.test(id);
+const isRunId = (id: string): boolean => /^[A-Za-z0-9-]+$/.test(id);
 
 /** The paths of run `id` in the home. An id with another character is a Problem, since it names no run (decision 78). */
 export function runPaths(home: HomePaths, id: string): RunPaths {

@@ -1,9 +1,7 @@
 // The server's checks and files (design 9.2): an API call needs the token of server.json, the Host
 // of 127.0.0.1 or localhost, no Origin of another site and JSON for a body. server.json holds the
 // address and the token, readable by the user alone, and goes at a clean stop. A taken port gives
-// the design's sentence, and the page's index.html carries the token, with the CSP headers. The
-// dev command's serve, which starts the server until the CLI's `sous serve` exists, names a wrong
-// option.
+// the design's sentence, and the page's index.html carries the token, with the CSP headers.
 
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
@@ -11,7 +9,6 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { VERSION } from "../src/home.js";
 import { serve } from "../src/server.js";
-import { dev } from "./helpers/dev.js";
 import { rawCall, server } from "./helpers/server.js";
 import { world } from "./helpers/world.js";
 
@@ -133,17 +130,4 @@ test("the page's index.html comes with the token in a meta tag and the CSP heade
   const without = await server(t, bare);
   const missing = await without.raw("/");
   assert.deepEqual([missing.status, missing.text], [503, "The page is not built. Run pnpm build."]);
-});
-
-test("the dev command's serve names a wrong option", (t) => {
-  const w = world(t);
-  const cases: [string[], string][] = [
-    [["--port", "x"], "--port takes a number from 0 to 65535."],
-    [["--port"], "--port needs a value."],
-    [["--open", "now"], "serve takes --port, --page and --no-open, not --open."],
-  ];
-  for (const [args, message] of cases) {
-    const ran = dev(["serve", ...args], { home: w.home.home });
-    assert.deepEqual([ran.code, ran.out, ran.err], [2, "", `sous: ${message}\n`], args.join(" "));
-  }
 });

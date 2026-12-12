@@ -2,8 +2,7 @@
 // the run's files. The record gives the status and the result, state.json where the root frame is,
 // each entry.json its times and its exit, each out/ folder the artifacts (artifacts.ts), and
 // events.jsonl the events and the scripts. A question or an approval waits until the person's
-// answer or choice is in the events. The server answers the views as they are, and the dev command
-// prints them.
+// answer or choice is in the events. The server answers the views as they are.
 
 import type { EntryView, EventView, ExitView, FrameView, RunRow, RunsQuery, RunView, ScriptView, StepView, Waits } from "@sous-run/sdk";
 import { artifactsOf, entryArtifactViews, inputArtifacts } from "./artifacts.js";

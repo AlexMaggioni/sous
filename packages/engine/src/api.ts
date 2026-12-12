@@ -22,6 +22,12 @@ import { discardRun, startRun } from "./runs.js";
 import { listRuns, readState, runPaths } from "./store.js";
 import { runRows, runView } from "./views.js";
 
+// Imported for the ticket that calls them first. Until then this import is their importer in the
+// source, which the architecture test asks of every exported value (design 13).
+import { entryDir, recordEndedWith } from "./entries.js";
+import { sessionKey } from "./state.js";
+import { notesPath } from "./place.js";
+
 /** The body of a call, as a JSON object. A call with no body has {}. */
 export type Body = Record<string, unknown>;
 

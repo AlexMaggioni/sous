@@ -1,7 +1,8 @@
 // The server and the runs, which it does not own (design 9.1, 9.5 and 10.3). Killing the server
 // stops no run, and a new server shows the run still going. The server's next look resumes a run
 // whose worker was killed, and a sous stop while that look waits for the run's lock wins. The SDK's
-// connect starts the server with the dev command when none answers, and the next connect reuses it.
+// connect starts the server with a command when none answers, and the next connect reuses it. The
+// command is helpers/serve.ts, which runs the server in a process of its own.
 
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
@@ -15,12 +16,13 @@ import { createClient } from "@sous-run/sdk";
 import { connect } from "@sous-run/sdk/node";
 import { readEvents } from "../src/events.js";
 import { readState } from "../src/store.js";
-import { DEV_COMMAND } from "./helpers/dev.js";
 import { server } from "./helpers/server.js";
 import { handoff, promptOf, world, type World } from "./helpers/world.js";
 
 const HELPERS = resolve(dirname(fileURLToPath(import.meta.url)), "helpers");
 const TSX = import.meta.resolve("tsx");
+/** The words that start the server in a process of its own, before the `serve --no-open` that connect adds. */
+const SERVE_COMMAND = [process.execPath, "--import", TSX, join(HELPERS, "serve.ts")];
 
 /** One step whose first turn holds until it is cut, and whose "Continue the task." turn hands off. */
 const CUT_THEN_GO_ON = [
@@ -79,7 +81,7 @@ function stopAfter(t: { after(fn: () => unknown): void }, w: World, pid: number)
 test("killing the server stops no run, and a new server shows the run still going", async (t) => {
   const w = world(t, CUT_THEN_GO_ON);
   await usePort(w);
-  const child = spawn(DEV_COMMAND[0]!, [...DEV_COMMAND.slice(1), "serve", "--no-open"], { env: { ...process.env, SOUS_HOME: w.home.home }, stdio: "ignore" });
+  const child = spawn(SERVE_COMMAND[0]!, [...SERVE_COMMAND.slice(1), "serve", "--no-open"], { env: { ...process.env, SOUS_HOME: w.home.home }, stdio: "ignore" });
   stopAfter(t, w, child.pid!);
   await w.until("the server to write server.json", () => existsSync(w.home.server) && (JSON.parse(readFileSync(w.home.server, "utf8")) as { pid: number }).pid === child.pid);
   const file = JSON.parse(readFileSync(w.home.server, "utf8")) as { url: string; token: string };
@@ -153,14 +155,14 @@ test("the SDK's connect starts the server with the command when none answers, th
   const port = await usePort(w);
   assert.ok(!existsSync(w.home.server));
 
-  const sous = await connect({ home: w.home.home, command: DEV_COMMAND });
+  const sous = await connect({ home: w.home.home, command: SERVE_COMMAND });
   const health = await sous.health();
   stopAfter(t, w, health.pid);
   assert.notEqual(health.pid, process.pid);
   assert.deepEqual([health.home, (JSON.parse(readFileSync(w.home.server, "utf8")) as { url: string }).url], [w.home.home, `http://127.0.0.1:${port}`]);
   assert.ok(existsSync(join(w.home.home, "server.log")), "the server's output goes to server.log");
 
-  const again = await connect({ home: w.home.home, command: DEV_COMMAND });
+  const again = await connect({ home: w.home.home, command: SERVE_COMMAND });
   assert.equal((await again.health()).pid, health.pid, "a server that answers is reused");
 
   const { id } = await sous.runs.start({ project: w.projectDir, prompt: "Say hello.", place: "folder" });

@@ -1,7 +1,6 @@
 // The errors a command throws, and three helpers for the sentences of errors: a file that cannot be
-// read, a file that does not parse, and a list in words. The dev command turns a Usage into exit 2
-// and any other error into exit 1. The server answers a Usage with 400, a Missing with 404 and any
-// other Problem with 409 (design 9.3).
+// read, a file that does not parse, and a list in words. The server answers a Usage with 400, a
+// Missing with 404 and any other Problem with 409 (design 9.3).
 
 /** A wrong call: exit 2 with the reason. */
 export class Usage extends Error {}
