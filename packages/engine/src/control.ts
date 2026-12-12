@@ -180,12 +180,13 @@ async function resumeSets(plan: Plan, sets: string[], offers?: (asked: Asked) =>
 }
 
 /**
- * Starts a worker again after a stop, a failure, a kill or a block. A blocked step gets one more
- * entry, and a turn that was cut goes on in its session with "Continue the task." The record is
- * read again under the lock: another call may have started a worker since, or stopped the run.
- * The --set values change the plan under the same lock. `offers` checks a model against what the
- * program offers. With `onlyInterrupted`, as recovery calls it, a run that is not interrupted at
- * either read stays as it is, so a sous stop that lands while recovery waits wins (design 9.5).
+ * Starts a worker again after a stop, a failure, a kill or a block, and writes the status event
+ * that says the run runs again (decision 108). A blocked step gets one more entry, and a turn that
+ * was cut goes on in its session with "Continue the task." The record is read again under the
+ * lock: another call may have started a worker since, or stopped the run. The --set values change
+ * the plan under the same lock. `offers` checks a model against what the program offers. With
+ * `onlyInterrupted`, as recovery calls it, a run that is not interrupted at either read stays as it
+ * is, so a sous stop that lands while recovery waits wins (design 9.5).
  */
 export async function resumeRun(home: HomePaths, id: string, request: ResumeRequest = {}, offers?: (asked: Asked) => Promise<Offers>, onlyInterrupted = false): Promise<RunRecord> {
   const record = recordOf(home, id);
@@ -203,6 +204,8 @@ export async function resumeRun(home: HomePaths, id: string, request: ResumeRequ
     refuse(shownStatus(again));
     if (again.status !== record.status || again.pid !== record.pid) throw new Problem(`Run ${id} became ${shownStatus(again)} meanwhile, so sous resume left it as it is. Resume it again to go on.`);
     if (apply) updateRecord(run, (now) => apply(now.plan));
+    // The log shows the run running again (decision 108).
+    appendEvents(run, [{ kind: "status", frame: "", status: "running" }]);
     return startWorker(home, id);
   });
 }
