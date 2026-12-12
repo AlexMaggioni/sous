@@ -82,7 +82,7 @@ export interface Seat {
   /**
    * How many turns in a row ended with no accepted handoff and no question, or for the overseer with
    * no answer. A turn whose prompt held the task, a message or an answer, or that read a steered
-   * tell, is the first of a new count (decision 107).
+   * tell, is the first of a new count, and a join of the session starts the count over (decision 107).
    */
   bare?: number;
   /** The question it asked, or the one sous asks about it (from "sous", decision 107), until the answer comes. */

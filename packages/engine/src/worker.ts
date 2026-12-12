@@ -11,7 +11,8 @@
 // While a live process holds an entry's session (sous join, design 6.8), the worker cuts the
 // entry's turn once the program has its message, closes the program, writes the hold given, and
 // starts no turn of the entry until the hold is let go. The entry then goes on in its session with
-// "Continue the task."
+// "Continue the task." The person speaks to the agent there, so the hold starts the entry's count
+// of turns with no handoff over (decision 107).
 
 import { randomUUID } from "node:crypto";
 import { createHarness, type Harness } from "@sous-run/harnesses";
@@ -108,8 +109,9 @@ function liveHold(ctx: Ctx): Hold | undefined {
 
 /**
  * Does for a held seat what its hold asks: cuts its turn once the program has the message, or,
- * with no turn, closes the program that keeps its session open and writes the hold given. Gives
- * true while the seat would take a turn, so the worker waits for the hold instead of ending.
+ * with no turn, closes the program that keeps its session open, writes the hold given and starts
+ * the seat's count of turns with no handoff over. Gives true while the seat would take a turn, so
+ * the worker waits for the hold instead of ending.
  */
 async function holdSeat(ctx: Ctx, key: string, hold: Hold): Promise<boolean> {
   const seat = seatOf(ctx.state, key);
@@ -124,6 +126,11 @@ async function holdSeat(ctx: Ctx, key: string, hold: Hold): Promise<boolean> {
     withRun(ctx.run, () => {
       const now = readHold(ctx.run);
       if (now?.entry === hold.entry && now.pid === hold.pid) writeHold(ctx.run, { ...now, given: true });
+    });
+  }
+  if (seat?.bare !== undefined) {
+    ctx.update((state) => {
+      delete seatOf(state, key)!.bare;
     });
   }
   return !!seat && !seat.handed && !seat.asked;
