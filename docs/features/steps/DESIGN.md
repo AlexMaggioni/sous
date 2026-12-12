@@ -309,7 +309,8 @@ Problems:
 - a `session` shared by steps that resolve to different agents or harnesses
 - a required input that a `with` leaves out, and a `with` value for an input the workflow lacks
 - a `{{name}}` that names no input
-- an output `schema` that uses a keyword outside the list in 7.4
+- an output `schema` that uses a keyword outside the list in 7.4, or a keyword in a form 7.4 does
+  not allow
 - a model or an effort the harness does not offer, checked as today's `--set` check does
 
 Warnings:
@@ -933,8 +934,21 @@ step, and its record says which file is missing or how it breaks its schema.
 An output with a `schema` is a JSON file. sous parses it and checks it against the schema at the
 handoff. It checks these JSON Schema keywords: `type`, `properties`, `required`,
 `additionalProperties`, `items`, `enum`, `const`, `minimum`, `maximum`, `minLength`, `maxLength`,
-`minItems` and `maxItems`. `sous check` names any other keyword as a problem, so no schema is
-half checked.
+`minItems` and `maxItems`. Each takes one form:
+
+- `type`: one of `object`, `array`, `string`, `number`, `integer`, `boolean` and `null`, or a list
+  of them
+- `properties`: an object whose every value is a schema, and a schema is always an object
+- `required`: a list of strings
+- `additionalProperties`: `true`, `false` or a schema
+- `items`: one schema
+- `enum`: a list
+- `const`: any value
+- `minimum` and `maximum`: a number
+- `minLength`, `maxLength`, `minItems` and `maxItems`: an integer of 0 or more
+
+`sous check` names any other keyword, and a keyword in any other form, as a problem, so no schema
+is half checked.
 
 ### 7.5 The result
 
@@ -1672,6 +1686,23 @@ Each choice the scope left open, the option taken, and why.
     that order. A schema in the message is JSON indented by two spaces.
 71. A blocked script step that a resume runs again in the same entry starts with an empty output
     folder, and its new files replace the entry's `out/`.
+72. `SOUS_FILES` ends with no newline, and is empty when there is no file to read. A handoff
+    script does not get it. The script event carries `problems` too, since `ScriptView` is built
+    from it.
+73. A link in the output folder that points to a file counts as that file for checks 6 and 7, and
+    sous saves a copy of the file it points to. A link to a folder is left out.
+74. Every start of a script step's command starts with an empty output folder, also a run again
+    after a stop or a block.
+75. Check 7 names the errors of every JSON output that fails. With more than one, its reply ends
+    "Fix the files and call handoff again."
+76. 7.4 gives one form per schema keyword, and `sous check` refuses the rest, so a schema such as
+    `items: [ ... ]` or `type: numbr` cannot pass the check and then be skipped or refuse every
+    handoff.
+77. sous removes an entry's output folder once it has moved its files, and the run's
+    `.sous/out/<run>/` when the run is done or failed, and at `sous discard`. A stopped or
+    blocked run keeps it for the resume.
+78. The engine's functions that read a run's artifacts refuse a run id with a character outside
+    letters, digits and dashes, so no id reaches outside `runs/`.
 
 ## 16. Risks and what is left out
 
