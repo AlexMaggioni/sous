@@ -1785,7 +1785,9 @@ Each choice the scope left open, the option taken, and why.
      picked from the list.
 104. `DELETE /runs/<id>`, the discard, answers `{ notes }`, the lines sous adds to the reply, such as a
      failed teardown (decision 48). `sous discard` prints them. The join answer also carries the
-     harness's `notes`, and `sous join` prints them as it does today.
+     harness's `notes`, and `sous join` prints them as it does today. When the notes are not
+     empty, the page shows them in a toast titled "Run <id> is gone.", the sentence `sous discard`
+     prints, which stays until the person clicks Dismiss.
 105. A tell with `by` that answers a question records that entry as `answer.by`, not "person",
      and the asking agent reads "<entry> answered:" in place of "The person answered:".
 106. Until the switch, `sous2 skill install` writes the skill as `sous2`, in its own folder, so the
@@ -1827,6 +1829,9 @@ Each choice the scope left open, the option taken, and why.
      to center its first step, and does not scroll down.
 111. A person can join `~overseer`, from the CLI or the page, as any entry of an agent step. The
      join takes the overseer's settings from the run's record, where `--overseer` put them.
+112. A row of `GET /projects` carries `gone: true` when its folder no longer exists. The page asks
+     for no catalog of a gone project, so a page load makes no request that answers 404. Picking
+     a gone project still shows "There is no folder at <folder>." (decision 103).
 
 ## 16. Risks and what is left out
 
