@@ -128,7 +128,8 @@ test("holdEntry answers once the worker gave the hold, so sous join opens a sess
 
 test("a hold the worker has not given within the call's time answers given false and stays marked, and a later call of the same process answers given true", { timeout: 60_000 }, async (t) => {
   const w = world(t, CUT_THEN_GO_ON);
-  const { id, pid } = startRun(w.home, ONE, { project: w.projectDir });
+  const { id, pid: started } = startRun(w.home, ONE, { project: w.projectDir });
+  const pid = started!;
   await delivered(w, id, "fix");
 
   // A stopped worker gives no hold, so each call's 200 ms pass first. Node's fetch gives up on an
