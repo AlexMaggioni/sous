@@ -804,8 +804,10 @@ sous never commits, merges or pushes. An agent or a script does.
 
 ### 6.10 Usage
 
-Each program reports the tokens and the cost of a turn. sous adds them up per entry and saves
-them in the entry's `entry.json`. No command and no page shows them.
+Each program reports the tokens of a turn. Claude Code also reports its session's cost so far,
+counted from the start of the session and across resumes, so a turn's cost is that figure less
+the one the session reported before. sous adds tokens and cost up per entry and saves them in the
+entry's `entry.json`. No command and no page shows them.
 
 ## 7. The run folder and artifacts
 
@@ -1633,6 +1635,12 @@ Each choice the scope left open, the option taken, and why.
     .sous/scripts/a.sh, then .sous/scripts/b.sh. If one fails, you get its output and go on in this
     turn."
 58. A script step that fails and has `on_fail` takes the exit named `on_fail` in its events.
+59. sous keeps the last cost each Claude Code session reported in the run's state, so a new
+    worker still counts a turn's cost from it. A figure lower than the last one counts in full,
+    since the program then counted from zero again.
+60. The reason of a cap of 1 says "The step X was entered once, its cap."
+61. The overseer's `input.md` holds its note, then each question as sous sends it. Its entry ends
+    when the run is done or failed, and its `entry.json` then has `endedAt`.
 
 ## 16. Risks and what is left out
 
