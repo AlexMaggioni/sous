@@ -238,7 +238,7 @@ test("a helper's question goes to its starter, which answers with tell", async (
   assert.equal(w.record(id).result, "Done.");
 
   assert.deepEqual(repliesOf(turnOf(w, "Find the parser.").calls), [
-    [true, "Asked implement, which started you and answers in the person's place. End your turn now. The answer comes as your next message."],
+    [true, "Asked the step implement, which started you and answers in the person's place. End your turn now. The answer comes as your next message."],
   ]);
   const asks = turnOf(w, "Which parser, the old or the new?");
   assert.equal(
