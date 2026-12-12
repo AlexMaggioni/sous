@@ -146,18 +146,23 @@ export function inFilter(event: EventView, filter: ThreadFilter): boolean {
 const frameOfEntry = (path: string): string => path.split("/").slice(0, -1).join("/");
 
 /**
- * The message an entry got as it started: the handoff, or the approval note, that led to it. The
- * first entry of a workflow step's child frame got what the workflow step's entry got (8.1).
+ * The message an entry got as it started: the handoff, the approval note, or the script's output
+ * that led to it. The first entry of a workflow step's child frame, or of a parallel step's branch,
+ * got what the workflow or parallel step's entry got (8.1 and 8.2).
  */
 export function receivedOf(run: Pick<RunView, "events" | "frame">, entry: EntryView): string | undefined {
   if (!entry.from) {
-    const runner = findEntry(run, frameOfEntry(entry.path));
-    return runner?.step.kind === "workflow" ? receivedOf(run, runner.entry) : undefined;
+    // A workflow step's child frame is its entry's path, and a branch's is the parallel step's entry and the branch's id.
+    const frame = frameOfEntry(entry.path);
+    const runner = findEntry(run, frame) ?? findEntry(run, frameOfEntry(frame));
+    return runner?.step.kind === "workflow" || runner?.step.kind === "parallel" ? receivedOf(run, runner.entry) : undefined;
   }
   const handoff = lastOf(run.events, (e) => e.kind === "handoff" && e.entry === entry.from);
   if (handoff?.kind === "handoff") return handoff.message;
   const approved = lastOf(run.events, (e) => e.kind === "approved" && e.helper === undefined && e.entry === entry.from);
-  return approved?.kind === "approved" ? approved.note : undefined;
+  if (approved?.kind === "approved") return approved.note;
+  // A script step hands on with no handoff event, and its entry's message is its last output.
+  return findEntry(run, entry.from)?.entry.message;
 }
 
 /** "1 entry" or "<n> entries". */
