@@ -55,7 +55,7 @@ workflow says `place: folder` or you pass `--place folder`.
    | 0 | is done. stdout holds the last step's message. |
    | 1 | failed, or its worker ended without saying how. stderr says why. |
    | 2 | was a wrong call, such as a run id that does not exist. |
-   | 3 | waits for the user: a question or an approval. stdout says what. |
+   | 3 | waits for the user. stdout prints one line for each question or approval, with its entry, as `status` does: `build.1 asks: Which database should I use?` |
    | 4 | was stopped. |
    | 5 | still runs, and the timeout passed. Wait again. |
    | 6 | is blocked, for example a step reached its cap. `sous2 resume <run>` goes on. |

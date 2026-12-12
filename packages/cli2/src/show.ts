@@ -193,7 +193,7 @@ export const settled = (view: RunView): boolean => view.status !== "running" || 
 /** The exit code of a wait, and what it prints to the output or to the errors. */
 export function waitOutcome(view: RunView): { code: number; out?: string; err?: string } {
   const id = view.id;
-  if (view.status === "waiting" || (view.status === "running" && view.waits.length)) return { code: EXIT.waiting, out: view.waits.map((wait) => (wait.from === "sous" ? sousAsks(wait) : wait.text)).join("\n") };
+  if (view.status === "waiting" || (view.status === "running" && view.waits.length)) return { code: EXIT.waiting, out: view.waits.map(waitLine).join("\n") };
   switch (view.status) {
     case "done":
       return { code: EXIT.done, out: view.result ?? "" };
