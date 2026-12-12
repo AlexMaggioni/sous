@@ -1,7 +1,8 @@
 // tell, stop, resume, the hold of sous join and discard (design 6.8), on the fakes with a real
 // worker process: a tell steers a running turn and is refused for a step that is not current, a
 // stop during a turn and a resume go on in the same session with "Continue the task.", a hold cuts
-// the entry's turn and its release lets the entry go on, two resumes at once start one worker,
+// the entry's turn and its release lets the entry go on, a hold of the overseer waits for its turn
+// to end, two resumes at once start one worker,
 // tells kept while the run is stopped go one at a time, and discard deletes a run that ended.
 
 import assert from "node:assert/strict";
@@ -13,7 +14,7 @@ import { alive } from "../src/lock.js";
 import { discardRun, shownStatus, startRun } from "../src/runs.js";
 import { readHold, readState } from "../src/store.js";
 import { agent, plan } from "./helpers/plan.js";
-import { git, handoff, promptOf, steers, world, type World } from "./helpers/world.js";
+import { ask, git, handoff, promptOf, steers, world, type World } from "./helpers/world.js";
 
 const CONTINUE = "Continue, or call handoff when this step's work is done.";
 
@@ -162,6 +163,37 @@ test("a hold let go while holdEntry waits for the worker ends the wait with a re
   assert.equal(readHold(w.run(id)), undefined);
   // The worker may not have seen the hold, so the turn may still be at work.
   await stopRun(w.home, id);
+});
+
+test("a hold of the overseer's session while its turn runs is given only once the worker cut that turn, and the overseer then goes on in its session with Continue the task", async (t) => {
+  const w = world(t, [
+    // The overseer's handoff sends the answer before its turn ends. The build's next turn waits
+    // until the overseer's turn has ended, so the end of the run does not cut it.
+    { match: "^The overseer answered", hold: "overseer-ended", calls: [handoff("Built on SQLite.")] },
+    { match: "asks this question", calls: [] },
+    { match: "^Continue, or call handoff", calls: [], sleep: { ms: 60_000 } },
+    { match: "^Continue the task\\.$", mark: "overseer-ended", calls: [handoff("Use SQLite.")] },
+    { match: "Build the store", calls: [ask("Which database should I use?")] },
+  ]);
+  const overseer = { harness: "claude" as const, avatar: { shape: "circle" as const, color: "sage" as const } };
+  const { id } = startRun(w.home, plan("one", [agent("build", "Build the store.")]), { project: w.projectDir, overseer });
+  await w.until("the overseer's second turn to run", () => {
+    const now = readState(w.run(id)).overseer;
+    return now?.turn === 2 && now.running === true;
+  });
+
+  assert.deepEqual(await holdEntry(w.home, id, { entry: "~overseer", pid: process.pid }), { given: true });
+  const held = readState(w.run(id)).overseer!;
+  assert.deepEqual([held.running, held.goOn, held.turn], [undefined, true, 2], "the hold was given once the overseer's turn had ended");
+  releaseHold(w.home, id, { entry: "~overseer" });
+
+  assert.equal(await w.settled(id), "done");
+  const turns = w.turns();
+  const asking = turns.find((line) => line.prompt!.includes("asks this question"))!;
+  const after = turns.find((line) => promptOf(line) === "Continue the task.");
+  assert.equal(after?.sessionId, asking.sessionId, "the overseer went on in its session");
+  assert.equal(after?.resume, true);
+  assert.equal(w.record(id).result, "Built on SQLite.");
 });
 
 test("two resumes at once of an interrupted run start one worker, and the entry goes on once", async (t) => {

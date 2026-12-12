@@ -5,7 +5,8 @@
 // going, so a tell, a steered tell, a kept tell or a join, on a running or a stopped run, starts it
 // over, and a hands-off question nobody answers does not stop it (decision 107), a hands-off run
 // refuses the question, an overseer answers in the person's place and gives the question to the
-// person after three turns with no answer, and the overseer's folder holds its input.md and an
+// person after three turns with no answer, a join to the overseer starts its count over, and the
+// overseer's folder holds its input.md and an
 // entry.json that ends with the run and goes on again after a resume (decision 61).
 
 import assert from "node:assert/strict";
@@ -329,6 +330,45 @@ test("an overseer that ends three turns in a row with no answer gives the questi
   );
   assert.equal(readEntry(w.run(id), "~overseer")!.turns, 3);
   assert.equal(w.record(id).result, "Built on SQLite.");
+});
+
+test("a join to the overseer's session while the run is at rest starts its count over, so after the resume it gets three turns before the question goes to the person", async (t) => {
+  const w = world(t, [
+    { match: "asks this question", calls: [] },
+    { match: "^Continue, or call handoff", times: 1, calls: [] },
+    { match: "^Continue, or call handoff", times: 1, calls: [], sleep: { ms: 60_000 } },
+    { match: "^Continue, or call handoff", calls: [] },
+    { match: "^Continue the task\\.$", calls: [] },
+    { match: "Build the store", calls: [ask("Which database should I use?")] },
+  ]);
+  const { id } = startRun(w.home, plan("one", [agent("build", "Build the store.")]), { project: w.projectDir, overseer: OVERSEER });
+  await w.until("the overseer's third turn to run", () => {
+    const overseer = readState(w.run(id)).overseer;
+    return overseer?.turn === 3 && overseer.running === true;
+  });
+  assert.equal((await stopRun(w.home, id)).status, "stopped");
+  assert.equal(readState(w.run(id)).overseer!.bare, 2, "two turns with no answer before the stop, and the cut one adds nothing");
+  assert.deepEqual(await holdEntry(w.home, id, { entry: "~overseer", pid: process.pid }), { given: true });
+  releaseHold(w.home, id, { entry: "~overseer" });
+
+  await resumeRun(w.home, id);
+  assert.equal(await w.settled(id), "waiting");
+  const turns = w.turns();
+  assert.equal(promptOf(turns[0]!), "Build the store.");
+  assert.match(turns[1]!.prompt!, /asks this question/);
+  assert.deepEqual(
+    turns.slice(2).map(promptOf),
+    [CONTINUE, CONTINUE, "Continue the task.", CONTINUE, CONTINUE],
+    "the join starts the overseer's count over, so it gets three turns after the resume",
+  );
+  assert.ok(turns.slice(1).every((line) => line.sessionId === turns[1]!.sessionId), "the turns after the first are the overseer's");
+  assert.deepEqual(
+    readEvents(w.run(id)).flatMap((event) => (event.kind === "question" ? [[event.entry, event.to]] : [])),
+    [
+      ["build.1", "overseer"],
+      ["build.1", "person"],
+    ],
+  );
 });
 
 test("the overseer's input.md holds its note and each question as sous sent it, and its entry ends when the run is done", async (t) => {
