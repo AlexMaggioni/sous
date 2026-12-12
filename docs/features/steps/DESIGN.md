@@ -545,7 +545,8 @@ The parts, in order. A part with nothing to say is left out.
 
 A turn that ends with no accepted handoff and no question gets "Continue, or call handoff when
 this step's work is done." A turn that goes on after a stop, a kill, a usage limit or a join gets
-"Continue the task." Both are today's words, adapted.
+"Continue the task." Both are today's words, adapted. The third "Continue" in a row is not sent:
+the entry waits for the person instead (decision 107).
 
 ### 5.3 The tool `handoff`
 
@@ -1777,6 +1778,18 @@ Each choice the scope left open, the option taken, and why.
      from the agent and not from the step.
 103. `GET /catalog?project=<folder>` answers 404 "There is no folder at <folder>." when the folder
      is missing, and Start says so under Another folder.
+104. `POST /runs/<id>/discard` answers `{ notes }`, the lines sous adds to the reply, such as a
+     failed teardown (decision 48). `sous discard` prints them. The join answer also carries the
+     harness's `notes`, and `sous join` prints them as it does today.
+105. A tell with `by` that answers a question records that entry as `answer.by`, not "person".
+106. Until the switch, `sous2 skill install` writes the skill as `sous2`, in its own folder, so the
+     person's working `sous` skill stays as it is. The switch renames it `sous`.
+107. After three turns in a row that end with no accepted handoff and no question, the entry
+     waits for the person, with the question "<entry> ended three turns in a row without calling
+     handoff. Tell it what to do, or stop the run." A tell answers it and starts the count over.
+     Today's engine sends "Continue" with no end, which costs a turn each time. This is not a
+     limit on time or spend: it stops a loop only the person can untangle.
+108. A resume writes a status event, so the log shows the run running again.
 
 ## 16. Risks and what is left out
 
