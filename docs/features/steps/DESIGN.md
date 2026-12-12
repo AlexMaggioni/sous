@@ -1747,6 +1747,17 @@ Each choice the scope left open, the option taken, and why.
 94. The step panel offers Message only on an entry that is not done: running, waiting, blocked,
     stopped or failed. The engine refuses a tell to an entry that ended, so a done entry's panel
     has no Message.
+95. The API carries what the page showed before, so the page keeps it. `Waits` gains the
+    entry's `avatar` and `since`, the time it began to wait. `RunRow` gains `avatar` and `now` of
+    the first entry at work, and the first line of `result` or `reason` once the run ended.
+    `WorkflowRow` gains the number of `problems` and `warnings`, and `AgentRow` its `model`.
+    `AgentView` gains `usedBy`, the workflows with a step that names the agent, each with its
+    description. `WorkflowView` gains `source`, the file's text. `Health` gains `userHome`, the
+    person's home folder, which the page shows as `~`.
+96. The MCP page leaves out Scope and Secrets. An MCP server written in an agent's own file shows
+    on the agent's page as a name with no link, since only a configured server has a page.
+97. Start picks the project of the newest run first. The page cannot know the folder the person
+    works in.
 
 ## 16. Risks and what is left out
 
