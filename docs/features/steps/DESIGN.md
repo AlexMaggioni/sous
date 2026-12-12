@@ -499,10 +499,10 @@ The step decide handed off to this step with this message:
 The cache test fails when the key is empty. Fix it and add a test for the empty key.
 
 Files you can read:
-- plan/plan.md: /Users/a/.sous/runs/20261210-101500-3f9a/steps/plan/1/out/plan.md
-  The plan, as numbered steps, each with the files it changes and how to test it.
 - decide/verdict.json: /Users/a/.sous/runs/20261210-101500-3f9a/steps/decide/1/out/verdict.json
   Your decision.
+- plan/plan.md: /Users/a/.sous/runs/20261210-101500-3f9a/steps/plan/1/out/plan.md
+  The plan, as numbered steps, each with the files it changes and how to test it.
 
 When the work of this step is done, call the tool handoff with your message. It goes to the step review.
 When you call handoff, sous runs .sous/scripts/tests.sh first. If it fails, you get its output and go on in this turn.
@@ -519,7 +519,9 @@ The parts, in order. A part with nothing to say is left out.
    - "The step X handed off to this step with this message:" and the message
    - "The person chose the exit E at the approval step X." and, with a note, "Their note:" and the
      note
-   - "The script step X exited with code N. Its output:" and the output's last 4000 characters
+   - "The script step X exited with code N. Its output:" and the output's last 4000 characters.
+     When the code is 0 and its outputs failed the checks of 7.4, a sentence per problem comes
+     before "Its output:", such as "It did not save report.json."
    - "The workflow step X ended. Its last step said:" and that message
    - "The parallel step X ended. Each branch said:" and, per branch, its id, its branch and folder
      when it had a worktree, and its message
@@ -573,7 +575,8 @@ sous checks a call in this order, and the first failure is the reply:
 5. The step has several exits and `to` is missing or names none: "Name the exit in `to`. This
    step's exits: review, done." or "This step has no exit named X. Its exits: review, done."
 6. A declared output is missing: "The handoff did not go through. This step must save verdict.json
-   in <folder> first. Save it and call handoff again."
+   in <folder> first. Save it and call handoff again." With several missing, it names each: "This
+   step must save plan.md and verdict.json in <folder> first. Save them and call handoff again."
 7. A JSON output does not parse or does not match its schema: "The handoff did not go through.
    verdict.json does not match its schema: <each error>. Fix the file and call handoff again."
 8. A handoff script fails: "The handoff did not go through. The handoff script
@@ -699,6 +702,8 @@ Every script and `run` line gets:
   received
 - `SOUS_RUN_ID`, and `SOUS_ENTRY`, the entry's path (7.1), such as `wrap-up.1/last-tests.1`
 - `SOUS_OUT`, the entry's output folder (7.2)
+- for a script step, `SOUS_FILES`: the files to read of 5.2's part 4, one line each, its name, a
+  tab and its absolute path. An input no entry has saved yet is left out.
 - each run input as `SOUS_INPUT_<NAME>`, as today's route commands
 - the variables of `--env-file` and of `.sous/secrets.env`, as today's route commands
 
@@ -877,8 +882,9 @@ sous. This sous lists none of them and leaves them as they are.
 ### 7.2 Saving an artifact
 
 Each entry of an agent step or a script step gets an output folder in the step's working folder:
-`<folder>/.sous/out/<entry>/`, where `<entry>` is the entry's path with each `/` written as `_`,
-such as `.sous/out/implement.2/` or `.sous/out/wrap-up.1_summary.1/`. So two frames that share a
+`<folder>/.sous/out/<run>/<entry>/`, where `<entry>` is the entry's path with each `/` written as
+`_`, such as `.sous/out/20261210-101500-3f9a/implement.2/` or
+`.sous/out/20261210-101500-3f9a/wrap-up.1_summary.1/`. So two runs or two frames that share a
 folder never share an output folder. sous makes it empty when the entry starts and names it in the
 message (5.2) and in `SOUS_OUT`. `.sous/out/` holds a `.gitignore` of its own with the one line
 `*`, which sous writes, so git ignores everything in it whatever the project's own ignore files
@@ -921,8 +927,8 @@ path in the run's folder (5.2). The agent reads what it needs. Nothing is pasted
 ### 7.4 Enforcing outputs
 
 sous refuses a handoff while a declared output is missing from the output folder (5.3). A script
-step whose command exits 0 with a declared output missing is treated as failed, and its record
-says which file is missing.
+step whose command exits 0 gets the same checks, 6 and 7 of 5.3. When one fails, sous fails the
+step, and its record says which file is missing or how it breaks its schema.
 
 An output with a `schema` is a JSON file. sous parses it and checks it against the schema at the
 handoff. It checks these JSON Schema keywords: `type`, `properties`, `required`,
@@ -1647,6 +1653,25 @@ Each choice the scope left open, the option taken, and why.
     the overseer's. A cut turn's usage counts, but it does not count as a turn.
 63. A worker killed between saving an entry's usage and the session's last cost counts that turn's
     cost twice. No command and no page shows cost, so sous accepts it.
+64. The files to read list the sending step's files first, then the declared inputs, each name
+    once. The example of 5.2 follows that order.
+65. Check 6 names every missing output, so the agent saves them all before it calls again.
+66. A script step that exits 0 gets checks 6 and 7, schemas included. Each problem is a sentence:
+    "It did not save report.json." or "report.json does not match its schema: <each error>." The
+    sentences go in the entry's `scripts.jsonl` line and in `ScriptView.problems`, and before "Its
+    output:" in the next step's message. With no `on_fail`, the run blocks with "The script step X
+    exited with code 0. It did not save report.json. It has no on_fail, so sous resume runs it
+    again."
+67. A script step gets its files to read in `SOUS_FILES`, one line each with the name, a tab and
+    the absolute path, since its stdin holds the message it received.
+68. A branch written as one step is a frame of one step, so its `inputs` resolve in the parallel
+    step's frame. It also gets the parallel step's own `inputs`, after its own.
+69. The output folder holds the run's id, `.sous/out/<run>/<entry>/`, so two runs with `place:
+    folder` in one project never share one.
+70. An artifact's `at` is when sous moved it into the run's folder. The run's `artifacts` are in
+    that order. A schema in the message is JSON indented by two spaces.
+71. A blocked script step that a resume runs again in the same entry starts with an empty output
+    folder, and its new files replace the entry's `out/`.
 
 ## 16. Risks and what is left out
 
@@ -1968,6 +1993,8 @@ interface ScriptView {
   code: number;
   ms: number;
   changed?: true;
+  /** For a script step that exited 0: a sentence per output that failed the checks of 7.4. */
+  problems?: string[];
 }
 
 /** What `sous wait --json` and `sous run --wait --json` print, taken from the RunView. */
