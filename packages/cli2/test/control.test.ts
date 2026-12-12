@@ -226,7 +226,8 @@ test("status, wait and log show the question sous asks about a step that ends th
   assert.equal(log.code, 0, log.err);
   assert.ok(log.out.includes(`  question from sous about build.1 to person\n    ${text}\n`), log.out);
   const view = JSON.parse((await w.sous("status", id, "--json")).out) as RunView;
-  assert.deepEqual(view.waits, [{ kind: "question", entry: "build.1", text, from: "sous" }]);
+  const since = view.events.find((event) => event.kind === "question")!.at;
+  assert.deepEqual(view.waits, [{ kind: "question", entry: "build.1", text, since, from: "sous", avatar: { shape: "circle", color: "rose" } }]);
 
   assert.deepEqual(Object.values(await w.sous("tell", id, "build", "Use SQLite.")), [0, "Sent to build.1.\n", ""]);
   assert.deepEqual(Object.values(await w.sous("wait", id)), [0, "Built on SQLite.\n", ""]);

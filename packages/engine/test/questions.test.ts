@@ -25,6 +25,9 @@ import { ask, handoff, promptOf, release, repliesOf, steers, world } from "./hel
 
 const CONTINUE = "Continue, or call handoff when this step's work is done.";
 
+/** The avatar the plan helper gives every agent step. */
+const SAGE = { shape: "circle", color: "sage" } as const;
+
 test("on ask the run waits, tell answers, and the answer is the agent's next message in its session", async (t) => {
   const w = world(t, [
     { match: "^The person answered", calls: [handoff("Built on SQLite.")] },
@@ -92,7 +95,7 @@ test("after three turns in a row with no handoff and no question, sous asks the 
     questions.map((event) => [event.entry, event.text, event.to, event.from]),
     [["build.1", BARE, "person", "sous"]],
   );
-  assert.deepEqual(runView(w.home, id).waits, [{ kind: "question", entry: "build.1", text: BARE, from: "sous" }]);
+  assert.deepEqual(runView(w.home, id).waits, [{ kind: "question", entry: "build.1", text: BARE, since: questions[0]!.at, from: "sous", avatar: SAGE }]);
 
   assert.equal(tellRun(w.home, id, { text: "Use SQLite." }), "Sent to build.1.");
   assert.equal(await w.settled(id), "done");
@@ -227,7 +230,7 @@ test("in a hands-off run, a question nobody answers does not stop the count, so 
       [BARE, "person", "sous"],
     ],
   );
-  assert.deepEqual(runView(w.home, id).waits, [{ kind: "question", entry: "build.1", text: BARE, from: "sous" }]);
+  assert.deepEqual(runView(w.home, id).waits, [{ kind: "question", entry: "build.1", text: BARE, since: questions[3]!.at, from: "sous", avatar: SAGE }]);
 });
 
 test("a hands-off run refuses the question, keeps it in the events, and the turn goes on", async (t) => {
@@ -317,7 +320,8 @@ test("an overseer that ends three turns in a row with no answer gives the questi
       ["build.1", "Which database should I use?", "person", undefined],
     ],
   );
-  assert.deepEqual(runView(w.home, id).waits, [{ kind: "question", entry: "build.1", text: "Which database should I use?" }]);
+  const toPerson = readEvents(w.run(id)).find((event) => event.kind === "question" && event.to === "person")!;
+  assert.deepEqual(runView(w.home, id).waits, [{ kind: "question", entry: "build.1", text: "Which database should I use?", since: toPerson.at, avatar: SAGE }]);
 
   assert.equal(tellRun(w.home, id, { text: "Use SQLite." }), "Sent to build.1.");
   assert.equal(await w.settled(id), "done");

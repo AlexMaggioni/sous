@@ -109,7 +109,9 @@ export function useRunAct(id: string, act: RunAct) {
   const queries = useQueryClient();
   return useMutation({
     mutationKey: actKey(id, act),
-    mutationFn: () => (act === "stop" ? sous.runs.stop(id) : act === "resume" ? sous.runs.resume(id) : sous.runs.discard(id)),
+    mutationFn: async (): Promise<void> => {
+      await (act === "stop" ? sous.runs.stop(id) : act === "resume" ? sous.runs.resume(id) : sous.runs.discard(id));
+    },
     onSettled: (_answer, error) => (act === "discard" && !error ? queries.invalidateQueries({ queryKey: runsQuery().queryKey }) : readAgain(queries, id)),
   });
 }

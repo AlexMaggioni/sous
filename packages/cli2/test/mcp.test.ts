@@ -163,10 +163,11 @@ test("through sous2 mcp, the question sous asks about a step keeps its text and 
   const { id } = JSON.parse(await mcp.text("start_run", { project: w.projectDir, workflow: "store", hands_off: true })) as { id: string };
 
   const text = "build.1 ended three turns in a row without calling handoff. Tell it what to do, or stop the run.";
-  const wait = { kind: "question", entry: "build.1", text, from: "sous" };
   const waited = JSON.parse(await mcp.text("wait_run", { run: id, timeout_seconds: 60 })) as { status: string; waits: unknown[] };
+  const view = JSON.parse(await mcp.text("get_run", { run: id })) as { waits: unknown[]; events: Array<{ kind: string; entry: string; text: string; to: string; from?: string; at: string }> };
+  const since = view.events.find((event) => event.kind === "question")!.at;
+  const wait = { kind: "question", entry: "build.1", text, since, from: "sous", avatar: { shape: "circle", color: "rose" } };
   assert.deepEqual([waited.status, waited.waits], ["waiting", [wait]], "a hands-off run waits for the person on this question");
-  const view = JSON.parse(await mcp.text("get_run", { run: id })) as { waits: unknown[]; events: Array<{ kind: string; entry: string; text: string; to: string; from?: string }> };
   assert.deepEqual(view.waits, [wait]);
   assert.deepEqual(
     view.events.filter((event) => event.kind === "question").map((event) => [event.entry, event.text, event.to, event.from]),

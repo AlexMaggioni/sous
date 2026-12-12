@@ -148,7 +148,9 @@ test("wait exits 0 for a done run, 1 for a failed one, 3 for one that waits, 4 f
   assert.deepEqual([asked.code, asked.out, asked.err], [3, "Which database should I use?\n", ""]);
   const asJson = await w.sous("wait", waiting, "--json");
   assert.equal(asJson.code, 3, asJson.err);
-  assert.deepEqual(JSON.parse(asJson.out), { id: waiting, status: "waiting", waits: [{ kind: "question", entry: "main.1", text: "Which database should I use?" }], artifacts: [], scripts: [] });
+  const since = (JSON.parse((await w.sous("status", waiting, "--json")).out) as RunView).events.find((event) => event.kind === "question")!.at;
+  const question = { kind: "question", entry: "main.1", text: "Which database should I use?", since, avatar: { shape: "blob", color: "rose" } };
+  assert.deepEqual(JSON.parse(asJson.out), { id: waiting, status: "waiting", waits: [question], artifacts: [], scripts: [] });
 
   const sleeping = await start("Sleep on it.");
   await w.until("the sleeping turn to start", () => w.turns().some((line) => line.prompt?.endsWith("Sleep on it.")));
