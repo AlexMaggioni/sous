@@ -2,12 +2,11 @@
 // call of design 9.3. It has no dependency and uses nothing of Node.js, so it works in a browser
 // too. A call that fails throws a SousError with the status and the server's sentence.
 
+import type { AgentView, Catalog, McpView, ProjectQuery, SkillView, WorkflowView } from "./catalog.js";
 import type {
-  AgentView,
   ApproveRequest,
   ArtifactQuery,
   ArtifactView,
-  Catalog,
   CheckRequest,
   CheckResult,
   Discarded,
@@ -23,22 +22,18 @@ import type {
   Join,
   JoinApps,
   JoinQuery,
-  McpView,
   OpenRequest,
   Project,
-  ProjectQuery,
   ReleaseRequest,
   ResumeRequest,
   RunRow,
   RunsQuery,
   RunView,
-  SkillView,
   Started,
   StartRequest,
   TellRequest,
   TranscriptLine,
   TranscriptQuery,
-  WorkflowView,
 } from "./contract.js";
 
 /** What the client gives fetch. */
