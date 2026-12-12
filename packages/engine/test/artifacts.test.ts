@@ -598,6 +598,22 @@ test("sous removes an entry's output folder once it moved its files, the run's w
   assert.equal(existsSync(join(w.projectDir, ".sous", "out", blocked)), false);
 });
 
+test("a failed run keeps its output folders, so the resume goes on with the files saved there, and they go when the run is done", async (t) => {
+  const w = world(t, [
+    { match: "^Continue, or call handoff", times: 1, fail: "The model is overloaded.", calls: [] },
+    { match: "^Continue", calls: [handoff("The plan is saved.")] },
+    { match: "Write the plan", calls: [save("plan.1", "plan.md", "1. Add the test.\n")] },
+  ]);
+  const { id } = startRun(w.home, plan("ticket", [agent("plan", "Write the plan.", { outputs: [{ file: "plan.md" }] })]), { project: w.projectDir });
+  assert.equal(await w.settled(id), "failed");
+  assert.equal(readFileSync(join(outOf(w, id, "plan.1"), "plan.md"), "utf8"), "1. Add the test.\n", "a failed run keeps its output folders");
+
+  await resumeRun(w.home, id);
+  assert.equal(await w.settled(id), "done");
+  assert.equal(readFileSync(saved(w, id, "plan.1", "plan.md"), "utf8"), "1. Add the test.\n");
+  assert.equal(existsSync(join(w.record(id).folder, ".sous", "out", id)), false);
+});
+
 /**
  * Runs a step that saves plan.md and hands off, then writes late.md in its output folder and waits,
  * and gives git's status of the run's worktree while late.md is there. The run is done after.

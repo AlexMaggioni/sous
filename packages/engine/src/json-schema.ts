@@ -19,12 +19,12 @@ type Form = [has: (value: unknown) => boolean, words: string];
 
 /** The keywords sous checks, each in its one form, in the order of design 7.4. */
 const FORMS = new Map<string, Form>([
-  ["type", [(value) => isTypeName(value) || (Array.isArray(value) && value.every(isTypeName)), `one of ${joined(TYPES)}, or a list of them`]],
+  ["type", [(value) => isTypeName(value) || (Array.isArray(value) && value.length > 0 && value.every(isTypeName)), `one of ${joined(TYPES)}, or a list of one or more of them`]],
   ["properties", [(value) => isObject(value) && Object.values(value).every(isObject), "an object whose every value is a schema, and a schema is always an object"]],
   ["required", [(value) => Array.isArray(value) && value.every((one) => typeof one === "string"), "a list of strings"]],
   ["additionalProperties", [(value) => typeof value === "boolean" || isObject(value), "true, false or a schema"]],
   ["items", [isObject, "one schema"]],
-  ["enum", [Array.isArray, "a list"]],
+  ["enum", [(value) => Array.isArray(value) && value.length > 0, "a list of one or more values"]],
   ["const", [() => true, "any value"]],
   ["minimum", [isNumber, "a number"]],
   ["maximum", [isNumber, "a number"]],

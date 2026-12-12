@@ -217,8 +217,8 @@ export function startOut(folder: string, run: string, entry: string): string {
 
 /**
  * Removes the run's output folders, .sous/out/<run> in the working folder `folder`, when the run is
- * done or failed and at sous discard (decision 77). A stopped or blocked run keeps them for the
- * resume.
+ * done and at sous discard (decision 77). A stopped, blocked or failed run keeps them, since a
+ * resume goes on there.
  */
 export const endOut = (folder: string, run: string): void => rmSync(join(folder, ".sous", "out", run), { recursive: true, force: true });
 

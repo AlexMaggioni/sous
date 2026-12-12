@@ -197,8 +197,8 @@ function finish(ctx: Ctx): boolean {
 
 /**
  * Writes how the run ended to its events, the overseer's entry.json and then its record, while the
- * run is still this worker's, and removes the output folders of a run that is done or failed. A
- * reader that sees the end in the record, such as sous wait, finds its events.
+ * run is still this worker's, and removes the output folders of a run that is done. A reader that
+ * sees the end in the record, such as sous wait, finds its events.
  */
 function end(ctx: Ctx, outcome: Exclude<Outcome, { kind: "idle" }>, signal: string | undefined): void {
   withRun(ctx.run, () => {
@@ -214,13 +214,14 @@ function end(ctx: Ctx, outcome: Exclude<Outcome, { kind: "idle" }>, signal: stri
       for (const event of events) emit(event);
     });
     // The overseer's entry ends with the run, when it is done or failed. A run that has no overseer
-    // entry has nothing to change. The run's output folders go then too (decision 77).
+    // entry has nothing to change.
     if (outcome.kind === "done" || outcome.kind === "failed") {
       updateEntry(ctx.run, OVERSEER, (file) => {
         file.endedAt = new Date().toISOString();
       });
-      endOut(ctx.record.folder, ctx.record.id);
     }
+    // The run's output folders go when it is done. A failed run keeps them, since a resume goes on there (decision 77).
+    if (outcome.kind === "done") endOut(ctx.record.folder, ctx.record.id);
     updateRecord(ctx.run, (r) => {
       r.status = outcome.kind;
       r.endedAt = new Date().toISOString();

@@ -223,10 +223,13 @@ test("an output schema that uses a keyword in a form 7.4 does not allow is a pro
     "  j: { maxLength: 1.5 }",
     "  k: { minItems: x }",
     "  l: { maxItems: -2 }",
+    "  n: { type: [] }",
+    "  o: { enum: [] }",
   ];
   const outputs = (lines: string[]) => `${A}    outputs:\n      v.json:\n        schema:\n${lines.map((line) => `          ${line}\n`).join("")}`;
   const { problems } = await checked(t, w(outputs(bad)));
-  const types = "one of object, array, string, number, integer, boolean and null, or a list of them";
+  const types = "one of object, array, string, number, integer, boolean and null, or a list of one or more of them";
+  const values = "a list of one or more values";
   const at = (place: string, keyword: string, value: string, form: string) => `The schema of output v.json of step a has \`${keyword}: ${value}\`${place ? ` in ${place}` : ""}. \`${keyword}\` takes ${form}.`;
   assert.deepEqual(problems, [
     at("properties.m", "properties", '{"verdict":false}', "an object whose every value is a schema, and a schema is always an object"),
@@ -235,13 +238,15 @@ test("an output schema that uses a keyword in a form 7.4 does not allow is a pro
     at("properties.c", "required", '"ship"', "a list of strings"),
     at("properties.d", "additionalProperties", "3", "true, false or a schema"),
     at("properties.e", "items", '[{"type":"string"}]', "one schema"),
-    at("properties.f", "enum", '"a"', "a list"),
+    at("properties.f", "enum", '"a"', values),
     at("properties.g", "minimum", '"1"', "a number"),
     at("properties.h", "maximum", "[9]", "a number"),
     at("properties.i", "minLength", "-1", "an integer of 0 or more"),
     at("properties.j", "maxLength", "1.5", "an integer of 0 or more"),
     at("properties.k", "minItems", '"x"', "an integer of 0 or more"),
     at("properties.l", "maxItems", "-2", "an integer of 0 or more"),
+    at("properties.n", "type", "[]", types),
+    at("properties.o", "enum", "[]", values),
   ]);
 
   const good = [
