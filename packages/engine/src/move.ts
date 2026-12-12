@@ -15,9 +15,12 @@ import { startOut } from "./scripts.js";
 import { emptyFrame, stepOf, type EntryState, type RunState, type Taking } from "./state.js";
 import { answered, capReason, notYet, type Received } from "./words.js";
 
-/** A tell, the person's answer, or the person's choice at an approval: the events a worker takes in for an entry. */
+/**
+ * A tell, an answer sent by a tell, or the person's choice at an approval: the events a worker takes
+ * in for an entry. The overseer's answers are the worker's own, so it takes them in as it writes them.
+ */
 export const forSeat = (event: EventView): event is Extract<EventView, { kind: "tell" | "answer" | "approved" }> =>
-  event.kind === "tell" || event.kind === "approved" || (event.kind === "answer" && event.by === "person");
+  event.kind === "tell" || event.kind === "approved" || (event.kind === "answer" && event.by !== "overseer");
 
 /** True when the entry is an approval step's that waits for the person's choice. */
 export const approving = (plan: Plan, entry: EntryState | undefined): entry is EntryState => !!entry && !entry.handed && stepOf(plan, entry.step)?.kind === "approval";
@@ -45,7 +48,7 @@ function approved(ctx: Ctx, entry: EntryState | undefined, event: Extract<EventV
   if (event.note !== undefined) writeMessage(ctx.run, entry.path, event.note);
 }
 
-/** Takes the tells, the person's answers and choices the worker has not seen into their entry. */
+/** Takes the tells, the answers sent by a tell and the choices the worker has not seen into their entry. */
 export function absorb(ctx: Ctx): void {
   const events = readEvents(ctx.run, ctx.state.seen).filter(forSeat);
   if (!events.length) return;

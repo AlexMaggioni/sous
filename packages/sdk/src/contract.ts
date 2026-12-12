@@ -305,7 +305,7 @@ export interface AnswerEvent extends EventBase {
   entry: string;
   /** The answer. */
   text: string;
-  /** "person", "overseer", or the entry path of the starter that answered its helper. */
+  /** "person", "overseer", or the entry path of the agent that answered: a helper's starter, or an agent's own tell (decision 105). */
   by: string;
 }
 
@@ -499,7 +499,7 @@ export interface TellRequest {
   entry?: string;
   /**
    * The entry path of the agent that sends it, from SOUS_ENTRY, for an agent's own `sous tell`.
-   * The tell event records it. The person's tell has none.
+   * The tell or answer event records it (decision 105). The person's tell has none.
    */
   by?: string;
 }

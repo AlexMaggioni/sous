@@ -76,8 +76,9 @@ function named(entries: EntryState[], wanted: string): EntryState | undefined {
 
 /**
  * Sends a message to the agent of an entry at work or asking. For an entry that asked, it is the
- * answer, and a run that waits for it goes on. A tell records `by`, the entry of the agent that sent
- * it. An answer is the person's, as the worker takes only those in. Gives the line a person reads.
+ * answer, and a run that waits for it goes on. A tell or an answer records `by`, the entry of the
+ * agent that sent it, and an answer with none is the person's (decision 105). Gives the line a
+ * person reads.
  */
 export function tellRun(home: HomePaths, id: string, request: TellRequest): string {
   const text = request.text.trim();
@@ -103,7 +104,7 @@ export function tellRun(home: HomePaths, id: string, request: TellRequest): stri
     }
     const path = entry!.path;
     const by = request.by === undefined ? {} : { by: request.by };
-    appendEvents(run, [entry!.asked ? { kind: "answer", frame: "", entry: path, text, by: "person" } : { kind: "tell", frame: "", entry: path, text, ...by }]);
+    appendEvents(run, [entry!.asked ? { kind: "answer", frame: "", entry: path, text, by: request.by ?? "person" } : { kind: "tell", frame: "", entry: path, text, ...by }]);
     if (status === "waiting") startWorker(home, id);
     if (status === "running" || status === "waiting") return `Sent to ${path}.`;
     return `Sent to ${path}. Run ${id} is ${status}, so the message waits for sous resume ${id}.`;
