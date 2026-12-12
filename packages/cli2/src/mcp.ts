@@ -67,7 +67,7 @@ export const MCP_TOOLS: Tool[] = [
       agent: { type: "string", description: "The agent that takes the prompt, by its name. Left out, the default agent of the settings, or a plain session when none is set." },
       hands_off: {
         type: "boolean",
-        description: "True when no person watches the run. A question then gets the reply that nobody is available, and the agent decides itself. An approval step still stops the run and waits for approve_run.",
+        description: "True to start a run in which a question gets the reply that nobody is available, and the agent decides itself. The run can still wait for a person: an approval step waits for approve_run, and when a step ends three turns in a row without calling handoff, sous asks what to do and tell_run answers.",
       },
     },
   ),

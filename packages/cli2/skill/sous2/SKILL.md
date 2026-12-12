@@ -95,9 +95,11 @@ to. `tell` without a question sends a message to the step at work. It reaches th
 turn at its next tool call. A stopped, blocked, failed or interrupted run keeps the message until
 `sous2 resume`. `sous2 stop <run>` stops a run, and `sous2 resume <run>` starts it again.
 
-`--hands-off` starts a run that asks no one: a question gets the reply that nobody is available,
-and the agent decides itself. `--overseer <agent>` sends each question to that agent instead. An
-approval still waits for the user, also in a hands-off run and in a run with an overseer.
+`--hands-off` starts a run in which a question gets the reply that nobody is available, and the
+agent decides itself. A hands-off run can still wait for the user, on an approval, or when sous asks
+about a step that ended three turns in a row without calling handoff. `--overseer <agent>` sends
+each question to that agent instead. An approval still waits for the user in a run with an
+overseer, and so does a question the overseer leaves three turns in a row with no answer.
 
 ## Writing a workflow
 
