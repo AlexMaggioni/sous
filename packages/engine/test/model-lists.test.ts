@@ -1,8 +1,9 @@
 // The server asks each program for its models at most once in five minutes, and whether someone is
-// logged in at most once a minute, and calls that come at the same time share the one answer
-// (decision 100). The unit tests drive offerReader with fake harnesses that count their lists, and
-// loginChecks with asks that count their calls. The catalog test runs the fakes through scripts
-// that log each launch, so it counts how often GET /catalog starts each program.
+// logged in at most once a minute, and calls that come at the same time share the one answer.
+// GET /doctor always asks afresh and keeps the new answer (decision 100). The unit tests drive
+// offerReader with fake harnesses that count their lists, and loginChecks with asks that count
+// their calls. The catalog test runs the fakes through scripts that log each launch, so it counts
+// how often GET /catalog and GET /doctor start each program.
 
 import assert from "node:assert/strict";
 import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -138,6 +139,18 @@ test("a login check that failed or timed out is not kept, so the next call asks 
   assert.equal(await checks("claude", "/bin/claude", async () => "no"), "no", "a check that threw is not kept");
 });
 
+test("an ask afresh skips the kept answer and keeps the new one for the next calls", async () => {
+  const checks = loginChecks();
+  assert.equal(await checks("claude", "/bin/claude", async () => "yes"), "yes");
+  assert.equal(await checks("claude", "/bin/claude", async () => "no", true), "no", "an ask afresh asks");
+  assert.equal(await checks("claude", "/bin/claude", async () => "yes"), "no", "the next call has the new answer");
+
+  const lists = modelLists();
+  assert.deepEqual(await lists("codex", "/bin/codex", async () => ["gpt-5.5"]), ["gpt-5.5"]);
+  assert.deepEqual(await lists("codex", "/bin/codex", async () => ["gpt-5.6"], true), ["gpt-5.6"]);
+  assert.deepEqual(await lists("codex", "/bin/codex", async () => ["gpt-5.7"]), ["gpt-5.6"]);
+});
+
 /** What a logged launch did: asked the version, asked about the login, or anything else, which lists the models. */
 const kindOf = (args: string) => (args === "--version" ? "version" : /^(auth|login) /.test(args) ? "login" : "models");
 
@@ -165,7 +178,7 @@ function countLaunches(w: World, folder: string): () => Record<Program, Record<s
   return () => ({ claude: launches("claude"), codex: launches("codex") });
 }
 
-test("two catalog calls in a row, and two at once, start each program once for its version, its models and its login, though each workflow names a model", async (t) => {
+test("two catalog calls in a row, and two at once, start each program once for its version, its models and its login, though each workflow names a model, and GET /doctor asks afresh for the catalog's next call", async (t) => {
   const w = world(t);
   write(w.projectDir, {
     ".sous/workflows/opus.yaml": "steps:\n  - id: a\n    prompt: Do a.\n    model: opus\n",
@@ -196,6 +209,14 @@ test("two catalog calls in a row, and two at once, start each program once for i
   assert.deepEqual([counts.claude.models, counts.codex.models], [1, 1], JSON.stringify(counts));
   assert.deepEqual([counts.claude.version, counts.codex.version], [1, 1], JSON.stringify(counts));
   assert.deepEqual([counts.claude.login, counts.codex.login], [1, 1], JSON.stringify(counts));
+
+  // GET /doctor asks each program afresh for its models and its login, and keeps the new answers,
+  // so the catalog's next call starts neither.
+  await client.doctor();
+  const afresh = inRow();
+  assert.deepEqual([afresh.claude.models, afresh.codex.models, afresh.claude.login, afresh.codex.login], [2, 2, 2, 2], JSON.stringify(afresh));
+  await client.catalog(project);
+  assert.deepEqual(inRow(), afresh, "the catalog's next call has the doctor's answers");
 
   // New scripts are new program files, so their lists and logins are not kept yet.
   const atOnce = countLaunches(w, "at-once");
