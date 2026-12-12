@@ -2357,3 +2357,43 @@ review rounds:
   is replaced. `check` now names it (decision 113). An installed `sous2` serves the page, which
   `packages/cli2/test/pack.test.ts` proves when run alone with `SOUS_PACK=1`, since it installs
   from the npm registry.
+
+### Slice 4
+
+A QA agent that wrote none of the code ran the gates on macOS, on Claude Code 2.1.346 with haiku
+at low effort. Slice 4's gates name no Codex part. Each script makes its own home and port and
+drives `sous2` through `SOUS`. The first pass, at 3b403a0e, passed gates 1, 3 and 4 and failed
+gate 2. The second pass, at 79fb6dfb after ticket 11b, passed all four.
+
+| Gate | Result | Rerun with | Log |
+| --- | --- | --- | --- |
+| 1 | Passed, 33 checks, on the second try | `bash docs/proof/steps/slice-4/gate-1.sh` | `gate-1.log` |
+| 2 | Passed, 26 checks, on the second pass | `bash docs/proof/steps/slice-4/gate-2.sh` | `gate-2.log` |
+| 3 | Passed, 31 checks | `bash docs/proof/steps/slice-4/gate-3.sh` | `gate-3.log` |
+| 4 | Passed, 34 checks | `bash docs/proof/steps/slice-4/gate-4.sh` | `gate-4.log` |
+
+In gate 1 the worker was killed with SIGKILL during the nested workflow's second step. After
+`sous2 resume` the run went on in the same child frame, at the same step, in the same Claude Code
+session, and ended done. Gate 1's first try of the second pass failed because the agent put the
+code in its handoff message as well as in its artifact, which its prompt did not ask for. That
+try is kept in `gate-1-try-1/`. In gate 3 the agent started two helpers, ended its turn, got both
+results and handed off. On the second pass one result came 0.29 s after the other, into the
+starter's running turn, and reached it once. In gate 4 the person approved a helper by its frame
+path, and the refusals of `off` and `max` matched decision 116 word for word.
+
+What the first pass found, and what changed:
+
+- Gate 2 failed. The exit 3 line of `sous2 wait` held the question without its entry path.
+  Decision 117 makes it print each wait as `status` does.
+- In gate 3's first try, a helper's result reached the starter's turn as it ended. sous closed
+  Claude Code's input, Claude Code cut the starter's handoff call, and sous sent the result again
+  as a new turn. `gate-3-try-1/` holds that run. Decision 118 keeps the adapter reading while a
+  message it sent is pending. The probe in `ticket-11b/` made the race happen in ten runs on real
+  Claude Code: the message went twice and the call was cut in ten of ten before the fix, and in
+  none after it.
+- sous's transcript dropped the note before a helper's result that started a turn. Decision 119
+  keeps it.
+
+Ticket 11b fixed all three and landed at 79fb6dfb after two review rounds. Section 16 records one
+risk the QA found in gate 1: Claude Code's Bash shell runs in a process group of its own, outside
+the worker's.
