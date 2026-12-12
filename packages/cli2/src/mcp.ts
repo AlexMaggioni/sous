@@ -38,8 +38,7 @@ export interface Tool {
 }
 
 const RUN: Property = { type: "string", description: "The run's id, such as 20261210-101500-3f9a, as start_run or list_runs gave it." };
-const PROJECT: Property = { type: "string", description: "The project folder, as an absolute path. Left out, the folder sous mcp runs in." };
-const ENTRY: Property = { type: "string", description: "The entry path, such as build.1. Left out, the one entry that waits, when there is one." };
+const PROJECT: Property = { type: "string", description: "The project folder, as an absolute path. Left out, the folder sous2 mcp runs in." };
 const STATUSES = ["running", "waiting", "done", "failed", "stopped", "interrupted", "blocked"];
 
 const tool = (name: string, description: string, properties: Record<string, Property>, required: string[] = []): Tool => ({
@@ -65,8 +64,11 @@ export const MCP_TOOLS: Tool[] = [
       workflow: { type: "string", description: "The workflow's name, as list_workflows gives it, or its file's path." },
       inputs: { type: "object", description: "The workflow's inputs, by name, such as { \"ticket\": \"Fix the empty count\" }.", additionalProperties: { type: "string" } },
       prompt: { type: "string", description: "The task for one agent, when no workflow is named." },
-      agent: { type: "string", description: "The agent that takes the prompt, by its name. Left out, the default agent." },
-      hands_off: { type: "boolean", description: "True when no person watches the run: questions and approvals go to the overseer agent." },
+      agent: { type: "string", description: "The agent that takes the prompt, by its name. Left out, the default agent of the settings, or a plain session when none is set." },
+      hands_off: {
+        type: "boolean",
+        description: "True when no person watches the run. A question then gets the reply that nobody is available, and the agent decides itself. An approval step still stops the run and waits for approve_run.",
+      },
     },
   ),
   tool(
@@ -74,27 +76,36 @@ export const MCP_TOOLS: Tool[] = [
     "Lists the runs as JSON rows, each with its id, its status, its title and what waits. Left out, the project and the status list every run.",
     { project: { type: "string", description: "Only the runs of this project folder, as an absolute path." }, status: { type: "string", description: "Only the runs with this status.", enum: STATUSES } },
   ),
-  tool("get_run", "Gives a run as JSON: its status, where each step is, what waits for an answer or an approval, its last events and its result.", { run: RUN }, ["run"]),
+  tool("get_run", "Gives a run as JSON: its status, where each step is, what waits for an answer or an approval, its events and its result.", { run: RUN }, ["run"]),
   tool(
     "wait_run",
-    "Waits until the run is done, failed, stopped or blocked, or until something in it waits for an answer or an approval, or until the timeout passes. Gives the run's status, result, waits, artifacts and scripts as JSON.",
+    "Waits until the run is done, failed, stopped, interrupted or blocked, or until something in it waits for an answer or an approval, or until the timeout passes. Gives the run's status, result, waits, artifacts and scripts as JSON.",
     { run: RUN, timeout_seconds: { type: "number", description: `The most seconds to wait. Left out, ${WAIT_SECONDS}. At most ${WAIT_MOST}. The status is running when it passed.` } },
     ["run"],
   ),
   tool(
     "tell_run",
-    "Answers the question of a step that asked, or sends a message to the step at work, which reads it in its next turn. Says which entry got it.",
-    { run: RUN, text: { type: "string", description: "The answer or the message." }, entry: ENTRY },
+    "Answers the question of an entry that asked, or sends a message to an entry at work. The message reaches the agent's running turn at its next tool call. Says which entry got it. A stopped, blocked, failed or interrupted run keeps the message until resume_run.",
+    {
+      run: RUN,
+      text: { type: "string", description: "The answer or the message." },
+      entry: { type: "string", description: "The entry path, such as build.1. Left out, the one entry at work or asking. With several, the call is refused with their list." },
+    },
     ["run", "text"],
   ),
   tool(
     "approve_run",
     "Picks an exit of the approval that waits, with a note for the step it goes to. Says which exit it chose. wait_run lists the exits of each approval.",
-    { run: RUN, exit: { type: "string", description: "The exit's name. Left out, the approval's first exit." }, note: { type: "string", description: "A note for the step the exit goes to." }, entry: ENTRY },
+    {
+      run: RUN,
+      exit: { type: "string", description: "The exit's name. Left out, the approval's first exit." },
+      note: { type: "string", description: "A note for the step the exit goes to." },
+      entry: { type: "string", description: "The approval's entry path, such as ship.1. Left out, the approval that waits." },
+    },
     ["run"],
   ),
-  tool("stop_run", "Stops a run, as `sous stop` does. Its folder and its sessions stay, and resume_run starts it again.", { run: RUN }, ["run"]),
-  tool("resume_run", "Starts a stopped, failed, interrupted or blocked run again from where it was, as `sous resume` does.", { run: RUN }, ["run"]),
+  tool("stop_run", "Stops a run, as `sous2 stop` does. Its folder and its sessions stay, and resume_run starts it again.", { run: RUN }, ["run"]),
+  tool("resume_run", "Starts a stopped, failed, interrupted or blocked run again from where it was, as `sous2 resume` does.", { run: RUN }, ["run"]),
   tool("list_artifacts", "Lists the files the run's steps saved, as JSON: each with its entry, its file name, its path and its size in bytes.", { run: RUN }, ["run"]),
   tool(
     "read_artifact",

@@ -6,10 +6,10 @@ description: Start, follow and answer sous2 runs, and write their workflow files
 # sous2
 
 `sous2` runs agent sessions in the background on this machine. A workflow file lists the steps,
-each step is a session of an agent, a script, an approval or another workflow, and the run moves
-from step to step until it is done. That whole job is a run. Treat a run like a subagent you
-started, with two differences: it keeps going after this session ends, and it can stop to ask the
-user a question or to wait for their approval.
+each step is a session of an agent, a script, an approval, another workflow or parallel branches,
+and the run moves from step to step until it is done. That whole job is a run. Treat a run like a
+subagent you started, with two differences: it keeps going after this session ends, and it can
+stop to ask the user a question or to wait for their approval.
 
 A run outlives this session, so what you remember of one may be out of date. Read
 `sous2 status --json` before you say anything about the user's runs. `sous2 help` lists every
@@ -25,7 +25,8 @@ send the work back. A quick question or a small edit is faster in this session.
   the agents.
 - A workflow the project has: `sous2 run <workflow> --<input> <value>`.
 - One agent on one task: `sous2 run "<prompt>"`, or `sous2 run "<prompt>" --agent <name>`.
-- No workflow yet: `sous2 init` writes a working one, `ticket`, with its agents and a test script.
+- No workflow yet: `sous2 init` writes a working one, `ticket`, with its agents, a test script and
+  the workflow `wrap-up` it calls.
 
 The first word of `run` is a workflow when the project or the home has a workflow by that name, or
 when it is the path of a workflow file. Any other words are a prompt, even with a slash in them.
@@ -52,7 +53,7 @@ workflow says `place: folder` or you pass `--place folder`.
    | Code | The run |
    | --- | --- |
    | 0 | is done. stdout holds the last step's message. |
-   | 1 | failed. stderr says why. |
+   | 1 | failed, or its worker ended without saying how. stderr says why. |
    | 2 | was a wrong call, such as a run id that does not exist. |
    | 3 | waits for the user: a question or an approval. stdout says what. |
    | 4 | was stopped. |
@@ -87,11 +88,13 @@ sous2 approve <run> --exit revise --note "Split step 3 in two."
 ```
 
 Left out, `--exit` is the approval's first exit. Never approve for the user unless they told you
-to. `tell` without a question sends a message to the step at work, which reads it in its next
-turn. `sous2 stop <run>` stops a run, and `sous2 resume <run>` starts it again.
+to. `tell` without a question sends a message to the step at work. It reaches the agent's running
+turn at its next tool call. A stopped, blocked, failed or interrupted run keeps the message until
+`sous2 resume`. `sous2 stop <run>` stops a run, and `sous2 resume <run>` starts it again.
 
-`--hands-off` starts a run that asks no one: a question gets the answer that nobody is
-available. `--overseer <agent>` sends each question to that agent instead.
+`--hands-off` starts a run that asks no one: a question gets the reply that nobody is available,
+and the agent decides itself. `--overseer <agent>` sends each question to that agent instead. An
+approval still waits for the user, also in a hands-off run and in a run with an overseer.
 
 ## Writing a workflow
 
@@ -138,7 +141,8 @@ steps:
 - `handoff` scripts run when the agent hands off. The first one that fails refuses the handoff,
   and the agent reads the script's output and goes on in the same turn.
 - `max_entries` caps how many times a run enters a step, so a loop cannot run forever.
-- `defaults` sets `model`, `effort` or `harness` for every step, and a step can set its own.
+- `defaults` sets the settings of every agent step, such as `agent`, `model`, `effort` or
+  `harness`, and a step can set its own.
 
 Run `sous2 check <workflow>` after each change. It names each problem, then each warning, and a
 workflow with a problem does not start.
