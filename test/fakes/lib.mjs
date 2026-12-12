@@ -17,6 +17,9 @@
 //               delayMs    wait this long before answering
 //               initDelayMs  Claude only: wait this long between command_lifecycle started and
 //                          the turn's init. Claude Code 2.1.332 took about five seconds.
+//               queuedDelayMs  Claude only: the program takes in a message this rule matches
+//                          this long after the message arrives, so its command_lifecycle queued
+//                          frame comes that late.
 //               hold       wait until a file of this name exists next to FAKE_LOG, or until
 //                          the request is interrupted
 //               fail       fail with this message
@@ -628,7 +631,7 @@ function decideRule(program, prompt, schema, context) {
     break;
   }
   const rule = picked?.rule ?? {};
-  const out = { rule: picked?.index ?? null, noHooks: rule.hooks === false, delayMs: rule.delayMs ?? 0, initDelayMs: rule.initDelayMs ?? 0, hold: rule.hold, usage: rule.usage, approval: rule.approval, listTools: rule.listTools === true, tool: rule.tool, notSteerable: rule.notSteerable, noSteer: rule.noSteer === true, mark: rule.mark, stop: rule.stop, errorInfo: rule.errorInfo, goal: rule.goal, turnCalls: rule.turnCalls, goalGap: rule.goalGap, turnDelayMs: rule.turnDelayMs, startDelayMs: rule.startDelayMs, pauseFails: rule.pauseFails === true, lateInterrupt: rule.lateInterrupt === true, lateReply: rule.lateReply === true, ask: rule.ask, files: rule.files, run: rule.run, calls: Array.isArray(rule.calls) ? rule.calls : undefined, subagent: rule.subagent && typeof rule.subagent === "object" ? rule.subagent : undefined, backgroundShell: rule.backgroundShell && typeof rule.backgroundShell === "object" ? rule.backgroundShell : undefined, compacts: rule.compacts === true, uuids: rule.uuids, sleep: rule.sleep && typeof rule.sleep === "object" ? rule.sleep : undefined };
+  const out = { rule: picked?.index ?? null, noHooks: rule.hooks === false, delayMs: rule.delayMs ?? 0, initDelayMs: rule.initDelayMs ?? 0, queuedDelayMs: rule.queuedDelayMs ?? 0, hold: rule.hold, usage: rule.usage, approval: rule.approval, listTools: rule.listTools === true, tool: rule.tool, notSteerable: rule.notSteerable, noSteer: rule.noSteer === true, mark: rule.mark, stop: rule.stop, errorInfo: rule.errorInfo, goal: rule.goal, turnCalls: rule.turnCalls, goalGap: rule.goalGap, turnDelayMs: rule.turnDelayMs, startDelayMs: rule.startDelayMs, pauseFails: rule.pauseFails === true, lateInterrupt: rule.lateInterrupt === true, lateReply: rule.lateReply === true, ask: rule.ask, files: rule.files, run: rule.run, calls: Array.isArray(rule.calls) ? rule.calls : undefined, subagent: rule.subagent && typeof rule.subagent === "object" ? rule.subagent : undefined, backgroundShell: rule.backgroundShell && typeof rule.backgroundShell === "object" ? rule.backgroundShell : undefined, compacts: rule.compacts === true, uuids: rule.uuids, sleep: rule.sleep && typeof rule.sleep === "object" ? rule.sleep : undefined };
   if (rule.exit !== undefined) return { ...out, kind: "exit", code: rule.exit };
   if (rule.limit) return { ...out, kind: "limit", resetsAt: rule.limit.resetsAt, resetsIn: rule.limit.resetsIn, first: rule.limit.first === true, silent: rule.limit.silent === true };
   if (rule.auth) return { ...out, kind: "auth" };

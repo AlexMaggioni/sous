@@ -52,6 +52,7 @@ async function withServer(body: (server: SousServer) => Promise<void>, tools?: s
 /** The fields of the fake's log lines these tests read. */
 interface Line {
   argv?: string[];
+  prompt?: string;
   pid?: number;
   tools?: string[] | null;
   own?: boolean;
@@ -477,6 +478,39 @@ describe("a Claude Code step whose program starts subagents", () => {
     assert.ok(
       history.some((entry) => entry.role === "assistant" && entry.text === "Told."),
       "the tell's turn is not in the history",
+    );
+  });
+
+  test("a tell sent just before the grace ends is delivered, though Claude Code queues it after the grace, and its turn gives the step's answer", async () => {
+    const TOLD = "Also check sub.";
+    // The program's own turn comes after the grace, and Claude Code takes the tell in 500 ms after
+    // it arrives, so the tell's queued frame comes after the grace too.
+    const c = fakeCase(ROOT, "claude", [
+      { match: "^Check", calls: [], answer: "Started a helper.", subagent: { ...BACKGROUND, ownTurn: { answer: "The helper finished.", delayMs: GRACE_MS + 1000 } } },
+      { match: "^Also", calls: [], answer: "Told.", queuedDelayMs: 500 },
+    ]);
+    const harness = createHarness("claude", c.options);
+    let send: Steer | undefined;
+    let told: Promise<SteerOutcome> | undefined;
+    const { events } = recorder();
+    const record = events.subagent!;
+    events.steer = (seam) => {
+      if (seam) send = seam;
+    };
+    // The grace starts once the subagent's end is read. The tell goes in 100 ms before it ends.
+    events.subagent = (event) => {
+      record(event);
+      if (event.ended) setTimeout(() => (told = send?.(TOLD, "tell-1")), GRACE_MS - 100);
+    };
+    const result = await harness.run(c.step({ prompt: "Check add." }), events);
+    assert.ok(told, "the tell was never sent");
+    assert.equal(await told, "delivered");
+    assert.equal(result.text, "Told.");
+    assert.equal(result.ownTurns, 1);
+    assert.deepEqual(
+      turnLines(c).map((line) => line.prompt),
+      ["Check add.", TOLD],
+      "the program did not run the tell's turn once, after the step's",
     );
   });
 

@@ -15,7 +15,8 @@
 // turn is queued, and the turn reads it after its current tool call. Each message with a uuid
 // gets command_lifecycle frames (queued, started, completed), and the result lists the uuids the
 // turn read in user_message_uuids. A message the turn never read starts a turn of its own after
-// the result. A message with priority now or later stops the fake with an error, since sous never
+// the result. A rule's queuedDelayMs holds back the intake of a message it matches, with its queued
+// frame. A message with priority now or later stops the fake with an error, since sous never
 // sends one. Each session keeps the user messages it read in claude-sessions/<id>, one per line.
 // --fork-session copies the parent's messages to the new session first. `claude --resume <id>`
 // with no stream is a person at a terminal: it adds the person's line and exits. Its log line keeps
@@ -987,6 +988,19 @@ function onUser(message) {
     process.stderr.write(`fake claude: a user message came with priority ${message.priority}. "now" aborts the turn and "later" starts a second one, so sous must send "next".\n`);
     process.exit(70);
   }
+  const { queuedDelayMs } = intakeRule(message);
+  if (queuedDelayMs) setTimeout(() => takeIn(message), queuedDelayMs);
+  else takeIn(message);
+}
+
+/** The rule fields that say how the program takes in a message, from the rule its text matches. */
+function intakeRule(message) {
+  const system = state.init.appendSystemPrompt ?? flags["append-system-prompt"];
+  return decide("claude", promptText(message), undefined, { session: sessionId, system: typeof system === "string" ? system : "", last: promptTexts(message).at(-1) ?? "", model: state.model ?? null });
+}
+
+/** Queues a message sent into the running turn, or runs it as a turn of its own after the turns before it. */
+function takeIn(message) {
   if (message.uuid) lifecycle(message.uuid, "queued");
   if (state.turn && message.priority === "next") {
     steerLine(message, "queued");
