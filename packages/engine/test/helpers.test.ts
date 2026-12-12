@@ -268,12 +268,15 @@ test("a helper is a saved workflow with inputs, an agent, a workflow file or a p
 test("a helper's question goes to its starter, which answers with tell", async (t) => {
   const w = world(t, [
     { match: "Implement the ticket\\.$", calls: [start("scout", "Find the parser.")] },
-    { match: "Find the parser\\.$", calls: [ask("Which parser, the old or the new?")] },
+    { match: "Find the parser\\.$", hold: "scout-go", calls: [ask("Which parser, the old or the new?")] },
     { match: "asks the question below", calls: [tell("scout", "The new one.")] },
     { match: "which started you, answered:", calls: [handoff("The new parser is in src/new.ts.")] },
     { match: "The helper scout is done", calls: [handoff("Done.")] },
   ]);
   const { id } = startRun(w.home, TICKET, { project: w.projectDir });
+  // The question starts a turn of its own only when the starter's first turn has ended.
+  await w.until("the starter's first turn to end", () => starterOf(w, id)?.turn === 1 && !starterOf(w, id)?.running);
+  release(w, "scout-go");
   assert.equal(await w.settled(id), "done");
   assert.equal(w.record(id).result, "Done.");
 
@@ -301,12 +304,15 @@ test("a helper's question goes to its starter, which answers with tell", async (
 test("in a hands-off run, the starter reads that it decides the answer", async (t) => {
   const w = world(t, [
     { match: "Implement the ticket\\.$", calls: [start("scout", "Find the parser.")] },
-    { match: "Find the parser\\.$", calls: [ask("Which parser?")] },
+    { match: "Find the parser\\.$", hold: "scout-go", calls: [ask("Which parser?")] },
     { match: "asks the question below", calls: [tell("scout", "The new one.")] },
     { match: "which started you, answered:", calls: [handoff("Found.")] },
     { match: "The helper scout is done", calls: [handoff("Done.")] },
   ]);
   const { id } = startRun(w.home, TICKET, { project: w.projectDir, handsOff: true });
+  // The question starts a turn of its own only when the starter's first turn has ended.
+  await w.until("the starter's first turn to end", () => starterOf(w, id)?.turn === 1 && !starterOf(w, id)?.running);
+  release(w, "scout-go");
   assert.equal(await w.settled(id), "done");
   assert.equal(
     noteOf(turnOf(w, "Which parser?")),
@@ -317,13 +323,18 @@ test("in a hands-off run, the starter reads that it decides the answer", async (
 test("the person may answer a helper's question first, and the starter's later tell finds the helper ended", async (t) => {
   const w = world(t, [
     { match: "Implement the ticket\\.$", calls: [start("scout", "Find the parser.")] },
-    { match: "Find the parser\\.$", calls: [ask("Which parser?")] },
+    { match: "Find the parser\\.$", hold: "scout-go", calls: [ask("Which parser?")] },
     { match: "asks the question below", hold: "starter-go", calls: [tell("scout", "The old one.")] },
     { match: "The person answered:", calls: [handoff("Found the new one.")] },
     { match: "^Continue, or call handoff", calls: [handoff("Done.")] },
   ]);
   const { id } = startRun(w.home, TICKET, { project: w.projectDir });
+  // The question starts a turn of its own only when the starter's first turn has ended.
+  await w.until("the starter's first turn to end", () => starterOf(w, id)?.turn === 1 && !starterOf(w, id)?.running);
+  release(w, "scout-go");
   await w.until("the helper to ask", () => readState(w.run(id)).frames["implement.1/~scout"]?.current?.asked?.to === "starter");
+  // The person answers once the starter's turn for the question runs, so the starter has the question first.
+  await w.until("the starter's turn for the question to run", () => starterOf(w, id)?.turn === 2 && starterOf(w, id)?.running === true);
   assert.equal(tellRun(w.home, id, { entry: "implement.1/~scout/main.1", text: "The new one." }), "Sent to implement.1/~scout/main.1.");
   await w.until("the helper to end", () => helperEvents(w, id).some((event) => event[3] === "ended"));
   release(w, "starter-go");
