@@ -1836,6 +1836,10 @@ Each choice the scope left open, the option taken, and why.
      <folder>." (decision 103), and Start then lists no workflows of that project. When every
      project is gone, a workflow page's Start section reads "The folder of every project is gone."
      in place of "No project has a run yet.", with the same "Start it in a folder" link.
+113. A placeholder is `{{name}}`, with optional spaces inside the braces, as `{{ name }}`. Any other
+     text between `{{` and `}}`, such as `{{ inputs.word }}`, is a problem that `sous check` names
+     as "<text> is no input of this workflow. Write {{<input>}}.", and a run refuses to start with
+     it, as with any other problem.
 
 ## 16. Risks and what is left out
 
@@ -2243,3 +2247,45 @@ first try of gate 5 failed on a fault in the proof script, which read the handof
 runs as one. `gate-5-try-1.log` says so.
 
 Codex part to run once its limit resets: gate 2 with `bash docs/proof/steps/slice-2/gate-2.sh`.
+
+### Slice 3
+
+A new QA agent that wrote none of the code ran the gates on macOS at d4039c2f, on Claude Code
+2.1.346 with haiku at low effort. Each script makes its own home, names its own port and drives
+`sous2` through `SOUS`. Slice 3's gates name no Codex part. Codex still refused with its usage
+limit, in `docs/proof/steps/slice-3/codex-check.log`.
+
+| Gate | Result | Rerun with | Log |
+| --- | --- | --- | --- |
+| 1 | Passed, 53 checks | `bash docs/proof/steps/slice-3/gate-1.sh` | `gate-1.log` |
+| 2 | Passed, 39 checks | `bash docs/proof/steps/slice-3/gate-2.sh` | `gate-2.log` |
+| 3 | Passed, 166 checks | `bash docs/proof/steps/slice-3/gate-3.sh` | `gate-3.log` |
+| 4 | Passed, 22 checks | `bash docs/proof/steps/slice-3/gate-4.sh` | `gate-4.log` |
+| 5 | Passed, 21 checks | `bash docs/proof/steps/slice-3/gate-5.sh` | `gate-5.log` |
+| 6 | Passed, 116 checks | `bash docs/proof/steps/slice-3/gate-6.sh` | `gate-6.log` |
+| 7 | Passed, 45 checks | `bash docs/proof/steps/slice-3/gate-7.sh` | `gate-7.log` |
+| 8 | Passed, 22 checks | `bash docs/proof/steps/slice-3/gate-8.sh` | `gate-8.log` |
+
+In gate 2 the server was killed once with SIGKILL and once with SIGTERM. Both runs went on to
+their end each time, and the next command started a new server that saw them. In gate 3 `wait`
+exited with each code from 0 to 6, and `join` ran in a terminal driven by `expect`. In gate 4 a
+`claude -p` on haiku, allowed only the `sous2` MCP tools, made the four calls in order. In gate 5
+the example of 10.3, copied as written, ran against the packed SDK and type-checks. In gate 6 axe
+found nothing at 1440 and 375 pixels in both themes. In gate 7 each of five runs wrote one line to
+`SOUS_NOTIFY_LOG`, and with it unset a stand-in `osascript` first on the server's `PATH` was
+called once for each of three runs. In gate 8 the time from the install's start to the first step
+at work was 15.8 seconds. `gate-8-bar-1.log` shows the same check fail with a bar of one second.
+
+The same day a second QA agent changed the scripts of slices 1 and 2 to drive `sous2`, since the
+dev command was gone, and ran each once more. All sixteen passed on Claude Code, with the same
+counts as before, in the logs named `gate-<m>-sous2.log` (or `gate-<m>-on-claude-sous2.log`).
+Gate 10 of slice 1 reads each plan from a run whose project setup fails on purpose, since `sous2`
+has no `plan` command. Every check on the settings is unchanged. The Codex parts of slice 1's
+gates 2 and 11 and of slice 2's gate 2 still wait for the limit.
+
+QA found two faults that no gate names. Ticket 9b fixes them:
+
+- The packed `@sous-run/cli2` carries no page, so an installed `sous2` answers 503 on `GET /`.
+  9.1 says the packed CLI finds the page's build in its own package.
+- `{{ inputs.word }}` in a prompt passes `check` and reaches the agent unchanged. Only `{{word}}`
+  is replaced (decision 113).
