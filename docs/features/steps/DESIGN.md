@@ -1789,7 +1789,8 @@ Each choice the scope left open, the option taken, and why.
      person's working `sous` skill stays as it is. The switch renames it `sous`.
 107. After three turns in a row that end with no accepted handoff and no question, the entry
      waits for the person, with the question "<entry> ended three turns in a row without calling
-     handoff. Tell it what to do, or stop the run." A tell answers it and starts the count over.
+     handoff. Tell it what to do, or stop the run." A tell answers it and starts the count over,
+     and so does a tell that steers a turn.
      Today's engine sends "Continue" with no end, which costs a turn each time. This is not a
      limit on time or spend: it stops a loop only the person can untangle.
 108. A resume writes a status event, so the log shows the run running again.
