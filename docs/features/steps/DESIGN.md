@@ -1796,8 +1796,10 @@ Each choice the scope left open, the option taken, and why.
      handoff. Tell it what to do, or stop the run." Only sous's own prompts keep the count going.
      A turn whose prompt holds the step's task, a message or an answer counts as the first of a
      new count, so kept tells read one by one never count against the agent. A tell that steers
-     a turn also makes that turn the first, and so does a turn the person cuts to join the
-     session, since the person spoke to the agent there. A turn cut by a stop or a usage limit
+     a turn also makes that turn the first. A join starts the count over, since the person spoke
+     to the agent there: the first whole turn after the person leaves is the first of a new
+     count, whether the join cut a turn or came while the run was at rest. A turn cut by a stop
+     or a usage limit
      adds nothing, and one whose prompt held a message still starts a new count. In a hands-off
      run, a question that nobody answers does not stop the count, so an agent that asks every
      turn still ends in this wait. sous asks this question itself: the question event and the
