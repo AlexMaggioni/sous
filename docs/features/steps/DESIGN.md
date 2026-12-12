@@ -1936,6 +1936,14 @@ Each choice the scope left open, the option taken, and why.
      wait exits 2 with "Name the entry. These approvals wait: a, b." A helper whose workflow has
      a parallel step is refused at `start`, with 8.2's words, when the starter's folder is no
      git repository with a commit.
+124. A git branch the run did not make holds its name, as a frame does under decision 122: a new
+     worktree whose `sous/<name>` branch already exists takes the next number. So a resume
+     never takes up, and `discard` never deletes, a branch the run did not make. A helper that
+     waits for the person's approval holds its worktree's name from the moment the approval is
+     asked, so the approval names the folder and branch the helper gets. A refused helper keeps
+     the line, and `discard` passes over a line whose folder and branch were never made. Paths
+     the engine joins with what git prints are resolved with the disk's own case as well as
+     through symlinks, so a project named in another case on macOS still gets its worktree.
 
 ## 16. Risks and what is left out
 
