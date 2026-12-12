@@ -257,3 +257,29 @@ test("story 11: sous tell reaches an agent while its turn runs, and the program 
   assert.match((await w.sous("status", id)).stdout, /#2 person -> agent \(delivered mid-turn\): Keep the audit logs\./);
   assert.equal(readThread(run).length, 3);
 });
+
+test("sous tell sent as the turn ends with no more calls reaches the agent once, in the turn Claude Code runs for it, and is not sent again", async (t) => {
+  // The turn reads no message after the tell: it makes no call once held, so Claude Code runs the
+  // message as a turn of its own right after the result. That turn belongs to the agent's turn.
+  // calls: [] keeps the fake from calling report by itself, which would read the message.
+  const w = world(t, [
+    { match: "^Clean up the logs\\.$", hold: "go", calls: [], answer: "Done." },
+    { match: "^Keep the audit logs\\.$", calls: [handoff("Cleaned up, and kept the audit logs.")] },
+  ]);
+  const id = await start(w, "Clean up the logs.");
+  const run = runOf(w, id);
+  await w.until("the program to read the brief", () => readMessages(run)[0]?.read === true);
+
+  const told = await w.sous("tell", id, "Keep the audit logs.");
+  assert.equal(told.code, 0, told.stdout + told.stderr);
+  await w.until("the message to reach the program", () => w.log().some((line) => (line.steer as { text?: string } | undefined)?.text === "Keep the audit logs." && line.state === "queued"));
+  writeFileSync(join(w.dir, "go"), "");
+
+  const ended = await w.sous("wait", id);
+  assert.equal(ended.code, 0, ended.stdout + ended.stderr);
+  assert.equal(ended.stdout.trim(), "Cleaned up, and kept the audit logs.");
+  assert.deepEqual(w.turns().map((line) => line.prompt), ["Clean up the logs.", "Keep the audit logs."], "the message was sent again as a new turn");
+  const sessionId = w.turns()[0]!.sessionId!;
+  assert.deepEqual(sessionTexts(w, sessionId), ["Clean up the logs.", "Keep the audit logs."], "the agent got the message more than once");
+  assert.deepEqual(readMessages(run).filter((message) => message.text === "Keep the audit logs.").map((message) => message.read), [true], "the message was not marked read");
+});
