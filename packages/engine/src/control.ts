@@ -8,11 +8,15 @@
 // worker, which writes the stop itself. When a resume starts another worker meanwhile, the stop
 // looks again and signals that one too, so the run never shows stopped with a worker alive. Of a
 // stop and a resume at once, the stop wins.
+//
+// A hold given while no worker runs starts the held entry's count of turns with no handoff over in
+// state.json, since the person speaks to the agent in the session (decision 107). A worker that
+// runs does this itself when it gives the hold.
 
 import type { ApproveRequest, HoldAnswer, HoldRequest, ReleaseRequest, ResumeRequest, TellRequest } from "@sous-run/sdk";
 import { isEntryPath, readEntry } from "./entries.js";
 import { Missing, Problem, Usage } from "./errors.js";
-import { appendEvents, readEvents } from "./events.js";
+import { appendEvents, change, readEvents } from "./events.js";
 import { keptEnv, type HomePaths } from "./home.js";
 import { alive } from "./lock.js";
 import { openApproval } from "./move.js";
@@ -324,9 +328,22 @@ export async function holdEntry(home: HomePaths, id: string, request: HoldReques
     if (hold?.entry === path && hold.pid === request.pid) return path;
     const worker = shownStatus(now) === "running" && state.frames[""]?.current?.path === path;
     writeHold(run, { entry: path, pid: request.pid, ...(worker ? {} : { given: true as const }) });
+    if (!worker) startOver(run, path);
     return path;
   });
   return { given: await heldGiven(home, id, path, request.pid, Date.now() + waitMs) };
+}
+
+/**
+ * Starts the count of turns with no handoff of entry `path` over, when it is the entry at work, for
+ * a hold given while no worker runs (decision 107). Called under the run's lock.
+ */
+function startOver(run: RunPaths, path: string): void {
+  const current = readState(run).frames[""]?.current;
+  if (current?.path !== path || current.bare === undefined) return;
+  change(run, (state) => {
+    delete state.frames[""]!.current!.bare;
+  });
 }
 
 /**
@@ -345,7 +362,9 @@ async function heldGiven(home: HomePaths, id: string, path: string, pid: number,
     if (shownStatus(recordOf(home, id)) !== "running") {
       withRun(run, () => {
         const now = readHold(run);
-        if (mine(now)) writeHold(run, { ...now!, given: true });
+        if (!mine(now)) return;
+        writeHold(run, { ...now!, given: true });
+        startOver(run, path);
       });
       continue;
     }

@@ -98,7 +98,7 @@ export function updateRecord(run: RunPaths, change: (record: RunRecord) => void)
 /** The run's state, or the state of a run that has entered no step. */
 export const readState = (run: RunPaths): RunState => readJson<RunState>(run.state) ?? emptyState();
 
-/** Writes the run's state. Only the worker calls it, under the run's lock, through events.ts. */
+/** Writes the run's state, under the run's lock, through events.ts: the worker, and a hold given while no worker runs. */
 export const writeState = (run: RunPaths, state: RunState): void => writeJson(run.state, state);
 
 /** Who holds an entry's session in a terminal (sous join), from hold.json. */

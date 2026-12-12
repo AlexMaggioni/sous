@@ -86,7 +86,8 @@ export function appendEvents(run: RunPaths, events: NewEvent[]): EventView[] {
 
 /**
  * Changes the run's state under its lock, with the events the change makes, and gives what `edit`
- * gives. An edit that throws writes nothing. Only the worker calls it, since state.json is its alone.
+ * gives. An edit that throws writes nothing. Only the worker calls it, since state.json is its alone,
+ * and a hold given while no worker runs, which starts an entry's count over (decision 107).
  */
 export function change<T>(run: RunPaths, edit: (state: RunState, emit: Emit) => T): T {
   return withRun(run, () => {

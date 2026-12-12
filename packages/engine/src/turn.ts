@@ -15,11 +15,11 @@
 // After three turns of an entry in a row that end with no accepted handoff and no question, the
 // third "Continue" is not sent: sous asks the person about the entry (decision 107). Only sous's own
 // prompts keep the count going. A turn whose prompt holds the task, a message or an answer, or that
-// reads a steered tell, is the first of a new count, and the worker starts the count over when the
-// person joins the session (worker.ts). The overseer counts its turns with no answer the same way,
-// and after the third, sous gives the question to the person on behalf of the entry that asked. A
-// turn that did not end well, such as a cut one, adds nothing, but one that would be the first of a
-// new count starts the count over.
+// reads a steered tell, is the first of a new count, and a join of the session starts the count
+// over (worker.ts, or control.ts while no worker runs). The overseer counts its turns with no
+// answer the same way, and after the third, sous gives the question to the person on behalf of the
+// entry that asked. A turn that did not end well, such as a cut one, adds nothing, but one that
+// would be the first of a new count starts the count over.
 //
 // The entry's entry.json adds up each turn's tokens and its own cost, the session's reported cost
 // less the last one the state keeps for the session. The overseer's input.md gets its note and
