@@ -43,6 +43,12 @@ export interface EntryFile {
   endedWith?: string[];
 }
 
+/** An entry path: parts of <step>.<n>, a branch id or ~<name>, joined by /. */
+const ENTRY = /^(?:[A-Za-z0-9_-]+(?:\.\d+)?|~[A-Za-z0-9_-]+)(?:\/(?:[A-Za-z0-9_-]+(?:\.\d+)?|~[A-Za-z0-9_-]+))*$/;
+
+/** Whether `path` has the shape of an entry path, so a call never takes .. or a shell word for one. */
+export const isEntryPath = (path: string): boolean => ENTRY.test(path);
+
 /**
  * The folder of an entry path. Each part of the path names one level: `<step>.<n>` is
  * steps/<step>/<n>, `~<name>` is a helper's helpers/<name>, and any other part is a branch's
@@ -147,9 +153,11 @@ const CHUNK = 64 * 1024;
 
 /**
  * The lines of the entry's transcript after the first `after`, without the turn each came in. A
- * last line still being written is left out. An entry with no transcript has none. It reads the
- * file a chunk at a time and parses only the lines it gives, so a call that follows a long
- * transcript with a high `after` costs a scan of the newlines and not a parse of the whole file.
+ * last line still being written is left out, and so is a line that does not parse, as the old
+ * reader did. An entry with no transcript has none. It reads the file a chunk at a time and parses
+ * only the lines it gives, so a call that follows a long transcript with a high `after` costs a
+ * scan of the newlines and not a parse of the whole file. `after` counts the lines of the file, so
+ * a line left out counts too.
  */
 export function readTranscript(run: RunPaths, path: string, after = 0): TranscriptLine[] {
   let fd: number;
@@ -182,11 +190,16 @@ export function readTranscript(run: RunPaths, path: string, after = 0): Transcri
     .toString("utf8")
     .split("\n")
     .slice(0, -1)
-    .filter(Boolean)
-    .map((text) => {
-      const line = JSON.parse(text) as TranscriptLine & { turn?: number };
+    .flatMap((text) => {
+      let line: TranscriptLine & { turn?: number };
+      try {
+        line = JSON.parse(text) as TranscriptLine & { turn?: number };
+      } catch {
+        // A line a crash cut short, with the next line written after it, is left out.
+        return [];
+      }
       delete line.turn;
-      return line;
+      return [line];
     });
 }
 

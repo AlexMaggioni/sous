@@ -6,7 +6,7 @@
 // views list them, and the read of one never leaves the out/ folder of the entry that saved it.
 
 import type { ArtifactQuery, ArtifactView } from "@sous-run/sdk";
-import { entryPaths, outFiles, readEntry, readOutFile, type OutFile } from "./entries.js";
+import { entryPaths, isEntryPath, outFiles, readEntry, readOutFile, type OutFile } from "./entries.js";
 import { Missing } from "./errors.js";
 import type { HomePaths } from "./home.js";
 import type { Plan, PlanStep } from "./plan.js";
@@ -153,9 +153,6 @@ function existing(home: HomePaths, id: string): RunPaths {
 /** The artifacts of run `id`, as GET /runs/<id>/artifacts answers them. A run that does not exist is a Problem. */
 export const runArtifacts = (home: HomePaths, id: string): ArtifactView[] => artifactsOf(existing(home, id));
 
-/** An entry path: parts of <step>.<n>, a branch id or ~<name>, joined by /. */
-const ENTRY = /^(?:[A-Za-z0-9_-]+(?:\.\d+)?|~[A-Za-z0-9_-]+)(?:\/(?:[A-Za-z0-9_-]+(?:\.\d+)?|~[A-Za-z0-9_-]+))*$/;
-
 /**
  * The file `file` that the entry `entry` of run `id` saved, as GET /runs/<id>/artifact answers it.
  * The file is found by its name among the entry's saved files, so a name with .. or an absolute
@@ -163,7 +160,7 @@ const ENTRY = /^(?:[A-Za-z0-9_-]+(?:\.\d+)?|~[A-Za-z0-9_-]+)(?:\/(?:[A-Za-z0-9_-
  */
 export function readArtifact(home: HomePaths, id: string, query: ArtifactQuery): { path: string; data: Buffer } {
   const run = existing(home, id);
-  if (!ENTRY.test(query.entry) || !readEntry(run, query.entry)) throw new Missing(`Run ${id} has no entry ${query.entry}.`);
+  if (!isEntryPath(query.entry) || !readEntry(run, query.entry)) throw new Missing(`Run ${id} has no entry ${query.entry}.`);
   const found = readOutFile(run, query.entry, query.file);
   if (!found) throw new Missing(`The entry ${query.entry} of run ${id} saved no file ${query.file}.`);
   return found;

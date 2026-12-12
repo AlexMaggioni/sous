@@ -14,7 +14,7 @@ import { joined, Missing, Problem, Usage } from "./errors.js";
 import { readEvents } from "./events.js";
 import { VERSION, type HomePaths } from "./home.js";
 import { initProject } from "./init.js";
-import { joinApps, joinEntry, joinOf, openIn, shellWord } from "./join.js";
+import { joinableEntry, joinApps, joinOf, openIn, shellWord } from "./join.js";
 import { isFolder } from "./place.js";
 import { offersOf } from "./programs.js";
 import { check, resolvePlan } from "./resolve.js";
@@ -211,11 +211,16 @@ function artifact(home: HomePaths, id: string, call: Call): Bytes {
   return new Bytes(typeOf(found.path), found.data);
 }
 
-/** POST /runs/<id>/open: opens `sous join` for an entry in a terminal app of GET /join-apps (decision 83). */
+/**
+ * POST /runs/<id>/open: opens `sous join` for an entry in a terminal app of GET /join-apps
+ * (decision 83). It makes the checks of GET /runs/<id>/join first, so it opens nothing for an
+ * entry that join refuses.
+ */
 async function open(context: ApiContext, id: string, body: Body): Promise<Empty> {
   const { home } = context;
-  const entry = joinEntry(home, id, need(body, "entry"));
+  const wanted = need(body, "entry");
   const name = need(body, "app");
+  const entry = joinableEntry(home, id, wanted);
   const apps = joinApps();
   const app = apps.find((known) => known.id === name);
   if (!app) throw new Usage(`sous cannot open ${name} here. ${apps.length ? `It can open ${joined(apps.map((known) => known.id))}.` : "No terminal app that sous can open is on this machine."}`);

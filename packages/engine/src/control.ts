@@ -169,13 +169,15 @@ async function resumeSets(plan: Plan, sets: string[], offers?: (asked: Asked) =>
  * entry, and a turn that was cut goes on in its session with "Continue the task." The record is
  * read again under the lock: another call may have started a worker since, or stopped the run.
  * The --set values change the plan under the same lock. `offers` checks a model against what the
- * program offers.
+ * program offers. With `onlyInterrupted`, as recovery calls it, a run that is not interrupted at
+ * either read stays as it is, so a sous stop that lands while recovery waits wins (design 9.5).
  */
-export async function resumeRun(home: HomePaths, id: string, request: ResumeRequest = {}, offers?: (asked: Asked) => Promise<Offers>): Promise<RunRecord> {
+export async function resumeRun(home: HomePaths, id: string, request: ResumeRequest = {}, offers?: (asked: Asked) => Promise<Offers>, onlyInterrupted = false): Promise<RunRecord> {
   const record = recordOf(home, id);
   const refuse = (status: ReturnType<typeof shownStatus>) => {
     if (status === "done") throw new Problem(`Run ${id} is done, so there is nothing to resume.`);
     if (status === "running") throw new Problem(`Run ${id} runs already.`);
+    if (onlyInterrupted && status !== "interrupted") throw new Problem(`Run ${id} ${status === "stopped" ? "was stopped" : `became ${status}`} meanwhile, so sous left it as it is.`);
   };
   refuse(shownStatus(record));
   const apply = request.set?.length ? await resumeSets(record.plan, request.set, offers) : undefined;

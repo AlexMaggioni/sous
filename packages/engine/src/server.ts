@@ -212,7 +212,8 @@ function handler(home: HomePaths, options: ServeOptions, token: string, port: ()
     if (parts[1] !== "v1") return fail(response, 404, "There is no such call.");
     let body: Body = {};
     if (hasBody(request)) {
-      if (!/^application\/json\b/.test(request.headers["content-type"] ?? "")) return fail(response, 415, "A call with a body sends JSON.");
+      // application/json, with parameters such as charset or none, and no other type such as application/json-patch+json.
+      if (!/^application\/json\s*(?:;|$)/i.test(request.headers["content-type"] ?? "")) return fail(response, 415, "A call with a body sends JSON.");
       const read = await bodyOf(request);
       if (!read) return fail(response, 400, "The body is not a JSON object of at most 1 MB.");
       body = read;
@@ -239,7 +240,8 @@ function looks(home: HomePaths, every: number): () => Promise<void> {
     under = (async () => {
       try {
         await recover(home, new Date(), async (id) => {
-          await resumeRun(home, id, {}, offersOf(home));
+          // Only an interrupted run resumes, so a sous stop that lands meanwhile wins.
+          await resumeRun(home, id, {}, offersOf(home), true);
         });
       } catch (error) {
         say("Recovery", error);

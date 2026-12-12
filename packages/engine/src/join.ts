@@ -9,9 +9,9 @@ import { appendFileSync, existsSync, realpathSync, writeFileSync } from "node:fs
 import { delimiter, dirname, join } from "node:path";
 import { planOf } from "./artifacts.js";
 import { recordOf, sessionIdOf, entryPath } from "./control.js";
-import { entryPaths } from "./entries.js";
+import { entryPaths, isEntryPath } from "./entries.js";
 import { fillServers, runEnv } from "./env.js";
-import { Problem, Usage } from "./errors.js";
+import { Missing, Problem, Usage } from "./errors.js";
 import { keptEnv, personEnv, userHome, type HomePaths } from "./home.js";
 import { harnessOf } from "./programs.js";
 import { entryPart, frameOf, stepOf } from "./state.js";
@@ -149,11 +149,13 @@ export async function openIn(app: AppId, folder: string, line: string): Promise<
 /**
  * The entry a join opens: the one named, else the root frame's entry at work when it has a
  * session, else the one entry of the run that has a session. A run with several needs the entry.
+ * A name that is no entry path is a run with no such entry.
  */
-export function joinEntry(home: HomePaths, id: string, wanted: string | undefined): string {
+function joinEntry(home: HomePaths, id: string, wanted: string | undefined): string {
   const run = runPaths(home, id);
   const record = recordOf(home, id);
   const state = readState(run);
+  if (wanted !== undefined && !isEntryPath(wanted)) throw new Missing(`Run ${id} has no entry ${wanted}.`);
   if (wanted !== undefined) return entryPath(state, wanted);
   const current = state.frames[""]?.current?.path;
   if (current !== undefined && sessionIdOf(run, record, state, current)) return current;
@@ -164,23 +166,33 @@ export function joinEntry(home: HomePaths, id: string, wanted: string | undefine
 }
 
 /**
+ * The entry a join opens, its session and its step's settings, and the program, after the checks
+ * of a join: the entry has a session, its step is an agent step, and its program is there.
+ */
+function joinable(home: HomePaths, id: string, wanted: string | undefined) {
+  const run = runPaths(home, id);
+  const record = recordOf(home, id);
+  const entry = joinEntry(home, id, wanted);
+  const sessionId = sessionIdOf(run, record, readState(run), entry);
+  if (!sessionId) throw new Problem(`${entry} has no session yet, so there is nothing to join.`);
+  const step = stepOf(planOf(record.plan, frameOf(entry)) ?? { name: "", steps: [] }, entryPart(entry.slice(entry.lastIndexOf("/") + 1)).step);
+  if (step?.kind !== "agent") throw new Usage(`${entry} is no entry of an agent step, so it has no session to join.`);
+  const harness = harnessOf(home, step.settings.harness);
+  const found = harness.find();
+  if (!("path" in found)) throw new Problem(found.problem);
+  return { run, record, entry, sessionId, settings: step.settings, harness, program: found.path };
+}
+
+/** The entry POST /runs/<id>/open opens, after the checks of GET /runs/<id>/join, so open refuses what join refuses with the same sentence. */
+export const joinableEntry = (home: HomePaths, id: string, wanted: string): string => joinable(home, id, wanted).entry;
+
+/**
  * What opens the session of an entry (GET /runs/<id>/join): the program, its arguments, the
  * variables to add and the folder. A file the program needs, such as an MCP config that holds
  * secrets, goes in the run's folder, readable by the user alone.
  */
 export function joinOf(home: HomePaths, id: string, wanted: string | undefined): Join {
-  const run = runPaths(home, id);
-  const record = recordOf(home, id);
-  const entry = joinEntry(home, id, wanted);
-  const state = readState(run);
-  const sessionId = sessionIdOf(run, record, state, entry);
-  if (!sessionId) throw new Problem(`${entry} has no session yet, so there is nothing to join.`);
-  const step = stepOf(planOf(record.plan, frameOf(entry)) ?? { name: "", steps: [] }, entryPart(entry.slice(entry.lastIndexOf("/") + 1)).step);
-  if (step?.kind !== "agent") throw new Usage(`${entry} is no entry of an agent step, so it has no session to join.`);
-  const { settings } = step;
-  const harness = harnessOf(home, settings.harness);
-  const found = harness.find();
-  if (!("path" in found)) throw new Problem(found.problem);
+  const { run, record, entry, sessionId, settings, harness, program } = joinable(home, id, wanted);
   const env = { ...runEnv(record), SOUS_RUN_ID: record.id, SOUS_ENTRY: entry };
   const write = (name: string, text: string) => {
     const file = join(run.dir, name);
@@ -199,5 +211,5 @@ export function joinOf(home: HomePaths, id: string, wanted: string | undefined):
     },
     write,
   );
-  return { entry, program: found.path, args: joined.args, env: { ...env, ...joined.env }, folder: record.folder };
+  return { entry, program, args: joined.args, env: { ...env, ...joined.env }, folder: record.folder };
 }
