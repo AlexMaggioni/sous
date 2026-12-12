@@ -35,7 +35,10 @@ const POLL_MS = 200;
 /** How long the worker waits for each program to close at its end. */
 const RELEASE_MS = 10_000;
 
-/** Takes the run for this process: only a running run that no other live worker has. */
+/**
+ * Takes the run for this process: only a running run that no other live worker has. A resumed
+ * run's overseer entry goes on, so its entry.json loses the endedAt the run's end gave it.
+ */
 function pickUp(run: RunPaths): RunRecord | undefined {
   return withRun(run, () => {
     const record = readRecord(run);
@@ -46,6 +49,9 @@ function pickUp(run: RunPaths): RunRecord | undefined {
       delete r.limit;
     });
     change(run, (state) => pickUpState(state));
+    updateEntry(run, OVERSEER, (file) => {
+      delete file.endedAt;
+    });
     return taken;
   });
 }

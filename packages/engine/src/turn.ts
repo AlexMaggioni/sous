@@ -229,11 +229,12 @@ export async function runTurn(ctx: Ctx, key: string): Promise<void> {
 /**
  * The turn's usage with its own cost. Claude Code reports the session's cost so far, across
  * resumes, so the turn's cost is that figure less the last one the session reported, which the
- * state keeps. A lower figure counts in full, since the program counted from zero again. A turn
- * with no cost leaves the last one as it is (6.10).
+ * state keeps. A lower figure above 0 counts in full, since the program counted from zero again.
+ * A figure of 0 counts nothing and leaves the last one as it is, since a turn stopped by a usage
+ * limit reports 0. So does a turn with no cost (6.10 and decision 59).
  */
 function ownUsage(session: SessionState, usage: Usage | undefined): Usage | undefined {
-  if (usage?.costUsd === undefined) return usage;
+  if (usage?.costUsd === undefined || usage.costUsd === 0) return usage;
   const last = session.cost ?? 0;
   session.cost = usage.costUsd;
   return { ...usage, costUsd: usage.costUsd >= last ? usage.costUsd - last : usage.costUsd };

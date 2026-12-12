@@ -1636,11 +1636,13 @@ Each choice the scope left open, the option taken, and why.
     turn."
 58. A script step that fails and has `on_fail` takes the exit named `on_fail` in its events.
 59. sous keeps the last cost each Claude Code session reported in the run's state, so a new
-    worker still counts a turn's cost from it. A figure lower than the last one counts in full,
-    since the program then counted from zero again.
+    worker still counts a turn's cost from it. A figure lower than the last one and above 0
+    counts in full, since the program then counted from zero again. A figure of 0 counts nothing
+    and leaves the last figure as it is, since a turn stopped by a usage limit reports 0.
 60. The reason of a cap of 1 says "The step X was entered once, its cap."
 61. The overseer's `input.md` holds its note, then each question as sous sends it. Its entry ends
-    when the run is done or failed, and its `entry.json` then has `endedAt`.
+    when the run is done or failed, and its `entry.json` then has `endedAt`. A resume takes
+    `endedAt` away again.
 
 ## 16. Risks and what is left out
 
