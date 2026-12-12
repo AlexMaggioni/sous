@@ -1,7 +1,8 @@
 // Helpers of helpers, on the fakes with a real worker process (design 8.3 and decision 116): a
 // helper's step starts a helper of its own while the depth allows it, its frame is under the
 // helper's entry, its steps name their starter by the starter's step and the helper that step is
-// in, and a handoff of the first starter stops both helpers and ends their programs.
+// in, in their step line, their handoff, their question and the answer, and a handoff of the first
+// starter stops both helpers and ends their programs.
 
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
@@ -13,7 +14,7 @@ import { startRun } from "../src/runs.js";
 import { readState } from "../src/store.js";
 import { runView } from "../src/views.js";
 import { agent, exit, plan } from "./helpers/plan.js";
-import { handoff, promptOf, release, repliesOf, world, type FakeCallRule, type FakeLine, type World } from "./helpers/world.js";
+import { ask, handoff, promptOf, release, repliesOf, world, type FakeCallRule, type FakeLine, type World } from "./helpers/world.js";
 
 const ON = { mode: "on", max: 8, depth: 2 } as const;
 
@@ -25,6 +26,9 @@ const THEN_WRAP = plan("ticket", [agent("implement", "Implement the ticket.", { 
 
 /** A call of the tool start. */
 const start = (name: string, prompt: string): FakeCallRule => ({ tool: "start", args: { name, prompt } });
+
+/** A call of the tool tell, to a helper. */
+const tell = (helper: string, message: string): FakeCallRule => ({ tool: "tell", args: { helper, message } });
 
 /** The note of a turn, without the blank line the Claude adapter ends it with. */
 const noteOf = (line: FakeLine) => line.texts![0]!.replace(/\n\n$/, "");
@@ -135,4 +139,29 @@ test("a handoff of the first starter stops its helper and that helper's own help
   release(w, "after-go");
   assert.equal(await w.settled(id, 20_000), "done");
   assert.equal(w.record(id).result, "Wrapped.");
+});
+
+test("a helper of a helper that asks reads that it asked the step main of the helper scout, and gets the answer from that step by that name", async (t) => {
+  const w = world(t, [
+    { match: "Implement the ticket\\.$", calls: [start("scout", "Find the parser.")] },
+    { match: "Find the parser\\.$", calls: [start("deep", "Dig deeper.")] },
+    { match: "Dig deeper\\.$", calls: [ask("Which parser, the old or the new?")] },
+    { match: "asks the question below", calls: [tell("deep", "The new one.")] },
+    { match: "which started you, answered:", calls: [handoff("The new parser is in src/new.ts.")] },
+    { match: "The helper deep is done", calls: [handoff("Found it.")] },
+    { match: "The helper scout is done", calls: [handoff("Done.")] },
+  ]);
+  const { id } = startRun(w.home, TICKET, { project: w.projectDir });
+  assert.equal(await w.settled(id), "done");
+  assert.equal(w.record(id).result, "Done.");
+
+  assert.deepEqual(repliesOf(turnOf(w, "Dig deeper.").calls), [
+    [true, "Asked the step main of the helper scout, which started you and answers in the person's place. End your turn now. The answer comes as your next message."],
+  ]);
+  const answered = turnOf(w, "The step main of the helper scout, which started you, answered:\n\nThe new one.");
+  assert.equal(answered.sessionId, turnOf(w, "Dig deeper.").sessionId, "the answer comes to deep's own session");
+  assert.deepEqual(
+    readEvents(w.run(id)).flatMap((event) => (event.kind === "answer" ? [[event.entry, event.by, event.text]] : [])),
+    [["implement.1/~scout/main.1/~deep/main.1", "implement.1/~scout/main.1", "The new one."]],
+  );
 });
