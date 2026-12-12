@@ -9,12 +9,13 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { files } from "../src/dev/files.js";
 import { runs } from "../src/dev/runs.js";
+import { server } from "../src/dev/server.js";
 import { joined } from "../src/errors.js";
 import { homePaths, VERSION } from "../src/home.js";
 import { dev } from "./helpers/dev.js";
 
-/** The commands, as a wrong call lists them. The tables are tickets 2 and 3's to fill, so the list comes from them. */
-const COMMANDS = joined(Object.keys({ ...files, ...runs }).sort());
+/** The commands, as a wrong call lists them. Tickets 2, 3 and 6 fill the tables, so the list comes from them. */
+const COMMANDS = joined(Object.keys({ ...files, ...runs, ...server }).sort());
 
 function newDir(t: { after(fn: () => void): void }): string {
   const dir = mkdtempSync(join(tmpdir(), "sous-dev-"));

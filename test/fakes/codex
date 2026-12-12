@@ -4,7 +4,8 @@
 // interrupt, requests to the client (approvals and questions), and MCP servers from
 // $CODEX_HOME/config.toml, `-c` and the thread config. A thread's servers deep-merge into
 // configured ones of the same name, as the real 0.169.0 does. It answers as lib.mjs decides and
-// logs each turn to FAKE_LOG.
+// logs each turn to FAKE_LOG. `codex login status` says someone is logged in, or nobody under
+// FAKE_LOGGED_OUT.
 // turn/steer works as in 0.169.0: during a turn it answers with the turn id and adds a userMessage
 // item to the turn. After the turn it fails with -32600 "no active turn to steer". A rule's
 // notSteerable makes it fail with activeTurnNotSteerable instead, as a compact turn does. Each
@@ -95,8 +96,15 @@ if (subcommand === "resume") {
   appendLog({ program: "codex", byHand: true, sessionId: threadArg, cwd, args: argv, person });
   process.exit(0);
 }
+// `codex login status`, as Codex 0.169 prints it: exit 1 when nobody is logged in.
+// FAKE_LOGGED_OUT makes it say nobody is.
+if (subcommand === "login" && threadArg === "status") {
+  const out = !!process.env.FAKE_LOGGED_OUT;
+  (out ? process.stderr : process.stdout).write(out ? "Not logged in\n" : "Logged in using ChatGPT\n");
+  process.exit(out ? 1 : 0);
+}
 if (!argv.includes("app-server")) {
-  process.stderr.write("This fake codex only runs `codex app-server` and `codex --version`.\n");
+  process.stderr.write("This fake codex only runs `codex app-server`, `codex login status` and `codex --version`.\n");
   process.exit(2);
 }
 

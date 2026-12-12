@@ -8,6 +8,9 @@ import { fileURLToPath } from "node:url";
 const DEV = resolve(dirname(fileURLToPath(import.meta.url)), "../../src/dev.ts");
 const TSX = import.meta.resolve("tsx");
 
+/** The words that start the dev command from its source, for a process the test starts itself. */
+export const DEV_COMMAND = [process.execPath, "--import", TSX, DEV];
+
 /** What a dev command printed, and its exit code. */
 export interface Ran {
   code: number | null;
