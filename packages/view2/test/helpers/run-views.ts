@@ -5,7 +5,8 @@ import type { ArtifactView, Avatar, EntryView, EventView, ExitView, FrameView, R
 // one stopped, one done with artifacts, one with a nested workflow and a helper, and one with a parallel step.
 // The events, the transcripts and the refused texts are the real lines of the QA runs of slices 1
 // and 2 (docs/proof/steps), with their folders made short. The nested and parallel runs come from
-// the contract's types alone, since the engine fills only the root frame so far.
+// the contract's types. helpers/nested-run.ts holds a real run of a workflow step, which
+// run-nested.test.tsx checks the page against, and the engine runs no parallel step or helper yet.
 
 /** An ISO time, `s` seconds after 09:00 on 2026-12-11. */
 const at = (s: number) => new Date(Date.UTC(2026, 11, 11, 9, 0, s)).toISOString();

@@ -1,10 +1,11 @@
 // sous2 run, wait and artifacts (design 10.1) on the fakes, through a server that the first command
 // starts in the background: the run forms of decision 55, the flags of run, the exit codes of wait
 // (done 0, failed 1, wrong call 2, waiting 3, stopped 4, timeout 5, blocked 6) and the artifacts a
-// run saved, in text and in JSON.
+// run saved, in text and in JSON. A run of a ticket workflow takes the design's nested workflow
+// wrap-up as a step.
 
 import assert from "node:assert/strict";
-import { existsSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import type { RunView, WaitResult } from "@sous-run/sdk";
@@ -196,4 +197,51 @@ test("artifacts lists a run's files in text and in JSON, and prints one", async 
   const none = await w.sous("run", "Implement the plan.", "--wait", "--place", "folder");
   const empty = await w.sous("artifacts", startedOf(none.err));
   assert.deepEqual([empty.code, empty.out], [0, `Run ${startedOf(none.err)} saved no files yet.\n`]);
+});
+
+/** The nested workflow of design 3.1, as the design writes it. */
+const WRAP_UP = `name: wrap-up
+description: Run the tests one last time and write the summary of a delivered ticket.
+inputs:
+  ticket: { type: string, required: true }
+steps:
+  - id: last-tests
+    script: .sous/scripts/tests.sh
+  - id: summary
+    prompt: Write the summary of what this run changed for the ticket "{{ticket}}", from the git log of this branch.
+    outputs:
+      summary.md: What changed, how it was tested, and what the reviewer should look at first.
+`;
+
+test("run takes the design's wrap-up workflow as a step: its script and its summary run in a child frame, and the step after it gets the summary's message and summary.md", async (t) => {
+  const summary = "TK-7 adds the CSV export.";
+  const w = await world(t, [
+    { match: "Implement the ticket", calls: [handoff("Implemented TK-7.")] },
+    { match: "Write the summary", calls: [save("wrap-up.1/summary.1", "summary.md", summary), handoff("The summary is in summary.md.")] },
+    { match: "Post the summary", calls: [handoff("Posted the summary.")] },
+  ]);
+  w.write(".sous/scripts/tests.sh", "#!/bin/sh\necho '12 tests pass.'\n");
+  chmodSync(join(w.projectDir, ".sous", "scripts", "tests.sh"), 0o755);
+  w.write(".sous/workflows/wrap-up.yaml", WRAP_UP);
+  w.write(
+    ".sous/workflows/ticket.yaml",
+    'inputs:\n  ticket: { type: string, required: true }\nsteps:\n  - id: implement\n    prompt: Implement the ticket {{ticket}}.\n  - id: wrap-up\n    workflow: wrap-up\n    with:\n      ticket: "{{ticket}}"\n  - id: post\n    prompt: Post the summary of {{ticket}}.\n    inputs: [wrap-up/summary.md]\n',
+  );
+  const ran = await w.sous("run", "ticket", "--ticket", "TK-7", "--place", "folder", "--wait");
+  assert.deepEqual([ran.code, ran.out], [0, "Posted the summary.\n"], ran.err);
+  const id = startedOf(ran.err);
+
+  const tree = (await w.sous("status", id, "--tree")).out.split("\n");
+  for (const line of ["  implement  done  (implement.1 done)", "  wrap-up  done  (wrap-up.1 done)", "    last-tests  done  (wrap-up.1/last-tests.1 done)", "    summary  done  (wrap-up.1/summary.1 done)", "  post  done  (post.1 done)"]) {
+    assert.ok(tree.includes(line), tree.join("\n"));
+  }
+  const prompts = w.turns().map((line) => line.prompt!);
+  const writes = prompts.find((prompt) => prompt.includes("Write the summary"))!;
+  assert.ok(writes.includes("The script step last-tests exited with code 0. Its output:\n\n12 tests pass."), writes);
+  assert.ok(writes.includes('Write the summary of what this run changed for the ticket "TK-7", from the git log of this branch.'), writes);
+  const posts = prompts.find((prompt) => prompt.includes("Post the summary"))!;
+  assert.ok(posts.includes("The workflow step wrap-up ended. Its last step said:\n\nThe summary is in summary.md."), posts);
+  const path = join(w.runDir(id), "steps", "wrap-up", "1", "steps", "summary", "1", "out", "summary.md");
+  assert.ok(posts.includes(`- wrap-up/summary.md: ${path}`), posts);
+  assert.deepEqual(Object.values(await w.sous("artifacts", id, "wrap-up.1/summary.1", "summary.md")), [0, summary, ""]);
 });
