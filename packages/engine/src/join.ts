@@ -188,8 +188,9 @@ export const joinableEntry = (home: HomePaths, id: string, wanted: string): stri
 
 /**
  * What opens the session of an entry (GET /runs/<id>/join): the program, its arguments, the
- * variables to add and the folder. A file the program needs, such as an MCP config that holds
- * secrets, goes in the run's folder, readable by the user alone.
+ * variables to add, the folder, and the harness's notes on what it could not pass (decision 104).
+ * A file the program needs, such as an MCP config that holds secrets, goes in the run's folder,
+ * readable by the user alone.
  */
 export function joinOf(home: HomePaths, id: string, wanted: string | undefined): Join {
   const { run, record, entry, sessionId, settings, harness, program } = joinable(home, id, wanted);
@@ -211,5 +212,5 @@ export function joinOf(home: HomePaths, id: string, wanted: string | undefined):
     },
     write,
   );
-  return { entry, program, args: joined.args, env: { ...env, ...joined.env }, folder: record.folder };
+  return { entry, program, args: joined.args, env: { ...env, ...joined.env }, folder: record.folder, notes: joined.notes };
 }

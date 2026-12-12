@@ -258,7 +258,7 @@ type RunCall = (context: ApiContext, id: string, call: Call) => unknown;
 
 const RUN_CALLS: Record<string, RunCall> = {
   "GET ": ({ home }, id) => runView(home, id),
-  "DELETE ": async ({ home }, id) => (await discardRun(home, id), {}),
+  "DELETE ": ({ home }, id) => discardRun(home, id),
   "GET events": ({ home }, id, call) => {
     const after = countParam(call, "after");
     recordOf(home, id);

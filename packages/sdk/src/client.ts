@@ -10,6 +10,7 @@ import type {
   Catalog,
   CheckRequest,
   CheckResult,
+  Discarded,
   Doctor,
   Empty,
   EventsQuery,
@@ -120,7 +121,7 @@ export interface Client {
     approve(id: string, request?: ApproveRequest): Promise<Empty>;
     stop(id: string): Promise<Empty>;
     resume(id: string, request?: ResumeRequest): Promise<Empty>;
-    discard(id: string): Promise<Empty>;
+    discard(id: string): Promise<Discarded>;
     transcript(id: string, query: TranscriptQuery): Promise<TranscriptLine[]>;
     join(id: string, query?: JoinQuery): Promise<Join>;
     hold(id: string, request: HoldRequest): Promise<HoldAnswer>;

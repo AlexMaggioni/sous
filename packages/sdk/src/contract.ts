@@ -415,8 +415,14 @@ export interface ApiError {
   error: string;
 }
 
-/** The answer of a call that changes a run and has nothing more to say: POST tell, approve, stop and resume, DELETE /runs/<id>, DELETE hold, and POST open. */
+/** The answer of a call that changes a run and has nothing more to say: POST tell, approve, stop and resume, DELETE hold, and POST open. */
 export type Empty = Record<string, never>;
+
+/** The answer of DELETE /runs/<id>, which discards a run (decision 104). */
+export interface Discarded {
+  /** The lines sous adds to the reply, such as a teardown that failed. Most often none. */
+  notes: string[];
+}
 
 /** The answer of GET /health. */
 export interface Health {
@@ -566,6 +572,8 @@ export interface Join {
   env: Record<string, string>;
   /** The folder to start it in. */
   folder: string;
+  /** What the program could not be given, such as an effort it does not take, for the person to read (decision 104). */
+  notes: string[];
 }
 
 /** The body of POST /runs/<id>/hold, which marks an entry's session as held by a process. Its answer is a HoldAnswer. */

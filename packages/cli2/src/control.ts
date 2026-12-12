@@ -86,12 +86,17 @@ export const resume: Command = async (args) => {
   return 0;
 };
 
-/** Deletes a run that does not run, with its worktree and its branch. */
+/**
+ * Deletes a run that does not run, with its worktree and its branch, then prints the lines sous
+ * adds, such as a teardown script that failed (decision 104). The run's view, read before the
+ * call, says what went with it.
+ */
 export const discard: Command = async (args) => {
   const id = oneRun(parse(args, {}), "discard");
   const sous = await client();
   const view = await sous.runs.get(id);
-  await sous.runs.discard(id);
-  out(view.place === "worktree" ? `Run ${id} is gone, with its worktree and its branch ${view.branch ?? ""}.` : `Run ${id} is gone.`);
+  const { notes } = await sous.runs.discard(id);
+  const gone = view.place !== "worktree" ? "" : view.branch ? `, with its worktree and its branch ${view.branch}` : ", with its worktree";
+  out([`Run ${id} is gone${gone}.`, ...notes].join("\n"));
   return 0;
 };

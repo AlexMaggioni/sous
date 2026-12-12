@@ -67,6 +67,7 @@ export const join: Command = async (args) => {
       throw error;
     }
     if (ended) return SIGNAL_CODES[ended]!;
+    for (const note of found.notes) err(note);
     err(`Opening the session of ${found.entry}. When you leave it, ${found.entry} goes on with "Continue the task."`);
     process.on("SIGINT", ignore);
     opened = true;

@@ -6,6 +6,7 @@
 // step. The other run functions start a new worker the same way when a run goes on. Discard runs the
 // project's teardown in each worktree before it removes the worktree (6.9).
 
+import type { Discarded } from "@sous-run/sdk";
 import { spawn } from "node:child_process";
 import { closeSync, existsSync, openSync, rmSync } from "node:fs";
 import { basename, extname, join, resolve } from "node:path";
@@ -195,27 +196,28 @@ export async function endLeftovers(home: HomePaths, id: string, worker: number |
 
 /**
  * Runs the project's teardown from its copy in each worktree of the run that is still there, and
- * gives what to add to the discard's line for each one that failed (6.9).
+ * gives a note for each one that failed (6.9).
  */
-async function tearDown(home: HomePaths, record: RunRecord): Promise<string> {
+async function tearDown(home: HomePaths, record: RunRecord): Promise<string[]> {
   const run = runPaths(home, record.id);
-  if (record.teardown === undefined || !existsSync(join(run.scripts, record.teardown))) return "";
+  if (record.teardown === undefined || !existsSync(join(run.scripts, record.teardown))) return [];
   const script = { script: record.teardown, args: [] };
-  let said = "";
+  const notes: string[] = [];
   for (const one of record.worktrees) {
     if (!isFolder(one.folder)) continue;
     const ran = await runScript(scriptLine(run.scripts, script), { cwd: one.folder, stdin: "", env: placeEnv(record, one.folder, one.branch) });
     appendEvents(run, [{ kind: "script", frame: "", phase: "teardown", command: record.teardown, code: ran.code, ms: ran.ms }]);
-    if (ran.code !== 0) said += ` Its ${setupFailed("teardown", record.teardown, ran.code, ran.output).replace(/^The /, "")}`;
+    if (ran.code !== 0) notes.push(setupFailed("teardown", record.teardown, ran.code, ran.output));
   }
-  return said;
+  return notes;
 }
 
 /**
  * Deletes a run that does not run: its folder, its output folders (decision 77), and each worktree
- * and branch sous made for it. Gives the line a person reads.
+ * and branch sous made for it. Gives the notes sous adds to the reply, such as a failed teardown
+ * (decision 104). The CLI words the rest from the run's view before the call.
  */
-export async function discardRun(home: HomePaths, id: string): Promise<string> {
+export async function discardRun(home: HomePaths, id: string): Promise<Discarded> {
   const run = runPaths(home, id);
   const record = readRecord(run);
   if (!record) throw new Missing(`There is no run ${id}.`);
@@ -226,5 +228,5 @@ export async function discardRun(home: HomePaths, id: string): Promise<string> {
   endOut(record.folder, id);
   for (const one of record.worktrees) removePlace(record.projectDir, home.worktrees, basename(one.folder), one.branch);
   rmSync(run.dir, { recursive: true, force: true });
-  return `${record.place === "worktree" ? `Run ${id} is gone, with its worktree and its branch ${record.branch ?? ""}.` : `Run ${id} is gone.`}${torn}`;
+  return { notes: torn };
 }
