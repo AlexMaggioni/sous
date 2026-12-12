@@ -15,6 +15,8 @@ export interface AgentOptions {
   handoff?: Script[];
   outputs?: Output[];
   inputs?: string[];
+  /** Whether the agent may start helpers, and its caps. Left out, it may not. */
+  helpers?: AgentStep["helpers"];
 }
 
 /** An agent step with the prompt `prompt` and one exit to done, unless the test gives exits. */
@@ -31,7 +33,7 @@ export function agent(id: string, prompt: string, options: AgentOptions = {}): A
     settings: { harness: options.harness ?? "claude", avatar: { shape: "circle", color: "sage" }, ...options.settings },
     outputs: options.outputs ?? [],
     handoff: options.handoff ?? [],
-    helpers: { mode: "off", max: 0, depth: 0 },
+    helpers: options.helpers ?? { mode: "off", max: 0, depth: 0 },
   };
 }
 
