@@ -1102,7 +1102,7 @@ for something that is not there, and 409 for a call the run's state refuses.
 | `POST /runs` | Starts a run. Body: `project`, and `workflow` with `inputs`, or `prompt` with `agent`. Optional: `set`, `place`, `handsOff`, `overseer`, `envFile`. Answers `{ id }`. |
 | `GET /runs/<id>` | The run: its record, its frames with each step and entry, what it waits for, its events, its result. |
 | `GET /runs/<id>/events?after=<seq>` | The events after `seq`. |
-| `POST /runs/<id>/tell` | Body: `text`, optional `entry`. Answers a question or steers a turn. |
+| `POST /runs/<id>/tell` | Body: `text`, optional `entry` and `by`. Answers a question or steers a turn. `by` is the entry of the agent that sends it (decision 99). |
 | `POST /runs/<id>/approve` | Body: optional `entry`, `exit`, `note`. |
 | `POST /runs/<id>/stop`, `POST /runs/<id>/resume` | `resume` takes optional `set`. |
 | `DELETE /runs/<id>` | Discards a run that ended, with its worktrees and branches. |
@@ -1110,7 +1110,7 @@ for something that is not there, and 409 for a call the run's state refuses.
 | `GET /runs/<id>/artifacts` | Every artifact of the run: entry, file, path, bytes, time. |
 | `GET /runs/<id>/artifact?entry=<path>&file=<name>` | The file's content, with its type. |
 | `GET /runs/<id>/join?entry=<path>` | The program, arguments, variables and folder that open the entry's session. |
-| `POST /runs/<id>/hold`, `DELETE /runs/<id>/hold` | Marks an entry's session as held by a process, and lets it go. `sous join` calls both. |
+| `POST /runs/<id>/hold`, `DELETE /runs/<id>/hold` | Body: `entry`, and `pid` for the POST. Marks an entry's session as held by a process, and lets it go. The POST answers `{ given }` (decision 98). `sous join` calls both. |
 | `POST /runs/<id>/open` | Body: `entry`, `app`. Opens `sous join` for the entry in that terminal app, for the page's Join. |
 | `GET /join-apps` | `{ apps }`: the terminal apps sous can open on this machine. |
 | `GET /catalog?project=` | Harnesses with their models and efforts, workflows, agents, skills and MCP servers. |
@@ -1122,7 +1122,8 @@ for something that is not there, and 409 for a call the run's state refuses.
 
 The types of every body and answer are in `packages/sdk/src/contract.ts`. The engine, the CLI, the
 MCP server and the page all import them from there. A call that only acts, such as tell, approve,
-stop, resume, discard and the hold, answers `{}`.
+stop, resume, discard and letting a hold go, answers `{}`. The CLI words what happened from the run's
+view after the call.
 
 ### 9.4 Notifications
 
@@ -1758,6 +1759,14 @@ Each choice the scope left open, the option taken, and why.
     on the agent's page as a name with no link, since only a configured server has a page.
 97. Start picks the project of the newest run first. The page cannot know the folder the person
     works in.
+98. The hold call waits up to 60 seconds for the worker to give the hold, well under the 300
+    seconds a Node fetch waits for an answer. It answers `{ given: true }` once given. Otherwise it
+    answers `{ given: false }` and the hold stays marked, and `sous join` asks again with the same
+    `pid`. A repeat call by the process that holds the entry keeps the hold as it is. Tests shorten
+    the wait with `SOUS_HOLD_MS`.
+99. A tell sent from inside a run, where `SOUS_RUN_ID` and `SOUS_ENTRY` are set, carries `by`, the
+    sending entry, and the tell event records it. The API refuses a `by` that is not an entry path
+    of the run with 400.
 
 ## 16. Risks and what is left out
 
