@@ -10,7 +10,7 @@ import { CopyButton } from "../ui/copy.tsx";
 import { FileIcon, StateIcon, StoppedIcon } from "../ui/icons.tsx";
 import { focusQuiet } from "../ui/panel.ts";
 import { RelativeTime } from "../ui/relative-time.tsx";
-import { TOASTS, useToast } from "../ui/toast.tsx";
+import { TOASTS, useNotesToast, useToast } from "../ui/toast.tsx";
 
 // The run's head: its title and its acts, Stop, Resume and Discard as the run's `can` allows them,
 // the meta line with its status, `blocked` with its reason, and a link to its artifacts, and the
@@ -29,8 +29,8 @@ const STATUS_WORD: Record<ShownStatus, string> = {
   interrupted: "Interrupted",
 };
 
-/** A run act's mutation, which shows a refused call's error as a toast. */
-function useAct(id: string, act: RunAct, onDone?: () => void) {
+/** A run act's mutation, which shows a refused call's error as a toast. `onDone` gets the notes of the reply. */
+function useAct(id: string, act: RunAct, onDone?: (notes: readonly string[]) => void) {
   const toast = useToast();
   const mutation = useRunAct(id, act);
   return {
@@ -39,12 +39,19 @@ function useAct(id: string, act: RunAct, onDone?: () => void) {
   };
 }
 
-/** Discard, which asks first in an AlertDialog, since it deletes the run's files. */
+/**
+ * Discard, which asks first in an AlertDialog, since it deletes the run's files. The notes of its
+ * reply, such as a teardown that failed, show in a toast that stays until Dismiss (decision 104).
+ */
 function Discard({ run }: { run: RunView }) {
   const navigate = useNavigate();
   const queries = useQueryClient();
+  const showNotes = useNotesToast();
   // The run is gone once its discard lands, so the page goes home, then drops the run's read.
-  const discard = useAct(run.id, "discard", () => void navigate({ to: "/" }).then(() => forgetRun(queries, run.id)));
+  const discard = useAct(run.id, "discard", (notes) => {
+    showNotes(`Run ${run.id} is gone.`, notes);
+    void navigate({ to: "/" }).then(() => forgetRun(queries, run.id));
+  });
   const [open, setOpen] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
   const cancel = useRef<HTMLButtonElement>(null);

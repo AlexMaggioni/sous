@@ -332,6 +332,10 @@ button.who:hover { background: var(--bg-selected); }
 .menu.mention button .r { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .menu.mention .mfoot { margin-top: 4px; padding: 6px 8px 4px; border-top: 1px solid var(--border); font-size: 12px; color: var(--text-muted); }
 .sheet-scrim { position: fixed; inset: 0; background: var(--scrim); z-index: 39; }
+/* A toast of notes: each note keeps its lines, a long one scrolls, and Dismiss sits under them. */
+.toast-notes { margin-top: 6px; max-height: 40vh; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
+.toast-notes p + p { margin-top: 8px; }
+.toast-close { margin-top: 10px; }
 
 /* ---------- one session ---------- */
 .solo { width: min(520px, 100%); background: var(--bg-raised); border: 1px solid var(--border-strong); border-radius: 12px; padding: 18px 20px 20px; }

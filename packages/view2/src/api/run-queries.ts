@@ -102,15 +102,18 @@ export type RunAct = "stop" | "resume" | "discard";
 const actKey = (id: string, act: RunAct) => ["run-view-act", id, act];
 
 /**
- * POST /runs/<id>/stop or /resume, or DELETE /runs/<id>. A discard that lands reads the runs only,
- * since the run is gone and a read of it would answer 404.
+ * POST /runs/<id>/stop or /resume, or DELETE /runs/<id>. It gives the notes sous adds to a
+ * discard's reply, such as a teardown that failed (decision 104), and none for the others. A
+ * discard that lands reads the runs only, since the run is gone and a read of it would answer 404.
  */
 export function useRunAct(id: string, act: RunAct) {
   const queries = useQueryClient();
   return useMutation({
     mutationKey: actKey(id, act),
-    mutationFn: async (): Promise<void> => {
-      await (act === "stop" ? sous.runs.stop(id) : act === "resume" ? sous.runs.resume(id) : sous.runs.discard(id));
+    mutationFn: async (): Promise<readonly string[]> => {
+      if (act === "discard") return (await sous.runs.discard(id)).notes;
+      await (act === "stop" ? sous.runs.stop(id) : sous.runs.resume(id));
+      return [];
     },
     onSettled: (_answer, error) => (act === "discard" && !error ? queries.invalidateQueries({ queryKey: runsQuery().queryKey }) : readAgain(queries, id)),
   });
