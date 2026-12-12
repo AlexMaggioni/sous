@@ -4,8 +4,9 @@
 // reason or the result's first line. Child frames never notify. `"notifications": false` in
 // config.json turns them off. With SOUS_NOTIFY_LOG set, as in tests, each one is a JSON line in that
 // file and nothing is sent. The runs that are there when the watch starts notify only what happens
-// after it. A look reads each run under its lock, since the worker's end writes the status event
-// before the result.
+// after it. A look takes no run's lock. The worker's end writes the status event before the
+// record's result, so a look reads the record first and leaves a done event that the record does
+// not show yet to the next look.
 
 import type { EventView } from "@sous-run/sdk";
 import { execFile } from "node:child_process";
@@ -14,7 +15,7 @@ import { keptEnv, readConfig, type HomePaths } from "./home.js";
 import type { RunRecord } from "./record.js";
 import { readEvents } from "./events.js";
 import { plain } from "./markdown.js";
-import { listRuns, readRecord, runPaths, withRun } from "./store.js";
+import { listRuns, runPaths } from "./store.js";
 import { runView } from "./views.js";
 
 /** One notification. */
@@ -88,28 +89,20 @@ export function watchRuns(home: HomePaths): { look(): Notice[] } {
     const notices: Notice[] = [];
     const on = notificationsOn(home);
     const present = new Set<string>();
-    const lookAt = (id: string) => {
-      const record = readRecord(runPaths(home, id));
-      if (!record) return;
-      const before = known.get(id);
-      if (before && before.status === record.status && ENDED.has(record.status)) return;
-      const events = readEvents(runPaths(home, id), before?.seq ?? 0);
+    for (const record of listRuns(home)) {
+      present.add(record.id);
+      const before = known.get(record.id);
+      if (before && before.status === record.status && ENDED.has(record.status)) continue;
+      const read = readEvents(runPaths(home, record.id), before?.seq ?? 0);
+      const halfEnded = read.findIndex((event) => event.kind === "status" && event.frame === "" && event.status === "done" && record.status !== "done");
+      const events = halfEnded === -1 ? read : read.slice(0, halfEnded);
       for (const event of events) {
         if (event.kind !== "status" || event.frame !== "" || !NOTIFY.has(event.status) || !on) continue;
-        const notice = noticeOf(home, id, event);
+        const notice = noticeOf(home, record.id, event);
         send(notice);
         notices.push(notice);
       }
-      known.set(id, { seq: events.at(-1)?.seq ?? before?.seq ?? 0, status: record.status });
-    };
-    for (const { id } of listRuns(home)) {
-      present.add(id);
-      try {
-        withRun(runPaths(home, id), () => lookAt(id));
-      } catch (error) {
-        // A run discarded since the list has no folder for its lock.
-        if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
-      }
+      known.set(record.id, { seq: events.at(-1)?.seq ?? before?.seq ?? 0, status: record.status });
     }
     for (const id of known.keys()) if (!present.has(id)) known.delete(id);
     return notices;
