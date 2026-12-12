@@ -213,8 +213,10 @@ steps:
 | `steps` | The steps, in order. At least one. |
 
 `{{name}}` in `context`, in a step's `prompt`, in an `approval` text, in `run` and `args`, and in
-the values of `with` is replaced by the input's value. A name that is no input stays as written,
-and `sous check` names it.
+the values of `with` is replaced by the input's value. Spaces inside the braces are allowed, as in
+`{{ name }}`. A name that is no input stays as written, and `sous check` names it. So does
+`{{ inputs.name }}`, the form other tools use (decision 113). Any other text between braces, such
+as the `{{.Names}}` of `docker ps --format`, stays as written and is no problem.
 
 A text that takes `{ file: <path> }` reads a Markdown file, with the path relative to the workflow
 file. sous reads it when the run starts.
@@ -308,7 +310,7 @@ Problems:
 - an `agent` with no file, and an agent file that does not parse
 - a `session` shared by steps that resolve to different agents or harnesses
 - a required input that a `with` leaves out, and a `with` value for an input the workflow lacks
-- a `{{name}}` that names no input
+- a `{{name}}` that names no input, and a `{{ inputs.name }}` (decision 113)
 - an output `schema` that uses a keyword outside the list in 7.4, or a keyword in a form 7.4 does
   not allow
 - a model or an effort the harness does not offer, checked as today's `--set` check does
@@ -1836,10 +1838,15 @@ Each choice the scope left open, the option taken, and why.
      <folder>." (decision 103), and Start then lists no workflows of that project. When every
      project is gone, a workflow page's Start section reads "The folder of every project is gone."
      in place of "No project has a run yet.", with the same "Start it in a folder" link.
-113. A placeholder is `{{name}}`, with optional spaces inside the braces, as `{{ name }}`. Any other
-     text between `{{` and `}}`, such as `{{ inputs.word }}`, is a problem that `sous check` names
-     as "<text> is no input of this workflow. Write {{<input>}}.", and a run refuses to start with
-     it, as with any other problem.
+113. A placeholder is `{{name}}`, with optional spaces inside the braces, as `{{ name }}`. A
+     `{{ inputs.<name> }}`, with any spaces, is a problem, since other tools write inputs that way
+     and the person meant a placeholder. When `<name>` is an input, `sous check` names it as
+     "<where> uses {{ inputs.<name> }}. Write {{<name>}}.", where `<where>` names the text as the
+     older problem does, such as "`prompt` of step a". When it is no input, the problem reads as
+     for any `{{name}}` that is no input. A run refuses to start with either. Any other text
+     between braces stays as written and is no problem, because scripts and prompts quote other
+     templates: `docker ps --format '{{.Names}}'`, Go templates, and `${{ secrets.X }}` or
+     `${{ inputs.x }}` of a GitHub Actions file, which a `$` before the braces marks.
 
 ## 16. Risks and what is left out
 
