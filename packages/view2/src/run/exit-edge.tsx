@@ -1,7 +1,7 @@
 import type { ExitView } from "@sous-run/sdk";
 import type { Edge, EdgeProps } from "@xyflow/react";
 import { markerOf } from "../graph/route-edge.tsx";
-import { clipWhen, takenOf } from "./layout.ts";
+import { clipWhen, takenOf, whenAfter } from "./layout.ts";
 
 // An arrow of the run's graph: the exits of one step that lead to one node, drawn on the path the
 // layout gave, and its label, the arrow's one tab stop. The label shows each exit's name and its
@@ -29,13 +29,20 @@ export type ExitEdgeData = {
 
 export type ExitEdgeType = Edge<ExitEdgeData, "exit">;
 
-const times = (n: number) => `taken ${n} ${n === 1 ? "time" : "times"}`;
+/** `text` with a period at its end, unless it ends a sentence already. */
+const sentence = (text: string) => (/[.!?]$/.test(text) ? text : `${text}.`);
 
-/** The label's name: "Exit pass from build to review, when the tests pass, taken 2 times". */
+const times = (n: number) => `Taken ${n} ${n === 1 ? "time" : "times"}.`;
+
+/**
+ * The label's name: a sentence for each exit, with its `when` as the step panel words it, then how
+ * many times the run took them, as in "Exit pass from build to review, when the tests pass. Taken
+ * 2 times." or "Exit changes from review to implement. The change needs more work."
+ */
 function exitName(data: Pick<ExitEdgeData, "fromName" | "toName" | "exits">): string {
-  const exits = data.exits.map((exit) => (exit.when ? `${exit.name}, when ${exit.when}` : exit.name)).join("; ");
+  const exits = data.exits.map((exit) => sentence(`Exit ${exit.name} from ${data.fromName} to ${data.toName}${exit.when ? whenAfter(exit.when) : ""}`));
   const taken = takenOf(data.exits);
-  return `Exit ${exits}, from ${data.fromName} to ${data.toName}${taken ? `, ${times(taken)}` : ""}`;
+  return [...exits, ...(taken ? [times(taken)] : [])].join(" ");
 }
 
 /** An arrow: its path, and a wider path round it that takes a click. */

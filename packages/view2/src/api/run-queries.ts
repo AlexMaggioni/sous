@@ -1,4 +1,4 @@
-import type { ApproveRequest, ArtifactView, TellRequest, TranscriptLine } from "@sous-run/sdk";
+import type { ApproveRequest, ArtifactView, OpenRequest, TellRequest, TranscriptLine } from "@sous-run/sdk";
 import { type QueryClient, queryOptions, useIsMutating, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { EACH_SECOND, homeQuery, ONCE } from "./queries.ts";
 import { sous } from "./sous.ts";
@@ -127,5 +127,5 @@ export const joinAppsQuery = () => queryOptions({ queryKey: ["join-apps"], query
 /** POST /runs/<id>/open: opens `sous join` for an entry in a terminal app. A join may hold the entry, so the run reads again. */
 export function useOpenEntry(id: string) {
   const queries = useQueryClient();
-  return useMutation({ mutationFn: (body: { entry: string; app: string }) => sous.runs.open(id, body), onSettled: () => readAgain(queries, id) });
+  return useMutation({ mutationFn: (body: OpenRequest) => sous.runs.open(id, body), onSettled: () => readAgain(queries, id) });
 }

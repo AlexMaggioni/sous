@@ -149,9 +149,12 @@ function EntrySection({ run, step, entry }: { run: RunView; step: StepView; entr
 /** Message and Join for the entry the step shows. The Open with menu stays inside `boundary`. */
 function Actions({ run, entry, boundary, onMessage }: { run: RunView; entry: EntryView; boundary: Element | null; onMessage: (entry: string) => void }) {
   const waits = run.waits.some((wait) => wait.entry === entry.path);
+  // The engine refuses a message to an entry that ended, so a done entry has no Message (decision
+  // 94). Every other state, running, waiting, blocked, stopped or failed, keeps it.
+  const open = entry.state !== "done";
   return (
     <div className="pop-actions">
-      {run.can.tell || waits ? (
+      {open && (run.can.tell || waits) ? (
         <button type="button" className="btn" onClick={() => onMessage(entry.path)}>
           Message
         </button>

@@ -4,6 +4,7 @@ import type {
   ArtifactQuery,
   ArtifactView,
   Empty,
+  JoinApps,
   OpenRequest,
   ResumeRequest,
   RunView,
@@ -63,11 +64,6 @@ async function json<T>(method: "GET" | "POST" | "DELETE", path: string, body?: u
 
 const runPath = (id: string) => `/runs/${encodeURIComponent(id)}`;
 
-/** The answer of GET /join-apps (design 9.3): each terminal app's id, for open, and its name. */
-interface JoinApps {
-  apps: { id: string; name: string }[];
-}
-
 /** The calls the page makes, one method per call of design 9.3. */
 export const sous = {
   runs: {
@@ -79,7 +75,7 @@ export const sous = {
     discard: (id: string) => json<Empty>("DELETE", runPath(id)),
     transcript: (id: string, query: TranscriptQuery) => json<TranscriptLine[]>("GET", `${runPath(id)}/transcript${search({ ...query })}`),
     /** Opens `sous join` for an entry in a terminal app, one that joinApps listed. */
-    open: (id: string, body: Required<OpenRequest>) => json<Empty>("POST", `${runPath(id)}/open`, body),
+    open: (id: string, body: OpenRequest) => json<Empty>("POST", `${runPath(id)}/open`, body),
   },
   /** The terminal apps sous can open on this machine. They do not change while the server runs. */
   joinApps: () => json<JoinApps>("GET", "/join-apps"),
