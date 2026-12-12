@@ -1,9 +1,9 @@
 ---
-name: sous
-description: Start, follow and answer sous runs, and write sous workflow files. sous runs a team of Claude Code and Codex agent sessions in the background on this machine, step by step, as a YAML workflow says. Use when the user mentions sous, a run or a workflow, or asks for agents that work in the background, hand work to each other, or wait for their approval.
+name: sous2
+description: Start, follow and answer sous2 runs, and write their workflow files. sous2 is the next version of sous, installed beside it. It runs a team of Claude Code and Codex agent sessions in the background on this machine, step by step, as a YAML workflow says. Use when the user mentions sous2, or a run or a workflow of sous2.
 ---
 
-# sous
+# sous2
 
 `sous2` runs agent sessions in the background on this machine. A workflow file lists the steps,
 each step is a session of an agent, a script, an approval or another workflow, and the run moves
@@ -17,7 +17,7 @@ command and flag.
 
 ## When to start a run
 
-Start one when the user asks for sous, for work in the background, or for a job that has steps
+Start one when the user asks for sous2, for work in the background, or for a job that has steps
 with a check between them: a plan that the user approves, tests that must pass, a review that can
 send the work back. A quick question or a small edit is faster in this session.
 

@@ -127,10 +127,13 @@ function homeCheck(home: HomePaths): DoctorCheck {
   }
 }
 
-/** The version of the sous skill in a program's skills folder, from the mark sous skill install writes, or undefined. */
+/** The skill's name and its folder's. Until the switch it is sous2, beside the person's working sous skill (decision 106). */
+const SKILL = "sous2";
+
+/** The version of the skill in a program's skills folder, from the mark sous2 skill install writes, or undefined. */
 function skillVersion(home: HomePaths, program: Program): string | undefined {
   try {
-    const mark = json(readFileSync(join(harnessOf(home, program).places().skills, "sous", ".sous.json"), "utf8")) as { version?: unknown } | undefined;
+    const mark = json(readFileSync(join(harnessOf(home, program).places().skills, SKILL, ".sous.json"), "utf8")) as { version?: unknown } | undefined;
     return typeof mark?.version === "string" ? mark.version : "";
   } catch {
     return undefined;
@@ -141,10 +144,10 @@ function skillVersion(home: HomePaths, program: Program): string | undefined {
 function skillCheck(home: HomePaths, programs: Program[]): DoctorCheck {
   const problems = programs.flatMap((program) => {
     const version = skillVersion(home, program);
-    if (version === undefined) return [`The sous skill is not installed for ${PROGRAM_NAMES[program]}.`];
-    return version === VERSION ? [] : [`The sous skill of ${PROGRAM_NAMES[program]} is from sous ${version || "an unknown version"}, and this is ${VERSION}.`];
+    if (version === undefined) return [`The ${SKILL} skill is not installed for ${PROGRAM_NAMES[program]}.`];
+    return version === VERSION ? [] : [`The ${SKILL} skill of ${PROGRAM_NAMES[program]} is from sous ${version || "an unknown version"}, and this is ${VERSION}.`];
   });
-  return problems.length ? failed("Skill", `${problems.join(" ")} Run sous skill install.`) : ok("Skill");
+  return problems.length ? failed("Skill", `${problems.join(" ")} Run ${SKILL} skill install.`) : ok("Skill");
 }
 
 /**

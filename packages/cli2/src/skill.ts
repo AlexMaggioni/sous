@@ -1,8 +1,9 @@
 // sous2 skill, carried from packages/cli/src/skill.ts: the skill that tells an agent how to drive
-// sous, in the skills folder of Claude Code and of Codex. install copies this package's skill/sous
-// folder there, uninstall removes the copy, and status says what each place holds. A copy carries
-// .sous.json with the version that wrote it, which is how sous knows the folder is its own, and
-// how sous2 doctor knows the skill is current.
+// sous2, in the skills folder of Claude Code and of Codex. install copies this package's
+// skill/sous2 folder there, uninstall removes the copy, and status says what each place holds. A
+// copy carries .sous.json with the version that wrote it, which is how sous knows the folder is its
+// own, and how sous2 doctor knows the skill is current. Until the switch the skill is sous2, in its
+// own folder, so the person's working sous skill stays as it is (decision 106).
 
 import { cpSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, readlinkSync, renameSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
 import { dirname, join, relative, resolve, sep } from "node:path";
@@ -12,20 +13,22 @@ import { skillFolders, VERSION } from "./home.js";
 import { json, out } from "./show.js";
 import type { Command } from "./runs.js";
 
+/** The skill's name and its folder's, in the package and in each program's skills folder. The switch makes it sous. */
+const NAME = "sous2";
 /** The package's skill folder. src/ and dist/ both sit one folder below it. */
-const SKILL = fileURLToPath(new URL("../skill/sous", import.meta.url));
+const SKILL = fileURLToPath(new URL(`../skill/${NAME}`, import.meta.url));
 
 /** The file that marks a copy as one sous made: { version }. */
 const MARK = ".sous.json";
 /** The ends of a sous package's skill folder. A link that ends so is one sous 0.1.0 or a person made to it. */
-const TAILS = ["cli", "cli2"].map((name) => [name, "skill", "sous"].join(sep));
+const TAILS = ["cli", "cli2"].map((name) => [name, "skill", NAME].join(sep));
 type Program = "claude" | "codex";
 const PROGRAMS: Array<{ id: Program; name: string }> = [
   { id: "claude", name: "Claude Code" },
   { id: "codex", name: "Codex" },
 ];
 
-/** What one program's place for the sous skill holds. */
+/** What one program's place for the skill holds. */
 interface SkillPlace {
   program: Program;
   /** The program's name, as a person reads it. */
@@ -73,7 +76,7 @@ function markOf(place: string): string | undefined {
 function skillPlaces(): SkillPlace[] {
   const folders = skillFolders();
   return PROGRAMS.map(({ id, name }) => {
-    const place = join(folders[id], "sous");
+    const place = join(folders[id], NAME);
     const base = { program: id, name, place };
     let link: boolean;
     try {
@@ -121,7 +124,7 @@ function install(asJson: boolean): number {
     json({ version: VERSION, places: places.map(({ program, place, held, target }) => ({ program, place, replaced: held === "none" ? null : held, ...(target !== undefined ? { target } : {}) })) });
     return 0;
   }
-  out(`The sous skill of sous ${VERSION} is installed:`);
+  out(`The ${NAME} skill of sous ${VERSION} is installed:`);
   for (const one of places) out(`  ${one.name}: ${one.place}${one.held === "link" ? `, in place of a link to ${one.target}` : ""}`);
   out("A session that starts from now on loads it.");
   return 0;
@@ -138,7 +141,7 @@ function uninstall(asJson: boolean): number {
     json({ removed, kept });
     return 0;
   }
-  out(removed.length ? `The sous skill is removed from ${joined(removed)}.` : "No sous skill is installed.");
+  out(removed.length ? `The ${NAME} skill is removed from ${joined(removed)}.` : `No ${NAME} skill is installed.`);
   if (kept.length) out(`${joined(kept)} ${kept.length > 1 ? "hold" : "holds"} something sous did not put there, and ${kept.length > 1 ? "stay" : "stays"}.`);
   return 0;
 }

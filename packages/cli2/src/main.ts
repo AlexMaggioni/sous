@@ -34,7 +34,7 @@ Commands:
   sous2 doctor                                  Says whether this machine is ready to run.
   sous2 serve [--port N] [--no-open] [--stop]   Runs the server and opens the page, or stops the server.
   sous2 mcp                                     An MCP server over stdio, for an outside agent.
-  sous2 skill install|uninstall|status          Installs, removes or shows the sous skill of Claude Code and Codex.
+  sous2 skill install|uninstall|status          Installs, removes or shows the sous2 skill of Claude Code and Codex.
   sous2 help                                    Prints this help. --help after a command prints it too.
 
 Options:
