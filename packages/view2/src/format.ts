@@ -1,7 +1,8 @@
-import type { Program } from "./api/contract.ts";
-
 // One format per unit, the same everywhere. A later ticket brings back the other formats of
 // a3294b40^'s format.ts when it calls them.
+
+/** A program sous runs sessions on. */
+type Program = "claude" | "codex";
 
 const PROGRAMS: Record<Program, string> = { claude: "Claude Code", codex: "Codex" };
 
@@ -41,22 +42,6 @@ export function formatFull(at: Date | number): string {
     second: "2-digit",
     hour12: false,
   });
-}
-
-/**
- * A schedule's minute, such as a next time or the minute a run fired for: 15:00 when it falls on
- * the day of `now` in local time, else its date before it, Dec 7, 09:00 (schedules DESIGN.md,
- * "Settled before the build"), with its year when that is not now's, Dec 5 2025, 09:15. A time it
- * can't read gives "".
- */
-export function formatMinute(at: Date | number | string, now: Date | number = Date.now()): string {
-  const date = new Date(at);
-  if (Number.isNaN(date.getTime())) return "";
-  const clock = `${pad2(date.getHours())}:${pad2(date.getMinutes())}`;
-  const today = new Date(now);
-  if (date.toDateString() === today.toDateString()) return clock;
-  const day = date.toLocaleDateString("en", { month: "short", day: "numeric" });
-  return date.getFullYear() === today.getFullYear() ? `${day}, ${clock}` : `${day} ${date.getFullYear()}, ${clock}`;
 }
 
 /**

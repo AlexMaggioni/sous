@@ -1,7 +1,6 @@
 import type { FetchQueryOptions, QueryClient, QueryKey } from "@tanstack/react-query";
 import { createRootRouteWithContext, createRoute, createRouter, defaultStringifySearch } from "@tanstack/react-router";
-import type { Size } from "./api/contract.ts";
-import { agentQuery, EACH_SECOND, homeQuery, mcpServerQuery, skillQuery, workflowQuery } from "./api/queries.ts";
+import { agentQuery, EACH_SECOND, healthQuery, mcpServerQuery, runsQuery, skillQuery, workflowQuery } from "./api/queries.ts";
 import { artifactQuery, artifactsQuery, runViewQuery } from "./api/run-queries.ts";
 import { AgentPage } from "./pages/agent.tsx";
 import { HomePage } from "./pages/home.tsx";
@@ -22,9 +21,10 @@ import { Shell } from "./shell/shell.tsx";
 // the next one has its answer, and a hover on a link reads it before the click (defaultPreload
 // "intent"). The loader waits at most PATIENCE_MS: a slow read then shows its page, which waits
 // for the answer as it did before. A loader never throws: a read that failed shows on its page.
-// The root reads /api/home the same way, in parallel with the page's loader, so a page shows
-// each path under the person's home folder as ~/... from its first paint (useShortPath). The home
-// page has no loader of its own, as the root's reads what it shows.
+// The root reads GET /runs and GET /health the same way, in parallel with the page's loader, so the
+// sidebar shows the runs and a page shows each path under the person's home folder as ~/... from
+// its first paint (useShortPath). The home page has no loader of its own, as the root's reads the
+// runs it shows.
 
 /** What the routes share: the page's query client, which main.tsx gives the router. */
 interface Context {
@@ -52,14 +52,17 @@ async function preload<Data, Key extends QueryKey>(queries: QueryClient | undefi
   clearTimeout(patience);
 }
 
-/** The search of /start: the size picked, and the workflow and project to start with. */
+/** What /start starts: one session from a prompt, or a workflow. */
+export type StartSize = "session" | "workflow";
+
+/** The search of /start: the size picked, and the workflow and project dir to start with. */
 interface StartSearch {
-  size?: Size;
+  size?: StartSize;
   workflow?: string;
   project?: string;
 }
 
-const SIZES: readonly string[] = ["session", "team", "workflow"] satisfies Size[];
+const SIZES: readonly string[] = ["session", "workflow"] satisfies StartSize[];
 
 /**
  * The keys of a parsed search that a route reads, as strings. The router reads a search with JSON,
@@ -77,11 +80,13 @@ function strings<K extends string>(search: Record<string, unknown>, keys: readon
   return kept as Partial<Record<K, string>>;
 }
 
-/** The shell, which reads /api/home before its first page shows, for PATIENCE_MS at most. */
+/** The shell, which reads the runs and /health before its first page shows, for PATIENCE_MS at most. */
 const root = createRootRouteWithContext<Context>()({
   component: Shell,
   notFoundComponent: NotFound,
-  loader: ({ context }) => preload(context.queries, homeQuery()),
+  loader: async ({ context }) => {
+    await Promise.all([preload(context.queries, runsQuery()), preload(context.queries, healthQuery())]);
+  },
 });
 
 const homeRoute = createRoute({ getParentRoute: () => root, path: "/", component: HomePage });
@@ -91,7 +96,7 @@ const startRoute = createRoute({
   path: "/start",
   validateSearch: (search: Record<string, unknown>): StartSearch => {
     const { size, ...rest } = strings(search, ["size", "workflow", "project"]);
-    return { ...rest, size: size !== undefined && SIZES.includes(size) ? (size as Size) : undefined };
+    return { ...rest, size: size !== undefined && SIZES.includes(size) ? (size as StartSize) : undefined };
   },
   component: StartPage,
 });
@@ -158,7 +163,7 @@ interface ThingSearch {
 }
 
 /**
- * The search of /workflows/$name, /agents/$name and /skills/$name. ?project is kept only as a
+ * The search of /workflows/$name, /agents/$name, /skills/$name and /mcp/$name. ?project is kept only as a
  * string that is not empty: the router reads ?project=42 as the number 42, which names no dir, so
  * it is dropped, as is every other key.
  */
@@ -212,15 +217,16 @@ const skillRoute = createRoute({
   },
 });
 
-// An MCP server has one page for all its configs, so /mcp/$name takes no search.
 const mcpRoute = createRoute({
   getParentRoute: () => root,
   path: "/mcp/$name",
-  validateSearch: (search: Record<string, unknown>) => strings(search, []),
-  loader: ({ context, params }) => preload(context.queries, mcpServerQuery(params.name)),
+  validateSearch: thingSearch,
+  loaderDeps: byProject,
+  loader: ({ context, params, deps }) => preload(context.queries, mcpServerQuery(params.name, deps.project)),
   component: function Mcp() {
     const { name } = mcpRoute.useParams();
-    return <McpPage key={name} name={name} />;
+    const { project } = mcpRoute.useSearch();
+    return <McpPage key={`${name}\n${project ?? ""}`} name={name} project={project} />;
   },
 });
 

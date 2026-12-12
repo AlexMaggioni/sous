@@ -1,45 +1,34 @@
+import type { RunRow, Waits } from "@sous-run/sdk";
 import { Link } from "@tanstack/react-router";
 import { useRef, useState } from "react";
-import type { Need, RunRow } from "../api/contract.ts";
-import { useApprove, useTell } from "../api/queries.ts";
-import { AvatarSvg } from "../ui/avatar.tsx";
-import { RelativeTime } from "../ui/relative-time.tsx";
+import { useApproveRun, useTellRun } from "../api/run-queries.ts";
+import { clipWhen, whenAfter } from "../run/layout.ts";
+import { ArtifactList } from "../run/parts.tsx";
+import { folderName } from "../shell/run-groups.ts";
+import { WaitingIcon } from "../ui/icons.tsx";
 import { useToast } from "../ui/toast.tsx";
 
-// E's needsCard: one open question or approval of a run, answered from Home with the same requests
-// as the run page's box (DESIGN.md B9). An answer is a tell to the asker. Approve takes the note
-// when there is one, and Send back is a tell to the asker that needs a note. A sent post clears the
-// text, a refused one shows its err as a toast, and once it settles the run and home queries read
-// again, so the card goes once the need is answered.
+// E's needsCard: one Waits of a run, answered from Home with the requests of the run view's box.
+// A question takes an answer, a tell to its entry. An approval takes one button per exit and a
+// note, an approve of its entry with that exit. A sent post clears the text, a refused one shows
+// its err as a toast, and once it settles the runs read again, so the card goes once it is answered.
 
-/**
- * The card of `need`, the oldest open need of `run`. The title links to the run's page. `count` is
- * how many needs the run has open, and more than one shows "1 of <count>".
- */
-export function NeedsCard({ run, need, count }: { run: RunRow; need: Need; count: number }) {
+/** The card of `wait`, one of the waits of `run`. The title links to the run's page. */
+export function NeedsCard({ run, wait }: { run: RunRow; wait: Waits }) {
   const [text, setText] = useState("");
   const box = useRef<HTMLTextAreaElement>(null);
   const toast = useToast();
-  const telling = useTell(run.id);
-  const approving = useApprove(run.id);
+  const telling = useTellRun(run.id);
+  const approving = useApproveRun(run.id);
   const pending = telling.isPending || approving.isPending;
   const after = { onSuccess: () => setText(""), onError: (error: Error) => toast(error.message) };
-  const avatar = run.avatars.find((each) => each.member === need.member)?.avatar;
-  const approval = need.kind === "approval";
+  const approval = wait.kind === "approval";
+  const note = text.trim();
 
-  /** The trimmed text, or none after it focuses the empty box. */
-  const written = () => {
-    const value = text.trim();
-    if (!value) box.current?.focus();
-    return value;
-  };
-  const tell = () => {
-    const value = written();
-    if (value) telling.mutate({ text: value, member: need.member }, after);
-  };
-  const approve = () => {
-    const note = text.trim();
-    approving.mutate(note ? { member: need.member, note } : { member: need.member }, after);
+  /** Sends the answer, or focuses the empty box. */
+  const answer = () => {
+    if (note) telling.mutate({ text: note, entry: wait.entry }, after);
+    else box.current?.focus();
   };
 
   return (
@@ -48,42 +37,48 @@ export function NeedsCard({ run, need, count }: { run: RunRow; need: Need; count
         <Link to="/runs/$id" params={{ id: run.id }}>
           {run.title}
         </Link>
-        <span className="muted">{run.project.name}</span>
+        <span className="muted">{folderName(run.project)}</span>
       </h3>
       <div className="ihead">
-        <AvatarSvg spec={avatar ?? { kind: "helper" }} letter={need.member.charAt(0).toUpperCase()} size={22} />
-        <span className="who">{need.member}</span>
+        <WaitingIcon />
+        <span className="who mono">{wait.entry}</span>
         <span>{approval ? "asks for your approval" : "asks you"}</span>
-        {count > 1 ? <span className="muted">1 of {count}</span> : null}
-        <span className="when">
-          <RelativeTime at={need.at} />
-        </span>
       </div>
-      <div className={approval ? "draft" : "q"}>{need.text}</div>
+      <div className={approval ? "draft" : "q"}>{wait.text}</div>
+      {approval ? <ArtifactList run={run} artifacts={wait.artifacts ?? []} /> : null}
       <textarea
         ref={box}
         value={text}
         onChange={(event) => setText(event.target.value)}
-        placeholder={approval ? "What should change? Needed to send it back." : `Your answer goes to ${need.member}`}
-        aria-label={approval ? `Note for ${need.member}` : "Your answer"}
+        placeholder={approval ? "A note for the next step, if you want one." : `Your answer goes to ${wait.entry}`}
+        aria-label={approval ? `Note for ${wait.entry}` : "Your answer"}
       />
       {approval ? (
         <div className="row">
-          <button type="button" className="btn ink" disabled={pending} onClick={approve}>
-            Approve
-          </button>
-          <button type="button" className="btn" disabled={pending} onClick={tell}>
-            Send back
-          </button>
-          {need.next ? (
-            <span className="or">
-              Approve runs <span className="mono">{need.next}</span> next.
-            </span>
-          ) : null}
+          {(wait.exits ?? []).map((exit) => (
+            <button
+              key={exit.name}
+              type="button"
+              className="btn ink sm"
+              data-exit={exit.name}
+              title={`${exit.name} to ${exit.to}${exit.when ? whenAfter(exit.when) : ""}`}
+              disabled={pending}
+              onClick={() => approving.mutate({ entry: wait.entry, exit: exit.name, ...(note ? { note } : {}) }, after)}
+            >
+              {exit.name}
+              {exit.when ? (
+                <>
+                  {" "}
+                  <span className="xw">{clipWhen(exit.when)}</span>
+                </>
+              ) : null}
+            </button>
+          ))}
+          <span className="or">Pick an exit.</span>
         </div>
       ) : (
         <div className="row">
-          <button type="button" className="btn ink" disabled={pending} onClick={tell}>
+          <button type="button" className="btn ink" disabled={pending} onClick={answer}>
             Send answer
           </button>
           <span className="or">The run goes on as soon as you answer.</span>

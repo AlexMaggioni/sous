@@ -11,10 +11,14 @@ import { type StepNodeData, StepNode, type StepNodeType } from "./step-node.tsx"
 // The run's graph: React Flow at zoom 1 and its natural size inside #canvas, which scrolls. Nothing
 // pans, zooms, drags or selects inside React Flow; a click on a box or an arrow calls onSelect. The
 // arrows' labels and the branches' names sit in React Flow's viewport portal, after the boxes, so
-// Tab reaches every box before any arrow.
+// Tab reaches every box before any arrow. A workflow's page draws its steps with it too, as a run
+// that has not started.
+
+/** What the graph reads of a run. */
+export type GraphRun = Pick<RunView, "id" | "frame" | "status" | "at" | "waits" | "events">;
 
 export interface RunGraphProps {
-  run: RunView;
+  run: GraphRun;
   /** The step or the arrow the panel and the thread show. */
   selection: ThreadFilter;
   /** The box or arrow a hovered thread row names: a step's key, or from>to. */
@@ -29,7 +33,7 @@ const edgeTypes = { exit: ExitEdge };
 const nameOf = (key: string) => (key.startsWith("done:") ? "done" : lastPart(key.replace(/^helper:/, "")));
 
 /** The data of a box, from its node of the layout. */
-function nodeData(run: RunView, node: RunNode, selection: ThreadFilter, lit: string | null, onSelect: RunGraphProps["onSelect"]): StepNodeData {
+function nodeData(run: GraphRun, node: RunNode, selection: ThreadFilter, lit: string | null, onSelect: RunGraphProps["onSelect"]): StepNodeData {
   const active = activePaths(run);
   const base = { w: node.w, h: node.h, hl: lit === node.id };
   if ((node.kind === "step" || node.kind === "open") && node.step) {
@@ -58,7 +62,7 @@ function nodeData(run: RunView, node: RunNode, selection: ThreadFilter, lit: str
 }
 
 /** The graph's React Flow nodes and edges, from the layout. */
-function flowOf(run: RunView, layout: RunLayout, selection: ThreadFilter, lit: string | null, onSelect: RunGraphProps["onSelect"]) {
+function flowOf(run: GraphRun, layout: RunLayout, selection: ThreadFilter, lit: string | null, onSelect: RunGraphProps["onSelect"]) {
   const nodes: StepNodeType[] = layout.nodes.map((node) => ({
     id: node.id,
     type: "step",

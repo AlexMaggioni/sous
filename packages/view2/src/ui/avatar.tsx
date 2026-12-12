@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import type { Avatar, Shape } from "../api/contract.ts";
+import type { Avatar, Shape } from "@sous-run/sdk";
 
 // E's avSvg: an agent's avatar is its shape in its color, on a 24 by 24 box. The person, done, setup,
 // a helper and @everyone have E's own drawings, and so do the run view's steps with no agent: an
@@ -99,7 +99,7 @@ function StepMark({ kind }: { kind: "approval" | "script" | "workflow" | "parall
  * E's avSvg. `spec` is an agent's avatar, or one of E's kinds. `letter`, the first letter of the
  * name, shows at size 18 or more. A shape the page does not know draws a circle.
  */
-export function AvatarSvg({ spec, letter, size = 24 }: { spec: Avatar | Pick<Avatar, "shape" | "color"> | { kind: AvatarKind }; letter?: string; size?: number }) {
+export function AvatarSvg({ spec, letter, size = 24 }: { spec: Avatar | { kind: AvatarKind }; letter?: string; size?: number }) {
   let inside: ReactNode;
   if ("kind" in spec) inside = kindOf(spec.kind, size, letter);
   else {

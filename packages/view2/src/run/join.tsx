@@ -3,7 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useRef, useState } from "react";
 import { joinAppsQuery, useOpenEntry } from "../api/run-queries.ts";
 import { readStored, store } from "../storage.ts";
-import { CheckIcon, ChevronIcon, CopyIcon, MemberIcon } from "../ui/icons.tsx";
+import { CheckIcon, ChevronIcon, CopyIcon, JoinedIcon } from "../ui/icons.tsx";
 import { focusQuiet } from "../ui/panel.ts";
 import { TOASTS, useToast } from "../ui/toast.tsx";
 
@@ -50,7 +50,7 @@ export function JoinActions({ run, entry, boundary }: { run: string; entry: stri
   return (
     <div className="split">
       <button type="button" className="btn ink main-b" disabled={!chosen || opening.isPending} onClick={() => chosen && joinIn(chosen.id)}>
-        <MemberIcon state="joined" />
+        <JoinedIcon />
         Join in {chosen?.name ?? "an app"}
       </button>
       <Menu.Root modal={false}>
@@ -78,7 +78,7 @@ export function JoinActions({ run, entry, boundary }: { run: string; entry: stri
                 <Menu.GroupLabel className="mh">Open with</Menu.GroupLabel>
                 {apps.map((app) => (
                   <Menu.Item key={app.id} nativeButton render={<button type="button" />} label={app.name} onClick={() => joinIn(app.id)}>
-                    <MemberIcon state="joined" />
+                    <JoinedIcon />
                     <span>{app.name}</span>
                     {app.id === chosen?.id ? (
                       <span className="r">

@@ -3,16 +3,17 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { Command, defaultFilter } from "cmdk";
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import type { AgentRow, McpRow, Project, RunRow, SkillRow, WorkflowRow } from "../api/contract.ts";
-import { agentsQuery, homeQuery, mcpQuery, placeOf, skillsQuery, workflowsQuery } from "../api/queries.ts";
+import type { Project, RunRow } from "@sous-run/sdk";
+import { catalogQuery, placeOf, runsQuery } from "../api/queries.ts";
 import { AvatarSvg } from "../ui/avatar.tsx";
-import { FlowIcon, PlugIcon, RunIcon, SkillIcon } from "../ui/icons.tsx";
+import { FlowIcon, PlugIcon, SkillIcon, StateIcon } from "../ui/icons.tsx";
 import { focusQuiet } from "../ui/panel.ts";
+import { folderName, needsYou } from "./run-groups.ts";
 
 // The search palette: a Base UI Dialog that holds a cmdk Command, over runs, workflows, agents,
 // skills and MCP servers. The palette ranks the rows with cmdk's score, and cmdk handles the arrow
 // keys and Enter.
-// The shell reads the Build lists once its first page shows, when the browser is idle
+// The shell reads the catalog once its first page shows, when the browser is idle
 // (usePrefetchSearch), so the palette's first open shows them at once. A list that has not come
 // when it opens keeps the list at its full height, so the palette does not grow under the pointer.
 // It has no motion: it shows and goes at once.
@@ -44,7 +45,7 @@ interface FoundGroup {
  * needs you, running or finished.
  */
 function statusWords(run: RunRow): string[] {
-  const group = run.needsYou ? "needs you" : run.status === "running" ? "running" : "finished";
+  const group = needsYou(run) ? "needs you" : run.status === "running" ? "running" : "finished";
   return [run.status, group];
 }
 
@@ -56,9 +57,6 @@ const moreOf = (project?: Project, description?: string) => (description ? `${pl
 
 /** The words of a Build row after its name: its place and its description. */
 const wordsOf = (thing: { project?: Project; description?: string }) => [placeName(thing.project), ...(thing.description ? [thing.description] : [])];
-
-/** The places of an MCP server's configs, each once, in the order a program reads them. */
-const serverPlaces = (row: McpRow) => [...new Set(row.configs.map((config) => placeName(config.project)))];
 
 /**
  * The groups that match `query`, best first. cmdk's own ranking scores each row with its name as
@@ -82,7 +80,7 @@ function ranked(groups: FoundGroup[], query: string): FoundGroup[] {
 }
 
 /**
- * Reads the Build lists the palette shows into the page's cache, once `ready` turns true, as when
+ * Reads the catalog the palette shows into the page's cache, once `ready` turns true, as when
  * the first page has shown, and the browser is next idle. It reads them once, and never holds up a
  * page.
  */
@@ -93,10 +91,7 @@ export function usePrefetchSearch(ready: boolean): void {
     if (!ready || done.current) return;
     const read = () => {
       done.current = true;
-      void queries.prefetchQuery(workflowsQuery());
-      void queries.prefetchQuery(agentsQuery());
-      void queries.prefetchQuery(skillsQuery());
-      void queries.prefetchQuery(mcpQuery());
+      void queries.prefetchQuery(catalogQuery());
     };
     if (typeof requestIdleCallback === "function") {
       const idle = requestIdleCallback(read, { timeout: 2000 });
@@ -114,33 +109,34 @@ export function usePrefetchSearch(ready: boolean): void {
 function useGroups(close: () => void, query: string): { groups: FoundGroup[]; loading: boolean } {
   const empty = !query;
   const navigate = useNavigate();
-  const reads = [useQuery(homeQuery()), useQuery(workflowsQuery()), useQuery(agentsQuery()), useQuery(skillsQuery()), useQuery(mcpQuery())] as const;
+  const reads = [useQuery(runsQuery()), useQuery(catalogQuery())] as const;
   const loading = reads.some((read) => read.isPending);
-  const runs = reads[0].data?.runs ?? [];
-  const workflows = reads[1].data ?? [];
-  const agents = reads[2].data ?? [];
-  const skills = reads[3].data ?? [];
-  const servers = reads[4].data ?? [];
+  const runs = reads[0].data ?? [];
+  const catalog = reads[1].data;
+  const workflows = catalog?.workflows ?? [];
+  const agents = catalog?.agents ?? [];
+  const skills = catalog?.skills ?? [];
+  const servers = catalog?.mcp ?? [];
   const go = (to: () => Promise<void>) => () => {
     close();
     void to();
   };
   const keyOf = (kind: string, thing: { name: string; project?: Project }) => `${kind}\n${placeOf(thing.project)}\n${thing.name}`;
 
-  // The runs that need the person first, then the rest, each newest first as /api/home lists them.
-  const ordered = empty ? [...runs.filter((run) => run.needsYou), ...runs.filter((run) => !run.needsYou)] : runs;
+  // The runs that need the person first, then the rest, each newest first as GET /runs lists them.
+  const ordered = empty ? [...runs.filter(needsYou), ...runs.filter((run) => !needsYou(run))] : runs;
   const runRows = ordered.map(
     (run): Found => ({
       key: `run\n${run.id}`,
-      words: [run.id, run.project.name, ...statusWords(run)],
-      icon: <RunIcon status={run.status} />,
+      words: [run.id, folderName(run.project), ...statusWords(run)],
+      icon: <StateIcon state={run.status} />,
       name: run.title,
-      more: run.project.name,
+      more: folderName(run.project),
       open: go(() => navigate({ to: "/runs/$id", params: { id: run.id } })),
     }),
   );
   const flowRows = workflows.map(
-    (row: WorkflowRow): Found => ({
+    (row): Found => ({
       key: keyOf("workflow", row),
       words: wordsOf(row),
       icon: <FlowIcon />,
@@ -150,7 +146,7 @@ function useGroups(close: () => void, query: string): { groups: FoundGroup[]; lo
     }),
   );
   const agentRows = agents.map(
-    (row: AgentRow): Found => ({
+    (row): Found => ({
       key: keyOf("agent", row),
       words: wordsOf(row),
       icon: <AvatarSvg spec={row.avatar} letter={row.name.charAt(0).toUpperCase()} size={18} />,
@@ -160,7 +156,7 @@ function useGroups(close: () => void, query: string): { groups: FoundGroup[]; lo
     }),
   );
   const skillRows = skills.map(
-    (row: SkillRow): Found => ({
+    (row): Found => ({
       key: keyOf("skill", row),
       words: wordsOf(row),
       icon: <SkillIcon />,
@@ -170,13 +166,13 @@ function useGroups(close: () => void, query: string): { groups: FoundGroup[]; lo
     }),
   );
   const serverRows = servers.map(
-    (row: McpRow): Found => ({
-      key: `mcp\n${row.name}`,
-      words: serverPlaces(row),
+    (row): Found => ({
+      key: keyOf("mcp", row),
+      words: wordsOf(row),
       icon: <PlugIcon />,
       name: row.name,
-      more: serverPlaces(row).join(", "),
-      open: go(() => navigate({ to: "/mcp/$name", params: { name: row.name } })),
+      more: moreOf(row.project),
+      open: go(() => navigate({ to: "/mcp/$name", params: { name: row.name }, search: { project: placeOf(row.project) } })),
     }),
   );
   const groups: FoundGroup[] = [

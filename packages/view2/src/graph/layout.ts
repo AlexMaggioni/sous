@@ -1,5 +1,3 @@
-import type { HelperRow, TeamGraph } from "../api/contract.ts";
-
 // The team's layout: a port of E's graph() in mocks/e-graph-chat/app.js, top to bottom. The numbers
 // are E's (DESIGN section 11, graph/layout.ts). The run view lays out the steps of each frame with
 // it too, with a size for each step that opens in place and a loop for an exit to its own step.
@@ -52,10 +50,20 @@ export interface TeamLayout {
 }
 
 /** The helpers the graph draws: those of depth 1, beside the member that started them. */
-export type LayoutHelper = Pick<HelperRow, "id" | "name" | "member" | "depth">;
+export interface LayoutHelper {
+  id: string;
+  name: string;
+  /** The member that started it. */
+  member: string;
+  depth: number;
+}
 
-/** What the layout reads of a team: its members in order, its routes, and who asked the person. */
-export type LayoutTeamInput = Pick<TeamGraph, "members" | "asked"> & { routes: ReadonlyArray<{ from: string; to: string }> };
+/** What the layout reads of a team: its members in order, setup first, its routes, and who asked the person. */
+export interface LayoutTeamInput {
+  members: string[];
+  asked: string[];
+  routes: ReadonlyArray<{ from: string; to: string }>;
+}
 
 /** The size of a member's box, for a member that is not E's 212 by 70. */
 export type LayoutSizes = Readonly<Record<string, { w: number; h: number }>>;

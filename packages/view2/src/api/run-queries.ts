@@ -1,6 +1,6 @@
 import type { ApproveRequest, ArtifactView, OpenRequest, TellRequest, TranscriptLine } from "@sous-run/sdk";
 import { type QueryClient, queryOptions, useIsMutating, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { EACH_SECOND, homeQuery, ONCE } from "./queries.ts";
+import { EACH_SECOND, ONCE, runsQuery } from "./queries.ts";
 import { sous } from "./sous.ts";
 
 // The run view's reads and acts on the sous API. The run is read again each second, and its view
@@ -80,9 +80,9 @@ export const artifactQuery = (id: string, artifact: Pick<ArtifactView, "entry" |
     ...ONCE,
   });
 
-/** Makes the run of `id` and home read again, after an act that changes them. */
+/** Makes the run of `id` and the runs read again, after an act that changes them. */
 const readAgain = (queries: QueryClient, id: string) =>
-  Promise.all([queries.invalidateQueries({ queryKey: runViewQuery(id).queryKey }), queries.invalidateQueries({ queryKey: homeQuery().queryKey })]);
+  Promise.all([queries.invalidateQueries({ queryKey: runViewQuery(id).queryKey }), queries.invalidateQueries({ queryKey: runsQuery().queryKey })]);
 
 /** POST /runs/<id>/tell: answers a question or steers an entry. */
 export function useTellRun(id: string) {
@@ -102,7 +102,7 @@ export type RunAct = "stop" | "resume" | "discard";
 const actKey = (id: string, act: RunAct) => ["run-view-act", id, act];
 
 /**
- * POST /runs/<id>/stop or /resume, or DELETE /runs/<id>. A discard that lands reads home only,
+ * POST /runs/<id>/stop or /resume, or DELETE /runs/<id>. A discard that lands reads the runs only,
  * since the run is gone and a read of it would answer 404.
  */
 export function useRunAct(id: string, act: RunAct) {
@@ -110,7 +110,7 @@ export function useRunAct(id: string, act: RunAct) {
   return useMutation({
     mutationKey: actKey(id, act),
     mutationFn: () => (act === "stop" ? sous.runs.stop(id) : act === "resume" ? sous.runs.resume(id) : sous.runs.discard(id)),
-    onSettled: (_answer, error) => (act === "discard" && !error ? queries.invalidateQueries({ queryKey: homeQuery().queryKey }) : readAgain(queries, id)),
+    onSettled: (_answer, error) => (act === "discard" && !error ? queries.invalidateQueries({ queryKey: runsQuery().queryKey }) : readAgain(queries, id)),
   });
 }
 

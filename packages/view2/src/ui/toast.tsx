@@ -8,6 +8,7 @@ import { useCallback, type CSSProperties, type ReactNode } from "react";
 export const TOASTS = {
   command: "Command copied",
   branch: "Branch name copied",
+  path: "Path copied",
   everyone: "Sent to everyone",
 } as const;
 
