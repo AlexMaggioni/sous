@@ -18,7 +18,7 @@ import { readState } from "../src/store.js";
 import { TOOLS } from "../src/tools.js";
 import { runView } from "../src/views.js";
 import { write } from "./helpers/files.js";
-import { agent, plan } from "./helpers/plan.js";
+import { agent, exit, plan } from "./helpers/plan.js";
 import { ask, git, handoff, promptOf, release, repliesOf, steers, withEnv, world, type FakeCallRule, type FakeLine, type World } from "./helpers/world.js";
 
 // A file URL, so a path with a space stays one word of NODE_OPTIONS.
@@ -31,6 +31,9 @@ const ON = { mode: "on", max: 8, depth: 2 } as const;
 
 /** A ticket of one step whose agent may start helpers. */
 const TICKET = plan("ticket", [agent("implement", "Implement the ticket.", { helpers: ON })]);
+
+/** The ticket, with a step after it. */
+const THEN_WRAP = plan("ticket", [agent("implement", "Implement the ticket.", { helpers: ON, exits: [exit("next", "after")] }), agent("after", "Wrap up.")]);
 
 /** A call of the tool start. */
 const start = (name: string, prompt?: string, more: Record<string, unknown> = {}): FakeCallRule => ({ tool: "start", args: { name, ...(prompt === undefined ? {} : { prompt }), ...more } });
@@ -299,12 +302,24 @@ test("a handoff stops the helpers that still work", async (t) => {
     { match: "Find the parser\\.$", hold: "scout-go", calls: [handoff("Found.")] },
     { match: "Read the tests\\.$", calls: [], sleep: { ms: 60_000 } },
     { match: "The helper scout is done", calls: [handoff("Enough.")] },
+    { match: "Wrap up\\.$", hold: "after-go", calls: [handoff("Wrapped.")] },
   ]);
-  const { id } = startRun(w.home, TICKET, { project: w.projectDir });
+  // The starter hands off to a step that holds, so the run still runs when the helper's program must end.
+  const { id } = startRun(w.home, THEN_WRAP, { project: w.projectDir });
   await w.until("the starter's first turn to end", () => starterOf(w, id)?.turn === 1 && !starterOf(w, id)?.running);
+  await w.until("the critic's turn", () => w.turns().some((line) => promptOf(line) === "Read the tests."));
+  const pid = turnOf(w, "Read the tests.").pid!;
   release(w, "scout-go");
+  await w.until("the next step to be entered", () => readState(w.run(id)).frames[""]?.current?.path === "after.1");
+  // The Claude adapter cuts a turn by closing its program, so the critic's program ends long before its sleep of 60 s would.
+  await w.until("the critic's program to end", () => !alive(pid), 5_000);
+  assert.equal(w.record(id).status, "running", "the run still runs when the helper's program has ended");
+  release(w, "after-go");
   assert.equal(await w.settled(id, 20_000), "done");
-  assert.equal(w.record(id).result, "Enough.");
+  assert.deepEqual(
+    readEvents(w.run(id)).flatMap((event) => (event.kind === "handoff" && event.entry === "implement.1" ? [event.message] : [])),
+    ["Enough."],
+  );
   assert.deepEqual(
     helperEvents(w, id).map((event) => [event[2], event[3]]),
     [
@@ -317,9 +332,6 @@ test("a handoff stops the helpers that still work", async (t) => {
   const state = readState(w.run(id));
   assert.ok(state.frames["implement.1/~critic"]!.ended, "the stopped helper's frame has ended");
   assert.equal(state.frames["implement.1/~critic"]!.current, undefined);
-  // The Claude adapter cuts a turn by closing its program, which logs no end of its sleep.
-  turnOf(w, "Read the tests.");
-  assert.equal(w.log().find((line) => line.sleep !== undefined), undefined, "the helper's turn was cut before its sleep of 60 s ended");
   const critic = runView(w.home, id).frame.steps[0]!.entries[0]!.frames[1]!;
   assert.deepEqual([critic.path, critic.ended, critic.steps[0]!.entries[0]!.state], ["implement.1/~critic", true, "stopped"]);
 });
