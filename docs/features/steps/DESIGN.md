@@ -525,7 +525,8 @@ The parts, in order. A part with nothing to say is left out.
    - "The script step X exited with code N. Its output:" and the output's last 4000 characters.
      When the code is 0 and its outputs failed the checks of 7.4, a sentence per problem comes
      before "Its output:", such as "It did not save report.json."
-   - "The workflow step X ended. Its last step said:" and that message
+   - "The workflow step X ended. Its last step said:" and that message, or "The workflow step X
+     ended. Its last step left no message." when it is empty (decision 115)
    - "The parallel step X ended. Each branch said:" and, per branch, its id, its branch and folder
      when it had a worktree, and its message
    - the answer to a question: "The person answered:" or "The overseer answered:" and the answer
