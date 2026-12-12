@@ -30,11 +30,11 @@ const SCOPE = "@sous-run";
 
 /** The only packages. cli is the sous command: it runs the runs and serves their page. harnesses
  *  runs a session on Claude Code or Codex. view is the page that sous serve sends. engine is the
- *  new engine of workflows made of steps, and later its server. sdk holds the types of its API,
- *  and later its client. view2 is the new page, a copy of view that reads the engine's runs
- *  through sdk's contract. Until the switch, the dev command of engine runs it, and cli and view
- *  stay as they are. */
-const PACKAGES = ["cli", "harnesses", "view", "engine", "sdk", "view2"];
+ *  new engine of workflows made of steps, with its server. sdk holds the types of its API and
+ *  its client. view2 is the new page, a copy of view that reads the engine's runs through sdk's
+ *  contract. cli2 is the sous2 command, which calls that server through the sdk. Until the
+ *  switch, cli and view stay as they are. */
+const PACKAGES = ["cli", "harnesses", "view", "engine", "sdk", "view2", "cli2"];
 
 /** Old folder names of the table's packages, while the refactor moves them. Empty at the end. */
 const OLD_NAMES = {};
@@ -42,7 +42,9 @@ const OLD_NAMES = {};
 /**
  * What each package may import besides node's own modules and its own files. Ours are named
  * without the scope. cli and engine reach the programs only through the harnesses' public entry,
- * and the harnesses and sdk import nothing of ours.
+ * and the harnesses and sdk import nothing of ours. `names` lists the only names a package may
+ * import from one of ours. A package of ours is imported by its name, or by a subpath its
+ * package.json exports.
  */
 const MAY_IMPORT = {
   // cli imports only view's types, from view's contract.
@@ -67,6 +69,13 @@ const MAY_IMPORT = {
       "@xyflow/react", "cmdk", "react-markdown", "remark-gfm",
       "@fontsource/ibm-plex-sans", "@fontsource/ibm-plex-mono", "@fontsource-variable/newsreader",
     ],
+  },
+  // cli2 calls the server through the sdk's client. It imports from engine only serve, to run the
+  // server in sous2 serve, and what serve takes and gives.
+  cli2: {
+    ours: ["sdk", "engine"],
+    outside: [],
+    names: { engine: ["serve", "homePaths", "ServeOptions", "Served", "ServerFile", "HomePaths"] },
   },
 };
 
@@ -99,9 +108,11 @@ const HOMES = [
     home: ["packages/cli/src/place.ts", "packages/engine/src/place.ts"],
   },
   {
+    // cli2 may not import the harnesses, so its home.ts finds the folders each program loads
+    // skills from for sous2 skill, as the harnesses do.
     idea: "naming a program's login or folder variable",
     pattern: /\b(CLAUDE_CODE_OAUTH_TOKEN|CLAUDE_CONFIG_DIR|CODEX_HOME)\b/,
-    home: ["packages/harnesses/src/claude/", "packages/harnesses/src/codex/"],
+    home: ["packages/harnesses/src/claude/", "packages/harnesses/src/codex/", "packages/cli2/src/home.ts"],
   },
   {
     idea: "starting codex",
@@ -120,6 +131,7 @@ const HOMES = [
       "packages/cli/src/home.ts",
       "packages/engine/src/home.ts",
       "packages/sdk/src/node.ts",
+      "packages/cli2/src/home.ts",
       "packages/harnesses/src/lookup.ts",
       "packages/harnesses/src/claude/program.ts",
       "packages/harnesses/src/codex/program.ts",
@@ -133,6 +145,7 @@ const HOMES = [
       "packages/cli/src/home.ts",
       "packages/engine/src/home.ts",
       "packages/sdk/src/node.ts",
+      "packages/cli2/src/home.ts",
       "packages/cli/src/command.ts",
       "packages/harnesses/src/types.ts",
       "packages/harnesses/src/lookup.ts",
@@ -192,6 +205,11 @@ const TOUCHES_MACHINE = [
   "packages/engine/src/notify.ts",
   "packages/engine/src/server.ts",
   "packages/sdk/src/node.ts",
+  "packages/cli2/src/home.ts",
+  "packages/cli2/src/join.ts",
+  "packages/cli2/src/runs.ts",
+  "packages/cli2/src/serve.ts",
+  "packages/cli2/src/skill.ts",
 ];
 
 /**
@@ -329,6 +347,14 @@ function npmName(spec) {
   return spec.startsWith("@") ? parts.slice(0, 2).join("/") : parts[0];
 }
 
+/** Whether our package `ours` exports the subpath of `spec`, such as ./node of @sous-run/sdk/node. */
+function exportsSubpath(ours, spec) {
+  const file = join(ROOT, "packages", ours, "package.json");
+  if (!existsSync(file)) return false;
+  const exports = JSON.parse(readFileSync(file, "utf8")).exports ?? {};
+  return Object.hasOwn(exports, `./${spec.split("/").slice(2).join("/")}`);
+}
+
 /** Our package a specifier names, without the scope, or undefined. */
 function oursName(spec) {
   const match = /^@(sous-run|automatalabs)\/([^/]+)/.exec(spec);
@@ -365,7 +391,7 @@ function packageBreaks({ dirs }) {
 function importBreaks({ files, dirs, tests }) {
   const found = new Set();
   for (const { dir, role: name, file, path } of files) {
-    for (const { spec } of importsOf(file)) {
+    for (const { spec, names, star } of importsOf(file)) {
       for (const never of NEVER_IMPORT) {
         if (spec === never || spec.startsWith(never.endsWith("/") ? never : `${never}/`)) found.add(`${dir} imports ${never.endsWith("/") ? `${never}*` : never}`);
       }
@@ -385,8 +411,11 @@ function importBreaks({ files, dirs, tests }) {
       const ours = oursName(spec);
       if (ours) {
         if (ours === name) continue;
+        const only = MAY_IMPORT[name].names?.[ours];
         if (!MAY_IMPORT[name].ours.includes(ours)) found.add(`${name} imports ${ours}`);
-        else if (spec.split("/").length > 2) found.add(`${name} imports ${spec}, past the public entry`);
+        else if (spec.split("/").length > 2 && !exportsSubpath(ours, spec)) found.add(`${name} imports ${spec}, past the public entry`);
+        else if (only && star) found.add(`${path} imports all of ${spec}`);
+        else if (only) for (const one of names.filter((n) => !only.includes(n))) found.add(`${name} imports ${one} from ${ours}`);
         continue;
       }
       if (!MAY_IMPORT[name].outside.includes(npmName(spec))) found.add(`${name} imports ${npmName(spec)}`);
