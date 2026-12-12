@@ -765,7 +765,9 @@ message is the answer. Neither changes an approval step.
 
 `sous tell <run> [<entry>] "<text>"` sends a message to the agent of an entry that is at work or
 asked a question. It reaches a running turn at the agent's next tool call, through the harness's
-steer, as today. For an entry that asked, it is the answer. With several entries at work or
+steer, as today. When the turn makes no more calls, Claude Code runs the message as a turn of its
+own after the turn's result, and that turn is part of the entry's turn (decision 118). For an
+entry that asked, it is the answer. With several entries at work or
 asking, the command needs the entry, and without it the command is refused with the list. A tell
 to an entry that ended, or to an approval, is refused with what the run is doing. A tell to a run
 that is stopped, blocked, failed or interrupted is kept for its current entry and sent when the run
@@ -1882,6 +1884,20 @@ Each choice the scope left open, the option taken, and why.
      "<entry> needs approval: <text> Exits: <names>." So a script that drives sous learns the
      entry path that `tell` or `approve` takes, and tells several waits apart. `--json` is
      unchanged. Slice 4's QA found the bare question text there, with no path.
+118. A message sent into a running turn reaches the agent once. Claude Code reads a message sent
+     with priority "next" after the turn's current tool call. When the turn makes no more calls,
+     Claude Code runs the message as a turn of its own right after the turn's result. The Claude
+     Code adapter reads on while a message it sent has neither been read nor ended, so that turn
+     and its calls belong to the step's turn, and the transcript records them. Before, the adapter
+     closed the program's input at the result. Claude Code ran the message anyway, cancelled the
+     check of each call in that turn and answered it "The user doesn't want to take this action
+     right now", and sous sent the message again as a new turn. Gate 3's first try in slice 4 lost
+     a handoff that way and needed a bare "Continue" turn. The probe in
+     `docs/proof/steps/slice-4/ticket-11b/` makes the race happen on real Claude Code.
+119. The transcript's line of a turn's message holds what the agent got: the note, a blank line
+     and the prompt. That holds for an entry's first turn, a helper's result or question that
+     starts a turn, and a message steered into a running turn. The harnesses write the prompt
+     alone, so the engine adds the note.
 
 ## 16. Risks and what is left out
 
