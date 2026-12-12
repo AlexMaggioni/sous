@@ -2078,3 +2078,24 @@ What the first pass found, and what changed:
 
 Codex parts to run once its limit resets: gate 2 with `bash docs/proof/steps/slice-1/gate-2.sh`,
 and gate 11 with `bash docs/proof/steps/slice-1/gate-11.sh`.
+
+### Slice 2
+
+A new QA agent that wrote none of the code ran the gates on macOS at f16debf2, on Claude Code
+2.1.346 with haiku at low effort. Codex still refused with its usage limit until 2026-12-28 13:16,
+in `docs/proof/steps/slice-2/codex-check.log`.
+
+| Gate | Result | Rerun with | Log |
+| --- | --- | --- | --- |
+| 1 | Passed, 14 checks | `bash docs/proof/steps/slice-2/gate-1.sh` | `gate-1.log` |
+| 2 | Claude Code part passed, 20 checks, with Claude Code in place of Codex. Codex part not run. | `H2=claude bash docs/proof/steps/slice-2/gate-2.sh` | `gate-2-on-claude.log` |
+| 3 | Passed, 18 checks | `bash docs/proof/steps/slice-2/gate-3.sh` | `gate-3.log` |
+| 4 | Passed, 16 checks | `bash docs/proof/steps/slice-2/gate-4.sh` | `gate-4.log` |
+| 5 | Passed, 32 checks, on the second try | `bash docs/proof/steps/slice-2/gate-5.sh` | `gate-5.log` |
+
+In gate 2, each code word sat only in the saving step's prompt and its file. The reading step's
+transcript has a Read call on the path its message named, and its handoff repeats the word. The
+first try of gate 5 failed on a fault in the proof script, which read the handoff script's two
+runs as one. `gate-5-try-1.log` says so.
+
+Codex part to run once its limit resets: gate 2 with `bash docs/proof/steps/slice-2/gate-2.sh`.
