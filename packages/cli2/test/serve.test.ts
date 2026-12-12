@@ -1,12 +1,14 @@
 // sous2 serve and sous2 join (design 9.1 and 10.1). serve runs the server in the terminal until
-// Ctrl-C or serve --stop, and stopping it stops no run. join opens an entry's session in the
-// terminal: it marks the hold, runs the program with the terminal's stdio, and lets the hold go when
-// the program ends or the command gets a signal. The line the page's Join types runs sous2 join too.
+// Ctrl-C or serve --stop, and stopping it stops no run. A serve that finds the server running opens
+// its page unless --no-open is given. join opens an entry's session in the terminal: it prints the
+// harness's notes, marks the hold, runs the program with the terminal's stdio, and lets the hold go
+// when the program ends or the command gets a signal. The line the page's Join types runs sous2
+// join too.
 
 import assert from "node:assert/strict";
 import { spawn, type ChildProcess } from "node:child_process";
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
+import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { delimiter, dirname, join, resolve } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { COMMANDS } from "../src/main.js";
@@ -134,4 +136,50 @@ test("join marks the hold, opens the session in the terminal, lets the hold go w
   assert.equal(await closed(typed), 143);
   assert.equal(holdOf(w, other), undefined, "join let the hold go on the signal");
   assert.deepEqual(Object.values(await w.sous("wait", other)), [0, "Fixed the bug.\n", ""]);
+});
+
+test("a serve that finds the server running opens its page, unless --no-open is given", async (t) => {
+  const w = await world(t);
+  const served = w.start({}, "serve", "--no-open");
+  await printed(w, served, "Ctrl-C stops it.\n");
+  const file = w.server()!;
+  // The browser is a fake open on PATH, which writes down the address it gets.
+  const bin = join(w.dir, "bin");
+  mkdirSync(bin);
+  const opened = join(w.dir, "opened.log");
+  for (const name of ["open", "xdg-open"]) writeFileSync(join(bin, name), `#!/bin/sh\nprintf '%s\\n' "$*" >> '${opened}'\n`, { mode: 0o755 });
+  const env = { PATH: `${bin}${delimiter}${w.env.PATH ?? ""}` };
+  const runs = `The sous server already runs at ${file.url}. sous2 serve --stop stops it.\n`;
+
+  assert.deepEqual(Object.values(await w.sousWith({ env }, "serve", "--no-open")), [0, runs, ""]);
+  assert.deepEqual(Object.values(await w.sousWith({ env }, "serve")), [0, runs, ""]);
+  await w.until("the browser to open the page", () => existsSync(opened));
+  assert.equal(readFileSync(opened, "utf8"), `${file.url}\n`, "only the serve without --no-open opened the page");
+  served.kill("SIGINT");
+  assert.equal(await closed(served), 0);
+});
+
+test("join prints the harness's notes before it opens the session", async (t) => {
+  const w = await world(t, [
+    { match: "Fix the bug\\.$", hold: "never-made", calls: [] },
+    { match: `^${CONTINUE.replace(".", "\\.")}$`, calls: [handoff("Fixed the bug.")] },
+  ]);
+  w.write(".sous/workflows/fix.yaml", "steps:\n  - id: fix\n    prompt: Fix the bug.\n");
+  const id = idOf(await w.sous("run", "fix", "--place", "folder"));
+  await w.until(`fix.1 of ${id} to have its session`, async () => (await w.client().runs.get(id)).frame.steps[0]!.entries[0]?.sessionId !== undefined);
+  // An effort Claude Code does not take, as a hand edit of the record would leave it.
+  const file = join(w.runDir(id), "run.json");
+  const record = JSON.parse(readFileSync(file, "utf8")) as { plan: { steps: Array<{ settings: Record<string, unknown> }> } };
+  record.plan.steps[0]!.settings.effort = "minimal";
+  writeFileSync(`${file}.edit`, JSON.stringify(record));
+  renameSync(`${file}.edit`, file);
+
+  const joining = w.start({ env: { FAKE_PERSON: "Name it importer2.", FAKE_PERSON_WAIT: "left" } }, "join", id);
+  let err = "";
+  joining.stderr!.setEncoding("utf8").on("data", (chunk: string) => (err += chunk));
+  await w.until("the person to be in the session", () => existsSync(join(w.dir, "left.in")));
+  writeFileSync(join(w.dir, "left"), "");
+  assert.equal(await closed(joining), 0, err);
+  assert.equal(err, `Claude Code has no effort minimal, so the model's default stays.\nOpening the session of fix.1. When you leave it, fix.1 goes on with "${CONTINUE}"\n`);
+  assert.deepEqual(Object.values(await w.sous("wait", id)), [0, "Fixed the bug.\n", ""]);
 });

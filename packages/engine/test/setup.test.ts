@@ -86,10 +86,11 @@ test("teardown runs in the worktree, from its copy, before discard removes it", 
   const real = realpathSync(folder);
   writeFileSync(join(folder, TEARDOWN), "echo changed > \"$SOUS_PROJECT/../changed.txt\"\n");
 
-  assert.equal(await discardRun(w.home, id), `Run ${id} is gone, with its worktree and its branch ${branch}.`);
+  assert.deepEqual(await discardRun(w.home, id), { notes: [] });
   assert.equal(readFileSync(join(w.dir, "torn.txt"), "utf8"), `${id}|${real}`);
   assert.ok(!existsSync(join(w.dir, "changed.txt")), "the copy ran, not the file in the worktree");
   assert.ok(!existsSync(folder));
+  assert.equal(git(w.projectDir, "branch", "--list", branch!), "");
 });
 
 test("a teardown that fails does not keep discard from removing the run", async (t) => {
@@ -97,10 +98,8 @@ test("a teardown that fails does not keep discard from removing the run", async 
   commit(w, { [TEARDOWN]: 'echo "docker is not running" >&2\nexit 2\n' });
   const { id, folder, branch } = startRun(w.home, BUILD, { project: w.projectDir, teardown: TEARDOWN });
   assert.equal(await w.settled(id), "done");
-  assert.equal(
-    await discardRun(w.home, id),
-    `Run ${id} is gone, with its worktree and its branch ${branch}. Its teardown script ${TEARDOWN} failed with exit code 2. Its output:\n\ndocker is not running`,
-  );
+  assert.deepEqual(await discardRun(w.home, id), { notes: [`The teardown script ${TEARDOWN} failed with exit code 2. Its output:\n\ndocker is not running`] });
   assert.ok(!existsSync(folder));
+  assert.equal(git(w.projectDir, "branch", "--list", branch!), "");
   assert.ok(!existsSync(w.run(id).dir));
 });

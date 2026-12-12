@@ -1,7 +1,8 @@
 // sous2 check, init, doctor, catalog and skill (design 10.1 and 11): check prints the problems,
 // then the warnings, and exits 1 on a problem. init writes a working workflow into an empty git
 // project, which check then passes. doctor fails until the skill is installed, and skill installs,
-// shows and removes the skill in the places of Claude Code and Codex in the command's HOME.
+// shows and removes the sous2 skill in the places of Claude Code and Codex in the command's HOME,
+// next to the person's own sous skill, which it leaves as it is (decision 106).
 
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -76,8 +77,12 @@ test("init in an empty git project writes the example, says the next commands, n
 
 test("doctor fails until the skill is installed, and skill install, status and uninstall work in the places of Claude Code and Codex", async (t) => {
   const w = await world(t);
-  const claude = join(w.user, ".claude", "skills", "sous");
-  const codex = join(w.user, ".agents", "skills", "sous");
+  const claude = join(w.user, ".claude", "skills", "sous2");
+  const codex = join(w.user, ".agents", "skills", "sous2");
+  // The person's working sous skill, which sous2 leaves as it is (decision 106).
+  const own = join(w.user, ".claude", "skills", "sous");
+  mkdirSync(own, { recursive: true });
+  writeFileSync(join(own, "SKILL.md"), "---\nname: sous\n---\nMine.\n");
 
   const before = await w.sous("doctor");
   assert.equal(before.code, 1, before.err);
@@ -88,17 +93,25 @@ test("doctor fails until the skill is installed, and skill install, status and u
     "Codex: ok",
     "Home: ok",
     "Server: ok",
-    "Skill: The sous skill is not installed for Claude Code. The sous skill is not installed for Codex. Run sous skill install.",
+    "Skill: The sous2 skill is not installed for Claude Code. The sous2 skill is not installed for Codex. Run sous2 skill install.",
   ]);
   const none = await w.sous("skill", "status");
   assert.deepEqual(Object.values(none), [0, `Claude Code: none, it would be ${claude}\nCodex: none, it would be ${codex}\n`, ""]);
 
   const installed = await w.sous("skill", "install");
-  assert.deepEqual(Object.values(installed), [0, `The sous skill of sous 0.2.0 is installed:\n  Claude Code: ${claude}\n  Codex: ${codex}\nA session that starts from now on loads it.\n`, ""]);
+  assert.deepEqual(Object.values(installed), [0, `The sous2 skill of sous 0.2.0 is installed:\n  Claude Code: ${claude}\n  Codex: ${codex}\nA session that starts from now on loads it.\n`, ""]);
   for (const place of [claude, codex]) {
-    assert.match(readFileSync(join(place, "SKILL.md"), "utf8"), /^---\nname: sous\n/);
+    assert.match(readFileSync(join(place, "SKILL.md"), "utf8"), /^---\nname: sous2\n/);
     assert.deepEqual(JSON.parse(readFileSync(join(place, ".sous.json"), "utf8")), { version: "0.2.0" });
   }
+  // What the skill says a tell and a hands-off run do, as design 6.5, 6.7 and 6.8 have it.
+  const words = readFileSync(join(claude, "SKILL.md"), "utf8").replace(/\s+/g, " ");
+  for (const sentence of [
+    "`tell` without a question sends a message to the step at work. It reaches the agent's running turn at its next tool call.",
+    "`--hands-off` starts a run that asks no one: a question gets the reply that nobody is available, and the agent decides itself.",
+    "An approval still waits for the user, also in a hands-off run and in a run with an overseer.",
+  ])
+    assert.ok(words.includes(sentence), sentence);
   const status = await w.sous("skill", "status", "--json");
   assert.equal(status.code, 0, status.err);
   assert.deepEqual(JSON.parse(status.out), {
@@ -116,9 +129,10 @@ test("doctor fails until the skill is installed, and skill install, status and u
   assert.deepEqual(Object.values(await w.sous("doctor")), [0, "git: ok\nNode.js: ok\nClaude Code: ok\nCodex: ok\nHome: ok\nServer: ok\nSkill: ok\n", ""]);
 
   const removed = await w.sous("skill", "uninstall");
-  assert.deepEqual(Object.values(removed), [0, `The sous skill is removed from ${claude} and ${codex}.\n`, ""]);
+  assert.deepEqual(Object.values(removed), [0, `The sous2 skill is removed from ${claude} and ${codex}.\n`, ""]);
   assert.ok(!existsSync(claude) && !existsSync(codex));
-  assert.equal((await w.sous("skill", "uninstall")).out, "No sous skill is installed.\n");
+  assert.equal((await w.sous("skill", "uninstall")).out, "No sous2 skill is installed.\n");
+  assert.equal(readFileSync(join(own, "SKILL.md"), "utf8"), "---\nname: sous\n---\nMine.\n", "the person's sous skill stays as it is");
 
   mkdirSync(claude, { recursive: true });
   writeFileSync(join(claude, "SKILL.md"), "Mine.\n");

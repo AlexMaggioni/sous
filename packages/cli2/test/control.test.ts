@@ -1,7 +1,7 @@
 // sous2 status, log, tell, approve, stop, resume and discard (design 10.1) against real runs on the
 // fakes: status lists what needs you first and shows a run with the command that answers what waits,
 // log prints the events in full, follows them and prints a transcript, approve takes --exit and
-// --note, and an agent's own tell names the entry it came from.
+// --note, an agent's own tell names the entry it came from, and discard prints the lines sous adds.
 
 import assert from "node:assert/strict";
 import { cpSync, existsSync, writeFileSync } from "node:fs";
@@ -268,4 +268,31 @@ test("an agent's own tell, with SOUS_RUN_ID and SOUS_ENTRY of the run, names the
     ],
   );
   for (const run of [id, other]) assert.deepEqual(Object.values(await w.sous("stop", run)), [0, `Run ${run} is stopped.\n`, ""]);
+});
+
+test("discard prints the lines sous adds, such as a failed teardown, and names the branch only when the run has one", async (t) => {
+  const w = await world(t, [{ match: "Fix the bug", calls: [handoff("Fixed the bug.")] }]);
+  w.write(".sous/workflows/fix.yaml", "steps:\n  - id: fix\n    prompt: Fix the bug.\n");
+  w.write(".sous/teardown.sh", 'echo "docker is not running" >&2\nexit 2\n');
+  w.write(".sous/config.json", JSON.stringify({ teardown: ".sous/teardown.sh" }));
+  const torn = await start(w, "fix");
+  assert.deepEqual(Object.values(await w.sous("wait", torn)), [0, "Fixed the bug.\n", ""]);
+  const branch = w.record(torn).branch as string;
+  assert.ok(branch, "the run has a branch");
+  const discarded = await w.sous("discard", torn);
+  assert.deepEqual(Object.values(discarded), [
+    0,
+    `Run ${torn} is gone, with its worktree and its branch ${branch}.\nThe teardown script .sous/teardown.sh failed with exit code 2. Its output:\n\ndocker is not running\n`,
+    "",
+  ]);
+
+  // A worktree run whose record names no branch gets no branch in the line.
+  w.write(".sous/config.json", "{}");
+  const bare = await start(w, "fix");
+  assert.deepEqual(Object.values(await w.sous("wait", bare)), [0, "Fixed the bug.\n", ""]);
+  const record = w.record(bare);
+  delete record.branch;
+  record.worktrees = [];
+  writeFileSync(join(w.runDir(bare), "run.json"), JSON.stringify(record));
+  assert.deepEqual(Object.values(await w.sous("discard", bare)), [0, `Run ${bare} is gone, with its worktree.\n`, ""]);
 });

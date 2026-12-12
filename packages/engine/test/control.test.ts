@@ -82,7 +82,7 @@ test("a stop during a turn, then a resume: the entry goes on in the same session
   assert.equal(turns[1]!.sessionId, session);
   assert.equal(turns[1]!.resume, true);
   const statuses = readEvents(w.run(id)).flatMap((event) => (event.kind === "status" ? [event.status] : []));
-  assert.deepEqual(statuses, ["stopped", "done"]);
+  assert.deepEqual(statuses, ["stopped", "running", "done"], "the resume wrote that the run runs again");
   await assert.rejects(resumeRun(w.home, id), { message: `Run ${id} is done, so there is nothing to resume.` });
 });
 
@@ -231,7 +231,7 @@ test("discard deletes a run that does not run, with its worktree and its branch"
   await assert.rejects(discardRun(w.home, id), { message: `Run ${id} runs. Stop the run first with sous stop ${id}.` });
 
   await stopRun(w.home, id);
-  assert.equal(await discardRun(w.home, id), `Run ${id} is gone, with its worktree and its branch ${branch}.`);
+  assert.deepEqual(await discardRun(w.home, id), { notes: [] });
   assert.ok(!existsSync(w.run(id).dir));
   assert.ok(!existsSync(folder));
   assert.equal(git(w.projectDir, "branch", "--list", branch), "");

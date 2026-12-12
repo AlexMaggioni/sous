@@ -39,10 +39,10 @@ test("POST /init writes the workflows, the agents and the test script, never ove
   assert.ok(!existsSync(join(w.dir, "nowhere")));
 });
 
-/** Marks the sous skill installed at this version for both programs, as sous skill install does. */
+/** Marks the sous2 skill installed at this version for both programs, as sous2 skill install does (decision 106). */
 function installSkill(w: World): void {
   for (const program of ["claude", "codex"] as const) {
-    const dir = join(harnessOf(w.home, program).places().skills, "sous");
+    const dir = join(harnessOf(w.home, program).places().skills, "sous2");
     mkdirSync(dir, { recursive: true });
     writeFileSync(join(dir, ".sous.json"), JSON.stringify({ version: VERSION }));
   }
@@ -62,7 +62,15 @@ test("GET /doctor is all ok on the fakes, fails a program nobody is logged in to
 
   const before = await client.doctor();
   assert.equal(before.ok, false, "the skill is not installed yet");
-  assert.deepEqual(before.checks.at(-1), { name: "Skill", state: "failed", text: "The sous skill is not installed for Claude Code. The sous skill is not installed for Codex. Run sous skill install." });
+  assert.deepEqual(before.checks.at(-1), { name: "Skill", state: "failed", text: "The sous2 skill is not installed for Claude Code. The sous2 skill is not installed for Codex. Run sous2 skill install." });
+
+  // The person's own sous skill is another skill, so it does not count.
+  for (const program of ["claude", "codex"] as const) {
+    const dir = join(harnessOf(w.home, program).places().skills, "sous");
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(join(dir, ".sous.json"), JSON.stringify({ version: VERSION }));
+  }
+  assert.equal((await client.doctor()).checks.at(-1)!.state, "failed");
 
   installSkill(w);
   const all = await client.doctor();

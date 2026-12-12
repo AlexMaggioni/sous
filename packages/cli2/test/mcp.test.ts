@@ -114,6 +114,28 @@ test("sous2 mcp answers initialize, ping and tools/list with no server, and name
   assert.deepEqual(required.tell_run, ["run", "text"]);
   assert.deepEqual(required.wait_run, ["run"]);
 
+  // The words that say what a call does to a run, as the design has it (6.5, 6.7 and 6.8).
+  const byName = Object.fromEntries(tools.map((one) => [one.name, one]));
+  const said = (name: string, property?: string) => (property ? byName[name]!.inputSchema.properties[property]!.description : byName[name]!.description);
+  assert.equal(
+    said("start_run", "hands_off"),
+    "True when no person watches the run. A question then gets the reply that nobody is available, and the agent decides itself. An approval step still stops the run and waits for approve_run.",
+  );
+  assert.equal(said("start_run", "project"), "The project folder, as an absolute path. Left out, the folder sous2 mcp runs in.");
+  assert.equal(said("get_run"), "Gives a run as JSON: its status, where each step is, what waits for an answer or an approval, its events and its result.");
+  assert.equal(
+    said("wait_run"),
+    "Waits until the run is done, failed, stopped, interrupted or blocked, or until something in it waits for an answer or an approval, or until the timeout passes. Gives the run's status, result, waits, artifacts and scripts as JSON.",
+  );
+  assert.equal(
+    said("tell_run"),
+    "Answers the question of an entry that asked, or sends a message to an entry at work. The message reaches the agent's running turn at its next tool call. Says which entry got it. A stopped, blocked, failed or interrupted run keeps the message until resume_run.",
+  );
+  assert.equal(said("tell_run", "entry"), "The entry path, such as build.1. Left out, the one entry at work or asking. With several, the call is refused with their list.");
+  assert.equal(said("approve_run", "entry"), "The approval's entry path, such as ship.1. Left out, the approval that waits.");
+  assert.equal(said("stop_run"), "Stops a run, as `sous2 stop` does. Its folder and its sessions stay, and resume_run starts it again.");
+  assert.equal(said("resume_run"), "Starts a stopped, failed, interrupted or blocked run again from where it was, as `sous2 resume` does.");
+
   const unknown = await mcp.call("nope");
   assert.deepEqual(unknown.error, { code: -32601, message: "sous has no method nope." });
   assert.equal(w.server(), undefined, "no call so far needed the server");

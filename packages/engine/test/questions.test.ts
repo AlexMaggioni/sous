@@ -1,7 +1,9 @@
 // Questions, on the fakes with a real worker process (design 5.4 and 6.7): a question makes the run
-// wait and tell's answer is the agent's next message, a hands-off run refuses the question, an
-// overseer answers in the person's place, and the overseer's folder holds its input.md and an
-// entry.json that ends with the run and goes on again after a resume (decision 61).
+// wait and tell's answer is the agent's next message, a tell with by records its entry as the
+// answer's (decision 105), three turns in a row with no handoff make the entry wait for the person
+// (decision 107), a hands-off run refuses the question, an overseer answers in the person's place,
+// and the overseer's folder holds its input.md and an entry.json that ends with the run and goes on
+// again after a resume (decision 61).
 
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
@@ -13,7 +15,10 @@ import { readEvents } from "../src/events.js";
 import type { PlanStep } from "../src/plan.js";
 import { startRun } from "../src/runs.js";
 import { agent, plan } from "./helpers/plan.js";
+import { runView } from "../src/views.js";
 import { ask, handoff, promptOf, release, repliesOf, world } from "./helpers/world.js";
+
+const CONTINUE = "Continue, or call handoff when this step's work is done.";
 
 test("on ask the run waits, tell answers, and the answer is the agent's next message in its session", async (t) => {
   const w = world(t, [
@@ -37,6 +42,54 @@ test("on ask the run waits, tell answers, and the answer is the agent's next mes
   const answered = w.turns()[1]!;
   assert.equal(answered.prompt, "The person answered:\n\nUse SQLite.");
   assert.equal(answered.sessionId, asking!.sessionId);
+  const answers = readEvents(w.run(id)).filter((event) => event.kind === "answer");
+  assert.deepEqual(
+    answers.map((event) => [event.entry, event.text, event.by]),
+    [["build.1", "Use SQLite.", "person"]],
+  );
+  assert.equal(w.record(id).result, "Built on SQLite.");
+});
+
+test("a tell with by that answers a question records that entry as the answer's by", async (t) => {
+  const w = world(t, [
+    { match: "^The person answered", calls: [handoff("Built on SQLite.")] },
+    { match: "Build the store", calls: [ask("Which database should I use?")] },
+  ]);
+  const { id } = startRun(w.home, plan("one", [agent("build", "Build the store.")]), { project: w.projectDir });
+  assert.equal(await w.settled(id), "waiting");
+
+  assert.equal(tellRun(w.home, id, { text: "Use SQLite.", by: "lead.1" }), "Sent to build.1.");
+  assert.equal(await w.settled(id), "done");
+  const answers = readEvents(w.run(id)).filter((event) => event.kind === "answer");
+  assert.deepEqual(
+    answers.map((event) => [event.entry, event.text, event.by]),
+    [["build.1", "Use SQLite.", "lead.1"]],
+  );
+  assert.equal(w.turns()[1]!.prompt, "The person answered:\n\nUse SQLite.");
+  assert.equal(w.record(id).result, "Built on SQLite.");
+});
+
+test("after three turns in a row with no handoff and no question, the entry waits for the person, and a tell answers it and starts the count over", async (t) => {
+  const w = world(t, [
+    { match: "Build the store", calls: [] },
+    { match: "^Continue, or call handoff", times: 3, calls: [] },
+    { match: "^Continue, or call handoff", calls: [handoff("Built on SQLite.")] },
+    { match: "^The person answered", calls: [] },
+  ]);
+  const { id } = startRun(w.home, plan("one", [agent("build", "Build the store.")]), { project: w.projectDir });
+  assert.equal(await w.settled(id), "waiting");
+  const QUESTION = "build.1 ended three turns in a row without calling handoff. Tell it what to do, or stop the run.";
+  assert.deepEqual(w.turns().map(promptOf), ["Build the store.", CONTINUE, CONTINUE], "the third Continue is not sent");
+  const questions = readEvents(w.run(id)).filter((event) => event.kind === "question");
+  assert.deepEqual(
+    questions.map((event) => [event.entry, event.text, event.to]),
+    [["build.1", QUESTION, "person"]],
+  );
+  assert.deepEqual(runView(w.home, id).waits, [{ kind: "question", entry: "build.1", text: QUESTION }]);
+
+  assert.equal(tellRun(w.home, id, { text: "Use SQLite." }), "Sent to build.1.");
+  assert.equal(await w.settled(id), "done");
+  assert.deepEqual(w.turns().map(promptOf), ["Build the store.", CONTINUE, CONTINUE, "The person answered:\n\nUse SQLite.", CONTINUE, CONTINUE]);
   const answers = readEvents(w.run(id)).filter((event) => event.kind === "answer");
   assert.deepEqual(
     answers.map((event) => [event.entry, event.text, event.by]),

@@ -10,7 +10,8 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { SousError, type ShownStatus } from "@sous-run/sdk";
 import { entryDir } from "../src/entries.js";
-import { readState } from "../src/store.js";
+import { agentStep } from "../src/machine.js";
+import { readState, updateRecord } from "../src/store.js";
 import { write } from "./helpers/files.js";
 import { server } from "./helpers/server.js";
 import { ask, handoff, promptOf, save, world, type World } from "./helpers/world.js";
@@ -198,7 +199,12 @@ test("join gives what opens a session, join-apps lists the terminal apps, open t
   const fake = (JSON.parse(readFileSync(w.home.config, "utf8")) as { claudePath: string }).claudePath;
   assert.deepEqual([joined.entry, joined.program, joined.folder, joined.env.SOUS_RUN_ID, joined.env.SOUS_ENTRY], ["fix.1", fake, w.projectDir, id, "fix.1"]);
   assert.ok(joined.args.includes(session), joined.args.join(" "));
+  assert.deepEqual(joined.notes, []);
   assert.deepEqual(await client.runs.join(id, { entry: "fix" }), joined);
+  // What the harness notes about a setting the program does not take comes with the answer.
+  updateRecord(w.run(id), (record) => void (agentStep(record.plan, "fix").settings.effort = "minimal"));
+  assert.deepEqual((await client.runs.join(id)).notes, ["Claude Code has no effort minimal, so the model's default stays."]);
+  updateRecord(w.run(id), (record) => void delete agentStep(record.plan, "fix").settings.effort);
 
   assert.deepEqual(await client.joinApps(), {
     apps: [
@@ -312,7 +318,7 @@ test("stop stops a run, resume goes on with it, and discard deletes a run that d
   assert.deepEqual([done.status, done.result], ["done", "Fixed the bug."]);
   assert.deepEqual(w.turns().map(promptOf), ["Fix the bug.", "Continue the task."]);
 
-  assert.deepEqual(await client.runs.discard(id), {});
+  assert.deepEqual(await client.runs.discard(id), { notes: [] });
   await refused(client.runs.get(id), 404, `There is no run ${id}.`);
   assert.deepEqual(await client.runs.list(), []);
 });
