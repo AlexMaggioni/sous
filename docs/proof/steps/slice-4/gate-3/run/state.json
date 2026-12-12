@@ -8,12 +8,12 @@
       "extra": {},
       "sessions": {
         "work": {
-          "id": "5dd369c5-bb0a-461a-9346-8cc24d134f03",
-          "cost": 0.00540979
+          "id": "f249efb6-5a1b-4c31-be94-52fdc30c65d8",
+          "cost": 0.00543432
         }
       },
       "ended": {
-        "message": "alpha said ALPHA-320319798, beta said BETA-577824705",
+        "message": "alpha said ALPHA-138691652, beta said BETA-279621883",
         "entry": "work.1"
       }
     },
@@ -24,12 +24,12 @@
       "extra": {},
       "sessions": {
         "main": {
-          "id": "9f5d9acd-8cd6-4688-ad99-576ad37a5faa",
-          "cost": 0.00436147
+          "id": "ad1730c5-f105-4d7f-b42b-3875c8e0e583",
+          "cost": 0.0039020600000000006
         }
       },
       "ended": {
-        "message": "ALPHA-320319798\n",
+        "message": "ALPHA-138691652",
         "entry": "work.1/~alpha/main.1"
       }
     },
@@ -40,12 +40,12 @@
       "extra": {},
       "sessions": {
         "main": {
-          "id": "4ec54fe3-06af-43ba-9dbe-ffb7ce46e13b",
-          "cost": 0.00388692
+          "id": "82332e88-ecdb-44d5-bf3e-6a23a0dc7933",
+          "cost": 0.00391876
         }
       },
       "ended": {
-        "message": "BETA-577824705",
+        "message": "BETA-279621883",
         "entry": "work.1/~beta/main.1"
       }
     }
@@ -63,7 +63,7 @@
   "outbox": [
     {
       "seq": 11,
-      "at": "2026-12-12T19:34:12.632Z",
+      "at": "2026-12-12T21:24:08.094Z",
       "kind": "status",
       "frame": "",
       "status": "done"

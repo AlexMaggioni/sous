@@ -124,6 +124,27 @@ check "the starter's handoff that went through was called after both helpers' no
   const calls = lines.map((l, i) => [l, i]).filter(([l]) => l.type === "assistant" && Array.isArray(l.content) && l.content.some((b) => b.tool_use === "mcp__sous__handoff"));
   const last = calls.at(-1)?.[1] ?? -1;
   process.exit(last > at(/The helper alpha is done/) && last > at(/The helper beta is done/) && at(/The helper alpha is done/) >= 0 && at(/The helper beta is done/) >= 0 ? 0 : 1);' "$READ"
+# Whether a handoff call was ever cut, and whether a helper's result reached the starter twice
+# (decision 118). Gate 3's first try in gate-3-try-1/ had both.
+cut=$(jq -r '.content | if type=="array" then .[] else empty end | .tool_result // empty | if type=="string" then . else (map(.text) | join("")) end | select(test("doesn.t want to take this action"))' "$READ" | wc -l | tr -d ' ')
+note "tool calls of the starter that Claude Code cut (\"The user doesn't want to take this action right now\"): $cut"
+same "no call of the starter was cut, its handoff included" "$cut" 0
+same "each helper's result reached the starter once, by Claude Code's file of the session" \
+  "$(grep -c 'The helper alpha is done' "$EVIDENCE/helper-notes.txt") $(grep -c 'The helper beta is done' "$EVIDENCE/helper-notes.txt")" "1 1"
+same "the starter made one handoff call, by Claude Code's file of the session" \
+  "$(jq -r 'select(.type=="assistant") | .content | if type=="array" then .[] else empty end | select(.tool_use=="mcp__sous__handoff") | .input.message' "$READ" | wc -l | tr -d ' ')" 1
+
+# The same notes in sous's own transcript of the entry (decision 119): the note, a blank line and
+# the helper's message, on the line of the message that carried it.
+transcript "$STARTER" | jq -r 'select(.role=="user" and (.text|test("The helper (alpha|beta) is done"))) | "--- turn \(.turn)\n\(.text)"' | tee "$EVIDENCE/helper-notes-transcript.txt"
+check "sous's transcript holds alpha's note, a blank line, then $ALPHA" \
+  node -e 'process.exit(new RegExp("The helper alpha is done\\. (1 of your 2 helpers still works: beta\\.|No helper of yours still works\\.) The message below is from alpha\\.\\n\\n" + process.argv[2]).test(require("fs").readFileSync(process.argv[1], "utf8")) ? 0 : 1)' "$EVIDENCE/helper-notes-transcript.txt" "$ALPHA"
+check "sous's transcript holds beta's note, a blank line, then $BETA" \
+  node -e 'process.exit(new RegExp("The helper beta is done\\. (1 of your 2 helpers still works: alpha\\.|No helper of yours still works\\.) The message below is from beta\\.\\n\\n" + process.argv[2]).test(require("fs").readFileSync(process.argv[1], "utf8")) ? 0 : 1)' "$EVIDENCE/helper-notes-transcript.txt" "$BETA"
+same "sous's transcript holds each helper's note once" \
+  "$(grep -c 'The helper alpha is done' "$EVIDENCE/helper-notes-transcript.txt") $(grep -c 'The helper beta is done' "$EVIDENCE/helper-notes-transcript.txt")" "1 1"
+same "sous's transcript holds the handoff call that went through, the starter's only one" \
+  "$(transcript "$STARTER" | jq -r 'select(.kind=="toolCall" and .toolName=="mcp__sous__handoff") | .text | fromjson | .message')" "$(cat "$(entry_dir "$STARTER")/message.md")"
 MESSAGE=$(entry_dir "$STARTER")/message.md
 cat "$MESSAGE"; echo
 has "the starter's handoff holds alpha's code" "$MESSAGE" "$ALPHA"

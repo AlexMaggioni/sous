@@ -1,5 +1,5 @@
-20261212-142825-37a8  interrupted  outer
-folder: /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa4-gate-1.nn6ov7/home/worktrees/20261212-142825-37a8 (branch sous/20261212-142825-37a8)
+20261212-162418-e936  interrupted  outer
+folder: /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa4-gate-1.VXCYMR/home/worktrees/20261212-162418-e936 (branch sous/20261212-162418-e936)
 
   wrap  stopped  (wrap.1 stopped)
     first  done  (wrap.1/first.1 done)

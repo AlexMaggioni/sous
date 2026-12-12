@@ -1,0 +1,7 @@
+name: outer
+steps:
+  - id: wrap
+    workflow: inner
+  - id: after
+    prompt: |
+      Read the file that your message names, with your file reading tool. Then call the tool handoff with the message "AFTER saw " followed by the exact content of that file on one line.

@@ -1,6 +1,6 @@
-{"turn":1,"role":"user","kind":"text","toolName":null,"text":"1. Call the tool start with name \"scout\" and prompt: Call the tool handoff with the message \"hi\".\n2. Then call the tool handoff with the message \"start answered: \" followed by the text start answered,"}
+{"turn":1,"role":"user","kind":"text","toolName":null,"text":"You are in the step solo of the workflow refusing. This is entry 1.\n\nWhen the work of this step is done, call the tool handoff with your message. It ends the run, as its result.\n\nThe task of this step"}
 {"turn":1,"role":"assistant","kind":"toolCall","toolName":"mcp__sous__start","text":"{\"name\":\"scout\",\"prompt\":\"Call the tool handoff with the message \\\"hi\\\".\"}"}
 {"turn":1,"role":"tool","kind":"toolResult","toolName":null,"text":"This step does not allow helpers. Do the side task yourself."}
 {"turn":1,"role":"assistant","kind":"toolCall","toolName":"mcp__sous__handoff","text":"{\"message\":\"start answered: This step does not allow helpers. Do the side task yourself.\"}"}
 {"turn":1,"role":"tool","kind":"toolResult","toolName":null,"text":"Handed off. This was the last step, so the run ends with your message as its result. End your turn now."}
-{"turn":1,"role":"assistant","kind":"text","toolName":null,"text":"The step is handed off, and the run has ended.\n\n`start` failed with \"This step does not allow helpers. Do the side task yourself.\" I passed that text to the handoff word for word, as the task asked."}
+{"turn":1,"role":"assistant","kind":"text","toolName":null,"text":"I handed off the run with the message \"start answered: This step does not allow helpers. Do the side task yourself.\"\n\nThe `start` call for \"scout\" failed because this step does not allow helpers. I di"}

@@ -1,4 +1,4 @@
-{"turn":1,"role":"user","kind":"text","text":"Call the tool handoff with the message \"AFTER got \" followed by the message you received, word for word.","at":1797104132915}
-{"turn":1,"role":"assistant","kind":"toolCall","text":"{\"message\":\"AFTER got PELICAN-19978\"}","toolName":"mcp__sous__handoff","at":1797104135710}
-{"turn":1,"role":"tool","kind":"toolResult","text":"Handed off. This was the last step, so the run ends with your message as its result. End your turn now.","at":1797104135810}
-{"turn":1,"role":"assistant","kind":"text","text":"Handed off with \"AFTER got PELICAN-19978\". This was the last step, so the run has ended.","at":1797104137186}
+{"turn":1,"role":"user","kind":"text","text":"You are in the step after of the workflow qouter. This is entry 1.\n\nThe workflow step wrap ended. Its last step said:\n\nPELICAN-29798\n\nYou may start helpers in this step, at most 8.\n\nWhen the work of this step is done, call the tool handoff with your message. It ends the run, as its result.\n\nThe task of this step follows.\n\nCall the tool handoff with the message \"AFTER got \" followed by the message you received, word for word.","at":1797110616264}
+{"turn":1,"role":"assistant","kind":"toolCall","text":"{\"message\":\"AFTER got PELICAN-29798\"}","toolName":"mcp__sous__handoff","at":1797110619794}
+{"turn":1,"role":"tool","kind":"toolResult","text":"Handed off. This was the last step, so the run ends with your message as its result. End your turn now.","at":1797110619878}
+{"turn":1,"role":"assistant","kind":"text","text":"Handed off with the message \"AFTER got PELICAN-29798\". The run is over.","at":1797110622478}

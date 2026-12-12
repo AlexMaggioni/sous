@@ -1,12 +1,12 @@
-{"turn":1,"role":"user","kind":"text","toolName":null,"text":"You lead two helpers. Do not read alpha.txt or beta.txt yourself.\n1. Call the tool start with name \"alpha\", why \"reads alpha.txt\", and prompt: Run the shell command \"bash nap.sh\" in the foreground and"}
+{"turn":1,"role":"user","kind":"text","toolName":null,"text":"You are in the step work of the workflow team. This is entry 1.\n\nYou may start helpers in this step, at most 8.\n\nWhen the work of this step is done, call the tool handoff with your message. It ends th"}
 {"turn":1,"role":"assistant","kind":"toolCall","toolName":"mcp__sous__start","text":"{\"name\":\"alpha\",\"why\":\"reads alpha.txt\",\"prompt\":\"Run the shell command \\\"bash nap.sh\\\" in the foreground and wait until it ends, about 30 seconds. Then read the file alpha.txt and call the tool hando"}
-{"turn":1,"role":"assistant","kind":"toolCall","toolName":"mcp__sous__start","text":"{\"name\":\"beta\",\"why\":\"reads beta.txt\",\"prompt\":\"Run the shell command \\\"bash nap.sh\\\" in the foreground and wait until it ends, about 30 seconds. Then read the file beta.txt and call the tool handoff "}
 {"turn":1,"role":"tool","kind":"toolResult","toolName":null,"text":"Started the helper alpha: a plain session on Claude Code, haiku, low, since no workflow or agent is named alpha. It shares your folder /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa4"}
+{"turn":1,"role":"assistant","kind":"toolCall","toolName":"mcp__sous__start","text":"{\"name\":\"beta\",\"why\":\"reads beta.txt\",\"prompt\":\"Run the shell command \\\"bash nap.sh\\\" in the foreground and wait until it ends, about 30 seconds. Then read the file beta.txt and call the tool handoff "}
 {"turn":1,"role":"tool","kind":"toolResult","toolName":null,"text":"Started the helper beta: a plain session on Claude Code, haiku, low, since no workflow or agent is named beta. It shares your folder /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa4-g"}
-{"turn":1,"role":"assistant","kind":"text","toolName":null,"text":"Both helpers are running. I'm waiting for their results before handing off."}
-{"turn":2,"role":"user","kind":"text","toolName":null,"text":"ALPHA-320319798\n"}
-{"turn":2,"role":"assistant","kind":"text","toolName":null,"text":"Alpha has reported its result, and beta is still running. I'm waiting for beta before I hand off."}
-{"turn":3,"role":"user","kind":"text","toolName":null,"text":"BETA-577824705"}
-{"turn":3,"role":"assistant","kind":"toolCall","toolName":"mcp__sous__handoff","text":"{\"message\":\"alpha said ALPHA-320319798, beta said BETA-577824705\"}"}
-{"turn":3,"role":"tool","kind":"toolResult","toolName":null,"text":"Handed off. This was the last step, so the run ends with your message as its result. End your turn now."}
-{"turn":3,"role":"assistant","kind":"text","toolName":null,"text":"Both helpers reported, and I handed off the combined message: \"alpha said ALPHA-320319798, beta said BETA-577824705\". I did not read alpha.txt or beta.txt myself."}
+{"turn":1,"role":"assistant","kind":"text","toolName":null,"text":"Both helpers, alpha and beta, are running. Each runs `nap.sh`, then reads its own file and reports back. I'm waiting for both results before I hand off."}
+{"turn":2,"role":"user","kind":"text","toolName":null,"text":"The helper alpha is done. 1 of your 2 helpers still works: beta. The message below is from alpha.\n\nALPHA-138691652"}
+{"turn":2,"role":"assistant","kind":"text","toolName":null,"text":"Alpha's result is in: ALPHA-138691652. Beta is still running, so I'm waiting for its result before handing off."}
+{"turn":2,"role":"user","kind":"text","toolName":null,"text":"The helper beta is done. No helper of yours still works. The message below is from beta.\n\nBETA-279621883"}
+{"turn":2,"role":"assistant","kind":"toolCall","toolName":"mcp__sous__handoff","text":"{\"message\":\"alpha said ALPHA-138691652, beta said BETA-279621883\"}"}
+{"turn":2,"role":"tool","kind":"toolResult","toolName":null,"text":"Handed off. This was the last step, so the run ends with your message as its result. End your turn now."}
+{"turn":2,"role":"assistant","kind":"text","toolName":null,"text":"Handed off: \"alpha said ALPHA-138691652, beta said BETA-279621883\". Both helpers finished and neither is still running. This was the last step, so the run is over."}

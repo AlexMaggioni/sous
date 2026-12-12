@@ -8,12 +8,12 @@
       "extra": {},
       "sessions": {
         "lead": {
-          "id": "a51907cd-0aa5-421c-82c3-064787cb8edd",
-          "cost": 0.0047514
+          "id": "ae8d9cfc-09e6-4f48-9eb6-c23ddfaaacab",
+          "cost": 0.0047859
         }
       },
       "ended": {
-        "message": "scout said SCOUT-186592357",
+        "message": "scout said SCOUT-147773001",
         "entry": "lead.1"
       }
     },
@@ -24,12 +24,12 @@
       "extra": {},
       "sessions": {
         "main": {
-          "id": "bcf4f643-5bbd-4676-b61a-f381b312e039",
-          "cost": 0.0033135
+          "id": "1626c9f9-6547-4eef-9e7d-7503be8a47ae",
+          "cost": 0.00332402
         }
       },
       "ended": {
-        "message": "SCOUT-186592357",
+        "message": "SCOUT-147773001",
         "entry": "lead.1/~scout/main.1"
       }
     }
@@ -43,7 +43,7 @@
   "outbox": [
     {
       "seq": 10,
-      "at": "2026-12-12T19:35:12.624Z",
+      "at": "2026-12-12T21:24:03.083Z",
       "kind": "status",
       "frame": "",
       "status": "done"

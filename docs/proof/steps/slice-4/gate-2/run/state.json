@@ -9,12 +9,12 @@
       "extra": {},
       "sessions": {
         "after": {
-          "id": "416b9f96-35a4-4e32-ab25-775d0a0e6b77",
-          "cost": 0.0034293700000000006
+          "id": "0f793247-289c-4a86-b705-72536b6bbaf4",
+          "cost": 0.0034325400000000004
         }
       },
       "ended": {
-        "message": "AFTER got PELICAN-19978",
+        "message": "AFTER got PELICAN-29798",
         "entry": "after.1"
       }
     },
@@ -25,12 +25,12 @@
       "extra": {},
       "sessions": {
         "asker": {
-          "id": "b8804298-f4d7-4912-a563-699a205b425f",
-          "cost": 0.0046323
+          "id": "794836e4-f096-4403-9d61-0cac639712b2",
+          "cost": 0.00463345
         }
       },
       "ended": {
-        "message": "PELICAN-19978",
+        "message": "PELICAN-29798",
         "entry": "wrap.1/asker.1"
       }
     }
@@ -38,7 +38,7 @@
   "outbox": [
     {
       "seq": 10,
-      "at": "2026-12-12T19:35:39.124Z",
+      "at": "2026-12-12T21:23:44.260Z",
       "kind": "status",
       "frame": "",
       "status": "done"

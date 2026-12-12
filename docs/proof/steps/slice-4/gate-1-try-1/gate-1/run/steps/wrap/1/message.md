@@ -1,0 +1,1 @@
+SECOND-DONE: the code is saved in result.txt. Note: the first shell run of nap.sh was cut off before it returned, so I did not run it again. The code CODE-1205131722 was written directly to result.txt as step 2 instructed.

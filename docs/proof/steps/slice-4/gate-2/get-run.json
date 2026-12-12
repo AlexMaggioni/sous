@@ -1,16 +1,16 @@
 {
-  "id": "20261212-143520-050d",
+  "id": "20261212-162320-ae5b",
   "status": "waiting",
   "title": "qouter",
-  "project": "/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa4-gate-2.Px8DJN/project",
+  "project": "/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa4-gate-2.BlpH6W/project",
   "workflow": "qouter",
-  "createdAt": "2026-12-12T19:35:20.659Z",
+  "createdAt": "2026-12-12T21:23:20.683Z",
   "waits": [
     {
       "kind": "question",
       "entry": "wrap.1/asker.1",
       "text": "What is the code word?",
-      "since": "2026-12-12T19:35:23.375Z",
+      "since": "2026-12-12T21:23:28.904Z",
       "avatar": {
         "shape": "square",
         "color": "sage"
@@ -18,9 +18,9 @@
     }
   ],
   "at": [],
-  "folder": "/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa4-gate-2.Px8DJN/home/worktrees/20261212-143520-050d",
+  "folder": "/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa4-gate-2.BlpH6W/home/worktrees/20261212-162320-ae5b",
   "place": "worktree",
-  "branch": "sous/20261212-143520-050d",
+  "branch": "sous/20261212-162320-ae5b",
   "inputs": {},
   "handsOff": false,
   "frame": {
@@ -45,7 +45,7 @@
             "path": "wrap.1",
             "entry": 1,
             "state": "waiting",
-            "startedAt": "2026-12-12T19:35:20.769Z",
+            "startedAt": "2026-12-12T21:23:20.812Z",
             "turns": 0,
             "artifacts": [],
             "scripts": [],
@@ -79,8 +79,8 @@
                         "path": "wrap.1/asker.1",
                         "entry": 1,
                         "state": "waiting",
-                        "startedAt": "2026-12-12T19:35:20.771Z",
-                        "sessionId": "b8804298-f4d7-4912-a563-699a205b425f",
+                        "startedAt": "2026-12-12T21:23:20.814Z",
+                        "sessionId": "794836e4-f096-4403-9d61-0cac639712b2",
                         "turns": 1,
                         "artifacts": [],
                         "scripts": [],
@@ -119,7 +119,7 @@
   "events": [
     {
       "seq": 1,
-      "at": "2026-12-12T19:35:20.770Z",
+      "at": "2026-12-12T21:23:20.813Z",
       "kind": "entered",
       "frame": "",
       "entry": "wrap.1",
@@ -128,7 +128,7 @@
     },
     {
       "seq": 2,
-      "at": "2026-12-12T19:35:20.771Z",
+      "at": "2026-12-12T21:23:20.814Z",
       "kind": "entered",
       "frame": "wrap.1",
       "entry": "wrap.1/asker.1",
@@ -137,7 +137,7 @@
     },
     {
       "seq": 3,
-      "at": "2026-12-12T19:35:23.375Z",
+      "at": "2026-12-12T21:23:28.904Z",
       "kind": "question",
       "frame": "wrap.1",
       "entry": "wrap.1/asker.1",
@@ -146,7 +146,7 @@
     },
     {
       "seq": 4,
-      "at": "2026-12-12T19:35:27.287Z",
+      "at": "2026-12-12T21:23:31.586Z",
       "kind": "status",
       "frame": "",
       "status": "waiting"

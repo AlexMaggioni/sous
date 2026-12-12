@@ -9,12 +9,12 @@
       "extra": {},
       "sessions": {
         "after": {
-          "id": "2351f2e7-fb99-40cd-bf4a-cd110aa8954e",
-          "cost": 0.0037964500000000003
+          "id": "72a7a82d-2ac7-4030-abf7-e3c20413af0a",
+          "cost": 0.00379232
         }
       },
       "ended": {
-        "message": "AFTER saw CODE-3145330440",
+        "message": "AFTER saw CODE-151374976",
         "entry": "after.1"
       }
     },
@@ -26,12 +26,12 @@
       "extra": {},
       "sessions": {
         "first": {
-          "id": "e25b59a4-bbfe-47d7-81bb-083d08e658c2",
-          "cost": 0.00394004
+          "id": "bfb0683c-ad4f-470d-8e33-e7db5c91c3db",
+          "cost": 0.0039407
         },
         "second": {
-          "id": "fb5d8534-3a11-4b6f-85b9-e23fc2611991",
-          "cost": 0.00170687
+          "id": "6f8844a2-8366-4fc3-bb0f-437bada1bc0d",
+          "cost": 0.00444051
         }
       },
       "ended": {
@@ -43,7 +43,7 @@
   "outbox": [
     {
       "seq": 10,
-      "at": "2026-12-12T19:28:52.208Z",
+      "at": "2026-12-12T21:24:42.977Z",
       "kind": "status",
       "frame": "",
       "status": "done"

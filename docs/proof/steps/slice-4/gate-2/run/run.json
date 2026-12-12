@@ -1,16 +1,16 @@
 {
   "format": "steps-1",
-  "id": "20261212-143520-050d",
+  "id": "20261212-162320-ae5b",
   "status": "done",
-  "createdAt": "2026-12-12T19:35:20.659Z",
+  "createdAt": "2026-12-12T21:23:20.683Z",
   "title": "qouter",
-  "projectDir": "/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa4-gate-2.Px8DJN/project",
-  "folder": "/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa4-gate-2.Px8DJN/home/worktrees/20261212-143520-050d",
+  "projectDir": "/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa4-gate-2.BlpH6W/project",
+  "folder": "/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa4-gate-2.BlpH6W/home/worktrees/20261212-162320-ae5b",
   "place": "worktree",
-  "branch": "sous/20261212-143520-050d",
+  "branch": "sous/20261212-162320-ae5b",
   "workflow": {
     "name": "qouter",
-    "file": "/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa4-gate-2.Px8DJN/project/.sous/workflows/qouter.yaml"
+    "file": "/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa4-gate-2.BlpH6W/project/.sous/workflows/qouter.yaml"
   },
   "inputs": {},
   "plan": {
@@ -94,14 +94,14 @@
       }
     ]
   },
-  "startCommit": "60bfb4d3eb9a7c9884c9e34a687bdfa5e47a2f59",
+  "startCommit": "a809e86ad8b35724e1b841b995db348b83431278",
   "worktrees": [
     {
-      "folder": "/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa4-gate-2.Px8DJN/home/worktrees/20261212-143520-050d",
-      "branch": "sous/20261212-143520-050d"
+      "folder": "/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa4-gate-2.BlpH6W/home/worktrees/20261212-162320-ae5b",
+      "branch": "sous/20261212-162320-ae5b"
     }
   ],
-  "pid": 48907,
-  "endedAt": "2026-12-12T19:35:39.125Z",
-  "result": "AFTER got PELICAN-19978"
+  "pid": 22575,
+  "endedAt": "2026-12-12T21:23:44.260Z",
+  "result": "AFTER got PELICAN-29798"
 }

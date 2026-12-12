@@ -1,22 +1,22 @@
-gate-4, 2026-12-12 14:34:36 EST
+gate-4, 2026-12-12 16:23:18 EST
 SOUS=node /Users/alexmaggioni/.paradev/worktrees/sous/steps-qa4/packages/cli2/dist/cli.js
 claude: 2.1.346 (Claude Code)
-world: /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa4-gate-4.NzG8nb
-port: 55294
---   scout's code: SCOUT-186592357
---   run 20261212-143436-44a7: asking
---   run 20261212-143437-e4e6: refusing
---   run 20261212-143437-736f: capping
+world: /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa4-gate-4.QgZ5DN
+port: 64945
+--   scout's code: SCOUT-147773001
+--   run 20261212-162320-3050: asking
+--   run 20261212-162320-124a: refusing
+--   run 20261212-162321-0748: capping
 
-== ask: 20261212-143436-44a7
+== ask: 20261212-162320-3050
 ok   sous2 wait exits 3: the run waits for the person: 3
-lead.1 asks to start the helper scout: a plain session on Claude Code, haiku, low, since no workflow or agent is named scout. Why: finds the code
+lead.1/~scout needs approval: lead.1 asks to start the helper scout: a plain session on Claude Code, haiku, low, since no workflow or agent is named scout. Why: finds the code
 
 Its task:
 
-Call the tool handoff with the message "SCOUT-186592357".
-20261212-143436-44a7  waiting  asking
-folder: /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa4-gate-4.NzG8nb/home/worktrees/20261212-143436-44a7 (branch sous/20261212-143436-44a7)
+Call the tool handoff with the message "SCOUT-147773001". Exits: approve, refuse.
+20261212-162320-3050  waiting  asking
+folder: /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa4-gate-4.QgZ5DN/home/worktrees/20261212-162320-3050 (branch sous/20261212-162320-3050)
 
   lead  waiting  (lead.1 waiting)
     helper scout: finds the code
@@ -26,8 +26,8 @@ lead.1/~scout needs approval: lead.1 asks to start the helper scout: a plain ses
 
 Its task:
 
-Call the tool handoff with the message "SCOUT-186592357". Exits: approve, refuse.
-  sous2 approve 20261212-143436-44a7 lead.1/~scout [--exit approve|refuse] [--note "<text>"]
+Call the tool handoff with the message "SCOUT-147773001". Exits: approve, refuse.
+  sous2 approve 20261212-162320-3050 lead.1/~scout [--exit approve|refuse] [--note "<text>"]
 
 last events:
   #1  entered lead.1
@@ -37,7 +37,7 @@ ok   status shows the approval of lead.1/~scout
 ok   status gives the command with the helper's frame path
 ok   the start's reply, word for word: Asked the person to approve the helper scout. It starts once they approve, and a refusal comes to you as a message. Go on with your work, or end your turn without a handoff to wait.
 ok   lead's note says the person approves each helper
-{"seq":2,"at":"2026-12-12T19:34:40.354Z","kind":"approval","frame":"","entry":"lead.1","text":"lead.1 asks to start the helper scout: a plain session on Claude Code, haiku, low, since no workflow or agent is named scout. Why: finds the code\n\nIts task:\n\nCall the tool handoff with the message \"SCOUT-186592357\".","exits":["approve","refuse"],"inputs":[],"helper":"lead.1/~scout"}
+{"seq":2,"at":"2026-12-12T21:23:30.208Z","kind":"approval","frame":"","entry":"lead.1","text":"lead.1 asks to start the helper scout: a plain session on Claude Code, haiku, low, since no workflow or agent is named scout. Why: finds the code\n\nIts task:\n\nCall the tool handoff with the message \"SCOUT-147773001\".","exits":["approve","refuse"],"inputs":[],"helper":"lead.1/~scout"}
 ok   the approval event: entry is the starter's entry, helper is the helper's frame path, exits approve and refuse:  | lead.1 | lead.1/~scout | approve,refuse
 --   waiting 20 seconds with the approval open
 ok   before the approval, the run's state has no frame of the helper: 
@@ -47,50 +47,51 @@ ok   before the approval, no helper event and no helper entry was written: 0
 ok   before the approval, the run still waits: waiting
 Chose the exit approve at lead.1/~scout.
 ok   sous2 approve <run> lead.1/~scout exits 0: 0
---   wait 20261212-143436-44a7 exited 0, status done
---   kept the files of 20261212-143436-44a7 in gate-4/ask-run
+--   wait 20261212-162320-3050 exited 0, status done
+--   kept the files of 20261212-162320-3050 in gate-4/ask-run
 ok   the ask run ended: done
-{"seq":2,"at":"2026-12-12T19:34:40.354Z","kind":"approval","frame":"","entry":"lead.1","text":"lead.1 asks to start the helper scout: a plain session on Claude Code, haiku, low, since no workflow or agent is named scout. Why: finds the code\n\nIts task:\n\nCall the tool handoff with the message \"SCOUT-186592357\".","exits":["approve","refuse"],"inputs":[],"helper":"lead.1/~scout"}
-{"seq":4,"at":"2026-12-12T19:35:03.375Z","kind":"approved","frame":"","entry":"lead.1","helper":"lead.1/~scout","exit":"approve"}
-{"seq":5,"at":"2026-12-12T19:35:03.481Z","kind":"helper","frame":"","entry":"lead.1","name":"scout","what":"started","why":"finds the code"}
-{"seq":8,"at":"2026-12-12T19:35:07.316Z","kind":"helper","frame":"","entry":"lead.1","name":"scout","what":"ended"}
+{"seq":2,"at":"2026-12-12T21:23:30.208Z","kind":"approval","frame":"","entry":"lead.1","text":"lead.1 asks to start the helper scout: a plain session on Claude Code, haiku, low, since no workflow or agent is named scout. Why: finds the code\n\nIts task:\n\nCall the tool handoff with the message \"SCOUT-147773001\".","exits":["approve","refuse"],"inputs":[],"helper":"lead.1/~scout"}
+{"seq":4,"at":"2026-12-12T21:23:53.445Z","kind":"approved","frame":"","entry":"lead.1","helper":"lead.1/~scout","exit":"approve"}
+{"seq":5,"at":"2026-12-12T21:23:53.554Z","kind":"helper","frame":"","entry":"lead.1","name":"scout","what":"started","why":"finds the code"}
+{"seq":8,"at":"2026-12-12T21:23:57.229Z","kind":"helper","frame":"","entry":"lead.1","name":"scout","what":"ended"}
 ok   the approved event: entry is the starter's entry, helper is the helper's frame path, exit approve:  | lead.1 | lead.1/~scout | approve
 ok   the helper started only after the approval: approval, approved, then started: approval approved helper 
 ok   the first entry of the helper came after the approval: true
 ok   after the approval, the helper's frame is in the state: lead.1/~scout
-ok   the helper handed off its code: SCOUT-186592357
+ok   the helper handed off its code: SCOUT-147773001
 ok   lead's session got scout's result with its note, as Claude Code's file of the session shows
 ok   lead's handoff carries scout's code
 
-== off: 20261212-143437-e4e6
---   wait 20261212-143437-e4e6 exited 0, status done
---   kept the files of 20261212-143437-e4e6 in gate-4/off-run
+== off: 20261212-162320-124a
+--   wait 20261212-162320-124a exited 0, status done
+--   kept the files of 20261212-162320-124a in gate-4/off-run
 ok   the off run ended: done
-{"turn":1,"role":"user","kind":"text","toolName":null,"text":"1. Call the tool start with name \"scout\" and prompt: Call the tool handoff with the message \"hi\".\n2. Then call the tool handoff with the message \"start answered: \" followed by the text start answered,"}
+{"turn":1,"role":"user","kind":"text","toolName":null,"text":"You are in the step solo of the workflow refusing. This is entry 1.\n\nWhen the work of this step is done, call the tool handoff with your message. It ends the run, as its result.\n\nThe task of this step"}
 {"turn":1,"role":"assistant","kind":"toolCall","toolName":"mcp__sous__start","text":"{\"name\":\"scout\",\"prompt\":\"Call the tool handoff with the message \\\"hi\\\".\"}"}
 {"turn":1,"role":"tool","kind":"toolResult","toolName":null,"text":"This step does not allow helpers. Do the side task yourself."}
 {"turn":1,"role":"assistant","kind":"toolCall","toolName":"mcp__sous__handoff","text":"{\"message\":\"start answered: This step does not allow helpers. Do the side task yourself.\"}"}
 {"turn":1,"role":"tool","kind":"toolResult","toolName":null,"text":"Handed off. This was the last step, so the run ends with your message as its result. End your turn now."}
-{"turn":1,"role":"assistant","kind":"text","toolName":null,"text":"The step is handed off, and the run has ended.\n\n`start` failed with \"This step does not allow helpers. Do the side task yourself.\" I passed that text to the handoff word for word, as the task asked."}
+{"turn":1,"role":"assistant","kind":"text","toolName":null,"text":"I handed off the run with the message \"start answered: This step does not allow helpers. Do the side task yourself.\"\n\nThe `start` call for \"scout\" failed because this step does not allow helpers. I di"}
 ok   solo called start: scout
 ok   start's reply, word for word: This step does not allow helpers. Do the side task yourself.
 ok   solo's note offers no helpers
 ok   the off run has no helper frame, record or folder: 0
 ok   the off run wrote no helper or approval event: 0
 
-== max: 20261212-143437-736f
---   wait 20261212-143437-736f exited 0, status done
---   kept the files of 20261212-143437-736f in gate-4/max-run
+== max: 20261212-162321-0748
+--   wait 20261212-162321-0748 exited 0, status done
+--   kept the files of 20261212-162321-0748 in gate-4/max-run
 ok   the max run ended: done
-{"turn":1,"role":"user","kind":"text","toolName":null,"text":"1. Call the tool start with name \"scout1\" and prompt: Call the tool handoff with the message \"ONE\".\n2. Call the tool start with name \"scout2\" and prompt: Call the tool handoff with the message \"TWO\".\n"}
-{"turn":1,"role":"assistant","kind":"toolCall","toolName":"mcp__sous__start","text":"{\"name\":\"scout1\",\"prompt\":\"Call the tool handoff with the message \\\"ONE\\\".\",\"why\":\"Run the first scout step of the gate test.\"}"}
-{"turn":1,"role":"assistant","kind":"toolCall","toolName":"mcp__sous__start","text":"{\"name\":\"scout2\",\"prompt\":\"Call the tool handoff with the message \\\"TWO\\\".\",\"why\":\"Run the second scout step of the gate test.\"}"}
+{"turn":1,"role":"user","kind":"text","toolName":null,"text":"You are in the step capped of the workflow capping. This is entry 1.\n\nYou may start helpers in this step, at most 1.\n\nWhen the work of this step is done, call the tool handoff with your message. It en"}
+{"turn":1,"role":"assistant","kind":"toolCall","toolName":"mcp__sous__start","text":"{\"name\":\"scout1\",\"prompt\":\"Call the tool handoff with the message \\\"ONE\\\".\",\"why\":\"Run the first scout helper for this step.\"}"}
+{"turn":1,"role":"assistant","kind":"toolCall","toolName":"mcp__sous__start","text":"{\"name\":\"scout2\",\"prompt\":\"Call the tool handoff with the message \\\"TWO\\\".\",\"why\":\"Run the second scout helper for this step.\"}"}
 {"turn":1,"role":"tool","kind":"toolResult","toolName":null,"text":"Started the helper scout1: a plain session on Claude Code, haiku, low, since no workflow or agent is named scout1. It shares your folder /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-q"}
 {"turn":1,"role":"tool","kind":"toolResult","toolName":null,"text":"This entry started 1 helper already, the cap of the step capped, so scout2 does not start. Do the side task yourself. The cap is `max` under `helpers`. A step sets it in the workflow file, and `defaul"}
-{"turn":1,"role":"user","kind":"text","toolName":null,"text":"The helper scout1 is done. No helper of yours still works. The message below is from scout1.\n\nONE"}
-{"turn":1,"role":"assistant","kind":"toolCall","toolName":"mcp__sous__handoff","text":"{\"message\":\"scout1 said ONE\"}"}
-{"turn":1,"role":"tool","kind":"toolResult","toolName":null,"text":"Handed off. This was the last step, so the run ends with your message as its result. End your turn now."}
-{"turn":1,"role":"assistant","kind":"text","toolName":null,"text":"scout1 reported \"ONE\", and I handed off \"scout1 said ONE\". The scout2 helper did not start: the step's cap of one helper blocked it, so \"TWO\" was never produced."}
+{"turn":1,"role":"assistant","kind":"text","toolName":null,"text":"scout1 has started. scout2 did not start because this step's helper cap is one. I'll wait for scout1's result before handing off."}
+{"turn":2,"role":"user","kind":"text","toolName":null,"text":"The helper scout1 is done. No helper of yours still works. The message below is from scout1.\n\nONE"}
+{"turn":2,"role":"assistant","kind":"toolCall","toolName":"mcp__sous__handoff","text":"{\"message\":\"scout1 said ONE\"}"}
+{"turn":2,"role":"tool","kind":"toolResult","toolName":null,"text":"Handed off. This was the last step, so the run ends with your message as its result. End your turn now."}
+{"turn":2,"role":"assistant","kind":"text","toolName":null,"text":"scout1 said ONE. I handed that off as the run's result.\n\nscout2 never started: the step allows one helper, and the start call for scout2 was refused for that reason. So the \"TWO\" message was not produ"}
 ok   capped's note gives its cap
 ok   capped called start for scout1, then scout2: scout1 scout2 
 ok   the reply to the first start: Started the helper scout1:

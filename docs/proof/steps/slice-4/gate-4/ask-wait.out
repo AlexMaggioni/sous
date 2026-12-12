@@ -1,5 +1,5 @@
-lead.1 asks to start the helper scout: a plain session on Claude Code, haiku, low, since no workflow or agent is named scout. Why: finds the code
+lead.1/~scout needs approval: lead.1 asks to start the helper scout: a plain session on Claude Code, haiku, low, since no workflow or agent is named scout. Why: finds the code
 
 Its task:
 
-Call the tool handoff with the message "SCOUT-186592357".
+Call the tool handoff with the message "SCOUT-147773001". Exits: approve, refuse.

@@ -3,5 +3,5 @@ The workflow step wrap ended. Its last step said:
 SECOND-DONE: the code is saved in result.txt.
 
 Files you can read:
-- wrap/result.txt: /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa4-gate-1.nn6ov7/home/runs/20261212-142825-37a8/steps/wrap/1/steps/second/1/out/result.txt
+- wrap/result.txt: /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa4-gate-1.VXCYMR/home/runs/20261212-162418-e936/steps/wrap/1/steps/second/1/out/result.txt
   One line with a code.

@@ -6,4 +6,4 @@ When the work of this step is done, call the tool handoff with your message. It 
 
 The task of this step follows.
 
-Call the tool handoff with the message "SCOUT-186592357".
+Call the tool handoff with the message "SCOUT-147773001".

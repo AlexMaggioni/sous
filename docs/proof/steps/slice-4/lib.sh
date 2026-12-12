@@ -61,12 +61,15 @@ check() {
 same() {
   if [ "$2" = "$3" ]; then ok "$1: $2"; else bad "$1: got '$2', want '$3'"; fi
 }
+# holds <file> <fixed text>: exits 0 when the file holds the whole text, its line breaks included.
+# (grep -F would take each line of a text with line breaks as a pattern of its own, and match any.)
+holds() { node -e 'const fs=require("fs");try{process.exit(fs.readFileSync(process.argv[1],"utf8").includes(process.argv[2])?0:1)}catch{process.exit(2)}' "$1" "$2"; }
 # has "<what>" <file> <fixed text>: ok when the file holds the text.
 has() {
-  if grep -qF -- "$3" "$2" 2>/dev/null; then ok "$1"; else bad "$1: $2 lacks '$3'"; fi
+  if holds "$2" "$3"; then ok "$1"; else bad "$1: $2 lacks '$3'"; fi
 }
 lacks() {
-  if grep -qF -- "$3" "$2" 2>/dev/null; then bad "$1: $2 holds '$3'"; else ok "$1"; fi
+  if holds "$2" "$3"; then bad "$1: $2 holds '$3'"; else ok "$1"; fi
 }
 note() { echo "--   $*"; }
 

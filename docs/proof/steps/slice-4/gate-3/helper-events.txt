@@ -1,4 +1,4 @@
-{"seq":2,"at":"2026-12-12T19:33:29.151Z","kind":"helper","frame":"","entry":"work.1","name":"alpha","what":"started","why":"reads alpha.txt"}
-{"seq":4,"at":"2026-12-12T19:33:29.252Z","kind":"helper","frame":"","entry":"work.1","name":"beta","what":"started","why":"reads beta.txt"}
-{"seq":8,"at":"2026-12-12T19:34:07.883Z","kind":"helper","frame":"","entry":"work.1","name":"alpha","what":"ended"}
-{"seq":9,"at":"2026-12-12T19:34:08.869Z","kind":"helper","frame":"","entry":"work.1","name":"beta","what":"ended"}
+{"seq":2,"at":"2026-12-12T21:23:26.951Z","kind":"helper","frame":"","entry":"work.1","name":"alpha","what":"started","why":"reads alpha.txt"}
+{"seq":4,"at":"2026-12-12T21:23:27.075Z","kind":"helper","frame":"","entry":"work.1","name":"beta","what":"started","why":"reads beta.txt"}
+{"seq":8,"at":"2026-12-12T21:24:04.177Z","kind":"helper","frame":"","entry":"work.1","name":"alpha","what":"ended"}
+{"seq":9,"at":"2026-12-12T21:24:04.464Z","kind":"helper","frame":"","entry":"work.1","name":"beta","what":"ended"}

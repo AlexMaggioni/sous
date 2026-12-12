@@ -5,7 +5,7 @@ steps:
   - id: second
     prompt: |
       1. Run the shell command "bash nap.sh" with your shell tool, in the foreground, and wait until it ends. It takes about 40 seconds. If your shell call was cut off before it ended, do not run it again: go on with step 2.
-      2. Save the file result.txt in the folder your message names for saving, with the one line CODE-3145330440 and nothing else.
+      2. Save the file result.txt in the folder your message names for saving, with the one line CODE-151374976 and nothing else.
       3. Call the tool handoff with the message "SECOND-DONE: the code is saved in result.txt."
     outputs:
       result.txt: One line with a code.
