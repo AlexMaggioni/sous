@@ -11,7 +11,7 @@
 # HI and HR are the harnesses of implement and review, Claude Code by default.
 #
 #   bash docs/proof/steps/slice-1/gate-3.sh
-SOUS=${SOUS:-"node /Users/alexmaggioni/.paradev/worktrees/sous/steps-qa1/packages/engine/dist/dev.js"}
+SOUS=${SOUS:-"node /Users/alexmaggioni/.paradev/worktrees/sous/steps-qa12/packages/cli2/dist/cli.js"}
 HI=${HI:-claude}
 HR=${HR:-claude}
 GATE=3

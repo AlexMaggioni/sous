@@ -14,7 +14,7 @@
 # HW and HR are the harnesses of work and review, Claude Code by default.
 #
 #   bash docs/proof/steps/slice-1/gate-7.sh
-SOUS=${SOUS:-"node /Users/alexmaggioni/.paradev/worktrees/sous/steps-qa1/packages/engine/dist/dev.js"}
+SOUS=${SOUS:-"node /Users/alexmaggioni/.paradev/worktrees/sous/steps-qa12/packages/cli2/dist/cli.js"}
 HW=${HW:-claude}
 HR=${HR:-claude}
 GATE=7
@@ -61,7 +61,9 @@ same "review.1 sent the work back" "$(jq -r 'select(.kind=="handoff") | .entry +
 same "the blocked event's reason, word for word" "$(jq -r 'select(.kind=="blocked") | .reason' "$RUN_DIR/events.jsonl")" "$REASON"
 sous status "$RUN" >"$EVIDENCE/blocked/status.txt" 2>&1
 cat "$EVIDENCE/blocked/status.txt"
-same "status shows the reason, word for word" "$(grep '^Reason: ' "$EVIDENCE/blocked/status.txt")" "Reason: $REASON"
+# sous2 writes the reason after the status, "blocked: <reason>", where the dev command wrote
+# "Reason: <reason>".
+same "status shows the reason, word for word" "$(grep '^blocked: ' "$EVIDENCE/blocked/status.txt")" "blocked: $REASON"
 
 pid=$(jq -r .pid "$RUN_DIR/run.json")
 if [ -n "$pid" ] && [ "$pid" != null ] && kill -0 "$pid" 2>/dev/null; then bad "the worker ended (pid $pid is alive)"; else ok "the worker ended (pid $pid)"; fi

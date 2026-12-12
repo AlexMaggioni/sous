@@ -1,0 +1,17 @@
+name: publish
+defaults: { harness: claude, model: haiku, effort: low }
+steps:
+  - id: draft
+    prompt: |
+      Call the tool handoff once and do nothing else. Its message is "DRAFT, entry N", where N is the entry number of this step from the line "This is entry N" of this message. If this message holds a note from the person, add a second line to your message: "Note: " and the note, word for word.
+  - id: check
+    approval: Read the draft. Ship it, or send it back with a note.
+    to:
+      - step: publish
+        name: ship
+      - step: draft
+        name: revise
+        when: The draft needs changes. The note says which.
+  - id: publish
+    prompt: |
+      Call the tool handoff once and do nothing else. Its message is the note the person wrote at the approval step, word for word.

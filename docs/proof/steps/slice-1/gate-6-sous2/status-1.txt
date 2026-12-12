@@ -1,0 +1,16 @@
+20261212-064438-5657  waiting  publish
+folder: /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa1-gate-6-sous2.sGQpm6/home/worktrees/20261212-064438-5657 (branch sous/20261212-064438-5657)
+
+  draft  done  (draft.1 done)
+  check  waiting  (check.1 waiting)
+  publish  idle
+
+check.1 needs approval: Read the draft. Ship it, or send it back with a note. Exits: ship, revise.
+  sous2 approve 20261212-064438-5657 check.1 [--exit ship|revise] [--note "<text>"]
+
+last events:
+  #1  entered draft.1
+  #2  handoff from draft.1 to check, exit check
+  #3  entered check.1 from draft.1, exit check
+  #4  approval at check.1, exits ship, revise
+  #5  status waiting

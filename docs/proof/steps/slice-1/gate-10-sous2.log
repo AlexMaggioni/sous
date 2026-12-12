@@ -1,0 +1,100 @@
+gate-10-sous2, 2026-12-12 06:44:26 EST
+SOUS=node /Users/alexmaggioni/.paradev/worktrees/sous/steps-qa12/packages/cli2/dist/cli.js
+world: /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa1-gate-10-sous2.voy3i2, port 56596
+
+== the five layers
+--   run 20261212-064427-b144: layers
+ok   run layers exit code: 0
+--   wait 20261212-064427-b144 exited 1, status failed
+ok   run layers: it failed: failed
+ok   run layers: its reason is the setup's output
+ok   run layers: no step was entered: 0
+ok   the step layer wins: haiku/low
+ok   the agent layer wins: sonnet/medium
+ok   the workflow layer wins: opus/high
+ok   a model from the agent, an effort from the workflow: claude-haiku-4-5-20251001/high
+--   run 20261212-064428-620c: bare
+ok   run bare exit code: 0
+--   wait 20261212-064428-620c exited 1, status failed
+ok   run bare: it failed: failed
+ok   run bare: its reason is the setup's output
+ok   run bare: no step was entered: 0
+ok   the project layer wins: claude-sonnet-4-6/xhigh
+--   run 20261212-064429-d9ad: bare2
+ok   run bare2 exit code: 0
+--   wait 20261212-064429-d9ad exited 1, status failed
+ok   run bare2: it failed: failed
+ok   run bare2: its reason is the setup's output
+ok   run bare2: no step was entered: 0
+ok   the user layer wins: claude-opus-4-6/max
+
+== --set over all
+--   run 20261212-064430-8c19: layers --set model=claude-sonnet-5 --set effort=low
+ok   run layers --set model=claude-sonnet-5 --set effort=low exit code: 0
+--   wait 20261212-064430-8c19 exited 1, status failed
+ok   run layers --set model=claude-sonnet-5 --set effort=low: it failed: failed
+ok   run layers --set model=claude-sonnet-5 --set effort=low: its reason is the setup's output
+ok   run layers --set model=claude-sonnet-5 --set effort=low: no step was entered: 0
+ok   --set wins at s-step: claude-sonnet-5/low
+ok   --set wins at s-agent: claude-sonnet-5/low
+ok   --set wins at s-workflow: claude-sonnet-5/low
+ok   --set wins at s-mixed: claude-sonnet-5/low
+--   run 20261212-064431-1a84: layers --set s-step.model=fable --set s-agent.effort=max
+ok   run layers --set s-step.model=fable --set s-agent.effort=max exit code: 0
+--   wait 20261212-064431-1a84 exited 1, status failed
+ok   run layers --set s-step.model=fable --set s-agent.effort=max: it failed: failed
+ok   run layers --set s-step.model=fable --set s-agent.effort=max: its reason is the setup's output
+ok   run layers --set s-step.model=fable --set s-agent.effort=max: no step was entered: 0
+ok   --set s-step.model wins over the step: fable/low
+ok   --set s-agent.effort wins over the agent file: sonnet/max
+ok   a --set of other steps leaves s-workflow: opus/high
+--   run 20261212-064431-1a02: bare --set model=opus --set effort=medium
+ok   run bare --set model=opus --set effort=medium exit code: 0
+--   wait 20261212-064431-1a02 exited 1, status failed
+ok   run bare --set model=opus --set effort=medium: it failed: failed
+ok   run bare --set model=opus --set effort=medium: its reason is the setup's output
+ok   run bare --set model=opus --set effort=medium: no step was entered: 0
+ok   --set wins over the project layer: opus/medium
+--   run 20261212-064432-b656: bare2 --set model=sonnet --set effort=low
+ok   run bare2 --set model=sonnet --set effort=low exit code: 0
+--   wait 20261212-064432-b656 exited 1, status failed
+ok   run bare2 --set model=sonnet --set effort=low: it failed: failed
+ok   run bare2 --set model=sonnet --set effort=low: its reason is the setup's output
+ok   run bare2 --set model=sonnet --set effort=low: no step was entered: 0
+ok   --set wins over the user layer: sonnet/low
+--   run 20261212-064433-8a95: bare2 --set effort=high
+ok   run bare2 --set effort=high exit code: 0
+--   wait 20261212-064433-8a95 exited 1, status failed
+ok   run bare2 --set effort=high: it failed: failed
+ok   run bare2 --set effort=high: its reason is the setup's output
+ok   run bare2 --set effort=high: no step was entered: 0
+ok   a --set of effort alone leaves the user layer's model: claude-opus-4-6/high
+
+== a real turn on the user layer
+--   run 20261212-064434-464d: bare2
+--   wait 20261212-064434-464d exited 0, status done
+--   kept the files of 20261212-064434-464d in gate-10-sous2/run-user-layer
+ok   the run ended: done
+ok   run.json's plan takes the user layer: haiku/low
+--   Claude Code reported the model claude-haiku-5-5
+ok   Claude Code ran a haiku model
+
+== a real turn where --set wins over the step
+--   run 20261212-064440-290b: setstep --set model=haiku --set effort=low
+ok   run setstep --set model=haiku --set effort=low exit code: 0
+--   wait 20261212-064440-290b exited 1, status failed
+ok   run setstep --set model=haiku --set effort=low: it failed: failed
+ok   run setstep --set model=haiku --set effort=low: its reason is the setup's output
+ok   run setstep --set model=haiku --set effort=low: no step was entered: 0
+ok   plan with --set: haiku/low
+--   run 20261212-064440-efee: setstep --set model=haiku --set effort=low
+--   wait 20261212-064440-efee exited 0, status done
+--   kept the files of 20261212-064440-efee in gate-10-sous2/run-set
+ok   the run ended: done
+ok   run.json's plan takes --set over the step's sonnet/high: haiku/low
+ok   run.json's settings equal the plan's: {"harness":"claude","model":"haiku","effort":"low","avatar":{"shape":"hex","color":"slate"}}
+--   Claude Code reported the model claude-haiku-5-5
+ok   Claude Code ran a haiku model, not sonnet
+
+gate-10-sous2 passed: 60 checks
+--   stopped the server 4785 at http://127.0.0.1:56596

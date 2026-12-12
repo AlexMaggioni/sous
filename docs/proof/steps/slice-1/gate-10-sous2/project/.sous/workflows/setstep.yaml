@@ -1,0 +1,6 @@
+name: setstep
+steps:
+  - id: only
+    model: sonnet
+    effort: high
+    prompt: Call the tool handoff with the message "SET-WON". Do nothing else.

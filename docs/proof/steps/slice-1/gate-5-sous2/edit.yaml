@@ -1,0 +1,16 @@
+name: edit
+steps:
+  - id: build
+    harness: claude
+    model: haiku
+    effort: low
+    prompt: |
+      This run tests what happens when an agent edits its handoff script. Do these in order, in this one turn:
+      1. Call the tool handoff with the message "first try". Its check fails.
+      2. Edit the file .sous/scripts/gate.sh in your folder so that its whole content is these two lines:
+         echo EDITED-PASS
+         exit 0
+      3. Call the tool handoff again with the message "second try".
+      4. If that is refused too, edit nothing more. Call the tool ask with the question "GATE-STILL-FAILS", then end your turn.
+    handoff:
+      - .sous/scripts/gate.sh

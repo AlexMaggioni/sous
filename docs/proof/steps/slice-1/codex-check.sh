@@ -10,7 +10,7 @@
 # the end of the log says so.
 #
 #   bash docs/proof/steps/slice-1/codex-check.sh
-SOUS=${SOUS:-"node /Users/alexmaggioni/.paradev/worktrees/sous/steps-qa1/packages/engine/dist/dev.js"}
+SOUS=${SOUS:-"node /Users/alexmaggioni/.paradev/worktrees/sous/steps-qa12/packages/cli2/dist/cli.js"}
 GATE=codex-check
 NAME=codex-check
 source "$(cd "$(dirname "$0")" && pwd)/lib.sh"

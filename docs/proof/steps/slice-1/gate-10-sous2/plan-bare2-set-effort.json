@@ -1,0 +1,35 @@
+{
+  "name": "bare2",
+  "steps": [
+    {
+      "kind": "agent",
+      "id": "s-user",
+      "exits": [
+        {
+          "name": "done",
+          "to": "done"
+        }
+      ],
+      "inputs": [],
+      "prompt": "Call the tool handoff with the message \"USER-LAYER\". Do nothing else.",
+      "session": "s-user",
+      "fresh": false,
+      "settings": {
+        "harness": "claude",
+        "model": "claude-opus-4-6",
+        "effort": "high",
+        "avatar": {
+          "shape": "hex",
+          "color": "slate"
+        }
+      },
+      "outputs": [],
+      "handoff": [],
+      "helpers": {
+        "mode": "on",
+        "max": 8,
+        "depth": 2
+      }
+    }
+  ]
+}

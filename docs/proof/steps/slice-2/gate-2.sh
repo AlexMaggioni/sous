@@ -19,7 +19,7 @@
 #
 #   bash docs/proof/steps/slice-2/gate-2.sh
 #   H2=claude bash docs/proof/steps/slice-2/gate-2.sh
-SOUS=${SOUS:-"node /Users/alexmaggioni/.paradev/worktrees/sous/steps-qa2/packages/engine/dist/dev.js"}
+SOUS=${SOUS:-"node /Users/alexmaggioni/.paradev/worktrees/sous/steps-qa12/packages/cli2/dist/cli.js"}
 H1=${H1:-claude}
 H2=${H2:-codex}
 GATE=2

@@ -1,0 +1,69 @@
+gate-11-on-claude-sous2, 2026-12-12 06:45:35 EST
+SOUS=node /Users/alexmaggioni/.paradev/worktrees/sous/steps-qa12/packages/cli2/dist/cli.js
+world: /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa1-gate-11-on-claude-sous2.W0aTuO, port 57614
+harnesses: talk claude, other claude
+--   run 20261212-064536-69bd: spend
+--   wait 20261212-064536-69bd exited 3, status waiting
+ok   the run waits for talk.1's question: question talk.1
+ok   wait exit code for a waiting run: 3
+Sent to talk.1.
+ok   tell exit code: 0
+--   wait 20261212-064536-69bd exited 0, status done
+--   kept the files of 20261212-064536-69bd in gate-11-on-claude-sous2/run
+ok   the run ended: done
+ok   wait exit code for a run done: 0
+ok   the entries, in order: talk.1 other.1 talk.2 other.2 
+ok   talk.1 took two turns: 2
+ok   talk.1 handed off the answer: COLOR: TEAL
+ok   talk.2 continues talk.1's session: e98b92a3-6647-4b8b-8cf9-33c753ad7ca2
+ok   other.2 continues other.1's session: bea53ef6-eca6-4f2c-8e63-b7297d0b335b
+
+--   talk.1 (claude): turns 2, model claude-haiku-5-5, usage {"input":8,"output":170,"cacheRead":97273,"cacheWrite":14431,"total":111882,"costUsd":0.00409243}
+ok   talk.1: entry.json has usage
+ok   talk.1: the four counts are numbers, at least 0
+ok   talk.1: the program wrote some output and read some input
+ok   talk.1: total is the sum of the four: 111882
+ok   talk.1: Claude Code's cost is in it
+--   Claude Code's session file, 4 messages from 2026-12-12T11:45:36.690Z to 2026-12-12T11:45:52.288Z: {"cacheRead":97273,"cacheWrite":14431,"input":8,"output":170}
+ok   talk.1: the usage is what Claude Code wrote for the entry's messages: {"cacheRead":97273,"cacheWrite":14431,"input":8,"output":170}
+--   other.1 (claude): turns 1, model claude-haiku-5-5, usage {"input":4,"output":168,"cacheRead":44806,"cacheWrite":11007,"total":55985,"costUsd":0.00292866}
+ok   other.1: entry.json has usage
+ok   other.1: the four counts are numbers, at least 0
+ok   other.1: the program wrote some output and read some input
+ok   other.1: total is the sum of the four: 55985
+ok   other.1: Claude Code's cost is in it
+--   Claude Code's session file, 2 messages from 2026-12-12T11:45:52.288Z to 2026-12-12T11:45:56.775Z: {"cacheRead":44806,"cacheWrite":11007,"input":4,"output":168}
+ok   other.1: the usage is what Claude Code wrote for the entry's messages: {"cacheRead":44806,"cacheWrite":11007,"input":4,"output":168}
+--   talk.2 (claude): turns 1, model claude-haiku-5-5, usage {"input":4,"output":80,"cacheRead":56419,"cacheWrite":384,"total":56887,"costUsd":0.0006813900000000005}
+ok   talk.2: entry.json has usage
+ok   talk.2: the four counts are numbers, at least 0
+ok   talk.2: the program wrote some output and read some input
+ok   talk.2: total is the sum of the four: 56887
+ok   talk.2: Claude Code's cost is in it
+--   Claude Code's session file, 2 messages from 2026-12-12T11:45:56.775Z to 2026-12-12T11:45:59.855Z: {"cacheRead":56419,"cacheWrite":384,"input":4,"output":80}
+ok   talk.2: the usage is what Claude Code wrote for the entry's messages: {"cacheRead":56419,"cacheWrite":384,"input":4,"output":80}
+--   other.2 (claude): turns 1, model claude-haiku-5-5, usage {"input":4,"output":103,"cacheRead":56280,"cacheWrite":393,"total":56780,"costUsd":0.0006933}
+ok   other.2: entry.json has usage
+ok   other.2: the four counts are numbers, at least 0
+ok   other.2: the program wrote some output and read some input
+ok   other.2: total is the sum of the four: 56780
+ok   other.2: Claude Code's cost is in it
+--   Claude Code's session file, 2 messages from 2026-12-12T11:45:59.855Z to 2026-12-12T11:46:02.237Z: {"cacheRead":56280,"cacheWrite":393,"input":4,"output":103}
+ok   other.2: the usage is what Claude Code wrote for the entry's messages: {"cacheRead":56280,"cacheWrite":393,"input":4,"output":103}
+
+--   the price of a weighted token, from the first entries of a session with one turn: 1.5346676553120914e-07
+--   talk.1: costUsd 0.00409243, its own tokens cost about 0.004392840369903607, 0.93 times
+ok   talk.1: costUsd is the entry's own cost, within a factor of 1.5
+--   other.1: costUsd 0.00292866, its own tokens cost about 0.0029286599999999996, 1 times
+ok   other.1: costUsd is the entry's own cost, within a factor of 1.5
+--   talk.2: costUsd 0.0006813900000000005, its own tokens cost about 0.0010015087651801177, 0.68 times
+ok   talk.2: costUsd is the entry's own cost, within a factor of 1.5
+--   other.2: costUsd 0.0006933, its own tokens cost about 0.0010187507562875492, 0.68 times
+ok   other.2: costUsd is the entry's own cost, within a factor of 1.5
+
+--   talk.1: 2 messages before the tell, 2 after
+ok   talk.1's usage counts messages of both turns
+ok   talk.1 and talk.2 add up to the whole session: {"cacheRead":153692,"cacheWrite":14815,"input":12,"output":250}
+
+gate-11-on-claude-sous2 passed: 40 checks
+--   stopped the server 27586 at http://127.0.0.1:57614

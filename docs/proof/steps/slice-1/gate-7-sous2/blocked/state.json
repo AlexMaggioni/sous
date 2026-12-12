@@ -1,0 +1,66 @@
+{
+  "seen": 0,
+  "frames": {
+    "": {
+      "counts": {
+        "work": 1,
+        "review": 1
+      },
+      "extra": {},
+      "sessions": {
+        "work": {
+          "id": "94522909-a031-44db-8938-a34742c1cd9e",
+          "cost": 0.00379364
+        },
+        "review": {
+          "id": "81e373f9-72f9-49b7-a70a-e8988021399f",
+          "cost": 0.00288705
+        }
+      },
+      "current": {
+        "path": "review.1",
+        "step": "review",
+        "n": 1,
+        "inbox": [],
+        "turn": 1,
+        "from": "work.1",
+        "exit": "review",
+        "received": {
+          "kind": "handoff",
+          "step": "work",
+          "message": "Done: work, entry 1."
+        },
+        "handed": {
+          "exit": "work",
+          "to": "work",
+          "message": "Do one more pass."
+        }
+      },
+      "blocked": {
+        "from": "review.1",
+        "step": "review",
+        "exit": "work",
+        "to": "work",
+        "message": "Do one more pass."
+      }
+    }
+  },
+  "outbox": [
+    {
+      "seq": 5,
+      "at": "2026-12-12T11:45:43.033Z",
+      "kind": "blocked",
+      "frame": "",
+      "entry": "review.1",
+      "reason": "The step work was entered once, its cap."
+    },
+    {
+      "seq": 6,
+      "at": "2026-12-12T11:45:43.033Z",
+      "kind": "status",
+      "frame": "",
+      "status": "blocked",
+      "reason": "The step work was entered once, its cap."
+    }
+  ]
+}

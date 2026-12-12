@@ -11,7 +11,7 @@
 # H is the step's harness and HO the overseer's, Claude Code by default.
 #
 #   bash docs/proof/steps/slice-1/gate-9.sh
-SOUS=${SOUS:-"node /Users/alexmaggioni/.paradev/worktrees/sous/steps-qa1/packages/engine/dist/dev.js"}
+SOUS=${SOUS:-"node /Users/alexmaggioni/.paradev/worktrees/sous/steps-qa12/packages/cli2/dist/cli.js"}
 H=${H:-claude}
 HO=${HO:-claude}
 GATE=9

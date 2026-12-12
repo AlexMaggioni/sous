@@ -1,0 +1,7 @@
+{"seq":1,"at":"2026-12-12T11:44:37.905Z","kind":"entered","frame":"","entry":"build.1","step":"build","stepKind":"agent"}
+{"seq":2,"at":"2026-12-12T11:44:40.496Z","kind":"script","frame":"","entry":"build.1","phase":"handoff","command":".sous/scripts/gate.sh","code":1,"ms":93}
+{"seq":3,"at":"2026-12-12T11:44:40.497Z","kind":"refused","frame":"","entry":"build.1","why":"script","text":"The handoff did not go through. The handoff script .sous/scripts/gate.sh failed with exit code 1. Its output:\n\nGATE-ORIGINAL: this check always fails\n\nFix the cause and call handoff again."}
+{"seq":4,"at":"2026-12-12T11:44:43.665Z","kind":"script","frame":"","entry":"build.1","phase":"handoff","command":".sous/scripts/gate.sh","code":1,"ms":9,"changed":true}
+{"seq":5,"at":"2026-12-12T11:44:43.666Z","kind":"refused","frame":"","entry":"build.1","why":"script","text":"The handoff did not go through. The handoff script .sous/scripts/gate.sh failed with exit code 1. Its output:\n\nGATE-ORIGINAL: this check always fails\n\nFix the cause and call handoff again.\n\nsous runs its own copy of .sous/scripts/gate.sh, saved when the run started. Changes to that file do not change what runs."}
+{"seq":6,"at":"2026-12-12T11:44:48.221Z","kind":"question","frame":"","entry":"build.1","text":"GATE-STILL-FAILS","to":"person"}
+{"seq":7,"at":"2026-12-12T11:44:52.426Z","kind":"status","frame":"","status":"waiting"}

@@ -1,0 +1,15 @@
+name: save
+steps:
+  - id: build
+    harness: claude
+    model: haiku
+    effort: low
+    outputs:
+      report.md: The one line REPORT-423218800.
+      words.txt: The one line WORDS-21590121.
+    prompt: |
+      This is a test of sous's handoff check. Do these in order, all in this one turn, without ending your turn in between:
+      1. Before you save any file, call the tool handoff with the message "first try". It is refused.
+      2. Read the reply. It names the files this step must save and the folder to save them in.
+      3. Save each file it names in that folder. Each file holds the one line its description in this message gives.
+      4. Call the tool handoff again with the message "second try".

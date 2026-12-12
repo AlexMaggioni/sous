@@ -1,0 +1,16 @@
+name: layers
+defaults: { model: opus, effort: high }
+steps:
+  - id: s-step
+    agent: tuned
+    model: haiku
+    effort: low
+    prompt: The step sets both.
+  - id: s-agent
+    agent: tuned
+    prompt: The agent file sets both.
+  - id: s-workflow
+    prompt: The workflow's defaults set both.
+  - id: s-mixed
+    agent: half
+    prompt: The agent file sets the model, and the workflow's defaults the effort.

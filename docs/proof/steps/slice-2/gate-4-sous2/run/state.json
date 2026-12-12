@@ -1,0 +1,31 @@
+{
+  "seen": 0,
+  "frames": {
+    "": {
+      "counts": {
+        "draft": 2,
+        "gate": 2
+      },
+      "extra": {},
+      "sessions": {
+        "draft": {
+          "id": "09119122-b195-492c-a5f0-6ca6f9f0bfd5",
+          "cost": 0.005079279999999999
+        }
+      },
+      "ended": {
+        "message": "draft/draft.md\t/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa2-gate-4-sous2.LwtYri/home/runs/20261212-064613-ec7f/steps/draft/2/out/draft.md\nsha: e20b0329c8112593472d1c12ef8265bb6c256c2049e6af1726913d65a08ffecc",
+        "entry": "gate.2"
+      }
+    }
+  },
+  "outbox": [
+    {
+      "seq": 9,
+      "at": "2026-12-12T11:46:29.264Z",
+      "kind": "status",
+      "frame": "",
+      "status": "done"
+    }
+  ]
+}

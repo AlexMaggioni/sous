@@ -1,0 +1,4 @@
+{"turn":1,"role":"user","kind":"text","text":"Call the tool handoff with the message \"USER-LAYER\". Do nothing else.","at":1797075874506}
+{"turn":1,"role":"assistant","kind":"toolCall","text":"{\"message\":\"USER-LAYER\"}","toolName":"mcp__sous__handoff","at":1797075877058}
+{"turn":1,"role":"tool","kind":"toolResult","text":"Handed off. This was the last step, so the run ends with your message as its result. End your turn now.","at":1797075877170}
+{"turn":1,"role":"assistant","kind":"text","text":"Handed off with \"USER-LAYER\".","at":1797075877910}

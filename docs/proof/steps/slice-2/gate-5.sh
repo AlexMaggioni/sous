@@ -21,7 +21,7 @@
 #
 #   bash docs/proof/steps/slice-2/gate-5.sh
 #   H=codex bash docs/proof/steps/slice-2/gate-5.sh
-SOUS=${SOUS:-"node /Users/alexmaggioni/.paradev/worktrees/sous/steps-qa2/packages/engine/dist/dev.js"}
+SOUS=${SOUS:-"node /Users/alexmaggioni/.paradev/worktrees/sous/steps-qa12/packages/cli2/dist/cli.js"}
 H=${H:-claude}
 GATE=5
 if [ "$H" != claude ]; then NAME=gate-5-$H; fi

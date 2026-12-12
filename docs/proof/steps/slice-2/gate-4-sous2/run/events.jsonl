@@ -1,0 +1,9 @@
+{"seq":1,"at":"2026-12-12T11:46:13.604Z","kind":"entered","frame":"","entry":"draft.1","step":"draft","stepKind":"agent"}
+{"seq":2,"at":"2026-12-12T11:46:23.393Z","kind":"handoff","frame":"","entry":"draft.1","exit":"gate","to":"gate","message":"Saved the draft.","artifacts":["draft.md"]}
+{"seq":3,"at":"2026-12-12T11:46:24.462Z","kind":"entered","frame":"","entry":"gate.1","step":"gate","stepKind":"script","from":"draft.1","exit":"gate"}
+{"seq":4,"at":"2026-12-12T11:46:24.493Z","kind":"script","frame":"","entry":"gate.1","phase":"step","command":"printf '%s\\n' \"$SOUS_FILES\"\ncut -f2 <<<\"$SOUS_FILES\" | while read -r path; do echo \"sha: $(shasum -a 256 <\"$path\" | cut -d' ' -f1)\"; done\n[ \"${SOUS_ENTRY##*.}\" -ge 2 ]\n","code":1,"ms":29}
+{"seq":5,"at":"2026-12-12T11:46:24.494Z","kind":"entered","frame":"","entry":"draft.2","step":"draft","stepKind":"agent","from":"gate.1","exit":"on_fail"}
+{"seq":6,"at":"2026-12-12T11:46:26.616Z","kind":"handoff","frame":"","entry":"draft.2","exit":"gate","to":"gate","message":"Saved the draft.","artifacts":["draft.md"]}
+{"seq":7,"at":"2026-12-12T11:46:27.694Z","kind":"entered","frame":"","entry":"gate.2","step":"gate","stepKind":"script","from":"draft.2","exit":"gate"}
+{"seq":8,"at":"2026-12-12T11:46:27.713Z","kind":"script","frame":"","entry":"gate.2","phase":"step","command":"printf '%s\\n' \"$SOUS_FILES\"\ncut -f2 <<<\"$SOUS_FILES\" | while read -r path; do echo \"sha: $(shasum -a 256 <\"$path\" | cut -d' ' -f1)\"; done\n[ \"${SOUS_ENTRY##*.}\" -ge 2 ]\n","code":0,"ms":17}
+{"seq":9,"at":"2026-12-12T11:46:29.264Z","kind":"status","frame":"","status":"done"}

@@ -13,7 +13,7 @@
 #
 #   bash docs/proof/steps/slice-2/gate-1.sh
 #   H=codex bash docs/proof/steps/slice-2/gate-1.sh
-SOUS=${SOUS:-"node /Users/alexmaggioni/.paradev/worktrees/sous/steps-qa2/packages/engine/dist/dev.js"}
+SOUS=${SOUS:-"node /Users/alexmaggioni/.paradev/worktrees/sous/steps-qa12/packages/cli2/dist/cli.js"}
 H=${H:-claude}
 GATE=1
 if [ "$H" != claude ]; then NAME=gate-1-$H; fi

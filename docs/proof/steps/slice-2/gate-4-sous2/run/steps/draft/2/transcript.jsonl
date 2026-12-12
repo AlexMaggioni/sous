@@ -1,0 +1,6 @@
+{"turn":1,"role":"user","kind":"text","text":"Save draft.md in the folder this message names, with the one line \"draft of entry N\", where N is the entry number of this step from the line \"This is entry N\" of this message. Then call the tool handoff with the message \"Saved the draft.\" Do nothing else.\n","at":1797075984495}
+{"turn":1,"role":"assistant","kind":"toolCall","text":"{\"command\":\"mkdir -p \\\".sous/out/20261212-064613-ec7f/draft.2\\\" && printf 'draft of entry 2\\\\n' > \\\".sous/out/20261212-064613-ec7f/draft.2/draft.md\\\" && cat \\\".sous/out/20261212-064613-ec7f/draft.2/draft.md\\\"\",\"description\":\"Create draft.2 folder and write draft.md\"}","toolName":"Bash","at":1797075985658}
+{"turn":1,"role":"tool","kind":"toolResult","text":"draft of entry 2","at":1797075985918}
+{"turn":1,"role":"assistant","kind":"toolCall","text":"{\"message\":\"Saved the draft.\"}","toolName":"mcp__sous__handoff","at":1797075986612}
+{"turn":1,"role":"tool","kind":"toolResult","text":"Handed off. The run goes to the step gate. End your turn now: nothing you write after this reaches anyone.","at":1797075986694}
+{"turn":1,"role":"assistant","kind":"text","text":"Saved the draft.","at":1797075987587}

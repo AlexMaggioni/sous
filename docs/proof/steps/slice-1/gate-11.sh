@@ -15,7 +15,7 @@
 #
 #   bash docs/proof/steps/slice-1/gate-11.sh                 talk on Claude Code, other on Codex
 #   H2=claude bash docs/proof/steps/slice-1/gate-11.sh       both on Claude Code
-SOUS=${SOUS:-"node /Users/alexmaggioni/.paradev/worktrees/sous/steps-qa1/packages/engine/dist/dev.js"}
+SOUS=${SOUS:-"node /Users/alexmaggioni/.paradev/worktrees/sous/steps-qa12/packages/cli2/dist/cli.js"}
 H1=${H1:-claude}
 H2=${H2:-codex}
 GATE=11

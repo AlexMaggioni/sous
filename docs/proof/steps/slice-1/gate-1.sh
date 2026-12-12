@@ -8,7 +8,7 @@
 # bad` must exit 1 and name each of them. No agent takes a turn.
 #
 #   bash docs/proof/steps/slice-1/gate-1.sh
-SOUS=${SOUS:-"node /Users/alexmaggioni/.paradev/worktrees/sous/steps-qa1/packages/engine/dist/dev.js"}
+SOUS=${SOUS:-"node /Users/alexmaggioni/.paradev/worktrees/sous/steps-qa12/packages/cli2/dist/cli.js"}
 GATE=1
 source "$(cd "$(dirname "$0")" && pwd)/lib.sh"
 

@@ -1,8 +1,10 @@
 #!/usr/bin/env bash
 # Shared by the gate scripts of slice 1. A gate script sets GATE and SOUS at its top, then sources
-# this file. It gives the script a world: a temporary SOUS_HOME whose config.json names the real
-# Claude Code and Codex, and a temporary git project. It removes both at the end, after it stopped
-# and discarded every run the script started. KEEP_WORLD=1 keeps the world for a look.
+# this file. SOUS is the sous2 command, since slice 3 deleted the dev command (design 14). It gives
+# the script a world: a temporary SOUS_HOME whose config.json names the real Claude Code and Codex
+# and a free port for the world's own server, and a temporary git project. It removes both at the
+# end, after it stopped and discarded every run the script started and stopped that server by the
+# process id in its server.json. KEEP_WORLD=1 keeps the world for a look.
 #
 # The checks print "ok" or "FAIL" with what they checked. `finish` prints the count and exits 1
 # when a check failed. Each script writes its output to gate-<m>.log beside it, and copies the
@@ -77,13 +79,26 @@ WORLD=$(cd "$WORLD" && pwd -P)
 export SOUS_HOME=$WORLD/home
 PROJECT=$WORLD/project
 mkdir -p "$SOUS_HOME" "$PROJECT/.sous/workflows" "$PROJECT/.sous/agents" "$PROJECT/.sous/scripts"
-printf '{\n  "claudePath": "%s",\n  "codexPath": "%s"\n}\n' "$CLAUDE_PATH" "$CODEX_PATH" >"$SOUS_HOME/config.json"
+# The port of this world's server: PORT, else a free one. Never 4319, sous2's default, which other
+# work on this machine uses. sous2 starts its server on the port of config.json.
+free_port() { node -e 'const s=require("net").createServer();s.listen(0,"127.0.0.1",()=>{console.log(s.address().port);s.close()})'; }
+PORT=${PORT:-$(free_port)}
+while [ "$PORT" = 4319 ]; do PORT=$(free_port); done
+# write_config [<defaults as JSON>]: the home's config.json, with the programs, the port and, when
+# given, the user's layer of defaults.
+write_config() {
+  printf '{\n  "claudePath": "%s",\n  "codexPath": "%s",\n  "port": %s%s\n}\n' "$CLAUDE_PATH" "$CODEX_PATH" "$PORT" "${1:+,
+  \"defaults\": $1}" >"$SOUS_HOME/config.json"
+}
+write_config
+# The server writes each notification to this file and sends none to the desktop (design 9.4).
+export SOUS_NOTIFY_LOG=$WORLD/notifications.jsonl
 git -C "$PROJECT" init -q -b main
 git -C "$PROJECT" config user.email qa@example.com
 git -C "$PROJECT" config user.name "sous qa"
 git -C "$PROJECT" config commit.gpgsign false
 git -C "$PROJECT" config tag.gpgsign false
-echo "world: $WORLD"
+echo "world: $WORLD, port $PORT"
 
 # Commits everything in the project.
 commit_project() {
@@ -91,7 +106,7 @@ commit_project() {
   git -C "$PROJECT" commit -q --no-gpg-sign -m "${1:-qa}"
 }
 
-# The dev command, run in the project folder.
+# sous2, run in the project folder. Its first call starts the world's server in the background.
 sous() { (cd "$PROJECT" && $SOUS "$@"); }
 
 RUNS=()
@@ -157,7 +172,25 @@ cleanup() {
     esac
     if [ "${KEEP_WORLD:-}" != 1 ]; then sous discard "$id" >/dev/null 2>&1 || echo "--   discard $id failed"; fi
   done
+  stop_server
+  [ -s "$SOUS_NOTIFY_LOG" ] && cp "$SOUS_NOTIFY_LOG" "$EVIDENCE/notifications.jsonl"
   if [ "${KEEP_WORLD:-}" = 1 ]; then echo "--   kept the world $WORLD"; else rm -rf "$WORLD"; fi
+}
+# Stops the server this script started, by the process id in the home's server.json: SIGTERM, then
+# SIGKILL when it still lives after 10 seconds.
+stop_server() {
+  local pid url
+  pid=$(jq -r '.pid // empty' "$SOUS_HOME/server.json" 2>/dev/null)
+  url=$(jq -r '.url // empty' "$SOUS_HOME/server.json" 2>/dev/null)
+  [ -n "$pid" ] || return 0
+  kill "$pid" 2>/dev/null
+  for _ in $(seq 1 20); do kill -0 "$pid" 2>/dev/null || break; sleep 0.5; done
+  if kill -0 "$pid" 2>/dev/null; then
+    kill -9 "$pid" 2>/dev/null
+    echo "--   the server $pid at $url did not end on SIGTERM, so it got SIGKILL"
+  else
+    echo "--   stopped the server $pid at $url"
+  fi
 }
 trap cleanup EXIT
 

@@ -1,0 +1,4 @@
+{
+  "setup": ".sous/scripts/plan-only.sh",
+  "defaults": { "model": "claude-sonnet-4-6", "effort": "xhigh" }
+}

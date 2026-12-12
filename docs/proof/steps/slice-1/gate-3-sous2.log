@@ -1,0 +1,37 @@
+gate-3-sous2, 2026-12-12 06:44:27 EST
+SOUS=node /Users/alexmaggioni/.paradev/worktrees/sous/steps-qa12/packages/cli2/dist/cli.js
+world: /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa1-gate-3-sous2.NitEqL, port 56644
+harnesses: implement claude, review claude
+--   run 20261212-064428-cd58: loop
+--   wait 20261212-064428-cd58 exited 0, status done
+--   kept the files of 20261212-064428-cd58 in gate-3-sous2/run
+ok   the run ended: done
+ok   wait exit code: 0
+ok   the entries, in order: implement.1 review.1 implement.2 review.2 
+ok   review's exits, in order: review.1>implement review.2>done 
+ok   the result is review.2's message
+--   review.1 handoff calls: {"message":"Add one more line.","to":"implement"}
+--   review.2 handoff calls: {"message":"SHIPPED after entry 2.","to":"done"}
+ok   review.1 called handoff with to implement: implement
+ok   review.2 called handoff with to done: done
+--   sessions: implement.1 283ce6ce-937c-448d-8684-87879b33c0a0, implement.2 283ce6ce-937c-448d-8684-87879b33c0a0, review.1 0d6671e7-ad77-40a2-b07e-6d3f76b21a6f, review.2 824cf243-0119-40bb-badd-ef83832ffbe0
+ok   each entry has a session
+ok   implement.2 continues implement.1's session: 283ce6ce-937c-448d-8684-87879b33c0a0
+ok   review.2 has a session other than review.1's
+ok   review's sessions are not implement's
+ok   state.json keeps implement's session: 283ce6ce-937c-448d-8684-87879b33c0a0
+ok   implement.1 got the context
+ok   implement.2 did not get the context again
+ok   review.1 got the context
+ok   review.2, a new session, got the context
+ok   implement.2 got review's message
+ok   implement.2 is entry 2
+ok   review.2 is entry 2
+--   Claude Code's file of implement's session: /Users/alexmaggioni/.local/share/ccam/profiles/personal/projects/-private-var-folders-5t-9bc4mrss4qx8rxmkdn1sy-1r0000gn-T-sous-qa1-gate-3-sous2-NitEqL-home-worktrees-20261212-064428-cd58/283ce6ce-937c-448d-8684-87879b33c0a0.jsonl
+ok   Claude Code's session holds implement's entry 1
+ok   Claude Code's session holds implement's entry 2
+--   work.txt: work, entry 1|work, entry 2|
+ok   work.txt has a line per entry of implement: 2
+
+gate-3-sous2 passed: 22 checks
+--   stopped the server 5395 at http://127.0.0.1:56644

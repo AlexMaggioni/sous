@@ -1,0 +1,16 @@
+name: twice
+steps:
+  - id: draft
+    harness: claude
+    model: haiku
+    effort: low
+    outputs:
+      draft.md: The one line "draft of entry N".
+    prompt: |
+      Save draft.md in the folder this message names, with the one line "draft of entry N", where N is the entry number of this step from the line "This is entry N" of this message. Then call the tool handoff with the message "Saved the draft." Do nothing else.
+  - id: gate
+    run: |
+      printf '%s\n' "$SOUS_FILES"
+      cut -f2 <<<"$SOUS_FILES" | while read -r path; do echo "sha: $(shasum -a 256 <"$path" | cut -d' ' -f1)"; done
+      [ "${SOUS_ENTRY##*.}" -ge 2 ]
+    on_fail: draft

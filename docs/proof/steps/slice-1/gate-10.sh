@@ -8,22 +8,33 @@
 #   workflow  opus                        high
 #   project   claude-sonnet-4-6           xhigh
 #   user      claude-opus-4-6             max
-# Design 6.1 says the run's plan holds each step's resolved settings, and `plan` prints that plan
-# with no turn. So the layers are proved with `plan`, which takes `--set` as `run` does. Two cheap
-# runs then show the same on a real turn: one where only the user layer sets haiku at low, and one
-# where the step sets sonnet at high and `--set` gives haiku at low. For those, run.json's plan and
-# the model Claude Code reported in entry.json are checked.
+# Design 6.1 says the run's plan holds each step's resolved settings, and run.json holds the plan
+# before the project's setup runs and before any step works. The dev command's `plan` printed that
+# plan with no turn, and sous2 has no `plan`. So each layer is proved with a real `sous2 run`, with
+# `--set` where the check names one, whose setup fails on purpose: both projects have a setup
+# script that exits 1 while the file .sous/plan-only is in the project folder. Such a run ends
+# failed with the setup's output as its reason and no entry, so no model takes a turn, and the
+# script reads the plan from its run.json. Two cheap runs then show the same on a real turn, with
+# the marker gone: one where only the user layer sets haiku at low, and one where the step sets
+# sonnet at high and `--set` gives haiku at low. For those, run.json's plan and the model Claude
+# Code reported in entry.json are checked.
 #
 #   bash docs/proof/steps/slice-1/gate-10.sh
-SOUS=${SOUS:-"node /Users/alexmaggioni/.paradev/worktrees/sous/steps-qa1/packages/engine/dist/dev.js"}
+SOUS=${SOUS:-"node /Users/alexmaggioni/.paradev/worktrees/sous/steps-qa12/packages/cli2/dist/cli.js"}
 GATE=10
 source "$(cd "$(dirname "$0")" && pwd)/lib.sh"
 
-user_defaults() {
-  printf '{\n  "claudePath": "%s",\n  "codexPath": "%s",\n  "defaults": %s\n}\n' "$CLAUDE_PATH" "$CODEX_PATH" "$1" >"$SOUS_HOME/config.json"
-}
+user_defaults() { write_config "$1"; }
 user_defaults '{ "model": "claude-opus-4-6", "effort": "max" }'
-printf '{\n  "defaults": { "model": "claude-sonnet-4-6", "effort": "xhigh" }\n}\n' >"$PROJECT/.sous/config.json"
+# The setup of both projects: it fails while .sous/plan-only is in the project folder, so a run
+# writes its plan and ends before any turn.
+plan_only_setup() {
+  mkdir -p "$1/.sous/scripts"
+  printf '#!/usr/bin/env bash\nif [ -e "$SOUS_PROJECT/.sous/plan-only" ]; then echo "PLAN-ONLY: no turn"; exit 1; fi\necho "setup passed"\n' >"$1/.sous/scripts/plan-only.sh"
+  chmod +x "$1/.sous/scripts/plan-only.sh"
+}
+plan_only_setup "$PROJECT"
+printf '{\n  "setup": ".sous/scripts/plan-only.sh",\n  "defaults": { "model": "claude-sonnet-4-6", "effort": "xhigh" }\n}\n' >"$PROJECT/.sous/config.json"
 printf -- '---\ndescription: Sets a model and an effort.\nmodel: sonnet\neffort: medium\n---\nYou are tuned.\n' >"$PROJECT/.sous/agents/tuned.md"
 printf -- '---\ndescription: Sets a model only.\nmodel: claude-haiku-4-5-20251001\n---\nYou are half set.\n' >"$PROJECT/.sous/agents/half.md"
 cat >"$PROJECT/.sous/workflows/layers.yaml" <<'EOF'
@@ -61,6 +72,9 @@ EOF
 commit_project layers
 PROJECT2=$WORLD/project2
 mkdir -p "$PROJECT2/.sous/workflows"
+plan_only_setup "$PROJECT2"
+# The user layer's project sets no defaults: its config.json names only the setup.
+printf '{\n  "setup": ".sous/scripts/plan-only.sh"\n}\n' >"$PROJECT2/.sous/config.json"
 git -C "$PROJECT2" init -q -b main
 git -C "$PROJECT2" config user.email qa@example.com
 git -C "$PROJECT2" config user.name "sous qa"
@@ -76,17 +90,32 @@ mkdir -p "$EVIDENCE/project/.sous/workflows" "$EVIDENCE/project/.sous/agents" "$
 cp "$PROJECT/.sous/config.json" "$EVIDENCE/project/.sous/"
 cp "$PROJECT/.sous/workflows/"*.yaml "$EVIDENCE/project/.sous/workflows/"
 cp "$PROJECT/.sous/agents/"*.md "$EVIDENCE/project/.sous/agents/"
-cp "$PROJECT2/.sous/workflows/bare2.yaml" "$EVIDENCE/project2/"
+cp "$PROJECT2/.sous/workflows/bare2.yaml" "$PROJECT2/.sous/config.json" "$EVIDENCE/project2/"
+cp "$PROJECT/.sous/scripts/plan-only.sh" "$EVIDENCE/"
 cp "$SOUS_HOME/config.json" "$EVIDENCE/user-config.json"
 
-# plan_of <dir> <file> <plan args...>: the plan, kept in the evidence.
+# plan_of <dir> <file> <run args...>: starts a run in <dir> with the marker in place, waits until
+# its setup fails, checks that no step was entered, and keeps the plan of its run.json in the
+# evidence as <file>.
 plan_of() {
-  local dir=$1 file=$2
+  local dir=$1 file=$2 saved=$PROJECT
   shift 2
-  (cd "$dir" && $SOUS plan "$@") >"$EVIDENCE/$file" 2>"$EVIDENCE/$file.err"
+  touch "$dir/.sous/plan-only"
+  PROJECT=$dir
+  start_run "$@" 2>"$EVIDENCE/$file.err"
   local code=$?
   [ -s "$EVIDENCE/$file.err" ] || rm -f "$EVIDENCE/$file.err"
-  same "plan $* exit code" "$code" 0
+  same "run $* exit code" "$code" 0
+  if [ $code -eq 0 ]; then
+    wait_run "$RUN"
+    jq '.plan' "$RUN_DIR/run.json" >"$EVIDENCE/$file"
+    same "run $*: it failed" "$(jq -r .status <<<"$WAITED")" failed
+    has "run $*: its reason is the setup's output" <(jq -r '.reason // ""' <<<"$WAITED") "PLAN-ONLY: no turn"
+    same "run $*: no step was entered" "$(jq -r 'select(.kind=="entered") | .entry' "$RUN_DIR/events.jsonl" | wc -l | tr -d ' ')" 0
+    sous discard "$RUN" >/dev/null 2>&1 || echo "--   discard $RUN failed"
+  fi
+  PROJECT=$saved
+  rm -f "$dir/.sous/plan-only"
 }
 # setting <plan file> <step> : "model/effort"
 setting() { jq -r --arg id "$2" '.steps[] | select(.id==$id) | .settings.model + "/" + .settings.effort' "$EVIDENCE/$1"; }

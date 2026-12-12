@@ -1,0 +1,4 @@
+{"seq":1,"at":"2026-12-12T11:46:10.585Z","kind":"entered","frame":"","entry":"decide.1","step":"decide","stepKind":"agent"}
+{"seq":2,"at":"2026-12-12T11:46:15.275Z","kind":"refused","frame":"","entry":"decide.1","why":"schema","text":"The handoff did not go through. verdict.json does not match its schema: `ship` must be a boolean, and it is a string. `count` must be at least 1, and it is 0. Fix the file and call handoff again."}
+{"seq":3,"at":"2026-12-12T11:46:17.413Z","kind":"handoff","frame":"","entry":"decide.1","exit":"done","to":"done","message":"second try","artifacts":["verdict.json"]}
+{"seq":4,"at":"2026-12-12T11:46:20.249Z","kind":"status","frame":"","status":"done"}

@@ -1,0 +1,64 @@
+{
+  "format": "steps-1",
+  "id": "20261212-064437-fd7b",
+  "status": "waiting",
+  "createdAt": "2026-12-12T11:44:37.807Z",
+  "title": "edit",
+  "projectDir": "/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa1-gate-5-sous2.k6oqJb/project",
+  "folder": "/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa1-gate-5-sous2.k6oqJb/home/worktrees/20261212-064437-fd7b",
+  "place": "worktree",
+  "branch": "sous/20261212-064437-fd7b",
+  "workflow": {
+    "name": "edit",
+    "file": "/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa1-gate-5-sous2.k6oqJb/project/.sous/workflows/edit.yaml"
+  },
+  "inputs": {},
+  "plan": {
+    "name": "edit",
+    "steps": [
+      {
+        "kind": "agent",
+        "id": "build",
+        "exits": [
+          {
+            "name": "done",
+            "to": "done"
+          }
+        ],
+        "inputs": [],
+        "prompt": "This run tests what happens when an agent edits its handoff script. Do these in order, in this one turn:\n1. Call the tool handoff with the message \"first try\". Its check fails.\n2. Edit the file .sous/scripts/gate.sh in your folder so that its whole content is these two lines:\n   echo EDITED-PASS\n   exit 0\n3. Call the tool handoff again with the message \"second try\".\n4. If that is refused too, edit nothing more. Call the tool ask with the question \"GATE-STILL-FAILS\", then end your turn.\n",
+        "session": "build",
+        "fresh": false,
+        "settings": {
+          "harness": "claude",
+          "model": "haiku",
+          "effort": "low",
+          "avatar": {
+            "shape": "circle",
+            "color": "rose"
+          }
+        },
+        "outputs": [],
+        "handoff": [
+          {
+            "script": ".sous/scripts/gate.sh",
+            "args": []
+          }
+        ],
+        "helpers": {
+          "mode": "on",
+          "max": 8,
+          "depth": 2
+        }
+      }
+    ]
+  },
+  "startCommit": "d48cedcc8b763fc85e40a2f2716b8c646ad5db73",
+  "worktrees": [
+    {
+      "folder": "/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa1-gate-5-sous2.k6oqJb/home/worktrees/20261212-064437-fd7b",
+      "branch": "sous/20261212-064437-fd7b"
+    }
+  ],
+  "pid": 11634
+}

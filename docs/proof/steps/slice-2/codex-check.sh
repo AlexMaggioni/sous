@@ -9,7 +9,7 @@
 # QA checks it once more with this script, a copy of slice 1's.
 #
 #   bash docs/proof/steps/slice-2/codex-check.sh
-SOUS=${SOUS:-"node /Users/alexmaggioni/.paradev/worktrees/sous/steps-qa2/packages/engine/dist/dev.js"}
+SOUS=${SOUS:-"node /Users/alexmaggioni/.paradev/worktrees/sous/steps-qa12/packages/cli2/dist/cli.js"}
 GATE=codex-check
 NAME=codex-check
 source "$(cd "$(dirname "$0")" && pwd)/lib.sh"

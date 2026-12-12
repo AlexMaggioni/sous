@@ -1,0 +1,6 @@
+{
+  "claudePath": "/Users/alexmaggioni/.local/bin/claude",
+  "codexPath": "/opt/homebrew/bin/codex",
+  "port": 56596,
+  "defaults": { "model": "claude-opus-4-6", "effort": "max" }
+}
