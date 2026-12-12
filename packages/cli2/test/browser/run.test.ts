@@ -237,8 +237,12 @@ test("a discard whose teardown fails goes home and shows sous's note until Dismi
     if (size === "phone") await keepsWidth(page);
     await axe(page);
 
-    // The other toasts go after 4 seconds. This one is still there after 10.
+    // The other toasts go after 4 seconds. This one is still there after 10. A toast that times out
+    // fades for 140 ms in real time, which the fake clock does not skip, so the story waits that out
+    // and checks the toast is not ending.
     await page.clock.fastForward(10_000);
+    await page.waitForTimeout(500);
+    assert.equal(await page.locator(".toast[data-ending-style]").count(), 0, "the toast is not ending");
     assert.equal(await toast.isVisible(), true);
     await toast.getByRole("button", { name: "Dismiss" }).click();
     await toast.waitFor({ state: "detached" });
