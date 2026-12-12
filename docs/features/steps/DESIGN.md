@@ -1916,17 +1916,21 @@ Each choice the scope left open, the option taken, and why.
 122. The worktree of a branch or a helper is named by the run's id, the path of the entry that
      starts its frame and the branch's id or the helper's name, each character outside
      `[A-Za-z0-9_-]` turned into a dash. At the root that is 8.2's `<run>-review-1-correctness`
-     and 8.3's `<run>-implement-1-scout`. Deeper, the name stays unique across entries, as
-     `<run>-lead-1--fan-fan-1-a` for the branch `a` in the helper `fan`. A worker killed while it
-     made a worktree leaves the folder, the git branch or the record's line behind. The resume
-     takes up what it finds, so a kill at any point of the make resumes.
+     and 8.3's `<run>-implement-1-scout`. Deeper, it reads `<run>-lead-1--fan-fan-1-a` for the
+     branch `a` in the helper `fan`. Ids may hold dashes, so two frames can get one name, as
+     `r.1/1-x` and `r-1.1/x` both give `<run>-r-1-1-x`. When another frame of the run already
+     holds the name, the worktree takes the first of `-2`, `-3` and on that no frame holds. A
+     worker killed while it made a worktree leaves the folder, the git branch or the record's
+     line behind. The resume takes up what it finds for that frame, so a kill at any point of the
+     make resumes. It never takes up a folder another frame holds, nor a git branch that a
+     worktree outside the run has checked out.
 123. What else ticket 12 settled. A parallel step takes its one exit (decision 38). A failed
      worktree or `setup` of one branch fails the run, as a failed turn does (decision 14). The
      run is running while any branch works, and blocked or waiting only once nothing moves. A
      resume after a cap block gives each blocked frame one more entry. The note about changes
      the parent has not committed is written once per entry of the parallel step, counts
-     untracked files and leaves out the files the project's `copy` lists, since those are copied
-     in. Each branch's part of the next step's message reads "The branch correctness worked on
+     untracked files and leaves out the paths the project's `copy` lists, read as literal paths as
+     the copy reads them, since those are copied in. Each branch's part of the next step's message reads "The branch correctness worked on
      the git branch sous/... in <folder>. It said:" and its message, or "It left no message.",
      with a blank line between branches. `sous approve` with no entry while several approvals
      wait exits 2 with "Name the entry. These approvals wait: a, b." A helper whose workflow has
