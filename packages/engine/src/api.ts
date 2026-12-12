@@ -9,7 +9,7 @@ import { readArtifact, runArtifacts } from "./artifacts.js";
 import { agentView, catalog, mcpView, skillView, workflowView } from "./catalog.js";
 import { approveRun, entryPath, holdEntry, recordOf, releaseHold, resumeRun, stopRun, tellRun } from "./control.js";
 import { doctor } from "./doctor.js";
-import { readEntry, readTranscript } from "./entries.js";
+import { isEntryPath, readEntry, readTranscript } from "./entries.js";
 import { joined, Missing, Problem, Usage } from "./errors.js";
 import { readEvents } from "./events.js";
 import { VERSION, type HomePaths } from "./home.js";
@@ -189,6 +189,7 @@ function transcript(home: HomePaths, id: string, call: Call) {
   const after = countParam(call, "after");
   const run = runPaths(home, id);
   recordOf(home, id);
+  if (!isEntryPath(entry)) throw new Missing(`Run ${id} has no entry ${entry}.`);
   const path = entryPath(readState(run), entry);
   if (!readEntry(run, path)) throw new Missing(`Run ${id} has no entry ${path}.`);
   return readTranscript(run, path, after);

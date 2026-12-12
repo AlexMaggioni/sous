@@ -10,7 +10,7 @@
 // stop and a resume at once, the stop wins.
 
 import type { ApproveRequest, HoldRequest, ReleaseRequest, ResumeRequest, TellRequest } from "@sous-run/sdk";
-import { readEntry } from "./entries.js";
+import { isEntryPath, readEntry } from "./entries.js";
 import { Missing, Problem, Usage } from "./errors.js";
 import { appendEvents, readEvents } from "./events.js";
 import type { HomePaths } from "./home.js";
@@ -282,11 +282,13 @@ export function sessionIdOf(run: RunPaths, record: RunRecord, state: RunState, p
 /**
  * Marks an entry's session as held by process `pid`, as sous join does before it opens the session.
  * A worker that runs cuts the entry's turn, closes its program, and writes the hold given. With no
- * worker, the hold is given at once.
+ * worker, the hold is given at once. A name that is no entry path is a run with no such entry, as
+ * in join.
  */
 export async function holdEntry(home: HomePaths, id: string, request: HoldRequest): Promise<void> {
   const run = runPaths(home, id);
   const record = recordOf(home, id);
+  if (!isEntryPath(request.entry)) throw new Missing(`Run ${id} has no entry ${request.entry}.`);
   if (record.status === "done") throw new Problem(`Run ${id} is done, so its steps take no more turns.`);
   if (shownStatus(record) === "interrupted") await endLeftovers(home, id, record.pid);
   withRun(run, () => {
@@ -301,10 +303,14 @@ export async function holdEntry(home: HomePaths, id: string, request: HoldReques
   });
 }
 
-/** Lets go of the hold on an entry's session. The entry goes on in its session with "Continue the task." */
+/**
+ * Lets go of the hold on an entry's session. The entry goes on in its session with "Continue the
+ * task." A name that is no entry path is a run with no such entry.
+ */
 export function releaseHold(home: HomePaths, id: string, request: ReleaseRequest): void {
   const run = runPaths(home, id);
   recordOf(home, id);
+  if (!isEntryPath(request.entry)) throw new Missing(`Run ${id} has no entry ${request.entry}.`);
   withRun(run, () => {
     const hold = readHold(run);
     if (hold && hold.entry === entryPath(readState(run), request.entry)) writeHold(run, undefined);
