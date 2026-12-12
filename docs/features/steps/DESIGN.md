@@ -1789,11 +1789,20 @@ Each choice the scope left open, the option taken, and why.
 105. A tell with `by` that answers a question records that entry as `answer.by`, not "person",
      and the asking agent reads "<entry> answered:" in place of "The person answered:".
 106. Until the switch, `sous2 skill install` writes the skill as `sous2`, in its own folder, so the
-     person's working `sous` skill stays as it is. The switch renames it `sous`.
+     person's working `sous` skill stays as it is, and the MCP server is added under the name
+     `sous2`. The switch renames both `sous`.
 107. After three turns in a row that end with no accepted handoff and no question, the entry
      waits for the person, with the question "<entry> ended three turns in a row without calling
-     handoff. Tell it what to do, or stop the run." A tell answers it and starts the count over,
-     and so does a tell that steers a turn.
+     handoff. Tell it what to do, or stop the run." Only sous's own prompts keep the count going.
+     A turn whose prompt holds the step's task, a message or an answer counts as the first of a
+     new count, so kept tells read one by one never count against the agent. A tell that steers
+     a turn also makes that turn the first. sous asks this question itself: the question event
+     and the wait carry `from: "sous"`, and the CLI and the page show "sous asks about <entry>:".
+     The tell that answers it reaches the agent as a message, as a tell to an entry at rest does,
+     not as "The person answered:".
+     The overseer's session counts its turns the same way. After three turns in a row with no
+     answer, sous gives the question to the person on behalf of the entry that asked, as if the
+     run had no overseer, and the person's tell answers that entry.
      Today's engine sends "Continue" with no end, which costs a turn each time. This is not a
      limit on time or spend: it stops a loop only the person can untangle.
 108. A resume writes a status event, so the log shows the run running again.
@@ -2041,6 +2050,8 @@ interface Waits {
   text: string;
   /** When the entry began to wait, as an ISO time (decision 95). */
   since: string;
+  /** "sous" for the question sous asks about a step that does not hand off (decision 107). */
+  from?: "sous";
   /** The entry's agent and its avatar, when the step has an agent (decisions 95 and 102). */
   agent?: string;
   avatar?: Avatar;
