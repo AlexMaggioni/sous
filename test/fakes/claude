@@ -23,6 +23,9 @@
 // model turns, and an ask rule sends a can_use_tool request. lib.mjs says more.
 // A subagent with untilClose works until stdin ends, as when a stop reaches the program just as
 // the subagent finishes, and an ownTurn with untilClose starts only then.
+// Once stdin has ended, no control request can be answered. As Claude Code 2.1.346 does, the fake
+// then cancels each one: a tool call whose PreToolUse hook or permission request waits, or comes
+// after the end, gets CANCELLED as its result and does not run.
 // Cost: each result costs COST. A result's total_cost_usd is the session's whole cost so far, as
 // Claude Code restores a session's total on a resume. The totals live in claude-costs/<id>.
 
@@ -173,10 +176,20 @@ function sessionCost(fields) {
 const REJECTED =
   "The user doesn't want to proceed with this tool use. The tool use was rejected (eg. if it was a file edit, the new_string was NOT written to the file). STOP what you are doing and wait for the user to tell you how to proceed.";
 
+/**
+ * The tool result Claude Code 2.1.346 writes for a call whose check it cancelled. In gate 3's first
+ * try of slice 4, sous closed the program's stdin while a turn ran for a message it had queued: the
+ * turn's handoff call got this result 6 ms after its tool_use, with toolDenialKind "cancelled".
+ */
+const CANCELLED = "The user doesn't want to take this action right now. STOP what you are doing and wait for the user to tell you how to proceed.";
+/** The answer to a control request that stdin's end cancelled. */
+const CANCELLED_REPLY = { subtype: "error", error: "cancelled", cancelled: true };
+
 /** Control requests the fake sent and waits on, by request id. */
 const pending = new Map();
-/** Sends a control request to the SDK. Resolves with its response: { subtype, response, error }. */
+/** Sends a control request to the SDK. Resolves with its response: { subtype, response, error }, or CANCELLED_REPLY once stdin has ended. */
 function ask(request) {
+  if (inputEnded) return Promise.resolve(CANCELLED_REPLY);
   const id = `fake_req_${randomUUID().slice(0, 8)}`;
   return new Promise((resolve) => {
     pending.set(id, resolve);
@@ -793,7 +806,7 @@ async function callHooks(ids, input, toolUseId) {
   const answers = [];
   for (const id of ids) {
     const reply = await ask({ subtype: "hook_callback", callback_id: id, input, ...(toolUseId ? { tool_use_id: toolUseId } : {}) });
-    answers.push(reply?.subtype === "success" ? (reply.response ?? {}) : { error: reply?.error ?? "no reply" });
+    answers.push(reply?.subtype === "success" ? (reply.response ?? {}) : { error: reply?.error ?? "no reply", ...(reply?.cancelled ? { cancelled: true } : {}) });
   }
   return answers;
 }
@@ -810,14 +823,16 @@ function fits(matcher, name) {
 
 /**
  * Asks the client's PreToolUse hooks about a call, as Claude Code does in every permission mode.
- * When a hook refuses it, returns what the model sees, "PreToolUse:<tool> hook error: <reason>"
- * (spike S4), and records the denial for the result. Then, in permission mode dontAsk, refuses a
- * call that would ask for permission and that allowedTools does not name, with Claude Code's own
- * words, unless a hook allowed the call (see dontAskRefuses).
+ * A hook that stdin's end cancelled cuts the call with CANCELLED. When a hook refuses it, returns
+ * what the model sees, "PreToolUse:<tool> hook error: <reason>" (spike S4), and records the denial
+ * for the result. Then, in permission mode dontAsk, refuses a call that would ask for permission and
+ * that allowedTools does not name, with Claude Code's own words, unless a hook allowed the call (see
+ * dontAskRefuses).
  */
 async function preToolUse(name, input, toolUseId, turn, agent = undefined) {
   const ids = (state.init.hooks?.PreToolUse ?? []).filter((matcher) => fits(matcher, name)).flatMap((matcher) => matcher.hookCallbackIds ?? []);
   const asked = ids.length ? await askPreToolUse(ids, name, input, toolUseId, agent) : {};
+  if (asked.cancelled) return CANCELLED;
   const refused = asked.reason !== undefined ? `PreToolUse:${name} hook error: ${asked.reason}` : !asked.allowed && dontAskRefuses(name, input) ? `Permission to use ${name} has been denied because Claude Code is running in don't ask mode` : undefined;
   if (refused !== undefined) turn.denials.push({ tool_name: name, tool_use_id: toolUseId, tool_input: input });
   return refused;
@@ -847,14 +862,16 @@ function dontAskRefuses(name, input) {
 
 /**
  * Sends the PreToolUse hooks and logs their answers. Returns { reason } for a refusal, { allowed }
- * for an allow. A subagent's call adds agent_id and agent_type, as Claude Code does.
+ * for an allow, { cancelled } when stdin's end cancelled a hook. A subagent's call adds agent_id
+ * and agent_type, as Claude Code does.
  */
 async function askPreToolUse(ids, name, input, toolUseId, agent) {
   const answers = await callHooks(ids, { ...hookBase(), ...agentFields(agent), hook_event_name: "PreToolUse", tool_name: name, tool_input: input, tool_use_id: toolUseId }, toolUseId);
   const refusal = answers.find((answer) => answer.hookSpecificOutput?.permissionDecision === "deny" || answer.decision === "block");
   const reason = refusal ? (refusal.hookSpecificOutput?.permissionDecisionReason ?? refusal.reason ?? `A PreToolUse hook refused ${name}.`) : undefined;
-  appendLog({ program: "claude", sessionId, turnPrompt: state.turn?.prompt ?? null, preToolUse: { tool: name, input, answers, denied: Boolean(refusal), ...(reason ? { reason } : {}) } });
-  return { reason, allowed: answers.some((answer) => answer.hookSpecificOutput?.permissionDecision === "allow") };
+  const cancelled = answers.some((answer) => answer.cancelled === true);
+  appendLog({ program: "claude", sessionId, turnPrompt: state.turn?.prompt ?? null, preToolUse: { tool: name, input, answers, denied: Boolean(refusal), ...(reason ? { reason } : {}), ...(cancelled ? { cancelled } : {}) } });
+  return { reason, allowed: answers.some((answer) => answer.hookSpecificOutput?.permissionDecision === "allow"), cancelled };
 }
 
 /**
@@ -918,7 +935,7 @@ async function askQuestion(model, wanted) {
   const allowed = reply?.subtype === "success" && answer.behavior === "allow";
   const interrupted = reply?.subtype === "success" && answer.behavior === "deny" && answer.interrupt === true;
   // A deny with interrupt shows the model Claude Code's own rejection, not the deny's message.
-  const said = allowed ? "The person answered." : interrupted ? REJECTED : (answer.message ?? reply?.error ?? "The tool was refused.");
+  const said = allowed ? "The person answered." : interrupted ? REJECTED : reply?.cancelled ? CANCELLED : (answer.message ?? reply?.error ?? "The tool was refused.");
   write({ type: "user", message: { role: "user", content: [{ type: "tool_result", tool_use_id: toolId, content: said, is_error: !allowed }] }, parent_tool_use_id: null, ...base() });
   if (interrupted) {
     write({ type: "user", message: { role: "user", content: [{ type: "text", text: "[Request interrupted by user for tool use]" }] }, parent_tool_use_id: null, ...base() });
@@ -996,10 +1013,15 @@ readJsonLines(process.stdin, (message) => {
 // turn. The program exits then. Without this, a held turn keeps it up until the SDK's SIGTERM,
 // two seconds later. A turn run for a message the first turn never read is the exception: it
 // runs to its end first, as Claude Code drains the messages it queued. So does a background
-// subagent that still runs, with the turn the program starts after it.
+// subagent that still runs, with the turn the program starts after it. A control request still
+// waiting then gets no answer, so it is cancelled, as Claude Code cancels it.
 let inputEnded = false;
 process.stdin.on("end", () => {
   inputEnded = true;
+  for (const [id, answer] of pending) {
+    pending.delete(id);
+    answer(CANCELLED_REPLY);
+  }
   if (!state.turn?.fromTell && !state.turn?.held) process.exit(0);
 });
 process.on("SIGTERM", () => process.exit(143));
