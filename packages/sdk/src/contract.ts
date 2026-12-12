@@ -491,6 +491,11 @@ export interface TellRequest {
   text: string;
   /** The entry path it is for. Needed when several entries are at work or ask. */
   entry?: string;
+  /**
+   * The entry path of the agent that sends it, from SOUS_ENTRY, for an agent's own `sous tell`.
+   * The tell event records it. The person's tell has none.
+   */
+  by?: string;
 }
 
 /** The body of POST /runs/<id>/approve. Its answer is Empty. */

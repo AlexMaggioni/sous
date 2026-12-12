@@ -128,6 +128,16 @@ function flag(body: Body, key: string): boolean | undefined {
   throw new Usage(`\`${key}\` must be true or false.`);
 }
 
+/**
+ * The entry of the agent that sends a tell, as SOUS_ENTRY gives it: a whole entry path, whose last
+ * part has its number, or the overseer's ~overseer. A bare step names no one entry.
+ */
+function senderOf(body: Body): string | undefined {
+  const by = maybe(body, "by");
+  if (by !== undefined && !(isEntryPath(by) && /(?:\.\d+|^~[A-Za-z0-9_-]+)$/.test(by.split("/").at(-1)!))) throw new Usage("`by` must be an entry path, such as fix.1.");
+  return by;
+}
+
 /** The project folder of the body, which must be a folder. */
 function projectOf(body: Body): string {
   const project = resolve(need(body, "project"));
@@ -248,7 +258,7 @@ const RUN_CALLS: Record<string, RunCall> = {
     recordOf(home, id);
     return readEvents(runPaths(home, id), after);
   },
-  "POST tell": ({ home }, id, { body }) => (tellRun(home, id, { text: need(body, "text"), ...only({ entry: maybe(body, "entry") }) } satisfies TellRequest), {}),
+  "POST tell": ({ home }, id, { body }) => (tellRun(home, id, { text: need(body, "text"), ...only({ entry: maybe(body, "entry"), by: senderOf(body) }) } satisfies TellRequest), {}),
   "POST approve": ({ home }, id, { body }) => (approveRun(home, id, only({ entry: maybe(body, "entry"), exit: maybe(body, "exit"), note: maybe(body, "note") }) satisfies ApproveRequest), {}),
   "POST stop": async ({ home }, id) => (await stopRun(home, id), {}),
   "POST resume": async ({ home }, id, { body }) => (await resumeRun(home, id, only({ set: texts(body, "set") }), offersOf(home)), {}),
