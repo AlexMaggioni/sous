@@ -1,0 +1,21 @@
+name: note
+inputs:
+  word: { required: true }
+steps:
+  - id: write
+    prompt: |
+      Write the file note.md in your out folder with one line: The word is {{word}}.
+      If the message you got names a different word to write, write that word instead.
+      Then call the tool handoff with the message: Saved.
+    outputs:
+      note.md: The note.
+    to:
+      - { step: gate, name: gate }
+  - id: gate
+    approval: Read the note. Ship it, or send it back with a note.
+    inputs: [write/note.md]
+    to:
+      - { step: finish, name: ship }
+      - { step: write, name: redo }
+  - id: finish
+    run: echo "Shipped the note."

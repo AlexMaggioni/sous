@@ -1,0 +1,3 @@
+$ node /Users/alexmaggioni/.paradev/worktrees/sous/steps-qa3/packages/cli2/dist/cli.js resume 20261212-071106-f8bd
+Run 20261212-071106-f8bd goes on.
+(exit 0)

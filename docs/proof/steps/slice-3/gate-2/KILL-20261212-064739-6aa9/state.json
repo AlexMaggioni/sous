@@ -1,0 +1,31 @@
+{
+  "seen": 0,
+  "frames": {
+    "": {
+      "counts": {
+        "sleep": 1,
+        "answer": 1
+      },
+      "extra": {},
+      "sessions": {
+        "answer": {
+          "id": "a01b5099-c88a-4321-9b08-20d594ac1faf",
+          "cost": 0.00341675
+        }
+      },
+      "ended": {
+        "message": "apple",
+        "entry": "answer.1"
+      }
+    }
+  },
+  "outbox": [
+    {
+      "seq": 5,
+      "at": "2026-12-12T11:48:06.832Z",
+      "kind": "status",
+      "frame": "",
+      "status": "done"
+    }
+  ]
+}

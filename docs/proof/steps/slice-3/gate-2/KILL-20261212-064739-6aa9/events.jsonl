@@ -1,0 +1,5 @@
+{"seq":1,"at":"2026-12-12T11:47:39.597Z","kind":"entered","frame":"","entry":"sleep.1","step":"sleep","stepKind":"script"}
+{"seq":2,"at":"2026-12-12T11:47:59.616Z","kind":"script","frame":"","entry":"sleep.1","phase":"step","command":"sleep 20 && echo slept","code":0,"ms":20011}
+{"seq":3,"at":"2026-12-12T11:47:59.620Z","kind":"entered","frame":"","entry":"answer.1","step":"answer","stepKind":"agent","from":"sleep.1","exit":"answer"}
+{"seq":4,"at":"2026-12-12T11:48:03.694Z","kind":"handoff","frame":"","entry":"answer.1","exit":"done","to":"done","message":"apple","artifacts":[]}
+{"seq":5,"at":"2026-12-12T11:48:06.832Z","kind":"status","frame":"","status":"done"}

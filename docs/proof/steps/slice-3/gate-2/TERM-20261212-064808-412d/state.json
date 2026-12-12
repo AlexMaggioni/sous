@@ -1,0 +1,31 @@
+{
+  "seen": 0,
+  "frames": {
+    "": {
+      "counts": {
+        "sleep": 1,
+        "answer": 1
+      },
+      "extra": {},
+      "sessions": {
+        "answer": {
+          "id": "d17fce79-f99b-43c2-93b1-273915bbd52d",
+          "cost": 0.0034154899999999998
+        }
+      },
+      "ended": {
+        "message": "damson",
+        "entry": "answer.1"
+      }
+    }
+  },
+  "outbox": [
+    {
+      "seq": 5,
+      "at": "2026-12-12T11:48:36.219Z",
+      "kind": "status",
+      "frame": "",
+      "status": "done"
+    }
+  ]
+}

@@ -1,0 +1,4 @@
+name: envy
+steps:
+  - id: show
+    run: echo "color=$QA_COLOR in $(pwd -P)"

@@ -1,0 +1,30 @@
+{
+  "seen": 4,
+  "frames": {
+    "": {
+      "counts": {
+        "decide": 1
+      },
+      "extra": {},
+      "sessions": {
+        "decide": {
+          "id": "3b07017c-c29f-4e82-8af5-6ee31a30e028",
+          "cost": 0.004087840000000001
+        }
+      },
+      "ended": {
+        "message": "WORD: PAPAYA-3049",
+        "entry": "decide.1"
+      }
+    }
+  },
+  "outbox": [
+    {
+      "seq": 6,
+      "at": "2026-12-12T12:11:22.380Z",
+      "kind": "status",
+      "frame": "",
+      "status": "done"
+    }
+  ]
+}

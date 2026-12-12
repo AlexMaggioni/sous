@@ -1,0 +1,6 @@
+$ node /Users/alexmaggioni/.paradev/worktrees/sous/steps-qa3/packages/cli2/dist/cli.js run Call the tool handoff now with the message prompt-ok, and nothing else. --agent echoer --set model=haiku --wait --json
+stdout:
+{"id":"20261212-071200-31b0","status":"done","result":"prompt-ok","waits":[],"artifacts":[],"scripts":[]}
+stderr:
+run 20261212-071200-31b0
+(exit 0)

@@ -1,0 +1,6 @@
+$ node /Users/alexmaggioni/.paradev/worktrees/sous/steps-qa3/packages/cli2/dist/cli.js run envy --json
+stdout:
+{"id":"20261212-071205-f0d3"}
+stderr:
+
+(exit 0)

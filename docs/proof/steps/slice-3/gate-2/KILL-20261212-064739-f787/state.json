@@ -1,0 +1,31 @@
+{
+  "seen": 0,
+  "frames": {
+    "": {
+      "counts": {
+        "sleep": 1,
+        "answer": 1
+      },
+      "extra": {},
+      "sessions": {
+        "answer": {
+          "id": "c6112f00-375d-4ac6-a040-3fb675f0508a",
+          "cost": 0.00341899
+        }
+      },
+      "ended": {
+        "message": "banana",
+        "entry": "answer.1"
+      }
+    }
+  },
+  "outbox": [
+    {
+      "seq": 5,
+      "at": "2026-12-12T11:48:06.217Z",
+      "kind": "status",
+      "frame": "",
+      "status": "done"
+    }
+  ]
+}

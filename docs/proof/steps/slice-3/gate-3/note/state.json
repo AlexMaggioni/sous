@@ -1,0 +1,32 @@
+{
+  "seen": 12,
+  "frames": {
+    "": {
+      "counts": {
+        "write": 2,
+        "gate": 2,
+        "finish": 1
+      },
+      "extra": {},
+      "sessions": {
+        "write": {
+          "id": "11a99159-9ba9-40ea-9c48-df92dac74c4b",
+          "cost": 0.00546404
+        }
+      },
+      "ended": {
+        "message": "Shipped the note.",
+        "entry": "finish.1"
+      }
+    }
+  },
+  "outbox": [
+    {
+      "seq": 15,
+      "at": "2026-12-12T12:11:16.173Z",
+      "kind": "status",
+      "frame": "",
+      "status": "done"
+    }
+  ]
+}

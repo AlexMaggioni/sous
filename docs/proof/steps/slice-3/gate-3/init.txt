@@ -1,0 +1,12 @@
+$ bash -c cd '/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa3-gate-3.L28WDh/fresh' && node /Users/alexmaggioni/.paradev/worktrees/sous/steps-qa3/packages/cli2/dist/cli.js init
+sous2 init wrote these files:
+  .sous/workflows/ticket.yaml
+  .sous/workflows/wrap-up.yaml
+  .sous/agents/planner.md
+  .sous/agents/implementer.md
+  .sous/agents/reviewer.md
+  .sous/scripts/tests.sh
+Type these next:
+  sous2 check ticket
+  sous2 run ticket --ticket "<text>"
+(exit 0)

@@ -1,0 +1,46 @@
+gate-5, 2026-12-12 06:51:31 EST
+SOUS=node /Users/alexmaggioni/.paradev/worktrees/sous/steps-qa3/packages/cli2/dist/cli.js
+world: /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa3-gate-5.vXQP96
+port: 59593
+--   example.mts, copied from 10.3:
+       import { connect } from "@sous-run/sdk/node";
+       
+       const sous = await connect();
+       const { id } = await sous.runs.start({ project: process.cwd(), workflow: "ticket", inputs: { ticket: "Fix the empty count" } });
+       const run = await sous.runs.wait(id);
+       if (run.waits[0]?.kind === "approval") await sous.runs.approve(id, { note: "Go." });
+       const files = await sous.artifacts.list(id);
+ok   the example has its 7 lines: 7
+ok   it is the example
+--   packed: sous-run-sdk-0.2.0.tgz
+ok   npm install exits 0: 0
+ok   the SDK in node_modules is a copy, not a link
+ok   the installed SDK's version: 0.2.0
+ok   sous2 on the PATH: /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa3-gate-5.vXQP96/bin/sous2
+ok   sous2 init exits 0: 0
+ok   ticket.yaml now says haiku at low effort: defaults: model:haiku effort:low 
+ok   no agent says high effort
+--   stopped the server 78746 that sous2 init started
+ok   no server runs before the example: no
+
+node example.mts, in the project folder:
+(node:78778) ExperimentalWarning: Type Stripping is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+ok   node example.mts exits 0: 0
+--   it took 22 seconds
+--   the run: 20261212-065133-3e55
+ok   one run in the home: 1
+ok   connect() started a server, 78779
+ok   the run's project is the folder the example ran in: /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa3-gate-5.vXQP96/project
+ok   its workflow and ticket: ticket | Fix the empty count
+ok   plan.1 ran, then the approval: plan.1 approve-plan.1 
+ok   the approval took the note Go. on its first exit: approve-plan.1 approve Go.
+ok   the run went on to implement: implement.1
+ok   plan.1 saved plan.md, which artifacts.list gives: plan.1 plan.md
+ok   plan.1 ran on haiku: 1
+
+The example against the packed SDK's types:
+ok   tsc finds no error in the example: 0
+--   kept the files of 20261212-065133-3e55 in gate-5/run
+
+gate-5 passed: 21 checks

@@ -1,0 +1,151 @@
+gate-6, 2026-12-12 06:53:53 EST
+SOUS=node /Users/alexmaggioni/.paradev/worktrees/sous/steps-qa3/packages/cli2/dist/cli.js
+world: /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa3-gate-6.nOw6ba
+port: 60049
+--   run 20261212-065354-a945: review
+--   wait 20261212-065354-a945 exited 3, status waiting
+ok   the run waits for the approval (wait exits 3): 3
+ok   what waits is gate.1's approval: gate.1 approval
+ok   plan.1 saved plan.md as asked
+
+The page, in Chromium:
+
+The waiting run at desktop in light:
+ok   the run is waiting
+ok   the graph has the step plan
+ok   the graph has the step gate
+ok   the graph has the step finish
+ok   the graph's exits: ["Exit done from finish to done.","Exit gate from plan to gate.","Exit redo from gate to plan.","Exit ship from gate to finish."]
+ok   the exit taken from plan to gate is counted once: "1"
+ok   axe on the run at desktop in light: 38 rules pass, no serious or critical issue
+ok   clicking the step plan opens its panel, Entry plan.1, with its message
+ok   the panel lists the file plan.md: ["plan.md"]
+ok   axe on the step-panel at desktop in light: 41 rules pass, no serious or critical issue
+ok   Read its transcript opens the transcript of plan.1
+ok   the transcript shows the step's prompt
+ok   the transcript shows the handoff call
+ok   axe on the transcript at desktop in light: 34 rules pass, no serious or critical issue
+ok   Back to the run, then plan.md opens the artifact
+ok   the artifact's list, as Markdown: ["Add the test.","Make it pass."]
+ok   the artifact's own heading, a level down
+ok   axe on the artifact at desktop in light: 34 rules pass, no serious or critical issue
+ok   no console error, page error or CSP violation at desktop in light: []
+
+The waiting run at desktop in dark:
+ok   the run is waiting
+ok   the graph has the step plan
+ok   the graph has the step gate
+ok   the graph has the step finish
+ok   the graph's exits: ["Exit done from finish to done.","Exit gate from plan to gate.","Exit redo from gate to plan.","Exit ship from gate to finish."]
+ok   the exit taken from plan to gate is counted once: "1"
+ok   axe on the run at desktop in dark: 38 rules pass, no serious or critical issue
+ok   clicking the step plan opens its panel, Entry plan.1, with its message
+ok   the panel lists the file plan.md: ["plan.md"]
+ok   axe on the step-panel at desktop in dark: 41 rules pass, no serious or critical issue
+ok   Read its transcript opens the transcript of plan.1
+ok   the transcript shows the step's prompt
+ok   the transcript shows the handoff call
+ok   axe on the transcript at desktop in dark: 34 rules pass, no serious or critical issue
+ok   Back to the run, then plan.md opens the artifact
+ok   the artifact's list, as Markdown: ["Add the test.","Make it pass."]
+ok   the artifact's own heading, a level down
+ok   axe on the artifact at desktop in dark: 34 rules pass, no serious or critical issue
+ok   no console error, page error or CSP violation at desktop in dark: []
+
+The waiting run at phone in light:
+ok   the run is waiting
+ok   the graph has the step plan
+ok   the graph has the step gate
+ok   the graph has the step finish
+ok   the graph's exits: ["Exit done from finish to done.","Exit gate from plan to gate.","Exit redo from gate to plan.","Exit ship from gate to finish."]
+ok   the exit taken from plan to gate is counted once: "1"
+ok   the strip under the graph says gate.1 waits: gate.1 waits for your approval
+ok   the run at 375 does not scroll sideways (375 <= 375)
+ok   axe on the run at phone in light: 37 rules pass, no serious or critical issue
+ok   clicking the step plan opens its panel, Entry plan.1, with its message
+ok   the panel lists the file plan.md: ["plan.md"]
+ok   axe on the step-panel at phone in light: 37 rules pass, no serious or critical issue
+ok   Read its transcript opens the transcript of plan.1
+ok   the transcript shows the step's prompt
+ok   the transcript shows the handoff call
+ok   the transcript at 375 does not scroll sideways (375 <= 375)
+ok   axe on the transcript at phone in light: 35 rules pass, no serious or critical issue
+ok   Back to the run, then plan.md opens the artifact
+ok   the artifact's list, as Markdown: ["Add the test.","Make it pass."]
+ok   the artifact's own heading, a level down
+ok   the artifact at 375 does not scroll sideways (375 <= 375)
+ok   axe on the artifact at phone in light: 34 rules pass, no serious or critical issue
+ok   no console error, page error or CSP violation at phone in light: []
+
+The waiting run at phone in dark:
+ok   the run is waiting
+ok   the graph has the step plan
+ok   the graph has the step gate
+ok   the graph has the step finish
+ok   the graph's exits: ["Exit done from finish to done.","Exit gate from plan to gate.","Exit redo from gate to plan.","Exit ship from gate to finish."]
+ok   the exit taken from plan to gate is counted once: "1"
+ok   the strip under the graph says gate.1 waits: gate.1 waits for your approval
+ok   the run at 375 does not scroll sideways (375 <= 375)
+ok   axe on the run at phone in dark: 37 rules pass, no serious or critical issue
+ok   clicking the step plan opens its panel, Entry plan.1, with its message
+ok   the panel lists the file plan.md: ["plan.md"]
+ok   axe on the step-panel at phone in dark: 37 rules pass, no serious or critical issue
+ok   Read its transcript opens the transcript of plan.1
+ok   the transcript shows the step's prompt
+ok   the transcript shows the handoff call
+ok   the transcript at 375 does not scroll sideways (375 <= 375)
+ok   axe on the transcript at phone in dark: 35 rules pass, no serious or critical issue
+ok   Back to the run, then plan.md opens the artifact
+ok   the artifact's list, as Markdown: ["Add the test.","Make it pass."]
+ok   the artifact's own heading, a level down
+ok   the artifact at 375 does not scroll sideways (375 <= 375)
+ok   axe on the artifact at phone in dark: 34 rules pass, no serious or critical issue
+ok   no console error, page error or CSP violation at phone in dark: []
+
+Approving from the page at desktop in light:
+ok   the box says gate.1 waits for your approval
+ok   the box's exits: ["ship","redo"]
+ok   the note goes in, and ship is clicked
+ok   the box's exits go
+ok   the page shows the run done, once finish.1 ended
+ok   the graph's step finish is reached
+ok   the exit ship is counted once: "1"
+ok   no console error, page error or CSP violation at desktop in light: []
+
+The done run at desktop in light:
+ok   the run is done
+ok   axe on the done-run at desktop in light: 35 rules pass, no serious or critical issue
+ok   no console error, page error or CSP violation at desktop in light: []
+
+The done run at desktop in dark:
+ok   the run is done
+ok   axe on the done-run at desktop in dark: 35 rules pass, no serious or critical issue
+ok   no console error, page error or CSP violation at desktop in dark: []
+
+The done run at phone in light:
+ok   the run is done
+ok   the done run at 375 does not scroll sideways (375 <= 375)
+ok   axe on the done-run at phone in light: 37 rules pass, no serious or critical issue
+ok   no console error, page error or CSP violation at phone in light: []
+
+The done run at phone in dark:
+ok   the run is done
+ok   the done run at 375 does not scroll sideways (375 <= 375)
+ok   axe on the done-run at phone in dark: 37 rules pass, no serious or critical issue
+ok   no console error, page error or CSP violation at phone in dark: []
+
+axe issues of any impact: 0 (axe.json)
+gate-6-page: 106 of 106 checks passed
+ok   the browser part exits 0: 0
+
+The run's own files after the approval:
+--   wait 20261212-065354-a945 exited 0, status done
+ok   the run is done (wait exits 0): 0
+ok   run.json's status: done
+ok   events.jsonl: the page's approval: gate.1 ship Approved from the page, gate 6.
+ok   events.jsonl: the entries, the approval then finish.1: plan.1 gate.1 finish.1 
+ok   the run's result, from finish.1: Shipped
+ok   finish.1's input has the page's note
+--   kept the files of 20261212-065354-a945 in gate-6/run
+
+gate-6 passed: 10 checks

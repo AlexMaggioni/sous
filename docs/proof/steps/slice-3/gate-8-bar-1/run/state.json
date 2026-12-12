@@ -1,0 +1,61 @@
+{
+  "seen": 0,
+  "frames": {
+    "": {
+      "counts": {
+        "plan": 1,
+        "approve-plan": 1
+      },
+      "extra": {},
+      "sessions": {
+        "plan": {
+          "id": "8187227e-1b72-4282-8b0a-0c13450b999b",
+          "context": true,
+          "cost": 0.006659630000000001
+        }
+      },
+      "current": {
+        "path": "approve-plan.1",
+        "step": "approve-plan",
+        "n": 1,
+        "inbox": [],
+        "turn": 0,
+        "from": "plan.1",
+        "exit": "approve-plan",
+        "received": {
+          "kind": "handoff",
+          "step": "plan",
+          "message": "Plan saved at .sous/out/20261212-065700-687c/plan.1/plan.md. The repo has no code and no commits yet; the only content is the .sous/ workflow scaffolding. The plan assumes the project is a repo that runs sous ticket workflows, so the README describes that and lists the .sous files. Approver: confirm that description and the title. If the project is something else, send it back with the real description."
+        }
+      }
+    }
+  },
+  "outbox": [
+    {
+      "seq": 4,
+      "at": "2026-12-12T11:57:19.112Z",
+      "kind": "entered",
+      "frame": "",
+      "entry": "approve-plan.1",
+      "step": "approve-plan",
+      "stepKind": "approval",
+      "from": "plan.1",
+      "exit": "approve-plan"
+    },
+    {
+      "seq": 5,
+      "at": "2026-12-12T11:57:19.112Z",
+      "kind": "approval",
+      "frame": "",
+      "entry": "approve-plan.1",
+      "text": "Read the plan. Approve it, or send it back with a note.",
+      "exits": [
+        "approve",
+        "revise"
+      ],
+      "inputs": [
+        "plan/plan.md"
+      ]
+    }
+  ]
+}

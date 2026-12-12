@@ -1,0 +1,88 @@
+gate-7, 2026-12-12 06:52:14 EST
+SOUS=node /Users/alexmaggioni/.paradev/worktrees/sous/steps-qa3/packages/cli2/dist/cli.js
+world: /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa3-gate-7.jFhBOt
+port: 59750
+
+Part 1: SOUS_NOTIFY_LOG=/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa3-gate-7.jFhBOt/notify.jsonl in the server's environment
+--   run 20261212-065214-ef6b: gate
+ok   the server 82263 has SOUS_NOTIFY_LOG in its environment: 1
+--   run 20261212-065215-e005: question
+--   run 20261212-065215-6f98: broken
+--   run 20261212-065215-1503: finish --word thirty
+--   runs: waits 20261212-065214-ef6b, asks 20261212-065215-e005, blocked 20261212-065215-6f98, done 20261212-065215-1503, failed 20261212-065216-ca98
+--   wait 20261212-065214-ef6b exited 3, status waiting
+ok   run 20261212-065214-ef6b waits for the approval (wait exits 3): 3
+--   wait 20261212-065215-e005 exited 3, status waiting
+ok   run 20261212-065215-e005 waits for an answer (wait exits 3): 3
+ok   its wait is a question: question
+--   wait 20261212-065215-6f98 exited 6, status blocked
+ok   run 20261212-065215-6f98 is blocked (wait exits 6): 6
+--   wait 20261212-065215-1503 exited 0, status done
+ok   run 20261212-065215-1503 is done (wait exits 0): 0
+ok   run 20261212-065216-ca98 failed (wait exits 1): 1
+--   one more look of the server, 31 seconds, to see no second line
+--   SOUS_NOTIFY_LOG holds:
+       {"run":"20261212-065216-ca98","status":"failed","title":"broken","text":"The setup script .sous/scripts/setup.sh failed with exit code 1. Its output:"}
+       {"run":"20261212-065215-1503","status":"done","title":"finish: thirty","text":"All thirty tests pass."}
+       {"run":"20261212-065215-6f98","status":"blocked","title":"broken","text":"The script step tests exited with code 1 and has no on_fail. sous resume runs it again."}
+       {"run":"20261212-065215-e005","status":"waiting","title":"question","text":"Which color should the button be?"}
+       {"run":"20261212-065214-ef6b","status":"waiting","title":"gate","text":"Ship it today?"}
+ok   waits for an approval: run 20261212-065214-ef6b sent one notification: 1
+ok   waits for an approval: its status: waiting
+ok   waits for an approval: its title: gate
+ok   waits for an approval: its text: Ship it today?
+ok   waits for an answer: run 20261212-065215-e005 sent one notification: 1
+ok   waits for an answer: its status: waiting
+ok   waits for an answer: its title: question
+ok   waits for an answer: its text: Which color should the button be?
+ok   blocked: run 20261212-065215-6f98 sent one notification: 1
+ok   blocked: its status: blocked
+ok   blocked: its title: broken
+ok   blocked: its text: The script step tests exited with code 1 and has no on_fail. sous resume runs it again.
+ok   ends done: run 20261212-065215-1503 sent one notification: 1
+ok   ends done: its status: done
+ok   ends done: its title: finish: thirty
+ok   ends done: its text: All thirty tests pass.
+ok   ends failed: run 20261212-065216-ca98 sent one notification: 1
+ok   ends failed: its status: failed
+ok   ends failed: its title: broken
+ok   ends failed: its text: The setup script .sous/scripts/setup.sh failed with exit code 1. Its output:
+--   the blocked run's reason: The script step tests exited with code 1 and has no on_fail. sous resume runs it again.
+--   the failed run's reason: The setup script .sous/scripts/setup.sh failed with exit code 1. Its output:
+
+the database did not start
+
+The approved run ends, which is its second notification:
+ok   approve exits 0: 0
+--   wait 20261212-065214-ef6b exited 0, status done
+ok   run 20261212-065214-ef6b is done after the approval: 0
+ok   run 20261212-065214-ef6b sent two notifications in all, waits then done: waiting done 
+ok   the other four runs sent no more: 4
+
+Part 2: SOUS_NOTIFY_LOG unset, a fake osascript first on the server's PATH
+ok   the server 82263 of part 1 stopped
+--   run 20261212-065417-b602: gate
+ok   a new server 90332 started
+ok   the new server has no SOUS_NOTIFY_LOG: 0
+ok   the new server's PATH starts with the fake osascript's folder: PATH=/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa3-gate-7.jFhBOt/fake-bin
+--   run 20261212-065417-6413: broken
+--   run 20261212-065417-8f5f: finish --word forty
+--   wait 20261212-065417-b602 exited 3, status waiting
+ok   run 20261212-065417-b602 waits (wait exits 3): 3
+--   wait 20261212-065417-6413 exited 6, status blocked
+ok   run 20261212-065417-6413 is blocked (wait exits 6): 6
+--   wait 20261212-065417-8f5f exited 0, status done
+ok   run 20261212-065417-8f5f is done (wait exits 0): 0
+--   the fake osascript got:
+       -e	display notification "Ship it today?" with title "gate"	
+       -e	display notification "The script step tests exited with code 1 and has no on_fail. sous resume runs it again." with title "broken"	
+       -e	display notification "All forty tests pass." with title "finish: forty"	
+ok   osascript ran three times: 3
+ok   each time with -e and one script: 3
+ok   the waiting run's notification
+ok   the blocked run's notification
+ok   the done run's notification
+ok   SOUS_NOTIFY_LOG got no line from the new server: 6
+ok   the runs of part 1 sent nothing again on the new server: 1
+
+gate-7 passed: 45 checks

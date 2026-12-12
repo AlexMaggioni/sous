@@ -1,0 +1,66 @@
+gate-4, 2026-12-12 06:49:57 EST
+SOUS=node /Users/alexmaggioni/.paradev/worktrees/sous/steps-qa3/packages/cli2/dist/cli.js
+world: /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa3-gate-4.W8APA2
+port: 59319
+--   the MCP config:
+       {
+         "mcpServers": {
+           "sous2": {
+             "command": "node",
+             "args": [
+               "/Users/alexmaggioni/.paradev/worktrees/sous/steps-qa3/packages/cli2/dist/cli.js",
+               "mcp"
+             ],
+             "env": {
+               "SOUS_HOME": "/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa3-gate-4.W8APA2/home"
+             }
+           }
+         }
+       }
+--   claude -p on haiku at low effort, in /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa3-gate-4.W8APA2/project
+ok   claude exits 0: 0
+
+The session's transcript:
+ok   the session's model is haiku: 1
+ok   the session has no tool outside sous: 0
+ok   the sous2 server is connected: sous2 connected
+--   the session's tool calls:
+       {"name":"mcp__sous2__start_run","input":{"workflow":"note","project":"/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa3-gate-4.W8APA2/project","inputs":{"word":"quince-15219-16170"}}}
+       {"name":"mcp__sous2__wait_run","input":{"run":"20261212-064959-26f6","timeout_seconds":600}}
+       {"name":"mcp__sous2__approve_run","input":{"run":"20261212-064959-26f6","entry":"gate.1","exit":"ship","note":"Approved from the MCP session."}}
+       {"name":"mcp__sous2__read_artifact","input":{"run":"20261212-064959-26f6","entry":"write.1","file":"note.md"}}
+ok   every tool call is a sous2 tool: 0
+ok   the session called start_run
+ok   the session called wait_run
+ok   the session called approve_run
+ok   the session called read_artifact
+ok   the four calls come in order: start_run wait_run approve_run read_artifact 
+ok   no tool call was refused or failed: 0
+--   the run start_run gave: 20261212-064959-26f6
+ok   start_run named the workflow note and the word: note quince-15219-16170
+ok   approve_run named ship and the note: ship | Approved from the MCP session.
+--   read_artifact gave: The word is quince-15219-16170.
+ok   read_artifact gave note.md with the word
+--   the session's reply: Run id: **20261212-064959-26f6**
+
+The approval at gate.1 ("Ship the note?") is approved with the exit `ship` and the note "Approved from the MCP session."
+
+Text of `note.md` (write.1):
+
+```
+The word is quince-15219-16170.
+```
+
+The run's own files:
+--   wait 20261212-064959-26f6 exited 0, status done
+ok   the run is done: 0
+ok   run.json names the project: /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa3-gate-4.W8APA2/project
+ok   run.json names the workflow and the word: note quince-15219-16170
+ok   run.json's status: done
+ok   events.jsonl: the approval of gate.1, from the session: gate.1 ship Approved from the MCP session.
+ok   events.jsonl: the entries: write.1 gate.1 finish.1 
+ok   the run's note.md holds the word
+ok   the text read_artifact gave is the file's text: The word is quince-15219-16170.
+--   kept the files of 20261212-064959-26f6 in gate-4/run
+
+gate-4 passed: 22 checks

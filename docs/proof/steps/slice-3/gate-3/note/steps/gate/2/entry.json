@@ -1,0 +1,9 @@
+{
+  "kind": "approval",
+  "startedAt": "2026-12-12T12:11:14.259Z",
+  "from": "write.2",
+  "turns": 0,
+  "endedAt": "2026-12-12T12:11:16.162Z",
+  "exit": "ship",
+  "to": "finish"
+}

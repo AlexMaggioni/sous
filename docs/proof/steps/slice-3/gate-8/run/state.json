@@ -1,0 +1,61 @@
+{
+  "seen": 0,
+  "frames": {
+    "": {
+      "counts": {
+        "plan": 1,
+        "approve-plan": 1
+      },
+      "extra": {},
+      "sessions": {
+        "plan": {
+          "id": "c51cd76a-ff12-4f58-8a87-6cda05e5b70d",
+          "context": true,
+          "cost": 0.006674080000000001
+        }
+      },
+      "current": {
+        "path": "approve-plan.1",
+        "step": "approve-plan",
+        "n": 1,
+        "inbox": [],
+        "turn": 0,
+        "from": "plan.1",
+        "exit": "approve-plan",
+        "received": {
+          "kind": "handoff",
+          "step": "plan",
+          "message": "Plan saved to .sous/out/20261212-065735-3a4a/plan.1/plan.md. Blocking gap: the repo has no commits, no source, and no docs, so nothing says what the project is. The README needs a purpose statement from the approver (what it does, for whom, status). If none is given, the plan falls back to a minimal README with the folder name and a note that the description is pending. Steps: collect the statement, write README.md, check each claim against the statement, commit only README.md. Tests: test -s README.md, .sous/scripts/tests.sh (git diff --check), and git show --stat HEAD."
+        }
+      }
+    }
+  },
+  "outbox": [
+    {
+      "seq": 4,
+      "at": "2026-12-12T11:57:59.342Z",
+      "kind": "entered",
+      "frame": "",
+      "entry": "approve-plan.1",
+      "step": "approve-plan",
+      "stepKind": "approval",
+      "from": "plan.1",
+      "exit": "approve-plan"
+    },
+    {
+      "seq": 5,
+      "at": "2026-12-12T11:57:59.342Z",
+      "kind": "approval",
+      "frame": "",
+      "entry": "approve-plan.1",
+      "text": "Read the plan. Approve it, or send it back with a note.",
+      "exits": [
+        "approve",
+        "revise"
+      ],
+      "inputs": [
+        "plan/plan.md"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,472 @@
+gate-3, 2026-12-12 07:10:46 EST
+SOUS=node /Users/alexmaggioni/.paradev/worktrees/sous/steps-qa3/packages/cli2/dist/cli.js
+world: /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa3-gate-3.L28WDh
+port: 62279
+
+== run: a workflow with an input, and the runs that wait, ask, and steer
+--   $ node /Users/alexmaggioni/.paradev/worktrees/sous/steps-qa3/packages/cli2/dist/cli.js run note --word PLUM-21579  (exit 0)
+       20261212-071047-d5ca
+ok   run note exits 0: 0
+ok   it prints the run's id alone: 1
+ok   run.json has the workflow and the input: note PLUM-21579
+ok   the default place is a worktree of the run: worktree
+ok   its folder is the run's worktree: /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa3-gate-3.L28WDh/home/worktrees/20261212-071047-d5ca
+--   run 20261212-071047-489c: asking
+--   run 20261212-071047-10d7: asking --hands-off
+--   run 20261212-071047-8a63: asking --overseer oracle
+ok   run.json says hands-off: true
+ok   run.json names the overseer: oracle
+
+== run --place folder --env-file
+--   $ node /Users/alexmaggioni/.paradev/worktrees/sous/steps-qa3/packages/cli2/dist/cli.js run envy --place folder --env-file /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa3-gate-3.L28WDh/qa.env  (exit 0)
+       20261212-071048-9ec8
+ok   run envy exits 0: 0
+ok   --place folder: run.json's place: folder
+ok   --place folder: the run's folder is the project: /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa3-gate-3.L28WDh/project
+
+== wait: each code
+--   $ node /Users/alexmaggioni/.paradev/worktrees/sous/steps-qa3/packages/cli2/dist/cli.js wait 20261212-071048-9ec8 --timeout 120  (exit 0)
+       color=teal in /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa3-gate-3.L28WDh/project
+ok   wait on a done run exits 0: 0
+ok   wait prints the run's result
+ok   --env-file and --place: the script saw the variable, in the project folder: color=teal in /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa3-gate-3.L28WDh/project
+--   $ bash -c cd '/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa3-gate-3.L28WDh/failing' && node /Users/alexmaggioni/.paradev/worktrees/sous/steps-qa3/packages/cli2/dist/cli.js run sleepy  (exit 0)
+       20261212-071048-43f0
+--   $ bash -c cd '/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa3-gate-3.L28WDh/failing' && node /Users/alexmaggioni/.paradev/worktrees/sous/steps-qa3/packages/cli2/dist/cli.js wait '20261212-071048-43f0' --timeout 120  (exit 1)
+       Run 20261212-071048-43f0 failed: The setup script .sous/scripts/setup.sh failed with exit code 1. Its output:
+       
+       the setup cannot find its database
+ok   wait on a failed run exits 1: 1
+ok   wait says it failed, with the setup's output
+ok   run.json says failed: failed
+--   $ node /Users/alexmaggioni/.paradev/worktrees/sous/steps-qa3/packages/cli2/dist/cli.js wait  (exit 2)
+       sous2: wait takes one run id.
+ok   wait with no run is a wrong call: exits 2: 2
+--   $ node /Users/alexmaggioni/.paradev/worktrees/sous/steps-qa3/packages/cli2/dist/cli.js wait 20990101-000000-none  (exit 2)
+       sous2: There is no run 20990101-000000-none. sous2 status lists the runs.
+ok   wait on a run that does not exist is a wrong call: exits 2: 2
+--   $ node /Users/alexmaggioni/.paradev/worktrees/sous/steps-qa3/packages/cli2/dist/cli.js wait 20261212-071048-9ec8 --timeout soon  (exit 2)
+       sous2: --timeout takes a number of seconds.
+ok   wait with a timeout that is no number is a wrong call: exits 2: 2
+--   $ node /Users/alexmaggioni/.paradev/worktrees/sous/steps-qa3/packages/cli2/dist/cli.js wait 20261212-071047-d5ca --timeout 600  (exit 3)
+       Read the note. Ship it, or send it back with a note.
+ok   wait on the note run, at its approval, exits 3: 3
+ok   wait prints the approval that waits
+--   run 20261212-071055-9254: sleepy
+--   $ node /Users/alexmaggioni/.paradev/worktrees/sous/steps-qa3/packages/cli2/dist/cli.js wait 20261212-071055-9254 --timeout 1  (exit 5)
+       Run 20261212-071055-9254 still runs. The timeout passed.
+ok   wait with --timeout 1 on a running run exits 5: 5
+ok   the run still runs after the timeout: running
+
+== stop, then wait 4, resume, discard
+--   $ node /Users/alexmaggioni/.paradev/worktrees/sous/steps-qa3/packages/cli2/dist/cli.js stop 20261212-071055-9254  (exit 0)
+       Run 20261212-071055-9254 is stopped.
+ok   stop exits 0: 0
+--   $ node /Users/alexmaggioni/.paradev/worktrees/sous/steps-qa3/packages/cli2/dist/cli.js wait 20261212-071055-9254 --timeout 60  (exit 4)
+       Run 20261212-071055-9254 stopped: The worker got SIGTERM, from sous stop or by hand.
+ok   wait on a stopped run exits 4: 4
+ok   run.json says stopped: stopped
+ok   the stop ended the script: no 'sleep 8 && echo rested' is left
+--   $ node /Users/alexmaggioni/.paradev/worktrees/sous/steps-qa3/packages/cli2/dist/cli.js resume 20261212-071055-9254  (exit 0)
+       Run 20261212-071055-9254 goes on.
+ok   resume exits 0: 0
+--   $ node /Users/alexmaggioni/.paradev/worktrees/sous/steps-qa3/packages/cli2/dist/cli.js wait 20261212-071055-9254 --timeout 60  (exit 0)
+       rested
+ok   the resumed run ends: wait exits 0: 0
+ok   the script ran again to its end: rested
+ok   the events: the script cut, then run again: stopped running done 
+--   $ node /Users/alexmaggioni/.paradev/worktrees/sous/steps-qa3/packages/cli2/dist/cli.js discard 20261212-071055-9254  (exit 0)
+       Run 20261212-071055-9254 is gone, with its worktree and its branch sous/20261212-071055-9254.
+ok   discard exits 0: 0
+ok   discard removed the run's folder
+ok   discard removed the worktree
+ok   discard removed the branch: 
+--   $ node /Users/alexmaggioni/.paradev/worktrees/sous/steps-qa3/packages/cli2/dist/cli.js discard 20261212-071055-9254  (exit 2)
+       sous2: There is no run 20261212-071055-9254. sous2 status lists the runs.
+ok   discard of a run that is gone exits non-zero
+--   run 20261212-071106-f8bd: broken
+--   $ node /Users/alexmaggioni/.paradev/worktrees/sous/steps-qa3/packages/cli2/dist/cli.js wait 20261212-071106-f8bd --timeout 120  (exit 6)
+       Run 20261212-071106-f8bd blocked: The script step tests exited with code 1 and has no on_fail. sous resume runs it again.
+ok   wait on a blocked run exits 6: 6
+ok   wait gives the reason
+--   $ node /Users/alexmaggioni/.paradev/worktrees/sous/steps-qa3/packages/cli2/dist/cli.js resume 20261212-071106-f8bd  (exit 0)
+       Run 20261212-071106-f8bd goes on.
+ok   resume of a blocked run exits 0: 0
+--   $ node /Users/alexmaggioni/.paradev/worktrees/sous/steps-qa3/packages/cli2/dist/cli.js wait 20261212-071106-f8bd --timeout 120  (exit 0)
+       fixed
+ok   the script runs again and the run ends: wait exits 0: 0
+ok   its result: fixed
+
+== status
+--   $ node /Users/alexmaggioni/.paradev/worktrees/sous/steps-qa3/packages/cli2/dist/cli.js status  (exit 0)
+       20261212-071047-489c  waiting      asking
+         decide.1 asks: What is the code word?
+       20261212-071047-d5ca  waiting      note: PLUM-21579
+         gate.1 needs approval: Read the note. Ship it, or send it back with a note. Exits: ship, redo.
+       20261212-071106-f8bd  done         broken
+       20261212-071048-43f0  failed       sleepy
+       20261212-071048-9ec8  done         envy
+       20261212-071047-8a63  done         asking
+       20261212-071047-10d7  done         asking
+ok   status exits 0: 0
+ok   the list names the note run
+ok   the list names the blocked run's end
+ok   what needs you (the note run, line 3) comes before a done run (line 7)
+--   $ node /Users/alexmaggioni/.paradev/worktrees/sous/steps-qa3/packages/cli2/dist/cli.js status --json  (exit 0)
+       [{"id":"20261212-071047-489c","status":"waiting","title":"asking","project":"/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa3-gate-3.L28WDh/project","workflow":"asking","createdAt":"2026-12-12T12:10:47.296Z","waits":[{"kind":"question","entry":"decide.1","text":"What is the code word?","since":"2026-12-12T12:10:51.741Z","avatar":{"shape":"square","color":"sage"}}],"at":[]},{"id":"20261212-071047-d5ca","status":"waiting","title":"note: PLUM-21579","project":"/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa3-gate-3.L28WDh/project","workflow":"note","createdAt":"2026-12-12T12:10:47.083Z","waits":[{"kind":"approval","entry":"gate.1","text":"Read the note. Ship it, or send it back with a note.","since":"2026-12-12T12:10:54.083Z","exits":[{"name":"ship","to":"finish","taken":0},{"name":"redo","to":"write","taken":0}],"artifacts":[{"entry":"write.1","file":"note.md","path":"/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa3-gate-3.L28WDh/home/runs/20261212-071047-d5ca/steps/write/1/out/note.md","bytes":24,"at":"2026-12-12T12:10:53.028Z"}]}],"at":[]},{"id":"20261212-071106-f8bd","status":"done","title":"broken","project":"/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa3-gate-3.L28WDh/project","workflow":"broken","createdAt":"2026-12-12T12:11:06.252Z","endedAt":"2026-12-12T12:11:06.633Z","waits":[],"at":[],"result":"fixed"},{"id":"20261212-071048-43f0","status":"failed","title":"sleepy","project":"/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa3-gate-3.L28WDh/failing","workflow":"sleepy","createdAt":"2026-12-12T12:10:48.712Z","endedAt":"2026-12-12T12:10:48.936Z","waits":[],"at":[],"reason":"The setup script .sous/scripts/setup.sh failed with exit code 1. Its output:"},{"id":"20261212-071048-9ec8","status":"done","title":"envy","project":"/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa3-gate-3.L28WDh/project","workflow":"envy","createdAt":"2026-12-12T12:10:48.058Z","endedAt":"2026-12-12T12:10:48.260Z","waits":[],"at":[],"result":"color=teal in /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa3-gate-3.L28WDh/project"},{"id":"20261212-071047-8a63","status":"done","title":"asking","project":"/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa3-gate-3.L28WDh/project","workflow":"asking","createdAt":"2026-12-12T12:10:47.789Z","endedAt":"2026-12-12T12:11:00.925Z","waits":[],"at":[],"result":"WORD: MANGO-20332"},{"id":"20261212-071047-10d7","status":"done","title":"asking","project":"/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa3-gate-3.L28WDh/project","workflow":"asking","createdAt":"2026-12-12T12:10:47.521Z","endedAt":"2026-12-12T12:10:55.744Z","waits":[],"at":[],"result":"WORD: NONE"}]
+ok   status --json prints JSON
+ok   status --json lists the note run as waiting
+--   $ node /Users/alexmaggioni/.paradev/worktrees/sous/steps-qa3/packages/cli2/dist/cli.js status 20261212-071047-d5ca  (exit 0)
+       20261212-071047-d5ca  waiting  note: PLUM-21579
+       folder: /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa3-gate-3.L28WDh/home/worktrees/20261212-071047-d5ca (branch sous/20261212-071047-d5ca)
+       
+         write  done  (write.1 done)
+         gate  waiting  (gate.1 waiting)
+         finish  idle
+       
+       gate.1 needs approval: Read the note. Ship it, or send it back with a note. Exits: ship, redo.
+         sous2 approve 20261212-071047-d5ca gate.1 [--exit ship|redo] [--note "<text>"]
+       
+       last events:
+         #1  entered write.1
+         #2  handoff from write.1 to gate, exit gate
+         #3  entered gate.1 from write.1, exit gate
+         #4  approval at gate.1, exits ship, redo
+         #5  status waiting
+ok   status <run> exits 0: 0
+ok   it shows the run's status
+ok   it shows what waits
+--   $ node /Users/alexmaggioni/.paradev/worktrees/sous/steps-qa3/packages/cli2/dist/cli.js status 20261212-071047-d5ca --tree  (exit 0)
+       20261212-071047-d5ca  waiting  note: PLUM-21579
+       folder: /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa3-gate-3.L28WDh/home/worktrees/20261212-071047-d5ca (branch sous/20261212-071047-d5ca)
+       
+         write  done  (write.1 done)
+         gate  waiting  (gate.1 waiting)
+         finish  idle
+       
+       gate.1 needs approval: Read the note. Ship it, or send it back with a note. Exits: ship, redo.
+         sous2 approve 20261212-071047-d5ca gate.1 [--exit ship|redo] [--note "<text>"]
+       
+       last events:
+         #1  entered write.1
+         #2  handoff from write.1 to gate, exit gate
+         #3  entered gate.1 from write.1, exit gate
+         #4  approval at gate.1, exits ship, redo
+         #5  status waiting
+ok   status --tree exits 0: 0
+ok   --tree shows the entries of the frame
+
+== artifacts
+--   $ node /Users/alexmaggioni/.paradev/worktrees/sous/steps-qa3/packages/cli2/dist/cli.js artifacts 20261212-071047-d5ca  (exit 0)
+       write.1  note.md  24 bytes
+ok   artifacts exits 0: 0
+ok   it lists write.1's note.md
+--   $ node /Users/alexmaggioni/.paradev/worktrees/sous/steps-qa3/packages/cli2/dist/cli.js artifacts 20261212-071047-d5ca write.1 note.md  (exit 0)
+       The word is PLUM-21579.
+ok   artifacts <run> <entry> <file> exits 0: 0
+ok   it prints the file as the run holds it: The word is PLUM-21579.
+ok   the file holds the word
+--   $ node /Users/alexmaggioni/.paradev/worktrees/sous/steps-qa3/packages/cli2/dist/cli.js artifacts 20261212-071047-d5ca --json  (exit 0)
+       [{"entry":"write.1","file":"note.md","path":"/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa3-gate-3.L28WDh/home/runs/20261212-071047-d5ca/steps/write/1/out/note.md","bytes":24,"at":"2026-12-12T12:10:53.028Z"}]
+ok   artifacts --json prints JSON
+ok   artifacts --json names note.md
+
+== log
+--   $ node /Users/alexmaggioni/.paradev/worktrees/sous/steps-qa3/packages/cli2/dist/cli.js log 20261212-071047-d5ca  (exit 0)
+       #1  2026-12-12T12:10:47.181Z  entered write.1
+       #2  2026-12-12T12:10:53.028Z  handoff from write.1 to gate, exit gate
+           Saved.
+           artifacts: note.md
+       #3  2026-12-12T12:10:54.084Z  entered gate.1 from write.1, exit gate
+       #4  2026-12-12T12:10:54.084Z  approval at gate.1, exits ship, redo
+           Read the note. Ship it, or send it back with a note.
+       #5  2026-12-12T12:10:55.654Z  status waiting
+ok   log exits 0: 0
+ok   log prints the entry of write.1
+ok   log prints the handoff's message
+--   $ node /Users/alexmaggioni/.paradev/worktrees/sous/steps-qa3/packages/cli2/dist/cli.js log 20261212-071047-d5ca --entry write.1  (exit 0)
+       [user] Write the file note.md in your out folder with one line: The word is PLUM-21579.
+       If the message you got names a different word to write, write that word instead.
+       Then call the tool handoff with the message: Saved.
+       
+       [tool call Bash] {"command":"mkdir -p /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa3-gate-3.L28WDh/home/worktrees/20261212-071047-d5ca/.sous/out/20261212-071047-d5ca/write.1 && printf 'The word is PLUM-21579.\\n' > /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa3-gate-3.L28WDh/home/worktrees/20261212-071047-d5ca/.sous/out/20261212-071047-d5ca/write.1/note.md && cat /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa3-gate-3.L28WDh/home/worktrees/20261212-071047-d5ca/.sous/out/20261212-071047-d5ca/write.1/note.md","description":"Write note.md with the word and verify it"}
+       [tool result ] The word is PLUM-21579.
+       [tool call mcp__sous__handoff] {"message":"Saved."}
+       [tool result ] Handed off. The run goes to the step gate. End your turn now: nothing you write after this reaches anyone.
+       [assistant] Saved `note.md` in the write.1 out folder with the line "The word is PLUM-21579." and handed off.
+ok   log --entry exits 0: 0
+ok   log --entry prints the prompt of the turn
+ok   log --entry prints the handoff call
+
+== approve --exit redo --note, then approve with the first exit
+--   $ node /Users/alexmaggioni/.paradev/worktrees/sous/steps-qa3/packages/cli2/dist/cli.js approve 20261212-071047-d5ca --exit redo --note Write the word AGAIN-PLUM-21579 instead.  (exit 0)
+       Chose the exit redo at gate.1.
+ok   approve --exit redo exits 0: 0
+--   $ node /Users/alexmaggioni/.paradev/worktrees/sous/steps-qa3/packages/cli2/dist/cli.js wait 20261212-071047-d5ca --timeout 600  (exit 3)
+       Read the note. Ship it, or send it back with a note.
+ok   the run comes back to the approval: wait exits 3: 3
+ok   the note reached write.2
+ok   the approved event names the exit and the note: gate.1 redo Write the word AGAIN-PLUM-21579 instead.
+--   $ node /Users/alexmaggioni/.paradev/worktrees/sous/steps-qa3/packages/cli2/dist/cli.js approve 20261212-071047-d5ca  (exit 0)
+       Chose the exit ship at gate.2.
+ok   approve with no exit exits 0: 0
+--   $ node /Users/alexmaggioni/.paradev/worktrees/sous/steps-qa3/packages/cli2/dist/cli.js wait 20261212-071047-d5ca --timeout 120  (exit 0)
+       Shipped the note.
+ok   the run ends: wait exits 0: 0
+ok   approve with no exit took the first, ship: gate.2 ship
+ok   the run's result: Shipped the note.
+--   kept the files of 20261212-071047-d5ca in gate-3/note
+
+== tell: an answer to a question; --hands-off and --overseer
+--   wait 20261212-071047-489c exited 3, status waiting
+ok   the asking run waits for its question (wait exits 3): 3
+ok   it waits for decide.1's question: question decide.1
+--   $ node /Users/alexmaggioni/.paradev/worktrees/sous/steps-qa3/packages/cli2/dist/cli.js tell 20261212-071047-489c PAPAYA-3049  (exit 0)
+       Sent to decide.1.
+ok   tell exits 0: 0
+--   wait 20261212-071047-489c exited 0, status done
+ok   the answered run ends (wait exits 0): 0
+ok   its result holds the answer: WORD: PAPAYA-3049
+ok   the answer is decide.1's next message
+--   kept the files of 20261212-071047-489c in gate-3/asking
+--   wait 20261212-071047-10d7 exited 0, status done
+ok   the hands-off run ends without waiting (wait exits 0): 0
+ok   its result: WORD: NONE
+--   wait 20261212-071047-8a63 exited 0, status done
+ok   the overseen run ends (wait exits 0): 0
+ok   the overseer answered: WORD: MANGO-20332
+ok   the question went to the overseer: overseer
+
+== tell: a steer of a turn at work
+--   run 20261212-071122-6d11: steer
+ok   work.1 runs its sleep
+--   $ node /Users/alexmaggioni/.paradev/worktrees/sous/steps-qa3/packages/cli2/dist/cli.js tell 20261212-071122-6d11 Hand off with the word KIWI-23396 instead of first-word.  (exit 0)
+       Sent to work.1.
+ok   tell to a turn at work exits 0: 0
+--   wait 20261212-071122-6d11 exited 0, status done
+ok   the steered run ends (wait exits 0): 0
+ok   the steer reached the agent: the result is the new word: KIWI-23396
+ok   the transcript holds the steer as a person's message
+--   kept the files of 20261212-071122-6d11 in gate-3/steer
+
+== log -f
+--   run 20261212-071151-c80c: sleepy
+--   $ node /Users/alexmaggioni/.paradev/worktrees/sous/steps-qa3/packages/cli2/dist/cli.js log 20261212-071151-c80c -f  (exit 0)
+       #1  2026-12-12T12:11:51.904Z  entered rest.1
+       #2  2026-12-12T12:11:59.931Z  script step sleep 8 && echo rested of rest.1, exit 0 in 8021 ms
+       #3  2026-12-12T12:11:59.937Z  status done
+ok   log -f exits 0: 0
+ok   log -f followed the run to its end (8 s, the script sleeps 8 s)
+ok   log -f printed the run's end
+ok   the run is done when log -f returns: done
+
+== run "<prompt>" --agent --set --wait --json
+--   $ node /Users/alexmaggioni/.paradev/worktrees/sous/steps-qa3/packages/cli2/dist/cli.js run Call the tool handoff now with the message prompt-ok, and nothing else. --agent echoer --set model=haiku --wait --json  (exit 0)
+       stdout: {"id":"20261212-071200-31b0","status":"done","result":"prompt-ok","waits":[],"artifacts":[],"scripts":[]}
+       stderr: run 20261212-071200-31b0
+ok   run --wait --json on a run that ends exits 0: 0
+ok   run --wait --json prints JSON
+ok   the JSON says done: done
+ok   the result: prompt-ok
+ok   --agent: the step's agent: echoer
+ok   --set model=haiku wins over the agent's sonnet: 1
+--   $ node /Users/alexmaggioni/.paradev/worktrees/sous/steps-qa3/packages/cli2/dist/cli.js run envy --json  (exit 0)
+       stdout: {"id":"20261212-071205-f0d3"}
+ok   run --json prints JSON
+
+== join, in a terminal of its own
+--   run 20261212-071206-0bc0: joinme
+ok   work.1 runs its sleep
+ok   sous2 join, left with /exit, exits 0: 0
+ok   join said what it opens
+ok   the terminal showed the session's own prompt
+--   wait 20261212-071206-0bc0 exited 0, status done
+ok   the joined run ends (wait exits 0): 0
+ok   its result: joined-ok
+ok   after the join, work.1 went on with "Continue the task."
+--   kept the files of 20261212-071206-0bc0 in gate-3/join
+
+== check
+--   $ node /Users/alexmaggioni/.paradev/worktrees/sous/steps-qa3/packages/cli2/dist/cli.js check note  (exit 0)
+       No problems.
+ok   check of a good workflow exits 0: 0
+--   $ node /Users/alexmaggioni/.paradev/worktrees/sous/steps-qa3/packages/cli2/dist/cli.js check echoer  (exit 0)
+       No problems.
+ok   check of an agent exits 0: 0
+--   $ node /Users/alexmaggioni/.paradev/worktrees/sous/steps-qa3/packages/cli2/dist/cli.js check bad  (exit 1)
+       Step one has an unknown key `colour`. It takes id, to, inputs, max_entries, prompt, agent, harness, model, effort, skills, mcp_servers, tools, helpers, fresh, session, outputs, handoff.
+ok   check of a broken workflow exits 1: 1
+ok   it names the key it does not know
+--   $ node /Users/alexmaggioni/.paradev/worktrees/sous/steps-qa3/packages/cli2/dist/cli.js check bad --json  (exit 1)
+       {"problems":["Step one has an unknown key `colour`. It takes id, to, inputs, max_entries, prompt, agent, harness, model, effort, skills, mcp_servers, tools, helpers, fresh, session, outputs, handoff."],"warnings":[]}
+ok   check --json prints JSON
+
+== catalog
+--   $ node /Users/alexmaggioni/.paradev/worktrees/sous/steps-qa3/packages/cli2/dist/cli.js catalog  (exit 0)
+       Programs:
+         claude  ready, version 2.1.346, models default, opus, fable, sonnet, haiku, claude-fable-5-1, claude-haiku-4-5-20251001, claude-sonnet-5, claude-opus-5, claude-fable-5, claude-opus-4-8, claude-opus-4-7, claude-opus-4-6, claude-sonnet-4-6, deepseek-flash[1m], efforts low, medium, high, xhigh, max
+         codex  ready, version 0.169.0, models gpt-6-luna, gpt-5.6-luna, efforts none, minimal, low, medium, high, xhigh
+       Workflows:
+         asking
+         bad
+         broken
+         envy
+         joinme
+         note  --word <value>
+         sleepy
+         steer
+       Agents:
+         build-planner  claude  Plans the build of one stage from its design and its skeleton alone, as tickets, and reports every gap it had to guess. Changes nothing. The blueprint skill runs it before a stage's design closes, and its tickets become the stage's.
+         echoer  claude  Does one small thing and hands off.
+         fact-checker  claude  Tests what a design says about the existing code against the code itself, and reports each statement that is false. Changes nothing. The architecture and blueprint skills start it once a design has a direction, and send it each later part.
+         gate-checker  claude  Reads a finished design draft cold and reports each gate of the intent it doesn't fully deliver, each contradiction, and each choice the next step would have to guess. Changes nothing. The architecture skill runs it before a round closes.
+         implementer  claude  Builds one ticket of a stage, tests first, then answers its reviewer's blockers until none is left. Never weakens a test. The build's runner starts one per ticket, several at once, each alone in its own folder.
+         oracle  claude  Answers the questions of a test run in the person's place.
+         reviewer  claude  Reviews one ticket's change with a fresh context, records its blockers and warnings, and checks that no test checks less than when it first failed. Changes no file. The build's runner starts one per ticket, after its implementer.
+         verifier  claude  Proves each gate of the intent on the running result with a script the runner can rerun with no agent, and records it passed with its evidence, failed, or waiting for the user with steps. Never weakens a proof, and changes no code. The build's runner starts it on a gate whose script is missing or failed.
+       Skills:
+         agent-browser  codex  Browser automation CLI for AI agents. Use when the user needs to interact with websites, including navigating pages, filling forms, clicking buttons, taking screenshots, extracting data, testing web apps, or automating any browser task. Triggers include requests to "open a website", "fill out a form", "click a button", "take a screenshot", "scrape data from a page", "test this web app", "login to a site", "automate browser actions", or any task requiring programmatic web interaction.
+         architecture  claude  Design the structure of a settled intent before any code. The design covers the parts, their data and how they work together, cut into stages when the work is large. One designer writes it, and fresh agents check its facts about the code and its gates. Use after the intent step, for work that adds a part, a data store, or a new boundary or flow between parts.
+         audit-website  codex  Audit websites for SEO, performance, security, technical, content, and 15 other issue cateories with 230+ rules using the squirrelscan CLI. Returns LLM-optimized reports with health scores, broken links, meta tag analysis, and actionable recommendations. Use to discover and asses website or webapp issues and health.
+         blueprint  claude  Design one stage of a feature in code, then cut it into tickets for the build. The blueprint covers the modules, their interfaces and where each one lives, as typed stubs with empty bodies, and the tickets that fill those bodies, each with its tests. One designer writes it. It's checked for cycles, a fresh agent checks its facts about the code, and another plans the build from it. Use after the architecture, once per stage, or directly for work that fits today's structure.
+         brandkit  codex  Premium brand-kit image generation skill for creating high-end brand-guidelines boards, logo systems, identity decks, and visual-world presentations. Trained for minimalist, cinematic, editorial, dark-tech, luxury, cultural, security, gaming, developer-tool, and consumer-app brand systems. Optimized for intentional logo concepting, refined composition, sparse typography, strong symbolic meaning, premium mockups, art-directed imagery, and flexible grid layouts.
+         build  claude  Build one stage from its tickets with a runner that gives each ticket a fresh implementer and a fresh reviewer, then prove the intent on the running result. Hands-off, it carries on around a problem and notifies me. Use after the blueprint, or after the architecture finds no design is needed.
+         design-taste-frontend  codex  tasteskill 2.5.1, the anti-slop frontend skill. Builds professional company websites at the level of figma.com and x.ai: plain copy in a voice of its own, one system, one section per screen, equal edges, real photographs and real product UI (licensed stand-in photographs when the client has none; a product render only when the brief asks for 3D), a hero entrance and one or two dealt moments on every page, shader effects and scenes only on tech, gaming and software pages, quiet micro-interactions, and a checker and finish gate that enforce it in a real browser. Use this whenever you build, design, redesign, restyle, polish or review a landing page, company, product, shop, cafe, hotel, studio, SaaS, AI, developer-tool or game site, as static HTML/CSS or inside an existing React, Next.js, Vue, Svelte, Astro or Tailwind project, or when the user says a page looks generic, templated or "AI-made".
+         design-taste-frontend-v1  codex  The original v1 taste-skill, preserved for projects depending on its exact behavior. The current default is `design-taste-frontend` (v2 experimental), which is a substantial rewrite. Use this v1 install name only if you need exact backward compatibility.
+ok   catalog exits 0: 0
+ok   catalog names note
+ok   catalog names asking
+ok   catalog names steer
+ok   catalog names sleepy
+ok   catalog names echoer
+ok   catalog names oracle
+--   $ node /Users/alexmaggioni/.paradev/worktrees/sous/steps-qa3/packages/cli2/dist/cli.js catalog --json  (exit 0)
+       {"harnesses":[{"name":"claude","version":"2.1.346","efforts":["low","medium","high","xhigh","max"],"ready":true,"models":["default","opus","fable","sonnet","haiku","claude-fable-5-1","claude-haiku-4-5-20251001","claude-sonnet-5","claude-opus-5","claude-fable-5","claude-opus-4-8","claude-opus-4-7","claude-opus-4-6","claude-sonnet-4-6","deepseek-flash[1m]"]},{"name":"codex","version":"0.169.0","efforts":["none","minimal","low","medium","high","xhigh"],"ready":true,"models":["gpt-6-luna","gpt-5.6-luna"]}],"workflows":[{"name":"asking","file":"/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa3-gate-3.L28WDh/project/.sous/workflows/asking.yaml","inputs":[],"problems":0,"warnings":0},{"name":"bad","file":"/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa3-gate-3.L28WDh/project/.sous/workflows/bad.yaml","inputs":[],"problems":1,"warnings":0},{"name":"broken","file":"/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa3-gate-3.L28WDh/project/.sous/workflows/broken.yaml","inputs":[],"problems":0,"warnings":0},{"name":"envy","file":"/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa3-gate-3.L28WDh/project/.sous/workflows/envy.yaml","inputs":[],"problems":0,"warnings":0},{"name":"joinme","file":"/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa3-gate-3.L28WDh/project/.sous/workflows/joinme.yaml","inputs":[],"problems":0,"warnings":0},{"name":"note","file":"/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa3-gate-3.L28WDh/project/.sous/workflows/note.yaml","inputs":[{"name":"word","type":"string","required":true}],"problems":0,"warnings":0},{"name":"sleepy","file":"/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa3-gate-3.L28WDh/project/.sous/workflows/sleepy.yaml","inputs":[],"problems":0,"warnings":0},{"name":"steer","file":"/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa3-gate-3.L28WDh/project/.sous/workflows/steer.yaml","inputs":[],"problems":0,"warnings":0}],"agents":[{"name":"build-planner","file":"/Users/alexmaggioni/.local/share/ccam/profiles/personal/agents/build-planner.md","harness":"claude","description":"Plans the build of one stage from its design and its skeleton alone, as tickets, and reports every gap it had to guess. Changes nothing. The blueprint skill runs it before a stage's design closes, and its tickets become the stage's.","avatar":{"shape":"hex","color":"olive"},"model":"opus"},{"name":"echoer","file":"/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa3-gate-3.L28WDh/project/.sous/agents/echoer.md","harness":"claude","description":"Does one small thing and hands off.","avatar":{"shape":"circle","color":"slate"},"model":"sonnet"},{"name":"fact-checker","file":"/Users/alexmaggioni/.local/share/ccam/profiles/personal/agents/fact-checker.md","harness":"claude","description":"Tests what a design says about the existing code against the code itself, and reports each statement that is false. Changes nothing. The architecture and blueprint skills start it once a design has a direction, and send it each later part.","avatar":{"shape":"circle","color":"sand"},"model":"opus"},{"name":"gate-checker","file":"/Users/alexmaggioni/.local/share/ccam/profiles/personal/agents/gate-checker.md","harness":"claude","description":"Reads a finished design draft cold and reports each gate of the intent it doesn't fully deliver, each contradiction, and each choice the next step would have to guess. Changes nothing. The architecture skill runs it before a round closes.","avatar":{"shape":"drop","color":"sage"},"model":"opus"},{"name":"implementer","file":"/Users/alexmaggioni/.local/share/ccam/profiles/personal/agents/implementer.md","harness":"claude","description":"Builds one ticket of a stage, tests first, then answers its reviewer's blockers until none is left. Never weakens a test. The build's runner starts one per ticket, several at once, each alone in its own folder.","avatar":{"shape":"circle","color":"sage"},"model":"opus"},{"name":"oracle","file":"/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa3-gate-3.L28WDh/project/.sous/agents/oracle.md","harness":"claude","description":"Answers the questions of a test run in the person's place.","avatar":{"shape":"circle","color":"slate"},"model":"haiku"},{"name":"reviewer","file":"/Users/alexmaggioni/.local/share/ccam/profiles/personal/agents/reviewer.md","harness":"claude","description":"Reviews one ticket's change with a fresh context, records its blockers and warnings, and checks that no test checks less than when it first failed. Changes no file. The build's runner starts one per ticket, after its implementer.","avatar":{"shape":"drop","color":"teal"},"model":"opus"},{"name":"verifier","file":"/Users/alexmaggioni/.local/share/ccam/profiles/personal/agents/verifier.md","harness":"claude","description":"Proves each gate of the intent on the running result with a script the runner can rerun with no agent, and records it passed with its evidence, failed, or waiting for the user with steps. Never weakens a proof, and changes no code. The build's runner starts it on a gate whose script is missing or failed.","avatar":{"shape":"circle","color":"lavender"},"model":"opus"}],"skills":[{"name":"agent-browser","file":"/Users/alexmaggioni/.agents/skills/agent-browser/SKILL.md","harness":"codex","description":"Browser automation CLI for AI agents. Use when the user needs to interact with websites, including navigating pages, filling forms, clicking buttons, taking screenshots, extracting data, testing web apps, or automating any browser task. Triggers include requests to \"open a website\", \"fill out a form\", \"click a button\", \"take a screenshot\", \"scrape data from a page\", \"test this web app\", \"login to a site\", \"automate browser actions\", or any task requiring programmatic web interaction."},{"name":"architecture","file":"/Users/alexmaggioni/.local/share/ccam/profiles/personal/skills/architecture/SKILL.md","harness":"claude","description":"Design the structure of a settled intent before any code. The design covers the parts, their data and how they work together, cut into stages when the work is large. One designer writes it, and fresh agents check its facts about the code and its gates. Use after the intent step, for work that adds a part, a data store, or a new boundary or flow between parts."},{"name":"audit-website","file":"/Users/alexmaggioni/.agents/skills/audit-website/SKILL.md","harness":"codex","description":"Audit websites for SEO, performance, security, technical, content, and 15 other issue cateories with 230+ rules using the squirrelscan CLI. Returns LLM-optimized reports with health scores, broken links, meta tag analysis, and actionable recommendations. Use to discover and asses website or webapp issues and health."},{"name":"blueprint","file":"/Users/alexmaggioni/.local/share/ccam/profiles/personal/skills/blueprint/SKILL.md","harness":"claude","description":"Design one stage of a feature in code, then cut it into tickets for the build. The blueprint covers the modules, their interfaces and where each one lives, as typed stubs with empty bodies, and the tickets that fill those bodies, each with its tests. One designer writes it. It's checked for cycles, a fresh agent checks its facts about the code, and another plans the build from it. Use after the architecture, once per stage, or directly for work that fits today's structure."},{"name":"brandkit","file":"/Users/alexmaggioni/.agents/skills/brandkit/SKILL.md","harness":"codex","description":"Premium brand-kit image generation skill for creating high-end brand-guidelines boards, logo systems, identity decks, and visual-world presentations. Trained for minimalist, cinematic, editorial, dark-tech, luxury, cultural, security, gaming, developer-tool, and consumer-app brand systems. Optimized for intentional logo concepting, refined composition, sparse typography, strong symbolic meaning, premium mockups, art-directed imagery, and flexible grid layouts."},{"name":"build","file":"/Users/alexmaggioni/.local/share/ccam/profiles/personal/skills/build/SKILL.md","harness":"claude","description":"Build one stage from its tickets with a runner that gives each ticket a fresh implementer and a fresh reviewer, then prove the intent on the running result. Hands-off, it carries on around a problem and notifies me. Use after the blueprint, or after the architecture finds no design is needed."},{"name":"design-taste-frontend","file":"/Users/alexmaggioni/.agents/skills/design-taste-frontend/SKILL.md","harness":"codex","description":"tasteskill 2.5.1, the anti-slop frontend skill. Builds professional company websites at the level of figma.com and x.ai: plain copy in a voice of its own, one system, one section per screen, equal edges, real photographs and real product UI (licensed stand-in photographs when the client has none; a product render only when the brief asks for 3D), a hero entrance and one or two dealt moments on every page, shader effects and scenes only on tech, gaming and software pages, quiet micro-interactions, and a checker and finish gate that enforce it in a real browser. Use this whenever you build, design, redesign, restyle, polish or review a landing page, company, product, shop, cafe, hotel, studio, SaaS, AI, developer-tool or game site, as static HTML/CSS or inside an existing React, Next.js, Vue, Svelte, Astro or Tailwind project, or when the user says a page looks generic, templated or \"AI-made\"."},{"name":"design-taste-frontend-v1","file":"/Users/alexmaggioni/.agents/skills/design-taste-frontend-v1/SKILL.md","harness":"codex","description":"The original v1 taste-skill, preserved for projects depending on its exact behavior. The current default is `design-taste-frontend` (v2 experimental), which is a substantial rewrite. Use this v1 install name only if you need exact backward compatibility."},{"name":"find-skills","file":"/Users/alexmaggioni/.agents/skills/find-skills/SKILL.md","harness":"codex","description":"Helps users discover and install agent skills when they ask questions like \"how do I do X\", \"find a skill for X\", \"is there a skill that can...\", or express interest in extending capabilities. This skill should be used when the user is looking for functionality that might exist as an installable skill."},{"name":"full-output-enforcement","file":"/Users/alexmaggioni/.agents/skills/full-output-enforcement/SKILL.md","harness":"codex","description":"Overrides default LLM truncation behavior. Enforces complete code generation, bans placeholder patterns, and handles token-limit splits cleanly. Apply to any task requiring exhaustive, unabridged output."},{"name":"gpt-taste","file":"/Users/alexmaggioni/.agents/skills/gpt-taste/SKILL.md","harness":"codex","description":"Elite UX/UI & Advanced GSAP Motion Engineer. Enforces Python-driven true randomization for layout variance, strict AIDA page structure, wide editorial typography (bans 6-line wraps), gapless bento grids, strict GSAP ScrollTriggers (pinning, stacking, scrubbing), inline micro-images, and massive section spacing."},{"name":"grill-me","file":"/Users/alexmaggioni/.local/share/ccam/profiles/personal/skills/grill-me/SKILL.md","harness":"claude","description":"A relentless interview to sharpen a plan or design."},{"name":"grilling","file":"/Users/alexmaggioni/.local/share/ccam/profiles/personal/skills/grilling/SKILL.md","harness":"claude","description":"Grill the user relentlessly about a plan, decision, or idea. Use when the user wants to stress-test their thinking, or uses any 'grill' trigger phrases."},{"name":"handoff","file":"/Users/alexmaggioni/.local/share/ccam/profiles/personal/skills/handoff/SKILL.md","harness":"claude","description":"Write what a fresh session needs to carry on this work into one titled file in `.handoffs/`. For a /clear between steps of the light loop (/what, /how, /stubs, /implement), or a side task split off to another session."},{"name":"high-end-visual-design","file":"/Users/alexmaggioni/.agents/skills/high-end-visual-design/SKILL.md","harness":"codex","description":"Teaches the AI to design like a high-end agency. Defines the exact fonts, spacing, shadows, card structures, and animations that make a website feel expensive. Blocks all the common defaults that make AI designs look cheap or generic."},{"name":"how","file":"/Users/alexmaggioni/.local/share/ccam/profiles/personal/skills/how/SKILL.md","harness":"claude","description":"Agree on how to build the work, asking me and proposing until I say go. Conversation only. The second step of the light loop (/what, /how, /stubs, /implement), after /what or from a prompt. Writes nothing."},{"name":"humanizer","file":"/Users/alexmaggioni/.local/share/ccam/profiles/personal/skills/humanizer/SKILL.md","harness":"claude","description":"Rewrite AI-sounding text so it reads like the writer without changing what it says.\nUse when editing or reviewing prose for AI tells: not-X-but-Y contrasts, one-line\nclosers, staged openers, forced triads, dashes everywhere, inflated claims, sales\nlanguage, stock AI words, bold labels, or filler."},{"name":"image-to-code","file":"/Users/alexmaggioni/.agents/skills/image-to-code/SKILL.md","harness":"codex","description":"Elite website image-to-code skill for Codex. For visually important web tasks, it must first generate the design image(s) itself, deeply analyze them, then implement the website to match them as closely as possible. In Codex, it must prefer large, readable, section-specific images instead of tiny compressed boards, generate fresh standalone images for sections or detail views instead of cropping old ones, avoid lazy under-generation, avoid cards-inside-cards-inside-cards UI, and keep the hero clean, spacious, readable, and visible on a small laptop."},{"name":"imagegen-frontend-mobile","file":"/Users/alexmaggioni/.agents/skills/imagegen-frontend-mobile/SKILL.md","harness":"codex","description":"Elite mobile app image-generation skill for creating premium, app-native screen concepts and flows. Designed for iOS, Android, and cross-platform mobile products. Prioritizes clean hierarchy, comfortably readable text, strong multi-screen consistency, controlled color palettes, non-generic creative direction, textured surfaces, image-led composition, tasteful custom iconography, and clean phone mockup framing. By default, screens should be shown inside a subtle premium iPhone or similar phone mockup with a visible frame, while the main focus stays on the app content itself. This skill generates images only. It does not write code."},{"name":"imagegen-frontend-web","file":"/Users/alexmaggioni/.agents/skills/imagegen-frontend-web/SKILL.md","harness":"codex","description":"Elite frontend image-direction skill for generating premium, conversion-aware website design references. CRITICAL OUTPUT RULE — generate ONE separate horizontal image FOR EVERY section. A landing page with 8 sections produces 8 images. Never compress multiple sections into one image. Enforces composition variety (not always left-text / right-image), background-image freedom, varied CTAs, varied hero scales (giant / mid / mini minimalist), narrative concept spine, second-read moments, and a single consistent palette across all images. Optimized for landing pages, marketing sites, and product comps that developers or coding models can accurately recreate."},{"name":"implement","file":"/Users/alexmaggioni/.local/share/ccam/profiles/personal/skills/implement/SKILL.md","harness":"claude","description":"Build the work in steps, running and committing each one, from stubs and a plan, a plan, an intent, or just a prompt. The last step of the light loop (/what, /how, /stubs, /implement), and the whole loop for a small change."},{"name":"implementing","file":"/Users/alexmaggioni/.local/share/ccam/profiles/personal/skills/implementing/SKILL.md","harness":"claude","description":"How the implementer makes a ticket's locked tests pass, keeps the rest green, answers review blockers and QA failures, and asks for a test change."},{"name":"industrial-brutalist-ui","file":"/Users/alexmaggioni/.agents/skills/industrial-brutalist-ui/SKILL.md","harness":"codex","description":"Raw mechanical interfaces fusing Swiss typographic print with military terminal aesthetics. Rigid grids, extreme type scale contrast, utilitarian color, analog degradation effects. For data-heavy dashboards, portfolios, or editorial sites that need to feel like declassified blueprints."},{"name":"intent","file":"/Users/alexmaggioni/.local/share/ccam/profiles/personal/skills/intent/SKILL.md","harness":"claude","description":"Get clear on what I want from a piece of work and what would convince me it's done, before any design. For a blurry product idea, a feature, a backend change, a bug, a refactor, a spike or a model to train. Use at the start of the work, or to resume an intent."},{"name":"interview-slides","file":"/Users/alexmaggioni/.local/share/ccam/profiles/personal/skills/interview-slides/SKILL.md","harness":"claude","description":"Keep a client demo deck current while an interview build runs in other sessions. Reads the build's commits and conversations, and each pass publishes a new Slides deck, so a deck that works is never overwritten. Runs in its own session, under /goal."},{"name":"minimalist-ui","file":"/Users/alexmaggioni/.local/share/ccam/profiles/personal/skills/minimalist-ui/SKILL.md","harness":"claude","description":"Clean editorial-style interfaces. Warm monochrome palette, typographic contrast, flat bento grids, muted pastels. No gradients, no heavy shadows."},{"name":"pdf","file":"/Users/alexmaggioni/.agents/skills/pdf/SKILL.md","harness":"codex","description":"Use this skill whenever the user wants to do anything with PDF files. This includes reading or extracting text/tables from PDFs, combining or merging multiple PDFs into one, splitting PDFs apart, rotating pages, adding watermarks, creating new PDFs, filling PDF forms, encrypting/decrypting PDFs, extracting images, and OCR on scanned PDFs to make them searchable. If the user mentions a .pdf file or asks to produce one, use this skill."},{"name":"qa-proof","file":"/Users/alexmaggioni/.local/share/ccam/profiles/personal/skills/qa-proof/SKILL.md","harness":"claude","description":"How the verifier proves a criterion on the running result, with a script that reruns with no agent, and records passed, failed, human or blocked."},{"name":"redesign-existing-projects","file":"/Users/alexmaggioni/.agents/skills/redesign-existing-projects/SKILL.md","harness":"codex","description":"Upgrades existing websites and apps to premium quality. Audits current design, identifies generic AI patterns, and applies high-end design standards without breaking functionality. Works with any CSS framework or vanilla CSS."},{"name":"resources-cleanup","file":"/Users/alexmaggioni/.local/share/ccam/profiles/personal/skills/resources-cleanup/SKILL.md","harness":"claude","description":"Find what wastes memory and CPU on this Mac and clean it up safely. Ranks apps, Claude Code sessions, leftover MCP, dev or test processes, VMs and security agents by RAM, CPU and how many processes they launch per minute. Flags runaway and unused groups, lets the user tick what to stop, stops only those, and can restart a security agent like Microsoft Defender when the user asks. Use for \"my Mac is slow\", \"clicks take seconds\", \"what is eating my RAM/CPU\", \"free up memory\", high CPU, high load, swap use, or a busy Defender. macOS only."},{"name":"reviewing","file":"/Users/alexmaggioni/.local/share/ccam/profiles/personal/skills/reviewing/SKILL.md","harness":"claude","description":"What counts as a blocker in a ticket's change, what evidence it needs, and how to report it. The reviewer works by it."},{"name":"setup-interview","file":"/Users/alexmaggioni/.local/share/ccam/profiles/personal/skills/setup-interview/SKILL.md","harness":"claude","description":"Get the project ready for a timed interview build. Writes the interview context, checks git, starts the app, and sets up the default coding pattern with its architecture test when the project has none. Run it in the starter's folder, before the brief."},{"name":"sous","file":"/Users/alexmaggioni/.local/share/ccam/profiles/personal/skills/sous/SKILL.md","harness":"claude","description":"Start, watch and answer sous runs, and write sous workflow files. sous runs a team of Claude Code and Codex agent sessions in the background on this machine. Use when the user mentions sous, a run or a workflow, asks to run agents in the background, or asks what their runs are doing."},{"name":"stitch-design-taste","file":"/Users/alexmaggioni/.agents/skills/stitch-design-taste/SKILL.md","harness":"codex","description":"Semantic Design System Skill for Google Stitch. Generates agent-friendly DESIGN.md files that enforce premium, anti-generic UI standards — strict typography, calibrated color, asymmetric layouts, perpetual micro-motion, and hardware-accelerated performance."},{"name":"stubs","file":"/Users/alexmaggioni/.local/share/ccam/profiles/personal/skills/stubs/SKILL.md","harness":"claude","description":"Write only the inputs and outputs the plan names, wired so the app runs end to end on marked sample data, with types and lint clean. The third step of the light loop (/what, /how, /stubs, /implement). Commits once."},{"name":"superset-10x","file":"/Users/alexmaggioni/.agents/skills/superset-10x/SKILL.md","harness":"codex","description":"Personalized audit that teaches the advanced Paradev (formerly Superset) features the user isn't using yet (automations, parallel agents, tasks, multi-host, terminal remote control, custom commands, MCP, pages) and sets them up live. Use when the user wants to get more out of Paradev, asks \"what else can Paradev do\", \"how do I 10x my workflow\", \"what am I missing\", or wants to learn a specific Paradev feature."},{"name":"superset-automate","file":"/Users/alexmaggioni/.agents/skills/superset-automate/SKILL.md","harness":"codex","description":"Turn a recurring chore into a Paradev (formerly Superset) automation. Drafts the agent prompt, confirms the schedule or event trigger and the target, creates it with the CLI, and reviews the first run together. Use when the user wants a scheduled or recurring agent, a daily or weekly job, or an agent that reacts to a Slack message, GitHub pull request, Linear issue, Sentry issue or incoming email, or says things like \"every morning do X\", \"automate this\", \"set up a cron agent\", \"run this on a schedule\", \"when someone opens a PR, do X\"."},{"name":"superset-browser","file":"/Users/alexmaggioni/.agents/skills/superset-browser/SKILL.md","harness":"codex","description":"Open, navigate, screenshot, read, click, and type in web pages from an agent. Use when the user asks to open a URL, preview or verify a running web app, check a page's console, fill a form, click through a web flow, or automate anything in a browser, including \"open localhost:3000\", \"screenshot the page\", \"what does the console say\", \"click the submit button\", \"I'm logged in on Chrome\". Drives the in-app browser pane of a Paradev (formerly Superset) workspace by default and Browser Use for browsers the panes cannot reach."},{"name":"superset-computer","file":"/Users/alexmaggioni/.agents/skills/superset-computer/SKILL.md","harness":"codex","description":"Operate the user's real desktop apps and windows on macOS, Windows, or Linux. Use when the user asks to open or drive a native app, click or type in a desktop UI, inspect or arrange a window, use their signed-in system browser, or verify an end-to-end GUI flow, including \"open Settings and turn on dark mode\", \"click Save in that window\", \"what's on screen\". Uses an accessibility-first driver (Cua Driver by default, Peekaboo on macOS). Not for the Paradev (formerly Superset) in-app browser pane, headless scraping, or anything an API or CLI can do directly."},{"name":"superset-contribute","file":"/Users/alexmaggioni/.agents/skills/superset-contribute/SKILL.md","harness":"codex","description":"Set up a Paradev (formerly Superset) open-source contribution, from forking and cloning paradevai/paradev through local dev setup and the repo's rules to a merge-ready PR. Use when the user wants to contribute to Paradev, fix a Paradev bug themselves, add a feature to Paradev, or prepare a PR against paradevai/paradev."},{"name":"superset-doctor","file":"/Users/alexmaggioni/.agents/skills/superset-doctor/SKILL.md","harness":"codex","description":"Diagnose and fix Paradev (formerly Superset) problems such as connection failures, offline hosts, terminals not attaching, auth or update issues. Use when the user reports something broken or misbehaving in Paradev itself (\"Paradev won't connect\", \"my host shows offline\", \"terminal won't attach\", \"the app is stuck\"), before filing feedback."},{"name":"superset-environment","file":"/Users/alexmaggioni/.agents/skills/superset-environment/SKILL.md","harness":"codex","description":"Set up a Paradev (formerly Superset) cloud environment end to end from this machine - work out what the repositories need, set the environment's variables, boot a cloud box on it, get the project running there, store the environment's config.toml, and build it until new cloud workspaces start ready. Use when the user asks to set up, onboard, or finish a cloud environment, or when a setup session hands you an environment ID."},{"name":"superset-feedback","file":"/Users/alexmaggioni/.agents/skills/superset-feedback/SKILL.md","harness":"codex","description":"Collect and submit feedback about Paradev (formerly Superset) (bug reports, feature requests, or general feedback) privately to the Paradev team or as a public GitHub issue. Use when the user wants to report a Paradev bug, request a feature, or send feedback about Paradev."},{"name":"superset-integrations","file":"/Users/alexmaggioni/.agents/skills/superset-integrations/SKILL.md","harness":"codex","description":"Discover and call the tools a connected integration exposes, such as Linear, GitHub, Sentry, or Notion, through `superset mcp` (or its alias `paradev mcp`). Use when the user wants something done in a connected service, asks what an integration can do or which tools it has, wants a specific tool called, asks why an integration's tools are failing, or when another skill expects `mcp__linear__*`-style tools that are not in your tool list."},{"name":"superset-orchestrate","file":"/Users/alexmaggioni/.agents/skills/superset-orchestrate/SKILL.md","harness":"codex","description":"Coordinate several coding agents in parallel through Paradev (formerly Superset), each in its own workspace, with follow-ups, progress reads, dependency tracking, and structured results. Use when the user asks to delegate, parallelize, fan out, or split up coding work across agents, workspaces, or hosts, hand work between agents, or monitor workers, including \"spin up agents for each of these\", \"run these in parallel\", \"what are my workers doing\". Not for ordinary single-agent workspace, task, or automation management."},{"name":"superset-page","file":"/Users/alexmaggioni/.agents/skills/superset-page/SKILL.md","harness":"codex","description":"Build and publish a self-contained HTML page to Paradev (formerly Superset), then answer the comments readers pin to it. Use this instead of publishing a Claude artifact whenever the reader is a teammate: a page is listed in the org, every publish mints a version, and pinned comments come back to the agent. Use when the user asks to make or publish a page, turn a report, dashboard, chart, doc, or analysis into a shareable link, update or re-version a page already published, or work through comments left on one, including \"make me a page for this\", \"publish this as a page\", \"share it as a link\", \"add a version\", \"address the comments on that page\". Also use it unprompted to offer a page when you finish output a teammate will read: a change or PR walkthrough, a comparison, a report or digest, an incident writeup, or verification screenshots."},{"name":"superset-panes","file":"/Users/alexmaggioni/.agents/skills/superset-panes/SKILL.md","harness":"codex","description":"Arrange the tabs and split panes of a Paradev (formerly Superset) workspace in the desktop app from an agent, in the main area and the right sidebar. Use when the user asks to split a pane, open a tab, run a command in a new pane, resize, swap, move, focus, close, or even out panes, lay out a dashboard of terminals, show them something side by side, or open, show, hide, or expand the right sidebar with Changes, a file in the editor, Files, Pages, or a browser in it, including \"split this and run the tests on the right\", \"open the logs in a new tab\", \"make this pane bigger\", \"put the server and the tests side by side\", \"close those extra panes\", \"show me the diff in the sidebar\", \"open cart.ts at line 40\", \"open localhost:3000 in the sidebar\", \"move that terminal to the sidebar\", \"hide the sidebar\". Not for coordinating worker agents (use superset:orchestrate) or driving web pages (use superset:browser)."},{"name":"superset-plugins","file":"/Users/alexmaggioni/.agents/skills/superset-plugins/SKILL.md","harness":"codex","description":"Install Paradev (formerly Superset) plugins, connect the accounts they need, and call their MCP tools through the credential proxy. Use when the user wants a plugin installed, removed, enabled, or connected, asks what tools a plugin exposes, wants to call one, adds a marketplace, or asks why a plugin's tools are not available."},{"name":"superset-setup","file":"/Users/alexmaggioni/.agents/skills/superset-setup/SKILL.md","harness":"codex","description":"Make a repository Paradev (formerly Superset)-ready by writing .paradev/config.toml (install, setup, terminals, archive, ports) so every new workspace, local or cloud, comes up configured, converting an old config.json, then verifying with a real workspace. Use when the user wants to set up a project or repo for Paradev, configure workspace setup scripts, convert config.json to config.toml, or fix a failing workspace setup (\"new workspaces don't have node_modules\", \"my .env is missing in workspaces\", \"setup script isn't running\")."},{"name":"superset-standup","file":"/Users/alexmaggioni/.agents/skills/superset-standup/SKILL.md","harness":"codex","description":"Digest of what the user's Paradev (formerly Superset) agents did while they were away, sweeping workspaces, tasks, and agent terminals to report what finished, what needs review, and what's blocked. Use when the user asks \"what did my agents do\", \"what happened while I was away\", wants a standup or summary of agent work, or returns after a break."},{"name":"test-change-rules","file":"/Users/alexmaggioni/.local/share/ccam/profiles/personal/skills/test-change-rules/SKILL.md","harness":"claude","description":"When a locked test may change, and what proof a request needs. The implementer reads it before it asks; the test judge decides by it."},{"name":"vercel-react-best-practices","file":"/Users/alexmaggioni/.agents/skills/vercel-react-best-practices/SKILL.md","harness":"codex","description":"React and Next.js performance optimization guidelines from Vercel Engineering. This skill should be used when writing, reviewing, or refactoring React/Next.js code to ensure optimal performance patterns. Triggers on tasks involving React components, Next.js pages, data fetching, bundle optimization, or performance improvements."},{"name":"web-design-guidelines","file":"/Users/alexmaggioni/.agents/skills/web-design-guidelines/SKILL.md","harness":"codex","description":"Review UI code for Web Interface Guidelines compliance. Use when asked to \"review my UI\", \"check accessibility\", \"audit design\", \"review UX\", or \"check my site against best practices\"."},{"name":"what","file":"/Users/alexmaggioni/.local/share/ccam/profiles/personal/skills/what/SKILL.md","harness":"claude","description":"Get clear on what to build and what done means, asking until I say it's enough. Conversation only. The first step of the light loop (/what, /how, /stubs, /implement), for timed builds and small work. Writes nothing."},{"name":"workflow","file":"/Users/alexmaggioni/.local/share/ccam/profiles/personal/skills/workflow/SKILL.md","harness":"claude","description":"Where the work stands and what comes next. Finds the feature, says what is done, what runs, what waits for me and what can start now, then starts the step I choose, in the stages' order. Offers to run stages side by side. Use to start or pick up work, between steps, or to ask where things are."},{"name":"world-builder","file":"/Users/alexmaggioni/.agents/skills/world-builder/SKILL.md","harness":"codex","description":"Create and manage generative game zones for Dorothy's Pokemon-style world. Use this skill when creating, updating, or designing game worlds via MCP tools."},{"name":"writing-tests","file":"/Users/alexmaggioni/.local/share/ccam/profiles/personal/skills/writing-tests/SKILL.md","harness":"claude","description":"How a ticket's tests are written, labeled and judged. The test writer writes by it; the test checker and the test judge hold tests to it."}],"mcp":[{"name":"absmartly","file":"/Users/alexmaggioni/.local/share/ccam/profiles/personal/.claude.json","harness":"claude","kind":"stdio"},{"name":"claude-mgr-kanban","file":"/Users/alexmaggioni/.codex/config.toml","harness":"codex","kind":"stdio"},{"name":"claude-mgr-orchestrator","file":"/Users/alexmaggioni/.codex/config.toml","harness":"codex","kind":"stdio"},{"name":"claude-mgr-telegram","file":"/Users/alexmaggioni/.codex/config.toml","harness":"codex","kind":"stdio"},{"name":"claude-mgr-vault","file":"/Users/alexmaggioni/.codex/config.toml","harness":"codex","kind":"stdio"},{"name":"context7","file":"/Users/alexmaggioni/.local/share/ccam/profiles/personal/.claude.json","harness":"claude","kind":"stdio"},{"name":"dorothy-socialdata","file":"/Users/alexmaggioni/.codex/config.toml","harness":"codex","kind":"stdio"},{"name":"dorothy-world","file":"/Users/alexmaggioni/.codex/config.toml","harness":"codex","kind":"stdio"},{"name":"dorothy-x","file":"/Users/alexmaggioni/.codex/config.toml","harness":"codex","kind":"stdio"},{"name":"pixlpin","file":"/Users/alexmaggioni/.local/share/ccam/profiles/personal/.claude.json","harness":"claude","kind":"http"},{"name":"playwright","file":"/Users/alexmaggioni/.local/share/ccam/profiles/personal/.claude.json","harness":"claude","kind":"stdio"},{"name":"reddit","file":"/Users/alexmaggioni/.local/share/ccam/profiles/personal/.claude.json","harness":"claude","kind":"stdio"}]}
+ok   catalog --json prints JSON
+ok   catalog --json lists the workflow note with its input word
+
+== init, in an empty git project, twice
+--   $ bash -c cd '/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa3-gate-3.L28WDh/fresh' && node /Users/alexmaggioni/.paradev/worktrees/sous/steps-qa3/packages/cli2/dist/cli.js init  (exit 0)
+       sous2 init wrote these files:
+         .sous/workflows/ticket.yaml
+         .sous/workflows/wrap-up.yaml
+         .sous/agents/planner.md
+         .sous/agents/implementer.md
+         .sous/agents/reviewer.md
+         .sous/scripts/tests.sh
+       Type these next:
+         sous2 check ticket
+         sous2 run ticket --ticket "<text>"
+ok   init exits 0: 0
+ok   init wrote ticket.yaml
+ok   init wrote the planner
+--   $ bash -c cd '/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa3-gate-3.L28WDh/fresh' && node /Users/alexmaggioni/.paradev/worktrees/sous/steps-qa3/packages/cli2/dist/cli.js check ticket  (exit 0)
+       warning: Step review is a parallel step, and the project is no git repository with a commit. A parallel step gives each branch a worktree, which needs a git repository with a commit.
+       warning: The project is no git repository with a commit, so sous copies the script .sous/scripts/tests.sh from the project folder.
+ok   the workflow init wrote checks with no problem: 0
+--   $ bash -c cd '/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa3-gate-3.L28WDh/fresh' && node /Users/alexmaggioni/.paradev/worktrees/sous/steps-qa3/packages/cli2/dist/cli.js init  (exit 0)
+       sous2 init wrote no file, since each was there already.
+       Type these next:
+         sous2 check ticket
+         sous2 run ticket --ticket "<text>"
+ok   init again exits 0: 0
+ok   init again writes nothing over the files
+
+== mcp, over stdio
+--   $ env PROJECT=/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa3-gate-3.L28WDh/project NOTE=20261212-071047-d5ca node /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa3-gate-3.L28WDh/mcp.mjs node /Users/alexmaggioni/.paradev/worktrees/sous/steps-qa3/packages/cli2/dist/cli.js mcp  (exit 0)
+       {"server":{"name":"sous","version":"0.2.0"},"tools":["list_workflows","check_workflow","start_run","list_runs","get_run","wait_run","tell_run","approve_run","stop_run","resume_run","list_artifacts","read_artifact"],"runs":{"content":[{"type":"text","text":"[{\"id\":\"20261212-071206-0bc0\",\"status\":\"done\",\"title\":\"joinme\",\"project\":\"/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa3-gate-3.L28WDh/project\",\"workflow\":\"joinme\",\"createdAt\":\"2026-12-12T12:12:06.075Z\",\"endedAt\":\"2026-12-12T12:12:52.865Z\",\"waits\":[],\"at\":[],\"result\":\"joined-ok\"},{\"id\":\"20261212-071205-f0d3\",\"status\":\"done\",\"title\":\"envy\",\"project\":\"/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa3-gate-3.L28WDh/project\",\"workflow\":\"envy\",\"createdAt\":\"2026-12-12T12:12:05.879Z\",\"endedAt\":\"2026-12-12T12:12:05.983Z\",\"waits\":[],\"at\":[],\"result\":\"color= in /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa3-gate-3.L28WDh/home/worktrees/20261212-071205-f0d3\"},{\"id\":\"20261212-071200-31b0\",\"status\":\"done\",\"title\":\"Call the tool handoff now with the message prompt-ok, and nothing else.\",\"project\":\"/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa3-gate-3.L28WDh/project\",\"createdAt\":\"2026-12-12T12:12:00.143Z\",\"endedAt\":\"2026-12-12T12:12:05.541Z\",\"waits\":[],\"at\":[],\"result\":\"prompt-ok\"},{\"id\":\"20261212-071151-c80c\",\"status\":\"done\",\"title\":\"sleepy\",\"project\":\"/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa3-gate-3.L28WDh/project\",\"workflow\":\"sleepy\",\"createdAt\":\"2026-12-12T12:11:51.812Z\",\"endedAt\":\"2026-12-12T12:11:59.937Z\",\"waits\":[],\"at\":[],\"result\":\"rested\"},{\"id\":\"20261212-071122-6d11\",\"status\":\"done\",\"title\":\"steer\",\"project\":\"/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa3-gate-3.L28WDh/project\",\"workflow\":\"steer\",\"createdAt\":\"2026-12-12T12:11:22.982Z\",\"endedAt\":\"2026-12-12T12:11:51.515Z\",\"waits\":[],\"at\":[],\"result\":\"KIWI-23396\"},{\"id\":\"20261212-071106-f8bd\",\"status\":\"done\",\"title\":\"broken\",\"project\":\"/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa3-gate-3.L28WDh/project\",\"workflow\":\"broken\",\"createdAt\":\"2026-12-12T12:11:06.252Z\",\"endedAt\":\"2026-12-12T12:11:06.633Z\",\"waits\":[],\"at\":[],\"result\":\"fixed\"},{\"id\":\"20261212-071048-43f0\",\"status\":\"failed\",\"title\":\"sleepy\",\"project\":\"/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa3-gate-3.L28WDh/failing\",\"workflow\":\"sleepy\",\"createdAt\":\"2026-12-12T12:10:48.712Z\",\"endedAt\":\"2026-12-12T12:10:48.936Z\",\"waits\":[],\"at\":[],\"reason\":\"The setup script .sous/scripts/setup.sh failed with exit code 1. Its output:\"},{\"id\":\"20261212-071048-9ec8\",\"status\":\"done\",\"title\":\"envy\",\"project\":\"/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa3-gate-3.L28WDh/project\",\"workflow\":\"envy\",\"createdAt\":\"2026-12-12T12:10:48.058Z\",\"endedAt\":\"2026-12-12T12:10:48.260Z\",\"waits\":[],\"at\":[],\"result\":\"color=teal in /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa3-gate-3.L28WDh/project\"},{\"id\":\"20261212-071047-8a63\",\"status\":\"done\",\"title\":\"asking\",\"project\":\"/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa3-gate-3.L28WDh/project\",\"workflow\":\"asking\",\"createdAt\":\"2026-12-12T12:10:47.789Z\",\"endedAt\":\"2026-12-12T12:11:00.925Z\",\"waits\":[],\"at\":[],\"result\":\"WORD: MANGO-20332\"},{\"id\":\"20261212-071047-10d7\",\"status\":\"done\",\"title\":\"asking\",\"project\":\"/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa3-gate-3.L28WDh/project\",\"workflow\":\"asking\",\"createdAt\":\"2026-12-12T12:10:47.521Z\",\"endedAt\":\"2026-12-12T12:10:55.744Z\",\"waits\":[],\"at\":[],\"result\":\"WORD: NONE\"},{\"id\":\"20261212-071047-489c\",\"status\":\"done\",\"title\":\"asking\",\"project\":\"/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa3-gate-3.L28WDh/project\",\"workflow\":\"asking\",\"createdAt\":\"2026-12-12T12:10:47.296Z\",\"endedAt\":\"2026-12-12T12:11:22.381Z\",\"waits\":[],\"at\":[],\"result\":\"WORD: PAPAYA-3049\"},{\"id\":\"20261212-071047-d5ca\",\"status\":\"done\",\"title\":\"note: PLUM-21579\",\"project\":\"/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa3-gate-3.L28WDh/project\",\"workflow\":\"note\",\"createdAt\":\"2026-12-12T12:10:47.083Z\",\"endedAt\":\"2026-12-12T12:11:16.174Z\",\"waits\":[],\"at\":[],\"result\":\"Shipped the note.\"}]"}]},"one":{"content":[{"type":"text","text":"{\"id\":\"20261212-071047-d5ca\",\"status\":\"done\",\"title\":\"note: PLUM-21579\",\"project\":\"/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa3-gate-3.L28WDh/project\",\"workflow\":\"note\",\"createdAt\":\"2026-12-12T12:10:47.083Z\",\"endedAt\":\"2026-12-12T12:11:16.174Z\",\"waits\":[],\"at\":[],\"result\":\"Shipped the note.\",\"folder\":\"/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa3-gate-3.L28WDh/home/worktrees/20261212-071047-d5ca\",\"place\":\"worktree\",\"branch\":\"sous/20261212-071047-d5ca\",\"inputs\":{\"word\":\"PLUM-21579\"},\"handsOff\":false,\"frame\":{\"path\":\"\",\"kind\":\"root\",\"workflow\":\"note\",\"ended\":true,\"steps\":[{\"id\":\"write\",\"kind\":\"agent\",\"avatar\":{\"shape\":\"hex\",\"color\":\"slate\"},\"harness\":\"claude\",\"model\":\"haiku\",\"effort\":\"low\",\"exits\":[{\"name\":\"gate\",\"to\":\"gate\",\"taken\":2}],\"state\":\"done\",\"entries\":[{\"path\":\"write.1\",\"entry\":1,\"state\":\"done\",\"startedAt\":\"2026-12-12T12:10:47.180Z\",\"endedAt\":\"2026-12-12T12:10:54.083Z\",\"exit\":\"gate\",\"message\":\"Saved.\",\"sessionId\":\"11a99159-9ba9-40ea-9c48-df92dac74c4b\",\"turns\":1,\"artifacts\":[{\"entry\":\"write.1\",\"file\":\"note.md\",\"path\":\"/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa3-gate-3.L28WDh/home/runs/20261212-071047-d5ca/steps/write/1/out/note.md\",\"bytes\":24,\"at\":\"2026-12-12T12:10:53.028Z\"}],\"scripts\":[],\"frames\":[]},{\"path\":\"write.2\",\"entry\":2,\"state\":\"done\",\"startedAt\":\"2026-12-12T12:11:08.269Z\",\"endedAt\":\"2026-12-12T12:11:14.259Z\",\"from\":\"gate.1\",\"exit\":\"gate\",\"message\":\"Saved.\",\"sessionId\":\"11a99159-9ba9-40ea-9c48-df92dac74c4b\",\"turns\":1,\"artifacts\":[{\"entry\":\"write.2\",\"file\":\"note.md\",\"path\":\"/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa3-gate-3.L28WDh/home/runs/20261212-071047-d5ca/steps/write/2/out/note.md\",\"bytes\":30,\"at\":\"2026-12-12T12:11:13.341Z\"}],\"scripts\":[],\"frames\":[]}]},{\"id\":\"gate\",\"kind\":\"approval\",\"exits\":[{\"name\":\"ship\",\"to\":\"finish\",\"taken\":1},{\"name\":\"redo\",\"to\":\"write\",\"taken\":1}],\"state\":\"done\",\"entries\":[{\"path\":\"gate.1\",\"entry\":1,\"state\":\"done\",\"startedAt\":\"2026-12-12T12:10:54.083Z\",\"endedAt\":\"2026-12-12T12:11:08.269Z\",\"from\":\"write.1\",\"exit\":\"redo\",\"message\":\"Write the word AGAIN-PLUM-21579 instead.\",\"turns\":0,\"artifacts\":[],\"scripts\":[],\"frames\":[]},{\"path\":\"gate.2\",\"entry\":2,\"state\":\"done\",\"startedAt\":\"2026-12-12T12:11:14.259Z\",\"endedAt\":\"2026-12-12T12:11:16.162Z\",\"from\":\"write.2\",\"exit\":\"ship\",\"turns\":0,\"artifacts\":[],\"scripts\":[],\"frames\":[]}]},{\"id\":\"finish\",\"kind\":\"script\",\"exits\":[{\"name\":\"done\",\"to\":\"done\",\"taken\":1}],\"state\":\"done\",\"entries\":[{\"path\":\"finish.1\",\"entry\":1,\"state\":\"done\",\"startedAt\":\"2026-12-12T12:11:16.163Z\",\"endedAt\":\"2026-12-12T12:11:16.172Z\",\"from\":\"gate.2\",\"exit\":\"done\",\"message\":\"Shipped the note.\",\"turns\":0,\"artifacts\":[],\"scripts\":[{\"entry\":\"finish.1\",\"phase\":\"step\",\"command\":\"echo \\\"Shipped the note.\\\"\",\"code\":0,\"ms\":6}],\"frames\":[]}]}]},\"events\":[{\"seq\":1,\"at\":\"2026-12-12T12:10:47.181Z\",\"kind\":\"entered\",\"frame\":\"\",\"entry\":\"write.1\",\"step\":\"write\",\"stepKind\":\"agent\"},{\"seq\":2,\"at\":\"2026-12-12T12:10:53.028Z\",\"kind\":\"handoff\",\"frame\":\"\",\"entry\":\"write.1\",\"exit\":\"gate\",\"to\":\"gate\",\"message\":\"Saved.\",\"artifacts\":[\"note.md\"]},{\"seq\":3,\"at\":\"2026-12-12T12:10:54.084Z\",\"kind\":\"entered\",\"frame\":\"\",\"entry\":\"gate.1\",\"step\":\"gate\",\"stepKind\":\"approval\",\"from\":\"write.1\",\"exit\":\"gate\"},{\"seq\":4,\"at\":\"2026-12-12T12:10:54.084Z\",\"kind\":\"approval\",\"frame\":\"\",\"entry\":\"gate.1\",\"text\":\"Read the note. Ship it, or send it back with a note.\",\"exits\":[\"ship\",\"redo\"],\"inputs\":[\"write/note.md\"]},{\"seq\":5,\"at\":\"2026-12-12T12:10:55.654Z\",\"kind\":\"status\",\"frame\":\"\",\"status\":\"waiting\"},{\"seq\":6,\"at\":\"2026-12-12T12:11:08.175Z\",\"kind\":\"approved\",\"frame\":\"\",\"entry\":\"gate.1\",\"exit\":\"redo\",\"note\":\"Write the word AGAIN-PLUM-21579 instead.\"},{\"seq\":7,\"at\":\"2026-12-12T12:11:08.270Z\",\"kind\":\"entered\",\"frame\":\"\",\"entry\":\"write.2\",\"step\":\"write\",\"stepKind\":\"agent\",\"from\":\"gate.1\",\"exit\":\"redo\"},{\"seq\":8,\"at\":\"2026-12-12T12:11:13.341Z\",\"kind\":\"handoff\",\"frame\":\"\",\"entry\":\"write.2\",\"exit\":\"gate\",\"to\":\"gate\",\"message\":\"Saved.\",\"artifacts\":[\"note.md\"]},{\"seq\":9,\"at\":\"2026-12-12T12:11:14.259Z\",\"kind\":\"entered\",\"frame\":\"\",\"entry\":\"gate.2\",\"step\":\"gate\",\"stepKind\":\"approval\",\"from\":\"write.2\",\"exit\":\"gate\"},{\"seq\":10,\"at\":\"2026-12-12T12:11:14.259Z\",\"kind\":\"approval\",\"frame\":\"\",\"entry\":\"gate.2\",\"text\":\"Read the note. Ship it, or send it back with a note.\",\"exits\":[\"ship\",\"redo\"],\"inputs\":[\"write/note.md\"]},{\"seq\":11,\"at\":\"2026-12-12T12:11:15.921Z\",\"kind\":\"status\",\"frame\":\"\",\"status\":\"waiting\"},{\"seq\":12,\"at\":\"2026-12-12T12:11:16.067Z\",\"kind\":\"approved\",\"frame\":\"\",\"entry\":\"gate.2\",\"exit\":\"ship\"},{\"seq\":13,\"at\":\"2026-12-12T12:11:16.163Z\",\"kind\":\"entered\",\"frame\":\"\",\"entry\":\"finish.1\",\"step\":\"finish\",\"stepKind\":\"script\",\"from\":\"gate.2\",\"exit\":\"ship\"},{\"seq\":14,\"at\":\"2026-12-12T12:11:16.171Z\",\"kind\":\"script\",\"frame\":\"\",\"entry\":\"finish.1\",\"phase\":\"step\",\"command\":\"echo \\\"Shipped the note.\\\"\",\"code\":0,\"ms\":6},{\"seq\":15,\"at\":\"2026-12-12T12:11:16.173Z\",\"kind\":\"status\",\"frame\":\"\",\"status\":\"done\"}],\"artifacts\":[{\"entry\":\"write.1\",\"file\":\"note.md\",\"path\":\"/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa3-gate-3.L28WDh/home/runs/20261212-071047-d5ca/steps/write/1/out/note.md\",\"bytes\":24,\"at\":\"2026-12-12T12:10:53.028Z\"},{\"entry\":\"write.2\",\"file\":\"note.md\",\"path\":\"/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa3-gate-3.L28WDh/home/runs/20261212-071047-d5ca/steps/write/2/out/note.md\",\"bytes\":30,\"at\":\"2026-12-12T12:11:13.341Z\"}],\"scripts\":[{\"entry\":\"finish.1\",\"phase\":\"step\",\"command\":\"echo \\\"Shipped the note.\\\"\",\"code\":0,\"ms\":6}],\"can\":{\"tell\":false,\"approve\":false,\"stop\":false,\"resume\":false,\"discard\":true}}"}]}}
+ok   the MCP client ends with 0: 0
+ok   tools/list names the twelve tools of 10.2: approve_run check_workflow get_run list_artifacts list_runs list_workflows read_artifact resume_run start_run stop_run tell_run wait_run
+ok   list_runs names the note run
+ok   get_run gives the note run, done
+ok   no tool answered with an error
+
+== serve --stop, serve --port --no-open, serve --stop
+--   $ node /Users/alexmaggioni/.paradev/worktrees/sous/steps-qa3/packages/cli2/dist/cli.js serve --stop  (exit 0)
+       The sous server at http://127.0.0.1:62279 is stopped. Its runs go on.
+ok   serve --stop exits 0: 0
+ok   the server 43795 stopped
+       Serving the page at http://127.0.0.1:62870
+       Ctrl-C stops it.
+ok   serve says where it serves the page
+ok   server.json names the new port: http://127.0.0.1:62870
+ok   the page answers on that port: 200
+--   $ node /Users/alexmaggioni/.paradev/worktrees/sous/steps-qa3/packages/cli2/dist/cli.js status 20261212-071047-d5ca --json  (exit 0)
+       {"id":"20261212-071047-d5ca","status":"done","title":"note: PLUM-21579","project":"/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa3-gate-3.L28WDh/project","workflow":"note","createdAt":"2026-12-12T12:10:47.083Z","endedAt":"2026-12-12T12:11:16.174Z","waits":[],"at":[],"result":"Shipped the note.","folder":"/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa3-gate-3.L28WDh/home/worktrees/20261212-071047-d5ca","place":"worktree","branch":"sous/20261212-071047-d5ca","inputs":{"word":"PLUM-21579"},"handsOff":false,"frame":{"path":"","kind":"root","workflow":"note","ended":true,"steps":[{"id":"write","kind":"agent","avatar":{"shape":"hex","color":"slate"},"harness":"claude","model":"haiku","effort":"low","exits":[{"name":"gate","to":"gate","taken":2}],"state":"done","entries":[{"path":"write.1","entry":1,"state":"done","startedAt":"2026-12-12T12:10:47.180Z","endedAt":"2026-12-12T12:10:54.083Z","exit":"gate","message":"Saved.","sessionId":"11a99159-9ba9-40ea-9c48-df92dac74c4b","turns":1,"artifacts":[{"entry":"write.1","file":"note.md","path":"/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa3-gate-3.L28WDh/home/runs/20261212-071047-d5ca/steps/write/1/out/note.md","bytes":24,"at":"2026-12-12T12:10:53.028Z"}],"scripts":[],"frames":[]},{"path":"write.2","entry":2,"state":"done","startedAt":"2026-12-12T12:11:08.269Z","endedAt":"2026-12-12T12:11:14.259Z","from":"gate.1","exit":"gate","message":"Saved.","sessionId":"11a99159-9ba9-40ea-9c48-df92dac74c4b","turns":1,"artifacts":[{"entry":"write.2","file":"note.md","path":"/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa3-gate-3.L28WDh/home/runs/20261212-071047-d5ca/steps/write/2/out/note.md","bytes":30,"at":"2026-12-12T12:11:13.341Z"}],"scripts":[],"frames":[]}]},{"id":"gate","kind":"approval","exits":[{"name":"ship","to":"finish","taken":1},{"name":"redo","to":"write","taken":1}],"state":"done","entries":[{"path":"gate.1","entry":1,"state":"done","startedAt":"2026-12-12T12:10:54.083Z","endedAt":"2026-12-12T12:11:08.269Z","from":"write.1","exit":"redo","message":"Write the word AGAIN-PLUM-21579 instead.","turns":0,"artifacts":[],"scripts":[],"frames":[]},{"path":"gate.2","entry":2,"state":"done","startedAt":"2026-12-12T12:11:14.259Z","endedAt":"2026-12-12T12:11:16.162Z","from":"write.2","exit":"ship","turns":0,"artifacts":[],"scripts":[],"frames":[]}]},{"id":"finish","kind":"script","exits":[{"name":"done","to":"done","taken":1}],"state":"done","entries":[{"path":"finish.1","entry":1,"state":"done","startedAt":"2026-12-12T12:11:16.163Z","endedAt":"2026-12-12T12:11:16.172Z","from":"gate.2","exit":"done","message":"Shipped the note.","turns":0,"artifacts":[],"scripts":[{"entry":"finish.1","phase":"step","command":"echo \"Shipped the note.\"","code":0,"ms":6}],"frames":[]}]}]},"events":[{"seq":1,"at":"2026-12-12T12:10:47.181Z","kind":"entered","frame":"","entry":"write.1","step":"write","stepKind":"agent"},{"seq":2,"at":"2026-12-12T12:10:53.028Z","kind":"handoff","frame":"","entry":"write.1","exit":"gate","to":"gate","message":"Saved.","artifacts":["note.md"]},{"seq":3,"at":"2026-12-12T12:10:54.084Z","kind":"entered","frame":"","entry":"gate.1","step":"gate","stepKind":"approval","from":"write.1","exit":"gate"},{"seq":4,"at":"2026-12-12T12:10:54.084Z","kind":"approval","frame":"","entry":"gate.1","text":"Read the note. Ship it, or send it back with a note.","exits":["ship","redo"],"inputs":["write/note.md"]},{"seq":5,"at":"2026-12-12T12:10:55.654Z","kind":"status","frame":"","status":"waiting"},{"seq":6,"at":"2026-12-12T12:11:08.175Z","kind":"approved","frame":"","entry":"gate.1","exit":"redo","note":"Write the word AGAIN-PLUM-21579 instead."},{"seq":7,"at":"2026-12-12T12:11:08.270Z","kind":"entered","frame":"","entry":"write.2","step":"write","stepKind":"agent","from":"gate.1","exit":"redo"},{"seq":8,"at":"2026-12-12T12:11:13.341Z","kind":"handoff","frame":"","entry":"write.2","exit":"gate","to":"gate","message":"Saved.","artifacts":["note.md"]},{"seq":9,"at":"2026-12-12T12:11:14.259Z","kind":"entered","frame":"","entry":"gate.2","step":"gate","stepKind":"approval","from":"write.2","exit":"gate"},{"seq":10,"at":"2026-12-12T12:11:14.259Z","kind":"approval","frame":"","entry":"gate.2","text":"Read the note. Ship it, or send it back with a note.","exits":["ship","redo"],"inputs":["write/note.md"]},{"seq":11,"at":"2026-12-12T12:11:15.921Z","kind":"status","frame":"","status":"waiting"},{"seq":12,"at":"2026-12-12T12:11:16.067Z","kind":"approved","frame":"","entry":"gate.2","exit":"ship"},{"seq":13,"at":"2026-12-12T12:11:16.163Z","kind":"entered","frame":"","entry":"finish.1","step":"finish","stepKind":"script","from":"gate.2","exit":"ship"},{"seq":14,"at":"2026-12-12T12:11:16.171Z","kind":"script","frame":"","entry":"finish.1","phase":"step","command":"echo \"Shipped the note.\"","code":0,"ms":6},{"seq":15,"at":"2026-12-12T12:11:16.173Z","kind":"status","frame":"","status":"done"}],"artifacts":[{"entry":"write.1","file":"note.md","path":"/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa3-gate-3.L28WDh/home/runs/20261212-071047-d5ca/steps/write/1/out/note.md","bytes":24,"at":"2026-12-12T12:10:53.028Z"},{"entry":"write.2","file":"note.md","path":"/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa3-gate-3.L28WDh/home/runs/20261212-071047-d5ca/steps/write/2/out/note.md","bytes":30,"at":"2026-12-12T12:11:13.341Z"}],"scripts":[{"entry":"finish.1","phase":"step","command":"echo \"Shipped the note.\"","code":0,"ms":6}],"can":{"tell":false,"approve":false,"stop":false,"resume":false,"discard":true}}
+ok   a command uses the server of sous2 serve: done
+ok   and starts no other: server.json's pid is serve's: 55433
+--   $ node /Users/alexmaggioni/.paradev/worktrees/sous/steps-qa3/packages/cli2/dist/cli.js serve --stop  (exit 0)
+       The sous server at http://127.0.0.1:62870 is stopped. Its runs go on.
+ok   serve --stop exits 0: 0
+ok   sous2 serve itself ends with 0 when stopped: 0
+ok   the port 62870 is free
+--   $ node /Users/alexmaggioni/.paradev/worktrees/sous/steps-qa3/packages/cli2/dist/cli.js serve --stop  (exit 0)
+       No sous server runs for the home /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa3-gate-3.L28WDh/home.
+ok   serve --stop with no server exits 0: 0
+ok   and says no server runs
+
+== skill, on a home of the world
+--   $ env HOME=/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa3-gate-3.L28WDh/skill-home CLAUDE_CONFIG_DIR=/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa3-gate-3.L28WDh/skill-home/.claude node /Users/alexmaggioni/.paradev/worktrees/sous/steps-qa3/packages/cli2/dist/cli.js skill status  (exit 0)
+       Claude Code: none, it would be /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa3-gate-3.L28WDh/skill-home/.claude/skills/sous2
+       Codex: none, it would be /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa3-gate-3.L28WDh/skill-home/.agents/skills/sous2
+ok   skill status exits 0: 0
+--   $ env HOME=/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa3-gate-3.L28WDh/skill-home CLAUDE_CONFIG_DIR=/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa3-gate-3.L28WDh/skill-home/.claude node /Users/alexmaggioni/.paradev/worktrees/sous/steps-qa3/packages/cli2/dist/cli.js skill install  (exit 0)
+       The sous2 skill of sous 0.2.0 is installed:
+         Claude Code: /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa3-gate-3.L28WDh/skill-home/.claude/skills/sous2
+         Codex: /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa3-gate-3.L28WDh/skill-home/.agents/skills/sous2
+       A session that starts from now on loads it.
+ok   skill install exits 0: 0
+ok   it copied the skill for Claude Code
+ok   it copied the skill for Codex
+--   $ env HOME=/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa3-gate-3.L28WDh/skill-home CLAUDE_CONFIG_DIR=/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa3-gate-3.L28WDh/skill-home/.claude node /Users/alexmaggioni/.paradev/worktrees/sous/steps-qa3/packages/cli2/dist/cli.js skill status --json  (exit 0)
+       {"version":"0.2.0","places":[{"program":"claude","place":"/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa3-gate-3.L28WDh/skill-home/.claude/skills/sous2","held":"copy","version":"0.2.0","target":null,"stale":false},{"program":"codex","place":"/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa3-gate-3.L28WDh/skill-home/.agents/skills/sous2","held":"copy","version":"0.2.0","target":null,"stale":false}]}
+ok   skill status --json exits 0: 0
+ok   skill status --json prints JSON
+ok   it says installed, with the version
+--   $ env HOME=/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa3-gate-3.L28WDh/skill-home CLAUDE_CONFIG_DIR=/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa3-gate-3.L28WDh/skill-home/.claude node /Users/alexmaggioni/.paradev/worktrees/sous/steps-qa3/packages/cli2/dist/cli.js skill uninstall  (exit 0)
+       The sous2 skill is removed from /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa3-gate-3.L28WDh/skill-home/.claude/skills/sous2 and /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa3-gate-3.L28WDh/skill-home/.agents/skills/sous2.
+ok   skill uninstall exits 0: 0
+ok   it removed both copies
+
+== doctor, on this machine
+--   a sous2 skill in the real skills folders before: no
+--   $ node /Users/alexmaggioni/.paradev/worktrees/sous/steps-qa3/packages/cli2/dist/cli.js doctor  (exit 1)
+       git: ok
+       Node.js: ok
+       Claude Code: ok
+       Codex: ok
+       Home: ok
+       Server: ok
+       Skill: The sous2 skill is not installed for Claude Code. The sous2 skill is not installed for Codex. Run sous2 skill install.
+ok   doctor: git: ok
+ok   doctor: Node.js: ok
+ok   doctor: Claude Code: ok
+ok   doctor: Home: ok
+ok   doctor: Server: ok
+ok   with no skill, doctor exits 1: 1
+ok   and names the skill, with the fix
+--   $ node /Users/alexmaggioni/.paradev/worktrees/sous/steps-qa3/packages/cli2/dist/cli.js skill install  (exit 0)
+       The sous2 skill of sous 0.2.0 is installed:
+         Claude Code: /Users/alexmaggioni/.local/share/ccam/profiles/personal/skills/sous2
+         Codex: /Users/alexmaggioni/.agents/skills/sous2
+       A session that starts from now on loads it.
+ok   skill install exits 0: 0
+--   $ node /Users/alexmaggioni/.paradev/worktrees/sous/steps-qa3/packages/cli2/dist/cli.js doctor  (exit 0)
+       git: ok
+       Node.js: ok
+       Claude Code: ok
+       Codex: ok
+       Home: ok
+       Server: ok
+       Skill: ok
+ok   with the skill, doctor exits 0: 0
+ok   doctor: Skill: ok
+--   $ node /Users/alexmaggioni/.paradev/worktrees/sous/steps-qa3/packages/cli2/dist/cli.js doctor --json  (exit 0)
+       {"ok":true,"checks":[{"name":"git","state":"ok","text":"ok"},{"name":"Node.js","state":"ok","text":"ok"},{"name":"Claude Code","state":"ok","text":"ok"},{"name":"Codex","state":"ok","text":"ok"},{"name":"Home","state":"ok","text":"ok"},{"name":"Server","state":"ok","text":"ok"},{"name":"Skill","state":"ok","text":"ok"}]}
+ok   doctor --json prints JSON
+--   $ node /Users/alexmaggioni/.paradev/worktrees/sous/steps-qa3/packages/cli2/dist/cli.js skill uninstall  (exit 0)
+       The sous2 skill is removed from /Users/alexmaggioni/.local/share/ccam/profiles/personal/skills/sous2 and /Users/alexmaggioni/.agents/skills/sous2.
+ok   skill uninstall exits 0: 0
+ok   the real skills folders hold no sous2 again
+
+gate-3 passed: 166 checks

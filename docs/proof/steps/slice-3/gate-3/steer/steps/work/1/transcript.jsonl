@@ -1,0 +1,7 @@
+{"turn":1,"role":"user","kind":"text","text":"Run the shell command `perl -e \"sleep 20\"; echo slept` with your Bash tool, in the foreground, and wait for it to end. Then call the tool handoff with the message first-word. If the person sends you a message with another word before you hand off, hand off with that word instead.\n","at":1797077483100}
+{"turn":1,"role":"assistant","kind":"toolCall","text":"{\"command\":\"perl -e \\\"sleep 20\\\"; echo slept\",\"description\":\"Sleep 20 seconds then echo slept\"}","toolName":"Bash","at":1797077486652}
+{"turn":1,"role":"tool","kind":"toolResult","text":"slept","at":1797077507522}
+{"turn":1,"role":"user","kind":"text","text":"Hand off with the word KIWI-23396 instead of first-word.","at":1797077507595}
+{"turn":1,"role":"assistant","kind":"toolCall","text":"{\"message\":\"KIWI-23396\"}","toolName":"mcp__sous__handoff","at":1797077508584}
+{"turn":1,"role":"tool","kind":"toolResult","text":"Handed off. This was the last step, so the run ends with your message as its result. End your turn now.","at":1797077508679}
+{"turn":1,"role":"assistant","kind":"text","text":"Handed off with `KIWI-23396`, as you asked mid-turn. The sleep command ran in the foreground and printed `slept`, so the step is done.","at":1797077509885}

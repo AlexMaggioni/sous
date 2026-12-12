@@ -1,0 +1,5 @@
+$ node /Users/alexmaggioni/.paradev/worktrees/sous/steps-qa3/packages/cli2/dist/cli.js log 20261212-071151-c80c -f
+#1  2026-12-12T12:11:51.904Z  entered rest.1
+#2  2026-12-12T12:11:59.931Z  script step sleep 8 && echo rested of rest.1, exit 0 in 8021 ms
+#3  2026-12-12T12:11:59.937Z  status done
+(exit 0)

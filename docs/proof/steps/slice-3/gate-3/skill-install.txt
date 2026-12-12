@@ -1,0 +1,6 @@
+$ env HOME=/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa3-gate-3.L28WDh/skill-home CLAUDE_CONFIG_DIR=/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa3-gate-3.L28WDh/skill-home/.claude node /Users/alexmaggioni/.paradev/worktrees/sous/steps-qa3/packages/cli2/dist/cli.js skill install
+The sous2 skill of sous 0.2.0 is installed:
+  Claude Code: /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa3-gate-3.L28WDh/skill-home/.claude/skills/sous2
+  Codex: /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa3-gate-3.L28WDh/skill-home/.agents/skills/sous2
+A session that starts from now on loads it.
+(exit 0)

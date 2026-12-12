@@ -1,0 +1,25 @@
+{
+  "seen": 0,
+  "frames": {
+    "": {
+      "counts": {
+        "say": 1
+      },
+      "extra": {},
+      "sessions": {},
+      "ended": {
+        "message": "hello from gate 1",
+        "entry": "say.1"
+      }
+    }
+  },
+  "outbox": [
+    {
+      "seq": 3,
+      "at": "2026-12-12T11:45:29.070Z",
+      "kind": "status",
+      "frame": "",
+      "status": "done"
+    }
+  ]
+}

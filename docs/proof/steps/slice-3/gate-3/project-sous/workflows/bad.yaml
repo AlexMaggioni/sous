@@ -1,0 +1,5 @@
+name: bad
+steps:
+  - id: one
+    prompt: Say hi.
+    colour: blue

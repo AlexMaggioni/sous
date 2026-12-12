@@ -1,0 +1,4 @@
+{"turn":1,"role":"user","kind":"text","text":"Call the tool handoff now, with the message cherry, and nothing else.\n","at":1797076108801}
+{"turn":1,"role":"assistant","kind":"toolCall","text":"{\"message\":\"cherry\"}","toolName":"mcp__sous__handoff","at":1797076112293}
+{"turn":1,"role":"tool","kind":"toolResult","text":"Handed off. This was the last step, so the run ends with your message as its result. End your turn now.","at":1797076112371}
+{"turn":1,"role":"assistant","kind":"text","text":"Handed off with the message \"cherry\", as instructed.","at":1797076113032}
