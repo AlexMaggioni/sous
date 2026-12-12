@@ -194,7 +194,7 @@ export interface StepResult {
   subagents?: Array<{ id: string; type?: string; description?: string; ended?: "completed" | "failed" | "stopped" }>;
   /**
    * How many stops the stop hook refused: at most one per turn the program ran in this step, so at
-   * most 1 + ownTurns + the turns that tells sent during a hold started.
+   * most 1 + ownTurns + the turns that tells started.
    */
   refusedStops?: number;
   /**

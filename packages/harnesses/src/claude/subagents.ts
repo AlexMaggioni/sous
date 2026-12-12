@@ -53,8 +53,6 @@ export class Subagents {
   private others = new Set<string>();
   /** A background subagent stopped running since the program's last turn began. */
   private stopped = false;
-  /** One of the program's turns ended while a subagent ran, so the step's turn was held past a result. */
-  private held = false;
   /** A subagent ran in the background during the step's turn. */
   private background = false;
 
@@ -103,21 +101,17 @@ export class Subagents {
     this.stopped = false;
   }
 
-  /** One of the program's turns ended with its result. */
-  turnEnded(): void {
-    if (this.holds()) this.held = true;
-  }
-
   /**
    * The step's turn has ended by itself. inTurn: one of the program's turns runs. answered: a
    * result named the step's prompt. told: a tell went in and neither a result nor its end came.
-   * A tell sent while the turn was held starts a turn of its own, which belongs to the step.
+   * Claude Code runs a tell that no turn read as a turn of its own after the result, so the step
+   * reads on until that turn's result: the turn and its calls belong to the step.
    * stopped: the step was stopped while the turn read on. The SDK reads on for a while after a
    * stop, so a background subagent may end and the program's own turn run after it. Once a
    * subagent ran in the background, a stopped turn never ends by itself, and the step is stopped.
    */
   settled(inTurn: boolean, answered: boolean, told: boolean, stopped = false): boolean {
-    return !inTurn && !this.holds() && answered && !(this.held && told) && !(stopped && this.background);
+    return !inTurn && !this.holds() && answered && !told && !(stopped && this.background);
   }
 
   /**
