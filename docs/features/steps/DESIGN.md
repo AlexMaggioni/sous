@@ -2293,9 +2293,12 @@ Gate 10 of slice 1 reads each plan from a run whose project setup fails on purpo
 has no `plan` command. Every check on the settings is unchanged. The Codex parts of slice 1's
 gates 2 and 11 and of slice 2's gate 2 still wait for the limit.
 
-QA found two faults that no gate names. Ticket 9b fixes them:
+QA found two faults that no gate names. Ticket 9b fixed them, landed at 3816f781 after three
+review rounds:
 
 - The packed `@sous-run/cli2` carries no page, so an installed `sous2` answers 503 on `GET /`.
   9.1 says the packed CLI finds the page's build in its own package.
-- `{{ inputs.word }}` in a prompt passes `check` and reaches the agent unchanged. Only `{{word}}`
-  is replaced (decision 113).
+- `{{ inputs.word }}` in a prompt passed `check` and reached the agent unchanged. Only `{{word}}`
+  is replaced. `check` now names it (decision 113). An installed `sous2` serves the page, which
+  `packages/cli2/test/pack.test.ts` proves when run alone with `SOUS_PACK=1`, since it installs
+  from the npm registry.
