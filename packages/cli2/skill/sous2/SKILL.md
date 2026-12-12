@@ -155,7 +155,7 @@ workflow with a problem does not start.
 `sous2 mcp` is an MCP server over stdio with the same actions as tools: `list_workflows`,
 `check_workflow`, `start_run`, `list_runs`, `get_run`, `wait_run`, `tell_run`, `approve_run`,
 `stop_run`, `resume_run`, `list_artifacts` and `read_artifact`. Add it once with
-`claude mcp add sous -- sous2 mcp`. `wait_run` waits 60 seconds unless you give
+`claude mcp add sous2 -- sous2 mcp`. `wait_run` waits 60 seconds unless you give
 `timeout_seconds`, up to 600, so call it again while the status is `running`.
 
 ## When something goes wrong

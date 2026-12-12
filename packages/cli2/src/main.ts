@@ -58,7 +58,7 @@ Options:
 
 wait and run --wait exit 0 when the run is done, 1 when it failed, 2 on a wrong call, 3 when it waits for you, 4 when it was stopped, 5 when the timeout passed and 6 when it is blocked.
 
-The tools of sous2 mcp: ${joined(MCP_TOOLS.map((tool) => tool.name))}. Claude Code adds it with: claude mcp add sous -- sous2 mcp
+The tools of sous2 mcp: ${joined(MCP_TOOLS.map((tool) => tool.name))}. Claude Code adds it with: claude mcp add sous2 -- sous2 mcp
 
 The home is SOUS_HOME, else ~/.sous2. A command that calls the server starts it in the background when none answers.`;
 

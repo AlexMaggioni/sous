@@ -1,5 +1,5 @@
 // sous2 mcp (design 10.2): an MCP server over stdio, one JSON-RPC message per line, for an outside
-// agent, such as one added with `claude mcp add sous -- sous2 mcp`. It answers initialize, ping,
+// agent, such as one added with `claude mcp add sous2 -- sous2 mcp`. It answers initialize, ping,
 // tools/list and tools/call. Each tool is one or two calls of the API through the SDK's client,
 // which starts the server at the first tool call. A failed call is a tool result with isError and
 // the API's sentence.
