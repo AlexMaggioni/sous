@@ -310,7 +310,7 @@ const STATE_ICONS: Record<StateWord, () => ReactNode> = {
   idle: IdleIcon,
 };
 
-/** The icon of a state of the run view. Running spins, waiting is the copper dot, blocked a copper bar. */
+/** The icon of a state of the run view. Running spins, waiting is the copper dot, and blocked a red bar in a red ring, red as failed is. */
 export function StateIcon({ state }: { state: StateWord }) {
   const Icon = STATE_ICONS[state];
   return <Icon />;

@@ -3,12 +3,17 @@ import { type KeyboardEvent, useState } from "react";
 import { useApproveRun, useTellRun } from "../api/run-queries.ts";
 import { WaitingIcon } from "../ui/icons.tsx";
 import { useToast } from "../ui/toast.tsx";
-import { clipWhen } from "./layout.ts";
+import { clipWhen, whenAfter } from "./layout.ts";
 import { ArtifactList, EntryAvatar } from "./parts.tsx";
 
 // The box under the run's thread. It answers the question that waits, or shows the approval that
 // waits with one button per exit and a note. With several waiting, it says which entry it answers
 // and lets the reader pick another. Otherwise it writes to an entry at work, as sous tell does.
+// On a run at rest, stopped, blocked, failed or interrupted, it leaves a message for when the run
+// resumes, with no entry, and the engine keeps it for the run's current entry (decision 85).
+
+/** The statuses of a run at rest, whose box keeps a message for when the run resumes. */
+const AT_REST: ReadonlySet<RunView["status"]> = new Set(["stopped", "blocked", "failed", "interrupted"]);
 
 /** A step panel's Message: the entry the box writes to, and a count that changes with each click. */
 export interface Aim {
@@ -64,6 +69,7 @@ export function RunBox({ run, aim }: { run: RunView; aim: Aim | null }) {
   const after = { onSuccess: () => setText(""), onError: (error: Error) => toast(error.message) };
   const wait = writeTo ? undefined : (run.waits.find((each) => each.entry === picked) ?? run.waits[0]);
   const target = writeTo ?? run.at[0];
+  const atRest = !wait && AT_REST.has(run.status);
 
   if (!wait && !run.can.tell) {
     return <div className="composer-done">{run.status === "done" ? "The run is done, so the box is closed." : "No entry can take a message now."}</div>;
@@ -73,7 +79,7 @@ export function RunBox({ run, aim }: { run: RunView; aim: Aim | null }) {
     const said = text.trim();
     if (!said || busy) return;
     if (wait?.kind === "question") telling.mutate({ text: said, entry: wait.entry }, after);
-    else if (!wait) telling.mutate(target ? { text: said, entry: target } : { text: said }, after);
+    else if (!wait) telling.mutate(target && !atRest ? { text: said, entry: target } : { text: said }, after);
   };
   const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
     if (event.nativeEvent.isComposing) return;
@@ -115,7 +121,7 @@ export function RunBox({ run, aim }: { run: RunView; aim: Aim | null }) {
               type="button"
               className="btn ink sm"
               data-exit={exit.name}
-              title={exit.when ? `${exit.name}: ${exit.when}` : `${exit.name}, to ${exit.to}`}
+              title={`${exit.name} to ${exit.to}${exit.when ? whenAfter(exit.when) : ""}`}
               disabled={busy}
               onClick={() => approving.mutate({ entry: wait.entry, exit: exit.name, ...(note ? { note } : {}) }, after)}
             >
@@ -153,6 +159,23 @@ export function RunBox({ run, aim }: { run: RunView; aim: Aim | null }) {
     );
   }
 
+  const sendButton = (
+    <button type="button" className="btn ink sm" disabled={busy} onClick={send}>
+      Send
+    </button>
+  );
+  if (atRest) {
+    return (
+      <div className="composer" id="composer">
+        {textarea("Leave a message for when the run resumes.", "Message")}
+        <div className="c-foot">
+          <span className="hint">sous keeps it and sends it to the step's agent when the run resumes.</span>
+          {sendButton}
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="composer" id="composer">
       <div className="to-row">
@@ -163,9 +186,7 @@ export function RunBox({ run, aim }: { run: RunView; aim: Aim | null }) {
       {textarea("Steer the agent at work.", "Message")}
       <div className="c-foot">
         <span className="hint">It reaches the agent at its next tool call.</span>
-        <button type="button" className="btn ink sm" disabled={busy} onClick={send}>
-          Send
-        </button>
+        {sendButton}
       </div>
     </div>
   );

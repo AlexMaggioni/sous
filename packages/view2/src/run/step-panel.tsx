@@ -1,7 +1,6 @@
 import type { EntryView, RunView, ScriptView, StepView } from "@sous-run/sdk";
 import { Link } from "@tanstack/react-router";
 import { useId } from "react";
-import { useOpenEntry } from "../api/run-queries.ts";
 import { formatDuration, modelText, programName } from "../format.ts";
 import { CardPanel, controlOf, useCardPlace } from "../member/card-panel.tsx";
 import { CardHead } from "../member/head.tsx";
@@ -9,16 +8,16 @@ import { CheckIcon, StateIcon } from "../ui/icons.tsx";
 import { Markdown } from "../ui/markdown.tsx";
 import { focusQuiet } from "../ui/panel.ts";
 import { RelativeTime } from "../ui/relative-time.tsx";
-import { TOASTS, useToast } from "../ui/toast.tsx";
-import { CopyButton } from "../ui/copy.tsx";
 import { visibleLines } from "../visible.ts";
+import { JoinActions } from "./join.tsx";
+import { whenAfter } from "./layout.ts";
 import { activePaths, entriesWord, type Found, findEntry, lastOf, receivedOf, shownEntry } from "./model.ts";
 import { ArtifactLinks, EntryAvatar } from "./parts.tsx";
 
 // The panel of a step, opened by a click on its box: its settings and exits, then each entry with
 // the message it received, its handoff message, its scripts with their exit codes and output, its
 // artifacts and a link to its transcript. Message aims the box at the step's entry, and Join opens
-// the entry's session in a terminal app, as a member's card did.
+// the entry's session in a terminal app, as a member's card did (join.tsx).
 
 /** What a step's entry says it handed on: a handoff message, a script's output, or a note. */
 const MESSAGE_LABEL: Record<StepView["kind"], string> = {
@@ -29,17 +28,26 @@ const MESSAGE_LABEL: Record<StepView["kind"], string> = {
   parallel: "Result",
 };
 
-/** The output of a handoff script that refused the handoff: the text of the refused event. */
-function refusedText(run: RunView, entry: string, script: ScriptView): string | undefined {
-  if (script.phase !== "handoff" || script.code === 0) return undefined;
-  const refused = lastOf(run.events, (event) => event.kind === "refused" && event.entry === entry && event.why === "script");
-  return refused?.kind === "refused" ? refused.text : undefined;
+/**
+ * The output of each handoff script of `entry` that refused the handoff, by its index in `scripts`:
+ * the text of its own refused event. The nth script that refused goes with the nth refused event
+ * of the entry whose why is "script", as both come in the order they happened.
+ */
+function refusedTexts(run: RunView, entry: string, scripts: readonly ScriptView[]): Map<number, string> {
+  const texts = run.events.flatMap((event) => (event.kind === "refused" && event.entry === entry && event.why === "script" ? [event.text] : []));
+  const found = new Map<number, string>();
+  let next = 0;
+  scripts.forEach((script, index) => {
+    if (script.phase !== "handoff" || script.code === 0) return;
+    const text = texts[next++];
+    if (text !== undefined) found.set(index, text);
+  });
+  return found;
 }
 
 /** One script that ran for an entry: its command, exit code and time, and its output or problems. */
-function ScriptLine({ run, entry, script }: { run: RunView; entry: string; script: ScriptView }) {
+function ScriptLine({ script, output }: { script: ScriptView; output: string | undefined }) {
   const ok = script.code === 0 && !script.problems?.length;
-  const output = refusedText(run, entry, script);
   return (
     <li className="script-l" data-code={script.code}>
       <span className={ok ? "ok" : "bad"}>{ok ? <CheckIcon /> : <StateIcon state="failed" />}</span>
@@ -70,6 +78,7 @@ function exitInto(run: RunView, entry: EntryView): string | undefined {
 function EntrySection({ run, step, entry }: { run: RunView; step: StepView; entry: EntryView }) {
   const received = receivedOf(run, entry);
   const into = exitInto(run, entry);
+  const refused = refusedTexts(run, entry.path, entry.scripts);
   return (
     <section className="entry-sec" data-entry={entry.path} aria-label={`Entry ${entry.path}`}>
       <div className="entry-h">
@@ -117,7 +126,7 @@ function EntrySection({ run, step, entry }: { run: RunView; step: StepView; entr
           <div className="lbl">Scripts</div>
           <ul className="scripts">
             {entry.scripts.map((script, index) => (
-              <ScriptLine key={`${script.command}-${index}`} run={run} entry={entry.path} script={script} />
+              <ScriptLine key={`${script.command}-${index}`} script={script} output={refused.get(index)} />
             ))}
           </ul>
         </div>
@@ -137,12 +146,9 @@ function EntrySection({ run, step, entry }: { run: RunView; step: StepView; entr
   );
 }
 
-/** Message and Join for the entry the step shows. */
-function Actions({ run, entry, onMessage }: { run: RunView; entry: EntryView; onMessage: (entry: string) => void }) {
-  const opening = useOpenEntry(run.id);
-  const toast = useToast();
+/** Message and Join for the entry the step shows. The Open with menu stays inside `boundary`. */
+function Actions({ run, entry, boundary, onMessage }: { run: RunView; entry: EntryView; boundary: Element | null; onMessage: (entry: string) => void }) {
   const waits = run.waits.some((wait) => wait.entry === entry.path);
-  const command = `sous join ${run.id} ${entry.path}`;
   return (
     <div className="pop-actions">
       {run.can.tell || waits ? (
@@ -150,14 +156,7 @@ function Actions({ run, entry, onMessage }: { run: RunView; entry: EntryView; on
           Message
         </button>
       ) : null}
-      {entry.sessionId ? (
-        <>
-          <button type="button" className="btn ink" disabled={opening.isPending} onClick={() => opening.mutate(entry.path, { onError: (error) => toast(error.message) })}>
-            Join
-          </button>
-          <CopyButton text={command} label="Copy the join command" done={TOASTS.command} />
-        </>
-      ) : null}
+      {entry.sessionId ? <JoinActions run={run.id} entry={entry.path} boundary={boundary} /> : null}
     </div>
   );
 }
@@ -211,7 +210,7 @@ export function StepPanel(props: { run: RunView; found: Found; anchor: string; e
                 {step.exits.map((exit) => (
                   <li key={exit.name}>
                     <span className="mono">{exit.name}</span> to <span className="mono">{exit.to}</span>
-                    {exit.when ? <span className="muted">, when {exit.when}</span> : null}
+                    {exit.when ? <span className="muted">{whenAfter(exit.when)}</span> : null}
                   </li>
                 ))}
               </ul>
@@ -224,7 +223,7 @@ export function StepPanel(props: { run: RunView; found: Found; anchor: string; e
       ) : (
         <p className="muted pop-sec">No entry yet. It starts when an exit leads to it.</p>
       )}
-      {shown && step.kind === "agent" ? <Actions run={run} entry={shown} onMessage={onMessage} /> : null}
+      {shown && step.kind === "agent" ? <Actions run={run} entry={shown} boundary={place.boundary} onMessage={onMessage} /> : null}
     </CardPanel>
   );
 }

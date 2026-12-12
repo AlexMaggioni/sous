@@ -121,7 +121,11 @@ export const useDiscarding = (id: string): boolean => useIsMutating({ mutationKe
 /** Drops the run of `id` from the cache, once the page left it after its discard. */
 export const forgetRun = (queries: QueryClient, id: string) => queries.removeQueries({ queryKey: runViewQuery(id).queryKey });
 
-/** POST /runs/<id>/open: opens `sous join` for an entry in the first terminal app the server finds. */
+/** GET /join-apps: the terminal apps the server found on this machine. They do not change while it runs. */
+export const joinAppsQuery = () => queryOptions({ queryKey: ["join-apps"], queryFn: () => sous.joinApps(), staleTime: Infinity });
+
+/** POST /runs/<id>/open: opens `sous join` for an entry in a terminal app. A join may hold the entry, so the run reads again. */
 export function useOpenEntry(id: string) {
-  return useMutation({ mutationFn: (entry: string) => sous.runs.open(id, { entry }) });
+  const queries = useQueryClient();
+  return useMutation({ mutationFn: (body: { entry: string; app: string }) => sous.runs.open(id, body), onSettled: () => readAgain(queries, id) });
 }

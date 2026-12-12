@@ -68,6 +68,12 @@ const NW = 212;
 /** An exit's `when` as its label shows it: cut to 24 characters. The label's title holds it whole. */
 export const clipWhen = (when: string): string => (when.length > 24 ? `${when.slice(0, 23).trimEnd()}\u2026` : when);
 
+/**
+ * An exit's `when` as it follows "<name> to <step>": a sentence, which starts with a capital, as
+ * its own sentence, and any other as a clause, as in "ship to verify, when the tests pass".
+ */
+export const whenAfter = (when: string): string => (/^\p{Lu}/u.test(when) ? `. ${when}` : `, when ${when}`);
+
 /** The count an edge shows: how many times the run took any of its exits. */
 export const takenOf = (exits: readonly ExitView[]): number => exits.reduce((n, exit) => n + exit.taken, 0);
 

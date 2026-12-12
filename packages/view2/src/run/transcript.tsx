@@ -5,7 +5,7 @@ import { useId, useLayoutEffect, useRef, useState } from "react";
 import { runViewQuery, useTranscript } from "../api/run-queries.ts";
 import { ChevRightIcon, StateIcon } from "../ui/icons.tsx";
 import { Markdown } from "../ui/markdown.tsx";
-import { visibleLines } from "../visible.ts";
+import { visible, visibleLines } from "../visible.ts";
 import { findEntry, stepOfEntry } from "./model.ts";
 
 // The transcript view of /runs/$id/transcript?entry=<path>: one entry's history. The agent's text
@@ -48,8 +48,8 @@ function Fold({ className, label, text, error }: { className: string; label: str
             <StateIcon state="failed" />
           </span>
         ) : null}
-        <span className="t-name">{label}</span>
-        <span className="t-one">{oneLine(text)}</span>
+        <span className="t-name">{visible(label)}</span>
+        <span className="t-one">{visible(oneLine(text))}</span>
       </button>
       {open ? (
         <pre className="out" id={id}>
@@ -93,7 +93,7 @@ function Subagent({ name, lines }: { name: string; lines: TranscriptLine[] }) {
         <span className="chev">
           <ChevRightIcon />
         </span>
-        <span className="t-name">Subagent {name}</span>
+        <span className="t-name">Subagent {visible(name)}</span>
         <span className="t-one">{lines.length === 1 ? "1 line" : `${lines.length} lines`}</span>
       </button>
       {open ? (

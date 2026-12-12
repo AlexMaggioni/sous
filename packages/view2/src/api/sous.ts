@@ -4,10 +4,6 @@ import type {
   ArtifactQuery,
   ArtifactView,
   Empty,
-  EventsQuery,
-  EventView,
-  Join,
-  JoinQuery,
   OpenRequest,
   ResumeRequest,
   RunView,
@@ -17,8 +13,8 @@ import type {
 } from "@sous-run/sdk";
 
 // The page's calls to the sous API under /api/v1 (design 9.3). The methods have the names of the
-// client of @sous-run/sdk (design 10.3), so the page can swap this file for that client in one
-// change. join and open are two more, for the page's Join.
+// client of @sous-run/sdk (design 10.3 and decision 83), so the page can swap this file for that
+// client in one change. It has only the calls the page makes.
 
 /** A call the server refused: its sentence, from the `{ error }` body, and the HTTP status. */
 export class SousError extends Error {
@@ -67,20 +63,26 @@ async function json<T>(method: "GET" | "POST" | "DELETE", path: string, body?: u
 
 const runPath = (id: string) => `/runs/${encodeURIComponent(id)}`;
 
+/** The answer of GET /join-apps (design 9.3): each terminal app's id, for open, and its name. */
+interface JoinApps {
+  apps: { id: string; name: string }[];
+}
+
 /** The calls the page makes, one method per call of design 9.3. */
 export const sous = {
   runs: {
     get: (id: string) => json<RunView>("GET", runPath(id)),
-    events: (id: string, query: EventsQuery = {}) => json<EventView[]>("GET", `${runPath(id)}/events${search({ ...query })}`),
     tell: (id: string, body: TellRequest) => json<Empty>("POST", `${runPath(id)}/tell`, body),
     approve: (id: string, body: ApproveRequest = {}) => json<Empty>("POST", `${runPath(id)}/approve`, body),
     stop: (id: string) => json<Empty>("POST", `${runPath(id)}/stop`, {}),
     resume: (id: string, body: ResumeRequest = {}) => json<Empty>("POST", `${runPath(id)}/resume`, body),
     discard: (id: string) => json<Empty>("DELETE", runPath(id)),
     transcript: (id: string, query: TranscriptQuery) => json<TranscriptLine[]>("GET", `${runPath(id)}/transcript${search({ ...query })}`),
-    join: (id: string, query: JoinQuery = {}) => json<Join>("GET", `${runPath(id)}/join${search({ ...query })}`),
-    open: (id: string, body: OpenRequest = {}) => json<Empty>("POST", `${runPath(id)}/open`, body),
+    /** Opens `sous join` for an entry in a terminal app, one that joinApps listed. */
+    open: (id: string, body: Required<OpenRequest>) => json<Empty>("POST", `${runPath(id)}/open`, body),
   },
+  /** The terminal apps sous can open on this machine. They do not change while the server runs. */
+  joinApps: () => json<JoinApps>("GET", "/join-apps"),
   artifacts: {
     list: (id: string) => json<ArtifactView[]>("GET", `${runPath(id)}/artifacts`),
     /** The file of an artifact, with the content type the server sent. */

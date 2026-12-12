@@ -73,8 +73,9 @@ function spaceBlocks(children: MdNode[], isBlock: (child: MdNode) => boolean): v
  * under the block before it only when the source has a blank line between them, else it touches it,
  * in the root, in a blockquote and in a list item, and so does a list's item after the item before
  * it. The first block sits at the top, and no block adds space under it. A heading is the text's own
- * size, in bold. A list that no list item holds has no left padding and its markers inside, so its
- * marker starts at the paragraph's left edge and a wrapped line goes back to that edge. A nested
+ * size, at weight 500, as every bold word of the page is (decision 86). A list that no list item
+ * holds has no left padding and its markers inside, so its marker starts at the paragraph's left
+ * edge and a wrapped line goes back to that edge. A nested
  * list indents 2ch under its item. A ul's marker is "- " and an ol's is a number. A task list item
  * shows its checkbox and no marker. A list item whose first child is a paragraph shows that
  * paragraph inline, so the marker sits on the paragraph's first line.
@@ -99,7 +100,7 @@ const rehypeVisible = () => (tree: MdNode) => {
       const first = node.children.find((child) => child.type === "element");
       if (first?.tagName === "p") addStyle(first, "display: inline");
     }
-    if (node.type === "element" && HEADINGS.has(tag)) addStyle(node, "font-size: 1em; font-weight: 600");
+    if (node.type === "element" && HEADINGS.has(tag)) addStyle(node, "font-size: 1em; font-weight: 500");
     for (const child of node.children) walk(child, inItem || tag === "li");
   };
   walk(tree, false);

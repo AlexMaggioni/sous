@@ -12,6 +12,8 @@ button:disabled { cursor: default; }
 input, textarea, select { font: inherit; color: var(--text); }
 :focus-visible { outline: 2px solid var(--text); outline-offset: 1px; border-radius: 4px; }
 h1, h2, h3 { margin: 0; font-weight: 500; }
+/* The fonts load at 400 and 500 only, so a bold word or a table head shows at 500 (decision 86). */
+b, strong, th { font-weight: 500; }
 p { margin: 0; }
 .muted { color: var(--text-muted); }
 .mono { font-family: var(--mono); font-size: 12px; }
@@ -318,6 +320,10 @@ button.who:hover { background: var(--bg-selected); }
 .menu hr { border: 0; border-top: 1px solid var(--border); margin: 4px 0; }
 .split .menu { top: calc(100% + 6px); right: 0; width: 264px; }
 .split .menu.up { top: auto; bottom: calc(100% + 6px); }
+/* A step panel's Open with menu: Base UI's positioner places it, at E's width. */
+.join-at { z-index: 50; }
+.menu.join-menu { position: static; width: 264px; }
+.menu .copy-ic { display: inline-flex; color: var(--icon-muted); }
 .menu.mention { left: 12px; right: 12px; bottom: calc(100% - 4px); min-width: 0; }
 .menu.mention button { min-height: 36px; }
 .menu.mention button.on { background: var(--bg-selected); }
@@ -479,6 +485,9 @@ a.chip:hover { background: var(--bg-selected); }
 .frame-cap { position: absolute; transform: translate(-50%, -50%); color: var(--text-muted); font-size: 12px; white-space: nowrap; pointer-events: none; }
 .elabel.exit .xn { display: inline-flex; align-items: baseline; gap: 5px; }
 .elabel.exit .xw { color: var(--text-muted); font-size: 12px; }
+/* A label's name, which a screen reader reads and the page does not show, and what it shows. */
+.elabel .ename { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); clip-path: inset(50%); white-space: nowrap; }
+.elabel .eshow { display: contents; }
 /* An entry's path in a nested frame is long, so in the strip it ends in an ellipsis. */
 .peek .ph1 { min-width: 0; white-space: nowrap; }
 .peek .ph1 b { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
@@ -611,8 +620,9 @@ a.chip:hover { background: var(--bg-selected); }
 .fold { height: var(--collapsible-panel-height); overflow: clip; overflow-clip-margin: 4px; transition: height var(--dur-fold) var(--ease-out); }
 .fold[data-starting-style], .fold[data-ending-style] { height: 0; }
 
-/* A message that arrives while the page is open fades in and rises (chat/thread.tsx marks it
-   arrived). One that was there as the page opened shows still. */
+/* An event that arrives while the page is open fades in and rises (run/thread.tsx marks its row
+   arrived, and run/events.tsx gives the row the class). One that was there as the page opened
+   shows still. */
 .msgs .arrived { transition: opacity var(--dur-msg) var(--ease-out), transform var(--dur-msg) var(--ease-out); }
 @starting-style { .msgs .arrived { opacity: 0; transform: translateY(4px); } }
 

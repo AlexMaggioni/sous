@@ -29,17 +29,6 @@ export type ExitEdgeData = {
 
 export type ExitEdgeType = Edge<ExitEdgeData, "exit">;
 
-/** Text a screen reader reads and the page does not show. */
-const HIDDEN = {
-  position: "absolute",
-  width: 1,
-  height: 1,
-  overflow: "hidden",
-  clip: "rect(0 0 0 0)",
-  clipPath: "inset(50%)",
-  whiteSpace: "nowrap",
-} as const;
-
 const times = (n: number) => `taken ${n} ${n === 1 ? "time" : "times"}`;
 
 /** The label's name: "Exit pass from build to review, when the tests pass, taken 2 times". */
@@ -82,8 +71,8 @@ export function ExitLabels({ edges }: { edges: ExitEdgeType[] }) {
             style={{ left: label.x, top: label.y }}
             onClick={onClick}
           >
-            <span style={HIDDEN}>{name}</span>
-            <span aria-hidden="true" style={{ display: "contents" }}>
+            <span className="ename">{name}</span>
+            <span className="eshow" aria-hidden="true">
               {exits.map((exit, i) => (
                 <span key={exit.name} className="xn">
                   {i > 0 ? ", " : ""}
