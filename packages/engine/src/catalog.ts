@@ -1,8 +1,10 @@
 // The catalog (design 9.3): what a run in a project can use. The programs with their models and
 // efforts, the YAML workflows of the project and the home, the agents of the folders of design
 // 4.2, the skills each program finds, and the MCP servers each program's config names. Carried
-// from packages/cli/src/catalog.ts. A workflow's view has its steps as the graph of a run that has
-// not started. Without a project, only the home's and the user's files count.
+// from packages/cli/src/catalog.ts. A workflow's row counts what `sous check` finds, and its view
+// has those problems and warnings, its file's text and its steps as the graph of a run that has
+// not started. An agent's view names the workflows with a step that names it. Without a project,
+// only the home's and the user's files count.
 //
 // An MCP server's command, args and url go through redactText, a url's user, password and query
 // values are hidden, and an arg that follows a flag such as --token is hidden too. A skill's body
@@ -22,7 +24,7 @@ import { redactKnownCredentials, redactText } from "./redact.js";
 import { resolvePlan } from "./resolve.js";
 import type { Program } from "./settings.js";
 import { idleSteps } from "./views.js";
-import { readWorkflow, type WorkflowSource } from "./workflow.js";
+import { readWorkflow, type StepSource, type WorkflowSource } from "./workflow.js";
 
 /** The fields that have a value. */
 const keep = <T extends object>(value: T): T => Object.fromEntries(Object.entries(value).filter(([, one]) => one !== undefined)) as T;
@@ -71,28 +73,55 @@ function once<T extends { dir: string }>(folders: T[]): T[] {
 const inputsOf = (workflow: WorkflowSource | undefined): InputView[] =>
   Object.entries(workflow?.inputs ?? {}).map(([name, spec]) => keep({ name, type: spec.type ?? "string", required: spec.required, default: spec.default, description: spec.description }));
 
-/** A workflow's row, by its file. A file that does not read is a row with no inputs. */
-function workflowRow(name: string, file: string): WorkflowRow {
+/** A workflow file's text, or none when it does not read. */
+function sourceOf(file: string): string | undefined {
   const read = readSource(file);
-  const workflow = "source" in read ? readWorkflow(read.source, file).workflow : undefined;
+  return "source" in read ? read.source : undefined;
+}
+
+/** The workflow a file holds, or none when it does not read or does not parse. */
+function workflowOf(file: string): WorkflowSource | undefined {
+  const source = sourceOf(file);
+  return source === undefined ? undefined : readWorkflow(source, file).workflow;
+}
+
+/** A workflow's row without its counts, by its file. A file that does not read has no inputs. */
+function workflowHead(name: string, file: string): Omit<WorkflowRow, "problems" | "warnings"> {
+  const workflow = workflowOf(file);
   return keep({ name, file, description: workflow?.description, inputs: inputsOf(workflow) });
 }
 
-/** The workflows of the project and the home, by name. */
-const workflowRows = (home: HomePaths, project: string | undefined): WorkflowRow[] =>
-  workflowNames(project, home).map((name) => workflowRow(name, findWorkflow(name, project, home)!));
+/**
+ * What `sous check` finds in a workflow, and its plan when it has no problem. An old Markdown
+ * workflow has the one problem that says so. Without a project, it resolves as if the home were
+ * the project.
+ */
+async function checked(home: HomePaths, file: string, project: string | undefined) {
+  if (extname(file) === ".md") return { problems: [OLD], warnings: [], plan: undefined };
+  return resolvePlan({ workflow: file, project: project ?? home.home, home, offers: offersOf(home) });
+}
+
+/** The workflows of the project and the home, by name, each with how many problems and warnings it has. */
+const workflowRows = (home: HomePaths, project: string | undefined): Promise<WorkflowRow[]> =>
+  Promise.all(
+    workflowNames(project, home).map(async (name) => {
+      const file = findWorkflow(name, project, home)!;
+      const { problems, warnings } = await checked(home, file, project);
+      return { ...workflowHead(name, file), problems: problems.length, warnings: warnings.length };
+    }),
+  );
 
 /**
- * GET /workflows/<name>: the workflow with what `sous check` finds, and its steps as the graph of
- * a run that has not started, empty when it has problems. Without a project, it resolves as if the
- * home were the project.
+ * GET /workflows/<name>: the workflow with what `sous check` finds, its file's text with known
+ * credentials hidden, and its steps as the graph of a run that has not started, empty when it has
+ * problems.
  */
 export async function workflowView(home: HomePaths, name: string, project: string | undefined): Promise<WorkflowView> {
   const file = findWorkflow(name, project, home);
   if (file === undefined) throw new Missing(`There is no workflow ${name}.`);
-  if (extname(file) === ".md") return { name, file, inputs: [], problems: [OLD], warnings: [], steps: [] };
-  const resolved = await resolvePlan({ workflow: file, project: project ?? home.home, home, offers: offersOf(home) });
-  return { ...workflowRow(name, file), problems: resolved.problems, warnings: resolved.warnings, steps: resolved.plan ? idleSteps(resolved.plan) : [] };
+  const { problems, warnings, plan } = await checked(home, file, project);
+  const head = extname(file) === ".md" ? { name, file, inputs: [] } : workflowHead(name, file);
+  return { ...head, problems, warnings, source: redactKnownCredentials(sourceOf(file) ?? ""), steps: plan ? idleSteps(plan) : [] };
 }
 
 // Agents.
@@ -117,18 +146,36 @@ function agentFiles(home: HomePaths, project: string | undefined): Array<{ name:
 /** An agent's row, from its file. */
 function agentRow(name: string, file: string, format: AgentFormat): { row: AgentRow; agent: ReturnType<typeof readAgentFile> } {
   const agent = readAgentFile(file, format);
-  return { row: keep({ name, file, harness: agent.harness ?? "claude", description: agent.description, avatar: agent.avatar }), agent };
+  return { row: keep({ name, file, harness: agent.harness ?? "claude", description: agent.description, avatar: agent.avatar, model: agent.defaults.model }), agent };
 }
 
-/** GET /agents/<name>: the agent with its file's settings, its instructions and its problems. */
+/**
+ * Whether a step, or a branch of it, names the agent: by its own `agent`, or, as an agent step
+ * that names none, by its workflow's defaults. The project's and the user's default agent do not
+ * count, since the workflow does not name them.
+ */
+function names(step: StepSource, agent: string, defaults: string | undefined): boolean {
+  if ((step.settings.agent ?? (step.kind === "agent" ? defaults : undefined)) === agent) return true;
+  return step.branches.some((branch) => names(branch, agent, defaults));
+}
+
+/** The workflows of the project and the home with a step that names the agent, by name, each with its description. */
+function usedBy(home: HomePaths, agent: string, project: string | undefined): AgentView["usedBy"] {
+  return workflowNames(project, home).flatMap((name) => {
+    const workflow = workflowOf(findWorkflow(name, project, home)!);
+    if (!workflow?.steps.some((step) => names(step, agent, workflow.defaults.agent))) return [];
+    return [keep({ name, description: workflow.description })];
+  });
+}
+
+/** GET /agents/<name>: the agent with its file's settings, its instructions, its problems and the workflows that name it. */
 export function agentView(home: HomePaths, name: string, project: string | undefined): AgentView {
   const found = agentFiles(home, project).find((one) => one.name === name);
   if (!found) throw new Missing(`There is no agent ${name}.`);
   const { row, agent } = agentRow(found.name, found.file, found.format);
-  const { model, effort, skills, mcp_servers: servers, tools } = agent.defaults;
+  const { effort, skills, mcp_servers: servers, tools } = agent.defaults;
   return keep({
     ...row,
-    model,
     effort,
     skills: skills ?? [],
     mcpServers: Object.entries(servers ?? {})
@@ -137,6 +184,7 @@ export function agentView(home: HomePaths, name: string, project: string | undef
     tools: { allow: tools?.allow ?? [], deny: tools?.deny ?? [] },
     instructions: redactKnownCredentials(agent.instructions ?? ""),
     problems: agent.problems,
+    usedBy: usedBy(home, name, project),
   });
 }
 
@@ -301,7 +349,7 @@ export async function catalog(home: HomePaths, project: string | undefined): Pro
     .sort((a, b) => a.name.localeCompare(b.name));
   return {
     harnesses,
-    workflows: workflowRows(home, project),
+    workflows: await workflowRows(home, project),
     agents: agentFiles(home, project).map(({ name, file, format }) => agentRow(name, file, format).row),
     skills: skillsOf(home, project).map(({ body: _body, ...row }) => row),
     mcp,

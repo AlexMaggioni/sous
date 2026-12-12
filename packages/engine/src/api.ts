@@ -12,7 +12,7 @@ import { doctor } from "./doctor.js";
 import { isEntryPath, readEntry, readTranscript } from "./entries.js";
 import { joined, Missing, Problem, Usage } from "./errors.js";
 import { readEvents } from "./events.js";
-import { VERSION, type HomePaths } from "./home.js";
+import { userHome, VERSION, type HomePaths } from "./home.js";
 import { initProject } from "./init.js";
 import { joinableEntry, joinApps, joinOf, openIn, shellWord } from "./join.js";
 import { isFolder } from "./place.js";
@@ -302,7 +302,7 @@ async function checkCall(home: HomePaths, body: Body) {
 
 /** The calls that are one part long, by their method and that part. */
 const TOP_CALLS: Record<string, (context: ApiContext, call: Call) => unknown> = {
-  "GET health": ({ home }) => ({ name: "sous", version: VERSION, home: home.home, pid: process.pid }),
+  "GET health": ({ home }) => ({ name: "sous", version: VERSION, home: home.home, pid: process.pid, userHome: userHome() }),
   "GET runs": ({ home }, call) => {
     const status = param(call, "status");
     if (status !== undefined && !STATUSES.includes(status as ShownStatus)) throw new Usage(`\`status\` must be one of ${joined(STATUSES)}.`);

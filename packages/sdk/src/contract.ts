@@ -44,8 +44,16 @@ export interface RunRow {
   waits: Waits[];
   /** The entry paths at work now. */
   at: string[];
+  /** The avatar of the first entry at work, when it is an agent step's. */
+  avatar?: Avatar;
+  /** What the first entry at work does now, as one line, such as "reading src/app.ts", when it is an agent step's. */
+  now?: string;
   /** An entry that waits for its program's usage limit to reset, and until when. */
   limit?: { entry: string; until: string };
+  /** The first line of the last step's message, once the run is done. A RunView has the whole message. */
+  result?: string;
+  /** The first line of why the run failed, stopped or is blocked. A RunView has the whole reason. */
+  reason?: string;
 }
 
 /** A question or an approval that waits for the person. */
@@ -56,8 +64,12 @@ export interface Waits {
   entry: string;
   /** The question, or the approval step's text. */
   text: string;
+  /** When it began to wait, as an ISO time: the time of the question, or the time the run entered the approval step. */
+  since: string;
   /** "sous" for the question sous asks about a step that does not hand off (decision 107). */
   from?: "sous";
+  /** The avatar of the agent that asks. An approval step has none. */
+  avatar?: Avatar;
   /** For an approval. */
   exits?: ExitView[];
   /** For an approval: the artifacts shown with it. */
@@ -80,9 +92,9 @@ export interface RunView extends RunRow {
   frame: FrameView;
   /** The run's events, in order. */
   events: EventView[];
-  /** The last step's message, for a run that is done. */
+  /** The last step's whole message, for a run that is done. */
   result?: string;
-  /** Why the run failed, stopped or is blocked. */
+  /** Why the run failed, stopped or is blocked, in full. */
   reason?: string;
   /** Every artifact of the run, in the order the entries saved them. */
   artifacts: ArtifactView[];
@@ -438,6 +450,8 @@ export interface Health {
   home: string;
   /** The server's process id. */
   pid: number;
+  /** The person's home folder, which the page shows as `~`. */
+  userHome: string;
 }
 
 /** The query of GET /runs. Its answer is RunRow[], newest first. */
@@ -685,16 +699,22 @@ export interface WorkflowRow {
   description?: string;
   /** Its inputs. */
   inputs: InputView[];
+  /** How many problems `sous check` finds in it. */
+  problems: number;
+  /** How many warnings `sous check` gives for it. */
+  warnings: number;
 }
 
 /** The answer of GET /workflows/<name>. */
-export interface WorkflowView extends WorkflowRow {
+export interface WorkflowView extends Omit<WorkflowRow, "problems" | "warnings"> {
   /** What `sous check` finds wrong. With any, the workflow does not run. */
   problems: string[];
   /** What `sous check` warns about. */
   warnings: string[];
   /** Its steps as a graph: each step with its exits, idle and with no entries. Empty when it has problems. */
   steps: StepView[];
+  /** The file's text, with known credentials hidden. */
+  source: string;
 }
 
 /** An agent a step can name. */
@@ -709,12 +729,12 @@ export interface AgentRow {
   description?: string;
   /** Its avatar. */
   avatar: Avatar;
+  /** Its model, when its file names one. */
+  model?: string;
 }
 
 /** The answer of GET /agents/<name>. */
 export interface AgentView extends AgentRow {
-  /** Its model, when its file names one. */
-  model?: string;
   /** Its reasoning effort, when its file names one. */
   effort?: string;
   /** The skills it may use, by name. */
@@ -727,6 +747,8 @@ export interface AgentView extends AgentRow {
   instructions: string;
   /** What is wrong in its file. */
   problems: string[];
+  /** The workflows of the project and the home with a step that names it, by name, each with its description. */
+  usedBy: Array<{ name: string; description?: string }>;
 }
 
 /** A skill a session can use. */

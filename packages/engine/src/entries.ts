@@ -6,7 +6,7 @@
 
 import type { Harness } from "@sous-run/harnesses";
 import type { TranscriptLine } from "@sous-run/sdk";
-import { appendFileSync, closeSync, copyFileSync, existsSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, renameSync, rmSync, statSync, unlinkSync, utimesSync, writeFileSync } from "node:fs";
+import { appendFileSync, closeSync, copyFileSync, existsSync, fstatSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, renameSync, rmSync, statSync, unlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import type { PlanStep } from "./plan.js";
 import { readJson, writeJson, type RunPaths } from "./store.js";
@@ -343,4 +343,40 @@ export function entryPaths(run: RunPaths): string[] {
 function writeText(file: string, text: string): void {
   mkdirSync(dirname(file), { recursive: true });
   writeFileSync(file, text);
+}
+
+/**
+ * The last lines of the entry's transcript, each with the turn it came in, from at most its last
+ * `CHUNK` bytes: what an agent at work did last (now.ts). A line the read cut at its start, a last
+ * line still being written and a line that does not parse are left out.
+ */
+export function transcriptTail(run: RunPaths, path: string): Array<TranscriptLine & { turn?: number }> {
+  let fd: number;
+  try {
+    fd = openSync(join(entryDir(run, path), "transcript.jsonl"), "r");
+  } catch {
+    return [];
+  }
+  let text: string;
+  let cut: boolean;
+  try {
+    const size = fstatSync(fd).size;
+    const from = Math.max(0, size - CHUNK);
+    const chunk = Buffer.alloc(size - from);
+    const read = readSync(fd, chunk, 0, chunk.length, from);
+    text = chunk.subarray(0, read).toString("utf8");
+    cut = from > 0;
+  } finally {
+    closeSync(fd);
+  }
+  return text
+    .split("\n")
+    .slice(cut ? 1 : 0, -1)
+    .flatMap((line) => {
+      try {
+        return [JSON.parse(line) as TranscriptLine & { turn?: number }];
+      } catch {
+        return [];
+      }
+    });
 }

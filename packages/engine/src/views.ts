@@ -1,16 +1,19 @@
 // The views of a run (design 17.4): the RunRow a list shows and the RunView of one run, built from
 // the run's files. The record gives the status and the result, state.json where the root frame is,
-// each entry.json its times and its exit, each out/ folder the artifacts (artifacts.ts), and
-// events.jsonl the events and the scripts. A question or an approval waits until the person's
-// answer or choice is in the events. The server answers the views as they are.
+// each entry.json its times and its exit, each out/ folder the artifacts (artifacts.ts), events.jsonl
+// the events and the scripts, and the transcript of the entry at work what it does now (now.ts).
+// A question or an approval waits until the person's answer or choice is in the events. The server
+// answers the views as they are.
 
 import type { EntryView, EventView, ExitView, FrameView, RunRow, RunsQuery, RunView, ScriptView, StepView, Waits } from "@sous-run/sdk";
 import { artifactsOf, entryArtifactViews, inputArtifacts } from "./artifacts.js";
-import { readEntry, readMessage, type EntryFile } from "./entries.js";
+import { readEntry, readMessage, transcriptTail, type EntryFile } from "./entries.js";
 import { Missing } from "./errors.js";
 import { readEvents } from "./events.js";
 import type { HomePaths } from "./home.js";
+import { plain } from "./markdown.js";
 import { openApproval } from "./move.js";
+import { nowLine } from "./now.js";
 import type { Plan, PlanStep } from "./plan.js";
 import type { RunRecord } from "./record.js";
 import { shownStatus } from "./runs.js";
@@ -35,35 +38,57 @@ function exitViews(step: PlanStep, taken: Array<string | undefined>): ExitView[]
   }));
 }
 
-/** The approval that waits for the person's choice, with its text, its exits and the artifacts of its inputs. */
+/**
+ * The approval that waits for the person's choice, with its text, its exits and the artifacts of
+ * its inputs. It waits since the run entered its step.
+ */
 function openChoice(run: RunPaths, plan: Plan, state: RunState, events: EventView[]): Waits | undefined {
   const entry = openApproval(plan, state, events);
   if (!entry) return undefined;
   const step = stepOf(plan, entry.step)!;
   const taken: Array<string | undefined> = [];
   for (let n = 1; n <= (state.frames[""]?.counts[step.id] ?? 0); n++) taken.push(readEntry(run, `${step.id}.${n}`)?.exit);
-  return { kind: "approval", entry: entry.path, text: step.kind === "approval" ? step.text : "", exits: exitViews(step, taken), artifacts: inputArtifacts(run, plan, entry.path) };
+  const since = readEntry(run, entry.path)?.startedAt ?? "";
+  return { kind: "approval", entry: entry.path, text: step.kind === "approval" ? step.text : "", since, exits: exitViews(step, taken), artifacts: inputArtifacts(run, plan, entry.path) };
 }
 
 /**
- * The question that waits for the person, with from "sous" for the one sous asks (decision 107),
- * unless the person's answer is in the events already and the worker has not taken it in yet.
+ * The question that waits for the person, with the time of its event, the avatar of the agent
+ * whose entry it is, and from "sous" for the one sous asks (decision 107), unless the person's
+ * answer is in the events already and the worker has not taken it in yet. state.json names the
+ * question before events.jsonl has it, so its time may come from the events the state holds to
+ * append, or failing those from when the entry started.
  */
-function openQuestion(state: RunState, events: EventView[]): Waits | undefined {
+function openQuestion(run: RunPaths, plan: Plan, state: RunState, events: EventView[]): Waits | undefined {
   const current = state.frames[""]?.current;
   if (current?.asked?.to !== "person") return undefined;
   const answered = events.some((event) => event.kind === "answer" && event.entry === current.path && event.seq > state.seen);
   if (answered) return undefined;
-  return { kind: "question", entry: current.path, text: current.asked.text, ...(current.asked.from ? { from: current.asked.from } : {}) };
+  const seq = current.asked.seq;
+  const since = [...events, ...(state.outbox ?? [])].find((event) => event.seq === seq)?.at ?? readEntry(run, current.path)?.startedAt ?? "";
+  const step = stepOf(plan, current.step);
+  return {
+    kind: "question",
+    entry: current.path,
+    text: current.asked.text,
+    since,
+    ...(current.asked.from ? { from: current.asked.from } : {}),
+    ...(step?.kind === "agent" ? { avatar: step.settings.avatar } : {}),
+  };
 }
+
+/** The first line of a run's result or reason, its Markdown marks out, as a row shows it. */
+const firstLine = (text: string) => plain(text).trim().split("\n")[0]!.trim();
 
 /** The row of a run, from its record, its state and its events. */
 function rowOf(run: RunPaths, record: RunRecord, state: RunState, events: EventView[]): RunRow {
   const status = shownStatus(record);
   const live = status === "running" || status === "waiting";
-  const waits = live ? [openQuestion(state, events) ?? openChoice(run, record.plan, state, events)].filter((one) => one !== undefined) : [];
+  const waits = live ? [openQuestion(run, record.plan, state, events) ?? openChoice(run, record.plan, state, events)].filter((one) => one !== undefined) : [];
   const current = state.frames[""]?.current;
-  const atWork = current && current.asked?.to !== "person" && stepOf(record.plan, current.step)?.kind !== "approval";
+  const step = current && stepOf(record.plan, current.step);
+  const atWork = status === "running" && current && current.asked?.to !== "person" && step?.kind !== "approval";
+  const agent = atWork && step?.kind === "agent" ? step : undefined;
   return {
     id: record.id,
     status,
@@ -73,8 +98,11 @@ function rowOf(run: RunPaths, record: RunRecord, state: RunState, events: EventV
     createdAt: record.createdAt,
     ...(record.endedAt ? { endedAt: record.endedAt } : {}),
     waits,
-    at: status === "running" && atWork ? [current.path] : [],
+    at: atWork ? [current.path] : [],
+    ...(agent ? { avatar: agent.settings.avatar, now: nowLine(transcriptTail(run, current!.path), current!.turn) } : {}),
     ...(record.limit ? { limit: record.limit } : {}),
+    ...(record.result ? { result: firstLine(record.result) } : {}),
+    ...(record.reason ? { reason: firstLine(record.reason) } : {}),
   };
 }
 
