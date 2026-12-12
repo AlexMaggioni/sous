@@ -1767,6 +1767,16 @@ Each choice the scope left open, the option taken, and why.
 99. A tell sent from inside a run, where `SOUS_RUN_ID` and `SOUS_ENTRY` are set, carries `by`, the
     sending entry, and the tell event records it. The API refuses a `by` that is not an entry path
     of the run with 400.
+100. The server asks each program for its models at most once in five minutes, and calls that
+     come at the same time share the one answer. So a catalog call that checks every workflow,
+     for decision 95's counts, starts each program at most once, and only when its list is older
+     than five minutes.
+101. An agent's avatar says which of its keys sous picked from the name (`picked`), and carries the
+     avatar line as written in the file (`line`), so the agent page shows both as it did before.
+102. `Waits` carries the agent's name, so a needs card draws the same letter as the run's page,
+     from the agent and not from the step.
+103. `GET /catalog?project=<folder>` answers 404 "There is no folder at <folder>." when the folder
+     is missing, and Start says so under Another folder.
 
 ## 16. Risks and what is left out
 
