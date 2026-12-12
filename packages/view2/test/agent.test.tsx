@@ -1,6 +1,9 @@
+/// <reference types="node" />
 import type { AgentView, Avatar } from "@sous-run/sdk";
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { afterEach, expect, test, vi } from "vitest";
 import { AgentPage } from "../src/pages/agent.tsx";
 import { AvatarSvg } from "../src/ui/avatar.tsx";
@@ -293,6 +296,26 @@ test("a half-bad line shows its shape, the picked color, the line as written, an
   const check = section(main, "sous check");
   const failed = within(check).getByText(problem);
   expect(failed.parentElement?.querySelector('svg[stroke="var(--fail)"]')).not.toBeNull();
+});
+
+test("an avatar written as a block shows all its lines as written, each on its own line (decision 101)", async () => {
+  const line = "avatar:\n  shape: hex\n  # the team's color\n  color: teal";
+  const avatar: ViewAvatar = { shape: "hex", color: "teal", picked: { shape: false, color: false }, line };
+  // vitest gives a CSS import no text, so the test puts style.css in the page, as run-weights.test.tsx does.
+  const sheet = document.createElement("style");
+  sheet.textContent = readFileSync(join(import.meta.dirname, "..", "src", "styles", "style.css"), "utf8");
+  document.head.append(sheet);
+  try {
+    const { container } = await agentPage({ ...view("reviewer"), avatar });
+    const dd = row(container, "Avatar");
+    expect(lineOf(dd, "hex, teal")).toBeInTheDocument();
+    const shown = dd.querySelectorAll(".av-row .mono");
+    expect(shown).toHaveLength(1);
+    expect(shown[0]?.textContent).toBe(line);
+    expect(getComputedStyle(shown[0] as Element).whiteSpace).toBe("pre-wrap");
+  } finally {
+    sheet.remove();
+  }
 });
 
 test("a Claude agent with no avatar line shows both keys picked and the line in Claude's syntax", async () => {

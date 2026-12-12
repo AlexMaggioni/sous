@@ -179,6 +179,25 @@ test("an agent's avatar says which keys sous picked from the name, and carries t
   assert.deepEqual(rows.find((row) => row.name === "set")?.avatar, { shape: "hex", color: "teal" });
 });
 
+test("an avatar written as a block carries all its lines as written, and no line after it (decision 101)", async (t) => {
+  const w = world(t);
+  write(w.projectDir, {
+    ".claude/agents/block.md": "---\navatar:\n  shape: hex   \n  # the team's color\n  color: teal\n\ndescription: Block.\n---\nYou are block.\n",
+    ".claude/agents/last.md": "---\ndescription: Last.\navatar:\n    shape: drop\n\n---\nYou are last.\n",
+    ".claude/agents/flow.md": "---\navatar: { shape: square,\n    color: rose }\nmodel: haiku\n---\nYou are flow.\n",
+    ".codex/agents/table.toml": 'developer_instructions = "You are table."\n\n[avatar]\nshape = "blob"\ncolor = "olive"\n\n[mcp_servers.docs]\nurl = "https://example.com"\n',
+    ".codex/agents/dotted.toml": 'developer_instructions = "You are dotted."\navatar.shape = "circle"\navatar.color = "sand"\n',
+  });
+  const { client } = await server(t, w);
+  const avatar = async (name: string) => (await client.catalog.agent(name, { project: w.projectDir })).avatar;
+
+  assert.deepEqual(await avatar("block"), { shape: "hex", color: "teal", picked: { shape: false, color: false }, line: "avatar:\n  shape: hex\n  # the team's color\n  color: teal" });
+  assert.deepEqual(await avatar("last"), { shape: "drop", color: pickAvatar("last").color, picked: { shape: false, color: true }, line: "avatar:\n    shape: drop" });
+  assert.deepEqual(await avatar("flow"), { shape: "square", color: "rose", picked: { shape: false, color: false }, line: "avatar: { shape: square,\n    color: rose }" });
+  assert.deepEqual(await avatar("table"), { shape: "blob", color: "olive", picked: { shape: false, color: false }, line: '[avatar]\nshape = "blob"\ncolor = "olive"' });
+  assert.deepEqual(await avatar("dotted"), { shape: "circle", color: "sand", picked: { shape: false, color: false }, line: 'avatar.shape = "circle"\navatar.color = "sand"' });
+});
+
 test("GET /catalog of a folder that is not there answers 404 and says so (decision 103)", async (t) => {
   const w = world(t);
   const { client } = await server(t, w);

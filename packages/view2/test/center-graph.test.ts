@@ -79,3 +79,25 @@ test("centerGraph still scrolls to the lit node when the focus is outside the ca
   canvas.remove();
   outside.remove();
 });
+
+test("with no lit or asking node, centerGraph scrolls a wider graph across so its first step sits in the middle, and not down", () => {
+  // A workflow's page at 375 px: nothing has started, and lanes of exits that go back sit left of
+  // the steps, so at scrollLeft 0 the steps would start past the canvas's right edge.
+  const box = new DOMRect(0, 120, 375, 500);
+  const first = new DOMRect(277, 156, 212, 70);
+  const wide = canvasOf(box, { width: 590, height: 900 }, [
+    { className: "node end", box: new DOMRect(339, 900, 88, 34) },
+    { className: "node step", box: first },
+    { className: "node step", box: new DOMRect(277, 270, 212, 70) },
+  ]);
+  centerGraph(wide);
+  expect(wide.scrollLeft).toBe(offset(first.left, first.width, box.left, box.width));
+  expect(wide.scrollTop).toBe(0);
+  wide.remove();
+
+  const narrow = canvasOf(box, { width: 375, height: 900 }, [{ className: "node step", box: first }]);
+  centerGraph(narrow);
+  expect(narrow.scrollLeft).toBe(0);
+  expect(narrow.scrollTop).toBe(0);
+  narrow.remove();
+});

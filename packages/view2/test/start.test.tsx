@@ -302,6 +302,58 @@ test("Another folder that is not there says so under Folder, and a folder that i
   await waitFor(() => expect(main.queryByText(/There is no folder at/)).toBeNull());
 });
 
+test("a project picked from the list whose folder is gone says so under Project, and Start toasts it and posts nothing (decision 103)", async () => {
+  const user = userEvent.setup();
+  const main = await start("?size=workflow", { ...catalogWorld(), gone: [web.dir] });
+  await waitFor(() => expect(main.getByRole("combobox", { name: "Workflow" })).toHaveTextContent("implement-ticket"));
+  expect(main.queryByText(/There is no folder at/)).toBeNull();
+
+  await pick(user, main, "Project", web.name);
+  await waitFor(() => expect(fetched).toContain(`/api/v1/catalog?project=${encodeURIComponent(web.dir)}`));
+  const said = await main.findByText(`There is no folder at ${web.dir}.`);
+  // It shows under the Project field, with the field's hint.
+  expect(said.closest(".field")).toBe(main.getByRole("combobox", { name: "Project" }).closest(".field"));
+  expect(said).toHaveClass("hint", "bad");
+
+  await user.click(main.getByRole("button", { name: "Start" }));
+  const toast = await waitFor(() => {
+    const shown = document.querySelector(".toast");
+    expect(shown).not.toBeNull();
+    return shown as HTMLElement;
+  });
+  expect(toast).toHaveTextContent(`There is no folder at ${web.dir}.`);
+  expect(screen.queryByText("There is no workflow to start here.")).toBeNull();
+  expect(acts()).toEqual([]);
+
+  // One session in that folder is refused the same way, before any post.
+  await user.click(main.getByRole("button", { name: "One session" }));
+  await user.type(main.getByRole("textbox", { name: "Prompt" }), "Fix the footer.");
+  await user.click(main.getByRole("button", { name: "Start" }));
+  await waitFor(() => expect(document.querySelectorAll(".toast")).toHaveLength(2));
+  expect(acts()).toEqual([]);
+
+  await pick(user, main, "Project", billing.name);
+  await waitFor(() => expect(main.queryByText(/There is no folder at/)).toBeNull());
+});
+
+test("Another folder that is not there makes Start toast it and post nothing, in place of saying there is no workflow (decision 103)", async () => {
+  const user = userEvent.setup();
+  const gone = "/work/gone";
+  const main = await start("?size=workflow", { ...catalogWorld(), gone: [gone] });
+  await pick(user, main, "Project", "Another folder");
+  await user.type(main.getByRole("textbox", { name: "Folder" }), gone);
+  await main.findByText(`There is no folder at ${gone}.`, {}, { timeout: 2000 });
+  await user.click(main.getByRole("button", { name: "Start" }));
+  const toast = await waitFor(() => {
+    const shown = document.querySelector(".toast");
+    expect(shown).not.toBeNull();
+    return shown as HTMLElement;
+  });
+  expect(toast).toHaveTextContent(`There is no folder at ${gone}.`);
+  expect(screen.queryByText("There is no workflow to start here.")).toBeNull();
+  expect(acts()).toEqual([]);
+});
+
 test("with no project yet, Start opens on Another folder", async () => {
   const user = userEvent.setup();
   const main = await start("?size=session", { projects: [] });

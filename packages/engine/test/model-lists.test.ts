@@ -86,6 +86,21 @@ test("a list that failed is an empty offer, and the next call asks again", async
   assert.equal(codex.asked(), 2);
 });
 
+test("an empty list counts as a failed ask: the call gets it, and the next call asks again (decision 100)", async () => {
+  let calls = 0;
+  const claude = counted("/bin/claude", async () => (++calls === 1 ? [] : ["opus"]));
+  const lists = modelLists();
+  assert.deepEqual(await offerReader(() => claude.harness, lists)({ claude: "models" }), { claude: { models: [] } });
+  assert.deepEqual(await offerReader(() => claude.harness, lists)({ claude: "models" }), { claude: { models: ["opus"] } });
+  assert.deepEqual(await offerReader(() => claude.harness, lists)({ claude: "models" }), { claude: { models: ["opus"] } });
+  assert.equal(claude.asked(), 2, "an empty list is not kept, a list with models is");
+
+  let afresh = 0;
+  assert.deepEqual(await lists("codex", "/bin/codex", async () => (afresh++, []), true), []);
+  assert.deepEqual(await lists("codex", "/bin/codex", async () => (afresh++, ["gpt-5.5"])), ["gpt-5.5"]);
+  assert.equal(afresh, 2, "an empty list asked afresh is not kept either");
+});
+
 test("lists are kept by program and by the program's file, so another file is asked on its own", async () => {
   const lists = modelLists();
   const first = counted("/one/claude", async () => ["opus"]);
