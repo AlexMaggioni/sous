@@ -313,6 +313,7 @@ export async function runWorker(home: HomePaths, id: string): Promise<void> {
     places: new Map(),
     jobs: new Map(),
     scripts: new Set(),
+    setups: new Map(),
     update(edit) {
       return change(run, (state, emit) => {
         const result = edit(state, emit);

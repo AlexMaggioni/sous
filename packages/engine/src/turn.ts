@@ -39,10 +39,10 @@ import { helpersPart, helperName, openHelpers, starterName } from "./helpers.js"
 import { agentStep, seatOf, sessionOf, settingsOf, type Ctx, type Live } from "./machine.js";
 import { gitPlace } from "./place.js";
 import { outFolder, scriptName } from "./scripts.js";
-import { entryAt, entryPart, folderOf, frameKind, frameOf, OVERSEER, planOf, type RunState, type Seat, type SessionState } from "./state.js";
+import { entryAt, entryPart, folderOf, frameKind, frameOf, OVERSEER, planOf, runnerOf, type RunState, type Seat, type SessionState } from "./state.js";
 import { updateRecord } from "./store.js";
 import { placeFor } from "./answers.js";
-import { bareTurns, CONTINUE, CONTINUE_TASK, entryNote, overseerNote, overseerPrompt, systemLines } from "./words.js";
+import { bareTurns, CONTINUE, CONTINUE_TASK, entryNote, overseerNote, overseerPrompt, systemLines, type NoteParts } from "./words.js";
 
 /** The wait after a usage limit's reset, so the program counts it as passed. */
 const LIMIT_MARGIN_MS = 5_000;
@@ -87,6 +87,14 @@ interface Shaped {
   context: boolean;
 }
 
+/** What the note names in place of the run's workflow: the helper, the branch written as one step, or the nested workflow whose frame it is. */
+function framePart(ctx: Ctx, frame: string, workflow: string): Pick<NoteParts, "helper" | "branch" | "ends"> {
+  const kind = frameKind(frame);
+  if (kind === "helper") return { helper: { name: helperName(frame), starter: starterName(ctx.plan, frame) } };
+  if (kind === "branch") return { branch: { name: entryPart(frame).step, parallel: entryPart(runnerOf(frame)).step } };
+  return frame ? { ends: workflow } : {};
+}
+
 /**
  * The first message of a seat: its note and its prompt. An entry's note names the workflow of its
  * frame, gives that workflow's context, and counts the step's entries and cap in that frame. A step
@@ -108,7 +116,7 @@ function firstMessage(ctx: Ctx, state: RunState, key: string): { note: string; p
   const note = entryNote({
     ...(context === undefined ? {} : { context }),
     workflow: plan.name,
-    ...(frameKind(frame) === "helper" ? { helper: { name: helperName(frame), starter: starterName(ctx.plan, frame) } } : frame ? { ends: plan.name } : {}),
+    ...framePart(ctx, frame, plan.name),
     step: step.id,
     n: entry.n,
     ...(cap === undefined ? {} : { cap }),

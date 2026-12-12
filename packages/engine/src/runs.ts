@@ -22,8 +22,9 @@ import type { Plan, SessionSettings } from "./plan.js";
 import type { RunRecord } from "./record.js";
 import { placeEnv } from "./script-runs.js";
 import { endOut, planScripts, readCopies, runScript, scriptLine, writeCopies } from "./scripts.js";
+import { hasParallel } from "./state.js";
 import { createRun, readRecord, runPaths, updateRecord, withRun } from "./store.js";
-import { setupFailed } from "./words.js";
+import { PARALLEL_NO_COMMIT, setupFailed } from "./words.js";
 
 /** The file the worker process runs, next to this one: worker-entry.ts under tsx, worker-entry.js once built. */
 const WORKER = fileURLToPath(new URL(`./worker-entry${extname(fileURLToPath(import.meta.url))}`, import.meta.url));
@@ -49,9 +50,6 @@ export interface Launch {
   teardown?: string;
 }
 
-/** True when the plan has a parallel step, also inside a nested workflow. */
-const hasParallel = (plan: Plan): boolean => plan.steps.some((step) => step.kind === "parallel" || (step.kind === "workflow" && hasParallel(step.plan)));
-
 /**
  * Starts a run of `plan` and its worker, and gives the run's record. A script the project lacks
  * starts nothing: sous reads every copy before it makes the place.
@@ -62,7 +60,7 @@ export function startRun(home: HomePaths, plan: Plan, launch: Launch): RunRecord
   if (!isFolder(projectDir)) throw new Problem(`The project folder ${projectDir} is not a folder.`);
   const envFile = launch.envFile === undefined ? undefined : resolve(launch.envFile);
   if (envFile !== undefined && !existsSync(envFile)) throw new Problem(`The --env-file ${envFile} does not exist.`);
-  if (hasParallel(plan) && !hasCommit(projectDir)) throw new Problem("A parallel step gives each branch a worktree, which needs a git repository with a commit.");
+  if (hasParallel(plan) && !hasCommit(projectDir)) throw new Problem(PARALLEL_NO_COMMIT);
   const own = [launch.setup, launch.teardown].filter((path): path is string => path !== undefined);
   const copies = readCopies(projectDir, [...new Set([...own, ...planScripts(plan)])]);
   const id = newRunId();

@@ -66,6 +66,8 @@ export interface Ctx {
   jobs: Map<string, Promise<void>>;
   /** The scripts that run: the setup, a script step's, and the handoff scripts a call runs. */
   scripts: Set<Promise<unknown>>;
+  /** What cuts the setup that runs in a helper's or a branch's new worktree, by its frame path. */
+  setups: Map<string, AbortController>;
   /** Why the run fails, once a job failed. */
   failure?: string;
   /** Changes the state under the run's lock with the events the change makes, and keeps the new state. */

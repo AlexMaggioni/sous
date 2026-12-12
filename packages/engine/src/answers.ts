@@ -11,7 +11,7 @@ import { askStarter, helperName, startHelper, starterName, stopHelpers, tellHelp
 import { agentStep, type Ctx, type Live } from "./machine.js";
 import { handoffScripts } from "./script-runs.js";
 import { outFolder } from "./scripts.js";
-import { entryAt, entryPart, folderOf, frameKind, frameOf, helperOf, OVERSEER, planOf, stepAt } from "./state.js";
+import { entryAt, entryPart, folderOf, frameKind, frameOf, helperOf, OVERSEER, planOf, runnerOf, stepAt } from "./state.js";
 import { checkHandoff, HANDOFF_CHECKS, type HandoffCall } from "./tools.js";
 import { answered, helperReplies, replies, type Reply } from "./words.js";
 
@@ -87,6 +87,7 @@ async function handoff(ctx: Ctx, key: string | undefined, args: Record<string, u
   // An exit to done in a child frame ends that frame's workflow, or the helper, and the run goes on (8.1).
   const frame = frameOf(key);
   if (frameKind(frame) === "helper") return helperReplies.handedHelper(helperName(frame), starterName(ctx.plan, frame));
+  if (frameKind(frame) === "branch") return replies.handedBranch(entryPart(frame).step, entryPart(runnerOf(frame)).step);
   return frame ? replies.handedEnd(planOf(ctx.plan, frame)!.name) : replies.handedLast();
 }
 

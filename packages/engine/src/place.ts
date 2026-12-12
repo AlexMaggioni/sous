@@ -47,10 +47,15 @@ export function hasCommit(dir: string): boolean {
   }
 }
 
-/** True when the folder's repository has changes that are not committed, untracked files too. False outside a repository. */
-export function hasChanges(dir: string): boolean {
+/**
+ * True when the folder's repository has changes that are not committed, untracked files too, other
+ * than the paths `leaveOut` names from the folder. False outside a repository.
+ */
+export function hasChanges(dir: string, leaveOut: string[] = []): boolean {
+  // ":/" keeps the whole repository in view once the paths to leave out narrow it.
+  const paths = leaveOut.length ? ["--", ":/", ...leaveOut.map((path) => `:(exclude)${path}`)] : [];
   try {
-    return git(dir, "status", "--porcelain") !== "";
+    return git(dir, "status", "--porcelain", ...paths) !== "";
   } catch {
     return false;
   }
@@ -100,6 +105,38 @@ export function makePlace(id: string, projectDir: string, worktrees: string, wan
     throw new Error(`Could not make the run's worktree in ${dir}: ${said}`);
   }
   return { folder: join(dir, relative(top, projectDir)), place: "worktree", branch };
+}
+
+/** True when the repository at `top` has the branch `branch`. */
+function hasBranch(top: string, branch: string): boolean {
+  try {
+    git(top, "rev-parse", "--verify", "--quiet", `refs/heads/${branch}`);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Makes the worktree `id` from the last commit of `from`, as makePlace does, or takes up what a
+ * worker killed while it made one left (decision 122): the folder, already a worktree on the
+ * branch sous/<id>, or that branch with no folder, which gets its folder again.
+ */
+export function takeWorktree(id: string, from: string, worktrees: string): Place {
+  const top = topOf(from);
+  const branch = `sous/${id}`;
+  const dir = join(worktrees, id);
+  if (top === undefined || !hasBranch(top, branch)) return makePlace(id, from, worktrees, "worktree");
+  const place: Place = { folder: join(dir, relative(top, from)), place: "worktree", branch };
+  if (gitPlace(dir)?.branch === branch) return place;
+  try {
+    // git still lists the worktree whose folder is gone, which --force allows.
+    git(top, "worktree", "add", "--quiet", "--force", dir, branch);
+  } catch (error) {
+    const said = (error as { stderr?: string }).stderr?.trim() || (error as Error).message;
+    throw new Error(`Could not make the run's worktree in ${dir}: ${said}`);
+  }
+  return place;
 }
 
 /** The notes file of a run that works in `folder`. */

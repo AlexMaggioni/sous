@@ -137,17 +137,25 @@ export async function runSetup(ctx: Ctx): Promise<Outcome | undefined> {
 /**
  * Runs the project's setup in the worktree `worktree` of the frame `path`, then, under the run's
  * lock, gives `after` the failure's words, or none once it passed. A setup that a stop cut changes
- * nothing, and runs again after a resume.
+ * nothing, and runs again after a resume. So does one that the stop of the helper above its frame
+ * cut, through ctx.setups, though nothing starts that frame again.
  */
 async function setupIn(ctx: Ctx, path: string, worktree: { folder: string; branch: string }, after: (state: RunState, emit: Emit, failed: string | undefined) => void): Promise<void> {
-  const script: Script = { script: ctx.record.setup!, args: [] };
-  const run: Run = { phase: "setup", frame: path, script, cwd: worktree.folder, stdin: "", env: placeEnv(ctx.record, worktree.folder, worktree.branch), signal: ctx.signal };
-  const ran = await runKept(ctx, run);
-  if (!ran) return;
-  ctx.update((state, emit) => {
-    recordRun(ctx, run, ran, emit);
-    after(state, emit, ran.code === 0 ? undefined : setupFailed("setup", ctx.record.setup!, ran.code, ran.output));
-  });
+  const cut = new AbortController();
+  ctx.setups.set(path, cut);
+  try {
+    const script: Script = { script: ctx.record.setup!, args: [] };
+    const signal = AbortSignal.any([ctx.signal, cut.signal]);
+    const run: Run = { phase: "setup", frame: path, script, cwd: worktree.folder, stdin: "", env: placeEnv(ctx.record, worktree.folder, worktree.branch), signal };
+    const ran = await runKept(ctx, run);
+    if (!ran) return;
+    ctx.update((state, emit) => {
+      recordRun(ctx, run, ran, emit);
+      after(state, emit, ran.code === 0 ? undefined : setupFailed("setup", ctx.record.setup!, ran.code, ran.output));
+    });
+  } finally {
+    ctx.setups.delete(path);
+  }
 }
 
 /**

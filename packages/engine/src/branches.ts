@@ -48,7 +48,8 @@ export function placeBranches(ctx: Ctx): boolean {
     const entry = runnerOf(path);
     const from = folderOf(ctx.record.folder, ctx.state, entry);
     const first = !Object.entries(ctx.state.branches ?? {}).some(([other, branch]) => runnerOf(other) === entry && branch.worktree);
-    const changed = first && hasChanges(from);
+    // The files the project's copy lists are copied in, so they are no change to leave behind (decision 123).
+    const changed = first && hasChanges(from, ctx.record.copy ?? []);
     let worktree: { folder: string; branch: string };
     try {
       worktree = makeWorktree(ctx, path, `the branch ${entryPart(path).step} of ${entry}`);

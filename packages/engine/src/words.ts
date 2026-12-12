@@ -84,6 +84,8 @@ export interface NoteParts {
   ends?: string;
   /** The helper whose frame this is, and the step that started it, in place of the workflow (8.3). */
   helper?: { name: string; starter: string };
+  /** The branch written as one step whose frame this is, and its parallel step, in place of the workflow (decision 120). */
+  branch?: { name: string; parallel: string };
   /** The helpers the step allows: how many, and whether the person approves each first (part 6). */
   helpers?: { max: number; ask: boolean };
   /** The step's handoff scripts, each as scriptName gives it. */
@@ -101,7 +103,11 @@ export interface FileToRead {
 export function entryNote(parts: NoteParts): string {
   const out: string[] = [];
   if (parts.context !== undefined) out.push(`The context of this run:\n\n${parts.context}\n\n---`);
-  const of = parts.helper ? `the helper ${parts.helper.name}, which the step ${parts.helper.starter} started` : `the workflow ${parts.workflow}`;
+  const of = parts.helper
+    ? `the helper ${parts.helper.name}, which the step ${parts.helper.starter} started`
+    : parts.branch
+      ? `the parallel step ${parts.branch.parallel}`
+      : `the workflow ${parts.workflow}`;
   out.push(`You are in the step ${parts.step} of ${of}. This is entry ${parts.n}${parts.cap === undefined ? "" : ` of at most ${parts.cap}`}.`);
   if (parts.received) out.push(receivedPart(parts.received));
   if (parts.read?.length) out.push(readPart(parts.read));
@@ -109,9 +115,11 @@ export function entryNote(parts: NoteParts): string {
   if (parts.helpers) out.push(`You may start helpers in this step, at most ${parts.helpers.max}.${parts.helpers.ask ? " The person approves each one first." : ""}`);
   const done = parts.helper
     ? `It ends the helper ${parts.helper.name}, and the message goes to the step ${parts.helper.starter}.`
-    : parts.ends === undefined
-      ? "It ends the run, as its result."
-      : `It ends the workflow ${parts.ends}, as its result.`;
+    : parts.branch
+      ? `It ends the branch ${parts.branch.name} of the parallel step ${parts.branch.parallel}, as its result.`
+      : parts.ends === undefined
+        ? "It ends the run, as its result."
+        : `It ends the workflow ${parts.ends}, as its result.`;
   const exits = exitsPart(parts.exits, done);
   out.push(parts.handoff?.length ? `${exits}\n${handoffPart(parts.handoff)}` : exits);
   out.push("The task of this step follows.");
@@ -224,6 +232,9 @@ export const branchesMessage = (ends: BranchEnd[]): string =>
     })
     .join("\n\n");
 
+/** Why a run, or a helper, whose workflow has a parallel step does not start outside a git repository with a commit (8.2). */
+export const PARALLEL_NO_COMMIT = "A parallel step gives each branch a worktree, which needs a git repository with a commit.";
+
 /** The note that says a parallel step's branches start without the parent folder's changes that are not committed (8.2). */
 export const uncommitted = (folder: string, entry: string): string =>
   `The folder ${folder} has changes that are not committed. The branches of ${entry} start from its last commit, without them.`;
@@ -251,6 +262,8 @@ export const replies = {
   handedLast: () => ok("Handed off. This was the last step, so the run ends with your message as its result. End your turn now."),
   /** The handoff to done of a step in a child frame, which ends the frame's workflow and not the run. */
   handedEnd: (workflow: string) => ok(`Handed off. This was the last step of the workflow ${workflow}, so it ends with your message as its result. End your turn now.`),
+  /** The handoff to done of a branch written as one step, which ends the branch (decision 120). */
+  handedBranch: (name: string, parallel: string) => ok(`Handed off. This ends the branch ${name} of the parallel step ${parallel}, with your message as its result. End your turn now.`),
   answeredStep: (step: string) => ok(`Handed off. Your answer goes to the step ${step}. End your turn now: nothing you write after this reaches anyone.`),
   askedPerson: () => ok("Asked the person. End your turn now. The answer comes as your next message."),
   askedOverseer: () => ok("Asked the overseer, who answers in the person's place. End your turn now. The answer comes as your next message."),

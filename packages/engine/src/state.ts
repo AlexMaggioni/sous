@@ -229,6 +229,9 @@ export function planOf(plan: Plan, frame: string): Plan | undefined {
   return current;
 }
 
+/** True when the plan has a parallel step, also inside a nested workflow. */
+export const hasParallel = (plan: Plan): boolean => plan.steps.some((step) => step.kind === "parallel" || (step.kind === "workflow" && hasParallel(step.plan)));
+
 /** The step of the entry path `path`, in the plan of its frame. A root step's bare id names that step too. */
 export function stepAt(plan: Plan, path: string): PlanStep | undefined {
   const framePlan = planOf(plan, frameOf(path));

@@ -19,16 +19,16 @@ import { findAgent } from "./agents.js";
 import { joined } from "./errors.js";
 import { appendEvents, type Emit } from "./events.js";
 import { agentStep, type Ctx } from "./machine.js";
-import { copyInto, createNotes, hasCommit, makePlace } from "./place.js";
+import { copyInto, createNotes, hasCommit, takeWorktree } from "./place.js";
 import type { AgentStep, Plan } from "./plan.js";
 import { offersOf } from "./programs.js";
 import { findWorkflow, isFile, isPath, workflowNames } from "./project.js";
 import { resolvePlan, type Resolved } from "./resolve.js";
 import { addCopies, planScripts } from "./scripts.js";
 import { PROGRAM_NAMES } from "./settings.js";
-import { emptyFrame, entryAt, entryPart, folderOf, frameKind, frameOf, helperOf, OVERSEER, planOf, runnerOf, stepAt, type HelperState, type InboxItem, type RunState } from "./state.js";
+import { emptyFrame, entryAt, entryPart, folderOf, frameKind, frameOf, hasParallel, helperOf, OVERSEER, planOf, runnerOf, stepAt, type HelperState, type InboxItem, type RunState } from "./state.js";
 import { updateRecord } from "./store.js";
-import { FILE_NAME, helperCount, helperReplies, helperWords, replies, type Received, type Reply } from "./words.js";
+import { FILE_NAME, helperCount, helperReplies, helperWords, PARALLEL_NO_COMMIT, replies, type Received, type Reply } from "./words.js";
 
 /** A helper's name, and a part of a workflow file's name a helper takes. */
 const NAME = /^[A-Za-z0-9][A-Za-z0-9_-]*$/;
@@ -220,19 +220,21 @@ const worktreeId = (ctx: Ctx, path: string): string => `${ctx.record.id}-${frame
 /**
  * Makes the worktree of a helper or a parallel step's branch, `owner` as an error names it, from the
  * last commit of the folder of the entry that starts its frame, with the project's copied files and
- * a notes file, and adds it to the run's worktrees so discard finds it.
+ * a notes file, and adds it to the run's worktrees so discard finds it. It takes up the folder, the
+ * git branch and the record's line a worker killed while it made them left (decision 122).
  */
 export function makeWorktree(ctx: Ctx, path: string, owner: string): { folder: string; branch: string } {
   const id = worktreeId(ctx, path);
-  const made = makePlace(id, folderOf(ctx.record.folder, ctx.state, frameOf(path)), ctx.home.worktrees, "worktree");
+  const made = takeWorktree(id, folderOf(ctx.record.folder, ctx.state, frameOf(path)), ctx.home.worktrees);
   if (made.place !== "worktree" || made.branch === undefined) throw new Error(`Could not make a worktree for ${owner}.`);
   copyInto(ctx.record.projectDir, made.folder, ctx.record.copy ?? []);
   createNotes(made.folder);
   const listed = { folder: join(ctx.home.worktrees, id), branch: made.branch };
-  ctx.record.worktrees.push(listed);
-  updateRecord(ctx.run, (record) => {
-    record.worktrees.push(listed);
-  });
+  const list = (worktrees: { folder: string; branch: string }[]) => {
+    if (!worktrees.some((one) => one.branch === listed.branch)) worktrees.push(listed);
+  };
+  list(ctx.record.worktrees);
+  updateRecord(ctx.run, (record) => list(record.worktrees));
   return { folder: made.folder, branch: made.branch };
 }
 
@@ -305,6 +307,8 @@ export async function startHelper(ctx: Ctx, key: string | undefined, input: Reco
     shaped = helperReplies.startFailed(args.asked, error instanceof Error ? error.message : String(error));
   }
   if ("accepted" in shaped) return shaped;
+  // Each branch of a parallel step gets a worktree made from the starter's last commit (decision 123).
+  if (hasParallel(shaped.plan) && !hasCommit(starterFolder)) return helperReplies.startFailed(shaped.name, PARALLEL_NO_COMMIT);
   const late = refusedNow(ctx, seat, shaped.name);
   if (late) return late;
   const name = freeName(ctx.state, seat, shaped.name);
@@ -386,17 +390,27 @@ export function helperDone(state: RunState, emit: Emit, path: string, message: s
 
 /**
  * Stops the helpers of an entry that hands off, and the helpers below them: each frame of theirs
- * ends with no entry at work, and their running turns are cut.
+ * ends with no entry at work, and their running turns are cut. A helper or a parallel step's branch
+ * below the entry that still waits for its worktree or its setup never starts, and a setup that
+ * runs for it is cut, as a stop cuts it.
  */
 export function stopHelpers(ctx: Ctx, entry: string): void {
   const cut: string[] = [];
+  const unstarted: string[] = [];
   ctx.update((state, emit) => {
     for (const [path, helper] of Object.entries(state.helpers ?? {})) {
       if (helper.over || !path.startsWith(`${entry}/`)) continue;
       helper.over = "stopped";
       delete helper.waits;
+      unstarted.push(path);
       const starter = frameOf(path);
       emit({ kind: "helper", frame: frameOf(starter), entry: starter, name: helperName(path), what: "stopped" });
+    }
+    // A branch that waits has no frame yet, so only its wait keeps it from starting.
+    for (const [path, branch] of Object.entries(state.branches ?? {})) {
+      if (branch.waits === undefined || !path.startsWith(`${entry}/`)) continue;
+      delete branch.waits;
+      unstarted.push(path);
     }
     for (const [path, frame] of Object.entries(state.frames)) {
       if (!path.startsWith(`${entry}/`) || frame.ended) continue;
@@ -406,6 +420,7 @@ export function stopHelpers(ctx: Ctx, entry: string): void {
     }
   });
   for (const path of cut) ctx.live.get(path)?.cut.abort();
+  for (const path of unstarted) ctx.setups.get(path)?.abort();
 }
 
 /**
