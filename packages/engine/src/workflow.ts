@@ -100,8 +100,9 @@ const REFERENCE = /^[A-Za-z0-9_-]+\/.+$/;
 /** A {{name}} in a text. */
 const PLACEHOLDER = /\{\{\s*([A-Za-z0-9_-]+)\s*\}\}/g;
 /**
- * A {{ inputs.name }}, the form other tools use, with any spaces and line breaks inside the braces. A
- * $ just before the braces marks a GitHub Actions expression, which this does not match.
+ * A {{ inputs.name }}, the form other tools use, with any spaces or line breaks between the braces
+ * and inputs.name. A $ just before the braces marks a GitHub Actions expression, which this does
+ * not match.
  */
 const INPUTS_FORM = /(?<!\$)\{\{\s*inputs\.([A-Za-z0-9_-]+)\s*\}\}/g;
 
