@@ -1887,13 +1887,16 @@ Each choice the scope left open, the option taken, and why.
 118. A message sent into a running turn reaches the agent once. Claude Code reads a message sent
      with priority "next" after the turn's current tool call. When the turn makes no more calls,
      Claude Code runs the message as a turn of its own right after the turn's result. The Claude
-     Code adapter reads on while a message it sent has neither been read nor ended, so that turn
-     and its calls belong to the step's turn, and the transcript records them. Before, the adapter
-     closed the program's input at the result. Claude Code ran the message anyway, cancelled the
-     check of each call in that turn and answered it "The user doesn't want to take this action
-     right now", and sous sent the message again as a new turn. Gate 3's first try in slice 4 lost
-     a handoff that way and needed a bare "Continue" turn. The probe in
-     `docs/proof/steps/slice-4/ticket-11b/` makes the race happen on real Claude Code.
+     Code adapter reads on while a message it sent has neither been read nor ended, so that turn and
+     its calls belong to the step's turn, and the transcript records them. A message still pending
+     keeps the step reading past the 5 s grace after a background subagent stops. If Claude Code
+     sends no frame for 60 s while only a pending message holds the step open, the adapter answers
+     that message "ended", and the engine sends it as the next turn. Before, the adapter closed the
+     program's input at the result. Claude Code ran the message anyway, cancelled the check of each
+     call in that turn and answered it "The user doesn't want to take this action right now", and
+     sous sent the message again as a new turn. Gate 3's first try in slice 4 lost a handoff that
+     way and needed a bare "Continue" turn. The probe in `docs/proof/steps/slice-4/ticket-11b/`
+     makes the race happen on real Claude Code.
 119. The transcript's line of a turn's message holds what the agent got: the note, a blank line
      and the prompt. That holds for an entry's first turn, a helper's result or question that
      starts a turn, and a message steered into a running turn. The harnesses write the prompt

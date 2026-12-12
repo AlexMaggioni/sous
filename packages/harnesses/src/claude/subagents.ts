@@ -105,7 +105,8 @@ export class Subagents {
    * The step's turn has ended by itself. inTurn: one of the program's turns runs. answered: a
    * result named the step's prompt. told: a tell went in and neither a result nor its end came.
    * Claude Code runs a tell that no turn read as a turn of its own after the result, so the step
-   * reads on until that turn's result: the turn and its calls belong to the step.
+   * reads on until that turn's result: the turn and its calls belong to the step. runClaude gives
+   * the tell up once no frame came for a minute (DESIGN.md decision 118).
    * stopped: the step was stopped while the turn read on. The SDK reads on for a while after a
    * stop, so a background subagent may end and the program's own turn run after it. Once a
    * subagent ran in the background, a stopped turn never ends by itself, and the step is stopped.
@@ -115,13 +116,15 @@ export class Subagents {
   }
 
   /**
-   * How the step reads its next frame: "wait" with no limit until the turn settles, since a turn
-   * of the program or a subagent runs, or the turn for the prompt or a tell is still to come, which
-   * Claude Code can take seconds to start. Then "grace" for a short while when the program may
-   * start a turn of its own, and "end" when the turn is over.
+   * How the step reads its next frame: "wait" with no limit while a turn of the program or a
+   * subagent runs, or the turn for the prompt is still to come, which Claude Code can take seconds
+   * to start. "told" for a while when only a tell that went in, which neither a result nor its end
+   * answered, keeps the step open: the turn Claude Code runs for it is still to come. Then "grace"
+   * for a short while when the program may start a turn of its own, and "end" when the turn is over.
    */
-  next(inTurn: boolean, answered: boolean, told: boolean): "wait" | "grace" | "end" {
-    if (!this.settled(inTurn, answered, told)) return "wait";
+  next(inTurn: boolean, answered: boolean, told: boolean): "wait" | "told" | "grace" | "end" {
+    if (!this.settled(inTurn, answered, false)) return "wait";
+    if (told) return "told";
     return this.due() ? "grace" : "end";
   }
 

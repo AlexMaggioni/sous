@@ -35,6 +35,18 @@ export const EFFORTS: EffortLevel[] = ["low", "medium", "high", "xhigh", "max"];
 const ASK = "AskUserQuestion";
 /** How long a step reads on with nothing running once a background subagent ends, for the turn the program may start by itself. */
 const GRACE_MS = 5000;
+/**
+ * How long a step reads on with no frame while only a tell that Claude Code has neither run nor
+ * ended keeps it open (DESIGN.md decision 118). The tell then ends, and the engine sends it as the
+ * next turn. Tests set a shorter time with SOUS_TELL_WAIT_MS.
+ */
+const TELL_WAIT_MS = 60_000;
+
+/** How long a step waits for a pending tell's turn: SOUS_TELL_WAIT_MS when it is a number above 0, else TELL_WAIT_MS. */
+function tellWaitMs(): number {
+  const set = Number(process.env.SOUS_TELL_WAIT_MS);
+  return set > 0 ? set : TELL_WAIT_MS;
+}
 
 /** Where the program's question tool reports to the turn that runs now. */
 interface Asking {
@@ -372,9 +384,9 @@ export async function runClaude(path: string, step: Step, events: StepEvents, he
     for (;;) {
       const read = subagents.next(inTurn, answered, tells.pending());
       if (read === "end") break;
-      const next = await nextFrame(program, read === "wait" ? undefined : GRACE_MS);
+      const next = await nextFrame(program, read === "wait" ? undefined : read === "told" ? tellWaitMs() : GRACE_MS);
       // A tell sent during the grace keeps the step reading, though Claude Code queued it after the grace.
-      if (next === undefined && tells.pending()) continue;
+      if (next === undefined && read === "grace" && tells.pending()) continue;
       if (next === undefined || next.done) break;
       const message = next.value as SDKMessage | Lifecycle;
       subagents.frame(message);
