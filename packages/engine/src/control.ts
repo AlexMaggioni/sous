@@ -11,7 +11,7 @@
 
 import type { ApproveRequest, HoldRequest, ReleaseRequest, ResumeRequest, TellRequest } from "@sous-run/sdk";
 import { readEntry } from "./entries.js";
-import { Problem, Usage } from "./errors.js";
+import { Missing, Problem, Usage } from "./errors.js";
 import { appendEvents, readEvents } from "./events.js";
 import type { HomePaths } from "./home.js";
 import { alive } from "./lock.js";
@@ -33,7 +33,7 @@ const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 /** The record of run `id`, or a Problem when there is none. */
 export function recordOf(home: HomePaths, id: string): RunRecord {
   const record = readRecord(runPaths(home, id));
-  if (!record) throw new Problem(`There is no run ${id}.`);
+  if (!record) throw new Missing(`There is no run ${id}.`);
   return record;
 }
 
@@ -270,7 +270,7 @@ export function entryPath(state: RunState, wanted: string): string {
 }
 
 /** The program's session id of entry `path`: from the state for a frame's current entry, else from its entry.json. */
-function sessionIdOf(run: RunPaths, record: RunRecord, state: RunState, path: string): string | undefined {
+export function sessionIdOf(run: RunPaths, record: RunRecord, state: RunState, path: string): string | undefined {
   const root = state.frames[""];
   if (root?.current?.path !== path) return readEntry(run, path)?.session;
   const step = stepOf(record.plan, root.current.step);

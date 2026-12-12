@@ -11,10 +11,11 @@
 import type { Command } from "./dev/command.js";
 import { files } from "./dev/files.js";
 import { runs } from "./dev/runs.js";
+import { server } from "./dev/server.js";
 import { joined, Usage } from "./errors.js";
 import { pinHome } from "./home.js";
 
-const COMMANDS: Record<string, Command> = { ...files, ...runs };
+const COMMANDS: Record<string, Command> = { ...files, ...runs, ...server };
 
 /** Runs the command that `args` names, and gives its exit code. */
 async function main(args: string[]): Promise<number> {

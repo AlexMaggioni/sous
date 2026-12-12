@@ -1,12 +1,16 @@
-// The two errors a command throws, and three helpers for the sentences of errors: a file that cannot
-// be read, a file that does not parse, and a list in words. The dev command turns a Usage into exit
-// 2 and any other error into exit 1.
+// The errors a command throws, and three helpers for the sentences of errors: a file that cannot be
+// read, a file that does not parse, and a list in words. The dev command turns a Usage into exit 2
+// and any other error into exit 1. The server answers a Usage with 400, a Missing with 404 and any
+// other Problem with 409 (design 9.3).
 
 /** A wrong call: exit 2 with the reason. */
 export class Usage extends Error {}
 
 /** A problem in what the call names: exit 1 with the reason. */
 export class Problem extends Error {}
+
+/** A run, an entry or a file the call names that is not there. */
+export class Missing extends Problem {}
 
 /** "<file> cannot be read: <why>.", with why the error's message, its own last period left out. */
 export const unreadable = (file: string, error: unknown): string => `${file} cannot be read: ${(error as Error).message.replace(/\.$/, "")}.`;

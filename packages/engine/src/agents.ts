@@ -52,25 +52,41 @@ const NAME = /^[A-Za-z0-9._-]+$/;
 
 const isFile = (file: string): boolean => existsSync(file) && statSync(file).isFile();
 
+/** A folder of agent files, with their format and the ending of their names. */
+export interface AgentFolder {
+  dir: string;
+  format: AgentFormat;
+  ending: ".md" | ".toml";
+}
+
 /**
- * The file of the agent `name`, and its format, in the order of design 4.2, or undefined when no
- * place has one. The Claude Code folder that its own variable moves is read at each call.
+ * The folders of agent files in the order of design 4.2: the project's .sous/agents, the home's
+ * agents, the Claude Code agents folders and the Codex agents folders. The Claude Code folder that
+ * its own variable moves is read at each call. Without a project, only the home's and the user's.
  */
-export function findAgent(name: string, project: string, home: HomePaths): { file: string; format: AgentFormat } | undefined {
-  if (!NAME.test(name) || name === "." || name === "..") return undefined;
+export function agentFolders(project: string | undefined, home: HomePaths): AgentFolder[] {
   const user = userHome();
   const moved = createHarness("claude").login().value;
-  const places: [string, AgentFormat][] = [
-    [join(project, ".sous", "agents", `${name}.md`), "sous"],
-    [join(home.agents, `${name}.md`), "sous"],
-    [join(project, ".claude", "agents", `${name}.md`), "claude"],
-    ...(moved ? [[join(moved, "agents", `${name}.md`), "claude"] as [string, AgentFormat]] : []),
-    [join(user, ".claude", "agents", `${name}.md`), "claude"],
-    [join(project, ".codex", "agents", `${name}.toml`), "codex"],
-    [join(user, ".codex", "agents", `${name}.toml`), "codex"],
+  const folders: Array<AgentFolder | false> = [
+    project !== undefined && { dir: join(project, ".sous", "agents"), format: "sous", ending: ".md" },
+    { dir: home.agents, format: "sous", ending: ".md" },
+    project !== undefined && { dir: join(project, ".claude", "agents"), format: "claude", ending: ".md" },
+    moved ? { dir: join(moved, "agents"), format: "claude", ending: ".md" } : false,
+    { dir: join(user, ".claude", "agents"), format: "claude", ending: ".md" },
+    project !== undefined && { dir: join(project, ".codex", "agents"), format: "codex", ending: ".toml" },
+    { dir: join(user, ".codex", "agents"), format: "codex", ending: ".toml" },
   ];
-  const found = places.find(([file]) => isFile(file));
-  return found === undefined ? undefined : { file: found[0], format: found[1] };
+  return folders.filter((folder): folder is AgentFolder => folder !== false);
+}
+
+/** The file of the agent `name`, and its format, in the order of design 4.2, or undefined when no place has one. */
+export function findAgent(name: string, project: string, home: HomePaths): { file: string; format: AgentFormat } | undefined {
+  if (!NAME.test(name) || name === "." || name === "..") return undefined;
+  for (const { dir, format, ending } of agentFolders(project, home)) {
+    const file = join(dir, `${name}${ending}`);
+    if (isFile(file)) return { file, format };
+  }
+  return undefined;
 }
 
 /** The format of a file by where it is: .toml is Codex, a file in a .claude folder or in the folder Claude Code's variable names is Claude Code, and any other is sous. */
@@ -120,7 +136,7 @@ function looseFrontmatter(yaml: string): Record<string, unknown> {
  * A Markdown file's frontmatter, which may be empty, and its body. With `loose`, a frontmatter
  * strict YAML rejects gives its top-level `key: value` lines. Without it, it throws.
  */
-function splitFrontmatter(content: string, loose: boolean): { data: unknown; body: string } {
+export function splitFrontmatter(content: string, loose: boolean): { data: unknown; body: string } {
   const match = /^﻿?---[ \t]*\r?\n(?:([\s\S]*?)\r?\n)?---[ \t]*(?:\r?\n([\s\S]*))?$/.exec(content);
   if (!match) return { data: {}, body: content.trim() };
   let data: unknown;

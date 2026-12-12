@@ -18,7 +18,7 @@ const PROGRAMS: Program[] = ["claude", "codex"];
 export const PROGRAM_NAMES: Record<Program, string> = { claude: "Claude Code", codex: "Codex" };
 
 /** The effort levels each program takes, as the harnesses check them. */
-const EFFORTS: Record<Program, string[]> = {
+export const EFFORTS: Record<Program, string[]> = {
   claude: ["low", "medium", "high", "xhigh", "max"],
   codex: ["none", "minimal", "low", "medium", "high", "xhigh"],
 };

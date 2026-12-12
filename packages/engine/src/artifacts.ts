@@ -7,7 +7,7 @@
 
 import type { ArtifactQuery, ArtifactView } from "@sous-run/sdk";
 import { entryPaths, outFiles, readEntry, readOutFile, type OutFile } from "./entries.js";
-import { Problem } from "./errors.js";
+import { Missing } from "./errors.js";
 import type { HomePaths } from "./home.js";
 import type { Plan, PlanStep } from "./plan.js";
 import { entryPart, frameOf, stepOf } from "./state.js";
@@ -40,7 +40,7 @@ const inFrame = (frame: string, part: string) => (frame ? `${frame}/${part}` : p
 const isBranch = (frame: string) => frame !== "" && !/\.\d+$/.test(frame) && !frame.slice(frame.lastIndexOf("/") + 1).startsWith("~");
 
 /** The plan of a frame: the run's, a nested workflow's, or a branch's. A helper's frame has none here. */
-function planOf(plan: Plan, frame: string): Plan | undefined {
+export function planOf(plan: Plan, frame: string): Plan | undefined {
   if (!frame) return plan;
   const parts = frame.split("/");
   let current: Plan | undefined = plan;
@@ -146,7 +146,7 @@ export function artifactsOf(run: RunPaths): ArtifactView[] {
 /** The paths of run `id`, or a Problem when there is no such run. */
 function existing(home: HomePaths, id: string): RunPaths {
   const run = runPaths(home, id);
-  if (!readRecord(run)) throw new Problem(`There is no run ${id}.`);
+  if (!readRecord(run)) throw new Missing(`There is no run ${id}.`);
   return run;
 }
 
@@ -163,8 +163,8 @@ const ENTRY = /^(?:[A-Za-z0-9_-]+(?:\.\d+)?|~[A-Za-z0-9_-]+)(?:\/(?:[A-Za-z0-9_-
  */
 export function readArtifact(home: HomePaths, id: string, query: ArtifactQuery): { path: string; data: Buffer } {
   const run = existing(home, id);
-  if (!ENTRY.test(query.entry) || !readEntry(run, query.entry)) throw new Problem(`Run ${id} has no entry ${query.entry}.`);
+  if (!ENTRY.test(query.entry) || !readEntry(run, query.entry)) throw new Missing(`Run ${id} has no entry ${query.entry}.`);
   const found = readOutFile(run, query.entry, query.file);
-  if (!found) throw new Problem(`The entry ${query.entry} of run ${id} saved no file ${query.file}.`);
+  if (!found) throw new Missing(`The entry ${query.entry} of run ${id} saved no file ${query.file}.`);
   return found;
 }

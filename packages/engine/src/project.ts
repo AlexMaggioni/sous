@@ -28,15 +28,15 @@ export function readSource(file: string): { source: string } | { problem: string
 /** Whether a workflow is named by its path rather than by its name: it holds a slash, or ends in .yaml or .yml. */
 export const isPath = (name: string): boolean => /[\\/]/.test(name) || /\.ya?ml$/.test(name);
 
-/** The folders a workflow's name is looked for in, in order: the project's, then the home's. */
-const folders = (project: string, home: HomePaths): string[] => [join(project, ".sous", "workflows"), home.workflows];
+/** The folders a workflow's name is looked for in, in order: the project's, then the home's. Without a project, the home's alone. */
+const folders = (project: string | undefined, home: HomePaths): string[] => [...(project === undefined ? [] : [join(project, ".sous", "workflows")]), home.workflows];
 
 /**
  * The file of the workflow `name`: <name>.yaml, <name>.yml or <name>.md in the project's
  * .sous/workflows, then in the home's workflows. A .md file is a workflow of sous 0.2.0, which the
  * caller names with OLD. Undefined when no folder has one.
  */
-export function findWorkflow(name: string, project: string, home: HomePaths): string | undefined {
+export function findWorkflow(name: string, project: string | undefined, home: HomePaths): string | undefined {
   if (!/^[A-Za-z0-9_-]+$/.test(name)) return undefined;
   for (const dir of folders(project, home))
     for (const ending of [".yaml", ".yml", ".md"]) {
@@ -47,7 +47,7 @@ export function findWorkflow(name: string, project: string, home: HomePaths): st
 }
 
 /** The names of the YAML workflows of the project and the home, each once, sorted. */
-export function workflowNames(project: string, home: HomePaths): string[] {
+export function workflowNames(project: string | undefined, home: HomePaths): string[] {
   const names = new Set<string>();
   for (const dir of folders(project, home)) {
     if (!existsSync(dir)) continue;

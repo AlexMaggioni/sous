@@ -5,7 +5,8 @@
 import { Usage } from "../errors.js";
 import { homePaths } from "../home.js";
 import { check as checkFiles, resolvePlan } from "../resolve.js";
-import { noArguments, offersOf, type Command } from "./command.js";
+import { offersOf } from "../programs.js";
+import { noArguments, type Command } from "./command.js";
 
 // Imported for the ticket that calls it first. Until then this import is its importer in the
 // source, which the architecture test asks of every exported value (design 13).

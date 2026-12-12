@@ -6,7 +6,7 @@
 
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { Problem } from "./errors.js";
+import { Missing } from "./errors.js";
 import type { HomePaths } from "./home.js";
 import { locked } from "./lock.js";
 import type { RunRecord } from "./record.js";
@@ -37,7 +37,7 @@ export const isRunId = (id: string): boolean => /^[A-Za-z0-9-]+$/.test(id);
 
 /** The paths of run `id` in the home. An id with another character is a Problem, since it names no run (decision 78). */
 export function runPaths(home: HomePaths, id: string): RunPaths {
-  if (!isRunId(id)) throw new Problem(`There is no run ${id}.`);
+  if (!isRunId(id)) throw new Missing(`There is no run ${id}.`);
   const dir = join(home.runs, id);
   return {
     id,

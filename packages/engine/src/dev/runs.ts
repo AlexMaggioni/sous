@@ -17,17 +17,14 @@ import { resolveOverseerAlone, resolvePlan } from "../resolve.js";
 import { discardRun, shownStatus, startRun, type Launch } from "../runs.js";
 import { isRunId, readJson, readRecord, readState, runPaths, withRun } from "../store.js";
 import { runRows, runView } from "../views.js";
-import { noArguments, offersOf, type Command } from "./command.js";
+import { offersOf } from "../programs.js";
+import { noArguments, type Command } from "./command.js";
 
 // Imported for the ticket that calls them first. Until then this import is their importer in the
 // source, which the architecture test asks of every exported value (design 13).
-import { keptEnv } from "../home.js";
-import { lockFile } from "../lock.js";
 import { entryDir, recordEndedWith } from "../entries.js";
-import { readArtifact, runArtifacts } from "../artifacts.js";
-import { frameOf, sessionKey } from "../state.js";
-import { copyInto, notesPath } from "../place.js";
-import { holdEntry, recordOf, releaseHold } from "../control.js";
+import { sessionKey } from "../state.js";
+import { notesPath } from "../place.js";
 
 /** The options a command knows: true for one that takes a value, "many" for one that takes a value and may come more than once. */
 type Known = Record<string, boolean | "many">;

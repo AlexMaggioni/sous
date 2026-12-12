@@ -6,7 +6,7 @@
 
 import type { Harness } from "@sous-run/harnesses";
 import type { TranscriptLine } from "@sous-run/sdk";
-import { appendFileSync, copyFileSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, unlinkSync, utimesSync, writeFileSync } from "node:fs";
+import { appendFileSync, closeSync, copyFileSync, existsSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, renameSync, rmSync, statSync, unlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import type { PlanStep } from "./plan.js";
 import { readJson, writeJson, type RunPaths } from "./store.js";
@@ -142,22 +142,47 @@ export function appendTranscript(run: RunPaths, path: string, turn: number, line
   appendFileSync(join(dir, "transcript.jsonl"), `${JSON.stringify({ turn, ...line })}\n`);
 }
 
+/** How much of a transcript a read takes at a time. */
+const CHUNK = 64 * 1024;
+
 /**
  * The lines of the entry's transcript after the first `after`, without the turn each came in. A
- * last line still being written is left out. An entry with no transcript has none.
+ * last line still being written is left out. An entry with no transcript has none. It reads the
+ * file a chunk at a time and parses only the lines it gives, so a call that follows a long
+ * transcript with a high `after` costs a scan of the newlines and not a parse of the whole file.
  */
 export function readTranscript(run: RunPaths, path: string, after = 0): TranscriptLine[] {
-  let text: string;
+  let fd: number;
   try {
-    text = readFileSync(join(entryDir(run, path), "transcript.jsonl"), "utf8");
+    fd = openSync(join(entryDir(run, path), "transcript.jsonl"), "r");
   } catch {
     return [];
   }
-  return text
+  const kept: Buffer[] = [];
+  try {
+    const chunk = Buffer.alloc(CHUNK);
+    let skipped = 0;
+    for (;;) {
+      const read = readSync(fd, chunk, 0, CHUNK, null);
+      if (read === 0) break;
+      let from = 0;
+      while (skipped < after) {
+        const end = chunk.indexOf(10, from);
+        if (end === -1 || end >= read) break;
+        skipped++;
+        from = end + 1;
+      }
+      if (skipped < after) continue;
+      kept.push(Buffer.from(chunk.subarray(from, read)));
+    }
+  } finally {
+    closeSync(fd);
+  }
+  return Buffer.concat(kept)
+    .toString("utf8")
     .split("\n")
     .slice(0, -1)
     .filter(Boolean)
-    .slice(after)
     .map((text) => {
       const line = JSON.parse(text) as TranscriptLine & { turn?: number };
       delete line.turn;

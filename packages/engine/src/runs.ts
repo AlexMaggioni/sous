@@ -10,7 +10,7 @@ import { spawn } from "node:child_process";
 import { closeSync, existsSync, openSync, rmSync } from "node:fs";
 import { basename, extname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { Problem } from "./errors.js";
+import { Missing, Problem } from "./errors.js";
 import { appendEvents } from "./events.js";
 import { ensureHome, personEnv, type HomePaths } from "./home.js";
 import { alive, newRunId } from "./lock.js";
@@ -102,7 +102,7 @@ export function startWorker(home: HomePaths, id: string): RunRecord {
   const run = runPaths(home, id);
   return withRun(run, () => {
     const before = readRecord(run);
-    if (!before) throw new Problem(`There is no run ${id}.`);
+    if (!before) throw new Missing(`There is no run ${id}.`);
     if (before.pid !== undefined && alive(before.pid) && before.status === "running") return before;
     updateRecord(run, (record) => {
       record.status = "running";
@@ -218,7 +218,7 @@ async function tearDown(home: HomePaths, record: RunRecord): Promise<string> {
 export async function discardRun(home: HomePaths, id: string): Promise<string> {
   const run = runPaths(home, id);
   const record = readRecord(run);
-  if (!record) throw new Problem(`There is no run ${id}.`);
+  if (!record) throw new Missing(`There is no run ${id}.`);
   const status = shownStatus(record);
   if (status === "running") throw new Problem(`Run ${id} runs. Stop the run first with sous stop ${id}.`);
   if (status === "interrupted") await endLeftovers(home, id, record.pid);

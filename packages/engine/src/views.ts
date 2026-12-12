@@ -8,7 +8,7 @@
 import type { EntryView, EventView, ExitView, FrameView, RunRow, RunsQuery, RunView, ScriptView, StepView, Waits } from "@sous-run/sdk";
 import { artifactsOf, entryArtifactViews, inputArtifacts } from "./artifacts.js";
 import { readEntry, readMessage, type EntryFile } from "./entries.js";
-import { Problem } from "./errors.js";
+import { Missing } from "./errors.js";
 import { readEvents } from "./events.js";
 import type { HomePaths } from "./home.js";
 import { openApproval } from "./move.js";
@@ -149,6 +149,11 @@ function stepView(seen: Seen, step: PlanStep): StepView {
     const file = readEntry(seen.run, `${step.id}.${n}`);
     if (file) entries.push(entryView(seen, step, n, file));
   }
+  return stepWith(step, entries);
+}
+
+/** The view of a step with these entries. */
+function stepWith(step: PlanStep, entries: EntryView[]): StepView {
   const exits = exitViews(step, entries.map((entry) => entry.exit));
   const settings = step.kind === "agent" ? step.settings : undefined;
   return {
@@ -165,11 +170,14 @@ function stepView(seen: Seen, step: PlanStep): StepView {
   };
 }
 
+/** The steps of a plan as the graph of a run that has not started: each idle, with no entries (the catalog's workflow view). */
+export const idleSteps = (plan: Plan): StepView[] => plan.steps.map((step) => stepWith(step, []));
+
 /** The view of run `id`, built from its files. A run that does not exist is a Problem. */
 export function runView(home: HomePaths, id: string): RunView {
   const run = runPaths(home, id);
   const record = readRecord(run);
-  if (!record) throw new Problem(`There is no run ${id}.`);
+  if (!record) throw new Missing(`There is no run ${id}.`);
   const state = readState(run);
   const events = readEvents(run);
   const status = shownStatus(record);
