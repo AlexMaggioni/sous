@@ -1,12 +1,32 @@
 import { expect, test } from "vitest";
-import type { RouteView, TeamGraph } from "../src/api/contract.ts";
 import { type LayoutHelper, layoutTeam, type TeamLayout } from "../src/graph/layout.ts";
 
 // Every number below comes from E's own graph() in mocks/e-graph-chat/app.js, run once in node on
 // E's data (shared/data.js and data-extra.js), with each label width E's labelWidth gave. jsdom
 // cannot measure text, so the tests pass those widths as fixed numbers.
 
-/** A route of the contract. Only from, to and the label's width shape the layout. */
+/** A route of E's team graph, with E's fields. Only from, to and the label's width shape the layout. */
+interface RouteView {
+  from: string;
+  to: string;
+  approval: boolean;
+  next: boolean;
+  taken: number;
+  failed: number;
+  last: boolean;
+  failLast: boolean;
+  run?: string;
+}
+
+/** E's team graph: its first member, its members in order, its routes and who asked the person. */
+interface TeamGraph {
+  start: string;
+  members: string[];
+  routes: RouteView[];
+  asked: string[];
+}
+
+/** A route of E's team graph. Only from, to and the label's width shape the layout. */
 function route(from: string, to: string, more: Partial<RouteView> = {}): RouteView {
   return { from, to, approval: false, next: false, taken: 0, failed: 0, last: false, failLast: false, ...more };
 }

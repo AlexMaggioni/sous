@@ -2,7 +2,7 @@ import { screen, waitFor, within } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
 import { router } from "../src/router.tsx";
 import { openAt } from "./helpers/app.tsx";
-import { catalogHome, catalogPaths } from "./helpers/catalog.ts";
+import { catalogWorld } from "./helpers/catalog.ts";
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -25,7 +25,7 @@ test.each([
   ["/skills", "No such page"],
   ["/mcp", "No such page"],
 ])("%s renders its page, %s", async (path, heading) => {
-  openAt(path, catalogHome, { gets: catalogPaths() });
+  openAt(path, catalogWorld());
   const main = await screen.findByRole("main");
   expect(await within(main).findByRole("heading", { level: 1, name: heading })).toBeInTheDocument();
   expect(within(main).getAllByRole("heading", { level: 1 })).toHaveLength(1);
@@ -69,11 +69,13 @@ test.each([
 });
 
 // The search each page reads keeps the keys DESIGN.md section 2 names, as strings, and drops the
-// rest, and a size that is not one of the three.
+// rest, and a size that is not one of the two.
 test.each([
   ["/start?size=workflow&workflow=implement-ticket&project=web", "/start", { size: "workflow", workflow: "implement-ticket", project: "web" }],
   ["/start?size=session", "/start", { size: "session" }],
   ["/start?size=huge&other=1", "/start", {}],
+  // Team size is gone from Start, so a link that names it opens Start with no size.
+  ["/start?size=team", "/start", {}],
   ["/runs/r-7k2m?from=implement&to=review&other=1", "/runs/$id", { from: "implement", to: "review" }],
   ["/runs/r-7k2m?step=42", "/runs/$id", { step: "42" }],
   ["/runs/r-7k2m?member=reviewer", "/runs/$id", {}],
@@ -85,8 +87,9 @@ test.each([
   expect(router.state.matches.at(-1)?.search).toEqual(search);
 });
 
-// A Build detail route reads ?project, a known project's dir, as a string, and drops every other
-// key and a value that is not a string. /mcp/$name reads no search.
+// A Build detail route reads ?project, a project's dir or ~ for the user's, as a string, and drops
+// every other key and a value that is not a string. /mcp/$name reads ?project too, as a server of
+// a project's .mcp.json is that project's.
 test.each([
   ["/workflows/triage?project=%2Fwork%2Fweb", "/workflows/$name", { name: "triage" }, { project: "/work/web" }],
   ["/agents/writer?project=%2Fwork%2Fweb", "/agents/$name", { name: "writer" }, { project: "/work/web" }],
@@ -96,9 +99,11 @@ test.each([
   ["/skills/release-notes?other=1", "/skills/$name", { name: "release-notes" }, {}],
   ["/agents/reviewer", "/agents/$name", { name: "reviewer" }, {}],
   ["/agents/reviewer?project=42", "/agents/$name", { name: "reviewer" }, {}],
-  ["/mcp/linear?project=x", "/mcp/$name", { name: "linear" }, {}],
+  ["/mcp/linear?project=%7E", "/mcp/$name", { name: "linear" }, { project: "~" }],
+  ["/mcp/slack?project=%2Fwork%2Fweb&other=1", "/mcp/$name", { name: "slack" }, { project: "/work/web" }],
+  ["/mcp/linear?project=42", "/mcp/$name", { name: "linear" }, {}],
 ])("%s matches %s with its params and its project", async (path, routeId, params, search) => {
-  openAt(path, catalogHome, { gets: catalogPaths() });
+  openAt(path, catalogWorld());
   await screen.findByRole("main");
   await waitFor(() => expect(router.state.matches.at(-1)?.routeId).toBe(routeId));
   const match = router.state.matches.at(-1);

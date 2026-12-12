@@ -1,18 +1,21 @@
-import { screen, within } from "@testing-library/react";
+import type { McpView, SkillView } from "@sous-run/sdk";
+import { screen, waitFor, within } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
-import type { McpConfig, McpView, Project, SkillView } from "../src/api/contract.ts";
 import { McpPage } from "../src/pages/mcp.tsx";
 import { SkillPage } from "../src/pages/skill.tsx";
-import { renderAt } from "./helpers/app.tsx";
-import { avatars, catalogHome, catalogPaths, detailPath, mcpViews, skillViews, web } from "./helpers/catalog.ts";
+import { fetched, renderAt, type World } from "./helpers/app.tsx";
+import { avatars, billing, catalogWorld, detailPath, skillViews, web } from "./helpers/catalog.ts";
 
 afterEach(() => {
   vi.unstubAllGlobals();
   localStorage.clear();
 });
 
-/** The href of an agent chip: the agent's page, with ?project=<dir> for a project's agent and ?project=~ for a user's. */
-const agentHref = (name: string, project?: Project) => `/agents/${name}?project=${project ? encodeURIComponent(project.dir) : "~"}`;
+/** The ?project of a page link: the dir, encoded, or ~ for the user's. */
+const searchOf = (place: string) => (place === "~" ? "~" : encodeURIComponent(place));
+
+/** The href of an agent chip: the agent's page at `place`, a project's dir or ~ for the user's. */
+const agentHref = (name: string, place = "~") => `/agents/${name}?project=${searchOf(place)}`;
 
 /** The dd that follows the dt of `label` in `list`, which must hold exactly one such dt. */
 function valueOf(list: Element, label: string): HTMLElement {
@@ -29,146 +32,170 @@ async function blocksOf(container: HTMLElement, name: string): Promise<Element[]
   return [...container.querySelectorAll("dl.kv.wide")];
 }
 
-/** The one dl.kv.wide that holds a dt of `label`. */
-function blockWith(blocks: Element[], label: string): Element {
-  const found = blocks.filter((block) => [...block.querySelectorAll("dt")].some((term) => term.textContent === label));
-  expect(found, label).toHaveLength(1);
-  return found[0] as Element;
-}
-
 /** The texts of the dts of `list`, in order. */
 const termsOf = (list: Element) => [...list.querySelectorAll("dt")].map((term) => term.textContent);
 
-/** Checks that `link` is an agent chip of `name` with its 18 px avatar in `avatar`'s color. */
-function expectChip(link: HTMLElement, name: string, project?: Project) {
+/** Checks that `link` is an agent chip of `name` at `place` with its 18 px avatar in its color. */
+function expectChip(link: HTMLElement, name: string, place = "~") {
   expect(link).toHaveClass("chip");
-  expect(link).toHaveAttribute("href", agentHref(name, project));
+  expect(link).toHaveAttribute("href", agentHref(name, place));
   const svg = link.querySelector("svg.av");
   expect(svg).not.toBeNull();
   expect(svg).toHaveAttribute("width", "18");
   expect(svg?.querySelector("g")).toHaveAttribute("fill", `var(--av-${avatars[name]?.color})`);
 }
 
-test("reviewing shows its File and a reviewer chip with an avatar, linking to the user's reviewer", async () => {
-  const { container } = await renderAt(<SkillPage name="reviewing" />, "/skills/reviewing", catalogHome, { gets: catalogPaths() });
-  const view = skillViews.reviewing;
-  const blocks = await blocksOf(container, "reviewing");
-  expect(screen.getByText(view?.description ?? "")).toHaveClass("sub");
-  const block = blockWith(blocks, "File");
-  const file = valueOf(block, "File");
-  expect(file).toHaveTextContent((view?.file ?? "").replace(catalogHome.userHome, "~"));
-  expect(file).toHaveClass("mono");
+/**
+ * The Used by dd of the page's one block, once it holds what the agents' reads gave: a chip, or
+ * the line that no agent lists the thing.
+ */
+async function usedByOf(block: Element): Promise<HTMLElement> {
   const used = valueOf(block, "Used by");
+  await waitFor(() => expect(used.textContent).not.toBe(""));
+  return used;
+}
+
+/** The skill page of `name` at `place`, a project's dir or ~ for the user's, with the server answering `world`. */
+async function skillAt(name: string, place = "~", world: World = catalogWorld()) {
+  const project = place === "~" ? undefined : place;
+  const { container } = await renderAt(<SkillPage name={name} project={project} />, `/skills/${name}${project ? `?project=${searchOf(place)}` : ""}`, world);
+  const blocks = await blocksOf(container, name);
+  expect(blocks).toHaveLength(1);
+  return { container, block: blocks[0] as Element };
+}
+
+/** The MCP page of `name` at `place`, a project's dir or ~ for the user's, with the server answering `world`. */
+async function mcpAt(name: string, place = "~", world: World = catalogWorld()) {
+  const project = place === "~" ? undefined : place;
+  const { container } = await renderAt(<McpPage name={name} project={project} />, `/mcp/${name}${project ? `?project=${searchOf(place)}` : ""}`, world);
+  const blocks = await blocksOf(container, name);
+  expect(blocks).toHaveLength(1);
+  return { container, block: blocks[0] as Element };
+}
+
+test("reviewing shows its File, its harness and a reviewer chip with an avatar, linking to the user's reviewer", async () => {
+  const { block } = await skillAt("reviewing");
+  const view = skillViews.reviewing as SkillView;
+  expect(screen.getByText(view.description ?? "")).toHaveClass("sub");
+  expect(termsOf(block)).toEqual(["File", "Harness", "Used by"]);
+  const file = valueOf(block, "File");
+  expect(file).toHaveTextContent(/^~\/\.claude\/skills\/reviewing\/SKILL\.md$/);
+  expect(file).toHaveClass("mono");
+  expect(valueOf(block, "Harness")).toHaveTextContent(/^Claude Code$/);
+  const used = await usedByOf(block);
   const links = within(used).getAllByRole("link");
   expect(links).toHaveLength(1);
-  expect(links[0]).toHaveTextContent("reviewer");
+  expect(links[0]).toHaveAccessibleName("reviewer");
   expectChip(links[0] as HTMLElement, "reviewer");
 });
 
-test("security-review says no agent lists it, and that agents with every skill still load it", async () => {
-  const { container } = await renderAt(<SkillPage name="security-review" />, "/skills/security-review", catalogHome, { gets: catalogPaths() });
-  const used = valueOf(blockWith(await blocksOf(container, "security-review"), "Used by"), "Used by");
+test("Used by reads each agent of the place's catalog, and lists the agents whose skills line names the skill", async () => {
+  const { block } = await skillAt("implementing");
+  const used = await usedByOf(block);
+  const links = within(used).getAllByRole("link");
+  expect(links).toHaveLength(1);
+  expectChip(within(used).getByRole("link", { name: "implementer" }), "implementer");
+  expect(fetched).toContain("/api/v1/catalog");
+  for (const name of ["implementer", "reviewer", "verifier", "codex-fixer"]) expect(fetched).toContain(`/api/v1${detailPath("agents", name)}`);
+  // writer is web's, so a run of the user's does not find it, and the page does not read it.
+  expect(fetched).not.toContain(`/api/v1${detailPath("agents", "writer")}`);
+});
+
+test("an agent whose read fails does not count as using the skill, and the page still shows the rest", async () => {
+  const world = catalogWorld();
+  world.details = { ...world.details };
+  delete world.details[detailPath("agents", "reviewer")];
+  const { block } = await skillAt("reviewing", "~", world);
+  const used = await usedByOf(block);
   expect(used).toHaveTextContent("No agent lists it. Agents with every skill, such as Codex ones, still load it.");
   expect(within(used).queryAllByRole("link")).toHaveLength(0);
 });
 
-test("slack shows its kind, address, scope and masked env as served, a writer chip, and no Tools", async () => {
-  const { container } = await renderAt(<McpPage name="slack" />, "/mcp/slack", catalogHome, { gets: catalogPaths() });
-  const blocks = await blocksOf(container, "slack");
-  const config = blockWith(blocks, "Kind");
-  expect(valueOf(config, "Kind")).toHaveTextContent(/^stdio$/);
-  expect(valueOf(config, "Address")).toHaveTextContent(/^npx @slack\/mcp-server$/);
-  expect(valueOf(config, "Scope")).toHaveTextContent(/^project web$/);
-  expect(valueOf(config, "Secrets")).toHaveTextContent(/^SLACK_TOKEN=xoxb-••••••••$/);
-  const used = valueOf(blockWith(blocks, "Used by"), "Used by");
-  const links = within(used).getAllByRole("link");
-  expect(links).toHaveLength(1);
-  expectChip(links[0] as HTMLElement, "writer", web);
-  expect(container).not.toHaveTextContent("Tools");
+test("security-review says no agent lists it, and that agents with every skill still load it", async () => {
+  const { block } = await skillAt("security-review");
+  const used = await usedByOf(block);
+  expect(used).toHaveTextContent("No agent lists it. Agents with every skill, such as Codex ones, still load it.");
+  expect(within(used).queryAllByRole("link")).toHaveLength(0);
 });
 
-test("github shows Secrets none and that no agent lists it", async () => {
-  const { container } = await renderAt(<McpPage name="github" />, "/mcp/github", catalogHome, { gets: catalogPaths() });
-  const blocks = await blocksOf(container, "github");
-  expect(valueOf(blockWith(blocks, "Kind"), "Secrets")).toHaveTextContent(/^none$/);
-  const used = valueOf(blockWith(blocks, "Used by"), "Used by");
+test("a skill with ?project reads that project's skill, and lists that project's agents with their project", async () => {
+  const { block } = await skillAt("release-notes", web.dir);
+  expect(fetched).toContain(`/api/v1${detailPath("skills", "release-notes", web.dir)}`);
+  expect(fetched).toContain(`/api/v1/catalog?project=${encodeURIComponent(web.dir)}`);
+  // A project's file outside the home folder shows whole.
+  expect(valueOf(block, "File")).toHaveTextContent(/^\/work\/web\/\.claude\/skills\/release-notes\/SKILL\.md$/);
+  const used = await usedByOf(block);
+  const links = within(used).getAllByRole("link");
+  expect(links).toHaveLength(1);
+  expectChip(links[0] as HTMLElement, "writer", web.dir);
+});
+
+test("slack shows its kind, address, file and harness as served, a writer chip, and no Tools, Scope or Secrets", async () => {
+  const { container, block } = await mcpAt("slack", web.dir);
+  expect(fetched).toContain(`/api/v1${detailPath("mcp", "slack", web.dir)}`);
+  expect(termsOf(block)).toEqual(["Kind", "Address", "File", "Harness", "Used by"]);
+  expect(valueOf(block, "Kind")).toHaveTextContent(/^stdio$/);
+  expect(valueOf(block, "Address")).toHaveTextContent(/^npx @slack\/mcp-server$/);
+  expect(valueOf(block, "Address")).toHaveClass("mono");
+  expect(valueOf(block, "File")).toHaveTextContent(/^\/work\/web\/\.mcp\.json$/);
+  expect(valueOf(block, "Harness")).toHaveTextContent(/^Claude Code$/);
+  const used = await usedByOf(block);
+  const links = within(used).getAllByRole("link");
+  expect(links).toHaveLength(1);
+  expectChip(links[0] as HTMLElement, "writer", web.dir);
+  expect(container).not.toHaveTextContent("Tools");
+  expect(container).not.toHaveTextContent("Scope");
+  expect(container).not.toHaveTextContent("Secrets");
+});
+
+test("linear shows its http address, its file under the home folder as ~/..., and the user's implementer", async () => {
+  const { block } = await mcpAt("linear");
+  expect(fetched).toContain(`/api/v1${detailPath("mcp", "linear")}`);
+  expect(valueOf(block, "Kind")).toHaveTextContent(/^http$/);
+  expect(valueOf(block, "Address")).toHaveTextContent(/^https:\/\/mcp\.linear\.app\/mcp$/);
+  expect(valueOf(block, "File")).toHaveTextContent(/^~\/\.claude\.json$/);
+  const used = await usedByOf(block);
+  const links = within(used).getAllByRole("link");
+  expect(links).toHaveLength(1);
+  expectChip(links[0] as HTMLElement, "implementer");
+});
+
+test("linear read with a project's ?project links its agents with that project", async () => {
+  const { block } = await mcpAt("linear", billing.dir);
+  expect(fetched).toContain(`/api/v1${detailPath("mcp", "linear", billing.dir)}`);
+  const used = await usedByOf(block);
+  expectChip(within(used).getByRole("link", { name: "implementer" }), "implementer", billing.dir);
+});
+
+test("github says that no agent lists it, in one block of five rows", async () => {
+  const { container, block } = await mcpAt("github");
+  expect(container.querySelectorAll("dl.kv.wide")).toHaveLength(1);
+  expect(termsOf(block)).toEqual(["Kind", "Address", "File", "Harness", "Used by"]);
+  const used = await usedByOf(block);
   expect(used).toHaveTextContent(/^No agent lists it\.$/);
   expect(within(used).queryAllByRole("link")).toHaveLength(0);
 });
 
-test("a one-config server's Used by is the last row of the dl that holds its Secrets, as in E's pageMcp", async () => {
-  const { container } = await renderAt(<McpPage name="github" />, "/mcp/github", catalogHome, { gets: catalogPaths() });
-  const blocks = await blocksOf(container, "github");
-  expect(blocks).toHaveLength(1);
-  expect(blockWith(blocks, "Used by")).toBe(blockWith(blocks, "Secrets"));
-  expect(termsOf(blocks[0] as Element)).toEqual(["Kind", "Address", "Scope", "Secrets", "Used by"]);
+test("a Codex server shows Codex as its harness", async () => {
+  const world = catalogWorld();
+  const codex: McpView = { name: "docs", file: "/home/me/.codex/config.toml", harness: "codex", kind: "stdio", address: "npx docs-mcp" };
+  world.details = { ...world.details, [detailPath("mcp", "docs")]: codex };
+  const { block } = await mcpAt("docs", "~", world);
+  expect(valueOf(block, "Harness")).toHaveTextContent(/^Codex$/);
+  expect(valueOf(block, "File")).toHaveTextContent(/^~\/\.codex\/config\.toml$/);
 });
 
-test("a name with a claude user http config and a codex user stdio config shows two blocks in that order, Used by once after the second's Secrets", async () => {
-  const claude: McpConfig = {
-    program: "claude",
-    scope: "user",
-    file: "/home/me/.claude/.claude.json",
-    kind: "http",
-    address: "https://mcp.example.com/mcp",
-    env: {},
-    headers: { Authorization: "Bearer ••••••••" },
-  };
-  const codex: McpConfig = {
-    program: "codex",
-    scope: "user",
-    file: "/home/me/.codex/config.toml",
-    kind: "stdio",
-    address: "npx example-mcp",
-    env: { EXAMPLE_KEY: "ex-••••••••", EXAMPLE_HOST: "example.com" },
-    headers: {},
-  };
-  const both: McpView = { name: "both", configs: [claude, codex], usedBy: mcpViews.linear?.usedBy ?? [] };
-  const { container } = await renderAt(<McpPage name="both" />, "/mcp/both", catalogHome, { gets: { ...catalogPaths(), "/api/mcp/both": both } });
-  const blocks = await blocksOf(container, "both");
-  const configs = blocks.filter((block) => [...block.querySelectorAll("dt")].some((term) => term.textContent === "Kind"));
-  expect(configs).toHaveLength(2);
-  const [first, second] = configs as [Element, Element];
-  expect(valueOf(first, "Kind")).toHaveTextContent(/^http$/);
-  expect(valueOf(first, "Address")).toHaveTextContent(/^https:\/\/mcp\.example\.com\/mcp$/);
-  expect(valueOf(first, "Scope")).toHaveTextContent(/^user$/);
-  expect([...valueOf(first, "Secrets").children].map((line) => line.textContent)).toEqual(["Authorization=Bearer ••••••••"]);
-  expect(valueOf(second, "Kind")).toHaveTextContent(/^stdio$/);
-  expect(valueOf(second, "Address")).toHaveTextContent(/^npx example-mcp$/);
-  expect([...valueOf(second, "Secrets").children].map((line) => line.textContent)).toEqual(["EXAMPLE_KEY=ex-••••••••", "EXAMPLE_HOST=example.com"]);
-  // The shared Used by comes once, as the last row of the second config's dl, after its Secrets.
-  expect(blocks).toHaveLength(2);
-  const used = blockWith(blocks, "Used by");
-  expect(used).toBe(second);
-  expect(termsOf(first)).toEqual(["Kind", "Address", "Scope", "Secrets"]);
-  expect(termsOf(second)).toEqual(["Kind", "Address", "Scope", "Secrets", "Used by"]);
-  expectChip(within(valueOf(used, "Used by")).getByRole("link", { name: "implementer" }), "implementer");
-});
-
-test("a local config shows local to web, and lists its env lines, then its header lines", async () => {
-  const mixed: McpConfig = {
-    program: "claude",
-    scope: "local",
-    project: web,
-    file: "/home/me/.claude.json",
-    kind: "sse",
-    address: "https://mcp.example.com/sse",
-    env: { TOKEN: "tk-••••••••" },
-    headers: { "X-Key": "xk-••••••••" },
-  };
-  const view: McpView = { name: "mixed", configs: [mixed], usedBy: [] };
-  const { container } = await renderAt(<McpPage name="mixed" />, "/mcp/mixed", catalogHome, { gets: { ...catalogPaths(), "/api/mcp/mixed": view } });
-  const config = blockWith(await blocksOf(container, "mixed"), "Kind");
-  expect(valueOf(config, "Scope")).toHaveTextContent(/^local to web$/);
-  expect([...valueOf(config, "Secrets").children].map((line) => line.textContent)).toEqual(["TOKEN=tk-••••••••", "X-Key=xk-••••••••"]);
+test("an MCP name the server does not hold shows No such server", async () => {
+  const { container } = await renderAt(<McpPage name="nope" />, "/mcp/nope", catalogWorld());
+  expect(await within(container).findByRole("heading", { level: 1, name: "No such server" })).toBeInTheDocument();
 });
 
 /** The skill page of reviewing with `body` as its body, served at its path with no search. */
 async function skillWithBody(body: string) {
   const skill: SkillView = { ...(skillViews.reviewing as SkillView), body };
-  const { container } = await renderAt(<SkillPage name="reviewing" />, "/skills/reviewing", catalogHome, {
-    gets: { ...catalogPaths(), [detailPath("skills", "reviewing")]: skill },
-  });
+  const world = catalogWorld();
+  world.details = { ...world.details, [detailPath("skills", "reviewing")]: skill };
+  const { container } = await renderAt(<SkillPage name="reviewing" />, "/skills/reviewing", world);
   await within(container).findByRole("heading", { level: 1, name: "reviewing" });
   await within(container).findByText("File");
   return container;

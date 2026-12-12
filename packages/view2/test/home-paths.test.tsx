@@ -1,16 +1,18 @@
+import type { AgentView, Project, WorkflowView } from "@sous-run/sdk";
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, expect, test, vi } from "vitest";
-import type { AgentView, Home, Project, SkillView, WorkflowView } from "../src/api/contract.ts";
 import { AgentPage } from "../src/pages/agent.tsx";
+import { McpPage } from "../src/pages/mcp.tsx";
 import { SkillPage } from "../src/pages/skill.tsx";
 import { WorkflowPage } from "../src/pages/workflow.tsx";
 import { router } from "../src/router.tsx";
-import { homeWith, posts, renderAt } from "./helpers/app.tsx";
-import { agentViews, catalogPaths, detailPath, skillViews, workflowViews } from "./helpers/catalog.ts";
+import { acts, renderAt, type World } from "./helpers/app.tsx";
+import { agentViews, catalogWorld, detailPath, web, workflowViews } from "./helpers/catalog.ts";
 
 // A file path under the person's home folder shows as "~" and the rest, as E's paths read: the
-// workflow page's file, and the agent and skill pages' File. A ?project and a post keep the whole
+// workflow page's file and source, and the agent, skill and MCP pages' File. The server's home is
+// /home/me/.sous, so the person's home is /home/me. A ?project, a link and a post keep the whole
 // path. run-head.test.tsx tests the run head's Works in, since it opens the whole page.
 
 afterEach(() => {
@@ -19,40 +21,24 @@ afterEach(() => {
   localStorage.clear();
 });
 
-const HOME = "/Users/al";
-const webHere: Project = { name: "web", dir: `${HOME}/code/web` };
+const HOME = "/home/me";
 const billingHere: Project = { name: "billing-api", dir: `${HOME}/code/billing-api` };
-
-/** /api/home of a person whose home folder is HOME, with these projects. */
-const homeOf = (projects: Project[]): Home => ({ ...homeWith([]), here: projects[0] as Project, projects, userHome: HOME });
+const webHere: Project = { name: "web", dir: `${HOME}/code/web` };
 
 /** "~" and what follows HOME in `path`. */
 const tilde = (path: string) => `~${path.slice(HOME.length)}`;
 
+/** E's catalog world with `details` served beside its own, and these projects. */
+function worldWith(details: Record<string, unknown>, projects: Project[]): World {
+  const world = catalogWorld();
+  return { ...world, projects, details: { ...world.details, ...details } };
+}
+
 /** E's implement-ticket, held in billing-api under HOME. */
 const implement: WorkflowView = {
   ...(workflowViews["implement-ticket"] as WorkflowView),
-  project: billingHere,
   file: `${billingHere.dir}/.sous/workflows/implement-ticket.md`,
 };
-
-test("the workflow page's file shows as ~/..., and Start posts the project's whole dir", async () => {
-  const user = userEvent.setup();
-  const path = detailPath("workflows", implement.name, billingHere);
-  const page = `/workflows/${implement.name}?project=${encodeURIComponent(billingHere.dir)}`;
-  await renderAt(<WorkflowPage name={implement.name} project={billingHere.dir} />, page, homeOf([billingHere]), { gets: { [path]: implement }, run: "r-new" });
-  await screen.findByRole("heading", { level: 1, name: implement.name });
-  const meta = document.querySelector(".meta") as HTMLElement;
-  await waitFor(() => expect(within(meta).getByText(tilde(implement.file))).toBeInTheDocument());
-  expect(meta).toHaveTextContent("~/code/billing-api/.sous/workflows/implement-ticket.md");
-  expect(meta).not.toHaveTextContent(HOME);
-
-  const pane = within(screen.getByRole("complementary", { name: "Workflow details" }));
-  await user.type(pane.getByRole("textbox", { name: /^ticket\b/ }), "TK-150");
-  await user.click(pane.getByRole("button", { name: "Start" }));
-  await waitFor(() => expect(router.state.location.pathname).toBe("/runs/r-new"));
-  expect(posts[0]?.body).toMatchObject({ project: billingHere.dir, workflow: implement.name });
-});
 
 /** The dd of the kv row `label`. */
 function rowOf(container: HTMLElement, label: string): HTMLElement {
@@ -62,27 +48,63 @@ function rowOf(container: HTMLElement, label: string): HTMLElement {
   return dd;
 }
 
+test("the workflow page's file and source show as ~/..., and Start posts the project's whole dir and the workflow's whole file", async () => {
+  const user = userEvent.setup();
+  const world = worldWith({ [detailPath("workflows", implement.name, billingHere.dir)]: implement }, [billingHere]);
+  const page = `/workflows/${implement.name}?project=${encodeURIComponent(billingHere.dir)}`;
+  await renderAt(<WorkflowPage name={implement.name} project={billingHere.dir} />, page, world, { run: "r-new" });
+  await screen.findByRole("heading", { level: 1, name: implement.name });
+  const meta = document.querySelector(".meta") as HTMLElement;
+  await waitFor(() => expect(within(meta).getByText(tilde(implement.file))).toBeInTheDocument());
+  expect(meta).toHaveTextContent("~/code/billing-api/.sous/workflows/implement-ticket.md");
+  expect(meta).not.toHaveTextContent(HOME);
+
+  const pane = within(screen.getByRole("complementary", { name: "Workflow details" }));
+  const source = pane.getByRole("heading", { level: 2, name: "Source file" }).closest(".sec") as HTMLElement;
+  expect(within(source).getByText(tilde(implement.file))).toHaveClass("mono");
+  expect(source).not.toHaveTextContent(HOME);
+
+  await user.type(pane.getByRole("textbox", { name: /^ticket\b/ }), "TK-150");
+  await user.click(pane.getByRole("button", { name: "Start" }));
+  await waitFor(() => expect(router.state.location.pathname).toBe("/runs/r-new"));
+  expect(acts().map((call) => [call.method, call.path])).toEqual([["POST", "/api/v1/runs"]]);
+  expect(acts()[0]?.body).toEqual({ project: billingHere.dir, workflow: implement.file, inputs: { ticket: "TK-150", test: "pnpm test" } });
+});
+
 test("a user's agent page shows its File as ~/...", async () => {
-  const reviewer: AgentView = { ...(agentViews.reviewer as AgentView), file: `${HOME}/.claude/agents/reviewer.md` };
-  const gets = { ...catalogPaths(), [`${detailPath("agents", "reviewer")}?project=~`]: reviewer };
-  const { container } = await renderAt(<AgentPage name="reviewer" project="~" />, "/agents/reviewer?project=~", homeOf([webHere]), { gets });
+  const { container } = await renderAt(<AgentPage name="reviewer" project="~" />, "/agents/reviewer?project=~", catalogWorld());
   await within(container).findByRole("heading", { level: 1, name: "reviewer" });
   await waitFor(() => expect(rowOf(container, "File").textContent).toBe("~/.claude/agents/reviewer.md"));
   expect(rowOf(container, "File")).toHaveClass("mono");
 });
 
+test("a project agent under the home folder shows its File as ~/..., and its chips keep the project's whole dir", async () => {
+  const writer: AgentView = { ...(agentViews.writer as AgentView), file: `${webHere.dir}/.claude/agents/writer.md` };
+  const world = worldWith({ [detailPath("agents", "writer", webHere.dir)]: writer }, [webHere]);
+  const { container } = await renderAt(<AgentPage name="writer" project={webHere.dir} />, `/agents/writer?project=${encodeURIComponent(webHere.dir)}`, world);
+  await within(container).findByRole("heading", { level: 1, name: "writer" });
+  await waitFor(() => expect(rowOf(container, "File").textContent).toBe("~/code/web/.claude/agents/writer.md"));
+  const place = encodeURIComponent(webHere.dir);
+  expect(within(rowOf(container, "MCP servers")).getByRole("link", { name: "slack" })).toHaveAttribute("href", `/mcp/slack?project=${place}`);
+  expect(within(rowOf(container, "Skills")).getByRole("link", { name: "release-notes" })).toHaveAttribute("href", `/skills/release-notes?project=${place}`);
+});
+
 test("a project agent's File outside the home folder shows whole", async () => {
   const writer = agentViews.writer as AgentView;
-  const project = writer.project as Project;
-  const { container } = await renderAt(<AgentPage name="writer" project={project.dir} />, `/agents/writer?project=${encodeURIComponent(project.dir)}`, homeOf([webHere]), { gets: catalogPaths() });
+  const { container } = await renderAt(<AgentPage name="writer" project={web.dir} />, `/agents/writer?project=${encodeURIComponent(web.dir)}`, catalogWorld());
   await within(container).findByRole("heading", { level: 1, name: "writer" });
+  await waitFor(() => expect(rowOf(container, "Harness").textContent).toBe("Claude Code"));
   expect(rowOf(container, "File").textContent).toBe(writer.file);
 });
 
 test("a user's skill page shows its File as ~/...", async () => {
-  const reviewing: SkillView = { ...(skillViews.reviewing as SkillView), file: `${HOME}/.claude/skills/reviewing/SKILL.md` };
-  const gets = { ...catalogPaths(), [`${detailPath("skills", "reviewing")}?project=~`]: reviewing };
-  const { container } = await renderAt(<SkillPage name="reviewing" project="~" />, "/skills/reviewing?project=~", homeOf([webHere]), { gets });
+  const { container } = await renderAt(<SkillPage name="reviewing" project="~" />, "/skills/reviewing?project=~", catalogWorld());
   await within(container).findByRole("heading", { level: 1, name: "reviewing" });
   await waitFor(() => expect(rowOf(container, "File").textContent).toBe("~/.claude/skills/reviewing/SKILL.md"));
+});
+
+test("a user's MCP page shows its File as ~/...", async () => {
+  const { container } = await renderAt(<McpPage name="linear" project="~" />, "/mcp/linear?project=~", catalogWorld());
+  await within(container).findByRole("heading", { level: 1, name: "linear" });
+  await waitFor(() => expect(rowOf(container, "File").textContent).toBe("~/.claude.json"));
 });
