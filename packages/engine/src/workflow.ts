@@ -99,6 +99,8 @@ const WORD = /^[A-Za-z0-9_-]+$/;
 const REFERENCE = /^[A-Za-z0-9_-]+\/.+$/;
 /** A {{name}} in a text. */
 const PLACEHOLDER = /\{\{\s*([A-Za-z0-9_-]+)\s*\}\}/g;
+/** Any text between {{ and }} on one line, a placeholder or not. */
+const BRACES = /\{\{(.*?)\}\}/g;
 
 const isMap = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
 const isScalar = (value: unknown): value is string | number | boolean => typeof value === "string" || typeof value === "number" || typeof value === "boolean";
@@ -452,6 +454,11 @@ export function readWorkflow(source: string, file: string): { workflow?: Workflo
 /** The names of the {{name}} placeholders of a text, each once, in the order they come. */
 export function placeholders(text: string): string[] {
   return [...new Set([...text.matchAll(PLACEHOLDER)].map((match) => match[1]!))];
+}
+
+/** Each text between {{ and }} that is no {{name}}, such as {{ inputs.word }}, as written, each once, in the order they come (decision 113). */
+export function notPlaceholders(text: string): string[] {
+  return [...new Set([...text.matchAll(BRACES)].filter((match) => !WORD.test(match[1]!.trim())).map((match) => match[0]))];
 }
 
 /** The text with each {{name}} of a declared input replaced by its value, or by nothing when it has none. Other names stay as written. */
