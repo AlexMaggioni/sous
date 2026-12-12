@@ -79,7 +79,7 @@ export interface Seat {
   running?: true;
   /** How many turns started. */
   turn: number;
-  /** How many turns in a row ended with no accepted handoff and no question, after the last one that did (decision 107). */
+  /** How many turns in a row ended with no accepted handoff and no question, since the last one that did or the last tell or answer (decision 107). */
   bare?: number;
   /** The question it asked, until the answer comes. */
   asked?: { seq: number; text: string; to: "person" | "overseer" };

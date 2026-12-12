@@ -13,8 +13,9 @@
 // turn goes on in the same session with "Continue the task.", as the old loop does.
 //
 // After three turns of an entry in a row that end with no accepted handoff and no question, the
-// third "Continue" is not sent: the entry asks the person what to do (decision 107). A cut turn
-// neither counts nor starts the count over.
+// third "Continue" is not sent: the entry asks the person what to do (decision 107). A tell or an
+// answer starts the count over when the worker takes it in. A cut turn neither counts nor starts
+// the count over.
 //
 // The entry's entry.json adds up each turn's tokens and its own cost, the session's reported cost
 // less the last one the state keeps for the session. The overseer's input.md gets its note and
@@ -243,8 +244,8 @@ export async function runTurn(ctx: Ctx, key: string): Promise<void> {
 /**
  * Counts an entry's turn that ended well. One with no accepted handoff and no question adds one, and
  * a third in a row asks the person in place of the next "Continue" (decision 107). One that handed
- * off or asked starts the count over, and so does the person's answer to that question. While a
- * message waits in the inbox, the next turn sends it and no "Continue", so the entry does not ask.
+ * off or asked starts the count over. A tell or an answer does too, in absorb. While a message
+ * waits in the inbox, the next turn sends it and no "Continue", so the entry does not ask.
  */
 function countBare(seat: Seat, key: string, emit: Emit): void {
   if (seat.handed || seat.asked) {

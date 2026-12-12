@@ -48,7 +48,10 @@ function approved(ctx: Ctx, entry: EntryState | undefined, event: Extract<EventV
   if (event.note !== undefined) writeMessage(ctx.run, entry.path, event.note);
 }
 
-/** Takes the tells, the answers sent by a tell and the choices the worker has not seen into their entry. */
+/**
+ * Takes the tells, the answers sent by a tell and the choices the worker has not seen into their
+ * entry. A tell or an answer starts the entry's count of turns with no handoff over (decision 107).
+ */
 export function absorb(ctx: Ctx): void {
   const events = readEvents(ctx.run, ctx.state.seen).filter(forSeat);
   if (!events.length) return;
@@ -65,6 +68,8 @@ export function absorb(ctx: Ctx): void {
         emit({ kind: "note", frame: "", text: `The message for ${event.entry} came after it handed off, so no step reads it.` });
         continue;
       }
+      // A tell or an answer starts the count of turns with no handoff over (decision 107).
+      delete entry.bare;
       if (!entry.asked) {
         entry.inbox.push({ seq: event.seq, kind: "tell", text: event.text });
         continue;
