@@ -1815,6 +1815,8 @@ Each choice the scope left open, the option taken, and why.
      answer, sous gives the question to the person on behalf of the entry that asked, as if the
      run had no overseer, and the person's tell answers that entry. The hand-over writes a second
      question event, `{ entry, text, to: "person" }`, with no `from`, since the entry asked it.
+     A join to `~overseer` waits for the overseer's turn to end, as a join to the entry at work
+     does, and starts the overseer's count over in the same way.
      Today's engine sends "Continue" with no end, which costs a turn each time. This is not a
      limit on time or spend: it stops a loop only the person can untangle.
 108. A resume writes a status event, so the log shows the run running again.
@@ -1997,7 +1999,8 @@ interface RunRecord {
 }
 ```
 
-`state.json` is the worker's alone. It holds, per frame, the current step and entry, the count of
+The worker writes `state.json`, with one exception: a join given while no worker runs clears the
+held entry's count of bare turns (decision 107), under the run's lock. It holds, per frame, the current step and entry, the count of
 entries per step, the extra entries a resume allowed, each session's id, whether it has the context
 and the last cost it reported, and what a cut turn must go on with. The runs ticket declares it. No
 other ticket reads it: the server reads a run through the views of 17.4, which the engine builds
