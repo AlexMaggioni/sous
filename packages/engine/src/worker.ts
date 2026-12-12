@@ -8,6 +8,10 @@
 // Before the first step works in a new worktree, the worker runs the project's setup there (6.9).
 // A script step's entry runs its script as a job, as an agent step's entry runs a turn.
 //
+// A step's agent whose helpers still work waits for their messages, with no "Continue" (8.3). A
+// helper's new worktree runs the project's setup as a job keyed by the helper's frame path, and a
+// helper that waits for the person's approval makes the run wait as an approval step does.
+//
 // While a live process holds an entry's session (sous join, design 6.8), the worker cuts the
 // entry's turn once the program has its message, closes the program, writes the hold given, and
 // starts no turn of the entry until the hold is let go. The entry then goes on in its session with
@@ -23,10 +27,11 @@ import { updateEntry } from "./entries.js";
 import { readConfig, type HomePaths } from "./home.js";
 import { alive } from "./lock.js";
 import { agentStep, seatOf, seats, settingsOf, type Ctx, type Outcome } from "./machine.js";
+import { helperApprovals, openHelpers } from "./helpers.js";
 import { absorb, advance, approving, forSeat, pickUpState } from "./move.js";
 import type { SessionSettings } from "./plan.js";
 import type { RunRecord } from "./record.js";
-import { needsSetup, runScriptStep, runSetup } from "./script-runs.js";
+import { helperSetups, needsSetup, runHelperSetup, runScriptStep, runSetup } from "./script-runs.js";
 import { endOut } from "./scripts.js";
 import { currentEntries, entryAt, frameOf, OVERSEER, stepAt } from "./state.js";
 import { readHold, readRecord, readState, runPaths, updateRecord, withRun, writeHold, type Hold, type RunPaths } from "./store.js";
@@ -65,6 +70,7 @@ function needsTurn(ctx: Ctx, key: string): boolean {
   const entry = entryAt(ctx.state, key);
   if (!entry || entry.handed || entry.blocked) return false;
   const kind = stepAt(ctx.plan, key)?.kind;
+  if (kind === "agent" && !entry.inbox.length && !entry.unsent && !entry.goOn && openHelpers(ctx.state, key).length) return false;
   return kind === "script" || (kind === "agent" && !entry.asked);
 }
 
@@ -79,6 +85,16 @@ function startJob(ctx: Ctx, key: string): void {
   ctx.jobs.set(key, job);
 }
 
+/** Runs the project's setup in a helper's new worktree as a job, keyed by the helper's frame path. A job that throws fails the run. */
+function startSetupJob(ctx: Ctx, path: string): void {
+  const job = runHelperSetup(ctx, path)
+    .catch((error: unknown) => {
+      ctx.failure ??= `${path}: ${error instanceof Error ? error.message : String(error)}`;
+    })
+    .finally(() => ctx.jobs.delete(path));
+  ctx.jobs.set(path, job);
+}
+
 /** Sends the tells that came for the seat after its running turn started into that turn, each once. */
 function steer(ctx: Ctx, key: string): void {
   const live = ctx.live.get(key);
@@ -87,7 +103,7 @@ function steer(ctx: Ctx, key: string): void {
   for (const item of seat.inbox) {
     if (item.kind !== "tell" || live.tried.has(item.seq) || live.kept.includes(item.seq)) continue;
     live.tried.add(item.seq);
-    live.send(item.text, randomUUID()).then(
+    live.send(item.note === undefined ? item.text : `${item.note}\n\n${item.text}`, randomUUID()).then(
       (outcome) => {
         if (outcome !== "delivered") return;
         live.steered = true;
@@ -172,6 +188,7 @@ async function drive(ctx: Ctx): Promise<Outcome> {
       else if (ctx.jobs.has(key)) steer(ctx, key);
       else if (needsTurn(ctx, key)) startJob(ctx, key);
     }
+    for (const path of helperSetups(ctx.state)) if (!ctx.jobs.has(path)) startSetupJob(ctx, path);
     if (ctx.jobs.size === 0 && !holding) return { kind: "idle" };
     await Promise.race([...ctx.jobs.values(), pause(POLL_MS, ctx.signal)]);
   }
@@ -189,7 +206,8 @@ function finish(ctx: Ctx): boolean {
     const record = readRecord(ctx.run);
     if (record?.status !== "running" || record.pid !== process.pid) return true;
     const asked = seats(ctx.state).some((key) => seatOf(ctx.state, key)?.asked?.to === "person");
-    if (asked || currentEntries(ctx.state).some((entry) => approving(ctx.plan, entry))) {
+    const approval = currentEntries(ctx.state).some((entry) => approving(ctx.plan, entry)) || helperApprovals(ctx.state, []).length > 0;
+    if (asked || approval) {
       // The event goes first, so a reader that sees the record waiting finds its event.
       appendEvents(ctx.run, [{ kind: "status", frame: "", status: "waiting" }]);
       updateRecord(ctx.run, (r) => {
@@ -229,7 +247,10 @@ function end(ctx: Ctx, outcome: Exclude<Outcome, { kind: "idle" }>, signal: stri
       });
     }
     // The run's output folders go when it is done. A failed run keeps them, since a resume goes on there (decision 77).
-    if (outcome.kind === "done") endOut(ctx.record.folder, ctx.record.id);
+    if (outcome.kind === "done") {
+      endOut(ctx.record.folder, ctx.record.id);
+      for (const helper of Object.values(ctx.state.helpers ?? {})) if (helper.worktree) endOut(helper.worktree.folder, ctx.record.id);
+    }
     updateRecord(ctx.run, (r) => {
       r.status = outcome.kind;
       r.endedAt = new Date().toISOString();

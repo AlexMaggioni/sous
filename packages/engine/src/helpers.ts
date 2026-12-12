@@ -1,0 +1,421 @@
+// Helpers (design 8.3): a step's agent starts one with the tool start, for a side task, and writes
+// to it with the tool tell. A helper is a frame of the run under the entry that started it, at
+// `<entry>/~<name>`, and runs a saved workflow, an agent, a workflow file or a plain session. Its
+// plan goes into the run's plan, in `helpers`, by its frame path, so every reader of the record
+// finds it. The step's `helpers` sets the mode, off, on or ask, and the caps: how many helpers one
+// entry starts, and how many levels of helpers may be below the step.
+//
+// A helper's last message reaches its starter, as a message with a note that counts the helpers
+// still at work. A helper's question goes to its starter, which answers with tell, unless the person
+// answers first. A starter's handoff stops its helpers that still work, and theirs. Under `ask`, a
+// start waits for the person's approval, with the exits approve and refuse. With `place: worktree`,
+// a helper works in a worktree of its own, made from the starter's last commit, where the project's
+// setup runs first (script-runs.ts).
+
+import type { EventView } from "@sous-run/sdk";
+import { isAbsolute, join } from "node:path";
+import { findAgent } from "./agents.js";
+import { joined } from "./errors.js";
+import { appendEvents, type Emit } from "./events.js";
+import { agentStep, type Ctx } from "./machine.js";
+import { copyInto, createNotes, hasCommit, makePlace } from "./place.js";
+import type { AgentStep, Plan } from "./plan.js";
+import { offersOf } from "./programs.js";
+import { findWorkflow, isFile, isPath, workflowNames } from "./project.js";
+import { resolvePlan, type Resolved } from "./resolve.js";
+import { addCopies, planScripts } from "./scripts.js";
+import { PROGRAM_NAMES } from "./settings.js";
+import { emptyFrame, entryAt, entryPart, folderOf, frameOf, helperOf, OVERSEER, stepAt, type HelperState, type InboxItem, type RunState } from "./state.js";
+import { updateRecord } from "./store.js";
+import { FILE_NAME, helperCount, helperReplies, helperWords, replies, type Received, type Reply } from "./words.js";
+
+/** A helper's name, and a part of a workflow file's name a helper takes. */
+const NAME = /^[A-Za-z0-9][A-Za-z0-9_-]*$/;
+
+/** The inputs of start. */
+const START_KEYS = ["name", "prompt", "inputs", "set", "place", "why"];
+
+/** The name of the helper whose frame is `path`. */
+export const helperName = (path: string): string => path.slice(path.lastIndexOf("/~") + 2);
+
+/** The helpers an entry started, by frame path, those the person refused left out. */
+function helpersOf(state: RunState, entry: string): Array<[string, HelperState]> {
+  return Object.entries(state.helpers ?? {}).filter(([path, helper]) => frameOf(path) === entry && helper.over !== "refused");
+}
+
+/** The frame paths of the helpers of an entry that have not ended: at work, or waiting to start. */
+export const openHelpers = (state: RunState, entry: string): string[] => helpersOf(state, entry).flatMap(([path, helper]) => (helper.over ? [] : [path]));
+
+/** The count of an entry's helpers still at work, as a note says it. */
+const countOf = (state: RunState, entry: string): string => helperCount(openHelpers(state, entry).map(helperName), helpersOf(state, entry).length);
+
+/** The helpers that wait for the person's approval, by frame path, unless a choice for one is in `events` and the worker has not taken it in. */
+export function helperApprovals(state: RunState, events: EventView[]): string[] {
+  const chosen = (path: string) => events.some((event) => event.kind === "approved" && event.entry === path && event.seq > state.seen);
+  return Object.entries(state.helpers ?? {}).flatMap(([path, helper]) => (helper.waits === "approval" && !helper.over && !chosen(path) ? [path] : []));
+}
+
+/**
+ * The step whose `depth` a helper of the entry `entry` would pass, with the levels of helpers it
+ * would be below that step: the entry's own step first, then each step that started a helper the
+ * entry is in. Undefined when every cap allows it.
+ */
+function pastDepth(plan: Plan, entry: string): { step: string; levels: number; depth: number } | undefined {
+  let levels = 1;
+  for (let at: string | undefined = entry; at; levels++) {
+    const depth = agentStep(plan, at).helpers.depth;
+    if (levels > depth) return { step: entryPart(at).step, levels, depth };
+    const helper = helperOf(at);
+    at = helper && frameOf(helper);
+  }
+  return undefined;
+}
+
+/** Part 6 of an entry's note (5.2): the helpers its step allows, when it may start one at all. */
+export function helpersPart(plan: Plan, entry: string): { max: number; ask: boolean } | undefined {
+  const { mode, max } = agentStep(plan, entry).helpers;
+  if (mode === "off" || max < 1 || pastDepth(plan, entry)) return undefined;
+  return { max, ask: mode === "ask" };
+}
+
+/** The settings of a helper's first step, as a start's reply names them. */
+function settingsText(step: AgentStep): string {
+  const { harness, model, effort } = step.settings;
+  return [PROGRAM_NAMES[harness], model, effort].filter(Boolean).join(", ");
+}
+
+/** How many steps a workflow helper has, and their ids. */
+const stepsText = (plan: Plan): string => `${plan.steps.length} ${plan.steps.length === 1 ? "step" : "steps"}, ${joined(plan.steps.map((step) => step.id))}`;
+
+/** A resolved helper: its plan, its name, what its start's reply says it is, and what its first step receives. */
+interface Shaped {
+  plan: Plan;
+  name: string;
+  shape: string;
+  received?: Received;
+}
+
+/** The checked inputs of a start. */
+interface StartArgs {
+  asked: string;
+  prompt: string;
+  inputs?: Record<string, string>;
+  sets: string[];
+  place: "worktree" | "folder";
+  why?: string;
+}
+
+/** The inputs of a start, or the reply that refuses them. */
+function startArgs(args: Record<string, unknown>): StartArgs | Reply {
+  const unknown = Object.keys(args).find((key) => !START_KEYS.includes(key));
+  if (unknown !== undefined) return helperReplies.startUnknown(unknown);
+  const asked = typeof args.name === "string" ? args.name.trim() : "";
+  if (args.prompt !== undefined && typeof args.prompt !== "string") return helperReplies.startArgs();
+  const prompt = typeof args.prompt === "string" ? args.prompt.trim() : "";
+  if (!(isPath(asked) ? /\.ya?ml$/.test(asked) : NAME.test(asked))) return helperReplies.startArgs();
+  const inputs = args.inputs;
+  if (inputs !== undefined && (typeof inputs !== "object" || inputs === null || Array.isArray(inputs) || Object.values(inputs).some((value) => typeof value !== "string"))) {
+    return helperReplies.startInputs();
+  }
+  const sets = args.set ?? [];
+  if (!Array.isArray(sets) || sets.some((set) => typeof set !== "string" || !set.includes("="))) return helperReplies.startSet();
+  const place = args.place ?? "folder";
+  if (place !== "worktree" && place !== "folder") return helperReplies.startPlace();
+  const why = args.why;
+  if (why !== undefined && (typeof why !== "string" || why.includes("\n"))) return helperReplies.startWhy();
+  return {
+    asked,
+    prompt,
+    ...(inputs === undefined ? {} : { inputs: inputs as Record<string, string> }),
+    sets: sets as string[],
+    place,
+    ...(typeof why === "string" && why.trim() ? { why: why.trim() } : {}),
+  };
+}
+
+/** The plan of the helper `start` asks for, by what its name names, or the reply that refuses it. */
+async function shapeHelper(ctx: Ctx, key: string, args: StartArgs): Promise<Shaped | Reply> {
+  const { asked, prompt, inputs, sets } = args;
+  const project = ctx.record.projectDir;
+  const base = { project, home: ctx.home, sets, offers: offersOf(ctx.home) };
+  const starter = entryPart(key).step;
+  const fromStarter = prompt ? { received: { kind: "helper" as const, step: starter, message: prompt } } : {};
+  const problems = (name: string, resolved: Resolved) => helperReplies.startFailed(name, resolved.problems.map((problem) => problem.replace(/^--set /, "set ")).join(" "));
+  if (isPath(asked)) {
+    const file = isAbsolute(asked) ? asked : join(folderOf(ctx.record.folder, ctx.state, key), asked);
+    if (!isFile(file)) return helperReplies.startNoFile(asked);
+    const resolved = await resolvePlan({ ...base, workflow: file, inputs: inputs ?? {} });
+    if (!resolved.plan) return problems(asked, resolved);
+    if (!NAME.test(resolved.plan.name)) return helperReplies.startFailed(asked, FILE_NAME);
+    return { plan: resolved.plan, name: resolved.plan.name, shape: `the workflow file ${asked} with ${stepsText(resolved.plan)}.`, ...fromStarter };
+  }
+  if (findWorkflow(asked, project, ctx.home)) {
+    const resolved = await resolvePlan({ ...base, workflow: asked, inputs: inputs ?? {} });
+    if (!resolved.plan) return problems(asked, resolved);
+    return { plan: resolved.plan, name: asked, shape: `the workflow ${asked} with ${stepsText(resolved.plan)}.`, ...fromStarter };
+  }
+  if (inputs !== undefined) return helperReplies.startNoWorkflow(asked, workflowNames(project, ctx.home));
+  if (!prompt) return helperReplies.startArgs();
+  const agent = findAgent(asked, project, ctx.home) ? asked : undefined;
+  const resolved = await resolvePlan({ ...base, prompt, ...(agent ? { agent } : {}) });
+  if (!resolved.plan) return problems(asked, resolved);
+  const plan = { ...resolved.plan, name: asked };
+  const settings = settingsText(plan.steps[0] as AgentStep);
+  const shape = agent ? `the agent ${asked} on ${settings}.` : `a plain session on ${settings}, since no workflow or agent is named ${asked}.`;
+  return { plan, name: asked, shape };
+}
+
+/** The refusal of a start or a tell before its inputs: by the overseer, with no turn, or in a step that allows no helpers. */
+function refusedFirst(ctx: Ctx, key: string | undefined, noTurn: () => Reply): Reply | undefined {
+  if (key === OVERSEER) return replies.noHelpers();
+  if (key === undefined) return noTurn();
+  if (agentStep(ctx.plan, key).helpers.mode === "off") return replies.noHelpers();
+  if (!ctx.live.get(key)?.turn) return noTurn();
+  return undefined;
+}
+
+/** The refusal of a start that the entry's state or a cap gives, checked again after the plan is read. */
+function refusedNow(ctx: Ctx, key: string, name: string): Reply | undefined {
+  if (ctx.live.get(key)?.handed || entryAt(ctx.state, key)?.handed) return helperReplies.startAfterHandoff();
+  if (!ctx.live.get(key)?.turn) return helperReplies.startNoTurn();
+  const step = agentStep(ctx.plan, key);
+  const started = helpersOf(ctx.state, key).length;
+  if (started >= step.helpers.max) return helperReplies.startMax(started, step.id, name);
+  const past = pastDepth(ctx.plan, key);
+  if (past) return helperReplies.startDepth(past.levels, past.step, past.depth, name);
+  return undefined;
+}
+
+/** The name a new helper of the entry takes: its own, or with -2, -3 and on when the entry has a helper of that name. */
+function freeName(state: RunState, key: string, name: string): string {
+  let free = name;
+  for (let n = 2; state.helpers?.[`${key}/~${free}`]; n++) free = `${name}-${n}`;
+  return free;
+}
+
+/**
+ * Makes the worktree of a helper, from the last commit of its starter's folder, with the project's
+ * copied files and a notes file, and adds it to the run's worktrees so discard finds it.
+ */
+function makeWorktree(ctx: Ctx, path: string): { folder: string; branch: string } {
+  const starter = frameOf(path);
+  const id = `${ctx.record.id}-${starter.replace(/[^A-Za-z0-9_-]/g, "-")}-${helperName(path)}`;
+  const made = makePlace(id, folderOf(ctx.record.folder, ctx.state, starter), ctx.home.worktrees, "worktree");
+  if (made.place !== "worktree" || made.branch === undefined) throw new Error(`Could not make a worktree for the helper ${helperName(path)}.`);
+  copyInto(ctx.record.projectDir, made.folder, ctx.record.copy ?? []);
+  createNotes(made.folder);
+  const listed = { folder: join(ctx.home.worktrees, id), branch: made.branch };
+  ctx.record.worktrees.push(listed);
+  updateRecord(ctx.run, (record) => {
+    record.worktrees.push(listed);
+  });
+  return { folder: made.folder, branch: made.branch };
+}
+
+/** Puts a message into the inbox of the entry `entry`, while it has not handed off. */
+function deliver(state: RunState, entry: string, item: InboxItem): void {
+  const current = entryAt(state, entry);
+  if (current && !current.handed) current.inbox.push(item);
+}
+
+/** Starts a helper whose frame does not exist yet: makes its frame, which the worker then enters. Called in a change of the state. */
+export function beginHelper(state: RunState, emit: Emit, path: string): void {
+  const helper = state.helpers![path]!;
+  delete helper.waits;
+  state.frames[path] = emptyFrame();
+  const starter = frameOf(path);
+  emit({ kind: "helper", frame: frameOf(starter), entry: starter, name: helperName(path), what: "started", ...(helper.why === undefined ? {} : { why: helper.why }) });
+}
+
+/** Ends a helper that did not start, with a message to its starter. Called in a change of the state. */
+export function helperFailed(state: RunState, emit: Emit, path: string, reason: string): void {
+  const helper = state.helpers![path]!;
+  delete helper.waits;
+  helper.over = "ended";
+  const starter = frameOf(path);
+  const event = emit({ kind: "helper", frame: frameOf(starter), entry: starter, name: helperName(path), what: "ended" });
+  deliver(state, starter, { seq: event.seq, kind: "tell", text: helperWords.setupFailed(helperName(path), reason) });
+}
+
+/**
+ * Gives a helper that may start its place: a worktree when it wants one, where it waits for the
+ * project's setup when there is one, then its frame. Called in a change of the state.
+ */
+function placeHelper(ctx: Ctx, state: RunState, emit: Emit, path: string): void {
+  const helper = state.helpers![path]!;
+  if (helper.wantsWorktree && !helper.worktree) {
+    try {
+      helper.worktree = makeWorktree(ctx, path);
+    } catch (error) {
+      helperFailed(state, emit, path, error instanceof Error ? error.message : String(error));
+      return;
+    }
+    if (ctx.record.setup !== undefined) {
+      helper.waits = "setup";
+      return;
+    }
+  }
+  beginHelper(state, emit, path);
+}
+
+/** The tool start of the seat `key` (8.3). */
+export async function startHelper(ctx: Ctx, key: string | undefined, input: Record<string, unknown>): Promise<Reply> {
+  const first = refusedFirst(ctx, key, helperReplies.startNoTurn);
+  if (first) return first;
+  const seat = key!;
+  const args = startArgs(input);
+  if ("accepted" in args) return args;
+  const starterFolder = folderOf(ctx.record.folder, ctx.state, seat);
+  if (args.place === "worktree" && !hasCommit(starterFolder)) return helperReplies.startNoCommit(starterFolder);
+  const early = refusedNow(ctx, seat, args.asked);
+  if (early) return early;
+  let shaped: Shaped | Reply;
+  try {
+    shaped = await shapeHelper(ctx, seat, args);
+  } catch (error) {
+    shaped = helperReplies.startFailed(args.asked, error instanceof Error ? error.message : String(error));
+  }
+  if ("accepted" in shaped) return shaped;
+  const late = refusedNow(ctx, seat, shaped.name);
+  if (late) return late;
+  const name = freeName(ctx.state, seat, shaped.name);
+  const path = `${seat}/~${name}`;
+  const plan = { ...shaped.plan, name: shaped.plan.name === shaped.name ? name : shaped.plan.name };
+  try {
+    addCopies(ctx.record.projectDir, ctx.run.scripts, planScripts(plan));
+  } catch (error) {
+    return helperReplies.startFailed(name, error instanceof Error ? error.message : String(error));
+  }
+  (ctx.plan.helpers ??= {})[path] = plan;
+  updateRecord(ctx.run, (record) => {
+    (record.plan.helpers ??= {})[path] = plan;
+  });
+  const ask = agentStep(ctx.plan, seat).helpers.mode === "ask";
+  const helper: HelperState = {
+    ...(args.why === undefined ? {} : { why: args.why }),
+    ...(shaped.received ? { received: shaped.received } : {}),
+    ...(args.place === "worktree" ? { wantsWorktree: true as const } : {}),
+  };
+  // Under ask, the worktree is made once the person approves.
+  if (!ask && helper.wantsWorktree) {
+    try {
+      helper.worktree = makeWorktree(ctx, path);
+    } catch (error) {
+      return helperReplies.startFailed(name, error instanceof Error ? error.message : String(error));
+    }
+  }
+  return ctx.update((state, emit) => {
+    (state.helpers ??= {})[path] = helper;
+    if (ask) {
+      helper.waits = "approval";
+      const text = helperWords.approval(seat, name, shaped.shape, args.why, args.prompt);
+      emit({ kind: "approval", frame: frameOf(seat), entry: seat, text, exits: ["approve", "refuse"], inputs: [], helper: name });
+      return helperReplies.askedApproval(name);
+    }
+    if (helper.worktree && ctx.record.setup !== undefined) helper.waits = "setup";
+    else beginHelper(state, emit, path);
+    const where = helper.worktree ? helperWords.place(helper.worktree.folder, helper.worktree.branch, ctx.record.setup !== undefined) : helperWords.place(starterFolder, undefined, false);
+    return helperReplies.started(name, shaped.shape, where);
+  });
+}
+
+/** Takes the person's choice at a helper's approval: approve starts it, refuse tells the starter. Called in a change of the state. */
+export function helperApproved(ctx: Ctx, state: RunState, emit: Emit, event: Extract<EventView, { kind: "approved" }>): void {
+  const path = event.entry;
+  const helper = state.helpers?.[path];
+  if (helper?.waits !== "approval" || helper.over || !["approve", "refuse"].includes(event.exit)) {
+    emit({ kind: "note", frame: frameOf(path), text: `The choice of ${event.exit} at ${path} came when no such approval waited, so no step takes it.` });
+    return;
+  }
+  delete helper.waits;
+  if (event.exit === "approve") return placeHelper(ctx, state, emit, path);
+  helper.over = "refused";
+  const starter = frameOf(path);
+  const name = helperName(path);
+  emit({ kind: "helper", frame: frameOf(starter), entry: starter, name, what: "refused" });
+  deliver(state, starter, { seq: event.seq, kind: "tell", text: helperWords.refused(name, event.note) });
+}
+
+/** Ends a helper whose frame reached done: its last message goes to its starter. Called in a change of the state. */
+export function helperDone(state: RunState, emit: Emit, path: string, message: string): void {
+  const helper = state.helpers?.[path];
+  if (!helper || helper.over) return;
+  helper.over = "ended";
+  const starter = frameOf(path);
+  const name = helperName(path);
+  const event = emit({ kind: "helper", frame: frameOf(starter), entry: starter, name, what: "ended" });
+  deliver(state, starter, { seq: event.seq, kind: "tell", text: message, note: helperWords.done(name, countOf(state, starter), helper.worktree) });
+}
+
+/**
+ * Stops the helpers of an entry that hands off, and the helpers below them: each frame of theirs
+ * ends with no entry at work, and their running turns are cut.
+ */
+export function stopHelpers(ctx: Ctx, entry: string): void {
+  const cut: string[] = [];
+  ctx.update((state, emit) => {
+    for (const [path, helper] of Object.entries(state.helpers ?? {})) {
+      if (helper.over || !path.startsWith(`${entry}/`)) continue;
+      helper.over = "stopped";
+      delete helper.waits;
+      const starter = frameOf(path);
+      emit({ kind: "helper", frame: frameOf(starter), entry: starter, name: helperName(path), what: "stopped" });
+    }
+    for (const [path, frame] of Object.entries(state.frames)) {
+      if (!path.startsWith(`${entry}/`) || frame.ended) continue;
+      frame.ended = { message: "", entry: frame.current?.path ?? "" };
+      if (frame.current) cut.push(frame.current.path);
+      delete frame.current;
+    }
+  });
+  for (const path of cut) ctx.live.get(path)?.cut.abort();
+}
+
+/**
+ * A question of an entry in a helper goes to the helper's starter, as a message with a note, and
+ * the entry waits for the answer (5.4). Gives the reply.
+ */
+export function askStarter(ctx: Ctx, key: string, helper: string, question: string): Reply {
+  const starter = frameOf(helper);
+  ctx.update((state, emit) => {
+    const event = emit({ kind: "question", frame: frameOf(key), entry: key, text: question, to: "starter" });
+    entryAt(state, key)!.asked = { seq: event.seq, text: question, to: "starter" };
+    const note = helperWords.asks(helperName(helper), !!ctx.record.handsOff, countOf(state, starter));
+    deliver(state, starter, { seq: event.seq, kind: "tell", text: question, note, asks: key });
+  });
+  return helperReplies.askedStarter(entryPart(starter).step);
+}
+
+/** The entry of a helper that a tell reaches: the one that asked its starter, else the agent entry at work in its frame. */
+function tellTarget(ctx: Ctx, path: string): { entry: string; asked: boolean } | undefined {
+  for (const [frame, at] of Object.entries(ctx.state.frames)) {
+    const current = at.current;
+    if ((frame === path || frame.startsWith(`${path}/`)) && current?.asked?.to === "starter" && helperOf(current.path) === path) return { entry: current.path, asked: true };
+  }
+  const current = ctx.state.frames[path]?.current;
+  if (current && !current.handed && stepAt(ctx.plan, current.path)?.kind === "agent") return { entry: current.path, asked: false };
+  return undefined;
+}
+
+/**
+ * The tool tell of the seat `key`: a message to a helper it started, the answer to its question when
+ * it asked one. The message is an event the worker takes in, as a tell of the run functions is.
+ */
+export function tellHelper(ctx: Ctx, key: string | undefined, args: Record<string, unknown>): Reply {
+  const first = refusedFirst(ctx, key, helperReplies.tellNoTurn);
+  if (first) return first;
+  const seat = key!;
+  const name = typeof args.helper === "string" ? args.helper.trim() : "";
+  const text = typeof args.message === "string" ? args.message.trim() : "";
+  if (!text) return helperReplies.tellEmpty();
+  const path = `${seat}/~${name}`;
+  const helper = ctx.state.helpers?.[path];
+  if (!helper || helper.over === "refused") return helperReplies.noHelper(name, helpersOf(ctx.state, seat).map(([one]) => helperName(one)));
+  if (helper.over) return helperReplies.helperEnded(name);
+  if (helper.waits) return helperReplies.notStarted(name);
+  const target = tellTarget(ctx, path);
+  if (!target) return helperReplies.noStep(name);
+  const frame = frameOf(target.entry);
+  appendEvents(ctx.run, [target.asked ? { kind: "answer", frame, entry: target.entry, text, by: seat } : { kind: "tell", frame, entry: target.entry, text, by: seat }]);
+  return helperReplies.told(name);
+}

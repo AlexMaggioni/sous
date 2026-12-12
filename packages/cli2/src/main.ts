@@ -47,7 +47,7 @@ Options:
   --env-file <file>    run: a file of variables for the run's environment.
   --timeout N          wait and run --wait: the most seconds to wait.
   --agent <name>       run: the agent that takes the prompt.
-  --tree               status: shows the frames of the workflow steps and the parallel steps.
+  --tree               status: shows the frames of the workflow steps, the parallel steps and the helpers.
   -f                   log: follows the events, or the transcript, while the run runs.
   --entry <path>       log: prints the transcript of one entry, such as build.1.
   --exit <name>        approve: the exit to take. Left out, the approval's first exit.

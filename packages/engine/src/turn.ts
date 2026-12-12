@@ -3,11 +3,15 @@
 // worker's loop, and the loop decides after each turn what comes next.
 //
 // The message of a turn, first match wins: the note and the prompt the program does not have
-// yet, the oldest message in the seat's inbox, "Continue the task." after a cut turn, and
+// yet, the oldest message in the seat's inbox, with its note when it has one, such as a helper's
+// result (8.3), "Continue the task." after a cut turn, and
 // "Continue, or call handoff when this step's work is done." after any other. Each kept message
 // is a turn of its own, so a kept /compact still runs as a command (6.8). The state forgets a
 // message only once the program has it, so a worker killed at any moment sends it again or not
 // at all.
+//
+// A helper's step works in the helper's worktree when it has one, and a starter whose helpers
+// still work is not counted as bare: it waits for their messages.
 //
 // A usage limit makes the turn wait for the reset, with the run's record saying so, and the next
 // turn goes on in the same session with "Continue the task.", as the old loop does.
@@ -30,10 +34,11 @@ import { addUsage, appendInput, appendTranscript, updateEntry, writeInput, type 
 import { fillServers, runEnv } from "./env.js";
 import type { Emit } from "./events.js";
 import { personEnv } from "./home.js";
+import { helpersPart, helperName, openHelpers } from "./helpers.js";
 import { agentStep, seatOf, sessionOf, settingsOf, type Ctx, type Live } from "./machine.js";
 import { gitPlace } from "./place.js";
 import { outFolder, scriptName } from "./scripts.js";
-import { entryAt, frameOf, OVERSEER, planOf, type RunState, type Seat, type SessionState } from "./state.js";
+import { entryAt, entryPart, folderOf, frameKind, frameOf, OVERSEER, planOf, type RunState, type Seat, type SessionState } from "./state.js";
 import { updateRecord } from "./store.js";
 import { placeFor } from "./answers.js";
 import { bareTurns, CONTINUE, CONTINUE_TASK, entryNote, overseerNote, overseerPrompt, systemLines } from "./words.js";
@@ -98,17 +103,19 @@ function firstMessage(ctx: Ctx, state: RunState, key: string): { note: string; p
   const step = agentStep(ctx.plan, key);
   const cap = step.maxEntries === undefined ? undefined : step.maxEntries + (state.frames[frame]!.extra[step.id] ?? 0);
   const read = filesToRead(ctx.run, ctx.plan, key);
+  const helpers = helpersPart(ctx.plan, key);
   const note = entryNote({
     ...(context === undefined ? {} : { context }),
     workflow: plan.name,
-    ...(frame ? { ends: plan.name } : {}),
+    ...(frameKind(frame) === "helper" ? { helper: { name: helperName(frame), starter: entryPart(frameOf(frame)).step } } : frame ? { ends: plan.name } : {}),
     step: step.id,
     n: entry.n,
     ...(cap === undefined ? {} : { cap }),
     ...(entry.received ? { received: entry.received } : {}),
     ...(read.length ? { read } : {}),
-    ...(step.outputs.length ? { save: { folder: outFolder(ctx.record.folder, ctx.record.id, key), outputs: step.outputs } } : {}),
+    ...(step.outputs.length ? { save: { folder: outFolder(folderOf(ctx.record.folder, state, key), ctx.record.id, key), outputs: step.outputs } } : {}),
     exits: step.exits,
+    ...(helpers ? { helpers } : {}),
     ...(step.handoff.length ? { handoff: step.handoff.map(scriptName) } : {}),
   });
   return { note, prompt: step.prompt, context: context !== undefined };
@@ -125,6 +132,10 @@ function shape(ctx: Ctx, key: string, takesNote: (prompt: string) => boolean): S
   }
   if (seat.unsent === "prompt") return { prompt: firstMessage(ctx, state, key).prompt, unsent: "prompt", carried: [], context: false };
   const oldest = seat.inbox[0];
+  if (oldest?.note !== undefined) {
+    const carried = { carried: [oldest.seq], context: false };
+    return takesNote(oldest.text) ? { note: oldest.note, prompt: oldest.text, ...carried } : { prompt: `${oldest.note}\n\n${oldest.text}`, ...carried };
+  }
   if (oldest) return { prompt: oldest.text, carried: [oldest.seq], context: false };
   return { prompt: seat.goOn ? CONTINUE_TASK : CONTINUE, carried: [], context: false };
 }
@@ -169,7 +180,7 @@ export async function runTurn(ctx: Ctx, key: string): Promise<void> {
     });
 
   const env = { ...runEnv(ctx.record), SOUS_RUN_ID: ctx.record.id, SOUS_ENTRY: key };
-  const folder = ctx.record.folder;
+  const folder = key === OVERSEER ? ctx.record.folder : folderOf(ctx.record.folder, ctx.state, key);
   const place = placeFor(ctx, key);
   const codexGit = settings.harness === "codex" ? gitPlace(folder) : undefined;
   let sessionId: string | undefined;
@@ -264,6 +275,11 @@ export async function runTurn(ctx: Ctx, key: string): Promise<void> {
 function countBare(state: RunState, key: string, first: boolean, emit: Emit): void {
   const seat = seatOf(state, key)!;
   if (key === OVERSEER ? !state.overseer!.asking : seat.handed || seat.asked) {
+    delete seat.bare;
+    return;
+  }
+  // A starter whose helpers still work waits for their messages, with no "Continue" (8.3).
+  if (key !== OVERSEER && openHelpers(state, key).length) {
     delete seat.bare;
     return;
   }

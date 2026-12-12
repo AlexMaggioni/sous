@@ -7,7 +7,8 @@
 // A script step's output folder is empty at each start of its command. When the script ends, sous
 // moves the files of its output folder into the run's folder, and a declared output it did not
 // save, or one against its schema, makes a code 0 a failure (7.2 and 7.4). A script step reads its
-// files to read in SOUS_FILES.
+// files to read in SOUS_FILES. A step in a helper with a worktree of its own runs its scripts
+// there, and the setup runs in a helper's new worktree before the helper starts (8.3).
 
 import type { ScriptEvent } from "@sous-run/sdk";
 import { filesToRead } from "./artifacts.js";
@@ -19,7 +20,8 @@ import type { Ctx, Live, Outcome } from "./machine.js";
 import type { Script } from "./plan.js";
 import type { RunRecord } from "./record.js";
 import { changedFrom, inputVariable, makeFolder, outFolder, runScript, scriptLine, scriptName, startOut, type ScriptResult } from "./scripts.js";
-import { entryAt, frameOf, stepAt, type RunState } from "./state.js";
+import { beginHelper, helperFailed } from "./helpers.js";
+import { entryAt, folderOf, frameOf, stepAt, type RunState } from "./state.js";
 import { updateRecord, type RunPaths } from "./store.js";
 import { outputProblems, type HandoffCheck } from "./tools.js";
 import { replies, scriptBlocked, scriptProblems, setupFailed, type FileToRead, type Received } from "./words.js";
@@ -33,8 +35,8 @@ function baseEnv(): Record<string, string> {
  * The variables of a script of entry `entry` (6.4): the person's, those of .sous/secrets.env and of
  * the --env-file, the inputs, SOUS_RUN_ID, SOUS_ENTRY and SOUS_OUT. It makes the SOUS_OUT folder.
  */
-function scriptEnv(record: RunRecord, entry: string): Record<string, string> {
-  const out = outFolder(record.folder, record.id, entry);
+function scriptEnv(record: RunRecord, folder: string, entry: string): Record<string, string> {
+  const out = outFolder(folder, record.id, entry);
   makeFolder(out);
   const inputs = Object.fromEntries(Object.entries(record.inputs).map(([name, value]) => [inputVariable(name), value]));
   return { ...baseEnv(), ...secretsEnv(record.projectDir), ...runEnv(record), ...inputs, SOUS_RUN_ID: record.id, SOUS_ENTRY: entry, SOUS_OUT: out };
@@ -63,6 +65,8 @@ interface Run {
   phase: ScriptEvent["phase"];
   /** The entry it runs for. The setup has none. */
   entry?: string;
+  /** The frame of a helper's setup, for its event. */
+  frame?: string;
   script: Script;
   cwd: string;
   stdin: string;
@@ -106,7 +110,7 @@ function recordRun(ctx: Ctx, run: Run, ran: Ran, emit: Emit, problems: string[] 
   if (run.entry !== undefined && (run.phase === "handoff" || run.phase === "step")) {
     appendScriptRun(ctx.run, run.entry, { phase: run.phase, command: ran.command, code: ran.code, output: ran.output, ms: ran.ms, at: new Date().toISOString(), ...changed, ...found });
   }
-  emit({ kind: "script", frame: run.entry === undefined ? "" : frameOf(run.entry), ...(run.entry === undefined ? {} : { entry: run.entry }), phase: run.phase, command: ran.command, code: ran.code, ms: ran.ms, ...changed, ...found });
+  emit({ kind: "script", frame: run.frame ?? (run.entry === undefined ? "" : frameOf(run.entry)), ...(run.entry === undefined ? {} : { entry: run.entry }), phase: run.phase, command: ran.command, code: ran.code, ms: ran.ms, ...changed, ...found });
 }
 
 /** True when the run works in a worktree with a setup script that has not passed there yet. */
@@ -129,6 +133,28 @@ export async function runSetup(ctx: Ctx): Promise<Outcome | undefined> {
 }
 
 /**
+ * Runs the project's setup in the new worktree of the helper whose frame is `path`, then starts the
+ * helper. A setup that fails ends the helper, and its starter gets the output as a message. A setup
+ * that a stop cut runs again after a resume.
+ */
+export async function runHelperSetup(ctx: Ctx, path: string): Promise<void> {
+  const worktree = ctx.state.helpers![path]!.worktree!;
+  const script: Script = { script: ctx.record.setup!, args: [] };
+  const run: Run = { phase: "setup", frame: path, script, cwd: worktree.folder, stdin: "", env: placeEnv(ctx.record, worktree.folder, worktree.branch), signal: ctx.signal };
+  const ran = await runKept(ctx, run);
+  if (!ran) return;
+  ctx.update((state, emit) => {
+    recordRun(ctx, run, ran, emit);
+    if (state.helpers?.[path]?.waits !== "setup") return;
+    if (ran.code === 0) beginHelper(state, emit, path);
+    else helperFailed(state, emit, path, setupFailed("setup", ctx.record.setup!, ran.code, ran.output));
+  });
+}
+
+/** The frame paths of the helpers whose worktree waits for the project's setup. */
+export const helperSetups = (state: RunState): string[] => Object.entries(state.helpers ?? {}).flatMap(([path, helper]) => (helper.waits === "setup" && !helper.over ? [path] : []));
+
+/**
  * The check of a handoff that runs the step's handoff scripts in order (5.3, check 8). The first
  * that fails refuses the handoff with its output. A script that a stop or a cut of the turn ended
  * refuses it with no record, since the turn has ended.
@@ -137,7 +163,7 @@ export function handoffScripts(ctx: Ctx, key: string, live: Live | undefined): H
   return async (call) => {
     const signal = live ? AbortSignal.any([ctx.signal, live.cut.signal]) : ctx.signal;
     for (const script of call.step.handoff) {
-      const run: Run = { phase: "handoff", entry: key, script, cwd: call.folder, stdin: call.message as string, env: scriptEnv(ctx.record, key), signal };
+      const run: Run = { phase: "handoff", entry: key, script, cwd: call.folder, stdin: call.message as string, env: scriptEnv(ctx.record, call.folder, key), signal };
       const ran = await runKept(ctx, run);
       if (!ran) return { reply: replies.noTurn() };
       ctx.update((_state, emit) => recordRun(ctx, run, ran, emit));
@@ -150,7 +176,7 @@ export function handoffScripts(ctx: Ctx, key: string, live: Live | undefined): H
 
 /** What a script step reads on stdin: the message its entry received (6.4). */
 function stdinOf(received: Received | undefined): string {
-  if (received?.kind === "handoff" || received?.kind === "workflow") return received.message;
+  if (received?.kind === "handoff" || received?.kind === "workflow" || received?.kind === "helper") return received.message;
   if (received?.kind === "script") return received.output;
   return received?.note ?? "";
 }
@@ -168,12 +194,13 @@ export async function runScriptStep(ctx: Ctx, key: string): Promise<void> {
   const entry = entryAt(ctx.state, key)!;
   const step = stepAt(ctx.plan, key);
   if (step?.kind !== "script") throw new Error(`The plan has no script step ${key}.`);
-  startOut(ctx.record.folder, ctx.record.id, key);
-  const env = { ...scriptEnv(ctx.record, key), SOUS_FILES: filesVariable(filesToRead(ctx.run, ctx.plan, key)) };
-  const run: Run = { phase: "step", entry: key, script: step.command, cwd: ctx.record.folder, stdin: stdinOf(entry.received), env, signal: ctx.signal };
+  const folder = folderOf(ctx.record.folder, ctx.state, key);
+  startOut(folder, ctx.record.id, key);
+  const env = { ...scriptEnv(ctx.record, folder, key), SOUS_FILES: filesVariable(filesToRead(ctx.run, ctx.plan, key)) };
+  const run: Run = { phase: "step", entry: key, script: step.command, cwd: folder, stdin: stdinOf(entry.received), env, signal: ctx.signal };
   const ran = await runKept(ctx, run);
   if (!ran) return;
-  const out = outFolder(ctx.record.folder, ctx.record.id, key);
+  const out = outFolder(folder, ctx.record.id, key);
   const problems = ran.code === 0 ? outputProblems(step.outputs, out) : [];
   ctx.update((state: RunState, emit) => {
     recordRun(ctx, run, ran, emit, problems);

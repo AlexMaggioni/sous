@@ -6,17 +6,19 @@
 // a script step that failed with no on_fail. An approval step waits for the person's choice. The
 // messages that the run functions write as events, a tell or the person's answer, go into the
 // inbox of the entry they are for, and the person's choice at an approval becomes the approval's
-// exit. An agent step's or a script step's entry starts with an empty output folder (7.2).
+// exit. An agent step's or a script step's entry starts with an empty output folder (7.2). A
+// helper's frame (8.3) starts once its helper does, and its end sends its message to its starter.
 
 import type { EventView } from "@sous-run/sdk";
 import { artifactNames } from "./artifacts.js";
 import { createEntry, recordEndedWith, updateEntry, writeMessage } from "./entries.js";
 import { readEvents, type Emit } from "./events.js";
+import { helperApproved, helperDone } from "./helpers.js";
 import type { Ctx, Outcome } from "./machine.js";
 import type { Plan, PlanStep } from "./plan.js";
 import { startOut } from "./scripts.js";
-import { currentEntries, emptyFrame, entryAt, frameKind, frameOf, inFrame, planOf, runnerOf, stepAt, stepOf, type EntryState, type RunState, type Taking } from "./state.js";
-import { answered, capReason, notYet, type Received } from "./words.js";
+import { currentEntries, emptyFrame, entryAt, entryPart, folderOf, frameKind, frameOf, helperOf, inFrame, planOf, runnerOf, stepAt, stepOf, type EntryState, type RunState, type Taking } from "./state.js";
+import { answered, capReason, helperWords, notYet, type Received } from "./words.js";
 
 /**
  * A tell, an answer sent by a tell, or the person's choice at an approval: the events a worker takes
@@ -65,7 +67,8 @@ export function absorb(ctx: Ctx): void {
       state.seen = event.seq;
       const entry = entryAt(state, event.entry);
       if (event.kind === "approved") {
-        approved(ctx, entry, event, emit);
+        if (frameKind(event.entry) === "helper") helperApproved(ctx, state, emit, event);
+        else approved(ctx, entry, event, emit);
         continue;
       }
       if (!entry || entry.handed) {
@@ -80,9 +83,25 @@ export function absorb(ctx: Ctx): void {
       }
       if (asked.to === "overseer" && state.overseer) delete state.overseer.asking;
       delete entry.asked;
-      entry.inbox.push({ seq: event.seq, kind: "answer", text: answered(event.by ?? "person", event.text) });
+      entry.inbox.push({ seq: event.seq, kind: "answer", text: answerText(event.entry, event.by, event.text) });
+      // The question a helper's entry asked its starter leaves the starter's inbox once it has its answer (5.4).
+      if (asked.to === "starter") dropQuestion(state, event.entry);
     }
   });
+}
+
+/** The words of the answer to `entry`'s question: its starter's, when `by` names the entry that started its helper, else answered's. */
+function answerText(entry: string, by: string | undefined, text: string): string {
+  const helper = helperOf(entry);
+  if (helper && by === frameOf(helper)) return helperWords.answered(entryPart(by).step, text);
+  return answered(by ?? "person", text);
+}
+
+/** Takes the question of the helper entry `entry` out of its starter's inbox. */
+function dropQuestion(state: RunState, entry: string): void {
+  const helper = helperOf(entry);
+  const starter = helper && entryAt(state, frameOf(helper));
+  if (starter) starter.inbox = starter.inbox.filter((item) => item.asks !== entry);
 }
 
 /**
@@ -111,13 +130,13 @@ export function advance(ctx: Ctx): Outcome | undefined {
 function moveFrame(ctx: Ctx, path: string): Outcome | "moved" | undefined {
   const frame = ctx.state.frames[path] ?? emptyFrame();
   const plan = planOf(ctx.plan, path);
-  // A helper's frame runs no plan of this run's file yet.
   if (frame.ended || !plan) return undefined;
   const current = frame.current;
   if (!current) {
     if (Object.keys(frame.counts).length) return undefined;
-    // The first step of a child frame receives what the entry that runs the frame received (8.1).
-    const received = path ? entryAt(ctx.state, runnerOf(path))?.received : undefined;
+    // The first step of a child frame receives what the entry that runs the frame received (8.1),
+    // and a helper's first step what its starter wrote to it (8.3).
+    const received = frameKind(path) === "helper" ? ctx.state.helpers?.[path]?.received : path ? entryAt(ctx.state, runnerOf(path))?.received : undefined;
     return enter(ctx, path, plan.steps[0]!, undefined, received) ?? "moved";
   }
   if (ctx.jobs.has(current.path)) return undefined;
@@ -142,6 +161,7 @@ function endFrame(ctx: Ctx, path: string, taking: Taking): Outcome | "moved" {
     frame.ended = { message: taking.message, entry: taking.from };
     delete frame.current;
     ended(ctx, taking);
+    if (frameKind(path) === "helper") helperDone(state, emit, path, taking.message);
     if (frameKind(path) !== "workflow") return;
     const runner = entryAt(state, path)!;
     const exit = stepAt(ctx.plan, path)!.exits[0]!;
@@ -200,7 +220,7 @@ function enter(ctx: Ctx, frame: string, step: PlanStep, taking: Taking | undefin
     if (taking) ended(ctx, taking);
     createEntry(ctx.run, path, { kind: step.kind, startedAt: new Date().toISOString(), ...(taking ? { from: taking.from } : {}), turns: 0 });
     // A script step's output folder is made empty at each start of its command instead (decision 74).
-    if (step.kind === "agent") startOut(ctx.record.folder, ctx.record.id, path);
+    if (step.kind === "agent") startOut(folderOf(ctx.record.folder, state, path), ctx.record.id, path);
     emit({ kind: "entered", frame, entry: path, step: step.id, stepKind: step.kind, ...from });
     if (step.kind === "approval") emit({ kind: "approval", frame, entry: path, text: step.text, exits: step.exits.map((exit) => exit.name), inputs: step.inputs });
     // Each entry of a workflow step is a new child frame, with caps and sessions that start over (8.1).

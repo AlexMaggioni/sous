@@ -25,6 +25,27 @@ export interface RunState {
   overseer?: OverseerState;
   /** True once the project's setup script passed in the run's worktree. */
   setup?: true;
+  /** The helpers the run's agents started or asked to start, by the helper's frame path (8.3). */
+  helpers?: Record<string, HelperState>;
+}
+
+/**
+ * A helper of an entry (8.3). Its frame is made once it starts: at the call, after the person's
+ * approval under `ask`, or after the project's setup in its worktree.
+ */
+export interface HelperState {
+  /** The starter's reason. */
+  why?: string;
+  /** What its first step receives: the starter's message, for a helper that runs a workflow. */
+  received?: Received;
+  /** True when it works in a worktree of its own. */
+  wantsWorktree?: true;
+  /** Its worktree, once made. */
+  worktree?: { folder: string; branch: string };
+  /** What it waits for before it starts. */
+  waits?: "approval" | "setup";
+  /** How it ended, once it did. */
+  over?: "ended" | "stopped" | "refused";
 }
 
 /** Where one frame is. */
@@ -88,7 +109,7 @@ export interface Seat {
    */
   bare?: number;
   /** The question it asked, or the one sous asks about it (from "sous", decision 107), until the answer comes. */
-  asked?: { seq: number; text: string; to: "person" | "overseer"; from?: "sous" };
+  asked?: { seq: number; text: string; to: "person" | "overseer" | "starter"; from?: "sous" };
   /** The handoff that went through, or the exit a script step's outcome or the person took. */
   handed?: { exit: string; to: string; message: string; turnId?: string; code?: number; problems?: string[]; note?: string };
 }
@@ -100,6 +121,10 @@ export interface InboxItem {
   kind: "tell" | "answer";
   /** The text as the program gets it. */
   text: string;
+  /** What sous says before the text, such as which helper the message is from (8.3). */
+  note?: string;
+  /** The entry of a helper whose question this is. It leaves the inbox once the question has its answer, if no turn took it yet. */
+  asks?: string;
 }
 
 /** An entry of a step: one time the run entered it. */
@@ -166,12 +191,20 @@ export function frameKind(frame: string): "root" | "workflow" | "branch" | "help
  */
 export const runnerOf = (frame: string): string => (frameKind(frame) === "workflow" ? frame : frameOf(frame));
 
-/** The plan of a frame: the run's, a nested workflow's, or a branch's. A helper's frame has none here. */
+/**
+ * The plan of a frame: the run's, a nested workflow's, a branch's, or a helper's. The run's plan
+ * keeps each helper's plan in `helpers`, by the helper's frame path.
+ */
 export function planOf(plan: Plan, frame: string): Plan | undefined {
   if (!frame) return plan;
   const parts = frame.split("/");
   let current: Plan | undefined = plan;
   for (let i = 0; i < parts.length && current; i++) {
+    if (parts[i + 1]?.startsWith("~")) {
+      current = plan.helpers?.[parts.slice(0, i + 2).join("/")];
+      i++;
+      continue;
+    }
     const step = stepOf(current, entryPart(parts[i]!).step);
     if (step?.kind === "workflow") current = step.plan;
     else if (step?.kind === "parallel") current = step.branches.find((branch) => branch.id === parts[++i])?.plan;
@@ -200,6 +233,23 @@ export const currentEntries = (state: RunState): EntryState[] =>
       const current = state.frames[frame]!.current;
       return current ? [current] : [];
     });
+
+/** The helper frame that `path` is in, the nearest one, or undefined outside any helper. */
+export function helperOf(path: string): string | undefined {
+  const parts = path.split("/");
+  // A helper's part is never the first, so the overseer's path, which starts with ~, is in none.
+  for (let i = parts.length - 1; i > 0; i--) if (parts[i]!.startsWith("~")) return parts.slice(0, i + 1).join("/");
+  return undefined;
+}
+
+/** The folder an entry works in: its nearest helper's worktree, or `base`, the run's folder. */
+export function folderOf(base: string, state: RunState, path: string): string {
+  for (let helper = helperOf(path); helper; helper = helperOf(frameOf(helper))) {
+    const worktree = state.helpers?.[helper]?.worktree;
+    if (worktree) return worktree.folder;
+  }
+  return base;
+}
 
 /** The session key of a frame's agent step. */
 export const sessionKey = (step: AgentStep): string => step.session;

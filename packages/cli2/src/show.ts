@@ -56,16 +56,24 @@ export function listText(rows: RunRow[]): string {
 
 /**
  * The lines of a frame's steps: each step with its state and its entries. With `tree`, the child
- * frames of each entry follow it, two spaces further in.
+ * frames of each entry follow it, two spaces further in. A helper's frame starts with a line that
+ * names it and says why its starter started it, and its steps go two spaces further in again.
  */
 function stepLines(frame: FrameView, tree: boolean, depth = 1): string[] {
   const indent = "  ".repeat(depth);
   return frame.steps.flatMap((step) => {
     const entries = step.entries.map((entry) => `${entry.path} ${entry.state}`).join(", ");
     const line = `${indent}${step.id}  ${step.state}${entries ? `  (${entries})` : ""}`;
-    const children = tree ? step.entries.flatMap((entry) => entry.frames.flatMap((child) => stepLines(child, tree, depth + 1))) : [];
+    const children = tree ? step.entries.flatMap((entry) => entry.frames.flatMap((child) => frameLines(child, depth + 1))) : [];
     return [line, ...children];
   });
+}
+
+/** The lines of a child frame under `status --tree`: a helper's line first, then the frame's steps. */
+function frameLines(frame: FrameView, depth: number): string[] {
+  if (frame.kind !== "helper") return stepLines(frame, true, depth);
+  const name = frame.path.slice(frame.path.lastIndexOf("/~") + 2);
+  return [`${"  ".repeat(depth)}helper ${name}${frame.why ? `: ${frame.why}` : ""}`, ...stepLines(frame, true, depth + 1)];
 }
 
 /** What `status <run>` prints: the run, its folder, where each step is, what waits with its command, how it ended and its last events. */

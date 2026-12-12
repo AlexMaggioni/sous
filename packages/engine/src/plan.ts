@@ -13,6 +13,8 @@ export interface Plan {
   context?: string;
   /** In the file's order. The first is where a frame starts. */
   steps: PlanStep[];
+  /** The run's plan only: the plan of each helper its agents started, by the helper's frame path (8.3). */
+  helpers?: Record<string, Plan>;
 }
 
 /** A step of a plan, of one of the five kinds. */
@@ -56,7 +58,7 @@ export interface AgentStep extends StepBase {
   outputs: Output[];
   /** The scripts that run, in order, when the agent hands off. */
   handoff: Script[];
-  /** Whether the agent may start helpers, how many at once, and how deep. */
+  /** Whether the agent may start helpers, how many one entry may start, and how deep they go. */
   helpers: { mode: "off" | "on" | "ask"; max: number; depth: number };
 }
 

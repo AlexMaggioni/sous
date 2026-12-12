@@ -190,6 +190,15 @@ export function writeCopies(scripts: string, copies: Copies): void {
   }
 }
 
+/**
+ * Copies the scripts of `paths` that `scripts` lacks, as readCopies reads them, for a plan that
+ * comes after the run started, such as a helper's (8.3). It throws as readCopies does.
+ */
+export function addCopies(project: string, scripts: string, paths: string[]): void {
+  const missing = paths.filter((path) => !existsSync(join(scripts, path)));
+  if (missing.length) writeCopies(scripts, readCopies(project, missing));
+}
+
 /** True when the working folder's file of a script differs from the run's copy. A command line, or a file that is gone, has not changed. */
 export function changedFrom(scripts: string, folder: string, script: Script): boolean {
   if ("run" in script) return false;

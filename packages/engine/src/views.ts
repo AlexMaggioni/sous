@@ -9,6 +9,10 @@
 // their paths. While its child runs, the workflow step's entry shows the state of the child's
 // current entry, so a question inside the child shows as waiting there too. The run's `at` lists
 // the entries at work in any frame, and a workflow step's entry is not one of them.
+//
+// An agent step's entry holds the frames of the helpers it started (8.3) in `frames`, each with
+// why it started, in the order they started. A helper that waits for the person's approval waits
+// as an approval does, by its frame path, with the exits approve and refuse.
 
 import type { EntryView, EventView, ExitView, FrameView, RunRow, RunsQuery, RunView, ScriptView, StepView, Waits } from "@sous-run/sdk";
 import { artifactsOf, entryArtifactViews, inputArtifacts } from "./artifacts.js";
@@ -17,6 +21,7 @@ import { Missing } from "./errors.js";
 import { readEvents } from "./events.js";
 import type { HomePaths } from "./home.js";
 import { plain } from "./markdown.js";
+import { helperApprovals, helperName } from "./helpers.js";
 import { openApprovals } from "./move.js";
 import { nowLine } from "./now.js";
 import type { Plan, PlanStep } from "./plan.js";
@@ -47,7 +52,7 @@ function exitViews(step: PlanStep, taken: Array<string | undefined>): ExitView[]
  * them, and the artifacts of its inputs. One waits since the run entered its step.
  */
 function openChoices(run: RunPaths, plan: Plan, state: RunState, events: EventView[]): Waits[] {
-  return openApprovals(plan, state, events).map((entry) => {
+  const steps = openApprovals(plan, state, events).map((entry): Waits => {
     const step = stepAt(plan, entry.path)!;
     const frame = frameOf(entry.path);
     const taken: Array<string | undefined> = [];
@@ -55,6 +60,16 @@ function openChoices(run: RunPaths, plan: Plan, state: RunState, events: EventVi
     const since = readEntry(run, entry.path)?.startedAt ?? "";
     return { kind: "approval", entry: entry.path, text: step.kind === "approval" ? step.text : "", since, exits: exitViews(step, taken), artifacts: inputArtifacts(run, plan, entry.path) };
   });
+  const helpers = helperApprovals(state, events).map((path): Waits => {
+    const starter = frameOf(path);
+    const asked = [...events].reverse().find((event) => event.kind === "approval" && event.entry === starter && event.helper === helperName(path));
+    const exits = [
+      { name: "approve", to: path, taken: 0 },
+      { name: "refuse", to: starter, taken: 0 },
+    ];
+    return { kind: "approval", entry: path, text: asked?.kind === "approval" ? asked.text : "", since: asked?.at ?? "", exits, artifacts: [] };
+  });
+  return [...steps, ...helpers];
 }
 
 /**
@@ -168,10 +183,12 @@ interface Seen {
 
 /** The view of a frame: its plan's steps, with the entries the frame made of each. */
 function frameView(seen: Seen, path: string, plan: Plan, workflow = plan.name): FrameView {
+  const why = frameKind(path) === "helper" ? seen.state.helpers?.[path]?.why : undefined;
   return {
     path,
     kind: frameKind(path),
     workflow,
+    ...(why === undefined ? {} : { why }),
     ended: seen.state.frames[path]?.ended !== undefined || seen.stopped,
     steps: plan.steps.map((step) => stepView(seen, path, step)),
   };
@@ -197,8 +214,16 @@ function entryView(seen: Seen, frame: string, step: PlanStep, n: number, file: E
     turns: file.turns,
     artifacts: entryArtifactViews(seen.run, path),
     scripts: seen.scripts.filter((script) => script.entry === path),
-    frames: step.kind === "workflow" ? [frameView(seen, path, step.plan)] : [],
+    frames: step.kind === "workflow" ? [frameView(seen, path, step.plan)] : helperFrames(seen, path),
   };
+}
+
+/** The frames of the helpers an entry started, in the order they started, those the person refused left out. */
+function helperFrames(seen: Seen, entry: string): FrameView[] {
+  return Object.entries(seen.state.helpers ?? {}).flatMap(([path, helper]) => {
+    const plan = seen.plan.helpers?.[path];
+    return frameOf(path) === entry && helper.over !== "refused" && plan ? [frameView(seen, path, plan)] : [];
+  });
 }
 
 /** The view of a step of the frame `frame`, with its entries there. */
@@ -259,7 +284,7 @@ export function runView(home: HomePaths, id: string): RunView {
     scripts,
     can: {
       tell: status !== "done" && reachable(record.plan, state).length > 0,
-      approve: status !== "done" && openApprovals(record.plan, state, events).length > 0,
+      approve: status !== "done" && (openApprovals(record.plan, state, events).length > 0 || helperApprovals(state, events).length > 0),
       stop: status === "running" || status === "waiting" || status === "interrupted",
       resume: status === "failed" || status === "stopped" || status === "interrupted" || status === "blocked",
       discard: status !== "running",

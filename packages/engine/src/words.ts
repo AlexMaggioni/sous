@@ -52,14 +52,15 @@ export function systemLines(folder: string, options: { handsOff?: boolean; codex
 
 /**
  * What an entry received from the entry before it (part 3 of 5.2): an agent's handoff, a script
- * step's outcome, the person's choice at an approval, or the last message of a workflow step's
- * child frame.
+ * step's outcome, the person's choice at an approval, the last message of a workflow step's child
+ * frame, or the message of the step that started a helper that runs a workflow (8.3).
  */
 export type Received =
   | { kind: "handoff"; step: string; message: string }
   | { kind: "script"; step: string; code: number; output: string; problems?: string[] }
   | { kind: "approval"; step: string; exit: string; note?: string }
-  | { kind: "workflow"; step: string; message: string };
+  | { kind: "workflow"; step: string; message: string }
+  | { kind: "helper"; step: string; message: string };
 
 /** What the note of an entry says. */
 export interface NoteParts {
@@ -79,6 +80,10 @@ export interface NoteParts {
   exits: Exit[];
   /** The workflow a child frame runs, whose end an exit to done is, in place of the run's. */
   ends?: string;
+  /** The helper whose frame this is, and the step that started it, in place of the workflow (8.3). */
+  helper?: { name: string; starter: string };
+  /** The helpers the step allows: how many, and whether the person approves each first (part 6). */
+  helpers?: { max: number; ask: boolean };
   /** The step's handoff scripts, each as scriptName gives it. */
   handoff?: string[];
 }
@@ -94,11 +99,18 @@ export interface FileToRead {
 export function entryNote(parts: NoteParts): string {
   const out: string[] = [];
   if (parts.context !== undefined) out.push(`The context of this run:\n\n${parts.context}\n\n---`);
-  out.push(`You are in the step ${parts.step} of the workflow ${parts.workflow}. This is entry ${parts.n}${parts.cap === undefined ? "" : ` of at most ${parts.cap}`}.`);
+  const of = parts.helper ? `the helper ${parts.helper.name}, which the step ${parts.helper.starter} started` : `the workflow ${parts.workflow}`;
+  out.push(`You are in the step ${parts.step} of ${of}. This is entry ${parts.n}${parts.cap === undefined ? "" : ` of at most ${parts.cap}`}.`);
   if (parts.received) out.push(receivedPart(parts.received));
   if (parts.read?.length) out.push(readPart(parts.read));
   if (parts.save?.outputs.length) out.push(savePart(parts.save.folder, parts.save.outputs));
-  const exits = exitsPart(parts.exits, parts.ends);
+  if (parts.helpers) out.push(`You may start helpers in this step, at most ${parts.helpers.max}.${parts.helpers.ask ? " The person approves each one first." : ""}`);
+  const done = parts.helper
+    ? `It ends the helper ${parts.helper.name}, and the message goes to the step ${parts.helper.starter}.`
+    : parts.ends === undefined
+      ? "It ends the run, as its result."
+      : `It ends the workflow ${parts.ends}, as its result.`;
+  const exits = exitsPart(parts.exits, done);
   out.push(parts.handoff?.length ? `${exits}\n${handoffPart(parts.handoff)}` : exits);
   out.push("The task of this step follows.");
   return out.join("\n\n");
@@ -113,6 +125,7 @@ const NOTE_OUTPUT = 4000;
  */
 function receivedPart(received: Received): string {
   if (received.kind === "handoff") return `The step ${received.step} handed off to this step with this message:\n\n${received.message}`;
+  if (received.kind === "helper") return `The step ${received.step} started this helper with this message:\n\n${received.message}`;
   if (received.kind === "workflow") {
     const ended = `The workflow step ${received.step} ended.`;
     return received.message.trim() === "" ? `${ended} Its last step left no message.` : `${ended} Its last step said:\n\n${received.message}`;
@@ -147,12 +160,11 @@ function handoffPart(scripts: string[]): string {
   return `When you call handoff, sous first runs ${scripts.join(", then ")}. If one fails, you get its output and go on in this turn.`;
 }
 
-/** The exits part. An exit to done ends the run, or the workflow `ends` of a child frame. */
-function exitsPart(exits: Exit[], ends: string | undefined): string {
+/** The exits part. `done` says what an exit to done ends: the run, a child frame's workflow, or a helper. */
+function exitsPart(exits: Exit[], done: string): string {
   const start = "When the work of this step is done, call the tool handoff with your message";
   if (exits.length === 1) {
     const to = exits[0]!.to;
-    const done = ends === undefined ? "It ends the run, as its result." : `It ends the workflow ${ends}, as its result.`;
     return `${start}. ${to === "done" ? done : `It goes to the step ${to}.`}`;
   }
   return [`${start} and one of these exits in \`to\`:`, ...exits.map((exit) => `- ${exit.name}${exit.when ? `: ${exit.when}` : ""}`)].join("\n");
@@ -246,4 +258,88 @@ export const replies = {
         changed === undefined ? "" : `\n\nsous runs its own copy of ${changed}, saved when the run started. Changes to that file do not change what runs.`
       }`,
     ),
+};
+
+/** What start's `set` takes in place of an input of start that is a setting. */
+const IN_SET: Record<string, [string, string]> = { model: ["a model", "name"], effort: ["an effort", "level"], harness: ["a harness", "name"] };
+
+/** The problem of a workflow file whose name is no helper's name. It goes before the file's other problems. */
+export const FILE_NAME = "A helper's name takes letters, digits, dashes and underscores. Set the file's `name` key to such a name.";
+
+/** The helpers of a starter that still work, of all it started, as a note on a helper's message says them. */
+export function helperCount(working: string[], total: number): string {
+  if (working.length === 0) return "No helper of yours still works.";
+  if (total === 1) return `Your one helper still works: ${working[0]}.`;
+  return `${working.length} of your ${total} helpers still ${working.length === 1 ? "works" : "work"}: ${working.join(", ")}.`;
+}
+
+/** What sous says to a starter and to its helpers (8.3), besides the replies. */
+export const helperWords = {
+  /** The note before a helper's result. worktree is the branch and folder of a helper that worked in one. */
+  done: (name: string, count: string, worktree?: { branch: string; folder: string }) =>
+    `The helper ${name} is done.${worktree ? ` It worked on the branch ${worktree.branch} in ${worktree.folder}.` : ""} ${count} The message below is from ${name}.`,
+  /** The note before a helper's question. */
+  asks: (name: string, handsOff: boolean, count: string) =>
+    `The helper ${name} asks the question below and waits for your answer. Answer with the tool tell, with ${name} as the helper. ${
+      handsOff ? "Nobody else answers in this run, so decide, write what you assumed in the notes, and answer." : "If only the person can answer, ask them with the tool ask, then pass the answer on."
+    } ${count}`,
+  /** The message a starter gets when the person refuses its helper. */
+  refused: (name: string, note: string | undefined) => `The person refused to start the helper ${name}.${note === undefined ? "" : ` Their note:\n\n${note}`}`,
+  /** The message a starter gets when the project's setup failed in its helper's worktree. */
+  setupFailed: (name: string, reason: string) => `The helper ${name} did not start. ${reason}`,
+  /** The prompt that carries a starter's answer to its helper's question. */
+  answered: (step: string, text: string) => `The step ${step}, which started you, answered:\n\n${text}`,
+  /** The text of the approval of a helper under `ask`. */
+  approval: (starter: string, name: string, shape: string, why: string | undefined, prompt: string) =>
+    `${starter} asks to start the helper ${name}: ${shape}${why === undefined ? "" : ` Why: ${why}`}${prompt ? `\n\nIts task:\n\n${prompt}` : ""}`,
+  /** Where a helper works, as the reply to its start says it. setup is true when the project's setup runs there first. */
+  place: (folder: string, branch: string | undefined, setup: boolean) =>
+    branch === undefined
+      ? `It shares your folder ${folder}.`
+      : `It works in ${folder} on the branch ${branch}, made from your last commit. Your uncommitted changes are not in it.${setup ? " The project's setup runs there first." : ""}`,
+};
+
+/** The replies of start and tell, and of a helper's handoff and question (8.3 and 5.4). */
+export const helperReplies = {
+  started: (name: string, shape: string, place: string) =>
+    ok(`Started the helper ${name}: ${shape} ${place} Its result comes to you as a message from ${name}. Go on with your work, or end your turn without a handoff to wait for the result.`),
+  askedApproval: (name: string) =>
+    ok(`Asked the person to approve the helper ${name}. It starts once they approve, and a refusal comes to you as a message. Go on with your work, or end your turn without a handoff to wait.`),
+  /** The handoff to done of a helper's last step, whose message goes to the starter. */
+  handedHelper: (name: string, step: string) => ok(`Handed off. This was the last step of the helper ${name}, so your message goes to the step ${step}, which started it. End your turn now.`),
+  askedStarter: (step: string) => ok(`Asked ${step}, which started you and answers in the person's place. End your turn now. The answer comes as your next message.`),
+  startNoTurn: () => no("No turn of yours runs now, so you cannot start a helper."),
+  startAfterHandoff: () => no("You handed off already in this turn, so you cannot start a helper now. End your turn now."),
+  startArgs: () =>
+    no("Name the helper in `name`, with letters, digits, dashes and underscores, or give the path of a workflow file that ends in .yaml or .yml. A plain session or an agent also needs its task in `prompt`."),
+  startUnknown: (key: string) => {
+    const [what, value] = IN_SET[key] ?? [];
+    return no(`start has no input ${key}. Its inputs are name, prompt, set, inputs, place and why.${what ? ` Put ${what} in set, as "${key}=<${value}>".` : ""}`);
+  },
+  startSet: () => no('`set` takes a list of settings, each as [<step>.]<key>=<value>, such as ["model=opus"].'),
+  startPlace: () => no("`place` takes worktree or folder."),
+  startNoCommit: (folder: string) => no(`place: worktree needs a git repository with a commit, and ${folder} is in none. Leave \`place\` out to share the folder.`),
+  startWhy: () => no("`why` takes one line of text."),
+  startInputs: () => no('Give `inputs` as an object of strings, such as {"ticket": "TK-142"}.'),
+  startNoFile: (file: string) => no(`There is no workflow file ${file}.`),
+  startNoWorkflow: (name: string, workflows: string[]) =>
+    no(`${name} is no workflow, so it takes no inputs. ${workflows.length ? `The workflows are: ${joined(workflows)}.` : "There are no saved workflows."}`),
+  startFailed: (name: string, reason: string) => no(`The helper ${name} did not start: ${reason}`),
+  /** A start past `max`: the helpers this entry started, the cap's step, and the helper that does not start. */
+  startMax: (started: number, step: string, name: string) =>
+    no(
+      `This entry started ${started} ${started === 1 ? "helper" : "helpers"} already, the cap of the step ${step}, so ${name} does not start. Do the side task yourself. The cap is \`max\` in the step's \`helpers\` in the workflow file, and a higher one there allows more.`,
+    ),
+  /** A start past `depth`: how many levels of helpers the new one would be below the step whose cap it passes. */
+  startDepth: (levels: number, step: string, depth: number, name: string) =>
+    no(
+      `A helper here would be ${levels} levels of helpers below the step ${step}, past its cap of ${depth}, so ${name} does not start. Do the side task yourself. The cap is \`depth\` in the step's \`helpers\` in the workflow file, and a higher one there allows deeper helpers.`,
+    ),
+  told: (name: string) => ok(`Sent to the helper ${name}. It reaches its running turn, or comes as its next message.`),
+  tellNoTurn: () => no("No turn of yours runs now, so you cannot tell a helper."),
+  tellEmpty: () => no("The message is empty. Write it in `message`."),
+  noHelper: (name: string, names: string[]) => no(`You started no helper named ${name}.${names.length ? ` Your helpers: ${names.join(", ")}.` : ""}`),
+  helperEnded: (name: string) => no(`The helper ${name} has ended, so nothing reads your message.`),
+  notStarted: (name: string) => no(`The helper ${name} has not started yet, so nothing reads your message yet.`),
+  noStep: (name: string) => no(`No step of the helper ${name} is at work now, so nothing reads your message.`),
 };

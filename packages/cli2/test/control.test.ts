@@ -257,6 +257,27 @@ test("status --tree shows the frames of a workflow step, and log -f follows the 
   assert.deepEqual(Object.values(await w.sous("wait", id)), [0, "Fixed the bug.\n", ""]);
 });
 
+test("status --tree lists a helper as a frame under the entry that started it, with its why", async (t) => {
+  const w = await world(t, [
+    { match: "The helper scout is done", calls: [handoff("Used the result.")] },
+    { match: "Implement the ticket\\.$", calls: [{ tool: "start", args: { name: "scout", prompt: "Find the parser.", why: "To find the code first." } }] },
+    { match: "Find the parser\\.$", calls: [handoff("Found it.")], hold: "go" },
+  ]);
+  w.write(".sous/workflows/ticket.yaml", "steps:\n  - id: implement\n    prompt: Implement the ticket.\n");
+  const id = await start(w, "ticket", "--place", "folder");
+  let tree: string[] = [];
+  await w.until("the helper's entry to run", async () => (tree = lines((await w.sous("status", id, "--tree")).out)).some((line) => line.includes("(implement.1/~scout/main.1 running)")));
+
+  const flat = lines((await w.sous("status", id)).out);
+  assert.ok(!flat.some((line) => line.startsWith("    helper ") || line.includes("(implement.1/~scout/main.1 running)")), flat.join("\n"));
+  const at = tree.indexOf("    helper scout: To find the code first.");
+  assert.ok(at > tree.indexOf("  implement  running  (implement.1 running)"), tree.join("\n"));
+  assert.equal(tree[at + 1], "      main  running  (implement.1/~scout/main.1 running)", tree.join("\n"));
+
+  writeFileSync(join(w.dir, "go"), "");
+  assert.deepEqual(Object.values(await w.sous("wait", id)), [0, "Used the result.\n", ""]);
+});
+
 test("on a flat workflow, log -f prints the entry, the handoff and the end, then exits, status --tree shows the step with its entry, and wait exits 0", async (t) => {
   const w = await world(t, [{ match: "Fix the bug", calls: [handoff("Fixed the bug.")], hold: "go" }]);
   w.write(".sous/workflows/fix.yaml", "steps:\n  - id: fix\n    prompt: Fix the bug.\n");

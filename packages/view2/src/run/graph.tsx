@@ -55,7 +55,7 @@ function nodeData(run: GraphRun, node: RunNode, selection: ThreadFilter, lit: st
     const key = first ? stepKey(helper, first) : node.id;
     const sel = !!selection && "step" in selection && selection.step === key;
     const state = helper.ended ? "done" : (first?.state ?? "idle");
-    return { ...base, kind: "helper", key: helper.path, name: lastPart(helper.path), state, sel, onClick: () => onSelect(sel || !first ? null : { step: key }) };
+    return { ...base, kind: "helper", key: helper.path, name: lastPart(helper.path), state, sel, ...(helper.why ? { why: helper.why } : {}), onClick: () => onSelect(sel || !first ? null : { step: key }) };
   }
   const lit2 = node.frame.path ? node.frame.ended : run.status === "done";
   return { ...base, kind: "done", frame: node.frame.path, lit: lit2, sel: false, onClick: () => onSelect(null) };

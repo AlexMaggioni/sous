@@ -25,7 +25,8 @@ export type StepNodeData = {
   /** lit while one of the step's entries is at work or waits for the person. */
   | { kind: "step" | "open"; key: string; step: StepView; lit: boolean }
   | { kind: "done"; frame: string; lit: boolean }
-  | { kind: "helper"; key: string; name: string; state: StateWord }
+  /** why: what the starter gave start as its why, shown as the box's title. */
+  | { kind: "helper"; key: string; name: string; state: StateWord; why?: string }
 );
 
 export type StepNodeType = Node<StepNodeData, "step">;
@@ -102,7 +103,7 @@ export function StepNode({ data }: NodeProps<StepNodeType>) {
       break;
     case "helper":
       inside = (
-        <button type="button" className={`node helper${data.sel ? " sel" : ""}${data.hl ? " hl" : ""}`} data-helper={data.key} style={box}>
+        <button type="button" className={`node helper${data.sel ? " sel" : ""}${data.hl ? " hl" : ""}`} data-helper={data.key} title={data.why} style={box}>
           <AvatarSvg spec={{ kind: "helper" }} letter={data.name.charAt(0).toUpperCase()} size={20} />
           <span className="nt">{data.name}</span>
           <span className="k">{data.state === "running" ? "helper" : data.state}</span>

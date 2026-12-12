@@ -14,7 +14,7 @@ import { fillServers, runEnv } from "./env.js";
 import { Missing, Problem, Usage } from "./errors.js";
 import { keptEnv, personEnv, userHome, type HomePaths } from "./home.js";
 import { harnessOf } from "./programs.js";
-import { currentEntries, OVERSEER, stepAt } from "./state.js";
+import { currentEntries, folderOf, OVERSEER, stepAt } from "./state.js";
 import { readState, runPaths } from "./store.js";
 
 /** The terminal apps the page's Join can open. */
@@ -204,10 +204,12 @@ export function joinOf(home: HomePaths, id: string, wanted: string | undefined):
     return file;
   };
   const servers = settings.mcpServers ? fillServers(settings.mcpServers, { ...personEnv(), ...env }) : undefined;
+  // A helper's entry works in its helper's worktree when it has one, and the session is there.
+  const folder = entry === OVERSEER ? record.folder : folderOf(record.folder, readState(run), entry);
   const joined = harness.joinArgs(
     {
       sessionId,
-      cwd: record.folder,
+      cwd: folder,
       ...(settings.model ? { model: settings.model } : {}),
       ...(settings.effort ? { effort: settings.effort } : {}),
       ...(settings.instructions ? { instructions: settings.instructions } : {}),
@@ -215,5 +217,5 @@ export function joinOf(home: HomePaths, id: string, wanted: string | undefined):
     },
     write,
   );
-  return { entry, program, args: joined.args, env: { ...env, ...joined.env }, folder: record.folder, notes: joined.notes };
+  return { entry, program, args: joined.args, env: { ...env, ...joined.env }, folder, notes: joined.notes };
 }

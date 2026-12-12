@@ -119,6 +119,8 @@ export interface FrameView {
   workflow: string;
   /** True once the frame reached `done` or was stopped. */
   ended: boolean;
+  /** A helper's: why its starter started it, as start's `why` gave it. */
+  why?: string;
   /** The frame's steps, in the file's order. */
   steps: StepView[];
 }

@@ -14,7 +14,8 @@
 // runs does this itself when it gives the hold.
 //
 // An entry is named by its path in any frame (7.1), and a path whose last part has no number names
-// that step's current or last entry in its frame.
+// that step's current or last entry in its frame. A helper that waits for the person's approval
+// (8.3) is named by its frame path, and its exits are approve and refuse.
 
 import type { ApproveRequest, HoldAnswer, HoldRequest, ReleaseRequest, ResumeRequest, TellRequest } from "@sous-run/sdk";
 import { isEntryPath, readEntry } from "./entries.js";
@@ -23,6 +24,7 @@ import { appendEvents, change, readEvents } from "./events.js";
 import { keptEnv, type HomePaths } from "./home.js";
 import { alive } from "./lock.js";
 import { seatOf } from "./machine.js";
+import { helperApprovals } from "./helpers.js";
 import { openApprovals } from "./move.js";
 import type { AgentStep, Plan } from "./plan.js";
 import type { RunRecord } from "./record.js";
@@ -66,8 +68,9 @@ function reachable(plan: Plan, state: RunState): EntryState[] {
 function doing(run: RunPaths, record: RunRecord, state: RunState): string {
   const status = shownStatus(record);
   const start = `Run ${record.id} is ${status}`;
-  const [approval] = openApprovals(record.plan, state, readEvents(run, state.seen));
-  if (approval) return `${start}, with ${approval.path} waiting for sous approve.`;
+  const events = readEvents(run, state.seen);
+  const [approval] = [...openApprovals(record.plan, state, events).map((entry) => entry.path), ...helperApprovals(state, events)];
+  if (approval) return `${start}, with ${approval} waiting for sous approve.`;
   const script = currentEntries(state).find((entry) => !entry.handed && stepAt(record.plan, entry.path)?.kind === "script");
   if (script) return `${start}, with ${script.path} running its script.`;
   const [entry] = reachable(record.plan, state);
@@ -132,22 +135,24 @@ export function approveRun(home: HomePaths, id: string, request: ApproveRequest)
     const status = shownStatus(record);
     if (status === "done") throw new Problem(`Run ${id} is done, so there is nothing to approve.`);
     const state = readState(run);
-    const entries = openApprovals(record.plan, state, readEvents(run, state.seen));
-    let entry: EntryState | undefined;
+    const events = readEvents(run, state.seen);
+    const entries = openApprovals(record.plan, state, events);
+    const helpers = helperApprovals(state, events);
+    let path: string | undefined;
     if (request.entry !== undefined) {
-      entry = named(entries, request.entry);
-      if (!entry) throw new Problem(`${request.entry} is not an approval that waits, so there is nothing to approve. ${doing(run, record, state)}`);
+      path = helpers.includes(request.entry) ? request.entry : named(entries, request.entry)?.path;
+      if (!path) throw new Problem(`${request.entry} is not an approval that waits, so there is nothing to approve. ${doing(run, record, state)}`);
     } else {
-      entry = entries[0];
-      if (!entry) throw new Problem(`No approval of run ${id} waits, so there is nothing to approve. ${doing(run, record, state)}`);
+      path = entries[0]?.path ?? helpers[0];
+      if (!path) throw new Problem(`No approval of run ${id} waits, so there is nothing to approve. ${doing(run, record, state)}`);
     }
-    const names = stepAt(record.plan, entry.path)!.exits.map((exit) => exit.name);
+    const names = helpers.includes(path) ? ["approve", "refuse"] : stepAt(record.plan, path)!.exits.map((exit) => exit.name);
     const exit = request.exit ?? names[0]!;
-    if (!names.includes(exit)) throw new Usage(`The approval ${entry.path} has no exit named ${exit}. Its exits: ${names.join(", ")}.`);
+    if (!names.includes(exit)) throw new Usage(`The approval ${path} has no exit named ${exit}. Its exits: ${names.join(", ")}.`);
     const note = request.note?.trim();
-    appendEvents(run, [{ kind: "approved", frame: frameOf(entry.path), entry: entry.path, exit, ...(note ? { note } : {}) }]);
+    appendEvents(run, [{ kind: "approved", frame: frameOf(path), entry: path, exit, ...(note ? { note } : {}) }]);
     if (status === "waiting") startWorker(home, id);
-    const chose = `Chose the exit ${exit} at ${entry.path}.`;
+    const chose = `Chose the exit ${exit} at ${path}.`;
     if (status === "running" || status === "waiting") return chose;
     return `${chose} Run ${id} is ${status}, so the choice waits for sous resume ${id}.`;
   });

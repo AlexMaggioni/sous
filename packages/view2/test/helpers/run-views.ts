@@ -248,13 +248,17 @@ const done = run(
 
 // ── A nested workflow and a helper, from the contract's types. ──────────────────────────────────
 
-const scout = frame(
-  "implement.1/~scout",
-  "helper",
-  "scout",
-  [agent("main", "scout", { shape: "circle", color: "stone" }, [exit("done", "done", 1)], [entry("implement.1/~scout/main.1", "done", { exit: "done", message: "Found 3 pages." })])],
-  true,
-);
+export const SCOUT_WHY = "To find the pages first.";
+const scout: FrameView = {
+  ...frame(
+    "implement.1/~scout",
+    "helper",
+    "scout",
+    [agent("main", "scout", { shape: "circle", color: "stone" }, [exit("done", "done", 1)], [entry("implement.1/~scout/main.1", "done", { exit: "done", message: "Found 3 pages." })])],
+    true,
+  ),
+  why: SCOUT_WHY,
+};
 const summarize = frame("wrap-up.1", "workflow", "summarize", [
   agent("summary", "writer", { shape: "drop", color: "rose" }, [exit("check", "check")], [entry("wrap-up.1/summary.1", "running", { now: "Writing the summary" })]),
   step("check", "script", [exit("pass", "done"), exit("fail", "summary", 0, "The check fails.")], []),

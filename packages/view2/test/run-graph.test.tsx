@@ -4,7 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { expect, test, vi } from "vitest";
 import { RunGraph } from "../src/run/graph.tsx";
 import type { ThreadFilter } from "../src/run/model.ts";
-import { runViews } from "./helpers/run-views.ts";
+import { runViews, SCOUT_WHY } from "./helpers/run-views.ts";
 
 // The run's graph (brief item 3): each step a box with its avatar or the mark of its kind, its
 // state and its count of entries, each exit an arrow with its name, its `when` and how many times
@@ -213,6 +213,12 @@ test("a helper sits beside the step that started it, joined by a line with no la
   expect(beside.x).toBeGreaterThanOrEqual(owner.x + owner.w);
   expect(beside.y).toBeLessThan(owner.y + owner.h);
   expect(beside.y + beside.h).toBeGreaterThan(owner.y);
+});
+
+test("a helper's node says why its starter started it", () => {
+  draw(view("r-n3st"));
+  const helper = document.querySelector<HTMLElement>('button.node.helper[data-helper="implement.1/~scout"]')!;
+  expect(helper).toHaveAttribute("title", SCOUT_WHY);
 });
 
 test("a click on a step selects it, and a click on a label selects its exit", async () => {
