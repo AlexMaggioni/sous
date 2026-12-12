@@ -86,23 +86,30 @@ test("a child frame's status writes no line of its own: the run writes one when 
   assert.deepEqual(notices(s.notifyLog), [{ run: id, status: "done", title: "hello", text: "Said hello." }]);
 });
 
-test("a look while the worker ends the run waits for the run's lock, so the done notification has the result", async (t) => {
+test("a look while the worker ends the run sends nothing and waits for no lock, and the next look sends the done notification with the result", async (t) => {
   const w = world(t, [{ match: "Say hello", calls: [ask("Which greeting?")] }]);
-  process.env.SOUS_NOTIFY_LOG = join(w.dir, "notify.log");
+  const log = join(w.dir, "notify.log");
+  process.env.SOUS_NOTIFY_LOG = log;
   t.after(() => delete process.env.SOUS_NOTIFY_LOG);
   const { id } = startRun(w.home, plan("hello", [agent("hi", "Say hello.")]), { project: w.projectDir, place: "folder", title: "hello" });
   assert.equal(await w.settled(id), "waiting");
   const watch = watchRuns(w.home);
 
   // The holder stands in for the worker's end. It writes the status event, then holds the run's
-  // lock until this process waits for it, and only then writes the result.
-  const holder = spawn(process.execPath, ["--import", TSX, join(HELPERS, "done-holder.ts"), w.home.home, id, String(process.pid), "Said hello."], { stdio: ["ignore", "pipe", "inherit"] });
+  // lock until the file go is there, and only then writes the result.
+  const go = join(w.dir, "go");
+  const holder = spawn(process.execPath, ["--import", TSX, join(HELPERS, "done-holder.ts"), w.home.home, id, go, "Said hello."], { stdio: ["ignore", "pipe", "inherit"] });
   t.after(() => holder.kill("SIGKILL"));
   let said = "";
   holder.stdout.on("data", (chunk: Buffer) => (said += chunk.toString()));
   await w.until("the holder to write the status event under the run's lock", () => said.includes("holding\n"));
+  assert.deepEqual(watch.look(), [], "the end is half written, so the look leaves the done event to the next look");
+  assert.ok(!said.includes("done\n"), "the look took no lock, so the holder still holds it");
+  writeFileSync(go, "");
+  await w.until("the holder to write the result and let go of the lock", () => said.includes("done\n"));
   assert.deepEqual(watch.look(), [{ run: id, status: "done", title: "hello", text: "Said hello." }]);
   assert.deepEqual(watch.look(), []);
+  assert.deepEqual(notices(log), [{ run: id, status: "done", title: "hello", text: "Said hello." }]);
 });
 
 test('"notifications": false in config.json turns notifications off', async (t) => {
