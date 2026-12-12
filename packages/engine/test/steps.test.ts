@@ -104,14 +104,15 @@ test("a Codex step whose prompt is a slash command that drops the note gets the 
 
 test("a step of a kind the engine does not build yet fails the run with what it cannot run", async (t) => {
   const w = world(t, [{ match: "Write the draft", calls: [handoff("The draft is in draft.md.")] }]);
-  const nested: PlanStep = { kind: "workflow", id: "nested", exits: [exit("done")], inputs: [], plan: plan("inner", [agent("inner", "Do the inner work.")]) };
+  // The parallel step is the first step of a nested workflow, so the child frame fails the run.
+  const fan: PlanStep = { kind: "parallel", id: "fan", exits: [exit("done")], inputs: [], branches: [{ id: "a", plan: plan("a", [agent("a", "Do a.")]) }] };
+  const nested: PlanStep = { kind: "workflow", id: "nested", exits: [exit("done")], inputs: [], plan: plan("inner", [fan]) };
   const { id } = startRun(w.home, plan("two", [agent("draft", "Write the draft.", { exits: [exit("nested")] }), nested]), { project: w.projectDir });
   assert.equal(await w.settled(id), "failed");
-  assert.equal(w.record(id).reason, "sous cannot run a workflow step yet.");
+  assert.equal(w.record(id).reason, "sous cannot run a parallel step yet.");
   const statuses = readEvents(w.run(id)).flatMap((event) => (event.kind === "status" ? [[event.status, event.reason]] : []));
-  assert.deepEqual(statuses, [["failed", "sous cannot run a workflow step yet."]]);
+  assert.deepEqual(statuses, [["failed", "sous cannot run a parallel step yet."]]);
 
-  const fan: PlanStep = { kind: "parallel", id: "fan", exits: [exit("done")], inputs: [], branches: [{ id: "a", plan: plan("a", [agent("a", "Do a.")]) }] };
   const first = startRun(w.home, plan("first", [fan]), { project: w.projectDir }).id;
   assert.equal(await w.settled(first), "failed");
   assert.equal(w.record(first).reason, "sous cannot run a parallel step yet.");

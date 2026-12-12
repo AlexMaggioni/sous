@@ -233,7 +233,7 @@ test("status, wait and log show the question sous asks about a step that ends th
   assert.deepEqual(Object.values(await w.sous("wait", id)), [0, "Built on SQLite.\n", ""]);
 });
 
-test("status --tree shows the frames of a workflow step, and log -f follows the events until the run ends", { skip: "workflow steps come in ticket 10" }, async (t) => {
+test("status --tree shows the frames of a workflow step, and log -f follows the events until the run ends", async (t) => {
   const w = await world(t, [{ match: "Fix the bug", calls: [handoff("Fixed the bug.")], hold: "go" }]);
   w.write(".sous/workflows/fix.yaml", "steps:\n  - id: fix\n    prompt: Fix the bug.\n");
   w.write(".sous/workflows/outer.yaml", "steps:\n  - id: inner\n    workflow: fix\n");

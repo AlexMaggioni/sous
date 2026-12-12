@@ -411,11 +411,11 @@ test("the overseer's entry ends when the run fails", async (t) => {
     { match: "Build the store", calls: [ask("Which database should I use?")] },
   ]);
   // The build hands off to a step of a kind the engine cannot run yet, so the run fails.
-  const nested: PlanStep = { kind: "workflow", id: "nested", exits: [{ name: "done", to: "done" }], inputs: [], plan: plan("inner", [agent("inner", "Do the inner work.")]) };
-  const p = plan("one", [agent("build", "Build the store.", { exits: [{ name: "nested", to: "nested" }] }), nested]);
+  const fan: PlanStep = { kind: "parallel", id: "fan", exits: [{ name: "done", to: "done" }], inputs: [], branches: [{ id: "a", plan: plan("a", [agent("a", "Do a.")]) }] };
+  const p = plan("one", [agent("build", "Build the store.", { exits: [{ name: "fan", to: "fan" }] }), fan]);
   const { id } = startRun(w.home, p, { project: w.projectDir, overseer: OVERSEER });
   assert.equal(await w.settled(id), "failed");
-  assert.equal(w.record(id).reason, "sous cannot run a workflow step yet.");
+  assert.equal(w.record(id).reason, "sous cannot run a parallel step yet.");
   const file = readEntry(w.run(id), "~overseer")!;
   assert.equal(file.turns, 1);
   assert.ok(file.endedAt, "the overseer's entry.json has endedAt");
