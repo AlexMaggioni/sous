@@ -2,8 +2,9 @@
 // wait and tell's answer is the agent's next message, a tell with by records its entry as the
 // answer's and the agent reads that the entry answered (decision 105), three turns in a row with no
 // handoff make sous ask the person about the entry, and only sous's own prompts keep that count
-// going, so a tell, a steered tell, a kept tell or a join starts it over, and a hands-off question
-// nobody answers does not stop it (decision 107), a hands-off run refuses the question, an overseer answers in the person's place and gives the question to the
+// going, so a tell, a steered tell, a kept tell or a join, on a running or a stopped run, starts it
+// over, and a hands-off question nobody answers does not stop it (decision 107), a hands-off run
+// refuses the question, an overseer answers in the person's place and gives the question to the
 // person after three turns with no answer, and the overseer's folder holds its input.md and an
 // entry.json that ends with the run and goes on again after a resume (decision 61).
 
@@ -167,6 +168,38 @@ test("a turn the person cuts to join the session starts the count over, so the t
     w.turns().map(promptOf),
     ["Build the store.", CONTINUE, "Continue the task.", CONTINUE, CONTINUE],
     "the cut turn starts a new count, so sous asks only after the third whole turn after the join",
+  );
+  const questions = readEvents(w.run(id)).filter((event) => event.kind === "question");
+  assert.deepEqual(
+    questions.map((event) => [event.entry, event.text, event.from]),
+    [["build.1", BARE, "sous"]],
+  );
+});
+
+test("a join to a stopped run starts the count over, though the person leaves before the resume, so sous asks only after three whole turns after the resume", async (t) => {
+  const w = world(t, [
+    { match: "Build the store", calls: [] },
+    { match: "^Continue, or call handoff", times: 1, calls: [] },
+    { match: "^Continue, or call handoff", times: 1, calls: [], sleep: { ms: 60_000 } },
+    { match: "^Continue, or call handoff", calls: [] },
+    { match: "^Continue the task\\.$", calls: [] },
+  ]);
+  const { id } = startRun(w.home, plan("one", [agent("build", "Build the store.")]), { project: w.projectDir });
+  await w.until("the third turn of build.1 to run", () => {
+    const current = readState(w.run(id)).frames[""]?.current;
+    return current?.turn === 3 && current.running === true;
+  });
+  assert.equal((await stopRun(w.home, id)).status, "stopped");
+  assert.equal(readState(w.run(id)).frames[""]!.current!.bare, 2, "two turns with no handoff before the stop, and the cut one adds nothing");
+  assert.deepEqual(await holdEntry(w.home, id, { entry: "build", pid: process.pid }), { given: true });
+  releaseHold(w.home, id, { entry: "build.1" });
+
+  await resumeRun(w.home, id);
+  assert.equal(await w.settled(id), "waiting");
+  assert.deepEqual(
+    w.turns().map(promptOf),
+    ["Build the store.", CONTINUE, CONTINUE, "Continue the task.", CONTINUE, CONTINUE],
+    "the join starts a new count, so the first turn after the resume is its first",
   );
   const questions = readEvents(w.run(id)).filter((event) => event.kind === "question");
   assert.deepEqual(
