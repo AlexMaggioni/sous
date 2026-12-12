@@ -11,6 +11,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { resumeRun, tellRun } from "../src/control.js";
+import { readTranscript } from "../src/entries.js";
 import { readEvents } from "../src/events.js";
 import { alive } from "../src/lock.js";
 import { shownStatus, startRun } from "../src/runs.js";
@@ -157,6 +158,45 @@ test("a helper's result steers into the starter's running turn", async (t) => {
   assert.deepEqual(
     w.turns().map(promptOf),
     ["Implement the ticket.", "Find the parser.", "Continue, or call handoff when this step's work is done."],
+  );
+});
+
+test("a helper's result sent into a turn that ends with no call reaches the agent once, and the turn Claude Code starts for it hands off with no call cut", async (t) => {
+  // Gate 3's first try of slice 4: the result came while the starter's turn wrote its last words.
+  // Claude Code took the message in and ran it as a turn of its own after the result, where the
+  // agent called handoff. initDelayMs stands for the model's time before that call.
+  const ALPHA = "The helper alpha is done. No helper of yours still works. The message below is from alpha.\n\nAlpha found the parser.";
+  const LAST = "Handed off. This was the last step, so the run ends with your message as its result. End your turn now.";
+  const w = world(t, [
+    { match: "The helper alpha is done", initDelayMs: 300, calls: [handoff("Both helpers reported.")] },
+    { match: "The helper beta is done", hold: "starter-go", calls: [] },
+    { match: "Implement the ticket\\.$", calls: [start("alpha", "Find the parser."), start("beta", "Read the tests.")] },
+    { match: "Find the parser\\.$", hold: "alpha-go", calls: [handoff("Alpha found the parser.")] },
+    { match: "Read the tests\\.$", calls: [handoff("Beta read the tests.")] },
+  ]);
+  const { id } = startRun(w.home, TICKET, { project: w.projectDir });
+  await w.until("the starter's second turn to run", () => starterOf(w, id)?.turn === 2 && starterOf(w, id)?.running === true);
+  release(w, "alpha-go");
+  await w.until("alpha's result to reach the running turn", () => steers(w, "queued").length === 1);
+  release(w, "starter-go");
+  assert.equal(await w.settled(id), "done");
+  assert.equal(w.record(id).result, "Both helpers reported.");
+
+  const sent = w.turns().filter((line) => line.prompt!.includes("Alpha found the parser."));
+  assert.deepEqual(sent.map((line) => line.prompt), [ALPHA], "alpha's result did not reach the agent once");
+  assert.deepEqual(sent[0]!.calls?.map((call) => [call.tool, call.reply]), [["handoff", { text: LAST, isError: false }]], "the handoff call was cut");
+  assert.equal(w.turns().filter((line) => promptOf(line).startsWith("Continue")).length, 0, "the handoff needed a Continue turn");
+
+  const transcript = readTranscript(w.run(id), "implement.1");
+  const told = transcript.findIndex((line) => line.role === "user" && line.text === ALPHA);
+  assert.ok(told >= 0, "the transcript does not have the message sent in");
+  assert.equal(transcript.filter((line) => line.role === "user" && line.text === ALPHA).length, 1);
+  assert.deepEqual(
+    transcript.slice(told + 1).flatMap((line) => (line.kind === "toolCall" || line.kind === "toolResult" ? [[line.kind, line.toolName ?? null, line.text, line.isError ?? false]] : [])),
+    [
+      ["toolCall", "mcp__sous__handoff", JSON.stringify({ message: "Both helpers reported." }), false],
+      ["toolResult", null, LAST, false],
+    ],
   );
 });
 
