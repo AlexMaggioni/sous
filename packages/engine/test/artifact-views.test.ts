@@ -134,3 +134,30 @@ test("the first step of a branch reads its own inputs, then those of the paralle
     { name: "plan/risks.md", path: out("risks.md"), description: "The risks." },
   ]);
 });
+
+test("the first step of a branch reads the files the step that sent to the parallel step saved, then its own inputs, then those of the parallel step", (t) => {
+  const run = runPaths(homePaths(folder(t)), "20261211-100000-abcd");
+  const p: Plan = plan("ticket", [
+    agent("plan", "Write the plan.", { exits: [exit("triage")], outputs: [{ file: "plan.md", description: "The plan." }, { file: "risks.md", description: "The risks." }] }),
+    agent("triage", "Triage the plan.", { exits: [exit("review")], outputs: [{ file: "notes.md", description: "The triage notes." }] }),
+    {
+      kind: "parallel",
+      id: "review",
+      exits: [exit("done")],
+      inputs: ["plan/risks.md"],
+      branches: [{ id: "tests", plan: plan("tests", [agent("tests", "Review the tests.", { inputs: ["plan/plan.md"] })]) }],
+    },
+  ]);
+  entryWith(run, "plan.1", "agent", { "plan.md": PLAN, "risks.md": "None.\n" });
+  entryWith(run, "triage.1", "agent", { "notes.md": "Small change.\n" }, "plan.1");
+  entryWith(run, "review.1", "parallel", {}, "triage.1");
+  entryWith(run, "review.1/tests/tests.1", "agent");
+  const out = (entry: string, file: string) => join(entryDir(run, entry), "out", file);
+
+  // Decision 121: the sender's files first, then the branch's inputs, then the parallel step's.
+  assert.deepEqual(filesToRead(run, p, "review.1/tests/tests.1"), [
+    { name: "triage/notes.md", path: out("triage.1", "notes.md"), description: "The triage notes." },
+    { name: "plan/plan.md", path: out("plan.1", "plan.md"), description: "The plan." },
+    { name: "plan/risks.md", path: out("plan.1", "risks.md"), description: "The risks." },
+  ]);
+});

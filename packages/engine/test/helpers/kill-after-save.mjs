@@ -3,8 +3,9 @@
 // Nth save, N from SOUS_TEST_KILL_AFTER_SAVE, of the file SOUS_TEST_KILL_FILE names, state.json
 // when left out. With SOUS_TEST_KILL_MATCH, a regular expression, only the saves whose text
 // matches it count, and N is 1 when left out. The save is on disk and the run's lock still taken,
-// as when a kill comes at that moment. Other processes, such as the fake programs, load it and
-// change nothing.
+// as when a kill comes at that moment. With SOUS_TEST_KILL_BEFORE=1, the kill comes right before
+// that save instead, so the file still holds what it held. Other processes, such as the fake
+// programs, load it and change nothing.
 
 import fs from "node:fs";
 import { syncBuiltinESMExports } from "node:module";
@@ -13,14 +14,16 @@ import { basename } from "node:path";
 const match = process.env.SOUS_TEST_KILL_MATCH ? new RegExp(process.env.SOUS_TEST_KILL_MATCH) : undefined;
 const after = Number(process.env.SOUS_TEST_KILL_AFTER_SAVE || (match ? 1 : 0));
 const file = process.env.SOUS_TEST_KILL_FILE || "state.json";
+const before = process.env.SOUS_TEST_KILL_BEFORE === "1";
 if (process.argv.some((arg) => /worker-entry\.[jt]s$/.test(arg)) && after > 0) {
   const rename = fs.renameSync;
   let saves = 0;
   fs.renameSync = (from, to) => {
+    // The text to save is in `from` until the rename, and in `to` after it.
+    const counts = basename(String(to)) === file && (!match || match.test(fs.readFileSync(from, "utf8")));
+    if (counts && before && ++saves === after) process.kill(process.pid, "SIGKILL");
     rename(from, to);
-    if (basename(String(to)) !== file) return;
-    if (match && !match.test(fs.readFileSync(to, "utf8"))) return;
-    if (++saves === after) process.kill(process.pid, "SIGKILL");
+    if (counts && !before && ++saves === after) process.kill(process.pid, "SIGKILL");
   };
   // The named imports of node:fs in store.ts follow its exports once they are synced.
   syncBuiltinESMExports();

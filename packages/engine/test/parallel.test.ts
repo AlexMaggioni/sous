@@ -574,3 +574,24 @@ test("the views show a parallel step's entry with a frame per branch, and its me
     ],
   );
 });
+
+test("a branch that is a workflow step keeps the nested workflow's words in its step line, its exit line and its handoff's reply (decision 120)", async (t) => {
+  const w = world(t, [IMPLEMENT, { match: "Fix what the lint found\\.$", calls: [handoff("Lint is clean.")] }, TESTS_DONE(), { match: "Report the review\\.$", calls: [handoff("Reported.")] }]);
+  const p = plan("ticket", [
+    agent("implement", "Implement the ticket.", { exits: [exit("review")] }),
+    parallel("review", [workflow("checks", plan("checks", [agent("fix", "Fix what the lint found.")])), agent("tests", "Review the tests of the last commits.", { outputs: [MISSING] })], { exits: [exit("report")] }),
+    agent("report", "Report the review."),
+  ]);
+  const { id } = startRun(w.home, p, { project: w.projectDir });
+  assert.equal(await w.settled(id), "done");
+
+  const fix = turnOf(w, "Fix what the lint found.");
+  const lines = noteOf(fix).split("\n\n");
+  assert.equal(lines[0], "You are in the step fix of the workflow checks. This is entry 1.");
+  assert.equal(lines.at(-2), "When the work of this step is done, call the tool handoff with your message. It ends the workflow checks, as its result.");
+  assert.deepEqual(repliesOf(fix.calls), [[true, "Handed off. This was the last step of the workflow checks, so it ends with your message as its result. End your turn now."]]);
+  // The branch written as one step, beside it, is named as a branch.
+  const tests = turnOf(w, "Review the tests of the last commits.");
+  assert.equal(noteOf(tests).split("\n\n")[0], "You are in the step tests of the parallel step review. This is entry 1.");
+  assert.deepEqual(repliesOf(tests.calls).at(-1), [true, "Handed off. This ends the branch tests of the parallel step review, with your message as its result. End your turn now."]);
+});
