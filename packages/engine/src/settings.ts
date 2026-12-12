@@ -235,13 +235,39 @@ export function checkSets(read: ReadSet[], offers: Offers): string[] {
   return problems;
 }
 
+/** How long, in ms, a program's list of models is kept before the next call asks it again (decision 100). */
+const MODELS_KEPT_MS = 5 * 60_000;
+
+/**
+ * The lists of models of the programs, kept by program and file: the list of `program` at `path`,
+ * which `ask` gives. A list is kept five minutes from when it was asked, and calls that come while
+ * it is asked share its one answer, so a program starts at most once in five minutes (decision
+ * 100). A list that failed is forgotten, so the next call asks again.
+ */
+export function modelLists(now: () => number = Date.now): (program: Program, path: string, ask: () => Promise<string[]>) => Promise<string[]> {
+  const kept = new Map<string, { at: number; list: Promise<string[]> }>();
+  return (program, path, ask) => {
+    const key = `${program}\n${path}`;
+    const known = kept.get(key);
+    if (known && now() - known.at < MODELS_KEPT_MS) return known.list;
+    const asked = { at: now(), list: ask() };
+    kept.set(key, asked);
+    asked.list.catch(() => {
+      if (kept.get(key) === asked) kept.delete(key);
+    });
+    return asked.list;
+  };
+}
+
+/** The lists of models a reader shares with the others, as modelLists gives them. */
+export type ModelLists = ReturnType<typeof modelLists>;
+
 /**
  * Reads what each asked program offers, all at once: the problem finding it or its version gives,
- * and its list of models when asked for it. A list that did not come in the harness's time limit is
- * an empty offer, read again the next time. A list that came is kept.
+ * and its list of models when asked for it, from `lists`, which the readers share. A list that did
+ * not come in the harness's time limit is an empty offer, read again the next time.
  */
-export function offerReader(harnessOf: (program: Program) => Harness): (asked: Asked) => Promise<Offers> {
-  const lists = new Map<Program, string[]>();
+export function offerReader(harnessOf: (program: Program) => Harness, lists: ModelLists): (asked: Asked) => Promise<Offers> {
   const offerOf = async (program: Program, need: "ready" | "models"): Promise<{ problem?: string; models?: string[] }> => {
     const harness = harnessOf(program);
     const found = harness.find();
@@ -249,12 +275,8 @@ export function offerReader(harnessOf: (program: Program) => Harness): (asked: A
     const { problem } = await harness.version(found.path);
     if (problem !== undefined) return { problem };
     if (need === "ready") return {};
-    const kept = lists.get(program);
-    if (kept) return { models: kept };
     try {
-      const models = await harness.models();
-      lists.set(program, models);
-      return { models };
+      return { models: await lists(program, found.path, () => harness.models()) };
     } catch {
       return {};
     }

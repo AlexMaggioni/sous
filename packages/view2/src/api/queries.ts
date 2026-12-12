@@ -70,13 +70,22 @@ const KINDS: Kind[] = ["workflows", "agents", "skills", "mcp"];
 /** Rows by name, a stable sort, so of one name the user's come before the projects'. */
 const byName = (rows: Row[]) => [...rows].sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
 
+/** The 404 of GET /catalog?project=<dir> for a folder that is not there (decision 103). */
+const isGone = (error: unknown) => error instanceof SousError && error.status === 404;
+
 /**
  * GET /catalog for the user, then for each project of GET /projects. A project's catalog holds the
- * user's rows too, so a row of a project is one whose file the user's catalog does not hold.
+ * user's rows too, so a row of a project is one whose file the user's catalog does not hold. A
+ * project whose folder is gone answers 404 and adds no row.
  */
 async function readCatalog(): Promise<CatalogRows> {
   const projects = await sous.projects();
-  const [user, ...theirs] = await Promise.all([sous.catalog(), ...projects.map((project) => sous.catalog({ project: project.dir }))]);
+  const theirsOf = (project: Project) =>
+    sous.catalog({ project: project.dir }).catch((error: unknown) => {
+      if (isGone(error)) return undefined;
+      throw error;
+    });
+  const [user, ...theirs] = await Promise.all([sous.catalog(), ...projects.map(theirsOf)]);
   if (!user) throw new Error("The catalog did not answer.");
   const rows = {} as Record<Kind, Row[]>;
   for (const kind of KINDS) {
@@ -98,16 +107,19 @@ async function readCatalog(): Promise<CatalogRows> {
 /** Every workflow, agent, skill and MCP server of the user and of each project, for the sidebar and search. */
 export const catalogQuery = () => queryOptions({ queryKey: ["catalog"], queryFn: readCatalog, ...ONCE });
 
-/** GET /catalog[?project=<dir>]: what a run in that project can use, or with none what the user's can. */
-export const projectCatalogQuery = (dir?: string) =>
-  queryOptions({ queryKey: ["catalog", dir ?? "~"], queryFn: () => sous.catalog(projectOf(dir)), ...ONCE });
-
 /**
  * A detail read that the server answered with an error, such as a 404 for a name the catalog does
  * not hold, is not asked again, so the page says so at once. A read that got no answer, such as a
  * dropped connection, asks again up to three times, as TanStack Query does by default.
  */
 const retryUnanswered = (failures: number, error: Error) => !(error instanceof SousError && error.status !== undefined) && failures < 3;
+
+/**
+ * GET /catalog[?project=<dir>]: what a run in that project can use, or with none what the user's
+ * can. A folder that is not there answers 404 (decision 103), which is not asked again.
+ */
+export const projectCatalogQuery = (dir?: string) =>
+  queryOptions({ queryKey: ["catalog", dir ?? "~"], queryFn: () => sous.catalog(projectOf(dir)), retry: retryUnanswered, ...ONCE });
 
 /** GET /workflows/<name>[?project=<dir>]: one workflow, or a SousError with the 404's status. */
 export const workflowQuery = (name: string, place?: string) =>

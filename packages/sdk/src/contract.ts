@@ -70,6 +70,8 @@ export interface Waits {
   from?: "sous";
   /** The avatar of the agent that asks. An approval step has none. */
   avatar?: Avatar;
+  /** The name of the agent that asks, when its step names one, so a card draws its letter from it. */
+  agent?: string;
   /** For an approval. */
   exits?: ExitView[];
   /** For an approval: the artifacts shown with it. */
@@ -735,6 +737,11 @@ export interface AgentRow {
 
 /** The answer of GET /agents/<name>. */
 export interface AgentView extends AgentRow {
+  /**
+   * Its avatar, which of its keys sous picked from the name since the line left them out or got
+   * them wrong, and the avatar line as its file writes it, when it has one.
+   */
+  avatar: Avatar & { picked: { shape: boolean; color: boolean }; line?: string };
   /** Its reasoning effort, when its file names one. */
   effort?: string;
   /** The skills it may use, by name. */

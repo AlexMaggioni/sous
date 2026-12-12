@@ -3,9 +3,8 @@ import { AvatarSvg } from "../ui/avatar.tsx";
 import { Hint } from "../ui/hint.tsx";
 
 // E's avatarBlock (app.js:751-758): the agent page's Avatar row. It shows the avatar, its shape and
-// color, the line that sets it, the swatches a pick would offer, and where the avatar shows. The
-// served avatar does not say which key sous picked from the name, so the block leaves out E's
-// ", picked from the name".
+// color, which keys sous picked from the name, the line that sets it, the swatches a pick would
+// offer, and where the avatar shows.
 
 /** The shapes in avatar.ts SHAPES's order, E's SHAPE_NAMES. */
 const SHAPES: Shape[] = ["circle", "square", "hex", "blob", "drop"];
@@ -13,24 +12,44 @@ const SHAPES: Shape[] = ["circle", "square", "hex", "blob", "drop"];
 /** The seven colors a pick uses, E's PALETTE. Stone is for setup, so it has no swatch. */
 const COLORS: Color[] = ["sage", "lavender", "teal", "rose", "olive", "sand", "slate"];
 
+/** The avatar of an agent, as GET /agents/<name> answers it. */
+type ViewAvatar = AgentView["avatar"];
+
+/**
+ * What follows "shape, color" (G11): ", picked from the name" when sous picked both keys, ", shape
+ * picked from the name" or ", color picked from the name" when it picked one, else nothing.
+ */
+function pickedText({ picked }: ViewAvatar): string {
+  if (picked.shape && picked.color) return ", picked from the name";
+  if (picked.shape) return ", shape picked from the name";
+  if (picked.color) return ", color picked from the name";
+  return "";
+}
+
 /** The avatar line in the syntax of the harness's agent file, as a file would write `avatar`. */
 const lineOf = (avatar: Avatar, harness: AgentView["harness"]) =>
   harness === "codex" ? `avatar = { shape = "${avatar.shape}", color = "${avatar.color}" }` : `avatar: { shape: ${avatar.shape}, color: ${avatar.color} }`;
 
 /**
- * The Avatar row of an agent: the avatar, "shape, color", and the line that sets this avatar in the
- * agent file's syntax. The swatches mark the shown shape and color with .on. They are a focusable
- * group whose hint says a pick comes with editing (G12).
+ * The Avatar row of an agent: the avatar, "shape, color" with the keys sous picked, and the avatar
+ * line as the file writes it, even a half-bad one. With none, it shows the line that would set this
+ * avatar in the agent file's syntax. The swatches mark the shown shape and color with .on. They are
+ * a focusable group whose hint says a pick comes with editing (G12).
  */
-export function AvatarBlock({ name, avatar, harness }: { name: string; avatar: Avatar; harness: AgentView["harness"] }) {
+export function AvatarBlock({ name, avatar: served, harness }: { name: string; avatar: ViewAvatar; harness: AgentView["harness"] }) {
   const letter = name.charAt(0).toUpperCase();
+  const avatar: Avatar = { shape: served.shape, color: served.color };
+  const picked = pickedText(served);
   return (
     <>
       <div className="av-row">
         <AvatarSvg spec={avatar} letter={letter} size={36} />
         <div>
-          <div>{`${avatar.shape}, ${avatar.color}`}</div>
-          <div className="mono muted">{lineOf(avatar, harness)}</div>
+          <div>
+            {`${avatar.shape}, ${avatar.color}`}
+            {picked ? <span className="muted">{picked}</span> : null}
+          </div>
+          <div className="mono muted">{served.line ?? lineOf(avatar, harness)}</div>
         </div>
       </div>
       <Hint text="Picking it here comes with editing">

@@ -168,7 +168,11 @@ function usedBy(home: HomePaths, agent: string, project: string | undefined): Ag
   });
 }
 
-/** GET /agents/<name>: the agent with its file's settings, its instructions, its problems and the workflows that name it. */
+/**
+ * GET /agents/<name>: the agent with its file's settings, its instructions, its problems and the
+ * workflows that name it. Its avatar says which keys sous picked from the name, with the avatar
+ * line as the file writes it (decision 101).
+ */
 export function agentView(home: HomePaths, name: string, project: string | undefined): AgentView {
   const found = agentFiles(home, project).find((one) => one.name === name);
   if (!found) throw new Missing(`There is no agent ${name}.`);
@@ -176,6 +180,7 @@ export function agentView(home: HomePaths, name: string, project: string | undef
   const { effort, skills, mcp_servers: servers, tools } = agent.defaults;
   return keep({
     ...row,
+    avatar: { ...agent.avatar, picked: agent.picked, ...(agent.avatarLine === undefined ? {} : { line: agent.avatarLine }) },
     effort,
     skills: skills ?? [],
     mcpServers: Object.entries(servers ?? {})
@@ -340,8 +345,12 @@ export function mcpView(home: HomePaths, name: string, project: string | undefin
 
 // The catalog.
 
-/** GET /catalog: the programs, the workflows, the agents, the skills and the MCP servers, each by name. */
+/**
+ * GET /catalog: the programs, the workflows, the agents, the skills and the MCP servers, each by
+ * name. A project folder that is not there is Missing (decision 103).
+ */
 export async function catalog(home: HomePaths, project: string | undefined): Promise<Catalog> {
+  if (project !== undefined && !statSync(project, { throwIfNoEntry: false })?.isDirectory()) throw new Missing(`There is no folder at ${project}.`);
   const programs: Program[] = ["claude", "codex"];
   const harnesses = (await Promise.all(programs.map((program) => programState(home, program)))).map((state) => state.row);
   const mcp: McpRow[] = serversOf(home, project)

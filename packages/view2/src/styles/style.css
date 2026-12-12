@@ -463,6 +463,7 @@ a.chip:hover { background: var(--bg-selected); }
 .field { display: grid; grid-template-columns: 140px minmax(0, 1fr); gap: 4px 16px; align-items: start; padding: 8px 0; }
 .field > label { padding-top: 7px; }
 .field .hint { grid-column: 2; color: var(--text-muted); font-size: 12px; }
+.field .hint.bad { color: var(--fail); }
 .field textarea { min-height: 96px; }
 .req { color: var(--text-muted); font-size: 12px; font-weight: 400; }
 .qbar { display: inline-flex; gap: 2px; padding: 2px; background: var(--bg-hover); border-radius: 7px; }

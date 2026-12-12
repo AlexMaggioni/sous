@@ -16,12 +16,12 @@ import { useToast } from "../ui/toast.tsx";
 // its err as a toast, and once it settles the runs read again, so the card goes once it is answered.
 
 /**
- * The avatar of the entry that waits: the asking agent's, with the first letter of its step as the
- * run view draws an entry's, or the approval's mark. A question of a step with no agent, such as a
- * script's, draws the helper's mark.
+ * The avatar of the entry that waits: the asking agent's, with the first letter of its agent, else
+ * of its step, as the run view draws an entry's (decision 102), or the approval's mark. A question
+ * of a step with no avatar, such as a script's, draws the helper's mark.
  */
 function WaitAvatar({ wait }: { wait: Waits }) {
-  if (wait.avatar) return <AvatarSvg spec={wait.avatar} letter={lastPart(stepOfEntry(wait.entry)).charAt(0).toUpperCase()} size={22} />;
+  if (wait.avatar) return <AvatarSvg spec={wait.avatar} letter={(wait.agent ?? lastPart(stepOfEntry(wait.entry))).charAt(0).toUpperCase()} size={22} />;
   return <AvatarSvg spec={{ kind: wait.kind === "approval" ? "approval" : "helper" }} size={22} />;
 }
 

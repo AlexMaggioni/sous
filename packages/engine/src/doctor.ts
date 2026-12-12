@@ -8,7 +8,7 @@ import { execFile } from "node:child_process";
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { VERSION, personEnv, type HomePaths } from "./home.js";
-import { harnessOf } from "./programs.js";
+import { harnessOf, modelsOf } from "./programs.js";
 import { EFFORTS, PROGRAM_NAMES, type Program } from "./settings.js";
 
 /** The oldest Node.js sous runs on. */
@@ -82,7 +82,7 @@ export async function programState(home: HomePaths, program: Program): Promise<P
   if (problem !== undefined) return { row: { ...base, ready: false, models: [], problem }, missing: false };
   let models: string[];
   try {
-    models = await harness.models();
+    models = await modelsOf(program, found.path, harness);
   } catch (error) {
     return { row: { ...base, ready: false, models: [], problem: error instanceof Error ? error.message : String(error) }, missing: false };
   }

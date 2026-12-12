@@ -53,11 +53,11 @@ function openChoice(run: RunPaths, plan: Plan, state: RunState, events: EventVie
 }
 
 /**
- * The question that waits for the person, with the time of its event, the avatar of the agent
- * whose entry it is, and from "sous" for the one sous asks (decision 107), unless the person's
- * answer is in the events already and the worker has not taken it in yet. state.json names the
- * question before events.jsonl has it, so its time may come from the events the state holds to
- * append, or failing those from when the entry started.
+ * The question that waits for the person, with the time of its event, the avatar and name of the
+ * agent whose entry it is (decision 102), and from "sous" for the one sous asks (decision 107),
+ * unless the person's answer is in the events already and the worker has not taken it in yet.
+ * state.json names the question before events.jsonl has it, so its time may come from the events
+ * the state holds to append, or failing those from when the entry started.
  */
 function openQuestion(run: RunPaths, plan: Plan, state: RunState, events: EventView[]): Waits | undefined {
   const current = state.frames[""]?.current;
@@ -67,13 +67,15 @@ function openQuestion(run: RunPaths, plan: Plan, state: RunState, events: EventV
   const seq = current.asked.seq;
   const since = [...events, ...(state.outbox ?? [])].find((event) => event.seq === seq)?.at ?? readEntry(run, current.path)?.startedAt ?? "";
   const step = stepOf(plan, current.step);
+  const agent = step?.kind === "agent" ? step.settings : undefined;
   return {
     kind: "question",
     entry: current.path,
     text: current.asked.text,
     since,
     ...(current.asked.from ? { from: current.asked.from } : {}),
-    ...(step?.kind === "agent" ? { avatar: step.settings.avatar } : {}),
+    ...(agent ? { avatar: agent.avatar } : {}),
+    ...(agent?.agent === undefined ? {} : { agent: agent.agent }),
   };
 }
 

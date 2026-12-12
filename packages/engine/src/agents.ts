@@ -16,7 +16,7 @@ import { createHarness } from "@sous-run/harnesses";
 import type { Avatar } from "@sous-run/sdk";
 import { parse as parseToml } from "smol-toml";
 import { parse as parseYaml } from "yaml";
-import { readAvatar } from "./avatar.js";
+import { readAvatar, type Picked } from "./avatar.js";
 import { parseError, unreadable } from "./errors.js";
 import { readDefaults, userHome, type Defaults, type HomePaths, type McpServerSetting } from "./home.js";
 import type { Program } from "./settings.js";
@@ -38,6 +38,10 @@ export interface AgentFile {
   /** The file's layer of settings: model, effort, skills, mcp_servers and tools. */
   defaults: Defaults;
   avatar: Avatar;
+  /** Which keys of the avatar sous picked from the name, since the avatar line left them out or got them wrong. */
+  picked: Picked;
+  /** The avatar line as the file writes it, when it has one, for the agent page (decision 101). */
+  avatarLine?: string;
   /** Each problem of the file as one sentence that names the file. */
   problems: string[];
 }
@@ -174,11 +178,33 @@ function inlineServers(value: unknown, file: string, problems: string[]): Record
   return Object.keys(servers).length ? servers : undefined;
 }
 
-/** The avatar of a file's avatar line, for the agent the file's name names, and its problems, each with the file in front. */
-function avatarOf(value: unknown, file: string, problems: string[]): Avatar {
-  const read = readAvatar(value, basename(file, extname(file)));
-  problems.push(...read.problems.map((problem) => `${file}: ${problem}`));
-  return read.avatar;
+/**
+ * The first line of `source` that sets the avatar, as the file writes it: in a frontmatter, the line
+ * that starts with `avatar:`, and in a Codex file, the line that starts with `avatar =` before the
+ * first table. Carried from linesOf in packages/cli/src/catalog.ts.
+ */
+function avatarLineOf(source: string, format: AgentFormat): string | undefined {
+  if (format === "codex") {
+    const lines = source.split(/\r?\n/);
+    const tables = lines.findIndex((one) => /^\s*\[/.test(one));
+    return (tables < 0 ? lines : lines.slice(0, tables)).find((one) => /^avatar\s*=/.test(one))?.trimEnd();
+  }
+  const front = /^\uFEFF?---[ \t]*\r?\n([\s\S]*?)\r?\n---/.exec(source)?.[1] ?? "";
+  return front.split(/\r?\n/).find((one) => /^avatar\s*:/.test(one))?.trimEnd();
+}
+
+/**
+ * Sets the agent's avatar from the file's avatar line, `value`, for the agent the file's name
+ * names: the avatar, the keys sous picked, the line as `source` writes it, and the line's problems,
+ * each with the file in front.
+ */
+function setAvatar(agent: AgentFile, value: unknown, source: string): void {
+  const read = readAvatar(value, agent.name);
+  agent.avatar = read.avatar;
+  agent.picked = read.picked;
+  const line = avatarLineOf(source, agent.format);
+  if (line !== undefined) agent.avatarLine = line;
+  agent.problems.push(...read.problems.map((problem) => `${agent.file}: ${problem}`));
 }
 
 /** A Claude Code agent file, with a loose frontmatter. */
@@ -203,7 +229,7 @@ function readClaudeAgent(file: string, source: string, agent: AgentFile): void {
   const allow = listed?.length ? [...new Set([...listed, ...serverNames(data.mcpServers).map((name) => `mcp__${name}`)])] : undefined;
   const deny = strings(data.disallowedTools);
   if (allow?.length || deny?.length) agent.defaults.tools = { ...(allow?.length ? { allow } : {}), ...(deny?.length ? { deny } : {}) };
-  agent.avatar = avatarOf(data.avatar, file, agent.problems);
+  setAvatar(agent, data.avatar, source);
 }
 
 /** A Codex agent file, as TOML. */
@@ -224,7 +250,7 @@ function readCodexAgent(file: string, source: string, agent: AgentFile): void {
   if (model !== undefined) agent.defaults.model = model;
   const effort = text(data.model_reasoning_effort);
   if (effort !== undefined) agent.defaults.effort = effort;
-  agent.avatar = avatarOf(data.avatar, file, agent.problems);
+  setAvatar(agent, data.avatar, source);
 }
 
 /** A sous agent file: strict YAML with the keys of design 4.1. */
@@ -255,7 +281,7 @@ function readSousAgent(file: string, source: string, agent: AgentFile): void {
   } catch (error) {
     agent.problems.push((error as Error).message);
   }
-  agent.avatar = avatarOf(data.avatar, file, agent.problems);
+  setAvatar(agent, data.avatar, source);
 }
 
 /**
@@ -265,7 +291,8 @@ function readSousAgent(file: string, source: string, agent: AgentFile): void {
  */
 export function readAgentFile(file: string, format: AgentFormat = formatOf(file)): AgentFile {
   const name = basename(file, extname(file));
-  const agent: AgentFile = { name, file, format, defaults: {}, avatar: readAvatar(undefined, name).avatar, problems: [] };
+  const { avatar, picked } = readAvatar(undefined, name);
+  const agent: AgentFile = { name, file, format, defaults: {}, avatar, picked, problems: [] };
   let source: string;
   try {
     source = readFileSync(file, "utf8");

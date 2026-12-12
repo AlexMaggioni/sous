@@ -1,6 +1,6 @@
 import { Toggle } from "@base-ui/react/toggle";
 import { ToggleGroup } from "@base-ui/react/toggle-group";
-import type { InputView, Project, StartRequest, WorkflowRow } from "@sous-run/sdk";
+import { type InputView, type Project, SousError, type StartRequest, type WorkflowRow } from "@sous-run/sdk";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
@@ -143,6 +143,8 @@ function StartForm({ projects, size }: { projects: Project[]; size: StartSize })
   // The form keeps the catalog it shows while the next one loads, so it does not blink as the folder changes.
   const read = useQuery({ ...projectCatalogQuery(project.other ? typed || undefined : dir), placeholderData: keepPreviousData });
   const catalog = read.data;
+  // A folder that is not there answers 404, and Start says so under Folder (decision 103).
+  const gone = project.other && read.error instanceof SousError && read.error.status === 404 ? read.error.message : undefined;
   const agents = (catalog?.agents ?? []).map((row) => row.name);
   const flows = catalog?.workflows ?? [];
   const flow = flows.find((row) => row.name === search.workflow) ?? flows[0];
@@ -194,6 +196,7 @@ function StartForm({ projects, size }: { projects: Project[]; size: StartSize })
           <label htmlFor={`${ids}-folder`}>Folder</label>
           <input id={`${ids}-folder`} ref={folderBox} className="mono" value={project.folder} placeholder="/path/to/project" onChange={(event) => project.setFolder(event.target.value)} />
           <span className="hint">The full path of the folder the run works in.</span>
+          {gone ? <span className="hint bad">{gone}</span> : null}
         </div>
       ) : null}
       <div className="field">
