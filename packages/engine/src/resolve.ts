@@ -35,7 +35,7 @@ import {
   type Program,
   type SetTarget,
 } from "./settings.js";
-import { bindInputs, fill, inputValues, notPlaceholders, placeholders, readWorkflow, type StepSource, type Text, type WorkflowSource } from "./workflow.js";
+import { bindInputs, fill, inputsForms, inputValues, placeholders, readWorkflow, type StepSource, type Text, type WorkflowSource } from "./workflow.js";
 
 /** What a plan is asked for: a workflow, or a prompt with an optional agent. */
 export interface PlanRequest {
@@ -290,22 +290,18 @@ function resolveStep(state: State, frame: Frame, source: StepSource): Step {
 }
 
 /**
- * A text filled with the frame's inputs, with a problem for each {{name}} that is no input, and
- * for each other text between {{ and }} (decision 113). `where` names the text, such as `prompt`
- * of step a.
+ * A text filled with the frame's inputs, with a problem for each {{name}} that is no input, and for
+ * each {{ inputs.name }} (decision 113). `where` names the text, such as `prompt` of step a.
  */
 function fillText(state: State, frame: Frame, where: string, text: string): string {
   if (!frame.template) return text;
   const inputs = frame.declared.length ? `The inputs are ${joined(frame.declared)}.` : "The workflow has no inputs.";
   for (const name of placeholders(text)) if (!frame.declared.includes(name)) state.problems.push(`${frame.prefix}${where} uses {{${name}}}, which is not an input. ${inputs}`);
-  for (const written of notPlaceholders(text)) state.problems.push(`${frame.prefix}${written} is no input of this workflow.${writeInstead(written, frame.declared)}`);
+  for (const name of inputsForms(text)) {
+    const after = frame.declared.includes(name) ? `. Write {{${name}}}.` : `, which is not an input. ${inputs}`;
+    state.problems.push(`${frame.prefix}${where} uses {{ inputs.${name} }}${after}`);
+  }
   return fill(text, frame.values, frame.declared);
-}
-
-/** What to write in place of a text between {{ and }} that is no {{name}}: the input whose name it holds, the longest if several do, else the first input. Nothing when there is no input. */
-function writeInstead(written: string, declared: readonly string[]): string {
-  const input = [...declared].sort((a, b) => b.length - a.length).find((name) => written.includes(name)) ?? declared[0];
-  return input === undefined ? "" : ` Write {{${input}}}.`;
 }
 
 /** A text as the file writes it, read from its file beside the workflow file when it is { file }, and filled. Undefined when there is none or its file is not there. */
