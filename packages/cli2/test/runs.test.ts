@@ -1,0 +1,197 @@
+// sous2 run, wait and artifacts (design 10.1) on the fakes, through a server that the first command
+// starts in the background: the run forms of decision 55, the flags of run, the exit codes of wait
+// (done 0, failed 1, wrong call 2, waiting 3, stopped 4, timeout 5, blocked 6) and the artifacts a
+// run saved, in text and in JSON.
+
+import assert from "node:assert/strict";
+import { existsSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { test } from "node:test";
+import type { RunView, WaitResult } from "@sous-run/sdk";
+import { createClient } from "@sous-run/sdk/node";
+import { GREET, ask, handoff, idOf, save, world } from "./helpers/world.js";
+
+const FIXER = "---\ndescription: Fixes bugs.\n---\nYou fix bugs.\n";
+
+/** Whether process `pid` lives. */
+function alive(pid: number): boolean {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** The id of the run that `run --wait` names on stderr. */
+const startedOf = (err: string) => /^run (\S+)$/m.exec(err)![1]!;
+
+type Step = { id: string; prompt: string; settings: Record<string, string> };
+const stepsOf = (record: Record<string, unknown>) => (record.plan as { steps: Step[] }).steps;
+
+test("with no server, the first command starts one in the background with its output in server.log, and the next command uses the same one", async (t) => {
+  const w = await world(t, [{ match: "Fix the bug", calls: [handoff("Fixed the bug.")] }]);
+  assert.equal(w.server(), undefined);
+  const ran = await w.sous("run", "Fix the bug.", "--place", "folder");
+  assert.equal(ran.code, 0, ran.err);
+  const id = idOf(ran);
+  assert.equal(ran.out, `${id}\n`);
+  const first = w.server()!;
+  assert.ok(first, "server.json");
+  assert.ok(alive(first.pid), "the server outlives the command that started it");
+  assert.ok(existsSync(join(w.home, "server.log")));
+  const health = await createClient({ url: first.url, token: first.token }).health();
+  assert.deepEqual([health.pid, health.home], [first.pid, w.home]);
+
+  const waited = await w.sous("wait", id);
+  assert.deepEqual([waited.code, waited.out, waited.err], [0, "Fixed the bug.\n", ""]);
+  assert.deepEqual(w.server(), first, "the second command started no other server");
+});
+
+test("run takes a workflow by its name or its path with --<input> and --set, or a prompt with --agent, and a first word that names no workflow and no file is a prompt", async (t) => {
+  const w = await world(t, [
+    { match: "Greet Ada", calls: [handoff("Hello, Ada.")] },
+    { match: "Greet Bo", calls: [handoff("Hello, Bo.")] },
+    { match: "Fix the bug", calls: [handoff("Fixed the bug.")] },
+    { match: "nope\\.yaml$", calls: [handoff("There is no nope.yaml.")] },
+    { match: "Fix the login/logout bug$", calls: [handoff("Fixed the login.")] },
+  ]);
+  const greet = ".sous/workflows/greet.yaml";
+  w.write(greet, GREET);
+  w.write(".sous/agents/fixer.md", FIXER);
+
+  const byName = await w.sous("run", "greet", "--who", "Ada", "--set", "model=opus", "--set", "greet.effort=high", "--wait", "--place", "folder");
+  assert.deepEqual([byName.code, byName.out], [0, "Hello, Ada.\n"], byName.err);
+  const named = w.record(startedOf(byName.err));
+  const settings = stepsOf(named)[0]!.settings;
+  assert.deepEqual([named.inputs, named.workflow, settings.model, settings.effort], [{ who: "Ada" }, { name: "greet", file: join(w.projectDir, greet) }, "opus", "high"]);
+
+  const byPath = await w.sous("run", greet, "--who=Bo", "--wait", "--place", "folder");
+  assert.deepEqual([byPath.code, byPath.out], [0, "Hello, Bo.\n"], byPath.err);
+  assert.deepEqual(w.record(startedOf(byPath.err)).inputs, { who: "Bo" });
+
+  const wrongSet = await w.sous("run", "greet", "--who", "Ada", "--set", "effort=extreme");
+  assert.deepEqual([wrongSet.code, wrongSet.out, wrongSet.err], [2, "", "sous2: --set effort=extreme: Claude Code has no effort extreme. It takes low, medium, high, xhigh, max.\n"]);
+  const overseer = await w.sous("run", "greet", "--who", "Ada", "--overseer", "gpt");
+  assert.equal(overseer.code, 2, overseer.err);
+  assert.match(overseer.err, /^sous2: The overseer agent gpt has no file\./);
+
+  const prompt = await w.sous("run", "Fix the bug.", "--agent", "fixer", "--wait", "--place", "folder");
+  assert.deepEqual([prompt.code, prompt.out], [0, "Fixed the bug.\n"], prompt.err);
+  const step = stepsOf(w.record(startedOf(prompt.err)))[0]!;
+  assert.deepEqual([step.id, step.prompt, step.settings.agent, step.settings.instructions], ["main", "Fix the bug.", "fixer", "You fix bugs."]);
+
+  for (const [words, result] of [
+    ["nope.yaml", "There is no nope.yaml."],
+    ["Fix the login/logout bug", "Fixed the login."],
+  ] as const) {
+    const ran = await w.sous("run", words, "--wait", "--place", "folder");
+    assert.deepEqual([ran.code, ran.out], [0, `${result}\n`], ran.err);
+    const main = stepsOf(w.record(startedOf(ran.err)))[0]!;
+    assert.deepEqual([main.id, main.prompt], ["main", words], "the words are the prompt");
+  }
+});
+
+test("run --wait --json prints the result of wait, --json alone the id, and --place, --hands-off and --env-file reach the run", async (t) => {
+  const w = await world(t, [{ match: "Fix the bug", calls: [handoff("Fixed the bug.")] }]);
+  const ran = await w.sous("run", "Fix the bug.", "--wait", "--json");
+  assert.equal(ran.code, 0, ran.err);
+  const answer = JSON.parse(ran.out) as WaitResult;
+  assert.deepEqual(answer, { id: answer.id, status: "done", result: "Fixed the bug.", waits: [], artifacts: [], scripts: [] });
+  assert.equal(ran.err, `run ${answer.id}\n`);
+
+  writeFileSync(join(w.projectDir, "vars.env"), "TOKEN=abc\n");
+  const json = await w.sous("run", "Fix the bug.", "--json", "--hands-off", "--place", "folder", "--env-file", "vars.env");
+  assert.equal(json.code, 0, json.err);
+  const started = JSON.parse(json.out) as { id: string };
+  assert.deepEqual(Object.keys(started), ["id"]);
+  const record = w.record(started.id);
+  assert.deepEqual([record.handsOff, record.place, record.envFile], [true, "folder", join(w.projectDir, "vars.env")]);
+  const done = await w.sous("wait", started.id);
+  assert.equal(done.code, 0, done.err);
+});
+
+test("wait exits 0 for a done run, 1 for a failed one, 3 for one that waits, 4 for a stopped one, 5 when its timeout passes and 6 for a blocked one", async (t) => {
+  const w = await world(t, [
+    { match: "Build the store", calls: [ask("Which database should I use?")] },
+    { match: "Write it", calls: [handoff("A draft.")] },
+    { match: "Review it", calls: [handoff("Shorter, please.", "again")] },
+    { match: "Break it", calls: [], fail: "The model is overloaded." },
+    { match: "Sleep on it", calls: [], sleep: { ms: 60_000 } },
+    { match: "Fix the bug", calls: [handoff("Fixed the bug.")] },
+  ]);
+  w.write(
+    ".sous/workflows/loop.yaml",
+    "steps:\n  - id: write\n    prompt: Write it.\n    max_entries: 2\n    to: review\n  - id: review\n    prompt: Review it.\n    to:\n      - { step: write, name: again }\n      - { step: done, name: ship }\n",
+  );
+  const start = async (...args: string[]) => {
+    const ran = await w.sous("run", ...args, "--place", "folder");
+    assert.equal(ran.code, 0, ran.err);
+    return idOf(ran);
+  };
+
+  const done = await start("Fix the bug.");
+  const ok = await w.sous("wait", done);
+  assert.deepEqual([ok.code, ok.out, ok.err], [0, "Fixed the bug.\n", ""]);
+
+  const failed = await start("Break it.");
+  const fail = await w.sous("wait", failed);
+  assert.equal(fail.code, 1, fail.err);
+  assert.equal(fail.err, `Run ${failed} failed: ${w.record(failed).reason}\n`);
+  assert.match(fail.err, /The model is overloaded\./);
+
+  const wrong = await w.sous("wait", "20261210-101500-3f9a");
+  assert.equal(wrong.code, 2, wrong.err);
+
+  const waiting = await start("Build the store.");
+  const asked = await w.sous("wait", waiting);
+  assert.deepEqual([asked.code, asked.out, asked.err], [3, "Which database should I use?\n", ""]);
+  const asJson = await w.sous("wait", waiting, "--json");
+  assert.equal(asJson.code, 3, asJson.err);
+  assert.deepEqual(JSON.parse(asJson.out), { id: waiting, status: "waiting", waits: [{ kind: "question", entry: "main.1", text: "Which database should I use?" }], artifacts: [], scripts: [] });
+
+  const sleeping = await start("Sleep on it.");
+  await w.until("the sleeping turn to start", () => w.turns().some((line) => line.prompt?.endsWith("Sleep on it.")));
+  const timedOut = await w.sous("wait", sleeping, "--timeout", "0.3");
+  assert.deepEqual([timedOut.code, timedOut.out, timedOut.err], [5, "", `Run ${sleeping} still runs. The timeout passed.\n`]);
+  const stop = await w.sous("stop", sleeping);
+  assert.deepEqual([stop.code, stop.out, stop.err], [0, `Run ${sleeping} is stopped.\n`, ""]);
+  const stopped = await w.sous("wait", sleeping);
+  assert.deepEqual([stopped.code, stopped.out, stopped.err], [4, "", `Run ${sleeping} stopped: The worker got SIGTERM, from sous stop or by hand.\n`]);
+
+  const blocked = await start("loop");
+  const block = await w.sous("wait", blocked);
+  assert.deepEqual([block.code, block.out, block.err], [6, "", `Run ${blocked} blocked: The step write was entered 2 times, its cap.\n`]);
+  const runWait = await w.sous("run", "loop", "--wait", "--place", "folder");
+  assert.equal(runWait.code, 6, runWait.err);
+});
+
+test("artifacts lists a run's files in text and in JSON, and prints one", async (t) => {
+  const w = await world(t, [
+    { match: "Write the plan", calls: [save("plan.1", "plan.md", "1. Add the test.\n"), handoff("The plan is saved.")] },
+    { match: "Implement the plan", calls: [handoff("Implemented.")] },
+  ]);
+  w.write(
+    ".sous/workflows/ticket.yaml",
+    "steps:\n  - id: plan\n    prompt: Write the plan.\n    outputs:\n      plan.md: The plan.\n    to: implement\n  - id: implement\n    prompt: Implement the plan.\n    inputs: [plan/plan.md]\n",
+  );
+  const ran = await w.sous("run", "ticket", "--wait", "--json");
+  assert.equal(ran.code, 0, ran.err);
+  const { id } = JSON.parse(ran.out) as WaitResult;
+  const path = join(w.runDir(id), "steps", "plan", "1", "out", "plan.md");
+
+  const text = await w.sous("artifacts", id);
+  assert.deepEqual([text.code, text.out, text.err], [0, "plan.1  plan.md  17 bytes\n", ""]);
+  const json = await w.sous("artifacts", id, "--json");
+  assert.equal(json.code, 0, json.err);
+  const list = JSON.parse(json.out) as RunView["artifacts"];
+  assert.deepEqual(list, [{ entry: "plan.1", file: "plan.md", path, bytes: 17, at: list[0]!.at }]);
+  const one = await w.sous("artifacts", id, "plan.1", "plan.md");
+  assert.deepEqual([one.code, one.out, one.err], [0, "1. Add the test.\n", ""]);
+  const missing = await w.sous("artifacts", id, "plan.1", "nope.md");
+  assert.deepEqual([missing.code, missing.out, missing.err], [1, "", `sous2: The entry plan.1 of run ${id} saved no file nope.md.\n`]);
+
+  const none = await w.sous("run", "Implement the plan.", "--wait", "--place", "folder");
+  const empty = await w.sous("artifacts", startedOf(none.err));
+  assert.deepEqual([empty.code, empty.out], [0, `Run ${startedOf(none.err)} saved no files yet.\n`]);
+});

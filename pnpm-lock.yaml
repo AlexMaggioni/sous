@@ -43,6 +43,15 @@ importers:
         specifier: 1.65.1
         version: 1.65.1
 
+  packages/cli2:
+    dependencies:
+      '@sous-run/engine':
+        specifier: workspace:*
+        version: link:../engine
+      '@sous-run/sdk':
+        specifier: workspace:*
+        version: link:../sdk
+
   packages/engine:
     dependencies:
       '@sous-run/harnesses':
