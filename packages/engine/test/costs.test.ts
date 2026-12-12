@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import { rmSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import { resumeRun, tellRun } from "../src/control.js";
+import { resumeRun, stopRun, tellRun } from "../src/control.js";
 import { readEntry } from "../src/entries.js";
 import { alive } from "../src/lock.js";
 import { shownStatus, startRun } from "../src/runs.js";
@@ -104,8 +104,8 @@ test("a figure lower than the session's last one counts in full", async (t) => {
 });
 
 test("a figure of 0 counts nothing, and the next turn counts from the figure before it", async (t) => {
-  // Far enough ahead that the reset has not passed when the limit hits, even on a busy machine.
-  const resetsAt = Math.floor(Date.now() / 1000) + 5;
+  // The reset is an hour ahead, so the run waits for it until sous stop, and a resume goes on.
+  const resetsAt = Math.floor(Date.now() / 1000) + 3600;
   const w = world(t, [
     { match: "^Continue the task\\.$", calls: [handoff("Done.")] },
     // A usage limit before any answer: the result reports 0, as Claude Code's does.
@@ -113,12 +113,18 @@ test("a figure of 0 counts nothing, and the next turn counts from the figure bef
     { match: "Do the work", calls: [] },
   ]);
   const { id } = startRun(w.home, plan("one", [agent("work", "Do the work.")]), { project: w.projectDir });
-  assert.equal(await w.settled(id, 30_000), "done");
+  await w.until("the run to show the limit", () => w.record(id).limit !== undefined, 15_000);
+  assert.equal((await stopRun(w.home, id)).status, "stopped");
+  near(readState(w.run(id)).frames[""]!.sessions.work?.cost, COST, "the session's last figure in state.json after the 0");
+  near(costOf(w, id, "work.1"), COST, "work.1 after the 0");
 
+  await resumeRun(w.home, id);
+  assert.equal(await w.settled(id), "done");
   const turns = w.turns();
   assert.deepEqual(turns.map(promptOf), ["Do the work.", CONTINUE, CONTINUE_TASK]);
   assert.ok(turns.every((line) => line.sessionId === turns[0]!.sessionId), "the three turns are in one session");
-  // The turns report 0.0012, then 0, then 0.0024. The 0 counts nothing, and 0.0024 counts from 0.0012.
+  // The turns report 0.0012, then 0, then 0.0024 in the new program that resumes the session.
+  // The 0 counts nothing, and 0.0024 counts from 0.0012.
   assert.equal(readEntry(w.run(id), "work.1")!.turns, 2);
   near(costOf(w, id, "work.1"), 2 * COST, "work.1");
   near(readState(w.run(id)).frames[""]!.sessions.work?.cost, 2 * COST, "the session's last figure in state.json");

@@ -62,16 +62,18 @@ test("a hands-off run refuses the question, keeps it in the events, and the turn
 
 test("an overseer answers a question in the person's place, and its handoff message is the answer", async (t) => {
   const w = world(t, [
-    { match: "^The overseer answered", calls: [handoff("Built on SQLite.")] },
-    { match: "asks this question", calls: [handoff("Use SQLite.")] },
+    // The overseer's handoff sends the answer before its turn ends. The build's next turn waits
+    // until the overseer's turn has ended, so the end of the run does not cut it.
+    { match: "^The overseer answered", hold: "overseer-ended", calls: [handoff("Built on SQLite.")] },
+    { match: "asks this question", mark: "overseer-ended", calls: [handoff("Use SQLite.")] },
     { match: "Build the store", calls: [ask("Which database should I use?")] },
   ]);
   const overseer = { harness: "claude" as const, avatar: { shape: "circle" as const, color: "sage" as const } };
   const { id } = startRun(w.home, plan("one", [agent("build", "Build the store.")]), { project: w.projectDir, overseer });
   assert.equal(await w.settled(id), "done");
 
-  // The overseer's handoff sends the answer before its turn ends, so the build's next turn may
-  // come first in the log. Each turn is found by its prompt.
+  // Each turn is found by its prompt, so the order of the overseer's turn and the build's next
+  // turn in the log does not matter.
   const turns = w.turns();
   assert.equal(turns.length, 3);
   const asking = turns.find((line) => promptOf(line) === "Build the store.");
@@ -106,11 +108,13 @@ const toOverseer = (question: string): string =>
 const OVERSEER = { harness: "claude" as const, avatar: { shape: "circle" as const, color: "sage" as const } };
 
 test("the overseer's input.md holds its note and each question as sous sent it, and its entry ends when the run is done", async (t) => {
+  // Each build turn after an answer waits until the overseer's turn has ended, so the next question
+  // starts a turn of its own and the end of the run cuts no turn.
   const w = world(t, [
-    { match: "^The overseer answered:\n\nPort 8080", calls: [handoff("Built on SQLite, on port 8080.")] },
-    { match: "^The overseer answered:\n\nUse SQLite", calls: [ask("Which port should it listen on?")] },
-    { match: "asks this question[\\s\\S]*Which port", calls: [handoff("Port 8080.")] },
-    { match: "asks this question[\\s\\S]*Which database", calls: [handoff("Use SQLite.")] },
+    { match: "^The overseer answered:\n\nPort 8080", hold: "port-answered", calls: [handoff("Built on SQLite, on port 8080.")] },
+    { match: "^The overseer answered:\n\nUse SQLite", hold: "database-answered", calls: [ask("Which port should it listen on?")] },
+    { match: "asks this question[\\s\\S]*Which port", mark: "port-answered", calls: [handoff("Port 8080.")] },
+    { match: "asks this question[\\s\\S]*Which database", mark: "database-answered", calls: [handoff("Use SQLite.")] },
     { match: "Build the store", calls: [ask("Which database should I use?")] },
   ]);
   const { id } = startRun(w.home, plan("one", [agent("build", "Build the store.")]), { project: w.projectDir, overseer: OVERSEER });
@@ -132,9 +136,10 @@ test("the overseer's input.md holds its note and each question as sous sent it, 
 });
 
 test("the overseer's entry ends when the run fails", async (t) => {
+  // The build's turn after the answer waits until the overseer's turn has ended, so the end of the run does not cut it.
   const w = world(t, [
-    { match: "^The overseer answered", calls: [handoff("Built on SQLite.")] },
-    { match: "asks this question", calls: [handoff("Use SQLite.")] },
+    { match: "^The overseer answered", hold: "overseer-ended", calls: [handoff("Built on SQLite.")] },
+    { match: "asks this question", mark: "overseer-ended", calls: [handoff("Use SQLite.")] },
     { match: "Build the store", calls: [ask("Which database should I use?")] },
   ]);
   // The build hands off to a step of a kind the engine cannot run yet, so the run fails.
