@@ -210,6 +210,8 @@ const TOUCHES_MACHINE = [
   "packages/engine/src/notify.ts",
   "packages/engine/src/server.ts",
   "packages/sdk/src/node.ts",
+  "packages/triggers/src/connector-entry.ts",
+  "packages/triggers/src/runner.ts",
 ];
 
 /**
