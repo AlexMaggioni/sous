@@ -91,7 +91,7 @@ export const httpFetch: Fetch = (url, init) =>
     const limit = init.limit ?? DEFAULT_LIMIT_MS;
     const timer = setTimeout(() => {
       const { origin, pathname } = new URL(url);
-      reject(new Error(`The sous server at ${origin} did not answer ${init.method} ${pathname} in ${limit / 1000} seconds.`));
+      reject(new Error(`The sous server at ${origin} did not answer ${init.method} ${pathname} in ${limit / 1000} ${limit === 1000 ? "second" : "seconds"}.`));
       sent.destroy();
     }, limit);
     const fail = (error: Error) => {

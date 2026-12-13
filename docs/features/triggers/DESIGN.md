@@ -983,12 +983,15 @@ The scope fixed the behavior. These are the choices of form it left, each with i
     on, so a trigger turned on again starts with a new baseline. A call that fails after the
     trigger turned off logs nothing and counts no failure.
 44. **check-connector waits up to 60 minutes, and every other call of the cli and `sous mcp`
-    up to 300 seconds.** The global fetch of Node.js gave up after 300 seconds with no headers, which cut a
-    slow kit run short, and a fetch with no limit would hold the cli forever on a server that never
-    answers. So httpFetch gives every call a limit on its whole answer. The kit's worst case on the
-    largest folder of recordings, 14 cases, is 57 connector calls of 60 seconds, so 57 minutes, and
-    60 minutes leaves a margin. A body that keeps the connection alive would need the server to
-    stream an answer, which no part of it does, so the longer limit is the smaller change.
+    up to 300 seconds.** The global fetch of Node.js gave up after 300 seconds with no headers,
+    which cut a slow kit run short, and a fetch with no limit would hold the cli forever on a server
+    that never answers. So httpFetch gives every call a limit on its whole answer. The kit's worst
+    case on the largest folder of recordings in this repository, 14 cases, is 57 connector calls of
+    60 seconds, so 57 minutes, and 60 minutes leaves a margin. The kit takes any number of cases,
+    so a folder with more than 14 whose calls each take the full 60 seconds can outlast the limit.
+    The cli then says the server did not answer, while the kit goes on to its end on the server. A
+    body that keeps the connection alive would need the server to stream an answer, which no part
+    of it does, so the longer limit is the smaller change.
 
 ## 13. Build
 

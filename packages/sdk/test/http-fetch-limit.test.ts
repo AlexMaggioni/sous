@@ -51,6 +51,13 @@ test("a call whose answer sends its headers and then stops gives up at its limit
   });
 });
 
+test("a limit of one second is said in the singular", QUICK, async (t) => {
+  const url = await silent(t);
+  await assert.rejects(httpFetch(`${url}/api/v1/health`, { method: "GET", headers: {}, limit: 1_000 } as FetchInit), {
+    message: `The sous server at ${url} did not answer GET /api/v1/health in 1 second.`,
+  });
+});
+
 test("a call with no limit of its own gives up after 300 seconds", QUICK, async (t) => {
   const url = await silent(t);
   t.mock.timers.enable({ apis: ["setTimeout"] });
